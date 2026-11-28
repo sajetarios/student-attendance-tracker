@@ -48,11 +48,13 @@
     req.onsuccess = () => done(req.result || null);
   });
   async function rows(id = owner()) {
-    if (!id) return [];
-    return transaction(STORE, 'readonly', (store, done) => {
+    if (!id || owner() !== id) throw Error('Sign in to the correct school account to check device attendance.');
+    const result = await transaction(STORE, 'readonly', (store, done) => {
       const req = store.index('owner').getAll(id);
       req.onsuccess = () => done(req.result || []);
     });
+    if (owner() !== id) throw Error('Offline account changed while reading device attendance.');
+    return result;
   }
   const getStoredKey = id => transaction(KEYS, 'readonly', (store, done) => {
     const req = store.get(id);
@@ -354,10 +356,12 @@
     if (!currentOwner) throw Error('Sign in to the correct school account to review this record.');
     const record = await byId(operationId);
     if (!record || record.owner !== currentOwner) throw Error('This record is not available to your signed-in account.');
+    const payload = await decrypt(record);
+    if (owner() !== currentOwner) throw Error('Offline account changed while reviewing device attendance.');
     return {
       id: record.id, type: record.type || 'QR_SCAN',
       status: record.status, reason: record.reason || '',
-      createdAt: record.createdAt, payload: await decrypt(record)
+      createdAt: record.createdAt, payload
     };
   }
   async function retryReviewed(operationId) {
@@ -366,6 +370,7 @@
     const record = await byId(operationId);
     if (!record || record.owner !== currentOwner || record.status !== 'REVIEW')
       throw Error('Only a reviewed record belonging to your account can be retried.');
+    if (owner() !== currentOwner) throw Error('Offline account changed before retrying attendance.');
     await put({ ...record, status: 'PENDING', reason: null });
     await emit();
     return sync(); // Server still checks revisions, enrollment, and finalized registers.
@@ -377,10 +382,18 @@
   }
   async function showQueue() {
     await sync();
-    const list = (await rows()).sort((a,b) => (a.createdAt||0)-(b.createdAt||0));
+    let list;
+    try { list = (await rows()).sort((a,b) => (a.createdAt||0)-(b.createdAt||0)); }
+    catch {
+      const message = 'Device queue could not be verified. Sign in to the correct account or retry without clearing browser data.';
+      if (window.AppDialog?.alert) await window.AppDialog.alert(message, {title:'Device attendance queue'});
+      else window.alert(message);
+      return;
+    }
     if (!list.length) {
-      if (window.AppDialog?.alert) await window.AppDialog.alert('All queued attendance is synchronized.', {title:'Device attendance queue'});
-      else window.alert('All queued attendance is synchronized.');
+      const message = 'No records in this account’s device outbox. Other offline tools may still have unsent attendance.';
+      if (window.AppDialog?.alert) await window.AppDialog.alert(message, {title:'Device attendance queue'});
+      else window.alert(message);
       return;
     }
     const dialog = document.createElement('dialog');
@@ -410,8 +423,12 @@
             : window.confirm(msg);
           if (!accept) return;
           retry.disabled = true;
-          await put({ ...record, status:'PENDING', reason:null });
-          dialog.close(); dialog.remove(); await emit(); await sync(); await showQueue();
+          dialog.close(); dialog.remove();
+          try { await retryReviewed(record.id); await showQueue(); }
+          catch (error) {
+            if (window.AppDialog?.alert) await window.AppDialog.alert(error.message, {title:'Device attendance queue'});
+            else window.alert(error.message);
+          }
         });
         line.append(retry);
       }
