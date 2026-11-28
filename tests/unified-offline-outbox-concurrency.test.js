@@ -58,12 +58,12 @@ function device({ locks, fetch } = {}) {
     setImmediate(() => { if (unavailable) { req.error = Error('Storage unavailable'); req.onerror?.(); } else req.onsuccess?.(); });
     return req;
   }};
-  function tab(schoolId, userId) {
+  function tab(schoolId, userId, account = () => ({ schoolId, userId, role: 'TEACHER' })) {
     const window = { dispatchEvent(event) { statuses.push(event.detail); } };
     const context = vm.createContext({
       window, indexedDB, crypto: webcrypto, TextEncoder, TextDecoder,
       navigator: Object.assign(network, { locks }), fetch,
-      sessionStorage: { getItem: () => JSON.stringify({ schoolId, userId, role: 'TEACHER' }) },
+      sessionStorage: { getItem: () => JSON.stringify(account()) },
       document: { readyState: 'loading', addEventListener() {}, getElementById() { return null; } },
       CustomEvent: class { constructor(_type, init) { this.detail = init.detail; } }
     });
@@ -210,4 +210,29 @@ test('authoritative revision conflicts remain pending review rather than transie
   assert.equal((await a.snapshot()).needsReview, 1);
   assert.equal((await a.inspect('shared-event-id')).reason, 'Revision conflict');
   assert.equal(d.stores.events.size, 1);
+});
+
+test('signed-out account cannot report an empty or synchronized device outbox', async () => {
+  const d = device(), a = d.tab('school', 'teacher', () => ({}));
+  await assert.rejects(a.snapshot(), /Sign in to the correct school account/);
+  await assert.rejects(a.pending(), /Sign in to the correct school account/);
+});
+
+test('account switch during a device read never returns the prior account queue or decrypted marks', async () => {
+  const d = device();
+  let account = { schoolId: 'school', userId: 'teacher', role: 'TEACHER' };
+  const a = d.tab('school', 'teacher', () => account), b = d.tab('school', 'teacher');
+  await Promise.all([a.enqueueOperation(operation('PRESENT')), b.enqueueOperation(operation('PRESENT'))]);
+  const original = account;
+  const pending = a.snapshot();
+  account = { ...original, userId: 'other' };
+  await assert.rejects(pending, /Offline account changed/);
+  account = original;
+  const inspection = a.inspect('shared-event-id');
+  account = { ...original, userId: 'other' };
+  await assert.rejects(inspection, /Offline account changed/);
+  assert.equal(d.stores.events.size, 1);
+  assert.equal((await a.snapshot()).pending, 0);
+  account = original;
+  assert.equal((await a.snapshot()).waiting, 1);
 });
