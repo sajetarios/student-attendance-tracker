@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v490-role-navigation";
+const CACHE = "attendigo-v491-offline-reliability";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -26,12 +26,12 @@ const OFFLINE_REQUIRED = [
   "/app-dialog.js?v=1",
   "/typography.css?v=1",
   "/offline-account-guard.js?v=2",
-  "/offline-attendance.js?v=5",
+  "/offline-attendance.js?v=6",
   "/offline-sheet.js?v=8",
   "/attendance-sync-center.js?v=3",
   "/attendance-sync-center.css?v=4",
   "/gate-offline.js?v=10",
-  "/student-qr-offline.js?v=4",
+  "/student-qr-offline.js?v=5",
   "/student-qr-offline-page.js?v=5",
   "/student-qr-scanner.js?v=6",
   "/student-qr-scanner.js?v=5",
@@ -96,7 +96,7 @@ const SHELL = [
   "/school-header-responsive.js?v=2",
   "/student-portal-refinement.css?v=3",
   "/student-portal.js?v=28",
-  "/student-qr-offline.js?v=4",
+  "/student-qr-offline.js?v=5",
   "/student-qr-offline.html",
   "/student-qr-offline-page.js?v=5",
   "/vendor/html5-qrcode.min.js",
@@ -173,7 +173,7 @@ const SHELL = [
   "/sardo-monitor.css?v=1",
   "/schedule-form-layout.css?v=15",
   "/parent-dashboard.js?v=4",
-  "/offline-attendance.js?v=5",
+  "/offline-attendance.js?v=6",
   "/offline-provisioning.js?v=2",
   "/offline-lifecycle.js?v=3",
   "/offline-sheet.html",

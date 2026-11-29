@@ -43,7 +43,7 @@ test('public shell is nonpersonal, fail-closed, and loads only allowlisted offli
     '/offline-authorization-store.js?v=1',
     '/offline-snapshot-store.js?v=1',
     '/offline-qr-client.js?v=1',
-    '/offline-attendance.js?v=5',
+    '/offline-attendance.js?v=6',
     '/offline-dashboard-runtime.js?v=5'
   ]);
   assert.doesNotMatch(html,/href="\/offline-welcome\.html"/);

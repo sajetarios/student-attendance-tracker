@@ -9,7 +9,7 @@
  const same=(a,b)=>!!a&&!!b&&a.schoolId===b.schoolId&&a.accountId===b.accountId;
  const ownerId=o=>o.schoolId+':'+o.accountId;
  function open(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB,1);req.onupgradeneeded=()=>{const db=req.result;const scans=db.createObjectStore('scans',{keyPath:'id'});scans.createIndex('owner','owner');db.createObjectStore('keys',{keyPath:'id'});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
- async function tx(name,mode,fn){const db=await open();try{return await new Promise((resolve,reject)=>{const t=db.transaction(name,mode),st=t.objectStore(name);let value;t.oncomplete=()=>resolve(value);t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||Error('Storage aborted'));try{const req=fn(st);if(req)req.onsuccess=()=>{value=req.result;};}catch(e){t.abort();reject(e);}});}finally{db.close();}}
+ async function tx(name,mode,fn){const db=await open();try{return await new Promise((resolve,reject)=>{const t=db.transaction(name,mode),st=t.objectStore(name);let value;t.oncomplete=()=>resolve(value);t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||Error('Storage aborted'));try{const req=fn(st,t);if(req)req.onsuccess=()=>{value=req.result;};}catch(e){t.abort();reject(e);}});}finally{db.close();}}
  async function key(id){let row=await tx('keys','readonly',st=>st.get(id));if(row)return row.key;
   const candidate=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
   try{await tx('keys','readwrite',st=>st.add({id,key:candidate}));return candidate;}
@@ -30,12 +30,23 @@
  async function enqueue(qr){
   if(!prepared||!owner||!allowed(owner))throw Error('Open the Student Portal online first.');
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(qr.sessionId||'')||!/^[a-f0-9]{64}$/i.test(qr.token||''))throw Error('Invalid QR.');
-  const o=owner,id=ownerId(o)+':'+qr.sessionId,rows=await list(o);
-  if(rows.length>=MAX&&!rows.some(row=>row.id===id))throw Error('Offline queue is full. Reconnect or ask your teacher.');
-  const iv=crypto.getRandomValues(new Uint8Array(12)),cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encoder.encode(id)},await key(ownerId(o)),encoder.encode(JSON.stringify({sessionId:qr.sessionId,token:qr.token})));
-  if(!same(o,owner)||!allowed(o))throw Error('Student account changed. Scan again.');
-  await save({id,owner:ownerId(o),sessionId:qr.sessionId,iv:Array.from(iv),cipher:Array.from(new Uint8Array(cipher)),createdAt:Date.now(),state:'PENDING'});
-  await render();return id;
+  const o=owner,sessionId=qr.sessionId.toLowerCase(),id=ownerId(o)+':'+sessionId,createdAt=Date.now();
+  const iv=crypto.getRandomValues(new Uint8Array(12)),cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encoder.encode(id)},await key(ownerId(o)),encoder.encode(JSON.stringify({sessionId,token:qr.token})));
+  let failure;
+  try {
+   await tx('scans','readwrite',(store,transaction)=>{
+    const request=store.index('owner').getAll(ownerId(o));
+    request.onsuccess=()=>{
+     if(!same(o,owner)||!allowed(o))failure=Error('Student account changed. Scan again.');
+     else if(request.result.some(row=>row.sessionId?.toLowerCase()===sessionId))failure=Error('This class already has a saved scan on this device. Check the attendance queue.');
+     else if(request.result.length>=MAX)failure=Error('Offline queue is full. Reconnect or ask your teacher.');
+     if(failure){transaction.abort();return;}
+     store.add({id,owner:ownerId(o),sessionId,iv:Array.from(iv),cipher:Array.from(new Uint8Array(cipher)),createdAt,state:'PENDING'});
+    };
+   });
+  }catch(error){throw failure||error;}
+  void render().catch(()=>{});
+  return id;
  }
  async function decrypt(row){const saved=await tx('keys','readonly',st=>st.get(row.owner));if(!saved)throw Error('Device key unavailable');const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(row.iv),additionalData:encoder.encode(row.id)},saved.key,new Uint8Array(row.cipher));return JSON.parse(decoder.decode(data));}
  async function render(){
