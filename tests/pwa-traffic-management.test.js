@@ -78,3 +78,30 @@ test('a failed public native shell dependency also prevents activation', async (
   assert.ok(error);
   assert.equal(activated, false);
 });
+
+
+test('all seven role entrypoints and offline recovery shells use canonical current shared assets', () => {
+  const canonical = {
+  "offline-account-guard.js": "2",
+  "comfort-ui.css": "0.8.8",
+  "dashboard-polish.css": "2",
+  "assets/attendigo-favicon.png": "3",
+  "assets/attendigo-apple-touch-icon.png": "3",
+  "attendigo-brand-refresh.css": "5",
+  "attendigo-signature.css": "15",
+  "photo-editor.js": "11",
+  "student-qr-scanner.js": "6",
+  "session-guard.js": "8",
+  "portal.css": "0.9.121"
+};
+  const pages = ["portal.html","principal.html","parent-portal.html","student-portal.html","portal-login.html","offline-dashboard.html","gate-offline.html","offline-sheet.html","student-qr-offline.html","offline-welcome.html"];
+  for (const page of pages) {
+    const html = fs.readFileSync(path.join(publicDir, page), 'utf8');
+    for (const match of html.matchAll(/\/([a-zA-Z0-9_./-]+)\?v=([a-zA-Z0-9.-]+)/g)) {
+      if (canonical[match[1]]) assert.equal(match[2], canonical[match[1]], page + ': stale ' + match[1]);
+    }
+  }
+  for (const match of worker.matchAll(/\/([a-zA-Z0-9_./-]+)\?v=([a-zA-Z0-9.-]+)/g)) {
+    if (canonical[match[1]]) assert.equal(match[2], canonical[match[1]], 'worker: stale ' + match[1]);
+  }
+});

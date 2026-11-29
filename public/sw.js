@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v491-system-integrity";
+const CACHE = "attendigo-v492-portal-consistency";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -34,14 +34,13 @@ const OFFLINE_REQUIRED = [
   "/student-qr-offline.js?v=4",
   "/student-qr-offline-page.js?v=5",
   "/student-qr-scanner.js?v=6",
-  "/student-qr-scanner.js?v=5",
   "/fonts/InterVariable.woff2",
   "/fonts/InterVariable-Italic.woff2",
   "/attendigo-brand.css?v=2",
-  "/attendigo-brand-refresh.css?v=1",
+  "/attendigo-brand-refresh.css?v=5",
   "/assets/attendigo-symbol-transparent.svg?v=5",
-  "/assets/attendigo-favicon.png?v=2",
-  "/assets/attendigo-apple-touch-icon.png?v=2",
+  "/assets/attendigo-favicon.png?v=3",
+  "/assets/attendigo-apple-touch-icon.png?v=3",
   "/manifest.webmanifest",
   "/vendor/html5-qrcode.min.js",
   "/assets/attendigo-official-lockup.svg?v=5"
@@ -89,9 +88,7 @@ const SHELL = [
   "/dashboard-polish.css?v=2",
   "/photo-editor.css?v=2",
   "/photo-editor.js?v=11",
-  "/photo-editor.js?v=9",
-  "/session-guard.js?v=6",
-  "/session-guard.js?v=7",
+  "/session-guard.js?v=8",
   "/flicker-diagnostics.js?v=1",
   "/school-header-responsive.js?v=2",
   "/student-portal-refinement.css?v=3",
@@ -100,7 +97,6 @@ const SHELL = [
   "/student-qr-offline.html",
   "/student-qr-offline-page.js?v=5",
   "/vendor/html5-qrcode.min.js",
-  "/session-guard.js?v=6",
   "/student-qr-scanner.js?v=6",
   "/parent-portal.js?v=6",
   "/parent-subject.js?v=1",
@@ -128,7 +124,6 @@ const SHELL = [
   "/class-qr-monitor-embedded.css?v=1",
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
-  "/portal.css?v=0.9.119",
   "/portal.js?v=252",
   "/attendigo-help-topics.js?v=4",
   "/attendigo-help-guide.js?v=4",
