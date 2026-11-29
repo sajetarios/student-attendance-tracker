@@ -5,7 +5,13 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const userKey = 'schoolAttendance.user';
-  const typeNames = { QR_SCAN: 'QR scan', MANUAL_MARKS: 'Manual correction', REGISTER_SIGNOFF: 'Register sign-off' };
+  const typeNames = {
+    QR_SCAN: 'QR scan',
+    MANUAL_MARKS: 'Manual correction',
+    REGISTER_SIGNOFF: 'Register sign-off',
+    GATE_OBSERVATION: 'Gate observation',
+    STUDENT_OFFLINE_QR: 'Student class QR'
+  };
   const statusNames = { PENDING: 'Waiting to sync', REVIEW: 'Needs review' };
   const role = () => {
     try { return JSON.parse(sessionStorage.getItem(userKey) || '{}'); }
@@ -121,7 +127,7 @@
       await refresh(false);
       try {
         if (!connected()) throw Error('This device is offline. Its queued attendance has been preserved.');
-        const result=await getQueue().sync();
+        const result=await getQueue().sync({ manual: true });
         statusMessage = result?.message || 'Synchronization attempt completed. Pending or conflicting records remain on this device.';
       } catch (error) { statusMessage = error.message; }
       finally { await refresh(true); }
@@ -157,7 +163,13 @@
     const waiting = Number(summary.waiting || 0);
     const cloudReview = isAdmin() ? Number(lastCloud?.needsReviewCount || 0) : 0;
     let label = 'Attendance sync', state = 'ready';
-    if (review) {
+    if (summary.storageUnavailable) {
+      label = 'Device storage unavailable';
+      state = 'warning';
+    } else if (summary.syncing) {
+      label = 'Syncing attendance';
+      state = 'waiting';
+    } else if (review) {
       label = review + (review === 1 ? ' record needs review' : ' records need review');
       state = 'review';
     } else if (cloudReview) {
@@ -195,15 +207,29 @@
     // a device queue event with an administrator cloud-status fetch.
   }
 
-  async function renderSummary(summary) {
+  async function renderSummary(summary, reachability = null, legacy = null) {
     if (!dialog) return;
     const network = $('ascNetwork');
-    network.dataset.state = connected() ? 'online' : 'offline';
-    network.textContent = connected()
-      ? '● Network available · Checking school records still requires server confirmation'
-      : '● Offline · Records stay encrypted on this device until connectivity returns';
+    const onlineNow = connected();
+    const serverReachable = reachability ? Boolean(reachability.ok) : null;
+    network.dataset.state = !onlineNow ? 'offline' : serverReachable === false ? 'warning' : 'online';
+    network.textContent = !onlineNow
+      ? '● Offline · Records stay encrypted on this device until connectivity returns'
+      : serverReachable === false
+        ? '● Network available · School server or database is currently unreachable. Queued records retained.'
+        : serverReachable === true
+          ? '● School server reachable · Confirming records requires server acknowledgment'
+          : '● Network available · Checking school records still requires server confirmation';
     const metrics = $('ascMetrics');
     metrics.replaceChildren();
+    if (summary.storageUnavailable) {
+      $('ascQueueCount').textContent = 'Unavailable';
+      $('ascLastConfirmed').textContent = 'Device attendance counts cannot be verified.';
+      $('ascSyncNow').disabled = true;
+      $('ascFeedback').textContent = 'Device storage unavailable. Do not clear browser data. Reopen Attendigo or reconnect and retry.';
+      $('ascQueueList').replaceChildren(element('p', 'asc-empty', 'Unable to read stored attendance. No synchronization result is confirmed.'));
+      return;
+    }
     const items = [
       ['Saved on device', summary.pending, 'local'],
       ['Waiting to sync', summary.waiting, 'waiting'],
@@ -218,12 +244,20 @@
     }
     $('ascQueueCount').textContent = summary.pending + (summary.pending === 1 ? ' item' : ' items');
     $('ascLastConfirmed').textContent = summary.lastConfirmedAt
-      ? 'Most recent school-server acceptance on this device: ' + time(summary.lastConfirmedAt)
-      : 'No school-server acceptance confirmed during this page visit.';
-    $('ascSyncNow').disabled = !connected() || !role().schoolId || !role().userId || !summary.waiting || Boolean(summary.syncing);
+      ? 'Most recent school-server acceptance on this device: ' + time(summary.lastConfirmedAt) +
+        (summary.confirmedCount ? ' (' + summary.confirmedCount + ' confirmed receipt' + (summary.confirmedCount === 1 ? '' : 's') + ')' : '')
+      : 'No school-server acceptance confirmed on this device yet.';
+    $('ascSyncNow').disabled = !onlineNow || serverReachable === false || !role().schoolId || !(role().userId || role().studentAccountId) || !summary.waiting || Boolean(summary.syncing);
     $('ascFeedback').textContent = statusMessage || summary.syncMessage || '';
     const list = $('ascQueueList');
     list.replaceChildren();
+    if (legacy && (legacy.gateLegacyProfilePresent || legacy.studentLegacyScans > 0 || legacy.offlineSheetCount > 0)) {
+      const notes = [];
+      if (legacy.gateLegacyProfilePresent) notes.push('legacy Gatekeeper encrypted profile');
+      if (legacy.studentLegacyScans > 0) notes.push(legacy.studentLegacyScans + ' legacy student scan(s)');
+      if (legacy.offlineSheetCount > 0) notes.push(legacy.offlineSheetCount + ' legacy offline class sheet(s)');
+      list.append(element('p', 'asc-empty', 'Separate legacy offline storage detected (not double-counted above): ' + notes.join(' · ') + '.'));
+    }
     let records = [];
     try { records = await getQueue().pending(); }
     catch (error) { list.append(element('p', 'asc-empty', 'Device queue unavailable: ' + error.message)); return; }
@@ -256,12 +290,23 @@
       const summary = await getQueue().snapshot();
       updateSummary(summary);
       if (dialog.open) {
-        await renderSummary(summary);
+        const u = role();
+        const reachability = window.AttendigoOfflineLifecycle?.checkReachability
+          ? await window.AttendigoOfflineLifecycle.checkReachability().catch(() => null)
+          : null;
+        const legacy = window.AttendigoOfflineSnapshots?.readLegacyInventory
+          ? await window.AttendigoOfflineSnapshots.readLegacyInventory({
+              schoolId: u.schoolId, accountId: u.role === 'STUDENT' ? (u.studentAccountId || u.userId) : u.userId
+            }).catch(() => null)
+          : null;
+        await renderSummary(summary, reachability, legacy);
         $('ascCloudSection').hidden = !isAdmin();
         if (isAdmin() && includeCloud) await loadCloud();
       }
     } catch (error) {
-      if (dialog && dialog.open) $('ascFeedback').textContent = 'Unable to read device queue: ' + error.message;
+      const unavailable = { storageUnavailable: true, pending: null, waiting: null, needsReview: null };
+      updateSummary(unavailable);
+      if (dialog && dialog.open) await renderSummary(unavailable);
     } finally { refreshing = false; }
   }
   function refreshIfOpen() { if (dialog && dialog.open) void refresh(true); else void refresh(false); }
@@ -350,6 +395,23 @@
     }
     const actions = element('div', 'asc-detail-actions');
     actions.append(button('Keep on device', 'asc-secondary', () => detail.close()));
+    if ((record.status === 'PENDING' || record.status === 'REVIEW') && typeof getQueue()?.cancelPending === 'function') {
+      const cancelBtn = button('Cancel unsent request', 'asc-secondary', async () => {
+        const prompt = 'Remove this unsent local request from this device? Confirmed school records will not be affected.';
+        const approved = window.AppDialog?.confirm
+          ? await window.AppDialog.confirm(prompt, { title: 'Cancel unsent request', confirmText: 'Remove from device' })
+          : true;
+        if (!approved) return;
+        cancelBtn.disabled = true;
+        try {
+          await getQueue().cancelPending(record.id);
+          statusMessage = 'Unsent local request removed from this device. Confirmed school records were not changed.';
+        } catch (error) { statusMessage = error.message; }
+        detail.close();
+        await refresh(true);
+      });
+      actions.append(cancelBtn);
+    }
     if (record.status === 'REVIEW') {
       const retry = button('Retry after resolving', 'asc-primary', async () => {
         const prompt = 'Retry this unchanged attendance operation? You must first resolve the school record conflict. The server will still enforce its current revisions, permissions, and register lock.';

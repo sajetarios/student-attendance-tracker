@@ -6373,6 +6373,7 @@ let teacherActionMenuListenersInstalled = false;
   });
   $('logoutButton').addEventListener('click', async () => {
     try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* clear local session regardless */ }
+    try { await window.AttendigoOfflineLifecycle?.signOut?.(); } catch {}
     clearSession();
     window.location.replace('/portal-login.html');
   });

@@ -1,0 +1,804 @@
+'use strict';
+// Unified offline-first server endpoints:
+// - GET  /api/offline/reachability       (lightweight DB-backed server availability probe)
+// - GET  /api/offline/snapshot           (role-scoped minimum-necessary snapshot for all 7 school roles, ETag/304)
+// - GET  /api/offline/receipts/:opId     (durable server-confirmed receipt lookup for interrupted ack recovery)
+// - POST /api/class-qr/offline-grant     (server-signed bounded offline Teacher Class QR grant)
+// - POST /api/class-qr/offline-check-in  (authoritative Student offline QR check-in with cryptographic & policy checks)
+const crypto = require('node:crypto');
+const {
+  issueOfflineClassQrGrant,
+  verifyOfflineClassQrToken,
+  OfflineQrGrantError
+} = require('./offline-qr-grant');
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const OP_ID = /^[A-Za-z0-9_.:-]{8,160}$/;
+const ROLES = new Set(['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'PRINCIPAL', 'TEACHER', 'GATE_KEEPER', 'PARENT', 'STUDENT']);
+const OFFLINE_CHECKIN_GRACE_MS = 18 * 60 * 60 * 1000;
+
+function manilaDate(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(date);
+  const map = Object.fromEntries(parts.map(p => [p.type, p.value]));
+  return `${map.year}-${map.month}-${map.day}`;
+}
+
+function dayOfWeek(isoDate) {
+  return new Date(isoDate + 'T00:00:00Z').getUTCDay();
+}
+
+function manilaTime(isoDate, hhmm) {
+  return new Date(isoDate + 'T' + String(hhmm).slice(0, 5) + ':00+08:00');
+}
+
+function issuerPublicKeyJwk() {
+  const encoded = process.env.ATTENDIGO_OFFLINE_SIGNING_KEY;
+  if (typeof encoded !== 'string' || !encoded || encoded.length > 4096) return null;
+  try {
+    const priv = crypto.createPrivateKey({ key: Buffer.from(encoded, 'base64'), format: 'der', type: 'pkcs8' });
+    if (priv.asymmetricKeyType !== 'ec' || priv.asymmetricKeyDetails?.namedCurve !== 'prime256v1') return null;
+    const jwk = crypto.createPublicKey(priv).export({ format: 'jwk' });
+    return { crv: jwk.crv, kty: jwk.kty, x: jwk.x, y: jwk.y };
+  } catch {
+    return null;
+  }
+}
+
+async function isClassCalendarSuspended(db, schoolId, date) {
+  const found = await db.query(
+    `SELECT 1 FROM school_calendar_exceptions
+     WHERE school_id=$1 AND calendar_date=$2::date
+       AND (exception_type='CLOSED' OR (exception_type='CLASS_SUSPENSION'
+         AND (suspension_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila') >= (calendar_date + suspension_time))))
+     LIMIT 1`,
+    [schoolId, date]
+  );
+  return found.rowCount > 0;
+}
+
+function actorIdentity(auth) {
+  if (!auth || auth.mustChangePassword) return null;
+  if (auth.type === 'STUDENT' && auth.schoolId && auth.studentAccountId) {
+    return {
+      role: 'STUDENT',
+      actorType: 'STUDENT',
+      schoolId: String(auth.schoolId),
+      accountId: String(auth.studentAccountId),
+      studentId: String(auth.studentId),
+      departmentId: null
+    };
+  }
+  if (auth.type === 'SCHOOL_USER' && ROLES.has(auth.role) && auth.role !== 'STUDENT' && auth.schoolId && auth.userId) {
+    return {
+      role: auth.role,
+      actorType: 'SCHOOL_USER',
+      schoolId: String(auth.schoolId),
+      accountId: String(auth.userId),
+      departmentId: auth.departmentId == null ? null : String(auth.departmentId)
+    };
+  }
+  return null;
+}
+
+function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles }) {
+  const teacherOnly = requireSchoolRoles('TEACHER');
+
+  // Lightweight, public, uncached server + database reachability probe.
+  app.get('/api/offline/reachability', async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const offlineSigningConfigured = Boolean(issuerPublicKeyJwk());
+    try {
+      await Promise.race([
+        pool.query('SELECT 1'),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Database probe timed out')), 3500))
+      ]);
+      return res.json({
+        ok: true,
+        dbAvailable: true,
+        offlineSigningConfigured,
+        serverTime: new Date().toISOString(),
+        serverDate: manilaDate()
+      });
+    } catch {
+      return res.status(503).json({
+        ok: false,
+        dbAvailable: false,
+        offlineSigningConfigured,
+        serverTime: new Date().toISOString()
+      });
+    }
+  });
+
+  // Role-scoped minimum-necessary read-only offline snapshot for all seven school roles.
+  app.get('/api/offline/snapshot', authenticateSchoolClient, async (req, res) => {
+    res.set('Cache-Control', 'no-store, private');
+    const actor = actorIdentity(req.auth);
+    if (!actor) {
+      return res.status(403).json({ error: 'This account is not eligible for offline snapshots.' });
+    }
+    const today = manilaDate();
+    try {
+      const schoolRow = await pool.query(
+        'SELECT school_id AS "schoolId", school_code AS "schoolCode", school_name AS "schoolName", brand_color AS "brandColor", (logo_data IS NOT NULL) AS "hasLogo" FROM schools WHERE school_id=$1 AND active=TRUE LIMIT 1',
+        [actor.schoolId]
+      );
+      if (!schoolRow.rowCount) return res.status(403).json({ error: 'School account is inactive.' });
+      const school = schoolRow.rows[0];
+      const calendar = await pool.query(
+        `SELECT e.exception_type AS type, e.title,
+                to_char(e.dismissal_time, 'HH24:MI') AS "dismissalTime",
+                to_char(e.suspension_time, 'HH24:MI') AS "suspensionTime",
+                COALESCE(array_agg(ep.period_id) FILTER (WHERE ep.period_id IS NOT NULL), '{}') AS "periodIds"
+         FROM school_calendar_exceptions e
+         LEFT JOIN school_calendar_exception_periods ep
+           ON ep.school_id=e.school_id AND ep.exception_id=e.exception_id
+         WHERE e.school_id=$1 AND e.calendar_date=$2::date
+         GROUP BY e.exception_id, e.exception_type, e.title, e.dismissal_time, e.suspension_time
+         ORDER BY e.created_at DESC LIMIT 1`,
+        [actor.schoolId, today]
+      );
+      const opDaysRes = await pool.query(
+        'SELECT weekday, is_operating_day AS "isOperatingDay" FROM school_operating_days WHERE school_id=$1 ORDER BY weekday',
+        [actor.schoolId]
+      );
+      const calendarException = calendar.rows[0] || null;
+      const operatingDays = opDaysRes.rows;
+      const todayWeekday = dayOfWeek(today);
+      const opDayRow = operatingDays.find(d => Number(d.weekday) === todayWeekday);
+      const hasOperatingDays = operatingDays.length > 0;
+      const isOperatingDay = opDayRow ? Boolean(opDayRow.isOperatingDay) : true;
+      const exceptionPeriodSet = new Set((calendarException?.periodIds || []).map(String));
+      const { evaluateClassSchedulePolicy } = require('./attendance-schedule-policy');
+
+      const data = {
+        school,
+        serverDate: today,
+        calendarException,
+        operatingDays,
+        readOnly: !['GATE_KEEPER', 'TEACHER', 'STUDENT'].includes(actor.role)
+      };
+
+      if (actor.role === 'GATE_KEEPER') {
+        const learners = await pool.query(
+          `SELECT s.student_id AS "studentId", s.full_name AS "fullName", s.grade_level AS "gradeLevel",
+                  s.section, s.qr_token AS "qrToken",
+                  (s.photo_path IS NOT NULL OR EXISTS(SELECT 1 FROM official_profile_photos p
+                    WHERE p.school_id=s.school_id AND p.subject_kind='STUDENT' AND p.subject_id=s.student_id)) AS "hasPhoto"
+           FROM students s
+           WHERE s.school_id=$1 AND s.active=TRUE AND s.qr_token IS NOT NULL
+           ORDER BY s.grade_level, s.section, s.full_name LIMIT 4000`,
+          [actor.schoolId]
+        );
+        const staff = await pool.query(
+          `SELECT su.user_id AS "userId", su.display_name AS "displayName", su.role,
+                  su.teacher_qr_token AS "qrToken",
+                  (su.teacher_photo_path IS NOT NULL OR EXISTS(SELECT 1 FROM official_profile_photos p
+                    WHERE p.school_id=su.school_id AND p.subject_kind='STAFF' AND p.subject_id=su.user_id::text)) AS "hasPhoto"
+           FROM school_users su
+           WHERE su.school_id=$1 AND su.active=TRUE AND su.teacher_qr_token IS NOT NULL
+             AND su.role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL')
+           ORDER BY su.display_name LIMIT 1000`,
+          [actor.schoolId]
+        );
+        data.directory = {
+          learners: learners.rows.map(r => ({
+            kind: 'STUDENT', id: r.studentId, name: r.fullName,
+            gradeLevel: r.gradeLevel, section: r.section,
+            badge: 'JHS:' + r.qrToken, hasPhoto: Boolean(r.hasPhoto)
+          })),
+          staff: staff.rows.map(r => ({
+            kind: 'STAFF', id: String(r.userId), name: r.displayName, role: r.role,
+            badge: 'TCH:' + r.qrToken, hasPhoto: Boolean(r.hasPhoto)
+          }))
+        };
+      } else if (actor.role === 'TEACHER') {
+        const periods = await pool.query(
+          `SELECT p.period_id AS "periodId", p.grade_level AS "gradeLevel", p.section,
+                  COALESCE(sub.subject_name, p.subject_name) AS "subjectName",
+                  p.period_name AS "periodName",
+                  to_char(p.effective_from, 'YYYY-MM-DD') AS "effectiveFrom",
+                  to_char(p.effective_to, 'YYYY-MM-DD') AS "effectiveTo",
+                  to_char(COALESCE(a.start_time, p.start_time), 'HH24:MI') AS "startTime",
+                  to_char(COALESCE(a.end_time, p.end_time), 'HH24:MI') AS "endTime",
+                  a.adjustment_type AS "adjustmentType",
+                  (a.adjustment_id IS NOT NULL) AS "hasScheduleAdjustment",
+                  EXISTS(SELECT 1 FROM class_period_days d WHERE d.school_id=p.school_id AND d.period_id=p.period_id) AS "hasPeriodDays",
+                  EXISTS(SELECT 1 FROM class_period_days d WHERE d.school_id=p.school_id AND d.period_id=p.period_id AND d.weekday=$3) AS "scheduledToday",
+                  COALESCE((SELECT array_agg(d.weekday ORDER BY d.weekday) FROM class_period_days d WHERE d.school_id=p.school_id AND d.period_id=p.period_id), '{}') AS "scheduledWeekdays",
+                  (COALESCE(a.teacher_user_id, cover.substitute_teacher_user_id, regular.teacher_user_id) = $4::uuid) AS "isAssignedTeacher",
+                  (
+                    EXISTS(SELECT 1 FROM teacher_period_assignments t WHERE t.school_id=p.school_id AND t.period_id=p.period_id AND t.teacher_user_id=$4)
+                    OR EXISTS(SELECT 1 FROM teacher_period_substitutions ts WHERE ts.school_id=p.school_id AND ts.period_id=p.period_id AND ts.substitute_teacher_user_id=$4 AND ts.status='ACTIVE' AND $2::date BETWEEN ts.start_date AND ts.end_date)
+                    OR COALESCE(a.teacher_user_id=$4, FALSE)
+                    OR EXISTS(SELECT 1 FROM class_adviser_assignments ca WHERE ca.school_id=p.school_id AND ca.adviser_user_id=$4 AND ca.grade_level=p.grade_level AND ca.section=p.section)
+                  ) AS "authorizedToday"
+           FROM class_periods p
+           LEFT JOIN LATERAL (SELECT teacher_user_id FROM teacher_period_assignments t
+             WHERE t.school_id=p.school_id AND t.period_id=p.period_id ORDER BY assignment_id LIMIT 1) regular ON TRUE
+           LEFT JOIN LATERAL (SELECT substitute_teacher_user_id FROM teacher_period_substitutions t
+             WHERE t.school_id=p.school_id AND t.period_id=p.period_id
+             AND t.original_teacher_user_id=regular.teacher_user_id AND t.status='ACTIVE'
+             AND $2::date BETWEEN t.start_date AND t.end_date ORDER BY created_at DESC LIMIT 1) cover ON TRUE
+           LEFT JOIN schedule_day_adjustments a ON a.school_id=p.school_id AND a.period_id=p.period_id AND a.school_date=$2::date
+           LEFT JOIN school_subjects sub ON sub.school_id=a.school_id AND sub.subject_id=a.subject_id
+           WHERE p.school_id=$1 AND p.active=TRUE
+             AND (
+               EXISTS(SELECT 1 FROM teacher_period_assignments t WHERE t.school_id=p.school_id AND t.period_id=p.period_id AND t.teacher_user_id=$4)
+               OR EXISTS(SELECT 1 FROM teacher_period_substitutions ts WHERE ts.school_id=p.school_id AND ts.period_id=p.period_id AND ts.substitute_teacher_user_id=$4 AND ts.status='ACTIVE' AND $2::date BETWEEN ts.start_date AND ts.end_date)
+               OR EXISTS(SELECT 1 FROM schedule_day_adjustments wa WHERE wa.school_id=p.school_id AND wa.period_id=p.period_id AND wa.teacher_user_id=$4 AND wa.school_date BETWEEN date_trunc('week',$2::date)::date AND (date_trunc('week',$2::date)::date + 6))
+               OR EXISTS(SELECT 1 FROM class_adviser_assignments ca WHERE ca.school_id=p.school_id AND ca.adviser_user_id=$4 AND ca.grade_level=p.grade_level AND ca.section=p.section)
+             )
+           ORDER BY COALESCE(a.start_time, p.start_time), p.grade_level, p.section, p.period_id`,
+          [actor.schoolId, today, todayWeekday, actor.accountId]
+        );
+        // Match the online active assignment catalog, but provision learner data
+        // only for periods actually authorized and effective on the snapshot date.
+        const attendancePeriods = periods.rows.filter(p => p.authorizedToday === true &&
+          (!p.effectiveFrom || p.effectiveFrom <= today) &&
+          (!p.effectiveTo || p.effectiveTo >= today));
+        const periodIds = attendancePeriods.map(p => p.periodId);
+        const sections = [...new Set(attendancePeriods.map(p => `${p.gradeLevel}||${p.section}`))];
+        const rosters = {};
+        for (const key of sections) {
+          const [gl, sec] = key.split('||');
+          const students = await pool.query(
+            `SELECT s.student_id AS "studentId", s.full_name AS "fullName", s.grade_level AS "gradeLevel", s.section
+             FROM students s
+             LEFT JOIN LATERAL (
+               SELECT en.grade_level, en.section FROM student_enrollments en
+               JOIN school_years sy ON sy.school_id=en.school_id AND sy.school_year_id=en.school_year_id
+               WHERE en.school_id=s.school_id AND en.student_id=s.student_id
+                 AND sy.status='ACTIVE' AND en.enrollment_status='ENROLLED'
+               ORDER BY en.created_at DESC LIMIT 1
+             ) ae ON TRUE
+             WHERE s.school_id=$1 AND s.active=TRUE
+               AND COALESCE(ae.grade_level, s.grade_level)=$2
+               AND lower(COALESCE(ae.section, s.section))=lower($3)
+             ORDER BY s.full_name LIMIT 200`,
+            [actor.schoolId, String(gl), sec]
+          );
+          rosters[key] = students.rows;
+        }
+        let marks = [], finalizations = [], qrMarks = [];
+        if (periodIds.length) {
+          const m = await pool.query(
+            `SELECT period_id AS "periodId", student_id AS "studentId", status, note, revision::int AS revision
+             FROM manual_attendance_marks
+             WHERE school_id=$1 AND school_date=$2::date AND period_id = ANY($3::uuid[])`,
+            [actor.schoolId, today, periodIds]
+          );
+          marks = m.rows;
+          const f = await pool.query(
+            `SELECT period_id AS "periodId", finalized, roster_count AS "rosterCount", finalized_at AS "finalizedAt"
+             FROM class_attendance_finalizations
+             WHERE school_id=$1 AND school_date=$2::date AND period_id = ANY($3::uuid[])`,
+            [actor.schoolId, today, periodIds]
+          );
+          finalizations = f.rows;
+          const q = await pool.query(
+            `SELECT DISTINCT ON (e.period_id, e.student_id)
+                    e.period_id AS "periodId", e.student_id AS "studentId",
+                    CASE WHEN e.late THEN 'LATE' ELSE 'PRESENT' END AS status
+             FROM attendance_events e
+             WHERE e.school_id=$1 AND e.school_date=$2::date AND e.period_id = ANY($3::uuid[])
+               AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
+               AND COALESCE(e.sync_status, 'ACCEPTED')='ACCEPTED'
+             ORDER BY e.period_id, e.student_id, e.occurred_at_device ASC, e.event_id ASC`,
+            [actor.schoolId, today, periodIds]
+          );
+          qrMarks = q.rows;
+        }
+        const finalizedMap = new Set(finalizations.filter(f => f.finalized).map(f => String(f.periodId)));
+        const enrichedPeriods = periods.rows.map(p => ({
+          ...p,
+          schedulePolicy: p.authorizedToday !== true ? {
+            eligible: false, code: 'NOT_ASSIGNED_TODAY',
+            statusLabel: 'Not assigned today',
+            reason: 'This class is visible in your weekly schedule, but you are not assigned to record attendance for it today.',
+            shortened: false, specialClass: false
+          } : evaluateClassSchedulePolicy({
+            date: today,
+            serverDate: today,
+            finalized: finalizedMap.has(String(p.periodId)),
+            effectiveFrom: p.effectiveFrom,
+            effectiveTo: p.effectiveTo,
+            effectiveStartTime: p.startTime,
+            effectiveEndTime: p.endTime,
+            adjustmentType: p.adjustmentType,
+            hasScheduleAdjustment: Boolean(p.hasScheduleAdjustment),
+            hasPeriodDays: Boolean(p.hasPeriodDays),
+            scheduledWeekday: Boolean(p.scheduledToday),
+            scheduledWeekdays: Array.isArray(p.scheduledWeekdays) ? p.scheduledWeekdays : [],
+            hasOperatingDays,
+            isOperatingDay,
+            calendarException,
+            exceptionAllowsPeriod: exceptionPeriodSet.has(String(p.periodId))
+          })
+        }));
+        data.teacher = {
+          displayName: req.auth.displayName || req.auth.username || 'Teacher',
+          periods: enrichedPeriods,
+          rosters,
+          todayMarks: marks,
+          todayQrMarks: qrMarks,
+          finalizations
+        };
+      } else if (actor.role === 'STUDENT') {
+        const st = await pool.query(
+          `SELECT s.student_id AS "studentId", s.full_name AS "fullName",
+                  COALESCE(ae.grade_level, s.grade_level) AS "gradeLevel",
+                  COALESCE(ae.section, s.section) AS section
+           FROM students s
+           LEFT JOIN LATERAL (
+             SELECT en.grade_level, en.section FROM student_enrollments en
+             JOIN school_years sy ON sy.school_id=en.school_id AND sy.school_year_id=en.school_year_id
+             WHERE en.school_id=s.school_id AND en.student_id=s.student_id
+               AND sy.status='ACTIVE' AND en.enrollment_status='ENROLLED'
+             ORDER BY en.created_at DESC LIMIT 1
+           ) ae ON TRUE
+           WHERE s.school_id=$1 AND s.student_id=$2 AND s.active=TRUE LIMIT 1`,
+          [actor.schoolId, actor.studentId]
+        );
+        const profile = st.rows[0] || {
+          studentId: actor.studentId,
+          fullName: req.auth.displayName || 'Learner',
+          gradeLevel: req.auth.gradeLevel || null,
+          section: req.auth.section || null
+        };
+        const history = await pool.query(
+          `SELECT e.event_id AS "eventId", e.attendance_scope AS scope, e.event_type AS "eventType",
+                  e.school_date AS "schoolDate", e.occurred_at_device AS "occurredAt",
+                  e.late, p.subject_name AS "subjectName"
+           FROM attendance_events e
+           LEFT JOIN class_periods p ON p.school_id=e.school_id AND p.period_id=e.period_id
+           WHERE e.school_id=$1 AND e.student_id=$2 AND e.sync_status='ACCEPTED'
+           ORDER BY e.occurred_at_device DESC LIMIT 40`,
+          [actor.schoolId, actor.studentId]
+        );
+        data.student = {
+          profile,
+          recentAttendance: history.rows,
+          offlineQrIssuerPublicKey: issuerPublicKeyJwk()
+        };
+      } else if (actor.role === 'PARENT') {
+        const children = await pool.query(
+          `SELECT s.student_id AS "studentId", s.full_name AS "fullName", s.grade_level AS "gradeLevel", s.section
+           FROM parent_student_links l
+           JOIN students s ON s.school_id=l.school_id AND s.student_id=l.student_id AND s.active=TRUE
+           WHERE l.school_id=$1 AND l.parent_user_id=$2 AND l.status='APPROVED'
+           ORDER BY s.full_name LIMIT 20`,
+          [actor.schoolId, actor.accountId]
+        );
+        const childIds = children.rows.map(c => c.studentId);
+        let events = [];
+        if (childIds.length) {
+          const ev = await pool.query(
+            `SELECT e.student_id AS "studentId", e.attendance_scope AS scope, e.event_type AS "eventType",
+                    e.school_date AS "schoolDate", e.occurred_at_device AS "occurredAt",
+                    e.late, p.subject_name AS "subjectName"
+             FROM attendance_events e
+             LEFT JOIN class_periods p ON p.school_id=e.school_id AND p.period_id=e.period_id
+             WHERE e.school_id=$1 AND e.student_id = ANY($2::text[]) AND e.sync_status='ACCEPTED'
+             ORDER BY e.occurred_at_device DESC LIMIT 60`,
+            [actor.schoolId, childIds]
+          );
+          events = ev.rows;
+        }
+        data.parent = {
+          displayName: req.auth.displayName || 'Parent',
+          children: children.rows,
+          recentEvents: events
+        };
+      } else if (actor.role === 'DEPARTMENT_HEAD') {
+        const dept = actor.departmentId ? await pool.query(
+          'SELECT department_id AS "departmentId", department_name AS "departmentName", department_code AS "departmentCode" FROM school_departments WHERE school_id=$1 AND department_id=$2 LIMIT 1',
+          [actor.schoolId, actor.departmentId]
+        ) : { rows: [] };
+        const staff = actor.departmentId ? await pool.query(
+          `SELECT user_id AS "userId", display_name AS "displayName", role, teacher_status AS "teacherStatus"
+           FROM school_users
+           WHERE school_id=$1 AND department_id=$2 AND active=TRUE
+           ORDER BY display_name LIMIT 200`,
+          [actor.schoolId, actor.departmentId]
+        ) : { rows: [] };
+        const todayPresent = actor.departmentId ? await pool.query(
+          `SELECT COUNT(DISTINCT e.staff_user_id)::int AS count
+           FROM staff_attendance_events e
+           JOIN school_users su ON su.school_id=e.school_id AND su.user_id=e.staff_user_id
+           WHERE e.school_id=$1 AND su.department_id=$2 AND e.school_date=$3::date AND e.verification_status='VERIFIED'`,
+          [actor.schoolId, actor.departmentId, today]
+        ).catch(() => ({ rows: [{ count: 0 }] })) : { rows: [{ count: 0 }] };
+        data.departmentHead = {
+          displayName: req.auth.displayName || 'Department Head',
+          department: dept.rows[0] || null,
+          staffCount: staff.rows.length,
+          verifiedStaffToday: todayPresent.rows[0]?.count || 0,
+          staff: staff.rows
+        };
+      } else if (actor.role === 'SCHOOL_ADMIN') {
+        const counts = await pool.query(
+          `SELECT
+             (SELECT COUNT(*)::int FROM students WHERE school_id=$1 AND active=TRUE) AS "activeStudents",
+             (SELECT COUNT(*)::int FROM school_users WHERE school_id=$1 AND active=TRUE AND role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL','GATE_KEEPER')) AS "activeStaff",
+             (SELECT COUNT(*)::int FROM offline_gate_observations WHERE school_id=$1 AND status IN ('REVIEW_REQUIRED','INVALID_BADGE')) AS "pendingGateReviews"`,
+          [actor.schoolId]
+        );
+        const todayLearners = await pool.query(
+          `SELECT COUNT(DISTINCT student_id)::int AS count FROM attendance_events
+           WHERE school_id=$1 AND school_date=$2::date AND sync_status='ACCEPTED'`,
+          [actor.schoolId, today]
+        );
+        data.schoolAdmin = {
+          displayName: req.auth.displayName || 'School Administrator',
+          ...(counts.rows[0] || {}),
+          learnersSeenToday: todayLearners.rows[0]?.count || 0
+        };
+      } else if (actor.role === 'PRINCIPAL') {
+        const summary = await pool.query(
+          `SELECT
+             (SELECT COUNT(*)::int FROM students WHERE school_id=$1 AND active=TRUE) AS "activeStudents",
+             (SELECT COUNT(*)::int FROM school_users WHERE school_id=$1 AND active=TRUE AND role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL','GATE_KEEPER')) AS "activeStaff",
+             (SELECT COUNT(DISTINCT student_id)::int FROM attendance_events WHERE school_id=$1 AND school_date=$2::date AND sync_status='ACCEPTED') AS "learnersSeenToday",
+             (SELECT COUNT(*)::int FROM school_departments WHERE school_id=$1 AND active=TRUE) AS "activeDepartments"`,
+          [actor.schoolId, today]
+        );
+        const depts = await pool.query(
+          `SELECT d.department_id AS "departmentId", d.department_name AS "departmentName",
+                  COUNT(su.user_id)::int AS "staffCount"
+           FROM school_departments d
+           LEFT JOIN school_users su ON su.school_id=d.school_id AND su.department_id=d.department_id AND su.active=TRUE
+           WHERE d.school_id=$1 AND d.active=TRUE
+           GROUP BY d.department_id, d.department_name
+           ORDER BY d.department_name LIMIT 100`,
+          [actor.schoolId]
+        );
+        data.principal = {
+          displayName: req.auth.displayName || 'Principal',
+          ...(summary.rows[0] || {}),
+          departments: depts.rows
+        };
+      }
+
+      const contentHash = crypto.createHash('sha256').update(JSON.stringify(data)).digest('base64url');
+      const etag = `"snap-v1-${contentHash.slice(0, 24)}"`;
+      res.set('ETag', etag);
+      if (req.headers['if-none-match'] === etag) {
+        return res.status(304).end();
+      }
+      return res.json({
+        snapshotVersion: 1,
+        role: actor.role,
+        schoolId: actor.schoolId,
+        accountId: actor.accountId,
+        departmentId: actor.departmentId,
+        generatedAt: new Date().toISOString(),
+        serverDate: today,
+        etag,
+        data
+      });
+    } catch (error) {
+      console.error('Offline snapshot error:', error.code || error.message);
+      return res.status(503).json({ error: 'Offline snapshot is temporarily unavailable.' });
+    }
+  });
+
+  // Durable receipt lookup for interrupted ack recovery.
+  app.get('/api/offline/receipts/:operationId', authenticateSchoolClient, async (req, res) => {
+    res.set('Cache-Control', 'no-store, private');
+    const actor = actorIdentity(req.auth);
+    if (!actor) return res.status(403).json({ error: 'Not authorized to query sync receipts.' });
+    const operationId = String(req.params.operationId || '').trim();
+    if (!OP_ID.test(operationId)) return res.status(400).json({ error: 'Invalid operation ID.' });
+    try {
+      const found = await pool.query(
+        `SELECT receipt_id AS "receiptId", operation_id AS "operationId", operation_type AS "operationType",
+                outcome, details, received_at AS "receivedAt"
+         FROM offline_sync_receipts
+         WHERE school_id=$1 AND operation_id=$2 AND actor_type=$3 AND actor_id=$4
+         LIMIT 1`,
+        [actor.schoolId, operationId, actor.actorType, actor.accountId]
+      );
+      if (!found.rowCount) return res.json({ confirmed: false });
+      return res.json({ confirmed: true, receipt: found.rows[0] });
+    } catch (error) {
+      console.error('Offline receipt lookup:', error.code || error.message);
+      return res.status(503).json({ error: 'Unable to check server sync receipt.' });
+    }
+  });
+
+  // Bounded server-signed offline Teacher Class QR grant issuance.
+  const qrFeature = require('./school-feature-guard').requireSchoolFeature(pool, 'qr_attendance');
+  app.post('/api/class-qr/offline-grant', authenticateSchoolClient, qrFeature, teacherOnly, async (req, res) => {
+    res.set('Cache-Control', 'no-store, private');
+    if (req.auth.type !== 'SCHOOL_USER' || req.auth.mustChangePassword) {
+      return res.status(403).json({ error: 'Verified teacher account required.' });
+    }
+    const { periodId, devicePublicKey } = req.body || {};
+    const date = typeof req.body?.schoolDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.schoolDate)
+      ? req.body.schoolDate : manilaDate();
+    const today = manilaDate();
+    if (!UUID.test(String(periodId || ''))) {
+      return res.status(400).json({ error: 'Valid class period required.' });
+    }
+    if (date !== today) {
+      return res.status(400).json({ error: 'Offline QR grants can only be issued for the current Manila school date.' });
+    }
+    try {
+      if (await isClassCalendarSuspended(pool, req.auth.schoolId, date)) {
+        return res.status(409).json({ error: 'Classes are suspended today. Offline QR grants are disabled.', code: 'CLASSES_SUSPENDED' });
+      }
+      const finalized = await pool.query(
+        'SELECT 1 FROM class_attendance_finalizations WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date AND finalized=TRUE LIMIT 1',
+        [req.auth.schoolId, periodId, date]
+      );
+      if (finalized.rowCount) {
+        return res.status(409).json({ error: 'Class register is already finalized for today.', code: 'FINALIZED_REGISTER' });
+      }
+      const { checkServerClassSchedulePolicy } = require('./attendance-schedule-policy');
+      const schedulePolicy = await checkServerClassSchedulePolicy(pool, req.auth.schoolId, periodId, date);
+      if (schedulePolicy && !schedulePolicy.eligible) {
+        return res.status(409).json({ error: schedulePolicy.reason, code: schedulePolicy.code });
+      }
+      const pRes = await pool.query(
+        `SELECT p.period_id, p.grade_level, p.section,
+                COALESCE(a.teacher_user_id, cover.substitute_teacher_user_id, regular.teacher_user_id) AS teacher_user_id,
+                COALESCE(a.start_time, p.start_time) AS effective_start,
+                COALESCE(a.end_time, p.end_time) AS effective_end,
+                COALESCE(sub.subject_name, p.subject_name) AS effective_subject,
+                a.adjustment_type
+         FROM class_periods p
+         LEFT JOIN LATERAL (SELECT teacher_user_id FROM teacher_period_assignments t
+           WHERE t.school_id=p.school_id AND t.period_id=p.period_id ORDER BY assignment_id LIMIT 1) regular ON TRUE
+         LEFT JOIN LATERAL (SELECT substitute_teacher_user_id FROM teacher_period_substitutions t
+           WHERE t.school_id=p.school_id AND t.period_id=p.period_id
+           AND t.original_teacher_user_id=regular.teacher_user_id AND t.status='ACTIVE'
+           AND $3::date BETWEEN t.start_date AND t.end_date ORDER BY created_at DESC LIMIT 1) cover ON TRUE
+         LEFT JOIN schedule_day_adjustments a ON a.school_id=p.school_id AND a.period_id=p.period_id AND a.school_date=$3::date
+         LEFT JOIN school_subjects sub ON sub.school_id=a.school_id AND sub.subject_id=a.subject_id
+         WHERE p.school_id=$1 AND p.period_id=$2 AND p.active=TRUE
+           AND (p.effective_from IS NULL OR p.effective_from<=$3::date)
+           AND (p.effective_to IS NULL OR p.effective_to>=$3::date)`,
+        [req.auth.schoolId, periodId, date]
+      );
+      const p = pRes.rows[0];
+      if (!p || p.adjustment_type === 'CANCEL' || !p.teacher_user_id || !p.section || !p.effective_subject) {
+        return res.status(404).json({ error: 'No active scheduled class found for today.', code: 'NOT_SCHEDULED_TODAY' });
+      }
+      if (String(p.teacher_user_id) !== String(req.auth.userId)) {
+        return res.status(403).json({ error: 'Only the assigned teacher may request an offline QR grant for this class.', code: 'NOT_ASSIGNED_TEACHER' });
+      }
+      const start = manilaTime(date, p.effective_start);
+      const end = manilaTime(date, p.effective_end);
+      const close = new Date(end.getTime() - 300000);
+      if (!(end > start) || close <= start || Date.now() >= close.getTime()) {
+        return res.status(409).json({ error: 'The scheduled class QR window has already ended.', code: 'WINDOW_ENDED' });
+      }
+      const grant = issueOfflineClassQrGrant({
+        schoolId: req.auth.schoolId,
+        periodId: p.period_id,
+        schoolDate: date,
+        teacherUserId: req.auth.userId,
+        gradeLevel: p.grade_level,
+        section: p.section,
+        subjectName: p.effective_subject,
+        startsAt: start.getTime(),
+        closesAt: close.getTime(),
+        devicePublicKey,
+        privateKey: process.env.ATTENDIGO_OFFLINE_SIGNING_KEY
+      });
+      return res.json({
+        payload: grant.payload,
+        signature: grant.signature,
+        issuerPublicKey: grant.issuerPublicKey,
+        startsAt: start.toISOString(),
+        expiresAt: new Date(grant.claims.expiresAt).toISOString(),
+        closesAt: close.toISOString()
+      });
+    } catch (error) {
+      if (error instanceof OfflineQrGrantError) {
+        return res.status(error.status).json({ error: error.message });
+      }
+      console.error('Offline QR grant error:', error.code || error.message);
+      return res.status(503).json({ error: 'Offline QR grant is temporarily unavailable.' });
+    }
+  });
+
+  // Authoritative server verification & idempotent recording of an offline Student QR scan.
+  app.post('/api/class-qr/offline-check-in', authenticateSchoolClient, async (req, res) => {
+    res.set('Cache-Control', 'no-store, private');
+    if (req.auth?.type !== 'STUDENT' || req.auth.mustChangePassword) {
+      return res.status(403).json({ error: 'Student login and password setup required.' });
+    }
+    const {
+      operationId, grantPayload, grantSignature, tokenPayload, tokenSignature,
+      capturedAtDevice, expectedStudentAccountId, expectedSchoolId
+    } = req.body || {};
+    if ((expectedStudentAccountId && String(expectedStudentAccountId) !== String(req.auth.studentAccountId)) ||
+        (expectedSchoolId && String(expectedSchoolId) !== String(req.auth.schoolId))) {
+      return res.status(409).json({ error: 'Different student account is active.' });
+    }
+    if (!OP_ID.test(String(operationId || ''))) {
+      return res.status(400).json({ error: 'Valid operation ID is required.' });
+    }
+    const trustedIssuer = issuerPublicKeyJwk();
+    if (!trustedIssuer) {
+      return res.status(503).json({ error: 'Offline QR verification is not configured.' });
+    }
+    const verified = verifyOfflineClassQrToken({
+      grantPayload, grantSignature, tokenPayload, tokenSignature,
+      trustedIssuer, expectedSchoolId: req.auth.schoolId,
+      now: Date.now(), allowPostWindowGraceMs: OFFLINE_CHECKIN_GRACE_MS
+    });
+    if (!verified) {
+      return res.status(400).json({ error: 'Offline class QR grant or signature is invalid, tampered, or expired.' });
+    }
+    const { grant, token } = verified;
+    const payloadHash = crypto.createHash('sha256')
+      .update(JSON.stringify({ grantPayload, grantSignature, tokenPayload, tokenSignature }))
+      .digest('hex');
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1::text), hashtext($2::text))',
+        [String(req.auth.schoolId), grant.periodId + '|' + grant.schoolDate]);
+      // Idempotency receipt check inside the same transaction.
+      const priorReceipt = await client.query(
+        'SELECT receipt_id, actor_type, actor_id, payload_sha256, outcome, details, received_at FROM offline_sync_receipts WHERE school_id=$1 AND operation_id=$2',
+        [req.auth.schoolId, operationId]
+      );
+      if (priorReceipt.rowCount) {
+        const pr = priorReceipt.rows[0];
+        if (pr.actor_type !== 'STUDENT' || pr.actor_id !== String(req.auth.studentAccountId) || pr.payload_sha256 !== payloadHash) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({ error: 'Operation ID was reused for different attendance data.' });
+        }
+        await client.query('COMMIT');
+        return res.json({
+          ok: true,
+          alreadyRecorded: true,
+          receiptId: pr.receipt_id,
+          outcome: pr.outcome,
+          status: pr.details?.attendanceStatus || 'ACCEPTED',
+          receivedAt: pr.received_at
+        });
+      }
+
+      // Enforce finalized register barrier (never overwrite finalized registers).
+      const finalized = await client.query(
+        'SELECT 1 FROM class_attendance_finalizations WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date AND finalized=TRUE',
+        [req.auth.schoolId, grant.periodId, grant.schoolDate]
+      );
+      if (finalized.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({
+          error: 'Class register is already finalized. Show this pending scan to your teacher for review.',
+          code: 'FINALIZED_REGISTER'
+        });
+      }
+
+      // Enforce school calendar suspension policy.
+      if (await isClassCalendarSuspended(client, req.auth.schoolId, grant.schoolDate)) {
+        await client.query('ROLLBACK');
+        return res.status(410).json({ error: 'Classes were suspended for this school date.' });
+      }
+
+      // Enforce active enrollment in the exact class grade/section.
+      const eligible = await client.query(
+        `SELECT 1 FROM students st
+         WHERE st.school_id=$1 AND st.student_id=$2 AND st.active=TRUE
+           AND EXISTS(SELECT 1 FROM student_enrollments e JOIN school_years sy
+             ON sy.school_id=e.school_id AND sy.school_year_id=e.school_year_id
+             WHERE e.school_id=st.school_id AND e.student_id=st.student_id
+               AND e.grade_level=$3 AND lower(e.section)=lower($4)
+               AND e.enrollment_status='ENROLLED' AND sy.status='ACTIVE')`,
+        [req.auth.schoolId, req.auth.studentId, grant.gradeLevel, grant.section]
+      );
+      if (!eligible.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(403).json({ error: 'Student is not enrolled in this class.' });
+      }
+
+      // Ensure class_qr_sessions row exists for the preauthorized class period/date.
+      const startDate = new Date(grant.startsAt);
+      const closeDate = new Date(grant.closesAt);
+      const endDate = new Date(grant.closesAt + 300000);
+      await client.query(
+        `INSERT INTO class_qr_sessions
+           (school_id, period_id, school_date, teacher_user_id, grade_level, section, subject_name, starts_at, ends_at, closes_at, secret)
+         VALUES($1,$2,$3::date,$4,$5,$6,$7,$8,$9,$10,$11)
+         ON CONFLICT(school_id, period_id, school_date) DO NOTHING`,
+        [
+          req.auth.schoolId, grant.periodId, grant.schoolDate, grant.teacherUserId,
+          grant.gradeLevel, grant.section, grant.subjectName,
+          startDate, endDate, closeDate, crypto.randomBytes(32).toString('hex')
+        ]
+      );
+      const sess = await client.query(
+        'SELECT session_id, starts_at, school_date, period_id FROM class_qr_sessions WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date',
+        [req.auth.schoolId, grant.periodId, grant.schoolDate]
+      );
+      const session = sess.rows[0];
+
+      // Determine attendance status from the signed teacher token issuance time (not unverified client clock).
+      const attendanceStatus = token.issuedAt <= grant.startsAt + 600000 ? 'PRESENT' : 'LATE';
+      const existingCheckin = await client.query(
+        'SELECT attendance_status, checked_in_at FROM class_qr_checkins WHERE school_id=$1 AND session_id=$2 AND student_id=$3 LIMIT 1',
+        [req.auth.schoolId, session.session_id, req.auth.studentId]
+      );
+      let outcome = 'ACCEPTED';
+      let finalStatus = attendanceStatus;
+      let checkedInAt = new Date().toISOString();
+
+      if (existingCheckin.rowCount) {
+        outcome = 'DUPLICATE';
+        finalStatus = existingCheckin.rows[0].attendance_status;
+        checkedInAt = existingCheckin.rows[0].checked_in_at;
+      } else {
+        const inserted = await client.query(
+          `INSERT INTO class_qr_checkins
+             (session_id, school_id, student_id, attendance_status, method, recorded_by_user_id, reason)
+           VALUES($1,$2,$3,$4,'QR',$5,$6)
+           ON CONFLICT(session_id, student_id) DO NOTHING RETURNING checkin_id, checked_in_at`,
+          [session.session_id, req.auth.schoolId, req.auth.studentId, attendanceStatus, grant.teacherUserId, 'OFFLINE_SIGNED_GRANT']
+        );
+        if (inserted.rowCount) {
+          checkedInAt = inserted.rows[0].checked_in_at;
+          const eventId = crypto.randomUUID();
+          await client.query(
+            `INSERT INTO attendance_events
+               (event_id, school_id, device_id, student_id, attendance_scope, period_id, event_type,
+                occurred_at_device, school_date, late, sync_status, metadata)
+             VALUES($1,$2,'OFFLINE_CLASS_QR',$3,'CLASS',$4,'TIME_IN',$5,$6::date,$7,'ACCEPTED',$8::jsonb)
+             ON CONFLICT DO NOTHING`,
+            [
+              eventId, req.auth.schoolId, req.auth.studentId, grant.periodId,
+              new Date(token.issuedAt), grant.schoolDate, attendanceStatus === 'LATE',
+              JSON.stringify({
+                source: 'OFFLINE_CLASS_QR',
+                sessionId: session.session_id,
+                operationId,
+                teacherUserId: grant.teacherUserId,
+                tokenNonce: token.nonce,
+                capturedAtDevice: typeof capturedAtDevice === 'string' ? capturedAtDevice.slice(0, 40) : null
+              })
+            ]
+          );
+        } else {
+          outcome = 'DUPLICATE';
+        }
+      }
+
+      const receipt = await client.query(
+        `INSERT INTO offline_sync_receipts
+           (school_id, operation_id, actor_type, actor_id, operation_type, payload_sha256, outcome, details)
+         VALUES($1,$2,'STUDENT',$3,'STUDENT_OFFLINE_QR',$4,$5,$6::jsonb)
+         RETURNING receipt_id, received_at`,
+        [
+          req.auth.schoolId, operationId, String(req.auth.studentAccountId), payloadHash, outcome,
+          JSON.stringify({ sessionId: session.session_id, periodId: grant.periodId, schoolDate: grant.schoolDate, attendanceStatus: finalStatus })
+        ]
+      );
+      await client.query('COMMIT');
+      return res.status(outcome === 'ACCEPTED' ? 201 : 200).json({
+        ok: true,
+        alreadyRecorded: outcome === 'DUPLICATE',
+        outcome,
+        status: finalStatus,
+        checkedInAt,
+        receiptId: receipt.rows[0].receipt_id,
+        receivedAt: receipt.rows[0].received_at
+      });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      console.error('Offline QR check-in error:', error.code || error.message);
+      return res.status(503).json({ error: 'Unable to record offline check-in right now. Keep the pending scan on device.' });
+    } finally {
+      client.release();
+    }
+  });
+}
+
+module.exports = { registerOfflineSyncRoutes, manilaDate, actorIdentity };

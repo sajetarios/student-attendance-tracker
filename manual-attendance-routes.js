@@ -1,5 +1,6 @@
 'use strict';
 const {queueCloudOperation} = require('./cloud-mixed-operations');
+const {checkServerClassSchedulePolicy} = require('./attendance-schedule-policy');
 const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value+'T00:00:00Z'));
 function registerManualAttendanceRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles}) {
  const auth=[authenticateSchoolClient,requireSchoolRoles('TEACHER')];
@@ -50,6 +51,8 @@ function registerManualAttendanceRoutes(app,pool,{authenticateSchoolClient,requi
          [req.auth.schoolId,periodId+'|'+date]);
      const period=await authorizedPeriod(client,req,periodId,date);
      if(!period){await client.query('ROLLBACK');return res.status(403).json({error:'This class is not assigned to you.'});}
+     const schedulePolicy=await checkServerClassSchedulePolicy(client,req.auth.schoolId,periodId,date);
+     if(schedulePolicy&&!schedulePolicy.eligible){await client.query('ROLLBACK');return res.status(409).json({error:schedulePolicy.reason,code:schedulePolicy.code});}
      const suspended=await client.query(`SELECT 1 FROM school_calendar_exceptions e
        JOIN class_periods p ON p.school_id=e.school_id AND p.period_id=$3
        LEFT JOIN schedule_day_adjustments a ON a.school_id=p.school_id AND a.period_id=p.period_id AND a.school_date=e.calendar_date
@@ -57,9 +60,9 @@ function registerManualAttendanceRoutes(app,pool,{authenticateSchoolClient,requi
          AND (e.exception_type='CLOSED' OR (e.exception_type='CLASS_SUSPENSION'
           AND (e.suspension_time IS NULL OR COALESCE(a.end_time,p.end_time)>e.suspension_time)))`,
        [req.auth.schoolId,date,periodId]);
-     if(suspended.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'This class is suspended. Recorded learner attendance is preserved; do not enter new absences for the cancelled period.'});}
+     if(suspended.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'This class is suspended. Recorded learner attendance is preserved; do not enter new absences for the cancelled period.',code:'CLASS_SUSPENDED'});}
      const signed=await client.query('SELECT 1 FROM class_attendance_finalizations WHERE school_id=$1 AND period_id=$2 AND school_date=$3 AND finalized=TRUE',[req.auth.schoolId,periodId,date]);
-       if(signed.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'This register is finalized. Reopen it before editing marks.'});}
+       if(signed.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'This register is finalized. Reopen it before editing marks.',code:'FINALIZED_REGISTER'});}
        // Scope is checked in the database, including the active school-year enrollment.
      const changed=[];
      for(const m of marks){
