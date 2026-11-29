@@ -53,25 +53,23 @@ test('explicit server rejection clears the offline resume authorization',async()
  assert.equal(await reopened.guard.authorize('TEACHER'),null);
  assert.equal(launch(local).guard.current(),null);
 });
-test('network failure offers recovery rather than displaying protected dashboard',async()=>{
- let target=null;const handlers={};const root={dataset:{protectedRole:'STAFF'},style:{}};
+test('network failure mounts the native workspace without redirecting or exposing protected content',async()=>{
+ let target=null,entered=0;const handlers={};const root={dataset:{protectedRole:'STAFF'},style:{}};
  const document={documentElement:root,addEventListener:()=>{}};
- const window={location:{replace:value=>{target=value}},addEventListener:(name,fn)=>{handlers[name]=fn}};
+ const window={AttendigoInlineOffline:{active:()=>false,enter:()=>{entered++;assert.equal(root.style.visibility,'hidden');}},location:{replace:value=>{target=value}},addEventListener:(name,fn)=>{handlers[name]=fn}};
  vm.runInNewContext(guardSource,{document,window,navigator:{onLine:false,serviceWorker:{controller:{}}},sessionStorage:storage(),fetch:async()=>{throw Error('offline')}});
  handlers.pageshow({persisted:true});await new Promise(resolve=>setImmediate(resolve));
- assert.equal(target,'/offline-welcome.html');assert.equal(root.style.visibility,'hidden');
+ assert.equal(target,null);assert.equal(entered,1);assert.equal(root.style.visibility,'hidden');
 });
 
-
-test('verified Gatekeeper recovers directly into scanner, never a cached private dashboard',async()=>{
- let target=null;const handlers={};const root={dataset:{protectedRole:'STAFF'},style:{}};
+test('Gatekeeper legacy stamp cannot select an offline scanner; native runtime alone verifies signed authorization',async()=>{
+ let target=null,entered=0,legacyReads=0;const handlers={};const root={dataset:{protectedRole:'STAFF'},style:{}};
  const document={documentElement:root,addEventListener:()=>{}};
- const window={AttendigoOfflineAccount:{current:role=>role==='GATE_KEEPER'?{role}:null},location:{replace:value=>{target=value}},addEventListener:(name,fn)=>{handlers[name]=fn}};
+ const window={AttendigoOfflineAccount:{current:()=>{legacyReads++;return {role:'GATE_KEEPER'}}},AttendigoInlineOffline:{active:()=>false,enter:()=>{entered++;assert.equal(root.style.visibility,'hidden');}},location:{replace:value=>{target=value}},addEventListener:(name,fn)=>{handlers[name]=fn}};
  vm.runInNewContext(guardSource,{document,window,navigator:{onLine:false,serviceWorker:{controller:{}}},sessionStorage:storage(),fetch:async()=>{throw Error('offline')}});
  handlers.pageshow({persisted:true});await new Promise(resolve=>setImmediate(resolve));
- assert.equal(target,'/gate-offline.html');assert.equal(root.style.visibility,'hidden');
+ assert.equal(target,null);assert.equal(entered,1);assert.equal(legacyReads,0);assert.equal(root.style.visibility,'hidden');
 });
-
 
 test('only explicitly prepared Gatekeeper browser can reopen offline, with bounded account and device expiry',async()=>{
  const local=storage(),first=launch(local,{standalone:false,online:true});

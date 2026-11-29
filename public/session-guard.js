@@ -11,7 +11,7 @@
   let roleReady = document.documentElement.dataset.protectedRole !== 'STAFF';
   const hide = () => { document.documentElement.style.visibility = 'hidden'; };
   const show = () => {
-    if (!validated || !roleReady) return;
+    if (!validated || !roleReady || window.AttendigoInlineOffline?.active()) return;
     const error = document.getElementById('sessionGuardError');
     if (error) error.remove();
     for (const child of document.body.children) child.style.visibility = '';
@@ -22,6 +22,7 @@
 
   async function verify({ block = false } = {}) {
     // Block a first visit or browser-history restoration, not every tab-focus check.
+    if (window.AttendigoInlineOffline?.active()) return;
     if (block || !validated) hide();
     const token = sessionStorage.getItem(tokenKey);
     if (!studentPage && initialToken && token !== initialToken) { redirect(); return; }
@@ -75,11 +76,12 @@
       if (sequence !== checkSequence) return;
       validated = false;
       hide();
-      // Do not unlock a protected dashboard offline. Its public recovery page
-      // exposes only the verified account's separately protected offline tools.
-      if(navigator.onLine===false && navigator.serviceWorker?.controller){
-        const gate = window.AttendigoOfflineAccount?.current('GATE_KEEPER');
-        window.location.replace(gate && !studentPage && document.documentElement.dataset.protectedRole === 'STAFF' ? '/gate-offline.html' : '/offline-welcome.html');
+      // Transport failure is not an authoritative authentication denial.
+      // Mount the signed native workspace in the existing document.
+      if (window.AttendigoInlineOffline || navigator.onLine === false) {
+        const enter = () => { if (window.AttendigoInlineOffline) void window.AttendigoInlineOffline.enter(); };
+        if (window.AttendigoInlineOffline) enter();
+        else document.addEventListener('DOMContentLoaded', enter, { once: true });
         return;
       }
       // Never expose stale protected content when the session cannot be verified.
@@ -92,7 +94,7 @@
         overlay.innerHTML = '<strong>Unable to verify your session</strong><p>Connect to the internet and reload this page to continue securely.</p><button type="button" style="padding:10px 20px;cursor:pointer">Retry</button>';
         document.body.appendChild(overlay);
         overlay.querySelector('button').addEventListener('click', () => verify({ block: true }));
-        const link=document.createElement('a');link.href=(!studentPage && document.documentElement.dataset.protectedRole === 'STAFF' && window.AttendigoOfflineAccount?.current('GATE_KEEPER'))?'/gate-offline.html':'/offline-welcome.html';link.textContent='Open Attendigo offline tools';link.style.marginTop='18px';overlay.appendChild(link);
+        // No standalone legacy tools link. Retry verification in this dashboard.
       }
       document.documentElement.style.visibility = '';
       for (const child of document.body.children) if (child !== overlay) child.style.visibility = 'hidden';

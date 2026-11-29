@@ -9,6 +9,20 @@
   let lastUser = null;
   let snapshotInFlight = null;
   let persistenceRequested = false;
+  let provisioningFlight = null;
+  let provisioningIdentity = null;
+  let retryTimer = null;
+  function publishReadiness(status, detail = {}) {
+    try { window.dispatchEvent(new CustomEvent('attendigo:offline-readiness', {detail:{status,...detail}})); } catch {}
+  }
+  function retryPreparation(user) {
+    if (retryTimer !== null) clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (lastUser === user && navigator.onLine !== false && !document.hidden)
+        void provisionAndSnapshot(user);
+    }, 15000);
+  }
   const lifecycleDiag = {
     lastProvisionStatus: null,
     lastProvisionAt: null,
@@ -266,11 +280,24 @@
     return snapshotInFlight;
   }
 
-  async function provisionAndSnapshot(user) {
+  function provisionAndSnapshot(user) {
+    const identity = JSON.stringify([user?.role,user?.schoolId,user?.studentAccountId || user?.userId,user?.departmentId ?? null]);
+    if (provisioningFlight) {
+      if (provisioningIdentity === identity) return provisioningFlight;
+      // A verified identity change must not inherit the previous account's result.
+      return provisioningFlight.catch(() => {}).then(() => provisionAndSnapshot(user));
+    }
+    provisioningIdentity = identity;
+    provisioningFlight = prepare(user).finally(() => { provisioningFlight = null; provisioningIdentity = null; });
+    return provisioningFlight;
+  }
+
+  async function prepare(user) {
     if (!user || !ROLES.has(user.role) || user.mustChangePassword) {
       return { status: 'INELIGIBLE' };
     }
     lastUser = user;
+    publishReadiness('PREPARING');
     // On a cookie-restored cold browser reopen, sessionStorage may be empty until
     // portal scripts finish loading; sync the server-verified user identity (never
     // a bearer token) so unified outbox auto-sync and Sync Center resolve the owner.
@@ -297,19 +324,36 @@
     if (result?.status === 'READY' && window.AttendigoOfflineAuthorizationStore?.authorize) {
       const claims = await window.AttendigoOfflineAuthorizationStore.authorize(user.role);
       if (claims) {
-        await refreshSnapshot(claims);
+        const refreshed = await refreshSnapshot(claims);
+        const snapshot = await window.AttendigoOfflineSnapshots?.read?.(claims);
+        if (snapshot && ['SAVED','UNCHANGED'].includes(refreshed?.status)) {
+          publishReadiness('READY', {role:claims.role, expiresAt:claims.expiresAt});
+          if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
+        } else {
+          publishReadiness('SNAPSHOT_UNAVAILABLE', {role:claims.role});
+          retryPreparation(user);
+        }
         if (navigator.onLine !== false && window.AttendigoOffline?.sync) {
           void window.AttendigoOffline.sync();
         }
+      } else {
+        publishReadiness('AUTHORIZATION_UNAVAILABLE');
+        retryPreparation(user);
       }
     } else if (result?.status === 'LOCKED' || result?.status === 'ACCOUNT_CHANGED') {
+      publishReadiness(result.status);
       await window.AttendigoOfflineSnapshots?.clearAll?.();
+    } else {
+      publishReadiness(result?.status || 'UNAVAILABLE');
+      retryPreparation(user);
     }
     return result;
   }
 
   async function revokeAll() {
     lastUser = null;
+    if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
+    publishReadiness('LOCKED');
     try { window.__attendigoVerifiedSession = null; } catch {}
     try { window.AttendigoOfflineAccount?.clear?.(); } catch {}
     try { await window.AttendigoOfflineAuthorizationStore?.revokeAll?.(); } catch {}

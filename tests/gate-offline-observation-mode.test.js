@@ -134,9 +134,9 @@ test('the primary Gatekeeper scanner action routes offline before opening the on
  const start=js.indexOf("  $('studentScannerToggle').addEventListener('click', async () => {");
  const end=js.indexOf("  $('gateScanType')?.addEventListener",start);
  assert.ok(start>=0&&end>start);
- let click,target,opened=0;
- vm.runInNewContext(js.slice(start,end),{$:()=>({addEventListener:(event,fn)=>{click=fn;}}),studentQrScanner:null,user:{role:'GATE_KEEPER'},navigator:{onLine:false},window:{location:{assign:path=>{target=path;}}},startStudentScanner:async()=>{opened++;}});
- await click();assert.equal(target,'/portal.html');assert.equal(opened,0);
+ let click,target,opened=0,inline=0;
+ vm.runInNewContext(js.slice(start,end),{$:()=>({addEventListener:(event,fn)=>{click=fn;}}),studentQrScanner:null,user:{role:'GATE_KEEPER'},navigator:{onLine:false},window:{location:{assign:path=>{target=path;}},AttendigoInlineOffline:{enter:()=>{inline++;}}},startStudentScanner:async()=>{opened++;}});
+ await click();assert.equal(target,undefined);assert.equal(inline,1);assert.equal(opened,0);
 });
 
 

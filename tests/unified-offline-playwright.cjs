@@ -211,15 +211,28 @@ async function main() {
               worker.postMessage({ type: 'ATTENDIGO_OFFLINE_RELEASE' }, [ch.port2]);
             });
           });
-          if (swRelease === 'attendigo-v487-native-offline-routing') break;
+          if (swRelease === 'attendigo-v488-in-page-offline') break;
           await onlinePage.waitForTimeout(250);
         }
-        assert.equal(swRelease, 'attendigo-v487-native-offline-routing', 'SW must be v487 for ' + roleName);
-        await onlinePage.waitForTimeout(800);
-
-        // TRUE COLD REOPEN: close the online tab (destroying sessionStorage), go offline, open brand-new tab!
-        await onlinePage.close();
+        assert.equal(swRelease, 'attendigo-v488-in-page-offline', 'SW must be v488 for ' + roleName);
+        // A database existing is not proof of readiness: require a valid signed lease
+        // and a decryptable snapshot before simulating loss of internet.
+        await onlinePage.waitForFunction(async () => {
+          for (const role of ['SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER','PRINCIPAL','STUDENT','PARENT']) {
+            const claims = await window.AttendigoOfflineAuthorizationStore?.authorize(role);
+            if (claims && await window.AttendigoOfflineSnapshots?.read(claims)) return true;
+          }
+          return false;
+        }, null, {timeout:20000});
+        const before = onlinePage.url();
+        await onlinePage.evaluate(() => { window.__offlineInPageProbe = 'original-document'; });
         await context.setOffline(true);
+        await onlinePage.locator('#attendigo-inline-offline #offline-authorized-workspace').waitFor({state:'visible',timeout:20000});
+        assert.equal(onlinePage.url(),before,roleName+' must stay at its existing dashboard URL');
+        assert.equal(await onlinePage.evaluate(()=>window.__offlineInPageProbe),'original-document',roleName+' must retain the original document');
+        assert.equal(await onlinePage.locator('#attendigo-inline-offline a[href="/offline-welcome.html"]').count(),0);
+        // TRUE COLD REOPEN: close the original offline tab, then open the main domain.
+        await onlinePage.close();
         const coldPage = await context.newPage();
         // Test the real browser launch URL, then verify the signed role restores its canonical route.
         await coldPage.goto(origin + '/', { waitUntil: 'domcontentloaded' });
@@ -246,10 +259,10 @@ async function main() {
         assert.match(heading, /Verified offline workspace/, expectedPath + ' unlocked offline for ' + roleName);
         assert.equal(new URL(coldPage.url()).pathname, expectedPath, 'stayed at canonical route offline for ' + roleName);
 
-        // Verify Diagnostics tab works cleanly and reports healthy encrypted storage + v487 release
+        // Verify Diagnostics tab works cleanly and reports healthy encrypted storage + v488 release
         await coldPage.click('.ow-nav-btn[data-view="diagnostics"]');
         const diagText = await coldPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').textContent();
-        assert.match(diagText, /attendigo-v487-native-offline-routing/);
+        assert.match(diagText, /attendigo-v488-in-page-offline/);
         assert.match(diagText, /Healthy/);
         await coldPage.click('.ow-nav-btn[data-view="workspace"]');
 
@@ -516,7 +529,7 @@ async function main() {
       suite: 'unified-offline-playwright',
       engine: engineName,
       status: 'PASS',
-      swRelease: 'attendigo-v487-native-offline-routing',
+      swRelease: 'attendigo-v488-in-page-offline',
       rolesVerified: ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'PRINCIPAL', 'TEACHER', 'GATE_KEEPER', 'PARENT', 'STUDENT'],
       coldReopenVerified: true,
       noFalseStorageUnavailable: true,

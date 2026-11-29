@@ -347,8 +347,8 @@
     return { themePreference: pref, resolvedTheme: resolved, brandColor: p.nav };
   }
 
-  function updateHeaderBranding(schoolName, roleLabel) {
-    const header = document.querySelector('.workspace-header');
+  function updateHeaderBranding(schoolName, roleLabel, root = document) {
+    const header = root.querySelector('.workspace-header');
     const brand = header?.querySelector('.brand');
     if (!brand) return;
     brand.replaceChildren(
@@ -1277,10 +1277,10 @@
     container.append(card);
   }
 
-  async function boot() {
-    const connBadge = document.querySelector('.connection');
-    const lockedPanel = document.querySelector('.workspace-status');
-    const mount = document.getElementById('offline-authorized-workspace');
+  async function boot({ root = document, embedded = false } = {}) {
+    const connBadge = root.querySelector('.connection');
+    const lockedPanel = root.querySelector('.workspace-status');
+    const mount = root === document ? document.getElementById('offline-authorized-workspace') : root.querySelector('#offline-authorized-workspace');
     if (!mount) return;
 
     let reachStatus = await probeReachability();
@@ -1322,7 +1322,7 @@
     const schoolName = snapshot?.data?.school?.schoolName || 'Attendigo School';
     const roleLabel = ROLE_LABELS[claims.role] || claims.role;
     const themeInfo = applyThemeAndPalette(claims, snapshot);
-    updateHeaderBranding(schoolName, roleLabel);
+    updateHeaderBranding(schoolName, roleLabel, root);
     const swRelease = await detectSwRelease();
 
     const periodLabelById = new Map();
@@ -1483,7 +1483,7 @@
     mount.replaceChildren(shell, bottomNav);
     mount.hidden = false;
     if (lockedPanel) lockedPanel.hidden = true;
-    const mainEl = document.querySelector('main.workspace');
+    const mainEl = root.querySelector('main.workspace');
     if (mainEl?.classList) mainEl.classList.add('has-bottom-nav');
 
     window.addEventListener('online', async () => {
@@ -1509,6 +1509,9 @@
   window.AttendigoOfflineDashboardRuntime = runtimeApi;
   window.AttendigoOfflineValidation = runtimeApi;
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => void boot());
-  else void boot();
+  // Portal documents explicitly mount the runtime only on transport failure.
+  // The public cold-start shell can boot itself.
+  const autoBoot = () => { if (document.getElementById('offline-authorized-workspace') && !window.AttendigoInlineOffline?.active()) void boot(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', autoBoot);
+  else autoBoot();
 })();
