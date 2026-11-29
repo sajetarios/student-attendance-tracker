@@ -636,4 +636,17 @@ test('auth-middleware enforces exact X-Attendigo-Queue-Owner matching for STUDEN
   assert.equal(deviceBlocked.status, 401);
 });
 
+test('staging authenticated offline simulator refuses production origins and reconciled de9de13e OB layout CSS is present', () => {
+  const { validateOrigin, ROLE_ROUTES } = require('../scripts/verify-staging-authenticated-offline.cjs');
+  assert.equal(Object.keys(ROLE_ROUTES).length, 7);
+  assert.equal(validateOrigin('https://attendigo-staging.onrender.com'), 'https://attendigo-staging.onrender.com');
+  assert.equal(validateOrigin('http://localhost:39123'), 'http://localhost:39123');
+  assert.throws(() => validateOrigin('https://attendigo.tech'), /production origin/i);
+  assert.throws(() => validateOrigin('https://www.attendigo.tech'), /production origin/i);
+  assert.throws(() => validateOrigin('https://example.com'), /Unsupported staging origin/i);
+  const obCss = fs.readFileSync(path.join(__dirname, '..', 'public/attendigo-form-overlap-guard.css'), 'utf8');
+  assert.match(obCss, /OB completion: isolate the native iOS date picker/);
+});
+
+
 

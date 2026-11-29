@@ -30,6 +30,10 @@ async function waitCandidate(){
  assert.equal(reachJson.ok,true);
  assert.equal(reachJson.dbAvailable,true);
  console.log('staging reachability ok=true dbAvailable=true offlineSigningConfigured='+String(reachJson.offlineSigningConfigured));
+ assert.equal(reachJson.offlineSigningConfigured,true,'Staging ATTENDIGO_OFFLINE_SIGNING_KEY must be configured with a valid base64 PKCS#8 DER EC prime256v1 private key');
+ const obCss=await fetch(origin+'/attendigo-form-overlap-guard.css?v=2',{cache:'no-store',signal:AbortSignal.timeout(20000)});
+ assert.equal(obCss.status,200);
+ assert.ok((await obCss.text()).includes('OB completion: isolate the native iOS date picker'),'staging must include reconciled production commit de9de13e');
  const shell=await fetch(origin+'/offline-dashboard.html',{cache:'no-store',signal:AbortSignal.timeout(20000)});
  assert.equal(shell.status,200);
  assert.ok((await shell.text()).includes('attendigo-public-shell'));
