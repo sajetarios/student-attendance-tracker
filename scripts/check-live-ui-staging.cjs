@@ -6,20 +6,32 @@ const origin='https://attendigo-staging.onrender.com';
 const cache=fs.readFileSync('public/sw.js','utf8').match(/const CACHE = "([^"]+)"/)[1];
 const version=fs.readFileSync('public/portal-login.html','utf8').match(/href="(\/attendigo-experience\.css\?v=\d+)"/)[1];
 async function waitCandidate(){
+ let lastDetail='no response';
  for(let i=0;i<50;i++){
   try{
    const res=await fetch(origin+'/sw.js?release='+encodeURIComponent(cache),{cache:'no-store',signal:AbortSignal.timeout(15000)});
-   if(res.ok&&(await res.text()).includes('const CACHE = "'+cache+'"'))return;
-  }catch{}
+   const text=await res.text();
+   const seen=(text.match(/const CACHE = "([^"]+)"/)||[])[1]||'none';
+   lastDetail='HTTP '+res.status+' observedCache='+seen;
+   if(res.ok&&text.includes('const CACHE = "'+cache+'"'))return;
+  }catch(e){lastDetail=String(e?.message||e);}
   await new Promise(resolve=>setTimeout(resolve,6000));
  }
- throw new Error('Exact candidate service worker not available on staging');
+ throw new Error('Exact candidate service worker ('+cache+') not available on staging; last='+lastDetail);
 }
 (async()=>{
  await waitCandidate();
  const css=await fetch(origin+version,{cache:'no-store',signal:AbortSignal.timeout(20000)});
  assert.equal(css.status,200);
  assert.ok((await css.text()).includes('--ax-card-radius'));
+ const reach=await fetch(origin+'/api/offline/reachability',{cache:'no-store',signal:AbortSignal.timeout(20000)});
+ assert.equal(reach.status,200,'staging /api/offline/reachability must return 200');
+ const reachJson=await reach.json();
+ assert.equal(reachJson.ok,true);
+ assert.equal(reachJson.dbAvailable,true);
+ const shell=await fetch(origin+'/offline-dashboard.html',{cache:'no-store',signal:AbortSignal.timeout(20000)});
+ assert.equal(shell.status,200);
+ assert.ok((await shell.text()).includes('attendigo-public-shell'));
  for(const engine of [chromium,webkit]){
   const browser=await engine.launch({headless:true});
   try{
@@ -38,7 +50,8 @@ async function waitCandidate(){
      assert.equal(await page.locator('#schoolMode').getAttribute('aria-pressed'),'true');
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'horizontal overflow '+width);
      assert.equal((await context.request.get(origin+'/api/auth/me')).status(),401);
-     console.log(engine.name()+' staging public login and session boundary '+width+'px passed');
+     assert.equal((await context.request.get(origin+'/api/offline/snapshot')).status(),401);
+     console.log(engine.name()+' staging public login, offline shell and session boundary '+width+'px passed');
     }finally{await context.close();}
    }
   }finally{await browser.close();}
