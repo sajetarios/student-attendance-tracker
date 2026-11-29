@@ -426,6 +426,17 @@
     const policy = window.AttendigoOfflineDashboardPolicy;
     const store = window.AttendigoOfflineAuthorizationStore;
     if (!policy || !store) return null;
+    // Launch paths have no role identity of their own. Discover exactly one
+    // cryptographically verified device lease; ambiguity must fail closed.
+    if (['/', '/index.html', '/portal-login.html', '/offline-dashboard.html'].includes(pathname)) {
+      const matches = [];
+      for (const role of Object.keys(ROLE_LABELS)) {
+        const claims = await store.authorize(role);
+        const route = policy.routeForRole(role);
+        if (claims && claims.role === role && route) matches.push({ workspace: policy.workspaceForPath(route), claims, route });
+      }
+      return matches.length === 1 ? matches[0] : null;
+    }
     const workspace = policy.workspaceForPath(pathname);
     if (!workspace) return null;
     for (const role of workspace.roles) {
@@ -567,6 +578,65 @@
     return card;
   }
 
+  // Reuse the bundled, precached camera library inside the verified workspace.
+  // A decoded QR only fills the existing validated input: saving remains explicit.
+  let nativeCameraLibrary = null;
+  function nativeCamera(input, feedback, claims, onDecoded) {
+    const reader = el('div', { id: 'native-offline-camera-' + claims.role, hidden: true });
+    let scanner = null, opening = false, active = false, cancelled = false;
+    const open = el('button', { type: 'button', className: 'ow-btn', textContent: 'Open camera' });
+    const stop = el('button', { type: 'button', className: 'ow-btn', textContent: 'Close camera', hidden: true });
+    async function close() {
+      cancelled = true;
+      if (opening) return;
+      const current = scanner;
+      scanner = null;
+      if (current && active) { try { await current.stop(); } catch {} }
+      active = false;
+      if (current) { try { current.clear(); } catch {} }
+      reader.hidden = true; stop.hidden = true; open.disabled = false;
+    }
+    stop.addEventListener('click', () => void close());
+    open.addEventListener('click', async () => {
+      if (opening || active) return;
+      opening = true; cancelled = false; open.disabled = true; stop.hidden = false; reader.hidden = false;
+      try {
+        const verified = await window.AttendigoOfflineAuthorizationStore.authorize(claims.role);
+        if (!verified || verified.accountId !== claims.accountId || verified.schoolId !== claims.schoolId)
+          throw Error('Offline authorization unavailable. Reconnect to sign in.');
+        if (!window.Html5Qrcode) {
+          if (!nativeCameraLibrary) nativeCameraLibrary = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = '/vendor/html5-qrcode.min.js';
+            script.onload = () => window.Html5Qrcode ? resolve() : reject(Error('Camera library unavailable'));
+            script.onerror = () => reject(Error('Camera library unavailable'));
+            document.head.append(script);
+          }).catch(err => { nativeCameraLibrary = null; throw err; });
+          await nativeCameraLibrary;
+        }
+        if (cancelled) return;
+        scanner = new window.Html5Qrcode(reader.id);
+        await scanner.start({ facingMode: 'environment' }, { fps: 10 }, raw => {
+          if (cancelled) return;
+          input.value = raw;
+          if (onDecoded) onDecoded();
+          feedback.textContent = 'QR read. Verify the details and use the record button.';
+          void close();
+        }, () => {});
+        active = true;
+      } catch (error) {
+        feedback.textContent = error.message || 'Camera unavailable. Enter the QR code manually.';
+        cancelled = true;
+      } finally {
+        opening = false;
+        if (cancelled || !active) await close();
+      }
+    });
+    window.addEventListener('pagehide', () => void close());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) void close(); });
+    return el('div', {}, el('div', { className: 'ow-row' }, open, stop), reader);
+  }
+
   function renderGatekeeperWorkspace(container, claims, snapshot, refreshQueue) {
     const dir = snapshot?.data?.directory || { learners: [], staff: [] };
     const allEntries = [...(dir.learners || []), ...(dir.staff || [])];
@@ -640,10 +710,7 @@
         el('div', { className: 'ow-row' }, input, recordBtn),
         lookupPreview,
         feedback,
-        el('p', { className: 'ow-note' },
-          'Need camera capture or existing passphrase-locked scans? ',
-          el('a', { href: '/gate-offline.html', textContent: 'Open prepared Gatekeeper scanner' })
-        )
+        nativeCamera(input, feedback, claims, updatePreview)
       )
     );
   }
@@ -656,7 +723,7 @@
       container.append(el('section', { className: 'ow-card' },
         el('h2', { textContent: 'Class Attendance' }),
         el('p', { textContent: 'No cached assigned classes found in this snapshot. Reconnect once to load your schedule and rosters.' }),
-        el('a', { href: '/offline-sheet.html', textContent: 'Open prepared offline class sheets' })
+        el('p', { className: 'ow-note', textContent: 'New class attendance requires a valid cached schedule.' })
       ));
       return { refreshClassView() {} };
     }
@@ -1067,7 +1134,7 @@
         }
         const raw = qrInput.value.trim();
         if (!student.offlineQrIssuerPublicKey) {
-          feedback.textContent = 'Offline QR verification key is not present in this snapshot. Reconnect once or use the prepared scanner.';
+          feedback.textContent = 'Offline QR verification key is not present in this snapshot. Reconnect to refresh the verified snapshot.';
           return;
         }
         scanBtn.disabled = true;
@@ -1129,7 +1196,7 @@
         feedback,
         el('h3', { textContent: 'Recent Synced Records (read-only cache)' }),
         historyList,
-        el('p', { className: 'ow-note' }, el('a', { href: '/student-qr-offline.html', textContent: 'Open standalone camera QR scanner' }))
+        nativeCamera(qrInput, feedback, claims)
       )
     );
   }
@@ -1235,6 +1302,11 @@
     }
 
     const { claims } = auth;
+    if (auth.route && window.location.pathname !== auth.route) {
+      // Stay in the already-loaded public shell. Do not issue another navigation
+      // or carry query parameters from the login URL into the role dashboard.
+      window.history.replaceState(null, '', auth.route);
+    }
     const snapshot = window.AttendigoOfflineSnapshots
       ? await window.AttendigoOfflineSnapshots.read(claims)
       : null;

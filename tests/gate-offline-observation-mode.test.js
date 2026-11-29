@@ -103,7 +103,7 @@ test('device encryption, scope matching and cache controls preserve online permi
  assert.doesNotMatch(sw.split('const SHELL = [')[1]?.split('];')[0]||'',/\"\/portal\.html\"/);
  assert.match(sql,/CHECK\(status IN \('REVIEW_REQUIRED','INVALID_BADGE','CLOSED_REVIEWED','DISMISSED'\)\)/);
  assert.match(server,/registerGateOfflineRoutes\(app,pool/);
- assert.match(portal,/gateOfflineCaptureLink/);
+ assert.doesNotMatch(portal,/gateOfflineCaptureLink/); assert.match(portal,/gateOfflineReadiness/);
  assert.doesNotMatch(js,/localStorage\.setItem/);
 });
 
@@ -136,7 +136,7 @@ test('the primary Gatekeeper scanner action routes offline before opening the on
  assert.ok(start>=0&&end>start);
  let click,target,opened=0;
  vm.runInNewContext(js.slice(start,end),{$:()=>({addEventListener:(event,fn)=>{click=fn;}}),studentQrScanner:null,user:{role:'GATE_KEEPER'},navigator:{onLine:false},window:{location:{assign:path=>{target=path;}}},startStudentScanner:async()=>{opened++;}});
- await click();assert.equal(target,'/gate-offline.html');assert.equal(opened,0);
+ await click();assert.equal(target,'/portal.html');assert.equal(opened,0);
 });
 
 

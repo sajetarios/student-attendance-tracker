@@ -16,8 +16,7 @@
     <h1 id="workspace-title">Offline dashboard</h1>
     <p role="status">Your connection is unavailable. Private school records and attendance controls stay locked until this device's offline authorization can be verified.</p>
     <form method="get"><button type="submit">Retry connection</button></form>
-    <p class="secondary">Existing prepared attendance tools remain available through the protected recovery workflow.</p>
-    <a href="/offline-welcome.html">Attendance recovery</a>
+    <details><summary>Recover previously saved attendance</summary><p class="secondary">Only use recovery if records were saved using an older version. New attendance uses the native workspace.</p><a href="/offline-welcome.html">Legacy record recovery</a></details>
   </section>
   <!-- Private components may be mounted only by the verified offline lease and snapshot pipeline. -->
   <section id="offline-authorized-workspace" hidden aria-label="Authorized workspace"></section>
@@ -28,6 +27,6 @@
 <script src="/offline-snapshot-store.js?v=1" defer></script>
 <script src="/offline-qr-client.js?v=1" defer></script>
 <script src="/offline-attendance.js?v=5" defer></script>
-<script src="/offline-dashboard-runtime.js?v=1" defer></script>
+<script src="/offline-dashboard-runtime.js?v=2" defer></script>
 </body>
 </html>

@@ -44,7 +44,7 @@ test('public shell is nonpersonal, fail-closed, and loads only allowlisted offli
     '/offline-snapshot-store.js?v=1',
     '/offline-qr-client.js?v=1',
     '/offline-attendance.js?v=5',
-    '/offline-dashboard-runtime.js?v=1'
+    '/offline-dashboard-runtime.js?v=2'
   ]);
   assert.match(html,/href="\/offline-welcome\.html"/);
   assert.ok(fs.existsSync(path.join(__dirname,'../public/offline-dashboard-shell.css')));
@@ -84,7 +84,7 @@ function workerHarness({network=async()=>{throw Error('offline');},shell=true}={
 test('public dashboard shell, stylesheet and verification runtime are required before service worker activation',async()=>{
   const h=workerHarness();
   await h.install();
-  for(const required of ['/offline-dashboard.html','/offline-dashboard-shell.css?v=2','/offline-dashboard-policy.js?v=1','/offline-lease-crypto.js?v=1','/offline-authorization-store.js?v=1','/offline-snapshot-store.js?v=1','/offline-qr-client.js?v=1','/offline-dashboard-runtime.js?v=1'])
+  for(const required of ['/offline-dashboard.html','/offline-dashboard-shell.css?v=2','/offline-dashboard-policy.js?v=1','/offline-lease-crypto.js?v=1','/offline-authorization-store.js?v=1','/offline-snapshot-store.js?v=1','/offline-qr-client.js?v=1','/offline-dashboard-runtime.js?v=2'])
     assert.ok(h.added.includes(required),'missing required asset '+required);
   for(const route of ['/portal.html','/principal.html','/parent-portal.html','/student-portal.html'])
     assert.ok(!h.added.includes(route));
@@ -112,11 +112,11 @@ test('server errors select the public shell but authorization denials remain aut
     }
   }
 });
-test('missing shell fails closed and does not replace existing Student or Staff recovery',async()=>{
+test('missing native shell fails closed instead of launching legacy recovery',async()=>{
   const h=workerHarness({shell:false});
   assert.match(await (await h.navigate('/principal.html')).text(),/Connection unavailable/);
-  assert.equal(await (await h.navigate('/student-portal.html')).text(),'legacy student scanner');
-  assert.equal(await (await h.navigate('/portal.html')).text(),'legacy recovery');
+  assert.match(await (await h.navigate('/student-portal.html')).text(),/Connection unavailable/);
+  assert.match(await (await h.navigate('/portal.html')).text(),/Connection unavailable/);
   assert.equal(h.writes.length,0);
 });
 test('credential query on Principal dashboard is redirected before network access',async()=>{
@@ -125,4 +125,17 @@ test('credential query on Principal dashboard is redirected before network acces
   assert.equal(r.status,303);
   assert.equal(h.requests.length,0);
   assert.equal(h.matched.length,0);
+});
+
+ test('main domain and PWA launch routes open only the locked native shell on outage',async()=>{
+  for(const route of ['/','/index.html','/portal-login.html','/offline-dashboard.html']){
+    for(const network of [async()=>{throw Error('offline');},async()=>new Response('outage',{status:503})]){
+      const h=workerHarness({network});
+      assert.equal(await (await h.navigate(route)).text(),'locked public dashboard shell');
+      assert.deepEqual(h.matched,['/offline-dashboard.html']);
+    }
+    const denied=workerHarness({network:async()=>new Response('denied',{status:403})});
+    assert.equal((await denied.navigate(route)).status,403);
+    assert.deepEqual(denied.matched,[]);
+  }
 });

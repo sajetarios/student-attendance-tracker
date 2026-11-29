@@ -225,7 +225,7 @@ async function runEngine(engineName, origin, state) {
           return version === undefined ? origOpen(name) : origOpen(name, version);
         };
       });
-      await coldPage.goto(origin + '/portal.html', { waitUntil: 'domcontentloaded' });
+      await coldPage.goto(origin + '/portal-login.html', { waitUntil: 'domcontentloaded' });
       await coldPage.locator('#offline-authorized-workspace').waitFor({ state: 'visible', timeout: 15000 });
 
       const initialState = await coldPage.evaluate(() => ({
