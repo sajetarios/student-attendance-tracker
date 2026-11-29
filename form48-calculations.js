@@ -16,6 +16,7 @@ function implausibleSlot(slots,hours){
  // Chronology is independent of configured hours. Compare every known slot in order.
  const observed=SLOTS.map(s=>minuteOf(slots[s])).filter(n=>n!==null);
  if(observed.some((n,i)=>i>0&&n<observed[i-1]))return true;
+ if(['AM','PM'].some(session=>isTime(slots[session+'_IN'])&&slots[session+'_IN']===slots[session+'_OUT']))return true;
  if(!validHours(hours))return false;
  const h=Object.fromEntries(SLOTS.map(s=>[s,minuteOf(hours[s])]));
  return SLOTS.some(slot=>{
