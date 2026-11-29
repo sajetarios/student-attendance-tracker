@@ -231,6 +231,8 @@ registerGateDtrReviewRoutes(app, pool, { authenticateSchoolClient, requireSchool
 registerMissingScanRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 const { registerGateOfflineRoutes } = require('./gate-offline-routes');
 registerGateOfflineRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles});
+const { registerOfflineSyncRoutes } = require('./offline-sync-routes');
+registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerForm48ReviewRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerManualAttendanceRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerClassFinalizationRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });

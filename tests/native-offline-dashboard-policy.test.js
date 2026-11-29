@@ -29,12 +29,23 @@ test('route policy is immutable and has no account authorization API',()=>{
   assert.ok(Object.isFrozen(policy));
   assert.throws(()=>policy.workspaceForPath('/portal.html').roles.push('SUPER_ADMIN'),TypeError);
 });
-test('public shell is nonpersonal and fail-closed until verified authorization is implemented',()=>{
+test('public shell is nonpersonal, fail-closed, and loads only allowlisted offline verification scripts',()=>{
   const html=fs.readFileSync(path.join(__dirname,'../public/offline-dashboard.html'),'utf8');
   assert.match(html,/<meta name="attendigo-public-shell" content="native-dashboard-v1">/);
   assert.match(html,/<section id="offline-authorized-workspace" hidden aria-label="Authorized workspace"><\/section>/);
   assert.match(html,/stay locked until this device's offline authorization can be verified/);
-  assert.doesNotMatch(html,/<script\b|<iframe\b|<input\b|localStorage|sessionStorage|https?:\/\//i);
+  // Never allow inline scripts, iframes, static inputs, Web Storage references, or external origins.
+  assert.doesNotMatch(html,/<script\b(?![^>]*\bsrc="\/offline-[a-z-]+\.js\?v=\d+")|<iframe\b|<input\b|localStorage|sessionStorage|https?:\/\//i);
+  const scripts=[...html.matchAll(/<script\s+src="([^"]+)"\s+defer><\/script>/g)].map(m=>m[1]);
+  assert.deepEqual(scripts,[
+    '/offline-dashboard-policy.js?v=1',
+    '/offline-lease-crypto.js?v=1',
+    '/offline-authorization-store.js?v=1',
+    '/offline-snapshot-store.js?v=1',
+    '/offline-qr-client.js?v=1',
+    '/offline-attendance.js?v=5',
+    '/offline-dashboard-runtime.js?v=1'
+  ]);
   assert.match(html,/href="\/offline-welcome\.html"/);
   assert.ok(fs.existsSync(path.join(__dirname,'../public/offline-dashboard-shell.css')));
 });
@@ -70,16 +81,16 @@ function workerHarness({network=async()=>{throw Error('offline');},shell=true}={
   }
   return {navigate,install,matched,requests,added,writes};
 }
-test('public dashboard shell and stylesheet are required before service worker activation',async()=>{
+test('public dashboard shell, stylesheet and verification runtime are required before service worker activation',async()=>{
   const h=workerHarness();
   await h.install();
-  assert.ok(h.added.includes('/offline-dashboard.html'));
-  assert.ok(h.added.includes('/offline-dashboard-shell.css?v=1'));
+  for(const required of ['/offline-dashboard.html','/offline-dashboard-shell.css?v=2','/offline-dashboard-policy.js?v=1','/offline-lease-crypto.js?v=1','/offline-authorization-store.js?v=1','/offline-snapshot-store.js?v=1','/offline-qr-client.js?v=1','/offline-dashboard-runtime.js?v=1'])
+    assert.ok(h.added.includes(required),'missing required asset '+required);
   for(const route of ['/portal.html','/principal.html','/parent-portal.html','/student-portal.html'])
     assert.ok(!h.added.includes(route));
 });
-test('Principal and Parent cold reopen return a locked public shell at their existing route',async()=>{
-  for(const route of ['/principal.html','/parent-portal.html']){
+test('all four canonical dashboard routes cold reopen into the locked public shell at their existing route when shell is cached',async()=>{
+  for(const route of ['/portal.html','/principal.html','/parent-portal.html','/student-portal.html']){
     const h=workerHarness();
     assert.equal(await (await h.navigate(route)).text(),'locked public dashboard shell');
     assert.deepEqual(h.matched,['/offline-dashboard.html']);

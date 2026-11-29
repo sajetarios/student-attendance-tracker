@@ -1190,12 +1190,14 @@
    try{
     const r=await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin',cache:'no-store'});
     if(!r.ok)throw Error('Sign-out failed. Please retry.');
+    try{await window.AttendigoOfflineLifecycle?.signOut?.();}catch{}
     sessionStorage.removeItem('schoolAttendance.accessToken');
     sessionStorage.removeItem('schoolAttendance.user');
     window.location.replace('/portal-login.html');
    }catch(error){status(error.message,'error');button.disabled=false;}
   });
   const me=await getSession();if(!me)return;
+  try{window.dispatchEvent(new CustomEvent('attendigo:session-verified',{detail:{user:me}}));}catch{}
   currentRole=me.role;
   const openLeaveLink=()=>{if(location.hash==='#leaveApprovals')switchSection('priorities');};
   window.addEventListener('hashchange',openLeaveLink);openLeaveLink();

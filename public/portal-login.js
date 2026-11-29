@@ -31,6 +31,7 @@
     try{
       const response=await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin',cache:'no-store'});
       if(!response.ok)throw Error('Could not sign out the previous account.');
+      try{await window.AttendigoOfflineLifecycle?.signOut?.();}catch{}
       window.AttendigoOfflineAccount?.clear();
       sessionStorage.removeItem('schoolAttendance.accessToken');
       sessionStorage.removeItem('schoolAttendance.user');

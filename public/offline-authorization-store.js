@@ -118,5 +118,20 @@
    return true;
   });
  }
- window.AttendigoOfflineAuthorizationStore=Object.freeze({checkpoint,begin,complete,authorize,revoke,revokeAll,revokeOtherRoles});
+ async function getDevicePublicKey(role){
+  const claims=await authorize(role);
+  if(!claims)return null;
+  const row=await read(role);
+  if(row?.state!=='AUTHORIZED'||!row.device?.publicKey)return null;
+  return {...row.device.publicKey};
+ }
+ async function signWithDeviceKey(role,bytes){
+  const claims=await authorize(role);
+  if(!claims||!bytes)return null;
+  const row=await read(role);
+  if(row?.state!=='AUTHORIZED'||!row.device?.privateKey||row.device.privateKey.extractable)return null;
+  const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},row.device.privateKey,bytes);
+  return new Uint8Array(sig);
+ }
+ window.AttendigoOfflineAuthorizationStore=Object.freeze({checkpoint,begin,complete,authorize,revoke,revokeAll,revokeOtherRoles,getDevicePublicKey,signWithDeviceKey});
 })();

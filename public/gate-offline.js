@@ -119,7 +119,7 @@ async function registerShell(){
  // A populated installation cache alone does not establish navigation control.
  // Wait for the controller to activate and identify this release before promising
  // that a newly opened browser can load the scanner with no network.
- const release='attendigo-v480-attendance-reconciliation';
+ const release='attendigo-v483-unified-offline-first';
  const controlled=async()=>{
   const worker=navigator.serviceWorker.controller;
   if(!worker||typeof MessageChannel!=='function')return false;

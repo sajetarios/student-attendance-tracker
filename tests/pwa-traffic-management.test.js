@@ -36,10 +36,19 @@ test('shared PWA install keeps required offline tools ready with bounded network
   assert.equal(activated, true);
   assert.ok(peak <= 4, 'no more than four precache downloads at a time');
   assert.equal(new Set(requests).size, requests.length);
-  const nativeShell = ['/offline-dashboard.html', '/offline-dashboard-shell.css?v=1'];
+  const nativeShell = [
+    '/offline-dashboard.html',
+    '/offline-dashboard-shell.css?v=2',
+    '/offline-dashboard-policy.js?v=1',
+    '/offline-lease-crypto.js?v=1',
+    '/offline-authorization-store.js?v=1',
+    '/offline-snapshot-store.js?v=1',
+    '/offline-qr-client.js?v=1',
+    '/offline-dashboard-runtime.js?v=1'
+  ];
   for (const asset of nativeShell) assert.ok(requests.includes(asset), 'missing public native shell asset ' + asset);
   assert.ok(requests.filter(url => !nativeShell.includes(url)).length <= 32, 'no unrelated portal-wide precache');
-  assert.ok(requests.length <= 34, 'only two additional public shell assets allowed');
+  assert.ok(requests.length <= 32 + nativeShell.length, 'only allowlisted public shell assets allowed');
   for (const page of ['offline-welcome.html', 'offline-sheet.html', 'gate-offline.html', 'student-qr-offline.html']) {
     assert.ok(requests.includes('/' + page));
     const html = fs.readFileSync(path.join(publicDir, page), 'utf8');
@@ -48,7 +57,8 @@ test('shared PWA install keeps required offline tools ready with bounded network
     }
   }
   const shell = fs.readFileSync(path.join(publicDir, 'offline-dashboard.html'), 'utf8');
-  for (const match of shell.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)=["'](\/[^"']+)["']/gi)) assert.ok(nativeShell.includes(match[1]), 'unexpected shell dependency ' + match[1]);
+  const shellAllowed = new Set([...nativeShell, '/offline-attendance.js?v=5']);
+  for (const match of shell.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)=["'](\/[^"']+)["']/gi)) assert.ok(shellAllowed.has(match[1]), 'unexpected shell dependency ' + match[1]);
   assert.ok(requests.includes('/vendor/html5-qrcode.min.js'));
   assert.ok(!requests.some(url => /principal-dashboard|parent-admin|portal\.js/.test(url)));
 });
@@ -60,7 +70,7 @@ test('a failed essential offline download does not replace the active worker', a
 });
 
 test('a failed public native shell dependency also prevents activation', async () => {
-  const { error, activated } = await simulateInstall('/offline-dashboard-shell.css?v=1');
+  const { error, activated } = await simulateInstall('/offline-dashboard-shell.css?v=2');
   assert.ok(error);
   assert.equal(activated, false);
 });

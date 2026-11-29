@@ -5,7 +5,13 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const userKey = 'schoolAttendance.user';
-  const typeNames = { QR_SCAN: 'QR scan', MANUAL_MARKS: 'Manual correction', REGISTER_SIGNOFF: 'Register sign-off' };
+  const typeNames = {
+    QR_SCAN: 'QR scan',
+    MANUAL_MARKS: 'Manual correction',
+    REGISTER_SIGNOFF: 'Register sign-off',
+    GATE_OBSERVATION: 'Gate observation',
+    STUDENT_OFFLINE_QR: 'Student class QR'
+  };
   const statusNames = { PENDING: 'Waiting to sync', REVIEW: 'Needs review' };
   const role = () => {
     try { return JSON.parse(sessionStorage.getItem(userKey) || '{}'); }
@@ -201,13 +207,19 @@
     // a device queue event with an administrator cloud-status fetch.
   }
 
-  async function renderSummary(summary) {
+  async function renderSummary(summary, reachability = null, legacy = null) {
     if (!dialog) return;
     const network = $('ascNetwork');
-    network.dataset.state = connected() ? 'online' : 'offline';
-    network.textContent = connected()
-      ? '● Network available · Checking school records still requires server confirmation'
-      : '● Offline · Records stay encrypted on this device until connectivity returns';
+    const onlineNow = connected();
+    const serverReachable = reachability ? Boolean(reachability.ok) : null;
+    network.dataset.state = !onlineNow ? 'offline' : serverReachable === false ? 'warning' : 'online';
+    network.textContent = !onlineNow
+      ? '● Offline · Records stay encrypted on this device until connectivity returns'
+      : serverReachable === false
+        ? '● Network available · School server or database is currently unreachable. Queued records retained.'
+        : serverReachable === true
+          ? '● School server reachable · Confirming records requires server acknowledgment'
+          : '● Network available · Checking school records still requires server confirmation';
     const metrics = $('ascMetrics');
     metrics.replaceChildren();
     if (summary.storageUnavailable) {
@@ -232,12 +244,20 @@
     }
     $('ascQueueCount').textContent = summary.pending + (summary.pending === 1 ? ' item' : ' items');
     $('ascLastConfirmed').textContent = summary.lastConfirmedAt
-      ? 'Most recent school-server acceptance on this device: ' + time(summary.lastConfirmedAt)
-      : 'No school-server acceptance confirmed during this page visit.';
-    $('ascSyncNow').disabled = !connected() || !role().schoolId || !role().userId || !summary.waiting || Boolean(summary.syncing);
+      ? 'Most recent school-server acceptance on this device: ' + time(summary.lastConfirmedAt) +
+        (summary.confirmedCount ? ' (' + summary.confirmedCount + ' confirmed receipt' + (summary.confirmedCount === 1 ? '' : 's') + ')' : '')
+      : 'No school-server acceptance confirmed on this device yet.';
+    $('ascSyncNow').disabled = !onlineNow || serverReachable === false || !role().schoolId || !(role().userId || role().studentAccountId) || !summary.waiting || Boolean(summary.syncing);
     $('ascFeedback').textContent = statusMessage || summary.syncMessage || '';
     const list = $('ascQueueList');
     list.replaceChildren();
+    if (legacy && (legacy.gateLegacyProfilePresent || legacy.studentLegacyScans > 0 || legacy.offlineSheetCount > 0)) {
+      const notes = [];
+      if (legacy.gateLegacyProfilePresent) notes.push('legacy Gatekeeper encrypted profile');
+      if (legacy.studentLegacyScans > 0) notes.push(legacy.studentLegacyScans + ' legacy student scan(s)');
+      if (legacy.offlineSheetCount > 0) notes.push(legacy.offlineSheetCount + ' legacy offline class sheet(s)');
+      list.append(element('p', 'asc-empty', 'Separate legacy offline storage detected (not double-counted above): ' + notes.join(' · ') + '.'));
+    }
     let records = [];
     try { records = await getQueue().pending(); }
     catch (error) { list.append(element('p', 'asc-empty', 'Device queue unavailable: ' + error.message)); return; }
@@ -270,7 +290,16 @@
       const summary = await getQueue().snapshot();
       updateSummary(summary);
       if (dialog.open) {
-        await renderSummary(summary);
+        const u = role();
+        const reachability = window.AttendigoOfflineLifecycle?.checkReachability
+          ? await window.AttendigoOfflineLifecycle.checkReachability().catch(() => null)
+          : null;
+        const legacy = window.AttendigoOfflineSnapshots?.readLegacyInventory
+          ? await window.AttendigoOfflineSnapshots.readLegacyInventory({
+              schoolId: u.schoolId, accountId: u.role === 'STUDENT' ? (u.studentAccountId || u.userId) : u.userId
+            }).catch(() => null)
+          : null;
+        await renderSummary(summary, reachability, legacy);
         $('ascCloudSection').hidden = !isAdmin();
         if (isAdmin() && includeCloud) await loadCloud();
       }

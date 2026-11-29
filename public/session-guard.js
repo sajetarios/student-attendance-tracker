@@ -37,6 +37,7 @@
       if (sequence !== checkSequence) return;
       if ([401,403,428].includes(response.status)) {
         window.AttendigoOfflineAccount?.clear();
+        try { await window.AttendigoOfflineLifecycle?.revokeAll?.(); } catch {}
         if (sessionStorage.getItem(tokenKey) === token) {
           for (const key of [tokenKey, 'schoolAttendance.user', 'schoolAttendance.expiresAt']) sessionStorage.removeItem(key);
         }
@@ -49,6 +50,13 @@
       const expected = document.documentElement.dataset.protectedRole;
       const role = payload?.user?.role;
       window.AttendigoOfflineAccount?.record(payload.user,payload.expiresAt);
+      try {
+        if (typeof CustomEvent === 'function' && typeof window.dispatchEvent === 'function') {
+          window.dispatchEvent(new CustomEvent('attendigo:session-verified', {
+            detail: { user: payload.user, expiresAt: payload.expiresAt }
+          }));
+        }
+      } catch {}
       if (!role) { redirect(); return; }
       if ((expected === 'STUDENT' && role !== 'STUDENT') ||
           (expected === 'PARENT' && role !== 'PARENT') ||

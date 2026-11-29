@@ -3,14 +3,15 @@
  * with a per-account, non-extractable device key. Do not store bearer tokens here. */
 (() => {
   'use strict';
-  const DB = 'attendigo-device-attendance-v1';
-  const STORE = 'events', KEYS = 'keys';
+  const DB = 'attendigo-device-attendance-v1', RECEIPTS_DB = 'attendigo-sync-receipts-v1';
+  const STORE = 'events', KEYS = 'keys', RECEIPTS = 'receipts';
   const userKey = 'schoolAttendance.user';
-  const TYPES = new Set(['QR_SCAN', 'MANUAL_MARKS', 'REGISTER_SIGNOFF']);
+  const TYPES = new Set(['QR_SCAN', 'MANUAL_MARKS', 'REGISTER_SIGNOFF', 'GATE_OBSERVATION', 'STUDENT_OFFLINE_QR']);
   const encoder = new TextEncoder(), decoder = new TextDecoder();
   const owner = () => {
     try {
       const u = JSON.parse(sessionStorage.getItem(userKey) || '{}');
+      if (u.role === 'STUDENT' && u.schoolId && u.studentAccountId) return String(u.schoolId) + ':' + String(u.studentAccountId);
       return u.schoolId && u.userId ? String(u.schoolId) + ':' + String(u.userId) : null;
     } catch { return null; }
   };
@@ -22,6 +23,18 @@
         : db.createObjectStore(STORE, { keyPath: 'id' });
       if (!store.indexNames.contains('owner')) store.createIndex('owner', 'owner', { unique: false });
       if (!db.objectStoreNames.contains(KEYS)) db.createObjectStore(KEYS, { keyPath: 'id' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  const openReceiptsDb = () => new Promise((resolve, reject) => {
+    const req = indexedDB.open(RECEIPTS_DB, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(RECEIPTS)) {
+        const rStore = db.createObjectStore(RECEIPTS, { keyPath: 'id' });
+        rStore.createIndex('owner', 'owner', { unique: false });
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -47,6 +60,39 @@
     const req = store.get(id);
     req.onsuccess = () => done(req.result || null);
   });
+  async function saveReceipt(entry) {
+    try {
+      const db = await openReceiptsDb();
+      try {
+        if (db.objectStoreNames && !db.objectStoreNames.contains(RECEIPTS)) return;
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(RECEIPTS, 'readwrite');
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error || Error('Receipt write aborted'));
+          tx.objectStore(RECEIPTS).put(entry);
+        });
+      } finally { db.close(); }
+    } catch { /* Graceful fallback when receipts store is absent in minimal test doubles. */ }
+  }
+  async function readReceipts(id) {
+    if (!id) return [];
+    try {
+      const db = await openReceiptsDb();
+      try {
+        if (db.objectStoreNames && !db.objectStoreNames.contains(RECEIPTS)) return [];
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(RECEIPTS, 'readonly');
+          let rowsOut = [];
+          tx.oncomplete = () => resolve(rowsOut);
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => resolve([]);
+          const req = tx.objectStore(RECEIPTS).index('owner').getAll(id);
+          req.onsuccess = () => { rowsOut = req.result || []; };
+        });
+      } finally { db.close(); }
+    } catch { return []; }
+  }
   async function rows(id = owner()) {
     if (!id || owner() !== id) throw Error('Sign in to the correct school account to check device attendance.');
     const result = await transaction(STORE, 'readonly', (store, done) => {
@@ -55,6 +101,13 @@
     });
     if (owner() !== id) throw Error('Offline account changed while reading device attendance.');
     return result;
+  }
+  async function rowsForVerifiedOwner(id) {
+    if (!id) throw Error('Verified offline account identity is required.');
+    return transaction(STORE, 'readonly', (store, done) => {
+      const req = store.index('owner').getAll(id);
+      req.onsuccess = () => done(req.result || []);
+    });
   }
   const getStoredKey = id => transaction(KEYS, 'readonly', (store, done) => {
     const req = store.get(id);
@@ -98,11 +151,19 @@
     const response=await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'});
     if(!response.ok)throw Error('Sign in to the same school account to synchronize.');
     const u=(await response.json()).user;
-    if(!u||u.mustChangePassword||String(u.schoolId)+':'+String(u.userId)!==id||u.role==='STUDENT'||u.role==='PARENT')throw Error('The active school account does not own these device records.');
+    const accountId = u?.role === 'STUDENT' ? (u.studentAccountId || u.userId) : u?.userId;
+    if(!u||u.mustChangePassword||String(u.schoolId)+':'+String(accountId)!==id||u.role==='PARENT')throw Error('The active school account does not own these device records.');
+    return u;
   }
   async function snapshot() {
-    const pending = await rows();
-    const counts = { QR_SCAN: 0, MANUAL_MARKS: 0, REGISTER_SIGNOFF: 0 };
+    const id = owner();
+    const pending = await rows(id);
+    const receipts = await readReceipts(id);
+    const persistedConfirmedAt = receipts.reduce((latest, r) => (
+      r?.confirmedAt && (!latest || r.confirmedAt > latest) ? r.confirmedAt : latest
+    ), lastConfirmedAt);
+    if (persistedConfirmedAt) lastConfirmedAt = persistedConfirmedAt;
+    const counts = { QR_SCAN: 0, MANUAL_MARKS: 0, REGISTER_SIGNOFF: 0, GATE_OBSERVATION: 0, STUDENT_OFFLINE_QR: 0 };
     for (const row of pending) {
       const type = row.type || 'QR_SCAN';
       if (Object.hasOwn(counts, type)) counts[type] += 1;
@@ -111,8 +172,9 @@
       pending: pending.length,
       needsReview: pending.filter(row => row.status === 'REVIEW').length,
       waiting: pending.filter(row => row.status === 'PENDING').length,
+      confirmedCount: receipts.length,
       byType: counts,
-      lastConfirmedAt,
+      lastConfirmedAt: persistedConfirmedAt,
       syncMessage,
       syncing,
       online: navigator.onLine
@@ -261,7 +323,7 @@
       await emit();
       if(!(await rows(id)).length){syncMessage='No queued operations for this account.';return {confirmations};}
       if (owner() !== id) return { confirmations };
-      await verifiedOwner(id);
+      const authUser = await verifiedOwner(id);
       if (owner() !== id) return { confirmations };
       const records = (await rows(id))
         .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).slice(0, 50);
@@ -271,6 +333,9 @@
         if (record.status === 'REVIEW') break;
         if (record.status !== 'PENDING') continue;
         if (record.owner !== owner() || owner() !== id) break;
+        const type = record.type || 'QR_SCAN';
+        if (authUser?.role === 'STUDENT' && type !== 'STUDENT_OFFLINE_QR') continue;
+        if (authUser?.role !== 'STUDENT' && type === 'STUDENT_OFFLINE_QR') continue;
         let payload;
         try { payload = await decrypt(record); }
         catch (error) {
@@ -278,11 +343,14 @@
           break; // A damaged earlier event blocks later sign-offs until reviewed.
         }
         if(owner()!==id)break;
-        const type = record.type || 'QR_SCAN';
         const endpoint = type === 'QR_SCAN' ? '/api/sync/events'
           : type === 'MANUAL_MARKS' ? '/api/manual-attendance/sync'
+          : type === 'GATE_OBSERVATION' ? '/api/gate/offline/reconcile'
+          : type === 'STUDENT_OFFLINE_QR' ? '/api/class-qr/offline-check-in'
           : '/api/manual-attendance/finalization';
         const body = type === 'QR_SCAN' ? { events: [payload] }
+          : type === 'GATE_OBSERVATION' ? { events: [payload] }
+          : type === 'STUDENT_OFFLINE_QR' ? { ...payload, operationId: record.id }
           : type === 'REGISTER_SIGNOFF' ? { ...payload, operationId: record.id } : payload;
         try {
           const response = await fetch(endpoint, {
@@ -293,9 +361,11 @@
           if (response.status === 401 || response.status === 403 || response.status===428){syncMessage='School session or permissions need verification. Queued records retained.';break;}
           if (transientStatus(response.status)) { deferUpload(id, response); break; }
           const data = await response.json().catch(() => ({}));
-          const item = type === 'QR_SCAN' ? data.results?.[0] : null;
+          const item = (type === 'QR_SCAN' || type === 'GATE_OBSERVATION') ? data.results?.[0] : null;
           let acknowledged = response.ok && (
             type === 'QR_SCAN' ? ['ACCEPTED', 'ALREADY_SYNCED', 'DUPLICATE'].includes(item?.status) :
+            type === 'GATE_OBSERVATION' ? (data.officialAttendance === false && ['REVIEW_REQUIRED', 'INVALID_BADGE', 'ALREADY_RECEIVED'].includes(item?.status)) :
+            type === 'STUDENT_OFFLINE_QR' ? Boolean(data.ok === true || data.alreadyRecorded) :
             type === 'MANUAL_MARKS' ? data.saved === payload.marks?.length :
             data.finalized === (payload.action === 'FINALIZE')
           );
@@ -315,12 +385,18 @@
           }
           if (owner()!==id)break;
           if (acknowledged) {
+            lastConfirmedAt = new Date().toISOString();
+            const statusValue = (type === 'QR_SCAN' || type === 'GATE_OBSERVATION') ? item.status : (data.outcome || 'ACCEPTED');
+            await saveReceipt({
+              id: record.id, owner: id, type, status: statusValue,
+              receiptId: data.receiptId || null, confirmedAt: lastConfirmedAt
+            });
             await remove(record.id);
             retryWindows.delete(id);
-            lastConfirmedAt = new Date().toISOString();
-            syncMessage='School server confirmed attendance.';
-            confirmations[record.id] = { status: type === 'QR_SCAN' ? item.status : 'ACCEPTED',
-              result: type === 'QR_SCAN' ? data : data };
+            syncMessage = type === 'GATE_OBSERVATION'
+              ? 'School server received gate observation for authorized review.'
+              : 'School server confirmed attendance.';
+            confirmations[record.id] = { status: statusValue, result: data };
           } else if (response.ok && type === 'QR_SCAN' && item?.status === 'REJECTED') {
             await put({ ...record, status: 'REVIEW', reason: String(item.reason || 'Scan rejected by server').slice(0, 250) });
             break;
@@ -339,9 +415,92 @@
     finally { syncing = false; await emit(); }
     return { confirmations, message:syncMessage };
   }
+  // Enqueue directly from the verified offline dashboard shell when a
+  // cryptographically verified ECDSA lease is active (even across cold restarts
+  // where sessionStorage is empty). IndexedDB commit is awaited before returning.
+  async function enqueueForVerifiedClaims(claims, { type, operationId, payload }) {
+    if (!claims?.schoolId || !claims?.accountId || !claims?.role) {
+      throw Error('Verified offline authorization is required.');
+    }
+    if (!TYPES.has(type) || typeof operationId !== 'string' || !operationId || !payload || typeof payload !== 'object') {
+      throw Error('Invalid attendance synchronization operation.');
+    }
+    if (claims.role === 'STUDENT' && type !== 'STUDENT_OFFLINE_QR') throw Error('Operation not permitted for student role.');
+    if (claims.role === 'GATE_KEEPER' && type !== 'GATE_OBSERVATION' && type !== 'QR_SCAN') throw Error('Operation not permitted for gatekeeper role.');
+    if (['PARENT', 'DEPARTMENT_HEAD', 'SCHOOL_ADMIN', 'PRINCIPAL'].includes(claims.role)) {
+      throw Error('Offline attendance mutations are not permitted for read-only roles.');
+    }
+    const id = String(claims.schoolId) + ':' + String(claims.accountId);
+    const stored = await byId(operationId);
+    if (stored && stored.owner !== id) throw Error('Operation ID belongs to another account.');
+    if (stored) {
+      const existing = await decrypt(stored);
+      if ((stored.type || 'QR_SCAN') !== type || JSON.stringify(existing) !== JSON.stringify(payload)) {
+        throw Error('Operation ID was reused for different attendance data.');
+      }
+      return { operationId, status: stored.status, committed: true };
+    }
+    const current = await rowsForVerifiedOwner(id);
+    const encrypted = await encrypt(id, payload);
+    const createdAt = Math.max(Date.now(), ...current.map(r => Number(r.createdAt) || 0), 0) + 1;
+    try {
+      await add({ id: operationId, owner: id, type, encrypted, status: 'PENDING', attempts: 0, createdAt });
+    } catch (error) {
+      const winner = await byId(operationId);
+      if (!winner) throw error;
+      if (winner.owner !== id) throw Error('Operation ID belongs to another account.');
+      if ((winner.type || 'QR_SCAN') !== type || JSON.stringify(await decrypt(winner)) !== JSON.stringify(payload)) {
+        throw Error('Operation ID was reused for different attendance data.');
+      }
+      return { operationId, status: winner.status, committed: true };
+    }
+    // Readback check confirms IndexedDB durability before UI confirmation.
+    const verified = await byId(operationId);
+    if (!verified || verified.owner !== id) throw Error('Could not verify committed device storage.');
+    void registerBackgroundSync();
+    return { operationId, status: 'PENDING', committed: true };
+  }
+  async function snapshotForVerifiedClaims(claims) {
+    if (!claims?.schoolId || !claims?.accountId) throw Error('Verified offline authorization is required.');
+    const id = String(claims.schoolId) + ':' + String(claims.accountId);
+    const pending = await rowsForVerifiedOwner(id);
+    const receipts = await readReceipts(id);
+    const counts = { QR_SCAN: 0, MANUAL_MARKS: 0, REGISTER_SIGNOFF: 0, GATE_OBSERVATION: 0, STUDENT_OFFLINE_QR: 0 };
+    for (const row of pending) {
+      const type = row.type || 'QR_SCAN';
+      if (Object.hasOwn(counts, type)) counts[type] += 1;
+    }
+    const persistedConfirmedAt = receipts.reduce((latest, r) => (
+      r?.confirmedAt && (!latest || r.confirmedAt > latest) ? r.confirmedAt : latest
+    ), null);
+    return {
+      pending: pending.length,
+      waiting: pending.filter(r => r.status === 'PENDING').length,
+      needsReview: pending.filter(r => r.status === 'REVIEW').length,
+      confirmedCount: receipts.length,
+      lastConfirmedAt: persistedConfirmedAt,
+      byType: counts
+    };
+  }
+  async function requestPersistentStorage() {
+    try {
+      if (navigator.storage?.persisted && await navigator.storage.persisted()) return { persisted: true, supported: true };
+      if (navigator.storage?.persist) return { persisted: Boolean(await navigator.storage.persist()), supported: true };
+    } catch {}
+    return { persisted: false, supported: false };
+  }
+  async function registerBackgroundSync() {
+    try {
+      if ('serviceWorker' in navigator && 'SyncManager' in window) {
+        const reg = await navigator.serviceWorker.ready;
+        if (reg?.sync?.register) await reg.sync.register('attendigo-attendance-sync');
+      }
+    } catch {}
+  }
   async function record(event, _api) {
     if (!event || !event.eventId) throw Error('Invalid attendance event.');
     await enqueueOperation({type: 'QR_SCAN', operationId: event.eventId, payload: event});
+    void registerBackgroundSync();
     const result = await sync();
     const confirmation = result.confirmations[event.eventId];
     if (confirmation) return {status:'SYNCED',result:confirmation.result};
@@ -377,23 +536,27 @@
   }
   function describe(record) {
     const type = record.type || 'QR_SCAN';
-    return (type === 'QR_SCAN' ? 'QR scan' : type === 'MANUAL_MARKS' ? 'Manual attendance' : 'Register sign-off') +
-      ': ' + (record.status === 'REVIEW' ? 'Needs review' : 'Waiting to sync');
+    const label = type === 'QR_SCAN' ? 'QR scan'
+      : type === 'MANUAL_MARKS' ? 'Manual attendance'
+      : type === 'GATE_OBSERVATION' ? 'Gate observation'
+      : type === 'STUDENT_OFFLINE_QR' ? 'Student class QR'
+      : 'Register sign-off';
+    return label + ': ' + (record.status === 'REVIEW' ? 'Needs review' : 'Waiting to sync');
+  }
+  async function notify(message) {
+    if (window.AppDialog?.alert) await window.AppDialog.alert(message, { title: 'Device attendance queue' });
+    else window.alert(message);
   }
   async function showQueue() {
     await sync();
     let list;
     try { list = (await rows()).sort((a,b) => (a.createdAt||0)-(b.createdAt||0)); }
     catch {
-      const message = 'Device queue could not be verified. Sign in to the correct account or retry without clearing browser data.';
-      if (window.AppDialog?.alert) await window.AppDialog.alert(message, {title:'Device attendance queue'});
-      else window.alert(message);
+      await notify('Device queue could not be verified. Sign in to the correct account or retry without clearing browser data.');
       return;
     }
     if (!list.length) {
-      const message = 'No records in this account’s device outbox. Other offline tools may still have unsent attendance.';
-      if (window.AppDialog?.alert) await window.AppDialog.alert(message, {title:'Device attendance queue'});
-      else window.alert(message);
+      await notify('No records in this account’s device outbox. Other offline tools may still have unsent attendance.');
       return;
     }
     const dialog = document.createElement('dialog');
@@ -425,10 +588,7 @@
           retry.disabled = true;
           dialog.close(); dialog.remove();
           try { await retryReviewed(record.id); await showQueue(); }
-          catch (error) {
-            if (window.AppDialog?.alert) await window.AppDialog.alert(error.message, {title:'Device attendance queue'});
-            else window.alert(error.message);
-          }
+          catch (error) { await notify(error.message); }
         });
         line.append(retry);
       }
@@ -461,10 +621,19 @@
     window.addEventListener('pageshow', sync);
     document.addEventListener('attendigo:portal-ready', sync);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
-    setInterval(sync, 30000);
+    // Avoid fixed aggressive polling when offline or idle: only attempt periodic
+    // catch-up when online, visible, and an owner has pending work.
+    setInterval(async () => {
+      if (document.hidden || !navigator.onLine || syncing || !owner()) return;
+      try { if ((await rows()).some(r => r.status === 'PENDING')) void sync(); } catch {}
+    }, 60000);
     sync();
   }
-  window.AttendigoOffline = { record, enqueueOperation, sync, pending: rows, snapshot, inspect, retryReviewed, showQueue };
+  window.AttendigoOffline = {
+    record, enqueueOperation, enqueueForVerifiedClaims, sync, pending: rows,
+    snapshot, snapshotForVerifiedClaims, inspect, retryReviewed, showQueue,
+    requestPersistentStorage, registerBackgroundSync
+  };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

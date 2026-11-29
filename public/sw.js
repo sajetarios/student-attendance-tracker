@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v482-native-shell-foundation";
+const CACHE = "attendigo-v483-unified-offline-first";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -6,7 +6,13 @@ const OFFLINE_TOOL_PAGES = ["/offline-sheet.html", "/gate-offline.html", "/stude
 const OFFLINE_REQUIRED = [
   ...OFFLINE_TOOL_PAGES,
   "/offline-dashboard.html",
-  "/offline-dashboard-shell.css?v=1",
+  "/offline-dashboard-shell.css?v=2",
+  "/offline-dashboard-policy.js?v=1",
+  "/offline-lease-crypto.js?v=1",
+  "/offline-authorization-store.js?v=1",
+  "/offline-snapshot-store.js?v=1",
+  "/offline-qr-client.js?v=1",
+  "/offline-dashboard-runtime.js?v=1",
   "/attendigo-experience.css?v=4",
   "/attendigo-role-workspaces.js?v=5",
   "/attendigo-signature.css?v=15",
@@ -164,6 +170,8 @@ const SHELL = [
   "/schedule-form-layout.css?v=15",
   "/parent-dashboard.js?v=4",
   "/offline-attendance.js?v=5",
+  "/offline-provisioning.js?v=1",
+  "/offline-lifecycle.js?v=1",
   "/offline-sheet.html",
   "/gate-offline.html",
   "/gate-offline.js?v=10",
@@ -248,6 +256,16 @@ self.addEventListener("install", event => {
 // Public release identifier only; no account/session information is exposed.
 self.addEventListener("message",event=>{
   if(event.data?.type==="ATTENDIGO_OFFLINE_RELEASE"&&event.ports?.[0])event.ports[0].postMessage({offlineRelease:CACHE});
+});
+
+// Background Sync (when supported by browser): signal open controlled clients
+// to run coordinated, server-authenticated outbox synchronization.
+self.addEventListener("sync", event => {
+  if (event.tag !== "attendigo-attendance-sync") return;
+  event.waitUntil((async () => {
+    const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: false });
+    for (const client of clients) client.postMessage({ type: "ATTENDIGO_BACKGROUND_SYNC" });
+  })());
 });
 
 self.addEventListener("activate", event => {
@@ -397,16 +415,31 @@ self.addEventListener("fetch", event => {
   // Authenticated dashboards are never served from the offline shell cache.
   if (["/portal.html", "/class-qr-monitor.html", "/principal.html", "/school-memos.html", "/admin-sdo-coordination.html", "/student-portal.html", "/parent-portal.html",
        "/force-password-change.html", "/attendance-pin.html", "/class-qr-checkin.html", "/staff-lunch-checkin.html", "/leave-form6.html"].includes(url.pathname)) {
-    event.respondWith(fetch(request, { cache: "no-store" }).catch(async error=>{
-      if(request.mode==='navigate')return offlineNavigationFallback(url.pathname==='/student-portal.html'?'/student-qr-offline.html':undefined, ['/student-portal.html','/portal.html'].includes(url.pathname));
-      throw error;
-    }));
+    const fallback = async () => {
+      if (["/portal.html", "/student-portal.html"].includes(url.pathname)) {
+        const nativeShell = await offlineCachedPage("/offline-dashboard.html");
+        if (nativeShell && nativeShell.ok) return nativeShell;
+      }
+      return offlineNavigationFallback(url.pathname==='/student-portal.html'?'/student-qr-offline.html':undefined, ['/student-portal.html','/portal.html'].includes(url.pathname));
+    };
+    event.respondWith((async () => {
+      try {
+        const fresh = await fetch(request, { cache: "no-store" });
+        if (request.mode === "navigate" && fresh.status >= 500 && ["/portal.html", "/student-portal.html"].includes(url.pathname)) {
+          return await fallback();
+        }
+        return fresh;
+      } catch (error) {
+        if (request.mode === 'navigate') return await fallback();
+        throw error;
+      }
+    })());
     return;
   }
 
   // Authentication scripts must never remain stale across releases or domain changes.
   // They need the deployed code online, with cached copies available only offline.
-  if (['/offline-account-guard.js','/portal-login.js', '/login-routing.js', '/student-portal.js', '/student-qr-scanner.js', '/student-qr-offline.js', '/student-qr-offline-page.js'].includes(url.pathname)) {
+  if (['/offline-account-guard.js','/offline-dashboard-policy.js','/offline-lease-crypto.js','/offline-authorization-store.js','/offline-snapshot-store.js','/offline-provisioning.js','/offline-lifecycle.js','/offline-qr-client.js','/offline-dashboard-runtime.js','/portal-login.js', '/login-routing.js', '/student-portal.js', '/student-qr-scanner.js', '/student-qr-offline.js', '/student-qr-offline-page.js'].includes(url.pathname)) {
     event.respondWith((async () => {
       try {
         const fresh = await fetch(request, { cache: 'no-store' });

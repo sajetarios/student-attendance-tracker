@@ -184,6 +184,7 @@
   $('studentRefresh').addEventListener('click', refresh);
   $('studentLogout').addEventListener('click', async () => {
     try { await api('/api/auth/logout', {method:'POST'}); } catch {}
+    try { await window.AttendigoOfflineLifecycle?.signOut?.(); } catch {}
     clearSession(); location.replace('/portal-login.html');
   });
   async function init() {

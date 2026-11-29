@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <meta name="attendigo-public-shell" content="native-dashboard-v1">
 <title>Attendigo | Offline workspace</title>
-<link rel="stylesheet" href="/offline-dashboard-shell.css?v=1">
+<link rel="stylesheet" href="/offline-dashboard-shell.css?v=2">
 </head>
 <body>
 <header class="workspace-header"><span class="brand">Attendigo</span><span class="connection">Connection unavailable</span></header>
@@ -22,5 +22,12 @@
   <!-- Private components may be mounted only by the verified offline lease and snapshot pipeline. -->
   <section id="offline-authorized-workspace" hidden aria-label="Authorized workspace"></section>
 </main>
+<script src="/offline-dashboard-policy.js?v=1" defer></script>
+<script src="/offline-lease-crypto.js?v=1" defer></script>
+<script src="/offline-authorization-store.js?v=1" defer></script>
+<script src="/offline-snapshot-store.js?v=1" defer></script>
+<script src="/offline-qr-client.js?v=1" defer></script>
+<script src="/offline-attendance.js?v=5" defer></script>
+<script src="/offline-dashboard-runtime.js?v=1" defer></script>
 </body>
 </html>
