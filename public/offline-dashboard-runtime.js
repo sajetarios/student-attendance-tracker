@@ -575,6 +575,14 @@
         el('button', { type: 'button', className: 'ow-btn-secondary ow-btn-sm', textContent: 'Re-verify device storage', onClick: onRefresh })
       )
     );
+    if (legacy && (legacy.gateLegacyProfilePresent || legacy.studentLegacyScans > 0 || legacy.offlineSheetCount > 0 || legacy.unreadable)) {
+      const recoveryPath = claims.role === 'GATE_KEEPER' ? '/gate-offline.html' :
+        claims.role === 'TEACHER' ? '/offline-sheet.html' :
+        claims.role === 'STUDENT' ? '/student-qr-offline.html' : null;
+      if (recoveryPath) card.append(el('details', {}, el('summary', { textContent: 'Recover older attendance records' }),
+        el('p', { textContent: 'Only for records saved with the previous version. The native workspace is used for new attendance.' }),
+        el('a', { href: recoveryPath, textContent: 'Open protected legacy record recovery' })));
+    }
     return card;
   }
 

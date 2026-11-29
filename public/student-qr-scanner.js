@@ -45,6 +45,9 @@
  }
  async function start(){
   if(starting||active||verifying||submitting)return;
+  // New offline camera sessions use the signed native workspace. Keep the
+  // existing in-flight online-token queue for interrupted submissions.
+  if(navigator.onLine===false){window.location.assign('/student-portal.html');return;}
   clearSelection();closing=false;generation++;starting=true;open.disabled=true;visible(card,true);message('Opening camera…');
   try{
    await load();if(closing)return;

@@ -323,7 +323,7 @@ async function offlineCachedPage(path) {
   try { return await caches.match(path); } catch { return undefined; }
 }
 
-async function offlineNavigationFallback(preferred, allowWelcome = true) {
+async function offlineNavigationFallback(preferred, allowWelcome = false) {
   if (preferred) {
     const prepared = await offlineCachedPage(preferred);
     if (prepared && prepared.ok) return prepared;
@@ -512,13 +512,7 @@ self.addEventListener("fetch", event => {
         }
         return response;
       } catch {
-        // The official-domain service worker can show the branded offline
-        // welcome on previously visited devices; the separate static welcome
-        // origin cannot intercept an offline request to attendigo.tech.
-        // Keep QR attendance and role-specific offline pages unchanged.
-        if (["/", "/index.html", "/portal-login.html", "/offline-dashboard.html"].includes(url.pathname)) {
-          return offlineNavigationFallback("/offline-dashboard.html", false);
-        }
+        // Unrelated navigations must not automatically launch legacy tools.
         const cached = await offlineCachedPage(request);
         if (cached && cached.ok) return cached;
         return offlineNavigationFallback();

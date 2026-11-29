@@ -139,3 +139,25 @@ test('credential query on Principal dashboard is redirected before network acces
     assert.deepEqual(denied.matched,[]);
   }
 });
+
+ test('launch role discovery uses only a unique verified signed lease and never trusts arbitrary paths',async()=>{
+  const source=fs.readFileSync(path.join(__dirname,'../public/offline-dashboard-runtime.js'),'utf8');
+  const start=source.indexOf('  async function verifyRouteAuthorization(pathname)');
+  const end=source.indexOf('  function friendlyItemType',start);
+  assert.ok(start>=0&&end>start);
+  let grants={};
+  const verify=vm.runInNewContext(source.slice(start,end)+'\nverifyRouteAuthorization',{
+    window:{AttendigoOfflineDashboardPolicy:policy,AttendigoOfflineAuthorizationStore:{authorize:async role=>grants[role]||null}},
+    ROLE_LABELS:Object.fromEntries(roles.map(role=>[role,role]))
+  });
+  for(const role of roles){
+    grants={[role]:{role,schoolId:'school',accountId:'account'}};
+    for(const launch of ['/','/index.html','/portal-login.html','/offline-dashboard.html']){
+      const result=await verify(launch);assert.equal(result.claims.role,role);assert.equal(result.route,policy.routeForRole(role));
+    }
+    assert.equal(await verify('/unrelated'),null);
+  }
+  grants={};assert.equal(await verify('/'),null);
+  grants={TEACHER:{role:'TEACHER'},STUDENT:{role:'STUDENT'}};assert.equal(await verify('/'),null);
+  grants={TEACHER:{role:'STUDENT'}};assert.equal(await verify('/'),null);
+});
