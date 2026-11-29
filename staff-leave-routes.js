@@ -103,8 +103,7 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
    const row=await getStaff(req,res,req.params.id);
    if(!row)return;
    // This is a prefill dataset. Any missing salary, balances, or signatures remain blank.
-   const credits=await pool.query('SELECT credit_account,COALESCE(SUM(signed_days) FILTER(WHERE status=\'VERIFIED\'),0) AS balance FROM staff_leave_credit_entries WHERE school_id=$1 AND staff_user_id=$2 GROUP BY credit_account',
-    [req.auth.schoolId,row.staff_user_id]);
+   const credits={rows:[]}; // Official balances are maintained exclusively by HR.
    const days=await pool.query(
     'SELECT COUNT(*)::int AS estimated FROM generate_series($2::date,$3::date,interval \'1 day\') AS dates(day) '+
     'LEFT JOIN school_operating_days op ON op.school_id=$1 AND op.weekday=EXTRACT(DOW FROM dates.day)::int '+
@@ -327,25 +326,19 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
     const intervalCollision=await c.query("SELECT 1 FROM staff_form48_approved_leaves WHERE school_id=$1 AND staff_user_id=$2 AND revoked_at IS NULL AND start_date=$3::date AND leave_session<>'FULL' AND session_start<$5::time AND session_end>$4::time LIMIT 1",[req.auth.schoolId,row.staff_user_id,row.start_date,session.start,session.end]);
     if(intervalCollision.rowCount){await c.query('ROLLBACK');return res.status(409).json({error:'This half-day overlaps a previously approved session. Reconcile prescribed hours first.'});}
    }
-   if(chargeAccount!=='NONE'){
-    const balance=await c.query('SELECT COALESCE(SUM(signed_days),0)::numeric AS days FROM staff_leave_credit_entries WHERE school_id=$1 AND staff_user_id=$2 AND credit_account=$3 AND status=\'VERIFIED\'',
-     [req.auth.schoolId,row.staff_user_id,chargeAccount]);
-    if(Number(balance.rows[0].days)+1e-8<days){await c.query('ROLLBACK');return res.status(409).json({error:'Insufficient officially verified '+chargeAccount+' balance. Verify entitlement and officially earned credits before approving.'});}
-    await c.query('INSERT INTO staff_leave_credit_entries(school_id,staff_user_id,credit_account,entry_kind,signed_days,request_id,status,entered_by_user_id,verified_by_user_id,verified_at,approval_reference) VALUES($1,$2,$3,\'USED\',$4,$5,\'VERIFIED\',$6,$6,now(),$7)',
-     [req.auth.schoolId,row.staff_user_id,chargeAccount,-days,row.request_id,req.auth.userId,reference]);
-   }
+   // Credit account is descriptive only. Never check or mutate HR balances.
    const form48id=randomUUID();
    await c.query('INSERT INTO staff_form48_approved_leaves(leave_id,school_id,staff_user_id,leave_type,start_date,end_date,approval_reference,recorded_by_user_id,credit_account,leave_session,session_start,session_end) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
     [form48id,req.auth.schoolId,row.staff_user_id,row.leave_type,row.start_date,row.end_date,reference,req.auth.userId,chargeAccount,leaveSession,session?.start||null,session?.end||null]);
    await c.query('UPDATE staff_leave_requests SET status=\'APPROVED\',certified_working_days=$3,external_reference=$4,external_approver=$5,external_approver_position=$6,external_approved_on=$7,verified_by_user_id=$8,verified_at=now(),form48_leave_id=$9,credit_account=$10,revision=revision+1 WHERE school_id=$1 AND request_id=$2',
     [req.auth.schoolId,row.request_id,days,reference,approver,position,approvedOn,req.auth.userId,form48id,chargeAccount]);
-   await audit(c,req,'LEAVE_EXTERNAL_APPROVED',row.request_id,{approvalReference:reference,chargedDays:days,creditAccount:chargeAccount,filingBasis:row.filing_basis,form48LeaveId:form48id});
+   await audit(c,req,'LEAVE_EXTERNAL_APPROVED',row.request_id,{approvalReference:reference,certifiedWorkingDays:days,creditManagement:'EXTERNAL_HR',creditAccount:chargeAccount,filingBasis:row.filing_basis,form48LeaveId:form48id});
    await notifyLeaveTransition(c,{schoolId:req.auth.schoolId,requestId:row.request_id,
     staffUserId:row.staff_user_id,departmentId:row.department_id,requesterRole:row.requester_role,status:'APPROVED'});
    await c.query('COMMIT');
    res.json({status:'APPROVED',creditAccount:chargeAccount,
     notice:chargeAccount==='VSC'&&row.leave_type==='SICK'
-     ?'Documented sick leave approved; officially verified VSC charged and VSCA Form 48 remarks recorded. Gate/DTR punches remain unchanged.'
+     ?'Documented sick leave approved; VSC reference and VSCA Form 48 remarks recorded; HR determines deductions. Gate/DTR punches remain unchanged.'
      :'Documented leave approved and Form 48 annotation recorded. Original gate/DTR punches are unchanged.'});
   }catch(e){await c.query('ROLLBACK').catch(()=>{});sqlErr(res,e);}
   finally{c.release();}
@@ -377,11 +370,8 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
    if(!original||original.start_date!==row.start_date||original.end_date!==row.end_date||original.credit_account!==row.credit_account||
      original.leave_type!==row.leave_type||(original.leave_session||'FULL')!==(row.leave_session||'FULL')){
     await c.query('ROLLBACK');return res.status(409).json({error:'Official leave and its Form 48 record do not agree. Reconcile the existing evidence first.'});}
-   const ledger=await c.query(`SELECT credit_account,entry_kind,signed_days FROM staff_leave_credit_entries
-     WHERE school_id=$1 AND staff_user_id=$2 AND request_id=$3 AND status='VERIFIED' FOR UPDATE`,
-    [req.auth.schoolId,row.staff_user_id,row.request_id]);
-   const plan=planRevision(row,input,ledger.rows);
-   if(!plan){await c.query('ROLLBACK');return res.status(409).json({error:'Revision is not a supported cancellation or shortening, or the certified credit ledger does not reconcile. File extensions separately.'});}
+   const plan=planRevision(row,input,[],{documentationOnly:true});
+   if(!plan){await c.query('ROLLBACK');return res.status(409).json({error:'Revision is not a supported cancellation or shortening. File extensions separately.'});}
    const before={status:row.status,startDate:row.start_date,endDate:row.end_date,leaveSession:row.leave_session||'FULL',
     certifiedWorkingDays:row.certified_working_days,creditAccount:row.credit_account,approvalReference:row.external_reference,
     approverName:row.external_approver,approverPosition:row.external_approver_position,approvedOn:row.external_approved_on,form48LeaveId:row.form48_leave_id};
@@ -398,22 +388,18 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
    }else{
     await c.query("UPDATE staff_leave_requests SET status='CANCELLED',revision=revision+1 WHERE school_id=$1 AND request_id=$2",[req.auth.schoolId,row.request_id]);
    }
-   if(plan.restoredDays>0){
-    await c.query(`INSERT INTO staff_leave_credit_entries(school_id,staff_user_id,credit_account,entry_kind,signed_days,request_id,status,entered_by_user_id,verified_by_user_id,verified_at,approval_reference,notes)
-     VALUES($1,$2,$3,'ADJUSTMENT',$4,$5,'VERIFIED',$6,$6,NOW(),$7,$8)`,
-     [req.auth.schoolId,row.staff_user_id,plan.account,plan.restoredDays,row.request_id,req.auth.userId,input.reference,input.reason]);
-   }
+   // Historical credit entries are retained unchanged; HR handles adjustments.
    const after={status:input.decision==='CANCEL'?'CANCELLED':'APPROVED',startDate:row.start_date,endDate:input.endDate,
     certifiedWorkingDays:input.days,form48LeaveId:replacementId,approvalReference:input.reference,approverName:input.approverName,
     approverPosition:input.approverPosition,approvedOn:input.approvedOn,creditAccount:plan.account};
    await c.query(`INSERT INTO staff_leave_revisions(school_id,request_id,document_id,actor_user_id,prior_revision,decision,previous_record,replacement_record,approval_reference,reason,restored_days)
     VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10,$11)`,
     [req.auth.schoolId,row.request_id,input.documentId,req.auth.userId,row.revision,input.decision,JSON.stringify(before),JSON.stringify(after),input.reference,input.reason,plan.restoredDays]);
-   await audit(c,req,'LEAVE_AUTHORIZED_REVISION',row.request_id,{before,after,documentId:input.documentId,reason:input.reason,restoredDays:plan.restoredDays});
+   await audit(c,req,'LEAVE_AUTHORIZED_REVISION',row.request_id,{before,after,documentId:input.documentId,reason:input.reason,restoredDays:0,hrReferenceDaysReduced:plan.hrReferenceDaysReduced});
    await c.query("SELECT attendigo_notify($1,'SCHOOL_USER',$2,$3,'REQUEST',$4,$5,'Leave',$6,$7,$8,TRUE)",
     [req.auth.schoolId,row.staff_user_id,'leave:'+row.request_id+':revision:'+row.revision,'Leave decision revised','A signed leave revision was recorded. Review the updated application and DTR.',row.request_id,after.status,row.requester_role==='PRINCIPAL'?'/principal.html':'/portal.html#leaveManagement']);
    await c.query('COMMIT');
-   return res.json({status:after.status,restoredDays:plan.restoredDays,revision:row.revision+1,notice:'Signed revision recorded. Original approval, ledger entries and verified attendance evidence were preserved.'});
+   return res.json({status:after.status,restoredDays:0,hrReferenceDaysReduced:plan.hrReferenceDaysReduced,revision:row.revision+1,notice:'Signed revision recorded. HR determines any credit adjustment; historical records and verified attendance evidence are preserved.'});
   }catch(e){await c.query('ROLLBACK').catch(()=>{});return sqlErr(res,e);}finally{c.release();}
  });
  app.get('/api/staff-leave/staff-roster',...auth,async(req,res)=>{
@@ -423,100 +409,12 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
    res.json({staff:q.rows});
   }catch(e){sqlErr(res,e);}
  });
- app.post('/api/staff-leave/credits/opening',...auth,async(req,res)=>{
-  if(req.auth.role!=='SCHOOL_ADMIN')return res.status(403).json({error:'School Admin authorization required.'});
-  const staffId=String(req.body?.staffUserId||''),account=String(req.body?.creditAccount||'').toUpperCase(),
-   days=positiveDays(req.body?.openingDays),note=String(req.body?.notes||'').trim();
-  if(!UUID.test(staffId)||!['VSC','VL','SL','CTO'].includes(account)||!days||note.length>500)
-   return res.status(400).json({error:'Valid employee, account and certified opening days are required.'});
-  const c=await pool.connect();
-  try{
-   await c.query('BEGIN');
-   const staff=await c.query("SELECT 1 FROM school_users WHERE school_id=$1 AND user_id=$2 AND role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','GATE_KEEPER')",[req.auth.schoolId,staffId]);
-   if(!staff.rowCount){await c.query('ROLLBACK');return res.status(404).json({error:'Employee not found in this school.'});}
-   await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',[req.auth.schoolId+':credits:'+staffId+':'+account]);
-   const duplicate=await c.query("SELECT 1 FROM staff_leave_credit_entries WHERE school_id=$1 AND staff_user_id=$2 AND credit_account=$3 AND entry_kind='OPENING' AND status<>'VOID' LIMIT 1",[req.auth.schoolId,staffId,account]);
-   if(duplicate.rowCount){await c.query('ROLLBACK');return res.status(409).json({error:'An opening balance already exists for this employee/account. Use documented adjustments after verification.'});}
-   const id=randomUUID();
-   await c.query("INSERT INTO staff_leave_credit_entries(credit_entry_id,school_id,staff_user_id,credit_account,entry_kind,signed_days,activity_kind,status,entered_by_user_id,notes) VALUES($1,$2,$3,$4,'OPENING',$5,'OTHER','PROPOSED',$6,$7)",
-    [id,req.auth.schoolId,staffId,account,days,req.auth.userId,note]);
-   await audit(c,req,'LEAVE_OPENING_BALANCE_PROPOSED',id,{staffUserId:staffId,account,days});
-   await c.query('COMMIT');res.status(201).json({entryId:id,status:'PROPOSED',notice:'Opening balance submitted for supporting certification and verification; it is not yet available.'});
-  }catch(e){await c.query('ROLLBACK').catch(()=>{});sqlErr(res,e);}
-  finally{c.release();}
- });
- app.get('/api/staff-leave/credits/pending',...auth,async(req,res)=>{
-  if(!['SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(req.auth.role))
-   return res.status(403).json({error:'Authorized school verification access required.'});
-  try{
-   // A department head can only review an administrator's credit claim,
-   // consistent with /credits/:id/verify. No reviewer may see their own
-   // claim in this approval queue or certify their own balance.
-   const q=await pool.query('SELECT e.credit_entry_id AS "entryId",e.staff_user_id AS "staffUserId",u.display_name AS "staffName",e.credit_account AS "creditAccount",e.entry_kind AS "entryKind",e.signed_days AS "days",e.activity_kind AS "activityKind",e.activity_date AS "activityDate",e.status FROM staff_leave_credit_entries e JOIN school_users u ON u.school_id=e.school_id AND u.user_id=e.staff_user_id WHERE e.school_id=$1 AND e.status=\'PROPOSED\' AND e.staff_user_id<>$2 AND ($3::text=\'SCHOOL_ADMIN\' OR u.role=\'SCHOOL_ADMIN\') ORDER BY e.created_at DESC LIMIT 200',
-    [req.auth.schoolId,req.auth.userId,req.auth.role]);
-   res.json({entries:q.rows});
-  }catch(e){sqlErr(res,e);}
- });
- app.get('/api/staff-leave/credits',...auth,async(req,res)=>{
-  const wanted=String(req.query?.staffUserId||req.auth.userId);
-  if(!UUID.test(wanted)||(wanted!==req.auth.userId&&req.auth.role!=='SCHOOL_ADMIN'))
-   return res.status(403).json({error:'Only your own credits or school-admin verified records can be viewed.'});
-  try{
-   const entries=await pool.query('SELECT credit_entry_id AS "entryId",credit_account AS "creditAccount",entry_kind AS "entryKind",signed_days AS "days",activity_kind AS "activityKind",activity_date AS "activityDate",hours,policy_reference AS "policyReference",approval_reference AS "approvalReference",status,created_at AS "createdAt" FROM staff_leave_credit_entries WHERE school_id=$1 AND staff_user_id=$2 ORDER BY created_at DESC LIMIT 200',
-    [req.auth.schoolId,wanted]);
-   const balances=await pool.query('SELECT credit_account AS "creditAccount",COALESCE(SUM(signed_days) FILTER(WHERE status=\'VERIFIED\'),0) AS "available",COUNT(*) FILTER(WHERE status=\'VERIFIED\')>0 AS "isCertified" FROM staff_leave_credit_entries WHERE school_id=$1 AND staff_user_id=$2 GROUP BY credit_account',
-    [req.auth.schoolId,wanted]);
-   res.json({staffUserId:wanted,balances:balances.rows,entries:entries.rows});
-  }catch(e){sqlErr(res,e);}
- });
- app.post('/api/staff-leave/credits',...auth,async(req,res)=>{
-  const kind=String(req.body?.activityKind||'OTHER').toUpperCase(),
-   account=String(req.body?.creditAccount||'VSC').toUpperCase(),
-   days=positiveDays(req.body?.proposedDays),date=String(req.body?.activityDate||''),
-   hours=req.body?.hours==null?null:Number(req.body.hours),
-   policy=String(req.body?.policyReference||'').trim().slice(0,160),
-   notes=String(req.body?.notes||'').trim();
-  if(!['VSC','VL','SL','CTO'].includes(account)||!['SEMINAR','BRIGADA_ESKWELA','TEACHING_OVERLOAD','OTHER'].includes(kind)||
-    !days||!dateOk(date)||(hours!==null&&(!Number.isFinite(hours)||hours<=0||hours>1000))||notes.length>1500)
-   return res.status(400).json({error:'Valid credit account, documented activity date, hours and proposed credit days required.'});
-  try{
-   const id=randomUUID();
-   await pool.query('INSERT INTO staff_leave_credit_entries(credit_entry_id,school_id,staff_user_id,credit_account,entry_kind,signed_days,activity_kind,activity_date,hours,policy_reference,notes,status,entered_by_user_id) VALUES($1,$2,$3,$4,\'EARNED\',$5,$6,$7,$8,$9,$10,\'PROPOSED\',$3)',
-    [id,req.auth.schoolId,req.auth.userId,account,days,kind,date,hours,policy,notes]);
-   res.status(201).json({entryId:id,status:'PROPOSED',notice:'Claim saved for validation. No credit is available until authorized verification.'});
-  }catch(e){sqlErr(res,e);}
- });
- app.post('/api/staff-leave/credits/:id/verify',...auth,async(req,res)=>{
-  if(!UUID.test(req.params.id))return res.status(400).json({error:'Valid claim required.'});
-  const reference=String(req.body?.approvalReference||'').trim(),
-   approvedDays=positiveDays(req.body?.approvedDays);
-  if(reference.length<3||reference.length>120||!approvedDays)
-   return res.status(400).json({error:'Enter officially approved days and the signed Special Order/certification reference.'});
-  const c=await pool.connect();
-  try{
-   await c.query('BEGIN');
-   const found=await c.query('SELECT e.*,u.role AS claimant_role FROM staff_leave_credit_entries e JOIN school_users u ON u.school_id=e.school_id AND u.user_id=e.staff_user_id WHERE e.school_id=$1 AND e.credit_entry_id=$2 FOR UPDATE OF e',
-    [req.auth.schoolId,req.params.id]);
-   const e=found.rows[0];
-   if(!e){await c.query('ROLLBACK');return res.status(404).json({error:'Credit claim not found.'});}
-   if(e.status!=='PROPOSED'||req.auth.userId===e.staff_user_id||
-    !(req.auth.role==='SCHOOL_ADMIN'||(req.auth.role==='DEPARTMENT_HEAD'&&e.claimant_role==='SCHOOL_ADMIN'))){
-    await c.query('ROLLBACK');return res.status(403).json({error:'A separate authorized verifier is required; only proposed claims can be certified.'});
-   }
-   const sourceDoc=await c.query("SELECT 1 FROM staff_leave_documents WHERE school_id=$1 AND credit_entry_id=$2 AND document_kind IN ('SPECIAL_ORDER','CERTIFICATION') LIMIT 1",[req.auth.schoolId,e.credit_entry_id]);
-   if(!sourceDoc.rowCount){await c.query('ROLLBACK');return res.status(409).json({error:'Attach the signed Special Order or official leave-credit certification before granting credits.'});}
-   const existing=await c.query('SELECT 1 FROM staff_leave_credit_entries WHERE school_id=$1 AND staff_user_id=$2 AND credit_account=$3 AND activity_kind=$4 AND approval_reference=$5 AND status=\'VERIFIED\' AND entry_kind=\'EARNED\' LIMIT 1',
-    [req.auth.schoolId,e.staff_user_id,e.credit_account,e.activity_kind,reference]);
-   if(existing.rowCount){await c.query('ROLLBACK');return res.status(409).json({error:'This official reference is already credited for this employee/activity.'});}
-   await c.query('UPDATE staff_leave_credit_entries SET signed_days=$3,status=\'VERIFIED\',approval_reference=$4,verified_by_user_id=$5,verified_at=now() WHERE school_id=$1 AND credit_entry_id=$2',
-    [req.auth.schoolId,e.credit_entry_id,approvedDays,reference,req.auth.userId]);
-   await audit(c,req,'LEAVE_CREDIT_CERTIFIED',e.credit_entry_id,{creditAccount:e.credit_account,approvedDays,approvalReference:reference});
-   await c.query('COMMIT');
-   res.json({entryId:e.credit_entry_id,status:'VERIFIED',approvedDays});
-  }catch(e){await c.query('ROLLBACK').catch(()=>{});sqlErr(res,e);}
-  finally{c.release();}
- });
-
+ app.post('/api/staff-leave/credits/opening',...auth,(_req,res)=>res.status(410).json({error:'Leave credits are managed exclusively by HR. Attendigo records attendance documentation only.'}));
+ const creditArchiveNotice=(_req,res)=>res.status(410).json({error:'Consult HR for leave balances and credit claims.'});
+ app.get('/api/staff-leave/credits/pending',...auth,creditArchiveNotice);
+ app.get('/api/staff-leave/credits',...auth,creditArchiveNotice);
+ app.post('/api/staff-leave/credits',...auth,(_req,res)=>res.status(410).json({error:'Leave credits are managed exclusively by HR. Attendigo records attendance documentation only.'}));
+ app.post('/api/staff-leave/credits/:id/verify',...auth,(_req,res)=>res.status(410).json({error:'Leave credits are managed exclusively by HR. Attendigo records attendance documentation only.'}));
  // Official supporting evidence is private, tenant-scoped, access-checked and never a public asset.
  const readDocument=express.raw({type:['application/pdf','image/png','image/jpeg'],limit:'4mb'});
  const cleanFilename=s=>String(s||'supporting-document').replace(/[^a-zA-Z0-9 ._()-]/g,'_').slice(0,120);
@@ -558,7 +456,7 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
   }catch(e){return sqlErr(res,e);}
  }
  app.post('/api/staff-leave/requests/:id/documents',...auth,readDocument,(req,res)=>saveDocument(req,res,'REQUEST'));
- app.post('/api/staff-leave/credits/:id/documents',...auth,readDocument,(req,res)=>saveDocument(req,res,'CREDIT'));
+ app.post('/api/staff-leave/credits/:id/documents',...auth,(req,res)=>res.status(410).json({error:'Credit claims are managed by HR.'}));
  app.get('/api/staff-leave/documents/:id',...auth,async(req,res)=>{
   if(!UUID.test(req.params.id))return res.status(400).json({error:'Valid document ID required.'});
   try{

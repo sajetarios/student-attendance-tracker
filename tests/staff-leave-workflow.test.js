@@ -47,11 +47,12 @@ test('administrators cannot self-approve; department heads only recommend in the
  assert.equal(allowReviewer('PRINCIPAL',a,null,head,'EXTERNAL'),false);
  assert.equal(canView('TEACHER',a,dept,head),false);
 });
-test('credit and external approval require documentary evidence; raw gate scans remain independent',()=>{
+test('external approval requires evidence; HR balances and raw gate scans remain independent',()=>{
  const routes=read('staff-leave-routes.js');
  assert.match(routes,/document_kind='APPROVAL'/);
- assert.match(routes,/document_kind IN \('SPECIAL_ORDER','CERTIFICATION'\)/);
- assert.match(routes,/Insufficient officially verified/);
+ assert.match(routes,/Leave credits are managed exclusively by HR/);
+ assert.doesNotMatch(routes,/Insufficient officially verified/);
+ assert.doesNotMatch(routes,/INSERT INTO staff_leave_credit_entries|UPDATE staff_leave_credit_entries/i);
  assert.match(routes,/staff_form48_approved_leaves/);
  assert.match(routes,/step==='HEAD'\?\(decision==='REJECT'\?'DECLINED_HEAD':'PENDING_ADMIN'\):'PENDING_EXTERNAL'/);
  assert.doesNotMatch(routes,/decision==='REJECT'\?'REJECTED'/);
