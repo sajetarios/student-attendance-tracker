@@ -75,7 +75,7 @@ async function main(){
   expect(await call(principal,leave+'/'+id+'/external-decision','POST',{...approval,certifiedWorkingDays:1}),409);
   assert.equal(await balance(),10);
   expect(await call(principal,leave+'/'+id+'/external-decision','POST',{...approval,certifiedWorkingDays:0.5}),200);
-  assert.equal(await balance(),9.5);
+  assert.equal(await balance(),10);
   const original=await record(id);
   const saved=(await pool.query("SELECT leave_session,session_start::text,session_end::text FROM staff_form48_approved_leaves WHERE school_id=$1 AND leave_id=$2",[a.id,original.form48_leave_id])).rows[0];
   assert.equal(saved.leave_session,'AM');assert.equal(saved.session_start,'08:00:00');assert.equal(saved.session_end,'12:00:00');
@@ -97,7 +97,9 @@ async function main(){
   const results=await Promise.all([call(principal,leave+'/'+id+'/revision','POST',revise),call(principal,leave+'/'+id+'/revision','POST',revise)]);
   assert.equal(results.filter(x=>x.code===200).length,1,JSON.stringify(results));
   assert.ok(results.some(x=>x.code===403||x.code===409));
-  assert.equal(results.find(x=>x.code===200).body.restoredDays,0.5);
+  const cancelled=results.find(x=>x.code===200).body;
+  assert.equal(cancelled.restoredDays,0);
+  assert.equal(cancelled.hrReferenceDaysReduced,0.5);
   assert.equal(await balance(),10);
   assert.equal((await record(id)).status,'CANCELLED');
   assert.equal(Number((await pool.query('SELECT count(*) AS n FROM staff_leave_revisions WHERE school_id=$1 AND request_id=$2',[a.id,id])).rows[0].n),1);
@@ -106,17 +108,17 @@ async function main(){
   assert.equal(postCancel.assessments.find(x=>x.date===date).verifiedCount,2);
   const full=await submit('2026-11-16','2026-11-20','FULL');
   expect(await call(principal,leave+'/'+full+'/external-decision','POST',{...approval,certifiedWorkingDays:5}),200);
-  assert.equal(await balance(),5);
+  assert.equal(await balance(),10);
   const before=await record(full),revisionDoc=await upload(principal,full,'REVISION');
   const shorten={...revise,decision:'SHORTEN',approvalReference:'TEST-SIGNED-SHORTEN',reason:'Synthetic early return',documentId:revisionDoc,revision:before.revision,endDate:'2026-11-18',certifiedWorkingDays:3};
   expect(await call(principal,leave+'/'+full+'/revision','POST',{...shorten,endDate:'2026-11-21'}),409);
-  assert.equal(await balance(),5);
+  assert.equal(await balance(),10);
   const shortened=expect(await call(principal,leave+'/'+full+'/revision','POST',shorten),200);
-  assert.equal(shortened.restoredDays,2);assert.equal(await balance(),7);
+  assert.equal(shortened.hrReferenceDaysReduced,2);assert.equal(shortened.restoredDays,0);assert.equal(await balance(),10);
   const after=await record(full);assert.equal(after.end_date,'2026-11-18');assert.equal(Number(after.certified_working_days),3);assert.notEqual(after.form48_leave_id,before.form48_leave_id);
   const old=(await pool.query('SELECT revoked_at FROM staff_form48_approved_leaves WHERE school_id=$1 AND leave_id=$2',[a.id,before.form48_leave_id])).rows[0];assert.ok(old.revoked_at);
   expect(await call(principal,leave+'/'+full+'/revision','POST',{...shorten,revision:after.revision,endDate:'2026-11-17',certifiedWorkingDays:2}),409);
-  assert.equal(await balance(),7);
+  assert.equal(await balance(),10);
   assert.equal(Number((await pool.query("SELECT count(*) AS n FROM staff_attendance_events WHERE school_id=$1 AND staff_user_id=$2 AND event_kind='DTR_SLOT'",[a.id,teacher.id])).rows[0].n),2);
   console.log('Authenticated leave approval, half-day duty and DTR, cancellation race, shortening, tenant scope and immutable evidence: PASS');
   // Actual authenticated offline intake, duplicate reconciliation, queue review
@@ -167,7 +169,7 @@ async function main(){
   assert.deepEqual(closed.summary,baseline.summary);
   assert.equal(Number((await pool.query('SELECT count(*) AS n FROM offline_gate_observations WHERE school_id=$1 AND event_id=$2',[a.id,eventId])).rows[0].n),1);
   assert.equal(Number((await pool.query("SELECT count(*) AS n FROM staff_attendance_events WHERE school_id=$1 AND staff_user_id=$2 AND event_kind='DTR_SLOT'",[a.id,teacher.id])).rows[0].n),2);
-  assert.equal(await balance(),7);
+  assert.equal(await balance(),10);
   console.log('Authenticated offline-to-Form48 simulation: next-day date, concurrent retries, altered replay, tenant and role isolation, review flag closure, unchanged punches and credits: PASS');
 
  }finally{if(server)await new Promise(resolve=>server.close(resolve));await pool.end();}
