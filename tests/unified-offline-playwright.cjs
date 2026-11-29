@@ -211,10 +211,10 @@ async function main() {
               worker.postMessage({ type: 'ATTENDIGO_OFFLINE_RELEASE' }, [ch.port2]);
             });
           });
-          if (swRelease === 'attendigo-v487-native-offline-routing') break;
+          if (swRelease === 'attendigo-v488-in-page-offline') break;
           await onlinePage.waitForTimeout(250);
         }
-        assert.equal(swRelease, 'attendigo-v487-native-offline-routing', 'SW must be v487 for ' + roleName);
+        assert.equal(swRelease, 'attendigo-v488-in-page-offline', 'SW must be v488 for ' + roleName);
         await onlinePage.waitForTimeout(800);
 
         // TRUE COLD REOPEN: close the online tab (destroying sessionStorage), go offline, open brand-new tab!
@@ -246,10 +246,10 @@ async function main() {
         assert.match(heading, /Verified offline workspace/, expectedPath + ' unlocked offline for ' + roleName);
         assert.equal(new URL(coldPage.url()).pathname, expectedPath, 'stayed at canonical route offline for ' + roleName);
 
-        // Verify Diagnostics tab works cleanly and reports healthy encrypted storage + v487 release
+        // Verify Diagnostics tab works cleanly and reports healthy encrypted storage + v488 release
         await coldPage.click('.ow-nav-btn[data-view="diagnostics"]');
         const diagText = await coldPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').textContent();
-        assert.match(diagText, /attendigo-v487-native-offline-routing/);
+        assert.match(diagText, /attendigo-v488-in-page-offline/);
         assert.match(diagText, /Healthy/);
         await coldPage.click('.ow-nav-btn[data-view="workspace"]');
 
@@ -516,7 +516,7 @@ async function main() {
       suite: 'unified-offline-playwright',
       engine: engineName,
       status: 'PASS',
-      swRelease: 'attendigo-v487-native-offline-routing',
+      swRelease: 'attendigo-v488-in-page-offline',
       rolesVerified: ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'PRINCIPAL', 'TEACHER', 'GATE_KEEPER', 'PARENT', 'STUDENT'],
       coldReopenVerified: true,
       noFalseStorageUnavailable: true,

@@ -606,6 +606,16 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if ($('gateScanHelp')) $('gateScanHelp').hidden = !gateKeeper;
     if ($('gateOfflineReadiness')) {
       const readiness = $('gateOfflineReadiness');
+      if (!readiness.dataset.boundOfflineStatus) {
+        readiness.dataset.boundOfflineStatus = 'true';
+        window.addEventListener('attendigo:offline-readiness', event => {
+          const status = event.detail?.status;
+          readiness.textContent = status === 'READY' ? 'Offline scanner ready on this device.' :
+            status === 'PREPARING' ? 'Automatically preparing offline access…' :
+            status === 'LOCKED' || status === 'ACCOUNT_CHANGED' ? 'Offline access locked. Reconnect and sign in again.' :
+            'Offline access not ready. Attendigo will retry automatically while connected.';
+        });
+      }
       readiness.hidden = !gateKeeper;
       if (gateKeeper) {
         readiness.textContent = 'Checking automatic offline authorization…';
@@ -5662,6 +5672,10 @@ let teacherActionMenuListenersInstalled = false;
       return;
     }
     user = me.user;
+    // Provision from the independently authenticated portal response as well as
+    // the session guard event, so initialization cannot miss the lifecycle.
+    window.__attendigoVerifiedSession = {user,expiresAt:me.expiresAt};
+    void window.AttendigoOfflineLifecycle?.provisionAndSnapshot(user);
     window.AttendigoOfflineAccount?.record(user,me.expiresAt);
     // Reveal section creation as soon as the authenticated role is known; do not wait for dashboard API loading.
     if ($('createScheduleSection')) $('createScheduleSection').hidden = !['SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user.role);
@@ -7054,7 +7068,7 @@ let teacherActionMenuListenersInstalled = false;
     if (studentQrScanner?.isScanning) { await stopStudentScanner(); return; }
     if (user.role === 'GATE_KEEPER') {
       // The existing canonical portal now opens the signed native workspace.
-      if (navigator.onLine === false) { window.location.assign('/portal.html'); return; }
+      if (navigator.onLine === false) { void window.AttendigoInlineOffline?.enter(); return; }
       // Gatekeepers have one authorized scope. Avoid making nontechnical guards
       // configure a mode before every scan; teacher class setup is unchanged.
       activeScanScope = 'SCHOOL';
