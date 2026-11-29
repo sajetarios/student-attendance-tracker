@@ -94,7 +94,7 @@ test('mobile student roster switches to labeled learner cards without horizontal
 test('self-service and parent workspaces share the calm theme and Gate Keeper has an explicit attendance selector', () => {
   for (const file of ['public/parent-admin.html','public/parent-portal.html','public/parent-register.html','public/portal-login.html','public/student-portal.html']) {
     const source = read(file);
-    assert.match(source, /comfort-ui\.css\?v=0\.8\.2/);
+    assert.match(source, /comfort-ui\.css\?v=0\.8\.8/);
   }
   const index = read('public/index.html');
   assert.match(index, /const loginUrl = '\/portal-login\.html'/);
