@@ -501,6 +501,40 @@ async function main() {
     assert.equal(resFinComplete.status, 200);
     assert.equal(resFinComplete.json.finalized, true);
 
+    // Catalog parity: keep distinct subjects and future-effective assignments visible.
+    const catalogPeriod = async (name, section, future, assign) => {
+      const id = (await pool.query(
+        `INSERT INTO class_periods(school_id, department_id, period_name, subject_name,
+          grade_level, section, start_time, end_time, active, effective_from)
+         VALUES($1,$2,$3,$3,8,$4,'10:00','10:30',TRUE,
+           CASE WHEN $5::boolean THEN $6::date + 1 ELSE NULL END) RETURNING period_id`,
+        [schoolA.schoolId, schoolA.departmentId, name, section, future, today]
+      )).rows[0].period_id;
+      await pool.query('INSERT INTO class_period_days(school_id, period_id, weekday) VALUES($1,$2,$3)',
+        [schoolA.schoolId, id, (weekday + 1) % 7]);
+      if (assign) await pool.query(
+        'INSERT INTO teacher_period_assignments(school_id, period_id, teacher_user_id) VALUES($1,$2,$3)',
+        [schoolA.schoolId, id, roles.TEACHER.userId]);
+      return id;
+    };
+    const otherSubjectId = await catalogPeriod('English catalog test', 'Narwhal', false, true);
+    const futureSubjectId = await catalogPeriod('Future catalog test', 'Future only', true, true);
+    const unassignedId = await catalogPeriod('Unassigned catalog test', 'Unassigned only', false, false);
+    const catalogResponse = await call('/api/offline/snapshot', { token: roles.TEACHER.token });
+    assert.equal(catalogResponse.status, 200);
+    const catalog = catalogResponse.json.data.teacher;
+    assert.ok(catalog.periods.some(p => p.periodId === periodId), 'original Mathematics assignment remains visible');
+    const otherSubject = catalog.periods.find(p => p.periodId === otherSubjectId);
+    assert.ok(otherSubject, 'another subject in the same section remains visible on a different weekday');
+    assert.equal(otherSubject.scheduledToday, false);
+    const futureSubject = catalog.periods.find(p => p.periodId === futureSubjectId);
+    assert.ok(futureSubject, 'active future-effective assignment remains visible');
+    assert.equal(futureSubject.schedulePolicy.eligible, false);
+    assert.equal(futureSubject.schedulePolicy.code, 'OUTSIDE_EFFECTIVE_DATES');
+    assert.equal(Object.keys(catalog.rosters).some(k => k.endsWith('||Future only')), false,
+      'catalog-only period must not provision its learner roster');
+    assert.equal(catalog.periods.some(p => p.periodId === unassignedId), false, 'unassigned class must not leak');
+
     // 6. Synthetic simultaneous school-wide reconnect load test (300 concurrent requests across all roles & operation types)
     const etagsByRole = {};
     for (const rName of ['TEACHER', 'PRINCIPAL', 'SCHOOL_ADMIN', 'PARENT', 'STUDENT']) {
