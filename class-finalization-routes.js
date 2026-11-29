@@ -1,5 +1,6 @@
 'use strict';
 const {queueCloudOperation} = require('./cloud-mixed-operations');
+const {checkServerClassSchedulePolicy} = require('./attendance-schedule-policy');
 
 // Teacher sign-off is per subject period, not an automatic full-day absence.
 const { manilaToday } = require('./sardo-routes');
@@ -65,7 +66,9 @@ function registerClassFinalizationRoutes(app,pool,{authenticateSchoolClient,requ
         });
         await client.query('COMMIT');return res.json({finalized:false});
       }
-      if(signed.rows[0]?.finalized){await client.query('ROLLBACK');return res.status(409).json({error:'This register is already finalized.'});}
+      if(signed.rows[0]?.finalized){await client.query('ROLLBACK');return res.status(409).json({error:'This register is already finalized.',code:'FINALIZED_REGISTER'});}
+      const schedulePolicy=await checkServerClassSchedulePolicy(client,req.auth.schoolId,periodId,date);
+      if(schedulePolicy&&!schedulePolicy.eligible){await client.query('ROLLBACK');return res.status(409).json({error:schedulePolicy.reason,code:schedulePolicy.code});}
       const closed=await client.query(`SELECT 1 FROM school_calendar_exceptions e
         JOIN class_periods p ON p.school_id=e.school_id AND p.period_id=$3
         LEFT JOIN schedule_day_adjustments da ON da.school_id=p.school_id AND da.period_id=p.period_id AND da.school_date=e.calendar_date
@@ -73,7 +76,7 @@ function registerClassFinalizationRoutes(app,pool,{authenticateSchoolClient,requ
           AND (e.exception_type='CLOSED' OR (e.exception_type='CLASS_SUSPENSION'
            AND (e.suspension_time IS NULL OR COALESCE(da.end_time,p.end_time)>e.suspension_time)))`,
         [req.auth.schoolId,date,periodId]);
-      if(closed.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'This class was suspended on this date. Preserve earlier marks; review rather than finalizing new absences.'});}
+      if(closed.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'This class was suspended on this date. Preserve earlier marks; review rather than finalizing new absences.',code:'CLASS_SUSPENDED'});}
       const period=assigned.rows[0];
       const summary=await client.query(`
         SELECT COUNT(*)::int AS total,
@@ -100,7 +103,11 @@ function registerClassFinalizationRoutes(app,pool,{authenticateSchoolClient,requ
       const {total,completed}=summary.rows[0]||{};
       if(!total||total!==completed){
         await client.query('ROLLBACK');return res.status(409).json({
-          error:`Finish syncing every learner's attendance first (${completed||0}/${total||0} confirmed). Missing entries are not absences.`});
+          error:`Finish syncing every learner's attendance first (${completed||0}/${total||0} confirmed). Missing entries are not absences.`,
+          code:'INCOMPLETE_ATTENDANCE',
+          completed:completed||0,
+          total:total||0
+        });
       }
       const conflicts=await client.query(`SELECT 1 FROM manual_attendance_marks m
         WHERE m.school_id=$1 AND m.period_id=$2 AND m.school_date=$3::date
@@ -110,7 +117,7 @@ function registerClassFinalizationRoutes(app,pool,{authenticateSchoolClient,requ
             AND e.school_date=m.school_date AND e.attendance_scope='CLASS'
             AND e.event_type='TIME_IN' AND COALESCE(e.sync_status,'ACCEPTED')='ACCEPTED')
         LIMIT 1`,[req.auth.schoolId,periodId,date]);
-      if(conflicts.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Resolve QR/manual attendance conflicts before finalizing.'});}
+      if(conflicts.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Resolve QR/manual attendance conflicts before finalizing.',code:'QR_MANUAL_CONFLICT'});}
       await client.query(`INSERT INTO class_attendance_finalizations
           (school_id,period_id,school_date,finalized,roster_count,finalized_by_user_id,finalized_at,reopened_by_user_id,reopened_at)
           VALUES($1,$2,$3,TRUE,$4,$5,NOW(),NULL,NULL)

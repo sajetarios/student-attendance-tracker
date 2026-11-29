@@ -126,6 +126,22 @@ async function main() {
     [schoolId, periodId, teacher.userId]
   );
 
+  // Unscheduled class period (assigned to a different weekday) to verify preventive blocking in the offline UI
+  const otherWeekday = (weekday + 2) % 7;
+  const unscheduledPeriodId = (await pool.query(
+    `INSERT INTO class_periods(school_id, department_id, period_name, subject_name, grade_level, section, start_time, end_time, active)
+     VALUES($1,$2,'Period 2','World History','Grade 7','B','10:00','11:00',TRUE) RETURNING period_id`,
+    [schoolId, deptId]
+  )).rows[0].period_id;
+  await pool.query(
+    'INSERT INTO class_period_days(school_id, period_id, weekday) VALUES($1,$2,$3)',
+    [schoolId, unscheduledPeriodId, otherWeekday]
+  );
+  await pool.query(
+    'INSERT INTO teacher_period_assignments(school_id, period_id, teacher_user_id) VALUES($1,$2,$3)',
+    [schoolId, unscheduledPeriodId, teacher.userId]
+  );
+
   const serverProc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env: {
       ...process.env,
@@ -195,10 +211,10 @@ async function main() {
               worker.postMessage({ type: 'ATTENDIGO_OFFLINE_RELEASE' }, [ch.port2]);
             });
           });
-          if (swRelease === 'attendigo-v485-unified-offline-first') break;
+          if (swRelease === 'attendigo-v486-unified-offline-first') break;
           await onlinePage.waitForTimeout(250);
         }
-        assert.equal(swRelease, 'attendigo-v485-unified-offline-first', 'SW must be v485 for ' + roleName);
+        assert.equal(swRelease, 'attendigo-v486-unified-offline-first', 'SW must be v486 for ' + roleName);
         await onlinePage.waitForTimeout(800);
 
         // TRUE COLD REOPEN: close the online tab (destroying sessionStorage), go offline, open brand-new tab!
@@ -211,12 +227,16 @@ async function main() {
         const checks = await coldPage.evaluate(() => ({
           sessionLen: sessionStorage.length,
           legacyPillPresent: Boolean(document.getElementById('attendigoOfflineStatus')),
+          heroBannerPresent: Boolean(document.querySelector('.ow-hero')),
+          headerCount: document.querySelectorAll('.workspace-header').length,
           bodyText: document.body.textContent || '',
           uiTheme: document.documentElement.dataset.uiTheme || '',
           apNav: getComputedStyle(document.documentElement).getPropertyValue('--ap-nav').trim().toLowerCase()
         }));
         assert.equal(checks.sessionLen, 0, roleName + ' cold reopen must start with empty sessionStorage');
         assert.equal(checks.legacyPillPresent, false, roleName + ' must never mount legacy #attendigoOfflineStatus pill');
+        assert.equal(checks.heroBannerPresent, false, roleName + ' must not render duplicated oversized hero banner');
+        assert.equal(checks.headerCount, 1, roleName + ' must render exactly one header');
         assert.equal(checks.bodyText.includes('Device storage unavailable'), false, roleName + ' must not show Device storage unavailable');
         assert.equal(checks.bodyText.includes('Grade Grade'), false, roleName + ' must not duplicate Grade prefix');
         assert.equal(checks.uiTheme, 'light', roleName + ' must preserve Attendigo light default even under OS dark mode');
@@ -225,10 +245,10 @@ async function main() {
         assert.match(heading, /Verified offline workspace/, expectedPath + ' unlocked offline for ' + roleName);
         assert.equal(new URL(coldPage.url()).pathname, expectedPath, 'stayed at canonical route offline for ' + roleName);
 
-        // Verify Diagnostics tab works cleanly and reports healthy encrypted outbox + v485 release
+        // Verify Diagnostics tab works cleanly and reports healthy encrypted storage + v486 release
         await coldPage.click('.ow-nav-btn[data-view="diagnostics"]');
         const diagText = await coldPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').textContent();
-        assert.match(diagText, /attendigo-v485-unified-offline-first/);
+        assert.match(diagText, /attendigo-v486-unified-offline-first/);
         assert.match(diagText, /Healthy/);
         await coldPage.click('.ow-nav-btn[data-view="workspace"]');
 
@@ -256,7 +276,7 @@ async function main() {
       expectedPath: '/portal.html',
       afterUnlock: async page => {
         const text = await page.locator('#offline-authorized-workspace').textContent();
-        assert.match(text, /School Administrator offline snapshot \(read-only\)/);
+        assert.match(text, /School Administrator Overview \(Read-Only\)/);
         assert.match(text, /Active students: 1/);
       }
     });
@@ -269,7 +289,7 @@ async function main() {
       expectedPath: '/portal.html',
       afterUnlock: async page => {
         const text = await page.locator('#offline-authorized-workspace').textContent();
-        assert.match(text, /Department Head offline snapshot \(read-only\)/);
+        assert.match(text, /Department Head Overview \(Read-Only\)/);
         assert.match(text, /Science Department/);
       }
     });
@@ -282,8 +302,9 @@ async function main() {
       expectedPath: '/principal.html',
       afterUnlock: async page => {
         const text = await page.locator('#offline-authorized-workspace').textContent();
-        assert.match(text, /Principal offline snapshot \(read-only\)/);
-        assert.match(text, /Playwright Offline High School/);
+        const headerText = await page.locator('.workspace-header').textContent();
+        assert.match(text, /Principal Overview \(Read-Only\)/);
+        assert.match(headerText, /Playwright Offline High School/);
       }
     });
     // Online-but-503 server outage simulation while navigator.onLine === true
@@ -293,7 +314,7 @@ async function main() {
     await outagePage.goto(origin + '/principal.html', { waitUntil: 'domcontentloaded' });
     await outagePage.locator('#offline-authorized-workspace').waitFor({ state: 'visible', timeout: 15000 });
     const badge503 = await outagePage.locator('.connection').textContent();
-    assert.match(badge503, /Network available · school server unavailable/, '503 outage must display accurate server-unavailable badge');
+    assert.match(badge503, /Offline · server unavailable/, '503 outage must display accurate server-unavailable badge');
     await outagePage.close();
     await principalRun.context.unroute('**/principal.html');
     await principalRun.context.unroute('**/api/offline/reachability');
@@ -317,13 +338,13 @@ async function main() {
       expectedPath: '/parent-portal.html',
       afterUnlock: async page => {
         const text = await page.locator('#offline-authorized-workspace').textContent();
-        assert.match(text, /Parent \/ Guardian offline snapshot \(read-only\)/);
+        assert.match(text, /Parent \/ Guardian Overview \(Read-Only\)/);
         assert.match(text, /Playwright Learner/);
       }
     });
     await parentRun.context.close();
 
-    // 5. TEACHER phase 1: cold offline reopen -> generate server-authorized signed offline Class QR
+    // 5. TEACHER phase 1: cold offline reopen -> verify preventive unscheduled block + incomplete block + generate signed offline Class QR
     let signedOfflineQr = '';
     const teacherQrRun = await testRoleColdOfflineFlow({
       roleName: 'TEACHER_QR',
@@ -332,8 +353,21 @@ async function main() {
       waitExtraOnline: page => page.waitForResponse(r => r.url().includes('/api/class-qr/offline-grant') && r.status() === 200, { timeout: 15000 }),
       afterUnlock: async page => {
         const text = await page.locator('#offline-authorized-workspace').textContent();
-        assert.match(text, /Teacher offline class register/);
+        assert.match(text, /Class Attendance/);
         assert.match(text, /Playwright Learner/);
+        // Unmarked learner must keep Finalize Attendance disabled (never counted as absent!)
+        const finDisabledInitially = await page.locator('#offline-authorized-workspace button:has-text("Finalize Attendance")').isDisabled();
+        assert.equal(finDisabledInitially, true, 'Finalize Attendance must be disabled while learner is unmarked');
+
+        // Switching to the unscheduled class must disable BOTH Save for Later and Finalize Attendance with clear reason
+        await page.selectOption('select[aria-label="Select assigned class"]', unscheduledPeriodId);
+        const unschedText = await page.locator('[data-schedule-code]').textContent();
+        assert.match(unschedText, /Not scheduled today|Weekend: No regular class is scheduled/i);
+        assert.equal(await page.locator('#offline-authorized-workspace button:has-text("Save for Later")').isDisabled(), true);
+        assert.equal(await page.locator('#offline-authorized-workspace button:has-text("Finalize Attendance")').isDisabled(), true);
+
+        // Switch back to today's scheduled class and generate signed offline class QR
+        await page.selectOption('select[aria-label="Select assigned class"]', periodId);
         await page.click('#offline-authorized-workspace button:has-text("Generate signed offline class QR")');
         await page.waitForFunction(() => {
           const v = document.querySelector('textarea[aria-label="Signed offline class QR payload"]')?.value || '';
@@ -353,14 +387,14 @@ async function main() {
       expectedPath: '/student-portal.html',
       afterUnlock: async page => {
         const text = await page.locator('#offline-authorized-workspace').textContent();
-        assert.match(text, /Student offline workspace/);
+        assert.match(text, /Class QR & Attendance/);
         assert.match(text, /Playwright Learner/);
         await page.fill('input[aria-label="Signed offline class QR code"]', signedOfflineQr);
-        await page.click('#offline-authorized-workspace button:has-text("Verify & queue pending check-in")');
-        await page.waitForFunction(() => /Pending check-in queued for General Science/.test(document.querySelector('.ow-feedback')?.textContent || ''), { timeout: 10000 });
+        await page.click('#offline-authorized-workspace button:has-text("Verify & Save for Later")');
+        await page.waitForFunction(() => /Check-in saved for General Science/.test(document.querySelector('.ow-feedback')?.textContent || ''), { timeout: 10000 });
         // Immediate local replay defense must block same QR nonce
         await page.fill('input[aria-label="Signed offline class QR code"]', signedOfflineQr);
-        await page.click('#offline-authorized-workspace button:has-text("Verify & queue pending check-in")');
+        await page.click('#offline-authorized-workspace button:has-text("Verify & Save for Later")');
         await page.waitForFunction(() => /Rejected locally:.*Duplicate/.test(document.querySelector('.ow-feedback')?.textContent || ''), { timeout: 10000 });
       }
     });
@@ -390,7 +424,7 @@ async function main() {
     assert.equal(stuRcptRows.rows[0].c, 1, 'Student offline QR check-in must commit durable receipt');
     await studentRun.context.close();
 
-    // 7. TEACHER phase 2: cold offline reopen -> MANUAL_MARKS + REGISTER_SIGNOFF -> reconnect auto-sync -> PostgreSQL commit!
+    // 7. TEACHER phase 2: cold offline reopen -> Save for Later + safe Cancel + re-save + Finalize Attendance -> reconnect auto-sync -> PostgreSQL commit!
     const teacherRegisterRun = await testRoleColdOfflineFlow({
       roleName: 'TEACHER',
       username: teacher.username,
@@ -398,12 +432,32 @@ async function main() {
       afterUnlock: async page => {
         await page.selectOption('select[aria-label="Attendance status for Playwright Learner"]', 'LATE');
         await page.fill('input[aria-label="Note for Playwright Learner"]', 'Offline browser E2E note');
-        await page.click('#offline-authorized-workspace button:has-text("Save marks to device queue")');
-        await page.waitForFunction(() => /Saved 1 learner mark\(s\) to encrypted device queue/.test(document.querySelector('.ow-feedback')?.textContent || ''), { timeout: 10000 });
-        await page.click('#offline-authorized-workspace button:has-text("Queue register finalization intent")');
-        await page.waitForFunction(() => /Register finalization intent queued/.test(document.querySelector('.ow-feedback')?.textContent || ''), { timeout: 10000 });
-        const strip = await page.locator('.ow-sync-strip').textContent();
-        assert.match(strip, /2 waiting/, 'Teacher must have 2 queued operations (MANUAL_MARKS + REGISTER_SIGNOFF)');
+        await page.click('#offline-authorized-workspace button:has-text("Save for Later")');
+        await page.waitForFunction(() => /Saved 1 learner mark\(s\) for later/.test(document.querySelector('.ow-feedback')?.textContent || ''), { timeout: 10000 });
+        await page.waitForFunction(() => /1 pending/.test(document.querySelector('.ow-sync-strip')?.textContent || ''), { timeout: 10000 });
+
+        // Test safe cancellation of unsent local request, then save again + finalize
+        await page.click('#offline-authorized-workspace .ow-pending-item button:has-text("Cancel")');
+        await page.waitForFunction(() => /0 pending/.test(document.querySelector('.ow-sync-strip')?.textContent || ''), { timeout: 10000 });
+
+        await page.selectOption('select[aria-label="Attendance status for Playwright Learner"]', 'LATE');
+        await page.fill('input[aria-label="Note for Playwright Learner"]', 'Offline browser E2E note');
+        await page.click('#offline-authorized-workspace button:has-text("Save for Later")');
+        await page.waitForFunction(() => /1 pending/.test(document.querySelector('.ow-sync-strip')?.textContent || ''), { timeout: 10000 });
+        await page.click('#offline-authorized-workspace button:has-text("Finalize Attendance")');
+        await page.waitForFunction(() => /2 pending/.test(document.querySelector('.ow-sync-strip')?.textContent || ''), { timeout: 10000 });
+
+        // Verify mobile bottom nav appears cleanly at 390px without overflow
+        await page.setViewportSize({ width: 390, height: 844 });
+        const mobileChecks = await page.evaluate(() => ({
+          bottomNavVisible: getComputedStyle(document.querySelector('.ow-bottom-nav')).display !== 'none',
+          sidebarHidden: getComputedStyle(document.querySelector('.ow-sidebar')).display === 'none',
+          noOverflow: document.documentElement.scrollWidth <= window.innerWidth + 1
+        }));
+        assert.equal(mobileChecks.bottomNavVisible, true, 'Mobile 390px must display bottom navigation');
+        assert.equal(mobileChecks.sidebarHidden, true, 'Mobile 390px must hide desktop sidebar');
+        assert.equal(mobileChecks.noOverflow, true, 'Mobile 390px Teacher offline workspace must have zero horizontal overflow');
+        await page.setViewportSize({ width: 1280, height: 900 });
       }
     });
     await waitForOutboxSynced(teacherRegisterRun.page, 2, 'TEACHER');
@@ -432,10 +486,10 @@ async function main() {
         assert.match(text, /Gatekeeper offline capture/);
         await page.fill('#offline-authorized-workspace input[aria-label="Badge QR code"]', 'JHS:' + studentQr);
         await page.click('#offline-authorized-workspace button:has-text("Record gate observation")');
-        await page.waitForFunction(() => /Observation committed to device storage/.test(document.querySelector('.ow-feedback')?.textContent || ''), { timeout: 10000 });
+        await page.waitForFunction(() => /Observation saved for later/.test(document.querySelector('.ow-feedback')?.textContent || ''), { timeout: 10000 });
         await page.fill('#offline-authorized-workspace input[aria-label="Badge QR code"]', 'TCH:' + teacher.qrToken);
         await page.click('#offline-authorized-workspace button:has-text("Record gate observation")');
-        await page.waitForFunction(() => /2 waiting/.test(document.querySelector('.ow-sync-strip')?.textContent || ''), { timeout: 10000 });
+        await page.waitForFunction(() => /2 pending/.test(document.querySelector('.ow-sync-strip')?.textContent || ''), { timeout: 10000 });
       }
     });
     await waitForOutboxSynced(gateRun.page, 2, 'GATE_KEEPER');
@@ -461,11 +515,15 @@ async function main() {
       suite: 'unified-offline-playwright',
       engine: engineName,
       status: 'PASS',
-      swRelease: 'attendigo-v485-unified-offline-first',
+      swRelease: 'attendigo-v486-unified-offline-first',
       rolesVerified: ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'PRINCIPAL', 'TEACHER', 'GATE_KEEPER', 'PARENT', 'STUDENT'],
       coldReopenVerified: true,
       noFalseStorageUnavailable: true,
       noGradeDuplication: true,
+      noDuplicatedHeaders: true,
+      mobileBottomNavVerified: true,
+      preventiveScheduleAndCompletenessBlockingVerified: true,
+      safeLocalCancellationVerified: true,
       unifiedLightThemeAndPalette: true,
       diagnosticsPanelVerified: true,
       teacherOfflineQrToStudentSyncVerified: true,

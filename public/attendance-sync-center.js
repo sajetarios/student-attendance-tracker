@@ -127,7 +127,7 @@
       await refresh(false);
       try {
         if (!connected()) throw Error('This device is offline. Its queued attendance has been preserved.');
-        const result=await getQueue().sync();
+        const result=await getQueue().sync({ manual: true });
         statusMessage = result?.message || 'Synchronization attempt completed. Pending or conflicting records remain on this device.';
       } catch (error) { statusMessage = error.message; }
       finally { await refresh(true); }
@@ -395,6 +395,23 @@
     }
     const actions = element('div', 'asc-detail-actions');
     actions.append(button('Keep on device', 'asc-secondary', () => detail.close()));
+    if ((record.status === 'PENDING' || record.status === 'REVIEW') && typeof getQueue()?.cancelPending === 'function') {
+      const cancelBtn = button('Cancel unsent request', 'asc-secondary', async () => {
+        const prompt = 'Remove this unsent local request from this device? Confirmed school records will not be affected.';
+        const approved = window.AppDialog?.confirm
+          ? await window.AppDialog.confirm(prompt, { title: 'Cancel unsent request', confirmText: 'Remove from device' })
+          : true;
+        if (!approved) return;
+        cancelBtn.disabled = true;
+        try {
+          await getQueue().cancelPending(record.id);
+          statusMessage = 'Unsent local request removed from this device. Confirmed school records were not changed.';
+        } catch (error) { statusMessage = error.message; }
+        detail.close();
+        await refresh(true);
+      });
+      actions.append(cancelBtn);
+    }
     if (record.status === 'REVIEW') {
       const retry = button('Retry after resolving', 'asc-primary', async () => {
         const prompt = 'Retry this unchanged attendance operation? You must first resolve the school record conflict. The server will still enforce its current revisions, permissions, and register lock.';

@@ -23,7 +23,8 @@
     lastErrorName: null,
     lastErrorMessage: null,
     lastErrorAt: null,
-    persistentStorage: null
+    persistentStorage: null,
+    cancelledCount: 0
   };
   const pause = ms => typeof setTimeout === 'function' ? new Promise(r => setTimeout(r, ms)) : Promise.resolve();
   function isTransientIdbError(error) {
@@ -359,26 +360,49 @@
   // A transient response is not an attendance conflict. Back off per account
   // for this window, without touching the original immutable queued payload.
   const retryWindows = new Map();
+  const MAX_AUTO_RETRIES = 6;
   const transientStatus = status => status === 408 || status === 425 || status === 429 || status >= 500;
+  function classifyFailure(status, code) {
+    if (status === 401 || status === 403 || status === 428) return 'AUTH_REQUIRED';
+    if (transientStatus(status)) return 'TEMPORARY';
+    if (code === 'STALE_MANUAL_MARK' || code === 'OPERATION_ID_CONFLICT') return 'REVISION_CONFLICT';
+    if (code === 'INCOMPLETE_ATTENDANCE') return 'INCOMPLETE_ATTENDANCE';
+    return 'POLICY_CONFLICT';
+  }
   function deferUpload(id, response) {
     const attempt = Math.min((retryWindows.get(id)?.attempt || 0) + 1, 8);
+    const paused = attempt >= MAX_AUTO_RETRIES;
     const base = Math.min(300000, 15000 * 2 ** (attempt - 1));
     const raw = response?.headers?.get('Retry-After');
     const seconds = raw != null && /^\d+$/.test(raw) ? Number(raw) * 1000 : NaN;
     const date = raw ? Date.parse(raw) - Date.now() : NaN;
     const requested = Number.isFinite(seconds) ? seconds : Number.isFinite(date) ? date : 0;
     // Honor reasonable server-directed delays; cap malformed/extreme values.
-    const delay = Math.max(base + Math.floor(Math.random() * base / 4), Math.min(3600000, Math.max(0, requested)));
-    retryWindows.set(id, { attempt, until: Date.now() + delay });
-    syncMessage = 'School server temporarily unavailable or busy. Queued records retained for automatic retry.';
+    const delay = paused
+      ? 3600000
+      : Math.max(base + Math.floor(Math.random() * base / 4), Math.min(3600000, Math.max(0, requested)));
+    retryWindows.set(id, { attempt, paused, until: Date.now() + delay });
+    syncMessage = paused
+      ? 'School server remained temporarily unavailable after multiple attempts. Automatic retry paused — tap Reconnect & Sync when ready.'
+      : 'School server temporarily unavailable or busy. Queued records retained for automatic retry.';
   }
   // Web Locks coordinate all same-origin tabs/PWA windows where supported.
   // Older browsers retain the existing per-window guard and server revalidation;
   // this is not a substitute for authoritative server idempotency.
-  async function sync() {
+  async function sync(options = {}) {
     const id = owner();
     if (!id || !navigator.onLine || syncing) return { confirmations: {} };
-    if ((retryWindows.get(id)?.until || 0) > Date.now()) return { confirmations: {}, message: 'Waiting for safe automatic retry. Queued records retained.' };
+    if (options && options.manual === true) retryWindows.delete(id);
+    const win = retryWindows.get(id);
+    if ((win?.until || 0) > Date.now()) {
+      return {
+        confirmations: {},
+        paused: Boolean(win?.paused),
+        message: win?.paused
+          ? 'Automatic retry paused after repeated temporary server errors. Tap Reconnect & Sync to retry.'
+          : 'Waiting for safe automatic retry. Queued records retained.'
+      };
+    }
     if (typeof navigator.locks?.request !== 'function') return syncOwned(id);
     try {
       return await navigator.locks.request('attendigo-device-attendance-sync:' + id,
@@ -390,6 +414,15 @@
       // Never bypass a failed cross-window lock with an uncoordinated upload.
       return { confirmations: {}, message: 'Device sync coordination unavailable. Queued records retained.' };
     }
+  }
+  // Ensure attendance marks and scans always sync before dependent register finalization,
+  // while preserving FIFO createdAt ordering within each dependency tier.
+  function orderForSync(list) {
+    const rank = r => (r.type || 'QR_SCAN') === 'REGISTER_SIGNOFF' ? 2 : 1;
+    return [...list].sort((a, b) => {
+      const dr = rank(a) - rank(b);
+      return dr !== 0 ? dr : (a.createdAt || 0) - (b.createdAt || 0);
+    });
   }
   async function syncOwned(id) {
     const confirmations = {};
@@ -403,22 +436,51 @@
       if (owner() !== id) return { confirmations };
       const authUser = await verifiedOwner(id);
       if (owner() !== id) return { confirmations };
-      const records = (await rows(id))
-        .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).slice(0, 50);
-      for (const record of records) {
-        // A conflict is a barrier: never sign off while an earlier correction
-        // or QR scan remains unresolved on this device.
-        if (record.status === 'REVIEW') break;
-        if (record.status !== 'PENDING') continue;
-        if (record.owner !== owner() || owner() !== id) break;
+      const records = orderForSync(await rows(id)).slice(0, 50);
+      const syncedClassKeys = new Set();
+      for (const rawRecord of records) {
+        let record = rawRecord;
         const type = record.type || 'QR_SCAN';
+        if (record.owner !== owner() || owner() !== id) break;
         if (authUser?.role === 'STUDENT' && type !== 'STUDENT_OFFLINE_QR') continue;
         if (authUser?.role !== 'STUDENT' && type === 'STUDENT_OFFLINE_QR') continue;
+
         let payload;
-        try { payload = await decrypt(record); }
-        catch (error) {
-          await put({ ...record, status: 'REVIEW', reason: String(error.message).slice(0, 250) });
-          break; // A damaged earlier event blocks later sign-offs until reviewed.
+        // Re-evaluate a dependent REGISTER_SIGNOFF that was previously paused only
+        // for incomplete attendance once its class marks have just synchronized.
+        if (record.status === 'REVIEW') {
+          const isDependentIncomplete = type === 'REGISTER_SIGNOFF' && (
+            record.errorCode === 'INCOMPLETE_ATTENDANCE' ||
+            record.failureCategory === 'INCOMPLETE_ATTENDANCE' ||
+            /Finish syncing every learner|incomplete/i.test(String(record.reason || ''))
+          );
+          if (isDependentIncomplete && syncedClassKeys.size > 0) {
+            try {
+              const candidatePayload = await decrypt(record);
+              const classKey = `${candidatePayload.periodId || ''}|${candidatePayload.date || ''}`;
+              if (syncedClassKeys.has(classKey)) {
+                record = { ...record, status: 'PENDING', reason: null, errorCode: null, failureCategory: null };
+                await put(record);
+                payload = candidatePayload;
+              } else {
+                break;
+              }
+            } catch {
+              break;
+            }
+          } else {
+            // A conflict is a barrier: never sign off while an earlier correction
+            // or QR scan remains unresolved on this device.
+            break;
+          }
+        }
+        if (record.status !== 'PENDING') continue;
+        if (!payload) {
+          try { payload = await decrypt(record); }
+          catch (error) {
+            await put({ ...record, status: 'REVIEW', failureCategory: 'STORAGE_CORRUPT', reason: String(error.message).slice(0, 250) });
+            break; // A damaged earlier event blocks later sign-offs until reviewed.
+          }
         }
         if(owner()!==id)break;
         const endpoint = type === 'QR_SCAN' ? '/api/sync/events'
@@ -498,15 +560,26 @@
             });
             await remove(record.id);
             retryWindows.delete(id);
+            if ((type === 'MANUAL_MARKS' || type === 'QR_SCAN') && payload.periodId && (payload.date || payload.schoolDate)) {
+              syncedClassKeys.add(`${payload.periodId}|${payload.date || payload.schoolDate}`);
+            }
             syncMessage = type === 'GATE_OBSERVATION'
               ? 'School server received gate observation for authorized review.'
               : 'School server confirmed attendance.';
             confirmations[record.id] = { status: statusValue, result: data };
           } else if (response.ok && type === 'QR_SCAN' && item?.status === 'REJECTED') {
-            await put({ ...record, status: 'REVIEW', reason: String(item.reason || 'Scan rejected by server').slice(0, 250) });
+            await put({
+              ...record, status: 'REVIEW', failureCategory: 'POLICY_CONFLICT', errorCode: item.code || null,
+              reason: String(item.reason || 'Scan rejected by server').slice(0, 250)
+            });
             break;
           } else if (response.status === 409 || (response.status >= 400 && response.status < 500)) {
-            await put({ ...record, status: 'REVIEW', reason: String(data.error || item?.reason || 'Server requires review').slice(0, 250) });
+            await put({
+              ...record, status: 'REVIEW',
+              failureCategory: classifyFailure(response.status, data.code || null),
+              errorCode: data.code || null,
+              reason: String(data.error || item?.reason || 'Server requires review').slice(0, 250)
+            });
             break;
           } else if (!response.ok) {
             break; // Keep queued for retry after temporary server failure.
@@ -584,14 +657,97 @@
     const persistedConfirmedAt = receipts.reduce((latest, r) => (
       r?.confirmedAt && (!latest || r.confirmedAt > latest) ? r.confirmedAt : latest
     ), null);
+    const win = retryWindows.get(id);
     return {
       pending: pending.length,
       waiting: pending.filter(r => r.status === 'PENDING').length,
       needsReview: pending.filter(r => r.status === 'REVIEW').length,
       confirmedCount: receipts.length,
       lastConfirmedAt: persistedConfirmedAt,
-      byType: counts
+      byType: counts,
+      pausedCount: pending.filter(r => r.status === 'PENDING' && (r.paused || win?.paused)).length,
+      backoffActive: Boolean((win?.until || 0) > Date.now()),
+      retryAttempts: Number(win?.attempt || 0)
     };
+  }
+  async function listForVerifiedClaims(claims) {
+    if (!claims?.schoolId || !claims?.accountId) throw Error('Verified offline authorization is required.');
+    const id = String(claims.schoolId) + ':' + String(claims.accountId);
+    const pending = (await rowsForVerifiedOwner(id)).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    const win = retryWindows.get(id);
+    const items = [];
+    const marksByPeriod = {};
+    for (const row of pending) {
+      let payload = null;
+      try { payload = await decrypt(row); } catch { payload = null; }
+      const type = row.type || 'QR_SCAN';
+      const isPending = (row.status || 'PENDING') === 'PENDING';
+      const item = {
+        id: row.id,
+        type,
+        status: row.status || 'PENDING',
+        reason: row.reason || (isPending && win?.attempt ? syncMessage : ''),
+        errorCode: row.errorCode || null,
+        failureCategory: row.failureCategory || (isPending && win?.attempt ? 'TEMPORARY' : null),
+        attempts: Math.max(Number(row.attempts) || 0, isPending ? Number(win?.attempt || 0) : 0),
+        paused: Boolean(row.paused || (isPending && win?.paused)),
+        createdAt: row.createdAt || null,
+        periodId: payload?.periodId || null,
+        date: payload?.date || null,
+        action: payload?.action || null,
+        marksCount: Array.isArray(payload?.marks) ? payload.marks.length : 0
+      };
+      items.push(item);
+      if (type === 'MANUAL_MARKS' && payload?.periodId && payload?.date && Array.isArray(payload.marks)) {
+        const key = `${payload.periodId}|${payload.date}`;
+        if (!marksByPeriod[key]) marksByPeriod[key] = {};
+        for (const m of payload.marks) {
+          if (m?.studentId && m?.status) {
+            marksByPeriod[key][m.studentId] = {
+              status: m.status,
+              note: m.note || '',
+              expectedRevision: Number(m.expectedRevision) || 0,
+              operationId: row.id,
+              opStatus: row.status || 'PENDING'
+            };
+          }
+        }
+      }
+    }
+    return { items, marksByPeriod };
+  }
+  async function cancelForVerifiedClaims(claims, operationId) {
+    if (!claims?.schoolId || !claims?.accountId) throw Error('Verified offline authorization is required.');
+    if (typeof operationId !== 'string' || !operationId) throw Error('Invalid pending item identifier.');
+    const id = String(claims.schoolId) + ':' + String(claims.accountId);
+    const record = await byId(operationId);
+    if (!record || record.owner !== id) {
+      throw Error('This pending item is no longer on this device or belongs to another account.');
+    }
+    if (record.status !== 'PENDING' && record.status !== 'REVIEW') {
+      throw Error('Only unsent or action-required local requests can be cancelled.');
+    }
+    await remove(operationId);
+    diagnostics.cancelledCount += 1;
+    if (owner() === id) await emit();
+    return { cancelled: true, operationId, type: record.type || 'QR_SCAN' };
+  }
+  async function cancelPending(operationId) {
+    const currentOwner = owner();
+    if (!currentOwner) throw Error('Sign in to the correct school account to cancel an unsent request.');
+    if (typeof operationId !== 'string' || !operationId) throw Error('Invalid pending item identifier.');
+    const record = await byId(operationId);
+    if (!record || record.owner !== currentOwner) {
+      throw Error('This pending item is not available to your signed-in account.');
+    }
+    if (record.status !== 'PENDING' && record.status !== 'REVIEW') {
+      throw Error('Only unsent or action-required local requests can be cancelled.');
+    }
+    if (owner() !== currentOwner) throw Error('Offline account changed before cancelling this request.');
+    await remove(operationId);
+    diagnostics.cancelledCount += 1;
+    await emit();
+    return { cancelled: true, operationId, type: record.type || 'QR_SCAN' };
   }
   async function requestPersistentStorage() {
     let result = { persisted: false, supported: false };
@@ -640,6 +796,8 @@
     return {
       id: record.id, type: record.type || 'QR_SCAN',
       status: record.status, reason: record.reason || '',
+      errorCode: record.errorCode || null,
+      failureCategory: record.failureCategory || null,
       createdAt: record.createdAt, payload
     };
   }
@@ -650,25 +808,25 @@
     if (!record || record.owner !== currentOwner || record.status !== 'REVIEW')
       throw Error('Only a reviewed record belonging to your account can be retried.');
     if (owner() !== currentOwner) throw Error('Offline account changed before retrying attendance.');
-    await put({ ...record, status: 'PENDING', reason: null });
+    await put({ ...record, status: 'PENDING', reason: null, errorCode: null, failureCategory: null, paused: false, attempts: 0 });
     await emit();
     return sync(); // Server still checks revisions, enrollment, and finalized registers.
   }
   function describe(record) {
     const type = record.type || 'QR_SCAN';
     const label = type === 'QR_SCAN' ? 'QR scan'
-      : type === 'MANUAL_MARKS' ? 'Manual attendance'
+      : type === 'MANUAL_MARKS' ? 'Attendance marks'
       : type === 'GATE_OBSERVATION' ? 'Gate observation'
       : type === 'STUDENT_OFFLINE_QR' ? 'Student class QR'
-      : 'Register sign-off';
-    return label + ': ' + (record.status === 'REVIEW' ? 'Needs review' : 'Waiting to sync');
+      : 'Finalize Attendance';
+    return label + ': ' + (record.status === 'REVIEW' ? 'Action Required' : 'Pending Attendance');
   }
   async function notify(message) {
-    if (window.AppDialog?.alert) await window.AppDialog.alert(message, { title: 'Device attendance queue' });
+    if (window.AppDialog?.alert) await window.AppDialog.alert(message, { title: 'Pending Attendance' });
     else window.alert(message);
   }
   async function showQueue() {
-    await sync();
+    await sync({ manual: true });
     let list;
     try { list = (await rows()).sort((a,b) => (a.createdAt||0)-(b.createdAt||0)); }
     catch {
@@ -676,16 +834,16 @@
       return;
     }
     if (!list.length) {
-      await notify('No records in this account’s device outbox. Other offline tools may still have unsent attendance.');
+      await notify('No pending attendance items saved on this device for your account.');
       return;
     }
     const dialog = document.createElement('dialog');
-    dialog.setAttribute('aria-label', 'Attendance synchronization queue');
+    dialog.setAttribute('aria-label', 'Pending attendance synchronization');
     dialog.style.cssText = 'border:1px solid #8193aa;border-radius:16px;padding:22px;max-width:min(94vw,520px);max-height:85vh;overflow:auto;background:Canvas;color:CanvasText;box-shadow:0 12px 40px #0005';
     const title = document.createElement('h2');
-    title.textContent = 'Device attendance queue'; title.style.margin = '0 0 6px';
+    title.textContent = 'Pending Attendance'; title.style.margin = '0 0 6px';
     const hint = document.createElement('p');
-    hint.textContent = 'Records stay on this device until the school server confirms them. Resolve earlier conflicts before sending later records.';
+    hint.textContent = 'Saved attendance stays encrypted on this device until the school server confirms it. Cancelling removes only an unsent or rejected local item and never deletes confirmed school records.';
     const entries = document.createElement('div');
     for (const record of list.slice(0, 30)) {
       const line = document.createElement('section');
@@ -693,14 +851,16 @@
       const label = document.createElement('strong');
       label.textContent = describe(record);
       const reason = document.createElement('p');
-      reason.textContent = record.reason || 'Stored securely on this device.';
+      reason.textContent = record.reason || 'Saved securely on this device and waiting to sync.';
       reason.style.margin = '6px 0'; line.append(label, reason);
+      const rowActions = document.createElement('div');
+      rowActions.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap';
       if (record.status === 'REVIEW') {
         const retry = document.createElement('button');
         retry.type = 'button'; retry.textContent = 'Retry after review';
         retry.style.cssText = 'border:1px solid currentColor;border-radius:9px;padding:9px 12px;background:Canvas;color:CanvasText;cursor:pointer';
         retry.addEventListener('click', async () => {
-          const msg = 'Only retry after reviewing the original record and resolving any finalized-register or attendance conflicts. Keep the device record if unsure.';
+          const msg = 'Only retry after reviewing the original record and resolving any finalized-register or attendance conflicts. Save for Later if unsure.';
           const accept = window.AppDialog?.confirm
             ? await window.AppDialog.confirm(msg, {title:'Retry attendance sync',confirmText:'Retry'})
             : window.confirm(msg);
@@ -710,8 +870,26 @@
           try { await retryReviewed(record.id); await showQueue(); }
           catch (error) { await notify(error.message); }
         });
-        line.append(retry);
+        rowActions.append(retry);
       }
+      if (record.status === 'PENDING' || record.status === 'REVIEW') {
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button'; cancelBtn.textContent = 'Cancel unsent request';
+        cancelBtn.style.cssText = 'border:1px solid currentColor;border-radius:9px;padding:9px 12px;background:Canvas;color:CanvasText;cursor:pointer';
+        cancelBtn.addEventListener('click', async () => {
+          const msg = 'Remove this unsent local request from this device? Confirmed school records will not be affected.';
+          const accept = window.AppDialog?.confirm
+            ? await window.AppDialog.confirm(msg, { title: 'Cancel unsent request', confirmText: 'Remove from device' })
+            : true;
+          if (!accept) return;
+          cancelBtn.disabled = true;
+          dialog.close(); dialog.remove();
+          try { await cancelPending(record.id); await showQueue(); }
+          catch (error) { await notify(error.message); }
+        });
+        rowActions.append(cancelBtn);
+      }
+      if (rowActions.children.length) line.append(rowActions);
       entries.append(line);
     }
     const close = document.createElement('button');
@@ -743,16 +921,17 @@
     document.addEventListener('attendigo:portal-ready', sync);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
     // Avoid fixed aggressive polling when offline or idle: only attempt periodic
-    // catch-up when online, visible, and an owner has pending work.
+    // catch-up when online, visible, and an owner has unpaused pending work.
     setInterval(async () => {
       if (document.hidden || !navigator.onLine || syncing || !owner()) return;
-      try { if ((await rows()).some(r => r.status === 'PENDING')) void sync(); } catch {}
+      try { if ((await rows()).some(r => r.status === 'PENDING' && !r.paused)) void sync(); } catch {}
     }, 60000);
     sync();
   }
   window.AttendigoOffline = {
     record, enqueueOperation, enqueueForVerifiedClaims, sync, pending: rows,
-    snapshot, snapshotForVerifiedClaims, inspect, retryReviewed, showQueue,
+    snapshot, snapshotForVerifiedClaims, listForVerifiedClaims,
+    inspect, retryReviewed, cancelPending, cancelForVerifiedClaims, showQueue,
     requestPersistentStorage, registerBackgroundSync, getDiagnostics, refreshStatus: emit
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

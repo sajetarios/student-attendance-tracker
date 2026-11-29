@@ -11,6 +11,8 @@ const { createAuthMiddleware } = require('../auth-middleware');
 const { registerAuthRoutes } = require('../auth-routes');
 const { registerGateOfflineRoutes } = require('../gate-offline-routes');
 const { registerOfflineSyncRoutes, manilaDate } = require('../offline-sync-routes');
+const { registerManualAttendanceRoutes } = require('../manual-attendance-routes');
+const { registerClassFinalizationRoutes } = require('../class-finalization-routes');
 const { verifyOfflineLease } = require('../offline-authorization-lease');
 
 function base64url(buf) {
@@ -157,6 +159,8 @@ async function main() {
     registerAuthRoutes(app, pool);
     registerGateOfflineRoutes(app, pool, auth);
     registerOfflineSyncRoutes(app, pool, auth);
+    registerManualAttendanceRoutes(app, pool, auth);
+    registerClassFinalizationRoutes(app, pool, auth);
 
     server = await new Promise((resolve, reject) => {
       const s = app.listen(0, '127.0.0.1', () => resolve(s));
@@ -353,6 +357,149 @@ async function main() {
     assert.equal(gateSync.json.officialAttendance, false);
     const dtrCount = (await pool.query('SELECT COUNT(*)::int AS c FROM staff_attendance_events WHERE school_id=$1', [schoolA.schoolId])).rows[0].c;
     assert.equal(dtrCount, 0, 'Offline gate observation must never fabricate verified DTR punches');
+
+    // 5b. Real PostgreSQL v486 Preventive Schedule, Calendar Exception & Completeness Enforcement
+    // Use past/present dates (<= today) in an isolated period (Grade 8 / Narwhal has 2 enrolled learners: A1 & A2)
+    const policyPeriodId = (await pool.query(
+      `INSERT INTO class_periods(school_id, department_id, period_name, subject_name, grade_level, section, start_time, end_time, active)
+       VALUES($1,$2,'Period 2','Biology',8,'Narwhal','08:00','09:00',TRUE) RETURNING period_id`,
+      [schoolA.schoolId, schoolA.departmentId]
+    )).rows[0].period_id;
+    const afternoonPeriodId = (await pool.query(
+      `INSERT INTO class_periods(school_id, department_id, period_name, subject_name, grade_level, section, start_time, end_time, active)
+       VALUES($1,$2,'Period 3','Chemistry',8,'Narwhal','13:00','14:00',TRUE) RETURNING period_id`,
+      [schoolA.schoolId, schoolA.departmentId]
+    )).rows[0].period_id;
+    // Schedule policyPeriod on Mon/Wed/Fri (1,3,5) and afternoonPeriod on Mon-Fri (1..5)
+    for (const wd of [1, 3, 5]) {
+      await pool.query('INSERT INTO class_period_days(school_id, period_id, weekday) VALUES($1,$2,$3)', [schoolA.schoolId, policyPeriodId, wd]);
+    }
+    for (const wd of [1, 2, 3, 4, 5]) {
+      await pool.query('INSERT INTO class_period_days(school_id, period_id, weekday) VALUES($1,$2,$3)', [schoolA.schoolId, afternoonPeriodId, wd]);
+      await pool.query('INSERT INTO school_operating_days(school_id, weekday, is_operating_day) VALUES($1,$2,TRUE) ON CONFLICT (school_id, weekday) DO UPDATE SET is_operating_day=TRUE', [schoolA.schoolId, wd]);
+    }
+    for (const wd of [0, 6]) {
+      await pool.query('INSERT INTO school_operating_days(school_id, weekday, is_operating_day) VALUES($1,$2,FALSE) ON CONFLICT (school_id, weekday) DO UPDATE SET is_operating_day=FALSE', [schoolA.schoolId, wd]);
+    }
+    await pool.query('INSERT INTO teacher_period_assignments(school_id, period_id, teacher_user_id) VALUES($1,$2,$3)', [schoolA.schoolId, policyPeriodId, roles.TEACHER.userId]);
+    await pool.query('INSERT INTO teacher_period_assignments(school_id, period_id, teacher_user_id) VALUES($1,$2,$3)', [schoolA.schoolId, afternoonPeriodId, roles.TEACHER.userId]);
+
+    // Fixed past dates in 2026-10 (always <= today):
+    // 2026-10-05 Mon, 2026-10-06 Tue, 2026-10-07 Wed, 2026-10-08 Thu, 2026-10-09 Fri, 2026-10-10 Sat
+    const regularMon = '2026-10-05';
+    const unscheduledTue = '2026-10-06';
+    const holidayWed = '2026-10-07';
+    const suspendedThu = '2026-10-08';
+    const shortenedFri = '2026-10-09';
+    const weekendSat = '2026-10-10';
+
+    // (a) Unscheduled weekday (Tue for Mon/Wed/Fri class) -> 409 NOT_SCHEDULED_TODAY
+    const resUnsched = await call('/api/manual-attendance/sync', {
+      method: 'POST', token: roles.TEACHER.token,
+      body: { periodId: policyPeriodId, date: unscheduledTue, marks: [{ studentId: roles.STUDENT.studentId, status: 'PRESENT', note: '', expectedRevision: 0 }] }
+    });
+    assert.equal(resUnsched.status, 409);
+    assert.equal(resUnsched.json.code, 'NOT_SCHEDULED_TODAY');
+
+    // (b) Weekend non-operating day (Sat) -> 409 NON_OPERATING_DAY
+    const resWeekend = await call('/api/manual-attendance/sync', {
+      method: 'POST', token: roles.TEACHER.token,
+      body: { periodId: policyPeriodId, date: weekendSat, marks: [{ studentId: roles.STUDENT.studentId, status: 'PRESENT', note: '', expectedRevision: 0 }] }
+    });
+    assert.equal(resWeekend.status, 409);
+    assert.equal(resWeekend.json.code, 'NON_OPERATING_DAY');
+
+    // (c) Authorize SPECIAL_CLASS on that Saturday for policyPeriodId -> 200 accepted!
+    const spExcId = (await pool.query(
+      "INSERT INTO school_calendar_exceptions(school_id, calendar_date, exception_type, title) VALUES($1,$2::date,'SPECIAL_CLASS','Saturday Science Lab') RETURNING exception_id",
+      [schoolA.schoolId, weekendSat]
+    )).rows[0].exception_id;
+    await pool.query(
+      'INSERT INTO school_calendar_exception_periods(school_id, exception_id, period_id) VALUES($1,$2,$3)',
+      [schoolA.schoolId, spExcId, policyPeriodId]
+    );
+    const resSpecialOk = await call('/api/manual-attendance/sync', {
+      method: 'POST', token: roles.TEACHER.token,
+      body: { periodId: policyPeriodId, date: weekendSat, marks: [{ studentId: roles.STUDENT.studentId, status: 'PRESENT', note: 'Special lab', expectedRevision: 0 }] }
+    });
+    assert.equal(resSpecialOk.status, 200, 'authorized special class on weekend must be allowed');
+    // Unselected period on same SPECIAL_CLASS day -> 409 NOT_SELECTED_SPECIAL_CLASS
+    const resSpecialBlocked = await call('/api/manual-attendance/sync', {
+      method: 'POST', token: roles.TEACHER.token,
+      body: { periodId: afternoonPeriodId, date: weekendSat, marks: [{ studentId: roles.STUDENT.studentId, status: 'PRESENT', note: '', expectedRevision: 0 }] }
+    });
+    assert.equal(resSpecialBlocked.status, 409);
+    assert.equal(resSpecialBlocked.json.code, 'NOT_SELECTED_SPECIAL_CLASS');
+
+    // (d) Holiday (CLOSED) -> 409 SCHOOL_CLOSED
+    await pool.query(
+      "INSERT INTO school_calendar_exceptions(school_id, calendar_date, exception_type, title) VALUES($1,$2::date,'CLOSED','Synthetic Holiday')",
+      [schoolA.schoolId, holidayWed]
+    );
+    const resHoliday = await call('/api/manual-attendance/sync', {
+      method: 'POST', token: roles.TEACHER.token,
+      body: { periodId: policyPeriodId, date: holidayWed, marks: [{ studentId: roles.STUDENT.studentId, status: 'PRESENT', note: '', expectedRevision: 0 }] }
+    });
+    assert.equal(resHoliday.status, 409);
+    assert.equal(resHoliday.json.code, 'SCHOOL_CLOSED');
+
+    // (e) Class Suspension (CLASS_SUSPENSION at 12:00 linked to authorized memo) -> afternoon 13:00-14:00 blocked with 409 CLASS_SUSPENDED
+    const suspMemoId = (await pool.query(
+      "INSERT INTO school_memoranda(school_id, published_by, title, summary, category, audience, effective_date) VALUES($1,$2,'Storm Warning Suspension','Afternoon classes suspended','CLASS_SUSPENSION','ALL_USERS',$3::date) RETURNING memo_id",
+      [schoolA.schoolId, roles.PRINCIPAL.userId, suspendedThu]
+    )).rows[0].memo_id;
+    await pool.query(
+      "INSERT INTO school_calendar_exceptions(school_id, calendar_date, exception_type, title, suspension_time, memo_id) VALUES($1,$2::date,'CLASS_SUSPENSION','Storm Warning','12:00',$3)",
+      [schoolA.schoolId, suspendedThu, suspMemoId]
+    );
+    const resSusp = await call('/api/manual-attendance/sync', {
+      method: 'POST', token: roles.TEACHER.token,
+      body: { periodId: afternoonPeriodId, date: suspendedThu, marks: [{ studentId: roles.STUDENT.studentId, status: 'PRESENT', note: '', expectedRevision: 0 }] }
+    });
+    assert.equal(resSusp.status, 409);
+    assert.equal(resSusp.json.code, 'CLASS_SUSPENDED');
+
+    // (f) Shortened Day (SHORTENED_DAY dismissal 12:00) -> 08:00-09:00 allowed, 13:00-14:00 blocked (AFTER_SHORTENED_DISMISSAL)
+    await pool.query(
+      "INSERT INTO school_calendar_exceptions(school_id, calendar_date, exception_type, title, dismissal_time) VALUES($1,$2::date,'SHORTENED_DAY','Half-Day Assembly','12:00')",
+      [schoolA.schoolId, shortenedFri]
+    );
+    const resShortBefore = await call('/api/manual-attendance/sync', {
+      method: 'POST', token: roles.TEACHER.token,
+      body: { periodId: policyPeriodId, date: shortenedFri, marks: [{ studentId: roles.STUDENT.studentId, status: 'PRESENT', note: '', expectedRevision: 0 }] }
+    });
+    assert.equal(resShortBefore.status, 200, 'morning period before shortened dismissal must be allowed');
+    const resShortAfter = await call('/api/manual-attendance/sync', {
+      method: 'POST', token: roles.TEACHER.token,
+      body: { periodId: afternoonPeriodId, date: shortenedFri, marks: [{ studentId: roles.STUDENT.studentId, status: 'PRESENT', note: '', expectedRevision: 0 }] }
+    });
+    assert.equal(resShortAfter.status, 409);
+    assert.equal(resShortAfter.json.code, 'AFTER_SHORTENED_DISMISSAL');
+
+    // (g) Regular scheduled class: incomplete attendance (1 of 2 learners) blocks finalization with 409 INCOMPLETE_ATTENDANCE,
+    //     then marking learner 2 enables successful finalization (200 finalized: true)!
+    const resMark1 = await call('/api/manual-attendance/sync', {
+      method: 'POST', token: roles.TEACHER.token,
+      body: { periodId: policyPeriodId, date: regularMon, marks: [{ studentId: roles.STUDENT.studentId, status: 'PRESENT', note: '', expectedRevision: 0 }] }
+    });
+    assert.equal(resMark1.status, 200);
+    const resFinIncomplete = await call('/api/manual-attendance/finalization', {
+      method: 'POST', token: roles.TEACHER.token,
+      body: { periodId: policyPeriodId, date: regularMon, action: 'FINALIZE' }
+    });
+    assert.equal(resFinIncomplete.status, 409);
+    assert.equal(resFinIncomplete.json.code, 'INCOMPLETE_ATTENDANCE');
+    const resMark2 = await call('/api/manual-attendance/sync', {
+      method: 'POST', token: roles.TEACHER.token,
+      body: { periodId: policyPeriodId, date: regularMon, marks: [{ studentId: student2.studentId, status: 'LATE', note: '', expectedRevision: 0 }] }
+    });
+    assert.equal(resMark2.status, 200);
+    const resFinComplete = await call('/api/manual-attendance/finalization', {
+      method: 'POST', token: roles.TEACHER.token,
+      body: { periodId: policyPeriodId, date: regularMon, action: 'FINALIZE' }
+    });
+    assert.equal(resFinComplete.status, 200);
+    assert.equal(resFinComplete.json.finalized, true);
 
     // 6. Synthetic simultaneous school-wide reconnect load test (300 concurrent requests across all roles & operation types)
     const etagsByRole = {};

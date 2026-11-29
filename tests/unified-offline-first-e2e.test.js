@@ -791,3 +791,323 @@ test('304 Not Modified still refreshes missing Teacher offline QR grants when si
   assert.equal(after.data.teacher.offlineQrGrantStatus['11111111-1111-4111-8111-111111111111'].status, 'READY');
   assert.equal(grantCalls, 2);
 });
+
+test('v486 preventive schedule policy enforces regular, unscheduled, weekend, special class, holiday, suspension, shortened, cancelled, expired auth and stale schedules', () => {
+  const { evaluateClassSchedulePolicy } = require('../attendance-schedule-policy');
+  const mock = createMultiDbMock();
+  const browser = bootBrowser(mock, { onLine: false, pathname: '/portal.html' });
+  const rt = browser.window.AttendigoOfflineDashboardRuntime;
+
+  // 1. Regular scheduled weekday (2026-11-25 = Wednesday, weekday 3)
+  const regular = evaluateClassSchedulePolicy({
+    date: '2026-11-25', serverDate: '2026-11-25',
+    effectiveStartTime: '08:00', effectiveEndTime: '09:00',
+    hasPeriodDays: true, scheduledWeekday: true, scheduledWeekdays: [1, 3, 5],
+    hasOperatingDays: true, isOperatingDay: true
+  });
+  assert.equal(regular.eligible, true);
+  assert.equal(regular.code, 'SCHEDULED');
+
+  // 2. Unscheduled weekday (Thursday = 4 when class is Mon/Wed/Fri)
+  const unscheduled = evaluateClassSchedulePolicy({
+    date: '2026-11-26', serverDate: '2026-11-26',
+    effectiveStartTime: '08:00', effectiveEndTime: '09:00',
+    hasPeriodDays: true, scheduledWeekday: false, scheduledWeekdays: [1, 3, 5],
+    hasOperatingDays: true, isOperatingDay: true
+  });
+  assert.equal(unscheduled.eligible, false);
+  assert.equal(unscheduled.code, 'NOT_SCHEDULED_TODAY');
+  assert.match(unscheduled.reason, /Mon, Wed, Fri/);
+
+  // 3. Weekend non-operating day (2026-11-28 = Saturday)
+  const weekend = evaluateClassSchedulePolicy({
+    date: '2026-11-28', serverDate: '2026-11-28',
+    effectiveStartTime: '08:00', effectiveEndTime: '09:00',
+    hasPeriodDays: true, scheduledWeekday: false, scheduledWeekdays: [1, 3, 5],
+    hasOperatingDays: true, isOperatingDay: false
+  });
+  assert.equal(weekend.eligible, false);
+  assert.equal(weekend.code, 'NON_OPERATING_DAY');
+
+  // 4. Authorized special class on weekend (allowed vs unselected period)
+  const specialAllowed = evaluateClassSchedulePolicy({
+    date: '2026-11-28', serverDate: '2026-11-28',
+    effectiveStartTime: '08:00', effectiveEndTime: '09:00',
+    hasOperatingDays: true, isOperatingDay: false,
+    calendarException: { type: 'SPECIAL_CLASS', title: 'Saturday Make-Up Science' },
+    exceptionAllowsPeriod: true
+  });
+  assert.equal(specialAllowed.eligible, true);
+  assert.equal(specialAllowed.code, 'AUTHORIZED_SPECIAL_CLASS');
+  assert.equal(specialAllowed.specialClass, true);
+
+  const specialUnselected = evaluateClassSchedulePolicy({
+    date: '2026-11-28', serverDate: '2026-11-28',
+    effectiveStartTime: '08:00', effectiveEndTime: '09:00',
+    hasOperatingDays: true, isOperatingDay: false,
+    calendarException: { type: 'SPECIAL_CLASS', title: 'Saturday Make-Up Science' },
+    exceptionAllowsPeriod: false
+  });
+  assert.equal(specialUnselected.eligible, false);
+  assert.equal(specialUnselected.code, 'NOT_SELECTED_SPECIAL_CLASS');
+
+  // 5. Holiday / Closed
+  const holiday = evaluateClassSchedulePolicy({
+    date: '2026-11-30', serverDate: '2026-11-30',
+    effectiveStartTime: '08:00', effectiveEndTime: '09:00',
+    hasOperatingDays: true, isOperatingDay: true,
+    calendarException: { type: 'CLOSED', title: 'Bonifacio Day' }
+  });
+  assert.equal(holiday.eligible, false);
+  assert.equal(holiday.code, 'SCHOOL_CLOSED');
+  assert.match(holiday.reason, /Bonifacio Day/);
+
+  // 6. Class Suspension (full-day & time-specific: earlier class remains allowed, later class blocked)
+  const suspLater = evaluateClassSchedulePolicy({
+    date: '2026-11-25', serverDate: '2026-11-25',
+    effectiveStartTime: '13:00', effectiveEndTime: '14:00',
+    calendarException: { type: 'CLASS_SUSPENSION', title: 'Typhoon Signal #2', suspensionTime: '12:00' }
+  });
+  assert.equal(suspLater.eligible, false);
+  assert.equal(suspLater.code, 'CLASS_SUSPENDED');
+
+  const suspEarlier = evaluateClassSchedulePolicy({
+    date: '2026-11-25', serverDate: '2026-11-25',
+    effectiveStartTime: '08:00', effectiveEndTime: '09:00',
+    calendarException: { type: 'CLASS_SUSPENSION', title: 'Typhoon Signal #2', suspensionTime: '12:00' }
+  });
+  assert.equal(suspEarlier.eligible, true);
+
+  // 7. Shortened schedule (before vs after dismissal)
+  const shortBefore = evaluateClassSchedulePolicy({
+    date: '2026-11-25', serverDate: '2026-11-25',
+    effectiveStartTime: '08:00', effectiveEndTime: '11:30',
+    calendarException: { type: 'SHORTENED_DAY', title: 'Faculty Conference', dismissalTime: '12:00' }
+  });
+  assert.equal(shortBefore.eligible, true);
+  assert.equal(shortBefore.shortened, true);
+
+  const shortAfter = evaluateClassSchedulePolicy({
+    date: '2026-11-25', serverDate: '2026-11-25',
+    effectiveStartTime: '12:30', effectiveEndTime: '13:30',
+    calendarException: { type: 'SHORTENED_DAY', title: 'Faculty Conference', dismissalTime: '12:00' }
+  });
+  assert.equal(shortAfter.eligible, false);
+  assert.equal(shortAfter.code, 'AFTER_SHORTENED_DISMISSAL');
+
+  // 8. Cancelled class via schedule adjustment
+  const cancelled = evaluateClassSchedulePolicy({
+    date: '2026-11-25', serverDate: '2026-11-25',
+    effectiveStartTime: '08:00', effectiveEndTime: '09:00',
+    adjustmentType: 'CANCEL', hasScheduleAdjustment: true
+  });
+  assert.equal(cancelled.eligible, false);
+  assert.equal(cancelled.code, 'CANCELLED_CLASS');
+
+  // 9. Client runtime catches expired authorization and stale cached schedule date
+  const nowMs = Date.parse('2026-11-25T02:00:00Z'); // 2026-11-25 10:00 Asia/Manila
+  const expired = rt.evaluatePeriodPolicy(
+    { periodId: 'p1', scheduledToday: true },
+    { serverDate: '2026-11-25' },
+    new Set(),
+    { expiresAt: nowMs - 1000 },
+    nowMs
+  );
+  assert.equal(expired.eligible, false);
+  assert.equal(expired.code, 'EXPIRED_AUTHORIZATION');
+
+  const stale = rt.evaluatePeriodPolicy(
+    { periodId: 'p1', scheduledToday: true },
+    { serverDate: '2026-11-24' },
+    new Set(),
+    { expiresAt: nowMs + 3600000 },
+    nowMs
+  );
+  assert.equal(stale.eligible, false);
+  assert.equal(stale.code, 'STALE_SCHEDULE');
+});
+
+test('v486 completeness validation never treats unmarked learners as absent and blocks QR/manual conflicts', () => {
+  const mock = createMultiDbMock();
+  const browser = bootBrowser(mock, { onLine: false, pathname: '/portal.html' });
+  const rt = browser.window.AttendigoOfflineDashboardRuntime;
+  const learners = [
+    { studentId: 's1', fullName: 'Ana Cruz' },
+    { studentId: 's2', fullName: 'Ben Reyes' },
+    { studentId: 's3', fullName: 'Cara Lim' }
+  ];
+
+  // Unmarked learners must NEVER count as ABSENT or complete
+  const partial = rt.evaluateCompleteness({
+    learners,
+    selections: new Map([['s1', 'PRESENT'], ['s2', ''], ['s3', '']]),
+    confirmedMarks: new Map(),
+    qrMarks: new Map(),
+    pendingMarks: {}
+  });
+  assert.equal(partial.complete, false);
+  assert.equal(partial.markedCount, 1);
+  assert.equal(partial.unmarkedCount, 2);
+
+  // Combining UI selection + QR mark + locally saved pending mark completes the register
+  const full = rt.evaluateCompleteness({
+    learners,
+    selections: new Map([['s1', 'LATE'], ['s2', ''], ['s3', '']]),
+    confirmedMarks: new Map(),
+    qrMarks: new Map([['s2', { late: false }]]),
+    pendingMarks: { s3: { status: 'EXCUSED' } }
+  });
+  assert.equal(full.complete, true);
+  assert.equal(full.markedCount, 3);
+  assert.equal(full.unmarkedCount, 0);
+
+  // Marking a QR-verified learner as ABSENT is flagged as a conflict and blocks finalization
+  const qrConflict = rt.evaluateCompleteness({
+    learners,
+    selections: new Map([['s1', 'PRESENT'], ['s2', 'ABSENT'], ['s3', 'PRESENT']]),
+    confirmedMarks: new Map(),
+    qrMarks: new Map([['s2', { late: false }]]),
+    pendingMarks: {}
+  });
+  assert.equal(qrConflict.complete, false);
+  assert.deepEqual(Array.from(qrConflict.qrConflicts), ['Ben Reyes']);
+});
+
+test('v486 intelligent sync orders marks before finalization, auto-reevaluates incomplete sign-off, throttles transient retries, distinguishes policy conflicts, and safely cancels local requests', async () => {
+  const mock = createMultiDbMock();
+  const teacherUser = { role: 'TEACHER', schoolId: 'school-1', userId: 'teacher-sync-1' };
+  const claims = { role: 'TEACHER', schoolId: 'school-1', accountId: 'teacher-sync-1' };
+  const calls = [];
+  let transientFailures = 0;
+  let policyConflictActive = false;
+  let savedMarksByPeriod = new Map();
+
+  const browser = bootBrowser(mock, {
+    onLine: true,
+    pathname: '/portal.html',
+    sessionUser: teacherUser,
+    fetchImpl: async (url, opts = {}) => {
+      if (url === '/api/auth/me') return { ok: true, status: 200, json: async () => ({ user: teacherUser }) };
+      if (url.startsWith('/api/manual-attendance?')) {
+        const params = new URLSearchParams(url.split('?')[1] || '');
+        const key = `${params.get('periodId')}|${params.get('date')}`;
+        return { ok: true, status: 200, json: async () => ({ marks: savedMarksByPeriod.get(key) || [] }) };
+      }
+      if (url === '/api/manual-attendance/sync') {
+        calls.push('MANUAL_MARKS');
+        if (transientFailures > 0) {
+          transientFailures -= 1;
+          return { ok: false, status: 503, json: async () => ({ error: 'Temporary database outage' }) };
+        }
+        if (policyConflictActive) {
+          return { ok: false, status: 409, json: async () => ({ code: 'SCHOOL_CLOSED', error: 'No classes on this date: Holiday.' }) };
+        }
+        const body = JSON.parse(opts.body);
+        const key = `${body.periodId}|${body.date}`;
+        savedMarksByPeriod.set(key, body.marks || []);
+        return { ok: true, status: 200, json: async () => ({ ok: true, saved: (body.marks || []).length }) };
+      }
+      if (url === '/api/manual-attendance/finalization') {
+        calls.push('REGISTER_SIGNOFF');
+        const body = JSON.parse(opts.body);
+        const key = `${body.periodId}|${body.date}`;
+        if (!(savedMarksByPeriod.get(key) || []).length) {
+          return { ok: false, status: 409, json: async () => ({ code: 'INCOMPLETE_ATTENDANCE', error: 'Complete attendance for all learners before finalizing.' }) };
+        }
+        return { ok: true, status: 200, json: async () => ({ ok: true, finalized: true }) };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    }
+  });
+
+  // Scenario A: Finalization enqueued BEFORE marks -> intelligent ordering syncs marks first, then finalization!
+  await browser.window.AttendigoOffline.enqueueForVerifiedClaims(claims, {
+    type: 'REGISTER_SIGNOFF',
+    operationId: 'op-fin-1',
+    payload: { periodId: 'p1', date: '2026-11-25', action: 'FINALIZE' }
+  });
+  await browser.window.AttendigoOffline.enqueueForVerifiedClaims(claims, {
+    type: 'MANUAL_MARKS',
+    operationId: 'op-marks-1',
+    payload: { periodId: 'p1', date: '2026-11-25', marks: [{ studentId: 's1', status: 'PRESENT', note: '', expectedRevision: 0 }] }
+  });
+  const r1 = await browser.window.AttendigoOffline.sync({ manual: true });
+  assert.deepEqual(calls, ['MANUAL_MARKS', 'REGISTER_SIGNOFF']);
+  assert.equal(Object.keys(r1.confirmations).length, 2);
+  let snap = await browser.window.AttendigoOffline.snapshotForVerifiedClaims(claims);
+  assert.equal(snap.pending, 0);
+  assert.equal(snap.confirmedCount, 2);
+
+  // Scenario B: Auto-reevaluation — sign-off first fails with 409 INCOMPLETE_ATTENDANCE, then new marks arrive and BOTH sync in one pass!
+  calls.length = 0;
+  await browser.window.AttendigoOffline.enqueueForVerifiedClaims(claims, {
+    type: 'REGISTER_SIGNOFF',
+    operationId: 'op-fin-2',
+    payload: { periodId: 'p2', date: '2026-11-25', action: 'FINALIZE' }
+  });
+  await browser.window.AttendigoOffline.sync({ manual: true });
+  let list = await browser.window.AttendigoOffline.listForVerifiedClaims(claims);
+  assert.equal(list.items.length, 1);
+  assert.equal(list.items[0].status, 'REVIEW');
+  assert.equal(list.items[0].errorCode, 'INCOMPLETE_ATTENDANCE');
+  assert.equal(list.items[0].failureCategory, 'INCOMPLETE_ATTENDANCE');
+
+  // Now teacher saves the remaining marks; next sync uploads marks AND automatically re-evaluates op-fin-2!
+  await browser.window.AttendigoOffline.enqueueForVerifiedClaims(claims, {
+    type: 'MANUAL_MARKS',
+    operationId: 'op-marks-2',
+    payload: { periodId: 'p2', date: '2026-11-25', marks: [{ studentId: 's2', status: 'LATE', note: '', expectedRevision: 0 }] }
+  });
+  const r2 = await browser.window.AttendigoOffline.sync({ manual: true });
+  assert.ok(r2.confirmations['op-marks-2'], 'marks must confirm');
+  assert.ok(r2.confirmations['op-fin-2'], 'dependent finalization must auto-reevaluate and confirm');
+  snap = await browser.window.AttendigoOffline.snapshotForVerifiedClaims(claims);
+  assert.equal(snap.pending, 0);
+  assert.equal(snap.confirmedCount, 4);
+
+  // Scenario C: Temporary 503 failure engages exponential backoff (no endless retry loop) while preserving encrypted data
+  calls.length = 0;
+  transientFailures = 2;
+  await browser.window.AttendigoOffline.enqueueForVerifiedClaims(claims, {
+    type: 'MANUAL_MARKS',
+    operationId: 'op-retry-1',
+    payload: { periodId: 'p3', date: '2026-11-25', marks: [{ studentId: 's1', status: 'PRESENT', note: '', expectedRevision: 0 }] }
+  });
+  for (let i = 0; i < 6; i++) await browser.window.AttendigoOffline.sync();
+  assert.equal(calls.length, 1, 'automatic sync must honor backoff and never hammer the server');
+  list = await browser.window.AttendigoOffline.listForVerifiedClaims(claims);
+  assert.equal(list.items[0].status, 'PENDING');
+  assert.equal(list.items[0].failureCategory, 'TEMPORARY');
+  snap = await browser.window.AttendigoOffline.snapshotForVerifiedClaims(claims);
+  assert.equal(snap.backoffActive, true);
+
+  // Scenario D: Policy conflict (409 SCHOOL_CLOSED) is classified as POLICY_CONFLICT (Action Required), distinct from TEMPORARY
+  transientFailures = 0;
+  policyConflictActive = true;
+  await browser.window.AttendigoOffline.sync({ manual: true });
+  list = await browser.window.AttendigoOffline.listForVerifiedClaims(claims);
+  assert.equal(list.items[0].status, 'REVIEW');
+  assert.equal(list.items[0].errorCode, 'SCHOOL_CLOSED');
+  assert.equal(list.items[0].failureCategory, 'POLICY_CONFLICT');
+
+  // Scenario E: Safe local cancellation removes rejected local request while preserving all 4 confirmed school receipts!
+  const cancelRes = await browser.window.AttendigoOffline.cancelForVerifiedClaims(claims, 'op-retry-1');
+  assert.equal(cancelRes.cancelled, true);
+  snap = await browser.window.AttendigoOffline.snapshotForVerifiedClaims(claims);
+  assert.equal(snap.pending, 0);
+  assert.equal(snap.confirmedCount, 4, 'cancelling local pending item must never delete confirmed school receipts');
+});
+
+test('v486 teacher-friendly labels and unified single-header + mobile bottom nav CSS are enforced', () => {
+  const runtimeSrc = readPublic('offline-dashboard-runtime.js');
+  const cssSrc = readPublic('offline-dashboard-shell.css');
+  for (const friendly of ['Save for Later', 'Finalize Attendance', 'Pending Attendance', 'Synced Records', 'Action Required']) {
+    assert.ok(runtimeSrc.includes(friendly), 'missing teacher-friendly label: ' + friendly);
+  }
+  assert.doesNotMatch(runtimeSrc, /Queue register finalization intent|Save marks to device queue|Device outbox/);
+  assert.match(cssSrc, /\.ow-bottom-nav\{/);
+  assert.match(cssSrc, /\.ow-sidebar\{/);
+  assert.match(cssSrc, /\.connection\[data-state="syncing"\]/);
+  assert.match(cssSrc, /\.connection\[data-state="action-required"\]/);
+  assert.doesNotMatch(cssSrc, /\.ow-hero\{/, 'oversized duplicated hero card must be removed');
+});

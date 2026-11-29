@@ -127,14 +127,36 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
       if (!schoolRow.rowCount) return res.status(403).json({ error: 'School account is inactive.' });
       const school = schoolRow.rows[0];
       const calendar = await pool.query(
-        `SELECT exception_type AS type, title, dismissal_time AS "dismissalTime", suspension_time AS "suspensionTime"
-         FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date=$2::date LIMIT 1`,
+        `SELECT e.exception_type AS type, e.title,
+                to_char(e.dismissal_time, 'HH24:MI') AS "dismissalTime",
+                to_char(e.suspension_time, 'HH24:MI') AS "suspensionTime",
+                COALESCE(array_agg(ep.period_id) FILTER (WHERE ep.period_id IS NOT NULL), '{}') AS "periodIds"
+         FROM school_calendar_exceptions e
+         LEFT JOIN school_calendar_exception_periods ep
+           ON ep.school_id=e.school_id AND ep.exception_id=e.exception_id
+         WHERE e.school_id=$1 AND e.calendar_date=$2::date
+         GROUP BY e.exception_id, e.exception_type, e.title, e.dismissal_time, e.suspension_time
+         ORDER BY e.created_at DESC LIMIT 1`,
         [actor.schoolId, today]
       );
+      const opDaysRes = await pool.query(
+        'SELECT weekday, is_operating_day AS "isOperatingDay" FROM school_operating_days WHERE school_id=$1 ORDER BY weekday',
+        [actor.schoolId]
+      );
+      const calendarException = calendar.rows[0] || null;
+      const operatingDays = opDaysRes.rows;
+      const todayWeekday = dayOfWeek(today);
+      const opDayRow = operatingDays.find(d => Number(d.weekday) === todayWeekday);
+      const hasOperatingDays = operatingDays.length > 0;
+      const isOperatingDay = opDayRow ? Boolean(opDayRow.isOperatingDay) : true;
+      const exceptionPeriodSet = new Set((calendarException?.periodIds || []).map(String));
+      const { evaluateClassSchedulePolicy } = require('./attendance-schedule-policy');
+
       const data = {
         school,
         serverDate: today,
-        calendarException: calendar.rows[0] || null,
+        calendarException,
+        operatingDays,
         readOnly: !['GATE_KEEPER', 'TEACHER', 'STUDENT'].includes(actor.role)
       };
 
@@ -176,10 +198,15 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
           `SELECT p.period_id AS "periodId", p.grade_level AS "gradeLevel", p.section,
                   COALESCE(sub.subject_name, p.subject_name) AS "subjectName",
                   p.period_name AS "periodName",
-                  COALESCE(a.start_time, p.start_time) AS "startTime",
-                  COALESCE(a.end_time, p.end_time) AS "endTime",
+                  to_char(p.effective_from, 'YYYY-MM-DD') AS "effectiveFrom",
+                  to_char(p.effective_to, 'YYYY-MM-DD') AS "effectiveTo",
+                  to_char(COALESCE(a.start_time, p.start_time), 'HH24:MI') AS "startTime",
+                  to_char(COALESCE(a.end_time, p.end_time), 'HH24:MI') AS "endTime",
                   a.adjustment_type AS "adjustmentType",
+                  (a.adjustment_id IS NOT NULL) AS "hasScheduleAdjustment",
+                  EXISTS(SELECT 1 FROM class_period_days d WHERE d.school_id=p.school_id AND d.period_id=p.period_id) AS "hasPeriodDays",
                   EXISTS(SELECT 1 FROM class_period_days d WHERE d.school_id=p.school_id AND d.period_id=p.period_id AND d.weekday=$3) AS "scheduledToday",
+                  COALESCE((SELECT array_agg(d.weekday ORDER BY d.weekday) FROM class_period_days d WHERE d.school_id=p.school_id AND d.period_id=p.period_id), '{}') AS "scheduledWeekdays",
                   (COALESCE(a.teacher_user_id, cover.substitute_teacher_user_id, regular.teacher_user_id) = $4::uuid) AS "isAssignedTeacher"
            FROM class_periods p
            LEFT JOIN LATERAL (SELECT teacher_user_id FROM teacher_period_assignments t
@@ -190,7 +217,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
              AND $2::date BETWEEN t.start_date AND t.end_date ORDER BY created_at DESC LIMIT 1) cover ON TRUE
            LEFT JOIN schedule_day_adjustments a ON a.school_id=p.school_id AND a.period_id=p.period_id AND a.school_date=$2::date
            LEFT JOIN school_subjects sub ON sub.school_id=a.school_id AND sub.subject_id=a.subject_id
-           WHERE p.school_id=$1 AND p.active=TRUE AND COALESCE(a.adjustment_type,'')<>'CANCEL'
+           WHERE p.school_id=$1 AND p.active=TRUE
              AND (p.effective_from IS NULL OR p.effective_from<=$2::date)
              AND (p.effective_to IS NULL OR p.effective_to>=$2::date)
              AND (
@@ -200,7 +227,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                OR EXISTS(SELECT 1 FROM class_adviser_assignments ca WHERE ca.school_id=p.school_id AND ca.adviser_user_id=$4 AND ca.grade_level=p.grade_level AND ca.section=p.section)
              )
            ORDER BY COALESCE(a.start_time, p.start_time), p.grade_level, p.section LIMIT 60`,
-          [actor.schoolId, today, dayOfWeek(today), actor.accountId]
+          [actor.schoolId, today, todayWeekday, actor.accountId]
         );
         const periodIds = periods.rows.map(p => p.periodId);
         const sections = [...new Set(periods.rows.map(p => `${p.gradeLevel}||${p.section}`))];
@@ -225,7 +252,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
           );
           rosters[key] = students.rows;
         }
-        let marks = [], finalizations = [];
+        let marks = [], finalizations = [], qrMarks = [];
         if (periodIds.length) {
           const m = await pool.query(
             `SELECT period_id AS "periodId", student_id AS "studentId", status, note, revision::int AS revision
@@ -241,12 +268,47 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
             [actor.schoolId, today, periodIds]
           );
           finalizations = f.rows;
+          const q = await pool.query(
+            `SELECT DISTINCT ON (e.period_id, e.student_id)
+                    e.period_id AS "periodId", e.student_id AS "studentId",
+                    CASE WHEN e.late THEN 'LATE' ELSE 'PRESENT' END AS status
+             FROM attendance_events e
+             WHERE e.school_id=$1 AND e.school_date=$2::date AND e.period_id = ANY($3::uuid[])
+               AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
+               AND COALESCE(e.sync_status, 'ACCEPTED')='ACCEPTED'
+             ORDER BY e.period_id, e.student_id, e.occurred_at_device ASC, e.event_id ASC`,
+            [actor.schoolId, today, periodIds]
+          );
+          qrMarks = q.rows;
         }
+        const finalizedMap = new Set(finalizations.filter(f => f.finalized).map(f => String(f.periodId)));
+        const enrichedPeriods = periods.rows.map(p => ({
+          ...p,
+          schedulePolicy: evaluateClassSchedulePolicy({
+            date: today,
+            serverDate: today,
+            finalized: finalizedMap.has(String(p.periodId)),
+            effectiveFrom: p.effectiveFrom,
+            effectiveTo: p.effectiveTo,
+            effectiveStartTime: p.startTime,
+            effectiveEndTime: p.endTime,
+            adjustmentType: p.adjustmentType,
+            hasScheduleAdjustment: Boolean(p.hasScheduleAdjustment),
+            hasPeriodDays: Boolean(p.hasPeriodDays),
+            scheduledWeekday: Boolean(p.scheduledToday),
+            scheduledWeekdays: Array.isArray(p.scheduledWeekdays) ? p.scheduledWeekdays : [],
+            hasOperatingDays,
+            isOperatingDay,
+            calendarException,
+            exceptionAllowsPeriod: exceptionPeriodSet.has(String(p.periodId))
+          })
+        }));
         data.teacher = {
           displayName: req.auth.displayName || req.auth.username || 'Teacher',
-          periods: periods.rows,
+          periods: enrichedPeriods,
           rosters,
           todayMarks: marks,
+          todayQrMarks: qrMarks,
           finalizations
         };
       } else if (actor.role === 'STUDENT') {
@@ -460,6 +522,11 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
       if (finalized.rowCount) {
         return res.status(409).json({ error: 'Class register is already finalized for today.', code: 'FINALIZED_REGISTER' });
       }
+      const { checkServerClassSchedulePolicy } = require('./attendance-schedule-policy');
+      const schedulePolicy = await checkServerClassSchedulePolicy(pool, req.auth.schoolId, periodId, date);
+      if (schedulePolicy && !schedulePolicy.eligible) {
+        return res.status(409).json({ error: schedulePolicy.reason, code: schedulePolicy.code });
+      }
       const pRes = await pool.query(
         `SELECT p.period_id, p.grade_level, p.section,
                 COALESCE(a.teacher_user_id, cover.substitute_teacher_user_id, regular.teacher_user_id) AS teacher_user_id,
@@ -478,9 +545,8 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
          LEFT JOIN school_subjects sub ON sub.school_id=a.school_id AND sub.subject_id=a.subject_id
          WHERE p.school_id=$1 AND p.period_id=$2 AND p.active=TRUE
            AND (p.effective_from IS NULL OR p.effective_from<=$3::date)
-           AND (p.effective_to IS NULL OR p.effective_to>=$3::date)
-           AND EXISTS(SELECT 1 FROM class_period_days d WHERE d.school_id=p.school_id AND d.period_id=p.period_id AND d.weekday=$4)`,
-        [req.auth.schoolId, periodId, date, dayOfWeek(date)]
+           AND (p.effective_to IS NULL OR p.effective_to>=$3::date)`,
+        [req.auth.schoolId, periodId, date]
       );
       const p = pRes.rows[0];
       if (!p || p.adjustment_type === 'CANCEL' || !p.teacher_user_id || !p.section || !p.effective_subject) {

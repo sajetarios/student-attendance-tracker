@@ -82,7 +82,16 @@
 
     for (const period of snapshotData.teacher.periods.slice(0, 24)) {
       const pid = period.periodId;
-      if (period.scheduledToday === false) {
+      const policy = period.schedulePolicy || null;
+      if (policy && policy.eligible === false) {
+        grantStatus[pid] = {
+          status: policy.code || 'NOT_SCHEDULED_TODAY',
+          message: policy.reason || 'Offline QR is unavailable for this class today.'
+        };
+        skipped += 1;
+        continue;
+      }
+      if (!policy && period.scheduledToday === false) {
         grantStatus[pid] = { status: 'NOT_SCHEDULED_TODAY', message: 'Not scheduled for today’s Manila school day.' };
         skipped += 1;
         continue;
@@ -97,7 +106,7 @@
         skipped += 1;
         continue;
       }
-      if (suspended) {
+      if (!policy && suspended) {
         grantStatus[pid] = { status: 'SUSPENDED', message: 'Classes are suspended today according to the school calendar.' };
         skipped += 1;
         continue;
@@ -154,14 +163,18 @@
     const grants = cached.data.teacher.offlineQrGrants || {};
     const statuses = cached.data.teacher.offlineQrGrantStatus || {};
     const now = Date.now();
+    const skipStatuses = new Set([
+      'WINDOW_ENDED', 'FINALIZED', 'FINALIZED_REGISTER', 'SUSPENDED', 'CLASS_SUSPENDED',
+      'SCHOOL_CLOSED', 'NOT_ASSIGNED_TEACHER', 'NOT_SCHEDULED_TODAY', 'NON_OPERATING_DAY',
+      'WEEKEND_UNSCHEDULED', 'CANCELLED_CLASS', 'AFTER_SHORTENED_DISMISSAL', 'NOT_SELECTED_SPECIAL_CLASS'
+    ]);
     for (const p of cached.data.teacher.periods) {
+      if (p.schedulePolicy?.eligible === false) continue;
       if (p.scheduledToday === false || p.isAssignedTeacher === false) continue;
       const g = grants[p.periodId];
       if (g?.closesAt && Date.parse(g.closesAt) > now) continue;
       const st = statuses[p.periodId]?.status;
-      if (st === 'WINDOW_ENDED' || st === 'FINALIZED' || st === 'SUSPENDED' || st === 'NOT_ASSIGNED_TEACHER' || st === 'NOT_SCHEDULED_TODAY') {
-        continue;
-      }
+      if (skipStatuses.has(st)) continue;
       return true;
     }
     return false;
