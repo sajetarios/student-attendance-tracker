@@ -59,9 +59,9 @@ async function main() {
   const today = manilaDate();
   const weekday = new Date(today + 'T00:00:00Z').getUTCDay();
 
-  // Seed isolated synthetic school + all 7 role accounts
+  // Seed isolated synthetic school with custom brand_color + all 7 role accounts
   const schoolId = (await pool.query(
-    'INSERT INTO schools(school_code, school_name) VALUES($1,$2) RETURNING school_id',
+    "INSERT INTO schools(school_code, school_name, brand_color) VALUES($1,$2,'#0f5f7a') RETURNING school_id",
     [schoolCode, 'Playwright Offline High School']
   )).rows[0].school_id;
   const deptId = (await pool.query(
@@ -91,14 +91,15 @@ async function main() {
   const gatekeeper = await mkStaff('GATE_KEEPER', 'pw_gate_' + tag);
   const parent = await mkStaff('PARENT', 'pw_parent_' + tag);
 
+  // Use "Grade 7" as grade_level to prove no duplicated "Grade Grade 7 B" label ever renders
   const studentId = 'PWSTU-' + tag;
   const studentQr = crypto.randomUUID();
   await pool.query(
-    "INSERT INTO students(student_id, school_id, full_name, grade_level, section, parent_mobile, qr_token, active) VALUES($1,$2,'Playwright Learner','8','Orion','09000000001',$3,TRUE)",
+    "INSERT INTO students(student_id, school_id, full_name, grade_level, section, parent_mobile, qr_token, active) VALUES($1,$2,'Playwright Learner','Grade 7','B','09000000001',$3,TRUE)",
     [studentId, schoolId, studentQr]
   );
   await pool.query(
-    "INSERT INTO student_enrollments(school_id, school_year_id, student_id, grade_level, section, enrollment_date, enrollment_status) VALUES($1,$2,$3,'8','Orion',CURRENT_DATE,'ENROLLED')",
+    "INSERT INTO student_enrollments(school_id, school_year_id, student_id, grade_level, section, enrollment_date, enrollment_status) VALUES($1,$2,$3,'Grade 7','B',CURRENT_DATE,'ENROLLED')",
     [schoolId, syId, studentId]
   );
   await pool.query(
@@ -113,7 +114,7 @@ async function main() {
   // Active full-day class period for Teacher so offline QR grant + register finalization work deterministically
   const periodId = (await pool.query(
     `INSERT INTO class_periods(school_id, department_id, period_name, subject_name, grade_level, section, start_time, end_time, active)
-     VALUES($1,$2,'Period 1','General Science','8','Orion','00:01','23:59',TRUE) RETURNING period_id`,
+     VALUES($1,$2,'Period 1','General Science','Grade 7','B','00:01','23:59',TRUE) RETURNING period_id`,
     [schoolId, deptId]
   )).rows[0].period_id;
   await pool.query(
@@ -138,18 +139,25 @@ async function main() {
   let serverStderr = '';
   serverProc.stderr.on('data', chunk => { serverStderr += chunk.toString(); });
 
+  const engineName = process.env.PLAYWRIGHT_BROWSER === 'webkit' ? 'webkit' : 'chromium';
   let browser;
   const rolesVerified = [];
   try {
     await waitForServer(origin);
-    browser = await playwright.chromium.launch({
-      headless: true,
-      executablePath: '/usr/bin/google-chrome',
-      args: ['--no-sandbox', '--disable-dev-shm-usage']
-    });
+    if (engineName === 'webkit') {
+      browser = await playwright.webkit.launch({ headless: true });
+    } else {
+      browser = await playwright.chromium.launch({
+        headless: true,
+        executablePath: '/usr/bin/google-chrome',
+        args: ['--no-sandbox', '--disable-dev-shm-usage']
+      });
+    }
 
     async function testRoleColdOfflineFlow({ roleName, mode = 'school', username, expectedPath, waitExtraOnline, afterUnlock }) {
-      const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      // Emulate OS dark mode (like an iPhone in Dark Mode) to prove the offline workspace honors
+      // the user's Attendigo appearance preference (light default) rather than forcing dark UI.
+      const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark' });
       try {
         const onlinePage = await context.newPage();
         await onlinePage.goto(origin + '/portal-login.html', { waitUntil: 'domcontentloaded' });
@@ -163,7 +171,7 @@ async function main() {
           onlinePage.click('#signInButton')
         ]);
 
-        // Ensure Service Worker v484 controls this origin and automatic provisioning completes
+        // Ensure Service Worker v485 controls this origin and automatic provisioning completes
         await onlinePage.evaluate(async () => {
           await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
           await navigator.serviceWorker.ready;
@@ -187,10 +195,10 @@ async function main() {
               worker.postMessage({ type: 'ATTENDIGO_OFFLINE_RELEASE' }, [ch.port2]);
             });
           });
-          if (swRelease === 'attendigo-v484-unified-offline-first') break;
+          if (swRelease === 'attendigo-v485-unified-offline-first') break;
           await onlinePage.waitForTimeout(250);
         }
-        assert.equal(swRelease, 'attendigo-v484-unified-offline-first', 'SW must be v484 for ' + roleName);
+        assert.equal(swRelease, 'attendigo-v485-unified-offline-first', 'SW must be v485 for ' + roleName);
         await onlinePage.waitForTimeout(800);
 
         // TRUE COLD REOPEN: close the online tab (destroying sessionStorage), go offline, open brand-new tab!
@@ -200,11 +208,29 @@ async function main() {
         await coldPage.goto(origin + expectedPath, { waitUntil: 'domcontentloaded' });
         await coldPage.locator('#offline-authorized-workspace').waitFor({ state: 'visible', timeout: 15000 });
 
-        const sessionLen = await coldPage.evaluate(() => sessionStorage.length);
-        assert.equal(sessionLen, 0, roleName + ' cold reopen must start with empty sessionStorage');
+        const checks = await coldPage.evaluate(() => ({
+          sessionLen: sessionStorage.length,
+          legacyPillPresent: Boolean(document.getElementById('attendigoOfflineStatus')),
+          bodyText: document.body.textContent || '',
+          uiTheme: document.documentElement.dataset.uiTheme || '',
+          apNav: getComputedStyle(document.documentElement).getPropertyValue('--ap-nav').trim().toLowerCase()
+        }));
+        assert.equal(checks.sessionLen, 0, roleName + ' cold reopen must start with empty sessionStorage');
+        assert.equal(checks.legacyPillPresent, false, roleName + ' must never mount legacy #attendigoOfflineStatus pill');
+        assert.equal(checks.bodyText.includes('Device storage unavailable'), false, roleName + ' must not show Device storage unavailable');
+        assert.equal(checks.bodyText.includes('Grade Grade'), false, roleName + ' must not duplicate Grade prefix');
+        assert.equal(checks.uiTheme, 'light', roleName + ' must preserve Attendigo light default even under OS dark mode');
+        assert.equal(checks.apNav, '#0f5f7a', roleName + ' must inherit school brand_color adaptive palette');
         const heading = await coldPage.locator('#offline-authorized-workspace h1').textContent();
         assert.match(heading, /Verified offline workspace/, expectedPath + ' unlocked offline for ' + roleName);
         assert.equal(new URL(coldPage.url()).pathname, expectedPath, 'stayed at canonical route offline for ' + roleName);
+
+        // Verify Diagnostics tab works cleanly and reports healthy encrypted outbox + v485 release
+        await coldPage.click('.ow-nav-btn[data-view="diagnostics"]');
+        const diagText = await coldPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').textContent();
+        assert.match(diagText, /attendigo-v485-unified-offline-first/);
+        assert.match(diagText, /Healthy/);
+        await coldPage.click('.ow-nav-btn[data-view="workspace"]');
 
         let resultData = null;
         if (afterUnlock) resultData = await afterUnlock(coldPage, context);
@@ -433,10 +459,15 @@ async function main() {
 
     console.log(JSON.stringify({
       suite: 'unified-offline-playwright',
+      engine: engineName,
       status: 'PASS',
-      swRelease: 'attendigo-v484-unified-offline-first',
+      swRelease: 'attendigo-v485-unified-offline-first',
       rolesVerified: ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'PRINCIPAL', 'TEACHER', 'GATE_KEEPER', 'PARENT', 'STUDENT'],
       coldReopenVerified: true,
+      noFalseStorageUnavailable: true,
+      noGradeDuplication: true,
+      unifiedLightThemeAndPalette: true,
+      diagnosticsPanelVerified: true,
       teacherOfflineQrToStudentSyncVerified: true,
       teacherManualMarksAndFinalizationVerified: true,
       gatekeeperStudentAndStaffDtrSafetyVerified: true,

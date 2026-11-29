@@ -657,3 +657,134 @@ test('authenticated staging simulator fails closed on missing, duplicate, unexpe
   assert.throws(() => validateAccounts([...accounts.slice(0, 6), {...accounts[6], role: 'SUPER_ADMIN'}]), /exactly once/);
   assert.throws(() => validateAccounts(accounts.map((a,i) => i===0 ? {...a,password:''} : a)), /requires credentials/);
 });
+
+test('interrupted WebKit IDB transactions recover automatically without false Device storage unavailable on cold reopen', async () => {
+  const mock = createMultiDbMock();
+  // Wrap mock indexedDB.open to inject transient WebKit AbortError on first 2 attempts
+  let openAttempts = 0;
+  const flakyIndexedDB = {
+    databases: mock.indexedDB.databases,
+    open(name, version) {
+      openAttempts += 1;
+      if (openAttempts <= 2) {
+        const req = {};
+        setImmediate(() => {
+          req.error = Object.assign(Error('Connection to Indexed Database server lost'), { name: 'AbortError' });
+          req.onerror?.();
+        });
+        return req;
+      }
+      return mock.indexedDB.open(name, version);
+    }
+  };
+  const flakyMock = { ...mock, indexedDB: flakyIndexedDB };
+
+  // Cold reopen with empty sessionStorage must NOT emit storageUnavailable: true
+  const emitted = [];
+  const cold = bootBrowser(flakyMock, { onLine: false, pathname: '/portal.html', sessionUser: null });
+  cold.window.addEventListener('attendigo-offline-status', ev => emitted.push(ev.detail));
+  await cold.window.AttendigoOffline.refreshStatus();
+  assert.equal(emitted.at(-1).storageUnavailable, false, 'empty sessionStorage must not trigger Device storage unavailable');
+  assert.equal(emitted.at(-1).awaitingSession, true);
+
+  // Durable write recovers transparently from 2 consecutive transient WebKit AbortErrors
+  const claims = { role: 'TEACHER', schoolId: 'school-1', accountId: 'teacher-1', epoch: 'ep-1' };
+  const opId = '77777777-7777-4777-8777-777777777777';
+  const res = await cold.window.AttendigoOffline.enqueueForVerifiedClaims(claims, {
+    type: 'MANUAL_MARKS',
+    operationId: opId,
+    payload: { periodId: 'p1', date: '2026-11-28', marks: [{ studentId: 's1', status: 'PRESENT', note: '' }] }
+  });
+  assert.equal(res.committed, true);
+  const diag = cold.window.AttendigoOffline.getDiagnostics();
+  assert.ok(diag.retryRecoveries >= 1, 'diagnostics must record transient IDB retry recovery');
+  const snap = await cold.window.AttendigoOffline.snapshotForVerifiedClaims(claims);
+  assert.equal(snap.waiting, 1);
+});
+
+test('duplicated grade labels are prevented and unified offline UI preserves light default and adaptive school palette', () => {
+  const mock = createMultiDbMock();
+  const browser = bootBrowser(mock, { onLine: false, pathname: '/portal.html' });
+  const rt = browser.window.AttendigoOfflineDashboardRuntime;
+  assert.equal(rt.formatGradeSection('Grade 7', 'B'), 'Grade 7 B');
+  assert.equal(rt.formatGradeSection('7', 'B'), 'Grade 7 B');
+  assert.equal(rt.formatGradeSection('grade 11', 'STEM'), 'grade 11 STEM');
+  assert.equal(rt.formatGradeSection('8', 'Orion'), 'Grade 8 Orion');
+  assert.equal(rt.formatGradeLabel('Grade 10'), 'Grade 10');
+  assert.equal(rt.formatGradeLabel('10'), 'Grade 10');
+
+  const palette = rt.buildPalette('#0f5f7a');
+  assert.equal(palette.nav, '#0f5f7a');
+  assert.equal(palette.cards.length, 4);
+
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public/offline-dashboard-shell.css'), 'utf8');
+  assert.doesNotMatch(css, /@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\)/, 'must not force standalone dark workspace via OS media query');
+  assert.match(css, /html\[data-ui-theme="dark"\]/, 'must honor explicit Attendigo theme attribute');
+  assert.match(css, /InterVariable\.woff2/, 'must use precached Inter Variable typography');
+});
+
+test('304 Not Modified still refreshes missing Teacher offline QR grants when signing key becomes active', async () => {
+  const mock = createMultiDbMock();
+  const now = Date.now();
+  const teacherUser = { role: 'TEACHER', schoolId: 'school-1', userId: 'teacher-qr-1', displayName: 'Teacher One' };
+  const input = { user: teacherUser, sessionId: 'sess-t1', expiresAt: new Date(now + 3600000).toISOString(), privateKey, now };
+  let signingEnabled = false;
+  let grantCalls = 0;
+
+  const online = bootBrowser(mock, {
+    onLine: true,
+    pathname: '/portal.html',
+    sessionUser: teacherUser,
+    fetchImpl: async (url, opts = {}) => {
+      if (url === '/api/auth/offline-context') return { ok: true, status: 200, json: async () => offlineAuthorizationContext(input) };
+      if (url === '/api/auth/offline-lease') return { ok: true, status: 200, json: async () => issueOfflineLease({ ...input, ...JSON.parse(opts.body) }) };
+      if (url === '/api/offline/snapshot') {
+        if (opts.headers?.['If-None-Match'] === '"etag-t1"') return { ok: false, status: 304 };
+        return {
+          ok: true, status: 200,
+          json: async () => ({
+            snapshotVersion: 1, role: 'TEACHER', schoolId: 'school-1', accountId: 'teacher-qr-1', departmentId: null,
+            generatedAt: new Date(now).toISOString(), serverDate: '2026-11-28', etag: '"etag-t1"',
+            data: {
+              school: { schoolName: 'Synthetic High', brandColor: '#0f5f7a' },
+              serverDate: '2026-11-28',
+              teacher: {
+                periods: [{ periodId: '11111111-1111-4111-8111-111111111111', gradeLevel: 'Grade 7', section: 'B', subjectName: 'Math', startTime: '08:00', endTime: '09:00', scheduledToday: true, isAssignedTeacher: true }],
+                rosters: {}, todayMarks: [], finalizations: []
+              }
+            }
+          })
+        };
+      }
+      if (url === '/api/class-qr/offline-grant') {
+        grantCalls += 1;
+        if (!signingEnabled) return { ok: false, status: 503, json: async () => ({ error: 'Signing key unconfigured' }) };
+        return {
+          ok: true, status: 200,
+          json: async () => ({
+            payload: 'gp-ok', signature: 'gs-ok',
+            startsAt: new Date(now - 60000).toISOString(),
+            closesAt: new Date(now + 3600000).toISOString(),
+            expiresAt: new Date(now + 3600000).toISOString()
+          })
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    }
+  });
+
+  // First provision before signing key configured -> snapshot saved with empty grants
+  await online.window.AttendigoOfflineLifecycle.provisionAndSnapshot(teacherUser);
+  const claims = await online.window.AttendigoOfflineAuthorizationStore.authorize('TEACHER');
+  const before = await online.window.AttendigoOfflineSnapshots.read(claims);
+  assert.equal(Object.keys(before.data.teacher.offlineQrGrants || {}).length, 0);
+
+  // Signing key enabled; snapshot returns 304 -> lifecycle must still refresh missing Teacher QR grant!
+  signingEnabled = true;
+  const second = await online.window.AttendigoOfflineLifecycle.refreshSnapshot(claims);
+  assert.equal(second.status, 'UNCHANGED');
+  const after = await online.window.AttendigoOfflineSnapshots.read(claims);
+  assert.equal(after.data.teacher.offlineQrGrants['11111111-1111-4111-8111-111111111111'].payload, 'gp-ok');
+  assert.equal(after.data.teacher.offlineQrGrantStatus['11111111-1111-4111-8111-111111111111'].status, 'READY');
+  assert.equal(grantCalls, 2);
+});

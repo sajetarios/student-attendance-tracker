@@ -20,6 +20,15 @@
       typeof claims.epoch === 'string' && !!claims.epoch;
   }
 
+  const diag = { retryRecoveries: 0, lastErrorName: null, lastErrorMessage: null, lastErrorAt: null };
+  const pause = ms => typeof setTimeout === 'function' ? new Promise(r => setTimeout(r, ms)) : Promise.resolve();
+  const isTransient = err => {
+    const name = String(err?.name || '');
+    if (name === 'ConstraintError' || name === 'QuotaExceededError' || name === 'VersionError') return false;
+    return name === 'AbortError' || name === 'InvalidStateError' || name === 'UnknownError' ||
+      /connection.*lost|database.*closing|transaction.*aborted|indexed database server/i.test(String(err?.message || ''));
+  };
+
   function open() {
     return new Promise((resolve, reject) => {
       const req = indexedDB.open(DB, 1);
@@ -28,24 +37,43 @@
         if (!db.objectStoreNames.contains(SNAPSHOTS)) db.createObjectStore(SNAPSHOTS, { keyPath: 'role' });
         if (!db.objectStoreNames.contains(KEYS)) db.createObjectStore(KEYS, { keyPath: 'role' });
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onblocked = () => reject(Object.assign(Error('Snapshot storage busy in another tab'), { name: 'AbortError' }));
+      req.onsuccess = () => {
+        const db = req.result;
+        try { db.onversionchange = () => { try { db.close(); } catch {} }; } catch {}
+        resolve(db);
+      };
       req.onerror = () => reject(req.error || Error('Snapshot storage unavailable'));
     });
   }
 
   async function transact(stores, mode, action) {
-    const db = await open();
-    try {
-      return await new Promise((resolve, reject) => {
-        const tx = db.transaction(stores, mode);
-        let value, failure;
-        tx.oncomplete = () => resolve(value);
-        tx.onerror = () => reject(failure || tx.error || Error('Snapshot storage failed'));
-        tx.onabort = () => reject(failure || tx.error || Error('Snapshot storage aborted'));
-        try { action(tx, result => { value = result; }); }
-        catch (err) { failure = err; tx.abort(); }
-      });
-    } finally { db.close(); }
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const db = await open();
+        try {
+          const out = await new Promise((resolve, reject) => {
+            const tx = db.transaction(stores, mode);
+            let value, failure;
+            tx.oncomplete = () => resolve(value);
+            tx.onerror = () => reject(failure || tx.error || Error('Snapshot storage failed'));
+            tx.onabort = () => reject(failure || tx.error || Object.assign(Error('Snapshot storage aborted'), { name: 'AbortError' }));
+            try { action(tx, result => { value = result; }); }
+            catch (err) { failure = err; try { tx.abort(); } catch {} }
+          });
+          if (attempt > 0) diag.retryRecoveries += 1;
+          return out;
+        } finally { try { db.close(); } catch {} }
+      } catch (err) {
+        if (!isTransient(err) || attempt === 2) {
+          diag.lastErrorName = String(err?.name || 'Error');
+          diag.lastErrorMessage = String(err?.message || 'Snapshot error').slice(0, 160);
+          diag.lastErrorAt = new Date().toISOString();
+          throw err;
+        }
+        await pause(60 * (attempt + 1));
+      }
+    }
   }
 
   async function getOrCreateKey(role) {
@@ -222,5 +250,7 @@
     return result;
   }
 
-  window.AttendigoOfflineSnapshots = Object.freeze({ save, read, getEtag, clearAll, readLegacyInventory });
+  function getDiagnostics() { return { ...diag }; }
+
+  window.AttendigoOfflineSnapshots = Object.freeze({ save, read, getEtag, clearAll, readLegacyInventory, getDiagnostics });
 })();

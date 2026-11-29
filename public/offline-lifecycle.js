@@ -1,6 +1,7 @@
 /* Portal lifecycle coordinator for automatic offline authorization, encrypted
- * role-scoped snapshot provisioning, renewal, reachability probing, and atomic
- * browser-wide revocation on sign-out or session invalidation.
+ * role-scoped snapshot provisioning, renewal, reachability probing, UI theme
+ * synchronization, Teacher QR grant policy prefetching, and atomic browser-wide
+ * revocation on sign-out or session invalidation.
  * Never persists bearer tokens and never deletes queued attendance records. */
 (() => {
   'use strict';
@@ -8,6 +9,37 @@
   let lastUser = null;
   let snapshotInFlight = null;
   let persistenceRequested = false;
+  const lifecycleDiag = {
+    lastProvisionStatus: null,
+    lastProvisionAt: null,
+    lastSnapshotStatus: null,
+    lastSnapshotAt: null,
+    qrGrantsFetched: 0,
+    qrGrantsSkipped: 0
+  };
+
+  function captureUiPreferences(claims, schoolBrandColor) {
+    let preference = 'light';
+    let resolved = 'light';
+    try {
+      const accountKey = 'attendance-dashboard-appearance:' + String(claims.schoolId || 'platform') + ':' + String(claims.accountId || 'guest');
+      const stored = typeof localStorage !== 'undefined' ? localStorage.getItem(accountKey) : null;
+      if (stored === 'light' || stored === 'dark' || stored === 'system') preference = stored;
+      const domTheme = document.documentElement?.dataset?.uiTheme;
+      if (domTheme === 'light' || domTheme === 'dark') resolved = domTheme;
+      else if (preference === 'dark') resolved = 'dark';
+      else if (preference === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)')?.matches) resolved = 'dark';
+    } catch {}
+    let brandColor = null;
+    try {
+      const cssBrand = document.documentElement?.style?.getPropertyValue?.('--brand')?.trim();
+      if (/^#[0-9a-f]{6}$/i.test(cssBrand || '')) brandColor = cssBrand;
+    } catch {}
+    if (!brandColor && /^#[0-9a-f]{6}$/i.test(String(schoolBrandColor || ''))) {
+      brandColor = String(schoolBrandColor);
+    }
+    return { themePreference: preference, resolvedTheme: resolved, brandColor };
+  }
 
   async function checkReachability(timeoutMs = 4000) {
     if (navigator.onLine === false) return { ok: false, dbAvailable: false, offline: true };
@@ -20,7 +52,13 @@
         ...(controller ? { signal: controller.signal } : {})
       });
       const data = await res.json().catch(() => ({}));
-      return { ok: Boolean(res.ok && data.ok), dbAvailable: Boolean(data.dbAvailable), status: res.status, serverTime: data.serverTime || null };
+      return {
+        ok: Boolean(res.ok && data.ok),
+        dbAvailable: Boolean(data.dbAvailable),
+        offlineSigningConfigured: Boolean(data.offlineSigningConfigured),
+        status: res.status,
+        serverTime: data.serverTime || null
+      };
     } catch {
       return { ok: false, dbAvailable: false, unreachable: true };
     } finally {
@@ -31,12 +69,44 @@
   async function refreshTeacherQrGrants(claims, snapshotData) {
     if (claims.role !== 'TEACHER' || !snapshotData?.teacher?.periods?.length) return snapshotData;
     const store = window.AttendigoOfflineAuthorizationStore;
-    if (!store?.getDevicePublicKey) return snapshotData;
-    const devicePublicKey = await store.getDevicePublicKey('TEACHER');
-    if (!devicePublicKey) return snapshotData;
+    const devicePublicKey = store?.getDevicePublicKey ? await store.getDevicePublicKey('TEACHER') : null;
     const grants = {};
-    const todayPeriods = snapshotData.teacher.periods.filter(p => p.scheduledToday !== false).slice(0, 12);
-    for (const period of todayPeriods) {
+    const grantStatus = {};
+    let fetched = 0;
+    let skipped = 0;
+    const finalizedSet = new Set(
+      (snapshotData.teacher.finalizations || []).filter(f => f.finalized).map(f => String(f.periodId))
+    );
+    const suspended = snapshotData.calendarException &&
+      (snapshotData.calendarException.type === 'CLOSED' || snapshotData.calendarException.type === 'CLASS_SUSPENSION');
+
+    for (const period of snapshotData.teacher.periods.slice(0, 24)) {
+      const pid = period.periodId;
+      if (period.scheduledToday === false) {
+        grantStatus[pid] = { status: 'NOT_SCHEDULED_TODAY', message: 'Not scheduled for today’s Manila school day.' };
+        skipped += 1;
+        continue;
+      }
+      if (period.isAssignedTeacher === false) {
+        grantStatus[pid] = { status: 'NOT_ASSIGNED_TEACHER', message: 'Class Adviser view only — only the assigned subject teacher can issue class QR.' };
+        skipped += 1;
+        continue;
+      }
+      if (finalizedSet.has(String(pid))) {
+        grantStatus[pid] = { status: 'FINALIZED', message: 'Class register is already finalized for today.' };
+        skipped += 1;
+        continue;
+      }
+      if (suspended) {
+        grantStatus[pid] = { status: 'SUSPENDED', message: 'Classes are suspended today according to the school calendar.' };
+        skipped += 1;
+        continue;
+      }
+      if (!devicePublicKey) {
+        grantStatus[pid] = { status: 'UNAVAILABLE', message: 'Device offline signing key is still initializing. Reconnect once to retry.' };
+        skipped += 1;
+        continue;
+      }
       try {
         const res = await fetch('/api/class-qr/offline-grant', {
           method: 'POST',
@@ -44,21 +114,57 @@
           cache: 'no-store',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            periodId: period.periodId,
+            periodId: pid,
             schoolDate: snapshotData.serverDate,
             devicePublicKey
           })
         });
-        if (res.ok) {
-          const grant = await res.json();
-          if (grant?.payload && grant?.signature) grants[period.periodId] = grant;
+        const body = await res.json().catch(() => ({}));
+        if (res.ok && body?.payload && body?.signature) {
+          grants[pid] = body;
+          grantStatus[pid] = {
+            status: 'READY',
+            startsAt: body.startsAt || null,
+            closesAt: body.closesAt || null,
+            message: 'Offline class QR grant authorized for today’s scheduled window.'
+          };
+          fetched += 1;
+        } else {
+          grantStatus[pid] = {
+            status: body.code || (res.status === 409 ? 'WINDOW_ENDED' : res.status === 403 ? 'NOT_ASSIGNED_TEACHER' : 'UNAVAILABLE'),
+            message: body.error || 'Offline QR grant is not available for this class window.'
+          };
+          skipped += 1;
         }
-      } catch { /* Non-fatal: class may already be closed or offline signing key unconfigured. */ }
+      } catch {
+        grantStatus[pid] = { status: 'UNAVAILABLE', message: 'Unable to reach school server for offline QR grant.' };
+        skipped += 1;
+      }
     }
+    lifecycleDiag.qrGrantsFetched = fetched;
+    lifecycleDiag.qrGrantsSkipped = skipped;
     return {
       ...snapshotData,
-      teacher: { ...snapshotData.teacher, offlineQrGrants: grants }
+      teacher: { ...snapshotData.teacher, offlineQrGrants: grants, offlineQrGrantStatus: grantStatus }
     };
+  }
+
+  function teacherNeedsGrantRefresh(cached) {
+    if (!cached?.data?.teacher?.periods?.length) return false;
+    const grants = cached.data.teacher.offlineQrGrants || {};
+    const statuses = cached.data.teacher.offlineQrGrantStatus || {};
+    const now = Date.now();
+    for (const p of cached.data.teacher.periods) {
+      if (p.scheduledToday === false || p.isAssignedTeacher === false) continue;
+      const g = grants[p.periodId];
+      if (g?.closesAt && Date.parse(g.closesAt) > now) continue;
+      const st = statuses[p.periodId]?.status;
+      if (st === 'WINDOW_ENDED' || st === 'FINALIZED' || st === 'SUSPENDED' || st === 'NOT_ASSIGNED_TEACHER' || st === 'NOT_SCHEDULED_TODAY') {
+        continue;
+      }
+      return true;
+    }
+    return false;
   }
 
   async function refreshSnapshot(claims) {
@@ -82,27 +188,63 @@
         } finally {
           if (timer !== null) clearTimeout(timer);
         }
-        if (res.status === 304) return { status: 'UNCHANGED' };
+        if (res.status === 304) {
+          // Even when the DB snapshot ETag is unchanged, refresh missing Teacher QR
+          // grants (e.g., after signing key configuration or morning login) and
+          // sync any updated Attendigo theme preference into the cached snapshot.
+          try {
+            const cached = await window.AttendigoOfflineSnapshots.read(claims);
+            if (cached?.data) {
+              const latestUi = captureUiPreferences(claims, cached.data.school?.brandColor);
+              const uiChanged = JSON.stringify(cached.data.uiPreferences || null) !== JSON.stringify(latestUi);
+              const needQr = claims.role === 'TEACHER' && teacherNeedsGrantRefresh(cached);
+              if (uiChanged || needQr) {
+                let updatedData = { ...cached.data, uiPreferences: latestUi };
+                if (needQr) updatedData = await refreshTeacherQrGrants(claims, updatedData);
+                await window.AttendigoOfflineSnapshots.save(claims, {
+                  etag: cached.etag,
+                  generatedAt: cached.generatedAt,
+                  serverDate: cached.serverDate,
+                  data: updatedData
+                });
+              }
+            }
+          } catch {}
+          lifecycleDiag.lastSnapshotStatus = 'UNCHANGED';
+          lifecycleDiag.lastSnapshotAt = new Date().toISOString();
+          return { status: 'UNCHANGED' };
+        }
         if ([401, 403, 428].includes(res.status)) {
           if (res.status === 401) await revokeAll();
+          lifecycleDiag.lastSnapshotStatus = 'LOCKED';
           return { status: 'LOCKED' };
         }
-        if (!res.ok) return { status: 'UNAVAILABLE' };
+        if (!res.ok) {
+          lifecycleDiag.lastSnapshotStatus = 'HTTP_' + res.status;
+          return { status: 'UNAVAILABLE' };
+        }
         const payload = await res.json();
         if (payload.role !== claims.role || String(payload.schoolId) !== claims.schoolId ||
             String(payload.accountId) !== claims.accountId) {
           return { status: 'ACCOUNT_CHANGED' };
         }
-        const enrichedData = await refreshTeacherQrGrants(claims, payload.data);
+        let enrichedData = {
+          ...payload.data,
+          uiPreferences: captureUiPreferences(claims, payload.data?.school?.brandColor)
+        };
+        enrichedData = await refreshTeacherQrGrants(claims, enrichedData);
         const saved = await window.AttendigoOfflineSnapshots.save(claims, {
           ...payload,
           data: enrichedData
         });
+        lifecycleDiag.lastSnapshotStatus = 'SAVED';
+        lifecycleDiag.lastSnapshotAt = saved.syncedAt;
         window.dispatchEvent(new CustomEvent('attendigo:offline-snapshot-updated', {
           detail: { role: claims.role, syncedAt: saved.syncedAt }
         }));
         return { status: 'SAVED', syncedAt: saved.syncedAt };
       } catch {
+        lifecycleDiag.lastSnapshotStatus = 'UNAVAILABLE';
         return { status: 'UNAVAILABLE' };
       } finally {
         snapshotInFlight = null;
@@ -118,7 +260,7 @@
     lastUser = user;
     // On a cookie-restored cold browser reopen, sessionStorage may be empty until
     // portal scripts finish loading; sync the server-verified user identity (never
-    // a bearer token) so unified outbox auto-sync resolves the verified owner.
+    // a bearer token) so unified outbox auto-sync and Sync Center resolve the owner.
     try {
       const existing = JSON.parse(sessionStorage.getItem('schoolAttendance.user') || '{}');
       const incomingId = user.role === 'STUDENT' ? (user.studentAccountId || user.userId) : user.userId;
@@ -127,6 +269,7 @@
           String(existingId || '') !== String(incomingId || '') || existing.role !== user.role) {
         sessionStorage.setItem('schoolAttendance.user', JSON.stringify(user));
       }
+      if (window.AttendigoOffline?.refreshStatus) void window.AttendigoOffline.refreshStatus();
     } catch {}
     if (!persistenceRequested && window.AttendigoOffline?.requestPersistentStorage) {
       persistenceRequested = true;
@@ -136,6 +279,8 @@
       return { status: 'UNAVAILABLE' };
     }
     const result = await window.AttendigoOfflineProvisioning.provision(user);
+    lifecycleDiag.lastProvisionStatus = result?.status || 'UNKNOWN';
+    lifecycleDiag.lastProvisionAt = new Date().toISOString();
     if (result?.status === 'READY' && window.AttendigoOfflineAuthorizationStore?.authorize) {
       const claims = await window.AttendigoOfflineAuthorizationStore.authorize(user.role);
       if (claims) {
@@ -160,7 +305,12 @@
   }
 
   async function signOut() {
-    return revokeAll();
+    await revokeAll();
+    try {
+      sessionStorage.removeItem('schoolAttendance.accessToken');
+      sessionStorage.removeItem('schoolAttendance.user');
+      sessionStorage.removeItem('schoolAttendance.expiresAt');
+    } catch {}
   }
 
   window.addEventListener('attendigo:session-verified', event => {
@@ -172,26 +322,36 @@
     if (lastUser) void provisionAndSnapshot(lastUser);
   });
 
+  document.addEventListener('dashboard-theme-change', () => {
+    if (lastUser && navigator.onLine !== false) {
+      void (async () => {
+        try {
+          const claims = await window.AttendigoOfflineAuthorizationStore?.authorize?.(lastUser.role);
+          if (!claims) return;
+          const cached = await window.AttendigoOfflineSnapshots?.read?.(claims);
+          if (!cached?.data) return;
+          const updated = { ...cached.data, uiPreferences: captureUiPreferences(claims, cached.data.school?.brandColor) };
+          await window.AttendigoOfflineSnapshots.save(claims, {
+            etag: cached.etag, generatedAt: cached.generatedAt, serverDate: cached.serverDate, data: updated
+          });
+        } catch {}
+      })();
+    }
+  });
+
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && navigator.onLine !== false && lastUser) {
       void provisionAndSnapshot(lastUser);
     }
   });
 
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.addEventListener('message', event => {
-      if (event.data?.type === 'ATTENDIGO_BACKGROUND_SYNC' && window.AttendigoOffline?.sync) {
-        void window.AttendigoOffline.sync();
-      }
-    });
-  }
-
   window.AttendigoOfflineLifecycle = Object.freeze({
+    checkReachability,
     provisionAndSnapshot,
     refreshSnapshot,
-    checkReachability,
     revokeAll,
-    signOut
+    signOut,
+    getDiagnostics: () => ({ ...lifecycleDiag })
   });
 
   if (window.__attendigoVerifiedSession?.user) {

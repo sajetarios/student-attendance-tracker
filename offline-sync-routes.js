@@ -121,7 +121,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
     const today = manilaDate();
     try {
       const schoolRow = await pool.query(
-        'SELECT school_id AS "schoolId", school_code AS "schoolCode", school_name AS "schoolName" FROM schools WHERE school_id=$1 AND active=TRUE LIMIT 1',
+        'SELECT school_id AS "schoolId", school_code AS "schoolCode", school_name AS "schoolName", brand_color AS "brandColor", (logo_data IS NOT NULL) AS "hasLogo" FROM schools WHERE school_id=$1 AND active=TRUE LIMIT 1',
         [actor.schoolId]
       );
       if (!schoolRow.rowCount) return res.status(403).json({ error: 'School account is inactive.' });
@@ -179,8 +179,15 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                   COALESCE(a.start_time, p.start_time) AS "startTime",
                   COALESCE(a.end_time, p.end_time) AS "endTime",
                   a.adjustment_type AS "adjustmentType",
-                  EXISTS(SELECT 1 FROM class_period_days d WHERE d.school_id=p.school_id AND d.period_id=p.period_id AND d.weekday=$3) AS "scheduledToday"
+                  EXISTS(SELECT 1 FROM class_period_days d WHERE d.school_id=p.school_id AND d.period_id=p.period_id AND d.weekday=$3) AS "scheduledToday",
+                  (COALESCE(a.teacher_user_id, cover.substitute_teacher_user_id, regular.teacher_user_id) = $4::uuid) AS "isAssignedTeacher"
            FROM class_periods p
+           LEFT JOIN LATERAL (SELECT teacher_user_id FROM teacher_period_assignments t
+             WHERE t.school_id=p.school_id AND t.period_id=p.period_id ORDER BY assignment_id LIMIT 1) regular ON TRUE
+           LEFT JOIN LATERAL (SELECT substitute_teacher_user_id FROM teacher_period_substitutions t
+             WHERE t.school_id=p.school_id AND t.period_id=p.period_id
+             AND t.original_teacher_user_id=regular.teacher_user_id AND t.status='ACTIVE'
+             AND $2::date BETWEEN t.start_date AND t.end_date ORDER BY created_at DESC LIMIT 1) cover ON TRUE
            LEFT JOIN schedule_day_adjustments a ON a.school_id=p.school_id AND a.period_id=p.period_id AND a.school_date=$2::date
            LEFT JOIN school_subjects sub ON sub.school_id=a.school_id AND sub.subject_id=a.subject_id
            WHERE p.school_id=$1 AND p.active=TRUE AND COALESCE(a.adjustment_type,'')<>'CANCEL'
@@ -426,7 +433,8 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
   });
 
   // Bounded server-signed offline Teacher Class QR grant issuance.
-  app.post('/api/class-qr/offline-grant', authenticateSchoolClient, teacherOnly, async (req, res) => {
+  const qrFeature = require('./school-feature-guard').requireSchoolFeature(pool, 'qr_attendance');
+  app.post('/api/class-qr/offline-grant', authenticateSchoolClient, qrFeature, teacherOnly, async (req, res) => {
     res.set('Cache-Control', 'no-store, private');
     if (req.auth.type !== 'SCHOOL_USER' || req.auth.mustChangePassword) {
       return res.status(403).json({ error: 'Verified teacher account required.' });
@@ -443,7 +451,14 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
     }
     try {
       if (await isClassCalendarSuspended(pool, req.auth.schoolId, date)) {
-        return res.status(409).json({ error: 'Classes are suspended today. Offline QR grants are disabled.' });
+        return res.status(409).json({ error: 'Classes are suspended today. Offline QR grants are disabled.', code: 'CLASSES_SUSPENDED' });
+      }
+      const finalized = await pool.query(
+        'SELECT 1 FROM class_attendance_finalizations WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date AND finalized=TRUE LIMIT 1',
+        [req.auth.schoolId, periodId, date]
+      );
+      if (finalized.rowCount) {
+        return res.status(409).json({ error: 'Class register is already finalized for today.', code: 'FINALIZED_REGISTER' });
       }
       const pRes = await pool.query(
         `SELECT p.period_id, p.grade_level, p.section,
@@ -469,16 +484,16 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
       );
       const p = pRes.rows[0];
       if (!p || p.adjustment_type === 'CANCEL' || !p.teacher_user_id || !p.section || !p.effective_subject) {
-        return res.status(404).json({ error: 'No active scheduled class found for today.' });
+        return res.status(404).json({ error: 'No active scheduled class found for today.', code: 'NOT_SCHEDULED_TODAY' });
       }
       if (String(p.teacher_user_id) !== String(req.auth.userId)) {
-        return res.status(403).json({ error: 'Only the assigned teacher may request an offline QR grant for this class.' });
+        return res.status(403).json({ error: 'Only the assigned teacher may request an offline QR grant for this class.', code: 'NOT_ASSIGNED_TEACHER' });
       }
       const start = manilaTime(date, p.effective_start);
       const end = manilaTime(date, p.effective_end);
       const close = new Date(end.getTime() - 300000);
       if (!(end > start) || close <= start || Date.now() >= close.getTime()) {
-        return res.status(409).json({ error: 'The scheduled class QR window has already ended.' });
+        return res.status(409).json({ error: 'The scheduled class QR window has already ended.', code: 'WINDOW_ENDED' });
       }
       const grant = issueOfflineClassQrGrant({
         schoolId: req.auth.schoolId,
@@ -497,6 +512,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         payload: grant.payload,
         signature: grant.signature,
         issuerPublicKey: grant.issuerPublicKey,
+        startsAt: start.toISOString(),
         expiresAt: new Date(grant.claims.expiresAt).toISOString(),
         closesAt: close.toISOString()
       });

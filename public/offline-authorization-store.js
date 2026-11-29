@@ -6,25 +6,33 @@
  const DB='attendigo-offline-authorization-v1', STORE='roles';
  const ROLES=new Set(['SCHOOL_ADMIN','DEPARTMENT_HEAD','PRINCIPAL','TEACHER','GATE_KEEPER','PARENT','STUDENT']);
  const roleKey=role=>{if(!ROLES.has(role))throw Error('Invalid offline role');return role;};
+ const pause=ms=>typeof setTimeout==='function'?new Promise(r=>setTimeout(r,ms)):Promise.resolve();
+ const isTransient=err=>{const n=String(err?.name||'');if(n==='ConstraintError'||n==='QuotaExceededError'||n==='VersionError')return false;return n==='AbortError'||n==='InvalidStateError'||n==='UnknownError'||/connection.*lost|database.*closing|transaction.*aborted|indexed database server/i.test(String(err?.message||''));};
  const open=()=>new Promise((resolve,reject)=>{
   const req=indexedDB.open(DB,1);
   req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE,{keyPath:'role'});};
-  req.onsuccess=()=>resolve(req.result);
+  req.onblocked=()=>reject(Object.assign(Error('Authorization storage busy in another tab'),{name:'AbortError'}));
+  req.onsuccess=()=>{const db=req.result;try{db.onversionchange=()=>{try{db.close();}catch{}};}catch{}resolve(db);};
   req.onerror=()=>reject(req.error||Error('Authorization storage unavailable'));
  });
  // Read/modify/write is atomic across tabs. Async cryptography runs outside
  // transactions; generation comparisons prevent a late result undoing revocation.
  async function transact(role,mode,action){
-  roleKey(role);const db=await open();
-  try{return await new Promise((resolve,reject)=>{
-   const tx=db.transaction(STORE,mode),store=tx.objectStore(STORE);
-   let result, failure;
-   tx.oncomplete=()=>resolve(result);
-   tx.onabort=()=>reject(failure||tx.error||Error('Authorization storage aborted'));
-   tx.onerror=()=>reject(tx.error||Error('Authorization storage failed'));
-   const req=store.get(role);
-   req.onsuccess=()=>{try{result=action(req.result||null,store);}catch(error){failure=error;tx.abort();}};
-  });}finally{db.close();}
+  roleKey(role);
+  for(let attempt=0;attempt<3;attempt++){
+   try{
+    const db=await open();
+    try{return await new Promise((resolve,reject)=>{
+     const tx=db.transaction(STORE,mode),store=tx.objectStore(STORE);
+     let result, failure;
+     tx.oncomplete=()=>resolve(result);
+     tx.onabort=()=>reject(failure||tx.error||Object.assign(Error('Authorization storage aborted'),{name:'AbortError'}));
+     tx.onerror=()=>reject(tx.error||Error('Authorization storage failed'));
+     const req=store.get(role);
+     req.onsuccess=()=>{try{result=action(req.result||null,store);}catch(error){failure=error;try{tx.abort();}catch{}}};
+    });}finally{try{db.close();}catch{}}
+   }catch(err){if(!isTransient(err)||attempt===2)throw err;await pause(60*(attempt+1));}
+  }
  }
  const read=role=>transact(role,'readonly',row=>row);
  const generation=()=>crypto.randomUUID();

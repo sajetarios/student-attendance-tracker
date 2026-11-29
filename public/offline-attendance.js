@@ -15,6 +15,49 @@
       return u.schoolId && u.userId ? String(u.schoolId) + ':' + String(u.userId) : null;
     } catch { return null; }
   };
+  const diagnostics = {
+    outboxReady: null,
+    receiptsReady: null,
+    retryRecoveries: 0,
+    lastErrorStage: null,
+    lastErrorName: null,
+    lastErrorMessage: null,
+    lastErrorAt: null,
+    persistentStorage: null
+  };
+  const pause = ms => typeof setTimeout === 'function' ? new Promise(r => setTimeout(r, ms)) : Promise.resolve();
+  function isTransientIdbError(error) {
+    if (!error) return false;
+    const name = String(error.name || '');
+    if (name === 'ConstraintError' || name === 'QuotaExceededError' || name === 'VersionError') return false;
+    const msg = String(error.message || '');
+    return name === 'AbortError' || name === 'InvalidStateError' || name === 'UnknownError' ||
+      /connection.*lost|database.*closing|transaction.*aborted|indexed database server/i.test(msg);
+  }
+  function recordDiagError(stage, error) {
+    diagnostics.lastErrorStage = stage;
+    diagnostics.lastErrorName = String(error?.name || 'Error');
+    diagnostics.lastErrorMessage = String(error?.message || 'Storage error').slice(0, 180);
+    diagnostics.lastErrorAt = new Date().toISOString();
+  }
+  async function withIdbRetry(stage, work) {
+    let lastError;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const result = await work();
+        if (attempt > 0) diagnostics.retryRecoveries += 1;
+        return result;
+      } catch (error) {
+        lastError = error;
+        if (!isTransientIdbError(error) || attempt === 2) {
+          recordDiagError(stage, error);
+          throw error;
+        }
+        await pause(60 * (attempt + 1));
+      }
+    }
+    throw lastError;
+  }
   const open = () => new Promise((resolve, reject) => {
     const req = indexedDB.open(DB, 2);
     req.onupgradeneeded = () => {
@@ -24,8 +67,17 @@
       if (!store.indexNames.contains('owner')) store.createIndex('owner', 'owner', { unique: false });
       if (!db.objectStoreNames.contains(KEYS)) db.createObjectStore(KEYS, { keyPath: 'id' });
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(Object.assign(Error('Device storage is busy in another tab.'), { name: 'AbortError' }));
+    req.onsuccess = () => {
+      const db = req.result;
+      try { db.onversionchange = () => { try { db.close(); } catch {} }; } catch {}
+      diagnostics.outboxReady = true;
+      resolve(db);
+    };
+    req.onerror = () => {
+      diagnostics.outboxReady = false;
+      reject(req.error || Error('Device storage unavailable'));
+    };
   });
   const openReceiptsDb = () => new Promise((resolve, reject) => {
     const req = indexedDB.open(RECEIPTS_DB, 1);
@@ -36,22 +88,33 @@
         rStore.createIndex('owner', 'owner', { unique: false });
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(Object.assign(Error('Receipts storage is busy in another tab.'), { name: 'AbortError' }));
+    req.onsuccess = () => {
+      const db = req.result;
+      try { db.onversionchange = () => { try { db.close(); } catch {} }; } catch {}
+      diagnostics.receiptsReady = true;
+      resolve(db);
+    };
+    req.onerror = () => {
+      diagnostics.receiptsReady = false;
+      reject(req.error || Error('Receipts storage unavailable'));
+    };
   });
   async function transaction(storeName, mode, action) {
-    const db = await open();
-    try {
-      return await new Promise((resolve, reject) => {
-        const tx = db.transaction(storeName, mode), store = tx.objectStore(storeName);
-        let value;
-        tx.oncomplete = () => resolve(value);
-        tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error || Error('Offline storage aborted'));
-        try { action(store, result => { value = result; }); }
-        catch (e) { tx.abort(); reject(e); }
-      });
-    } finally { db.close(); }
+    return withIdbRetry('outbox:' + storeName + ':' + mode, async () => {
+      const db = await open();
+      try {
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, mode), store = tx.objectStore(storeName);
+          let value, innerError;
+          tx.oncomplete = () => resolve(value);
+          tx.onerror = () => reject(innerError || tx.error || Error('Offline storage failed'));
+          tx.onabort = () => reject(innerError || tx.error || Object.assign(Error('Offline storage aborted'), { name: 'AbortError' }));
+          try { action(store, result => { value = result; }); }
+          catch (e) { innerError = e; try { tx.abort(); } catch {} reject(e); }
+        });
+      } finally { try { db.close(); } catch {} }
+    });
   }
   const put = record => transaction(STORE, 'readwrite', store => store.put(record));
   const add = record => transaction(STORE, 'readwrite', store => store.add(record));
@@ -181,8 +244,22 @@
     };
   }
   async function emit() {
+    const id = owner();
+    if (!id) {
+      const el = document.getElementById('attendigoOfflineStatus');
+      if (el) { el.hidden = true; el.style.display = 'none'; }
+      window.dispatchEvent(new CustomEvent('attendigo-offline-status', {
+        detail: {
+          pending: 0, waiting: 0, needsReview: 0,
+          byType: { QR_SCAN: 0, MANUAL_MARKS: 0, REGISTER_SIGNOFF: 0 },
+          awaitingSession: true, storageUnavailable: false,
+          lastConfirmedAt, syncMessage: '', syncing, online: navigator.onLine
+        }
+      }));
+      return;
+    }
     let pending;
-    try { pending = await rows(); }
+    try { pending = await rows(id); }
     catch (error) {
       const el = document.getElementById('attendigoOfflineStatus');
       if (el) {
@@ -194,6 +271,7 @@
       window.dispatchEvent(new CustomEvent('attendigo-offline-status', {
         detail: { pending: null, waiting: null, needsReview: null, byType: null,
           storageUnavailable: true, syncing, online: navigator.onLine,
+          storageError: String(error?.name || 'Error') + ': ' + String(error?.message || 'Storage error').slice(0, 120),
           lastConfirmedAt: null, syncMessage: 'Device storage unavailable. Attendance counts cannot be verified. Do not clear browser data.' }
       }));
       return;
@@ -516,11 +594,20 @@
     };
   }
   async function requestPersistentStorage() {
+    let result = { persisted: false, supported: false };
     try {
-      if (navigator.storage?.persisted && await navigator.storage.persisted()) return { persisted: true, supported: true };
-      if (navigator.storage?.persist) return { persisted: Boolean(await navigator.storage.persist()), supported: true };
+      if (navigator.storage?.persisted && await navigator.storage.persisted()) result = { persisted: true, supported: true };
+      else if (navigator.storage?.persist) result = { persisted: Boolean(await navigator.storage.persist()), supported: true };
     } catch {}
-    return { persisted: false, supported: false };
+    diagnostics.persistentStorage = result;
+    return result;
+  }
+  function getDiagnostics() {
+    return {
+      ...diagnostics,
+      ownerResolved: Boolean(owner()),
+      online: navigator.onLine !== false
+    };
   }
   async function registerBackgroundSync() {
     try {
@@ -639,8 +726,9 @@
   function init() {
     if (!document.body) return;
     // Keep the legacy queue button only on pages that do not load the new
-    // accessible, responsive Attendance Sync Center.
+    // accessible, responsive Attendance Sync Center or the native offline workspace shell.
     if (!document.querySelector('script[src*="attendance-sync-center.js"]') &&
+        !document.querySelector('meta[name="attendigo-public-shell"]') &&
         !document.getElementById('attendigoOfflineStatus')) {
       const status = document.createElement('button');
       status.id = 'attendigoOfflineStatus';
@@ -665,7 +753,7 @@
   window.AttendigoOffline = {
     record, enqueueOperation, enqueueForVerifiedClaims, sync, pending: rows,
     snapshot, snapshotForVerifiedClaims, inspect, retryReviewed, showQueue,
-    requestPersistentStorage, registerBackgroundSync
+    requestPersistentStorage, registerBackgroundSync, getDiagnostics, refreshStatus: emit
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
