@@ -28,4 +28,13 @@ function planRevision(row,input,ledger){
  }
  return {newDays:input.days,restoredDays:account==='NONE'?0:restore/1000,account};
 }
-module.exports={parseRevision,planRevision};
+// Documentation-only revisions do not depend on, or mutate, a legacy credit ledger.
+function planDocumentationRevision(row,input){
+ if(row.status!=='APPROVED'||row.revision!==input.revision)return null;
+ const oldDays=positiveDays(row.certified_working_days);
+ if(!oldDays||!['CANCEL','SHORTEN'].includes(input.decision))return null;
+ if(input.decision==='SHORTEN'&&((row.leave_session||'FULL')!=='FULL'||!dateOk(input.endDate)||input.endDate<row.start_date||input.endDate>=row.end_date||!positiveDays(input.days)||input.days>oldDays||input.days>dateSpan(row.start_date,input.endDate)))return null;
+ if(input.decision==='CANCEL'&&input.days!==0)return null;
+ return {newDays:input.days,revisedReferenceDays:(milli(oldDays)-milli(input.days))/1000,account:row.credit_account};
+}
+module.exports={parseRevision,planRevision,planDocumentationRevision};
