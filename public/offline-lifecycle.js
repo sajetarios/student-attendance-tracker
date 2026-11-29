@@ -10,9 +10,10 @@
   let snapshotInFlight = null;
   let persistenceRequested = false;
   let provisioningFlight = null;
+  let provisioningIdentity = null;
   let retryTimer = null;
   function publishReadiness(status, detail = {}) {
-    window.dispatchEvent(new CustomEvent('attendigo:offline-readiness', {detail:{status,...detail}}));
+    try { window.dispatchEvent(new CustomEvent('attendigo:offline-readiness', {detail:{status,...detail}})); } catch {}
   }
   function retryPreparation(user) {
     if (retryTimer !== null) clearTimeout(retryTimer);
@@ -280,8 +281,14 @@
   }
 
   function provisionAndSnapshot(user) {
-    if (provisioningFlight) return provisioningFlight;
-    provisioningFlight = prepare(user).finally(() => { provisioningFlight = null; });
+    const identity = JSON.stringify([user?.role,user?.schoolId,user?.studentAccountId || user?.userId,user?.departmentId ?? null]);
+    if (provisioningFlight) {
+      if (provisioningIdentity === identity) return provisioningFlight;
+      // A verified identity change must not inherit the previous account's result.
+      return provisioningFlight.catch(() => {}).then(() => provisionAndSnapshot(user));
+    }
+    provisioningIdentity = identity;
+    provisioningFlight = prepare(user).finally(() => { provisioningFlight = null; provisioningIdentity = null; });
     return provisioningFlight;
   }
 

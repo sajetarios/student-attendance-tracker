@@ -32,6 +32,12 @@
           if (node.nodeType === 1 && node.parentNode === document.body) isolate(node);
       }).observe(document.body,{childList:true});
       document.documentElement.style.visibility = '';
+      document.body.style.visibility = 'visible';
+      // Prevent a previously open camera or dialog from continuing behind
+      // the verified offline surface. Native camera starts only on request.
+      for (const video of document.querySelectorAll('video')) {
+        try { for (const track of video.srcObject?.getTracks?.() || []) track.stop(); } catch {}
+      }
       const header = document.createElement('header');
       header.className = 'workspace-header';
       const brand = document.createElement('span'); brand.className = 'brand'; brand.textContent = 'Attendigo';

@@ -1280,7 +1280,7 @@
   async function boot({ root = document, embedded = false } = {}) {
     const connBadge = root.querySelector('.connection');
     const lockedPanel = root.querySelector('.workspace-status');
-    const mount = root.querySelector('#offline-authorized-workspace');
+    const mount = root === document ? document.getElementById('offline-authorized-workspace') : root.querySelector('#offline-authorized-workspace');
     if (!mount) return;
 
     let reachStatus = await probeReachability();
@@ -1511,7 +1511,7 @@
 
   // Portal documents explicitly mount the runtime only on transport failure.
   // The public cold-start shell can boot itself.
-  const autoBoot = () => { if (document.querySelector('meta[name="attendigo-public-shell"]')) void boot(); };
+  const autoBoot = () => { if (document.getElementById('offline-authorized-workspace') && !window.AttendigoInlineOffline?.active()) void boot(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', autoBoot);
   else autoBoot();
 })();

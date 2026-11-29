@@ -215,11 +215,24 @@ async function main() {
           await onlinePage.waitForTimeout(250);
         }
         assert.equal(swRelease, 'attendigo-v488-in-page-offline', 'SW must be v488 for ' + roleName);
-        await onlinePage.waitForTimeout(800);
-
-        // TRUE COLD REOPEN: close the online tab (destroying sessionStorage), go offline, open brand-new tab!
-        await onlinePage.close();
+        // A database existing is not proof of readiness: require a valid signed lease
+        // and a decryptable snapshot before simulating loss of internet.
+        await onlinePage.waitForFunction(async () => {
+          for (const role of ['SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER','PRINCIPAL','STUDENT','PARENT']) {
+            const claims = await window.AttendigoOfflineAuthorizationStore?.authorize(role);
+            if (claims && await window.AttendigoOfflineSnapshots?.read(claims)) return true;
+          }
+          return false;
+        }, null, {timeout:20000});
+        const before = onlinePage.url();
+        await onlinePage.evaluate(() => { window.__offlineInPageProbe = 'original-document'; });
         await context.setOffline(true);
+        await onlinePage.locator('#attendigo-inline-offline #offline-authorized-workspace').waitFor({state:'visible',timeout:20000});
+        assert.equal(onlinePage.url(),before,roleName+' must stay at its existing dashboard URL');
+        assert.equal(await onlinePage.evaluate(()=>window.__offlineInPageProbe),'original-document',roleName+' must retain the original document');
+        assert.equal(await onlinePage.locator('#attendigo-inline-offline a[href="/offline-welcome.html"]').count(),0);
+        // TRUE COLD REOPEN: close the original offline tab, then open the main domain.
+        await onlinePage.close();
         const coldPage = await context.newPage();
         // Test the real browser launch URL, then verify the signed role restores its canonical route.
         await coldPage.goto(origin + '/', { waitUntil: 'domcontentloaded' });
