@@ -1,6 +1,6 @@
 'use strict';
 // Real-browser Chromium E2E test verifying ALL SEVEN PORTAL ROLES:
-// - Real Service Worker install & control (attendigo-v484-unified-offline-first)
+// - Real Service Worker install & control
 // - Real browser Web Crypto non-extractable ECDSA P-256 device keys + IndexedDB storage
 // - Automatic online lease & encrypted snapshot provisioning across all 7 roles:
 //   SCHOOL_ADMIN, DEPARTMENT_HEAD, PRINCIPAL, TEACHER, GATE_KEEPER, PARENT, STUDENT
@@ -248,7 +248,7 @@ async function main() {
     }
     await testLegacyScanReservation();
 
-    async function testRoleColdOfflineFlow({ roleName, mode = 'school', username, expectedPath, waitExtraOnline, afterUnlock }) {
+    async function testRoleColdOfflineFlow({ roleName, mode = 'school', username, expectedPath, teacherGrantPeriod, afterUnlock }) {
       // Emulate OS dark mode (like an iPhone in Dark Mode) to prove the offline workspace honors
       // the user's Attendigo appearance preference (light default) rather than forcing dark UI.
       const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark' });
@@ -265,14 +265,12 @@ async function main() {
           onlinePage.click('#signInButton')
         ]);
 
-        // Ensure Service Worker v485 controls this origin and automatic provisioning completes
+        // Ensure the service worker controls this origin before disconnecting.
         await onlinePage.evaluate(async () => {
           await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
           await navigator.serviceWorker.ready;
         });
-        const extraPromise = waitExtraOnline ? waitExtraOnline(onlinePage) : null;
         await onlinePage.reload({ waitUntil: 'domcontentloaded' });
-        if (extraPromise) await extraPromise;
 
         let swRelease = null;
         for (let attempt = 0; attempt < 80; attempt++) {
@@ -297,10 +295,11 @@ async function main() {
         // and a decryptable snapshot before simulating loss of internet.
         let ready = false;
         for (let attempt = 0; attempt < 80 && !ready; attempt++) {
-          ready = await onlinePage.evaluate(async role => {
+          ready = await onlinePage.evaluate(async ({ role, grantPeriod }) => {
             const claims = await window.AttendigoOfflineAuthorizationStore?.authorize(role);
-            return !!(claims && await window.AttendigoOfflineSnapshots?.read(claims));
-          }, roleName);
+            const snapshot = claims && await window.AttendigoOfflineSnapshots?.read(claims);
+            return !!snapshot && (!grantPeriod || !!snapshot.data?.teacher?.offlineQrGrants?.[grantPeriod]);
+          }, { role: roleName === 'TEACHER_QR' ? 'TEACHER' : roleName, grantPeriod: teacherGrantPeriod });
           if (!ready) await delay(250);
         }
         assert.ok(ready, 'Offline authorization and snapshot required before disconnecting ' + roleName);
@@ -454,7 +453,7 @@ async function main() {
       roleName: 'TEACHER_QR',
       username: teacher.username,
       expectedPath: '/portal.html',
-      waitExtraOnline: page => page.waitForResponse(r => r.url().includes('/api/class-qr/offline-grant') && r.status() === 200, { timeout: 15000 }),
+      teacherGrantPeriod: periodId,
       afterUnlock: async page => {
         const text = await page.locator('#offline-authorized-workspace').textContent();
         assert.match(text, /Class Attendance/);
