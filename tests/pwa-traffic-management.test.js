@@ -94,7 +94,7 @@ test('all seven role entrypoints and offline recovery shells use canonical curre
   "session-guard.js": "8",
   "portal.css": "0.9.121"
 };
-  const pages = ["portal.html","principal.html","parent-portal.html","student-portal.html","portal-login.html","offline-dashboard.html","gate-offline.html","offline-sheet.html","student-qr-offline.html","offline-welcome.html"];
+  const pages = fs.readdirSync(publicDir).filter(name => name.endsWith('.html'));
   for (const page of pages) {
     const html = fs.readFileSync(path.join(publicDir, page), 'utf8');
     for (const match of html.matchAll(/\/([a-zA-Z0-9_./-]+)\?v=([a-zA-Z0-9.-]+)/g)) {
