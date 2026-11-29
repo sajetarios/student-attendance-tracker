@@ -6,40 +6,46 @@ DO $$
 DECLARE
   tbl record;
   seq record;
+  r text;
 BEGIN
   -- Enable Row Level Security on every base table in public so Supabase PostgREST
-  -- fails closed if Data API is ever enabled. Express backend connects as the
+  -- fails closed if Data API is ever enabled. The Express backend connects as the
   -- privileged database owner/service role and enforces tenant/role isolation.
-  FOR tbl IN
-    SELECT tablename
-    FROM pg_tables
-    WHERE schemaname = 'public'
-  LOOP
-    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', tbl.tablename);
+  -- Each statement is isolated: a table this role does not own is reported and
+  -- skipped instead of aborting the whole migration (and the deployment).
+  FOR tbl IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
+    BEGIN
+      EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', tbl.tablename);
+    EXCEPTION WHEN insufficient_privilege THEN
+      RAISE NOTICE 'Skipped RLS on public.% (not owned by current role)', tbl.tablename;
+    END;
   END LOOP;
 
   -- Revoke all direct privileges from Supabase Data API roles if present.
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
-    FOR tbl IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
-      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM anon', tbl.tablename);
-    END LOOP;
-    FOR seq IN SELECT sequencename FROM pg_sequences WHERE schemaname = 'public' LOOP
-      EXECUTE format('REVOKE ALL ON SEQUENCE public.%I FROM anon', seq.sequencename);
-    END LOOP;
-    ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon;
-    ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon;
-  END IF;
-
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
-    FOR tbl IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
-      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM authenticated', tbl.tablename);
-    END LOOP;
-    FOR seq IN SELECT sequencename FROM pg_sequences WHERE schemaname = 'public' LOOP
-      EXECUTE format('REVOKE ALL ON SEQUENCE public.%I FROM authenticated', seq.sequencename);
-    END LOOP;
-    ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM authenticated;
-    ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM authenticated;
-  END IF;
+  FOREACH r IN ARRAY ARRAY['anon','authenticated'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      FOR tbl IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
+        BEGIN
+          EXECUTE format('REVOKE ALL ON TABLE public.%I FROM %I', tbl.tablename, r);
+        EXCEPTION WHEN insufficient_privilege THEN
+          RAISE NOTICE 'Skipped REVOKE on public.% (not owned by current role)', tbl.tablename;
+        END;
+      END LOOP;
+      FOR seq IN SELECT sequencename FROM pg_sequences WHERE schemaname = 'public' LOOP
+        BEGIN
+          EXECUTE format('REVOKE ALL ON SEQUENCE public.%I FROM %I', seq.sequencename, r);
+        EXCEPTION WHEN insufficient_privilege THEN
+          RAISE NOTICE 'Skipped REVOKE on sequence public.%', seq.sequencename;
+        END;
+      END LOOP;
+      BEGIN
+        EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM %I', r);
+        EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM %I', r);
+      EXCEPTION WHEN insufficient_privilege THEN
+        RAISE NOTICE 'Skipped default-privilege revoke for %', r;
+      END;
+    END IF;
+  END LOOP;
 END $$;
 
 -- Allow 'OFFICIAL_BUSINESS' as an explicit schedule_day_adjustments reason_type
