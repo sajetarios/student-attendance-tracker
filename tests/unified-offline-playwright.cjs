@@ -211,10 +211,10 @@ async function main() {
               worker.postMessage({ type: 'ATTENDIGO_OFFLINE_RELEASE' }, [ch.port2]);
             });
           });
-          if (swRelease === 'attendigo-v488-in-page-offline') break;
+          if (swRelease === 'attendigo-v489-system-integrity') break;
           await onlinePage.waitForTimeout(250);
         }
-        assert.equal(swRelease, 'attendigo-v488-in-page-offline', 'SW must be v488 for ' + roleName);
+        assert.equal(swRelease, 'attendigo-v489-system-integrity', 'SW must be v489 for ' + roleName);
         // A database existing is not proof of readiness: require a valid signed lease
         // and a decryptable snapshot before simulating loss of internet.
         await onlinePage.waitForFunction(async () => {
@@ -262,7 +262,7 @@ async function main() {
         // Verify Diagnostics tab works cleanly and reports healthy encrypted storage + v488 release
         await coldPage.click('.ow-nav-btn[data-view="diagnostics"]');
         const diagText = await coldPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').textContent();
-        assert.match(diagText, /attendigo-v488-in-page-offline/);
+        assert.match(diagText, /attendigo-v489-system-integrity/);
         assert.match(diagText, /Healthy/);
         await coldPage.click('.ow-nav-btn[data-view="workspace"]');
 
@@ -529,7 +529,7 @@ async function main() {
       suite: 'unified-offline-playwright',
       engine: engineName,
       status: 'PASS',
-      swRelease: 'attendigo-v488-in-page-offline',
+      swRelease: 'attendigo-v489-system-integrity',
       rolesVerified: ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'PRINCIPAL', 'TEACHER', 'GATE_KEEPER', 'PARENT', 'STUDENT'],
       coldReopenVerified: true,
       noFalseStorageUnavailable: true,

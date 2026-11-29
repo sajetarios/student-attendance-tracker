@@ -104,8 +104,8 @@ test('bulk student imports preserve saved guardian details when input cells are 
   const html = read('public/portal.html');
   const portal = read('public/portal.js');
   assert.match(routes, /'parentName','parentMobile'/);
-  assert.match(routes, /parent_name=COALESCE\(NULLIF\(EXCLUDED\.parent_name,''\),students\.parent_name\)/);
-  assert.match(routes, /parent_mobile=COALESCE\(NULLIF\(EXCLUDED\.parent_mobile,''\),students\.parent_mobile\)/);
+  assert.match(routes, /parent_name=COALESCE\(NULLIF\(\$5,''\),parent_name\)/);
+  assert.match(routes, /parent_mobile=COALESCE\(NULLIF\(\$6,''\),parent_mobile\)/);
   assert.match(portal, /\$\('editParentName'\)\.required = !restrictedStudentEditor/);
   assert.match(portal, /\$\('editParentMobile'\)\.required = !restrictedStudentEditor/);
 });

@@ -1,4 +1,5 @@
 'use strict';
+const {manilaDate}=require('./staff-lunch-routes');
 const textOk=(v,n=140)=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=n;
 const dateOk=v=>v==null||(typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v);
 const timeOk=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -19,6 +20,8 @@ function registerSchedulingConfigRoutes(app,pool,auth){
     if(!Array.isArray(days)||days.length!==7||new Set(days.map(x=>Number(x?.weekday))).size!==7||
       days.some(x=>!Number.isInteger(Number(x?.weekday))||Number(x.weekday)<0||Number(x.weekday)>6||typeof x.isOperatingDay!=='boolean'))
       return res.status(400).json({error:'Provide one operating-day setting for every day, Monday through Sunday.'});
+    if(!days.some(x=>x.isOperatingDay===true))
+      return res.status(400).json({error:'At least one school operating day must remain enabled.'});
     const c=await pool.connect();
     try{
       await c.query('BEGIN');
@@ -86,10 +89,11 @@ function registerSchedulingConfigRoutes(app,pool,auth){
   // Existing class schedules store their own times; editing a template never rewrites them.
   app.put('/api/scheduling-config/templates/:id',authenticateSchoolClient,admin,async(req,res)=>{
     const {name,shiftCode,periods}=req.body||{};
-    if(!textOk(name,100)||!['REGULAR','MORNING','AFTERNOON','EVENING','WEEKEND','CUSTOM'].includes(shiftCode)||
+    const normShift=String(shiftCode||'').toUpperCase();
+    if(!textOk(name,100)||!['REGULAR','MORNING','AFTERNOON','EVENING','WEEKEND','CUSTOM'].includes(normShift)||
       !Array.isArray(periods)||!periods.length||periods.length>100||
-      periods.some(p=>!textOk(p.label,80)||!timeOk(p.startTime)||!timeOk(p.endTime)||p.endTime<=p.startTime||
-      !['CLASS','BREAK','LUNCH','HOMEROOM','ADVISORY','OTHER'].includes(p.blockType)))
+      periods.some(p=>!textOk(p?.label,80)||!timeOk(p?.startTime)||!timeOk(p?.endTime)||p.endTime<=p.startTime||
+      !['CLASS','BREAK','LUNCH','HOMEROOM','ADVISORY','OTHER'].includes(String(p?.blockType||'').toUpperCase())))
       return res.status(400).json({error:'Invalid template or time blocks.'});
     const ordered=[...periods].sort((a,b)=>a.startTime.localeCompare(b.startTime));
     if(ordered.some((p,i)=>i>0&&p.startTime<ordered[i-1].endTime))
@@ -97,12 +101,12 @@ function registerSchedulingConfigRoutes(app,pool,auth){
     const c=await pool.connect();
     try{
       await c.query('BEGIN');
-      const updated=await c.query('UPDATE timetable_templates SET template_name=$3,shift_code=$4 WHERE school_id=$1 AND template_id=$2 AND active=TRUE RETURNING template_id',[req.auth.schoolId,req.params.id,name.trim(),shiftCode]);
+      const updated=await c.query('UPDATE timetable_templates SET template_name=$3,shift_code=$4 WHERE school_id=$1 AND template_id=$2 AND active=TRUE RETURNING template_id',[req.auth.schoolId,req.params.id,name.trim(),normShift]);
       if(!updated.rowCount){await c.query('ROLLBACK');return res.status(404).json({error:'Active template not found.'});}
       await c.query('DELETE FROM timetable_template_periods WHERE school_id=$1 AND template_id=$2',[req.auth.schoolId,req.params.id]);
       for(let i=0;i<ordered.length;i++){
         const p=ordered[i];
-        await c.query('INSERT INTO timetable_template_periods(school_id,template_id,period_order,period_label,start_time,end_time,block_type) VALUES($1,$2,$3,$4,$5::time,$6::time,$7)',[req.auth.schoolId,req.params.id,i+1,p.label.trim(),p.startTime,p.endTime,p.blockType]);
+        await c.query('INSERT INTO timetable_template_periods(school_id,template_id,period_order,period_label,start_time,end_time,block_type) VALUES($1,$2,$3,$4,$5::time,$6::time,$7)',[req.auth.schoolId,req.params.id,i+1,p.label.trim(),p.startTime,p.endTime,String(p.blockType).toUpperCase()]);
       }
       await c.query('COMMIT');res.json({success:true});
     }catch(e){await c.query('ROLLBACK').catch(()=>{});console.error(e);res.status(500).json({error:'Could not update template.'});}finally{c.release();}
@@ -147,7 +151,7 @@ function registerSchedulingConfigRoutes(app,pool,auth){
     }catch(e){await c.query('ROLLBACK').catch(()=>{});console.error(e);res.status(500).json({error:'Could not delete template.'});}finally{c.release();}
   });
   app.get('/api/scheduling-config/calendar-exceptions',authenticateSchoolClient,reader,async(req,res)=>{
-    const from=req.query.from||new Date().toISOString().slice(0,10),to=req.query.to||from;
+    const from=req.query.from||manilaDate(),to=req.query.to||from;
     if(!dateOk(from)||!dateOk(to)||!from||!to||to<from)return res.status(400).json({error:'Provide a valid date range.'});
     try{
       const r=await pool.query(
@@ -182,6 +186,7 @@ function registerSchedulingConfigRoutes(app,pool,auth){
     const c=await pool.connect();
     try{
       await c.query('BEGIN');
+      await c.query('SELECT pg_advisory_xact_lock(hashtext($1::text), 16016)',[req.auth.schoolId]);
       if(memoId){
         const memo=await c.query(`SELECT category,audience FROM school_memoranda
          WHERE school_id=$1 AND memo_id=$2 AND archived_at IS NULL
@@ -227,6 +232,7 @@ function registerSchedulingConfigRoutes(app,pool,auth){
     const c=await pool.connect();
     try{
       await c.query('BEGIN');
+      await c.query('SELECT pg_advisory_xact_lock(hashtext($1::text), 16016)',[req.auth.schoolId]);
       const r=await c.query('DELETE FROM school_calendar_exceptions WHERE school_id=$1 AND exception_id=$2 RETURNING exception_id,calendar_date,exception_type,memo_id',[req.auth.schoolId,req.params.exceptionId]);
       if(!r.rowCount){await c.query('ROLLBACK');return res.status(404).json({error:'Calendar exception not found.'});}
       const row=r.rows[0];

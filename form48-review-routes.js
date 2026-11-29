@@ -6,7 +6,7 @@ const {registerForm48EmployeeScheduleRoutes,getEmployeeForm48Schedule}=require('
 const {buildForm48LeaveRemarks}=require('./form48-leave-remarks');
 const UUID=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const MONTH=/^\d{4}-(0[1-9]|1[0-2])$/;
-const ALLOWED_ROLES=['SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER'];
+const ALLOWED_ROLES=['SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER','PRINCIPAL'];
 function cleanHours(value){
  if(value==null||typeof value!=='object'||Array.isArray(value))return null;
  const allowed=['AM_IN','AM_OUT','PM_IN','PM_OUT'];
@@ -67,7 +67,7 @@ function registerForm48ReviewRoutes(app,pool,{authenticateSchoolClient,requireSc
  const activeEmployee=async(schoolId,staffUserId)=>{
   const r=await pool.query(
    "SELECT display_name FROM school_users WHERE school_id=$1 AND user_id=$2"+
-   " AND role IN ('SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER')",
+   " AND role IN ('SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER','PRINCIPAL')",
    [schoolId,staffUserId]);
   return Boolean(r.rowCount);
  };
@@ -94,19 +94,22 @@ function registerForm48ReviewRoutes(app,pool,{authenticateSchoolClient,requireSc
   res.set('Cache-Control','no-store, private');
   const input=readBody(req);
   if(!input)return res.status(400).json({error:'Invalid report settings, signatory names or reviewed dates.'});
+  if(String(input.staffUserId)===String(req.auth.userId))
+   return res.status(403).json({error:'You cannot review or modify your own Form 48 attendance exceptions.'});
   const client=await pool.connect();
   try{
    await client.query('BEGIN');
    const staff=await client.query(
     "SELECT 1 FROM school_users WHERE school_id=$1 AND user_id=$2"+
-    " AND role IN ('SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER')",
+    " AND role IN ('SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER','PRINCIPAL')",
     [req.auth.schoolId,input.staffUserId]);
    if(!staff.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Employee not found in this school.'});}
    const saved=await client.query(
     'INSERT INTO staff_form48_monthly_reviews'+
     ' (school_id,staff_user_id,report_month,workdays,regular_hours,saturday_hours,day_reviews,'+
     ' verified_by_name,approved_by_name,verified_by_position,approved_by_position,updated_by_user_id)'+
-    ' VALUES($1,$2,$3::date,$4::smallint[],$5::jsonb,$6::jsonb,$7::jsonb,$8,$9,$10,$11,$12)'+
+    ' SELECT $1,$2,$3::date,$4::smallint[],$5::jsonb,$6::jsonb,$7::jsonb,$8,$9,$10,$11,$12'+
+    ' WHERE $13=0 OR EXISTS (SELECT 1 FROM staff_form48_monthly_reviews WHERE school_id=$1 AND staff_user_id=$2 AND report_month=$3::date)'+
     ' ON CONFLICT (school_id,staff_user_id,report_month) DO UPDATE SET'+
     ' workdays=EXCLUDED.workdays,regular_hours=EXCLUDED.regular_hours,'+
     ' saturday_hours=EXCLUDED.saturday_hours,day_reviews=EXCLUDED.day_reviews,'+
@@ -149,7 +152,7 @@ function registerForm48ReviewRoutes(app,pool,{authenticateSchoolClient,requireSc
      " to_char(occurred_at AT TIME ZONE 'Asia/Manila','HH24:MI') AS time"+
      " FROM staff_attendance_events WHERE school_id=$1 AND staff_user_id=$2"+
      " AND event_kind='DTR_SLOT' AND verification_status='VERIFIED'"+
-     " AND school_date >= $3::date AND school_date < $4::date",
+     " AND school_date >= $3::date AND school_date < $4::date ORDER BY occurred_at ASC",
      [req.auth.schoolId,params.staffUserId,from,to]),
     pool.query("SELECT to_char(calendar_date,'YYYY-MM-DD') AS date,"+
      " exception_type AS type FROM school_calendar_exceptions"+

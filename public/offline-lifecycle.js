@@ -37,9 +37,13 @@
     let resolved = 'light';
     try {
       const accountKey = 'attendance-dashboard-appearance:' + String(claims.schoolId || 'platform') + ':' + String(claims.accountId || 'guest');
-      const stored = typeof localStorage !== 'undefined' ? localStorage.getItem(accountKey) : null;
+      let stored = typeof localStorage !== 'undefined' ? localStorage.getItem(accountKey) : null;
+      if (!stored && claims.role === 'PRINCIPAL' && typeof localStorage !== 'undefined') {
+        const principalStored = localStorage.getItem('attendigo.principal.theme');
+        if (principalStored === 'light' || principalStored === 'dark') stored = principalStored;
+      }
       if (stored === 'light' || stored === 'dark' || stored === 'system') preference = stored;
-      const domTheme = document.documentElement?.dataset?.uiTheme;
+      const domTheme = document.documentElement?.dataset?.uiTheme || document.documentElement?.dataset?.theme;
       if (domTheme === 'light' || domTheme === 'dark') resolved = domTheme;
       else if (preference === 'dark') resolved = 'dark';
       else if (preference === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)')?.matches) resolved = 'dark';
@@ -94,7 +98,9 @@
     const suspended = snapshotData.calendarException &&
       (snapshotData.calendarException.type === 'CLOSED' || snapshotData.calendarException.type === 'CLASS_SUSPENSION');
 
-    for (const period of snapshotData.teacher.periods.slice(0, 24)) {
+    const allPeriods = snapshotData.teacher.periods;
+    const eligibleCandidates = [];
+    for (const period of allPeriods) {
       const pid = period.periodId;
       const policy = period.schedulePolicy || null;
       if (policy && policy.eligible === false) {
@@ -125,6 +131,10 @@
         skipped += 1;
         continue;
       }
+      eligibleCandidates.push(period);
+    }
+    for (const period of eligibleCandidates.slice(0, 24)) {
+      const pid = period.periodId;
       if (!devicePublicKey) {
         grantStatus[pid] = { status: 'UNAVAILABLE', message: 'Device offline signing key is still initializing. Reconnect once to retry.' };
         skipped += 1;
@@ -333,9 +343,6 @@
           publishReadiness('SNAPSHOT_UNAVAILABLE', {role:claims.role});
           retryPreparation(user);
         }
-        if (navigator.onLine !== false && window.AttendigoOffline?.sync) {
-          void window.AttendigoOffline.sync();
-        }
       } else {
         publishReadiness('AUTHORIZATION_UNAVAILABLE');
         retryPreparation(user);
@@ -346,6 +353,10 @@
     } else {
       publishReadiness(result?.status || 'UNAVAILABLE');
       retryPreparation(user);
+    }
+    if (result?.status !== 'LOCKED' && result?.status !== 'ACCOUNT_CHANGED' &&
+        navigator.onLine !== false && window.AttendigoOffline?.sync) {
+      void window.AttendigoOffline.sync();
     }
     return result;
   }

@@ -29,6 +29,9 @@ async function saveAttendance(pool,s,studentId,method,actor,reason,verificationM
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',[String(s.school_id),String(s.period_id)+'|'+String(s.school_date).slice(0,10)]);
+  const fin=await client.query('SELECT 1 FROM class_attendance_finalizations WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date AND finalized=TRUE LIMIT 1',[s.school_id,s.period_id,s.school_date]);
+  if(fin.rowCount){await client.query('ROLLBACK');return {finalized:true};}
   if(await classCalendarSuspended(client,s.school_id,s.school_date)){
    await client.query('ROLLBACK');return {suspended:true};
   }
@@ -134,8 +137,12 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
    WHERE p.school_id=$1 AND p.period_id=$2 AND p.active=TRUE
      AND (p.effective_from IS NULL OR p.effective_from<=$3::date)
      AND (p.effective_to IS NULL OR p.effective_to>=$3::date)
-     AND EXISTS(SELECT 1 FROM class_period_days d WHERE d.school_id=p.school_id
+     AND (EXISTS(SELECT 1 FROM class_period_days d WHERE d.school_id=p.school_id
        AND d.period_id=p.period_id AND d.weekday=$4)
+       OR EXISTS(SELECT 1 FROM school_calendar_exceptions ce
+         JOIN school_calendar_exception_periods cep ON cep.school_id=ce.school_id AND cep.exception_id=ce.exception_id
+         WHERE ce.school_id=p.school_id AND ce.calendar_date=$3::date
+           AND ce.exception_type IN ('OPEN','SPECIAL_CLASS') AND cep.period_id=p.period_id))
      AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=p.school_id AND ce.calendar_date=$3::date AND (ce.exception_type='CLOSED' OR (ce.exception_type='CLASS_SUSPENSION' AND (ce.suspension_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila')>=ce.calendar_date+ce.suspension_time))) )`,[schoolId,periodId,date,dayOfWeek(date)]);
   return r.rows[0];
  };
@@ -143,6 +150,8 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
   const {periodId}=req.body||{},date=localDate();
   if(!uuid.test(String(periodId||'')))return res.status(400).json({error:'Valid class period required.'});
   try{
+   const fin=await pool.query('SELECT 1 FROM class_attendance_finalizations WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date AND finalized=TRUE LIMIT 1',[req.auth.schoolId,periodId,date]);
+   if(fin.rowCount)return res.status(409).json({error:'This class attendance register is already finalized.'});
    const p=await read(req.auth.schoolId,periodId,date);
    if(!p||p.adjustment_type==='CANCEL'||!p.teacher_user_id||!p.section||!p.effective_subject||await classCalendarSuspended(pool,req.auth.schoolId,date))return res.status(404).json({error:'No active class on this date or classes have been suspended.'});
    if(String(p.teacher_user_id)!==String(req.auth.userId))
@@ -230,6 +239,7 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
       [req.auth.schoolId,req.auth.studentId,s.grade_level,s.section]);
    if(!eligible.rowCount)return res.status(403).json({error:'Student is not enrolled in this class.'});
    const result=await saveAttendance(pool,s,req.auth.studentId,'QR',null,null);
+   if(result.finalized)return res.status(409).json({error:'This class attendance register is already finalized.'});
    if(result.suspended)return res.status(410).json({error:'Classes are suspended. Check-in has closed.'});
    if(result.duplicate)return res.status(409).json({error:'Attendance already recorded for this class.',alreadyRecorded:true});
    res.status(201).json({ok:true,status:result.status,checkedInAt:result.checkedInAt});
@@ -259,8 +269,12 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     WHERE p.school_id=$1 AND p.active=TRUE AND COALESCE(a.adjustment_type,'')<>'CANCEL'
       AND (p.effective_from IS NULL OR p.effective_from<=$2::date)
       AND (p.effective_to IS NULL OR p.effective_to>=$2::date)
-      AND EXISTS(SELECT 1 FROM class_period_days d WHERE d.school_id=p.school_id
+      AND (EXISTS(SELECT 1 FROM class_period_days d WHERE d.school_id=p.school_id
         AND d.period_id=p.period_id AND d.weekday=$3)
+        OR EXISTS(SELECT 1 FROM school_calendar_exceptions ce
+          JOIN school_calendar_exception_periods cep ON cep.school_id=ce.school_id AND cep.exception_id=ce.exception_id
+          WHERE ce.school_id=p.school_id AND ce.calendar_date=$2::date
+            AND ce.exception_type IN ('OPEN','SPECIAL_CLASS') AND cep.period_id=p.period_id))
       AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=p.school_id AND ce.calendar_date=$2::date AND (ce.exception_type='CLOSED' OR (ce.exception_type='CLASS_SUSPENSION' AND (ce.suspension_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila')>=ce.calendar_date+ce.suspension_time))) )
       AND ($4='SCHOOL_ADMIN' OR COALESCE(a.teacher_user_id,cover.substitute_teacher_user_id,regular.teacher_user_id)=$5)
     ORDER BY start_time`,[req.auth.schoolId,date,dayOfWeek(date),req.auth.role,req.auth.userId]);
@@ -343,6 +357,7 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     [req.auth.schoolId,studentId,s.grade_level,s.section]);
    if(!e.rowCount)return res.status(403).json({error:'Student is not enrolled in this class.'});
    const result=await saveAttendance(pool,s,studentId,'MANUAL',req.auth.userId,reason);
+   if(result.finalized)return res.status(409).json({error:'This class attendance register is already finalized.'});
    if(result.suspended)return res.status(410).json({error:'Class attendance is closed due to suspension.'});
    if(result.duplicate)return res.status(409).json({error:'Attendance already recorded.'});
    res.status(201).json({ok:true,status:result.status});

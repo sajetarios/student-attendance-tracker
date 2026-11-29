@@ -21,13 +21,10 @@ function registerPrincipalWorkspaceRoutes(app,pool,{authenticateSchoolClient,req
      sql:`SELECT request_id AS "requestId",purpose,starts_at AS "startsAt",
       ends_at AS "endsAt",status FROM staff_official_business_requests
       WHERE school_id=$1 AND staff_user_id=$2 ORDER BY submitted_at DESC LIMIT 15`,params:[schoolId,staffId]},
-    leaveCredits:{
-     sql:`SELECT credit_account AS "account",COALESCE(SUM(signed_days)
-      FILTER(WHERE status='VERIFIED'),0) AS "balance"
-      FROM staff_leave_credit_entries WHERE school_id=$1 AND staff_user_id=$2
-      GROUP BY credit_account ORDER BY credit_account`,params:[schoolId,staffId]},
     calendar:{
-     sql:`SELECT to_char(calendar_date,'YYYY-MM-DD') AS date,exception_type AS type
+     sql:`SELECT to_char(calendar_date,'YYYY-MM-DD') AS date,exception_type AS type,
+      title,to_char(dismissal_time,'HH24:MI') AS "dismissalTime",
+      to_char(suspension_time,'HH24:MI') AS "suspensionTime",memo_id AS "memoId"
       FROM school_calendar_exceptions WHERE school_id=$1
       AND calendar_date BETWEEN $2::date AND ($2::date+interval '45 days')
       ORDER BY calendar_date LIMIT 50`,params:[schoolId,day]},

@@ -89,6 +89,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
     const response = await fetch(url, { ...options, headers, cache: 'no-store' });
     if (response.status === 401) {
+      try { await window.AttendigoOfflineLifecycle?.revokeAll?.(); } catch {}
       clearSession();
       window.location.replace('/portal-login.html');
       throw new Error('Your session has expired. Please sign in again.');
@@ -2704,11 +2705,23 @@ function coverageStatusLabel(status) {
     if (asOfFilter && !asOfFilter.value) asOfFilter.value = dataSchoolDate();
     const asOfDate = /^\d{4}-\d{2}-\d{2}$/.test(asOfFilter?.value || '') ? asOfFilter.value : dataSchoolDate();
     const weekDates = scheduleWeekDates(asOfDate);
-    const effectivePeriods = periods.filter(period =>
-      (user.role !== 'TEACHER' || String(period.assignedTeacherUserId || '') === String(user.userId || '')) &&
-      (!period.effectiveFrom || String(period.effectiveFrom).slice(0, 10) <= weekDates[6]) &&
-      (!period.effectiveTo || String(period.effectiveTo).slice(0, 10) >= weekDates[0])
-    );
+    const weekSet = new Set(weekDates);
+    const effectivePeriods = periods.filter(period => {
+      if (user.role === 'TEACHER') {
+        const uid = String(user.userId || '');
+        const isRegular = String(period.assignedTeacherUserId || '') === uid;
+        const isStandingSub = String(period.substituteTeacherUserId || '') === uid;
+        const hasDatedSub = scheduleAdjustments.some(a =>
+          String(a.periodId) === String(period.periodId) &&
+          weekSet.has(a.date) &&
+          ['SUBSTITUTE', 'REPLACE'].includes(a.type) &&
+          String(a.teacherUserId || '') === uid
+        );
+        if (!isRegular && !isStandingSub && !hasDatedSub) return false;
+      }
+      return (!period.effectiveFrom || String(period.effectiveFrom).slice(0, 10) <= weekDates[6]) &&
+        (!period.effectiveTo || String(period.effectiveTo).slice(0, 10) >= weekDates[0]);
+    });
     const previousGrade = gradeFilter?.value || '';
     const previousSection = sectionFilter?.value || '';
     const gradeLevels = [...new Set(effectivePeriods.map(period => String(period.gradeLevel || '').trim()).filter(Boolean))].sort((a,b) => a.localeCompare(b, undefined, {numeric:true}));
@@ -6393,8 +6406,8 @@ let teacherActionMenuListenersInstalled = false;
     } catch (error) { feedback.textContent = error.message; feedback.className = 'inline-feedback error'; }
   });
   $('logoutButton').addEventListener('click', async () => {
-    try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* clear local session regardless */ }
     try { await window.AttendigoOfflineLifecycle?.signOut?.(); } catch {}
+    try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* clear local session regardless */ }
     clearSession();
     window.location.replace('/portal-login.html');
   });

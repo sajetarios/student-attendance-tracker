@@ -10,11 +10,13 @@ function bearerToken(req) {
 
 function createAuthMiddleware(pool) {
   const staffBrowserToken=req=>{const item=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-attendigo-staff='));return item?item.slice('__Host-attendigo-staff='.length):'';};
-  const staffBrowserMismatch=(req,token)=>staffBrowserToken(req)&&staffBrowserToken(req)!==token;
+  const studentBrowserToken=req=>{const item=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-attendigo-student='));return item?item.slice('__Host-attendigo-student='.length):'';};
+  const staffBrowserMismatch=(req)=>{const browser=staffBrowserToken(req),bearer=bearerToken(req);return Boolean(browser&&bearer&&browser!==bearer);};
+  const studentBrowserMismatch=(req)=>{const browser=studentBrowserToken(req),bearer=bearerToken(req);return Boolean(browser&&bearer&&browser!==bearer);};
 
   async function authenticatePlatform(req, res, next) {
     const token = staffBrowserToken(req) || bearerToken(req);
-    if (!token || staffBrowserMismatch(req,token)) return res.status(401).json({ error: 'Platform authentication required.' });
+    if (!token || staffBrowserMismatch(req)) return res.status(401).json({ error: 'Platform authentication required.' });
     try {
       const result = await pool.query(
         `SELECT us.session_id, pu.user_id, pu.username, pu.display_name
@@ -45,9 +47,11 @@ function createAuthMiddleware(pool) {
 
   async function authenticateSchoolClient(req, res, next) {
     const expectedOwner=req.headers['x-attendigo-queue-owner'];
-    const cookie=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-attendigo-student='));
-    const token = staffBrowserToken(req) || (cookie ? cookie.slice('__Host-attendigo-student='.length) : '') || bearerToken(req);
+    const token = staffBrowserToken(req) || studentBrowserToken(req) || bearerToken(req);
     if (!token) return res.status(401).json({ error: 'Authentication required.' });
+    if (staffBrowserMismatch(req) || studentBrowserMismatch(req)) {
+      return res.status(401).json({ error: 'Another account is active in this browser. Sign in again.' });
+    }
     const tokenHash = hashToken(token);
     try {
       const session = await pool.query(
@@ -71,7 +75,6 @@ function createAuthMiddleware(pool) {
         [tokenHash]
       );
       if (session.rowCount) {
-        if(staffBrowserMismatch(req,token))return res.status(401).json({error:'Another account is active in this browser. Sign in again.'});
         const row = session.rows[0];
         if(expectedOwner!==undefined && expectedOwner!==String(row.school_id)+':'+String(row.user_id))return res.status(401).json({error:'Sign in as the owner of these device records.'});
         await pool.query('UPDATE user_sessions SET last_seen_at=NOW() WHERE session_id=$1', [row.session_id]);
@@ -113,7 +116,15 @@ function createAuthMiddleware(pool) {
         if (expectedOwner !== undefined && expectedOwner !== String(row.school_id) + ':' + String(row.student_account_id)) {
           return res.status(401).json({ error: 'Sign in as the owner of these device records.' });
         }
-        if (expectedOwner !== undefined && row.must_change_password) {
+        const allowedBeforeStudentPasswordChange = new Set([
+          '/api/student/change-password',
+          '/api/student/profile',
+          '/api/auth/me',
+          '/api/auth/logout',
+          '/api/school/branding',
+          '/api/school/logo'
+        ]);
+        if (row.must_change_password && (expectedOwner !== undefined || !allowedBeforeStudentPasswordChange.has(req.path))) {
           return res.status(428).json({ error: 'Password update required before accessing this account.' });
         }
         await pool.query('UPDATE student_sessions SET last_seen_at=NOW() WHERE session_id=$1', [row.session_id]);

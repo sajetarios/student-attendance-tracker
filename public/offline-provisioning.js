@@ -40,7 +40,7 @@
    // the same session, issuer and current valid grant already cover this role.
    const prior=await store().authorize(role);
    if(prior&&same(id,prior)&&prior.epoch===context.expected.epoch&&prior.kid===context.kid&&
-      prior.expiresAt<=context.expiresAt&&prior.expiresAt-Date.now()>5*60*1000)
+      prior.expiresAt<=context.expiresAt&&prior.expiresAt-context.serverTime>5*60*1000)
     return {status:'READY',renewed:false};
    const attempt=await store().begin(role,context,checkpoint);
    checkpoint=attempt.generation;

@@ -331,7 +331,7 @@ function registerAuthRoutes(app, pool) {
 
 
   app.post('/api/auth/school/change-password', async (req, res) => {
-    const token = bearerToken(req);
+    const token = staffCookieToken(req) || bearerToken(req);
     const { currentPassword, newPassword } = req.body || {};
     if (!token || typeof currentPassword !== 'string' || typeof newPassword !== 'string' ||
         newPassword.length < 12 || newPassword.length > 256) {
@@ -390,6 +390,7 @@ function registerAuthRoutes(app, pool) {
       );
       await client.query('COMMIT');
       const session = await issueSession({ principalType: 'SCHOOL', schoolId: account.school_id, schoolUserId: account.user_id });
+      setStaffCookie(res, session.accessToken);
       return res.json({
         ...session,
         user: {

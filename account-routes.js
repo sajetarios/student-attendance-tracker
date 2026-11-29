@@ -55,17 +55,25 @@ function registerAccountRoutes(app, pool, { authenticateSchoolClient }) {
     if (typeof currentPassword !== 'string' || typeof newPassword !== 'string' || newPassword.length < 12 || newPassword.length > 256) {
       return res.status(400).json({ error: 'Enter your current password and a new password of at least 12 characters.' });
     }
-    const current = await pool.query(
-      'SELECT password_hash FROM school_users WHERE school_id=$1 AND user_id=$2 AND active=TRUE',
-      [req.auth.schoolId, req.auth.userId]
-    );
+    let current;
+    try {
+      current = await pool.query(
+        'SELECT password_hash FROM school_users WHERE school_id=$1 AND user_id=$2 AND active=TRUE',
+        [req.auth.schoolId, req.auth.userId]
+      );
+    } catch (err) {
+      console.error('Account password lookup failed:', err.message);
+      return res.status(500).json({ error: 'Could not verify your current password.' });
+    }
     if (!current.rowCount || !(await verifyPassword(currentPassword, current.rows[0].password_hash))) {
       return res.status(400).json({ error: 'Your current password is incorrect.' });
     }
     let passwordHash;
     try { passwordHash = await hashPassword(newPassword); }
     catch (err) { return res.status(400).json({ error: err.message || 'New password is not valid.' }); }
-    const sessionTokenHash = hashToken(bearerToken(req));
+    const cookieItem = String(req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('__Host-attendigo-staff='));
+    const activeToken = (cookieItem ? cookieItem.slice('__Host-attendigo-staff='.length) : '') || bearerToken(req);
+    const sessionTokenHash = hashToken(activeToken);
     const client = await pool.connect();
     try {
       await client.query('BEGIN');

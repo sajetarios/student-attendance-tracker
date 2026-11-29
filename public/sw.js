@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v488-in-page-offline";
+const CACHE = "attendigo-v489-system-integrity";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -442,8 +442,10 @@ self.addEventListener("fetch", event => {
       return offlineNavigationFallback(undefined, false);
     };
     event.respondWith((async () => {
+      const controller = request.mode === "navigate" && typeof AbortController === "function" ? new AbortController() : null;
+      const timer = controller && typeof setTimeout === "function" ? setTimeout(() => controller.abort(), 4500) : null;
       try {
-        const fresh = await fetch(request, { cache: "no-store" });
+        const fresh = await fetch(request, { cache: "no-store", ...(controller ? { signal: controller.signal } : {}) });
         if (request.mode === "navigate" && fresh.status >= 500 && ["/portal.html", "/student-portal.html"].includes(url.pathname)) {
           return await fallback();
         }
@@ -451,6 +453,8 @@ self.addEventListener("fetch", event => {
       } catch (error) {
         if (request.mode === 'navigate') return await fallback();
         throw error;
+      } finally {
+        if (timer !== null) clearTimeout(timer);
       }
     })());
     return;
@@ -467,7 +471,7 @@ self.addEventListener("fetch", event => {
         cache.put(request, fresh.clone()).catch(() => {});
         return fresh;
       } catch {
-        return (await caches.match(request)) || Response.error();
+        return (await caches.match(request)) || (await caches.match(request, { ignoreSearch: true })) || Response.error();
       }
     })());
     return;
@@ -486,7 +490,7 @@ self.addEventListener("fetch", event => {
         cache.put(request, fresh.clone()).catch(() => {});
         return fresh;
       } catch {
-        return (await caches.match(request)) || Response.error();
+        return (await caches.match(request)) || (await caches.match(request, { ignoreSearch: true })) || Response.error();
       }
     })());
     return;
@@ -501,7 +505,7 @@ self.addEventListener("fetch", event => {
         if (fresh.ok) return fresh;
         throw Error("Photo editor fetch failed");
       } catch {
-        return (await caches.match(request)) || Response.error();
+        return (await caches.match(request)) || (await caches.match(request, { ignoreSearch: true })) || Response.error();
       }
     })());
     return;

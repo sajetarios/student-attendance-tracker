@@ -148,7 +148,8 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
    return res.json({requests:result.rows.slice(0,20),hasMore:result.rows.length>20,offset});
   }catch(e){return respondError(res,e);}
  });
- app.get('/api/staff-attendance/official-business/:id/coverage',...auth,async(req,res)=>{
+ app.get('/api/staff-attendance/official-business/:id/coverage',authenticateSchoolClient,
+  requireSchoolRoles('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL'),async(req,res)=>{
   res.set('Cache-Control','no-store, private');
   if(!uuid.test(req.params.id))return res.status(400).json({error:'Valid OB request required.'});
   if(req.auth.role==='DEPARTMENT_HEAD'&&!req.auth.departmentId)
@@ -167,7 +168,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     JOIN class_periods p ON p.school_id=c.school_id AND p.period_id=c.period_id
     LEFT JOIN school_users su ON su.school_id=c.school_id AND su.user_id=c.substitute_user_id
     WHERE c.school_id=$1 AND c.request_id=$2
-      AND (($3='SCHOOL_ADMIN' AND o.staff_user_id=$5) OR ($3='DEPARTMENT_HEAD' AND o.department_id=$4)
+      AND ($3='PRINCIPAL' OR ($3='SCHOOL_ADMIN' AND o.staff_user_id=$5) OR ($3='DEPARTMENT_HEAD' AND o.department_id=$4)
         OR ($3='TEACHER' AND o.staff_user_id=$5))
     ORDER BY c.class_date,p.start_time LIMIT 300`,
     [req.auth.schoolId,req.params.id,req.auth.role,req.auth.departmentId||null,req.auth.userId]);
@@ -185,11 +186,22 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
       FROM staff_ob_class_coverage c
       JOIN staff_official_business_requests o ON o.school_id=c.school_id
        AND o.request_id=c.request_id
+      JOIN class_periods p ON p.school_id=c.school_id AND p.period_id=c.period_id
       JOIN school_users u ON u.school_id=c.school_id AND u.department_id=o.department_id
       WHERE c.school_id=$1 AND c.request_id=$2 AND c.coverage_id=$3
        AND o.department_id=$4 AND o.status='APPROVED' AND c.status='NEEDS_COVERAGE'
-       AND u.role='TEACHER' AND u.active=TRUE
+       AND u.role='TEACHER' AND u.active=TRUE AND COALESCE(u.teacher_status,'ACTIVE')='ACTIVE'
+       AND COALESCE(u.teacher_type,'SUBJECT_TEACHER')='SUBJECT_TEACHER'
        AND u.user_id<>o.staff_user_id AND u.user_id<>$5
+       AND NOT EXISTS(SELECT 1 FROM staff_form48_approved_leaves l
+        WHERE l.school_id=u.school_id AND l.staff_user_id=u.user_id AND l.revoked_at IS NULL
+         AND c.class_date BETWEEN l.start_date AND l.end_date
+         AND (COALESCE(l.leave_session,'FULL')='FULL'
+           OR (l.session_start IS NOT NULL AND l.session_end IS NOT NULL AND p.start_time<l.session_end AND p.end_time>l.session_start)))
+       AND NOT EXISTS(SELECT 1 FROM staff_official_business_requests sob
+        WHERE sob.school_id=u.school_id AND sob.staff_user_id=u.user_id AND sob.status='APPROVED'
+         AND sob.starts_at < ((c.class_date + p.end_time) AT TIME ZONE 'Asia/Manila')
+         AND (CASE WHEN sob.completion_status='VERIFIED' THEN GREATEST(sob.ends_at,sob.completion_at) ELSE sob.ends_at END) > ((c.class_date + p.start_time) AT TIME ZONE 'Asia/Manila'))
       ORDER BY u.display_name,u.user_id LIMIT 150`,
       [req.auth.schoolId,req.params.id,req.params.coverageId,req.auth.departmentId,req.auth.userId]);
     return res.json({substitutes:result.rows});
@@ -204,10 +216,12 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
    const client=await pool.connect();
    try{
     await client.query('BEGIN');
-    // School-wide transaction lock serializes simultaneous substitute allocations.
+    // Serialize against both OB coverage and scheduling/substitution writers.
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1),16016)',[String(req.auth.schoolId)]);
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[String(req.auth.schoolId)+':OB_COVERAGE']);
     const coverage=await client.query(`
-      SELECT c.coverage_id,c.period_id,c.class_date,p.start_time,p.end_time,
+      SELECT c.coverage_id,c.period_id,to_char(c.class_date,'YYYY-MM-DD') AS class_date,
+       to_char(p.start_time,'HH24:MI') AS start_time,to_char(p.end_time,'HH24:MI') AS end_time,
        o.staff_user_id,o.department_id
       FROM staff_ob_class_coverage c
       JOIN staff_official_business_requests o ON o.school_id=c.school_id AND o.request_id=c.request_id
@@ -222,9 +236,19 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     }
     const eligible=await client.query(`SELECT user_id FROM school_users
       WHERE school_id=$1 AND user_id=$2 AND department_id=$3
-       AND role='TEACHER' AND active=TRUE`,
+       AND role='TEACHER' AND active=TRUE AND COALESCE(teacher_status,'ACTIVE')='ACTIVE'
+       AND COALESCE(teacher_type,'SUBJECT_TEACHER')='SUBJECT_TEACHER'`,
       [req.auth.schoolId,substituteId,req.auth.departmentId]);
-    if(!eligible.rowCount){await client.query('ROLLBACK');return res.status(403).json({error:'Substitute must be an active teacher in your department.'});}
+    if(!eligible.rowCount){await client.query('ROLLBACK');return res.status(403).json({error:'Substitute must be an active subject teacher in your department.'});}
+    const {checkTeacherAvailability}=require('./teacher-availability');
+    const availability=await checkTeacherAvailability(client,{
+      schoolId:req.auth.schoolId,teacherUserId:substituteId,
+      schoolDate:target.class_date,startTime:target.start_time,endTime:target.end_time
+    });
+    if(!availability.available){
+      await client.query('ROLLBACK');
+      return res.status(409).json({error:availability.message||'Selected substitute teacher is unavailable during this class period.'});
+    }
     // Reject overlapping recurring teaching assignments, current substitutions,
     // date-specific teacher changes, and already allocated OB coverage.
     const conflict=await client.query(`
@@ -260,8 +284,17 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
         assigned_by_user_id=$5,assigned_at=NOW()
        WHERE school_id=$1 AND request_id=$2 AND coverage_id=$3`,
       [req.auth.schoolId,req.params.id,req.params.coverageId,substituteId,req.auth.userId]);
+    // Synchronize into schedule_day_adjustments so the substitute can take attendance, open Class QR, and finalize registers.
+    await client.query(`INSERT INTO schedule_day_adjustments
+       (adjustment_id,school_id,period_id,school_date,adjustment_type,teacher_user_id,reason_type,reason_note,created_by_user_id)
+       VALUES($1,$2,$3,$4::date,'SUBSTITUTE',$5,'OFFICIAL_BUSINESS',$6,$7)
+       ON CONFLICT (school_id,period_id,school_date)
+       DO UPDATE SET adjustment_type='SUBSTITUTE',teacher_user_id=EXCLUDED.teacher_user_id,
+        reason_type='OFFICIAL_BUSINESS',reason_note=EXCLUDED.reason_note,updated_at=NOW()`,
+      [randomUUID(),req.auth.schoolId,target.period_id,target.class_date,substituteId,
+       'OB coverage '+req.params.id,req.auth.userId]);
     await audit(client,req,'STAFF_OB_SUBSTITUTE_ASSIGNED',req.params.id,
-      {coverageId:req.params.coverageId,substituteUserId:substituteId});
+      {coverageId:req.params.coverageId,substituteUserId:substituteId,periodId:target.period_id,classDate:target.class_date});
     await client.query('COMMIT');
     return res.json({coverageId:req.params.coverageId,status:'SUBSTITUTE_ASSIGNED'});
    }catch(e){await client.query('ROLLBACK').catch(()=>{});return respondError(res,e);}
@@ -279,18 +312,107 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
   const id=randomUUID(),client=await pool.connect();
   try{
    await client.query('BEGIN');
-   const status=req.auth.role==='DEPARTMENT_HEAD'?'PENDING_ADMIN':'PENDING_HEAD';
+   const {lockStaffAuthorization}=require('./attendance-authorization-conflicts');
+   await lockStaffAuthorization(client,req.auth.schoolId,req.auth.userId);
+   const dupOb=await client.query(`SELECT 1 FROM staff_official_business_requests
+    WHERE school_id=$1 AND staff_user_id=$2
+      AND status IN ('PENDING_HEAD','PENDING_ADMIN','APPROVED')
+      AND starts_at < $4::timestamptz
+      AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) > $3::timestamptz
+    LIMIT 1`,[req.auth.schoolId,req.auth.userId,start,end]);
+   if(dupOb.rowCount){
+    await client.query('ROLLBACK');
+    return res.status(409).json({error:'An overlapping pending or approved Official Business request already exists for these dates/times.'});
+   }
+   const leaveOverlap=await client.query(`SELECT 1 FROM staff_form48_approved_leaves l
+    WHERE l.school_id=$1 AND l.staff_user_id=$2 AND l.revoked_at IS NULL
+      AND $3::timestamptz < ((CASE WHEN COALESCE(l.leave_session,'FULL')='FULL' THEN (l.end_date+1)::timestamp ELSE l.end_date+l.session_end END) AT TIME ZONE 'Asia/Manila')
+      AND $4::timestamptz > ((CASE WHEN COALESCE(l.leave_session,'FULL')='FULL' THEN l.start_date::timestamp ELSE l.start_date+l.session_start END) AT TIME ZONE 'Asia/Manila')
+    UNION ALL
+    SELECT 1 FROM school_users u
+    WHERE u.school_id=$1 AND u.user_id=$2 AND u.teacher_status='ON_LEAVE'
+      AND u.leave_start_date IS NOT NULL AND u.expected_return_date IS NOT NULL
+      AND $3::timestamptz < ((u.expected_return_date+1)::timestamp AT TIME ZONE 'Asia/Manila')
+      AND $4::timestamptz > (u.leave_start_date::timestamp AT TIME ZONE 'Asia/Manila')
+    LIMIT 1`,[req.auth.schoolId,req.auth.userId,start,end]);
+   if(leaveOverlap.rowCount){
+    await client.query('ROLLBACK');
+    return res.status(409).json({error:'This Official Business request overlaps an approved leave. Reconcile or revise the leave first.'});
+   }
+   let status=req.auth.role==='DEPARTMENT_HEAD'?'PENDING_ADMIN':'PENDING_HEAD';
+   if(status==='PENDING_HEAD'){
+    const deptHead=await client.query(
+      "SELECT 1 FROM school_users WHERE school_id=$1 AND department_id=$2 AND role='DEPARTMENT_HEAD' AND active=TRUE AND user_id<>$3 LIMIT 1",
+      [req.auth.schoolId,req.auth.departmentId,req.auth.userId]);
+    if(!deptHead.rowCount)status='PENDING_ADMIN';
+   }
    await client.query(`INSERT INTO staff_official_business_requests
     (request_id,school_id,staff_user_id,department_id,purpose,destination,starts_at,ends_at,status)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
     [id,req.auth.schoolId,req.auth.userId,req.auth.departmentId,purpose,destination,start,end,status]);
-   await audit(client,req,'STAFF_OB_SUBMITTED',id,{departmentId:req.auth.departmentId,startsAt:start.toISOString(),endsAt:end.toISOString()});
+   await audit(client,req,'STAFF_OB_SUBMITTED',id,{departmentId:req.auth.departmentId,startsAt:start.toISOString(),endsAt:end.toISOString(),status});
 
    await client.query('COMMIT');
    return res.status(201).json({requestId:id,status});
   }catch(e){await client.query('ROLLBACK').catch(()=>{});return respondError(res,e);}
   finally{client.release();}
  });
+ app.post('/api/staff-attendance/official-business/:id/cancel',authenticateSchoolClient,
+  requireSchoolRoles('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL'),async(req,res)=>{
+   res.set('Cache-Control','no-store, private');
+   if(!uuid.test(req.params.id))return res.status(400).json({error:'Valid Official Business request required.'});
+   const reason=String(req.body?.reason||'').trim();
+   const isPrincipal=req.auth.role==='PRINCIPAL';
+   if(isPrincipal&&(reason.length<10||reason.length>1000||req.body?.confirmCancel!==true))
+    return res.status(400).json({error:'Cancelling an approved Official Business requires confirmation and a reason (10–1000 characters).'});
+   if(reason.length>1000)return res.status(400).json({error:'Reason must be 1000 characters or fewer.'});
+   const client=await pool.connect();
+   try{
+    await client.query('BEGIN');
+    const found=await client.query(`SELECT request_id,staff_user_id,status,starts_at,ends_at
+     FROM staff_official_business_requests WHERE school_id=$1 AND request_id=$2 FOR UPDATE`,
+     [req.auth.schoolId,req.params.id]);
+    const row=found.rows[0];
+    if(!row){await client.query('ROLLBACK');return res.status(404).json({error:'Official Business request not found.'});}
+    const isOwner=String(row.staff_user_id)===String(req.auth.userId);
+    const canWithdraw=isOwner&&['PENDING_HEAD','PENDING_ADMIN'].includes(row.status);
+    const canPrincipalCancel=isPrincipal&&!isOwner&&['PENDING_HEAD','PENDING_ADMIN','APPROVED'].includes(row.status);
+    if(!canWithdraw&&!canPrincipalCancel){
+     await client.query('ROLLBACK');
+     return res.status(409).json({error:'Only pending requests can be withdrawn by the applicant, and approved requests require Principal cancellation.'});
+    }
+    const {lockStaffAuthorization}=require('./attendance-authorization-conflicts');
+    await lockStaffAuthorization(client,req.auth.schoolId,row.staff_user_id);
+    await client.query(`UPDATE staff_official_business_requests
+     SET status='CANCELLED',decision_note=COALESCE($3,decision_note),admin_decided_at=CASE WHEN $4 THEN NOW() ELSE admin_decided_at END
+     WHERE school_id=$1 AND request_id=$2`,
+     [req.auth.schoolId,row.request_id,reason||null,isPrincipal]);
+    let clearedCoverage=0;
+    if(row.status==='APPROVED'){
+     await client.query('SELECT pg_advisory_xact_lock(hashtext($1),16016)',[String(req.auth.schoolId)]);
+     const cov=await client.query(`UPDATE staff_ob_class_coverage
+      SET status='CANCELLED'
+      WHERE school_id=$1 AND request_id=$2 AND class_date >= (NOW() AT TIME ZONE 'Asia/Manila')::date
+        AND status IN ('NEEDS_COVERAGE','SUBSTITUTE_ASSIGNED')
+      RETURNING period_id,class_date`,[req.auth.schoolId,row.request_id]);
+     clearedCoverage=cov.rowCount;
+     for(const item of cov.rows){
+      await client.query(`DELETE FROM schedule_day_adjustments a
+       WHERE a.school_id=$1 AND a.period_id=$2 AND a.school_date=$3::date
+         AND a.adjustment_type='SUBSTITUTE' AND a.reason_type='OFFICIAL_BUSINESS'
+         AND NOT EXISTS(SELECT 1 FROM attendance_events ae WHERE ae.school_id=a.school_id AND ae.period_id=a.period_id AND ae.school_date=a.school_date)
+         AND NOT EXISTS(SELECT 1 FROM class_attendance_finalizations f WHERE f.school_id=a.school_id AND f.period_id=a.period_id AND f.school_date=a.school_date AND f.finalized=TRUE)`,
+       [req.auth.schoolId,item.period_id,item.class_date]);
+     }
+    }
+    await audit(client,req,'STAFF_OB_CANCELLED',row.request_id,{
+     previousStatus:row.status,reason:reason||'Withdrawn by applicant',clearedCoverage
+    });
+    await client.query('COMMIT');
+    return res.json({requestId:row.request_id,status:'CANCELLED',clearedCoverage});
+   }catch(e){await client.query('ROLLBACK').catch(()=>{});return respondError(res,e);}
+   finally{client.release();}
+  });
  // Completion records actual duty end separately from the signed authorization.
  app.post('/api/staff-attendance/official-business/:id/complete',...auth,async(req,res)=>{
   res.set('Cache-Control','no-store, private');
@@ -305,6 +427,13 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
   const client=await pool.connect();
   try{
    await client.query('BEGIN');
+   let nextCompletionStatus=req.auth.role==='DEPARTMENT_HEAD'?'PENDING_PRINCIPAL':'PENDING_HEAD';
+   if(nextCompletionStatus==='PENDING_HEAD'&&req.auth.departmentId){
+    const deptHead=await client.query(
+      "SELECT 1 FROM school_users WHERE school_id=$1 AND department_id=$2 AND role='DEPARTMENT_HEAD' AND active=TRUE AND user_id<>$3 LIMIT 1",
+      [req.auth.schoolId,req.auth.departmentId,req.auth.userId]);
+    if(!deptHead.rowCount)nextCompletionStatus='PENDING_PRINCIPAL';
+   }
    const result=await client.query(`UPDATE staff_official_business_requests o SET
      completion_at=$4,completion_status=$5,completion_reason=$6,completion_reference=$7,
      completion_submitted_at=NOW(),completion_head_note=NULL,completion_decision_note=NULL,completion_decided_at=NULL
@@ -314,7 +443,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
        AND $4::timestamptz<=NOW()
        AND (date_trunc('minute',$4::timestamptz)=date_trunc('minute',o.ends_at) OR length($6)>0)
      RETURNING request_id,completion_status`,[req.auth.schoolId,req.params.id,req.auth.userId,completedAt,
-      req.auth.role==='DEPARTMENT_HEAD'?'PENDING_PRINCIPAL':'PENDING_HEAD',reason,reference]);
+      nextCompletionStatus,reason,reference]);
    if(!result.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'OB unavailable, already under review, or invalid actual completion. A changed end time requires a reason.'});}
    await audit(client,req,'STAFF_OB_COMPLETION_SUBMITTED',req.params.id,{completedAt:completedAt.toISOString(),reason,reference,status:result.rows[0].completion_status});
    await client.query('COMMIT');return res.status(201).json({requestId:req.params.id,completionStatus:result.rows[0].completion_status});
@@ -356,11 +485,50 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
      WHERE o.school_id=$1 AND o.request_id=$2 AND o.staff_user_id<>$3
       AND o.status='APPROVED' AND o.completion_status='PENDING_PRINCIPAL'
       AND EXISTS(SELECT 1 FROM school_users u WHERE u.school_id=o.school_id AND u.user_id=o.staff_user_id AND u.role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN'))
-     RETURNING completion_status,completion_at,staff_user_id`,[req.auth.schoolId,req.params.id,req.auth.userId,
+     RETURNING completion_status,completion_at,staff_user_id,starts_at,ends_at`,[req.auth.schoolId,req.params.id,req.auth.userId,
       decision==='APPROVE'?'VERIFIED':'REJECTED',note||null]);
    if(!result.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Completion not awaiting Principal verification, already decided, or self-approval prohibited.'});}
-   if(decision==='APPROVE'&&await approvedObConflicts(client,req.auth.schoolId,result.rows[0].staff_user_id,req.params.id)){
-    await client.query('ROLLBACK');return res.status(409).json({error:'Verified completion would overlap approved leave or another OB. Reconcile the authorizations first.'});}
+   if(decision==='APPROVE'){
+    if(await approvedObConflicts(client,req.auth.schoolId,result.rows[0].staff_user_id,req.params.id)){
+     await client.query('ROLLBACK');return res.status(409).json({error:'Verified completion would overlap approved leave or another OB. Reconcile the authorizations first.'});}
+    // If verified OB completion extended past original ends_at, flag any newly overlapped classes.
+    const row=result.rows[0];
+    if(row.completion_at&&new Date(row.completion_at)>new Date(row.ends_at)){
+     const extra=await client.query(`
+      INSERT INTO staff_ob_class_coverage
+       (school_id,request_id,period_id,class_date,status)
+      SELECT $1,$2,p.period_id,days.class_date,'NEEDS_COVERAGE'
+      FROM staff_official_business_requests ob
+      JOIN LATERAL generate_series(
+       (ob.starts_at AT TIME ZONE 'Asia/Manila')::date,
+       (GREATEST(ob.ends_at,ob.completion_at) AT TIME ZONE 'Asia/Manila')::date,
+       interval '1 day') AS days(class_date) ON TRUE
+      JOIN class_periods p ON p.school_id=ob.school_id AND p.active=TRUE
+       AND (p.effective_from IS NULL OR p.effective_from<=days.class_date)
+       AND (p.effective_to IS NULL OR p.effective_to>=days.class_date)
+      JOIN teacher_period_assignments ta ON ta.school_id=p.school_id
+       AND ta.period_id=p.period_id AND ta.teacher_user_id=ob.staff_user_id
+      JOIN class_period_days w ON w.school_id=p.school_id
+       AND w.period_id=p.period_id
+       AND w.weekday=EXTRACT(DOW FROM days.class_date)::int
+      WHERE ob.school_id=$1 AND ob.request_id=$2
+       AND (days.class_date::date+p.start_time) AT TIME ZONE 'Asia/Manila'<GREATEST(ob.ends_at,ob.completion_at)
+       AND (days.class_date::date+p.end_time) AT TIME ZONE 'Asia/Manila'>ob.starts_at
+       AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ex WHERE ex.school_id=ob.school_id AND ex.calendar_date=days.class_date
+         AND (ex.exception_type='CLOSED' OR (ex.exception_type='CLASS_SUSPENSION' AND (ex.suspension_time IS NULL OR p.end_time>ex.suspension_time))))
+       AND NOT EXISTS(SELECT 1 FROM schedule_day_adjustments a WHERE a.school_id=ob.school_id AND a.period_id=p.period_id AND a.school_date=days.class_date AND a.adjustment_type='CANCEL')
+      ON CONFLICT(school_id,request_id,period_id,class_date) DO NOTHING
+      RETURNING coverage_id`,[req.auth.schoolId,req.params.id]);
+     if(extra.rowCount){
+      await audit(client,req,'STAFF_OB_AFFECTED_CLASSES_FLAGGED',req.params.id,{affectedClasses:extra.rowCount,source:'OB_EXTENSION'});
+     }
+     const startDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date(row.starts_at));
+     const endDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date(row.completion_at));
+     await require('./teacher-availability').reopenAffectedSubstituteCoverages(client,{
+      schoolId:req.auth.schoolId,teacherUserId:row.staff_user_id,startDate,endDate,reason:'Verified Official Business extension'
+     });
+    }
+   }
    await audit(client,req,decision==='APPROVE'?'STAFF_OB_COMPLETION_VERIFIED':'STAFF_OB_COMPLETION_PRINCIPAL_REJECTED',req.params.id,
     {note,evidenceVerified:decision==='APPROVE',completedAt:result.rows[0].completion_at});
    await client.query('COMMIT');return res.json({requestId:req.params.id,completionStatus:result.rows[0].completion_status});
@@ -372,8 +540,8 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
    res.set('Cache-Control','no-store, private');
    if(!uuid.test(req.params.id)||!req.auth.departmentId)return res.status(400).json({error:'Valid request and department required.'});
    const recommendation=String(req.body?.decision||'').toUpperCase(),note=String(req.body?.note||'').trim();
-   if(!['RECOMMEND','REJECT'].includes(recommendation)||note.length>1000)
-    return res.status(400).json({error:'Choose RECOMMEND or REJECT with a note up to 1000 characters.'});
+   if(!['RECOMMEND','REJECT'].includes(recommendation)||note.length>1000||(recommendation==='REJECT'&&!note))
+    return res.status(400).json({error:'Choose RECOMMEND or REJECT with a note up to 1000 characters; rejection requires a reason.'});
    const client=await pool.connect();
    try{
     await client.query('BEGIN');
@@ -397,8 +565,8 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
   requireSchoolRoles('PRINCIPAL'),async(req,res)=>{
    res.set('Cache-Control','no-store, private');
    const decision=String(req.body?.decision||'').toUpperCase(),note=String(req.body?.note||'').trim();
-   if(!uuid.test(req.params.id)||!['APPROVE','REJECT'].includes(decision)||note.length>1000)
-    return res.status(400).json({error:'Valid request, APPROVE/REJECT decision and note required.'});
+   if(!uuid.test(req.params.id)||!['APPROVE','REJECT'].includes(decision)||note.length>1000||(decision==='REJECT'&&!note))
+    return res.status(400).json({error:'Valid request, APPROVE/REJECT decision and note required; disapproval requires a reason.'});
    if(decision==='APPROVE'&&req.body?.signedAuthorization!==true)
     return res.status(400).json({error:'Confirm that you have physically signed the required travel document before authorizing.'});
    const client=await pool.connect();
@@ -419,8 +587,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
        decision==='APPROVE'?'APPROVED':'REJECTED',note||null]);
     if(!result.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Request not awaiting Principal authorization, already decided, or self-approval prohibited.'});}
     // Flag each affected class date without modifying the recurring timetable.
-    // Only the assigned regular teacher's active, weekday-matching periods are
-    // included; actual lesson-time overlap is checked in Asia/Manila.
+    // Exclude closed/suspended/cancelled classes; check lesson-time overlap in Asia/Manila.
     if(decision==='APPROVE'){
       if(await approvedObConflicts(client,req.auth.schoolId,result.rows[0].staff_user_id,req.params.id)){
        await client.query('ROLLBACK');return res.status(409).json({error:'OB overlaps approved leave or another approved OB. Reconcile the authorizations first.'});}
@@ -444,10 +611,21 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
        WHERE ob.school_id=$1 AND ob.request_id=$2
         AND (days.class_date::date+p.start_time) AT TIME ZONE 'Asia/Manila'<ob.ends_at
         AND (days.class_date::date+p.end_time) AT TIME ZONE 'Asia/Manila'>ob.starts_at
+        AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ex WHERE ex.school_id=ob.school_id AND ex.calendar_date=days.class_date
+          AND (ex.exception_type='CLOSED' OR (ex.exception_type='CLASS_SUSPENSION' AND (ex.suspension_time IS NULL OR p.end_time>ex.suspension_time))))
+        AND NOT EXISTS(SELECT 1 FROM schedule_day_adjustments a WHERE a.school_id=ob.school_id AND a.period_id=p.period_id AND a.school_date=days.class_date AND a.adjustment_type='CANCEL')
        ON CONFLICT(school_id,request_id,period_id,class_date) DO NOTHING
        RETURNING coverage_id`,[req.auth.schoolId,req.params.id]);
       await audit(client,req,'STAFF_OB_AFFECTED_CLASSES_FLAGGED',req.params.id,
         {affectedClasses:affected.rowCount});
+      if(result.rows[0].starts_at&&result.rows[0].ends_at){
+       const startDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date(result.rows[0].starts_at));
+       const endDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date(result.rows[0].ends_at));
+       await require('./teacher-availability').reopenAffectedSubstituteCoverages(client,{
+        schoolId:req.auth.schoolId,teacherUserId:result.rows[0].staff_user_id,
+        startDate,endDate,reason:'Approved Official Business'
+       });
+      }
     }
     await audit(client,req,decision==='APPROVE'?'STAFF_OB_APPROVED':'STAFF_OB_PRINCIPAL_REJECTED',req.params.id,{note,authority:'PRINCIPAL',signedAuthorization:decision==='APPROVE',...(decision==='APPROVE'?{locatorIdentity:require('./mati-locator-slip').documentIdentity(result.rows[0].documentBranding,result.rows[0])}:{})});
 

@@ -190,6 +190,17 @@
    selectedMemo=null;state.memoId='';view='repository';await load();setStatus('Memorandum archived.');
   }catch(e){button.disabled=false;setStatus(e.message);}
  }
+ async function revoke(memo,button){
+  const message='Revoke this operational memorandum? Future unrecorded schedule adjustments and calendar exceptions linked to it will be restored, while already-recorded attendance and audit history remain preserved.';
+  if(button.disabled)return;
+  button.disabled=true;
+  if(!await window.AppDialog.confirm(message,{title:'Revoke operational memorandum',confirmText:'Revoke & restore future schedule',variant:'danger'})){button.disabled=false;return;}
+  try{
+   const result=await request('/api/school-memos/'+encodeURIComponent(memo.memoId)+'/revoke',{method:'POST',body:{}});
+   selectedMemo=null;state.memoId='';view='repository';await load();
+   setStatus('Memorandum revoked. Reverted '+(result.revertedAdjustments||0)+' schedule adjustment(s) and '+(result.revertedCalendarExceptions||0)+' calendar exception(s).');
+  }catch(e){button.disabled=false;setStatus(e.message);}
+ }
  function card(memo){
   const record=make('article','attendigo-memo-record');
   record.dataset.memoId=memo.memoId;record.setAttribute('aria-expanded','false');
@@ -212,12 +223,16 @@
    const stateText=memo.archivedAt?'Archived':today<memo.effectiveDate?'Upcoming':memo.endDate&&today>memo.endDate?'Ended':'Active';
    details.append(make('span',null,'Effective '+period+' · '+stateText));
   }
+  const calType=String(memo.calendarExceptionType||'').toUpperCase();
   if(memo.dtrHours){
    const h=memo.dtrHours;
    details.append(make('span',null,'Temporary personnel DTR hours: '+
     h.AM_IN+'–'+h.AM_OUT+' / '+h.PM_IN+'–'+h.PM_OUT+
     ' (prescribed hours only; recorded punches unchanged)'));
   }else if(memo.classPeriodMinutes)details.append(make('span',null,'Teaching periods: '+memo.classPeriodMinutes.original+' → '+memo.classPeriodMinutes.adjusted+' minutes · No DTR changes'));
+  else if(calType==='CLASS_SUSPENSION')details.append(make('span',null,'Student class suspension'+(memo.suspensionTime?' from '+memo.suspensionTime:'')+' · Personnel DTR unchanged'));
+  else if(calType==='SHORTENED_DAY')details.append(make('span',null,'Early dismissal'+(memo.dismissalTime?' at '+memo.dismissalTime:'')+' · Personnel DTR unchanged'));
+  else if(calType==='CLOSED')details.append(make('span',null,'School closure / holiday directive'));
   else details.append(make('span',null,'Announcement only · No DTR changes'));
   details.append(make('span',null,memo.filename?'Attachment: '+memo.filename:'No attachment'));
   record.append(details);
@@ -245,8 +260,15 @@
    const report=make('p','attendigo-memo-receipts');
    show.addEventListener('click',()=>void receipts(memo,show,report));
    actions.append(show);
-   const remove=make('button','attendigo-memo-secondary','Archive');remove.type='button';
-   remove.addEventListener('click',()=>void archive(memo,remove));if(!memo.archivedAt)actions.append(remove);
+   if(!memo.archivedAt){
+    const isOperational=Boolean(memo.dtrHours||memo.classPeriodMinutes||calType);
+    if(isOperational){
+     const rev=make('button','attendigo-memo-secondary','Revoke');rev.type='button';
+     rev.addEventListener('click',()=>void revoke(memo,rev));actions.append(rev);
+    }
+    const remove=make('button','attendigo-memo-secondary','Archive');remove.type='button';
+    remove.addEventListener('click',()=>void archive(memo,remove));actions.append(remove);
+   }
    record.append(actions,report);
   }else record.append(actions);
   return record;

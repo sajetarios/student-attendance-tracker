@@ -51,14 +51,17 @@ function fakeClient({ob=false,closed=false,leave=false,defaults=true,monthlyRevi
  const client={calls,async query(sql,params){
   calls.push({sql,params});
   const rows=(records)=>({rows:records,rowCount:records.length});
+  if(sql.includes('pg_advisory_xact_lock'))return rows([]);
   if(sql.includes('FROM staff_form48_monthly_reviews'))
    return rows(monthlyReviewed?[{dayReviews:{[day]:'ABSENT'}}]:[]);
   if(sql.includes('FROM staff_form48_employee_schedules'))return rows([]);
   if(sql.includes('FROM staff_form48_school_defaults'))
    return rows(defaults?[{workdays:[1,2,3,4,5],regularHours:hours,saturdayHours:{}}]:[]);
+  if(sql.includes('FROM school_memoranda'))return rows([]);
   if(sql.includes('FROM school_calendar_exceptions'))return rows(closed?[{one:1}]:[]);
   if(sql.includes('FROM staff_official_business_requests'))return rows(ob?[{one:1}]:[]);
   if(sql.includes('AS blocked'))return rows([{blocked:leave}]);
+  if(sql.includes('leave_session')&&sql.includes('FROM staff_form48_approved_leaves'))return rows([]);
   if(sql.includes('all_gate ORDER BY'))
    return rows([ev(gateEventId,'TIME_IN','06:50')]);
   if(sql.startsWith('SELECT dtr_slot AS slot'))return rows([]);

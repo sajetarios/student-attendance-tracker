@@ -70,9 +70,16 @@
         status.textContent = 'Reconnect to refresh the dashboard files. Existing saved attendance has not been deleted.';
       }
       // Reconnect to the same canonical dashboard, never to a standalone tool.
+      // Preserve any unsaved in-progress selections before reloading.
       window.addEventListener('online',async () => {
         const health = await window.AttendigoOfflineLifecycle?.checkReachability?.();
-        if (health?.ok && health?.dbAvailable) location.reload();
+        if (health?.ok && health?.dbAvailable) {
+          if (host.dataset.unsavedOfflineDrafts === 'true') {
+            status.textContent = 'Connection restored. Save your unsaved offline selections or click Retry connection to return online.';
+            return;
+          }
+          location.reload();
+        }
       });
       return !mount.hidden;
     })();

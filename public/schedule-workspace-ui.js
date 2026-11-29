@@ -24,7 +24,9 @@
    String(t.departmentId||'')===String(assignmentContext.departmentId||''));
  }
  function assignmentLabel(p){
-  return [p.periodName||'Class',p.subjectName||'',p.gradeLevel?'Grade '+p.gradeLevel:'',p.section||'']
+  const g=String(p.gradeLevel||'').trim();
+  const gradeLabel=g?(/^grade\b/i.test(g)?g:'Grade '+g):'';
+  return [p.periodName||'Class',p.subjectName||'',gradeLabel,p.section||'']
    .filter(Boolean).join(' · ');
  }
  function assignmentFeedback(message,error){
@@ -73,7 +75,8 @@
     const details=document.createElement('span');details.className='teacher-assignment-class-details';
     const title=document.createElement('strong');title.textContent=assignmentLabel(p);
     const secondary=document.createElement('small');
-    const days=Array.isArray(p.weekdays)&&p.weekdays.length?p.weekdays.join(', '):'';
+    const dayNames=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    const days=Array.isArray(p.weekdays)&&p.weekdays.length?p.weekdays.map(d=>dayNames[Number(d)]??String(d)).join(', '):'';
     secondary.textContent=[days,p.startTime&&p.endTime?p.startTime+'–'+p.endTime:'',p.classroom||''].filter(Boolean).join(' · ');
     details.append(title,secondary);row.append(input,details);
     input.addEventListener('change',()=>{

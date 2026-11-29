@@ -509,7 +509,7 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
       AND e.source='SELF_SERVICE' AND e.verification_status='PENDING_VERIFICATION'
       AND e.school_date >= ($2::date - 7)
       AND e.dtr_slot IN ('AM_OUT','PM_IN')
-      AND (($3::boolean AND u.role='DEPARTMENT_HEAD') OR (NOT $3::boolean AND u.role='TEACHER' AND u.department_id=$4::uuid))
+      AND (($3::boolean AND u.role IN ('DEPARTMENT_HEAD','SCHOOL_ADMIN')) OR (NOT $3::boolean AND u.role='TEACHER' AND u.department_id=$4::uuid))
     ORDER BY e.created_at DESC LIMIT 100`,[req.auth.schoolId,manilaDate(),principal,departmentId]);
    return res.json({items:rows.rows});
   }catch(error){console.error('Lunch pending read failed:',error.message);
@@ -533,7 +533,7 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
     FROM staff_attendance_events e JOIN school_users u ON u.school_id=e.school_id AND u.user_id=e.staff_user_id
     WHERE e.school_id=$1 AND e.event_id=$2 AND e.event_kind='DTR_SLOT' AND e.source='SELF_SERVICE'
     AND e.dtr_slot IN ('AM_OUT','PM_IN')
-    AND (($3::boolean AND u.role='DEPARTMENT_HEAD') OR (NOT $3::boolean AND u.role='TEACHER' AND u.department_id=$4::uuid)) FOR UPDATE OF e FOR SHARE OF u`,
+    AND (($3::boolean AND u.role IN ('DEPARTMENT_HEAD','SCHOOL_ADMIN')) OR (NOT $3::boolean AND u.role='TEACHER' AND u.department_id=$4::uuid)) FOR UPDATE OF e FOR SHARE OF u`,
     [req.auth.schoolId,eventId,principal,departmentId]);
    const record=found.rows[0];
    if(!record||record.verification_status!=='PENDING_VERIFICATION'){
@@ -605,7 +605,9 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
    const found=await client.query(`SELECT c.challenge_id,c.dtr_slot,
       c.school_date::text AS school_date,c.challenge_hash,
       c.issued_at,c.expires_at,c.revoked_at,c.presenter_user_id,
-      c.department_id,p.role AS presenter_role
+      c.department_id,p.role AS presenter_role,
+      clock_timestamp() AS server_now,
+      to_char(clock_timestamp() AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS server_today
      FROM staff_attendance_challenges c
      JOIN school_users p ON p.school_id=c.school_id AND p.user_id=c.presenter_user_id AND p.active=TRUE AND p.department_id=c.department_id
      JOIN school_departments d ON d.school_id=c.school_id AND d.department_id=c.department_id AND d.active=TRUE AND d.department_code<>'UNASSIGNED'
@@ -613,7 +615,9 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
        AND c.issued_at<=NOW() AND c.expires_at>NOW()-INTERVAL '90 seconds'
        AND c.revoked_at IS NULL
      FOR UPDATE OF c`,[req.auth.schoolId,challengeId]);
-   const row=found.rows[0],today=manilaDate(),now=Date.now();
+   const row=found.rows[0];
+   const today=row?.server_today||manilaDate();
+   const now=row?.server_now?new Date(row.server_now).getTime():Date.now();
    const issued=Date.parse(row?.issued_at),expires=Date.parse(row?.expires_at);
    if(!row||row.school_date!==today||!Number.isFinite(issued)||!Number.isFinite(expires)||
       expires<=issued||expires-issued>5*60_000||now<issued||

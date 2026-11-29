@@ -3,8 +3,13 @@ const {createHash}=require('node:crypto');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TOKEN=/^(JHS|TCH):([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
 const digest=value=>createHash('sha256').update(value.toLowerCase()).digest('hex');
-const validStamp=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)&&
-  Number.isFinite(Date.parse(value))&&Math.abs(Date.now()-Date.parse(value))<31*86400000;
+const validStamp=value=>{
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value))return false;
+ const ms=Date.parse(value);
+ if(!Number.isFinite(ms))return false;
+ const now=Date.now();
+ return ms<=now+5*60000&&(now-ms)<31*86400000;
+};
 const manilaSchoolDate=value=>{
  const date=new Date(value);if(!Number.isFinite(date.getTime()))return null;
  const p=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
@@ -104,6 +109,8 @@ function registerGateOfflineRoutes(app,pool,{authenticateSchoolClient,requireSch
        'o.subject_reference AS "subjectReference",o.captured_at_device AS "deviceTime",'+
        'o.received_at_server AS "serverReceivedAt",to_char((o.captured_at_device AT TIME ZONE \'Asia/Manila\')::date,\'YYYY-MM-DD\') AS "deviceSchoolDate",o.status,o.reason,'+
        "(SELECT count(*)::int FROM staff_attendance_events e WHERE o.subject_kind='STAFF' AND e.school_id=o.school_id AND e.staff_user_id::text=o.subject_reference AND e.school_date=(o.captured_at_device AT TIME ZONE 'Asia/Manila')::date AND e.event_kind='DTR_SLOT' AND e.verification_status='VERIFIED') AS \"sameDateVerifiedSlots\","+
+       "EXISTS(SELECT 1 FROM staff_form48_approved_leaves l WHERE o.subject_kind='STAFF' AND l.school_id=o.school_id AND l.staff_user_id::text=o.subject_reference AND l.revoked_at IS NULL AND l.start_date<=(o.captured_at_device AT TIME ZONE 'Asia/Manila')::date AND l.end_date>=(o.captured_at_device AT TIME ZONE 'Asia/Manila')::date) AS \"hasApprovedLeave\","+
+       "EXISTS(SELECT 1 FROM staff_official_business_requests ob WHERE o.subject_kind='STAFF' AND ob.school_id=o.school_id AND ob.staff_user_id::text=o.subject_reference AND ob.status='APPROVED' AND ob.starts_at<(((o.captured_at_device AT TIME ZONE 'Asia/Manila')::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Manila') AND (CASE WHEN ob.completion_status='VERIFIED' THEN GREATEST(ob.ends_at,ob.completion_at) ELSE ob.ends_at END)>(((o.captured_at_device AT TIME ZONE 'Asia/Manila')::date)::timestamp AT TIME ZONE 'Asia/Manila')) AS \"hasApprovedOb\","+
        'keeper.display_name AS "gatekeeper",o.review_note AS "reviewNote" '+
      'FROM offline_gate_observations o '+
      'JOIN school_users keeper ON keeper.school_id=o.school_id AND keeper.user_id=o.gatekeeper_user_id '+

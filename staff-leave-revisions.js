@@ -11,21 +11,14 @@ function parseRevision(body){
  return {decision,reference,reason,documentId,revision:x.revision,approvedOn,approverName,approverPosition,endDate,days};
 }
 const milli=n=>Math.round(Number(n)*1000);
-function planRevision(row,input,ledger){
+function planRevision(row,input,_ledger=[]){
  if(row.status!=='APPROVED'||row.revision!==input.revision)return null;
- const oldDays=positiveDays(row.certified_working_days),account=row.credit_account;
+ const oldDays=positiveDays(row.certified_working_days),account=row.credit_account||'NONE';
  if(!oldDays||!['VSC','VL','SL','NONE'].includes(account))return null;
  if(input.decision==='SHORTEN'&&((row.leave_session||'FULL')!=='FULL'||input.endDate<row.start_date||input.endDate>=row.end_date||input.days>oldDays||input.days>dateSpan(row.start_date,input.endDate)))return null;
- const restore=milli(oldDays)-milli(input.days);
- if(restore<0)return null;
- // Restore only a known net charge from this very request. Ambiguous legacy
- // credits or prior manual adjustments must be reviewed outside this workflow.
- if(account==='NONE'&&ledger.length)return null;
- if(account!=='NONE'){
-  if(ledger.some(e=>e.credit_account!==account||!['USED','ADJUSTMENT'].includes(e.entry_kind)||
-    (e.entry_kind==='USED'&&Number(e.signed_days)>=0)||(e.entry_kind==='ADJUSTMENT'&&Number(e.signed_days)<=0)))return null;
-  if(ledger.filter(e=>e.entry_kind==='USED').length!==1||ledger.reduce((n,e)=>n+milli(e.signed_days),0)!==-milli(oldDays))return null;
- }
- return {newDays:input.days,restoredDays:account==='NONE'?0:restore/1000,account};
+ if(milli(oldDays)-milli(input.days)<0)return null;
+ // Attendigo documents leave dates/duration for HR reference only;
+ // leave credit balances and restorations are managed exclusively by HR.
+ return {newDays:input.days,restoredDays:0,account};
 }
 module.exports={parseRevision,planRevision};

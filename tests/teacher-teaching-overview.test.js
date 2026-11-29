@@ -30,6 +30,7 @@ function setup({calendar=[],sf2=[{gradeLevel:'9',section:'Rizal',status:'SUBMITT
      alt_start:null,alt_end:null,alt_teacher:null
    }]};
    if(/FROM school_calendar_exceptions e/.test(sql))return {rows:calendar};
+   if(/FROM school_operating_days/.test(sql))return {rowCount:1,rows:[{is_operating_day:true}]};
    if(/FROM manual_attendance_marks m/.test(sql))return {rows:[{total:conflicts}]};
    if(/FROM class_adviser_assignments ca/.test(sql))return {rows:sf2};
    if(/FROM class_attendance_finalizations/.test(sql))return {

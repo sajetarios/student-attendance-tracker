@@ -165,7 +165,15 @@ function registerMissingScanRoutes(app,pool,{authenticateSchoolClient,requireSch
    }
    await c.query('UPDATE staff_missing_scan_requests SET claimed_time=$3::time,explanation=$4,status=\'PENDING_HEAD\',evidence_bytes=NULL,evidence_type=NULL,evidence_reference=NULL,evidence_uploaded_at=NULL,evidence_uploaded_by=NULL,head_note=NULL,head_user_id=NULL,head_reviewed_at=NULL,verified_time=NULL,updated_at=NOW() WHERE school_id=$1 AND request_id=$2',
     [req.auth.schoolId,row.request_id,claimedTime,explanation]);
-   await audit(c,req,'MISSING_SCAN_CLARIFIED',row.request_id,{claimedTime});
+   await audit(c,req,'MISSING_SCAN_CLARIFIED',row.request_id,{
+    claimedTime,
+    previousStatus:row.status,
+    previousHeadNote:row.head_note||null,
+    previousHeadUserId:row.head_user_id||null,
+    previousHeadReviewedAt:row.head_reviewed_at||null,
+    previousVerifiedTime:row.verified_time||null,
+    previousEvidenceReference:row.evidence_reference||null
+   });
    await c.query('COMMIT');return res.json({status:'PENDING_HEAD'});
   }catch(e){await c.query('ROLLBACK').catch(()=>{});return error(res,e);}finally{c.release();}
  });
@@ -253,19 +261,20 @@ function registerMissingScanRoutes(app,pool,{authenticateSchoolClient,requireSch
     if(mode==='DOCUMENT_EXCEPTION')status='DOCUMENTED';
     else{
      await require('./attendance-authorization-conflicts').lockStaffAuthorization(c,req.auth.schoolId,row.staff_user_id);
-     const [dtr,leave,ob,calendar]=await Promise.all([
-      c.query('SELECT dtr_slot AS slot,to_char(occurred_at AT TIME ZONE \'Asia/Manila\',\'HH24:MI\') AS time FROM staff_attendance_events WHERE school_id=$1 AND staff_user_id=$2 AND school_date=$3::date AND event_kind=\'DTR_SLOT\' AND verification_status=\'VERIFIED\'',
-       [req.auth.schoolId,row.staff_user_id,schoolDate]),
-      c.query('SELECT 1,leave_session FROM staff_form48_approved_leaves WHERE school_id=$1 AND staff_user_id=$2 AND revoked_at IS NULL AND start_date<=$3::date AND end_date>=$3::date LIMIT 1',
-       [req.auth.schoolId,row.staff_user_id,schoolDate]),
-      c.query('SELECT 1 FROM staff_official_business_requests WHERE school_id=$1 AND staff_user_id=$2 AND status=\'APPROVED\' AND starts_at<(($3::date+INTERVAL \'1 day\') AT TIME ZONE \'Asia/Manila\') AND ends_at>($3::date::timestamp AT TIME ZONE \'Asia/Manila\') LIMIT 1',
-       [req.auth.schoolId,row.staff_user_id,schoolDate]),
-      c.query('SELECT 1 FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date=$2::date LIMIT 1',
-       [req.auth.schoolId,schoolDate])
-     ]);
-     const leaveBlocked=leave.rowCount&&!(['AM','PM'].includes(leave.rows[0]?.leave_session)&&await require('./staff-leave-sessions').partialDutySlotAllowed(c,req.auth.schoolId,row.staff_user_id,schoolDate,row.slot,new Date(schoolDate+'T'+verifiedTime+':00+08:00')));
-     if(leaveBlocked||ob.rowCount||calendar.rowCount){
-      await c.query('ROLLBACK');return res.status(409).json({error:'Approved leave, OB or a calendar exception requires separate reconciliation. Use documented-exception policy; no official time was created.'});
+     const dtr=await c.query('SELECT dtr_slot AS slot,to_char(occurred_at AT TIME ZONE \'Asia/Manila\',\'HH24:MI\') AS time FROM staff_attendance_events WHERE school_id=$1 AND staff_user_id=$2 AND school_date=$3::date AND event_kind=\'DTR_SLOT\' AND verification_status=\'VERIFIED\'',
+      [req.auth.schoolId,row.staff_user_id,schoolDate]);
+     const leave=await c.query("SELECT leave_session FROM staff_form48_approved_leaves WHERE school_id=$1 AND staff_user_id=$2 AND revoked_at IS NULL AND start_date<=$3::date AND end_date>=$3::date UNION ALL SELECT 'FULL' AS leave_session FROM school_users WHERE school_id=$1 AND user_id=$2 AND teacher_status='ON_LEAVE' AND leave_start_date<=$3::date AND expected_return_date>=$3::date",
+      [req.auth.schoolId,row.staff_user_id,schoolDate]);
+     const ob=await c.query("SELECT 1 FROM staff_official_business_requests WHERE school_id=$1 AND staff_user_id=$2 AND status='APPROVED' AND starts_at<(($3::date+INTERVAL '1 day') AT TIME ZONE 'Asia/Manila') AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END)>($3::date::timestamp AT TIME ZONE 'Asia/Manila') LIMIT 1",
+      [req.auth.schoolId,row.staff_user_id,schoolDate]);
+     const calendar=await c.query("SELECT 1 FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date=$2::date AND exception_type='CLOSED' LIMIT 1",
+      [req.auth.schoolId,schoolDate]);
+     const dayReview=await c.query("SELECT day_reviews->>$3 AS status FROM staff_form48_monthly_reviews WHERE school_id=$1 AND staff_user_id=$2 AND report_month=date_trunc('month',$3::date)::date",
+      [req.auth.schoolId,row.staff_user_id,schoolDate]);
+     const leaveBlocked=leave.rowCount>0&&!(leave.rowCount===1&&['AM','PM'].includes(leave.rows[0]?.leave_session)&&await require('./staff-leave-sessions').partialDutySlotAllowed(c,req.auth.schoolId,row.staff_user_id,schoolDate,row.slot,new Date(schoolDate+'T'+verifiedTime+':00+08:00')));
+     const reviewedBlocked=['ABSENT','EXCUSED'].includes(dayReview.rows[0]?.status);
+     if(leaveBlocked||ob.rowCount||calendar.rowCount||reviewedBlocked){
+      await c.query('ROLLBACK');return res.status(409).json({error:'Approved leave, OB, prior Form 48 day review, or a school closure requires separate reconciliation. Use documented-exception policy; no official time was created.'});
      }
      const other=Object.fromEntries(dtr.rows.map(x=>[x.slot,x.time]));
      const verified=verifiedTime;

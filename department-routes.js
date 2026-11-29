@@ -326,29 +326,46 @@ function registerDepartmentRoutes(app, pool, auth) {
     try {
       const result = await pool.query(
         `SELECT p.period_id AS "periodId", p.period_name AS "periodName", p.grade_level AS "gradeLevel",
-                p.section, p.subject_name AS "subjectName", p.classroom, p.department_id AS "departmentId",
+                p.section, COALESCE(sub.subject_name, p.subject_name) AS "subjectName",
+                COALESCE(adj.classroom, p.classroom) AS classroom, p.department_id AS "departmentId",
                 COALESCE(d.department_name, 'Unassigned') AS "departmentName",
-                to_char(p.start_time,'HH24:MI') AS "startTime", to_char(p.end_time,'HH24:MI') AS "endTime",
+                to_char(COALESCE(adj.start_time, p.start_time),'HH24:MI') AS "startTime",
+                to_char(COALESCE(adj.end_time, p.end_time),'HH24:MI') AS "endTime",
                 p.grace_minutes AS "graceMinutes", a.teacher_user_id AS "teacherUserId",
                 teacher.display_name AS "teacherName", teacher.active AS "teacherActive",
                 teacher.teacher_status AS "teacherStatus", teacher.leave_type AS "leaveType",
                 to_char(teacher.leave_start_date,'YYYY-MM-DD') AS "leaveStartDate",
                 to_char(teacher.expected_return_date,'YYYY-MM-DD') AS "expectedReturnDate",
                 teacher.leave_auto_reactivate AS "leaveAutoReactivate",
-                cover.substitution_id AS "substitutionId", cover.substitute_teacher_user_id AS "substituteTeacherUserId",
-                substitute.display_name AS "substituteTeacherName", gate.event_id AS "effectiveTeacherTimeInId",
+                cover.substitution_id AS "substitutionId",
+                COALESCE(adj_teacher.user_id, cover.substitute_teacher_user_id) AS "substituteTeacherUserId",
+                COALESCE(adj_teacher.display_name, substitute.display_name) AS "substituteTeacherName",
+                gate.event_id AS "effectiveTeacherTimeInId",
                 CASE
-                  WHEN a.teacher_user_id IS NULL THEN 'NO_TEACHER'
-                  WHEN cover.substitution_id IS NOT NULL AND $2::date=(NOW() AT TIME ZONE 'Asia/Manila')::date
-                       AND (NOW() AT TIME ZONE 'Asia/Manila')::time > p.start_time + make_interval(mins => p.grace_minutes)
+                  WHEN a.teacher_user_id IS NULL AND adj_teacher.user_id IS NULL THEN 'NO_TEACHER'
+                  WHEN COALESCE(adj_teacher.user_id, cover.substitute_teacher_user_id) IS NOT NULL
+                       AND $2::date=(NOW() AT TIME ZONE 'Asia/Manila')::date
+                       AND (NOW() AT TIME ZONE 'Asia/Manila')::time > COALESCE(adj.start_time, p.start_time) + make_interval(mins => p.grace_minutes)
                        AND gate.event_id IS NULL THEN 'COVERAGE_CHECK_IN_NOT_RECORDED'
-                  WHEN cover.substitution_id IS NOT NULL THEN 'COVERED'
-                  WHEN teacher.teacher_status='ON_LEAVE'
-                       AND $2::date BETWEEN teacher.leave_start_date AND teacher.expected_return_date THEN 'ON_LEAVE_UNCOVERED'
+                  WHEN COALESCE(adj_teacher.user_id, cover.substitute_teacher_user_id) IS NOT NULL THEN 'COVERED'
+                  WHEN (
+                    (teacher.teacher_status='ON_LEAVE' AND $2::date BETWEEN teacher.leave_start_date AND teacher.expected_return_date)
+                    OR EXISTS(SELECT 1 FROM staff_form48_approved_leaves fl
+                      WHERE fl.school_id=p.school_id AND fl.staff_user_id=a.teacher_user_id AND fl.revoked_at IS NULL
+                        AND $2::date BETWEEN fl.start_date AND fl.end_date
+                        AND (COALESCE(fl.leave_session,'FULL')='FULL'
+                          OR (fl.session_start IS NOT NULL AND fl.session_end IS NOT NULL
+                              AND COALESCE(adj.start_time, p.start_time) < fl.session_end
+                              AND COALESCE(adj.end_time, p.end_time) > fl.session_start)))
+                    OR EXISTS(SELECT 1 FROM staff_official_business_requests ob
+                      WHERE ob.school_id=p.school_id AND ob.staff_user_id=a.teacher_user_id AND ob.status='APPROVED'
+                        AND ob.starts_at < (($2::date + COALESCE(adj.end_time, p.end_time)) AT TIME ZONE 'Asia/Manila')
+                        AND (CASE WHEN ob.completion_status='VERIFIED' THEN GREATEST(ob.ends_at, ob.completion_at) ELSE ob.ends_at END) > (($2::date + COALESCE(adj.start_time, p.start_time)) AT TIME ZONE 'Asia/Manila'))
+                  ) THEN 'ON_LEAVE_UNCOVERED'
                   WHEN teacher.active=FALSE THEN 'TEACHER_INACTIVE'
                   WHEN $2::date > (NOW() AT TIME ZONE 'Asia/Manila')::date THEN 'SCHEDULED'
                   WHEN $2::date=(NOW() AT TIME ZONE 'Asia/Manila')::date
-                       AND (NOW() AT TIME ZONE 'Asia/Manila')::time <= p.start_time + make_interval(mins => p.grace_minutes) THEN 'WAITING_FOR_START'
+                       AND (NOW() AT TIME ZONE 'Asia/Manila')::time <= COALESCE(adj.start_time, p.start_time) + make_interval(mins => p.grace_minutes) THEN 'WAITING_FOR_START'
                   WHEN $2::date=(NOW() AT TIME ZONE 'Asia/Manila')::date AND gate.event_id IS NULL THEN 'CHECK_IN_NOT_RECORDED'
                   ELSE 'ASSIGNED'
                 END AS "coverageStatus"
@@ -356,6 +373,10 @@ function registerDepartmentRoutes(app, pool, auth) {
          LEFT JOIN school_departments d ON d.school_id=p.school_id AND d.department_id=p.department_id
          LEFT JOIN teacher_period_assignments a ON a.school_id=p.school_id AND a.period_id=p.period_id
          LEFT JOIN school_users teacher ON teacher.school_id=a.school_id AND teacher.user_id=a.teacher_user_id
+         LEFT JOIN schedule_day_adjustments adj ON adj.school_id=p.school_id AND adj.period_id=p.period_id AND adj.school_date=$2::date
+         LEFT JOIN school_subjects sub ON sub.school_id=adj.school_id AND sub.subject_id=adj.subject_id
+         LEFT JOIN school_users adj_teacher ON adj_teacher.school_id=p.school_id AND adj_teacher.user_id=adj.teacher_user_id
+           AND adj.adjustment_type IN ('SUBSTITUTE','REPLACE')
          LEFT JOIN LATERAL (
            SELECT ts.substitution_id, ts.substitute_teacher_user_id FROM teacher_period_substitutions ts
            WHERE ts.school_id=p.school_id AND ts.period_id=p.period_id AND ts.status='ACTIVE'
@@ -363,11 +384,34 @@ function registerDepartmentRoutes(app, pool, auth) {
            ORDER BY ts.created_at DESC LIMIT 1
          ) cover ON TRUE
          LEFT JOIN school_users substitute ON substitute.school_id=p.school_id AND substitute.user_id=cover.substitute_teacher_user_id
-         LEFT JOIN teacher_gate_events gate ON gate.school_id=p.school_id
-          AND gate.teacher_user_id=COALESCE(cover.substitute_teacher_user_id,a.teacher_user_id)
-          AND gate.school_date=$2::date AND gate.event_type='TIME_IN'
+         LEFT JOIN LATERAL (
+           SELECT event_id FROM (
+             SELECT e.event_id, e.occurred_at FROM staff_attendance_events e
+             WHERE e.school_id=p.school_id
+               AND e.staff_user_id=COALESCE(adj_teacher.user_id, cover.substitute_teacher_user_id, a.teacher_user_id)
+               AND e.school_date=$2::date AND e.event_kind='GATE_MOVEMENT' AND e.gate_direction='IN'
+               AND e.verification_status='VERIFIED'
+             UNION ALL
+             SELECT t.event_id, t.occurred_at FROM teacher_gate_events t
+             WHERE t.school_id=p.school_id
+               AND t.teacher_user_id=COALESCE(adj_teacher.user_id, cover.substitute_teacher_user_id, a.teacher_user_id)
+               AND t.school_date=$2::date AND t.event_type='TIME_IN'
+           ) g ORDER BY g.occurred_at ASC LIMIT 1
+         ) gate ON TRUE
          WHERE p.school_id=$1 AND p.active=TRUE
-         ORDER BY d.department_name, p.grade_level, p.section, p.start_time, p.period_name`,
+           AND COALESCE(adj.adjustment_type,'')<>'CANCEL'
+           AND (p.effective_from IS NULL OR p.effective_from<=$2::date)
+           AND (p.effective_to IS NULL OR p.effective_to>=$2::date)
+           AND (
+             NOT EXISTS(SELECT 1 FROM class_period_days any_d WHERE any_d.school_id=p.school_id AND any_d.period_id=p.period_id)
+             OR EXISTS(SELECT 1 FROM class_period_days w WHERE w.school_id=p.school_id AND w.period_id=p.period_id AND w.weekday=EXTRACT(DOW FROM $2::date)::int)
+             OR EXISTS(SELECT 1 FROM school_calendar_exceptions ce
+               JOIN school_calendar_exception_periods cep ON cep.school_id=ce.school_id AND cep.exception_id=ce.exception_id
+               WHERE ce.school_id=p.school_id AND ce.calendar_date=$2::date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS') AND cep.period_id=p.period_id)
+           )
+           AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=p.school_id AND ce.calendar_date=$2::date
+             AND (ce.exception_type='CLOSED' OR (ce.exception_type='CLASS_SUSPENSION' AND (ce.suspension_time IS NULL OR COALESCE(adj.end_time, p.end_time)>ce.suspension_time))))
+         ORDER BY d.department_name, p.grade_level, p.section, COALESCE(adj.start_time, p.start_time), p.period_name`,
         [req.auth.schoolId, schoolDate]
       );
       // The server derives each tab's scope from the authenticated Department Head.

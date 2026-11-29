@@ -6,7 +6,11 @@ const code=fs.readFileSync('staff-ob-routes.js','utf8');
 const schema=fs.readFileSync('migrations/051_staff_smart_attendance_foundation.sql','utf8');
 function fixture(role='TEACHER',departmentId='d1',conflict=false){
  const handlers=new Map(),queries=[],auth={type:'SCHOOL_USER',schoolId:'s1',userId:'u1',role,departmentId};
- const db={query:async(sql,params)=>{queries.push({sql,params});if(sql.includes('SELECT 1 FROM staff_official_business_requests current_ob'))return {rowCount:conflict?1:0,rows:conflict?[{}]:[]};return {rowCount:1,rows:[{request_id:'id1',staff_user_id:'employee1',status:sql.includes('PENDING_ADMIN')?'APPROVED':'PENDING_ADMIN'}]};},
+ const db={query:async(sql,params)=>{queries.push({sql,params});
+  if(sql.includes('SELECT 1 FROM staff_official_business_requests current_ob'))return {rowCount:conflict?1:0,rows:conflict?[{}]:[]};
+  if(sql.includes('FROM staff_official_business_requests')&&sql.includes("status IN ('PENDING_HEAD','PENDING_ADMIN','APPROVED')"))return {rowCount:0,rows:[]};
+  if(sql.includes('FROM staff_form48_approved_leaves'))return {rowCount:0,rows:[]};
+  return {rowCount:1,rows:[{request_id:'id1',staff_user_id:'employee1',status:sql.includes('PENDING_ADMIN')?'APPROVED':'PENDING_ADMIN'}]};},
   release(){}};
  const pool={query:db.query,connect:async()=>db};
  registerStaffObRoutes({get:(p,...h)=>handlers.set('GET '+p,h),post:(p,...h)=>handlers.set('POST '+p,h)},pool,

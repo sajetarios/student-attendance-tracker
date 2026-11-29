@@ -47,17 +47,17 @@ test('disjoint afternoon OB and morning leave remain independent; intersecting O
 const row={status:'APPROVED',revision:3,requester_role:'TEACHER',staff_user_id:'employee',leave_session:'FULL',start_date:'2026-11-23',end_date:'2026-11-27',certified_working_days:'5.000',credit_account:'VSC'};
 const input={decision:'SHORTEN',endDate:'2026-11-25',certifiedWorkingDays:3,approvalReference:'SIGNED-1',reason:'Authorized early return',documentId:'a6831ee2-24db-42b2-9d27-39d130eb11f1',revision:3,approvedOn:'2026-11-26',approverName:'Authorized officer',approverPosition:'Principal',evidenceVerified:true};
 const ledger=[{entry_kind:'USED',credit_account:'VSC',signed_days:'-5.000'}];
-test('only documented revision can restore the unused net credit; stale or ambiguous ledger rejected',()=>{
+test('only documented revision can shorten approved leave; stale revision or extended end date rejected without internal credit ledger',()=>{
  assert.equal(parseRevision({...input,evidenceVerified:false}),null);
- assert.equal(planRevision(row,parseRevision(input),ledger).restoredDays,2);
+ assert.equal(planRevision(row,parseRevision(input),ledger).restoredDays,0);
  assert.equal(planRevision({...row,revision:4},parseRevision(input),ledger),null);
- assert.equal(planRevision(row,parseRevision(input),[]),null);
+ assert.equal(planRevision(row,parseRevision(input),[]).restoredDays,0);
  assert.equal(planRevision(row,parseRevision({...input,endDate:'2026-11-30'}),ledger),null);
  assert.equal(planRevision({...row,credit_account:'NONE'},parseRevision(input),[]).restoredDays,0);
 });
-test('cancellation restores original net debit once, and no applicant or Department Head can authorize it',()=>{
+test('cancellation requires authorized officer without internal credit ledger deductions; no applicant or Department Head can authorize it',()=>{
  const cancel=parseRevision({...input,decision:'CANCEL'});
- assert.equal(planRevision(row,cancel,ledger).restoredDays,5);
+ assert.equal(planRevision(row,cancel,ledger).restoredDays,0);
  assert.equal(planRevision({...row,status:'CANCELLED'},cancel,ledger),null);
  assert.equal(allowReviewer('PRINCIPAL','reviewer',null,row,'REVISION'),true);
  assert.equal(allowReviewer('PRINCIPAL','employee',null,row,'REVISION'),false);
