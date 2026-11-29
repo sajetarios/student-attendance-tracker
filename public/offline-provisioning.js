@@ -27,33 +27,42 @@
  }
  async function run(id){
   const role=id.role;
-  let checkpoint, known=false;
+  let checkpoint, known=false, phase='STORAGE_CHECK';
   try{
    checkpoint=await store().checkpoint(role);known=true;
+   phase='SERVER_CONTEXT';
    const context=await request('/api/auth/offline-context');
    if(!same(id,context?.expected)){
     await store().revoke(role,checkpoint);
     return {status:'ACCOUNT_CHANGED'};
    }
-   if(!await store().revokeOtherRoles(role,checkpoint))return {status:'LOCKED'};
+   phase='ROLE_SCOPE';
+   if(!await store().revokeOtherRoles(role,checkpoint))return {status:'LOCKED',reason:'GENERATION_CHANGED'};
    // Avoid new key generation/lease requests on every visibility event when
    // the same session, issuer and current valid grant already cover this role.
    const prior=await store().authorize(role);
    if(prior&&same(id,prior)&&prior.epoch===context.expected.epoch&&prior.kid===context.kid&&
       prior.expiresAt<=context.expiresAt&&prior.expiresAt-Date.now()>5*60*1000)
     return {status:'READY',renewed:false};
+   phase='DEVICE_KEY';
    const attempt=await store().begin(role,context,checkpoint);
    checkpoint=attempt.generation;
+   phase='SIGNED_LEASE';
    const lease=await request('/api/auth/offline-lease',{devicePublicKey:attempt.devicePublicKey});
    // Confirm the session independently after issuance, not from lease claims.
+   phase='SESSION_CONFIRMATION';
    const confirmed=await request('/api/auth/offline-context');
    if(!sameContext(context,confirmed)){
     await store().revoke(role,checkpoint);
     return {status:'ACCOUNT_CHANGED'};
    }
+   phase='LOCAL_VERIFICATION';
    if(!await store().complete(role,checkpoint,lease,confirmed)){
-    await store().revoke(role,checkpoint);
-    return {status:'LOCKED'};
+    const revoked=await store().revoke(role,checkpoint);
+    // A failed device proof or clock check is not a server denial. Still fail
+    // closed and retry only via a newly authenticated context. A superseded
+    // generation must never undo another tab's logout or account switch.
+    return revoked?{status:'VERIFICATION_FAILED',reason:Date.now()<confirmed.serverTime?'DEVICE_CLOCK_BEHIND':'DEVICE_PROOF_REJECTED'}:{status:'LOCKED',reason:'GENERATION_CHANGED'};
    }
    return {status:'READY',renewed:true};
   }catch(error){
@@ -64,9 +73,10 @@
      if(error.status===401)await store().revokeAll(role,checkpoint);
      else await store().revoke(role,checkpoint);
     }catch{return {status:'STORAGE_UNAVAILABLE'};}
-    return {status:'LOCKED'};
+    return {status:'LOCKED',reason:'SERVER_DENIED',httpStatus:error.status};
    }
-   return {status:'UNAVAILABLE'};
+   const storagePhase=['STORAGE_CHECK','DEVICE_KEY','ROLE_SCOPE','LOCAL_VERIFICATION'].includes(phase);
+   return {status:storagePhase?'STORAGE_UNAVAILABLE':'UNAVAILABLE',reason:phase,httpStatus:Number.isInteger(error?.status)?error.status:null};
   }
  }
  function provision(user){

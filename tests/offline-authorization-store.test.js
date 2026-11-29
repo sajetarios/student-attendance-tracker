@@ -182,3 +182,20 @@ test('a delayed 401 cannot revoke a newer authenticated role',async()=>{
  release();await pending;
  assert.equal((await b.authorize('GATE_KEEPER')).accountId,'guard-b');
 });
+
+ test('Gatekeeper preparation identifies server failure without authorizing offline',async()=>{
+ const d=device(),input=d.inputs('GATE_KEEPER'),api=d.reopen(async()=>({ok:false,status:503}));
+ const result=await api.provision(input.user);
+ assert.equal(result.status,'UNAVAILABLE');assert.equal(result.reason,'SERVER_CONTEXT');assert.equal(result.httpStatus,503);
+ assert.equal(await api.authorize('GATE_KEEPER'),null);
+ });
+ test('device clock behind server reports distinct verification failure and recovers only after valid fresh context',async()=>{
+ const d=device(),input=d.inputs('GATE_KEEPER');let serverAhead=true;
+ const api=d.reopen(async(path,opts)=>{
+  const fresh={...input,now:input.now+(serverAhead?1000:0)};
+  return {ok:true,json:async()=>path.endsWith('offline-context')?offlineAuthorizationContext(fresh):issueOfflineLease({...fresh,...JSON.parse(opts.body)})};
+ });
+ const result=await api.provision(input.user);
+ assert.equal(result.status,'VERIFICATION_FAILED');assert.equal(result.reason,'DEVICE_CLOCK_BEHIND');assert.equal(await api.authorize('GATE_KEEPER'),null);
+ serverAhead=false;assert.equal((await api.provision(input.user)).status,'READY');assert.ok(await api.authorize('GATE_KEEPER'));
+ });
