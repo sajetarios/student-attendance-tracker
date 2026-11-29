@@ -409,29 +409,7 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
    res.json({staff:q.rows});
   }catch(e){sqlErr(res,e);}
  });
- app.post('/api/staff-leave/credits/opening',...auth,async(req,res)=>{
-  return res.status(410).json({error:'Leave credits are managed exclusively by HR. Attendigo records attendance documentation only.'});
-  if(req.auth.role!=='SCHOOL_ADMIN')return res.status(403).json({error:'School Admin authorization required.'});
-  const staffId=String(req.body?.staffUserId||''),account=String(req.body?.creditAccount||'').toUpperCase(),
-   days=positiveDays(req.body?.openingDays),note=String(req.body?.notes||'').trim();
-  if(!UUID.test(staffId)||!['VSC','VL','SL','CTO'].includes(account)||!days||note.length>500)
-   return res.status(400).json({error:'Valid employee, account and certified opening days are required.'});
-  const c=await pool.connect();
-  try{
-   await c.query('BEGIN');
-   const staff=await c.query("SELECT 1 FROM school_users WHERE school_id=$1 AND user_id=$2 AND role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','GATE_KEEPER')",[req.auth.schoolId,staffId]);
-   if(!staff.rowCount){await c.query('ROLLBACK');return res.status(404).json({error:'Employee not found in this school.'});}
-   await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',[req.auth.schoolId+':credits:'+staffId+':'+account]);
-   const duplicate=await c.query("SELECT 1 FROM staff_leave_credit_entries WHERE school_id=$1 AND staff_user_id=$2 AND credit_account=$3 AND entry_kind='OPENING' AND status<>'VOID' LIMIT 1",[req.auth.schoolId,staffId,account]);
-   if(duplicate.rowCount){await c.query('ROLLBACK');return res.status(409).json({error:'An opening balance already exists for this employee/account. Use documented adjustments after verification.'});}
-   const id=randomUUID();
-   await c.query("INSERT INTO staff_leave_credit_entries(credit_entry_id,school_id,staff_user_id,credit_account,entry_kind,signed_days,activity_kind,status,entered_by_user_id,notes) VALUES($1,$2,$3,$4,'OPENING',$5,'OTHER','PROPOSED',$6,$7)",
-    [id,req.auth.schoolId,staffId,account,days,req.auth.userId,note]);
-   await audit(c,req,'LEAVE_OPENING_BALANCE_PROPOSED',id,{staffUserId:staffId,account,days});
-   await c.query('COMMIT');res.status(201).json({entryId:id,status:'PROPOSED',notice:'Opening balance submitted for supporting certification and verification; it is not yet available.'});
-  }catch(e){await c.query('ROLLBACK').catch(()=>{});sqlErr(res,e);}
-  finally{c.release();}
- });
+ app.post('/api/staff-leave/credits/opening',...auth,(_req,res)=>res.status(410).json({error:'Leave credits are managed exclusively by HR. Attendigo records attendance documentation only.'}));
  app.get('/api/staff-leave/credits/pending',...auth,async(req,res)=>{
   if(!['SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(req.auth.role))
    return res.status(403).json({error:'Authorized school verification access required.'});
@@ -456,56 +434,8 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
    res.json({staffUserId:wanted,balances:balances.rows,entries:entries.rows});
   }catch(e){sqlErr(res,e);}
  });
- app.post('/api/staff-leave/credits',...auth,async(req,res)=>{
-  return res.status(410).json({error:'Leave credits are managed exclusively by HR. Attendigo records attendance documentation only.'});
-  const kind=String(req.body?.activityKind||'OTHER').toUpperCase(),
-   account=String(req.body?.creditAccount||'VSC').toUpperCase(),
-   days=positiveDays(req.body?.proposedDays),date=String(req.body?.activityDate||''),
-   hours=req.body?.hours==null?null:Number(req.body.hours),
-   policy=String(req.body?.policyReference||'').trim().slice(0,160),
-   notes=String(req.body?.notes||'').trim();
-  if(!['VSC','VL','SL','CTO'].includes(account)||!['SEMINAR','BRIGADA_ESKWELA','TEACHING_OVERLOAD','OTHER'].includes(kind)||
-    !days||!dateOk(date)||(hours!==null&&(!Number.isFinite(hours)||hours<=0||hours>1000))||notes.length>1500)
-   return res.status(400).json({error:'Valid credit account, documented activity date, hours and proposed credit days required.'});
-  try{
-   const id=randomUUID();
-   await pool.query('INSERT INTO staff_leave_credit_entries(credit_entry_id,school_id,staff_user_id,credit_account,entry_kind,signed_days,activity_kind,activity_date,hours,policy_reference,notes,status,entered_by_user_id) VALUES($1,$2,$3,$4,\'EARNED\',$5,$6,$7,$8,$9,$10,\'PROPOSED\',$3)',
-    [id,req.auth.schoolId,req.auth.userId,account,days,kind,date,hours,policy,notes]);
-   res.status(201).json({entryId:id,status:'PROPOSED',notice:'Claim saved for validation. No credit is available until authorized verification.'});
-  }catch(e){sqlErr(res,e);}
- });
- app.post('/api/staff-leave/credits/:id/verify',...auth,async(req,res)=>{
-  return res.status(410).json({error:'Leave credits are managed exclusively by HR. Attendigo records attendance documentation only.'});
-  if(!UUID.test(req.params.id))return res.status(400).json({error:'Valid claim required.'});
-  const reference=String(req.body?.approvalReference||'').trim(),
-   approvedDays=positiveDays(req.body?.approvedDays);
-  if(reference.length<3||reference.length>120||!approvedDays)
-   return res.status(400).json({error:'Enter officially approved days and the signed Special Order/certification reference.'});
-  const c=await pool.connect();
-  try{
-   await c.query('BEGIN');
-   const found=await c.query('SELECT e.*,u.role AS claimant_role FROM staff_leave_credit_entries e JOIN school_users u ON u.school_id=e.school_id AND u.user_id=e.staff_user_id WHERE e.school_id=$1 AND e.credit_entry_id=$2 FOR UPDATE OF e',
-    [req.auth.schoolId,req.params.id]);
-   const e=found.rows[0];
-   if(!e){await c.query('ROLLBACK');return res.status(404).json({error:'Credit claim not found.'});}
-   if(e.status!=='PROPOSED'||req.auth.userId===e.staff_user_id||
-    !(req.auth.role==='SCHOOL_ADMIN'||(req.auth.role==='DEPARTMENT_HEAD'&&e.claimant_role==='SCHOOL_ADMIN'))){
-    await c.query('ROLLBACK');return res.status(403).json({error:'A separate authorized verifier is required; only proposed claims can be certified.'});
-   }
-   const sourceDoc=await c.query("SELECT 1 FROM staff_leave_documents WHERE school_id=$1 AND credit_entry_id=$2 AND document_kind IN ('SPECIAL_ORDER','CERTIFICATION') LIMIT 1",[req.auth.schoolId,e.credit_entry_id]);
-   if(!sourceDoc.rowCount){await c.query('ROLLBACK');return res.status(409).json({error:'Attach the signed Special Order or official leave-credit certification before granting credits.'});}
-   const existing=await c.query('SELECT 1 FROM staff_leave_credit_entries WHERE school_id=$1 AND staff_user_id=$2 AND credit_account=$3 AND activity_kind=$4 AND approval_reference=$5 AND status=\'VERIFIED\' AND entry_kind=\'EARNED\' LIMIT 1',
-    [req.auth.schoolId,e.staff_user_id,e.credit_account,e.activity_kind,reference]);
-   if(existing.rowCount){await c.query('ROLLBACK');return res.status(409).json({error:'This official reference is already credited for this employee/activity.'});}
-   await c.query('UPDATE staff_leave_credit_entries SET signed_days=$3,status=\'VERIFIED\',approval_reference=$4,verified_by_user_id=$5,verified_at=now() WHERE school_id=$1 AND credit_entry_id=$2',
-    [req.auth.schoolId,e.credit_entry_id,approvedDays,reference,req.auth.userId]);
-   await audit(c,req,'LEAVE_CREDIT_CERTIFIED',e.credit_entry_id,{creditAccount:e.credit_account,approvedDays,approvalReference:reference});
-   await c.query('COMMIT');
-   res.json({entryId:e.credit_entry_id,status:'VERIFIED',approvedDays});
-  }catch(e){await c.query('ROLLBACK').catch(()=>{});sqlErr(res,e);}
-  finally{c.release();}
- });
-
+ app.post('/api/staff-leave/credits',...auth,(_req,res)=>res.status(410).json({error:'Leave credits are managed exclusively by HR. Attendigo records attendance documentation only.'}));
+ app.post('/api/staff-leave/credits/:id/verify',...auth,(_req,res)=>res.status(410).json({error:'Leave credits are managed exclusively by HR. Attendigo records attendance documentation only.'}));
  // Official supporting evidence is private, tenant-scoped, access-checked and never a public asset.
  const readDocument=express.raw({type:['application/pdf','image/png','image/jpeg'],limit:'4mb'});
  const cleanFilename=s=>String(s||'supporting-document').replace(/[^a-zA-Z0-9 ._()-]/g,'_').slice(0,120);
