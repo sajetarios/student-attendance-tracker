@@ -219,7 +219,7 @@
   function newRequest(){
    const details=document.createElement('details');details.className='leave-card leave-start-application';details.innerHTML=
     '<summary>＋ New Leave Request</summary>'+
-    '<div class="leave-form-intro"><span>Complete this application first. After saving, use the <strong>Print prefilled CSC Form No. 6</strong> action on your request.</span>'+
+    '<div class="leave-form-intro"><span>Complete this application first. After saving, use the <strong>Print prefilled CSC Form No. 6</strong> action on your request. Leave credit balances are maintained by your school\'s external HR system.</span>'+
     '<a class="leave-btn" href="/leave-form6.html?template=1" target="_blank" rel="noopener">View blank CSC Form No. 6</a></div>'+
     '<form id="leaveNewForm" class="leave-form">'+
     '<fieldset><legend>Leave type and dates</legend>'+
@@ -289,8 +289,8 @@
      birthdayMessage.textContent='Birthday-related Special Privilege Leave generally excludes employees under the teaching leave system. Contact your School Admin to confirm a different permitted leave category; your birthday alone does not create an entitlement.';
     }else if(certifiedScheme==='REGULAR_VL_SL'){
      birthdayMessage.textContent=leaveTypeControl.value==='SPECIAL_PRIVILEGE'
-      ?'Birthday-related Special Privilege Leave has been selected. The School Admin must verify eligibility and remaining annual SPL days (maximum three in a calendar year).'
-      :'Birthday-related occasions may qualify for Special Privilege Leave for eligible non-teaching personnel. The School Admin must verify eligibility and remaining SPL days.';
+      ?'Birthday-related Special Privilege Leave has been selected. HR verifies eligibility and remaining annual SPL days in the external HR system.'
+      :'Birthday-related occasions may qualify for Special Privilege Leave for eligible non-teaching personnel. HR verifies eligibility and remaining SPL days externally.';
      birthdayAction.hidden=leaveTypeControl.value==='SPECIAL_PRIVILEGE';
     }else{
      birthdayMessage.textContent='Birthday-related Special Privilege Leave may apply to eligible non-teaching staff. Your leave scheme is not yet verified; ask your School Admin to confirm before choosing this category.';
@@ -306,9 +306,9 @@
      const basis=start.value>today?'Advance-filed':end.value&&end.value<today?
       'Post-absence filing — return date subject to verification':'During ongoing absence';
      sickInfo.textContent=basis+' sick leave. Notify your supervisor of unexpected illness and submit CSC Form No. 6 as applicable. '+
-      (verifiedTeaching?'Verified VSC is proposed for illness.':
-       verifiedRegular?'Verified Sick Leave is proposed for illness.':
-       'The applicable leave scheme remains subject to official verification.')+
+      (verifiedTeaching?'Classified under teaching VSC scheme (credits tracked externally by HR).':
+       verifiedRegular?'Classified under regular VL/SL scheme (credits tracked externally by HR).':
+       'Leave scheme classification remains subject to official verification.')+
       ' An authorized officer checks medical evidence and dates; filing alone does not change the DTR. For advance-filed illness or illness over five consecutive days, supporting medical evidence or an appropriate affidavit is required under the existing approval checks.';
     }else sickInfo.hidden=true;
     const nonCommutable=['SPECIAL_PRIVILEGE','WELLNESS'].includes(leaveType);
@@ -321,9 +321,9 @@
      :'Request only if permitted for your leave type. Attendigo records your choice on Form 6; it does not process payments.';
     typeInfo.hidden=!['SPECIAL_PRIVILEGE','WELLNESS'].includes(leaveType);
     typeInfo.textContent=leaveType==='SPECIAL_PRIVILEGE'
-     ?'Special Privilege Leave is generally for eligible non-teaching personnel, up to three days per year. Teachers under the teaching leave scheme are excluded. The School Admin must verify the remaining annual allowance before approval.'
+     ?'Special Privilege Leave is generally for eligible non-teaching personnel, up to three days per year. Teachers under the teaching leave scheme are excluded. External HR verifies remaining annual allowance.'
      :leaveType==='WELLNESS'
-       ?'2026 Wellness Leave is a separate, non-cumulative, non-commutable leave benefit. The School Admin must verify eligibility, the annual entitlement and supporting requirements.'
+       ?'2026 Wellness Leave is a separate, non-cumulative, non-commutable leave benefit. External HR verifies eligibility and annual entitlement.'
        :'';
     // The server also independently enforces certified teaching-personnel restrictions.
     leaveTypeControl.setCustomValidity(leaveType==='SPECIAL_PRIVILEGE'&&verifiedTeaching
@@ -369,8 +369,6 @@
      }
     }
     const payload=Object.fromEntries(['leaveType','startDate','endDate','reason','details','commutation','leaveSession'].map(k=>[k,String(d.get(k)||'')]));
-    // The application no longer exposes credit selection. Preserve explicit VSC
-    // requests and existing verified sick-leave mapping; do not invent an entitlement.
     payload.creditAccount=payload.leaveType==='VSC'?'VSC':payload.leaveType==='SICK'?(certifiedScheme==='TEACHING_VSC'?'VSC':certifiedScheme==='REGULAR_VL_SL'?'SL':'NONE'):payload.leaveType==='VACATION'&&certifiedScheme==='REGULAR_VL_SL'?'VL':'NONE';
     // Disabled controls are excluded from FormData, so preserve the chosen
     // Not requested value for non-commutable leave.
@@ -483,13 +481,21 @@
        esc(r.filingBasis==='POST_RETURN'?'Filed after absence; verify return date':
         r.filingBasis==='ADVANCE'?'Submitted in advance':r.filingBasis==='DURING_ABSENCE'?
         'Submitted during absence':'Submission date not classified')+
-       ' · Credit account is finalized only after official verification.</p>':'')+
+       ' · Leave credits are maintained in the school\'s external HR system.</p>':'')+
      (r.externalReference?'<p>Approval reference: '+esc(r.externalReference)+'</p>':'')+
      '<div class="leave-actions"></div>';
     const buttons=card.querySelector('.leave-actions');
     buttons.append(buttonFor('Print prefilled CSC Form No. 6',()=>{
      window.open('/leave-form6.html?requestId='+encodeURIComponent(r.requestId),'_blank');
     }));
+    if(r.staffUserId===user.userId&&['PENDING_HEAD','PENDING_ADMIN','PENDING_EXTERNAL'].includes(r.status)){
+     buttons.append(buttonFor('Withdraw request',async()=>{
+      const msg='Withdraw this pending leave request? You can file a new request later if needed.';
+      const ok=await window.AppDialog.confirm(msg,{title:'Withdraw leave request',confirmText:'Withdraw',variant:'danger'});
+      if(!ok)return;
+      action('Withdrawing leave request',()=>call('/requests/'+r.requestId+'/cancel','POST',{reason:'Withdrawn by applicant'}));
+     }));
+    }
     if(r.staffUserId===user.userId&&!['APPROVED','REJECTED','DECLINED_HEAD','CANCELLED'].includes(r.status)){
      attachDocument(card,r,'APPLICATION');
      if(r.leaveType==='SICK'){
@@ -511,7 +517,7 @@
     }
     async function review(endpoint,decision,request){
      const message='Review note (required for disapproval):';
-     const note=window.AppDialog ? await window.AppDialog.prompt(message,'',{title:'Review leave request',label:'Review note',inputType:'textarea',required:decision==='REJECT',confirmText:'Save review'}) : window.prompt(message,'');
+     const note=await window.AppDialog.prompt(message,'',{title:'Review leave request',label:'Review note',inputType:'textarea',required:decision==='REJECT',confirmText:'Save review'});
      if(note===null)return;
      action('Saving review',()=>call('/requests/'+r.requestId+'/'+endpoint,'POST',{decision,note,...request}));
     }

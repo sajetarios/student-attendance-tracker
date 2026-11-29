@@ -20,7 +20,16 @@
  };
  const today=toDay(new Date());
  const minDate=new Date(Date.parse(today+'T00:00:00Z')-MAX_AGE_DAYS*86400000).toISOString().slice(0,10);
- let latest=null,classImpact=null,abort=null,sequence=0,activeSection='overview',currentRole=null;
+ let latest=null,classImpact=null,abort=null,sequence=0,activeSection='overview',currentRole=null,currentUserId=null;
+ async function revokeAndRedirectToLogin(){
+  window.__attendigoVerifiedSession=null;
+  window.AttendigoOfflineAccount?.clear?.();
+  try{await window.AttendigoOfflineLifecycle?.revokeAll?.();}catch{}
+  for(const key of ['schoolAttendance.accessToken','schoolAttendance.user','schoolAttendance.expiresAt']){
+   try{sessionStorage.removeItem(key);}catch{}
+  }
+  window.location.replace('/portal-login.html');
+ }
  const buttons=[...document.querySelectorAll('[data-section]')];
  const sectionMap={overview:'overviewPanel',departments:'departmentsPanel',
   staff:'staffPanel',priorities:'prioritiesPanel',definitions:'definitionsPanel',badge:'badgePanel',personal:'personalPanel',students:'studentsPanel',calendar:'calendarPanel',security:'securityPanel',reports:'reportsPanel',notifications:'notificationsPanel',assistant:'assistantPanel'};
@@ -68,7 +77,7 @@
  }
  async function getSession(){
   const response=await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'});
-  if(response.status===401){window.location.replace('/portal-login.html');return null;}
+  if(response.status===401){await revokeAndRedirectToLogin();return null;}
   if(!response.ok)throw Error('Could not verify your staff session ('+response.status+').');
   const data=await response.json();
   if(data.user?.mustChangePassword){
@@ -268,8 +277,8 @@
    if(!res.ok)throw Error(data.error||'Unable to complete leave request.');
    return data;
   }
-  const context={user:{role:currentRole},body,message,
-   call:(path,method='GET',data)=>request(path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),
+  const context={user:{role:currentRole,userId:currentUserId},body,message,
+   call:(path,method='GET',data)=>request(path,{method,headers:{'Content-Type':'application/json'},body:data!==undefined?JSON.stringify(data):undefined}),
    upload:(path,file,kind)=>request(path,{method:'POST',headers:{'Content-Type':file.type,'x-document-kind':kind,'x-filename':encodeURIComponent(file.name)},body:file}),
    async action(label,save){
     if(body.inert)return;
@@ -336,7 +345,10 @@
   try{
    const approving=decision==='APPROVE';
    const completion=request.status==='APPROVED'&&request.completionStatus==='PENDING_PRINCIPAL';
-   const note=await window.AppDialog.prompt(completion?(approving?'Verify the certified evidence and actual OB completion time for '+request.staffName+'. This does not create a clock punch.':'Reject the reported OB completion for '+request.staffName+'?'):approving?'Confirm that you personally signed the required physical travel authorization for '+request.staffName+'. Do not confirm if it has not been signed.':'Disapprove this official business request for '+request.staffName+'?','',{title:approving?'Confirm handwritten signature':'Disapprove official business',label:approving?'Optional note':'Reason for disapproval',inputType:'textarea',maxLength:1000,validate:value=>value.length<=1000&&(approving||value.trim().length>0)||'Enter a valid note (maximum 1000 characters).',confirmText:approving?(completion?'Evidence verified — approve':'I have signed — authorize'):'Disapprove',variant:approving?undefined:'danger'});
+   const dialogTitle=completion
+    ?(approving?'Verify OB completion':'Reject OB completion')
+    :(approving?'Confirm handwritten signature':'Disapprove official business');
+   const note=await window.AppDialog.prompt(completion?(approving?'Verify the certified evidence and actual OB completion time for '+request.staffName+'. This does not create a clock punch.':'Reject the reported OB completion for '+request.staffName+'?'):approving?'Confirm that you personally signed the required physical travel authorization for '+request.staffName+'. Do not confirm if it has not been signed.':'Disapprove this official business request for '+request.staffName+'?','',{title:dialogTitle,label:approving?'Optional note':'Reason for disapproval',inputType:'textarea',maxLength:1000,validate:value=>value.length<=1000&&(approving||value.trim().length>0)||'Enter a valid note (maximum 1000 characters).',confirmText:approving?(completion?'Evidence verified — approve':'I have signed — authorize'):'Disapprove',variant:approving?undefined:'danger'});
    if(note===null)return;
    const response=await fetch('/api/staff-attendance/official-business/'+encodeURIComponent(request.requestId)+(completion?'/completion-decide':'/decide'),{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(completion?{decision,note,evidenceVerified:approving}:{decision,note,signedAuthorization:approving})});
    const data=await response.json().catch(()=>({}));
@@ -471,8 +483,9 @@
    for(const row of cases.slice(0,60)){
     const card=make('article','principal-class-impact-row');
     const head=make('div','principal-class-impact-row-head');
+    const gradeLabel=row.gradeLevel?(/^grade\b/i.test(String(row.gradeLevel).trim())?String(row.gradeLevel).trim():'Grade '+row.gradeLevel):'';
     const title=make('strong',null,[
-     row.gradeLevel?'Grade '+row.gradeLevel:'',
+     gradeLabel,
      row.section||'Section not recorded'
     ].filter(Boolean).join(' · '));
     const when=make('span',null,row.date+' · '+(row.startTime||'—')+'–'+(row.endTime||'—'));
@@ -662,7 +675,7 @@
    if($('departmentFilter').value)query.set('departmentId',$('departmentFilter').value);
    const response=await fetch('/api/principal/overview?'+query.toString(),
     {credentials:'same-origin',cache:'no-store',signal:abort.signal});
-   if(response.status===401){window.location.replace('/portal-login.html');return;}
+   if(response.status===401){await revokeAndRedirectToLogin();return;}
    const data=await response.json().catch(()=>({}));
    if(!response.ok)throw Error(data.error||'Report request failed ('+response.status+').');
    if(current!==sequence)return;
@@ -675,7 +688,7 @@
     if($('departmentFilter').value)coverageQuery.set('departmentId',$('departmentFilter').value);
     const coverageResponse=await fetch('/api/principal/class-impact?'+coverageQuery,
      {credentials:'same-origin',cache:'no-store',signal:abort.signal});
-    if(coverageResponse.status===401){window.location.replace('/portal-login.html');return;}
+    if(coverageResponse.status===401){await revokeAndRedirectToLogin();return;}
     const info=await coverageResponse.json().catch(()=>({}));
     if(!coverageResponse.ok)throw Error(info.error||'Class coverage request failed ('+coverageResponse.status+').');
     if(current!==sequence)return;
@@ -726,7 +739,7 @@
     fetch('/api/staff-attendance/my/dtr?date='+encodeURIComponent(date),opts),
     fetch('/api/teacher/my-gate-attendance?from='+encodeURIComponent(date)+'&to='+encodeURIComponent(date),opts)
    ]);
-   if(d.status===401||g.status===401){window.location.replace('/portal-login.html');return;}
+   if(d.status===401||g.status===401){await revokeAndRedirectToLogin();return;}
    const dtr=await d.json().catch(()=>({})),gate=await g.json().catch(()=>({}));
    if(!d.ok||!g.ok)throw Error(dtr.error||gate.error||'Could not verify your attendance.');
    if(request!==personalRevision)return;
@@ -758,7 +771,7 @@
   $('badgeNotice').textContent='Checking your staff identity…';
   try{
    const response=await fetch('/api/staff-attendance/my/badge',{method:'POST',credentials:'same-origin',cache:'no-store'});
-   if(response.status===401){window.location.replace('/portal-login.html');return;}
+   if(response.status===401){await revokeAndRedirectToLogin();return;}
    const data=await response.json().catch(()=>({}));
    if(!response.ok)throw Error(data.error||'Your badge is unavailable.');
    $('principalBadgeImage').src=data.qrCode;
@@ -776,7 +789,7 @@
 
 
  const showList=(id,rows,render,empty)=>{
-  const host=$(id);host.replaceChildren();
+  const host=$(id);if(!host)return;host.replaceChildren();
   if(!Array.isArray(rows)){host.append(make('p','source-note','Source unavailable.'));return;}
   if(!rows.length){host.append(make('p','source-note',empty||'No records found.'));return;}
   for(const row of rows.slice(0,30)){
@@ -793,16 +806,17 @@
   workspaceLoading=(async()=>{
    try{
     const response=await fetch('/api/principal/workspace?date='+encodeURIComponent($('reportDate').value),{credentials:'same-origin',cache:'no-store'});
-    if(response.status===401){window.location.replace('/portal-login.html');return;}
+    if(response.status===401){await revokeAndRedirectToLogin();return;}
     const data=await response.json().catch(()=>({}));
     if(!response.ok)throw Error(data.error||'Leadership details unavailable.');
-    showList('principalCreditsList',sectionRows(data,'leaveCredits'),x=>[
-     x.account||'Credit account',String(x.balance||0)+' verified days'],'No certified credit entries available.');
     const weekdays=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
     showList('principalOperatingDays',sectionRows(data,'operatingDays'),x=>[
      weekdays[Number(x.dayOfWeek)]||'Day '+x.dayOfWeek,x.operating?'Scheduled operating day':'Not scheduled'],'Operating days have not been configured.');
     showList('principalCalendarEvents',sectionRows(data,'calendar'),x=>[
-     x.date||'School date',String(x.type||'Recorded exception').replaceAll('_',' ')],'No calendar exceptions recorded in the next 45 days.');
+     (x.date||'School date')+(x.title?' · '+x.title:''),
+     String(x.type||'Recorded exception').replaceAll('_',' ')+
+      (x.suspensionTime?' (from '+String(x.suspensionTime).slice(0,5)+')':x.dismissalTime?' (dismissal '+String(x.dismissalTime).slice(0,5)+')':'')
+    ],'No calendar exceptions recorded in the next 45 days.');
     $('principalCalendarStatus').textContent='School-scoped calendar sources · '+data.date;
     const keeper=sectionRows(data,'gatekeeperAccounts')?.[0];
     const movements=sectionRows(data,'gateActivity')?.[0];
@@ -814,8 +828,8 @@
     $('principalGatePending').textContent=pending?fmt(pending.pendingEvents):'—';
     $('principalSecurityStatus').textContent='Selected school date '+data.date+' · verified source data only';
    }catch(err){
-    for(const id of ['principalCreditsList','principalOperatingDays','principalCalendarEvents']){
-     $(id).textContent='Source currently unavailable. '+errorText(err);
+    for(const id of ['principalOperatingDays','principalCalendarEvents']){
+     const el=$(id);if(el)el.textContent='Source currently unavailable. '+errorText(err);
     }
     $('principalCalendarStatus').textContent='School calendar unavailable.';
     $('principalSecurityStatus').textContent='Gate overview unavailable.';
@@ -828,7 +842,7 @@
   label.textContent='Reading your notifications…';host.replaceChildren();
   try{
    const response=await fetch('/api/notifications?limit=30',{credentials:'same-origin',cache:'no-store'});
-   if(response.status===401){window.location.replace('/portal-login.html');return;}
+   if(response.status===401){await revokeAndRedirectToLogin();return;}
    const data=await response.json().catch(()=>({}));
    if(!response.ok)throw Error(data.error||'Notification service unavailable.');
    showList('principalNotificationList',data.notifications,x=>[
@@ -890,7 +904,7 @@
   if(!currentRole)return;
   try{
    const response=await fetch('/api/principal/sdo-requests',{credentials:'same-origin',cache:'no-store'});
-   if(response.status===401){window.location.replace('/portal-login.html');return;}
+   if(response.status===401){await revokeAndRedirectToLogin();return;}
    const data=await response.json().catch(()=>({}));
    if(!response.ok)throw Error(data.error||'Unable to load SDO applications.');
    const list=$('principalSdoRequestList');
@@ -903,7 +917,7 @@
       make('small',null,sdoPhase(r)+' · '+String(r.startDate||'').slice(0,10)),
       make('small',null,r.handoffReference?'SDO reference: '+r.handoffReference:'School Admin will record the SDO submission'));
     if(r.kind==='LEAVE'){
-     const form=make('button','quiet-button','View CSC Form 6 data');
+     const form=make('button','quiet-button','Print prefilled CSC Form 6');
      form.type='button';form.addEventListener('click',()=>void showForm6(r.requestId));item.append(form);
     }
     if(r.kind==='OB'&&r.signedFilename){
@@ -920,32 +934,16 @@
   }
  }
  async function showForm6(id){
-  const url='/api/staff-leave/requests/'+encodeURIComponent(id)+'/form6';
-  const response=await fetch(url,{credentials:'same-origin',cache:'no-store'});
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok){$('principalLeaveFormStatus').textContent=data.error||'Form 6 prefill unavailable.';return;}
-  const req=data.request||{};
-  const summary='CSC Form No. 6 prefill data\\n'+
-    'Employee: '+(req.staffName||'')+'\\n'+
-    'School: '+(req.schoolName||'')+'\\n'+
-    'Leave: '+(req.leaveType||'')+'\\n'+
-    'Start: '+String(req.startDate||'').slice(0,10)+'\\n'+
-    'End: '+String(req.endDate||'').slice(0,10)+'\\n'+
-    'Estimated school working days: '+(data.estimatedSchoolWorkingDays??'Unverified')+'\\n'+
-    'Status: '+(req.status||'')+'\\n\\n'+
-    'This is prefill data, not the signed official CSC Form 6.';
-  const blob=new Blob([summary],{type:'text/plain;charset=utf-8'});
-  const href=URL.createObjectURL(blob),link=document.createElement('a');
-  link.href=href;link.download='principal-leave-form6-prefill-'+id+'.txt';
-  document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(href),0);
+  window.open('/leave-form6.html?requestId='+encodeURIComponent(id),'_blank','noopener');
  }
  async function submitPrincipalLeave(){
   const form=$('principalLeaveForm'),status=$('principalLeaveFormStatus');
+  const button=form.querySelector('[type="submit"]');
   if(button.disabled||!form.reportValidity())return;
-  const data=new FormData(form),button=form.querySelector('[type="submit"]');
+  const data=new FormData(form);
   button.disabled=true;status.textContent='Submitting leave application…';
   try{
-   const payload={leaveType:data.get('leaveType'),creditAccount:data.get('creditAccount'),
+   const payload={leaveType:data.get('leaveType'),creditAccount:'NONE',
     startDate:data.get('startDate'),endDate:data.get('endDate'),
     reason:data.get('reason'),details:'',commutation:'NOT_REQUESTED'};
    const response=await fetch('/api/staff-leave/requests',{method:'POST',credentials:'same-origin',
@@ -959,8 +957,9 @@
  }
  async function submitPrincipalOb(){
   const form=$('principalObForm'),status=$('principalObFormStatus');
-  if(!form.reportValidity())return;
-  const data=new FormData(form),button=form.querySelector('[type="submit"]');
+  const button=form.querySelector('[type="submit"]');
+  if(button.disabled||!form.reportValidity())return;
+  const data=new FormData(form);
   button.disabled=true;status.textContent='Submitting official business…';
   try{
    const start=new Date(String(data.get('startsAt'))),end=new Date(String(data.get('endsAt')));
@@ -993,8 +992,14 @@
       make('span',null,String(memo.category||'GENERAL').replaceAll('_',' ')+' · '+
        (memo.audience==='ALL_USERS'?'All school users':'School personnel only')));
     const windowText=memo.effectiveDate?(memo.effectiveDate+(memo.endDate?' through '+memo.endDate:' · end not specified')):'No defined effective period';
-    item.append(make('span',null,windowText+
-     (memo.dtrHours?' · Temporary prescribed DTR hours':memo.classPeriodMinutes?' · Shortened teaching periods':' · Announcement only')));
+    const effectBadge=memo.dtrHours
+     ?' · Temporary prescribed DTR hours'
+     :memo.classPeriodMinutes
+      ?' · Shortened teaching periods'
+      :memo.suspensionTime
+       ?' · Class suspension from '+String(memo.suspensionTime).slice(0,5)+' (personnel DTR unchanged)'
+       :' · Announcement only';
+    item.append(make('span',null,windowText+effectBadge));
     const actions=make('div','principal-memo-links');
     const link=make('button','text-link','View memorandum in dashboard');
     link.type='button';
@@ -1013,7 +1018,21 @@
      }catch(e){count.textContent=errorText(e);}
      finally{count.disabled=false;}
     });
-    actions.append(count);item.append(actions);host.append(item);
+    actions.append(count);
+    const revoke=make('button','quiet-button','Revoke / Archive');
+    revoke.type='button';revoke.addEventListener('click',async()=>{
+     const msg='Revoke and archive "'+memo.title+'"? Future unrecorded schedule/calendar directives linked to this memo will be reverted without altering historical attendance records.';
+     const ok=await window.AppDialog.confirm(msg,{title:'Revoke memorandum',confirmText:'Revoke and archive',variant:'danger'});
+     if(!ok)return;
+     revoke.disabled=true;
+     try{
+      const r=await fetch('/api/school-memos/'+encodeURIComponent(memo.memoId)+'/revoke',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason:'Revoked by Principal'})});
+      const detail=await r.json().catch(()=>({}));
+      if(!r.ok)throw Error(detail.error||'Unable to revoke memorandum.');
+      void loadMemoAdmin();void loadWorkspace();void window.AttendigoSchoolMemos?.refresh?.({published:true});
+     }catch(e){status(errorText(e),'error');revoke.disabled=false;}
+    });
+    actions.append(revoke);item.append(actions);host.append(item);
    }
   }catch(e){host.replaceChildren(make('p','source-note','Memoranda unavailable: '+errorText(e)));}
  }
@@ -1096,7 +1115,7 @@
      'Announcement only: no DTR or timetable rules will change.');
   button.disabled=true;
   try{
-   const headers={...(hasFile?{'Content-Type':file.type,'x-filename':file.name}:{}),
+   const headers={...(hasFile?{'Content-Type':file.type,'x-filename':encodeURIComponent(file.name)}:{}),
       'x-memo-title':encodeURIComponent(String(data.get('title'))),'x-memo-summary':encodeURIComponent(String(data.get('summary')||'')),
       'x-memo-category':category,'x-memo-audience':audience,'x-memo-effective-date':effectiveDate,
       'x-memo-end-date':endDate,'x-memo-apply-dtr':String(applyDtr),
@@ -1110,7 +1129,7 @@
     if(!check.ok)throw Error(plan.error||'Unable to preview timetable.');
     publishMessage+=' '+plan.changedPeriods+' class/period changes across '+plan.dates.length+' date(s). Examples: '+plan.sample.map(p=>p.date+' '+p.gradeLevel+' '+p.section+' '+p.startTime+'–'+p.endTime).join('; ')+'.';
    }
-   if(!(window.AppDialog ? await window.AppDialog.confirm(publishMessage,{title:'Publish memorandum',confirmText:'Publish'}) : window.confirm(publishMessage)))return;
+   if(!await window.AppDialog.confirm(publishMessage,{title:'Publish memorandum',confirmText:'Publish'}))return;
    feedback.textContent='Publishing memorandum and creating school notifications…';
    const response=await fetch('/api/school-memos',{method:'POST',credentials:'same-origin',cache:'no-store',headers,body:hasFile?file:undefined});
    const result=await response.json().catch(()=>({}));
@@ -1188,17 +1207,16 @@
   $('signOut').addEventListener('click',async()=>{
    const button=$('signOut');button.disabled=true;
    try{
-    const r=await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin',cache:'no-store'});
-    if(!r.ok)throw Error('Sign-out failed. Please retry.');
+    try{await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin',cache:'no-store'});}catch{}
     try{await window.AttendigoOfflineLifecycle?.signOut?.();}catch{}
-    sessionStorage.removeItem('schoolAttendance.accessToken');
-    sessionStorage.removeItem('schoolAttendance.user');
-    window.location.replace('/portal-login.html');
+    await revokeAndRedirectToLogin();
    }catch(error){status(error.message,'error');button.disabled=false;}
   });
   const me=await getSession();if(!me)return;
+  window.__attendigoVerifiedSession={user:me};
   try{window.dispatchEvent(new CustomEvent('attendigo:session-verified',{detail:{user:me}}));}catch{}
   currentRole=me.role;
+  currentUserId=me.userId||null;
   const openLeaveLink=()=>{if(location.hash==='#leaveApprovals')switchSection('priorities');};
   window.addEventListener('hashchange',openLeaveLink);openLeaveLink();
   $('principalMemoPublishPanel').hidden=currentRole!=='PRINCIPAL';

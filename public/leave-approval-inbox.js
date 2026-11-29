@@ -129,7 +129,7 @@
     createInput('Reason for cancellation or early return','textarea','reason',true,{maxLength:1000}),
     createInput('Signed revised decision (PDF, JPG or PNG)','file','file',true,{accept:'.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png'}));
   const confirm=make('label','leave-inbox-field');const check=make('input');check.type='checkbox';check.name='evidenceVerified';check.required=true;
-  confirm.append(check,make('span',null,'I verified the signed authorization and certified unused leave/credits.'));form.append(confirm);
+  confirm.append(check,make('span',null,'I verified the signed authorization and revised leave dates.'));form.append(confirm);
   const submit=make('button','leave-primary','Record signed revision');submit.type='submit';form.append(submit);
   form.addEventListener('submit',e=>{
    e.preventDefault();if(!form.reportValidity())return;
@@ -166,7 +166,7 @@
   timeline.forEach(([label,done],i)=>{
    const dot=make('span',done?'leave-inbox-stage is-done':'leave-inbox-stage',label);
    dot.title=done?'Recorded':'Awaiting this step or step not applicable';
-   if(record.status==='REJECTED'&&i===3)dot.classList.add('is-done');
+   if(record.status==='REJECTED'&&i===2)dot.classList.add('is-done');
    track.append(dot);
   });
   article.append(track);
@@ -174,8 +174,27 @@
   actions.append(makeButton('CSC Form No. 6','leave-btn',()=>{
    window.open('/leave-form6.html?requestId='+encodeURIComponent(record.requestId),'_blank');
   }));
+  const docsHost=make('div','leave-inbox-documents');
+  docsHost.hidden=true;
+  actions.append(makeButton('Supporting documents','leave-btn',async()=>{
+   if(!docsHost.hidden){docsHost.hidden=true;return;}
+   docsHost.hidden=false;
+   docsHost.textContent='Loading supporting documents…';
+   try{
+    const res=await ctx.call('/requests/'+encodeURIComponent(record.requestId)+'/documents');
+    docsHost.replaceChildren();
+    const docs=Array.isArray(res.documents)?res.documents:[];
+    if(!docs.length){docsHost.append(make('p','leave-help','No supporting documents uploaded for this request.'));return;}
+    for(const doc of docs){
+     const link=make('a','leave-btn',String(doc.documentKind||'DOCUMENT').replaceAll('_',' ')+': '+(doc.originalFilename||'Document'));
+     link.href='/api/staff-leave/documents/'+encodeURIComponent(doc.documentId);
+     link.target='_blank';link.rel='noopener noreferrer';
+     docsHost.append(link);
+    }
+   }catch(err){docsHost.replaceChildren(make('p','leave-help',err.message||'Documents unavailable.'));}
+  }));
   if(ctx.openRequests&&(ctx.user.role!=='SCHOOL_ADMIN'||record.own))actions.append(makeButton(record.own?'My request details':'Open Leave Requests','leave-btn',ctx.openRequests));
-  article.append(actions);
+  article.append(actions,docsHost);
   if(record.own && !['APPROVED','REJECTED','DECLINED_HEAD','CANCELLED'].includes(record.status)){
    article.append(make('p','leave-help','Your request is awaiting the next authorized review. You cannot approve your own leave.'));
   }

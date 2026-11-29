@@ -20,7 +20,7 @@
     // Student identity is exclusively determined by the HttpOnly cookie.
     if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
     const response = await fetch(url, {...options, headers, cache: 'no-store'});
-    if (response.status === 401) { clearSession(); location.replace('/portal-login.html'); throw new Error('Your session expired. Please sign in again.'); }
+    if (response.status === 401) { try { await window.AttendigoOfflineLifecycle?.revokeAll?.(); } catch {} clearSession(); location.replace('/portal-login.html'); throw new Error('Your session expired. Please sign in again.'); }
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
     return data;
@@ -169,6 +169,10 @@
       $('studentAttendanceSummary').hidden = false;
       $('studentAttendanceCard').hidden = false;
       window.StudentClassQrScanner?.enable(currentUser);
+      try {
+        window.__attendigoVerifiedSession = { user: currentUser };
+        void window.AttendigoOfflineLifecycle?.provisionAndSnapshot?.(currentUser);
+      } catch {}
       $('studentPasswordForm').reset();
       feedback.textContent = 'Password changed successfully.';
       await loadAttendance();
@@ -183,8 +187,8 @@
   $('studentHistoryNext')?.addEventListener('click',()=>{historyPage++;renderAttendance();});
   $('studentRefresh').addEventListener('click', refresh);
   $('studentLogout').addEventListener('click', async () => {
-    try { await api('/api/auth/logout', {method:'POST'}); } catch {}
     try { await window.AttendigoOfflineLifecycle?.signOut?.(); } catch {}
+    try { await api('/api/auth/logout', {method:'POST'}); } catch {}
     clearSession(); location.replace('/portal-login.html');
   });
   async function init() {

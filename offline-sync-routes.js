@@ -58,6 +58,24 @@ async function isClassCalendarSuspended(db, schoolId, date) {
   return found.rowCount > 0;
 }
 
+async function isHistoricalClassQrSuspended(db, schoolId, date, referenceEpochMs) {
+  const found = await db.query(
+    `SELECT exception_type, to_char(suspension_time, 'HH24:MI') AS suspension_time
+     FROM school_calendar_exceptions
+     WHERE school_id=$1 AND calendar_date=$2::date
+       AND exception_type IN ('CLOSED', 'CLASS_SUSPENSION')
+     ORDER BY created_at DESC LIMIT 1`,
+    [schoolId, date]
+  );
+  if (!found.rowCount) return false;
+  const row = found.rows[0];
+  if (row.exception_type === 'CLOSED') return true;
+  if (!row.suspension_time) return true;
+  const cutMs = manilaTime(date, row.suspension_time).getTime();
+  const refMs = Number.isFinite(referenceEpochMs) ? referenceEpochMs : Date.now();
+  return refMs >= cutMs;
+}
+
 function actorIdentity(auth) {
   if (!auth || auth.mustChangePassword) return null;
   if (auth.type === 'STUDENT' && auth.schoolId && auth.studentAccountId) {
@@ -152,11 +170,28 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
       const exceptionPeriodSet = new Set((calendarException?.periodIds || []).map(String));
       const { evaluateClassSchedulePolicy } = require('./attendance-schedule-policy');
 
+      const audienceFilter = ['STUDENT', 'PARENT'].includes(actor.role) ? ['ALL_USERS'] : ['ALL_USERS', 'ALL_STAFF'];
+      const memosRes = await pool.query(
+        `SELECT memo_id AS "memoId", title, summary, category, audience,
+                to_char(effective_date, 'YYYY-MM-DD') AS "effectiveDate",
+                to_char(end_date, 'YYYY-MM-DD') AS "endDate",
+                dtr_hours AS "dtrHours",
+                class_period_minutes AS "classPeriodMinutes",
+                published_at AS "publishedAt"
+         FROM school_memoranda
+         WHERE school_id=$1 AND archived_at IS NULL
+           AND audience = ANY($2::text[])
+           AND (end_date IS NULL OR end_date >= $3::date)
+         ORDER BY published_at DESC LIMIT 20`,
+        [actor.schoolId, audienceFilter, today]
+      ).catch(() => ({ rows: [] }));
+
       const data = {
         school,
         serverDate: today,
         calendarException,
         operatingDays,
+        activeMemoranda: memosRes.rows,
         readOnly: !['GATE_KEEPER', 'TEACHER', 'STUDENT'].includes(actor.role)
       };
 
@@ -679,21 +714,37 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         });
       }
 
-      // Enforce school calendar suspension policy.
-      if (await isClassCalendarSuspended(client, req.auth.schoolId, grant.schoolDate)) {
+      // Enforce school calendar suspension policy against the signed token issuance time
+      // so morning check-ins remain valid if classes are suspended later in the afternoon.
+      if (await isHistoricalClassQrSuspended(client, req.auth.schoolId, grant.schoolDate, token.issuedAt)) {
         await client.query('ROLLBACK');
-        return res.status(410).json({ error: 'Classes were suspended for this school date.' });
+        return res.status(410).json({ error: 'Classes were suspended for this class time.' });
       }
 
-      // Enforce active enrollment in the exact class grade/section.
+      // Enforce period cancellation adjustments for this date.
+      const cancelledAdj = await client.query(
+        `SELECT 1 FROM schedule_day_adjustments
+         WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date AND adjustment_type='CANCEL' LIMIT 1`,
+        [req.auth.schoolId, grant.periodId, grant.schoolDate]
+      );
+      if (cancelledAdj.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(410).json({ error: 'This class period was cancelled for this date.' });
+      }
+
+      // Enforce active enrollment in the exact class grade/section (with legacy students table fallback).
       const eligible = await client.query(
         `SELECT 1 FROM students st
+         LEFT JOIN LATERAL (
+           SELECT e.grade_level, e.section FROM student_enrollments e
+           JOIN school_years sy ON sy.school_id=e.school_id AND sy.school_year_id=e.school_year_id
+           WHERE e.school_id=st.school_id AND e.student_id=st.student_id
+             AND e.enrollment_status='ENROLLED' AND sy.status='ACTIVE'
+           ORDER BY e.created_at DESC LIMIT 1
+         ) ae ON TRUE
          WHERE st.school_id=$1 AND st.student_id=$2 AND st.active=TRUE
-           AND EXISTS(SELECT 1 FROM student_enrollments e JOIN school_years sy
-             ON sy.school_id=e.school_id AND sy.school_year_id=e.school_year_id
-             WHERE e.school_id=st.school_id AND e.student_id=st.student_id
-               AND e.grade_level=$3 AND lower(e.section)=lower($4)
-               AND e.enrollment_status='ENROLLED' AND sy.status='ACTIVE')`,
+           AND COALESCE(ae.grade_level, st.grade_level)=$3
+           AND lower(COALESCE(ae.section, st.section))=lower($4)`,
         [req.auth.schoolId, req.auth.studentId, grant.gradeLevel, grant.section]
       );
       if (!eligible.rowCount) {

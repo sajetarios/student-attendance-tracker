@@ -84,6 +84,7 @@ test('Class Adviser import can explicitly map the file to an assigned section an
   assert.match(routes, /SELECT assignment_id AS "assignmentId",grade_level AS "gradeLevel",section FROM class_adviser_assignments/);
   assert.match(routes, /selectedScope\.gradeLevel/);
   assert.match(routes, /normalizeGradeLevel\(item\.gradeLevel\)/);
-  assert.match(routes, /qr_token=COALESCE\(students\.qr_token,EXCLUDED\.qr_token\)/);
+  assert.match(routes, /qr_token=COALESCE\(qr_token,gen_random_uuid\(\)\)/);
+  assert.match(routes, /WHERE school_id=\$1 AND student_id=\$2 AND active=TRUE AND archived_at IS NULL/);
   assert.match(routes, /VALUES\(\$1,\$2,\$3,\$4,\$5,\$6,\$7,\$8,\$9,gen_random_uuid\(\)\)/);
 });

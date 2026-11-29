@@ -9,9 +9,15 @@ function detectLogo(buffer) {
 }
 
 function registerSchoolRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles }) {
-  const staff = requireSchoolRoles('SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'TEACHER', 'GATE_KEEPER');
+  const staff = requireSchoolRoles('SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'TEACHER', 'GATE_KEEPER', 'PRINCIPAL');
   const admin = requireSchoolRoles('SCHOOL_ADMIN');
-  const schoolMember = requireSchoolRoles('SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'TEACHER', 'GATE_KEEPER', 'STUDENT', 'PARENT');
+  const allowedSchoolRoles = new Set(['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'TEACHER', 'GATE_KEEPER', 'PRINCIPAL', 'STUDENT', 'PARENT']);
+  const schoolMember = (req, res, next) => {
+    if (req.auth?.type === 'STUDENT') return next();
+    if (req.auth?.type !== 'SCHOOL_USER') return res.status(401).json({ error: 'Authentication required' });
+    if (allowedSchoolRoles.has(req.auth.role)) return next();
+    return res.status(403).json({ error: 'Forbidden' });
+  };
 
   app.get('/api/school/branding', authenticateSchoolClient, schoolMember, async (req, res) => {
     try {

@@ -43,7 +43,7 @@ function registerPlatformRoutes(app, pool, { authenticatePlatform, requirePlatfo
                NOW() AS "measuredAt"`);
       const usedBytes = Number(result.rows[0].databaseBytes);
       const configuredLimit = process.env.DATABASE_STORAGE_LIMIT_BYTES || '';
-      const validLimit = /^[1-9]\\d*$/.test(configuredLimit) ? Number(configuredLimit) : null;
+      const validLimit = /^[1-9]\d*$/.test(configuredLimit) ? Number(configuredLimit) : null;
       const limitBytes = Number.isSafeInteger(validLimit) && validLimit > 0 ? validLimit : null;
       const remainingBytes = limitBytes === null ? null : Math.max(0, limitBytes - usedBytes);
       return res.set('Cache-Control','no-store').json({

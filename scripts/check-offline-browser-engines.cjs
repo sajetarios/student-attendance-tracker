@@ -305,12 +305,12 @@ async function runEngine(engineName, origin, state) {
       await brokenPage.locator('#offline-authorized-workspace').waitFor({ state: 'visible', timeout: 15000 });
       const brokenStrip = await brokenPage.locator('.ow-sync-strip').first().textContent();
       assert.match(brokenStrip, /Device storage could not be verified/, engineName + ' must accurately report permanent storage errors');
-      assert.match(brokenStrip, /QuotaExceededError/, engineName + ' must include non-sensitive storage error name');
-      await brokenPage.click('.ow-bottom-btn[data-view="diagnostics"]');
-      assert.equal(await brokenPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').isVisible(), false);
-      await brokenPage.locator('details[aria-label="Advanced Settings"] > summary').click();
-      const brokenDiag = await brokenPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').textContent();
-      assert.match(brokenDiag, /QuotaExceededError/, engineName + ' diagnostics must report permanent storage error');
+      // Teacher sees the actionable warning, not a technical settings panel.
+      assert.doesNotMatch(brokenStrip, /QuotaExceededError/);
+      assert.equal(await brokenPage.locator('[data-view="diagnostics"]').count(), 0);
+      assert.equal(await brokenPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').count(), 0);
+      const internalDiag = await brokenPage.evaluate(() => window.AttendigoOffline.getDiagnostics());
+      assert.equal(internalDiag.lastErrorName, 'QuotaExceededError', engineName + ' internal diagnostic must retain the real storage failure');
       await brokenPage.close();
 
       // Phase 4: Cold reopen confirms both records survived + responsive 320-1440px (bottom nav on mobile, sidebar on desktop) + reconnect sync without duplication/loss

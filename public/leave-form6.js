@@ -93,10 +93,17 @@
    put('recommendApprove','☐ For approval');
    put('recommendDisapprove','☑ For disapproval due to:');
    put('recommendationNote',r.headNote||'See Department Head recommendation.');
+  }else if(r.headReviewedAt){
+   put('recommendApprove','☑ For approval');
+   put('recommendDisapprove','☐ For disapproval due to:');
+   put('recommendationNote',r.headNote||'');
   }
   if(r.status==='APPROVED')put('officialName',(r.externalApprover||'')+' · '+(r.externalApproverPosition||'')+' (printed reference only; signature required)');
   else if(r.status==='DECLINED_HEAD')put('officialName','Not endorsed by Department Head; no official approval/disapproval recorded.');
-  else if(r.status==='REJECTED')put('disapproval','Disapproved'+(r.externalReference?' · '+r.externalReference:'')+'.');
+  else if(r.status==='REJECTED'){
+   put('disapproval','Disapproved'+(r.externalReference?' · '+r.externalReference:'')+'.');
+   put('officialName',[r.externalApprover,r.externalApproverPosition].filter(Boolean).join(' · ')||'Disapproved by authorized official');
+  }
   else if(r.status==='CANCELLED')put('officialName','Application cancelled.');
   else put('officialName','Authorization pending. Not approved.');
   const branded=await branding();

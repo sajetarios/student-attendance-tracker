@@ -58,7 +58,7 @@ test('Class coverage monitor distinguishes unassigned classes, leave, and missin
     assert.match(departmentRoutes, new RegExp(status));
   }
   assert.match(departmentRoutes, /teacher_gate_events/);
-  assert.match(departmentRoutes, /p\.start_time \+ make_interval\(mins => p\.grace_minutes\)/);
+  assert.match(departmentRoutes, /COALESCE\(adj\.start_time, p\.start_time\) \+ make_interval\(mins => p\.grace_minutes\)/);
   assert.match(portal, /window\.setInterval\([\s\S]*?loadTeacherCoverage\(true\)[\s\S]*?60000/);
   assert.match(portal, /Notification\.requestPermission/);
 });

@@ -57,7 +57,7 @@ function publicInboxRecord(r,auth){
   headReviewedAt:r.head_decided_at||null,
   schoolReviewedAt:r.admin_reviewed_at||null,
   officialDecisionAt:r.external_approved_on||null,
-  officialReference:own||auth.role==='SCHOOL_ADMIN'?r.external_reference||null:null,
+  officialReference:own||['SCHOOL_ADMIN','PRINCIPAL'].includes(auth.role)?r.external_reference||null:null,
   own,actions
  };
 }

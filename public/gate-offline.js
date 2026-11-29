@@ -119,29 +119,31 @@ async function registerShell(){
  // A populated installation cache alone does not establish navigation control.
  // Wait for the controller to activate and identify this release before promising
  // that a newly opened browser can load the scanner with no network.
- const release='attendigo-v486-unified-offline-first';
  const controlled=async()=>{
   const worker=navigator.serviceWorker.controller;
-  if(!worker||typeof MessageChannel!=='function')return false;
+  if(!worker||typeof MessageChannel!=='function')return null;
   return new Promise(resolve=>{
    const channel=new MessageChannel();let timer;
-   const finish=ok=>{clearTimeout(timer);channel.port1.close();resolve(ok);};
-   timer=setTimeout(()=>finish(false),1200);
-   channel.port1.onmessage=event=>finish(event.data?.offlineRelease===release);
-   try{worker.postMessage({type:'ATTENDIGO_OFFLINE_RELEASE'},[channel.port2]);}catch{finish(false);}
+   const finish=rel=>{clearTimeout(timer);channel.port1.close();resolve(rel);};
+   timer=setTimeout(()=>finish(null),1200);
+   channel.port1.onmessage=event=>{
+    const rel=String(event.data?.offlineRelease||'');
+    finish(/^attendigo-v\d+/.test(rel)?rel:null);
+   };
+   try{worker.postMessage({type:'ATTENDIGO_OFFLINE_RELEASE'},[channel.port2]);}catch{finish(null);}
   });
  };
- let ready=await controlled();
- if(!ready){
+ let activeRelease=await controlled();
+ if(!activeRelease){
   await new Promise(resolve=>{const service=navigator.serviceWorker;let timer;const done=()=>{clearTimeout(timer);service.removeEventListener('controllerchange',done);resolve();};service.addEventListener('controllerchange',done,{once:true});timer=setTimeout(done,6000);});
-  ready=await controlled();
+  activeRelease=await controlled();
  }
- if(!ready)throw Error('Offline app update is not active yet. Stay online and reopen this scanner before testing offline.');
+ if(!activeRelease)throw Error('Offline app update is not active yet. Stay online and reopen this scanner before testing offline.');
  // The service worker installs all public offline dependencies atomically.
- // Check a complete release cache, rather than creating an obsolete cache that
+ // Check the active release cache, rather than creating an obsolete cache that
  // the next service-worker activation will delete.
  const assets=['/gate-offline.html','/gate-offline.js?v=10','/offline-account-guard.js?v=2','/vendor/html5-qrcode.min.js','/app-dialog.js?v=1','/app-dialog.css?v=2','/offline-welcome.html'];
- for(const cacheName of (await caches.keys()).filter(name=>name===release)){
+ for(const cacheName of (await caches.keys()).filter(name=>name===activeRelease)){
   const results=await Promise.all(assets.map(asset=>caches.match(asset,{cacheName})));
   if(results.every(response=>response?.ok))return;
  }

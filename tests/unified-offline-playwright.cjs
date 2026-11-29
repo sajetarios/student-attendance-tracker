@@ -211,10 +211,10 @@ async function main() {
               worker.postMessage({ type: 'ATTENDIGO_OFFLINE_RELEASE' }, [ch.port2]);
             });
           });
-          if (swRelease === 'attendigo-v489-offline-navigation') break;
+          if (swRelease === 'attendigo-v491-system-integrity') break;
           await onlinePage.waitForTimeout(250);
         }
-        assert.equal(swRelease, 'attendigo-v489-offline-navigation', 'SW must be v489 for ' + roleName);
+        assert.equal(swRelease, 'attendigo-v491-system-integrity', 'SW must be v490 for ' + roleName);
         // A database existing is not proof of readiness: require a valid signed lease
         // and a decryptable snapshot before simulating loss of internet.
         await onlinePage.waitForFunction(async () => {
@@ -259,16 +259,23 @@ async function main() {
         assert.match(heading, /Verified offline workspace/, expectedPath + ' unlocked offline for ' + roleName);
         assert.equal(new URL(coldPage.url()).pathname, expectedPath, 'stayed at canonical route offline for ' + roleName);
 
-        // Verify Diagnostics tab works cleanly and reports healthy encrypted storage + v489 release
+        // All roles keep Sync Center. Only School Admin mounts diagnostics.
         assert.equal(await coldPage.locator('.ow-nav-btn[data-view="pending"]').innerText(), 'Sync Center');
-        assert.equal(await coldPage.locator('.ow-nav-btn[data-view="diagnostics"]').innerText(), 'Settings');
-        await coldPage.click('.ow-nav-btn[data-view="diagnostics"]');
-        assert.equal(await coldPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').isVisible(), false, 'advanced diagnostics must be collapsed');
-        await coldPage.locator('details[aria-label="Advanced Settings"] > summary').click();
-        assert.equal(await coldPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').isVisible(), true);
-        const diagText = await coldPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').textContent();
-        assert.match(diagText, /attendigo-v489-offline-navigation/);
-        assert.match(diagText, /Healthy/);
+        if (roleName === 'SCHOOL_ADMIN') {
+          assert.equal(await coldPage.locator('.ow-nav-btn[data-view="diagnostics"]').innerText(), 'Settings');
+          await coldPage.click('.ow-nav-btn[data-view="diagnostics"]');
+          assert.equal(await coldPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').isVisible(), false);
+          await coldPage.locator('details[aria-label="Advanced Settings"] > summary').click();
+          const diagText = await coldPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').textContent();
+          assert.match(diagText, /attendigo-v491-system-integrity/);
+          assert.match(diagText, /Healthy/);
+        } else {
+          assert.equal(await coldPage.locator('[data-view="diagnostics"]').count(), 0);
+          assert.equal(await coldPage.locator('details[aria-label="Advanced Settings"]').count(), 0);
+          assert.equal(await coldPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').count(), 0);
+          await coldPage.click('.ow-nav-btn[data-view="pending"]');
+          assert.equal(await coldPage.locator('[aria-label="Pending Attendance summary"]').last().isVisible(), true);
+        }
         await coldPage.click('.ow-nav-btn[data-view="workspace"]');
 
         let resultData = null;
@@ -534,7 +541,7 @@ async function main() {
       suite: 'unified-offline-playwright',
       engine: engineName,
       status: 'PASS',
-      swRelease: 'attendigo-v489-offline-navigation',
+      swRelease: 'attendigo-v491-system-integrity',
       rolesVerified: ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'PRINCIPAL', 'TEACHER', 'GATE_KEEPER', 'PARENT', 'STUDENT'],
       coldReopenVerified: true,
       noFalseStorageUnavailable: true,

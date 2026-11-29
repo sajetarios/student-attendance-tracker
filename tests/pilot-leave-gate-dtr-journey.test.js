@@ -124,6 +124,7 @@ function fixture(){
     workdays:form48Settings.workdays,regularHours:form48Settings.regularHours,
     saturdayHours:form48Settings.saturdayHours}]);
    if(s.includes('FROM school_calendar_exceptions'))return rows([]);
+   if(s.includes('FROM school_memoranda'))return rows([]);
    if(s.includes('FROM staff_official_business_requests'))return rows([]);
    if(s.includes('AS blocked'))return rows([{blocked:state.appliedLeaves.some(l=>
     l.start_date<='2026-11-24'&&l.end_date>='2026-11-24')}]);

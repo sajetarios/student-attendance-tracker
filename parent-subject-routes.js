@@ -58,12 +58,24 @@ function registerParentSubjectRoutes(app,pool,{authenticateSchoolClient,requireS
    const [periods,gate]=await Promise.all([
     pool.query(`
       SELECT p.period_id AS "periodId", p.period_name AS "periodName",
-        COALESCE(NULLIF(btrim(p.subject_name),''),p.period_name) AS "subjectName",
+        COALESCE(NULLIF(btrim(sub.subject_name),''),NULLIF(btrim(p.subject_name),''),p.period_name) AS "subjectName",
         COALESCE(a.start_time,p.start_time)::text AS "startTime",
         COALESCE(a.end_time,p.end_time)::text AS "endTime",
         COALESCE(a.adjustment_type,'') AS "adjustmentType",
-        EXISTS(SELECT 1 FROM school_calendar_exceptions x WHERE x.school_id=p.school_id
-           AND x.calendar_date=$4::date AND x.exception_type='CLOSED') AS closed,
+        (
+          EXISTS(SELECT 1 FROM school_calendar_exceptions x WHERE x.school_id=p.school_id
+            AND x.calendar_date=$4::date AND (
+              x.exception_type='CLOSED'
+              OR (x.exception_type='CLASS_SUSPENSION' AND (x.suspension_time IS NULL OR COALESCE(a.end_time,p.end_time)>x.suspension_time))
+              OR (x.exception_type='SHORTENED_DAY' AND x.dismissal_time IS NOT NULL AND COALESCE(a.end_time,p.end_time)>x.dismissal_time)
+            ))
+          OR (
+            EXISTS(SELECT 1 FROM school_operating_days od WHERE od.school_id=p.school_id
+              AND od.weekday=EXTRACT(DOW FROM $4::date)::int AND od.is_operating=FALSE)
+            AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions x WHERE x.school_id=p.school_id
+              AND x.calendar_date=$4::date AND x.exception_type IN ('OPEN','SPECIAL_CLASS'))
+          )
+        ) AS closed,
         EXISTS(SELECT 1 FROM class_attendance_finalizations f
            WHERE f.school_id=p.school_id AND f.period_id=p.period_id AND f.school_date=$4::date
              AND f.finalized=TRUE) AS finalized,
@@ -84,6 +96,7 @@ function registerParentSubjectRoutes(app,pool,{authenticateSchoolClient,requireS
         AND COALESCE(p.schedule_type,'CLASS')='CLASS'
       LEFT JOIN schedule_day_adjustments a ON a.school_id=p.school_id
         AND a.period_id=p.period_id AND a.school_date=$4::date
+      LEFT JOIN school_subjects sub ON sub.school_id=a.school_id AND sub.subject_id=a.subject_id
       LEFT JOIN manual_attendance_marks m ON m.school_id=p.school_id AND m.period_id=p.period_id
         AND m.student_id=s.student_id AND m.school_date=$4::date
       LEFT JOIN LATERAL (
@@ -102,6 +115,10 @@ function registerParentSubjectRoutes(app,pool,{authenticateSchoolClient,requireS
         AND (
           EXISTS(SELECT 1 FROM class_period_days d WHERE d.school_id=p.school_id AND d.period_id=p.period_id
             AND d.weekday=EXTRACT(DOW FROM $4::date)::int)
+          OR EXISTS(SELECT 1 FROM school_calendar_exceptions x
+            JOIN school_calendar_exception_periods ep ON ep.school_id=x.school_id AND ep.exception_id=x.exception_id
+            WHERE x.school_id=p.school_id AND x.calendar_date=$4::date
+              AND x.exception_type IN ('OPEN','SPECIAL_CLASS') AND ep.period_id=p.period_id)
           OR a.adjustment_type IS NOT NULL OR m.student_id IS NOT NULL OR qr.has_qr
           OR EXISTS(SELECT 1 FROM class_attendance_finalizations f
             WHERE f.school_id=p.school_id AND f.period_id=p.period_id AND f.school_date=$4::date)

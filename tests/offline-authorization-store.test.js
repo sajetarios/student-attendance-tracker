@@ -192,7 +192,7 @@ test('a delayed 401 cannot revoke a newer authenticated role',async()=>{
  test('device clock behind server reports distinct verification failure and recovers only after valid fresh context',async()=>{
  const d=device(),input=d.inputs('GATE_KEEPER');let serverAhead=true;
  const api=d.reopen(async(path,opts)=>{
-  const fresh={...input,now:input.now+(serverAhead?1000:0)};
+  const fresh={...input,expiresAt:new Date(input.now+3600000).toISOString(),now:input.now+(serverAhead?600001:0)};
   return {ok:true,json:async()=>path.endsWith('offline-context')?offlineAuthorizationContext(fresh):issueOfflineLease({...fresh,...JSON.parse(opts.body)})};
  });
  const result=await api.provision(input.user);

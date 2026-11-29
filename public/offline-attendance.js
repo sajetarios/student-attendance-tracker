@@ -436,163 +436,192 @@
       if (owner() !== id) return { confirmations };
       const authUser = await verifiedOwner(id);
       if (owner() !== id) return { confirmations };
-      const records = orderForSync(await rows(id)).slice(0, 50);
-      const syncedClassKeys = new Set();
-      for (const rawRecord of records) {
-        let record = rawRecord;
-        const type = record.type || 'QR_SCAN';
-        if (record.owner !== owner() || owner() !== id) break;
-        if (authUser?.role === 'STUDENT' && type !== 'STUDENT_OFFLINE_QR') continue;
-        if (authUser?.role !== 'STUDENT' && type === 'STUDENT_OFFLINE_QR') continue;
+      let hasMore = true;
+      let batchLoops = 0;
+      const blockedClassKeys = new Set();
+      const skippedReviewIds = new Set();
+      while (hasMore && batchLoops < 20) {
+        batchLoops += 1;
+        if (owner() !== id) break;
+        const allOwned = orderForSync(await rows(id));
+        const records = allOwned.filter(r => !skippedReviewIds.has(r.id)).slice(0, 50);
+        hasMore = false;
+        let madeProgress = false;
+        const syncedClassKeys = new Set();
+        for (const rawRecord of records) {
+          let record = rawRecord;
+          const type = record.type || 'QR_SCAN';
+          if (record.owner !== owner() || owner() !== id) break;
+          if (authUser?.role === 'STUDENT' && type !== 'STUDENT_OFFLINE_QR') continue;
+          if (authUser?.role !== 'STUDENT' && type === 'STUDENT_OFFLINE_QR') continue;
 
-        let payload;
-        // Re-evaluate a dependent REGISTER_SIGNOFF that was previously paused only
-        // for incomplete attendance once its class marks have just synchronized.
-        if (record.status === 'REVIEW') {
-          const isDependentIncomplete = type === 'REGISTER_SIGNOFF' && (
-            record.errorCode === 'INCOMPLETE_ATTENDANCE' ||
-            record.failureCategory === 'INCOMPLETE_ATTENDANCE' ||
-            /Finish syncing every learner|incomplete/i.test(String(record.reason || ''))
-          );
-          if (isDependentIncomplete && syncedClassKeys.size > 0) {
+          let payload;
+          const classKeyOf = p => (p && p.periodId && (p.date || p.schoolDate))
+            ? `${p.periodId}|${p.date || p.schoolDate}` : null;
+          // Re-evaluate a dependent REGISTER_SIGNOFF that was previously paused only
+          // for incomplete attendance once its class marks have just synchronized.
+          if (record.status === 'REVIEW') {
+            const isDependentIncomplete = type === 'REGISTER_SIGNOFF' && (
+              record.errorCode === 'INCOMPLETE_ATTENDANCE' ||
+              record.failureCategory === 'INCOMPLETE_ATTENDANCE' ||
+              /Finish syncing every learner|incomplete/i.test(String(record.reason || ''))
+            );
             try {
               const candidatePayload = await decrypt(record);
-              const classKey = `${candidatePayload.periodId || ''}|${candidatePayload.date || ''}`;
-              if (syncedClassKeys.has(classKey)) {
+              const classKey = classKeyOf(candidatePayload);
+              if (isDependentIncomplete && classKey && syncedClassKeys.has(classKey) && !blockedClassKeys.has(classKey)) {
                 record = { ...record, status: 'PENDING', reason: null, errorCode: null, failureCategory: null };
                 await put(record);
                 payload = candidatePayload;
               } else {
-                break;
-              }
-            } catch {
-              break;
-            }
-          } else {
-            // A conflict is a barrier: never sign off while an earlier correction
-            // or QR scan remains unresolved on this device.
-            break;
-          }
-        }
-        if (record.status !== 'PENDING') continue;
-        if (!payload) {
-          try { payload = await decrypt(record); }
-          catch (error) {
-            await put({ ...record, status: 'REVIEW', failureCategory: 'STORAGE_CORRUPT', reason: String(error.message).slice(0, 250) });
-            break; // A damaged earlier event blocks later sign-offs until reviewed.
-          }
-        }
-        if(owner()!==id)break;
-        const endpoint = type === 'QR_SCAN' ? '/api/sync/events'
-          : type === 'MANUAL_MARKS' ? '/api/manual-attendance/sync'
-          : type === 'GATE_OBSERVATION' ? '/api/gate/offline/reconcile'
-          : type === 'STUDENT_OFFLINE_QR' ? '/api/class-qr/offline-check-in'
-          : '/api/manual-attendance/finalization';
-        const body = type === 'QR_SCAN' ? { events: [payload] }
-          : type === 'GATE_OBSERVATION' ? { events: [payload] }
-          : type === 'STUDENT_OFFLINE_QR' ? { ...payload, operationId: record.id }
-          : type === 'REGISTER_SIGNOFF' ? { ...payload, operationId: record.id } : payload;
-        try {
-          if (type === 'STUDENT_OFFLINE_QR' && (Number(record.attempts) || 0) > 0) {
-            const receiptRes = await fetch('/api/offline/receipts/' + encodeURIComponent(record.id), {
-              credentials: 'same-origin', cache: 'no-store', headers: ownerHeaders
-            });
-            if (receiptRes.ok) {
-              const receiptData = await receiptRes.json().catch(() => ({}));
-              if (receiptData.confirmed === true && owner() === id) {
-                lastConfirmedAt = new Date().toISOString();
-                const statusValue = receiptData.outcome || 'ACCEPTED';
-                await saveReceipt({
-                  id: record.id, owner: id, type, status: statusValue,
-                  receiptId: receiptData.receiptId || null, confirmedAt: lastConfirmedAt
-                });
-                await remove(record.id);
-                retryWindows.delete(id);
-                syncMessage = 'School server previously confirmed attendance.';
-                confirmations[record.id] = { status: statusValue, result: receiptData };
+                // Scope the barrier to this class register so unrelated classes or gate scans still sync.
+                if (classKey) blockedClassKeys.add(classKey);
+                skippedReviewIds.add(record.id);
                 continue;
               }
+            } catch {
+              // Corrupt record cannot be mapped to a class key; preserve barrier for safety.
+              skippedReviewIds.add(record.id);
+              break;
             }
           }
-          const response = await fetch(endpoint, {
-            method: 'POST', credentials:'same-origin', cache: 'no-store',
-            headers: { ...ownerHeaders, 'Content-Type': 'application/json' },
-            body: JSON.stringify(body)
-          });
-          if (response.status === 401 || response.status === 403 || response.status===428){syncMessage='School session or permissions need verification. Queued records retained.';break;}
-          if (transientStatus(response.status)) {
+          if (record.status !== 'PENDING') continue;
+          if (!payload) {
+            try { payload = await decrypt(record); }
+            catch (error) {
+              await put({ ...record, status: 'REVIEW', failureCategory: 'STORAGE_CORRUPT', reason: String(error.message).slice(0, 250) });
+              skippedReviewIds.add(record.id);
+              break; // A damaged earlier event blocks later sign-offs until reviewed.
+            }
+          }
+          const recClassKey = classKeyOf(payload);
+          if (recClassKey && blockedClassKeys.has(recClassKey)) {
+            skippedReviewIds.add(record.id);
+            continue;
+          }
+          if(owner()!==id)break;
+          const endpoint = type === 'QR_SCAN' ? '/api/sync/events'
+            : type === 'MANUAL_MARKS' ? '/api/manual-attendance/sync'
+            : type === 'GATE_OBSERVATION' ? '/api/gate/offline/reconcile'
+            : type === 'STUDENT_OFFLINE_QR' ? '/api/class-qr/offline-check-in'
+            : '/api/manual-attendance/finalization';
+          const body = type === 'QR_SCAN' ? { events: [payload] }
+            : type === 'GATE_OBSERVATION' ? { events: [payload] }
+            : type === 'STUDENT_OFFLINE_QR' ? { ...payload, operationId: record.id }
+            : type === 'REGISTER_SIGNOFF' ? { ...payload, operationId: record.id } : payload;
+          try {
+            if (type === 'STUDENT_OFFLINE_QR' && (Number(record.attempts) || 0) > 0) {
+              const receiptRes = await fetch('/api/offline/receipts/' + encodeURIComponent(record.id), {
+                credentials: 'same-origin', cache: 'no-store', headers: ownerHeaders
+              });
+              if (receiptRes.ok) {
+                const receiptData = await receiptRes.json().catch(() => ({}));
+                if (receiptData.confirmed === true && owner() === id) {
+                  lastConfirmedAt = new Date().toISOString();
+                  const statusValue = receiptData.receipt?.outcome || receiptData.outcome || 'ACCEPTED';
+                  await saveReceipt({
+                    id: record.id, owner: id, type, status: statusValue,
+                    receiptId: receiptData.receipt?.receiptId || receiptData.receiptId || null, confirmedAt: lastConfirmedAt
+                  });
+                  await remove(record.id);
+                  retryWindows.delete(id);
+                  madeProgress = true;
+                  syncMessage = 'School server previously confirmed attendance.';
+                  confirmations[record.id] = { status: statusValue, result: receiptData };
+                  continue;
+                }
+              }
+            }
+            const response = await fetch(endpoint, {
+              method: 'POST', credentials:'same-origin', cache: 'no-store',
+              headers: { ...ownerHeaders, 'Content-Type': 'application/json' },
+              body: JSON.stringify(body)
+            });
+            if (response.status === 401 || response.status === 403 || response.status===428){syncMessage='School session or permissions need verification. Queued records retained.';madeProgress=false;break;}
+            if (transientStatus(response.status)) {
+              if (type === 'STUDENT_OFFLINE_QR') {
+                try { await put({ ...record, attempts: (Number(record.attempts) || 0) + 1 }); } catch {}
+              }
+              deferUpload(id, response);
+              madeProgress = false;
+              break;
+            }
+            const data = await response.json().catch(() => ({}));
+            const item = (type === 'QR_SCAN' || type === 'GATE_OBSERVATION') ? data.results?.[0] : null;
+            let acknowledged = response.ok && (
+              type === 'QR_SCAN' ? ['ACCEPTED', 'ALREADY_SYNCED', 'DUPLICATE'].includes(item?.status) :
+              type === 'GATE_OBSERVATION' ? (data.officialAttendance === false && ['REVIEW_REQUIRED', 'INVALID_BADGE', 'ALREADY_RECEIVED'].includes(item?.status)) :
+              type === 'STUDENT_OFFLINE_QR' ? Boolean(data.ok === true || data.alreadyRecorded) :
+              type === 'MANUAL_MARKS' ? data.saved === payload.marks?.length :
+              data.finalized === (payload.action === 'FINALIZE')
+            );
+            if (acknowledged && type === 'MANUAL_MARKS') {
+              // Ack only when the authoritative register confirms all statuses AND notes.
+              const query = new URLSearchParams({periodId: payload.periodId, date: payload.date});
+              const verified = await fetch('/api/manual-attendance?' + query, {
+                credentials:'same-origin', cache: 'no-store', headers: ownerHeaders
+              });
+              if (verified.status === 401 || verified.status === 403) { madeProgress = false; break; }
+              if (transientStatus(verified.status)) { deferUpload(id, verified); madeProgress = false; break; }
+              if (!verified.ok) { madeProgress = false; break; }
+              const remote = await verified.json();
+              const marks = new Map((remote.marks || []).map(m => [m.studentId, m]));
+              acknowledged = payload.marks.every(m => marks.get(m.studentId)?.status === m.status &&
+                String(marks.get(m.studentId)?.note || '').trim() === String(m.note || '').trim());
+            }
+            if (owner()!==id) { madeProgress = false; break; }
+            if (acknowledged) {
+              lastConfirmedAt = new Date().toISOString();
+              const statusValue = (type === 'QR_SCAN' || type === 'GATE_OBSERVATION') ? item.status : (data.outcome || 'ACCEPTED');
+              await saveReceipt({
+                id: record.id, owner: id, type, status: statusValue,
+                receiptId: data.receiptId || null, confirmedAt: lastConfirmedAt
+              });
+              await remove(record.id);
+              retryWindows.delete(id);
+              madeProgress = true;
+              if ((type === 'MANUAL_MARKS' || type === 'QR_SCAN') && recClassKey) {
+                syncedClassKeys.add(recClassKey);
+              }
+              syncMessage = type === 'GATE_OBSERVATION'
+                ? 'School server received gate observation for authorized review.'
+                : 'School server confirmed attendance.';
+              confirmations[record.id] = { status: statusValue, result: data };
+            } else if (response.ok && type === 'QR_SCAN' && item?.status === 'REJECTED') {
+              await put({
+                ...record, status: 'REVIEW', failureCategory: 'POLICY_CONFLICT', errorCode: item.code || null,
+                reason: String(item.reason || 'Scan rejected by server').slice(0, 250)
+              });
+              if (recClassKey) blockedClassKeys.add(recClassKey);
+              skippedReviewIds.add(record.id);
+              continue;
+            } else if (response.status === 409 || (response.status >= 400 && response.status < 500)) {
+              await put({
+                ...record, status: 'REVIEW',
+                failureCategory: classifyFailure(response.status, data.code || null),
+                errorCode: data.code || null,
+                reason: String(data.error || item?.reason || 'Server requires review').slice(0, 250)
+              });
+              if (recClassKey) blockedClassKeys.add(recClassKey);
+              skippedReviewIds.add(record.id);
+              continue;
+            } else if (!response.ok) {
+              madeProgress = false;
+              break; // Keep queued for retry after temporary server failure.
+            } else {
+              madeProgress = false;
+              break; // Incomplete or unverifiable acknowledgment: never discard.
+            }
+          } catch {
             if (type === 'STUDENT_OFFLINE_QR') {
               try { await put({ ...record, attempts: (Number(record.attempts) || 0) + 1 }); } catch {}
             }
-            deferUpload(id, response);
+            deferUpload(id);
+            madeProgress = false;
             break;
-          }
-          const data = await response.json().catch(() => ({}));
-          const item = (type === 'QR_SCAN' || type === 'GATE_OBSERVATION') ? data.results?.[0] : null;
-          let acknowledged = response.ok && (
-            type === 'QR_SCAN' ? ['ACCEPTED', 'ALREADY_SYNCED', 'DUPLICATE'].includes(item?.status) :
-            type === 'GATE_OBSERVATION' ? (data.officialAttendance === false && ['REVIEW_REQUIRED', 'INVALID_BADGE', 'ALREADY_RECEIVED'].includes(item?.status)) :
-            type === 'STUDENT_OFFLINE_QR' ? Boolean(data.ok === true || data.alreadyRecorded) :
-            type === 'MANUAL_MARKS' ? data.saved === payload.marks?.length :
-            data.finalized === (payload.action === 'FINALIZE')
-          );
-          if (acknowledged && type === 'MANUAL_MARKS') {
-            // Ack only when the authoritative register confirms all statuses AND notes.
-            const query = new URLSearchParams({periodId: payload.periodId, date: payload.date});
-            const verified = await fetch('/api/manual-attendance?' + query, {
-              credentials:'same-origin', cache: 'no-store', headers: ownerHeaders
-            });
-            if (verified.status === 401 || verified.status === 403) break;
-            if (transientStatus(verified.status)) { deferUpload(id, verified); break; }
-            if (!verified.ok) break;
-            const remote = await verified.json();
-            const marks = new Map((remote.marks || []).map(m => [m.studentId, m]));
-            acknowledged = payload.marks.every(m => marks.get(m.studentId)?.status === m.status &&
-              (marks.get(m.studentId)?.note || '') === (m.note || ''));
-          }
-          if (owner()!==id)break;
-          if (acknowledged) {
-            lastConfirmedAt = new Date().toISOString();
-            const statusValue = (type === 'QR_SCAN' || type === 'GATE_OBSERVATION') ? item.status : (data.outcome || 'ACCEPTED');
-            await saveReceipt({
-              id: record.id, owner: id, type, status: statusValue,
-              receiptId: data.receiptId || null, confirmedAt: lastConfirmedAt
-            });
-            await remove(record.id);
-            retryWindows.delete(id);
-            if ((type === 'MANUAL_MARKS' || type === 'QR_SCAN') && payload.periodId && (payload.date || payload.schoolDate)) {
-              syncedClassKeys.add(`${payload.periodId}|${payload.date || payload.schoolDate}`);
-            }
-            syncMessage = type === 'GATE_OBSERVATION'
-              ? 'School server received gate observation for authorized review.'
-              : 'School server confirmed attendance.';
-            confirmations[record.id] = { status: statusValue, result: data };
-          } else if (response.ok && type === 'QR_SCAN' && item?.status === 'REJECTED') {
-            await put({
-              ...record, status: 'REVIEW', failureCategory: 'POLICY_CONFLICT', errorCode: item.code || null,
-              reason: String(item.reason || 'Scan rejected by server').slice(0, 250)
-            });
-            break;
-          } else if (response.status === 409 || (response.status >= 400 && response.status < 500)) {
-            await put({
-              ...record, status: 'REVIEW',
-              failureCategory: classifyFailure(response.status, data.code || null),
-              errorCode: data.code || null,
-              reason: String(data.error || item?.reason || 'Server requires review').slice(0, 250)
-            });
-            break;
-          } else if (!response.ok) {
-            break; // Keep queued for retry after temporary server failure.
-          } else {
-            break; // Incomplete or unverifiable acknowledgment: never discard.
-          }
-        } catch {
-          if (type === 'STUDENT_OFFLINE_QR') {
-            try { await put({ ...record, attempts: (Number(record.attempts) || 0) + 1 }); } catch {}
-          }
-          deferUpload(id);
-          break;
-        } // Network/storage failure: preserve the queued payload.
+          } // Network/storage failure: preserve the queued payload.
+        }
+        if (madeProgress && records.length === 50) hasMore = true;
       }
       if(syncMessage==='Checking school server…')syncMessage='Records awaiting school confirmation or review remain on this device.';
     } catch(error){syncMessage=error.message||'School server unavailable. Queued records retained.';}
@@ -625,6 +654,15 @@
       return { operationId, status: stored.status, committed: true };
     }
     const current = await rowsForVerifiedOwner(id);
+    const payloadJson = JSON.stringify(payload);
+    for (const existingRec of current) {
+      if (existingRec.status !== 'PENDING' || (existingRec.type || 'QR_SCAN') !== type) continue;
+      try {
+        if (JSON.stringify(await decrypt(existingRec)) === payloadJson) {
+          return { operationId: existingRec.id, status: existingRec.status, committed: true, deduplicated: true };
+        }
+      } catch {}
+    }
     const encrypted = await encrypt(id, payload);
     const createdAt = Math.max(Date.now(), ...current.map(r => Number(r.createdAt) || 0), 0) + 1;
     try {
@@ -920,6 +958,11 @@
     window.addEventListener('pageshow', sync);
     document.addEventListener('attendigo:portal-ready', sync);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+    if (navigator.serviceWorker && typeof navigator.serviceWorker.addEventListener === 'function') {
+      navigator.serviceWorker.addEventListener('message', event => {
+        if (event?.data?.type === 'ATTENDIGO_BACKGROUND_SYNC') void sync();
+      });
+    }
     // Avoid fixed aggressive polling when offline or idle: only attempt periodic
     // catch-up when online, visible, and an owner has unpaused pending work.
     setInterval(async () => {

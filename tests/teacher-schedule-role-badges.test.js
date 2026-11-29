@@ -127,8 +127,8 @@ test('Weekly/list/popover UI preserve actual assignment labels in every display'
 test('Existing server-side schedule permissions and export calculations are untouched',()=>{
   const portal=read('public/portal.js');
   const server=read('server.js');
-  assert.match(portal,/const effectivePeriods = periods\.filter\(period =>/);
-  assert.match(portal,/user\.role !== 'TEACHER' \|\| String\(period\.assignedTeacherUserId \|\| ''\) === String\(user\.userId \|\| ''\)/);
+  assert.match(portal,/const effectivePeriods = periods\.filter\(period => \{/);
+  assert.match(portal,/if \(user\.role === 'TEACHER'\)[\s\S]*?String\(period\.assignedTeacherUserId \|\| ''\) === uid[\s\S]*?substituteTeacherUserId/);
   assert.match(server,/app\.get\('\/api\/periods', authenticateSchoolClient, requireSchoolRoles\('SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER'\)/);
   assert.match(portal,/window\.TimetableGrid\.render\(/);
   assert.doesNotMatch(read('public/schedule-relationships.js'),/fetch\s*\(|\.post\s*\(|localStorage|ATTENDANCE|UPDATE\s+|DELETE\s+|INSERT\s+/i);

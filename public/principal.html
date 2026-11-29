@@ -1,6 +1,6 @@
 <!doctype html>
-<html lang="en">
-<head><script src="/attendigo-install.js?v=5"></script>
+<html lang="en" data-protected-role="PRINCIPAL">
+<head><script src="/attendigo-install.js?v=5"></script><script src="/offline-account-guard.js?v=2"></script><script src="/session-guard.js?v=8"></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow,noarchive">
@@ -140,7 +140,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
    <div class="section-heading"><div><p class="eyebrow">MY WORKSPACE</p><h2>My Attendance</h2><p>Your verified DTR and physical gate entries, with other personal records organized below.</p></div></div>
    <div class="principal-workspace-actions">
     <button type="button" class="refresh-button" data-jump="badge"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h3v3h-3z M21 14v3 M14 21h3 M21 21h.01 M19 19h2v2"/></svg><span>Show my QR badge</span></button>
-    <button type="button" class="quiet-button" id="principalRequestsShortcut">Leave, OB &amp; credits</button>
+    <button type="button" class="quiet-button" id="principalRequestsShortcut">My Leave &amp; OB</button>
    </div>
    <div class="surface">
     <div class="staff-filters"><label>School date <input type="date" id="personalDate"></label><button id="refreshPersonal" type="button" class="refresh-button">Refresh</button></div>
@@ -151,7 +151,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
     <p class="source-note">A missing DTR slot is not an absence finding. Leave and OB require established review procedures.</p>
    </div>
    <details id="principalPersonalRequests" class="surface principal-personal-details">
-    <summary><strong>My leave, official business &amp; credits</strong><span>View requests and certified balances</span></summary>
+    <summary><strong>My leave &amp; official business</strong><span>View requests and CSC Form 6 documentation</span></summary>
    <div class="principal-compact-request-content"><h3>My Leave &amp; Official Business</h3>
     <p>Submit a request in Attendigo. The School Admin coordinates delivery to the SDO, and an authorized external officer decides. Submission alone never changes your DTR.</p>
     <div class="principal-sdo-forms">
@@ -164,9 +164,6 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
         <option value="MATERNITY">Maternity leave</option><option value="PATERNITY">Paternity leave</option>
         <option value="OTHER">Other leave</option>
        </select>
-      </label>
-      <label>Requested credit account
-       <select name="creditAccount" required><option value="NONE">No credit account selected</option><option value="VL">VL (HR-certified only)</option><option value="SL">SL (HR-certified only)</option></select>
       </label>
       <div class="principal-form-pair"><label>Start date<input type="date" name="startDate" required></label>
        <label>End date<input type="date" name="endDate" required></label></div>
@@ -188,8 +185,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
      <div class="section-toolbar"><h4>Application tracking</h4><button id="principalRefreshSdo" class="quiet-button" type="button">Refresh requests</button></div>
      <div id="principalSdoRequestList" class="principal-data-list" aria-live="polite">Loading requests…</div>
     </div>
-    <p class="source-note">The SDO's official decision controls the request. The School Admin records submissions and signed evidence; no self-approval is available.</p>
-    <h4>HR-certified leave credits (read-only)</h4><div id="principalCreditsList" class="principal-data-list"></div>
+    <p class="source-note">The SDO's official decision controls the request. The School Admin records submissions and signed evidence; no self-approval is available. Leave credit balances remain managed in the school's external HR system.</p>
    </div>
 
    </details>
@@ -557,7 +553,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <script src="/offline-lifecycle.js?v=3" defer></script>
 <script src="/offline-dashboard-policy.js?v=1" defer></script>
 <script src="/offline-qr-client.js?v=1" defer></script>
-<script src="/offline-dashboard-runtime.js?v=4" defer></script>
+<script src="/offline-dashboard-runtime.js?v=5" defer></script>
 <script src="/offline-inline.js?v=1" defer></script>
 <script defer src="/school-memo-banner.js?v=9"></script>
 </body>

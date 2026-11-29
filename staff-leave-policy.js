@@ -27,7 +27,7 @@ function positiveDays(n){const x=Number(n);return Number.isFinite(x)&&x>0&&x<=36
 function canView(role,actorId,actorDepartment,request){
  return actorId===request.staff_user_id||role==='SCHOOL_ADMIN'||
   (role==='PRINCIPAL'&&request.requester_role!=='PRINCIPAL'&&['PENDING_ADMIN','PENDING_EXTERNAL','APPROVED','REJECTED','CANCELLED'].includes(request.status))||
-  (role==='DEPARTMENT_HEAD'&&actorDepartment&&actorDepartment===request.department_id);
+  (role==='DEPARTMENT_HEAD'&&actorDepartment&&Boolean(actorDepartment)&&actorDepartment===request.department_id);
 }
 function nextStatus(role,hasActiveHead){
  if(role==='TEACHER')return 'PENDING_HEAD';
@@ -39,7 +39,7 @@ function allowReviewer(role,actorId,actorDepartment,request,action){
  const pendingFinal=['PENDING_ADMIN','PENDING_EXTERNAL'].includes(request.status);
  const needsRecommendation=request.requester_role==='TEACHER'&&!(request.head_user_id&&request.head_decided_at);
  if(action==='HEAD')return role==='DEPARTMENT_HEAD'&&(request.status==='PENDING_HEAD'||(pendingFinal&&needsRecommendation))
-  &&actorDepartment===request.department_id;
+  &&Boolean(actorDepartment)&&actorDepartment===request.department_id;
  if(action==='REVISION')return request.status==='APPROVED'&&
   (request.requester_role==='PRINCIPAL'?role==='SCHOOL_ADMIN':role==='PRINCIPAL');
  if(action==='ADMIN')return false; // Staff leave moves directly from department recommendation to Principal.

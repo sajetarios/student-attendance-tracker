@@ -89,11 +89,20 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
      to_char(m.end_date,'YYYY-MM-DD') AS "endDate",
      m.dtr_hours AS "dtrHours",m.class_period_minutes AS "classPeriodMinutes",m.filename,
      m.published_at AS "publishedAt",m.archived_at AS "archivedAt",u.display_name AS "publisher",
-     a.acknowledged_at AS "acknowledgedAt"
+     a.acknowledged_at AS "acknowledgedAt",
+     cal.exception_type AS "calendarExceptionType",
+     to_char(cal.suspension_time,'HH24:MI') AS "suspensionTime",
+     to_char(cal.dismissal_time,'HH24:MI') AS "dismissalTime"
     FROM school_memoranda m
     JOIN school_users u ON u.school_id=m.school_id AND u.user_id=m.published_by
     LEFT JOIN school_memo_acknowledgments a ON a.school_id=m.school_id AND a.memo_id=m.memo_id
      AND a.viewer_kind=$2 AND a.viewer_id=$3
+    LEFT JOIN LATERAL (
+     SELECT e.exception_type,e.suspension_time,e.dismissal_time
+     FROM school_calendar_exceptions e
+     WHERE e.school_id=m.school_id AND e.memo_id=m.memo_id
+     ORDER BY e.calendar_date ASC LIMIT 1
+    ) cal ON TRUE
     WHERE m.school_id=$1 AND (m.archived_at IS NULL OR $6::boolean)
      AND (m.audience='ALL_USERS' OR ($4::boolean AND m.audience='SCHOOL_STAFF'))
      AND ($7='' OR strpos(lower(concat_ws(' ',m.title,m.summary,replace(m.category,'_',' '),m.audience,m.published_at::date::text,m.effective_date::text,m.end_date::text)),lower($7))>0)
@@ -127,7 +136,8 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
   const teachingRequested=req.headers['x-memo-shortened-class']==='true';
   const original=Number(req.headers['x-memo-original-minutes']),adjusted=Number(req.headers['x-memo-adjusted-minutes']);
   const preview=teachingRequested&&req.headers['x-memo-preview']==='true';
-  const noFile=!req.headers['x-filename']&&(!req.body||!Buffer.isBuffer(req.body)||!req.body.length)&&(!type||type==='application/octet-stream')&&Number(req.headers['content-length']||0)===0&&!req.headers['transfer-encoding'];
+  const hasBody=Buffer.isBuffer(req.body)&&req.body.length>0;
+  const noFile=!req.headers['x-filename']&&!hasBody&&(!type||type==='application/octet-stream')&&Number(req.headers['content-length']||0)===0;
   const dismissal=String(req.headers['x-memo-dismissal-time']||'').trim();
   if(dismissal&&(!/^([01]\d|2[0-3]):[0-5]\d$/.test(dismissal)||category!=='CLASS_SUSPENSION'||audience!=='ALL_USERS'||!summary||dtrRequested||teachingRequested||!validDate(date)||!validDate(endDate)||date<manilaDate()||endDate<date||durationDays(date,endDate)>30))
    return res.status(400).json({error:'Early dismissal requires all school users, a reason, a valid time and up to 31 upcoming days. Personnel DTR must remain unchanged.'});
@@ -167,6 +177,9 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
      await client.query('ROLLBACK');
      return res.status(409).json({error:'Another active temporary DTR schedule already covers one or more of these dates. Archive or resolve that notice before publishing a conflicting adjustment.',code:'MEMO_DTR_DATE_CONFLICT'});
     }
+   }
+   if(dismissal){
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1::text), 16016)',[req.auth.schoolId]);
    }
    const q=await client.query(`
     INSERT INTO school_memoranda(school_id,published_by,title,summary,category,audience,effective_date,end_date,dtr_hours,filename,content_type,content,sha256,class_period_minutes)
@@ -299,6 +312,86 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
      VALUES($1,$2,$3,'ARCHIVED')`,[req.auth.schoolId,req.params.id,req.auth.userId]);
    await client.query('COMMIT');
    return res.json({archived:true,notice:'Memo is archived, not deleted. Previous delivery and read history remain in the audit ledger.'});
+  }catch(e){await client.query('ROLLBACK').catch(()=>{});return fail(res,e);}finally{client.release();}
+ });
+ // Transactional revocation for Principals: reverts only future/unrecorded linked
+ // schedule adjustments and calendar exceptions while preserving historical attendance.
+ app.post('/api/school-memos/:id/revoke',...principal,async(req,res)=>{
+  privateResponse(res);
+  if(!UUID.test(req.params.id))return res.status(400).json({error:'Invalid memorandum ID.'});
+  const reason=cleaned(req.body?.reason||'Revoked by Principal',500);
+  const client=await pool.connect();
+  try{
+   await client.query('BEGIN');
+   await client.query('SELECT pg_advisory_xact_lock(hashtext($1::text), 16016)',[req.auth.schoolId]);
+   await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',['memo-dtr:'+req.auth.schoolId]);
+   const found=await client.query(
+    `SELECT memo_id,title,audience,archived_at FROM school_memoranda
+     WHERE school_id=$1 AND memo_id=$2 FOR UPDATE`,
+    [req.auth.schoolId,req.params.id]);
+   if(!found.rowCount||found.rows[0].archived_at){
+    await client.query('ROLLBACK');
+    return res.status(404).json({error:'Active memorandum not found.'});
+   }
+   const memo=found.rows[0];
+   const revertedAdjustments=await client.query(
+    `DELETE FROM schedule_day_adjustments a
+     WHERE a.school_id=$1 AND a.memo_id=$2
+       AND a.school_date >= (NOW() AT TIME ZONE 'Asia/Manila')::date
+       AND NOT EXISTS(SELECT 1 FROM attendance_events e WHERE e.school_id=a.school_id AND e.period_id=a.period_id AND e.school_date=a.school_date AND e.sync_status='ACCEPTED')
+       AND NOT EXISTS(SELECT 1 FROM class_qr_sessions s WHERE s.school_id=a.school_id AND s.period_id=a.period_id AND s.school_date=a.school_date)
+       AND NOT EXISTS(SELECT 1 FROM manual_attendance_marks m WHERE m.school_id=a.school_id AND m.period_id=a.period_id AND m.school_date=a.school_date)
+       AND NOT EXISTS(SELECT 1 FROM class_attendance_finalizations f WHERE f.school_id=a.school_id AND f.period_id=a.period_id AND f.school_date=a.school_date AND f.finalized=TRUE)
+     RETURNING adjustment_id`,
+    [req.auth.schoolId,memo.memo_id]);
+   const revertedCalendar=await client.query(
+    `DELETE FROM school_calendar_exceptions
+     WHERE school_id=$1 AND memo_id=$2
+       AND calendar_date >= (NOW() AT TIME ZONE 'Asia/Manila')::date
+     RETURNING exception_id`,
+    [req.auth.schoolId,memo.memo_id]);
+   await client.query(
+    `UPDATE school_memoranda SET archived_at=NOW(),archived_by=$3
+     WHERE school_id=$1 AND memo_id=$2`,
+    [req.auth.schoolId,memo.memo_id,req.auth.userId]);
+   await client.query(
+    `INSERT INTO school_memo_audit(school_id,memo_id,actor_user_id,action,detail)
+     VALUES($1,$2,$3,'REVOKED',$4::jsonb)`,
+    [req.auth.schoolId,memo.memo_id,req.auth.userId,JSON.stringify({
+     reason,revertedAdjustments:revertedAdjustments.rowCount,revertedCalendar:revertedCalendar.rowCount
+    })]);
+   await client.query(`
+    INSERT INTO user_notifications
+      (school_id,recipient_kind,recipient_id,event_key,category,title,body,request_type,request_id,status,action_url)
+    SELECT $1,'SCHOOL_USER',u.user_id,'memo-revoked:'||$2::text,'SYSTEM',$3,$4,
+      'MEMORANDUM',$2::uuid,'REVOKED',
+      CASE WHEN u.role='PRINCIPAL' THEN '/principal.html?memo='||$2::text
+           WHEN u.role='PARENT' THEN '/parent-portal.html?memo='||$2::text
+           ELSE '/portal.html?memo='||$2::text END
+    FROM school_users u WHERE u.school_id=$1 AND u.active=TRUE
+      AND ($5='ALL_USERS' OR u.role<>'PARENT')
+    ON CONFLICT(recipient_kind,recipient_id,event_key) DO NOTHING`,
+    [req.auth.schoolId,memo.memo_id,'Memorandum revoked: '+memo.title,
+     reason.slice(0,280),memo.audience]);
+   if(memo.audience==='ALL_USERS'){
+    await client.query(`
+     INSERT INTO user_notifications
+       (school_id,recipient_kind,recipient_id,event_key,category,title,body,request_type,request_id,status,action_url)
+     SELECT $1,'STUDENT',sa.student_account_id,'memo-revoked:'||$2::text,'SYSTEM',$3,$4,
+      'MEMORANDUM',$2::uuid,'REVOKED','/student-portal.html?memo='||$2::text
+     FROM student_accounts sa JOIN students st ON st.school_id=sa.school_id
+        AND st.student_id=sa.student_id AND st.active=TRUE
+     WHERE sa.school_id=$1 AND sa.active=TRUE
+     ON CONFLICT(recipient_kind,recipient_id,event_key) DO NOTHING`,
+     [req.auth.schoolId,memo.memo_id,'Memorandum revoked: '+memo.title,reason.slice(0,280)]);
+   }
+   await client.query('COMMIT');
+   return res.json({
+    revoked:true,archived:true,
+    revertedAdjustments:revertedAdjustments.rowCount,
+    revertedCalendar:revertedCalendar.rowCount,
+    notice:'Memorandum revoked and archived. Future unrecorded schedule/calendar directives were reverted; historical records remain intact.'
+   });
   }catch(e){await client.query('ROLLBACK').catch(()=>{});return fail(res,e);}finally{client.release();}
  });
 }

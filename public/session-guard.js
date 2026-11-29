@@ -7,6 +7,7 @@
   let checkSequence = 0;
   let checkInFlight = false;
   let validated = false;
+  let verifiedUserId = null;
   // Management navigation must be role-scoped before it is first revealed.
   let roleReady = document.documentElement.dataset.protectedRole !== 'STAFF';
   const hide = () => { document.documentElement.style.visibility = 'hidden'; };
@@ -51,6 +52,13 @@
       if (sequence !== checkSequence) return;
       const expected = document.documentElement.dataset.protectedRole;
       const role = payload?.user?.role;
+      const nextUserId = payload?.user?.userId || payload?.user?.studentId || null;
+      if (verifiedUserId && nextUserId && String(verifiedUserId) !== String(nextUserId)) {
+        hide();
+        window.location.reload();
+        return;
+      }
+      if (nextUserId) verifiedUserId = nextUserId;
       window.AttendigoOfflineAccount?.record(payload.user,payload.expiresAt);
       window.__attendigoVerifiedSession = { user: payload.user, expiresAt: payload.expiresAt };
       try {
@@ -63,10 +71,12 @@
       if (!role) { redirect(); return; }
       if ((expected === 'STUDENT' && role !== 'STUDENT') ||
           (expected === 'PARENT' && role !== 'PARENT') ||
+          (expected === 'PRINCIPAL' && role !== 'PRINCIPAL') ||
           (expected === 'STAFF' && (role === 'STUDENT' || role === 'PARENT'))) {
         hide();
         window.location.replace(role === 'STUDENT' ? '/student-portal.html' :
-          role === 'PARENT' ? '/parent-portal.html' : '/portal.html');
+          role === 'PARENT' ? '/parent-portal.html' :
+          role === 'PRINCIPAL' ? '/principal.html' : '/portal.html');
         return;
       }
       if (!studentPage && initialToken && sessionStorage.getItem(tokenKey) !== initialToken) { redirect(); return; }
@@ -76,28 +86,39 @@
       if (sequence !== checkSequence) return;
       validated = false;
       hide();
+      const showErrorOverlay = () => {
+        if (validated || window.AttendigoInlineOffline?.active()) return;
+        let overlay = document.getElementById('sessionGuardError');
+        if (!overlay) {
+          overlay = document.createElement('div');
+          overlay.id = 'sessionGuardError';
+          overlay.setAttribute('role', 'alert');
+          overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#f8fafc;color:#172338;display:grid;place-content:center;text-align:center;padding:24px;font:16px system-ui';
+          overlay.innerHTML = '<strong>Unable to verify your session</strong><p>Connect to the internet and reload this page to continue securely.</p><button type="button" style="padding:10px 20px;cursor:pointer">Retry</button>';
+          document.body.appendChild(overlay);
+          overlay.querySelector('button').addEventListener('click', () => verify({ block: true }));
+        }
+        document.documentElement.style.visibility = '';
+        for (const child of document.body.children) if (child !== overlay) child.style.visibility = 'hidden';
+      };
       // Transport failure is not an authoritative authentication denial.
-      // Mount the signed native workspace in the existing document.
-      if (window.AttendigoInlineOffline || navigator.onLine === false) {
-        const enter = () => { if (window.AttendigoInlineOffline) void window.AttendigoInlineOffline.enter(); };
-        if (window.AttendigoInlineOffline) enter();
-        else document.addEventListener('DOMContentLoaded', enter, { once: true });
+      // Mount the signed native workspace in the existing document once deferred scripts finish.
+      const enterOfflineOrFail = () => {
+        if (window.AttendigoInlineOffline) {
+          Promise.resolve(window.AttendigoInlineOffline.enter()).catch(showErrorOverlay);
+        } else {
+          showErrorOverlay();
+        }
+      };
+      if (window.AttendigoInlineOffline) {
+        enterOfflineOrFail();
         return;
       }
-      // Never expose stale protected content when the session cannot be verified.
-      let overlay = document.getElementById('sessionGuardError');
-      if (!overlay) {
-        overlay = document.createElement('div');
-        overlay.id = 'sessionGuardError';
-        overlay.setAttribute('role', 'alert');
-        overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#f8fafc;color:#172338;display:grid;place-content:center;text-align:center;padding:24px;font:16px system-ui';
-        overlay.innerHTML = '<strong>Unable to verify your session</strong><p>Connect to the internet and reload this page to continue securely.</p><button type="button" style="padding:10px 20px;cursor:pointer">Retry</button>';
-        document.body.appendChild(overlay);
-        overlay.querySelector('button').addEventListener('click', () => verify({ block: true }));
-        // No standalone legacy tools link. Retry verification in this dashboard.
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', enterOfflineOrFail, { once: true });
+        return;
       }
-      document.documentElement.style.visibility = '';
-      for (const child of document.body.children) if (child !== overlay) child.style.visibility = 'hidden';
+      showErrorOverlay();
     } finally {
       if (sequence === checkSequence) checkInFlight = false;
     }

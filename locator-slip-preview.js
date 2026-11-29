@@ -1,6 +1,19 @@
 'use strict';
 const path=require('node:path');
-let rendering=false;
+const MAX_QUEUED_RENDERS=8;
+let activeQueue=Promise.resolve();
+let queuedCount=0;
+function withRenderQueue(work){
+ if(queuedCount>=MAX_QUEUED_RENDERS){
+  const e=Error('Another Locator Slip preview is being prepared. Please retry.');
+  e.code='PREVIEW_BUSY';
+  return Promise.reject(e);
+ }
+ queuedCount++;
+ const run=activeQueue.then(work,work);
+ activeQueue=run.then(()=>{queuedCount--;},()=>{queuedCount--;});
+ return run;
+}
 function canvasPrintPdf(canvas,pageWidth,pageHeight){
   // Render the same official page at 300 dpi; use small row batches to bound memory.
  const width=canvas.width,height=canvas.height;
@@ -17,9 +30,7 @@ function canvasPrintPdf(canvas,pageWidth,pageHeight){
   }
   return require('./locator-slip-print-pdf').buildPrintPdf({rgb,width,height,pageWidth,pageHeight});
 }
-async function renderLocatorPage(pdf,print=false,sealOnly=false){
- if(rendering){const e=Error('Another Locator Slip preview is being prepared. Please retry.');e.code='PREVIEW_BUSY';throw e;}
- rendering=true;
+async function renderLocatorPageInner(pdf,print=false,sealOnly=false){
  let task,canvas;
  try{
   const {createCanvas}=require('@napi-rs/canvas');
@@ -39,51 +50,53 @@ async function renderLocatorPage(pdf,print=false,sealOnly=false){
   if(!print)return canvas.toBuffer('image/png');
   return canvasPrintPdf(canvas,original.width,original.height);
  }finally{
-  try{if(task)await task.destroy();}finally{rendering=false;if(canvas){canvas.width=1;canvas.height=1;}}
+  try{if(task)await task.destroy();}finally{if(canvas){canvas.width=1;canvas.height=1;}}
  }
 }
-const renderLocatorPreview=pdf=>renderLocatorPage(pdf,false);
-const renderLocatorPrintPdf=pdf=>renderLocatorPage(pdf,true);
-async function renderMatiLocator(master,fields,print=false){
- // Crop the exact DepEd emblem from the checksum-verified original.
- const sealBytes=await renderLocatorPage(master,false,true);
- if(rendering){const e=Error('Another Locator Slip is being prepared. Please retry.');e.code='PREVIEW_BUSY';throw e;}
- rendering=true;let canvas;
- try{
-  const {createCanvas,loadImage}=require('@napi-rs/canvas');
-  const {W,H,drawMatiForm}=require('./mati-locator-slip');
-  const scale=print?300/72:1.65;
-  canvas=createCanvas(Math.ceil(W*scale),Math.ceil(H*scale));
-  const ctx=canvas.getContext('2d');ctx.scale(scale,scale);
-  drawMatiForm(ctx,fields,await loadImage(sealBytes));
-  return print?canvasPrintPdf(canvas,W,H):canvas.toBuffer('image/png');
- }finally{rendering=false;if(canvas){canvas.width=1;canvas.height=1;}}
+const renderLocatorPreview=pdf=>withRenderQueue(()=>renderLocatorPageInner(pdf,false,false));
+const renderLocatorPrintPdf=pdf=>withRenderQueue(()=>renderLocatorPageInner(pdf,true,false));
+function renderMatiLocator(master,fields,print=false){
+ return withRenderQueue(async()=>{
+  // Crop the exact DepEd emblem from the checksum-verified original in the same queued job.
+  const sealBytes=await renderLocatorPageInner(master,false,true);
+  let canvas;
+  try{
+   const {createCanvas,loadImage}=require('@napi-rs/canvas');
+   const {W,H,drawMatiForm}=require('./mati-locator-slip');
+   const scale=print?300/72:1.65;
+   canvas=createCanvas(Math.ceil(W*scale),Math.ceil(H*scale));
+   const ctx=canvas.getContext('2d');ctx.scale(scale,scale);
+   drawMatiForm(ctx,fields,await loadImage(sealBytes));
+   return print?canvasPrintPdf(canvas,W,H):canvas.toBuffer('image/png');
+  }finally{if(canvas){canvas.width=1;canvas.height=1;}}
+ });
 }
-async function renderCentralLocator(pdf,mapping,print=false,values=null,recognition=null){
- if(rendering){const e=Error('Another Locator Slip is being prepared. Please retry.');e.code='PREVIEW_BUSY';throw e;}
- rendering=true;let task,canvas;
- try{
-  const {createCanvas}=require('@napi-rs/canvas');
-  const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
-  const root=path.resolve(path.dirname(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')),'../..');
-  task=pdfjs.getDocument({data:new Uint8Array(pdf),standardFontDataUrl:path.join(root,'standard_fonts')+path.sep,cMapUrl:path.join(root,'cmaps')+path.sep,cMapPacked:true,wasmUrl:path.join(root,'wasm')+path.sep,isEvalSupported:false,enableXfa:false,stopAtErrors:true,maxImageSize:9000000,verbosity:0});
-  const doc=await task.promise;
-  if(doc.numPages!==1)throw Error('Only one page is supported in this pilot.');
-  const page=await doc.getPage(1),original=page.getViewport({scale:1});
-  if(original.width<350||original.height<500||original.width>650||original.height>880||original.width>=original.height)throw Error('Use a single-page portrait PDF close to A4 or Letter size.');
-  if((await page.getAnnotations()).length)throw Error('Use a flattened blank PDF without interactive fields or annotations.');
-  const viewport=page.getViewport({scale:print?300/72:1.65});
-  const width=Math.ceil(viewport.width),height=Math.ceil(viewport.height);
-  if(width*height>10000000)throw Error('Use a smaller portrait PDF.');
-  canvas=createCanvas(width,height);
-  const ctx=canvas.getContext('2d');
-  await page.render({canvas,canvasContext:ctx,viewport,annotationMode:0,background:'rgb(255,255,255)'}).promise;
-  if(recognition){const raster=ctx.getImageData(0,0,width,height);let hints=recognition.hints||[],source='pdf-text';if(!hints.length){const ocr=await require('./locator-local-ocr').recognizePng(canvas.toBuffer('image/png'),width,height);hints=ocr.hints;source=ocr.source;}return {...require('./locator-recognition').suggest(raster,hints),source,recognized:hints.length};}
-  if(mapping)require('./central-locator-renderer').overlay(ctx,width,height,mapping,values);
-  return print?canvasPrintPdf(canvas,original.width,original.height):canvas.toBuffer('image/png');
- }finally{
-  try{if(task)await task.destroy();}finally{rendering=false;if(canvas){canvas.width=1;canvas.height=1;}}
- }
+function renderCentralLocator(pdf,mapping,print=false,values=null,recognition=null){
+ return withRenderQueue(async()=>{
+  let task,canvas;
+  try{
+   const {createCanvas}=require('@napi-rs/canvas');
+   const pdfjs=await import('pdfjs-dist/legacy/build/pdf.mjs');
+   const root=path.resolve(path.dirname(require.resolve('pdfjs-dist/legacy/build/pdf.mjs')),'../..');
+   task=pdfjs.getDocument({data:new Uint8Array(pdf),standardFontDataUrl:path.join(root,'standard_fonts')+path.sep,cMapUrl:path.join(root,'cmaps')+path.sep,cMapPacked:true,wasmUrl:path.join(root,'wasm')+path.sep,isEvalSupported:false,enableXfa:false,stopAtErrors:true,maxImageSize:9000000,verbosity:0});
+   const doc=await task.promise;
+   if(doc.numPages!==1)throw Error('Only one page is supported in this pilot.');
+   const page=await doc.getPage(1),original=page.getViewport({scale:1});
+   if(original.width<350||original.height<500||original.width>650||original.height>880||original.width>=original.height)throw Error('Use a single-page portrait PDF close to A4 or Letter size.');
+   if((await page.getAnnotations()).length)throw Error('Use a flattened blank PDF without interactive fields or annotations.');
+   const viewport=page.getViewport({scale:print?300/72:1.65});
+   const width=Math.ceil(viewport.width),height=Math.ceil(viewport.height);
+   if(width*height>10000000)throw Error('Use a smaller portrait PDF.');
+   canvas=createCanvas(width,height);
+   const ctx=canvas.getContext('2d');
+   await page.render({canvas,canvasContext:ctx,viewport,annotationMode:0,background:'rgb(255,255,255)'}).promise;
+   if(recognition){const raster=ctx.getImageData(0,0,width,height);let hints=recognition.hints||[],source='pdf-text';if(!hints.length){const ocr=await require('./locator-local-ocr').recognizePng(canvas.toBuffer('image/png'),width,height);hints=ocr.hints;source=ocr.source;}return {...require('./locator-recognition').suggest(raster,hints),source,recognized:hints.length};}
+   if(mapping)require('./central-locator-renderer').overlay(ctx,width,height,mapping,values);
+   return print?canvasPrintPdf(canvas,original.width,original.height):canvas.toBuffer('image/png');
+  }finally{
+   try{if(task)await task.destroy();}finally{if(canvas){canvas.width=1;canvas.height=1;}}
+  }
+ });
 }
 
 async function extractLocatorLabels(pdf){

@@ -254,22 +254,23 @@
       const sel = selections.get(sid) || '';
       const confirmed = confirmedMarks.get(sid) || null;
       const pending = pendingMarks[sid] || null;
-      const hasQr = qrMarks.has(sid);
+      const qrMark = qrMarks.get(sid) || null;
+      const hasQr = Boolean(qrMark);
+      const qrStatus = hasQr ? (qrMark.status === 'LATE' || qrMark.late ? 'LATE' : 'PRESENT') : '';
       if (hasQr) qrCount += 1;
 
       const effectiveStatus = VALID_STATUSES.has(sel) ? sel
         : VALID_STATUSES.has(pending?.status) ? pending.status
         : VALID_STATUSES.has(confirmed?.status) ? confirmed.status
-        : hasQr ? 'PRESENT'
-        : '';
+        : qrStatus;
 
       if (effectiveStatus) {
         markedCount += 1;
         if (pending || confirmed || hasQr) savedOrConfirmedCount += 1;
-        if (VALID_STATUSES.has(sel) && sel !== (pending?.status || confirmed?.status || (hasQr ? 'PRESENT' : ''))) {
+        if (VALID_STATUSES.has(sel) && sel !== (pending?.status || confirmed?.status || qrStatus)) {
           unsavedSelectionCount += 1;
         }
-        if (hasQr && effectiveStatus === 'ABSENT') {
+        if (hasQr && (effectiveStatus === 'ABSENT' || effectiveStatus === 'EXCUSED')) {
           qrConflicts.push(learner.fullName || sid);
         }
       } else {
@@ -886,10 +887,11 @@
           const qrMark = qrMarksByKey.get(`${period.periodId}:${learner.studentId}`) || null;
 
           // NEVER default unmarked learners to PRESENT or ABSENT!
-          const initialStatus = pending?.status || confirmed?.status || (qrMark ? (qrMark.late ? 'LATE' : 'PRESENT') : '');
+          const qrIsLate = Boolean(qrMark && (qrMark.status === 'LATE' || qrMark.late));
+          const initialStatus = pending?.status || confirmed?.status || (qrMark ? (qrIsLate ? 'LATE' : 'PRESENT') : '');
           const initialNote = pending?.note ?? confirmed?.note ?? '';
           const metaParts = [];
-          if (qrMark) metaParts.push(qrMark.late ? 'QR Verified (Late)' : 'QR Verified');
+          if (qrMark) metaParts.push(qrIsLate ? 'QR Verified (Late)' : 'QR Verified');
           if (pending) metaParts.push('Saved on device');
           else if (confirmed) metaParts.push('Synced');
           else if (!qrMark) metaParts.push('Not marked yet');
@@ -913,10 +915,13 @@
             placeholder: 'Optional note', 'aria-label': 'Note for ' + learner.fullName
           });
           statusSel.addEventListener('change', updateCompletenessAndActions);
+          const pendingEdits = Number(pending?.pendingEditCount) || (pending ? 1 : 0);
           markControls.set(learner.studentId, {
             statusSel, noteInput,
-            expectedRevision: confirmed ? Number(confirmed.revision) : 0,
-            initialStatus, initialNote
+            expectedRevision: (confirmed ? Number(confirmed.revision) : 0) + pendingEdits,
+            initialStatus, initialNote,
+            hasConfirmedOrPending: Boolean(confirmed || pending),
+            hasQr: Boolean(qrMark)
           });
           rosterBox.append(el('div', { className: 'ow-learner-row' },
             el('div', { className: 'ow-learner-name' },
@@ -991,15 +996,25 @@
     }
 
     async function collectAndSaveSelectedMarks(periodId) {
+      if (window.AttendigoOfflineAuthorizationStore?.authorize) {
+        const liveClaims = await window.AttendigoOfflineAuthorizationStore.authorize(claims.role);
+        if (!liveClaims || liveClaims.accountId !== claims.accountId || liveClaims.schoolId !== claims.schoolId) {
+          throw Error('Offline session authorization has expired. Reconnect and sign in to continue.');
+        }
+      }
       const marks = [];
       for (const [studentId, ctrl] of markControls.entries()) {
         const status = ctrl.statusSel.value;
         // NEVER include unmarked learners or interpret them as ABSENT.
         if (!VALID_STATUSES.has(status)) continue;
+        const trimmedNote = ctrl.noteInput.value.trim();
+        const unchanged = status === ctrl.initialStatus && trimmedNote === String(ctrl.initialNote || '').trim();
+        // Skip rows already confirmed/queued with identical status and note, or unchanged QR-verified rows.
+        if (unchanged && (ctrl.hasConfirmedOrPending || ctrl.hasQr)) continue;
         marks.push({
           studentId,
           status,
-          note: ctrl.noteInput.value.trim(),
+          note: trimmedNote,
           expectedRevision: ctrl.expectedRevision
         });
       }
@@ -1347,23 +1362,25 @@
     const mainWorkspacePanel = el('div');
     const workspaceContent = el('div', {}, mainWorkspacePanel, queueSummarySlot);
     const pendingViewPanel = el('div', { hidden: true });
-    const diagnosticsContent = el('div');
-    const advancedSettings = el('details', { className: 'ow-card', 'aria-label': 'Advanced Settings' },
-      el('summary', { textContent: 'Advanced Settings', style: 'cursor:pointer;font-weight:700;padding:8px 0' }),
-      el('p', { className: 'ow-note', textContent: 'Technical information for troubleshooting and school support.' }),
-      diagnosticsContent);
-    const diagnosticsPanel = el('div', { hidden: true },
+    // The signed role, not local preferences or a URL, determines visibility.
+    const canViewDiagnostics = claims.role === 'SCHOOL_ADMIN';
+    const diagnosticsContent = canViewDiagnostics ? el('div') : null;
+    const diagnosticsPanel = canViewDiagnostics ? el('div', { hidden: true },
       el('section', { className: 'ow-card' },
         el('h2', { textContent: 'Settings' }),
-        el('p', { className: 'ow-note', textContent: 'Your attendance stays on this device until it can synchronize securely. Use Sync Center to check saved records.' })),
-      advancedSettings);
+        el('p', { className: 'ow-note', textContent: 'Use Sync Center to check saved records.' })),
+      el('details', { className: 'ow-card', 'aria-label': 'Advanced Settings' },
+        el('summary', { textContent: 'Advanced Settings', style: 'cursor:pointer;font-weight:700;padding:8px 0' }),
+        el('p', { className: 'ow-note', textContent: 'Technical information for school support.' }),
+        diagnosticsContent)) : null;
 
     const navButtons = [];
     const pendingBadges = [];
     const setView = viewName => {
+      if (viewName === 'diagnostics' && !canViewDiagnostics) viewName = 'workspace';
       workspaceContent.hidden = viewName !== 'workspace';
       pendingViewPanel.hidden = viewName !== 'pending';
-      diagnosticsPanel.hidden = viewName !== 'diagnostics';
+      if (diagnosticsPanel) diagnosticsPanel.hidden = viewName !== 'diagnostics';
       for (const b of navButtons) {
         if (b.dataset.view === viewName) b.setAttribute('aria-current', 'page');
         else clearAttr(b, 'aria-current');
@@ -1401,14 +1418,25 @@
       // Show compact Pending Attendance bar in workspace view, and full interactive list in Pending view
       // (and also show items inline in workspace when any pending/action-required item exists so teachers can act immediately).
       queueSummarySlot.replaceChildren(renderPendingPanel({
-        summary, items: pendingState.items, storageErr, legacy, periodLabelById,
+        summary, items: pendingState.items, storageErr: canViewDiagnostics ? storageErr : null, legacy: canViewDiagnostics ? legacy : null, periodLabelById,
         onReconnect: reconnect, onCancelItem: handleCancelItem, compact: false
       }));
       pendingViewPanel.replaceChildren(renderPendingPanel({
-        summary, items: pendingState.items, storageErr, legacy, periodLabelById,
+        summary, items: pendingState.items, storageErr: canViewDiagnostics ? storageErr : null, legacy: canViewDiagnostics ? legacy : null, periodLabelById,
         onReconnect: reconnect, onCancelItem: handleCancelItem, compact: false
       }));
-      diagnosticsContent.replaceChildren(renderDiagnosticsCard({
+      // Keep the owner-specific recovery path for existing encrypted records;
+      // it is never a normal attendance navigation item.
+      if (!canViewDiagnostics && legacy) {
+        const recoveryPath = claims.role === 'GATE_KEEPER' && legacy.gateLegacyProfilePresent ? '/gate-offline.html' :
+          claims.role === 'TEACHER' && legacy.offlineSheetCount > 0 ? '/offline-sheet.html' :
+          claims.role === 'STUDENT' && legacy.studentLegacyScans > 0 ? '/student-qr-offline.html' : null;
+        if (recoveryPath) pendingViewPanel.append(el('section', { className: 'ow-card' },
+          el('p', { textContent: 'Older saved attendance may need recovery. Contact school support before clearing browser data.' }),
+          el('a', { href: recoveryPath, textContent: 'Recover previously saved attendance' })));
+        else if (legacy.unreadable) pendingViewPanel.append(el('p', { className: 'ow-note', textContent: 'Some saved records could not be checked. Contact school support; do not clear browser data.' }));
+      }
+      if (diagnosticsContent) diagnosticsContent.replaceChildren(renderDiagnosticsCard({
         claims, snapshot, summary, storageErr, legacy, swRelease, themeInfo, onRefresh: refreshQueue
       }));
     };
@@ -1430,10 +1458,10 @@
       type: 'button', className: 'ow-nav-btn', 'data-view': 'pending',
       onClick: () => setView('pending')
     }, el('span', { textContent: 'Sync Center' }), sideBadge);
-    const sideDiagBtn = el('button', {
+    const sideDiagBtn = canViewDiagnostics ? el('button', {
       type: 'button', className: 'ow-nav-btn', 'data-view': 'diagnostics',
       textContent: 'Settings', onClick: () => setView('diagnostics')
-    });
+    }) : null;
 
     const botWorkspaceBtn = el('button', {
       type: 'button', className: 'ow-bottom-btn', 'data-view': 'workspace', 'aria-current': 'page',
@@ -1443,12 +1471,12 @@
       type: 'button', className: 'ow-bottom-btn', 'data-view': 'pending',
       onClick: () => setView('pending')
     }, el('span', { className: 'ow-bottom-icon', 'aria-hidden': 'true', textContent: '↻' }), el('span', { textContent: 'Sync Center' }), mobileBadge);
-    const botDiagBtn = el('button', {
+    const botDiagBtn = canViewDiagnostics ? el('button', {
       type: 'button', className: 'ow-bottom-btn', 'data-view': 'diagnostics',
       onClick: () => setView('diagnostics')
-    }, el('span', { className: 'ow-bottom-icon', 'aria-hidden': 'true', textContent: '⚙' }), el('span', { textContent: 'Settings' }));
+    }, el('span', { className: 'ow-bottom-icon', 'aria-hidden': 'true', textContent: '⚙' }), el('span', { textContent: 'Settings' })) : null;
 
-    navButtons.push(sideWorkspaceBtn, sidePendingBtn, sideDiagBtn, botWorkspaceBtn, botPendingBtn, botDiagBtn);
+    navButtons.push(...[sideWorkspaceBtn, sidePendingBtn, sideDiagBtn, botWorkspaceBtn, botPendingBtn, botDiagBtn].filter(Boolean));
 
     // Desktop left sidebar (no duplicated school/brand header — header already displays Attendigo + school + role)
     const sidebar = el('aside', { className: 'ow-sidebar', 'aria-label': 'Portal navigation' },
@@ -1495,10 +1523,26 @@
     const mainEl = root.querySelector('main.workspace');
     if (mainEl?.classList) mainEl.classList.add('has-bottom-nav');
 
+    const remainingMs = Number(claims.expiresAt) - Date.now();
+    if (Number.isFinite(remainingMs) && remainingMs > 0 && remainingMs < 24 * 60 * 60 * 1000) {
+      const leaseTimer = setTimeout(() => {
+        try {
+          mount.hidden = true;
+          mount.replaceChildren();
+          if (lockedPanel) {
+            lockedPanel.hidden = false;
+            const statusNode = lockedPanel.querySelector('[role="status"]');
+            if (statusNode) statusNode.textContent = 'Offline authorization window expired. Reconnect and sign in to continue. Saved attendance remains safely stored on this device.';
+          }
+        } catch {}
+      }, remainingMs + 1000);
+      leaseTimer?.unref?.();
+    }
+
     window.addEventListener('online', async () => {
       reachStatus = await probeReachability();
       updateStatusBadge(null, reachStatus.reachable);
-      if (reachStatus.reachable) window.location.reload();
+      if (reachStatus.reachable && root.dataset?.unsavedOfflineDrafts !== 'true') window.location.reload();
     });
     window.addEventListener('offline', () => {
       reachStatus = { reachable: false, state: 'offline', label: 'Offline' };
