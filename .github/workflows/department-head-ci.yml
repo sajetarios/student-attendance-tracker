@@ -2,7 +2,7 @@ name: Department Head regression
 on:
   push:
     branches:
-      - feature/department-head-workspace-20261119
+      - staging/school-day-dry-run-20261120
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches:

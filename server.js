@@ -4574,7 +4574,7 @@ async function start() {
   console.log('[Database] Primary=' + (supabasePrimary ? 'supabase' : 'render') +
     ' maintenance=' + (migrationReadOnly ? 'read_only' : 'off'));
   // A maintenance instance must not run autonomous attendance or cleanup
-  // workers or write QR tokens during the database snapshot window.
+  // workers during the database snapshot window.
   if (migrationReadOnly) {
     app.listen(port, '0.0.0.0', () =>
       console.log('Attendance API in secure read-only cutover maintenance mode'));
@@ -4595,11 +4595,8 @@ async function start() {
   await checkTeacherReturns();
   const teacherReturnTimer = setInterval(() => { void checkTeacherReturns(); }, 60 * 1000);
   teacherReturnTimer.unref();
-  // Ensure QR credentials exist before accepting requests; this is a harmless, idempotent compatibility migration.
-  await pool.query('ALTER TABLE students ADD COLUMN IF NOT EXISTS qr_token UUID');
-  await pool.query('ALTER TABLE students ADD COLUMN IF NOT EXISTS photo_path TEXT');
+  // Student QR credentials and photo columns are maintained by versioned migrations.
   await fsp.mkdir(STUDENT_PHOTO_ROOT, { recursive: true });
-  await pool.query('UPDATE students SET qr_token=gen_random_uuid() WHERE qr_token IS NULL');
   app.listen(port, '0.0.0.0', () => console.log(`Attendance API listening on ${port} (roles-sf2-workflow-responsive-2026-11-11)`));
   smsWorker = startSmsWorker(pool);
   startParentPushWorker(pool);

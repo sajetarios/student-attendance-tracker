@@ -105,3 +105,14 @@ test('all seven role entrypoints and offline recovery shells use canonical curre
     if (canonical[match[1]]) assert.equal(match[2], canonical[match[1]], 'worker: stale ' + match[1]);
   }
 });
+
+
+test('retired standalone attendance and memorandum assets cannot be cached or loaded', () => {
+  for (const name of ['app.js', 'styles.css', 'school-memos.js']) {
+    assert.equal(fs.existsSync(path.join(publicDir, name)), false, name + ' retired file still exists');
+    assert.equal(worker.includes('"/' + name + '"') || worker.includes('"/' + name + '?') || worker.includes("'/" + name + "'"), false, name + ' retired cache reference');
+  }
+  const redirect = fs.readFileSync(path.join(publicDir, 'school-memos.html'), 'utf8');
+  assert.match(redirect, /school-memos-redirect\.js\?v=1/);
+  assert.doesNotMatch(redirect, /id="memoList"/);
+});

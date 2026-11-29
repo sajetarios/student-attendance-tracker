@@ -2,7 +2,8 @@ name: Missing scan workflow checks
 on:
   push:
     branches:
-      - deploy/missing-scan-staging-production-20261123
+      - fix/render-login-landing
+      - staging/school-day-dry-run-20261120
   pull_request:
     paths:
       - "missing-scan-routes.js"
