@@ -175,3 +175,11 @@ test('credential query on Principal dashboard is redirected before network acces
   assert.match(inline,/child\.inert = true/);
   assert.doesNotMatch(inline,/location\.(?:assign|replace)\(/);
  });
+
+ test('all seven roles expose shared device readiness and sign-in starts bounded preparation',()=>{
+ const read=name=>fs.readFileSync(path.join(__dirname,'../public',name),'utf8');
+ for(const p of ['portal.html','principal.html','student-portal.html','parent-portal.html']) assert.match(read(p),/id="offlineDeviceReadiness"/);
+ assert.match(read('portal-login.html'),/offline-provisioning\.js\?v=2/);
+ assert.match(read('portal-login.js'),/AttendigoOfflineLifecycle\.provisionAndSnapshot\(data\.user\)/);
+ assert.match(read('portal-login.js'),/setTimeout\(resolve, 5000\)/);
+ });

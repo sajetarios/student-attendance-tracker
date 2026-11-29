@@ -197,6 +197,21 @@
         window.location.replace(lunchContinuation);
         return;
       }
+      // Prepare the signed grant and snapshot before redirecting when possible.
+      // Bound the extra login latency; the dashboard continues automatically if
+      // the connection is slow. Never block ordinary online access indefinitely.
+      if (window.AttendigoOfflineLifecycle?.provisionAndSnapshot &&
+          ['SCHOOL_ADMIN','PRINCIPAL','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER','STUDENT','PARENT'].includes(data.user.role) &&
+          !data.user.mustChangePassword && navigator.onLine !== false) {
+        button.querySelector('span:first-child').textContent = 'Preparing offline access…';
+        let timer;
+        try {
+          await Promise.race([
+            window.AttendigoOfflineLifecycle.provisionAndSnapshot(data.user),
+            new Promise(resolve => { timer = setTimeout(resolve, 5000); })
+          ]);
+        } catch {} finally { clearTimeout(timer); }
+      }
       window.location.assign(destination);
     } catch (error) {
       const locked = mode === 'school' && /temporarily locked/i.test(error.message || '');

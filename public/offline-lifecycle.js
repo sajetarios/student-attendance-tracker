@@ -15,6 +15,20 @@
   let readinessState = {status:'NOT_STARTED'};
   function publishReadiness(status, detail = {}) {
     readinessState = {status,...detail};
+    // All seven portals show the real readiness state. No account information
+    // is displayed, and no offline permissions are granted by this indicator.
+    const indicator = document.getElementById?.('offlineDeviceReadiness');
+    if (indicator) {
+      const ready = status === 'READY';
+      const partial = status === 'SNAPSHOT_READY';
+      indicator.hidden = false;
+      indicator.textContent = ready ? 'Offline ready on this device' :
+        partial ? 'Offline class records saved · preparing QR access' :
+        status === 'PREPARING' ? 'Preparing offline access…' :
+        status === 'LOCKED' || status === 'ACCOUNT_CHANGED' ? 'Offline access locked · reconnect and sign in' :
+        'Offline access not ready · reconnect to finish preparation';
+      indicator.dataset.ready = ready ? 'true' : 'false';
+    }
     try { window.dispatchEvent(new CustomEvent('attendigo:offline-readiness', {detail:readinessState})); } catch {}
   }
   function retryPreparation(user) {
@@ -261,6 +275,17 @@
           ...payload.data,
           uiPreferences: captureUiPreferences(claims, payload.data?.school?.brandColor)
         };
+        // Persist the base snapshot before optional network QR enrichment. An
+        // interruption must not discard the already downloaded roster/schedule.
+        if (claims.role === 'TEACHER') {
+          const previous = await window.AttendigoOfflineSnapshots.read(claims);
+          // Avoid replacing a complete same-day snapshot with a partial one
+          // during a routine refresh. A fresh epoch must first save its base.
+          if (!previous || previous.serverDate !== payload.serverDate) {
+            await window.AttendigoOfflineSnapshots.save(claims, {...payload, data:enrichedData});
+            publishReadiness('SNAPSHOT_READY',{role:claims.role});
+          }
+        }
         enrichedData = await refreshTeacherQrGrants(claims, enrichedData);
         const saved = await window.AttendigoOfflineSnapshots.save(claims, {
           ...payload,

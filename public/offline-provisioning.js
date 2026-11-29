@@ -37,7 +37,7 @@
     return {status:'ACCOUNT_CHANGED'};
    }
    phase='ROLE_SCOPE';
-   if(!await store().revokeOtherRoles(role,checkpoint))return {status:'LOCKED',reason:'GENERATION_CHANGED'};
+   if(!await store().revokeOtherRoles(role,checkpoint))return {status:'UNAVAILABLE',reason:'GENERATION_CHANGED'};
    // Avoid new key generation/lease requests on every visibility event when
    // the same session, issuer and current valid grant already cover this role.
    const prior=await store().authorize(role);
@@ -62,7 +62,7 @@
     // A failed device proof or clock check is not a server denial. Still fail
     // closed and retry only via a newly authenticated context. A superseded
     // generation must never undo another tab's logout or account switch.
-    return revoked?{status:'VERIFICATION_FAILED',reason:Date.now()<confirmed.serverTime?'DEVICE_CLOCK_BEHIND':'DEVICE_PROOF_REJECTED'}:{status:'LOCKED',reason:'GENERATION_CHANGED'};
+    return revoked?{status:'VERIFICATION_FAILED',reason:Date.now()<confirmed.serverTime?'DEVICE_CLOCK_BEHIND':'DEVICE_PROOF_REJECTED'}:{status:'UNAVAILABLE',reason:'GENERATION_CHANGED'};
    }
    return {status:'READY',renewed:true};
   }catch(error){
