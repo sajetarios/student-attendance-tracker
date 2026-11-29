@@ -17,6 +17,8 @@
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const path = require('node:path');
+const http = require('node:http');
+const { setTimeout: delay } = require('node:timers/promises');
 const { spawn } = require('node:child_process');
 const { Pool } = require('pg');
 const { hashPassword } = require('../auth-security');
@@ -43,13 +45,15 @@ async function waitForServer(origin) {
 
 async function main() {
   const url = process.env.DATABASE_URL;
-  assert.ok(url && new URL(url).pathname === '/school_attendance_test',
-    'Refusing browser E2E outside disposable school_attendance_test');
+  const database = new URL(url || 'postgres://invalid/invalid');
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(database.hostname) &&
+    database.pathname === '/school_attendance_test',
+    'Refusing browser E2E outside disposable local school_attendance_test');
 
   const signer = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const signingKeyB64 = signer.privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
   const port = 39100 + Math.floor(Math.random() * 500);
-  const origin = `http://localhost:${port}`;
+
   const pool = new Pool({ connectionString: url, max: 8 });
 
   const tag = crypto.randomBytes(4).toString('hex');
@@ -158,17 +162,91 @@ async function main() {
   const engineName = process.env.PLAYWRIGHT_BROWSER === 'webkit' ? 'webkit' : 'chromium';
   let browser;
   const rolesVerified = [];
+  let simulateUnavailable = false;
+  // Serve a real HTTP error to the worker. Page routing can intercept the
+  // navigation ahead of the worker instead of exercising its outage fallback.
+  const proxy = http.createServer((req, res) => {
+    if (simulateUnavailable && ['/principal.html', '/api/offline/reachability'].includes(req.url)) {
+      res.writeHead(503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: false, dbAvailable: false }));
+      return;
+    }
+    const upstream = http.request({ hostname: '127.0.0.1', port, method: req.method, path: req.url, headers: req.headers }, response => {
+      res.writeHead(response.statusCode, response.headers);
+      response.pipe(res);
+    });
+    upstream.on('error', () => { if (!res.headersSent) res.writeHead(503); res.end(); });
+    req.pipe(upstream);
+  });
   try {
+    await new Promise((resolve, reject) => {
+      proxy.once('error', reject);
+      proxy.listen(0, '127.0.0.1', resolve);
+    });
+    const origin = 'http://127.0.0.1:' + proxy.address().port;
     await waitForServer(origin);
     if (engineName === 'webkit') {
       browser = await playwright.webkit.launch({ headless: true });
     } else {
       browser = await playwright.chromium.launch({
         headless: true,
-        executablePath: '/usr/bin/google-chrome',
+        executablePath: process.env.ATTENDIGO_CHROMIUM_PATH || '/usr/bin/google-chrome',
         args: ['--no-sandbox', '--disable-dev-shm-usage']
       });
     }
+
+    // The old Student recovery queue remains available for existing records.
+    // Exercise its actual IndexedDB writes without creating attendance on the server.
+    async function testLegacyScanReservation() {
+      const context = await browser.newContext();
+      try {
+        const student = { role: 'STUDENT', schoolId: 'browser-recovery-test', studentAccountId: 'student' };
+        const tabs = await Promise.all([context.newPage(), context.newPage()]);
+        await Promise.all(tabs.map(async page => {
+          await page.goto(origin + '/api/health');
+          await page.evaluate(account => {
+            window.AttendigoOfflineAccount = {
+              matches: (role, school, studentId) => role === account.role && school === account.schoolId &&
+                studentId === account.studentAccountId,
+              record() {},
+              watch() {}
+            };
+          }, student);
+          await page.addScriptTag({ url: origin + '/student-qr-offline.js' });
+        }));
+        await context.setOffline(true);
+        await Promise.all(tabs.map(page => page.evaluate(account => window.StudentQrOffline.enable(account), student)));
+
+        const id = '5a8f2eca-d2ed-48f8-8fd2-7e783cae8f5a';
+        const scans = [
+          { sessionId: id, token: 'a'.repeat(64) },
+          { sessionId: id.toUpperCase(), token: 'b'.repeat(64) }
+        ];
+        const captures = await Promise.allSettled(tabs.map((page, index) =>
+          page.evaluate(scan => window.StudentQrOffline.enqueue(scan), scans[index])));
+        assert.equal(captures.filter(result => result.status === 'fulfilled').length, 1);
+        assert.match(captures.find(result => result.status === 'rejected').reason.message, /already has a saved scan/);
+
+        const rows = await tabs[0].evaluate(() => new Promise((resolve, reject) => {
+          const request = indexedDB.open('attendigo-student-class-outbox-v1');
+          request.onerror = () => reject(request.error);
+          request.onsuccess = () => {
+            const db = request.result;
+            const read = db.transaction('scans').objectStore('scans').getAll();
+            read.onerror = () => { db.close(); reject(read.error); };
+            read.onsuccess = () => { db.close(); resolve(read.result); };
+          };
+        }));
+        assert.equal(rows.length, 1);
+        assert.equal(rows[0].sessionId, id);
+        assert.equal(rows[0].state, 'PENDING');
+        assert.ok(rows[0].cipher.length > 64);
+        assert.equal(Object.hasOwn(rows[0], 'token'), false);
+      } finally {
+        await context.close();
+      }
+    }
+    await testLegacyScanReservation();
 
     async function testRoleColdOfflineFlow({ roleName, mode = 'school', username, expectedPath, waitExtraOnline, afterUnlock }) {
       // Emulate OS dark mode (like an iPhone in Dark Mode) to prove the offline workspace honors
@@ -211,19 +289,21 @@ async function main() {
               worker.postMessage({ type: 'ATTENDIGO_OFFLINE_RELEASE' }, [ch.port2]);
             });
           });
-          if (swRelease === 'attendigo-v490-role-navigation') break;
+          if (swRelease === 'attendigo-v491-offline-reliability') break;
           await onlinePage.waitForTimeout(250);
         }
-        assert.equal(swRelease, 'attendigo-v490-role-navigation', 'SW must be v490 for ' + roleName);
+        assert.equal(swRelease, 'attendigo-v491-offline-reliability', 'SW must be v491 for ' + roleName);
         // A database existing is not proof of readiness: require a valid signed lease
         // and a decryptable snapshot before simulating loss of internet.
-        await onlinePage.waitForFunction(async () => {
-          for (const role of ['SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER','PRINCIPAL','STUDENT','PARENT']) {
+        let ready = false;
+        for (let attempt = 0; attempt < 80 && !ready; attempt++) {
+          ready = await onlinePage.evaluate(async role => {
             const claims = await window.AttendigoOfflineAuthorizationStore?.authorize(role);
-            if (claims && await window.AttendigoOfflineSnapshots?.read(claims)) return true;
-          }
-          return false;
-        }, null, {timeout:20000});
+            return !!(claims && await window.AttendigoOfflineSnapshots?.read(claims));
+          }, roleName);
+          if (!ready) await delay(250);
+        }
+        assert.ok(ready, 'Offline authorization and snapshot required before disconnecting ' + roleName);
         const before = onlinePage.url();
         await onlinePage.evaluate(() => { window.__offlineInPageProbe = 'original-document'; });
         await context.setOffline(true);
@@ -267,7 +347,7 @@ async function main() {
           assert.equal(await coldPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').isVisible(), false);
           await coldPage.locator('details[aria-label="Advanced Settings"] > summary').click();
           const diagText = await coldPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').textContent();
-          assert.match(diagText, /attendigo-v490-role-navigation/);
+          assert.match(diagText, /attendigo-v491-offline-reliability/);
           assert.match(diagText, /Healthy/);
         } else {
           assert.equal(await coldPage.locator('[data-view="diagnostics"]').count(), 0);
@@ -334,16 +414,14 @@ async function main() {
       }
     });
     // Online-but-503 server outage simulation while navigator.onLine === true
-    await principalRun.context.route('**/principal.html', route => route.fulfill({ status: 503, contentType: 'text/plain', body: 'Service Unavailable' }));
-    await principalRun.context.route('**/api/offline/reachability', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"ok":false,"dbAvailable":false}' }));
+    simulateUnavailable = true;
     const outagePage = await principalRun.context.newPage();
     await outagePage.goto(origin + '/principal.html', { waitUntil: 'domcontentloaded' });
     await outagePage.locator('#offline-authorized-workspace').waitFor({ state: 'visible', timeout: 15000 });
     const badge503 = await outagePage.locator('.connection').textContent();
     assert.match(badge503, /Offline · server unavailable/, '503 outage must display accurate server-unavailable badge');
     await outagePage.close();
-    await principalRun.context.unroute('**/principal.html');
-    await principalRun.context.unroute('**/api/offline/reachability');
+    simulateUnavailable = false;
 
     // Sign out online, then go offline and verify /principal.html fails closed!
     await Promise.all([
@@ -541,7 +619,7 @@ async function main() {
       suite: 'unified-offline-playwright',
       engine: engineName,
       status: 'PASS',
-      swRelease: 'attendigo-v490-role-navigation',
+      swRelease: 'attendigo-v491-offline-reliability',
       rolesVerified: ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'PRINCIPAL', 'TEACHER', 'GATE_KEEPER', 'PARENT', 'STUDENT'],
       coldReopenVerified: true,
       noFalseStorageUnavailable: true,
@@ -564,6 +642,7 @@ async function main() {
     throw err;
   } finally {
     if (browser) await browser.close();
+    proxy.close();
     serverProc.kill('SIGTERM');
     await pool.end();
   }

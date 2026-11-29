@@ -211,9 +211,23 @@
     return JSON.parse(decoder.decode(plaintext));
   }
   let lastConfirmedAt = null, syncMessage = '';
-  async function verifiedOwner(id){
-    const response=await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'});
-    if(!response.ok)throw Error('Sign in to the same school account to synchronize.');
+  async function verifiedOwner(id) {
+    let response;
+    try {
+      response = await fetch('/api/auth/me', {
+        credentials: 'same-origin', cache: 'no-store',
+        signal: globalThis.AbortSignal?.timeout?.(15000)
+      });
+    } catch (error) {
+      if (!['TypeError', 'AbortError', 'TimeoutError'].includes(error?.name)) throw error;
+      deferUpload(id);
+      return null;
+    }
+    if (transientStatus(response.status)) {
+      deferUpload(id, response);
+      return null;
+    }
+    if (!response.ok) throw Error('Sign in to the same school account to synchronize.');
     const u=(await response.json()).user;
     const accountId = u?.role === 'STUDENT' ? (u.studentAccountId || u.userId) : u?.userId;
     if(!u||u.mustChangePassword||String(u.schoolId)+':'+String(accountId)!==id||u.role==='PARENT')throw Error('The active school account does not own these device records.');
@@ -435,6 +449,7 @@
       if(!(await rows(id)).length){syncMessage='No queued operations for this account.';return {confirmations};}
       if (owner() !== id) return { confirmations };
       const authUser = await verifiedOwner(id);
+      if (!authUser) return { confirmations, message: syncMessage };
       if (owner() !== id) return { confirmations };
       const records = orderForSync(await rows(id)).slice(0, 50);
       const syncedClassKeys = new Set();

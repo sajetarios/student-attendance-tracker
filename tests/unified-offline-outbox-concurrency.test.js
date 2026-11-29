@@ -236,3 +236,19 @@ test('account switch during a device read never returns the prior account queue 
   account = original;
   assert.equal((await a.snapshot()).waiting, 1);
 });
+
+test('an unavailable session probe backs off without sending or changing attendance', async () => {
+  const calls = [];
+  const d = device({ fetch: async url => {
+    calls.push(url);
+    return { ok: false, status: 503, headers: { get: () => '60' } };
+  }});
+  const a = d.tab('school', 'teacher'), b = d.tab('school', 'teacher');
+  await Promise.all([a.enqueueOperation(operation('PRESENT')), b.enqueueOperation(operation('PRESENT'))]);
+  const before = d.stores.events.get('shared-event-id');
+  d.reconnect();
+  assert.match((await a.sync()).message, /temporarily unavailable or busy/);
+  assert.match((await a.sync()).message, /safe automatic retry/);
+  assert.deepEqual(calls, ['/api/auth/me']);
+  assert.equal(d.stores.events.get('shared-event-id'), before);
+});
