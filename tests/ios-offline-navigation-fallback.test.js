@@ -15,9 +15,9 @@ function worker({cache={},networkError=true,cacheError=false}={}){
   vm.runInNewContext(source,context);
   return async (pathname)=>{let pending;listeners.fetch({request:{url:origin+pathname,method:'GET',mode:'navigate',headers:new Headers()},respondWith:p=>{pending=p}});return await pending};
 }
-test('offline root uses prepared welcome page',async()=>{
-  const go=worker({cache:{'/offline-welcome.html':new Response('cached welcome')}});
-  assert.equal(await (await go('/')).text(),'cached welcome');
+test('offline root uses native public shell instead of legacy welcome',async()=>{
+  const go=worker({cache:{'/offline-welcome.html':new Response('cached welcome'),'/offline-dashboard.html':new Response('native locked shell')}});
+  assert.equal(await (await go('/')).text(),'native locked shell');
 });
 test('missing cache returns a safe self-contained HTML document for every portal navigation',async()=>{
   const go=worker();
@@ -29,9 +29,9 @@ test('cache storage rejection still produces HTML',async()=>{
   const go=worker({cacheError:true});
   for(const url of ['/','/offline-welcome.html','/portal.html'])assert.match(await(await go(url)).text(),/Connection unavailable/);
 });
-test('student portal prefers prepared student offline tool',async()=>{
-  const go=worker({cache:{'/student-qr-offline.html':new Response('student tool')}});
-  assert.equal(await(await go('/student-portal.html')).text(),'student tool');
+test('student portal prefers signed native shell over legacy student tool',async()=>{
+  const go=worker({cache:{'/student-qr-offline.html':new Response('student tool'),'/offline-dashboard.html':new Response('native locked shell')}});
+  assert.equal(await(await go('/student-portal.html')).text(),'native locked shell');
 });
 test('online root remains online even if cache storage is unavailable',async()=>{
   const go=worker({cacheError:true,networkError:false});

@@ -371,7 +371,7 @@ self.addEventListener("fetch", event => {
   if (request.mode === "navigate" && OFFLINE_TOOL_PAGES.includes(url.pathname)) {
     event.respondWith((async () => {
       const canonical = url.pathname;
-      const fallback = () => offlineNavigationFallback(canonical);
+      const fallback = () => offlineNavigationFallback(canonical, true);
       const controller = typeof AbortController === "function" ? new AbortController() : null;
       const timer = controller && typeof setTimeout === "function" ? setTimeout(() => controller.abort(), 4500) : null;
       try {
@@ -454,7 +454,7 @@ self.addEventListener("fetch", event => {
 
   // Authentication scripts must never remain stale across releases or domain changes.
   // They need the deployed code online, with cached copies available only offline.
-  if (['/portal.js','/offline-account-guard.js','/offline-dashboard-policy.js','/offline-lease-crypto.js','/offline-authorization-store.js','/offline-snapshot-store.js','/offline-provisioning.js','/offline-lifecycle.js','/offline-qr-client.js','/offline-dashboard-runtime.js','/portal-login.js', '/login-routing.js', '/student-portal.js', '/student-qr-scanner.js', '/student-qr-offline.js', '/student-qr-offline-page.js'].includes(url.pathname)) {
+  if (['/offline-account-guard.js','/offline-dashboard-policy.js','/offline-lease-crypto.js','/offline-authorization-store.js','/offline-snapshot-store.js','/offline-provisioning.js','/offline-lifecycle.js','/offline-qr-client.js','/offline-dashboard-runtime.js','/portal-login.js', '/login-routing.js', '/student-portal.js', '/student-qr-scanner.js', '/student-qr-offline.js', '/student-qr-offline-page.js'].includes(url.pathname)) {
     event.respondWith((async () => {
       try {
         const fresh = await fetch(request, { cache: 'no-store' });

@@ -20,10 +20,10 @@ function requestServiceWorker(url, { offline = true, mode = 'navigate', hit = {}
     open: async () => ({ put: async () => {} })
   };
   const context = {
-    self, URL, caches: cache,
+    self, URL, AbortController, setTimeout, clearTimeout, caches: cache,
     fetch: async () => {
       if (offline) throw new Error('Disconnected');
-      return { ok: true, live: true, clone() { return this; } };
+      return { ok: true, status: 200, live: true, clone() { return this; } };
     },
     Response
   };
@@ -34,27 +34,27 @@ function requestServiceWorker(url, { offline = true, mode = 'navigate', hit = {}
   return response;
 }
 
-test('official homepage falls back to branded cached welcome when offline', async () => {
+test('official homepage falls back to native public shell when offline', async () => {
   const offline = { branded: true };
   const result = await requestServiceWorker('https://attendigo.tech/', {
-    hit: { '/offline-welcome.html': offline }
+    hit: { '/offline-dashboard.html': offline, '/offline-welcome.html': { legacy: true } }
   });
   assert.equal(await result, offline);
 });
 
-test('offline direct login uses welcome fallback without ever verifying attendance', async () => {
+test('offline direct login uses native public shell without ever verifying attendance', async () => {
   const offline = { branded: true };
   const result = await requestServiceWorker('https://attendigo.tech/portal-login.html', {
-    hit: { '/offline-welcome.html': offline }
+    hit: { '/offline-dashboard.html': offline, '/offline-welcome.html': { legacy: true } }
   });
   assert.equal(await result, offline);
   assert.doesNotMatch(page, /fetch\(['"]\/api\/(?:attendance|gate|class-qr)/);
 });
 
-test('existing student offline QR fallback remains authoritative', async () => {
+test('native student offline shell replaces legacy QR fallback', async () => {
   const studentOffline = { studentOffline: true };
   const result = await requestServiceWorker('https://attendigo.tech/student-portal.html', {
-    hit: { '/student-qr-offline.html': studentOffline }
+    hit: { '/offline-dashboard.html': studentOffline, '/student-qr-offline.html': { legacy: true } }
   });
   assert.equal(await result, studentOffline);
 });
@@ -139,9 +139,9 @@ test('offline welcome links to the existing prepared attendance tools, not dashb
 });
 
 
-test('staff portal offline navigation returns the public tools hub, not a cached dashboard', async () => {
+test('staff portal offline navigation returns the locked native shell, not cached private data', async () => {
   const hub = { branded: true };
-  const result = await requestServiceWorker('https://attendigo.tech/portal.html', { hit: {'/offline-welcome.html':hub,'/portal.html':{private:true}} });
+  const result = await requestServiceWorker('https://attendigo.tech/portal.html', { hit: {'/offline-dashboard.html':hub,'/offline-welcome.html':{legacy:true},'/portal.html':{private:true}} });
   assert.equal(await result, hub);
 });
 test('staff online portal continues to use the live authenticated response', async () => {
@@ -281,12 +281,12 @@ test('online login hides the offline shortcut and redirects controlled pages onl
   assert.ok(source, 'Missing automatic offline entry');
   for (const [online, controlled, event, expected] of [
     [true, true, null, []],
-    [false, true, null, ['/offline-welcome.html']],
+    [false, true, null, ['/offline-dashboard.html']],
     [false, false, null, []],
-    [true, true, 'offline', ['/offline-welcome.html']],
-    [true, true, 'pageshow', ['/offline-welcome.html']],
+    [true, true, 'offline', ['/offline-dashboard.html']],
+    [true, true, 'pageshow', ['/offline-dashboard.html']],
     [true, false, 'offline', []],
-    [false, true, 'online', ['/offline-welcome.html']]
+    [false, true, 'online', ['/offline-dashboard.html']]
   ]) {
     const events = {}, calls = [];
     const navigator = {onLine:online,serviceWorker:{controller:controlled ? {} : null}};
