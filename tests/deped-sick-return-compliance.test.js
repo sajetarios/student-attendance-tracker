@@ -43,7 +43,8 @@ test('long or advance-filed sickness requires documentary evidence before offici
  assert.match(routes,/document_kind IN \('MEDICAL','AFFIDAVIT'\)/);
  assert.match(routes,/document_kind='APPROVAL'/);
  assert.match(routes,/if\(!chargeAccount\)/);
- assert.match(routes,/Insufficient officially verified/);
+ assert.doesNotMatch(routes,/Insufficient officially verified/);
+ assert.doesNotMatch(routes,/INSERT INTO staff_leave_credit_entries/i);
 });
 test('Unapproved post-return sickness remains a pending Form48 review, not a paid or excused leave',()=>{
  const r=summarizeForm48({month:'2026-11',today:'2026-11-23',settings,
