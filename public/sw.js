@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v486-unified-offline-first";
+const CACHE = "attendigo-v487-native-offline-routing";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -12,7 +12,7 @@ const OFFLINE_REQUIRED = [
   "/offline-authorization-store.js?v=1",
   "/offline-snapshot-store.js?v=1",
   "/offline-qr-client.js?v=1",
-  "/offline-dashboard-runtime.js?v=1",
+  "/offline-dashboard-runtime.js?v=2",
   "/attendigo-experience.css?v=4",
   "/attendigo-role-workspaces.js?v=5",
   "/attendigo-signature.css?v=15",
@@ -323,7 +323,7 @@ async function offlineCachedPage(path) {
   try { return await caches.match(path); } catch { return undefined; }
 }
 
-async function offlineNavigationFallback(preferred, allowWelcome = true) {
+async function offlineNavigationFallback(preferred, allowWelcome = false) {
   if (preferred) {
     const prepared = await offlineCachedPage(preferred);
     if (prepared && prepared.ok) return prepared;
@@ -371,7 +371,7 @@ self.addEventListener("fetch", event => {
   if (request.mode === "navigate" && OFFLINE_TOOL_PAGES.includes(url.pathname)) {
     event.respondWith((async () => {
       const canonical = url.pathname;
-      const fallback = () => offlineNavigationFallback(canonical);
+      const fallback = () => offlineNavigationFallback(canonical, true);
       const controller = typeof AbortController === "function" ? new AbortController() : null;
       const timer = controller && typeof setTimeout === "function" ? setTimeout(() => controller.abort(), 4500) : null;
       try {
@@ -387,6 +387,21 @@ self.addEventListener("fetch", event => {
       } finally {
         if (timer !== null) clearTimeout(timer);
       }
+    })());
+    return;
+  }
+
+  // Every normal launch route (including the installed PWA start URL) must
+  // enter the public shell on transport failure, never the old tools page.
+  if (request.mode === "navigate" && ["/", "/index.html", "/portal-login.html", "/offline-dashboard.html"].includes(url.pathname)) {
+    event.respondWith((async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4500);
+      try {
+        const fresh = await fetch(request, { cache: "no-store", signal: controller.signal });
+        if (fresh.status < 500) return fresh;
+      } catch {} finally { clearTimeout(timer); }
+      return offlineNavigationFallback("/offline-dashboard.html", false);
     })());
     return;
   }
@@ -420,7 +435,7 @@ self.addEventListener("fetch", event => {
         const nativeShell = await offlineCachedPage("/offline-dashboard.html");
         if (nativeShell && nativeShell.ok) return nativeShell;
       }
-      return offlineNavigationFallback(url.pathname==='/student-portal.html'?'/student-qr-offline.html':undefined, ['/student-portal.html','/portal.html'].includes(url.pathname));
+      return offlineNavigationFallback(undefined, false);
     };
     event.respondWith((async () => {
       try {
@@ -497,13 +512,7 @@ self.addEventListener("fetch", event => {
         }
         return response;
       } catch {
-        // The official-domain service worker can show the branded offline
-        // welcome on previously visited devices; the separate static welcome
-        // origin cannot intercept an offline request to attendigo.tech.
-        // Keep QR attendance and role-specific offline pages unchanged.
-        if (["/", "/index.html", "/portal-login.html", "/offline-welcome.html"].includes(url.pathname)) {
-          return offlineNavigationFallback();
-        }
+        // Unrelated navigations must not automatically launch legacy tools.
         const cached = await offlineCachedPage(request);
         if (cached && cached.ok) return cached;
         return offlineNavigationFallback();

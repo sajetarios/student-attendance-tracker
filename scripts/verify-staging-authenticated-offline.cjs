@@ -137,7 +137,7 @@ async function main() {
         await page.close();
         await context.setOffline(true);
         const coldPage = await context.newPage();
-        await coldPage.goto(origin + expectedPath, { waitUntil: 'domcontentloaded', timeout: 20000 });
+        await coldPage.goto(origin + '/', { waitUntil: 'domcontentloaded', timeout: 20000 });
         await coldPage.locator('#offline-authorized-workspace').waitFor({ state: 'visible', timeout: 20000 });
         assert.equal(await coldPage.evaluate(() => sessionStorage.length), 0, role + ' cold reopen must start with empty sessionStorage');
         assert.equal(new URL(coldPage.url()).pathname, expectedPath, role + ' must remain at canonical route offline');

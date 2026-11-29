@@ -604,13 +604,20 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if ($('dashboardScanCta')) $('dashboardScanCta').hidden = admin;
     if ($('statsGrid')) $('statsGrid').hidden = admin || departmentHead;
     if ($('gateScanHelp')) $('gateScanHelp').hidden = !gateKeeper;
-    if ($('gateOfflineCaptureLink')) {
-      $('gateOfflineCaptureLink').hidden = !gateKeeper;
-      $('gateOfflineCaptureLink').style.display = gateKeeper ? 'inline-flex' : 'none';
-    }
     if ($('gateOfflineReadiness')) {
-      const readiness=$('gateOfflineReadiness');readiness.hidden=!gateKeeper;
-      if(gateKeeper){const until=window.AttendigoOfflineAccount?.gateResumeUntil?.();readiness.textContent=until?'Offline account authorization saved until '+new Date(until).toLocaleString()+'. Open the offline scanner to verify device readiness.':'Online scanner only. Before disconnecting, open Prepare / unlock offline scanner and confirm offline reopen readiness. Keep this same browser or installed app.';}
+      const readiness = $('gateOfflineReadiness');
+      readiness.hidden = !gateKeeper;
+      if (gateKeeper) {
+        readiness.textContent = 'Checking automatic offline authorization…';
+        void (async () => {
+          try {
+            const lease = await window.AttendigoOfflineAuthorizationStore?.authorize('GATE_KEEPER');
+            const snapshot = lease && await window.AttendigoOfflineSnapshots?.read(lease);
+            readiness.textContent = snapshot ? 'Offline scanner ready on this device. Access is time-limited.' :
+              'Offline scanner is preparing automatically. Keep Attendigo connected until ready.';
+          } catch { readiness.textContent = 'Offline readiness not verified. Reconnect to refresh.'; }
+        })();
+      }
     }
     if ($('gateScanTypeWrap')) $('gateScanTypeWrap').hidden = !gateKeeper;
     if (gateKeeper) {
@@ -7046,8 +7053,8 @@ let teacherActionMenuListenersInstalled = false;
   $('studentScannerToggle').addEventListener('click', async () => {
     if (studentQrScanner?.isScanning) { await stopStudentScanner(); return; }
     if (user.role === 'GATE_KEEPER') {
-      // Offline capture is a separate, encrypted, role-checked workspace.
-      if (navigator.onLine === false) { window.location.assign('/gate-offline.html'); return; }
+      // The existing canonical portal now opens the signed native workspace.
+      if (navigator.onLine === false) { window.location.assign('/portal.html'); return; }
       // Gatekeepers have one authorized scope. Avoid making nontechnical guards
       // configure a mode before every scan; teacher class setup is unchanged.
       activeScanScope = 'SCHOOL';

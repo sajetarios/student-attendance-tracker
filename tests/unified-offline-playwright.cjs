@@ -211,17 +211,18 @@ async function main() {
               worker.postMessage({ type: 'ATTENDIGO_OFFLINE_RELEASE' }, [ch.port2]);
             });
           });
-          if (swRelease === 'attendigo-v486-unified-offline-first') break;
+          if (swRelease === 'attendigo-v487-native-offline-routing') break;
           await onlinePage.waitForTimeout(250);
         }
-        assert.equal(swRelease, 'attendigo-v486-unified-offline-first', 'SW must be v486 for ' + roleName);
+        assert.equal(swRelease, 'attendigo-v487-native-offline-routing', 'SW must be v487 for ' + roleName);
         await onlinePage.waitForTimeout(800);
 
         // TRUE COLD REOPEN: close the online tab (destroying sessionStorage), go offline, open brand-new tab!
         await onlinePage.close();
         await context.setOffline(true);
         const coldPage = await context.newPage();
-        await coldPage.goto(origin + expectedPath, { waitUntil: 'domcontentloaded' });
+        // Test the real browser launch URL, then verify the signed role restores its canonical route.
+        await coldPage.goto(origin + '/', { waitUntil: 'domcontentloaded' });
         await coldPage.locator('#offline-authorized-workspace').waitFor({ state: 'visible', timeout: 15000 });
 
         const checks = await coldPage.evaluate(() => ({
@@ -245,10 +246,10 @@ async function main() {
         assert.match(heading, /Verified offline workspace/, expectedPath + ' unlocked offline for ' + roleName);
         assert.equal(new URL(coldPage.url()).pathname, expectedPath, 'stayed at canonical route offline for ' + roleName);
 
-        // Verify Diagnostics tab works cleanly and reports healthy encrypted storage + v486 release
+        // Verify Diagnostics tab works cleanly and reports healthy encrypted storage + v487 release
         await coldPage.click('.ow-nav-btn[data-view="diagnostics"]');
         const diagText = await coldPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').textContent();
-        assert.match(diagText, /attendigo-v486-unified-offline-first/);
+        assert.match(diagText, /attendigo-v487-native-offline-routing/);
         assert.match(diagText, /Healthy/);
         await coldPage.click('.ow-nav-btn[data-view="workspace"]');
 
@@ -515,7 +516,7 @@ async function main() {
       suite: 'unified-offline-playwright',
       engine: engineName,
       status: 'PASS',
-      swRelease: 'attendigo-v486-unified-offline-first',
+      swRelease: 'attendigo-v487-native-offline-routing',
       rolesVerified: ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'PRINCIPAL', 'TEACHER', 'GATE_KEEPER', 'PARENT', 'STUDENT'],
       coldReopenVerified: true,
       noFalseStorageUnavailable: true,

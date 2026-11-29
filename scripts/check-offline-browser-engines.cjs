@@ -87,7 +87,9 @@ async function startOfflineTestServer() {
       res.end(JSON.stringify({ finalized: state.finalized }));
       return;
     }
-    const target = pathname === '/portal.html' ? '/offline-dashboard.html' : pathname;
+    // This fixture exercises the native shell with real Web Crypto and IndexedDB;
+    // the real service worker navigation is covered by unified-offline-playwright.cjs.
+    const target = pathname === '/portal.html' || (!state.online && ['/', '/portal-login.html', '/index.html'].includes(pathname)) ? '/offline-dashboard.html' : pathname;
     const safePath = path.normalize(target).replace(/^(\.\.[/\\])+/, '');
     const full = path.join(PUBLIC_DIR, safePath);
     if (!full.startsWith(PUBLIC_DIR) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
@@ -225,7 +227,7 @@ async function runEngine(engineName, origin, state) {
           return version === undefined ? origOpen(name) : origOpen(name, version);
         };
       });
-      await coldPage.goto(origin + '/portal.html', { waitUntil: 'domcontentloaded' });
+      await coldPage.goto(origin + '/portal-login.html', { waitUntil: 'domcontentloaded' });
       await coldPage.locator('#offline-authorized-workspace').waitFor({ state: 'visible', timeout: 15000 });
 
       const initialState = await coldPage.evaluate(() => ({
