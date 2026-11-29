@@ -12,8 +12,10 @@
   let provisioningFlight = null;
   let provisioningIdentity = null;
   let retryTimer = null;
+  let readinessState = {status:'NOT_STARTED'};
   function publishReadiness(status, detail = {}) {
-    try { window.dispatchEvent(new CustomEvent('attendigo:offline-readiness', {detail:{status,...detail}})); } catch {}
+    readinessState = {status,...detail};
+    try { window.dispatchEvent(new CustomEvent('attendigo:offline-readiness', {detail:readinessState})); } catch {}
   }
   function retryPreparation(user) {
     if (retryTimer !== null) clearTimeout(retryTimer);
@@ -316,6 +318,8 @@
       void window.AttendigoOffline.requestPersistentStorage();
     }
     if (!window.AttendigoOfflineProvisioning?.provision) {
+      publishReadiness('UNAVAILABLE', {reason:'PROVISIONING_MODULE'});
+      retryPreparation(user);
       return { status: 'UNAVAILABLE' };
     }
     const result = await window.AttendigoOfflineProvisioning.provision(user);
@@ -341,10 +345,10 @@
         retryPreparation(user);
       }
     } else if (result?.status === 'LOCKED' || result?.status === 'ACCOUNT_CHANGED') {
-      publishReadiness(result.status);
+      publishReadiness(result.status,{reason:result.reason,httpStatus:result.httpStatus});
       await window.AttendigoOfflineSnapshots?.clearAll?.();
     } else {
-      publishReadiness(result?.status || 'UNAVAILABLE');
+      publishReadiness(result?.status || 'UNAVAILABLE',{reason:result?.reason,httpStatus:result?.httpStatus});
       retryPreparation(user);
     }
     return result;
@@ -408,7 +412,8 @@
     refreshSnapshot,
     revokeAll,
     signOut,
-    getDiagnostics: () => ({ ...lifecycleDiag })
+    getDiagnostics: () => ({ ...lifecycleDiag }),
+    getReadiness: () => ({...readinessState})
   });
 
   if (window.__attendigoVerifiedSession?.user) {

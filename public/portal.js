@@ -606,28 +606,25 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if ($('gateScanHelp')) $('gateScanHelp').hidden = !gateKeeper;
     if ($('gateOfflineReadiness')) {
       const readiness = $('gateOfflineReadiness');
+      const renderReadiness = detail => {
+        const status = detail?.status, reason = detail?.reason;
+        readiness.textContent = status === 'READY' ? 'Offline scanner ready on this device.' :
+          status === 'PREPARING' || status === 'NOT_STARTED' || !status ? 'Automatically preparing offline access…' :
+          reason === 'DEVICE_CLOCK_BEHIND' ? 'Offline authorization cannot verify the device clock. Check automatic date and time. Attendigo will retry while connected.' :
+          reason === 'SERVER_DENIED' ? 'Offline authorization denied by the server. Sign in again while connected.' :
+          reason === 'SERVER_CONTEXT' && detail.httpStatus === 503 ? 'Offline authorization service unavailable (503). School technical support must check the server configuration.' :
+          status === 'STORAGE_UNAVAILABLE' ? 'Device storage or device key unavailable. Keep Attendigo open while connected; existing attendance is preserved.' :
+          status === 'VERIFICATION_FAILED' ? 'Device authorization proof could not be verified. Attendigo will retry automatically while connected.' :
+          status === 'SNAPSHOT_UNAVAILABLE' ? 'Authorization received; school records have not finished downloading. Attendigo will retry while connected.' :
+          status === 'LOCKED' || status === 'ACCOUNT_CHANGED' ? 'Offline access locked. Reconnect and sign in again.' :
+          'Offline access not ready ('+(reason || status)+'). Attendigo will retry automatically while connected.';
+      };
       if (!readiness.dataset.boundOfflineStatus) {
         readiness.dataset.boundOfflineStatus = 'true';
-        window.addEventListener('attendigo:offline-readiness', event => {
-          const status = event.detail?.status;
-          readiness.textContent = status === 'READY' ? 'Offline scanner ready on this device.' :
-            status === 'PREPARING' ? 'Automatically preparing offline access…' :
-            status === 'LOCKED' || status === 'ACCOUNT_CHANGED' ? 'Offline access locked. Reconnect and sign in again.' :
-            'Offline access not ready. Attendigo will retry automatically while connected.';
-        });
+        window.addEventListener('attendigo:offline-readiness', event => renderReadiness(event.detail));
       }
       readiness.hidden = !gateKeeper;
-      if (gateKeeper) {
-        readiness.textContent = 'Checking automatic offline authorization…';
-        void (async () => {
-          try {
-            const lease = await window.AttendigoOfflineAuthorizationStore?.authorize('GATE_KEEPER');
-            const snapshot = lease && await window.AttendigoOfflineSnapshots?.read(lease);
-            readiness.textContent = snapshot ? 'Offline scanner ready on this device. Access is time-limited.' :
-              'Offline scanner is preparing automatically. Keep Attendigo connected until ready.';
-          } catch { readiness.textContent = 'Offline readiness not verified. Reconnect to refresh.'; }
-        })();
-      }
+      if (gateKeeper) renderReadiness(window.AttendigoOfflineLifecycle?.getReadiness?.());
     }
     if ($('gateScanTypeWrap')) $('gateScanTypeWrap').hidden = !gateKeeper;
     if (gateKeeper) {

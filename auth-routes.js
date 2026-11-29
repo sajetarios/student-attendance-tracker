@@ -423,6 +423,9 @@ function registerAuthRoutes(app, pool) {
         const lease=issueOfflineLease({...input,devicePublicKey:req.body?.devicePublicKey});
         return res.json(lease);
       } catch (error) {
+        // Record only a bounded phase/status, not account data, tokens, keys or leases.
+        const status=error instanceof LeaseError?error.status:503;
+        console.warn('[Offline authorization]',requestingContext?'context':'lease','status='+status);
         if (error instanceof LeaseError) return res.status(error.status).json({error:error.message});
         return res.status(503).json({error:'Offline authorization is unavailable.'});
       }
