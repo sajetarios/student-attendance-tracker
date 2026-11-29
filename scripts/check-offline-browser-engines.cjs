@@ -3,10 +3,11 @@
 // - Real Web Crypto non-extractable ECDSA P-256 + AES-GCM-256 IndexedDB persistence
 // - True cold tab close & reopen (empty sessionStorage) at canonical /portal.html
 // - Interrupted IndexedDB transaction recovery (WebKit AbortError simulation)
-// - Durable outbox write + readback + pending counts surviving cold tab reopen
-// - Zero false "Device storage unavailable" error or legacy pill
-// - Zero duplicated "Grade Grade 7 B" label
-// - Unified light theme + school adaptive palette under OS dark mode (320/390/768/1440px)
+// - Accurate pending counts (0 -> 1 -> 2 waiting) surviving browser tab closure & cold reopen
+// - Genuine permanent storage errors (QuotaExceededError) are accurately reported, NOT suppressed
+// - Reconnection synchronizes queued MANUAL_MARKS + REGISTER_SIGNOFF in order with zero duplicates/loss
+// - Zero false "Device storage unavailable" pill, zero "Grade Grade" duplication
+// - Unified light theme + school adaptive palette under OS dark mode across 320/390/768/1440px
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const http = require('node:http');
@@ -29,12 +30,61 @@ const MIME = {
   '.webmanifest': 'application/manifest+json'
 };
 
-async function startStaticOfflineServer() {
-  const server = http.createServer((req, res) => {
-    const pathname = new URL(req.url, 'http://localhost').pathname;
+function readBody(req) {
+  return new Promise(resolve => {
+    let data = '';
+    req.on('data', chunk => { data += chunk; });
+    req.on('end', () => { try { resolve(data ? JSON.parse(data) : {}); } catch { resolve({}); } });
+  });
+}
+
+async function startOfflineTestServer() {
+  const state = {
+    online: false,
+    user: null,
+    marksSaved: [],
+    manualSyncCalls: 0,
+    finalizationCalls: 0,
+    finalized: false
+  };
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    const pathname = url.pathname;
     if (pathname === '/api/offline/reachability') {
-      res.writeHead(503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ ok: false, dbAvailable: false }));
+      if (!state.online) {
+        res.writeHead(503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end(JSON.stringify({ ok: false, dbAvailable: false }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: true, dbAvailable: true, offlineSigningConfigured: true }));
+      return;
+    }
+    if (pathname === '/api/auth/me') {
+      if (!state.online || !state.user) { res.writeHead(401); res.end('{}'); return; }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ user: state.user }));
+      return;
+    }
+    if (pathname === '/api/manual-attendance/sync' && req.method === 'POST') {
+      const body = await readBody(req);
+      state.manualSyncCalls += 1;
+      state.marksSaved = Array.isArray(body.marks) ? body.marks : [];
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ saved: state.marksSaved.length }));
+      return;
+    }
+    if (pathname === '/api/manual-attendance' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ marks: state.marksSaved }));
+      return;
+    }
+    if (pathname === '/api/manual-attendance/finalization' && req.method === 'POST') {
+      const body = await readBody(req);
+      state.finalizationCalls += 1;
+      state.finalized = body.action === 'FINALIZE';
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ finalized: state.finalized }));
       return;
     }
     const target = pathname === '/portal.html' ? '/offline-dashboard.html' : pathname;
@@ -51,10 +101,10 @@ async function startStaticOfflineServer() {
     server.listen(0, '127.0.0.1', resolve);
     server.on('error', reject);
   });
-  return { server, origin: `http://localhost:${server.address().port}` };
+  return { server, state, origin: `http://localhost:${server.address().port}` };
 }
 
-async function runEngine(engineName, origin) {
+async function runEngine(engineName, origin, state) {
   let browser;
   if (engineName === 'chromium') {
     const opts = { headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] };
@@ -67,8 +117,15 @@ async function runEngine(engineName, origin) {
     const signer = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
     const privateKey = signer.privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
     const now = Date.now();
-    const user = { role: 'TEACHER', schoolId: 'sch-wb-1', userId: 'teacher-wb-1', departmentId: null, displayName: 'WebKit Teacher' };
-    const leaseInput = { user, sessionId: 'sess-wb-1', expiresAt: new Date(now + 3600000).toISOString(), privateKey, now };
+    const user = { role: 'TEACHER', schoolId: 'sch-wb-' + engineName, userId: 'teacher-wb-' + engineName, departmentId: null, displayName: 'WebKit Teacher' };
+    state.online = false;
+    state.user = user;
+    state.marksSaved = [];
+    state.manualSyncCalls = 0;
+    state.finalizationCalls = 0;
+    state.finalized = false;
+
+    const leaseInput = { user, sessionId: 'sess-wb-' + engineName, expiresAt: new Date(now + 3600000).toISOString(), privateKey, now };
     const authCtx = offlineAuthorizationContext(leaseInput);
 
     // Emulate OS dark mode (e.g., iOS Dark Mode) to verify unified light Attendigo theme + school palette
@@ -121,7 +178,7 @@ async function runEngine(engineName, origin) {
       }, { gen: generation, l: lease, ctx: authCtx, nowIso: new Date(now).toISOString() });
       await setupPage.close();
 
-      // Phase 2: True cold reopen (closed tab -> empty sessionStorage) with simulated transient WebKit IDB AbortError on first 2 opens!
+      // Phase 2: Cold reopen with transient WebKit IDB AbortError recovery + durable multi-transaction writes (0 -> 1 -> 2 waiting)
       const coldPage = await context.newPage();
       await coldPage.addInitScript(() => {
         const origOpen = indexedDB.open.bind(indexedDB);
@@ -146,6 +203,7 @@ async function runEngine(engineName, origin) {
         sessionLen: sessionStorage.length,
         legacyPill: Boolean(document.getElementById('attendigoOfflineStatus')),
         bodyText: document.body.textContent || '',
+        syncStrip: document.querySelector('.ow-sync-strip')?.textContent || '',
         uiTheme: document.documentElement.dataset.uiTheme || '',
         apNav: getComputedStyle(document.documentElement).getPropertyValue('--ap-nav').trim().toLowerCase(),
         diag: window.AttendigoOffline?.getDiagnostics?.() || null
@@ -155,46 +213,107 @@ async function runEngine(engineName, origin) {
       assert.equal(initialState.bodyText.includes('Device storage unavailable'), false, engineName + ' must not show Device storage unavailable');
       assert.equal(initialState.bodyText.includes('Grade Grade'), false, engineName + ' must not duplicate Grade prefix');
       assert.match(initialState.bodyText, /Grade 7 B/, engineName + ' must render clean Grade 7 B label');
+      assert.match(initialState.syncStrip, /0 waiting/, engineName + ' initial pending count must be 0 waiting');
       assert.equal(initialState.uiTheme, 'light', engineName + ' must preserve Attendigo light theme under OS dark mode');
       assert.equal(initialState.apNav, '#0f5f7a', engineName + ' must apply school brand_color adaptive palette');
       assert.ok((initialState.diag?.retryRecoveries || 0) >= 1, engineName + ' must recover from interrupted WebKit IDB open');
 
-      // Durable offline write -> verify UI count updates -> close tab -> cold reopen again -> verify count persists!
+      // Queue 2 distinct durable offline attendance transactions and verify live counts (0 -> 1 -> 2)
       await coldPage.selectOption('select[aria-label="Attendance status for Sample Learner"]', 'LATE');
+      await coldPage.fill('input[aria-label="Note for Sample Learner"]', 'Cold offline note');
       await coldPage.click('#offline-authorized-workspace button:has-text("Save marks to device queue")');
       await coldPage.waitForFunction(() => /1 waiting/.test(document.querySelector('.ow-sync-strip')?.textContent || ''), { timeout: 10000 });
+      await coldPage.click('#offline-authorized-workspace button:has-text("Queue register finalization intent")');
+      await coldPage.waitForFunction(() => /2 waiting/.test(document.querySelector('.ow-sync-strip')?.textContent || ''), { timeout: 10000 });
       await coldPage.close();
 
-      // Phase 3: Second cold reopen verifies durable encrypted outbox persistence across browser restarts + responsive widths!
+      // Phase 3: Permanent storage failure MUST be accurately reported (never suppressed or turned into 0 waiting)
+      const brokenPage = await context.newPage();
+      await brokenPage.addInitScript(() => {
+        const origOpen = indexedDB.open.bind(indexedDB);
+        indexedDB.open = function (name, version) {
+          if (name === 'attendigo-device-attendance-v1') {
+            const fake = {};
+            setTimeout(() => {
+              fake.error = Object.assign(new Error('Persistent quota exceeded'), { name: 'QuotaExceededError' });
+              if (typeof fake.onerror === 'function') fake.onerror();
+            }, 5);
+            return fake;
+          }
+          return version === undefined ? origOpen(name) : origOpen(name, version);
+        };
+      });
+      await brokenPage.goto(origin + '/portal.html', { waitUntil: 'domcontentloaded' });
+      await brokenPage.locator('#offline-authorized-workspace').waitFor({ state: 'visible', timeout: 15000 });
+      const brokenStrip = await brokenPage.locator('.ow-sync-strip').textContent();
+      assert.match(brokenStrip, /Device storage could not be verified/, engineName + ' must accurately report permanent storage errors');
+      assert.match(brokenStrip, /QuotaExceededError/, engineName + ' must include non-sensitive storage error name');
+      await brokenPage.click('.ow-nav-btn[data-view="diagnostics"]');
+      const brokenDiag = await brokenPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').textContent();
+      assert.match(brokenDiag, /QuotaExceededError/, engineName + ' diagnostics must report permanent storage error');
+      await brokenPage.close();
+
+      // Phase 4: Cold reopen with healthy storage confirms both records survived + responsive 320-1440px + reconnect sync without duplication/loss
       const reopenPage = await context.newPage();
       await reopenPage.goto(origin + '/portal.html', { waitUntil: 'domcontentloaded' });
       await reopenPage.locator('#offline-authorized-workspace').waitFor({ state: 'visible', timeout: 15000 });
       const stripAfterReopen = await reopenPage.locator('.ow-sync-strip').textContent();
-      assert.match(stripAfterReopen, /1 waiting/, engineName + ' durable queued attendance must survive cold tab reopen');
+      assert.match(stripAfterReopen, /2 waiting/, engineName + ' both durable queued transactions must survive cold tab reopen');
 
       for (const width of [320, 390, 768, 1440]) {
         await reopenPage.setViewportSize({ width, height: 844 });
         const overflow = await reopenPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
         assert.equal(overflow, false, `${engineName} offline dashboard overflow at ${width}px`);
       }
+
+      // Simulate reconnection & run sync twice to confirm zero duplication and zero data loss
+      state.online = true;
+      const syncResult = await reopenPage.evaluate(async u => {
+        sessionStorage.setItem('schoolAttendance.user', JSON.stringify(u));
+        const r1 = await window.AttendigoOffline.sync();
+        const r2 = await window.AttendigoOffline.sync();
+        const snap = await window.AttendigoOffline.snapshot();
+        return { r1Count: Object.keys(r1.confirmations || {}).length, r2Count: Object.keys(r2.confirmations || {}).length, snap };
+      }, user);
+      assert.equal(syncResult.r1Count, 2, engineName + ' first reconnect sync must confirm both queued operations');
+      assert.equal(syncResult.r2Count, 0, engineName + ' second sync must send zero duplicate operations');
+      assert.equal(syncResult.snap.waiting, 0);
+      assert.equal(syncResult.snap.confirmedCount, 2);
+      assert.equal(state.manualSyncCalls, 1, engineName + ' must upload MANUAL_MARKS exactly once');
+      assert.equal(state.finalizationCalls, 1, engineName + ' must upload REGISTER_SIGNOFF exactly once');
+      assert.equal(state.marksSaved.length, 1);
+      assert.equal(state.marksSaved[0].status, 'LATE');
+      assert.equal(state.marksSaved[0].note, 'Cold offline note');
+      assert.equal(state.finalized, true);
       await reopenPage.close();
     } finally {
       await context.close();
     }
-    console.log(JSON.stringify({ engine: engineName, status: 'PASS', coldReopen: true, interruptedIdbRecovered: true, durablePersistence: true, noFalseStorageError: true, noGradeDuplication: true, unifiedPaletteLightDefault: true }));
+    console.log(JSON.stringify({
+      engine: engineName,
+      status: 'PASS',
+      coldReopen: true,
+      interruptedIdbRecovered: true,
+      permanentStorageErrorReported: true,
+      durablePersistence: true,
+      reconnectSyncZeroDuplicates: true,
+      noFalseStorageError: true,
+      noGradeDuplication: true,
+      unifiedPaletteLightDefault: true
+    }));
   } finally {
     await browser.close();
   }
 }
 
 async function main() {
-  const { server, origin } = await startStaticOfflineServer();
+  const { server, state, origin } = await startOfflineTestServer();
   const engines = process.env.OFFLINE_ENGINES
     ? process.env.OFFLINE_ENGINES.split(',').map(s => s.trim()).filter(Boolean)
     : ['chromium', 'webkit'];
   try {
     for (const engine of engines) {
-      await runEngine(engine, origin);
+      await runEngine(engine, origin, state);
     }
   } finally {
     await new Promise(resolve => server.close(resolve));
