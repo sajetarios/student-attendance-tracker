@@ -179,11 +179,25 @@ async function main() {
       return { status: res.status, headers: res.headers, json };
     };
 
-    // 1. Reachability probe
+    // 1. Reachability probe reports signing key configuration status without exposing key material
     const reach = await call('/api/offline/reachability');
     assert.equal(reach.status, 200);
     assert.equal(reach.json.ok, true);
     assert.equal(reach.json.dbAvailable, true);
+    assert.equal(reach.json.offlineSigningConfigured, true);
+    assert.equal(JSON.stringify(reach.json).includes(process.env.ATTENDIGO_OFFLINE_SIGNING_KEY.slice(0, 12)), false);
+
+    // Temporarily verify unset/invalid key reports offlineSigningConfigured=false safely
+    const validKey = process.env.ATTENDIGO_OFFLINE_SIGNING_KEY;
+    delete process.env.ATTENDIGO_OFFLINE_SIGNING_KEY;
+    const reachUnset = await call('/api/offline/reachability');
+    assert.equal(reachUnset.status, 200);
+    assert.equal(reachUnset.json.offlineSigningConfigured, false);
+    process.env.ATTENDIGO_OFFLINE_SIGNING_KEY = 'not-a-valid-pkcs8-key';
+    const reachInvalid = await call('/api/offline/reachability');
+    assert.equal(reachInvalid.status, 200);
+    assert.equal(reachInvalid.json.offlineSigningConfigured, false);
+    process.env.ATTENDIGO_OFFLINE_SIGNING_KEY = validKey;
 
     // 2. Super Admin excluded from offline authorization & snapshots
     assert.equal((await call('/api/auth/offline-context', { token: superToken })).status, 403);
@@ -340,24 +354,60 @@ async function main() {
     const dtrCount = (await pool.query('SELECT COUNT(*)::int AS c FROM staff_attendance_events WHERE school_id=$1', [schoolA.schoolId])).rows[0].c;
     assert.equal(dtrCount, 0, 'Offline gate observation must never fabricate verified DTR punches');
 
-    // 6. Synthetic simultaneous school-wide reconnect load test (120 concurrent requests)
-    const snapInitial = await call('/api/offline/snapshot', { token: roles.TEACHER.token });
-    const teacherEtag = snapInitial.json.etag;
+    // 6. Synthetic simultaneous school-wide reconnect load test (300 concurrent requests across all roles & operation types)
+    const etagsByRole = {};
+    for (const rName of ['TEACHER', 'PRINCIPAL', 'SCHOOL_ADMIN', 'PARENT', 'STUDENT']) {
+      etagsByRole[rName] = (await call('/api/offline/snapshot', { token: roles[rName].token })).json.etag;
+    }
+    const roleList = Object.keys(etagsByRole);
     const latencies = [];
     const loadTasks = [];
-    for (let i = 0; i < 40; i++) {
+    const cpuBefore = process.cpuUsage();
+
+    // 100 concurrent ETag 304 snapshot revalidations across 5 roles
+    for (let i = 0; i < 100; i++) {
+      const rName = roleList[i % roleList.length];
       loadTasks.push((async () => {
         const t0 = performance.now();
-        const r = await call('/api/offline/snapshot', { token: roles.TEACHER.token, headers: { 'If-None-Match': teacherEtag } });
+        const r = await call('/api/offline/snapshot', { token: roles[rName].token, headers: { 'If-None-Match': etagsByRole[rName] } });
         latencies.push(performance.now() - t0);
         assert.equal(r.status, 304);
       })());
+    }
+    // 100 concurrent reachability probes
+    for (let i = 0; i < 100; i++) {
       loadTasks.push((async () => {
         const t0 = performance.now();
         const r = await call('/api/offline/reachability');
         latencies.push(performance.now() - t0);
         assert.equal(r.status, 200);
+        assert.equal(r.json.offlineSigningConfigured, true);
       })());
+    }
+    // 50 concurrent idempotent duplicate-retry Student offline QR check-ins (must produce 0 duplicate rows)
+    for (let i = 0; i < 50; i++) {
+      loadTasks.push((async () => {
+        const t0 = performance.now();
+        const r = await call('/api/class-qr/offline-check-in', {
+          method: 'POST',
+          token: roles.STUDENT.token,
+          body: {
+            operationId: op1,
+            grantPayload: grantRes.json.payload,
+            grantSignature: grantRes.json.signature,
+            tokenPayload: signed1.tokenPayload,
+            tokenSignature: signed1.tokenSignature,
+            expectedStudentAccountId: roles.STUDENT.studentAccountId,
+            expectedSchoolId: schoolA.schoolId
+          }
+        });
+        latencies.push(performance.now() - t0);
+        assert.equal(r.status, 200);
+        assert.equal(r.json.alreadyRecorded, true);
+      })());
+    }
+    // 50 concurrent Gatekeeper offline observation reconciliations
+    for (let i = 0; i < 50; i++) {
       loadTasks.push((async () => {
         const t0 = performance.now();
         const evId = crypto.randomUUID();
@@ -371,22 +421,40 @@ async function main() {
         assert.equal(r.json.officialAttendance, false);
       })());
     }
+
     const loadStart = performance.now();
     await Promise.all(loadTasks);
     const loadElapsedMs = Math.round(performance.now() - loadStart);
+    const cpuDelta = process.cpuUsage(cpuBefore);
     latencies.sort((a, b) => a - b);
-    const p95 = Math.round(latencies[Math.floor(latencies.length * 0.95)] * 10) / 10;
+    const pct = p => Math.round(latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * p))] * 10) / 10;
+
     const gateObsCount = (await pool.query('SELECT COUNT(*)::int AS c FROM offline_gate_observations WHERE school_id=$1', [schoolA.schoolId])).rows[0].c;
-    assert.equal(gateObsCount, 41, 'Zero loss and zero duplicates across 40 concurrent gate uploads + 1 initial');
+    const qrCheckinCount = (await pool.query('SELECT COUNT(*)::int AS c FROM class_qr_checkins WHERE school_id=$1', [schoolA.schoolId])).rows[0].c;
+    const receiptCount = (await pool.query('SELECT COUNT(*)::int AS c FROM offline_sync_receipts WHERE school_id=$1', [schoolA.schoolId])).rows[0].c;
+    const finalDtrCount = (await pool.query('SELECT COUNT(*)::int AS c FROM staff_attendance_events WHERE school_id=$1', [schoolA.schoolId])).rows[0].c;
+
+    assert.equal(gateObsCount, 51, 'Zero loss and zero duplicates across 50 concurrent gate uploads + 1 initial');
+    assert.equal(qrCheckinCount, 1, '50 concurrent duplicate QR retries must commit exactly 1 class_qr_checkins row');
+    assert.equal(receiptCount, 1, '50 concurrent duplicate QR retries must commit exactly 1 offline_sync_receipts row');
+    assert.equal(finalDtrCount, 0, 'Gatekeeper offline sync must never fabricate staff_attendance_events');
     const rssMb = Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10;
 
     console.log(JSON.stringify({
       suite: 'unified-offline-postgres-integration',
       rolesVerified: Object.keys(roles).length,
+      signingProbeVerified: true,
       loadRequests: loadTasks.length,
       loadElapsedMs,
-      p95LatencyMs: p95,
+      p50LatencyMs: pct(0.5),
+      p95LatencyMs: pct(0.95),
+      p99LatencyMs: pct(0.99),
+      cpuUserMs: Math.round(cpuDelta.user / 1000),
+      cpuSystemMs: Math.round(cpuDelta.system / 1000),
       gateObservationsCommitted: gateObsCount,
+      qrCheckinsCommitted: qrCheckinCount,
+      receiptsCommitted: receiptCount,
+      fabricatedDtrPunches: finalDtrCount,
       duplicates: 0,
       losses: 0,
       rssMb

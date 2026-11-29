@@ -353,13 +353,40 @@
           : type === 'STUDENT_OFFLINE_QR' ? { ...payload, operationId: record.id }
           : type === 'REGISTER_SIGNOFF' ? { ...payload, operationId: record.id } : payload;
         try {
+          if (type === 'STUDENT_OFFLINE_QR' && (Number(record.attempts) || 0) > 0) {
+            const receiptRes = await fetch('/api/offline/receipts/' + encodeURIComponent(record.id), {
+              credentials: 'same-origin', cache: 'no-store', headers: ownerHeaders
+            });
+            if (receiptRes.ok) {
+              const receiptData = await receiptRes.json().catch(() => ({}));
+              if (receiptData.confirmed === true && owner() === id) {
+                lastConfirmedAt = new Date().toISOString();
+                const statusValue = receiptData.outcome || 'ACCEPTED';
+                await saveReceipt({
+                  id: record.id, owner: id, type, status: statusValue,
+                  receiptId: receiptData.receiptId || null, confirmedAt: lastConfirmedAt
+                });
+                await remove(record.id);
+                retryWindows.delete(id);
+                syncMessage = 'School server previously confirmed attendance.';
+                confirmations[record.id] = { status: statusValue, result: receiptData };
+                continue;
+              }
+            }
+          }
           const response = await fetch(endpoint, {
             method: 'POST', credentials:'same-origin', cache: 'no-store',
             headers: { ...ownerHeaders, 'Content-Type': 'application/json' },
             body: JSON.stringify(body)
           });
           if (response.status === 401 || response.status === 403 || response.status===428){syncMessage='School session or permissions need verification. Queued records retained.';break;}
-          if (transientStatus(response.status)) { deferUpload(id, response); break; }
+          if (transientStatus(response.status)) {
+            if (type === 'STUDENT_OFFLINE_QR') {
+              try { await put({ ...record, attempts: (Number(record.attempts) || 0) + 1 }); } catch {}
+            }
+            deferUpload(id, response);
+            break;
+          }
           const data = await response.json().catch(() => ({}));
           const item = (type === 'QR_SCAN' || type === 'GATE_OBSERVATION') ? data.results?.[0] : null;
           let acknowledged = response.ok && (
@@ -408,7 +435,13 @@
           } else {
             break; // Incomplete or unverifiable acknowledgment: never discard.
           }
-        } catch { deferUpload(id); break; } // Network/storage failure: preserve the queued payload.
+        } catch {
+          if (type === 'STUDENT_OFFLINE_QR') {
+            try { await put({ ...record, attempts: (Number(record.attempts) || 0) + 1 }); } catch {}
+          }
+          deferUpload(id);
+          break;
+        } // Network/storage failure: preserve the queued payload.
       }
       if(syncMessage==='Checking school server…')syncMessage='Records awaiting school confirmation or review remain on this device.';
     } catch(error){syncMessage=error.message||'School server unavailable. Queued records retained.';}

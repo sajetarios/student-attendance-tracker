@@ -36,6 +36,7 @@
       });
       if (sequence !== checkSequence) return;
       if ([401,403,428].includes(response.status)) {
+        window.__attendigoVerifiedSession = null;
         window.AttendigoOfflineAccount?.clear();
         try { await window.AttendigoOfflineLifecycle?.revokeAll?.(); } catch {}
         if (sessionStorage.getItem(tokenKey) === token) {
@@ -50,6 +51,7 @@
       const expected = document.documentElement.dataset.protectedRole;
       const role = payload?.user?.role;
       window.AttendigoOfflineAccount?.record(payload.user,payload.expiresAt);
+      window.__attendigoVerifiedSession = { user: payload.user, expiresAt: payload.expiresAt };
       try {
         if (typeof CustomEvent === 'function' && typeof window.dispatchEvent === 'function') {
           window.dispatchEvent(new CustomEvent('attendigo:session-verified', {
@@ -104,6 +106,7 @@
     show();
   });
   window.addEventListener('pagehide', () => {
+    window.__attendigoVerifiedSession = null;
     ++checkSequence;
     checkInFlight = false;
     validated = false;

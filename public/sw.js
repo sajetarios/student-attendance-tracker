@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v483-unified-offline-first";
+const CACHE = "attendigo-v484-unified-offline-first";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.

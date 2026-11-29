@@ -88,14 +88,26 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
   // Lightweight, public, uncached server + database reachability probe.
   app.get('/api/offline/reachability', async (_req, res) => {
     res.set('Cache-Control', 'no-store');
+    const offlineSigningConfigured = Boolean(issuerPublicKeyJwk());
     try {
       await Promise.race([
         pool.query('SELECT 1'),
         new Promise((_, reject) => setTimeout(() => reject(new Error('Database probe timed out')), 3500))
       ]);
-      return res.json({ ok: true, dbAvailable: true, serverTime: new Date().toISOString(), serverDate: manilaDate() });
+      return res.json({
+        ok: true,
+        dbAvailable: true,
+        offlineSigningConfigured,
+        serverTime: new Date().toISOString(),
+        serverDate: manilaDate()
+      });
     } catch {
-      return res.status(503).json({ ok: false, dbAvailable: false, serverTime: new Date().toISOString() });
+      return res.status(503).json({
+        ok: false,
+        dbAvailable: false,
+        offlineSigningConfigured,
+        serverTime: new Date().toISOString()
+      });
     }
   });
 

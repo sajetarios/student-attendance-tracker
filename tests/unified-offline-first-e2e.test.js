@@ -153,8 +153,12 @@ function bootBrowser(mock, { fetchImpl = async () => ({ ok: false, status: 503 }
     createElement: makeEl,
     createTextNode: text => ({ nodeType: 3, textContent: String(text) })
   };
+  const storageMap = new Map();
+  if (sessionUser) storageMap.set('schoolAttendance.user', JSON.stringify(sessionUser));
   const sessionStorage = {
-    getItem: k => k === 'schoolAttendance.user' && sessionUser ? JSON.stringify(sessionUser) : null
+    getItem: k => storageMap.has(k) ? storageMap.get(k) : null,
+    setItem: (k, v) => { storageMap.set(String(k), String(v)); },
+    removeItem: k => { storageMap.delete(k); }
   };
   const ctx = vm.createContext({
     window,
@@ -472,3 +476,164 @@ test('unified outbox syncs GATE_OBSERVATION and STUDENT_OFFLINE_QR and persists 
   assert.equal(snap.confirmedCount, 1);
   assert.ok(snap.lastConfirmedAt, 'persisted lastConfirmedAt must survive page reload');
 });
+
+test('STUDENT_OFFLINE_QR recovers from interrupted server ack via /api/offline/receipts/:operationId without duplicate POST', async () => {
+  const mock = createMultiDbMock();
+  const studentUser = { role: 'STUDENT', schoolId: 'school-1', studentAccountId: 'stu-acct-1' };
+  const studentClaims = { role: 'STUDENT', schoolId: 'school-1', accountId: 'stu-acct-1', epoch: 'ep-1' };
+  const opId = '55555555-5555-4555-8555-555555555555';
+
+  const offlineStudent = bootBrowser(mock, { onLine: false, sessionUser: null });
+  await offlineStudent.window.AttendigoOffline.enqueueForVerifiedClaims(studentClaims, {
+    type: 'STUDENT_OFFLINE_QR',
+    operationId: opId,
+    payload: {
+      grantPayload: 'gp', grantSignature: 'gs', tokenPayload: 'tp', tokenSignature: 'ts',
+      capturedAtDevice: '2026-11-28T01:00:00.000Z', expectedStudentAccountId: 'stu-acct-1', expectedSchoolId: 'school-1'
+    }
+  });
+
+  // First sync encounters a 503 after server committed (interrupted ack) -> attempts increments, record retained
+  let postCount = 0;
+  let receiptProbeCount = 0;
+  const firstReconnect = bootBrowser(mock, {
+    onLine: true,
+    sessionUser: studentUser,
+    fetchImpl: async url => {
+      if (url === '/api/auth/me') return { ok: true, status: 200, json: async () => ({ user: studentUser }) };
+      if (url === '/api/class-qr/offline-check-in') {
+        postCount += 1;
+        return { ok: false, status: 503, headers: new Headers(), json: async () => ({}) };
+      }
+      throw Error('Unexpected URL on first attempt: ' + url);
+    }
+  });
+  await firstReconnect.window.AttendigoOffline.sync();
+  assert.equal(postCount, 1);
+  const stored = mock.getStoreMap('attendigo-device-attendance-v1', 'events').get(opId);
+  assert.equal(stored.attempts, 1, 'transient failure must increment attempts without altering queued record');
+
+  // Subsequent reconnect probes /api/offline/receipts/:operationId and clears without issuing a duplicate POST
+  const secondReconnect = bootBrowser(mock, {
+    onLine: true,
+    sessionUser: studentUser,
+    fetchImpl: async url => {
+      if (url === '/api/auth/me') return { ok: true, status: 200, json: async () => ({ user: studentUser }) };
+      if (url === '/api/offline/receipts/' + opId) {
+        receiptProbeCount += 1;
+        return { ok: true, status: 200, json: async () => ({ confirmed: true, outcome: 'ACCEPTED', receiptId: 'rcpt-recovered-1' }) };
+      }
+      if (url === '/api/class-qr/offline-check-in') {
+        postCount += 1;
+        throw Error('Must not re-POST when durable server receipt is already confirmed');
+      }
+      throw Error('Unexpected URL on recovery attempt: ' + url);
+    }
+  });
+  const recovered = await secondReconnect.window.AttendigoOffline.sync();
+  assert.equal(receiptProbeCount, 1);
+  assert.equal(postCount, 1, 'zero duplicate POSTs after receipt confirmation');
+  assert.equal(recovered.confirmations[opId].status, 'ACCEPTED');
+  assert.equal(mock.getStoreMap('attendigo-device-attendance-v1', 'events').size, 0);
+});
+
+test('offline-lifecycle consumes deferred session-guard handoff and hydrates sessionStorage on cookie-restored cold reopen', async () => {
+  const mock = createMultiDbMock();
+  const now = Date.now();
+  const user = { role: 'GATE_KEEPER', schoolId: 'school-1', userId: 'gate-cold-1', displayName: 'Cold Gatekeeper' };
+  const input = { user, sessionId: 'sess-cold', expiresAt: new Date(now + 3600000).toISOString(), privateKey, now };
+
+  // Pre-seed a queued observation while offline (with empty sessionStorage)
+  const offlineCap = bootBrowser(mock, { onLine: false, sessionUser: null });
+  const opId = '66666666-6666-4666-8666-666666666666';
+  await offlineCap.window.AttendigoOffline.enqueueForVerifiedClaims(
+    { role: 'GATE_KEEPER', schoolId: 'school-1', accountId: 'gate-cold-1', epoch: 'ep-cold' },
+    { type: 'GATE_OBSERVATION', operationId: opId, payload: { eventId: opId, qr: 'JHS:11111111-1111-4111-8111-111111111111', capturedAtDevice: new Date(now).toISOString() } }
+  );
+
+  // Simulate cookie-restored cold reopen: sessionStorage is EMPTY, session-guard verified before offline-lifecycle loaded
+  let syncedGate = false;
+  const coldOnline = bootBrowser(mock, {
+    onLine: true,
+    pathname: '/portal.html',
+    sessionUser: null,
+    fetchImpl: async (url, opts = {}) => {
+      if (url === '/api/auth/me') return { ok: true, status: 200, json: async () => ({ user }) };
+      if (url === '/api/auth/offline-context') return { ok: true, status: 200, json: async () => offlineAuthorizationContext(input) };
+      if (url === '/api/auth/offline-lease') return { ok: true, status: 200, json: async () => issueOfflineLease({ ...input, ...JSON.parse(opts.body) }) };
+      if (url === '/api/offline/snapshot') {
+        return {
+          ok: true, status: 200,
+          json: async () => ({
+            snapshotVersion: 1, role: 'GATE_KEEPER', schoolId: 'school-1', accountId: 'gate-cold-1', departmentId: null,
+            generatedAt: new Date(now).toISOString(), serverDate: '2026-11-28', etag: '"snap-cold"',
+            data: { school: { schoolName: 'Cold Test High' }, directory: { learners: [], staff: [] } }
+          })
+        };
+      }
+      if (url === '/api/gate/offline/reconcile') {
+        syncedGate = true;
+        return { ok: true, status: 200, json: async () => ({ officialAttendance: false, results: [{ eventId: opId, status: 'REVIEW_REQUIRED' }] }) };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    }
+  });
+  await coldOnline.window.AttendigoOfflineLifecycle.provisionAndSnapshot(user);
+  for (let i = 0; i < 20 && !syncedGate; i++) await new Promise(r => setTimeout(r, 10));
+  assert.equal(syncedGate, true, 'cookie-restored cold reopen must hydrate sessionStorage user and flush queued outbox');
+  assert.equal(mock.getStoreMap('attendigo-device-attendance-v1', 'events').size, 0);
+
+  // Verify session-guard sets and clears window.__attendigoVerifiedSession on 401 and pagehide
+  const guardSrc = fs.readFileSync(path.join(__dirname, '..', 'public/session-guard.js'), 'utf8');
+  assert.match(guardSrc, /window\.__attendigoVerifiedSession = \{ user: payload\.user, expiresAt: payload\.expiresAt \};/);
+  assert.match(guardSrc, /pagehide[\s\S]*window\.__attendigoVerifiedSession = null;/);
+  const routesSrc = fs.readFileSync(path.join(__dirname, '..', 'offline-sync-routes.js'), 'utf8');
+  assert.match(routesSrc, /offlineSigningConfigured:\s*Boolean\(issuerPublicKeyJwk\(\)\)|const offlineSigningConfigured = Boolean\(issuerPublicKeyJwk\(\)\)/);
+});
+
+test('auth-middleware enforces exact X-Attendigo-Queue-Owner matching for STUDENT sessions and blocks mismatches/devices', async () => {
+  const { createAuthMiddleware } = require('../auth-middleware');
+  const runCase = async ({ studentRow = null, deviceRow = null, headerOwner }) => {
+    let queryCount = 0;
+    const pool = {
+      query: async sql => {
+        queryCount += 1;
+        if (sql.includes('FROM user_sessions')) return { rowCount: 0, rows: [] };
+        if (sql.includes('FROM student_sessions')) return studentRow ? { rowCount: 1, rows: [studentRow] } : { rowCount: 0, rows: [] };
+        if (sql.includes('UPDATE student_sessions')) return { rowCount: 1, rows: [] };
+        if (sql.includes('FROM device_api_credentials')) return deviceRow ? { rowCount: 1, rows: [deviceRow] } : { rowCount: 0, rows: [] };
+        return { rowCount: 0, rows: [] };
+      }
+    };
+    const { authenticateSchoolClient } = createAuthMiddleware(pool);
+    let status = 200, body = null, passed = false;
+    const req = { headers: { cookie: '__Host-attendigo-student=test-token', 'x-attendigo-queue-owner': headerOwner } };
+    const res = { status(code) { status = code; return this; }, json(payload) { body = payload; return this; } };
+    await authenticateSchoolClient(req, res, () => { passed = true; });
+    return { status, body, passed, auth: req.auth, queryCount };
+  };
+
+  const baseStudent = {
+    session_id: 'ss-1', school_id: 'sch-1', student_account_id: 'sa-1', student_id: 'stu-1',
+    username: 'stu1', must_change_password: false, full_name: 'Student One', grade_level: '8', section: 'Orion',
+    school_code: 'SCH1', school_name: 'School One'
+  };
+
+  const ok = await runCase({ studentRow: baseStudent, headerOwner: 'sch-1:sa-1' });
+  assert.equal(ok.passed, true);
+  assert.equal(ok.auth.type, 'STUDENT');
+
+  const wrongOwner = await runCase({ studentRow: baseStudent, headerOwner: 'sch-1:sa-OTHER' });
+  assert.equal(wrongOwner.passed, false);
+  assert.equal(wrongOwner.status, 401);
+
+  const mustChange = await runCase({ studentRow: { ...baseStudent, must_change_password: true }, headerOwner: 'sch-1:sa-1' });
+  assert.equal(mustChange.passed, false);
+  assert.equal(mustChange.status, 428);
+
+  const deviceBlocked = await runCase({ deviceRow: { credential_id: 'c1', school_id: 'sch-1', device_id: 'd1' }, headerOwner: 'sch-1:d1' });
+  assert.equal(deviceBlocked.passed, false);
+  assert.equal(deviceBlocked.status, 401);
+});
+
+

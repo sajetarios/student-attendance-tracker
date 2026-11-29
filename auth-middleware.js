@@ -97,7 +97,6 @@ function createAuthMiddleware(pool) {
         return next();
       }
 
-      if(expectedOwner!==undefined)return res.status(401).json({error:'A matching staff session is required to synchronize device records.'});
       const studentSession = await pool.query(
         `SELECT ss.session_id, ss.school_id, sa.student_account_id, sa.student_id,
                 sa.username, sa.must_change_password, st.full_name, st.grade_level, st.section,
@@ -111,6 +110,12 @@ function createAuthMiddleware(pool) {
       );
       if (studentSession.rowCount) {
         const row = studentSession.rows[0];
+        if (expectedOwner !== undefined && expectedOwner !== String(row.school_id) + ':' + String(row.student_account_id)) {
+          return res.status(401).json({ error: 'Sign in as the owner of these device records.' });
+        }
+        if (expectedOwner !== undefined && row.must_change_password) {
+          return res.status(428).json({ error: 'Password update required before accessing this account.' });
+        }
         await pool.query('UPDATE student_sessions SET last_seen_at=NOW() WHERE session_id=$1', [row.session_id]);
         req.auth = {
           type: 'STUDENT', principalType: 'STUDENT', schoolId: row.school_id,
@@ -121,6 +126,8 @@ function createAuthMiddleware(pool) {
         };
         return next();
       }
+
+      if (expectedOwner !== undefined) return res.status(401).json({ error: 'A matching staff or student session is required to synchronize device records.' });
 
       const device = await pool.query(
         `SELECT c.credential_id, c.school_id, c.device_id, c.device_name,

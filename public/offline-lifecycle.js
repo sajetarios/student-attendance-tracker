@@ -116,6 +116,18 @@
       return { status: 'INELIGIBLE' };
     }
     lastUser = user;
+    // On a cookie-restored cold browser reopen, sessionStorage may be empty until
+    // portal scripts finish loading; sync the server-verified user identity (never
+    // a bearer token) so unified outbox auto-sync resolves the verified owner.
+    try {
+      const existing = JSON.parse(sessionStorage.getItem('schoolAttendance.user') || '{}');
+      const incomingId = user.role === 'STUDENT' ? (user.studentAccountId || user.userId) : user.userId;
+      const existingId = existing.role === 'STUDENT' ? (existing.studentAccountId || existing.userId) : existing.userId;
+      if (String(existing.schoolId || '') !== String(user.schoolId || '') ||
+          String(existingId || '') !== String(incomingId || '') || existing.role !== user.role) {
+        sessionStorage.setItem('schoolAttendance.user', JSON.stringify(user));
+      }
+    } catch {}
     if (!persistenceRequested && window.AttendigoOffline?.requestPersistentStorage) {
       persistenceRequested = true;
       void window.AttendigoOffline.requestPersistentStorage();
@@ -140,6 +152,7 @@
 
   async function revokeAll() {
     lastUser = null;
+    try { window.__attendigoVerifiedSession = null; } catch {}
     try { window.AttendigoOfflineAccount?.clear?.(); } catch {}
     try { await window.AttendigoOfflineAuthorizationStore?.revokeAll?.(); } catch {}
     try { await window.AttendigoOfflineSnapshots?.clearAll?.(); } catch {}
@@ -180,4 +193,8 @@
     revokeAll,
     signOut
   });
+
+  if (window.__attendigoVerifiedSession?.user) {
+    void provisionAndSnapshot(window.__attendigoVerifiedSession.user);
+  }
 })();

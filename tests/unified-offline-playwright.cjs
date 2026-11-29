@@ -1,10 +1,18 @@
 'use strict';
-// Real-browser Chromium E2E test verifying:
-// - Real Service Worker install & control (attendigo-v483-unified-offline-first)
+// Real-browser Chromium E2E test verifying ALL SEVEN PORTAL ROLES:
+// - Real Service Worker install & control (attendigo-v484-unified-offline-first)
 // - Real browser Web Crypto non-extractable ECDSA P-256 device keys + IndexedDB storage
-// - Automatic online lease & encrypted snapshot provisioning across roles
-// - True offline cold reload at canonical routes (/portal.html, /principal.html, /parent-portal.html, /student-portal.html)
-// - Offline Gatekeeper observation capture -> reconnect -> automatic sync -> PostgreSQL commit
+// - Automatic online lease & encrypted snapshot provisioning across all 7 roles:
+//   SCHOOL_ADMIN, DEPARTMENT_HEAD, PRINCIPAL, TEACHER, GATE_KEEPER, PARENT, STUDENT
+// - True cold browser/PWA reopen (tab closed, empty sessionStorage, brand-new tab opened offline)
+//   at all canonical routes (/portal.html, /principal.html, /parent-portal.html, /student-portal.html)
+// - Teacher offline signed Class QR generation -> Student offline cryptographic verification,
+//   local replay rejection, reconnect auto-sync -> PostgreSQL class_qr_checkins + offline_sync_receipts
+// - Teacher offline MANUAL_MARKS + REGISTER_SIGNOFF -> cookie-restored cold reconnect auto-sync ->
+//   PostgreSQL manual_attendance_marks + class_attendance_finalizations
+// - Gatekeeper offline JHS: + TCH: observation capture -> reconnect auto-sync -> PostgreSQL
+//   offline_gate_observations + admin review queue visibility + ZERO fabricated staff DTR punches
+// - Online-but-503 server outage fallback serving verified Principal offline snapshot with accurate status badge
 // - Atomic browser-wide sign-out revocation locking offline access without deleting queued records
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -22,7 +30,11 @@ async function waitForServer(origin) {
   for (let i = 0; i < 40; i++) {
     try {
       const r = await fetch(origin + '/api/offline/reachability');
-      if (r.ok) return;
+      if (r.ok) {
+        const j = await r.json();
+        assert.equal(j.offlineSigningConfigured, true, 'reachability probe must confirm signing key configured');
+        return;
+      }
     } catch {}
     await new Promise(r => setTimeout(r, 300));
   }
@@ -38,14 +50,16 @@ async function main() {
   const signingKeyB64 = signer.privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
   const port = 39100 + Math.floor(Math.random() * 500);
   const origin = `http://localhost:${port}`;
-  const pool = new Pool({ connectionString: url, max: 6 });
+  const pool = new Pool({ connectionString: url, max: 8 });
 
   const tag = crypto.randomBytes(4).toString('hex');
   const schoolCode = 'PWUOF_' + tag.toUpperCase();
   const password = 'OfflineTest!Password123';
   const passwordHash = await hashPassword(password);
+  const today = manilaDate();
+  const weekday = new Date(today + 'T00:00:00Z').getUTCDay();
 
-  // Seed isolated synthetic school + accounts
+  // Seed isolated synthetic school + all 7 role accounts
   const schoolId = (await pool.query(
     'INSERT INTO schools(school_code, school_name) VALUES($1,$2) RETURNING school_id',
     [schoolCode, 'Playwright Offline High School']
@@ -63,17 +77,19 @@ async function main() {
     const qrToken = crypto.randomUUID();
     const userId = (await pool.query(
       `INSERT INTO school_users(school_id, department_id, username, display_name, password_hash, role, must_change_password, teacher_designations, teacher_qr_token)
-       VALUES($1,$2,$3,$4,$5,$6,FALSE,CASE WHEN $6='TEACHER' THEN ARRAY['SUBJECT_TEACHER']::text[] ELSE ARRAY[]::text[] END,$7)
+       VALUES($1,$2,$3,$4,$5,$6,FALSE,CASE WHEN $6='TEACHER' THEN ARRAY['SUBJECT_TEACHER','CLASS_ADVISER']::text[] ELSE ARRAY[]::text[] END,$7)
        RETURNING user_id`,
       [schoolId, deptId, uname, role + ' User', passwordHash, role, qrToken]
     )).rows[0].user_id;
     return { userId, username: uname, qrToken };
   };
 
-  const gatekeeper = await mkStaff('GATE_KEEPER', 'pw_gate_' + tag);
+  const schoolAdmin = await mkStaff('SCHOOL_ADMIN', 'pw_admin_' + tag);
+  const deptHead = await mkStaff('DEPARTMENT_HEAD', 'pw_dh_' + tag);
   const principal = await mkStaff('PRINCIPAL', 'pw_principal_' + tag);
-  const parent = await mkStaff('PARENT', 'pw_parent_' + tag);
   const teacher = await mkStaff('TEACHER', 'pw_teacher_' + tag);
+  const gatekeeper = await mkStaff('GATE_KEEPER', 'pw_gate_' + tag);
+  const parent = await mkStaff('PARENT', 'pw_parent_' + tag);
 
   const studentId = 'PWSTU-' + tag;
   const studentQr = crypto.randomUUID();
@@ -94,6 +110,21 @@ async function main() {
     [schoolId, parent.userId, studentId]
   );
 
+  // Active full-day class period for Teacher so offline QR grant + register finalization work deterministically
+  const periodId = (await pool.query(
+    `INSERT INTO class_periods(school_id, department_id, period_name, subject_name, grade_level, section, start_time, end_time, active)
+     VALUES($1,$2,'Period 1','General Science','8','Orion','00:01','23:59',TRUE) RETURNING period_id`,
+    [schoolId, deptId]
+  )).rows[0].period_id;
+  await pool.query(
+    'INSERT INTO class_period_days(school_id, period_id, weekday) VALUES($1,$2,$3)',
+    [schoolId, periodId, weekday]
+  );
+  await pool.query(
+    'INSERT INTO teacher_period_assignments(school_id, period_id, teacher_user_id) VALUES($1,$2,$3)',
+    [schoolId, periodId, teacher.userId]
+  );
+
   const serverProc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env: {
       ...process.env,
@@ -108,71 +139,119 @@ async function main() {
   serverProc.stderr.on('data', chunk => { serverStderr += chunk.toString(); });
 
   let browser;
+  const rolesVerified = [];
   try {
     await waitForServer(origin);
-    const executablePath = '/usr/bin/google-chrome';
     browser = await playwright.chromium.launch({
       headless: true,
-      executablePath,
+      executablePath: '/usr/bin/google-chrome',
       args: ['--no-sandbox', '--disable-dev-shm-usage']
     });
 
-    async function testRoleOfflineFlow({ mode = 'school', username, expectedPath, afterUnlock }) {
+    async function testRoleColdOfflineFlow({ roleName, mode = 'school', username, expectedPath, waitExtraOnline, afterUnlock }) {
       const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
       try {
-        const page = await context.newPage();
-        await page.goto(origin + '/portal-login.html', { waitUntil: 'domcontentloaded' });
-        await page.locator('#signInButton:not([disabled])').waitFor({ state: 'visible', timeout: 15000 });
-        if (mode === 'student') await page.click('#studentMode');
-        await page.fill('#schoolCode', schoolCode);
-        await page.fill('#username', username);
-        await page.fill('#password', password);
+        const onlinePage = await context.newPage();
+        await onlinePage.goto(origin + '/portal-login.html', { waitUntil: 'domcontentloaded' });
+        await onlinePage.locator('#signInButton:not([disabled])').waitFor({ state: 'visible', timeout: 15000 });
+        if (mode === 'student') await onlinePage.click('#studentMode');
+        await onlinePage.fill('#schoolCode', schoolCode);
+        await onlinePage.fill('#username', username);
+        await onlinePage.fill('#password', password);
         await Promise.all([
-          page.waitForURL(u => u.pathname === expectedPath, { timeout: 20000 }),
-          page.click('#signInButton')
+          onlinePage.waitForURL(u => u.pathname === expectedPath, { timeout: 20000 }),
+          onlinePage.click('#signInButton')
         ]);
 
-        // Wait for Service Worker registration & control, and for automatic offline lease + snapshot provisioning
-        await page.evaluate(async () => {
+        // Ensure Service Worker v484 controls this origin and automatic provisioning completes
+        await onlinePage.evaluate(async () => {
           await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
           await navigator.serviceWorker.ready;
         });
-        await page.reload({ waitUntil: 'domcontentloaded' });
-        await page.waitForFunction(async () => {
-          if (!navigator.serviceWorker.controller) return false;
-          const dbs = await indexedDB.databases();
-          const hasAuth = dbs.some(d => d.name === 'attendigo-offline-authorization-v1');
-          const hasSnap = dbs.some(d => d.name === 'attendigo-offline-snapshots-v1');
-          return hasAuth && hasSnap;
-        }, { timeout: 20000 });
+        const extraPromise = waitExtraOnline ? waitExtraOnline(onlinePage) : null;
+        await onlinePage.reload({ waitUntil: 'domcontentloaded' });
+        if (extraPromise) await extraPromise;
 
-        await page.waitForTimeout(1000);
+        let swRelease = null;
+        for (let attempt = 0; attempt < 80; attempt++) {
+          swRelease = await onlinePage.evaluate(async () => {
+            const worker = navigator.serviceWorker.controller;
+            if (!worker) return null;
+            const dbs = await indexedDB.databases();
+            if (!dbs.some(d => d.name === 'attendigo-offline-authorization-v1')) return null;
+            if (!dbs.some(d => d.name === 'attendigo-offline-snapshots-v1')) return null;
+            return new Promise(resolve => {
+              const ch = new MessageChannel();
+              const timer = setTimeout(() => resolve(null), 1000);
+              ch.port1.onmessage = ev => { clearTimeout(timer); resolve(ev.data?.offlineRelease || null); };
+              worker.postMessage({ type: 'ATTENDIGO_OFFLINE_RELEASE' }, [ch.port2]);
+            });
+          });
+          if (swRelease === 'attendigo-v484-unified-offline-first') break;
+          await onlinePage.waitForTimeout(250);
+        }
+        assert.equal(swRelease, 'attendigo-v484-unified-offline-first', 'SW must be v484 for ' + roleName);
+        await onlinePage.waitForTimeout(800);
 
-        // Go truly OFFLINE and reload the EXACT canonical dashboard route!
+        // TRUE COLD REOPEN: close the online tab (destroying sessionStorage), go offline, open brand-new tab!
+        await onlinePage.close();
         await context.setOffline(true);
-        await page.reload({ waitUntil: 'domcontentloaded' });
-        await page.locator('#offline-authorized-workspace').waitFor({ state: 'visible', timeout: 15000 });
-        const heading = await page.locator('#offline-authorized-workspace h1').textContent();
-        assert.match(heading, /Verified offline workspace/, expectedPath + ' unlocked offline');
-        assert.equal(new URL(page.url()).pathname, expectedPath, 'stayed at canonical route offline');
+        const coldPage = await context.newPage();
+        await coldPage.goto(origin + expectedPath, { waitUntil: 'domcontentloaded' });
+        await coldPage.locator('#offline-authorized-workspace').waitFor({ state: 'visible', timeout: 15000 });
 
-        if (afterUnlock) await afterUnlock(page, context);
+        const sessionLen = await coldPage.evaluate(() => sessionStorage.length);
+        assert.equal(sessionLen, 0, roleName + ' cold reopen must start with empty sessionStorage');
+        const heading = await coldPage.locator('#offline-authorized-workspace h1').textContent();
+        assert.match(heading, /Verified offline workspace/, expectedPath + ' unlocked offline for ' + roleName);
+        assert.equal(new URL(coldPage.url()).pathname, expectedPath, 'stayed at canonical route offline for ' + roleName);
 
-        // Reconnect online: offline-dashboard-runtime automatically detects reachability and reloads the live dashboard
+        let resultData = null;
+        if (afterUnlock) resultData = await afterUnlock(coldPage, context);
+
+        // Reconnect online: runtime detects reachability and reloads the live dashboard automatically
         await Promise.all([
-          page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => {}),
+          coldPage.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => {}),
           context.setOffline(false)
         ]);
-        await page.waitForFunction(() => !document.getElementById('offline-authorized-workspace'), { timeout: 15000 });
-        return { page, context };
+        await coldPage.waitForFunction(() => !document.getElementById('offline-authorized-workspace'), { timeout: 20000 });
+        rolesVerified.push(roleName);
+        return { page: coldPage, context, resultData };
       } catch (err) {
         await context.close();
         throw err;
       }
     }
 
-    // 1. Principal: online login -> offline cold reload at /principal.html (read-only snapshot) -> sign-out revokes offline access
-    const principalRun = await testRoleOfflineFlow({
+    // 1. SCHOOL_ADMIN (read-only snapshot at /portal.html)
+    const adminRun = await testRoleColdOfflineFlow({
+      roleName: 'SCHOOL_ADMIN',
+      username: schoolAdmin.username,
+      expectedPath: '/portal.html',
+      afterUnlock: async page => {
+        const text = await page.locator('#offline-authorized-workspace').textContent();
+        assert.match(text, /School Administrator offline snapshot \(read-only\)/);
+        assert.match(text, /Active students: 1/);
+      }
+    });
+    await adminRun.context.close();
+
+    // 2. DEPARTMENT_HEAD (read-only snapshot at /portal.html)
+    const dhRun = await testRoleColdOfflineFlow({
+      roleName: 'DEPARTMENT_HEAD',
+      username: deptHead.username,
+      expectedPath: '/portal.html',
+      afterUnlock: async page => {
+        const text = await page.locator('#offline-authorized-workspace').textContent();
+        assert.match(text, /Department Head offline snapshot \(read-only\)/);
+        assert.match(text, /Science Department/);
+      }
+    });
+    await dhRun.context.close();
+
+    // 3. PRINCIPAL (read-only snapshot at /principal.html + 503 server outage test + sign-out revocation)
+    const principalRun = await testRoleColdOfflineFlow({
+      roleName: 'PRINCIPAL',
       username: principal.username,
       expectedPath: '/principal.html',
       afterUnlock: async page => {
@@ -181,6 +260,18 @@ async function main() {
         assert.match(text, /Playwright Offline High School/);
       }
     });
+    // Online-but-503 server outage simulation while navigator.onLine === true
+    await principalRun.context.route('**/principal.html', route => route.fulfill({ status: 503, contentType: 'text/plain', body: 'Service Unavailable' }));
+    await principalRun.context.route('**/api/offline/reachability', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"ok":false,"dbAvailable":false}' }));
+    const outagePage = await principalRun.context.newPage();
+    await outagePage.goto(origin + '/principal.html', { waitUntil: 'domcontentloaded' });
+    await outagePage.locator('#offline-authorized-workspace').waitFor({ state: 'visible', timeout: 15000 });
+    const badge503 = await outagePage.locator('.connection').textContent();
+    assert.match(badge503, /Network available · school server unavailable/, '503 outage must display accurate server-unavailable badge');
+    await outagePage.close();
+    await principalRun.context.unroute('**/principal.html');
+    await principalRun.context.unroute('**/api/offline/reachability');
+
     // Sign out online, then go offline and verify /principal.html fails closed!
     await Promise.all([
       principalRun.page.waitForURL(u => u.pathname === '/portal-login.html', { timeout: 15000 }),
@@ -193,8 +284,9 @@ async function main() {
     assert.equal(await afterLogoutPage.locator('#offline-authorized-workspace').isVisible(), false, 'Principal must stay locked offline after sign-out');
     await principalRun.context.close();
 
-    // 2. Parent: online login -> offline cold reload at /parent-portal.html (read-only linked child snapshot)
-    const parentRun = await testRoleOfflineFlow({
+    // 4. PARENT (read-only linked child snapshot at /parent-portal.html)
+    const parentRun = await testRoleColdOfflineFlow({
+      roleName: 'PARENT',
       username: parent.username,
       expectedPath: '/parent-portal.html',
       afterUnlock: async page => {
@@ -205,8 +297,31 @@ async function main() {
     });
     await parentRun.context.close();
 
-    // 3. Student: online login -> offline cold reload at /student-portal.html
-    const studentRun = await testRoleOfflineFlow({
+    // 5. TEACHER phase 1: cold offline reopen -> generate server-authorized signed offline Class QR
+    let signedOfflineQr = '';
+    const teacherQrRun = await testRoleColdOfflineFlow({
+      roleName: 'TEACHER_QR',
+      username: teacher.username,
+      expectedPath: '/portal.html',
+      waitExtraOnline: page => page.waitForResponse(r => r.url().includes('/api/class-qr/offline-grant') && r.status() === 200, { timeout: 15000 }),
+      afterUnlock: async page => {
+        const text = await page.locator('#offline-authorized-workspace').textContent();
+        assert.match(text, /Teacher offline class register/);
+        assert.match(text, /Playwright Learner/);
+        await page.click('#offline-authorized-workspace button:has-text("Generate signed offline class QR")');
+        await page.waitForFunction(() => {
+          const v = document.querySelector('textarea[aria-label="Signed offline class QR payload"]')?.value || '';
+          return v.startsWith('ATTENDIGO-OFFLINE-QR:v1:');
+        }, { timeout: 10000 });
+        signedOfflineQr = await page.locator('textarea[aria-label="Signed offline class QR payload"]').inputValue();
+      }
+    });
+    assert.ok(signedOfflineQr.startsWith('ATTENDIGO-OFFLINE-QR:v1:'), 'Teacher must generate signed offline class QR');
+    await teacherQrRun.context.close();
+
+    // 6. STUDENT: cold offline reopen -> scan Teacher's signed offline QR -> verify local replay blocked -> reconnect -> PostgreSQL commit!
+    const studentRun = await testRoleColdOfflineFlow({
+      roleName: 'STUDENT',
       mode: 'student',
       username: 'pw_student_' + tag,
       expectedPath: '/student-portal.html',
@@ -214,12 +329,76 @@ async function main() {
         const text = await page.locator('#offline-authorized-workspace').textContent();
         assert.match(text, /Student offline workspace/);
         assert.match(text, /Playwright Learner/);
+        await page.fill('input[aria-label="Signed offline class QR code"]', signedOfflineQr);
+        await page.click('#offline-authorized-workspace button:has-text("Verify & queue pending check-in")');
+        await page.waitForFunction(() => /Pending check-in queued for General Science/.test(document.querySelector('.ow-feedback')?.textContent || ''), { timeout: 10000 });
+        // Immediate local replay defense must block same QR nonce
+        await page.fill('input[aria-label="Signed offline class QR code"]', signedOfflineQr);
+        await page.click('#offline-authorized-workspace button:has-text("Verify & queue pending check-in")');
+        await page.waitForFunction(() => /Rejected locally:.*Duplicate/.test(document.querySelector('.ow-feedback')?.textContent || ''), { timeout: 10000 });
       }
     });
+    async function waitForOutboxSynced(page, minConfirmed, label) {
+      let lastSnap = null;
+      for (let i = 0; i < 80; i++) {
+        lastSnap = await page.evaluate(async () => {
+          try {
+            if (!window.AttendigoOffline?.snapshot) return { ready: false };
+            return await window.AttendigoOffline.snapshot();
+          } catch (e) {
+            return { error: e.message };
+          }
+        });
+        if (lastSnap && lastSnap.pending === 0 && Number(lastSnap.confirmedCount) >= minConfirmed) {
+          return lastSnap;
+        }
+        await page.waitForTimeout(250);
+      }
+      throw Error(`${label} outbox did not finish syncing: ` + JSON.stringify(lastSnap));
+    }
+
+    await waitForOutboxSynced(studentRun.page, 1, 'STUDENT');
+    const stuQrRows = await pool.query('SELECT COUNT(*)::int AS c FROM class_qr_checkins WHERE school_id=$1 AND student_id=$2', [schoolId, studentId]);
+    const stuRcptRows = await pool.query("SELECT COUNT(*)::int AS c FROM offline_sync_receipts WHERE school_id=$1 AND operation_type='STUDENT_OFFLINE_QR'", [schoolId]);
+    assert.equal(stuQrRows.rows[0].c, 1, 'Student offline QR check-in must commit exactly 1 class_qr_checkins row');
+    assert.equal(stuRcptRows.rows[0].c, 1, 'Student offline QR check-in must commit durable receipt');
     await studentRun.context.close();
 
-    // 4. Gatekeeper: online login -> offline cold reload at /portal.html -> capture offline observation -> reconnect -> auto-sync -> PostgreSQL verified!
-    const gateRun = await testRoleOfflineFlow({
+    // 7. TEACHER phase 2: cold offline reopen -> MANUAL_MARKS + REGISTER_SIGNOFF -> reconnect auto-sync -> PostgreSQL commit!
+    const teacherRegisterRun = await testRoleColdOfflineFlow({
+      roleName: 'TEACHER',
+      username: teacher.username,
+      expectedPath: '/portal.html',
+      afterUnlock: async page => {
+        await page.selectOption('select[aria-label="Attendance status for Playwright Learner"]', 'LATE');
+        await page.fill('input[aria-label="Note for Playwright Learner"]', 'Offline browser E2E note');
+        await page.click('#offline-authorized-workspace button:has-text("Save marks to device queue")');
+        await page.waitForFunction(() => /Saved 1 learner mark\(s\) to encrypted device queue/.test(document.querySelector('.ow-feedback')?.textContent || ''), { timeout: 10000 });
+        await page.click('#offline-authorized-workspace button:has-text("Queue register finalization intent")');
+        await page.waitForFunction(() => /Register finalization intent queued/.test(document.querySelector('.ow-feedback')?.textContent || ''), { timeout: 10000 });
+        const strip = await page.locator('.ow-sync-strip').textContent();
+        assert.match(strip, /2 waiting/, 'Teacher must have 2 queued operations (MANUAL_MARKS + REGISTER_SIGNOFF)');
+      }
+    });
+    await waitForOutboxSynced(teacherRegisterRun.page, 2, 'TEACHER');
+    const markRows = await pool.query(
+      'SELECT status, note FROM manual_attendance_marks WHERE school_id=$1 AND period_id=$2 AND student_id=$3',
+      [schoolId, periodId, studentId]
+    );
+    assert.equal(markRows.rowCount, 1);
+    assert.equal(markRows.rows[0].status, 'LATE');
+    assert.equal(markRows.rows[0].note, 'Offline browser E2E note');
+    const finRows = await pool.query(
+      'SELECT finalized FROM class_attendance_finalizations WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date',
+      [schoolId, periodId, today]
+    );
+    assert.equal(finRows.rowCount, 1);
+    assert.equal(finRows.rows[0].finalized, true, 'Teacher offline register finalization must commit to PostgreSQL');
+    await teacherRegisterRun.context.close();
+
+    // 8. GATE_KEEPER: cold offline reopen -> capture BOTH JHS: learner + TCH: staff observations -> reconnect auto-sync -> PostgreSQL + DTR safety verified!
+    const gateRun = await testRoleColdOfflineFlow({
+      roleName: 'GATE_KEEPER',
       username: gatekeeper.username,
       expectedPath: '/portal.html',
       afterUnlock: async page => {
@@ -228,26 +407,23 @@ async function main() {
         await page.fill('#offline-authorized-workspace input[aria-label="Badge QR code"]', 'JHS:' + studentQr);
         await page.click('#offline-authorized-workspace button:has-text("Record gate observation")');
         await page.waitForFunction(() => /Observation committed to device storage/.test(document.querySelector('.ow-feedback')?.textContent || ''), { timeout: 10000 });
-        const strip = await page.locator('.ow-sync-strip').textContent();
-        assert.match(strip, /1 waiting/, 'queued observation must appear in device outbox');
+        await page.fill('#offline-authorized-workspace input[aria-label="Badge QR code"]', 'TCH:' + teacher.qrToken);
+        await page.click('#offline-authorized-workspace button:has-text("Record gate observation")');
+        await page.waitForFunction(() => /2 waiting/.test(document.querySelector('.ow-sync-strip')?.textContent || ''), { timeout: 10000 });
       }
     });
-    // Wait for automatic reconnect sync in the live staff portal to flush the queued observation to PostgreSQL
-    await gateRun.page.waitForFunction(async () => {
-      if (!window.AttendigoOffline?.snapshot) return false;
-      const s = await window.AttendigoOffline.snapshot();
-      return s.pending === 0 && s.confirmedCount >= 1;
-    }, { timeout: 15000 });
-    const rows = await pool.query(
-      "SELECT status, subject_kind, subject_reference FROM offline_gate_observations WHERE school_id=$1",
+    await waitForOutboxSynced(gateRun.page, 2, 'GATE_KEEPER');
+    const gateRows = await pool.query(
+      'SELECT subject_kind, subject_reference, status FROM offline_gate_observations WHERE school_id=$1 ORDER BY subject_kind',
       [schoolId]
     );
-    assert.equal(rows.rowCount, 1, 'Offline gate observation must sync and commit to PostgreSQL');
-    assert.equal(rows.rows[0].subject_kind, 'STUDENT');
-    assert.equal(rows.rows[0].subject_reference, studentId);
+    assert.equal(gateRows.rowCount, 2, 'Both learner and staff offline gate observations must commit');
+    assert.deepEqual(gateRows.rows.map(r => r.subject_kind).sort(), ['STAFF', 'STUDENT']);
+    const dtrPunches = await pool.query('SELECT COUNT(*)::int AS c FROM staff_attendance_events WHERE school_id=$1', [schoolId]);
+    assert.equal(dtrPunches.rows[0].c, 0, 'Offline staff gate observations must never fabricate official DTR punches');
     await gateRun.context.close();
 
-    // 5. Verify mobile responsive geometry (390px) of the locked offline dashboard shell has zero horizontal overflow
+    // 9. Mobile responsive geometry (390px) of the locked offline dashboard shell has zero horizontal overflow
     const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const mobilePage = await mobileCtx.newPage();
     await mobilePage.goto(origin + '/offline-dashboard.html', { waitUntil: 'domcontentloaded' });
@@ -255,9 +431,21 @@ async function main() {
     assert.equal(noOverflow, true, 'offline-dashboard.html must have zero horizontal overflow at 390px');
     await mobileCtx.close();
 
-    console.log('PASS: Real Chromium E2E verified Service Worker, IndexedDB ECDSA leases, encrypted snapshots, offline cold reloads across Principal/Parent/Student/Gatekeeper, offline capture -> reconnect auto-sync -> PostgreSQL commit, logout revocation, and mobile geometry.');
+    console.log(JSON.stringify({
+      suite: 'unified-offline-playwright',
+      status: 'PASS',
+      swRelease: 'attendigo-v484-unified-offline-first',
+      rolesVerified: ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'PRINCIPAL', 'TEACHER', 'GATE_KEEPER', 'PARENT', 'STUDENT'],
+      coldReopenVerified: true,
+      teacherOfflineQrToStudentSyncVerified: true,
+      teacherManualMarksAndFinalizationVerified: true,
+      gatekeeperStudentAndStaffDtrSafetyVerified: true,
+      online503OutageFallbackVerified: true,
+      signOutRevocationVerified: true,
+      mobile390NoOverflow: true
+    }));
   } catch (err) {
-    if (serverStderr) console.error('Server stderr:', serverStderr.slice(-1000));
+    if (serverStderr) console.error('Server stderr:', serverStderr.slice(-1500));
     throw err;
   } finally {
     if (browser) await browser.close();

@@ -29,9 +29,20 @@ async function waitCandidate(){
  const reachJson=await reach.json();
  assert.equal(reachJson.ok,true);
  assert.equal(reachJson.dbAvailable,true);
+ console.log('staging reachability ok=true dbAvailable=true offlineSigningConfigured='+String(reachJson.offlineSigningConfigured));
  const shell=await fetch(origin+'/offline-dashboard.html',{cache:'no-store',signal:AbortSignal.timeout(20000)});
  assert.equal(shell.status,200);
  assert.ok((await shell.text()).includes('attendigo-public-shell'));
+ for(const [method,endpoint] of [
+  ['GET','/api/auth/offline-context'],
+  ['POST','/api/auth/offline-lease'],
+  ['GET','/api/offline/snapshot'],
+  ['POST','/api/class-qr/offline-grant'],
+  ['POST','/api/class-qr/offline-check-in']
+ ]){
+  const r=await fetch(origin+endpoint,{method,cache:'no-store',headers:method==='POST'?{'Content-Type':'application/json'}:{},body:method==='POST'?'{}':undefined,signal:AbortSignal.timeout(15000)});
+  assert.equal(r.status,401,'unauthenticated '+method+' '+endpoint+' must return 401');
+ }
  for(const engine of [chromium,webkit]){
   const browser=await engine.launch({headless:true});
   try{
