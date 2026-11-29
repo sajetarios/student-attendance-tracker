@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v489-offline-navigation";
+const CACHE = "attendigo-v490-role-navigation";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -12,7 +12,7 @@ const OFFLINE_REQUIRED = [
   "/offline-authorization-store.js?v=1",
   "/offline-snapshot-store.js?v=1",
   "/offline-qr-client.js?v=1",
-  "/offline-dashboard-runtime.js?v=4",
+  "/offline-dashboard-runtime.js?v=5",
   "/offline-inline.js?v=1",
   "/session-guard.js?v=8",
   "/offline-provisioning.js?v=2",
