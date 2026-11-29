@@ -648,5 +648,12 @@ test('staging authenticated offline simulator refuses production origins and rec
   assert.match(obCss, /OB completion: isolate the native iOS date picker/);
 });
 
-
-
+test('authenticated staging simulator fails closed on missing, duplicate, unexpected roles or absent credentials', () => {
+  const { validateAccounts, ROLE_ROUTES } = require('../scripts/verify-staging-authenticated-offline.cjs');
+  const accounts = Object.keys(ROLE_ROUTES).map(role => ({role, username: 'synthetic-'+role, password: 'synthetic-test-only'}));
+  assert.equal(validateAccounts(accounts), accounts);
+  assert.throws(() => validateAccounts(accounts.slice(0, 6)), /Exactly seven/);
+  assert.throws(() => validateAccounts([...accounts.slice(0, 6), accounts[0]]), /exactly once/);
+  assert.throws(() => validateAccounts([...accounts.slice(0, 6), {...accounts[6], role: 'SUPER_ADMIN'}]), /exactly once/);
+  assert.throws(() => validateAccounts(accounts.map((a,i) => i===0 ? {...a,password:''} : a)), /requires credentials/);
+});
