@@ -207,7 +207,13 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                   EXISTS(SELECT 1 FROM class_period_days d WHERE d.school_id=p.school_id AND d.period_id=p.period_id) AS "hasPeriodDays",
                   EXISTS(SELECT 1 FROM class_period_days d WHERE d.school_id=p.school_id AND d.period_id=p.period_id AND d.weekday=$3) AS "scheduledToday",
                   COALESCE((SELECT array_agg(d.weekday ORDER BY d.weekday) FROM class_period_days d WHERE d.school_id=p.school_id AND d.period_id=p.period_id), '{}') AS "scheduledWeekdays",
-                  (COALESCE(a.teacher_user_id, cover.substitute_teacher_user_id, regular.teacher_user_id) = $4::uuid) AS "isAssignedTeacher"
+                  (COALESCE(a.teacher_user_id, cover.substitute_teacher_user_id, regular.teacher_user_id) = $4::uuid) AS "isAssignedTeacher",
+                  (
+                    EXISTS(SELECT 1 FROM teacher_period_assignments t WHERE t.school_id=p.school_id AND t.period_id=p.period_id AND t.teacher_user_id=$4)
+                    OR EXISTS(SELECT 1 FROM teacher_period_substitutions ts WHERE ts.school_id=p.school_id AND ts.period_id=p.period_id AND ts.substitute_teacher_user_id=$4 AND ts.status='ACTIVE' AND $2::date BETWEEN ts.start_date AND ts.end_date)
+                    OR COALESCE(a.teacher_user_id=$4, FALSE)
+                    OR EXISTS(SELECT 1 FROM class_adviser_assignments ca WHERE ca.school_id=p.school_id AND ca.adviser_user_id=$4 AND ca.grade_level=p.grade_level AND ca.section=p.section)
+                  ) AS "authorizedToday"
            FROM class_periods p
            LEFT JOIN LATERAL (SELECT teacher_user_id FROM teacher_period_assignments t
              WHERE t.school_id=p.school_id AND t.period_id=p.period_id ORDER BY assignment_id LIMIT 1) regular ON TRUE
@@ -218,19 +224,22 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
            LEFT JOIN schedule_day_adjustments a ON a.school_id=p.school_id AND a.period_id=p.period_id AND a.school_date=$2::date
            LEFT JOIN school_subjects sub ON sub.school_id=a.school_id AND sub.subject_id=a.subject_id
            WHERE p.school_id=$1 AND p.active=TRUE
-             AND (p.effective_from IS NULL OR p.effective_from<=$2::date)
-             AND (p.effective_to IS NULL OR p.effective_to>=$2::date)
              AND (
                EXISTS(SELECT 1 FROM teacher_period_assignments t WHERE t.school_id=p.school_id AND t.period_id=p.period_id AND t.teacher_user_id=$4)
                OR EXISTS(SELECT 1 FROM teacher_period_substitutions ts WHERE ts.school_id=p.school_id AND ts.period_id=p.period_id AND ts.substitute_teacher_user_id=$4 AND ts.status='ACTIVE' AND $2::date BETWEEN ts.start_date AND ts.end_date)
-               OR a.teacher_user_id=$4
+               OR EXISTS(SELECT 1 FROM schedule_day_adjustments wa WHERE wa.school_id=p.school_id AND wa.period_id=p.period_id AND wa.teacher_user_id=$4 AND wa.school_date BETWEEN date_trunc('week',$2::date)::date AND (date_trunc('week',$2::date)::date + 6))
                OR EXISTS(SELECT 1 FROM class_adviser_assignments ca WHERE ca.school_id=p.school_id AND ca.adviser_user_id=$4 AND ca.grade_level=p.grade_level AND ca.section=p.section)
              )
-           ORDER BY COALESCE(a.start_time, p.start_time), p.grade_level, p.section LIMIT 60`,
+           ORDER BY COALESCE(a.start_time, p.start_time), p.grade_level, p.section, p.period_id`,
           [actor.schoolId, today, todayWeekday, actor.accountId]
         );
-        const periodIds = periods.rows.map(p => p.periodId);
-        const sections = [...new Set(periods.rows.map(p => `${p.gradeLevel}||${p.section}`))];
+        // Match the online active assignment catalog, but provision learner data
+        // only for periods actually authorized and effective on the snapshot date.
+        const attendancePeriods = periods.rows.filter(p => p.authorizedToday === true &&
+          (!p.effectiveFrom || p.effectiveFrom <= today) &&
+          (!p.effectiveTo || p.effectiveTo >= today));
+        const periodIds = attendancePeriods.map(p => p.periodId);
+        const sections = [...new Set(attendancePeriods.map(p => `${p.gradeLevel}||${p.section}`))];
         const rosters = {};
         for (const key of sections) {
           const [gl, sec] = key.split('||');
@@ -284,7 +293,12 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         const finalizedMap = new Set(finalizations.filter(f => f.finalized).map(f => String(f.periodId)));
         const enrichedPeriods = periods.rows.map(p => ({
           ...p,
-          schedulePolicy: evaluateClassSchedulePolicy({
+          schedulePolicy: p.authorizedToday !== true ? {
+            eligible: false, code: 'NOT_ASSIGNED_TODAY',
+            statusLabel: 'Not assigned today',
+            reason: 'This class is visible in your weekly schedule, but you are not assigned to record attendance for it today.',
+            shortened: false, specialClass: false
+          } : evaluateClassSchedulePolicy({
             date: today,
             serverDate: today,
             finalized: finalizedMap.has(String(p.periodId)),
