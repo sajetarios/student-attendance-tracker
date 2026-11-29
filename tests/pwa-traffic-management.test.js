@@ -44,7 +44,7 @@ test('shared PWA install keeps required offline tools ready with bounded network
     '/offline-authorization-store.js?v=1',
     '/offline-snapshot-store.js?v=1',
     '/offline-qr-client.js?v=1',
-    '/offline-dashboard-runtime.js?v=3',
+    '/offline-dashboard-runtime.js?v=4',
     '/offline-inline.js?v=1',
     '/session-guard.js?v=8',
     '/offline-provisioning.js?v=1',
