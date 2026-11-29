@@ -307,6 +307,8 @@ async function runEngine(engineName, origin, state) {
       assert.match(brokenStrip, /Device storage could not be verified/, engineName + ' must accurately report permanent storage errors');
       assert.match(brokenStrip, /QuotaExceededError/, engineName + ' must include non-sensitive storage error name');
       await brokenPage.click('.ow-bottom-btn[data-view="diagnostics"]');
+      assert.equal(await brokenPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').isVisible(), false);
+      await brokenPage.locator('details[aria-label="Advanced Settings"] > summary').click();
       const brokenDiag = await brokenPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').textContent();
       assert.match(brokenDiag, /QuotaExceededError/, engineName + ' diagnostics must report permanent storage error');
       await brokenPage.close();

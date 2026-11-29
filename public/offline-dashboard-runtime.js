@@ -1347,7 +1347,16 @@
     const mainWorkspacePanel = el('div');
     const workspaceContent = el('div', {}, mainWorkspacePanel, queueSummarySlot);
     const pendingViewPanel = el('div', { hidden: true });
-    const diagnosticsPanel = el('div', { hidden: true });
+    const diagnosticsContent = el('div');
+    const advancedSettings = el('details', { className: 'ow-card', 'aria-label': 'Advanced Settings' },
+      el('summary', { textContent: 'Advanced Settings', style: 'cursor:pointer;font-weight:700;padding:8px 0' }),
+      el('p', { className: 'ow-note', textContent: 'Technical information for troubleshooting and school support.' }),
+      diagnosticsContent);
+    const diagnosticsPanel = el('div', { hidden: true },
+      el('section', { className: 'ow-card' },
+        el('h2', { textContent: 'Settings' }),
+        el('p', { className: 'ow-note', textContent: 'Your attendance stays on this device until it can synchronize securely. Use Sync Center to check saved records.' })),
+      advancedSettings);
 
     const navButtons = [];
     const pendingBadges = [];
@@ -1399,7 +1408,7 @@
         summary, items: pendingState.items, storageErr, legacy, periodLabelById,
         onReconnect: reconnect, onCancelItem: handleCancelItem, compact: false
       }));
-      diagnosticsPanel.replaceChildren(renderDiagnosticsCard({
+      diagnosticsContent.replaceChildren(renderDiagnosticsCard({
         claims, snapshot, summary, storageErr, legacy, swRelease, themeInfo, onRefresh: refreshQueue
       }));
     };
@@ -1420,10 +1429,10 @@
     const sidePendingBtn = el('button', {
       type: 'button', className: 'ow-nav-btn', 'data-view': 'pending',
       onClick: () => setView('pending')
-    }, el('span', { textContent: 'Pending Attendance' }), sideBadge);
+    }, el('span', { textContent: 'Sync Center' }), sideBadge);
     const sideDiagBtn = el('button', {
       type: 'button', className: 'ow-nav-btn', 'data-view': 'diagnostics',
-      textContent: 'Storage & Diagnostics', onClick: () => setView('diagnostics')
+      textContent: 'Settings', onClick: () => setView('diagnostics')
     });
 
     const botWorkspaceBtn = el('button', {
@@ -1433,11 +1442,11 @@
     const botPendingBtn = el('button', {
       type: 'button', className: 'ow-bottom-btn', 'data-view': 'pending',
       onClick: () => setView('pending')
-    }, el('span', { className: 'ow-bottom-icon', 'aria-hidden': 'true', textContent: '↻' }), el('span', { textContent: 'Pending' }), mobileBadge);
+    }, el('span', { className: 'ow-bottom-icon', 'aria-hidden': 'true', textContent: '↻' }), el('span', { textContent: 'Sync Center' }), mobileBadge);
     const botDiagBtn = el('button', {
       type: 'button', className: 'ow-bottom-btn', 'data-view': 'diagnostics',
       onClick: () => setView('diagnostics')
-    }, el('span', { className: 'ow-bottom-icon', 'aria-hidden': 'true', textContent: '⚙' }), el('span', { textContent: 'Storage' }));
+    }, el('span', { className: 'ow-bottom-icon', 'aria-hidden': 'true', textContent: '⚙' }), el('span', { textContent: 'Settings' }));
 
     navButtons.push(sideWorkspaceBtn, sidePendingBtn, sideDiagBtn, botWorkspaceBtn, botPendingBtn, botDiagBtn);
 

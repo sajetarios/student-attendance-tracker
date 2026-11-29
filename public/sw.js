@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v488-in-page-offline";
+const CACHE = "attendigo-v489-offline-navigation";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -12,11 +12,11 @@ const OFFLINE_REQUIRED = [
   "/offline-authorization-store.js?v=1",
   "/offline-snapshot-store.js?v=1",
   "/offline-qr-client.js?v=1",
-  "/offline-dashboard-runtime.js?v=3",
+  "/offline-dashboard-runtime.js?v=4",
   "/offline-inline.js?v=1",
   "/session-guard.js?v=8",
-  "/offline-provisioning.js?v=1",
-  "/offline-lifecycle.js?v=2",
+  "/offline-provisioning.js?v=2",
+  "/offline-lifecycle.js?v=3",
   "/attendigo-experience.css?v=4",
   "/attendigo-role-workspaces.js?v=5",
   "/attendigo-signature.css?v=15",
@@ -174,8 +174,8 @@ const SHELL = [
   "/schedule-form-layout.css?v=15",
   "/parent-dashboard.js?v=4",
   "/offline-attendance.js?v=5",
-  "/offline-provisioning.js?v=1",
-  "/offline-lifecycle.js?v=1",
+  "/offline-provisioning.js?v=2",
+  "/offline-lifecycle.js?v=3",
   "/offline-sheet.html",
   "/gate-offline.html",
   "/gate-offline.js?v=10",
@@ -214,7 +214,7 @@ const SHELL = [
   "/form-system.css?v=1",
   "/password-visibility.css",
   "/password-visibility.js",
-  "/portal-login.js?v=17",
+  "/portal-login.js?v=18",
   "/login-routing.js",
   "/principal-dashboard.js?v=27",
   "/principal-trusted-campus.js?v=4",

@@ -44,7 +44,7 @@ test('public shell is nonpersonal, fail-closed, and loads only allowlisted offli
     '/offline-snapshot-store.js?v=1',
     '/offline-qr-client.js?v=1',
     '/offline-attendance.js?v=5',
-    '/offline-dashboard-runtime.js?v=3'
+    '/offline-dashboard-runtime.js?v=4'
   ]);
   assert.doesNotMatch(html,/href="\/offline-welcome\.html"/);
   assert.ok(fs.existsSync(path.join(__dirname,'../public/offline-dashboard-shell.css')));
@@ -84,7 +84,7 @@ function workerHarness({network=async()=>{throw Error('offline');},shell=true}={
 test('public dashboard shell, stylesheet and verification runtime are required before service worker activation',async()=>{
   const h=workerHarness();
   await h.install();
-  for(const required of ['/offline-dashboard.html','/offline-dashboard-shell.css?v=2','/offline-dashboard-policy.js?v=1','/offline-lease-crypto.js?v=1','/offline-authorization-store.js?v=1','/offline-snapshot-store.js?v=1','/offline-qr-client.js?v=1','/offline-dashboard-runtime.js?v=3'])
+  for(const required of ['/offline-dashboard.html','/offline-dashboard-shell.css?v=2','/offline-dashboard-policy.js?v=1','/offline-lease-crypto.js?v=1','/offline-authorization-store.js?v=1','/offline-snapshot-store.js?v=1','/offline-qr-client.js?v=1','/offline-dashboard-runtime.js?v=4'])
     assert.ok(h.added.includes(required),'missing required asset '+required);
   for(const route of ['/portal.html','/principal.html','/parent-portal.html','/student-portal.html'])
     assert.ok(!h.added.includes(route));
@@ -167,11 +167,19 @@ test('credential query on Principal dashboard is redirected before network acces
   for(const name of ['portal.html','principal.html','student-portal.html','parent-portal.html']){
     const html=read(name);
     assert.match(html,/offline-inline\.js\?v=1/);
-    assert.match(html,/offline-dashboard-runtime\.js\?v=3/);
+    assert.match(html,/offline-dashboard-runtime\.js\?v=4/);
   }
   const guard=read('session-guard.js'),inline=read('offline-inline.js');
   assert.doesNotMatch(guard,/\/(?:gate-offline|offline-welcome|offline-sheet|student-qr-offline)\.html/);
   assert.match(inline,/AttendigoOfflineDashboardRuntime/);
   assert.match(inline,/child\.inert = true/);
   assert.doesNotMatch(inline,/location\.(?:assign|replace)\(/);
+ });
+
+ test('all seven roles expose shared device readiness and sign-in starts bounded preparation',()=>{
+ const read=name=>fs.readFileSync(path.join(__dirname,'../public',name),'utf8');
+ for(const p of ['portal.html','principal.html','student-portal.html','parent-portal.html']) assert.match(read(p),/id="offlineDeviceReadiness"/);
+ assert.match(read('portal-login.html'),/offline-provisioning\.js\?v=2/);
+ assert.match(read('portal-login.js'),/AttendigoOfflineLifecycle\.provisionAndSnapshot\(data\.user\)/);
+ assert.match(read('portal-login.js'),/setTimeout\(resolve, 5000\)/);
  });
