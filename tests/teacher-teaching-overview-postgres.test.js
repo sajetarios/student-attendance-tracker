@@ -25,6 +25,7 @@ test('Teacher teaching-day summary is safe and accurate on isolated PostgreSQL',
   const ddl=[
    'CREATE TEMP TABLE class_periods (school_id uuid,period_id uuid,grade_level text,section text,classroom text,start_time time,end_time time,subject_id uuid,subject_name text,active boolean,effective_from date,effective_to date) ON COMMIT DROP',
    'CREATE TEMP TABLE class_period_days (school_id uuid,period_id uuid,weekday int) ON COMMIT DROP',
+   'CREATE TEMP TABLE school_operating_days (school_id uuid,weekday int,is_operating_day boolean,PRIMARY KEY(school_id,weekday)) ON COMMIT DROP',
    'CREATE TEMP TABLE teacher_period_assignments (school_id uuid,period_id uuid,teacher_user_id uuid,assignment_id uuid) ON COMMIT DROP',
    'CREATE TEMP TABLE teacher_period_substitutions (school_id uuid,period_id uuid,original_teacher_user_id uuid,substitute_teacher_user_id uuid,status text,start_date date,end_date date,created_at timestamptz) ON COMMIT DROP',
    'CREATE TEMP TABLE schedule_day_adjustments (school_id uuid,period_id uuid,school_date date,adjustment_type text,teacher_user_id uuid,subject_id uuid,start_time time,end_time time,classroom text) ON COMMIT DROP',
@@ -40,6 +41,7 @@ test('Teacher teaching-day summary is safe and accurate on isolated PostgreSQL',
   for(const q of ddl)await db.query(q);
   await db.query('INSERT INTO class_periods VALUES ($1,$2,\'9\',\'Rizal\',\'A\',\'00:00\',\'00:01\',NULL,\'Mathematics\',true,NULL,NULL),($1,$3,\'10\',\'Bonifacio\',\'B\',\'23:00\',\'23:59\',NULL,\'Science\',true,NULL,NULL)',[school,p1,p2]);
   await db.query('INSERT INTO class_period_days VALUES ($1,$2,$4),($1,$3,$4)',[school,p1,p2,weekday]);
+  await db.query('INSERT INTO school_operating_days VALUES ($1,$2,true)',[school,weekday]);
   await db.query('INSERT INTO teacher_period_assignments VALUES ($1,$2,$4,$5),($1,$3,$4,$6)',[school,p1,p2,teacher,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb']);
   await db.query('INSERT INTO manual_attendance_marks VALUES ($1,$2,\'LRN-A\',$3,\'ABSENT\')',[school,p1,today]);
   await db.query('INSERT INTO attendance_events VALUES ($1,$2,\'LRN-A\',$3,\'CLASS\',\'TIME_IN\',\'ACCEPTED\'),($1,$2,\'LRN-A\',$3,\'SCHOOL\',\'TIME_IN\',\'ACCEPTED\')',[school,p1,today]);
@@ -66,6 +68,12 @@ test('Teacher teaching-day summary is safe and accurate on isolated PostgreSQL',
   assert.equal(first.body.sf2.notSubmitted,1);
   if(localTime>'00:01')assert.equal(first.body.attendance.completedUnsignedToday,1);
   if(localTime<'23:59')assert.equal(first.body.nextClass?.periodId,p2);
+  await db.query('UPDATE school_operating_days SET is_operating_day=false WHERE school_id=$1 AND weekday=$2',[school,weekday]);
+  const nonOperating=await run();
+  assert.equal(nonOperating.code,200,nonOperating.body?.error);
+  assert.equal(nonOperating.body.nextClass,null);
+  assert.equal(nonOperating.body.attendance.completedUnsignedToday,0);
+  await db.query('UPDATE school_operating_days SET is_operating_day=true WHERE school_id=$1 AND weekday=$2',[school,weekday]);
   const exceptionId='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
   await db.query('INSERT INTO school_calendar_exceptions VALUES ($1,$2,$3,\'CLOSED\',\'Closure\',NULL,NULL)',[exceptionId,school,today]);
   const closed=await run();
