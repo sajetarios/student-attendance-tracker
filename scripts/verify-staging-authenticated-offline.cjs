@@ -21,6 +21,17 @@ const ROLE_ROUTES = {
   STUDENT: '/student-portal.html'
 };
 
+function validateAccounts(accounts) {
+  const required = Object.keys(ROLE_ROUTES);
+  assert.ok(Array.isArray(accounts) && accounts.length === required.length, 'Exactly seven staging accounts are required');
+  const roles = accounts.map(acct => String(acct?.role || '').toUpperCase());
+  assert.deepEqual([...roles].sort(), [...required].sort(), 'Each of the seven roles must appear exactly once');
+  for (const acct of accounts) {
+    assert.ok(typeof acct.username === 'string' && acct.username.trim() && typeof acct.password === 'string' && acct.password.length, 'Each staging role requires credentials');
+  }
+  return accounts;
+}
+
 function validateOrigin(rawOrigin) {
   const parsed = new URL(rawOrigin);
   if (parsed.hostname === 'attendigo.tech' || parsed.hostname.endsWith('.attendigo.tech')) {
@@ -40,8 +51,7 @@ async function main() {
   if (!schoolCode || !rawAccounts) {
     throw new Error('STAGING_SCHOOL_CODE and STAGING_ACCOUNTS_JSON are required (never hardcode staging credentials in source).');
   }
-  const accounts = JSON.parse(rawAccounts);
-  assert.ok(Array.isArray(accounts) && accounts.length > 0, 'STAGING_ACCOUNTS_JSON must be a non-empty JSON array');
+  const accounts = validateAccounts(JSON.parse(rawAccounts));
 
   let playwright;
   try { playwright = require('playwright'); }
@@ -89,6 +99,13 @@ async function main() {
           page.click('#signInButton')
         ]);
 
+        const actualRole = await page.evaluate(async () => {
+          const response = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' });
+          if (!response.ok) throw new Error('Authenticated identity check failed: ' + response.status);
+          return (await response.json()).user?.role;
+        });
+        assert.equal(actualRole, role, 'Authenticated role must match requested role');
+
         await page.evaluate(async () => {
           await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
           await navigator.serviceWorker.ready;
@@ -133,18 +150,27 @@ async function main() {
         await coldPage.waitForFunction(() => !document.getElementById('offline-authorized-workspace'), { timeout: 25000 });
 
         // Atomic sign-out revokes offline access
-        const signOutBtn = coldPage.locator('#signOut, #studentSignOut, #parentSignOut, [data-action="sign-out"]').first();
-        if (await signOutBtn.isVisible().catch(() => false)) {
-          await Promise.all([
-            coldPage.waitForURL(u => u.pathname === '/portal-login.html', { timeout: 20000 }),
-            signOutBtn.click()
-          ]);
-          await context.setOffline(true);
-          const lockedPage = await context.newPage();
-          await lockedPage.goto(origin + expectedPath, { waitUntil: 'domcontentloaded', timeout: 15000 });
-          await lockedPage.waitForTimeout(700);
-          assert.equal(await lockedPage.locator('#offline-authorized-workspace').isVisible(), false, role + ' must fail closed offline after sign-out');
+        if (expectedPath === '/portal.html') {
+          await coldPage.locator('#accountMenuButton').click();
         }
+        const signOutSelector = role === 'PRINCIPAL' ? '#signOut' : role === 'STUDENT' ? '#studentLogout' : '#logoutButton';
+        const signOutBtn = coldPage.locator(signOutSelector);
+        await signOutBtn.waitFor({ state: 'visible', timeout: 15000 });
+        await Promise.all([
+          coldPage.waitForURL(u => u.pathname === '/portal-login.html', { timeout: 20000 }),
+          signOutBtn.click()
+        ]);
+        await context.setOffline(true);
+        const lockedPage = await context.newPage();
+        await lockedPage.goto(origin + expectedPath, { waitUntil: 'domcontentloaded', timeout: 15000 });
+        await lockedPage.locator('.workspace-status').waitFor({ state: 'visible', timeout: 15000 });
+        const revoked = await lockedPage.evaluate(async role => {
+          const store = window.AttendigoOfflineAuthorizationStore;
+          if (!store || typeof store.authorize !== 'function') throw new Error('Offline authorization store unavailable');
+          return !(await store.authorize(role));
+        }, role);
+        assert.equal(revoked, true, role + ' must have no authorized lease after sign-out');
+        assert.equal(await lockedPage.locator('#offline-authorized-workspace').isVisible(), false, role + ' must fail closed offline after sign-out');
         verifiedRoles.push(role);
       } finally {
         await context.close();
@@ -154,6 +180,7 @@ async function main() {
     await browser.close();
   }
 
+  assert.deepEqual([...verifiedRoles].sort(), Object.keys(ROLE_ROUTES).sort(), 'Every role must complete all checks');
   console.log(JSON.stringify({
     suite: 'staging-authenticated-offline',
     origin,
@@ -169,4 +196,4 @@ if (require.main === module) {
   main().catch(err => { console.error(err.message || err); process.exitCode = 1; });
 }
 
-module.exports = { validateOrigin, ROLE_ROUTES };
+module.exports = { validateOrigin, validateAccounts, ROLE_ROUTES };
