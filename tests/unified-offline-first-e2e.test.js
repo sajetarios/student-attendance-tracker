@@ -272,14 +272,17 @@ test('server-signed offline Teacher Class QR grant interoperates with browser si
     raw: signed.raw, trustedIssuer, expectedSchoolId: 'school-1', expectedGradeLevel: 8, expectedSection: 'Narwhal', now: now + 600000
   });
   assert.equal(expired.valid, false);
-  const tampered = signed.raw.slice(0, -4) + 'AAAA';
+  const flipFirst = s => (s[0] === 'A' ? 'B' : 'A') + s.slice(1);
+  const tamperedParts = signed.raw.split('.');
+  tamperedParts[tamperedParts.length - 1] = flipFirst(tamperedParts[tamperedParts.length - 1]);
+  const tampered = tamperedParts.join('.');
   const tamperedCheck = await browser.window.AttendigoOfflineQrClient.verifyOfflineClassQr({
     raw: tampered, trustedIssuer, expectedSchoolId: 'school-1', expectedGradeLevel: 8, expectedSection: 'Narwhal', now
   });
   assert.equal(tamperedCheck.valid, false);
   assert.equal(verifyOfflineClassQrToken({
     grantPayload: verified.grantPayload, grantSignature: verified.grantSignature,
-    tokenPayload: verified.tokenPayload, tokenSignature: verified.tokenSignature.slice(0, -2) + 'AA',
+    tokenPayload: verified.tokenPayload, tokenSignature: flipFirst(verified.tokenSignature),
     trustedIssuer, expectedSchoolId: 'school-1', now
   }), null);
 });
