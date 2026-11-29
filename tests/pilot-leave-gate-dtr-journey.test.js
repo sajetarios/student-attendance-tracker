@@ -74,6 +74,7 @@ function fixture(){
     return rows([]);
    }
    if(s.startsWith('UPDATE staff_leave_requests SET status=$3')){
+    if(s.includes('head_user_id=$4')){state.request.head_user_id=args[3];state.request.head_decided_at=new Date();}
     state.request.status=args[2];return rows([]);
    }
    if(s.startsWith("UPDATE staff_leave_requests SET status='APPROVED'")){

@@ -24,13 +24,14 @@ function scopeFor(auth){
 function actionExpression(auth,args){
  args.push(auth.userId);
  const actorIndex=args.length;
+ const missingRecommendation="u.role='TEACHER' AND (r.head_user_id IS NULL OR r.head_decided_at IS NULL)";
  if(auth.role==='PRINCIPAL')
-  return "r.staff_user_id<>$"+actorIndex+" AND r.status IN ('PENDING_ADMIN','PENDING_EXTERNAL')";
+  return "r.staff_user_id<>$"+actorIndex+" AND r.status IN ('PENDING_ADMIN','PENDING_EXTERNAL') AND NOT ("+missingRecommendation+")";
  if(auth.role==='SCHOOL_ADMIN')return "r.staff_user_id<>$"+actorIndex+" AND u.role='PRINCIPAL' AND r.status='PENDING_EXTERNAL'";
  args.push(auth.departmentId||null);
  const deptIndex=args.length;
  return "r.staff_user_id<>$"+actorIndex+
-  " AND r.status='PENDING_HEAD' AND r.department_id=$"+deptIndex;
+  " AND (r.status='PENDING_HEAD' OR (r.status IN ('PENDING_ADMIN','PENDING_EXTERNAL') AND "+missingRecommendation+")) AND r.department_id=$"+deptIndex;
 }
 function publicInboxRecord(r,auth){
  const own=String(r.staff_user_id)===String(auth.userId);

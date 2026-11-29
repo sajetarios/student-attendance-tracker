@@ -29,7 +29,7 @@ test('administrators cannot self-approve; department heads only recommend in the
  const head={staff_user_id:b,department_id:dept,status:'PENDING_HEAD',requester_role:'TEACHER'};
  assert.equal(nextStatus('SCHOOL_ADMIN',true),'PENDING_EXTERNAL');
  assert.equal(nextStatus('DEPARTMENT_HEAD',true),'PENDING_ADMIN');
- assert.equal(nextStatus('TEACHER',false),'PENDING_ADMIN');
+ assert.equal(nextStatus('TEACHER',false),'PENDING_HEAD');
  assert.equal(allowReviewer('DEPARTMENT_HEAD',a,dept,head,'HEAD'),true);
  assert.equal(allowReviewer('DEPARTMENT_HEAD',a,'other',head,'HEAD'),false);
  assert.equal(allowReviewer('DEPARTMENT_HEAD',b,dept,head,'HEAD'),false);
@@ -38,7 +38,10 @@ test('administrators cannot self-approve; department heads only recommend in the
  assert.equal(allowReviewer('SCHOOL_ADMIN',b,null,{...head,status:'PENDING_EXTERNAL'},'EXTERNAL'),false);
  assert.equal(allowReviewer('DEPARTMENT_HEAD',a,dept,{...head,status:'PENDING_EXTERNAL',requester_role:'SCHOOL_ADMIN'},'EXTERNAL'),false);
  for(const status of ['PENDING_ADMIN','PENDING_EXTERNAL']){
-  const pending={...head,status};
+  const legacy={...head,status};
+  assert.equal(allowReviewer('PRINCIPAL',a,null,legacy,'EXTERNAL'),false);
+  assert.equal(allowReviewer('DEPARTMENT_HEAD',a,dept,legacy,'HEAD'),true);
+  const pending={...legacy,head_user_id:'head',head_decided_at:'2026-11-20'};
   assert.equal(allowReviewer('PRINCIPAL',a,null,pending,'EXTERNAL'),true);
   assert.equal(allowReviewer('PRINCIPAL',b,null,pending,'EXTERNAL'),false);
   assert.equal(allowReviewer('SCHOOL_ADMIN',a,null,pending,'EXTERNAL'),false);

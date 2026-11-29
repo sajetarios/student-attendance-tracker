@@ -30,19 +30,22 @@ function canView(role,actorId,actorDepartment,request){
   (role==='DEPARTMENT_HEAD'&&actorDepartment&&actorDepartment===request.department_id);
 }
 function nextStatus(role,hasActiveHead){
+ if(role==='TEACHER')return 'PENDING_HEAD';
  return ['SCHOOL_ADMIN','PRINCIPAL'].includes(role)?'PENDING_EXTERNAL':
   role==='DEPARTMENT_HEAD'?'PENDING_ADMIN':hasActiveHead?'PENDING_HEAD':'PENDING_ADMIN';
 }
 function allowReviewer(role,actorId,actorDepartment,request,action){
  if(actorId===request.staff_user_id)return false;
- if(action==='HEAD')return role==='DEPARTMENT_HEAD'&&request.status==='PENDING_HEAD'
+ const pendingFinal=['PENDING_ADMIN','PENDING_EXTERNAL'].includes(request.status);
+ const needsRecommendation=request.requester_role==='TEACHER'&&!(request.head_user_id&&request.head_decided_at);
+ if(action==='HEAD')return role==='DEPARTMENT_HEAD'&&(request.status==='PENDING_HEAD'||(pendingFinal&&needsRecommendation))
   &&actorDepartment===request.department_id;
  if(action==='REVISION')return request.status==='APPROVED'&&
   (request.requester_role==='PRINCIPAL'?role==='SCHOOL_ADMIN':role==='PRINCIPAL');
  if(action==='ADMIN')return false; // Staff leave moves directly from department recommendation to Principal.
  if(action==='EXTERNAL'){
   if(request.requester_role==='PRINCIPAL')return role==='SCHOOL_ADMIN'&&request.status==='PENDING_EXTERNAL';
-  return role==='PRINCIPAL'&&['PENDING_ADMIN','PENDING_EXTERNAL'].includes(request.status);
+  return role==='PRINCIPAL'&&pendingFinal&&!needsRecommendation;
  }
  return false;
 }
