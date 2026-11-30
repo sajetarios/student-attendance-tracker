@@ -36,7 +36,7 @@ window.attendigoStaffIdentity.then(user=>{
  const status=el('div',null,'rh-status'),statusCopy=el('div',null,'rh-status-copy'),statusLine=el('div',null,'rh-status-line'),dot=el('span',null,'rh-dot'),statusText=el('span','Waiting for evidence'),statusTime=el('small','No sample loaded');
  dot.setAttribute('aria-hidden','true');statusLine.append(dot,statusText);statusCopy.append(statusLine,statusTime);
  const autoLabel=el('label',null,'rh-auto'),auto=el('input');auto.type='checkbox';auto.checked=true;autoLabel.append(auto,el('span','Auto-refresh every 60 seconds'));status.append(statusCopy,autoLabel);holder.before(status);
- let samples=[],sampleScope='',metric='averageApiMs',lastSampleTime=null,metricChosen=false;
+ let samples=[],sampleScope='',metric='averageApiMs',lastSampleTime=null,metricChosen=false,rangeHours=24;
  const metricOptions=[['averageApiMs','Average API latency','ms'],['dbLatencyMs','Database probe','ms'],['requests','API requests',''],['errors','API 5xx responses',''],['slow','Slow API responses','']];
  const number=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))&&Number(v)>=0?Number(v):null;
  const displayNumber=v=>number(v)===null?'Not verified':new Intl.NumberFormat('en-PH',{maximumFractionDigits:1}).format(v);
@@ -47,8 +47,9 @@ window.attendigoStaffIdentity.then(user=>{
  function showTrend(host,animate){
   host.replaceChildren();
   const [key,label,unit]=metricOptions.find(x=>x[0]===metric)||metricOptions[0];
-  const points=samples.map(s=>({t:s.t,v:s.values[key]})).filter(x=>number(x.v)!==null);
-  if(!points.length){host.append(el('p','No verified samples available for this metric.','rh-chart-empty'));return;}
+  const cutoff=Date.now()-rangeHours*3600000;
+  const points=samples.filter(s=>s.t>=cutoff).map(s=>({t:s.t,v:s.values[key]})).filter(x=>number(x.v)!==null);
+  if(!points.length){host.append(el('p','No verified observations for this metric and time range.','rh-chart-empty'));return;}
   const latest=points[points.length-1];
   host.append(el('div',displayNumber(latest.v)+(unit?' '+unit:''),'rh-chart-value'),el('p',date(latest.t)+' · '+points.length+' observed sample'+(points.length===1?'':'s')));
   if(points.length===1){host.append(el('p','One sample recorded · waiting for the next observation.','rh-chart-empty'));}
@@ -65,7 +66,8 @@ window.attendigoStaffIdentity.then(user=>{
   const current=!data.stale&&!!data.snapshot&&!!a,ts=Date.parse(data.snapshot?.checked_at),scope=$('platformReliability_schoolId').value;
   if(scope!==sampleScope){samples=[];sampleScope=scope;lastSampleTime=null;}
   const fresh=current&&Number.isFinite(ts)&&ts!==lastSampleTime;
-  if(fresh){const values={};for(const [key] of metricOptions)values[key]=number(a[key]);samples=[...samples.filter(p=>p.t!==ts),{t:ts,values}].sort((x,y)=>x.t-y.t).slice(-30);lastSampleTime=ts;}
+  if(Array.isArray(s?.history)){samples=s.history.filter(p=>Number.isFinite(p?.t)&&p.values&&typeof p.values==='object').sort((x,y)=>x.t-y.t).slice(-1050);}
+  if(fresh){const values={};for(const [key] of metricOptions)values[key]=number(a[key]);samples=[...samples.filter(p=>p.t!==ts),{t:ts,values}].sort((x,y)=>x.t-y.t).slice(-1050);lastSampleTime=ts;}
   if(!metricChosen&&current&&number(a.averageApiMs)===null&&number(a.dbLatencyMs)!==null)metric='dbLatencyMs';
   setState(current?'observed':'stale',current?'Recent diagnostic sample':'Evidence unavailable or stale','Last server sample: '+date(data.snapshot?.checked_at));
   const cards=el('div',null,'rh-kpis');
@@ -77,13 +79,13 @@ window.attendigoStaffIdentity.then(user=>{
   kpi(cards,'Cloud queue',current?displayNumber(sync?.cloud?.queued):'Not verified','Server-observed sync queue');
   holder.append(cards);
   const trend=el('section',null,'rh-chart'),receipt=el('section',null,'rh-chart');
-  trend.append(el('h3','Application monitoring'),el('p','Observed server samples · current session'));
+  trend.append(el('h3','Application monitoring'),el('p','Stored server observations · 5-minute recent samples, hourly older samples'));
   const controls=el('div',null,'rh-chart-controls'),select=el('select');select.setAttribute('aria-label','Select monitoring metric');
-  for(const [key,label] of metricOptions)select.add(new Option(label,key));select.value=metric;controls.append(select);trend.append(controls);const chart=el('div');trend.append(chart);showTrend(chart,fresh);select.addEventListener('change',()=>{metricChosen=true;metric=select.value;showTrend(chart,false);});
-  if(!current)trend.append(el('p','Historical session samples only; current evidence is not verified.'));
+  for(const [key,label] of metricOptions)select.add(new Option(label,key));select.value=metric;const range=el('select');range.setAttribute('aria-label','Monitoring history range');for(const [hours,label] of [[24,'Last 24 hours'],[168,'Last 7 days'],[720,'Last 30 days']])range.add(new Option(label,String(hours)));range.value=String(rangeHours);controls.append(select,range);trend.append(controls);const chart=el('div');trend.append(chart);showTrend(chart,fresh);select.addEventListener('change',()=>{metricChosen=true;metric=select.value;showTrend(chart,false);});range.addEventListener('change',()=>{rangeHours=Number(range.value);showTrend(chart,false);});
+  if(!current)trend.append(el('p','Historical observations only; current evidence is not verified.'));
   receipt.append(el('h3','Attendance synchronization'),el('p','Server receipt outcomes over 24 hours. Counts are not a device success rate.'));
   const rows=current?(sync?.receipts||[]).filter(r=>number(Number(r.n))!==null&&r.n!=null):[];
-  if(!rows.length)receipt.append(el('p',current?'No receipt counts available.':'No current verified receipt counts.','rh-chart-empty'));
+  if(!rows.length)receipt.append(el('p',current?'No synchronization receipts recorded in the last 24 hours.':'No current verified receipt counts.','rh-chart-empty'));
   else{const bars=el('div',null,'rh-bars'),max=Math.max(1,...rows.map(r=>Number(r.n)));for(const r of rows){const row=el('div'),label=el('div',null,'rh-bar-label'),track=el('div',null,'rh-bar-track'),fill=el('div',null,'rh-bar-fill'+(fresh?' rh-enter':''));label.append(el('span',r.outcome),el('strong',displayNumber(Number(r.n))));fill.style.width=(100*Number(r.n)/max)+'%';track.setAttribute('aria-hidden','true');track.append(fill);row.append(label,track);bars.append(row);}receipt.append(bars);}
   trend.dataset.area='trend';receipt.dataset.area='sync';const monitorGrid=el('div',null,'rh-monitor-grid');monitorGrid.append(trend,receipt);holder.append(monitorGrid);
 
@@ -93,7 +95,7 @@ window.attendigoStaffIdentity.then(user=>{
   const grouped=new Map();
   for(const row of readyRows){const key=String(row.status||'Unknown');grouped.set(key,(grouped.get(key)||0)+Number(row.reports));}
   function drawBars(target,entries){if(!entries.length){target.append(el('p','No current observations available.','rh-chart-empty'));return;}const max=Math.max(1,...entries.map(x=>x[1]));const bars=el('div',null,'rh-bars');for(const [label,value] of entries){const row=el('div'),heading=el('div',null,'rh-bar-label'),track=el('div',null,'rh-bar-track'),fill=el('div',null,'rh-bar-fill'+(fresh?' rh-enter':''));heading.append(el('span',label),el('strong',displayNumber(value)));fill.style.width=(100*value/max)+'%';track.setAttribute('aria-hidden','true');track.append(fill);row.append(heading,track);bars.append(row);}target.append(bars);}
-  drawBars(ready,[...grouped]);
+  if(grouped.size)drawBars(ready,[...grouped]);else ready.append(el('p',current?'No readiness reports in the current or previous hour. This is not proof of readiness.':'No current verified readiness reports.','rh-chart-empty'));
   ciVisual.append(el('h3','Release verification'),el('p','Observed CI workflow conclusions; not an uptime or reliability score.'));
   const workflows=Array.isArray(data.ci?.workflows)?data.ci.workflows:[],completed=workflows.filter(w=>String(w.status).toLowerCase()==='completed'),passed=completed.filter(w=>String(w.conclusion).toLowerCase()==='success').length;
   if(completed.length){const wrap=el('div',null,'rh-ring-wrap'),ring=svgEl('svg',{viewBox:'0 0 120 120',class:'rh-ring',role:'img','aria-label':passed+' of '+completed.length+' completed workflows succeeded'});ring.append(svgEl('circle',{cx:60,cy:60,r:47,class:'rh-ring-track'}),svgEl('circle',{cx:60,cy:60,r:47,pathLength:100,'stroke-dasharray':(100*passed/completed.length)+' 100',class:'rh-ring-progress'+(fresh?' rh-enter':'')}));const words=el('div');words.append(el('div',passed+' / '+completed.length,'rh-ring-value'),el('p','Completed workflows passed'),el('small',workflows.length+' reported workflows · '+fmt(data.ci?.status)));wrap.append(ring,words);ciVisual.append(wrap);}else {const wrap=el('div',null,'rh-ring-wrap');wrap.append(el('div','—','rh-empty-ring'),el('p','Awaiting verified workflow results.'));ciVisual.append(wrap);}
@@ -104,7 +106,7 @@ window.attendigoStaffIdentity.then(user=>{
   drawBars(integrityCard,integrityRows);
   incidentCard.append(el('h3','Incident activity'),el('p','Latest matching incidents · open detailed evidence for the full audit records.'));
   const incidents=(data.incidents||[]).slice(0,4);
-  if(incidents.length){const events=el('div',null,'rh-events');for(const item of incidents){const event=el('article',null,'rh-event');event.dataset.severity=item.severity;event.append(el('strong',item.severity+' · '+item.status),el('span',item.description),el('small',date(item.last_seen)),action(item));events.append(event);}incidentCard.append(events);}else incidentCard.append(el('p',data.stale?'Current evidence unavailable.':'No matching incident records.','rh-chart-empty'));
+  if(incidents.length){const events=el('div',null,'rh-events');for(const item of incidents){const event=el('article',null,'rh-event');event.dataset.severity=item.severity;event.append(el('strong',item.severity+' · '+item.status),el('span',item.description),el('small',date(item.last_seen)),action(item));events.append(event);}incidentCard.append(events);}else incidentCard.append(el('p',data.stale?'Current evidence unavailable.':'No matching incidents recorded.','rh-chart-empty'));
   integrityCard.dataset.area='integrity';incidentCard.dataset.area='incidents';monitorGrid.append(integrityCard,incidentCard);
 
  }
