@@ -17,12 +17,9 @@ Teachers open **Teaching & Classes → Classroom Toolkit**. The direct portal ro
 | Scratchpad | Mouse, touch, or pen drawing; colors, eraser, undo, and clear |
 | Team Scoreboard | Editable team names, points, team management, undo, reset, and an optional celebration |
 
-**Classroom View** opens the tool the teacher is using, with its current state and
-classroom controls. A tool switcher lets the teacher choose another tool without leaving
-the presentation. From the gallery, it opens the combined task, current agenda step,
-timer, and work-mode view. Timer and work-mode controls support the other tools.
-Switching presentation tools preserves the lesson timer, generated groups, picker
-round, drawing, task, agenda, and scores.
+**Focus Mode** projects the selected tool and its current state. Exit Focus Mode
+to choose a different tool. Switching tools preserves the lesson timer, generated
+groups, picker round, drawing, task, agenda, and scores.
 
 It uses native fullscreen when supported and a fixed presentation surface otherwise.
 Exit and Escape return to the original teacher workspace. Group members and the
@@ -79,12 +76,12 @@ The Teacher Portal opens Multiple-Choice Pulse, Question Parking Lot, Flash
 Review, Brain Break, Word Cloud, and Confidence Poll. Enrolled students use the
 single Live Activity card in the Student Portal. The parking lot can stay open
 while another activity runs. Teachers approve questions and words before
-projecting them. Classroom View shows results without student names.
+projecting them. Focus Mode shows results without student names.
 
 Live activities and private tally saves use migration
 `106_classroom_live_activities.sql`. Run the normal migration process before
 serving the updated portals. Portal assets are cached under
-`attendigo-v504-classroom-activities`.
+`attendigo-v505-classroom-activities`.
 
 ## Verification
 
