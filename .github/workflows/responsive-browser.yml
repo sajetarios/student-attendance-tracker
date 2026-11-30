@@ -3,7 +3,7 @@ on:
   pull_request:
     paths:
       - 'public/**'
-      - 'scripts/check-responsive-layout.cjs'
+      - 'scripts/check-*.cjs'
       - '.github/workflows/responsive-browser.yml'
 permissions:
   contents: read
@@ -24,4 +24,6 @@ jobs:
       - run: node scripts/check-actual-staff-attendance.cjs
 
       - run: node scripts/check-role-workspaces.cjs
+      - run: node scripts/check-enrollment-layout.cjs
+      - run: node scripts/check-teaching-workspace.cjs
       - run: node scripts/check-offline-browser-engines.cjs

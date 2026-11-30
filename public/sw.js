@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v493-retired-asset-cleanup";
+const CACHE = "attendigo-v494-architecture-consolidation";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -139,12 +139,10 @@ const SHELL = [
   "/department-monitor-refresh.css?v=1",
   "/department-dashboard-v2.css?v=2",
   "/department-dashboard-v2.js?v=2",
-  "/teacher-dashboard-v2.css?v=1",
-  "/teacher-dashboard-v2.js?v=1",
-  "/teacher-dashboard-v3.css?v=1",
+  "/teacher-dashboard.css?v=1",
+  "/teacher-dashboard.js?v=1",
   "/teacher-shortcuts-compact.css?v=1",
   "/teacher-teaching-overview.css?v=3",
-  "/teacher-dashboard-v3.js?v=1",
   "/teacher-teaching-overview.js?v=4",
   "/form48-report.js?v=25",
   "/missing-scan-ui.js?v=8",
