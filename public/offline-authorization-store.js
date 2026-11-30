@@ -166,7 +166,7 @@
   const latest=await read(role);
   if(latest?.generation!==row.generation||latest.state!=='AUTHORIZED'||!await authorize(role))return null;
   return {lease:{payload:row.lease.payload,signature:row.lease.signature},devicePublicKey:row.device.publicKey,
-   signature:btoa(String.fromCharCode(...new Uint8Array(signature))).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'')};
+   signature:btoa(String.fromCharCode(...new Uint8Array(signature))).split('+').join('-').split('/').join('_').replace(/=+$/,'')};
  }
  window.AttendigoOfflineAuthorizationStore=Object.freeze({MAX_CLOCK_SKEW_MS,checkpoint,begin,complete,authorize,revoke,revokeAll,revokeOtherRoles,getDevicePublicKey,signWithDeviceKey,signGateCapture});
 })();
