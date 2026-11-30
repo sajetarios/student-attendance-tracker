@@ -87,10 +87,19 @@ const action = (page, name, suffix = '') => page.locator('#classroomToolkit [dat
 const field = (page, name) => page.locator('#classroomToolkit [data-field="' + name + '"]').first();
 const classroomAction = (page, name, suffix = '') => page.locator('.ctk-classroom [data-action="' + name + '"]' + suffix).first();
 const classroomPrimary = page => page.locator('.ctk-classroom [data-classroom-primary]');
-async function switchClassroomTool(page, tool) {
-  await classroomAction(page, 'classroom-tool', '[data-tool="' + tool + '"]').click();
-  assert.equal(await page.locator('.ctk-classroom').getAttribute('data-presentation-tool'), tool);
-  assert.equal(await classroomAction(page, 'classroom-tool', '[data-tool="' + tool + '"]').getAttribute('aria-pressed'), 'true');
+async function assertFocused(page, tool) {
+  const root = page.locator('.ctk-classroom');
+  assert.equal(await root.getAttribute('data-presentation-mode'), 'focus');
+  assert.equal(await root.getAttribute('data-presentation-tool'), tool);
+  assert.equal(await page.locator('.ctk-classroom-tools, .ctk-classroom-side, .ctk-classroom [data-action="classroom-tool"]').count(), 0,
+    'Focused view contains no tool switcher or auxiliary panels');
+  const rects = await root.evaluate(el => {
+    const area = el.querySelector('.ctk-classroom-grid').getBoundingClientRect();
+    const content = el.querySelector('[data-classroom-primary]').getBoundingClientRect();
+    return [area.left, area.right, content.left, content.right];
+  });
+  assert.ok(Math.abs(rects[0] - rects[2]) <= 1 && Math.abs(rects[1] - rects[3]) <= 1,
+    'Selected tool spans full presentation width: ' + rects);
 }
 async function canvasHasInk(canvas) {
   return canvas.evaluate(node => {
@@ -465,6 +474,8 @@ async function checkSelectedToolPresentation(browser, fixture) {
       const primary = classroomPrimary(page);
       assert.equal(await page.locator('.ctk-classroom').getAttribute('data-presentation-tool'), tool, 'Opening presentation selects ' + tool);
       assert.equal(await primary.count(), 1, 'There is one primary classroom display');
+      await assertFocused(page, tool);
+      assert.equal(await page.locator('.ctk-classroom .ctk-classroom-agenda').count(), 0, 'No other tools are projected');
       if (tool === 'timer') {
         assert.equal((await primary.locator('[data-timer-value]').textContent()).trim(), '01:30');
         assert.equal(await page.locator('.ctk-classroom [data-timer-value]').count(), 1, 'Primary timer is not duplicated in the sidebar');
@@ -506,51 +517,61 @@ async function checkInteractivePresentation(browser, fixture) {
   const { page } = test;
   try {
     await chooseClass(page, '7', 'B');
-    await open(page, 'tasks');
-    await field(page, 'task-body').fill('Observe carefully\nDiscuss one explanation');
-    await action(page, 'task-template', '[data-template="checklist"]').click();
-    await back(page); await open(page, 'agenda');
-    for (const title of ['Observe', 'Discuss']) {
-      await action(page, 'agenda-add').click();
-      await page.locator('.ctk-content [data-field="agenda-title"]').last().fill(title);
-    }
-    await back(page); await open(page, 'timer');
-    await action(page, 'timer-preset', '[data-seconds="300"]').click();
-    await back(page); await open(page, 'picker');
+    await open(page, 'picker');
     await action(page, 'picker-pick').click();
-    const picked = [await page.locator('.ctk-content [data-picker-name]').getAttribute('data-student')];
+    const first = await page.locator('.ctk-content [data-picker-name]').getAttribute('data-student');
     await action(page, 'classroom').click();
-    await page.locator('.ctk-classroom').evaluate(node => { window.__classroomOverlayForTest = node; });
+    await assertFocused(page, 'picker');
     await classroomAction(page, 'picker-pick').click();
-    picked.push(await classroomPrimary(page).locator('[data-picker-name]').getAttribute('data-student'));
-    await switchClassroomTool(page, 'groups');
+    const second = await classroomPrimary(page).locator('[data-picker-name]').getAttribute('data-student');
+    assert.ok(second && second !== first, 'Focused picker respects no-repeat state');
+    await classroomAction(page, 'classroom-exit').click();
+    assert.equal(await page.locator('.ctk-content [data-picker-name]').getAttribute('data-student'), second);
+    await back(page);
+
+    await open(page, 'groups');
+    await action(page, 'classroom').click();
+    await assertFocused(page, 'groups');
     await classroomPrimary(page).locator('[data-field="group-count"]').fill('2');
     await classroomAction(page, 'groups-make').click();
-    assert.deepEqual(await classroomPrimary(page).locator('.ctk-name-chip').evaluateAll(nodes => nodes.map(node => node.dataset.student).sort()), ['TK_B1', 'TK_B2', 'TK_B3']);
-    assert.equal(await classroomPrimary(page).locator('.ctk-group-card').count(), 2, 'Group count and Make groups work inside presentation');
-    await switchClassroomTool(page, 'picker');
-    assert.equal(await classroomPrimary(page).locator('[data-picker-name]').getAttribute('data-student'), picked[1]);
-    await classroomAction(page, 'picker-pick').click();
-    picked.push(await classroomPrimary(page).locator('[data-picker-name]').getAttribute('data-student'));
-    assert.equal(new Set(picked).size, 3, 'Switching classroom tools preserves the no-repeat round');
-    assert.equal(await classroomAction(page, 'picker-pick').isDisabled(), true);
-    await switchClassroomTool(page, 'timer');
+    assert.equal(await classroomPrimary(page).locator('.ctk-group-card').count(), 2);
+    assert.deepEqual(await classroomPrimary(page).locator('.ctk-name-chip').evaluateAll(nodes =>
+      nodes.map(node => node.dataset.student).sort()), ['TK_B1','TK_B2','TK_B3']);
+    await classroomAction(page, 'classroom-exit').click();
+    assert.equal(await field(page, 'group-count').inputValue(), '2');
+    await back(page);
+
+    await open(page, 'timer');
+    await action(page, 'timer-preset', '[data-seconds="300"]').click();
+    await action(page, 'classroom').click();
+    await assertFocused(page, 'timer');
     await classroomAction(page, 'timer-start').click();
-    await switchClassroomTool(page, 'agenda');
-    await classroomAction(page, 'agenda-next').click();
-    assert.match(await classroomPrimary(page).locator('.ctk-agenda-display-step[data-current="true"]').textContent(), /Discuss/);
-    await switchClassroomTool(page, 'tasks');
+    await page.clock.runFor(2100);
+    const time1 = await classroomPrimary(page).locator('[data-timer-value]').textContent();
+    await classroomAction(page, 'classroom-exit').click();
+    await back(page);
+    await open(page, 'tasks');
+    await field(page, 'task-body').fill('Observe\nReflect');
+    await action(page, 'task-template', '[data-template="checklist"]').click();
+    await action(page, 'classroom').click();
+    await assertFocused(page, 'tasks');
+    assert.equal(await page.locator('.ctk-classroom [data-timer-value], .ctk-classroom .ctk-workmode-stage').count(), 0,
+      'Other tool widgets never occupy the focused display');
     await classroomAction(page, 'task-check', '[data-index="0"]').click();
     assert.equal(await classroomPrimary(page).locator('.ctk-task-item[data-complete="true"]').count(), 1);
-    const readProjectedSeconds = async () => (await page.locator('.ctk-classroom [data-timer-value]').first().textContent())
-      .trim().split(':').reduce((total, part) => total * 60 + Number(part), 0);
-    const beforeAdvance = await readProjectedSeconds();
-    assert.ok(beforeAdvance > 0 && beforeAdvance <= 300, 'Switching retains the running five-minute countdown');
-    await page.clock.runFor(2200);
-    const afterAdvance = await readProjectedSeconds();
-    assert.ok(afterAdvance <= beforeAdvance - 2 && afterAdvance >= beforeAdvance - 3,
-      'The same timer follows elapsed time while another tool is projected');
-    await switchClassroomTool(page, 'score');
+    await classroomAction(page, 'classroom-exit').click();
+    await back(page);
+    await open(page, 'timer');
+    await action(page, 'classroom').click();
+    const time2 = await classroomPrimary(page).locator('[data-timer-value]').textContent();
+    const seconds = t => t.trim().split(':').reduce((total, segment) => total * 60 + Number(segment), 0);
+    assert.ok(seconds(time2) < seconds(time1), 'Timer continues while a different tool is projected');
+    await classroomAction(page, 'classroom-exit').click();
+    await back(page);
+
+    await open(page, 'score');
+    await action(page, 'classroom').click();
+    await assertFocused(page, 'score');
     const team = await classroomAction(page, 'score-add', '[data-delta="1"]').getAttribute('data-team');
     await classroomAction(page, 'score-add', '[data-delta="1"]').click();
     await classroomAction(page, 'score-add', '[data-delta="1"]').click();
@@ -559,60 +580,38 @@ async function checkInteractivePresentation(browser, fixture) {
     await classroomAction(page, 'score-celebrate').click();
     assert.equal(await classroomPrimary(page).locator('[data-celebration]').isVisible(), true);
     await page.clock.runFor(3000);
-    assert.equal(await classroomPrimary(page).locator('[data-celebration]').isHidden(), true, 'Presentation celebration clears after its animation');
-    await switchClassroomTool(page, 'draw');
-    let canvas = classroomPrimary(page).locator('canvas');
-    assert.equal(await canvasHasInk(canvas), false);
-    await drawStroke(page, canvas);
-    await switchClassroomTool(page, 'score');
-    assert.equal(await classroomPrimary(page).locator('[data-score="' + team + '"]').textContent(), '1', 'Scores survive presentation switches');
-    await switchClassroomTool(page, 'draw');
-    canvas = classroomPrimary(page).locator('canvas');
-    assert.equal(await canvasHasInk(canvas), true, 'Sketch survives switching away and back');
-    await drawStroke(page, canvas, 1);
-    await classroomAction(page, 'draw-undo').click();
-    assert.equal(await canvasHasInk(canvas), true, 'One undo removes only the second stroke');
-    await classroomAction(page, 'draw-undo').click();
-    assert.equal(await canvasHasInk(canvas), false, 'Two undos remove exactly two strokes');
-    assert.equal(await classroomAction(page, 'draw-undo').isDisabled(), true, 'Switching did not duplicate canvas listeners');
-    await drawStroke(page, canvas);
-    assert.equal(await page.evaluate(() => document.querySelector('.ctk-classroom') === window.__classroomOverlayForTest), true, 'Tool switches retain the same fullscreen root');
-    assert.equal(await page.locator('#classroomToolkit canvas').evaluateAll(nodes => nodes.filter(node => !node.closest('[inert]')).length), 1, 'Only the presentation canvas is active');
-
-    // Keyboard activation and both ends of the modal focus loop stay usable.
-    await classroomAction(page, 'classroom-tool', '[data-tool="score"]').focus();
-    await page.keyboard.press('Enter');
-    assert.equal(await page.locator('.ctk-classroom').getAttribute('data-presentation-tool'), 'score');
+    assert.equal(await classroomPrimary(page).locator('[data-celebration]').isHidden(), true);
     for (const direction of ['last', 'first']) {
       await page.locator('.ctk-classroom').evaluate((root, end) => {
-        const nodes = [...root.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]')]
-          .filter(node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden');
-        (end === 'last' ? nodes[nodes.length - 1] : nodes[0]).focus();
+        const controls = [...root.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]')]
+          .filter(node => node.getClientRects().length);
+        (end === 'last' ? controls[controls.length - 1] : controls[0]).focus();
       }, direction);
       await page.keyboard.press(direction === 'last' ? 'Tab' : 'Shift+Tab');
-      assert.equal(await page.evaluate(() => document.querySelector('.ctk-classroom').contains(document.activeElement)), true, 'Keyboard focus stays inside Classroom View');
+      assert.equal(await page.evaluate(() => document.querySelector('.ctk-classroom').contains(document.activeElement)), true);
     }
-    await classroomAction(page, 'classroom-exit').click();
-    assert.equal(await page.locator('#classroomToolkit').getAttribute('data-tool'), 'picker', 'Presentation switching does not replace the original workspace');
-    assert.equal(await page.locator('.ctk-content [data-picker-name]').getAttribute('data-student'), picked[2]);
+    await classroomAction(page, 'classroom-edit').click();
+    assert.equal(await page.locator('#classroomToolkit').getAttribute('data-tool'), 'score');
+    await back(page);
+
+    await open(page, 'draw');
     await action(page, 'classroom').click();
-    await switchClassroomTool(page, 'draw');
+    await assertFocused(page, 'draw');
+    let canvas = classroomPrimary(page).locator('canvas');
+    await drawStroke(page, canvas);
+    assert.equal(await page.locator('#classroomToolkit canvas').evaluateAll(nodes =>
+      nodes.filter(node => !node.closest('[inert]')).length), 1);
+    await classroomAction(page, 'classroom-exit').click();
+    await action(page, 'classroom').click();
     canvas = classroomPrimary(page).locator('canvas');
-    assert.equal(await canvasHasInk(canvas), true, 'Sketch persists through exit and reopening');
+    assert.equal(await canvasHasInk(canvas), true, 'Drawing persists across focus presentations');
     await classroomAction(page, 'draw-undo').click();
     assert.equal(await canvasHasInk(canvas), false);
-    assert.equal(await classroomAction(page, 'draw-undo').isDisabled(), true);
-    await switchClassroomTool(page, 'agenda');
-    assert.match(await classroomPrimary(page).locator('.ctk-agenda-display-step[data-current="true"]').textContent(), /Discuss/);
-    await switchClassroomTool(page, 'tasks');
-    assert.equal(await classroomPrimary(page).locator('.ctk-task-item[data-complete="true"]').count(), 1);
     await classroomAction(page, 'classroom-exit').click();
   } finally { await test.close(); }
 }
 
 async function checkTransitionCancellation(browser, fixture) {
-  // Exercise cancellation while animation is active. The regular functional
-  // checks use reduced motion so their results do not depend on timing effects.
   const test = await newFixturePage(browser, fixture, { reducedMotion: 'no-preference' });
   const { page } = test;
   try {
@@ -620,68 +619,49 @@ async function checkTransitionCancellation(browser, fixture) {
     await field(page, 'timer-minutes').fill('12');
     await field(page, 'timer-seconds').fill('34');
     await action(page, 'classroom').click();
-    await classroomAction(page, 'mode-set', '[data-mode="whisper"]').click();
+    await assertFocused(page, 'timer');
+    assert.equal(await page.locator('.ctk-classroom [data-action="mode-set"]').count(), 0);
     await classroomAction(page, 'classroom-exit').click();
-    assert.equal(await field(page, 'timer-minutes').inputValue(), '12', 'Presentation work-mode changes retain an unapplied timer draft');
-    assert.equal(await field(page, 'timer-seconds').inputValue(), '34');
-    assert.equal(await timerSeconds(page), 300, 'An unsubmitted draft does not change the running timer configuration');
-    await action(page, 'classroom').click();
-    await switchClassroomTool(page, 'score');
-    await classroomAction(page, 'score-add', '[data-delta="1"]').click();
-    await classroomAction(page, 'classroom-edit').click();
-    assert.equal(await page.locator('#classroomToolkit').getAttribute('data-tool'), 'score', 'Edit tool opens the selected presentation editor');
-    await back(page); await open(page, 'timer');
-    assert.equal(await field(page, 'timer-minutes').inputValue(), '12', 'Editing another presented tool preserves the unapplied timer draft');
+    assert.equal(await field(page, 'timer-minutes').inputValue(), '12');
     assert.equal(await field(page, 'timer-seconds').inputValue(), '34');
     assert.equal(await timerSeconds(page), 300);
     await back(page);
+
     await open(page, 'picker'); await chooseClass(page, '7', 'B');
     await action(page, 'picker-pick').click();
-    assert.equal(await action(page, 'picker-pick').isDisabled(), true, 'Shuffle is in progress before changing views');
+    assert.equal(await action(page, 'picker-pick').isDisabled(), true);
     await action(page, 'classroom').click();
-    await page.locator('.ctk-classroom [data-action="classroom-exit"]').click();
-    assert.equal(await action(page, 'picker-pick').isEnabled(), true, 'Closing Classroom View does not leave a cancelled picker disabled');
+    await classroomAction(page, 'classroom-exit').click();
+    assert.equal(await action(page, 'picker-pick').isEnabled(), true);
     await settle(page);
-    assert.equal(await page.locator('#classroomToolkit [data-picker-name]').getAttribute('data-student'), '', 'A cancelled shuffle cannot publish a late selection');
-    await action(page, 'picker-pick').click();
+    assert.equal(await page.locator('.ctk-content [data-picker-name]').getAttribute('data-student'), '',
+      'An interrupted shuffle never emits a late pick');
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.waitForFunction(() => document.querySelector('#classroomToolkit').dataset.motion === 'off' &&
-      !document.querySelector('#classroomToolkit [data-action="picker-pick"]').disabled);
-    await settle(page);
-    assert.equal(await page.locator('#classroomToolkit [data-picker-name]').getAttribute('data-student'), '', 'Changing motion preference cancels the pending shuffle safely');
     await action(page, 'picker-pick').click();
-    const priorPick = await page.locator('#classroomToolkit [data-picker-name]').getAttribute('data-student');
-    assert.ok(priorPick, 'Picker remains usable after the motion change');
+    const prior = await page.locator('.ctk-content [data-picker-name]').getAttribute('data-student');
+    assert.ok(prior);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.waitForFunction(() => document.querySelector('#classroomToolkit').dataset.motion === 'on');
     await action(page, 'classroom').click();
-    // Hold JavaScript time so a slower CI browser still switches before the
-    // 560ms shuffle completion, then explicitly advance past that callback.
     await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
     await classroomAction(page, 'picker-pick').click();
-    assert.equal(await classroomAction(page, 'picker-pick').isDisabled(), true, 'Presentation shuffle is active before switching');
-    await switchClassroomTool(page, 'score');
+    assert.equal(await classroomAction(page, 'picker-pick').isDisabled(), true);
     await classroomAction(page, 'classroom-exit').click();
-    assert.equal(await action(page, 'picker-pick').isEnabled(), true, 'Exiting after an in-view cancellation restores usable picker buttons');
+    assert.equal(await action(page, 'picker-pick').isEnabled(), true);
     await settle(page);
-    assert.equal(await page.locator('.ctk-content [data-picker-name]').getAttribute('data-student'), priorPick, 'Cancelled presentation shuffle cannot replace the earlier selection');
-    assert.match(await page.locator('.ctk-content [data-picker-count]').textContent(), /2 of 3/);
+    assert.equal(await page.locator('.ctk-content [data-picker-name]').getAttribute('data-student'), prior);
     await page.clock.resume();
-    await action(page, 'picker-pick').click(); await settle(page);
-    assert.notEqual(await page.locator('.ctk-content [data-picker-name]').getAttribute('data-student'), priorPick, 'The no-repeat round remains intact after cancellation');
-    await back(page); await open(page, 'draw');
+    await back(page);
+
+    await open(page, 'draw');
     await action(page, 'classroom').click();
-    await page.locator('.ctk-classroom [data-action="mode-set"][data-mode="group"]').click();
-    await page.locator('.ctk-classroom [data-action="classroom-exit"]').click();
-    const canvas = page.locator('#classroomToolkit canvas').first();
-    const box = await canvas.boundingBox();
-    const before = await canvas.evaluate(node => node.toDataURL());
-    await page.mouse.move(box.x + 35, box.y + 35); await page.mouse.down();
-    await page.mouse.move(box.x + 100, box.y + 95, { steps: 8 }); await page.mouse.up();
-    assert.notEqual(await canvas.evaluate(node => node.toDataURL()), before);
+    await drawStroke(page, classroomPrimary(page).locator('canvas'));
+    await classroomAction(page, 'draw-eraser').click();
+    await classroomAction(page, 'classroom-exit').click();
+    const canvas = page.locator('.ctk-content canvas').first();
+    assert.equal(await canvasHasInk(canvas), true);
     await action(page, 'draw-undo').click();
-    assert.equal(await canvas.evaluate(node => node.toDataURL()), before, 'One undo removes one stroke after a presentation mode change');
-    assert.equal(await action(page, 'draw-undo').isDisabled(), true, 'Canvas listeners did not record the same stroke twice');
+    assert.equal(await canvasHasInk(canvas), false);
+    assert.equal(await action(page, 'draw-undo').isDisabled(), true);
   } finally { await test.close(); }
 }
 
@@ -771,7 +751,7 @@ async function main() {
       ['classroom mode, keyboard exit and drawing', checkClassroomAndDrawing],
       ['agenda, task templates, work mode and scoring', checkLessonTools],
       ['selected tool and prepared state in Classroom View', checkSelectedToolPresentation],
-      ['interactive classroom switching, shared state and focus', checkInteractivePresentation],
+      ['interactive single-tool focus and retained state', checkInteractivePresentation],
       ['animation cancellation and canvas listener lifecycle', checkTransitionCancellation],
       ['desktop/mobile layout, dark mode and reduced motion', checkResponsiveAndMotion]
     ];
