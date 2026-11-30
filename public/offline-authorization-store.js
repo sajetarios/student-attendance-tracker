@@ -152,5 +152,21 @@
   const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},row.device.privateKey,bytes);
   return new Uint8Array(sig);
  }
- window.AttendigoOfflineAuthorizationStore=Object.freeze({MAX_CLOCK_SKEW_MS,checkpoint,begin,complete,authorize,revoke,revokeAll,revokeOtherRoles,getDevicePublicKey,signWithDeviceKey});
+ // Export only public proof of a specific verified capture, never the private key.
+ async function signGateCapture(item){
+  const role='GATE_KEEPER';
+  const claims=await authorize(role);
+  if(!claims||!item||!['TIME_IN','TIME_OUT'].includes(item.direction))return null;
+  const row=await read(role);
+  if(row?.state!=='AUTHORIZED'||!row.device?.privateKey||row.device.privateKey.extractable||!row.lease)return null;
+  const capture=Date.parse(item.capturedAtDevice);
+  if(!Number.isFinite(capture)||capture<claims.issuedAt||capture>=claims.expiresAt)return null;
+  const bytes=new TextEncoder().encode(JSON.stringify(['attendigo:offline-gate:v1',item.eventId,item.qr,item.capturedAtDevice,item.direction,item.photoDigest]));
+  const signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},row.device.privateKey,bytes);
+  const latest=await read(role);
+  if(latest?.generation!==row.generation||latest.state!=='AUTHORIZED'||!await authorize(role))return null;
+  return {lease:{payload:row.lease.payload,signature:row.lease.signature},devicePublicKey:row.device.publicKey,
+   signature:btoa(String.fromCharCode(...new Uint8Array(signature))).split('+').join('-').split('/').join('_').replace(/=+$/,'')};
+ }
+ window.AttendigoOfflineAuthorizationStore=Object.freeze({MAX_CLOCK_SKEW_MS,checkpoint,begin,complete,authorize,revoke,revokeAll,revokeOtherRoles,getDevicePublicKey,signWithDeviceKey,signGateCapture});
 })();

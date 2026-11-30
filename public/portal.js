@@ -2197,6 +2197,7 @@ function coverageStatusLabel(status) {
 
   let gateCameraStarting = false;
   let offlineGateLastBadge = null;
+  let offlineGateLastSeenAt = 0;
   let offlineGateDecodePending = false;
   function gateScannerIsOffline() {
     return navigator.onLine === false || (window.AttendigoConnectivity && !window.AttendigoConnectivity.isOnline());
@@ -2235,6 +2236,7 @@ function coverageStatusLabel(status) {
     $('studentScannerToggle').textContent = 'Open scanner';
     $('studentScanFeedback').textContent = 'Scanner stopped. Choose attendance settings to scan again.';
     offlineGateLastBadge = null;
+    offlineGateLastSeenAt = 0;
     $('studentScannerPanel').hidden = !(user?.role === 'GATE_KEEPER' && gateScannerIsOffline());
     $('studentScanSetupModal').hidden = true;
     if (user?.role === 'GATE_KEEPER') {
@@ -2244,8 +2246,7 @@ function coverageStatusLabel(status) {
   }
 
   async function resolveGateOfflineDirectory() {
-    const existing = window.AttendigoInlineOffline?.getContext?.();
-    if (existing?.claims?.role === 'GATE_KEEPER' && existing?.snapshot?.data?.directory) return existing;
+    // Never expose cached identity photos before a fresh signed authorization check.
     try {
       const claims = await window.AttendigoOfflineAuthorizationStore?.authorize?.('GATE_KEEPER');
       if (!claims || claims.role !== 'GATE_KEEPER') return null;
@@ -2253,6 +2254,55 @@ function coverageStatusLabel(status) {
       if (!snapshot?.data?.directory) return null;
       return { claims, snapshot };
     } catch { return null; }
+  }
+
+  let offlineGateVerificationOpen = false;
+  function confirmOfflineGateIdentity(match, raw) {
+    return new Promise(resolve => {
+      const dialog=document.createElement('dialog');
+      dialog.className='student-scan-notice-dialog';
+      dialog.style.cssText='width:min(92vw,440px);max-height:90vh;overflow:auto;border:1px solid var(--ui-line,#cbd5e1);border-radius:18px;padding:20px;background:var(--ui-panel,Canvas);color:var(--ui-text,CanvasText)';
+      const heading=document.createElement('h3');
+      heading.textContent='Verify offline gate attendance';
+      heading.id='offlineGateVerifyHeading';
+      dialog.setAttribute('aria-labelledby',heading.id);
+      const name=document.createElement('strong');
+      name.textContent=match?.name||'Unrecognized badge';
+      const meta=document.createElement('p');
+      meta.textContent=match?.kind==='STAFF'?(match.role||'Staff'):match?[match.gradeLevel,match.section].filter(Boolean).join(' · '):'Not found in cached directory';
+      const detail=document.createElement('p');
+      const image=document.createElement('img');
+      image.className='student-scan-verified-photo';
+      image.alt='Registered identity photo';
+      image.style.cssText='width:160px;height:160px;object-fit:cover;border-radius:14px;display:block;margin:12px auto';
+      const photoOk=typeof match?.photoDataUrl==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(match.photoDataUrl)&&/^[a-f0-9]{64}$/.test(match.photoDigest||'');
+      detail.textContent=photoOk?'Compare the registered photo with the person. Select their actual movement. The school server checks the signed capture and attendance rules after reconnection.':'No verified photo is available offline. Save for authorized review only; this does not record attendance.';
+      const controls=document.createElement('div');
+      controls.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;justify-content:center';
+      let finished=false;
+      function finish(choice){if(finished)return;finished=true;dialog.close?.();dialog.remove();resolve(choice);}
+      function button(label,choice,primary=false){
+        const b=document.createElement('button');b.type='button';b.className=primary?'primary-button':'outline-button';b.textContent=label;
+        b.style.minHeight='44px';b.addEventListener('click',()=>finish(choice));controls.append(b);return b;
+      }
+      dialog.append(heading);
+      if(photoOk){image.src=match.photoDataUrl;dialog.append(image);}
+      dialog.append(name,meta,detail,controls);
+      if(photoOk){
+        const incoming=button('Verify & Record IN','TIME_IN',true);
+        const outgoing=button('Verify & Record OUT','TIME_OUT',true);
+        incoming.disabled=outgoing.disabled=true;
+        const ready=()=>{if(image.naturalWidth>0)incoming.disabled=outgoing.disabled=false;};
+        image.addEventListener('load',ready);if(image.complete)ready();
+        image.addEventListener('error',()=>{incoming.disabled=outgoing.disabled=true;detail.textContent='Cached photo could not be displayed. Save for review only.';});
+      }
+      button('Save for review','REVIEW');
+      button('Cancel',null);
+      dialog.addEventListener('cancel',e=>{e.preventDefault();finish(null);});
+      dialog.addEventListener('close',()=>finish(null));
+      document.body.append(dialog);
+      if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
+    });
   }
 
   async function recordNativeOfflineGateObservation(rawBadge) {
@@ -2278,26 +2328,33 @@ function coverageStatusLabel(status) {
     const dir = ctx.snapshot?.data?.directory || { learners: [], staff: [] };
     const all = [...(dir.learners || []), ...(dir.staff || [])];
     const match = all.find(item => String(item.badge || '').toLowerCase() === raw.toLowerCase()) || null;
-    const eventId = crypto.randomUUID();
-    const capturedAtDevice = new Date().toISOString();
-    await window.AttendigoOffline.enqueueForVerifiedClaims(ctx.claims, {
-      type: 'GATE_OBSERVATION',
-      operationId: eventId,
-      payload: { eventId, qr: raw, capturedAtDevice }
-    });
-    const who = match
-      ? `${match.name} (${match.kind === 'STUDENT' ? `${match.gradeLevel || ''} ${match.section || ''}`.trim() : (match.role || 'Staff')})`
-      : 'Unlisted badge (queued for server review)';
-    const photoNote = match?.hasPhoto
-      ? 'Registered photo on file — verify ID manually while offline.'
-      : 'Photo unavailable — verify ID manually.';
-    const msg = `Offline gate observation saved for ${who}. ${photoNote} Queued for authorized reconciliation (not an official DTR punch).`;
-    if ($('studentScanFeedback')) {
-      $('studentScanFeedback').textContent = msg;
-      $('studentScanFeedback').className = 'scanner-feedback';
+    if (offlineGateVerificationOpen) throw new Error('Complete the open identity verification first.');
+    offlineGateVerificationOpen=true;
+    let choice;
+    try { choice=await confirmOfflineGateIdentity(match,raw); }
+    finally { offlineGateVerificationOpen=false; }
+    if(!choice)return {cancelled:true,message:'Verification cancelled. No attendance saved.'};
+    const current=await resolveGateOfflineDirectory();
+    if(!current?.claims||current.claims.schoolId!==ctx.claims.schoolId||current.claims.accountId!==ctx.claims.accountId)
+      throw new Error('Offline account changed. Scan again using the authorized account.');
+    const eventId=crypto.randomUUID(), capturedAtDevice=new Date().toISOString();
+    const payload={eventId,qr:raw,capturedAtDevice};
+    if(choice!=='REVIEW'){
+      if(!match?.photoDigest)throw new Error('Registered photo verification is unavailable.');
+      Object.assign(payload,{direction:choice,photoVerified:true,photoDigest:match.photoDigest});
+      const proof=await window.AttendigoOfflineAuthorizationStore?.signGateCapture?.(payload);
+      if(!proof)throw new Error('Offline authorization could not sign this capture. Reconnect or save for review.');
+      payload.proof=proof;
     }
-    showToast('Gate observation saved offline for reconciliation.');
-    return { eventId, match, message: msg };
+    await window.AttendigoOffline.enqueueForVerifiedClaims(current.claims,{type:'GATE_OBSERVATION',operationId:eventId,payload});
+    const who=match?.name||'Unlisted badge';
+    const msg=choice==='REVIEW'
+      ? 'Saved for review — '+who+'. No official attendance yet.'
+      : 'VERIFIED '+(choice==='TIME_IN'?'IN':'OUT')+' SAVED OFFLINE — '+who+'. Pending school confirmation.';
+    $('studentScanFeedback').textContent=msg;
+    $('studentScanFeedback').className='scanner-feedback is-success';
+    showToast(msg);
+    return {eventId,match,message:msg};
   }
 
   function ensureNativeGateOfflineControls() {
@@ -2311,11 +2368,11 @@ function coverageStatusLabel(status) {
       box.id = 'nativeGateOfflineBox';
       box.style.cssText = 'margin-top:12px;padding:12px;border:1px solid var(--ui-line,#cbd5e1);border-radius:12px;background:var(--ui-panel-soft,#f8fafc);';
       box.innerHTML =
-        '<p style="margin:0 0 8px;font-weight:700">Offline Gate Observation Mode</p>' +
-        '<p style="margin:0 0 8px;font-size:14px">Camera scans and manual badge entries save as encrypted observations for authorized reconciliation (never automatic official DTR punches).</p>' +
+        '<p style="margin:0 0 8px;font-weight:700">Offline Gate Attendance</p>' +
+        '<p style="margin:0 0 8px;font-size:14px">Verify the cached identity photo and select the actual gate movement. Records are encrypted and synchronized when connected.</p>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
           '<input type="text" id="nativeGateOfflineBadge" autocomplete="off" placeholder="Scan or enter badge ID (JHS:... or TCH:...)" aria-label="Offline gate badge ID" style="flex:1 1 240px;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--ui-line,#cbd5e1)">' +
-          '<button type="button" id="nativeGateOfflineSubmit" class="primary-button" style="min-height:44px">Record gate observation</button>' +
+          '<button type="button" id="nativeGateOfflineSubmit" class="primary-button" style="min-height:44px">Verify badge</button>' +
         '</div>' +
         '<p id="nativeGateOfflinePreview" style="margin:8px 0 0;font-size:14px" role="status" aria-live="polite"></p>';
       panel.append(box);
@@ -2324,12 +2381,13 @@ function coverageStatusLabel(status) {
       const preview = box.querySelector('#nativeGateOfflinePreview');
       input.addEventListener('input', async () => {
         const val = input.value.trim();
-        if (!val) { preview.textContent = ''; return; }
+        if (!/^(JHS|TCH):[0-9a-f-]{36}$/i.test(val)) { preview.textContent = ''; return; }
         const ctx = await resolveGateOfflineDirectory();
         const dir = ctx?.snapshot?.data?.directory || { learners: [], staff: [] };
         const match = [...(dir.learners || []), ...(dir.staff || [])].find(item => String(item.badge || '').toLowerCase() === val.toLowerCase());
+        if(input.value.trim()!==val)return;
         preview.textContent = match
-          ? `${match.name} · ${match.kind === 'STUDENT' ? `${match.gradeLevel || ''} ${match.section || ''}`.trim() : (match.role || 'Staff')} · ${match.hasPhoto ? 'Registered photo on file (verify ID manually offline)' : 'Photo unavailable — verify ID manually'}`
+          ? `${match.name} · ${match.kind === 'STUDENT' ? `${match.gradeLevel || ''} ${match.section || ''}`.trim() : (match.role || 'Staff')} · ${match.photoDataUrl ? 'Registered photo cached — tap Verify badge' : 'Photo not cached — review only'}`
           : 'Badge not found in cached directory. Will be saved as an observation for server review.';
       });
       submit.addEventListener('click', async () => {
@@ -2368,11 +2426,14 @@ function coverageStatusLabel(status) {
     }
     if (isGateKeeper && gateScannerIsOffline() && (teacherMatch || studentMatch)) {
       const badgeKey = raw.toLowerCase();
-      if (offlineGateDecodePending || offlineGateLastBadge === badgeKey) return;
+      if (offlineGateDecodePending || offlineGateVerificationOpen) return;
+      const scanTime=Date.now();
+      if(offlineGateLastBadge===badgeKey&&scanTime-offlineGateLastSeenAt<3000){offlineGateLastSeenAt=scanTime;return;}
       offlineGateDecodePending = true;
       try {
         await recordNativeOfflineGateObservation(raw);
-        offlineGateLastBadge = badgeKey;
+        offlineGateLastBadge=badgeKey;
+        offlineGateLastSeenAt=Date.now();
       } catch (error) {
         $('studentScanFeedback').textContent = error.message;
         $('studentScanFeedback').className = 'scanner-feedback is-error';
@@ -6095,7 +6156,7 @@ let teacherActionMenuListenersInstalled = false;
       if ($('studentScanFeedback')) {
         const dir = snap.directory || {};
         const count = (dir.learners?.length || 0) + (dir.staff?.length || 0);
-        $('studentScanFeedback').textContent = `Offline gate scanner ready (${count} cached directory entries). Record observations below or use camera.`;
+        $('studentScanFeedback').textContent = `Offline gate scanner ready (${count} cached directory entries, ${Number(dir.photoCoverage?.cached||0)} registered photos). Scan or enter a badge to verify attendance.`;
         $('studentScanFeedback').className = 'scanner-feedback';
       }
     } else {

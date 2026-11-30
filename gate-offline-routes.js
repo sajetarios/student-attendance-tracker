@@ -29,7 +29,7 @@ function registerGateOfflineRoutes(app,pool,{authenticateSchoolClient,requireSch
   if(req.auth.type!=='SCHOOL_USER')return res.status(403).json({error:'Gatekeeper school account required.'});
   return res.json({schoolId:req.auth.schoolId,userId:req.auth.userId,role:'GATE_KEEPER',
     validUntil:new Date(Date.now()+12*3600000).toISOString(),
-    notice:'Offline observations are NOT official attendance. Reconnect for school-scoped review.'});
+    notice:'Legacy offline observations require review. Native photo-verified captures are validated after reconnection.'});
  });
  app.post('/api/gate/offline/reconcile',authenticateSchoolClient,gate,async(req,res)=>{
   res.set('Cache-Control','no-store, private');
@@ -42,7 +42,7 @@ function registerGateOfflineRoutes(app,pool,{authenticateSchoolClient,requireSch
    if(!UUID.test(String(item?.eventId||''))||!match||!validStamp(item?.capturedAtDevice))
     return null;
    return {eventId:item.eventId,kind:match[1].toUpperCase()==='JHS'?'STUDENT':'STAFF',
-     token:match[2],hash:digest(qr),timestamp:new Date(item.capturedAtDevice).toISOString()};
+     token:match[2],hash:digest(qr),timestamp:new Date(item.capturedAtDevice).toISOString(),original:item};
   });
   if(validated.some(x=>!x)||new Set(validated.map(x=>x.eventId.toLowerCase())).size!==validated.length)
    return res.status(400).json({error:'One or more offline observations are invalid or repeated. No records saved.'});
@@ -54,7 +54,7 @@ function registerGateOfflineRoutes(app,pool,{authenticateSchoolClient,requireSch
    for(const id of validated.map(x=>x.eventId.toLowerCase()).sort())await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',['offline-gate:'+id]);
    for(const item of validated){
     const existing=await client.query(
-     'SELECT school_id,gatekeeper_user_id,subject_kind,badge_sha256,captured_at_device FROM offline_gate_observations WHERE event_id=$1',
+     'SELECT school_id,gatekeeper_user_id,subject_kind,badge_sha256,captured_at_device,status,reason FROM offline_gate_observations WHERE event_id=$1',
      [item.eventId]);
     if(existing.rowCount){
      const e=existing.rows[0];
@@ -64,26 +64,37 @@ function registerGateOfflineRoutes(app,pool,{authenticateSchoolClient,requireSch
       await client.query('ROLLBACK');
       return res.status(409).json({error:'An offline event ID was reused or belongs to another school/account. Keep the device copy for review.'});
      }
-     results.push({eventId:item.eventId,status:'ALREADY_RECEIVED',officialAttendance:false});
+     const promoted=e.status==='CLOSED_REVIEWED'&&String(e.reason||'').startsWith('VERIFIED_GATE_RECORDED:');
+     results.push({eventId:item.eventId,status:promoted?'GATE_RECORDED':'ALREADY_RECEIVED',officialAttendance:promoted,
+       ...(promoted?{eventType:String(e.reason).split(':')[1],autoDtr:{status:String(e.reason).split(':')[2]?.split(' — ')[0]||'REVIEW_REQUIRED'}}:{})});
      continue;
     }
     const found=item.kind==='STUDENT'
-      ?await client.query('SELECT s.student_id AS id, '+
+      ?await client.query('SELECT s.student_id AS id,s.photo_path AS legacy_photo_path,s.full_name,s.grade_level,s.section, '+
         '(s.photo_path IS NOT NULL OR EXISTS(SELECT 1 FROM official_profile_photos p '+
         "WHERE p.school_id=s.school_id AND p.subject_kind='STUDENT' AND p.subject_id=s.student_id)) AS has_photo "+
         'FROM students s WHERE s.school_id=$1 AND s.qr_token=$2 AND s.active=TRUE LIMIT 1',
         [req.auth.schoolId,item.token])
-      :await client.query('SELECT su.user_id::text AS id, '+
+      :await client.query('SELECT su.user_id::text AS id,su.teacher_photo_path AS legacy_photo_path, '+
         '(su.teacher_photo_path IS NOT NULL OR EXISTS(SELECT 1 FROM official_profile_photos p '+
         "WHERE p.school_id=su.school_id AND p.subject_kind='STAFF' AND p.subject_id=su.user_id::text)) AS has_photo "+
         "FROM school_users su WHERE su.school_id=$1 AND su.teacher_qr_token=$2 AND "+
         "su.role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL') AND su.active=TRUE LIMIT 1",
         [req.auth.schoolId,item.token]);
-    const subject=found.rows[0],status=subject?'REVIEW_REQUIRED':'INVALID_BADGE';
+    const subject=found.rows[0];
+    let status=subject?'REVIEW_REQUIRED':'INVALID_BADGE';
     const warning=clockWarning(item.timestamp,new Date().toISOString());
-    const reason=(!subject?'Badge was not active or recognized at synchronization.'
+    let reason=(!subject?'Badge was not active or recognized at synchronization.'
       :!subject.has_photo?'Registered photo unavailable; identity cannot be verified.'
       :'Captured offline. Device timestamp and photo match require authorized review.')+(warning?' '+warning:'');
+    let outcome=null;
+    if(subject?.has_photo&&item.original.proof&&!warning){
+      outcome=await require('./verified-offline-gate').promoteGateCapture(client,{item,auth:req.auth,subject,schoolDate:manilaSchoolDate(item.timestamp)});
+      if(outcome.status==='GATE_RECORDED'){
+        status='CLOSED_REVIEWED';
+        reason='VERIFIED_GATE_RECORDED:'+outcome.eventType+':'+outcome.autoDtr.status+' — '+outcome.reason;
+      }else reason=outcome.reason;
+    }
     await client.query('INSERT INTO offline_gate_observations('+
       'event_id,school_id,gatekeeper_user_id,subject_kind,subject_reference,badge_sha256,'+
       'captured_at_device,status,reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
@@ -91,11 +102,12 @@ function registerGateOfflineRoutes(app,pool,{authenticateSchoolClient,requireSch
        item.hash,item.timestamp,status,reason]);
     await client.query("INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details) "+
       "VALUES($1,'SCHOOL',$2,'GATE_OFFLINE_OBSERVATION_RECEIVED','offline_gate_observation',$3,$4::jsonb)",
-      [req.auth.schoolId,req.auth.userId,item.eventId,JSON.stringify({kind:item.kind,status,officialAttendance:false})]);
-    results.push({eventId:item.eventId,status,officialAttendance:false});
+      [req.auth.schoolId,req.auth.userId,item.eventId,JSON.stringify({kind:item.kind,status,officialAttendance:outcome?.status==='GATE_RECORDED',timestampSource:'DEVICE_CAPTURE',autoDtr:outcome?.autoDtr||null})]);
+    results.push({eventId:item.eventId,status:outcome?.status==='GATE_RECORDED'?'GATE_RECORDED':status,officialAttendance:outcome?.status==='GATE_RECORDED',...(outcome?.status==='GATE_RECORDED'?{eventType:outcome.eventType,autoDtr:outcome.autoDtr}:{})});
    }
    await client.query('COMMIT');
-   return res.json({results,officialAttendance:false,notice:'Synced for review only. No gate or DTR attendance recorded.'});
+   const officialAttendance=results.some(r=>r.officialAttendance===true);
+   return res.json({results,officialAttendance,notice:officialAttendance?'Verified gate movement recorded; consult each outcome for DTR or review.':'Synced for review only. No gate or DTR attendance recorded.'});
   }catch(error){
    await client.query('ROLLBACK').catch(()=>{});
    console.error('Gate offline reconciliation:',error.code||error.message);
