@@ -40,6 +40,27 @@ const CHECKS = [
  ['invalidObDateRanges', "SELECT school_id,count(*)::int AS n FROM staff_official_business_requests WHERE submitted_at>=now()-interval '30 days' AND ends_at<=starts_at GROUP BY school_id"],
  ['unresolvedSubmittedSf2', "SELECT school_id,count(*)::int AS n FROM sf2_submissions WHERE is_current AND submitted_at>=now()-interval '30 days' AND (summary->'conflicts' <> '0'::jsonb OR summary->'pending' <> '0'::jsonb) GROUP BY school_id"]
 ];
+
+/* Bounded, real observations. Recent samples retain five-minute resolution;
+   older history keeps the latest actual observation per UTC hour. */
+function mergeObservationHistory(previous, current, at) {
+ const HOUR=3600000,DAY=24*HOUR;
+ const fields=['averageApiMs','dbLatencyMs','requests','errors','slow','processRssBytes','poolWaiting'];
+ const numeric=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null;
+ const point=(report,t)=>({t,values:Object.fromEntries(fields.map(k=>[k,numeric(report.application[k])]))});
+ const valid=p=>p&&Number.isFinite(p.t)&&p.t<=at&&p.t>=at-30*DAY&&p.values&&typeof p.values==='object';
+ const prior=previous?.report||{},oldTime=Date.parse(previous?.checked_at);
+ const all=[...(Array.isArray(prior.history)?prior.history:[])];
+ if(prior.application&&Number.isFinite(oldTime))all.push(point(prior,oldTime));
+ all.push(point(current,at));
+ const slots=new Map();
+ for(const p of all.filter(valid).sort((a,b)=>a.t-b.t)){
+  const key=p.t>=at-DAY?'recent:'+Math.floor(p.t/300000):'hour:'+Math.floor(p.t/HOUR);
+  slots.set(key,{t:p.t,values:Object.fromEntries(fields.map(k=>[k,numeric(p.values[k])]))});
+ }
+ return [...slots.values()].sort((a,b)=>a.t-b.t).slice(-1050);
+}
+
 function filterInput(q={}) {
  const {severity,status,category,schoolId,from,to}=q;
  const date=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
@@ -122,7 +143,10 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
     await observation(db,recovered,true);
     await observation(db,recovered,false);
    }
-   await db.query("INSERT INTO system_reliability_snapshot(singleton,checked_at,report) VALUES(true,now(),$1::jsonb) ON CONFLICT(singleton) DO UPDATE SET checked_at=EXCLUDED.checked_at,report=EXCLUDED.report",[JSON.stringify(report)]);
+   const prior=(await db.query("SELECT checked_at,report FROM system_reliability_snapshot WHERE singleton=true")).rows[0];
+   const sampledAt=now();
+   report.history=mergeObservationHistory(prior,report,sampledAt);
+   await db.query("INSERT INTO system_reliability_snapshot(singleton,checked_at,report) VALUES(true,$2::timestamptz,$1::jsonb) ON CONFLICT(singleton) DO UPDATE SET checked_at=EXCLUDED.checked_at,report=EXCLUDED.report",[JSON.stringify(report),new Date(sampledAt).toISOString()]);
    // Only diagnostic counters expire, never attendance or incident records.
    await db.query("DELETE FROM system_reliability_readiness WHERE bucket<now()-interval '30 days'");
    await db.query('COMMIT');
@@ -145,8 +169,8 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
   if(ciCache&&now()-ciCache.at<600000)return ciCache.value;
   let value;
   try{
-   const response=await fetch('https://api.github.com/repos/sajetarios/student-attendance-tracker/actions/runs?head_sha='+release.commit+'&per_page=100',{headers:{Accept:'application/vnd.github+json'},signal:AbortSignal.timeout(4000)});
-   if(!response.ok)throw Error('unavailable');
+   const response=await fetch('https://api.github.com/repos/sajetarios/student-attendance-tracker/actions/runs?head_sha='+release.commit+'&per_page=100',{headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(env.ATTENDIGO_GITHUB_READ_TOKEN?{Authorization:'Bearer '+env.ATTENDIGO_GITHUB_READ_TOKEN}:{})},signal:AbortSignal.timeout(4000)});
+   if(!response.ok){value={status:'UNAVAILABLE',checkedAt:new Date(now()).toISOString(),note:'GitHub workflow verification returned HTTP '+response.status+'.',workflows:[]};ciCache={at:now(),value};return value;}
    const result=await response.json();
    const runs=(result.workflow_runs||[]).filter(x=>x.head_sha===release.commit);
    const latest=new Map();for(const r of runs){if(!latest.has(r.name))latest.set(r.name,{name:r.name,status:r.status,conclusion:r.conclusion});}
@@ -201,4 +225,4 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
  }
  return {middleware,register,start,run,release};
 }
-module.exports={createSystemReliability,classify,filterInput,releaseInfo,CHECKS};
+module.exports={createSystemReliability,classify,filterInput,releaseInfo,CHECKS,mergeObservationHistory};
