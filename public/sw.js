@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v495-ui-integration";
+const CACHE = "attendigo-v496-comprehensive-integration";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -124,7 +124,7 @@ const SHELL = [
   "/class-qr-monitor-embedded.css?v=1",
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
-  "/portal.js?v=253",
+  "/portal.js?v=254",
   "/attendigo-help-topics.js?v=4",
   "/attendigo-help-guide.js?v=4",
   "/attendigo-help.css?v=5",

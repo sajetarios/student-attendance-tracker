@@ -35,7 +35,37 @@ test('inactive parent link actions are unavailable and successful creation clear
   assert.ok(parent.includes("Parent account created and child relationship approved.';$('createFeedback').className='form-feedback'"));
 });
 test('updated portal assets are cache-versioned',()=>{
-  assert.match(read('public/portal.html'),/portal\.js\?v=253/);
-  assert.match(read('public/sw.js'),/portal\.js\?v=253/);
+  assert.match(read('public/portal.html'),/portal\.js\?v=254/);
+  assert.match(read('public/sw.js'),/portal\.js\?v=254/);
   assert.match(read('public/parent-admin.html'),/parent-admin\.js\?v=6/);
+});
+
+test('school gate rule settings are scoped to admins and preserve existing authoritative API',()=>{
+  const html=read('public/portal.html');
+  assert.match(html,/id="gateArrivalSettingsForm"[^>]*hidden/);
+  assert.match(portal,/if \(!form \|\| user\?\.role !== 'SCHOOL_ADMIN'\) return;/);
+  assert.match(portal,/await api\('\/api\/settings', \{method:'PUT'/);
+  assert.match(portal,/schoolGraceMinutes > 240/);
+});
+test('attendance submission guard rejects concurrent actions and restores controls',()=>{
+  const start=portal.indexOf('  let attendanceSubmissionPending = false;');
+  const end=portal.indexOf('  async function recordTeacherAutomaticGatePunch()',start);
+  const controls={studentTimeIn:{disabled:false,isConnected:true},studentTimeOut:{disabled:true,isConnected:true}};
+  const ctx={$:id=>controls[id]};
+  vm.runInNewContext(portal.slice(start,end)+'\nthis.begin = beginAttendanceSubmission;',ctx);
+  const finish=ctx.begin();
+  assert.equal(controls.studentTimeIn.disabled,true);
+  assert.equal(ctx.begin(),null);
+  finish();
+  assert.equal(controls.studentTimeIn.disabled,false);
+  assert.equal(controls.studentTimeOut.disabled,true);
+  assert.equal(typeof ctx.begin(),'function');
+  assert.equal((portal.match(/finally \{ finishSubmission\(\); \}/g)||[]).length,5);
+});
+test('roster photo loading is lazy, bounded, and separate from identity verification',()=>{
+  assert.match(portal,/new IntersectionObserver\(entries/);
+  assert.match(portal,/rosterPhotoCache.size > 300/);
+  assert.match(portal,/hydrateRosterPhotos\(host, revision\)/);
+  assert.match(portal,/const photo = await photoDataUrl\(person.photoUrl\)/);
+  assert.match(portal,/rosterPhotoCache.clear\(\)/);
 });

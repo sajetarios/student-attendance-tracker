@@ -1743,6 +1743,13 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
               <section id="timetableSettings" class="timetable-settings" hidden>
                 <div class="timetable-settings-heading"><div><h4>School timetable settings</h4><p>Set operating days, reusable shift templates, and special calendar dates.</p></div></div>
                 <div class="timetable-settings-grid">
+                  <form id="gateArrivalSettingsForm" class="timetable-setting-card" method="post" hidden>
+                    <strong>School gate arrival rules</strong><p>Set the school-wide learner gate arrival cutoff. This does not change class schedules, teacher DTR or leave rules. An unset start time means the gate arrival late rule has not been configured.</p>
+                    <div class="field-group"><label for="gateArrivalStart">School start time (Philippine time)</label><input id="gateArrivalStart" type="time" required disabled></div>
+                    <div class="field-group"><label for="gateArrivalGrace">Grace period (minutes)</label><input id="gateArrivalGrace" type="number" min="0" max="240" step="1" required disabled></div>
+                    <div class="form-actions"><button class="primary-button" id="saveGateArrivalSettings" type="submit" disabled>Save gate arrival rules</button><button type="button" class="outline-button" id="refreshGateArrivalSettings">Refresh</button></div>
+                    <span id="gateArrivalSettingsFeedback" class="inline-feedback" role="status" aria-live="polite"></span>
+                  </form>
                   <form id="operatingDaysForm" class="timetable-setting-card timetable-operating-card" method="post">
                     <strong>Operating days</strong><p>Choose every day the school normally holds classes.</p>
                     <div class="weekday-toggle-grid" id="operatingDayChoices">
@@ -2561,7 +2568,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/student-name-format.js?v=2" defer></script>
   <script src="/teacher-scanner-schedule.js?v=1" defer></script>
   <script src="/gate-offline-review.js?v=2" defer></script>
-  <script src="/portal.js?v=253" defer></script>
+  <script src="/portal.js?v=254" defer></script>
   <script src="/schedule-list-filters.js?v=1" defer></script>
   <script src="/staff-lunch-ui.js?v=10" defer></script>
   <script src="/staff-precise-location.js?v=1" defer></script>

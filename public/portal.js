@@ -129,6 +129,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     const photo = preparedPhoto || (file && await window.ProfilePhotos.edit(file));
     if (!photo) return false;
     await window.ProfilePhotos.post(`/api/photos/official/student/${encodeURIComponent(studentId)}`, token, photo);
+    rosterPhotoCache.clear();
     return true;
   }
 
@@ -1300,7 +1301,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if ($('learnerSummaryNote')) {
       $('learnerSummaryNote').textContent = learner.absenceFinalizationAvailable
         ? 'Daily attendance is based on finalized subject records.'
-        : 'Pending confirmation is not an absence count. A learner is counted Present after at least one accepted subject check-in; unconfirmed learners are not marked Absent.';
+        : 'This live summary counts accepted subject check-ins, not finalized daily attendance. Class Advisers confirm whole-day absences separately in SF2; pending confirmation is not an absence count.';
     }
     if ((role === 'SCHOOL_ADMIN' || role === 'DEPARTMENT_HEAD') && !document.getElementById('sardoCard')?.hidden) window.AttendigoSardo?.refresh();
     if (isTeacher) {
@@ -1779,8 +1780,54 @@ function coverageStatusLabel(status) {
 
   let rosterRenderRevision = 0;
   let rosterSearchTimer;
+  // Only roster thumbnails are cached; gate identity verification always fetches fresh.
+  const rosterPhotoCache = new Map();
+  let rosterPhotoObserver;
+  async function getRosterPhoto(url) {
+    if (!url) return '';
+    const existing = rosterPhotoCache.get(url);
+    if (existing && Date.now() - existing.created < 90000) return existing.promise;
+    const entry = { created: Date.now(), promise: photoDataUrl(url) };
+    rosterPhotoCache.set(url, entry);
+    while (rosterPhotoCache.size > 300) rosterPhotoCache.delete(rosterPhotoCache.keys().next().value);
+    const photo = await entry.promise;
+    if (!photo && rosterPhotoCache.get(url) === entry) rosterPhotoCache.delete(url);
+    return photo;
+  }
+  function hydrateRosterPhotos(host, revision) {
+    rosterPhotoObserver?.disconnect();
+    const items = [...host.querySelectorAll('[data-roster-photo]')];
+    const load = async placeholder => {
+      const student = students.find(s => String(s.studentId) === placeholder.dataset.rosterPhoto);
+      if (!student?.photoUrl || revision !== rosterRenderRevision || !placeholder.isConnected) return;
+      const photo = await getRosterPhoto(student.photoUrl);
+      if (!photo || revision !== rosterRenderRevision || !placeholder.isConnected) return;
+      const img = document.createElement('img');
+      img.className = 'student-photo-thumb';
+      img.alt = 'Student photo for ' + student.fullName;
+      img.src = photo;
+      img.loading = 'lazy';
+      placeholder.replaceWith(img);
+    };
+    if ('IntersectionObserver' in window) {
+      rosterPhotoObserver = new IntersectionObserver(entries => {
+        for (const entry of entries) if (entry.isIntersecting) {
+          rosterPhotoObserver?.unobserve(entry.target);
+          void load(entry.target);
+        }
+      }, { rootMargin: '120px' });
+      items.forEach(item => rosterPhotoObserver.observe(item));
+    } else {
+      // Older browsers still render the roster immediately; limit parallel requests.
+      void (async () => { for(let i=0;i<items.length;i+=6) {
+        if(revision !== rosterRenderRevision) break;
+        await Promise.all(items.slice(i,i+6).map(load));
+      } })();
+    }
+  }
   async function renderStudents() {
     const revision = ++rosterRenderRevision;
+    rosterPhotoObserver?.disconnect();
     refreshExistingGuardianChoices();
     refreshBulkQrSections();
     const host = $('studentRows');
@@ -1875,8 +1922,8 @@ function coverageStatusLabel(status) {
       host.innerHTML = '<tr><td colspan="' + rosterColumns + '" class="empty-cell">' + esc(emptyMessage) + '</td></tr>';
     } else {
       const rows = await Promise.all(sortedRoster.map(async (student, index) => {
-        const photo = departmentHead ? '' : await photoDataUrl(student.photoUrl);
-        const avatar = photo ? `<img class="student-photo-thumb" src="${photo}" alt="Student photo for ${esc(student.fullName)}" loading="lazy">` : `<span class="student-initials-avatar" role="img" aria-label="No photo uploaded for ${esc(student.fullName)}" title="No photo uploaded">${esc(teacherRosterInitials(student.fullName))}</span>`;
+        const pendingPhoto = !departmentHead && Boolean(student.photoUrl);
+        const avatar = `<span class="student-initials-avatar" role="img" ${pendingPhoto ? 'data-roster-photo="'+esc(student.studentId)+'"' : ''} aria-label="${pendingPhoto ? 'Photo loading for ' : 'No photo uploaded for '}${esc(student.fullName)}">${esc(teacherRosterInitials(student.fullName))}</span>`;
         // QR images are loaded on demand from Actions, not once for every roster row.
         const selection = canSelectLearnerForBatch(student) ? `<input type="checkbox" class="student-select-box" data-select-student="${esc(student.studentId)}" ${selectedStudentIds.has(student.studentId) ? 'checked' : ''} aria-label="Select ${esc(student.fullName)}">` : '';
         const ordinal = groupedRoster ? '<span class="student-roster-number">' + numberedRoster[index].number + '. </span>' : '';
@@ -1912,9 +1959,7 @@ function coverageStatusLabel(status) {
           ? `<span class="special-program-chip" title="${esc(student.specialProgramName || student.specialProgramCode)}">${esc(student.specialProgramCode)}</span>`
            : '<span class="muted-inline">No special program</span>';
         if (teacher) {
-          const teacherAvatar = photo
-            ? `<img class="student-photo-thumb" src="${photo}" alt="Student photo for ${esc(student.fullName)}" loading="lazy">`
-            : `<span class="student-initials-avatar" role="img" aria-label="No photo uploaded for ${esc(student.fullName)}" title="No photo uploaded">${esc(teacherRosterInitials(student.fullName))}</span>`;
+          const teacherAvatar = avatar;
           const identity = `<div class="teacher-roster-identity">${teacherAvatar}<span class="teacher-roster-identity-copy">${studentRosterName(student, ordinal)}<small>${esc(student.studentId)}</small></span></div>`;
           const qrAction = canViewQr
             ? `<button type="button" class="student-qr-preview teacher-roster-qr" data-view-qr="${esc(student.studentId)}" aria-label="View QR code for ${esc(student.fullName)}" title="View or print learner QR"><span class="teacher-roster-qr-glyph" aria-hidden="true">▦</span><span>QR</span></button>`
@@ -1952,6 +1997,7 @@ function coverageStatusLabel(status) {
         previousSex = sex;
         return header + row;
       }).join('');
+      hydrateRosterPhotos(host, revision);
       host.querySelectorAll('input[data-student-photo]').forEach(input => input.addEventListener('change', async () => {
         const file = input.files?.[0]; if (!file) return;
         input.disabled = true;
@@ -2153,11 +2199,11 @@ function coverageStatusLabel(status) {
     $('studentScannerToggle').textContent = 'Open scanner';
     $('studentScanFeedback').textContent = 'Scanner stopped. Choose attendance settings to scan again.';
     $('studentScannerPanel').hidden = true;
-    $('studentScanSetupModal').hidden = user.role === 'GATE_KEEPER';
+    $('studentScanSetupModal').hidden = true;
   }
 
   async function onStudentQrDecoded(decodedText) {
-    if (scannedStudent || scannedTeacher) return;
+    if (attendanceSubmissionPending || scannedStudent || scannedTeacher) return;
     const raw = String(decodedText || '').trim();
     const teacherMatch = raw.match(/^TCH:([0-9a-f-]{36})$/i);
     const studentMatch = raw.match(/^JHS:([0-9a-f-]{36})$/i);
@@ -2359,6 +2405,7 @@ function coverageStatusLabel(status) {
       if ($('teacherDtrRecord')) $('teacherDtrRecord').disabled = !verified || gateLeaveBlocksManualDtr(scannedTeacher);
     });
     $('studentScanClear').addEventListener('click', () => {
+      if (attendanceSubmissionPending) return;
       scannedStudent = null; scannedTeacher = null;
       $('studentScanNotice').hidden = true; $('studentScanResult').hidden = true;
       $('studentScanFeedback').className = 'scanner-feedback'; $('studentScanFeedback').textContent = 'Ready for the next QR code.';
@@ -2421,12 +2468,27 @@ function coverageStatusLabel(status) {
     }
   }
 
+  let attendanceSubmissionPending = false;
+  function beginAttendanceSubmission() {
+    if (attendanceSubmissionPending) return null;
+    attendanceSubmissionPending = true;
+    const controls = ['studentTimeIn','studentTimeOut','teacherDtrRecord','teacherDtrSlot','studentScanNoticeRecord','studentScanNoticeClear','studentScanClear','studentScannerToggle','studentPhotoVerified']
+      .map($).filter(Boolean).map(control => [control,control.disabled]);
+    controls.forEach(([control]) => { control.disabled = true; });
+    return () => {
+      attendanceSubmissionPending = false;
+      for (const [control, disabled] of controls) if (control.isConnected) control.disabled = disabled;
+    };
+  }
+
   async function recordTeacherAutomaticGatePunch() {
     if (user.role !== 'GATE_KEEPER' || !scannedTeacher?.qrToken) return;
     if (!$('studentPhotoVerified')?.checked) {
       showToast('Confirm that the displayed registered photo matches the staff member.', true);
       return;
     }
+    const finishSubmission = beginAttendanceSubmission();
+    if (!finishSubmission) return;
     const button = $('studentTimeIn');
     if (button) button.disabled = true;
     const scan=scannedTeacher;
@@ -2468,7 +2530,7 @@ function coverageStatusLabel(status) {
       $('studentScanFeedback').className = 'scanner-feedback is-error';
       showScanErrorModal(error.message, 'Gate attendance not recorded');
       if (button) button.disabled = false;
-    }
+    } finally { finishSubmission(); }
   }
 
   async function recordTeacherGatePunch(eventType) {
@@ -2477,6 +2539,8 @@ function coverageStatusLabel(status) {
       showToast('Confirm that the registered photo matches the teacher before recording attendance.', true);
       return;
     }
+    const finishSubmission = beginAttendanceSubmission();
+    if (!finishSubmission) return;
     try {
       const result = await api('/api/gate/teacher-events', {
         method: 'POST',
@@ -2495,7 +2559,7 @@ function coverageStatusLabel(status) {
       $('studentScanFeedback').textContent = error.message;
       $('studentScanFeedback').className = 'scanner-feedback is-error';
       showScanErrorModal(error.message, 'Teacher attendance not recorded');
-    }
+    } finally { finishSubmission(); }
   }
 
   async function recordTeacherDtrSlot() {
@@ -2506,6 +2570,8 @@ function coverageStatusLabel(status) {
     }
     const slot = $('teacherDtrSlot')?.value;
     if (!['AM_IN', 'AM_OUT', 'PM_IN', 'PM_OUT'].includes(slot)) return;
+    const finishSubmission = beginAttendanceSubmission();
+    if (!finishSubmission) return;
     const button = $('teacherDtrRecord');
     if (button) button.disabled = true;
     try {
@@ -2526,7 +2592,7 @@ function coverageStatusLabel(status) {
       $('studentScanFeedback').className = 'scanner-feedback is-error';
       showToast(error.message, true);
       showScanErrorModal(error.message, 'DTR was not recorded');
-    }
+    } finally { finishSubmission(); }
   }
 
   function schoolDateManila(date = new Date()) {
@@ -2545,6 +2611,8 @@ function coverageStatusLabel(status) {
       showToast('Offline: automatic gate direction cannot be verified. Do not mark attendance as recorded.',true);
       return;
     }
+    const finishSubmission = beginAttendanceSubmission();
+    if (!finishSubmission) return;
     const student=scannedStudent;
     const button=$('studentTimeIn');
     if(button)button.disabled=true;
@@ -2570,7 +2638,7 @@ function coverageStatusLabel(status) {
       $('studentScanFeedback').className='scanner-feedback is-error';
       showToast(error.message,true);
       if(button)button.disabled=false;
-    }
+    } finally { finishSubmission(); }
   }
 
   async function recordStudentPunch(eventType) {
@@ -2606,6 +2674,8 @@ function coverageStatusLabel(status) {
       $('studentScanSetupModal').hidden = false;
       return;
     }
+    const finishSubmission = beginAttendanceSubmission();
+    if (!finishSubmission) return;
     const event = { eventId: crypto.randomUUID(), studentId: scannedStudent.studentId, eventType, occurredAt: new Date().toISOString(), schoolDate: schoolDateManila(), attendanceScope: scope, periodId, deviceId: `PORTAL-${user.userId || user.username || 'USER'}`, metadata: { source: 'management-portal-student-scanner', ...(user.role === 'GATE_KEEPER' ? { photoVerified: true } : {}) } };
     try {
       const submission = window.AttendigoOffline
@@ -2626,6 +2696,7 @@ function coverageStatusLabel(status) {
       const savedMessage = `${savedName}: ${eventType.replace('_', ' ')} recorded${result.results[0].late ? ' (LATE)' : ''}.`;
       $('studentScanFeedback').textContent = savedMessage;
       $('studentScanFeedback').className = 'scanner-feedback is-success';
+      if (user.role === 'TEACHER') void api('/api/admin/dashboard').then(data => { dashboardData = data; renderStats(data); }).catch(() => {});
       showToast(`ATTENDANCE SAVED — ${savedMessage}`);
       scannedStudent = null; scannedTeacher = null;
       $('studentScanNotice').hidden = true;
@@ -2635,7 +2706,7 @@ function coverageStatusLabel(status) {
       $('studentScanFeedback').textContent = error.message;
       $('studentScanFeedback').className = 'scanner-feedback is-error';
       showScanErrorModal(error.message);
-    }
+    } finally { finishSubmission(); }
   }
 
   function scheduleWeekDates(value) {
@@ -4067,6 +4138,43 @@ let teacherActionMenuListenersInstalled = false;
     }
   }
 
+  async function loadGateArrivalSettings() {
+    const form = $('gateArrivalSettingsForm');
+    if (!form || user?.role !== 'SCHOOL_ADMIN') return;
+    form.hidden = false;
+    const feedback = $('gateArrivalSettingsFeedback');
+    const start = $('gateArrivalStart'), grace = $('gateArrivalGrace'), save = $('saveGateArrivalSettings'), refresh = $('refreshGateArrivalSettings');
+    start.disabled = grace.disabled = save.disabled = refresh.disabled = true;
+    feedback.textContent = 'Loading current gate rules…';
+    try {
+      const settings = await api('/api/settings');
+      start.value = settings.schoolStartTime || '';
+      grace.value = String(settings.schoolGraceMinutes ?? 0);
+      feedback.textContent = settings.schoolStartTime ? 'Current saved rules loaded.' : 'Not configured. Enter the approved school start time to enable the gate late rule.';
+      start.disabled = grace.disabled = save.disabled = false;
+    } catch (error) { feedback.textContent = error.message; }
+    finally { refresh.disabled = false; }
+  }
+  $('refreshGateArrivalSettings')?.addEventListener('click', loadGateArrivalSettings);
+  $('gateArrivalSettingsForm')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (user?.role !== 'SCHOOL_ADMIN') return;
+    const save = $('saveGateArrivalSettings'), refresh = $('refreshGateArrivalSettings'), feedback = $('gateArrivalSettingsFeedback');
+    if (save.disabled) return;
+    const schoolStartTime = $('gateArrivalStart').value;
+    const rawGrace = $('gateArrivalGrace').value;
+    const schoolGraceMinutes = Number(rawGrace);
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(schoolStartTime) || rawGrace === '' || !Number.isInteger(schoolGraceMinutes) || schoolGraceMinutes < 0 || schoolGraceMinutes > 240) {
+      feedback.textContent = 'Enter a valid start time and grace period from 0 to 240 minutes.'; return;
+    }
+    save.disabled = refresh.disabled = true;
+    try {
+      await api('/api/settings', {method:'PUT',body:JSON.stringify({schoolStartTime,schoolGraceMinutes})});
+      feedback.textContent = 'Gate arrival rules saved. Existing attendance records are unchanged.';
+    } catch (error) { feedback.textContent = error.message; }
+    finally { save.disabled = refresh.disabled = false; }
+  });
+
   async function loadSchedulingSettings() {
     const canRead = ['SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER'].includes(user.role);
     if (!canRead) return;
@@ -4954,10 +5062,14 @@ let teacherActionMenuListenersInstalled = false;
       const roster = await api(isSchoolAdmin ? '/api/students?includeInactive=true' : '/api/students');
       if (!Array.isArray(roster?.students)) throw new Error('The student service returned an invalid roster.');
       students = roster.students;
+      rosterPhotoCache.clear();
       // Show real student records immediately, before the slower secondary panels load.
       renderStudents().catch(error => showToast('Could not render students: ' + error.message, true));
     } catch (error) {
       rosterError = error;
+      ++rosterRenderRevision;
+      rosterPhotoObserver?.disconnect();
+      rosterPhotoCache.clear();
       students = [];
       const table = $('studentRows');
       if (table) table.innerHTML = '<tr><td colspan="12" class="empty-cell">Student records could not be loaded: ' +
@@ -5010,6 +5122,7 @@ let teacherActionMenuListenersInstalled = false;
 
     configureScannerScopeForRole({reset:true});
     await loadSchedulingSettings();
+    if (isSchoolAdmin) await loadGateArrivalSettings();
     populateAdjustmentPeriodOptions();
     await loadScheduleAdjustments();
     renderStats(dashboardData);
@@ -7104,6 +7217,7 @@ let teacherActionMenuListenersInstalled = false;
     renderStudents();
   });
   $('studentScannerToggle').addEventListener('click', async () => {
+    if (attendanceSubmissionPending) return;
     if (studentQrScanner?.isScanning) { await stopStudentScanner(); return; }
     if (user.role === 'GATE_KEEPER') {
       // The existing canonical portal now opens the signed native workspace.
@@ -7272,6 +7386,7 @@ let teacherActionMenuListenersInstalled = false;
   });
   $('studentScannerStop').addEventListener('click', stopStudentScanner);
   function clearGateScanDialog() {
+    if (attendanceSubmissionPending) return;
     $('studentScanClear')?.click();
     $('studentScanNoticeDtr').replaceChildren();
     $('studentPhotoVerified').checked = false;

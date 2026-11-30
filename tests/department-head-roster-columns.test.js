@@ -15,7 +15,9 @@ test('Department Heads keep a useful roster without a useless Select column', ()
   assert.match(portal, /rosterHeader\.innerHTML = departmentHead/);
   assert.match(portal, /const rosterColumns = departmentHead/);
   assert.match(portal, /showSelectionColumn \? 9 : 8/);
-  assert.match(portal, /departmentHead \? '' : await photoDataUrl\(student\.photoUrl\)/);
+  assert.match(portal, /const pendingPhoto = !departmentHead && Boolean\(student\.photoUrl\)/);
+  assert.match(portal, /pendingPhoto \? 'data-roster-photo=/);
+  assert.match(portal, /querySelectorAll\('\[data-roster-photo\]'\)/);
   assert.doesNotMatch(portal, /Only your department’s assigned sections can be selected/);
   assert.match(html, /id="studentRosterDescription"/);
 });
