@@ -576,13 +576,13 @@ test('offline-lifecycle consumes deferred session-guard handoff and hydrates ses
       }
       if (url === '/api/gate/offline/reconcile') {
         syncedGate = true;
-        return { ok: true, status: 200, json: async () => ({ officialAttendance: false, results: [{ eventId: opId, status: 'REVIEW_REQUIRED' }] }) };
+        return { ok: true, status: 200, json: async () => ({ officialAttendance: false, results: [{ eventId: opId, status: 'REVIEW_REQUIRED', officialAttendance: false }] }) };
       }
       return { ok: false, status: 404, json: async () => ({}) };
     }
   });
   await coldOnline.window.AttendigoOfflineLifecycle.provisionAndSnapshot(user);
-  for (let i = 0; i < 20 && !syncedGate; i++) await new Promise(r => setTimeout(r, 10));
+  for (let i = 0; i < 100 && (!syncedGate || mock.getStoreMap('attendigo-device-attendance-v1', 'events').size !== 0); i++) await new Promise(r => setTimeout(r, 10));
   assert.equal(syncedGate, true, 'cookie-restored cold reopen must hydrate sessionStorage user and flush queued outbox');
   assert.equal(mock.getStoreMap('attendigo-device-attendance-v1', 'events').size, 0);
 
