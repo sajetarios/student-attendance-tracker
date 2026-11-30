@@ -597,6 +597,7 @@
   display: flex;
   flex-direction: column;
   width: 100%;
+  height: 100vh;
   height: 100dvh;
   min-width: 0;
   padding: max(18px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
@@ -874,6 +875,281 @@ body.dark-mode .ctk-shell {
   .ctk-shell .ctk-score-grid { grid-template-columns: minmax(0, 1fr); }
   .ctk-shell .ctk-mode-card { font-size: 1rem; }
   .ctk-shell .ctk-button { padding-inline: 11px; }
+}
+
+/* Selected-tool projection. The header and switcher stay reachable while long
+   class lists or lesson content scroll within their own presentation pane. */
+@media screen {
+  .ctk-shell .ctk-classroom[data-presentation-tool] {
+    --ctk-projection-gap: clamp(12px, 1.4vw, 22px);
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    padding: max(16px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-top {
+    flex: 0 0 auto;
+    gap: 10px 18px;
+    margin: 0 0 10px;
+    padding: 0 0 12px;
+  }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-top > div:first-child { flex: 1 1 220px; min-width: 0; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-top > .ctk-inline { align-items: center; gap: 8px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-top h2 { margin-top: 4px; font-size: clamp(22px, 2vw, 30px); line-height: 1.2; }
+  .ctk-shell .ctk-classroom-context { margin-top: 4px; max-width: 700px; overflow-wrap: anywhere; font-size: .875rem; line-height: 1.4; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] [data-classroom-status] { font-size: .8125rem; }
+  .ctk-shell .ctk-classroom-tools {
+    display: flex;
+    align-items: stretch;
+    flex: 0 0 auto;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+    margin: 0 0 12px;
+    padding: 3px 3px 9px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ctk-line) transparent;
+    scroll-padding-inline: 4px;
+  }
+  .ctk-shell .ctk-classroom-tools::-webkit-scrollbar { height: 4px; }
+  .ctk-shell .ctk-classroom-tools::-webkit-scrollbar-thumb { background: var(--ctk-line); border-radius: 4px; }
+  .ctk-shell .ctk-classroom-tools [data-action="classroom-tool"] { flex: 0 0 auto; min-height: 46px; padding: 10px 15px; border-radius: 11px; white-space: nowrap; font-size: .9375rem; }
+  .ctk-shell .ctk-classroom-tools [data-action="classroom-tool"][aria-pressed="true"] { background: var(--ctk-accent); color: var(--ctk-accent-ink); border-color: color-mix(in srgb, var(--ctk-accent-ink) 28%, transparent); box-shadow: inset 0 -2px color-mix(in srgb, var(--ctk-accent-ink) 20%, transparent); }
+  .ctk-shell .ctk-classroom-tools [data-action="classroom-tool"]:focus-visible { outline-offset: -4px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-grid {
+    grid-template-columns: minmax(0, 1fr) clamp(230px, 24vw, 350px);
+    grid-template-rows: minmax(0, 1fr);
+    gap: var(--ctk-projection-gap);
+    flex: 1 1 0;
+    min-height: 0;
+    min-width: 0;
+    align-items: stretch;
+    overflow: hidden;
+  }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-primary {
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    padding: clamp(20px, 2.5vw, 40px);
+    border: 1px solid var(--ctk-line);
+    border-top: 4px solid var(--ctk-accent);
+    border-radius: 22px;
+    background: var(--ctk-surface);
+    color: var(--ctk-ink);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ctk-line) transparent;
+    scroll-padding: 16px;
+  }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-primary:focus-visible { outline-offset: -5px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-primary > * { min-width: 0; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-primary .ctk-empty { min-height: 210px; padding: 28px 22px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-primary .ctk-empty > strong { font-size: clamp(22px, 2vw, 30px); }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-primary .ctk-empty > p { max-width: 620px; font-size: 1rem; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-side { display: flex; flex-direction: column; min-height: 0; gap: 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--ctk-line) transparent; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer { flex: 0 0 auto; min-height: 0; padding: 16px; gap: 12px; border-radius: 20px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer .ctk-timer-face { min-height: 0; padding: 0; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer .ctk-timer-ring { width: min(100%, 190px); }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer .ctk-timer-digits { font-size: 48px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer .ctk-timer-digits[data-long-time="true"] { font-size: 34px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer .ctk-timer-status { font-size: .875rem; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode { flex: 0 0 auto; display: block; padding: 0; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode .ctk-workmode-stage { min-height: 0; padding: 19px 16px; gap: 10px; border-radius: 20px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode .ctk-mode-icon { width: 44px; height: 44px; margin: 0 auto 2px; font-size: 28px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode h3 { margin: 4px 0 0; font-size: clamp(22px, 2vw, 29px); }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode p { margin-top: 7px; font-size: 1rem; line-height: 1.4; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode .ctk-eyebrow { font-size: .625rem; letter-spacing: .08em; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode .ctk-mode-switch { gap: 5px; margin-top: 8px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode .ctk-mode-switch .ctk-button { padding: 8px 7px; font-size: .8125rem; flex-basis: 60px; }
+
+  /* Readable groups, including full classes and long student names. */
+  .ctk-shell .ctk-presentation-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding-bottom: 18px; margin-bottom: 20px; border-bottom: 1px solid var(--ctk-line); }
+  .ctk-shell .ctk-presentation-controls > .ctk-field { flex: 0 1 180px; }
+  .ctk-shell .ctk-presentation-controls > .ctk-field:has([data-field="group-count"]) { flex-basis: 145px; }
+  .ctk-shell .ctk-presentation-controls > .ctk-badge { align-self: center; font-size: .8125rem; padding: 6px 9px; }
+  .ctk-shell .ctk-presentation-groups .ctk-group-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; margin-top: 0; }
+  .ctk-shell .ctk-presentation-groups .ctk-group-card:only-child { grid-column: 1 / -1; }
+  .ctk-shell .ctk-presentation-groups .ctk-group-card { padding: 18px; border-radius: 16px; }
+  .ctk-shell .ctk-presentation-groups .ctk-group-card h4 { padding: 9px 12px; margin-bottom: 14px; font-size: clamp(20px, 1.6vw, 28px); line-height: 1.25; }
+  .ctk-shell .ctk-presentation-groups .ctk-group-card h4 > span { min-width: 26px; height: 26px; font-size: .875rem; }
+  .ctk-shell .ctk-presentation-groups .ctk-name-chips { gap: 7px; }
+  .ctk-shell .ctk-presentation-groups .ctk-name-chip { font-size: clamp(19px, 1.45vw, 28px); line-height: 1.35; padding: 4px 0; }
+
+  .ctk-shell .ctk-classroom-primary > .ctk-picker-stage { min-height: 100%; padding: 5px 0; gap: 22px; }
+  .ctk-shell .ctk-classroom-primary .ctk-picker-card { min-height: clamp(220px, 36vh, 420px); padding: 32px; background: var(--ctk-accent); color: var(--ctk-accent-ink); border-color: color-mix(in srgb, var(--ctk-accent-ink) 20%, transparent); box-shadow: 0 7px 0 color-mix(in srgb, var(--ctk-accent) 38%, transparent); }
+  .ctk-shell .ctk-classroom-primary .ctk-picker-name { font-size: clamp(36px, 4.5vw, 80px); line-height: 1.15; }
+  .ctk-shell .ctk-classroom-primary .ctk-picker-count { font-size: clamp(17px, 1.4vw, 22px); }
+  .ctk-shell .ctk-classroom-primary .ctk-picker-stage .ctk-actions { gap: 10px; }
+  .ctk-shell .ctk-classroom-primary .ctk-picker-stage .ctk-button { min-height: 48px; font-size: 1rem; }
+
+  .ctk-shell .ctk-agenda-display-list { display: flex; flex-direction: column; gap: 12px; list-style: none; padding: 0; margin: 0; }
+  .ctk-shell .ctk-agenda-display-step { position: relative; display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: 17px; padding: 20px; border: 1px solid var(--ctk-line); border-radius: 16px; background: var(--ctk-surface); }
+  .ctk-shell .ctk-agenda-display-step > div { min-width: 0; }
+  .ctk-shell .ctk-agenda-display-step .ctk-step-number { width: 50px; height: 50px; font-size: 21px; border-radius: 13px; }
+  .ctk-shell .ctk-agenda-display-step h3 { margin: 0; font-size: clamp(22px, 2.1vw, 34px); line-height: 1.3; font-weight: 700; letter-spacing: -.025em; overflow-wrap: anywhere; }
+  .ctk-shell .ctk-agenda-display-step small { display: block; margin-top: 5px; font-size: 1rem; color: var(--ctk-muted); }
+  .ctk-shell .ctk-agenda-display-step[data-current="true"] { background: var(--ctk-soft); border-color: var(--ctk-primary); box-shadow: inset 4px 0 var(--ctk-primary); }
+  .ctk-shell .ctk-agenda-display-step[data-current="true"] .ctk-step-number { background: var(--ctk-primary); border-color: var(--ctk-primary); color: var(--ctk-on-primary); }
+  .ctk-shell .ctk-agenda-display-step .ctk-current-label { top: 5px; left: 27px; font-size: .5625rem; }
+  .ctk-shell .ctk-presentation-agenda > .ctk-actions { margin-top: 20px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool="tasks"] .ctk-classroom-primary { padding: clamp(24px, 3vw, 48px); }
+  .ctk-shell .ctk-classroom[data-presentation-tool="tasks"] .ctk-classroom-primary::before { content: none; }
+  .ctk-shell .ctk-classroom[data-presentation-tool="tasks"] .ctk-task-heading { font-size: clamp(32px, 3.7vw, 58px); }
+
+  .ctk-shell .ctk-presentation-timer { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; min-height: 100%; }
+  .ctk-shell .ctk-presentation-timer > .ctk-segmented { width: min(100%, 390px); }
+  .ctk-shell .ctk-presentation-timer .ctk-timer-face { min-height: 0; width: 100%; padding: 8px 0; }
+  .ctk-shell .ctk-presentation-timer .ctk-timer-ring { width: min(100%, 42vh, 430px); min-width: min(100%, 250px); }
+  .ctk-shell .ctk-presentation-timer .ctk-timer-ring::before { inset: 15px; }
+  .ctk-shell .ctk-presentation-timer .ctk-timer-digits { font-size: clamp(64px, 7.8vw, 108px); }
+  .ctk-shell .ctk-presentation-timer .ctk-timer-digits[data-long-time="true"] { font-size: clamp(40px, 5.5vw, 76px); }
+  .ctk-shell .ctk-presentation-timer .ctk-timer-ring > .ctk-eyebrow { font-size: .8125rem; }
+  .ctk-shell .ctk-presentation-timer .ctk-timer-status { font-size: clamp(16px, 1.5vw, 22px); }
+  .ctk-shell .ctk-presentation-timer > .ctk-actions { justify-content: center; margin: 0; }
+  .ctk-shell .ctk-presentation-timer > .ctk-actions .ctk-button { min-width: 110px; min-height: 48px; font-size: 1.0625rem; }
+  .ctk-shell .ctk-presentation-timer > .ctk-presets { justify-content: center; margin: 0; }
+
+  .ctk-shell .ctk-presentation-mode { display: flex; flex-direction: column; justify-content: center; min-height: 100%; gap: 20px; }
+  .ctk-shell .ctk-presentation-mode .ctk-workmode-stage { flex: 1 1 auto; min-height: 300px; padding: clamp(26px, 4vw, 60px); gap: 22px; }
+  .ctk-shell .ctk-presentation-mode .ctk-workmode-stage .ctk-mode-icon { width: 100px; height: 100px; font-size: 58px; }
+  .ctk-shell .ctk-presentation-mode .ctk-workmode-stage h3 { font-size: clamp(38px, 5.5vw, 86px); margin: 12px 0; line-height: 1.1; }
+  .ctk-shell .ctk-presentation-mode .ctk-workmode-stage p { max-width: 750px; margin-inline: auto; font-size: clamp(22px, 2.3vw, 34px); line-height: 1.4; }
+  .ctk-shell .ctk-presentation-mode .ctk-mode-switch { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+  .ctk-shell .ctk-presentation-mode .ctk-mode-switch .ctk-button { flex: 1 1 120px; min-height: 48px; font-size: 1rem; }
+
+  .ctk-shell .ctk-classroom[data-presentation-tool="draw"] .ctk-classroom-primary { display: flex; padding: 18px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool="draw"] .ctk-classroom-primary > .ctk-panel { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; height: 100%; padding: 0; gap: 14px; border: 0; border-radius: 0; box-shadow: none; }
+  .ctk-shell .ctk-classroom[data-presentation-tool="draw"] .ctk-classroom-primary > .ctk-panel > .ctk-results-heading,
+  .ctk-shell .ctk-classroom[data-presentation-tool="draw"] .ctk-classroom-primary > .ctk-panel > .ctk-small { display: none; }
+  .ctk-shell .ctk-classroom[data-presentation-tool="draw"] .ctk-draw-tools { flex: 0 0 auto; gap: 10px; margin: 0; }
+  .ctk-shell .ctk-classroom[data-presentation-tool="draw"] .ctk-canvas-wrap { flex: 1 1 auto; min-height: 240px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool="draw"] .ctk-canvas { width: 100%; height: 100%; min-height: 0; max-height: none; aspect-ratio: auto; }
+
+  .ctk-shell .ctk-presentation-score .ctk-score-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 16px; margin-top: 0; }
+  .ctk-shell .ctk-presentation-score .ctk-score-card { padding: clamp(20px, 2.2vw, 34px); }
+  .ctk-shell .ctk-presentation-score .ctk-team-name { font-size: clamp(23px, 2.3vw, 36px); line-height: 1.25; }
+  .ctk-shell .ctk-presentation-score .ctk-score-value { font-size: clamp(76px, 8vw, 128px); padding: 28px 0; }
+  .ctk-shell .ctk-presentation-score .ctk-score-controls .ctk-button { min-width: 58px; min-height: 54px; font-size: 27px; }
+  .ctk-shell .ctk-presentation-score > .ctk-actions { margin-top: 20px; }
+  .ctk-shell .ctk-presentation-score .ctk-celebration { font-size: clamp(20px, 2vw, 28px); }
+}
+/* Keep semantic ink pairs readable above the portal's important dark heading rule. */
+html[data-ui-theme="dark"] body.portal-page .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-group-card h4,
+html[data-ui-theme="dark"] body.portal-page .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-score-card .ctk-team-name { color: var(--ctk-accent-ink) !important; }
+html[data-ui-theme="dark"] body.portal-page .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-workmode-stage h3 { color: var(--ctk-mode-ink) !important; }
+
+@media screen and (min-width: 1200px) {
+  .ctk-shell .ctk-presentation-groups .ctk-group-grid:has(> .ctk-group-card:nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media screen and (min-width: 720px) and (max-width: 1100px) {
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-grid { grid-template-columns: minmax(0, 1fr) 240px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-primary { padding: 20px; }
+  .ctk-shell .ctk-presentation-groups .ctk-group-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .ctk-shell .ctk-presentation-groups .ctk-group-card { padding: 15px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode .ctk-workmode-stage { padding: 16px 13px; }
+  .ctk-shell .ctk-presentation-score .ctk-score-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+}
+@media screen and (max-width: 719px) {
+  .ctk-shell .ctk-classroom[data-presentation-tool] { padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-top { gap: 7px; margin-bottom: 7px; padding-bottom: 9px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-top > div:first-child { flex-basis: 100%; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-top > .ctk-inline { width: 100%; gap: 7px; justify-content: space-between; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-top h2 { font-size: 23px; margin-top: 2px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-top .ctk-eyebrow { font-size: .625rem; }
+  .ctk-shell .ctk-classroom-context { font-size: .8125rem; margin-top: 2px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] [data-classroom-status] { display: none; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-top .ctk-button { font-size: .875rem; min-height: 44px; padding: 9px 12px; }
+  .ctk-shell .ctk-classroom-tools { margin-bottom: 8px; padding-bottom: 8px; gap: 6px; }
+  .ctk-shell .ctk-classroom-tools [data-action="classroom-tool"] { min-height: 44px; padding: 9px 12px; font-size: .875rem; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 10px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-primary { padding: 17px; border-radius: 17px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 10px; max-height: 205px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-side > :only-child { grid-column: 1 / -1; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer { min-height: 0; padding: 11px 9px; gap: 8px; border-radius: 16px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer .ctk-timer-ring { width: 100%; min-width: 0; aspect-ratio: auto; background: none; box-shadow: none; border-radius: 0; gap: 3px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer .ctk-timer-ring::before { content: none; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer .ctk-timer-digits { font-size: 34px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer .ctk-timer-digits[data-long-time="true"] { font-size: 26px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer .ctk-timer-status { font-size: .6875rem; max-width: 100%; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer .ctk-timer-ring > .ctk-eyebrow { font-size: .5625rem; letter-spacing: .08em; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer .ctk-actions { width: 100%; flex-wrap: nowrap; gap: 6px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer .ctk-actions .ctk-button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 7px 5px; font-size: .8125rem; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode .ctk-workmode-stage { min-height: 0; padding: 12px 8px; gap: 0; border-radius: 16px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode .ctk-mode-icon,
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode .ctk-workmode-stage p { display: none; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode .ctk-workmode-stage h3 { font-size: 18px; margin-top: 4px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode .ctk-eyebrow { font-size: .5625rem; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode .ctk-mode-switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode .ctk-mode-switch .ctk-button { min-width: 0; min-height: 44px; padding: 5px 3px; font-size: .6875rem; border-radius: 8px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode:only-child { display: grid; grid-template-columns: minmax(0, 1fr) minmax(145px, 1fr); align-items: center; gap: 10px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode:only-child .ctk-mode-switch { margin-top: 0; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer:only-child { flex-direction: row; gap: 12px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer:only-child .ctk-timer-face { flex: 1 1 0; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer:only-child .ctk-actions { flex: 1 1 0; width: auto; }
+  .ctk-shell .ctk-presentation-controls { gap: 9px; margin-bottom: 15px; padding-bottom: 15px; }
+  .ctk-shell .ctk-presentation-controls > .ctk-field { flex: 1 1 120px; }
+  .ctk-shell .ctk-presentation-controls > .ctk-field:has([data-field="group-count"]) { flex-basis: 110px; }
+  .ctk-shell .ctk-presentation-controls > .ctk-button { flex: 1 1 140px; }
+  .ctk-shell .ctk-presentation-groups .ctk-group-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .ctk-shell .ctk-presentation-groups .ctk-group-card { padding: 15px; }
+  .ctk-shell .ctk-presentation-groups .ctk-group-card h4 { font-size: 21px; }
+  .ctk-shell .ctk-presentation-groups .ctk-name-chip { font-size: 19px; }
+  .ctk-shell .ctk-classroom-primary > .ctk-picker-stage { min-height: 100%; gap: 16px; justify-content: center; }
+  .ctk-shell .ctk-classroom-primary .ctk-picker-card { min-height: 170px; padding: 22px 16px; }
+  .ctk-shell .ctk-classroom-primary .ctk-picker-name { font-size: 32px; }
+  .ctk-shell .ctk-classroom-primary .ctk-picker-count { font-size: 1rem; }
+  .ctk-shell .ctk-classroom-primary .ctk-picker-stage .ctk-actions { width: 100%; gap: 8px; }
+  .ctk-shell .ctk-classroom-primary .ctk-picker-stage .ctk-actions .ctk-button { flex: 1 1 135px; font-size: .9375rem; }
+  .ctk-shell .ctk-agenda-display-step { grid-template-columns: 44px minmax(0, 1fr); gap: 12px; padding: 19px 12px 15px; }
+  .ctk-shell .ctk-agenda-display-step .ctk-step-number { width: 44px; height: 44px; font-size: 18px; }
+  .ctk-shell .ctk-agenda-display-step h3 { font-size: 22px; }
+  .ctk-shell .ctk-agenda-display-step small { font-size: .875rem; }
+  .ctk-shell .ctk-agenda-display-step .ctk-current-label { left: 20px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool="tasks"] .ctk-classroom-primary { padding: 22px 18px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool="tasks"] .ctk-task-heading { font-size: 32px; }
+  .ctk-shell .ctk-presentation-timer { min-height: 100%; gap: 12px; }
+  .ctk-shell .ctk-presentation-timer .ctk-timer-ring { width: min(100%, 240px); min-width: 0; }
+  .ctk-shell .ctk-presentation-timer .ctk-timer-ring::before { inset: 11px; }
+  .ctk-shell .ctk-presentation-timer .ctk-timer-digits { font-size: 60px; }
+  .ctk-shell .ctk-presentation-timer .ctk-timer-digits[data-long-time="true"] { font-size: 42px; }
+  .ctk-shell .ctk-presentation-timer .ctk-timer-ring > .ctk-eyebrow { font-size: .625rem; }
+  .ctk-shell .ctk-presentation-timer .ctk-timer-status { font-size: .875rem; }
+  .ctk-shell .ctk-presentation-timer > .ctk-actions { width: 100%; }
+  .ctk-shell .ctk-presentation-timer > .ctk-actions .ctk-button { min-width: 0; flex: 1 1 95px; }
+  .ctk-shell .ctk-presentation-mode { gap: 12px; }
+  .ctk-shell .ctk-presentation-mode .ctk-workmode-stage { min-height: 280px; padding: 24px 16px; gap: 16px; }
+  .ctk-shell .ctk-presentation-mode .ctk-workmode-stage .ctk-mode-icon { width: 72px; height: 72px; font-size: 42px; }
+  .ctk-shell .ctk-presentation-mode .ctk-workmode-stage h3 { font-size: 36px; margin: 8px 0; }
+  .ctk-shell .ctk-presentation-mode .ctk-workmode-stage p { font-size: 21px; }
+  .ctk-shell .ctk-presentation-mode .ctk-mode-switch { gap: 7px; }
+  .ctk-shell .ctk-presentation-mode .ctk-mode-switch .ctk-button { flex: 1 1 75px; min-width: 0; padding-inline: 7px; font-size: .875rem; }
+  .ctk-shell .ctk-classroom[data-presentation-tool="draw"] .ctk-classroom-primary { padding: 12px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool="draw"] .ctk-classroom-primary > .ctk-panel { gap: 10px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool="draw"] .ctk-draw-tools { gap: 7px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool="draw"] .ctk-draw-tools .ctk-inline { gap: 7px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool="draw"] .ctk-draw-tools .ctk-button { font-size: .8125rem; padding: 8px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool="draw"] .ctk-canvas-wrap { min-height: 175px; }
+  .ctk-shell .ctk-presentation-score .ctk-score-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .ctk-shell .ctk-presentation-score .ctk-score-card { padding: 23px 20px; }
+  .ctk-shell .ctk-presentation-score .ctk-team-name { font-size: 25px; }
+  .ctk-shell .ctk-presentation-score .ctk-score-value { font-size: 82px; padding: 22px 0; }
+}
+@media screen and (min-width: 720px) and (max-height: 700px) {
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer .ctk-timer-ring { width: 155px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer .ctk-timer-digits { font-size: 40px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-timer .ctk-timer-digits[data-long-time="true"] { font-size: 28px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode .ctk-workmode-stage { padding: 14px 12px; gap: 7px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-mode .ctk-mode-icon { width: 36px; height: 36px; font-size: 24px; }
+}
+@media screen and (max-width: 719px) and (max-height: 620px) {
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-grid { display: block; overflow-y: auto; overscroll-behavior: contain; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-primary { height: 340px; min-height: 340px; }
+  .ctk-shell .ctk-classroom[data-presentation-tool] .ctk-classroom-side { height: auto; max-height: none; margin-top: 10px; overflow: visible; }
 }
 
 @keyframes ctk-float-left { 0%, 100% { transform: translateY(0) rotate(-9deg); } 50% { transform: translateY(-6px) rotate(-7deg); } }
