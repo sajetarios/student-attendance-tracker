@@ -36,5 +36,16 @@ Thumbs.db
 # Temporary development transfer files
 *.zip
 staging-v0.8.2/
-templates/TUVERA SF2 (SY 2026-2027).xlsx templates/TUVERA SF2 (SY 2026-2027).xlsx templates/TUVERA SF2 (SY 2026-2027).xlsx templates/TUVERA SF2 (SY 2026-2027).xlsx
 /templates/TUVERA SF2 (SY 2026-2027).xlsx
+
+# Generated release packages and local verification outputs
+.artifacts/
+dist/
+playwright-report/
+test-results/
+
+# Local visual QA captures are reviewed locally and are not distributed.
+docs/evidence/*.png
+docs/evidence/*.jpg
+docs/evidence/*.jpeg
+docs/evidence/*.webp

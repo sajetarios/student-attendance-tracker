@@ -3,22 +3,14 @@
 const ExcelJS = require('exceljs');
 const path = require('path');
 const fs = require('fs/promises');
+const crypto = require('node:crypto');
+const { writeDurableFile } = require('./private-storage');
 const TEMPLATE = path.join(__dirname, 'templates', 'School Form 2 (SF2) Daily Attendance Report of Learners.xlsx');
 const { SF2_STORAGE } = require('./storage-paths');
+const { isValidSchoolDate, isUuid } = require('./attendance-domain');
 const MONTHS = ['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'];
-const validMonth = value => /^\d{4}-(0[1-9]|1[0-2])$/.test(value || '');
+const { validMonth, datesFor, calendarFor } = require('./calendar-routes');
 const safePart = value => String(value || '').replace(/[^a-z0-9_-]/gi, '_').slice(0, 80) || 'section';
-
-function datesFor(month) {
-  const [year, monthNumber] = month.split('-').map(Number);
-  const last = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
-  const dates = [];
-  for (let day = 1; day <= last; day++) {
-    const date = new Date(Date.UTC(year, monthNumber - 1, day));
-    if (![0, 6].includes(date.getUTCDay())) dates.push(date.toISOString().slice(0, 10));
-  }
-  return dates;
-}
 
 function teacherHas(req, designation) {
   return req.auth?.role === 'TEACHER' &&
@@ -27,51 +19,15 @@ function teacherHas(req, designation) {
 }
 
 function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolUser, requireSchoolAdmin, requireSchoolAdminOrDepartmentHead }) {
-  const migration = pool.query(`
-    ALTER TABLE students ADD COLUMN IF NOT EXISTS sex VARCHAR(10);
-    CREATE TABLE IF NOT EXISTS sf2_daily_overrides(
-      school_id UUID NOT NULL, student_id TEXT NOT NULL, school_date DATE NOT NULL,
-      status VARCHAR(20) NOT NULL CHECK(status='ABSENT'),
-      absence_type VARCHAR(20) NOT NULL DEFAULT 'UNEXCUSED' CHECK(absence_type IN ('EXCUSED','UNEXCUSED')),
-      note TEXT, recorded_by_user_id UUID, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      PRIMARY KEY(school_id,student_id,school_date),
-      FOREIGN KEY(school_id,student_id) REFERENCES students(school_id,student_id) ON DELETE CASCADE,
-      FOREIGN KEY(school_id,recorded_by_user_id) REFERENCES school_users(school_id,user_id));
-    CREATE INDEX IF NOT EXISTS sf2_daily_overrides_month_idx
-      ON sf2_daily_overrides(school_id,school_date);
-    CREATE TABLE IF NOT EXISTS sf2_submissions(
-      submission_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-      school_id UUID NOT NULL REFERENCES schools(school_id) ON DELETE CASCADE,
-      reporting_month DATE NOT NULL CHECK(EXTRACT(DAY FROM reporting_month)=1),
-      grade_level TEXT NOT NULL, section TEXT NOT NULL,
-      revision INTEGER NOT NULL CHECK(revision > 0),
-      status TEXT NOT NULL DEFAULT 'SUBMITTED' CHECK(status IN ('SUBMITTED','COLLECTED')),
-      is_current BOOLEAN NOT NULL DEFAULT TRUE,
-      file_name TEXT NOT NULL, file_path TEXT NOT NULL,
-      submitted_by_user_id UUID NOT NULL,
-      submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      collected_by_user_id UUID, collected_at TIMESTAMPTZ,
-      summary JSONB NOT NULL DEFAULT '{}'::jsonb,
-      FOREIGN KEY(school_id,submitted_by_user_id)
-        REFERENCES school_users(school_id,user_id),
-      FOREIGN KEY(school_id,collected_by_user_id)
-        REFERENCES school_users(school_id,user_id),
-      UNIQUE(school_id,reporting_month,grade_level,section,revision));
-    CREATE UNIQUE INDEX IF NOT EXISTS sf2_submissions_current_section_month_idx
-      ON sf2_submissions(school_id,reporting_month,grade_level,section) WHERE is_current=TRUE;
-    CREATE INDEX IF NOT EXISTS sf2_submissions_school_month_idx
-      ON sf2_submissions(school_id,reporting_month DESC,status);
-  `);
-  // Routes await `migration` inside their own try/catch; this keeps a startup failure from crashing the process as an unhandled rejection.
-  migration.catch(err => console.error('SF2 schema setup failed:', err.message));
+  // Schema is owned exclusively by checksummed startup migrations.
 
-  async function getSectionAccess(req, gradeLevel, section, requestedMode = '') {
+  async function getSectionAccess(req, gradeLevel, section, requestedMode = '', queryable = pool) {
     if (req.auth.role === 'SCHOOL_ADMIN') return { allowed: true, mode: 'OFFICIAL', canEditSex: true, canConfirmAbsence: false, canSubmit: false };
     if (req.auth.role === 'DEPARTMENT_HEAD') return { allowed: true, mode: 'OFFICIAL', readOnly: true, canEditSex: false, canConfirmAbsence: false, canSubmit: false };
     if (req.auth.role !== 'TEACHER') return { allowed: false };
 
     if (requestedMode === 'PERSONAL' && teacherHas(req, 'SUBJECT_TEACHER')) {
-      const personalAssignment = await pool.query(
+      const personalAssignment = await queryable.query(
         `SELECT 1
          FROM teacher_period_assignments a
          JOIN class_periods p ON p.school_id=a.school_id AND p.period_id=a.period_id
@@ -81,7 +37,7 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
          FROM teacher_period_substitutions ts
          JOIN class_periods p ON p.school_id=ts.school_id AND p.period_id=ts.period_id
          WHERE ts.school_id=$1 AND ts.substitute_teacher_user_id=$2
-           AND ts.status='ACTIVE' AND ts.end_date >= (NOW() AT TIME ZONE 'Asia/Manila')::date
+           AND ts.status='ACTIVE' AND (NOW() AT TIME ZONE 'Asia/Manila')::date BETWEEN ts.start_date AND ts.end_date
            AND p.grade_level=$3 AND p.section=$4
          LIMIT 1`,
         [req.auth.schoolId, req.auth.userId, gradeLevel, section]
@@ -94,7 +50,7 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
     if (requestedMode === 'OFFICIAL' && !teacherHas(req, 'CLASS_ADVISER')) return { allowed: false };
 
     if (teacherHas(req, 'CLASS_ADVISER')) {
-      const adviser = await pool.query(
+      const adviser = await queryable.query(
         `SELECT 1 FROM class_adviser_assignments
          WHERE school_id=$1 AND adviser_user_id=$2 AND grade_level=$3 AND section=$4 LIMIT 1`,
         [req.auth.schoolId, req.auth.userId, gradeLevel, section]
@@ -103,7 +59,7 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
     }
 
     if (teacherHas(req, 'SUBJECT_TEACHER')) {
-      const assignment = await pool.query(
+      const assignment = await queryable.query(
         `SELECT 1
          FROM teacher_period_assignments a
          JOIN class_periods p ON p.school_id=a.school_id AND p.period_id=a.period_id
@@ -113,7 +69,7 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
          FROM teacher_period_substitutions ts
          JOIN class_periods p ON p.school_id=ts.school_id AND p.period_id=ts.period_id
          WHERE ts.school_id=$1 AND ts.substitute_teacher_user_id=$2
-           AND ts.status='ACTIVE' AND ts.end_date >= (NOW() AT TIME ZONE 'Asia/Manila')::date
+           AND ts.status='ACTIVE' AND (NOW() AT TIME ZONE 'Asia/Manila')::date BETWEEN ts.start_date AND ts.end_date
            AND p.grade_level=$3 AND p.section=$4
          LIMIT 1`,
         [req.auth.schoolId, req.auth.userId, gradeLevel, section]
@@ -184,7 +140,7 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
       );
 
       tardy = await pool.query(
-        `SELECT e.student_id AS id,COUNT(DISTINCT e.school_date)::int AS count
+        `SELECT DISTINCT e.student_id AS id,e.school_date::text AS date
          FROM attendance_events e
          JOIN students s ON s.school_id=e.school_id AND s.student_id=e.student_id
          WHERE e.school_id=$1 AND s.grade_level=$2 AND s.section=$3
@@ -193,16 +149,17 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
            AND e.late=TRUE
            AND e.sync_status='ACCEPTED'
            AND e.school_date >= $4::date
-           AND e.school_date < ($4::date + INTERVAL '1 month')
-         GROUP BY e.student_id`,
+           AND e.school_date < ($4::date + INTERVAL '1 month')`,
         [req.auth.schoolId, gradeLevel, section, dateFrom]
       );
     }
 
-    const dates = datesFor(month);
+    const dates = datesFor(month, await calendarFor(pool, req.auth.schoolId, month));
     const presentSet = new Set(present.rows.map(row => `${row.id}|${String(row.date).slice(0, 10)}`));
     const absentMap = new Map(absent.rows.map(row => [`${row.id}|${String(row.date).slice(0, 10)}`, row.absenceType]));
-    const tardyMap = new Map(tardy.rows.map(row => [row.id, Number(row.count) || 0]));
+    const instructional = new Set(dates);
+    const tardyMap = new Map();
+    for (const row of tardy.rows) if (instructional.has(row.date)) tardyMap.set(row.id, (tardyMap.get(row.id) || 0) + 1);
 
     const conflictSet = new Set(
       [...presentSet].filter(key => absentMap.has(key))
@@ -245,7 +202,7 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
     }
 
     if (data.dates.length > 25) {
-      const error = new Error('The selected month has more than 25 weekdays; confirm the school calendar before exporting.');
+      const error = new Error('The selected month has more than 25 instructional days; confirm the school calendar before exporting.');
       error.status = 409;
       throw error;
     }
@@ -297,11 +254,16 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
       return typeof value === 'string' ? value : (value?.value || value?.name || '');
     };
 
+    if (!/^\d{6}$/.test(setting('school_id')) || !/^\d{4}-\d{4}$/.test(setting('school_year'))) {
+      const error = new Error('Configure the official six-digit school ID and reporting school year in Settings before exporting official SF2.');
+      error.status = 409;
+      throw error;
+    }
     // Official template header fields: write only to merged-cell anchors.
-    worksheet.getCell('C6').value = setting('school_id') || String(req.auth.schoolId);
-    worksheet.getCell('K6').value = setting('school_year') || `${year}-${year + 1}`;
+    worksheet.getCell('C6').value = setting('school_id');
+    worksheet.getCell('K6').value = setting('school_year');
     worksheet.getCell('X6').value = MONTHS[monthNumber - 1];
-    worksheet.getCell('C8').value = setting('school_name') || 'SCHOOL NAME';
+    worksheet.getCell('C8').value = setting('school_name') || req.auth.schoolName;
     worksheet.getCell('X8').value = gradeLevel;
     worksheet.getCell('AC8').value = section;
 
@@ -311,6 +273,7 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
       const column = 4 + dayIndex;
       worksheet.getCell(11, column).value = null;
       worksheet.getCell(12, column).value = null;
+      for (const totalRow of [35, 61, 62]) worksheet.getCell(totalRow, column).value = null;
     }
 
     data.dates.forEach((date, index) => {
@@ -318,7 +281,7 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
       const column = 4 + index;
       worksheet.getCell(11, column).value = day;
       worksheet.getCell(11, column).numFmt = 'd';
-      worksheet.getCell(12, column).value = ['', 'M', 'T', 'W', 'TH', 'F', ''][day.getUTCDay()];
+      worksheet.getCell(12, column).value = ['SU', 'M', 'T', 'W', 'TH', 'F', 'SA'][day.getUTCDay()];
     });
 
     const fillGroup = (students, firstRow, capacity, totalRow) => {
@@ -413,7 +376,7 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
   }
 
   async function getAccessAndData(req, month, gradeLevel, section, requestedMode = '') {
-    if (!validMonth(month) || !gradeLevel || !section) {
+    if (!validMonth(month) || typeof gradeLevel !== 'string' || !gradeLevel.trim() || gradeLevel.length > 40 || typeof section !== 'string' || !section.trim() || section.length > 100) {
       const error = new Error('Select a reporting month, grade level, and section.');
       error.status = 400;
       throw error;
@@ -435,7 +398,6 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
 
   app.get('/api/sf2/options', authenticateSchoolClient, requireSchoolUser, async (req, res) => {
     try {
-      await migration;
       let sections = [];
       if (['SCHOOL_ADMIN', 'DEPARTMENT_HEAD'].includes(req.auth.role)) {
         const result = await pool.query(
@@ -465,7 +427,7 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
              FROM teacher_period_substitutions ts JOIN class_periods p
                ON p.school_id=ts.school_id AND p.period_id=ts.period_id
              WHERE ts.school_id=$1 AND ts.substitute_teacher_user_id=$2 AND p.active=TRUE AND p.section IS NOT NULL
-               AND ts.status='ACTIVE' AND ts.end_date >= (NOW() AT TIME ZONE 'Asia/Manila')::date
+               AND ts.status='ACTIVE' AND (NOW() AT TIME ZONE 'Asia/Manila')::date BETWEEN ts.start_date AND ts.end_date
              ORDER BY 1,2`, [req.auth.schoolId, req.auth.userId]
           );
           for (const row of assigned.rows) {
@@ -480,27 +442,29 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
       sections.sort((a, b) => String(a.gradeLevel).localeCompare(String(b.gradeLevel)) || String(a.section).localeCompare(String(b.section)));
       return res.json({ sections });
     } catch (err) {
-      console.error('SF2 options failed:', err);
+      console.error('SF2 options failed:', err.code || err.name);
       return res.status(500).json({ error: 'Could not load SF2 sections.' });
     }
   });
 
   app.get('/api/sf2/students', authenticateSchoolClient, requireSchoolUser, async (req, res) => {
     try {
-      await migration;
       const result = await pool.query(
         `SELECT student_id AS "studentId",full_name AS "fullName",grade_level AS "gradeLevel",section,sex
          FROM students WHERE school_id=$1 AND active=TRUE ORDER BY grade_level,section,full_name`,
         [req.auth.schoolId]
       );
       const visible = [];
+      const accessBySection = new Map();
       for (const student of result.rows) {
-        const access = await getSectionAccess(req, student.gradeLevel, student.section);
+        const key = JSON.stringify([student.gradeLevel, student.section]);
+        if (!accessBySection.has(key)) accessBySection.set(key, await getSectionAccess(req, student.gradeLevel, student.section));
+        const access = accessBySection.get(key);
         if (access.allowed && access.canEditSex) visible.push(student);
       }
       return res.json({ students: visible });
     } catch (err) {
-      console.error('SF2 students', err);
+      console.error('SF2 students', err.code || err.name);
       return res.status(500).json({ error: 'Could not load SF2 learner list.' });
     }
   });
@@ -510,7 +474,6 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
     const studentId = String(req.params.studentId || '');
     if (!['MALE', 'FEMALE'].includes(sex)) return res.status(400).json({ error: 'Select Male or Female.' });
     try {
-      await migration;
       const student = await pool.query(
         `SELECT grade_level AS "gradeLevel",section FROM students
          WHERE school_id=$1 AND student_id=$2 AND active=TRUE`,
@@ -525,7 +488,7 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
       );
       return res.json({ ok: true });
     } catch (err) {
-      console.error('SF2 sex update failed:', err);
+      console.error('SF2 sex update failed:', err.code || err.name);
       return res.status(500).json({ error: 'Could not save learner sex.' });
     }
   });
@@ -533,7 +496,6 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
   app.get('/api/sf2/preview', authenticateSchoolClient, requireSchoolUser, async (req, res) => {
     const { month, gradeLevel, section } = req.query;
     try {
-      await migration;
       const { access, data } = await getAccessAndData(req, month, gradeLevel, section, String(req.query.mode || '').toUpperCase());
       return res.json({
         ...data,
@@ -545,75 +507,71 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
         note: access.mode === 'PERSONAL'
           ? 'Personal subject-teacher copy: NR means this teacher has no accepted subject time-in record for that learner/date. NR is not an absence.'
           : 'Official daily SF2 view: a learner is Present if at least one accepted subject time-in exists. A missing record stays Pending until the assigned Class Adviser reviews all scheduled subjects and confirms the absence.',
-        calendarNote: 'The current report includes weekdays only. School holidays, suspensions, and special non-class days are not yet connected to a school calendar.'
+        calendarNote: 'Instructional dates follow the school calendar. Weekdays are included by default; configured holidays and suspensions are excluded, and makeup class days are included.'
       });
     } catch (err) {
-      console.error('SF2 preview', err);
-      return res.status(err.status || 500).json({ error: err.message || 'Could not prepare SF2 preview.' });
+      console.error('SF2 preview', err.code || err.name);
+      return res.status(err.status >= 400 && err.status < 500 ? err.status : 500).json({ error: err.status >= 400 && err.status < 500 ? err.message : 'Could not prepare SF2 preview.' });
     }
   });
 
-  app.put('/api/sf2/absence', authenticateSchoolClient, requireSchoolUser, async (req, res) => {
-    const { studentId, date, absenceType = 'UNEXCUSED', note = '' } = req.body || {};
-    if (!studentId || !/^\d{4}-\d{2}-\d{2}$/.test(date || '') || !['EXCUSED', 'UNEXCUSED'].includes(absenceType)) {
-      return res.status(400).json({ error: 'Provide a learner, date, and valid absence type.' });
-    }
-    try {
-      await migration;
-      const student = await pool.query(
-        `SELECT grade_level AS "gradeLevel",section FROM students
-         WHERE school_id=$1 AND student_id=$2 AND active=TRUE`,
-        [req.auth.schoolId, studentId]
-      );
-      if (!student.rowCount) return res.status(404).json({ error: 'Learner not found.' });
-      const access = await getSectionAccess(req, student.rows[0].gradeLevel, student.rows[0].section);
-      if (!access.allowed || !access.canConfirmAbsence) return res.status(403).json({ error: 'Only the School Administrator or assigned Class Adviser may confirm a daily SF2 absence.' });
-      const hasPresent = await pool.query(
-        `SELECT 1 FROM attendance_events WHERE school_id=$1 AND student_id=$2 AND school_date=$3
-           AND attendance_scope='CLASS' AND event_type='TIME_IN'
-           AND COALESCE(sync_status,'ACCEPTED')='ACCEPTED' LIMIT 1`,
-        [req.auth.schoolId, studentId, date]
-      );
-      if (hasPresent.rowCount) return res.status(409).json({ error: 'This learner has a confirmed subject check-in on this date and must be Present in SF2.' });
-      const savedNote = String(note || 'Class Adviser/Admin confirmed that all scheduled subject attendance was reviewed.').slice(0, 500);
-      await pool.query(
-        `INSERT INTO sf2_daily_overrides(school_id,student_id,school_date,status,absence_type,note,recorded_by_user_id)
-         VALUES($1,$2,$3,'ABSENT',$4,$5,$6)
-         ON CONFLICT(school_id,student_id,school_date) DO UPDATE
-         SET absence_type=EXCLUDED.absence_type,note=EXCLUDED.note,
-             recorded_by_user_id=EXCLUDED.recorded_by_user_id,created_at=NOW()`,
-        [req.auth.schoolId, studentId, date, absenceType, savedNote, req.auth.userId]
-      );
-      return res.json({ ok: true });
-    } catch (err) {
-      console.error('SF2 absence confirmation failed:', err);
-      return res.status(500).json({ error: 'Could not save confirmed absence.' });
-    }
-  });
-
-  app.delete('/api/sf2/absence', authenticateSchoolClient, requireSchoolUser, async (req, res) => {
-    const { studentId, date } = req.body || {};
-    try {
-      await migration;
-      const student = await pool.query(
-        `SELECT grade_level AS "gradeLevel",section FROM students WHERE school_id=$1 AND student_id=$2 AND active=TRUE`,
-        [req.auth.schoolId, studentId]
-      );
-      if (!student.rowCount) return res.status(404).json({ error: 'Learner not found.' });
-      const access = await getSectionAccess(req, student.rows[0].gradeLevel, student.rows[0].section);
-      if (!access.allowed || !access.canConfirmAbsence) return res.status(403).json({ error: 'Only the School Administrator or assigned Class Adviser may remove an absence confirmation.' });
-      await pool.query('DELETE FROM sf2_daily_overrides WHERE school_id=$1 AND student_id=$2 AND school_date=$3', [req.auth.schoolId, studentId, date]);
-      return res.json({ ok: true });
-    } catch (err) {
-      console.error('SF2 absence removal failed:', err);
-      return res.status(500).json({ error: 'Could not remove absence confirmation.' });
-    }
-  });
+  function changeAbsence(remove) {
+    return async (req, res) => {
+      const { studentId, date, absenceType = 'UNEXCUSED', note = '' } = req.body || {};
+      if (typeof studentId !== 'string' || !studentId.trim() || studentId.length > 200 || !isValidSchoolDate(date) ||
+          !['EXCUSED', 'UNEXCUSED'].includes(absenceType) || typeof note !== 'string' || note.length > 500) {
+        return res.status(400).json({ error: 'Provide a learner, valid date, absence type, and note up to 500 characters.' });
+      }
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        // Same lock as event ingestion prevents a check-in and absence from both
+        // committing after racing to check the previous state.
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`attendance:${req.auth.schoolId}:${studentId}`]);
+        const student = await client.query(
+          `SELECT grade_level AS "gradeLevel",section FROM students WHERE school_id=$1 AND student_id=$2 AND active=TRUE`,
+          [req.auth.schoolId, studentId]
+        );
+        if (!student.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Learner not found.' }); }
+        const access = await getSectionAccess(req, student.rows[0].gradeLevel, student.rows[0].section, '', client);
+        if (!access.allowed || !access.canConfirmAbsence) { await client.query('ROLLBACK'); return res.status(403).json({ error: 'Only the assigned Class Adviser may change this absence confirmation.' }); }
+        if (remove) {
+          await client.query('DELETE FROM sf2_daily_overrides WHERE school_id=$1 AND student_id=$2 AND school_date=$3', [req.auth.schoolId, studentId, date]);
+        } else {
+          const dates = datesFor(date.slice(0, 7), await calendarFor(client, req.auth.schoolId, date.slice(0, 7)));
+          if (!dates.includes(date)) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'This date is not an instructional day in the school calendar.' }); }
+          const hasPresent = await client.query(
+            `SELECT 1 FROM attendance_events WHERE school_id=$1 AND student_id=$2 AND school_date=$3
+               AND attendance_scope='CLASS' AND event_type='TIME_IN' AND COALESCE(sync_status,'ACCEPTED')='ACCEPTED' LIMIT 1`,
+            [req.auth.schoolId, studentId, date]
+          );
+          if (hasPresent.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'This learner has a confirmed subject check-in on this date and must be Present in SF2.' }); }
+          await client.query(
+            `INSERT INTO sf2_daily_overrides(school_id,student_id,school_date,status,absence_type,note,recorded_by_user_id)
+             VALUES($1,$2,$3,'ABSENT',$4,$5,$6) ON CONFLICT(school_id,student_id,school_date) DO UPDATE
+             SET absence_type=EXCLUDED.absence_type,note=EXCLUDED.note,recorded_by_user_id=EXCLUDED.recorded_by_user_id,created_at=NOW()`,
+            [req.auth.schoolId, studentId, date, absenceType, note || 'Class Adviser confirmed review of all scheduled subject attendance.', req.auth.userId]
+          );
+        }
+        await client.query(
+          `INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)
+           VALUES($1,'SCHOOL',$2,$3,'student',$4,$5::jsonb)`,
+          [req.auth.schoolId, req.auth.userId, remove ? 'SF2_ABSENCE_REMOVE' : 'SF2_ABSENCE_CONFIRM', studentId, JSON.stringify({ date, absenceType })]
+        );
+        await client.query('COMMIT');
+        return res.json({ ok: true });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally { client.release(); }
+    };
+  }
+  app.put('/api/sf2/absence', authenticateSchoolClient, requireSchoolUser, changeAbsence(false));
+  app.delete('/api/sf2/absence', authenticateSchoolClient, requireSchoolUser, changeAbsence(true));
 
   app.get('/api/sf2/export', authenticateSchoolClient, requireSchoolUser, async (req, res) => {
     const { month, gradeLevel, section } = req.query;
     try {
-      await migration;
       const { access, data } = await getAccessAndData(req, month, gradeLevel, section, String(req.query.mode || '').toUpperCase());
       if (req.auth.role === 'DEPARTMENT_HEAD' || (access.readOnly && access.mode !== 'PERSONAL')) return res.status(403).json({ error: 'Department Head access is view-only. The School Administrator collects official SF2 submissions.' });
       let buffer;
@@ -632,8 +590,8 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
       res.setHeader('X-Content-Type-Options', 'nosniff');
       return res.end(buffer);
     } catch (err) {
-      console.error('SF2 export failed:', err);
-      return res.status(err.status || 500).json({ error: err.message || 'SF2 generation failed. Check server logs.' });
+      console.error('SF2 export failed:', err.code || err.name);
+      return res.status(err.status >= 400 && err.status < 500 ? err.status : 500).json({ error: err.status >= 400 && err.status < 500 ? err.message : 'Could not generate the SF2 report.' });
     }
   });
 
@@ -643,9 +601,9 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
       return res.status(403).json({ error: 'Only a designated Class Adviser may submit the official monthly SF2 for an assigned section.' });
     }
     let savedPath = null;
-    const client = await pool.connect();
+    let commitAttempted = false;
+    let client;
     try {
-      await migration;
       const { access, data } = await getAccessAndData(req, month, gradeLevel, section, 'OFFICIAL');
       if (!access.canSubmit || access.mode !== 'OFFICIAL') return res.status(403).json({ error: 'This section is not assigned to you as Class Adviser.' });
       const buffer = await buildOfficialWorkbook(req, month, gradeLevel, section, data);
@@ -653,6 +611,7 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
       const schoolDir = path.join(SF2_STORAGE, String(req.auth.schoolId), month);
       await fs.mkdir(schoolDir, { recursive: true });
 
+      client = await pool.connect();
       await client.query('BEGIN');
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))', [String(req.auth.schoolId), `${month}|${gradeLevel}|${section}`]);
       const revisionResult = await client.query(
@@ -662,10 +621,10 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
       );
       const revision = revisionResult.rows[0].revision + 1;
       const filename = `${safeFilename}-REV${revision}.xlsx`;
-      const fullPath = path.join(schoolDir, filename);
-      await fs.writeFile(fullPath, buffer, { flag: 'wx' });
+      const fullPath = path.join(schoolDir, `${crypto.randomUUID()}-${filename}`);
+      await writeDurableFile(fullPath, buffer);
       savedPath = fullPath;
-      const relativePath = path.relative(__dirname, fullPath);
+      const relativePath = path.relative(SF2_STORAGE, fullPath).split(path.sep).join('/');
       await client.query(
         `UPDATE sf2_submissions SET is_current=FALSE
          WHERE school_id=$1 AND reporting_month=$2::date AND grade_level=$3 AND section=$4 AND is_current=TRUE`,
@@ -684,23 +643,23 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
         [req.auth.schoolId, req.auth.userId, inserted.rows[0].submissionId,
          JSON.stringify({ month, gradeLevel, section, revision, summary: data.summary })]
       );
+      commitAttempted = true;
       await client.query('COMMIT');
       return res.status(201).json({ ok: true, submission: inserted.rows[0] });
     } catch (err) {
-      try { await client.query('ROLLBACK'); } catch {}
-      if (savedPath) await fs.unlink(savedPath).catch(() => {});
-      console.error('Official SF2 submission failed:', err);
+      try { if (client) await client.query('ROLLBACK'); } catch {}
+      if (savedPath && !commitAttempted) await fs.unlink(savedPath).catch(() => {});
+      console.error('Official SF2 submission failed:', err.code || err.name);
       // Only deliberate 4xx errors carry a user-facing message; internal failures stay generic.
       const clientError = err.status >= 400 && err.status < 500;
       return res.status(clientError ? err.status : 500).json({ error: clientError && err.message ? err.message : 'Could not submit the official SF2.' });
     } finally {
-      client.release();
+      client?.release();
     }
   });
 
   app.get('/api/sf2/submissions', authenticateSchoolClient, requireSchoolAdminOrDepartmentHead, async (req, res) => {
     try {
-      await migration;
       const result = await pool.query(
         `SELECT sub.submission_id AS "submissionId",sub.reporting_month AS month,
                 sub.grade_level AS "gradeLevel",sub.section,sub.revision,sub.status,
@@ -715,37 +674,39 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
       );
       return res.json({ submissions: result.rows });
     } catch (err) {
-      console.error('SF2 submissions list failed:', err);
+      console.error('SF2 submissions list failed:', err.code || err.name);
       return res.status(500).json({ error: 'Could not load submitted SF2 reports.' });
     }
   });
 
   app.patch('/api/sf2/submissions/:submissionId/collect', authenticateSchoolClient, requireSchoolAdmin, async (req, res) => {
+    if (!isUuid(req.params.submissionId)) return res.status(400).json({ error: 'Invalid submission ID.' });
+    const client = await pool.connect();
     try {
-      await migration;
-      const result = await pool.query(
-        `UPDATE sf2_submissions
-         SET status='COLLECTED',collected_by_user_id=$3,collected_at=NOW()
+      await client.query('BEGIN');
+      const result = await client.query(
+        `UPDATE sf2_submissions SET status='COLLECTED',collected_by_user_id=$3,collected_at=NOW()
          WHERE school_id=$1 AND submission_id=$2 AND is_current=TRUE AND status='SUBMITTED'
          RETURNING submission_id AS "submissionId",status,collected_at AS "collectedAt"`,
         [req.auth.schoolId, req.params.submissionId, req.auth.userId]
       );
-      if (!result.rowCount) return res.status(404).json({ error: 'Current submitted SF2 was not found or has already been collected.' });
-      await pool.query(
+      if (!result.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Current submitted SF2 was not found or has already been collected.' }); }
+      await client.query(
         `INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)
          VALUES($1,'SCHOOL',$2,'SCHOOL_ADMIN_COLLECT_SF2','sf2_submission',$3,'{}'::jsonb)`,
         [req.auth.schoolId, req.auth.userId, req.params.submissionId]
       );
+      await client.query('COMMIT');
       return res.json({ ok: true, submission: result.rows[0] });
-    } catch (err) {
-      console.error('SF2 collection failed:', err);
-      return res.status(500).json({ error: 'Could not mark the SF2 as collected.' });
-    }
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally { client.release(); }
   });
 
   app.get('/api/sf2/submissions/:submissionId/download', authenticateSchoolClient, requireSchoolUser, async (req, res) => {
+    if (!isUuid(req.params.submissionId)) return res.status(400).json({ error: 'Invalid submission ID.' });
     try {
-      await migration;
       const result = await pool.query(
         `SELECT file_name AS "fileName",file_path AS "filePath",submitted_by_user_id AS "submittedByUserId"
          FROM sf2_submissions WHERE school_id=$1 AND submission_id=$2 AND is_current=TRUE`,
@@ -754,15 +715,19 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
       if (!result.rowCount) return res.status(404).json({ error: 'Submitted SF2 file not found.' });
       if (!['SCHOOL_ADMIN', 'DEPARTMENT_HEAD'].includes(req.auth.role) && String(result.rows[0].submittedByUserId) !== String(req.auth.userId)) return res.status(403).json({ error: 'You may download only the SF2 reports you submitted.' });
       const storageRoot = path.resolve(SF2_STORAGE) + path.sep;
-      const fullPath = path.resolve(__dirname, result.rows[0].filePath);
-      if (!fullPath.startsWith(storageRoot)) return res.status(400).json({ error: 'Invalid stored report path.' });
+      const storedPath = result.rows[0].filePath;
+      const currentPath = path.resolve(SF2_STORAGE, storedPath);
+      const legacyPath = path.resolve(__dirname, storedPath);
+      let fullPath = currentPath;
+      if (!currentPath.startsWith(storageRoot) || !String(storedPath).startsWith(`${req.auth.schoolId}/`)) fullPath = legacyPath;
+      if (!fullPath.startsWith(storageRoot + String(req.auth.schoolId) + path.sep)) return res.status(400).json({ error: 'Invalid stored report path.' });
       await fs.access(fullPath);
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Disposition', `attachment; filename="${result.rows[0].fileName.replace(/"/g, '')}"`);
       return res.sendFile(fullPath);
     } catch (err) {
       if (err.code === 'ENOENT') return res.status(404).json({ error: 'Stored SF2 file is missing from the server.' });
-      console.error('SF2 submitted file download failed:', err);
+      console.error('SF2 submitted file download failed:', err.code || err.name);
       return res.status(500).json({ error: 'Could not download the submitted SF2 file.' });
     }
   });

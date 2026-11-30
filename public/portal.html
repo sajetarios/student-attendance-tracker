@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#1c2d45">
-  <title>Dashboard · School Attendance</title>
+  <title>Dashboard · AttendiGo</title>
   <link rel="stylesheet" href="/portal.css?v=0.8.2">
   <link rel="stylesheet" href="/password-visibility.css">
 
@@ -99,7 +99,7 @@
     .table-scroll table { min-width:760px; }
   }
 </style>
-\n
+
 <style id="dashboard-quick-scanner-styles">
   .dashboard-scan-cta {
     display:flex; align-items:center; justify-content:space-between; gap:24px;
@@ -142,7 +142,7 @@
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-brand">
         <div class="brand-mark" aria-hidden="true">A</div>
-        <div><strong>School Attendance</strong><span>Management Portal</span></div>
+        <div><strong>AttendiGo</strong><span>Management Portal</span></div>
       </div>
       <div class="sidebar-section-label">WORKSPACE</div>
       <nav class="side-nav" aria-label="Main navigation">
@@ -159,12 +159,12 @@
           <button class="nav-group-toggle" type="button" data-nav-group="academics" aria-expanded="true"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4zM8 7h8M8 11h8M8 15h5"/></svg></span><span class="nav-label" id="academicsGroupLabel">Academics</span><span class="nav-chevron">⌄</span></button>
           <div class="nav-submenu" data-submenu="academics">
             <button class="nav-item" id="sf2Nav" data-view="sf2" title="SF2 Report Generator"><span class="nav-icon">▦</span><span class="nav-label">SF2 Report Generator</span></button>
-            <button class="nav-item" id="schedulesNav" data-view="schedules" title="Class schedules"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 9h18M7 13h3M7 17h6"/></svg></span><span class="nav-label">Class schedules</span></button>
+            <button class="nav-item" id="schedulesNav" data-view="schedules" title="Class schedules"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 9h18M7 13h3M7 17h6"/></svg></span><span class="nav-label">Schedules &amp; calendar</span></button>
           </div>
         </div>
       </nav>
       <div class="sidebar-bottom">
-        <div class="sidebar-status"><span class="status-pulse"></span><span>Connected to local server</span></div>
+        <div class="sidebar-status"><span class="status-pulse"></span><span id="schoolServerStatus">Checking school server…</span></div>
         
       </div>
     </aside>
@@ -175,15 +175,14 @@
           aria-label="Open navigation" aria-expanded="false" title="Open navigation">☰</button>
         <div class="breadcrumbs"><span>Workspace</span><b>/</b><strong id="breadcrumbCurrent">Dashboard</strong></div>
         <div class="topbar-right">
-          <span class="connection-chip"><i></i> Local server</span>
+          <span class="connection-chip"><i></i><span id="topbarServerStatus">Checking school server…</span></span>
           <div class="account-menu-wrap">
             <button class="account-trigger" id="accountMenuButton" aria-haspopup="true" aria-expanded="false">
               <span class="avatar" id="userAvatar">U</span><span class="account-name" id="userDisplay">User</span><span class="account-chevron">▾</span>
             </button>
             <div class="account-dropdown" id="accountDropdown" hidden>
               <div class="account-summary"><strong id="accountMenuName">User</strong><span id="accountMenuRole">Account</span></div>
-              <button class="account-menu-item" id="profileMenuButton" type="button"><span class="menu-symbol">◉</span>My profile <small>(coming soon)</small></button>
-              <button class="account-menu-item" id="settingsMenuButton" type="button"><span class="menu-symbol">⚙</span>Account settings <small>(coming soon)</small></button>
+              <button class="account-menu-item" id="profileMenuButton" type="button"><span class="menu-symbol">◉</span>My profile</button>
               <button class="account-menu-item signout" id="logoutButton" type="button"><span class="menu-symbol">↪</span>Sign out</button>
             </div>
           </div>
@@ -246,7 +245,7 @@
                 <article class="learner-metric metric-pending"><span>Teachers on leave</span><strong id="dhTeacherLeave">—</strong></article>
                 <article class="learner-metric"><span>Temporary covers</span><strong id="dhTeacherCovers">—</strong></article>
               </div>
-              <p class="attendance-summary-note">Teacher gate time-in/time-out and DTR are not yet recorded in this release. These figures show account availability and substitute coverage, not proof of teacher attendance.</p>
+              <p class="attendance-summary-note">These figures describe account availability and substitute coverage. View teacher gate attendance for recorded school arrivals and departures.</p>
             </section>
             <section class="surface-card learner-summary-card" id="learnerSummaryCard">
               <div class="card-heading">
@@ -260,13 +259,6 @@
                 <article class="learner-metric"><span>Confirmed learner-days this month</span><strong id="learnerMonthDays">—</strong></article>
               </div>
               <p class="attendance-summary-note" id="learnerSummaryNote">Loading learner attendance summary…</p>
-            </section>
-            <section class="surface-card sardo-card" id="sardoCard">
-              <div class="card-heading">
-                <div><h3>SARDO Monitoring</h3><p>Five consecutive school days of confirmed unexcused absences</p></div>
-                <span class="sardo-status" id="sardoStatus">Setup required</span>
-              </div>
-              <div class="sardo-empty" id="sardoMessage">Loading SARDO monitoring status…</div>
             </section>
             <div class="dashboard-columns">
               <section class="surface-card recent-card" id="recentActivityCard">
@@ -287,7 +279,7 @@
 
           <section id="sf2View" class="view-panel" hidden>
             <div class="surface-card section-card">
-              <div class="section-toolbar"><div><h3 id="sf2ViewTitle">SF2 Report Generator</h3><p id="sf2ViewDescription">Generate the monthly TUVERA SF2 using confirmed subject attendance. Gate scans are excluded.</p></div></div>
+              <div class="section-toolbar"><div><h3 id="sf2ViewTitle">SF2 Report Generator</h3><p id="sf2ViewDescription">Generate the monthly official SF2 using confirmed subject attendance. Gate scans are excluded.</p></div></div>
               <div class="form-grid sf2-filters">
                 <div class="field-group"><label for="sf2Month">Reporting month</label><input id="sf2Month" type="month" required></div>
                 <div class="field-group"><label for="sf2Grade">Grade level</label><select id="sf2Grade" required><option value="">Select grade</option></select></div>
@@ -299,7 +291,7 @@
               <p id="sf2ModeNote" class="attendance-summary-note" hidden></p>
               <div id="sf2Summary" class="learner-summary-grid" hidden></div>
               <div class="table-scroll" id="sf2TableWrap" hidden><table><thead><tr><th>Learner</th><th>Sex</th><th>Attendance review</th></tr></thead><tbody id="sf2Rows"></tbody></table></div>
-              <p class="attendance-summary-note">Official SF2: Present is left blank and confirmed Absent is marked X. Unresolved learner-days block submission. A Subject Teacher’s personal copy uses P and NR; NR is not an absence. Weekends are excluded, but school holidays and suspensions are not yet connected to a calendar.</p>
+              <p class="attendance-summary-note">Official SF2: Present is left blank and confirmed Absent is marked X. Unresolved learner-days block submission. A Subject Teacher’s personal copy uses P and NR; NR is not an absence. Report dates follow the school calendar, including holidays, suspensions, and designated makeup classes.</p>
             </div>
             <div class="surface-card section-card" id="sf2SubmissionsCard" hidden>
               <div class="section-toolbar"><div><h3>Official SF2 submissions</h3><p>Review monthly reports submitted by Class Advisers.</p></div><button class="outline-button" type="button" id="refreshSf2Submissions">↻ Refresh submissions</button></div>
@@ -404,7 +396,7 @@
               <div class="student-roster-tools">
                 <div><h3>Registered students</h3><p>QR previews remain tied to each student's existing private token. Editing details does not replace the QR code.</p></div>
                 <div class="student-filter-row"><label class="student-name-filter">Search by name or student ID <input id="studentRosterSearch" type="search" placeholder="Type a student name or ID…"></label><label>Filter by grade <select id="bulkQrGrade"><option value="ALL">All grades</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option></select></label><label>Filter by section <select id="bulkQrSection"><option value="ALL">All sections</option></select></label></div>
-                <div class="student-bulk-actions"><label><input type="checkbox" id="selectAllStudents"> Select all visible students</label><span id="selectedStudentCount">0 selected</span><button class="primary-button" type="button" id="printBulkQr">Print selected ID cards</button><span id="bulkQrFeedback" class="inline-feedback" role="status"></span></div>
+                <div class="student-bulk-actions"><label><input type="checkbox" id="selectAllStudents"> Select this page</label><span id="selectedStudentCount">0 selected across pages</span><button class="outline-button" type="button" id="clearStudentSelection">Clear selection</button><button class="primary-button" type="button" id="printBulkQr">Print selected ID cards</button><span id="bulkQrFeedback" class="inline-feedback" role="status"></span></div><div class="roster-pagination"><span id="studentPageSummary" role="status" aria-live="polite"></span><div><button type="button" class="outline-button" id="studentPreviousPage">Previous</button><button type="button" class="outline-button" id="studentNextPage">Next</button></div></div>
               </div>
               <div class="table-scroll"><table><thead><tr><th>Select</th><th>Photo</th><th>Student ID</th><th>Full name</th><th>Grade</th><th>Section</th><th>QR code</th><th>Actions</th><th>Student portal account</th></tr></thead><tbody id="studentRows"><tr><td colspan="9" class="empty-cell">Loading students…</td></tr></tbody></table></div>
               </div>
@@ -448,6 +440,26 @@
           </section>
 
           <section id="schedulesView" class="view-panel" hidden>
+            <div class="surface-card section-card" id="schoolReportSettings" hidden>
+              <div class="section-toolbar"><div><h3>School and report settings</h3><p>Use the official school identifier and academic year for SF2. The arrival cutoff determines late school arrivals.</p></div></div>
+              <form id="schoolSettingsForm" class="inline-form"><div class="form-grid">
+                <div class="field-group"><label for="reportSchoolId">Official DepEd school ID *</label><input id="reportSchoolId" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="6 digits"></div>
+                <div class="field-group"><label for="reportSchoolYear">School year *</label><input id="reportSchoolYear" pattern="[0-9]{4}-[0-9]{4}" required placeholder="2026-2027"></div>
+                <div class="field-group"><label for="reportStartTime">School arrival time *</label><input id="reportStartTime" type="time" required></div>
+                <div class="field-group"><label for="reportGraceMinutes">Arrival grace (minutes)</label><input id="reportGraceMinutes" type="number" min="0" max="240" required></div>
+              </div><div class="form-actions"><button id="saveSchoolReportSettings" class="primary-button" type="submit">Save school settings</button></div></form>
+              <p id="schoolReportSettingsFeedback" class="inline-feedback" role="status" aria-live="polite"></p>
+            </div>
+            <div class="surface-card section-card" id="schoolCalendarCard">
+              <div class="section-toolbar"><div><h3>School calendar</h3><p>Weekdays are instructional by default. Holidays, suspensions, and makeup classes adjust the dates used in SF2 reports.</p></div><button class="outline-button" id="refreshCalendar" type="button">Refresh calendar</button></div>
+              <div class="field-group"><label for="calendarMonth">View month</label><input id="calendarMonth" type="month" required></div>
+              <form id="calendarForm" class="inline-form" hidden>
+                <div class="form-grid"><div class="field-group"><label for="calendarDate">Date *</label><input id="calendarDate" type="date" required></div><div class="field-group"><label for="calendarTitle">Name or reason *</label><input id="calendarTitle" maxlength="160" required placeholder="Holiday, suspension, or makeup class"></div><div class="field-group"><label class="checkbox-option"><input id="calendarInstructional" type="checkbox"> Instructional day (include in SF2)</label><small>Leave unchecked for a holiday or class suspension.</small></div></div>
+                <div class="form-actions"><button class="primary-button" id="saveCalendarDay" type="submit">Save calendar date</button></div>
+              </form>
+              <div class="table-scroll"><table><thead><tr><th>Date</th><th>Name or reason</th><th>Attendance reports</th><th>Action</th></tr></thead><tbody id="calendarRows"><tr><td colspan="4" class="empty-cell">Loading school calendar…</td></tr></tbody></table></div>
+              <p id="calendarFeedback" class="inline-feedback" role="status" aria-live="polite"></p>
+            </div>
             <div class="surface-card section-card">
               <div class="section-toolbar"><div><h3>Class schedules and subjects</h3><p id="scheduleScopeText">Schedules available to your account.</p></div><button class="primary-button" id="showScheduleForm">＋ Add schedule</button></div>
               <form id="scheduleForm" class="inline-form" hidden>
@@ -519,17 +531,17 @@
         <section id="platformWorkspace" class="view-panel" hidden>
           <div class="platform-welcome surface-card">
             <div class="platform-icon">⌘</div>
-            <div><div class="eyebrow muted">PLATFORM OWNER</div><h2>Platform authentication verified</h2><p>Your Super Administrator account is signed in. The school onboarding, subscription, and platform-wide management APIs are the next backend milestone; this page does not display invented platform statistics.</p></div>
+            <div><div class="eyebrow muted">PLATFORM OWNER</div><h2>Platform authentication verified</h2><p>Your Super Administrator account is signed in. This workspace verifies platform access and does not display invented platform statistics. Sign in with a school administrator account to manage school operations.</p></div>
           </div>
-          <div class="platform-next surface-card"><h3>Next platform modules</h3><div class="platform-module-grid"><div><strong>School onboarding</strong><span>Register schools and their first administrator.</span></div><div><strong>Subscription management</strong><span>Configure school licensing and plans.</span></div><div><strong>Platform monitoring</strong><span>Review synchronization health and deployment status.</span></div></div></div>
         </section>
-        <footer class="content-footer">School Attendance · Hybrid deployment · Asia/Manila</footer>
+        <footer class="content-footer">AttendiGo · School operations · Asia/Manila</footer>
       </div>
     </main>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="/password-visibility.js" defer></script>
   <script src="/vendor/html5-qrcode.min.js" defer></script>
+  <script src="/offline-store.js" defer></script>
   <script src="/portal.js?v=0.8.2" defer></script>
 </body>
 </html>

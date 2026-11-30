@@ -1,0 +1,2 @@
+# Preserve captured test transcripts, including diagnostic indentation.
+docs/evidence/*.tap whitespace=-blank-at-eol

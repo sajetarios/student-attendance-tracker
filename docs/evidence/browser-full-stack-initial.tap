@@ -1,0 +1,32 @@
+TAP version 13
+# Subtest: real browser login, learner registration, calendar, and official settings persist through HTTP into PostgreSQL
+not ok 1 - real browser login, learner registration, calendar, and official settings persist through HTTP into PostgreSQL
+  ---
+  duration_ms: 3150.792842
+  type: 'test'
+  location: '/workspace/scratch/579790c74e6b/attendigo/tests/browser/full-stack.test.js:9:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /09000000000/. Input:
+
+    'Guardian mobile: Not provided'
+
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: 'Guardian mobile: Not provided'
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (/workspace/scratch/579790c74e6b/attendigo/tests/browser/full-stack.test.js:50:10)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3755.308398

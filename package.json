@@ -1,18 +1,26 @@
 {
   "name": "school-attendance-pwa",
-  "version": "0.9.0",
+  "version": "0.10.0-rc.1",
   "private": true,
-  "description": "Responsive school attendance PWA with role-specific dashboards and student self-service portal",
+  "description": "AttendiGo school attendance and management with a local school server and durable offline attendance queues",
   "scripts": {
     "start": "node server.js",
     "worker": "node sms-worker.js",
-    "test": "node --test \"tests/*.test.js\"",
+    "test": "node --test --test-concurrency=1 \"tests/*.test.js\"",
     "db:migrate": "node scripts/db-migrate.js",
     "db:reset:test": "node scripts/reset-database.js",
     "school:create": "node create-school.js",
     "db:adopt-existing-test": "node scripts/adopt-existing-test-db.js",
     "cleanup:legacy-tests": "node scripts/archive-legacy-public-tests.js",
-    "account:reset-password": "node scripts/reset-school-user-password.js"
+    "account:reset-password": "node scripts/reset-school-user-password.js",
+    "db:backup": "node scripts/backup.js",
+    "db:restore": "node scripts/restore.js",
+    "test:browser": "node --test --test-concurrency=1 \"tests/browser/*.test.js\"",
+    "check": "node scripts/check.js",
+    "build": "node scripts/build-release.js",
+    "diagnose": "node scripts/diagnose.js",
+    "benchmark": "node scripts/benchmark.js",
+    "test:crash": "node scripts/verify-crash-recovery.js"
   },
   "dependencies": {
     "dotenv": "^16.4.5",
@@ -23,6 +31,14 @@
     "qrcode": "^1.5.4"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
+  },
+  "overrides": {
+    "exceljs": {
+      "uuid": "11.1.1"
+    }
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
   }
 }

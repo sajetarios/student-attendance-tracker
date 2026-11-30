@@ -1,0 +1,188 @@
+{
+  "schemaVersion": 2,
+  "startedAt": "2026-11-30T16:14:18.799Z",
+  "completedAt": "2026-11-30T16:14:35.676Z",
+  "evidenceType": "Seven real-browser tests with mock HTTP APIs plus one real-browser/HTTP/PostgreSQL integration workflow",
+  "testFiles": [
+    "tests/browser/full-stack.test.js",
+    "tests/browser/offline-browser.test.js"
+  ],
+  "command": "ATTENDIGO_PG_BIN=<native-postgres-bin> ATTENDIGO_CHROMIUM_RUNTIME=<scratch-runtime>/node_modules/@sparticuz/chromium/build/index.js ATTENDIGO_SCREENSHOT_DIR=docs/evidence node scripts/test-local-postgres.js node --test --test-concurrency=1 --test-reporter=tap tests/browser/full-stack.test.js tests/browser/offline-browser.test.js",
+  "environment": {
+    "node": "v24.22.3",
+    "operatingSystem": "linux",
+    "architecture": "x64",
+    "playwright": "1.62.1",
+    "browser": "Chromium",
+    "browserVersion": "158.0.8127.0",
+    "browserRuntime": "@sparticuz/chromium",
+    "browserRuntimeVersion": "158.0.0",
+    "headless": true,
+    "executablePath": "/tmp/chromium",
+    "runtimeSource": "Scratch-only npm installation; not a production dependency",
+    "secureContext": "Loopback HTTP origin (127.0.0.1), a browser-trusted local secure context",
+    "executionNotes": "Browser and fixture servers launch in the same command. The system chromium wrapper has no backing binary; the Playwright browser CDN returned HTTP 403. A scratch Chromium runtime was used successfully.",
+    "postgresqlVersion": "17.12",
+    "database": "New disposable native PostgreSQL cluster initialized by scripts/test-local-postgres.js; synthetic fixture schools are removed by the tests; the wrapper removes its owned cluster."
+  },
+  "results": {
+    "exitCode": 1,
+    "tests": 8,
+    "passed": 7,
+    "failed": 1,
+    "skipped": 0,
+    "cancelled": 0,
+    "durationMs": 15708.394514,
+    "mockApiBrowserTests": 7,
+    "realDatabaseBrowserTests": 1,
+    "tapFile": "docs/evidence/browser-tests.tap"
+  },
+  "databaseSetup": [
+    "Applied: 001_core_multischool.sql",
+    "Applied: 002_authentication_foundation.sql",
+    "Applied: 003_teacher_management_and_devices.sql",
+    "Applied: 004_parent_management.sql",
+    "Applied: 005_roles_and_class_advisers.sql",
+    "Applied: 006_sf2_submission_workflow.sql",
+    "Applied: 007_student_portal_accounts.sql",
+    "Applied: 008_teacher_gate_attendance.sql",
+    "Applied: 009_integrity_and_delivery_recovery.sql",
+    "Applied: 010_school_calendar.sql",
+    "Running against an isolated PostgreSQL test cluster."
+  ],
+  "fullStackWorkflow": {
+    "transport": "Chromium -> real HTTP createApplication -> PostgreSQL",
+    "mockApi": false,
+    "syntheticFixture": true,
+    "postgresqlVersion": "17.12",
+    "authenticatedThroughSignInForm": true,
+    "learnerRegisteredThroughFormAndConfirmedInDatabase": true,
+    "parentInvitationRetainedSubmittedMobile": true,
+    "calendarSavedThroughFormAndConfirmedInDatabase": true,
+    "officialSettingsSavedThroughFormAndConfirmedAfterReload": true,
+    "expectedValidationErrors": [
+      401,
+      400
+    ],
+    "unexpectedApiErrors": 0,
+    "browserErrors": 0,
+    "externalRequests": 0,
+    "apiRequests": 48,
+    "exercisedApiPaths": [
+      "POST /api/auth/school/login",
+      "GET /api/auth/me",
+      "GET /api/periods",
+      "GET /api/admin/dashboard",
+      "GET /api/students",
+      "GET /api/teachers",
+      "GET /api/school-users",
+      "GET /api/class-adviser-assignments",
+      "GET /api/calendar?month=2026-12",
+      "GET /api/settings",
+      "GET /api/admin/gatekeeper-monitoring",
+      "GET /api/admin/teacher-gate-attendance?date=2026-12-01",
+      "GET /api/sf2/options",
+      "GET /api/sf2/submissions",
+      "GET /api/sections?gradeLevel=Grade%207",
+      "POST /api/students",
+      "PUT /api/calendar/2026-11-30",
+      "GET /api/calendar?month=2026-11",
+      "PUT /api/settings"
+    ]
+  },
+  "rosterMeasurement": {
+    "dataset": "10,000 synthetic learners returned by the local fixture /api/students endpoint",
+    "measurement": "performance.now() from immediately before page.goto(portal.html) until studentPageSummary reports 10000 total",
+    "elapsedMs": 248.4,
+    "domRows": 100,
+    "eagerQrRequests": 0,
+    "repetitions": 1,
+    "datasetFields": [
+      "studentId",
+      "fullName",
+      "gradeLevel",
+      "section"
+    ],
+    "includes": [
+      "Local HTTP JSON transfer and parse",
+      "Portal initialization against fixture endpoints",
+      "100-row roster rendering"
+    ],
+    "excludes": [
+      "PostgreSQL queries and database size",
+      "Production authentication and permissions",
+      "Real student photographs",
+      "Real QR generation",
+      "School LAN latency or packet loss",
+      "Physical camera capture and decode",
+      "Low-end devices",
+      "Concurrent users or sustained throughput"
+    ],
+    "testFile": "tests/browser/offline-browser.test.js",
+    "mockApi": true
+  },
+  "verifiedScenarios": [
+    "Real IndexedDB commit, abort rollback, atomic roster replacement, duplicate suppression, and conflicting restore",
+    "Paired attendance survives offline page close and reopen, then reconnects without changing event IDs",
+    "Changing school profiles preserves the original queue without submitting it under another school",
+    "Unbound legacy events remain unsubmitted until explicit operator assignment",
+    "Teacher and department-head calendar controls are read-only; administrators can edit; static caches exclude APIs and requests stay same-origin",
+    "Ten-thousand-learner roster pagination, visible-page selection, cross-page retention, filtering, and no eager QR requests",
+    "Portal learner and teacher photo confirmation, local persistence, committed events with failed acknowledgements, and original-ID replay after reload",
+    "Actual sign-in form, learner registration and invitation/search, school calendar and official report settings with direct PostgreSQL confirmation and reload; expected authentication/validation errors are surfaced correctly"
+  ],
+  "resolvedDefects": [
+    {
+      "initialFailureEvidence": "docs/evidence/browser-full-stack-initial.tap",
+      "observed": "After successful learner registration, the invitation displayed Guardian mobile: Not provided even though a mobile had been entered.",
+      "cause": "The registration form was reset before openParentInvite read its guardian fields.",
+      "fix": "Pass the submitted parent name and mobile to the invitation before resetting the form.",
+      "changedApplicationFiles": [
+        "public/portal.js"
+      ],
+      "preFixPortalSha256": "9f4bb897ce92bb293e4a99abd51a65beb0552ad5256cb33e6edecf32aeff36ad",
+      "postFixPortalSha256": "6d372b2046fee336ec9c444f2f2629f97088738e1913c8f698517553b370ef0b",
+      "verification": "The new full-stack test asserts both the invitation mobile and the persisted PostgreSQL guardian fields."
+    }
+  ],
+  "limitations": [
+    "Seven fault-injection/offline cases use mock APIs; the separately identified fullStackWorkflow uses real authentication, HTTP handlers, and PostgreSQL without API request mocks.",
+    "The portal scanning test substitutes the camera/decoder boundary; physical cameras and printed-code scan reliability remain unverified.",
+    "The 10,000-learner timing belongs only to the mock-API rendering case and is a single shared-machine run, not a production database or concurrency performance guarantee.",
+    "The full-stack browser case covers administrator login, registration, calendar, settings, and their error handling; other role permissions, attendance/report server behavior, and recovery are verified by separate integration suites.",
+    "Offline page restart requires a previously installed service worker and previously paired dedicated device.",
+    "All fixture schools, identities, learner records, and screenshots are synthetic."
+  ],
+  "sourceSha256": {
+    "tests/browser/full-stack.test.js": "b5cbd0d14d28ef7e23ebc78587dfd757a5ae29c0075671742ccc6c3bb2d61e86",
+    "tests/browser/offline-browser.test.js": "783c5df7ad42909c330df3a095e0c0758e22916c109c99e5e9cc8ce743d9d382",
+    "tests/helpers/browser-runtime.js": "3f18d32984110d650d59224734da33e3d44cb0e349c27750b8c5ba745e1f0875",
+    "tests/helpers/school-api-fixture.js": "fd8bfac80e401137bf18d300e8d17f9ef5ca374fff6822fa4fda20141b5daef3",
+    "public/offline-store.js": "42eee76ea91f529ac80a145ff2e5756eb99f01441a2c48c3213c0f2f5c8ad004",
+    "public/app.js": "e4dd6557a705a121f7f632538ba81c65504a4bb5bf5e1e5c3cbf159e627c6664",
+    "public/portal.js": "6d372b2046fee336ec9c444f2f2629f97088738e1913c8f698517553b370ef0b",
+    "public/portal.html": "d558d8e04024ebe9d3b7f5f1a542c6793f8e95da39f6da6f0987ac7845f1a8a5",
+    "public/sw.js": "c87d49001e770daf677c9c78c24897d042c4eea51e8d5d0f96f898c577771b48",
+    "server.js": "73c91925f39f0f97ed4e7b3aa691f9cbf02341493235fd08cbe6e44417e20455",
+    "calendar-routes.js": "cffdf0df7bcd0eed44351453ba5f0839c5e34a0446b8d499cbff3cf33ef9afc2",
+    "auth-routes.js": "0195a0d6b75da661c4aa4eb8e1febd8ff32ed6cfff4a9d7bfaf90ce1e5337236",
+    "auth-middleware.js": "b35ac5c46b594b9921a7ffddd983edb8a5c732567d61035144e0c8575b1a3a74",
+    "package-lock.json": "702b69e55609606478c39e57bcf171d0e40ab5e16eb92e2ea8c31453a51b8962"
+  },
+  "screenshots": [
+    {
+      "path": "docs/evidence/calendar-desktop.png",
+      "width": 1280,
+      "height": 1634,
+      "sha256": "8da8299a29ebd4ea2f19f890a5a2f849b11b2ffd23a65edd057613b85f21ab93",
+      "syntheticData": true
+    },
+    {
+      "path": "docs/evidence/calendar-mobile.png",
+      "width": 390,
+      "height": 2037,
+      "sha256": "a2e16b9c7902f443649aaf99ff99b17ae132038dc60d6b2cc522b37d5c1f166c",
+      "syntheticData": true
+    }
+  ]
+}

@@ -1,0 +1,127 @@
+name: Verify AttendiGo
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  verify:
+    name: Node ${{ matrix.node }} / PostgreSQL 16
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: attendigo_test
+          POSTGRES_PASSWORD: attendigo_test
+          POSTGRES_DB: attendigo_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U attendigo_test -d attendigo_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      NODE_ENV: test
+      FORCE_HTTPS: 'false'
+      DATABASE_URL: postgres://attendigo_test:attendigo_test@127.0.0.1:5432/attendigo_test
+      TEST_DATABASE_URL: postgres://attendigo_test:attendigo_test@127.0.0.1:5432/attendigo_test
+      PGSSLMODE: disable
+      PG_DUMP_BIN: /usr/lib/postgresql/16/bin/pg_dump
+      PG_RESTORE_BIN: /usr/lib/postgresql/16/bin/pg_restore
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Install PostgreSQL backup clients and TLS test tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends postgresql-client-16 openssl
+      - name: Prepare test storage and evidence
+        run: |
+          printf 'STORAGE_DIR=%s/attendigo-storage\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          mkdir -p test-results
+      - name: Audit dependencies
+        run: npm audit --audit-level=moderate --json > test-results/dependency-audit.json
+      - name: Check application and test syntax
+        run: npm run check
+      - name: Apply migrations to the disposable database
+        run: npm run db:migrate
+      - name: Run full unit, database, security, report, and recovery suite
+        run: node --test --test-concurrency=1 --test-reporter=tap "tests/*.test.js" | tee test-results/automated-tests.tap
+      - name: Check installation diagnostics
+        run: npm run --silent diagnose > test-results/diagnostics.json
+      - name: Install matching Chromium and browser system dependencies
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Run real Chromium offline and role workflow tests
+        # The browser helper uses the installed Playwright Chromium when no
+        # CHROMIUM_PATH or ATTENDIGO_CHROMIUM_RUNTIME override is supplied.
+        run: node --test --test-concurrency=1 --test-reporter=tap "tests/browser/*.test.js" | tee test-results/browser-tests.tap
+      - name: Save verification evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verification-node-${{ matrix.node }}
+          path: |
+            test-results/*.tap
+            test-results/*.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  build:
+    name: Build verified source release
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install locked build dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build release with production dependencies and source hashes
+        run: npm run build
+      - name: Verify release archive checksum
+        working-directory: dist
+        run: sha256sum --check *.sha256
+      - name: Save the verified release archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: attendigo-release
+          path: |
+            dist/*.tar.gz
+            dist/*.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 30

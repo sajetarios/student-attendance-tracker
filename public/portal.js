@@ -15,14 +15,22 @@
   let toastTimer;
   const studentQrCache = new Map();
   const selectedStudentIds = new Set();
+  const studentPageSize = 100;
+  let studentPage = 1, studentRenderEpoch = 0;
+  const rosterPhotoCache = new Map();
   let studentQrScanner = null;
   let scannedStudent = null;
   let scannedTeacher = null;
+  let resolvingScan = false;
   let gateScanType = 'BOTH';
   let gateKeeperMonitoring = [];
   let teacherGateAttendance = [];
   let activeScanScope = 'SCHOOL';
   let activeScanPeriodId = null;
+  const Local = window.AttendanceStore;
+  let attendanceDb = null, attendanceSaving = false, attendanceSync = null, attendanceRetry = null;
+  let attendanceQueueText = null, attendanceQueueButton = null, attendanceQueueError = "";
+
 
 
   const $ = id => document.getElementById(id);
@@ -70,16 +78,19 @@
       throw new Error('Your session has expired. Please sign in again.');
     }
     const data = response.status === 204 ? null : await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data?.error || `Request failed (${response.status}).`);
+    if (!response.ok) { const error = new Error(data?.error || `Request failed (${response.status}).`); error.status = response.status; throw error; }
     return data;
   }
 
   async function photoDataUrl(photoUrl) {
     if (!photoUrl) return '';
     try {
-      const response = await fetch(photoUrl, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+      const photoAddress = new URL(photoUrl, location.origin);
+      if (photoAddress.origin !== location.origin || !photoAddress.pathname.startsWith('/api/')) return '';
+      const response = await fetch(photoAddress.href, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
       if (!response.ok) return '';
       const blob = await response.blob();
+      if (blob.size > 5 * 1024 * 1024 || !['image/png','image/jpeg','image/webp'].includes(blob.type)) return '';
       return await new Promise(resolve => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result || ''));
@@ -126,7 +137,7 @@
     if (role === 'TEACHER') {
       const views = ['dashboard'];
       if (teacherHas('SUBJECT_TEACHER') || teacherHas('CLASS_ADVISER')) views.push('students');
-      if (teacherHas('SUBJECT_TEACHER')) views.push('schedules');
+      views.push('schedules'); // All teachers may read the school calendar; schedule edits retain their existing permissions.
       if (teacherHas('SUBJECT_TEACHER') || teacherHas('CLASS_ADVISER')) views.push('sf2');
       return views;
     }
@@ -175,16 +186,16 @@
       titles = {
         dashboard: [dashboardName, classAdviser && subjectTeacher ? 'Your assigned subjects and advisory section at a glance.' : classAdviser ? 'Monitor your assigned section and official SF2 responsibilities.' : 'Monitor your assigned subject classes and record period attendance.'],
         students: [classAdviser && !subjectTeacher ? 'My advisory section' : 'My assigned learners', 'View only the learners in your assigned sections and subject schedules.'],
-        schedules: ['My subject schedules', 'View only your permanent and active substitute class assignments.'],
+        schedules: ['My schedules and school calendar', 'View your assigned classes and school calendar dates.'],
         sf2: [classAdviser && subjectTeacher ? 'My SF2 reports' : classAdviser ? 'Official section SF2' : 'Personal SF2 copy', classAdviser ? 'Generate the official consolidated section SF2 only for sections assigned to you as Class Adviser.' : 'Generate a personal attendance copy from your own subject-period records.']
       };
     } else {
       titles = {
         dashboard: ['School Administrator Dashboard', 'Manage school attendance operations, users, learner records, devices, schedules, and reporting.'],
         students: ['Student management', 'Register learners, maintain student details and photos, create student portal accounts, and manage QR cards.'],
-        schedules: ['Class schedules', 'Create and manage subject periods and permanent teacher assignments.'],
+        schedules: ['Schedules and school calendar', 'Manage subject periods, school calendar dates, and permanent teacher assignments.'],
         teachers: ['Teacher and staff management', 'Create school accounts, manage teacher designations, leave, schedules, substitutions, and class adviser assignments.'],
-        sf2: ['SF2 Report Generator', 'Generate the monthly TUVERA SF2 and collect official reports submitted by Class Advisers.']
+        sf2: ['SF2 Report Generator', 'Generate the monthly official SF2 and collect official reports submitted by Class Advisers.']
       };
     }
     const title = titles[view] || ['Dashboard', 'Attendance overview.'];
@@ -255,7 +266,7 @@
     if ($('studentRosterPanel')) $('studentRosterPanel').hidden = gateKeeper || departmentHead;
     if ($('studentForm')) $('studentForm').hidden = gateKeeper || departmentHead || $('studentForm').hidden;
     if ($('parentInviteModal')) $('parentInviteModal').hidden = true;
-    if ($('schedulesNav')) $('schedulesNav').hidden = gateKeeper || (teacher && !subjectTeacher);
+    if ($('schedulesNav')) $('schedulesNav').hidden = gateKeeper;
     if ($('sf2Nav')) $('sf2Nav').hidden = gateKeeper || (!admin && !departmentHead && !teacher);
     if ($('teachersNav')) {
       $('teachersNav').hidden = !(admin || departmentHead);
@@ -271,7 +282,6 @@
     if ($('adviserAssignmentForm')) $('adviserAssignmentForm').hidden = !admin;
     if ($('adviserAssignmentForm')) $('adviserAssignmentForm').closest('.adviser-assignments-card').hidden = !admin;
     if ($('sf2SubmissionsCard')) $('sf2SubmissionsCard').hidden = !(admin || departmentHead);
-    if ($('sardoCard')) $('sardoCard').hidden = !(admin || departmentHead);
     if ($('learnerSummaryCard')) $('learnerSummaryCard').hidden = gateKeeper;
     if ($('recentActivityCard')) $('recentActivityCard').hidden = gateKeeper;
     if ($('quickActionsCard')) $('quickActionsCard').hidden = gateKeeper;
@@ -290,7 +300,7 @@
         else if (admin) { label.textContent = 'Manage staff accounts'; if (detail) detail.textContent = 'Create staff accounts and assign teacher designations'; }
       }
       if (target === 'schedules' && label) {
-        if (teacher) { label.textContent = 'My subject schedules'; if (detail) detail.textContent = 'View only your assigned periods'; }
+        if (teacher) { label.textContent = 'My schedules and calendar'; if (detail) detail.textContent = 'View assigned periods and instructional dates'; }
         else if (departmentHead) { label.textContent = 'Monitor class schedules'; if (detail) detail.textContent = 'Review school periods and coverage'; }
         else if (admin) { label.textContent = 'Manage class schedules'; if (detail) detail.textContent = 'Create periods and assign permanent teachers'; }
       }
@@ -368,8 +378,6 @@
         ? 'Daily attendance is based on finalized subject records.'
         : 'Pending confirmation is not an absence count. A learner is counted Present after at least one accepted subject check-in; unconfirmed learners are not marked Absent.';
     }
-    if ($('sardoStatus')) $('sardoStatus').textContent = data.sardo?.monitoringEnabled ? 'Monitoring active' : 'Setup required';
-    if ($('sardoMessage')) $('sardoMessage').textContent = data.sardo?.message || 'SARDO monitoring is awaiting finalized attendance and excused/unexcused absence classification.';
     const rows = data.recent || [];
     $('recentRows').innerHTML = rows.length ? rows.map(row => {
       const date = new Date(row.occurredAt);
@@ -398,7 +406,7 @@
 
   async function getStudentQr(studentId) {
     const data = await api(`/api/students/${encodeURIComponent(studentId)}/qr`);
-    if (!data?.qrDataUrl) throw new Error(`Could not generate QR for ${studentId}.`);
+    if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(data?.qrDataUrl || '')) throw new Error(`Could not generate QR for ${studentId}.`);
     return data.qrDataUrl;
   }
 
@@ -414,20 +422,9 @@
     if (sections.includes(previous)) sectionSelect.value = previous;
   }
 
-  function makeQrCard(student, qrDataUrl, photoDataUrl) {
-    return `<article class="bulk-qr-card"><header>STUDENT IDENTIFICATION<br><small>SCHOOL ATTENDANCE</small></header><div class="bulk-qr-body">${photoDataUrl ? `<img class="bulk-qr-photo" src="${photoDataUrl}" alt="Student photo">` : '<div class="bulk-qr-photo bulk-qr-no-photo">PHOTO</div>'}<div class="bulk-qr-details"><strong>${esc(student.fullName || '')}</strong><span>Student ID: ${esc(student.studentId)}</span><span>${esc(student.gradeLevel)} · ${esc(student.section)}</span></div><img class="bulk-qr-code" src="${qrDataUrl}" alt="Student QR code"></div><footer>Present this QR code at the attendance station.</footer></article>`;
-  }
-
   async function generateBulkQrCards() {
     const feedback = $('bulkQrFeedback');
-    const grade = $('bulkQrGrade').value;
-    const section = $('bulkQrSection').value;
-    const search = ($('studentRosterSearch')?.value || '').trim().toLocaleLowerCase();
-    const selected = students.filter(student => selectedStudentIds.has(student.studentId) &&
-      (grade === 'ALL' || student.gradeLevel === grade) &&
-      (section === 'ALL' || student.section === section) &&
-      (!search || [student.fullName, student.studentId, student.lrn].some(value => String(value || '').toLocaleLowerCase().includes(search)))
-    );
+    const selected = students.filter(student => selectedStudentIds.has(student.studentId));
     if (!selected.length) { feedback.textContent = 'Select at least one student from the roster.'; return; }
     const button = $('printBulkQr'); button.disabled = true; feedback.textContent = `Preparing ${selected.length} card(s)…`;
     try {
@@ -464,8 +461,34 @@
     $('studentAccountPassword').focus();
   }
 
+  function filteredStudents() {
+    const grade = $('bulkQrGrade').value, section = $('bulkQrSection').value;
+    const search = ($('studentRosterSearch')?.value || '').trim().toLocaleLowerCase();
+    return students.filter(student => (grade === 'ALL' || student.gradeLevel === grade) && (section === 'ALL' || student.section === section) &&
+      (!search || [student.fullName, student.studentId, student.lrn].some(value => String(value || '').toLocaleLowerCase().includes(search))));
+  }
+  function currentStudentPage() { return filteredStudents().slice((studentPage - 1) * studentPageSize, studentPage * studentPageSize); }
+  async function loadVisibleRosterPhotos(visible, epoch) {
+    let position = 0;
+    async function worker() {
+      while (position < visible.length && epoch === studentRenderEpoch) {
+        const student = visible[position++]; if (!student.photoUrl || rosterPhotoCache.has(student.photoUrl)) continue;
+        const photo = await photoDataUrl(student.photoUrl);
+        if (epoch !== studentRenderEpoch) return;
+        if (photo) {
+          if (rosterPhotoCache.size >= 200) rosterPhotoCache.delete(rosterPhotoCache.keys().next().value);
+          rosterPhotoCache.set(student.photoUrl, photo);
+          const cell = Array.from($('studentRows').querySelectorAll('[data-roster-photo]')).find(item => item.dataset.rosterPhoto === student.studentId);
+          if (cell) { const image = document.createElement('img'); image.src = photo; image.className = 'student-photo-thumb'; image.alt = 'Student photo for ' + student.fullName; cell.replaceChildren(image); }
+        }
+      }
+    }
+    await Promise.all(Array.from({length:4}, worker));
+  }
+
   async function renderStudents() {
     const host = $('studentRows');
+    const epoch = ++studentRenderEpoch;
     const grade = $('bulkQrGrade').value;
     const section = $('bulkQrSection').value;
     const search = ($('studentRosterSearch')?.value || '').trim().toLocaleLowerCase();
@@ -479,28 +502,22 @@
   designations.includes('CLASS_ADVISER') ||
   designations.includes('SUBJECT_TEACHER')
 ));
-    const visible = students.filter(student =>
-      (grade === 'ALL' || student.gradeLevel === grade) &&
-      (section === 'ALL' || student.section === section) &&
-      (!search || [student.fullName, student.studentId, student.lrn].some(value => String(value || '').toLocaleLowerCase().includes(search)))
-    );
-    for (const id of [...selectedStudentIds]) if (!visible.some(student => student.studentId === id)) selectedStudentIds.delete(id);
+    const filtered = filteredStudents();
+    const pageCount = Math.max(1, Math.ceil(filtered.length / studentPageSize)); studentPage = Math.min(Math.max(1, studentPage), pageCount);
+    const visible = filtered.slice((studentPage - 1) * studentPageSize, studentPage * studentPageSize);
+    const knownIds = new Set(students.map(student => student.studentId));
+    for (const id of selectedStudentIds) if (!knownIds.has(id)) selectedStudentIds.delete(id);
+    $('studentPageSummary').textContent = `${filtered.length ? (studentPage-1)*studentPageSize+1 : 0}–${Math.min(studentPage*studentPageSize,filtered.length)} of ${filtered.length} matching learners · ${students.length} total · Page ${studentPage} of ${pageCount}`;
+    $('studentPreviousPage').disabled = studentPage <= 1; $('studentNextPage').disabled = studentPage >= pageCount;
     if (!visible.length) {
       host.innerHTML = '<tr><td colspan="9" class="empty-cell">No students are available for this filter.</td></tr>';
     } else {
-      const rows = await Promise.all(visible.map(async student => {
-        const photo = await photoDataUrl(student.photoUrl);
+      const rows = visible.map(student => {
+        const photo = rosterPhotoCache.get(student.photoUrl) || "";
         const avatar = photo ? `<img class="student-photo-thumb" src="${photo}" alt="Student photo for ${esc(student.fullName)}" loading="lazy">` : `<span class="student-photo-placeholder no-photo" aria-label="${student.hasPhoto ? 'Photo file missing' : 'No photo uploaded'}" title="${student.hasPhoto ? 'The database has a photo path but the file is missing from storage. Restore the storage/student-photos folder or upload the photo again.' : 'No photo has been uploaded yet. An administrator or Class Adviser can upload the photo.'}">${student.hasPhoto ? 'Missing' : 'No photo'}</span>`;
-        let qr = '';
-        if (canViewQr) {
-          qr = studentQrCache.get(student.studentId) || '';
-          if (!qr) {
-            try { qr = await getStudentQr(student.studentId); studentQrCache.set(student.studentId, qr); }
-            catch { qr = ''; }
-          }
-        }
+        const qr = studentQrCache.get(student.studentId) || '';
         const qrCell = canViewQr
-          ? (qr ? `<button type="button" class="student-qr-preview" data-view-qr="${esc(student.studentId)}" title="View or print QR"><img src="${qr}" alt="QR code for ${esc(student.studentId)}"></button>` : '<span class="qr-unavailable">QR unavailable</span>')
+          ? `<button type="button" class="${qr ? 'student-qr-preview' : 'outline-button'}" data-view-qr="${esc(student.studentId)}" title="View or print QR">${qr ? `<img src="${qr}" alt="QR code for ${esc(student.studentId)}">` : 'View QR'}</button>`
           : (gateKeeper ? '<span class="muted-inline">Gate scan only</span>' : '<span class="muted-inline">Not available</span>');
         const selection = admin ? `<input type="checkbox" class="student-select-box" data-select-student="${esc(student.studentId)}" ${selectedStudentIds.has(student.studentId) ? 'checked' : ''} aria-label="Select ${esc(student.fullName)}">` : '';
         const actions = canManage
@@ -510,9 +527,10 @@
         const accountCell = admin
           ? `<div class="student-row-actions"><span class="muted-inline">${accountExists ? `Active login · ${esc(student.studentAccountUsername)}` : 'No student login'}</span><button type="button" class="outline-button" data-student-account="${esc(student.studentId)}" data-account-exists="${accountExists ? '1' : '0'}">${accountExists ? 'Reset login' : 'Create login'}</button></div>`
           : '<span class="muted-inline">School admin only</span>';
-        return `<tr><td>${selection}</td><td>${avatar}</td><td>${esc(student.studentId)}</td><td>${esc(student.fullName)}</td><td>${esc(student.gradeLevel)}</td><td>${esc(student.section)}</td><td>${qrCell}</td><td>${actions}</td><td>${accountCell}</td></tr>`;
-      }));
+        return `<tr><td>${selection}</td><td><span data-roster-photo="${esc(student.studentId)}">${avatar}</span></td><td>${esc(student.studentId)}</td><td>${esc(student.fullName)}</td><td>${esc(student.gradeLevel)}</td><td>${esc(student.section)}</td><td>${qrCell}</td><td>${actions}</td><td>${accountCell}</td></tr>`;
+      });
       host.innerHTML = rows.join('');
+      loadVisibleRosterPhotos(visible, epoch).catch(error => showToast('Student photographs could not be loaded. ' + error.message, true));
       host.querySelectorAll('input[data-student-photo]').forEach(input => input.addEventListener('change', async () => {
         const file = input.files?.[0]; if (!file) return;
         input.disabled = true;
@@ -551,13 +569,8 @@
   }
 
   function updateStudentSelectionUi() {
-    const search = ($('studentRosterSearch')?.value || '').trim().toLocaleLowerCase();
-    const visible = students.filter(s =>
-      ($('bulkQrGrade').value === 'ALL' || s.gradeLevel === $('bulkQrGrade').value) &&
-      ($('bulkQrSection').value === 'ALL' || s.section === $('bulkQrSection').value) &&
-      (!search || [s.fullName, s.studentId, s.lrn].some(value => String(value || '').toLocaleLowerCase().includes(search)))
-    );
-    $('selectedStudentCount').textContent = `${selectedStudentIds.size} selected`;
+    const visible = currentStudentPage();
+    $('selectedStudentCount').textContent = `${selectedStudentIds.size} selected across pages`;
     $('selectAllStudents').checked = visible.length > 0 && visible.every(s => selectedStudentIds.has(s.studentId));
     $('selectAllStudents').indeterminate = visible.some(s => selectedStudentIds.has(s.studentId)) && !$('selectAllStudents').checked;
   }
@@ -591,7 +604,7 @@
   }
 
   function makeStudentCardMarkup(student, qr, photo) {
-    return `<article class="bulk-qr-card"><header>STUDENT IDENTIFICATION<br><small>SCHOOL ATTENDANCE</small></header><div class="bulk-qr-body">${photo ? `<img class="bulk-qr-photo" src="${photo}" alt="Student photo">` : '<div class="bulk-qr-photo bulk-qr-no-photo">PHOTO</div>'}<div class="bulk-qr-details"><strong>${esc(student.fullName || '')}</strong><span>Student ID: ${esc(student.studentId)}</span><span>${esc(student.gradeLevel)} · ${esc(student.section)}</span></div><img class="bulk-qr-code" src="${qr}" alt="Student QR code"></div><footer>Present this QR code at the attendance station.</footer></article>`;
+    return `<article class="bulk-qr-card"><header>STUDENT IDENTIFICATION<br><small>${esc(user?.schoolName || "AttendiGo")}</small></header><div class="bulk-qr-body">${photo ? `<img class="bulk-qr-photo" src="${photo}" alt="Student photo">` : '<div class="bulk-qr-photo bulk-qr-no-photo">PHOTO</div>'}<div class="bulk-qr-details"><strong>${esc(student.fullName || '')}</strong><span>Student ID: ${esc(student.studentId)}</span><span>${esc(student.gradeLevel)} · ${esc(student.section)}</span></div><img class="bulk-qr-code" src="${qr}" alt="Student QR code"></div><footer>Present this QR code at the attendance station.</footer></article>`;
   }
 
   function studentCardPrintCss() {
@@ -651,7 +664,9 @@
   }
 
   async function onStudentQrDecoded(decodedText) {
-    if (scannedStudent || scannedTeacher) return;
+    if (scannedStudent || scannedTeacher || resolvingScan) return;
+    resolvingScan = true;
+    try {
     const raw = String(decodedText || '').trim();
     const teacherMatch = raw.match(/^TCH:([0-9a-f-]{36})$/i);
     const studentMatch = raw.match(/^JHS:([0-9a-f-]{36})$/i);
@@ -696,6 +711,7 @@
     }
     scannedStudent = student;
     await showGatePersonResult(student, 'STUDENT');
+    } finally { resolvingScan = false; }
   }
 
   async function showGatePersonResult(person, personType) {
@@ -750,38 +766,48 @@
     if (isTeacherPerson) scannedTeacher = person;
   }
 
+  function lockAttendanceButtons(locked) {
+    for (const id of ['studentTimeIn', 'studentTimeOut', 'studentScanClear']) if ($(id)) $(id).disabled = locked;
+  }
+
+  async function queueTeacherPunch(eventType, teacher) {
+    const now = new Date();
+    return Local.enqueue(attendanceDb, {
+      eventId: crypto.randomUUID(), teacherUserId: teacher.userId, eventType,
+      occurredAt: now.toISOString(), schoolDate: schoolDateManila(now), attendanceScope: 'SCHOOL', periodId: null,
+      deviceId: `PORTAL-${user.userId}`, photoVerified: true,
+      metadata: { source: 'management-portal-teacher-scanner', photoVerified: true }
+    });
+  }
+
   async function recordTeacherGatePunch(eventType) {
-    if (!scannedTeacher) return;
+    if (!scannedTeacher || attendanceSaving) return;
     if (!$('studentPhotoVerified')?.checked) {
       showToast('Confirm that the registered photo matches the teacher before recording attendance.', true);
       return;
     }
+    if (!attendanceDb) return showToast('Local attendance storage is unavailable. Keep a manual attendance record and restore storage before scanning.', true);
+    const person = { ...scannedTeacher };
+    attendanceSaving = true; lockAttendanceButtons(true);
     try {
-      const result = await api('/api/gate/teacher-events', {
-        method: 'POST',
-        body: JSON.stringify({ teacherUserId: scannedTeacher.userId, eventType, occurredAt: new Date().toISOString(), schoolDate: schoolDateManila(), photoVerified: true })
-      });
-      const savedName = scannedTeacher.fullName;
+      const queued = await queueTeacherPunch(eventType, person);
       const label = eventType === 'TIME_IN' ? 'time-in' : 'time-out';
-      $('studentScanFeedback').textContent = `${savedName}: teacher ${label} recorded successfully.`;
-      $('studentScanFeedback').className = 'scanner-feedback is-success';
-      showToast(`TEACHER ATTENDANCE SAVED — ${savedName} ${label}.`);
-      scannedTeacher = null;
-      $('studentScanNotice').hidden = true;
-      $('studentScanResult').hidden = true;
+      const message = queued.added ? `${person.fullName}: teacher ${label} saved on this device; awaiting server acceptance.` : `This teacher ${label} is already saved (${queued.event.syncStatus}).`;
+      $('studentScanFeedback').textContent = message;
+      $('studentScanFeedback').className = 'scanner-feedback is-success'; showToast(message);
+      if (scannedTeacher?.userId === person.userId) { scannedTeacher = null; $('studentScanNotice').hidden = true; $('studentScanResult').hidden = true; }
+      await updateAttendanceQueue(); syncAttendanceQueue();
     } catch (error) {
-      showToast(error.message, true);
-      $('studentScanFeedback').textContent = error.message;
-      $('studentScanFeedback').className = 'scanner-feedback is-error';
-    }
+      const message = Local.storageMessage(error); showToast(message, true); $('studentScanFeedback').textContent = message; $('studentScanFeedback').className = 'scanner-feedback is-error';
+    } finally { attendanceSaving = false; lockAttendanceButtons(false); }
   }
 
   function schoolDateManila(date = new Date()) {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+    return Local.schoolDate(date);
   }
 
   async function recordStudentPunch(eventType) {
-    if (!scannedStudent) return;
+    if (!scannedStudent || attendanceSaving) return;
     if (user.role === 'GATE_KEEPER' && !$('studentPhotoVerified')?.checked) {
       showToast('Confirm that the registered photo matches the learner before recording attendance.', true);
       return;
@@ -793,21 +819,163 @@
       $('studentScanSetupModal').hidden = false;
       return;
     }
-    const event = { eventId: crypto.randomUUID(), studentId: scannedStudent.studentId, eventType, occurredAt: new Date().toISOString(), schoolDate: schoolDateManila(), attendanceScope: scope, periodId, deviceId: `PORTAL-${user.userId || user.username || 'USER'}`, metadata: { source: 'management-portal-student-scanner', ...(user.role === 'GATE_KEEPER' ? { photoVerified: true } : {}) } };
+    if (!attendanceDb) return showToast('Local attendance storage is unavailable. Keep a manual attendance record and restore storage before scanning.', true);
+    const person = { ...scannedStudent }, now = new Date();
+    const event = { eventId: crypto.randomUUID(), studentId: person.studentId, eventType, occurredAt: now.toISOString(), schoolDate: schoolDateManila(now), attendanceScope: scope, periodId, deviceId: `PORTAL-${user.userId}`, metadata: { source: 'management-portal-student-scanner', ...(user.role === 'GATE_KEEPER' ? { photoVerified: true } : {}) } };
+    attendanceSaving = true; lockAttendanceButtons(true);
     try {
-      const result = await api('/api/sync/events', { method: 'POST', body: JSON.stringify({ events: [event] }) });
-      const status = result.results?.[0]?.status;
-      if (status !== 'ACCEPTED' && status !== 'ALREADY_SYNCED') throw new Error(result.results?.[0]?.reason || `Attendance was not accepted (${status || 'unknown'}).`);
-      const savedName = scannedStudent.fullName;
-      const savedMessage = `${savedName}: ${eventType.replace('_', ' ')} recorded${result.results[0].late ? ' (LATE)' : ''}.`;
-      $('studentScanFeedback').textContent = savedMessage;
-      $('studentScanFeedback').className = 'scanner-feedback is-success';
-      showToast(`ATTENDANCE SAVED — ${savedMessage}`);
-      scannedStudent = null; scannedTeacher = null;
-      $('studentScanNotice').hidden = true;
-      $('studentScanResult').hidden = true;
-    } catch (error) { showToast(error.message, true); $('studentScanFeedback').textContent = error.message; }
+      const queued = await Local.enqueue(attendanceDb, event);
+      const message = queued.added ? `${person.fullName}: ${eventType.replace('_', ' ')} saved on this device; awaiting server acceptance.` : `This ${eventType.replace('_', ' ')} is already saved (${queued.event.syncStatus}).`;
+      $('studentScanFeedback').textContent = message; $('studentScanFeedback').className = 'scanner-feedback is-success'; showToast(message);
+      if (scannedStudent?.studentId === person.studentId) { scannedStudent = null; scannedTeacher = null; $('studentScanNotice').hidden = true; $('studentScanResult').hidden = true; }
+      await updateAttendanceQueue(); syncAttendanceQueue();
+    } catch (error) { const message = Local.storageMessage(error); showToast(message, true); $('studentScanFeedback').textContent = message; }
+    finally { attendanceSaving = false; lockAttendanceButtons(false); }
   }
+
+  async function updateAttendanceQueue(message) {
+    if (!attendanceDb || !attendanceQueueText) return;
+    const [counts, rejected, duplicates] = await Promise.all([Local.stats(attendanceDb, schoolDateManila()), Local.byStatus(attendanceDb, 'REJECTED'), Local.byStatus(attendanceDb, 'DUPLICATE')]);
+    const pending = counts.PENDING;
+    const review = rejected.concat(duplicates);
+    attendanceQueueText.textContent = message || attendanceQueueError || `${pending} attendance record(s) waiting for the school server. ${review.length} record(s) need review.`;
+    attendanceQueueButton.disabled = Boolean(attendanceSync) || !pending;
+    attendanceQueueButton.hidden = !pending;
+    attendanceQueueText.closest("section").hidden = !pending && !review.length && !message && !attendanceQueueError;
+    const details = $('attendanceQueueDetails');
+    details.replaceChildren();
+    for (const event of review.slice(-30)) {
+      const row = document.createElement('p');
+      row.textContent = `${event.schoolDate} · ${event.studentId || event.teacherUserId} · ${event.eventType.replace('_', ' ')} · ${event.syncStatus}: ${event.serverResult?.reason || 'The server already has this attendance.'}`;
+      details.append(row);
+    }
+    $('attendanceQueueReview').hidden = !review.length;
+  }
+
+  function syncAttendanceQueue() {
+    if (attendanceSync) return attendanceSync;
+    if (!attendanceDb) return Promise.resolve();
+    clearTimeout(attendanceRetry);
+    attendanceSync = (async () => {
+      try {
+        const run = Local.synchronizer({
+          pending: async () => await Local.pending(attendanceDb),
+          send: async events => {
+            const results = [];
+            const students = events.filter(event => !event.teacherUserId);
+            if (students.length) {
+              const response = await api('/api/sync/events', { method: 'POST', body: JSON.stringify({ events: students }) });
+              results.push(...Local.validateResults(students, response));
+            }
+            for (const event of events.filter(item => item.teacherUserId)) {
+              try {
+                const response = await api('/api/gate/teacher-events', { method: 'POST', body: JSON.stringify(event) });
+                if (response.event?.eventId !== event.eventId) throw new Error('The school server did not confirm this teacher attendance ID. The record is preserved for retry.');
+                results.push({ eventId: event.eventId, status: response.status || 'ACCEPTED' });
+              } catch (error) {
+                if ([400, 404, 409, 422].includes(error.status)) results.push({ eventId: event.eventId, status: 'REJECTED', reason: error.message });
+                else throw error;
+              }
+            }
+            return { results };
+          },
+          save: (events, results) => Local.acknowledge(attendanceDb, events, results),
+          onProgress: () => updateAttendanceQueue().catch(() => {})
+        });
+        const result = await run(); attendanceQueueError = "";
+        if (result.accepted || result.review) showToast(`${result.accepted} attendance record(s) accepted by the school server; ${result.review} need review.`, Boolean(result.review));
+      } catch (error) {
+        attendanceQueueError = 'Attendance remains saved on this device. ' + error.message;
+        await updateAttendanceQueue(attendanceQueueError);
+        if (!/session has expired/i.test(error.message) && ![400, 401, 403, 409, 413, 415, 422].includes(error.status)) attendanceRetry = setTimeout(syncAttendanceQueue, 30000);
+      }
+    })().catch(error => showToast('Local attendance queue could not be read. ' + error.message, true)).finally(async () => { attendanceSync = null; await updateAttendanceQueue(); });
+    return attendanceSync;
+  }
+
+  async function initAttendanceQueue() {
+    if (!['SCHOOL_ADMIN', 'TEACHER', 'GATE_KEEPER'].includes(user.role)) return;
+    const key = Local.profileKey(location.origin, { schoolId: user.schoolId, principalId: user.userId, role: user.role });
+    attendanceDb = await Local.open('attendigo-portal-' + encodeURIComponent(key));
+    const section = document.createElement('section');
+    section.className = 'surface-card attendance-queue-status'; section.setAttribute('aria-label', 'Local attendance queue');
+    section.innerHTML = '<div><strong>Attendance synchronization</strong><p id="attendanceQueueText" role="status" aria-live="polite"></p></div><button type="button" class="outline-button" id="attendanceQueueRetry">Retry pending attendance</button><details id="attendanceQueueReview" hidden><summary>Review rejected or duplicate attendance</summary><div id="attendanceQueueDetails"></div></details>';
+    document.querySelector('.school-heading').after(section);
+    attendanceQueueText = $('attendanceQueueText'); attendanceQueueButton = $('attendanceQueueRetry');
+    attendanceQueueButton.addEventListener('click', syncAttendanceQueue);
+    window.addEventListener('online', syncAttendanceQueue);
+    window.addEventListener('pagehide', () => clearTimeout(attendanceRetry));
+    await updateAttendanceQueue(); syncAttendanceQueue();
+  }
+
+  async function loadSchoolSettings() {
+    const admin = user?.role === 'SCHOOL_ADMIN'; $('schoolReportSettings').hidden = !admin;
+    if (!admin) return;
+    $('schoolReportSettingsFeedback').className = 'inline-feedback';
+    try {
+      const data = await api('/api/settings');
+      $('reportSchoolId').value = data.officialSchoolId || ''; $('reportSchoolYear').value = data.schoolYear || '';
+      $('reportStartTime').value = data.schoolStartTime || '07:30'; $('reportGraceMinutes').value = data.schoolGraceMinutes ?? 0;
+      $('schoolReportSettingsFeedback').textContent = data.officialSchoolId && data.schoolYear ? 'School settings loaded.' : 'Complete the official school ID and year before generating official SF2 exports.';
+    } catch (error) { $('schoolReportSettingsFeedback').className = 'inline-feedback error'; $('schoolReportSettingsFeedback').textContent = error.message; }
+  }
+  $('schoolSettingsForm').addEventListener('submit', async event => {
+    event.preventDefault(); const button = $('saveSchoolReportSettings');
+    if (button.disabled || user?.role !== 'SCHOOL_ADMIN' || !$('schoolSettingsForm').reportValidity()) return;
+    button.disabled = true;
+    try {
+      await api('/api/settings', { method: 'PUT', body: JSON.stringify({ officialSchoolId: $('reportSchoolId').value.trim(), schoolYear: $('reportSchoolYear').value.trim(), schoolStartTime: $('reportStartTime').value, schoolGraceMinutes: Number($('reportGraceMinutes').value) }) });
+      $('schoolReportSettingsFeedback').className = 'inline-feedback';
+      $('schoolReportSettingsFeedback').textContent = 'School and official report settings saved.'; invalidateSf2Preview(); showToast('School settings updated.');
+    } catch (error) { $('schoolReportSettingsFeedback').className = 'inline-feedback error'; $('schoolReportSettingsFeedback').textContent = error.message; }
+    finally { button.disabled = false; }
+  });
+
+  function invalidateSf2Preview() {
+    sf2PreviewData = null;
+    $('sf2Summary').hidden = true; $('sf2TableWrap').hidden = true;
+    $('sf2ExportButton').disabled = true; $('sf2SubmitButton').hidden = true;
+    $('sf2Feedback').textContent = 'The school calendar changed. Load a fresh preview before exporting or submitting SF2.';
+  }
+
+  async function loadCalendar() {
+    if (!['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'TEACHER'].includes(user?.role)) return;
+    if (!$('calendarMonth').value) $('calendarMonth').value = schoolDateManila().slice(0, 7);
+    $('calendarForm').hidden = user.role !== 'SCHOOL_ADMIN';
+    const month = $('calendarMonth').value;
+    if (!/^\d{4}-\d{2}$/.test(month)) return;
+    $('calendarFeedback').className = 'inline-feedback';
+    $('calendarFeedback').textContent = 'Loading school calendar…';
+    try {
+      const data = await api('/api/calendar?month=' + encodeURIComponent(month));
+      if (!Array.isArray(data.days)) throw new Error('The server returned an invalid calendar.');
+      if ($('calendarMonth').value !== month) return;
+      $('calendarRows').innerHTML = data.days.length ? data.days.map(day => `<tr><td>${esc(formatSchoolDate(day.date))}</td><td>${esc(day.title)}</td><td>${day.isInstructional ? 'Instructional · included in SF2' : 'No classes · excluded from SF2'}</td><td>${user.role === 'SCHOOL_ADMIN' ? `<button class="outline-button small-btn" type="button" data-calendar-remove="${esc(day.date)}">Remove override</button>` : 'View only'}</td></tr>`).join('') : '<tr><td colspan="4" class="empty-cell">No calendar overrides this month. Monday to Friday remain instructional.</td></tr>';
+      $('calendarFeedback').textContent = 'Calendar loaded from the school server. Attendance scan evidence is preserved on every date.';
+    } catch (error) { $('calendarFeedback').className = 'inline-feedback error'; $('calendarFeedback').textContent = error.message; $('calendarRows').innerHTML = '<tr><td colspan="4" class="empty-cell">Calendar could not be loaded. Refresh to try again.</td></tr>'; }
+  }
+
+  $('calendarMonth').addEventListener('change', loadCalendar);
+  $('refreshCalendar').addEventListener('click', loadCalendar);
+  $('calendarForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = $('saveCalendarDay'); if (button.disabled || user?.role !== 'SCHOOL_ADMIN') return;
+    if (!$('calendarForm').reportValidity()) return;
+    button.disabled = true;
+    try {
+      const date = $('calendarDate').value;
+      await api('/api/calendar/' + encodeURIComponent(date), { method: 'PUT', body: JSON.stringify({ title: $('calendarTitle').value.trim(), isInstructional: $('calendarInstructional').checked }) });
+      $('calendarMonth').value = date.slice(0, 7); await loadCalendar(); invalidateSf2Preview(); showToast('School calendar updated.');
+    } catch (error) { $('calendarFeedback').className = 'inline-feedback error'; $('calendarFeedback').textContent = error.message; }
+    finally { button.disabled = false; }
+  });
+  $('calendarRows').addEventListener('click', async event => {
+    const button = event.target.closest('[data-calendar-remove]'); if (!button || button.disabled || user?.role !== 'SCHOOL_ADMIN') return;
+    if (!confirm('Remove this calendar override and restore the usual weekday/weekend rule?')) return;
+    button.disabled = true;
+    try { await api('/api/calendar/' + encodeURIComponent(button.dataset.calendarRemove), { method: 'DELETE' }); await loadCalendar(); invalidateSf2Preview(); showToast('Calendar override removed.'); }
+    catch (error) { $('calendarFeedback').className = 'inline-feedback error'; $('calendarFeedback').textContent = error.message; button.disabled = false; }
+  });
 
   function renderPeriods() {
     $('scheduleRows').innerHTML = periods.length ? periods.map(period =>
@@ -1556,6 +1724,7 @@
     renderStats(dashboardData);
     if (!isDepartmentHead) renderStudents();
     renderPeriods();
+    await Promise.all([loadCalendar(), loadSchoolSettings()]);
     if (['SCHOOL_ADMIN', 'DEPARTMENT_HEAD'].includes(role)) renderTeachers();
     if (isDepartmentHead) renderDepartmentHeadOverview();
     if (['SCHOOL_ADMIN', 'DEPARTMENT_HEAD'].includes(role)) await loadGateMonitoring();
@@ -1773,6 +1942,7 @@
       return;
     }
     user = me.user;
+    try { await initAttendanceQueue(); } catch (error) { showToast('Local attendance storage is unavailable. ' + error.message, true); }
     sessionStorage.setItem(userKey, JSON.stringify(user));
     $('userDisplay').textContent = user.displayName || user.username;
     if ($('userRole')) $('userRole').textContent = user.role.replaceAll('_', ' ');
@@ -1888,26 +2058,35 @@
       $('accountMenuButton').setAttribute('aria-expanded', 'false');
     }
   });
-  $('profileMenuButton').addEventListener('click', () => showToast('Profile editing will be added in the next account-management update.'));
-  $('settingsMenuButton').addEventListener('click', () => showToast('Account settings will be added in the next account-management update.'));
+  $('profileMenuButton').addEventListener('click', () => {
+    if (!user) return;
+    let dialog = $('accountProfileDialog');
+    if (!dialog) { dialog = document.createElement('dialog'); dialog.id = 'accountProfileDialog'; dialog.className = 'account-profile-dialog'; dialog.setAttribute('aria-labelledby', 'accountProfileTitle'); document.body.append(dialog); }
+    const expires = sessionStorage.getItem('schoolAttendance.expiresAt');
+    dialog.innerHTML = `<h2 id="accountProfileTitle">My profile</h2><dl><dt>Name</dt><dd>${esc(user.displayName || user.username)}</dd><dt>Username</dt><dd>${esc(user.username)}</dd><dt>Role</dt><dd>${esc(user.role.replaceAll('_', ' '))}</dd><dt>School</dt><dd>${esc(user.schoolName || 'Platform administration')}</dd><dt>School code</dt><dd>${esc(user.schoolCode || 'Not applicable')}</dd><dt>Session expires</dt><dd>${esc(expires && Number.isFinite(Date.parse(expires)) ? new Date(expires).toLocaleString('en-PH', {timeZone:'Asia/Manila'}) + ' (Asia/Manila)' : 'Managed by the server')}</dd></dl><p>Contact your school administrator to update account details or reset your password.</p><form method="dialog"><button class="primary-button">Close</button></form>`;
+    $('accountDropdown').hidden = true; dialog.showModal();
+  });
   $('logoutButton').addEventListener('click', async () => {
+    clearTimeout(attendanceRetry);
     try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* clear local session regardless */ }
     clearSession();
     window.location.replace('/portal-login.html');
   });
 
-  $('studentRosterSearch').addEventListener('input', () => { renderStudents(); updateStudentSelectionUi(); });
+  $('studentRosterSearch').addEventListener('input', () => { studentPage = 1; renderStudents(); });
+  $('studentPreviousPage').addEventListener('click', () => { studentPage--; renderStudents(); });
+  $('studentNextPage').addEventListener('click', () => { studentPage++; renderStudents(); });
+  $('clearStudentSelection').addEventListener('click', () => { selectedStudentIds.clear(); renderStudents(); });
   $('closeStudentQrPreview').addEventListener('click', () => { $('studentQrPreviewModal').hidden = true; });
   $('closeStudentQrPreviewBottom').addEventListener('click', () => { $('studentQrPreviewModal').hidden = true; });
   $('studentQrPreviewModal').addEventListener('click', event => {
     if (event.target === $('studentQrPreviewModal')) $('studentQrPreviewModal').hidden = true;
   });
-  $('bulkQrGrade').addEventListener('change', () => refreshBulkQrSections());
   $('printBulkQr').addEventListener('click', generateBulkQrCards);
-  $('bulkQrSection').addEventListener('change', () => renderStudents());
-  $('bulkQrGrade').addEventListener('change', () => { refreshBulkQrSections(); renderStudents(); });
+  $('bulkQrSection').addEventListener('change', () => { studentPage = 1; renderStudents(); });
+  $('bulkQrGrade').addEventListener('change', () => { studentPage = 1; refreshBulkQrSections(); renderStudents(); });
   $('selectAllStudents').addEventListener('change', () => {
-    const visible = students.filter(s => ($('bulkQrGrade').value === 'ALL' || s.gradeLevel === $('bulkQrGrade').value) && ($('bulkQrSection').value === 'ALL' || s.section === $('bulkQrSection').value));
+    const visible = currentStudentPage();
     visible.forEach(s => $('selectAllStudents').checked ? selectedStudentIds.add(s.studentId) : selectedStudentIds.delete(s.studentId));
     renderStudents();
   });
@@ -2007,8 +2186,8 @@
   function openParentInvite(student) {
     const schoolCode = user.schoolCode || '';
     const registerUrl = `${window.location.origin}/parent-register.html`;
-    const parentName = $('newParentName').value.trim();
-    const mobile = $('newParentMobile').value.trim();
+    const parentName = student.parentName || '';
+    const mobile = student.parentMobile || '';
     const message = [
       `Hello${parentName ? ' ' + parentName : ''}!`,
       `Your child ${student.fullName} (${student.studentId}) has been registered in the school attendance system.`,
@@ -2073,7 +2252,7 @@
       const created = await api('/api/students', { method: 'POST', body: JSON.stringify(payload) });
       const photoFile = $('newStudentPhoto').files?.[0];
       if (photoFile) await uploadStudentPhoto(created.student.studentId, photoFile);
-      const inviteStudent = { fullName: payload.fullName, studentId: created.student.studentId, gradeLevel: payload.gradeLevel, section: payload.section };
+      const inviteStudent = { fullName: payload.fullName, studentId: created.student.studentId, gradeLevel: payload.gradeLevel, section: payload.section, parentName: payload.parentName, parentMobile: payload.parentMobile };
       $('studentForm').reset();
       $('newSection').innerHTML = '<option value="">Select grade level first</option>';
       $('newSection').disabled = true;

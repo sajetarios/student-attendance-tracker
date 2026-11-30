@@ -3,6 +3,8 @@ require('dotenv').config();
 
 const express = require('express');
 const { createPool } = require('./db');
+const { createAsyncApp } = require('./async-app');
+const { isUuid, isValidSchoolDate, timestampError, validateAttendanceEvent, isLateForPeriod, sameEvent } = require('./attendance-domain');
 const { configureProxy, httpsRedirect, createRateLimiter } = require('./http-security');
 const { STUDENT_PHOTO_ROOT, TEACHER_PHOTO_ROOT } = require('./storage-paths');
 const { runMigrations } = require('./scripts/migrate');
@@ -17,9 +19,12 @@ const { hashPassword } = require('./auth-security');
 const { createAuthMiddleware } = require('./auth-middleware');
 const { registerParentRoutes } = require('./parent-routes');
 const { registerStudentRoutes } = require('./student-routes');
+const { registerCalendarRoutes } = require('./calendar-routes');
+const { storePhoto } = require('./private-storage');
 
-const app = express();
-const pool = createPool();
+function createApplication({ pool = createPool() } = {}) {
+const app = createAsyncApp(express);
+app.locals.pool = pool;
 app.disable('x-powered-by');
 configureProxy(app);
 app.use(httpsRedirect);
@@ -47,14 +52,18 @@ const requireSchoolAdminOrTeacher = requireSchoolRoles('SCHOOL_ADMIN', 'TEACHER'
 const requireSchoolUser = requireSchoolRoles('SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'TEACHER');
 const requireSchoolAdminOrDepartmentHead = requireSchoolRoles('SCHOOL_ADMIN', 'DEPARTMENT_HEAD');
 const validText = value => typeof value === 'string' && value.trim().length > 0;
+// Administrative schedule changes are infrequent. Serialize them within a school
+// so conflict checks and their writes cannot race across app processes.
+const lockSchoolSchedules = (client, schoolId) => client.query(
+  'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`school-schedules:${schoolId}`]
+);
 registerParentRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerStudentRoutes(app, pool, { authenticateSchoolClient, requireSchoolAdmin });
 const registerSf2Routes = require('./sf2-routes');
 registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolUser, requireSchoolAdmin, requireSchoolAdminOrDepartmentHead });
+registerCalendarRoutes(app, pool, { authenticateSchoolClient, requireSchoolUser, requireSchoolAdmin });
 
 
-const isUuid = value => typeof value === 'string' &&
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 
 // Teacher management is available only to the authenticated School Administrator.
 // All reads/writes are scoped to req.auth.schoolId; callers cannot submit a school_id.
@@ -151,7 +160,7 @@ app.get('/api/teachers', authenticateSchoolClient, requireSchoolAdminOrDepartmen
     }
     return res.json({ teachers: result.rows });
   } catch (err) {
-    console.error('Teacher list failed:', err.message);
+    console.error('Teacher list failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not load teachers.' });
   }
 });
@@ -172,7 +181,7 @@ app.get('/api/school-users', authenticateSchoolClient, requireSchoolAdmin, async
     );
     return res.json({ users: result.rows });
   } catch (err) {
-    console.error('School account list failed:', err.message);
+    console.error('School account list failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not load school accounts.' });
   }
 });
@@ -198,26 +207,30 @@ app.post('/api/school-users', authenticateSchoolClient, requireSchoolAdmin, asyn
   try { passwordHash = await hashPassword(password); }
   catch (err) { return res.status(400).json({ error: err.message || 'Password does not meet requirements.' }); }
 
+  const client = await pool.connect();
   try {
-    const created = await pool.query(
+    await client.query('BEGIN');
+    const created = await client.query(
       `INSERT INTO school_users (school_id, username, display_name, password_hash, role, teacher_designations, teacher_qr_token)
        VALUES ($1,$2,$3,$4,$5,$6, CASE WHEN $5='TEACHER' THEN gen_random_uuid() ELSE NULL END)
        RETURNING user_id AS "userId", username, display_name AS "displayName", role,
                  teacher_designations AS "teacherDesignations", active, created_at AS "createdAt"`,
       [req.auth.schoolId, username.trim(), displayName.trim(), passwordHash, role, designations]
     );
-    await pool.query(
+    await client.query(
       `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
        VALUES($1,'SCHOOL',$2,'SCHOOL_ADMIN_CREATE_ACCOUNT','school_user',$3,$4::jsonb)`,
       [req.auth.schoolId, req.auth.userId, created.rows[0].userId,
        JSON.stringify({ username: username.trim(), role, teacherDesignations: designations })]
     );
+    await client.query('COMMIT');
     return res.status(201).json({ user: created.rows[0] });
   } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
     if (err.code === '23505') return res.status(409).json({ error: 'That username is already used by an account in this school.' });
-    console.error('School account creation failed:', err.message);
+    console.error('School account creation failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not create school account.' });
-  }
+  } finally { client.release(); }
 });
 
 // Gate Keeper monitoring is available to the School Administrator only.
@@ -246,7 +259,7 @@ app.get('/api/admin/gatekeeper-monitoring', authenticateSchoolClient, requireSch
     );
     return res.json({ gateKeepers: result.rows, schoolDate: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date()) });
   } catch (err) {
-    console.error('Gate Keeper monitoring failed:', err.message);
+    console.error('Gate Keeper monitoring failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not load Gate Keeper monitoring.' });
   }
 });
@@ -272,7 +285,7 @@ app.get('/api/admin/teacher-gate-attendance', authenticateSchoolClient, requireS
     );
     return res.json({ events: result.rows, schoolDate });
   } catch (err) {
-    console.error('Teacher gate attendance list failed:', err.message);
+    console.error('Teacher gate attendance list failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not load teacher gate attendance.' });
   }
 });
@@ -297,7 +310,7 @@ app.get('/api/class-adviser-assignments', authenticateSchoolClient,
       );
       return res.json({ assignments: result.rows });
     } catch (err) {
-      console.error('Class adviser assignments load failed:', err.message);
+      console.error('Class adviser assignments load failed:', err.code || err.name);
       return res.status(500).json({ error: 'Could not load class adviser assignments.' });
     }
   });
@@ -308,8 +321,10 @@ app.post('/api/class-adviser-assignments', authenticateSchoolClient, requireScho
       !validText(section) || section.trim().length > 100) {
     return res.status(400).json({ error: 'Select an active Class Adviser and provide a valid grade and section.' });
   }
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
+    await client.query('BEGIN');
+    const result = await client.query(
       `INSERT INTO class_adviser_assignments(school_id, adviser_user_id, grade_level, section, assigned_by)
        VALUES($1,$2,$3,$4,$5)
        ON CONFLICT(school_id,grade_level,section) DO UPDATE
@@ -318,39 +333,45 @@ app.post('/api/class-adviser-assignments', authenticateSchoolClient, requireScho
                  grade_level AS "gradeLevel", section`,
       [req.auth.schoolId, adviserUserId, gradeLevel.trim(), section.trim(), req.auth.userId]
     );
-    await pool.query(
+    await client.query(
       `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
        VALUES($1,'SCHOOL',$2,'SCHOOL_ADMIN_ASSIGN_CLASS_ADVISER','class_adviser_assignment',$3,$4::jsonb)`,
       [req.auth.schoolId, req.auth.userId, result.rows[0].assignmentId,
        JSON.stringify({ adviserUserId, gradeLevel: gradeLevel.trim(), section: section.trim() })]
     );
+    await client.query('COMMIT');
     return res.status(201).json({ assignment: result.rows[0] });
   } catch (err) {
-    if (err.code === '23514') return res.status(400).json({ error: err.message });
-    console.error('Class adviser assignment failed:', err.message);
+    await client.query('ROLLBACK').catch(() => {});
+    if (err.code === '23514') return res.status(400).json({ error: 'Choose an active teacher with the Class Adviser designation.' });
+    console.error('Class adviser assignment failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not assign the Class Adviser.' });
-  }
+  } finally { client.release(); }
 });
 
 app.delete('/api/class-adviser-assignments/:assignmentId', authenticateSchoolClient, requireSchoolAdmin, async (req, res) => {
   if (!isUuid(req.params.assignmentId)) return res.status(400).json({ error: 'Invalid class adviser assignment ID.' });
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
+    await client.query('BEGIN');
+    const result = await client.query(
       `DELETE FROM class_adviser_assignments
        WHERE school_id=$1 AND assignment_id=$2
        RETURNING grade_level, section, adviser_user_id`, [req.auth.schoolId, req.params.assignmentId]
     );
-    if (!result.rowCount) return res.status(404).json({ error: 'Class adviser assignment not found.' });
-    await pool.query(
+    if (!result.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Class adviser assignment not found.' }); }
+    await client.query(
       `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
        VALUES($1,'SCHOOL',$2,'SCHOOL_ADMIN_UNASSIGN_CLASS_ADVISER','class_adviser_assignment',$3,$4::jsonb)`,
       [req.auth.schoolId, req.auth.userId, req.params.assignmentId, JSON.stringify(result.rows[0])]
     );
+    await client.query('COMMIT');
     return res.json({ ok: true });
   } catch (err) {
-    console.error('Class adviser unassignment failed:', err.message);
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('Class adviser unassignment failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not remove the Class Adviser assignment.' });
-  }
+  } finally { client.release(); }
 });
 
 app.patch('/api/teachers/:userId/designations', authenticateSchoolClient, requireSchoolAdmin, async (req, res) => {
@@ -361,32 +382,36 @@ app.patch('/api/teachers/:userId/designations', authenticateSchoolClient, requir
   if (!designations.length || designations.some(value => !['CLASS_ADVISER', 'SUBJECT_TEACHER'].includes(value))) {
     return res.status(400).json({ error: 'Select Subject Teacher, Class Adviser, or both.' });
   }
+  const client = await pool.connect();
   try {
+    await client.query('BEGIN');
     if (!designations.includes('CLASS_ADVISER')) {
-      const assigned = await pool.query(
+      const assigned = await client.query(
         'SELECT 1 FROM class_adviser_assignments WHERE school_id=$1 AND adviser_user_id=$2 LIMIT 1',
         [req.auth.schoolId, req.params.userId]
       );
-      if (assigned.rowCount) return res.status(409).json({ error: 'Remove this teacher\'s Class Adviser section assignments before removing the designation.' });
+      if (assigned.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Remove this teacher\'s Class Adviser section assignments before removing the designation.' }); }
     }
-    const updated = await pool.query(
+    const updated = await client.query(
       `UPDATE school_users SET teacher_designations=$3, updated_at=NOW()
        WHERE school_id=$1 AND user_id=$2 AND role='TEACHER'
        RETURNING user_id AS "userId", teacher_designations AS "teacherDesignations"`,
       [req.auth.schoolId, req.params.userId, designations]
     );
-    if (!updated.rowCount) return res.status(404).json({ error: 'Teacher account not found in this school.' });
-    await pool.query(
+    if (!updated.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Teacher account not found in this school.' }); }
+    await client.query(
       `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
        VALUES($1,'SCHOOL',$2,'SCHOOL_ADMIN_UPDATE_TEACHER_DESIGNATIONS','school_user',$3,$4::jsonb)`,
       [req.auth.schoolId, req.auth.userId, req.params.userId, JSON.stringify({ teacherDesignations: designations })]
     );
+    await client.query('COMMIT');
     return res.json({ teacher: updated.rows[0] });
   } catch (err) {
-    if (err.code === '23514') return res.status(409).json({ error: err.message });
-    console.error('Teacher designation update failed:', err.message);
+    await client.query('ROLLBACK').catch(() => {});
+    if (err.code === '23514') return res.status(409).json({ error: 'Remove or reassign the teacher’s schedules and advisory sections before removing a designation.' });
+    console.error('Teacher designation update failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not update teacher designations.' });
-  }
+  } finally { client.release(); }
 });
 
 app.post('/api/teachers', authenticateSchoolClient, requireSchoolAdmin, async (req, res) => {
@@ -398,7 +423,7 @@ app.post('/api/teachers', authenticateSchoolClient, requireSchoolAdmin, async (r
   if (!validText(username) || username.trim().length > 80 ||
       !validText(displayName) || displayName.trim().length > 160 ||
       typeof password !== 'string' || password.length < 12 || password.length > 256) {
-    return res.status(400).json({ error: 'Provide a username (1â€“80 characters), display name (1â€“160 characters), and password (12â€“256 characters).' });
+    return res.status(400).json({ error: 'Provide a username (1–80 characters), display name (1–160 characters), and password (12–256 characters).' });
   }
   let passwordHash;
   try {
@@ -427,7 +452,7 @@ app.post('/api/teachers', authenticateSchoolClient, requireSchoolAdmin, async (r
   } catch (err) {
     await client.query('ROLLBACK');
     if (err.code === '23505') return res.status(409).json({ error: 'That username is already used by an account in this school.' });
-    console.error('Teacher creation failed:', err.message);
+    console.error('Teacher creation failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not create teacher account.' });
   } finally {
     client.release();
@@ -437,7 +462,9 @@ app.post('/api/teachers', authenticateSchoolClient, requireSchoolAdmin, async (r
 app.patch('/api/teachers/:userId', authenticateSchoolClient, requireSchoolAdmin, async (req, res) => {
   if (!isUuid(req.params.userId)) return res.status(400).json({ error: 'Invalid teacher account ID.' });
   const { active, displayName } = req.body || {};
-  if (typeof active !== 'boolean' && !(typeof displayName === 'string' && displayName.trim().length > 0 && displayName.trim().length <= 160)) {
+  if ((active === undefined && displayName === undefined) ||
+      (active !== undefined && typeof active !== 'boolean') ||
+      (displayName !== undefined && (!validText(displayName) || displayName.trim().length > 160))) {
     return res.status(400).json({ error: 'Provide a valid active value or display name.' });
   }
   const client = await pool.connect();
@@ -487,7 +514,7 @@ app.patch('/api/teachers/:userId', authenticateSchoolClient, requireSchoolAdmin,
     return res.json({ teacher: updated.rows[0] });
   } catch (err) {
     await client.query('ROLLBACK');
-    console.error('Teacher update failed:', err.message);
+    console.error('Teacher update failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not update teacher account.' });
   } finally {
     client.release();
@@ -542,7 +569,7 @@ app.post('/api/teachers/:userId/leave', authenticateSchoolClient, requireSchoolA
     return res.json({ teacher: result.rows[0] });
   } catch (err) {
     await client.query('ROLLBACK');
-    console.error('Teacher leave update failed:', err.message);
+    console.error('Teacher leave update failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not place teacher on leave.' });
   } finally {
     client.release();
@@ -594,7 +621,7 @@ app.post('/api/teachers/:userId/return', authenticateSchoolClient, requireSchool
     return res.json({ teacher: result.rows[0], endedTemporaryCovers: endedCovers.rowCount });
   } catch (err) {
     await client.query('ROLLBACK');
-    console.error('Teacher return failed:', err.message);
+    console.error('Teacher return failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not reactivate teacher account.' });
   } finally {
     client.release();
@@ -607,12 +634,13 @@ app.post('/api/teachers/:userId/substitutions', authenticateSchoolClient, requir
   const { substituteTeacherUserId, periodId, startDate, endDate } = req.body || {};
   if (!isUuid(substituteTeacherUserId) || !isUuid(periodId) ||
       !isValidSchoolDate(startDate) || !isValidSchoolDate(endDate) || endDate < startDate ||
-      String(req.params.userId) === String(substituteTeacherUserId)) {
+      String(req.params.userId).toLowerCase() === String(substituteTeacherUserId).toLowerCase()) {
     return res.status(400).json({ error: 'Select a substitute teacher, class schedule, and valid coverage dates.' });
   }
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    await lockSchoolSchedules(client, req.auth.schoolId);
     const original = await client.query(
       `SELECT user_id, display_name, teacher_status, active,
               to_char(leave_start_date, 'YYYY-MM-DD') AS leave_start_date,
@@ -633,7 +661,7 @@ app.post('/api/teachers/:userId/substitutions', authenticateSchoolClient, requir
         startDate < absent.leave_start_date || endDate > absent.expected_return_date ||
         (absent.leave_auto_reactivate && endDate >= absent.expected_return_date)) {
       await client.query('ROLLBACK');
-      return res.status(400).json({ error: 'Coverage dates must fall within this teacherâ€™s saved leave period.' });
+      return res.status(400).json({ error: 'Coverage dates must fall within this teacher’s saved leave period.' });
     }
     const permanentAssignment = await client.query(
       `SELECT 1 FROM teacher_period_assignments
@@ -648,6 +676,7 @@ app.post('/api/teachers/:userId/substitutions', authenticateSchoolClient, requir
       `SELECT user_id, username, display_name FROM school_users
        WHERE school_id=$1 AND user_id=$2 AND role='TEACHER' AND active=TRUE
          AND COALESCE(teacher_status, 'ACTIVE')='ACTIVE'
+         AND 'SUBJECT_TEACHER'=ANY(teacher_designations)
        FOR UPDATE`,
       [req.auth.schoolId, substituteTeacherUserId]
     );
@@ -674,7 +703,7 @@ app.post('/api/teachers/:userId/substitutions', authenticateSchoolClient, requir
       return res.status(409).json({ error: 'This teacher already has a permanent assignment to that class schedule.' });
     }
     const overlap = await client.query(
-      `SELECT 1
+      `SELECT 1 WHERE EXISTS (SELECT 1
        FROM teacher_period_substitutions existing
        JOIN class_periods existing_period
          ON existing_period.school_id=existing.school_id AND existing_period.period_id=existing.period_id
@@ -684,22 +713,21 @@ app.post('/api/teachers/:userId/substitutions', authenticateSchoolClient, requir
            (existing.period_id=$3 AND existing.original_teacher_user_id=$2)
            OR (existing.substitute_teacher_user_id=$6
                AND existing_period.start_time < $8::time AND $7::time < existing_period.end_time)
-           OR EXISTS (
+         )
+       ) OR EXISTS (
              SELECT 1 FROM teacher_period_assignments permanent
              JOIN class_periods permanent_period
                ON permanent_period.school_id=permanent.school_id AND permanent_period.period_id=permanent.period_id
              WHERE permanent.school_id=$1 AND permanent.teacher_user_id=$6
                AND permanent.period_id <> $3 AND permanent_period.active=TRUE
                AND permanent_period.start_time < $8::time AND $7::time < permanent_period.end_time
-           )
-         )
-       LIMIT 1`,
+           )`,
       [req.auth.schoolId, req.params.userId, periodId, startDate, endDate,
        substituteTeacherUserId, period.rows[0].start_time, period.rows[0].end_time]
     );
     if (overlap.rowCount) {
       await client.query('ROLLBACK');
-      return res.status(409).json({ error: 'The selected teacher already has an overlapping substitute assignment for this time period.' });
+      return res.status(409).json({ error: 'The selected teacher or class already has an overlapping permanent or substitute assignment.' });
     }
     const inserted = await client.query(
       `INSERT INTO teacher_period_substitutions
@@ -731,7 +759,7 @@ app.post('/api/teachers/:userId/substitutions', authenticateSchoolClient, requir
     });
   } catch (err) {
     await client.query('ROLLBACK');
-    console.error('Temporary teacher substitution failed:', err.message);
+    console.error('Temporary teacher substitution failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not assign the temporary substitute.' });
   } finally {
     client.release();
@@ -744,6 +772,7 @@ app.delete('/api/teacher-substitutions/:substitutionId', authenticateSchoolClien
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    await lockSchoolSchedules(client, req.auth.schoolId);
     const cancelled = await client.query(
       `UPDATE teacher_period_substitutions
        SET status='CANCELLED', cancelled_at=NOW(), updated_at=NOW()
@@ -768,7 +797,7 @@ app.delete('/api/teacher-substitutions/:substitutionId', authenticateSchoolClien
     return res.json({ ok: true });
   } catch (err) {
     await client.query('ROLLBACK');
-    console.error('Temporary substitute cancellation failed:', err.message);
+    console.error('Temporary substitute cancellation failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not cancel the substitute assignment.' });
   } finally {
     client.release();
@@ -783,8 +812,9 @@ app.post('/api/periods/:periodId/assignments', authenticateSchoolClient, require
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    await lockSchoolSchedules(client, req.auth.schoolId);
     const period = await client.query(
-      `SELECT period_id, period_name FROM class_periods
+      `SELECT period_id, period_name, start_time, end_time FROM class_periods
        WHERE school_id=$1 AND period_id=$2 AND active=TRUE FOR UPDATE`,
       [req.auth.schoolId, req.params.periodId]
     );
@@ -795,7 +825,7 @@ app.post('/api/periods/:periodId/assignments', authenticateSchoolClient, require
     const teacher = await client.query(
       `SELECT user_id, username, display_name FROM school_users
        WHERE school_id=$1 AND user_id=$2 AND role='TEACHER' AND active=TRUE
-         AND 'SUBJECT_TEACHER'=ANY(teacher_designations)`,
+         AND 'SUBJECT_TEACHER'=ANY(teacher_designations) FOR UPDATE`,
       [req.auth.schoolId, teacherUserId]
     );
     if (!teacher.rowCount) {
@@ -815,8 +845,27 @@ app.post('/api/periods/:periodId/assignments', authenticateSchoolClient, require
     if (existingOwner.rowCount) {
       await client.query('ROLLBACK');
       return res.status(409).json({
-        error: `This schedule already has a permanent teacher (${existingOwner.rows[0].display_name}). Use temporary substitute coverage from that teacherâ€™s On Leave row instead.`
+        error: `This schedule already has a permanent teacher (${existingOwner.rows[0].display_name}). Use temporary substitute coverage from that teacher’s On Leave row instead.`
       });
+    }
+    const overlapping = await client.query(
+      `SELECT 1 WHERE EXISTS (
+         SELECT 1 FROM teacher_period_assignments a
+         JOIN class_periods p ON p.school_id=a.school_id AND p.period_id=a.period_id
+         WHERE a.school_id=$1 AND a.teacher_user_id=$2 AND a.period_id<>$3 AND p.active=TRUE
+           AND p.start_time < $5::time AND $4::time < p.end_time
+       ) OR EXISTS (
+         SELECT 1 FROM teacher_period_substitutions s
+         JOIN class_periods p ON p.school_id=s.school_id AND p.period_id=s.period_id
+         WHERE s.school_id=$1 AND s.substitute_teacher_user_id=$2 AND s.status='ACTIVE'
+           AND s.end_date >= (NOW() AT TIME ZONE 'Asia/Manila')::date AND p.active=TRUE
+           AND p.start_time < $5::time AND $4::time < p.end_time
+       )`,
+      [req.auth.schoolId, teacherUserId, req.params.periodId, period.rows[0].start_time, period.rows[0].end_time]
+    );
+    if (overlapping.rowCount) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'This teacher already has an overlapping permanent or substitute assignment.' });
     }
     const assignment = await client.query(
       `INSERT INTO teacher_period_assignments(school_id, teacher_user_id, period_id)
@@ -840,7 +889,7 @@ app.post('/api/periods/:periodId/assignments', authenticateSchoolClient, require
     });
   } catch (err) {
     await client.query('ROLLBACK');
-    console.error('Teacher schedule assignment failed:', err.message);
+    console.error('Teacher schedule assignment failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not assign teacher to schedule.' });
   } finally {
     client.release();
@@ -854,6 +903,7 @@ app.delete('/api/periods/:periodId/assignments/:teacherUserId', authenticateScho
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    await lockSchoolSchedules(client, req.auth.schoolId);
     const activeCover = await client.query(
       `SELECT 1 FROM teacher_period_substitutions
        WHERE school_id=$1 AND period_id=$2 AND original_teacher_user_id=$3
@@ -887,7 +937,7 @@ app.delete('/api/periods/:periodId/assignments/:teacherUserId', authenticateScho
     return res.json({ ok: true });
   } catch (err) {
     await client.query('ROLLBACK');
-    console.error('Teacher schedule unassignment failed:', err.message);
+    console.error('Teacher schedule unassignment failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not remove teacher assignment.' });
   } finally {
     client.release();
@@ -949,32 +999,23 @@ async function isTeacherAssigned(client, schoolId, teacherId, periodId, schoolDa
   return result.rowCount > 0;
 }
 
-function localTimeHHMM(iso) {
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
-  }).format(new Date(iso));
-}
-function isLateForPeriod(iso, period) {
-  const [h, m] = localTimeHHMM(iso).split(':').map(Number);
-  const [sh, sm] = String(period.start_time).slice(0, 5).split(':').map(Number);
-  return (h * 60 + m) > (sh * 60 + sm + Number(period.grace_minutes || 0));
-}
-function isValidSchoolDate(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
 app.get('/health', async (_req, res) => {
+  if (app.locals.stopping) return res.status(503).json({ status: 'stopping' });
   let database = 'up';
   try { await pool.query('SELECT 1'); } catch { database = 'down'; }
   return res.status(database === 'up' ? 200 : 503).json({
     ok: database === 'up', database, service: 'school-attendance-api',
-    build: 'roles-sf2-workflow-responsive-2026-11-11', security: 'session-and-school-device-auth'
+    build: require('./package.json').version, security: 'session-and-school-device-auth'
   });
 });
 
 // Grade-to-section options for student registration. Sections are derived from active class schedules.
+app.get('/api/client-context', authenticateSchoolClient, requireSchoolClient, (req, res) => {
+  return res.json({ schoolId: req.auth.schoolId, schoolName: req.auth.schoolName,
+    principalId: req.auth.userId || req.auth.deviceId, role: req.auth.role || 'DEVICE',
+    ...(req.auth.deviceId ? { deviceId: req.auth.deviceId } : {}) });
+});
+
 app.get('/api/sections', authenticateSchoolClient, requireSchoolUser, async (req, res) => {
   const gradeLevel = typeof req.query.gradeLevel === 'string' ? req.query.gradeLevel.trim() : '';
   if (!gradeLevel || gradeLevel.length > 40) return res.status(400).json({ error: 'Select a valid grade level.' });
@@ -1008,7 +1049,7 @@ app.get('/api/sections', authenticateSchoolClient, requireSchoolUser, async (req
     const result = await pool.query(`SELECT DISTINCT section FROM (${teacherSections}) available_sections ORDER BY section`, params);
     return res.json({ sections: result.rows.map(row => row.section) });
   } catch (err) {
-    console.error('Section options failed:', err.message);
+    console.error('Section options failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not load sections.' });
   }
 });
@@ -1034,7 +1075,7 @@ app.post('/api/gate/lookup', authenticateSchoolClient, requireSchoolRoles('GATE_
       photoUrl: `/api/gate/photo/${encodeURIComponent(qrToken)}`
     }});
   } catch (err) {
-    console.error('Gate QR lookup failed:', err.message);
+    console.error('Gate QR lookup failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not verify this student QR code.' });
   }
 });
@@ -1061,7 +1102,7 @@ app.get('/api/gate/photo/:qrToken', authenticateSchoolClient, requireSchoolRoles
     res.setHeader('Content-Disposition', 'inline');
     return fs.createReadStream(absolute).on('error', () => { if (!res.headersSent) res.status(404).end(); else res.destroy(); }).pipe(res);
   } catch (err) {
-    if (err.code !== 'ENOENT') console.error('Gate photo retrieval failed:', err.message);
+    if (err.code !== 'ENOENT') console.error('Gate photo retrieval failed:', err.code || err.name);
     return res.status(404).end();
   }
 });
@@ -1088,7 +1129,7 @@ app.post('/api/gate/teacher-lookup', authenticateSchoolClient, requireSchoolRole
       photoUrl: `/api/gate/teacher/photo/${encodeURIComponent(qrToken)}`
     }});
   } catch (err) {
-    console.error('Gate teacher QR lookup failed:', err.message);
+    console.error('Gate teacher QR lookup failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not verify this teacher QR code.' });
   }
 });
@@ -1114,57 +1155,70 @@ app.get('/api/gate/teacher/photo/:qrToken', authenticateSchoolClient, requireSch
     res.setHeader('Content-Disposition', 'inline');
     return fs.createReadStream(absolute).on('error', () => { if (!res.headersSent) res.status(404).end(); else res.destroy(); }).pipe(res);
   } catch (err) {
-    if (err.code !== 'ENOENT') console.error('Teacher gate photo retrieval failed:', err.message);
+    if (err.code !== 'ENOENT') console.error('Teacher gate photo retrieval failed:', err.code || err.name);
     return res.status(404).end();
   }
 });
 
 app.post('/api/gate/teacher-events', authenticateSchoolClient, requireSchoolRoles('GATE_KEEPER'), async (req, res) => {
-  const teacherUserId = String(req.body?.teacherUserId || '').trim();
+  const teacherUserId = String(req.body?.teacherUserId || '').trim().toLowerCase();
   const eventType = String(req.body?.eventType || '').toUpperCase();
   const occurredAt = req.body?.occurredAt;
   const schoolDate = req.body?.schoolDate;
-  if (!isUuid(teacherUserId) || !['TIME_IN','TIME_OUT'].includes(eventType) ||
-      !Number.isFinite(Date.parse(occurredAt)) || !isValidSchoolDate(schoolDate) ||
-      req.body?.photoVerified !== true) {
-    return res.status(400).json({ error: 'A verified teacher photo, valid time-in/time-out action, timestamp, and school date are required.' });
+  const eventId = String(req.body?.eventId || crypto.randomUUID()).toLowerCase();
+  if (!isUuid(teacherUserId) || !isUuid(eventId) || !['TIME_IN', 'TIME_OUT'].includes(eventType) || req.body?.photoVerified !== true) {
+    return res.status(400).json({ error: 'A verified teacher photo, valid event ID, teacher and time-in/time-out action are required.' });
   }
-  const manilaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date(occurredAt));
-  if (manilaDate !== schoolDate) return res.status(400).json({ error: 'The selected school date does not match the scan time in Asia/Manila.' });
+  const timeError = timestampError(occurredAt, schoolDate);
+  if (timeError) return res.status(400).json({ error: timeError });
+  const client = await pool.connect();
   try {
-    const teacher = await pool.query(
-      `SELECT display_name FROM school_users
-       WHERE school_id=$1 AND user_id=$2 AND role='TEACHER' AND active=TRUE AND teacher_photo_path IS NOT NULL`,
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`teacher-attendance:${req.auth.schoolId}:${teacherUserId}`]);
+    const teacher = await client.query(
+      `SELECT display_name FROM school_users WHERE school_id=$1 AND user_id=$2 AND role='TEACHER' AND active=TRUE AND teacher_photo_path IS NOT NULL`,
       [req.auth.schoolId, teacherUserId]
     );
-    if (!teacher.rowCount) return res.status(404).json({ error: 'Active teacher or registered teacher photo not found.' });
+    if (!teacher.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Active teacher or registered teacher photo not found.' }); }
+    const replay = await client.query('SELECT *, school_date::text AS date FROM teacher_gate_events WHERE event_id=$1', [eventId]);
+    if (replay.rowCount) {
+      const row = replay.rows[0];
+      const matches = row.school_id === req.auth.schoolId && row.teacher_user_id === teacherUserId.toLowerCase() &&
+        row.recorded_by_user_id === req.auth.userId && row.event_type === eventType && row.date === schoolDate && new Date(row.occurred_at).getTime() === Date.parse(occurredAt);
+      await client.query('COMMIT');
+      if (!matches) return res.status(409).json({ error: 'This event ID has already been used for a different record.' });
+      return res.json({ event: { eventId: row.event_id, eventType: row.event_type, occurredAt: row.occurred_at }, teacherName: teacher.rows[0].display_name, alreadySynced: true, status: 'ALREADY_SYNCED' });
+    }
     if (eventType === 'TIME_OUT') {
-      const timeIn = await pool.query(
-        `SELECT occurred_at FROM teacher_gate_events
-         WHERE school_id=$1 AND teacher_user_id=$2 AND school_date=$3::date AND event_type='TIME_IN'`,
+      const timeIn = await client.query(
+        `SELECT occurred_at FROM teacher_gate_events WHERE school_id=$1 AND teacher_user_id=$2 AND school_date=$3::date AND event_type='TIME_IN'`,
         [req.auth.schoolId, teacherUserId, schoolDate]
       );
-      if (!timeIn.rowCount) return res.status(409).json({ error: 'Record the teacher time-in before recording time-out.' });
-      if (new Date(occurredAt) <= new Date(timeIn.rows[0].occurred_at)) return res.status(400).json({ error: 'Time-out must be later than the recorded time-in.' });
+      if (!timeIn.rowCount || Date.parse(occurredAt) <= new Date(timeIn.rows[0].occurred_at).getTime()) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'Record an earlier teacher time-in before this time-out.' });
+      }
     }
-    const saved = await pool.query(
-      `INSERT INTO teacher_gate_events(school_id, teacher_user_id, event_type, occurred_at, school_date, recorded_by_user_id, photo_verified)
-       VALUES($1,$2,$3,$4,$5::date,$6,TRUE)
+    const saved = await client.query(
+      `INSERT INTO teacher_gate_events(event_id, school_id, teacher_user_id, event_type, occurred_at, school_date, recorded_by_user_id, photo_verified)
+       VALUES($1,$2,$3,$4,$5,$6::date,$7,TRUE)
        ON CONFLICT (school_id, teacher_user_id, school_date, event_type) DO NOTHING
        RETURNING event_id AS "eventId", event_type AS "eventType", occurred_at AS "occurredAt"`,
-      [req.auth.schoolId, teacherUserId, eventType, occurredAt, schoolDate, req.auth.userId]
+      [eventId, req.auth.schoolId, teacherUserId, eventType, occurredAt, schoolDate, req.auth.userId]
     );
-    if (!saved.rowCount) return res.status(409).json({ error: `Teacher ${eventType.replace('_',' ').toLowerCase()} has already been recorded for this date.` });
-    await pool.query(
+    if (!saved.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ error: `Teacher ${eventType.replace('_', ' ').toLowerCase()} has already been recorded for this date.` }); }
+    await client.query(
       `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
        VALUES($1,'SCHOOL',$2,'GATE_KEEPER_RECORD_TEACHER_ATTENDANCE','teacher_gate_event',$3,$4::jsonb)`,
       [req.auth.schoolId, req.auth.userId, saved.rows[0].eventId, JSON.stringify({ teacherUserId, eventType, schoolDate })]
-    ).catch(err => console.error('Teacher gate audit log failed:', err.message));
-    return res.status(201).json({ event: saved.rows[0], teacherName: teacher.rows[0].display_name });
-  } catch (err) {
-    console.error('Teacher gate event failed:', err.message);
-    return res.status(500).json({ error: 'Could not record teacher gate attendance.' });
-  }
+    );
+    await client.query('COMMIT');
+    return res.status(201).json({ event: saved.rows[0], teacherName: teacher.rows[0].display_name, status: 'ACCEPTED' });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('Teacher gate event failed:', error.code || error.name);
+    return res.status(error.code === '23505' ? 409 : 500).json({ error: error.code === '23505' ? 'An event with this ID already exists.' : 'Could not record teacher gate attendance.' });
+  } finally { client.release(); }
 });
 
 // Roster: school-scoped for all principals; teacher results are limited to their assigned grade/sections.
@@ -1204,7 +1258,7 @@ app.get('/api/students', authenticateSchoolClient, requireSchoolClient, requireS
       photoUrl: student.hasPhoto ? `/api/students/${encodeURIComponent(student.studentId)}/photo?v=${encodeURIComponent(student.updatedAt?.toISOString?.() || student.updatedAt || '')}` : null
     })), fetchedAt: new Date().toISOString() });
   } catch (err) {
-    console.error('Student roster failed:', err.message);
+    console.error('Student roster failed:', err.code || err.name);
     res.status(500).json({ error: 'Could not load students.' });
   }
 });
@@ -1215,7 +1269,10 @@ app.get('/api/students', authenticateSchoolClient, requireSchoolClient, requireS
 // The school ID is always derived from the authenticated session, never from the request body.
 app.post('/api/students', authenticateSchoolClient, requireSchoolAdminOrTeacher, async (req, res) => {
   const { studentId, lrn, fullName, gradeLevel, section, parentName, parentMobile } = req.body || {};
-  if (![studentId, fullName, gradeLevel, section, parentMobile].every(validText)) {
+  if (![studentId, fullName, gradeLevel, section, parentMobile].every(validText) ||
+      studentId.trim().length > 200 || fullName.trim().length > 200 || gradeLevel.trim().length > 40 || section.trim().length > 100 ||
+      parentMobile.trim().length > 30 || (lrn != null && (typeof lrn !== 'string' || lrn.trim().length > 30)) ||
+      (parentName != null && (typeof parentName !== 'string' || parentName.trim().length > 160))) {
     return res.status(400).json({ error: 'Student ID, full name, grade, section, and parent mobile are required.' });
   }
   const isTeacher = req.auth.role === 'TEACHER';
@@ -1244,14 +1301,8 @@ app.post('/api/students', authenticateSchoolClient, requireSchoolAdminOrTeacher,
     try {
       await client.query('BEGIN');
       const qrToken = require('crypto').randomUUID();
-      // Teachers can create new records only. Admins retain the existing same-school upsert behavior.
-      const conflictAction = isTeacher
-        ? 'ON CONFLICT(student_id) DO NOTHING'
-        : `ON CONFLICT(student_id) DO UPDATE SET
-             lrn=EXCLUDED.lrn, full_name=EXCLUDED.full_name, grade_level=EXCLUDED.grade_level,
-             section=EXCLUDED.section, parent_name=EXCLUDED.parent_name,
-             parent_mobile=EXCLUDED.parent_mobile, active=TRUE, updated_at=NOW()
-           WHERE students.school_id=EXCLUDED.school_id`;
+      // Registration is insert-only; corrections use the audited PATCH workflow.
+      const conflictAction = 'ON CONFLICT(student_id) DO NOTHING';
       const result = await client.query(
         `INSERT INTO students(school_id, student_id, lrn, full_name, grade_level, section,
                              parent_name, parent_mobile, qr_token)
@@ -1266,12 +1317,12 @@ app.post('/api/students', authenticateSchoolClient, requireSchoolAdminOrTeacher,
         await client.query('ROLLBACK');
         return res.status(409).json({ error: isTeacher
           ? 'That student ID is already in use. Teachers cannot edit existing student records.'
-          : 'That student ID is already used by another school.' });
+          : 'That student ID is already registered. Use Edit to change an existing learner.' });
       }
-      if (isTeacher) {
+      {
         await client.query(
           `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
-           VALUES($1,'SCHOOL',$2,'TEACHER_CREATE_STUDENT','student',$3,$4::jsonb)`,
+           VALUES($1,'SCHOOL',$2,'REGISTER_STUDENT','student',$3,$4::jsonb)`,
           [req.auth.schoolId, req.auth.userId, cleanStudentId,
            JSON.stringify({ gradeLevel: cleanGrade, section: cleanSection })]
         );
@@ -1285,7 +1336,7 @@ app.post('/api/students', authenticateSchoolClient, requireSchoolAdminOrTeacher,
       client.release();
     }
   } catch (err) {
-    console.error('Student save failed:', err.message);
+    console.error('Student save failed:', err.code || err.name);
     if (err.code === '23505') return res.status(409).json({ error: 'That LRN is already registered.' });
     return res.status(500).json({ error: 'Could not save student.' });
   }
@@ -1409,7 +1460,7 @@ app.patch('/api/students/:studentId', authenticateSchoolClient, requireSchoolAdm
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     if (err.code === '23505') return res.status(409).json({ error: 'That LRN is already registered.' });
-    console.error('Student update failed:', err.message);
+    console.error('Student update failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not update student information.' });
   } finally {
     client.release();
@@ -1455,104 +1506,38 @@ app.get('/api/students/:studentId/photo', authenticateSchoolClient, requireSchoo
     res.setHeader('Content-Disposition', 'inline');
     return fs.createReadStream(absolute).on('error', () => { if (!res.headersSent) res.status(404).end(); else res.destroy(); }).pipe(res);
   } catch (err) {
-    if (err.code !== 'ENOENT') console.error('Student photo retrieval failed:', err.message);
+    if (err.code !== 'ENOENT') console.error('Student photo retrieval failed:', err.code || err.name);
     return res.status(err.code === 'ENOENT' ? 404 : 500).json({ error: 'Could not retrieve student photo.' });
   }
 });
 
-// Upload or replace a student's photo. The binary request is capped at 5 MB and verified by file signature.
+// Private photo writes lock their record and commit the file reference with its audit.
+function uploadPhoto(kind) {
+  return async (req, res) => {
+    if (kind === 'student' && req.auth.role === 'TEACHER' && !req.auth.teacherDesignations?.includes('CLASS_ADVISER')) {
+      return res.status(403).json({ error: 'Only an assigned Class Adviser may replace learner photos.' });
+    }
+    if (kind === 'teacher' && !isUuid(req.params.userId)) return res.status(400).json({ error: 'Invalid teacher ID.' });
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Select a JPG, PNG, or WebP photo up to 5 MB.' });
+    const detected = photoMimeFromBuffer(req.body);
+    if (!detected || req.headers['content-type'] !== detected.mime) return res.status(415).json({ error: 'Upload a valid JPG, PNG, or WebP image.' });
+    try {
+      await storePhoto({ pool, schoolId: req.auth.schoolId, actorId: req.auth.userId, kind,
+        entityId: kind === 'student' ? req.params.studentId : req.params.userId,
+        buffer: req.body, ...detected, adviserId: req.auth.role === 'TEACHER' ? req.auth.userId : null });
+      return res.json(kind === 'student'
+        ? { ok: true, photoUrl: `/api/students/${encodeURIComponent(req.params.studentId)}/photo?v=${Date.now()}` }
+        : { ok: true, hasTeacherPhoto: true });
+    } catch (error) {
+      console.error('Private photo write failed:', error.code || error.name);
+      return res.status(error.status === 404 ? 404 : 500).json({ error: error.status === 404 ? error.message : 'Could not save the photo. Your previous photo is preserved.' });
+    }
+  };
+}
 app.put('/api/students/:studentId/photo', authenticateSchoolClient, requireSchoolAdminOrTeacher,
-  express.raw({ type: '*/*', limit: '5mb' }), async (req, res) => {
-    if (req.auth.role === 'TEACHER' && !req.auth.teacherDesignations?.includes('CLASS_ADVISER')) {
-      return res.status(403).json({ error: 'Only a designated Class Adviser may upload or replace learner photos.' });
-    }
-    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Select a JPG, PNG, or WebP photo (maximum 5 MB).' });
-    const detected = photoMimeFromBuffer(req.body);
-    if (!detected || req.headers['content-type'] !== detected.mime) {
-      return res.status(415).json({ error: 'Unsupported photo. Upload a valid JPG, PNG, or WebP image.' });
-    }
-    try {
-      const params = [req.auth.schoolId, req.params.studentId];
-      let teacherScope = '';
-      if (req.auth.role === 'TEACHER') {
-        params.push(req.auth.userId);
-        teacherScope = ` AND EXISTS (SELECT 1 FROM class_adviser_assignments ca WHERE ca.school_id=s.school_id AND ca.adviser_user_id=$3 AND ca.grade_level=s.grade_level AND ca.section=s.section)`;
-      }
-      const student = await pool.query(
-        `SELECT s.student_id, s.photo_path FROM students s WHERE s.school_id=$1 AND s.student_id=$2 AND s.active=TRUE${teacherScope}`,
-        params
-      );
-      if (!student.rowCount) return res.status(404).json({ error: 'Student not found in your authorized school/classes.' });
-      const schoolDir = path.join(STUDENT_PHOTO_ROOT, String(req.auth.schoolId));
-      await fsp.mkdir(schoolDir, { recursive: true });
-      const filename = `${crypto.randomUUID()}${detected.ext}`;
-      const absolute = path.join(schoolDir, filename);
-      const relative = path.join(String(req.auth.schoolId), filename);
-      await fsp.writeFile(absolute, req.body, { flag: 'wx', mode: 0o600 });
-      try {
-        await pool.query(
-          `UPDATE students SET photo_path=$3, updated_at=NOW() WHERE school_id=$1 AND student_id=$2`,
-          [req.auth.schoolId, req.params.studentId, relative]
-        );
-      } catch (dbError) {
-        await fsp.unlink(absolute).catch(() => {});
-        throw dbError;
-      }
-      if (student.rows[0].photo_path) {
-        const oldPath = path.resolve(STUDENT_PHOTO_ROOT, student.rows[0].photo_path);
-        if (oldPath.startsWith(STUDENT_PHOTO_ROOT + path.sep)) await fsp.unlink(oldPath).catch(() => {});
-      }
-      await pool.query(
-        `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
-         VALUES($1,'SCHOOL',$2,'SCHOOL_UPLOAD_STUDENT_PHOTO','student',$3,$4::jsonb)`,
-        [req.auth.schoolId, req.auth.userId, req.params.studentId, JSON.stringify({ mimeType: detected.mime, bytes: req.body.length })]
-      ).catch(err => console.error('Student photo audit log failed:', err.message));
-      return res.json({ ok: true, photoUrl: `/api/students/${encodeURIComponent(req.params.studentId)}/photo?v=${Date.now()}` });
-    } catch (err) {
-      console.error('Student photo upload failed:', err.message);
-      return res.status(500).json({ error: 'Could not save student photo.' });
-    }
-  }
-);
-
-// School Administrator manages private teacher photos and prints individual teacher gate QR badges.
+  express.raw({ type: '*/*', limit: '5mb' }), uploadPhoto('student'));
 app.put('/api/teachers/:userId/photo', authenticateSchoolClient, requireSchoolAdmin,
-  express.raw({ type: '*/*', limit: '5mb' }), async (req, res) => {
-    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Select a JPG, PNG, or WebP teacher photo (maximum 5 MB).' });
-    const detected = photoMimeFromBuffer(req.body);
-    if (!detected || req.headers['content-type'] !== detected.mime) return res.status(415).json({ error: 'Unsupported photo. Upload a valid JPG, PNG, or WebP image.' });
-    try {
-      const existing = await pool.query(
-        `SELECT teacher_photo_path FROM school_users WHERE school_id=$1 AND user_id=$2 AND role='TEACHER'`,
-        [req.auth.schoolId, req.params.userId]
-      );
-      if (!existing.rowCount) return res.status(404).json({ error: 'Teacher account not found in this school.' });
-      const schoolDir = path.join(TEACHER_PHOTO_ROOT, String(req.auth.schoolId));
-      await fsp.mkdir(schoolDir, { recursive: true });
-      const filename = `${crypto.randomUUID()}${detected.ext}`;
-      const absolute = path.join(schoolDir, filename);
-      const relative = path.join(String(req.auth.schoolId), filename);
-      await fsp.writeFile(absolute, req.body, { flag: 'wx', mode: 0o600 });
-      try {
-        await pool.query(`UPDATE school_users SET teacher_photo_path=$3, updated_at=NOW() WHERE school_id=$1 AND user_id=$2 AND role='TEACHER'`,
-          [req.auth.schoolId, req.params.userId, relative]);
-      } catch (dbError) { await fsp.unlink(absolute).catch(() => {}); throw dbError; }
-      if (existing.rows[0].teacher_photo_path) {
-        const oldPath = path.resolve(TEACHER_PHOTO_ROOT, existing.rows[0].teacher_photo_path);
-        if (oldPath.startsWith(TEACHER_PHOTO_ROOT + path.sep)) await fsp.unlink(oldPath).catch(() => {});
-      }
-      await pool.query(
-        `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
-         VALUES($1,'SCHOOL',$2,'SCHOOL_UPLOAD_TEACHER_PHOTO','school_user',$3,$4::jsonb)`,
-        [req.auth.schoolId, req.auth.userId, req.params.userId, JSON.stringify({ mimeType: detected.mime, bytes: req.body.length })]
-      ).catch(err => console.error('Teacher photo audit log failed:', err.message));
-      return res.json({ ok: true, hasTeacherPhoto: true });
-    } catch (err) {
-      console.error('Teacher photo upload failed:', err.message);
-      return res.status(500).json({ error: 'Could not save teacher photo.' });
-    }
-  }
-);
+  express.raw({ type: '*/*', limit: '5mb' }), uploadPhoto('teacher'));
 
 app.get('/api/teachers/:userId/qr', authenticateSchoolClient, requireSchoolAdmin, async (req, res) => {
   try {
@@ -1567,7 +1552,7 @@ app.get('/api/teachers/:userId/qr', authenticateSchoolClient, requireSchoolAdmin
     const qrCode = await QRCode.toDataURL(`TCH:${teacher.qrToken}`, { width: 360, margin: 2, errorCorrectionLevel: 'H' });
     return res.json({ teacher: { userId: teacher.userId, username: teacher.username, displayName: teacher.displayName, hasTeacherPhoto: teacher.hasTeacherPhoto }, qrCode });
   } catch (err) {
-    console.error('Teacher QR generation failed:', err.message);
+    console.error('Teacher QR generation failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not generate teacher gate QR.' });
   }
 });
@@ -1600,7 +1585,7 @@ app.get('/api/students/:studentId/qr', authenticateSchoolClient, requireSchoolAd
     });
     return res.json({ qrDataUrl: dataUrl });
   } catch (err) {
-    console.error('QR generation failed:', err.message);
+    console.error('QR generation failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not generate student QR code.' });
   }
 });
@@ -1614,33 +1599,47 @@ app.get('/api/settings', authenticateSchoolClient, requireSchoolUser, async (req
     const settings = Object.fromEntries(result.rows.map(row => [row.setting_key, row.setting_value]));
     return res.json({
       schoolStartTime: settings.school_start_time?.time || null,
-      schoolGraceMinutes: settings.school_start_time?.graceMinutes ?? 0
+      schoolGraceMinutes: settings.school_start_time?.graceMinutes ?? 0,
+      officialSchoolId: typeof settings.school_id === 'string' ? settings.school_id : (settings.school_id?.value || ''),
+      schoolYear: typeof settings.school_year === 'string' ? settings.school_year : (settings.school_year?.value || ''),
+      schoolName: req.auth.schoolName
     });
   } catch (err) {
-    console.error('Settings read failed:', err.message);
+    console.error('Settings read failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not load settings.' });
   }
 });
 
 app.put('/api/settings', authenticateSchoolClient, requireSchoolAdmin, async (req, res) => {
-  const { schoolStartTime, schoolGraceMinutes = 0 } = req.body || {};
+  const { schoolStartTime, schoolGraceMinutes = 0, officialSchoolId, schoolYear } = req.body || {};
   if (!validText(schoolStartTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(schoolStartTime) ||
-      !Number.isInteger(Number(schoolGraceMinutes)) || Number(schoolGraceMinutes) < 0 || Number(schoolGraceMinutes) > 240) {
-    return res.status(400).json({ error: 'Provide a valid school start time and grace minutes from 0 to 240.' });
+      !Number.isInteger(Number(schoolGraceMinutes)) || Number(schoolGraceMinutes) < 0 || Number(schoolGraceMinutes) > 240 ||
+      (officialSchoolId !== undefined && officialSchoolId !== '' && (typeof officialSchoolId !== 'string' || !/^\d{6}$/.test(officialSchoolId))) ||
+      (schoolYear !== undefined && schoolYear !== '' && (typeof schoolYear !== 'string' || !/^\d{4}-\d{4}$/.test(schoolYear) || Number(schoolYear.slice(5)) !== Number(schoolYear.slice(0, 4)) + 1))) {
+    return res.status(400).json({ error: 'Provide a valid start time, grace minutes (0–240), six-digit official school ID, and consecutive school year (for example 2026-2027).' });
   }
+  const client = await pool.connect();
   try {
-    await pool.query(
-      `INSERT INTO school_settings(school_id, setting_key, setting_value)
-       VALUES($1,'school_start_time',$2::jsonb)
-       ON CONFLICT(school_id,setting_key)
-       DO UPDATE SET setting_value=EXCLUDED.setting_value, updated_at=NOW()`,
-      [req.auth.schoolId, JSON.stringify({ time: schoolStartTime, graceMinutes: Number(schoolGraceMinutes) })]
+    await client.query('BEGIN');
+    const settings = [['school_start_time', { time: schoolStartTime, graceMinutes: Number(schoolGraceMinutes) }]];
+    if (officialSchoolId !== undefined) settings.push(['school_id', officialSchoolId]);
+    if (schoolYear !== undefined) settings.push(['school_year', schoolYear]);
+    for (const [key, value] of settings) await client.query(
+      `INSERT INTO school_settings(school_id, setting_key, setting_value) VALUES($1,$2,$3::jsonb)
+       ON CONFLICT(school_id,setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value, updated_at=NOW()`,
+      [req.auth.schoolId, key, JSON.stringify(value)]
     );
+    await client.query(
+      `INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)
+       VALUES($1,'SCHOOL',$2,'SCHOOL_SETTINGS_UPDATE','school',$4,$3::jsonb)`,
+      [req.auth.schoolId, req.auth.userId, JSON.stringify({ keys: settings.map(([key]) => key) }), req.auth.schoolId]
+    );
+    await client.query('COMMIT');
     return res.json({ ok: true });
-  } catch (err) {
-    console.error('Settings save failed:', err.message);
-    return res.status(500).json({ error: 'Could not save settings.' });
-  }
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally { client.release(); }
 });
 
 app.get('/api/periods', authenticateSchoolClient, requireSchoolUser, async (req, res) => {
@@ -1679,7 +1678,7 @@ app.get('/api/periods', authenticateSchoolClient, requireSchoolUser, async (req,
     );
     return res.json({ periods: result.rows });
   } catch (err) {
-    console.error('Period list failed:', err.message);
+    console.error('Period list failed:', err.code || err.name);
     return res.status(500).json({ error: 'Could not load periods.' });
   }
 });
@@ -1701,6 +1700,7 @@ app.post('/api/periods', authenticateSchoolClient, requireSchoolAdminOrTeacher, 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    await lockSchoolSchedules(client, req.auth.schoolId);
     if (isTeacher) {
       const conflict = await client.query(
         `SELECT EXISTS (
@@ -1712,6 +1712,12 @@ app.post('/api/periods', authenticateSchoolClient, requireSchoolAdminOrTeacher, 
                a.teacher_user_id=$2
                OR (p.grade_level=$5 AND (p.section IS NULL OR p.section=$6))
              )
+         ) OR EXISTS (
+           SELECT 1 FROM teacher_period_substitutions s
+           JOIN class_periods p ON p.school_id=s.school_id AND p.period_id=s.period_id
+           WHERE s.school_id=$1 AND s.substitute_teacher_user_id=$2 AND s.status='ACTIVE'
+             AND s.end_date >= (NOW() AT TIME ZONE 'Asia/Manila')::date AND p.active=TRUE
+             AND p.start_time < $4::time AND $3::time < p.end_time
          ) AS conflict`,
         [req.auth.schoolId, req.auth.userId, startTime, endTime, gradeLevel.trim(), section.trim()]
       );
@@ -1750,7 +1756,7 @@ app.post('/api/periods', authenticateSchoolClient, requireSchoolAdminOrTeacher, 
     return res.status(201).json({ period, assignedToCreator: isTeacher });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
-    console.error('Period creation failed:', err.message);
+    console.error('Period creation failed:', err.code || err.name);
     return res.status(400).json({ error: 'Could not create schedule. Check for duplicate or conflicting entries.' });
   } finally {
     client.release();
@@ -1774,17 +1780,29 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
   const results = [];
   try {
     await client.query('BEGIN');
+    // Deterministic lock order prevents concurrent multi-student batches from
+    // deadlocking. The database unique index remains the final guard.
+    const lockKeys = new Set();
     for (const event of events) {
-      if (!event || !event.eventId || !event.studentId || !event.eventType || !event.occurredAt ||
-          !isValidSchoolDate(event.schoolDate) || !event.attendanceScope ||
-          !['TIME_IN', 'TIME_OUT'].includes(event.eventType) ||
-          !['SCHOOL', 'CLASS'].includes(event.attendanceScope) ||
-          (event.attendanceScope === 'CLASS' && !event.periodId) ||
-          (event.attendanceScope === 'SCHOOL' && event.periodId) ||
-          !Number.isFinite(Date.parse(event.occurredAt))) {
-        results.push({ eventId: event?.eventId || null, status: 'REJECTED', reason: 'Invalid or missing event fields.' });
+      if (!validateAttendanceEvent(event)) {
+        lockKeys.add(`attendance:${req.auth.schoolId}:${event.studentId}`);
+        lockKeys.add(`attendance-event:${event.eventId.toLowerCase()}`);
+      }
+    }
+    for (const key of [...lockKeys].sort()) {
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [key]);
+    }
+    for (const event of events) {
+      const validationError = validateAttendanceEvent(event);
+      if (validationError) {
+        results.push({ eventId: typeof event?.eventId === 'string' ? event.eventId : null, status: 'REJECTED', reason: validationError });
         continue;
       }
+      event.eventId = event.eventId.toLowerCase();
+      if (event.periodId) event.periodId = event.periodId.toLowerCase();
+      const rawDeviceId = req.auth.type === 'DEVICE'
+        ? req.auth.deviceId : (validText(event.deviceId) ? event.deviceId.trim() : `USER-${req.auth.userId}`);
+      const actorUserId = req.auth.type === 'SCHOOL_USER' ? req.auth.userId : null;
       if (req.auth.type === 'DEVICE' && event.attendanceScope !== 'SCHOOL') {
         results.push({ eventId: event.eventId, status: 'REJECTED', reason: 'Gate device credentials may submit school-level attendance only.' });
         continue;
@@ -1804,13 +1822,15 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
       }
 
       const already = await client.query(
-        'SELECT school_id FROM attendance_events WHERE event_id=$1', [event.eventId]
+        `SELECT school_id, student_id, event_type, attendance_scope, period_id, school_date::text,
+                occurred_at_device, device_id, recorded_by_user_id, sync_status, duplicate_of
+         FROM attendance_events WHERE event_id=$1`, [event.eventId]
       );
       if (already.rowCount) {
-        if (already.rows[0].school_id === req.auth.schoolId) {
-          results.push({ eventId: event.eventId, status: 'ALREADY_SYNCED' });
+        if (already.rows[0].school_id === req.auth.schoolId && sameEvent(already.rows[0], event, actorUserId, rawDeviceId)) {
+          results.push({ eventId: event.eventId, status: 'ALREADY_SYNCED', storedStatus: already.rows[0].sync_status });
         } else {
-          results.push({ eventId: event.eventId, status: 'REJECTED', reason: 'Event ID belongs to a different school.' });
+          results.push({ eventId: event.eventId, status: 'REJECTED', reason: 'This event ID has already been used for a different record.' });
         }
         continue;
       }
@@ -1876,10 +1896,6 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
          LIMIT 1`,
         [req.auth.schoolId, event.studentId, event.schoolDate, event.attendanceScope, event.periodId || null, event.eventType]
       );
-      const rawDeviceId = req.auth.type === 'DEVICE'
-        ? req.auth.deviceId
-        : (validText(event.deviceId) ? event.deviceId.trim() : `USER-${req.auth.userId}`);
-      const actorUserId = req.auth.type === 'SCHOOL_USER' ? req.auth.userId : null;
       const safeMetadata = event.metadata && typeof event.metadata === 'object' && !Array.isArray(event.metadata)
         ? event.metadata : {};
 
@@ -1896,6 +1912,29 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
         );
         results.push({ eventId: event.eventId, status: 'DUPLICATE', duplicateOf: duplicate.rows[0].event_id });
         continue;
+      }
+
+      if (event.eventType === 'TIME_OUT') {
+        const timeIn = await client.query(
+          `SELECT occurred_at_device FROM attendance_events
+           WHERE school_id=$1 AND student_id=$2 AND school_date=$3 AND attendance_scope=$4
+             AND period_id IS NOT DISTINCT FROM $5::uuid AND event_type='TIME_IN' AND sync_status='ACCEPTED'`,
+          [req.auth.schoolId, event.studentId, event.schoolDate, event.attendanceScope, event.periodId || null]
+        );
+        if (!timeIn.rowCount || Date.parse(event.occurredAt) <= new Date(timeIn.rows[0].occurred_at_device).getTime()) {
+          results.push({ eventId: event.eventId, status: 'REJECTED', reason: 'Record an earlier time-in before this time-out.' });
+          continue;
+        }
+      }
+      if (event.attendanceScope === 'CLASS' && event.eventType === 'TIME_IN') {
+        const absence = await client.query(
+          'SELECT 1 FROM sf2_daily_overrides WHERE school_id=$1 AND student_id=$2 AND school_date=$3',
+          [req.auth.schoolId, event.studentId, event.schoolDate]
+        );
+        if (absence.rowCount) {
+          results.push({ eventId: event.eventId, status: 'REJECTED', reason: 'A confirmed absence exists. Ask the Class Adviser to review and remove it before retrying this check-in.' });
+          continue;
+        }
       }
 
       await client.query(
@@ -1929,8 +1968,8 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
     await client.query('COMMIT');
     return res.json({ results, serverTime: new Date().toISOString() });
   } catch (err) {
-    await client.query('ROLLBACK');
-    console.error('Attendance sync failed:', err.message);
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('Attendance sync failed:', err.code || err.name);
     return res.status(500).json({ error: 'Attendance synchronization failed.' });
   } finally {
     client.release();
@@ -2089,7 +2128,7 @@ app.get('/api/admin/dashboard', authenticateSchoolClient, requireSchoolUser, asy
       viewerRole: req.auth.role
     });
   } catch (err) {
-    console.error('School dashboard failed:', err.message);
+    console.error('School dashboard failed:', err.code || err.name);
     return res.status(500).json({ error: 'Dashboard data unavailable.' });
   }
 });
@@ -2104,18 +2143,17 @@ app.use('/api', (_req, res) => res.status(404).json({ error: 'API endpoint not f
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
   const status = Number(err.status || err.statusCode) || 500;
-  if (status >= 500) console.error('Unhandled request error:', err.message);
+  if (status >= 500) console.error('Unhandled request error:', err.code || err.name);
   const message = err.type === 'entity.parse.failed' ? 'Request body is not valid JSON.'
     : err.type === 'entity.too.large' ? 'Request body is too large.'
     : status >= 500 ? 'Unexpected server error.' : 'Bad request.';
   return res.status(status >= 400 && status < 600 ? status : 500).json({ error: message });
 });
 
-const port = Number(process.env.PORT || 3000);
-const httpsPort = Number(process.env.HTTPS_PORT || 3443);
+return app;
+}
 
-
-async function processDueTeacherReturns() {
+async function processDueTeacherReturns(pool) {
   try {
     const result = await pool.query(
       `WITH due AS (
@@ -2162,43 +2200,91 @@ async function processDueTeacherReturns() {
     if (returned) console.log(`Automatically returned ${returned} teacher account(s) from leave.`);
     if (cancelled) console.log(`Automatically ended ${cancelled} temporary substitute cover(s).`);
   } catch (err) {
-    console.error('Automatic teacher return check failed:', err.message);
+    console.error('Automatic teacher return check failed:', err.code || err.name);
   }
 }
 
-async function start() {
-  console.log('Checking database migrations...');
-  const migrationResult = await runMigrations(pool);
-  console.log(`Database migrations ready: ${migrationResult.applied.length} applied, ${migrationResult.total} total.`);
-
-  await processDueTeacherReturns();
-  const teacherReturnTimer = setInterval(processDueTeacherReturns, 60 * 1000);
-  teacherReturnTimer.unref();
-  // Ensure QR credentials exist before accepting requests; this is a harmless, idempotent compatibility migration.
-  await pool.query('ALTER TABLE students ADD COLUMN IF NOT EXISTS qr_token UUID');
-  await pool.query('ALTER TABLE students ADD COLUMN IF NOT EXISTS photo_path TEXT');
-  await fsp.mkdir(STUDENT_PHOTO_ROOT, { recursive: true });
-  await pool.query('UPDATE students SET qr_token=gen_random_uuid() WHERE qr_token IS NULL');
-  app.listen(port, '0.0.0.0', () => console.log(`Attendance API listening on ${port} (roles-sf2-workflow-responsive-2026-11-11)`));
-  const certPath = path.join(__dirname, 'localhost+ip.pem');
-  const keyPath = path.join(__dirname, 'localhost+ip-key.pem');
-  if (fs.existsSync(certPath) && fs.existsSync(keyPath)) {
-    https.createServer({ cert: fs.readFileSync(certPath), key: fs.readFileSync(keyPath) }, app)
-      .listen(httpsPort, '0.0.0.0', () => console.log(`Secure HTTPS server listening on ${httpsPort}`));
-  } else {
-    console.warn('HTTPS certificates not found; HTTPS listener not started. Use HTTPS for non-local network deployments.');
+async function start({ pool = createPool(), port = Number(process.env.PORT || 3000), host = process.env.HOST || '0.0.0.0' } = {}) {
+  let app;
+  let server;
+  let secureServer;
+  let teacherReturnTimer;
+  let teacherReturnTask;
+  let closing;
+  function close({ force = false } = {}) {
+    if (closing) return closing;
+    if (app) app.locals.stopping = true;
+    clearInterval(teacherReturnTimer);
+    closing = (async () => {
+      try {
+        await Promise.all([server, secureServer].filter(Boolean).map(listener => new Promise(resolve => {
+          listener.close(resolve);
+          listener.closeIdleConnections?.();
+          if (force) listener.closeAllConnections?.();
+        })));
+        await teacherReturnTask;
+      } finally { await pool.end(); }
+    })();
+    return closing;
+  }
+  try {
+    if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('PORT must be an integer from 0 to 65535.');
+    const certPath = process.env.HTTPS_CERT_PATH || path.join(__dirname, 'localhost+ip.pem');
+    const keyPath = process.env.HTTPS_KEY_PATH || path.join(__dirname, 'localhost+ip-key.pem');
+    const hasCert = fs.existsSync(certPath);
+    const hasKey = fs.existsSync(keyPath);
+    const localHttps = hasCert && hasKey;
+    if (!localHttps && (hasCert || hasKey || process.env.HTTPS_CERT_PATH || process.env.HTTPS_KEY_PATH)) {
+      throw new Error('Local HTTPS requires both a readable certificate and a private key.');
+    }
+    const httpsPort = Number(process.env.HTTPS_PORT || 3443);
+    if (localHttps && (!Number.isInteger(httpsPort) || httpsPort < 1 || httpsPort > 65535)) {
+      throw new Error('HTTPS_PORT must be a valid port.');
+    }
+    app = createApplication({ pool });
+    // Parse the certificate/key and validate configuration before opening any listener.
+    if (localHttps) secureServer = https.createServer({ cert: fs.readFileSync(certPath), key: fs.readFileSync(keyPath) }, app);
+    console.log('Checking database migrations...');
+    const migrationResult = await runMigrations(pool);
+    console.log(`Database migrations ready: ${migrationResult.applied.length} applied, ${migrationResult.total} total.`);
+    await Promise.all([fsp.mkdir(STUDENT_PHOTO_ROOT, { recursive: true }), fsp.mkdir(TEACHER_PHOTO_ROOT, { recursive: true })]);
+    await processDueTeacherReturns(pool);
+    await new Promise((resolve, reject) => {
+      server = app.listen(port, host, resolve);
+      server.once('error', reject);
+    });
+    if (secureServer) {
+      await new Promise((resolve, reject) => { secureServer.once('error', reject); secureServer.listen(httpsPort, host, resolve); });
+      console.log(`Secure HTTPS server listening on ${httpsPort}`);
+    } else {
+      console.warn('Local HTTPS certificates are not configured. Use a trusted HTTPS reverse proxy for school LAN clients.');
+    }
+    teacherReturnTimer = setInterval(() => {
+      if (teacherReturnTask || app.locals.stopping) return;
+      teacherReturnTask = processDueTeacherReturns(pool).finally(() => { teacherReturnTask = undefined; });
+    }, 60000);
+    teacherReturnTimer.unref();
+    console.log(`AttendiGo listening on ${host}:${server.address().port}`);
+    return { app, server, secureServer, pool, close };
+  } catch (error) {
+    await close({ force: true }).catch(() => {});
+    throw error;
   }
 }
 
-start().catch(err => {
-  console.error('Server startup failed:', err.message);
-  process.exit(1);
-});
+if (require.main === module) {
+  const pool = createPool();
+  start({ pool }).then(runtime => {
+    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => {
+      const deadline = setTimeout(() => process.exit(1), 15000);
+      deadline.unref();
+      runtime.close().then(() => { clearTimeout(deadline); process.exitCode = 0; })
+        .catch(() => { console.error('Shutdown failed.'); process.exit(1); });
+    });
+  }).catch(async error => {
+    console.error('Server startup failed:', error.code || error.name || 'Error');
+    process.exitCode = 1;
+  });
+}
 
-process.on('unhandledRejection', reason => {
-  console.error('Unhandled promise rejection:', reason instanceof Error ? reason.message : reason);
-});
-process.on('SIGINT', async () => { await pool.end().catch(() => {}); process.exit(0); });
-process.on('SIGTERM', async () => { await pool.end().catch(() => {}); process.exit(0); });
-
-
+module.exports = { createApplication, start, processDueTeacherReturns };

@@ -1,0 +1,1229 @@
+Applied: 001_core_multischool.sql
+Applied: 002_authentication_foundation.sql
+Applied: 003_teacher_management_and_devices.sql
+Applied: 004_parent_management.sql
+Applied: 005_roles_and_class_advisers.sql
+Applied: 006_sf2_submission_workflow.sql
+Applied: 007_student_portal_accounts.sql
+Applied: 008_teacher_gate_attendance.sql
+Applied: 009_integrity_and_delivery_recovery.sql
+Applied: 010_school_calendar.sql
+Running against an isolated PostgreSQL test cluster.
+TAP version 13
+# Unhandled request error: XX000
+# Subtest: administrative changes and private photos preserve data across failed writes
+    # Subtest: settings and their audit either both commit or leave previous configuration intact
+    ok 1 - settings and their audit either both commit or leave previous configuration intact
+      ---
+      duration_ms: 75.313964
+      type: 'test'
+      ...
+# School account creation failed: XX000
+    # Subtest: school account creation is administrator-only, tenant-bound, hashed, and atomic with audit
+    ok 2 - school account creation is administrator-only, tenant-bound, hashed, and atomic with audit
+      ---
+      duration_ms: 240.928132
+      type: 'test'
+      ...
+# Teacher designation update failed: XX000
+# Class adviser assignment failed: XX000
+# Class adviser unassignment failed: XX000
+    # Subtest: teacher designation and adviser assignment mutations roll back when audit storage fails
+    ok 3 - teacher designation and adviser assignment mutations roll back when audit storage fails
+      ---
+      duration_ms: 28.46681
+      type: 'test'
+      ...
+# Student save failed: XX000
+# Student update failed: XX000
+    # Subtest: registration never overwrites an existing learner, QR token, or tenant through duplicate requests
+    ok 4 - registration never overwrites an existing learner, QR token, or tenant through duplicate requests
+      ---
+      duration_ms: 37.966167
+      type: 'test'
+      ...
+# Private photo write failed: Error
+# Private photo write failed: Error
+    # Subtest: private photo upload/retrieval respects roles, school, section, MIME, and request size
+    ok 5 - private photo upload/retrieval respects roles, school, section, MIME, and request size
+      ---
+      duration_ms: 123.056145
+      type: 'test'
+      ...
+# Private photo write failed: XX000
+    # Subtest: photo audit failure preserves the old path and bytes and removes the uncommitted file
+    ok 6 - photo audit failure preserves the old path and bytes and removes the uncommitted file
+      ---
+      duration_ms: 7.111371
+      type: 'test'
+      ...
+# Private photo write failed: ENOSPC
+    # Subtest: insufficient storage leaves the prior photo and database reference intact
+    ok 7 - insufficient storage leaves the prior photo and database reference intact
+      ---
+      duration_ms: 12.10658
+      type: 'test'
+      ...
+    # Subtest: concurrent photo replacements leave one usable final file rather than deleting the winner
+    ok 8 - concurrent photo replacements leave one usable final file rather than deleting the winner
+      ---
+      duration_ms: 18.265512
+      type: 'test'
+      ...
+# Private photo write failed: 08006
+    # Subtest: a lost commit acknowledgement never deletes a newly committed photo
+    ok 9 - a lost commit acknowledgement never deletes a newly committed photo
+      ---
+      duration_ms: 20.87647
+      type: 'test'
+      ...
+# Private photo write failed: XX000
+    # Subtest: teacher photo failure preserves prior bytes and successful upload is available to authorized gate staff
+    ok 10 - teacher photo failure preserves prior bytes and successful upload is available to authorized gate staff
+      ---
+      duration_ms: 39.775915
+      type: 'test'
+      ...
+    1..10
+ok 1 - administrative changes and private photos preserve data across failed writes
+  ---
+  duration_ms: 1023.683356
+  type: 'test'
+  ...
+# Subtest: attendance API correctness, concurrency, replay safety, and transactional delivery on PostgreSQL
+    # Subtest: a malformed UUID is rejected without poisoning a valid record in the same batch
+    ok 1 - a malformed UUID is rejected without poisoning a valid record in the same batch
+      ---
+      duration_ms: 51.581611
+      type: 'test'
+      ...
+    # Subtest: missing timezone, impossible/mismatched dates, future clocks, and invalid payload shapes do not persist
+    ok 2 - missing timezone, impossible/mismatched dates, future clocks, and invalid payload shapes do not persist
+      ---
+      duration_ms: 21.198137
+      type: 'test'
+      ...
+    # Subtest: stable event IDs allow exact retries but reject changed attendance, time, or actor
+    ok 3 - stable event IDs allow exact retries but reject changed attendance, time, or actor
+      ---
+      duration_ms: 45.478718
+      type: 'test'
+      ...
+    # Subtest: concurrent identical requests create one accepted event and one notification
+    ok 4 - concurrent identical requests create one accepted event and one notification
+      ---
+      duration_ms: 25.537576
+      type: 'test'
+      ...
+    # Subtest: different IDs for concurrent natural duplicates retain evidence without double counting or texting
+    ok 5 - different IDs for concurrent natural duplicates retain evidence without double counting or texting
+      ---
+      duration_ms: 13.296673
+      type: 'test'
+      ...
+    # Subtest: oppositely ordered concurrent multi-student batches do not deadlock or duplicate accepted counts
+    ok 6 - oppositely ordered concurrent multi-student batches do not deadlock or duplicate accepted counts
+      ---
+      duration_ms: 16.010596
+      type: 'test'
+      ...
+    # Subtest: school, class, teacher assignment, grade-section, and tenant restrictions are enforced by the API
+    ok 7 - school, class, teacher assignment, grade-section, and tenant restrictions are enforced by the API
+      ---
+      duration_ms: 56.97721
+      type: 'test'
+      ...
+    # Subtest: gate recording requires both a registered photo and explicit photo-match confirmation
+    ok 8 - gate recording requires both a registered photo and explicit photo-match confirmation
+      ---
+      duration_ms: 15.944651
+      type: 'test'
+      ...
+    # Subtest: time-out requires an earlier accepted time-in in the same scope and school date
+    ok 9 - time-out requires an earlier accepted time-in in the same scope and school date
+      ---
+      duration_ms: 17.395012
+      type: 'test'
+      ...
+    # Subtest: lateness honors seconds at the exact school and class grace boundaries
+    ok 10 - lateness honors seconds at the exact school and class grace boundaries
+      ---
+      duration_ms: 15.977061
+      type: 'test'
+      ...
+# Attendance sync failed: XX000
+    # Subtest: notification insertion failure rolls back attendance and a retry can safely succeed
+    ok 11 - notification insertion failure rolls back attendance and a retry can safely succeed
+      ---
+      duration_ms: 13.643116
+      type: 'test'
+      ...
+# Teacher gate event failed: XX000
+    # Subtest: teacher gate events preserve stable retry IDs, actor checks, ordering, and audit atomicity
+    ok 12 - teacher gate events preserve stable retry IDs, actor checks, ordering, and audit atomicity
+      ---
+      duration_ms: 48.038959
+      type: 'test'
+      ...
+    1..12
+ok 2 - attendance API correctness, concurrency, replay safety, and transactional delivery on PostgreSQL
+  ---
+  duration_ms: 662.54466
+  type: 'test'
+  ...
+# Subtest: attendance dates reject invalid days and ambiguous timestamps, and respect Manila midnight
+ok 3 - attendance dates reject invalid days and ambiguous timestamps, and respect Manila midnight
+  ---
+  duration_ms: 1.778987
+  type: 'test'
+  ...
+# Subtest: lateness respects seconds at the configured grace boundary
+ok 4 - lateness respects seconds at the configured grace boundary
+  ---
+  duration_ms: 0.202035
+  type: 'test'
+  ...
+# Subtest: event replay preserves millisecond precision from PostgreSQL Date objects
+ok 5 - event replay preserves millisecond precision from PostgreSQL Date objects
+  ---
+  duration_ms: 0.241194
+  type: 'test'
+  ...
+# Subtest: school calendar removes suspended weekdays and includes explicit weekend classes
+ok 6 - school calendar removes suspended weekdays and includes explicit weekend classes
+  ---
+  duration_ms: 1.046651
+  type: 'test'
+  ...
+# Subtest: Express 4 adapter turns rejected asynchronous work into an HTTP error response
+ok 7 - Express 4 adapter turns rejected asynchronous work into an HTTP error response
+  ---
+  duration_ms: 30.90985
+  type: 'test'
+  ...
+# Subtest: two concurrent startup migrations serialize, complete once, and remain idempotent
+ok 8 - two concurrent startup migrations serialize, complete once, and remain idempotent
+  ---
+  duration_ms: 165.354552
+  type: 'test'
+  ...
+# Subtest: migration failure rolls back its DDL and ledger, then a clean retry preserves existing rows
+ok 9 - migration failure rolls back its DDL and ledger, then a clean retry preserves existing rows
+  ---
+  duration_ms: 244.412565
+  type: 'test'
+  ...
+# Subtest: all history checks happen before pending migration changes and reject unknown versions and gaps
+ok 10 - all history checks happen before pending migration changes and reject unknown versions and gaps
+  ---
+  duration_ms: 105.029811
+  type: 'test'
+  ...
+# Subtest: legacy adoption applies later schema instead of falsely marking it already installed
+ok 11 - legacy adoption applies later schema instead of falsely marking it already installed
+  ---
+  duration_ms: 130.244899
+  type: 'test'
+  ...
+# Subtest: integrity migration rejects cross-school duplicate history without rewriting records
+ok 12 - integrity migration rejects cross-school duplicate history without rewriting records
+  ---
+  duration_ms: 135.384335
+  type: 'test'
+  ...
+# Subtest: encrypted whole-system backup restores rows, photos, report bytes and portable report paths
+ok 13 - encrypted whole-system backup restores rows, photos, report bytes and portable report paths
+  ---
+  duration_ms: 1047.660668
+  type: 'test'
+  ...
+# Subtest: database TLS verifies certificates unless no-verify is explicitly selected
+ok 14 - database TLS verifies certificates unless no-verify is explicitly selected
+  ---
+  duration_ms: 1.910656
+  type: 'test'
+  ...
+# Subtest: database pool bounds fail explicitly before a connection is attempted
+ok 15 - database pool bounds fail explicitly before a connection is attempted
+  ---
+  duration_ms: 0.243628
+  type: 'test'
+  ...
+# Subtest: legacy baseline never adopts later student, gate, or recovery migrations
+ok 16 - legacy baseline never adopts later student, gate, or recovery migrations
+  ---
+  duration_ms: 0.159862
+  type: 'test'
+  ...
+# Subtest: backup relative paths reject traversal and Windows path escapes
+ok 17 - backup relative paths reject traversal and Windows path escapes
+  ---
+  duration_ms: 0.339222
+  type: 'test'
+  ...
+# Subtest: PostgreSQL subprocess arguments keep credentials in environment and require an explicit database
+ok 18 - PostgreSQL subprocess arguments keep credentials in environment and require an explicit database
+  ---
+  duration_ms: 1.154384
+  type: 'test'
+  ...
+# Subtest: legacy SF2 paths normalize only inside their recorded private storage root
+ok 19 - legacy SF2 paths normalize only inside their recorded private storage root
+  ---
+  duration_ms: 0.587277
+  type: 'test'
+  ...
+# Subtest: encrypted file roundtrip preserves bytes and detects wrong keys, truncation, and tampering
+ok 20 - encrypted file roundtrip preserves bytes and detects wrong keys, truncation, and tampering
+  ---
+  duration_ms: 27.847715
+  type: 'test'
+  ...
+# Subtest: encrypted empty files also roundtrip without exposing data
+ok 21 - encrypted empty files also roundtrip without exposing data
+  ---
+  duration_ms: 5.750185
+  type: 'test'
+  ...
+# Subtest: Department Head cannot navigate to or load the raw student roster
+ok 22 - Department Head cannot navigate to or load the raw student roster
+  ---
+  duration_ms: 1.43681
+  type: 'test'
+  ...
+# Subtest: Department Head cannot see student QR scanning controls
+ok 23 - Department Head cannot see student QR scanning controls
+  ---
+  duration_ms: 0.163136
+  type: 'test'
+  ...
+# Subtest: Department Head workspace provides teacher coverage metrics and read-only monitoring copy
+ok 24 - Department Head workspace provides teacher coverage metrics and read-only monitoring copy
+  ---
+  duration_ms: 0.156647
+  type: 'test'
+  ...
+# Subtest: Department Head can assign substitute coverage without gaining account administration
+ok 25 - Department Head can assign substitute coverage without gaining account administration
+  ---
+  duration_ms: 0.201434
+  type: 'test'
+  ...
+# Subtest: Administrator dashboard exposes a working Add Student action for administrators and class advisers
+ok 26 - Administrator dashboard exposes a working Add Student action for administrators and class advisers
+  ---
+  duration_ms: 1.16528
+  type: 'test'
+  ...
+# Subtest: Teacher roster exposes scoped editing and the edit form has all field wrappers used by the script
+ok 27 - Teacher roster exposes scoped editing and the edit form has all field wrappers used by the script
+  ---
+  duration_ms: 0.36402
+  type: 'test'
+  ...
+# Subtest: Subject Teachers can create their own section schedule and it is assigned to their account
+ok 28 - Subject Teachers can create their own section schedule and it is assigned to their account
+  ---
+  duration_ms: 0.203277
+  type: 'test'
+  ...
+# Subtest: School Administrator dashboard includes Gate Keeper monitoring and teacher gate attendance tables
+ok 29 - School Administrator dashboard includes Gate Keeper monitoring and teacher gate attendance tables
+  ---
+  duration_ms: 0.233552
+  type: 'test'
+  ...
+# Subtest: Gate Keeper scanner explicitly supports both learner and teacher attendance
+ok 30 - Gate Keeper scanner explicitly supports both learner and teacher attendance
+  ---
+  duration_ms: 0.389769
+  type: 'test'
+  ...
+# Subtest: Photo confirmation has an animated but reduced-motion-safe highlight
+ok 31 - Photo confirmation has an animated but reduced-motion-safe highlight
+  ---
+  duration_ms: 0.1319
+  type: 'test'
+  ...
+# Subtest: SF2 Excel copy downloads a non-empty workbook through a temporary download link
+ok 32 - SF2 Excel copy downloads a non-empty workbook through a temporary download link
+  ---
+  duration_ms: 0.225911
+  type: 'test'
+  ...
+# Subtest: Portal uses a calm accessible theme and cache-busted v0.8.2 assets
+ok 33 - Portal uses a calm accessible theme and cache-busted v0.8.2 assets
+  ---
+  duration_ms: 0.110958
+  type: 'test'
+  ...
+# Subtest: self-service and parent workspaces share the calm theme and Gate Keeper has an explicit attendance selector
+ok 34 - self-service and parent workspaces share the calm theme and Gate Keeper has an explicit attendance selector
+  ---
+  duration_ms: 0.732306
+  type: 'test'
+  ...
+# Subtest: Class Adviser and Subject Teacher accounts enter the Management Portal
+ok 35 - Class Adviser and Subject Teacher accounts enter the Management Portal
+  ---
+  duration_ms: 0.687839
+  type: 'test'
+  ...
+# Subtest: school management roles enter the Management Portal
+ok 36 - school management roles enter the Management Portal
+  ---
+  duration_ms: 0.138749
+  type: 'test'
+  ...
+# Subtest: Parent accounts enter the Parent Portal
+ok 37 - Parent accounts enter the Parent Portal
+  ---
+  duration_ms: 0.087332
+  type: 'test'
+  ...
+# Subtest: Student accounts enter the separate Student Portal
+ok 38 - Student accounts enter the separate Student Portal
+  ---
+  duration_ms: 0.094743
+  type: 'test'
+  ...
+# Subtest: unknown or missing roles are not routed
+ok 39 - unknown or missing roles are not routed
+  ---
+  duration_ms: 0.124278
+  type: 'test'
+  ...
+# Subtest: all released database migrations are present and in order
+ok 40 - all released database migrations are present and in order
+  ---
+  duration_ms: 2.917316
+  type: 'test'
+  ...
+# Subtest: migration scripts leave transaction ownership to the migration runner
+ok 41 - migration scripts leave transaction ownership to the migration runner
+  ---
+  duration_ms: 1.003926
+  type: 'test'
+  ...
+# Subtest: core migration provides the exact composite keys required by later tenant-safe migrations
+ok 42 - core migration provides the exact composite keys required by later tenant-safe migrations
+  ---
+  duration_ms: 0.478592
+  type: 'test'
+  ...
+# Subtest: teacher and device migration covers current server queries
+ok 43 - teacher and device migration covers current server queries
+  ---
+  duration_ms: 0.298571
+  type: 'test'
+  ...
+# Subtest: student portal migration creates isolated student logins and sessions
+ok 44 - student portal migration creates isolated student logins and sessions
+  ---
+  duration_ms: 0.247524
+  type: 'test'
+  ...
+# Subtest: teacher gate migration adds private teacher QR/photo fields and verified gate events
+ok 45 - teacher gate migration adds private teacher QR/photo fields and verified gate events
+  ---
+  duration_ms: 0.238951
+  type: 'test'
+  ...
+# Subtest: school dates cross UTC midnight using Asia/Manila calendar dates
+ok 46 - school dates cross UTC midnight using Asia/Manila calendar dates
+  ---
+  duration_ms: 18.377938
+  type: 'test'
+  ...
+# Subtest: offline profiles separate school, principal, role, and server
+ok 47 - offline profiles separate school, principal, role, and server
+  ---
+  duration_ms: 1.391722
+  type: 'test'
+  ...
+# Subtest: queue synchronization uses bounded ordered batches and drains new pending records
+ok 48 - queue synchronization uses bounded ordered batches and drains new pending records
+  ---
+  duration_ms: 8.97805
+  type: 'test'
+  ...
+# Subtest: simultaneous synchronization callers share one in-flight request
+ok 49 - simultaneous synchronization callers share one in-flight request
+  ---
+  duration_ms: 0.319192
+  type: 'test'
+  ...
+# Subtest: network failure preserves stable event IDs for a safe retry after ambiguous server acceptance
+ok 50 - network failure preserves stable event IDs for a safe retry after ambiguous server acceptance
+  ---
+  duration_ms: 0.505423
+  type: 'test'
+  ...
+# Subtest: missing, repeated, unknown, or transient acknowledgements never mark a batch as saved
+ok 51 - missing, repeated, unknown, or transient acknowledgements never mark a batch as saved
+  ---
+  duration_ms: 0.441667
+  type: 'test'
+  ...
+# Subtest: rejected attendance is counted as requiring review, never accepted
+ok 52 - rejected attendance is counted as requiring review, never accepted
+  ---
+  duration_ms: 0.349378
+  type: 'test'
+  ...
+# Subtest: encrypted backup round trips and refuses incorrect passphrases and tampering
+ok 53 - encrypted backup round trips and refuses incorrect passphrases and tampering
+  ---
+  duration_ms: 199.65739
+  type: 'test'
+  ...
+# Subtest: restore validation rejects another school, duplicated IDs, and date mismatch
+ok 54 - restore validation rejects another school, duplicated IDs, and date mismatch
+  ---
+  duration_ms: 1.323309
+  type: 'test'
+  ...
+# Subtest: transaction promise waits for commit and rejects an abort after a request succeeded
+ok 55 - transaction promise waits for commit and rejects an abort after a request succeeded
+  ---
+  duration_ms: 0.564182
+  type: 'test'
+  ...
+# Subtest: service worker never intercepts APIs, private photos, reports, or external assets
+ok 56 - service worker never intercepts APIs, private photos, reports, or external assets
+  ---
+  duration_ms: 3.392394
+  type: 'test'
+  ...
+# Subtest: versioned local assets resolve to cached static bytes, not another page
+ok 57 - versioned local assets resolve to cached static bytes, not another page
+  ---
+  duration_ms: 7.407759
+  type: 'test'
+  ...
+# Subtest: service worker activation removes only its own obsolete caches
+ok 58 - service worker activation removes only its own obsolete caches
+  ---
+  duration_ms: 0.96646
+  type: 'test'
+  ...
+# Subtest: CLI provisioning serializes bootstrap/device setup and preserves atomic audits
+    # Subtest: an audit failure cannot leave an unaudited bootstrap account
+    ok 1 - an audit failure cannot leave an unaudited bootstrap account
+      ---
+      duration_ms: 47.310195
+      type: 'test'
+      ...
+    # Subtest: parallel initial platform creation permits exactly one account
+    ok 2 - parallel initial platform creation permits exactly one account
+      ---
+      duration_ms: 120.614841
+      type: 'test'
+      ...
+    # Subtest: school accounts retain role/tenant constraints and valid teacher designations
+    ok 3 - school accounts retain role/tenant constraints and valid teacher designations
+      ---
+      duration_ms: 118.585837
+      type: 'test'
+      ...
+    # Subtest: parallel device creation issues one active token with one audit
+    ok 4 - parallel device creation issues one active token with one audit
+      ---
+      duration_ms: 13.80487
+      type: 'test'
+      ...
+    # Subtest: two schools racing for one global device ID cannot take over its ownership
+    ok 5 - two schools racing for one global device ID cannot take over its ownership
+      ---
+      duration_ms: 5.880622
+      type: 'test'
+      ...
+    # Subtest: failed creation and rotation roll back device changes, token hashes, and audit evidence
+    ok 6 - failed creation and rotation roll back device changes, token hashes, and audit evidence
+      ---
+      duration_ms: 11.502443
+      type: 'test'
+      ...
+    1..6
+not ok 59 - CLI provisioning serializes bootstrap/device setup and preserves atomic audits
+  ---
+  duration_ms: 535.193335
+  type: 'test'
+  location: '/workspace/scratch/579790c74e6b/attendigo/tests/provisioning-database.test.js:26:1'
+  failureType: 'uncaughtException'
+  error: 'terminating connection due to administrator command'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    parseErrorMessage (/workspace/scratch/579790c74e6b/attendigo/node_modules/pg-protocol/dist/parser.js:306:11)
+    Parser.handlePacket (/workspace/scratch/579790c74e6b/attendigo/node_modules/pg-protocol/dist/parser.js:143:27)
+    Parser.parse (/workspace/scratch/579790c74e6b/attendigo/node_modules/pg-protocol/dist/parser.js:37:38)
+    Socket.<anonymous> (/workspace/scratch/579790c74e6b/attendigo/node_modules/pg-protocol/dist/index.js:12:42)
+    Socket.emit (node:events:514:28)
+    addChunk (node:internal/streams/readable:569:12)
+    readableAddChunkPushByteMode (node:internal/streams/readable:520:3)
+    Readable.push (node:internal/streams/readable:400:5)
+    TCP.onStreamRead (node:internal/stream_base_commons:194:23)
+  ...
+# Subtest: calendar, absence review, and generated SF2 reports use real school data and preserve atomicity
+    # Subtest: calendar changes require administrators and affect only the authenticated school
+    ok 1 - calendar changes require administrators and affect only the authenticated school
+      ---
+      duration_ms: 104.713185
+      type: 'test'
+      ...
+# SF2 export failed: Error
+# SF2 preview Error
+    # Subtest: official missing attendance stays pending; personal missing records do not become absences
+    ok 2 - official missing attendance stays pending; personal missing records do not become absences
+      ---
+      duration_ms: 34.626848
+      type: 'test'
+      ...
+    # Subtest: only the assigned adviser confirms absences and a check-in cannot coexist with that confirmation
+    ok 3 - only the assigned adviser confirms absences and a check-in cannot coexist with that confirmation
+      ---
+      duration_ms: 52.150222
+      type: 'test'
+      ...
+    # Subtest: concurrent absence confirmation and class check-in commit exactly one outcome
+    ok 4 - concurrent absence confirmation and class check-in commit exactly one outcome
+      ---
+      duration_ms: 18.289594
+      type: 'test'
+      ...
+    # Subtest: absence review and SF2 submission work with a single database connection
+    ok 5 - absence review and SF2 submission work with a single database connection
+      ---
+      duration_ms: 492.659949
+      type: 'test'
+      ...
+# SF2 export failed: Error
+    # Subtest: official report configuration is required and school-year validation preserves existing settings
+    ok 6 - official report configuration is required and school-year validation preserves existing settings
+      ---
+      duration_ms: 68.084788
+      type: 'test'
+      ...
+    # Subtest: actual exported XLSX contains school headers, makeup dates, learner marks, totals, and instructional-day tardiness
+    ok 7 - actual exported XLSX contains school headers, makeup dates, learner marks, totals, and instructional-day tardiness
+      ---
+      duration_ms: 196.862627
+      type: 'test'
+      ...
+# SF2 export failed: Error
+    # Subtest: legacy conflicting present-and-absent records are visible and block official export
+    ok 8 - legacy conflicting present-and-absent records are visible and block official export
+      ---
+      duration_ms: 16.28318
+      type: 'test'
+      ...
+# SF2 export failed: Error
+# SF2 export failed: Error
+    # Subtest: male and female template capacities reject overflow and preserve the last supported learner
+    ok 9 - male and female template capacities reject overflow and preserve the last supported learner
+      ---
+      duration_ms: 315.674131
+      type: 'test'
+      ...
+# SF2 export failed: Error
+    # Subtest: the 25-date template limit is enforced without silently omitting instructional days
+    ok 10 - the 25-date template limit is enforced without silently omitting instructional days
+      ---
+      duration_ms: 222.605789
+      type: 'test'
+      ...
+# Official SF2 submission failed: XX000
+# Unhandled request error: XX000
+    # Subtest: SF2 submission, download, and collection keep files, revisions, permissions, and audits consistent
+    ok 11 - SF2 submission, download, and collection keep files, revisions, permissions, and audits consistent
+      ---
+      duration_ms: 625.85108
+      type: 'test'
+      ...
+    1..11
+ok 60 - calendar, absence review, and generated SF2 reports use real school data and preserve atomicity
+  ---
+  duration_ms: 2296.727128
+  type: 'test'
+  ...
+# Subtest: School Administrator dashboard includes learner, staff, schedule, and SF2 management shortcuts
+ok 61 - School Administrator dashboard includes learner, staff, schedule, and SF2 management shortcuts
+  ---
+  duration_ms: 1.186933
+  type: 'test'
+  ...
+# Subtest: Department Head dashboard has school monitoring pages and read-only SF2 submission monitoring
+ok 62 - Department Head dashboard has school monitoring pages and read-only SF2 submission monitoring
+  ---
+  duration_ms: 0.550842
+  type: 'test'
+  ...
+# Subtest: Teacher dashboard scope is derived from Subject Teacher and Class Adviser designations
+ok 63 - Teacher dashboard scope is derived from Subject Teacher and Class Adviser designations
+  ---
+  duration_ms: 0.218099
+  type: 'test'
+  ...
+# Subtest: Gate Keeper dashboard is scanner-only and does not load the full roster
+ok 64 - Gate Keeper dashboard is scanner-only and does not load the full roster
+  ---
+  duration_ms: 0.297309
+  type: 'test'
+  ...
+# Subtest: Parent dashboard aggregates only the parent account linked children
+ok 65 - Parent dashboard aggregates only the parent account linked children
+  ---
+  duration_ms: 0.180012
+  type: 'test'
+  ...
+# Subtest: Student dashboard is separate and reports only the signed-in student attendance
+ok 66 - Student dashboard is separate and reports only the signed-in student attendance
+  ---
+  duration_ms: 0.201214
+  type: 'test'
+  ...
+# Subtest: Staff creation distinguishes Department Head and Gate Keeper from teacher designations
+ok 67 - Staff creation distinguishes Department Head and Gate Keeper from teacher designations
+  ---
+  duration_ms: 0.165791
+  type: 'test'
+  ...
+# Subtest: Platform Administrator workspace does not invent platform metrics
+ok 68 - Platform Administrator workspace does not invent platform metrics
+  ---
+  duration_ms: 0.111729
+  type: 'test'
+  ...
+# Subtest: Department Head may view and download submitted SF2 reports but cannot collect them
+ok 69 - Department Head may view and download submitted SF2 reports but cannot collect them
+  ---
+  duration_ms: 0.226011
+  type: 'test'
+  ...
+# Subtest: Login screen clearly explains the School/Parent, Student, and Platform account types
+ok 70 - Login screen clearly explains the School/Parent, Student, and Platform account types
+  ---
+  duration_ms: 0.353114
+  type: 'test'
+  ...
+# Subtest: all attendance-tracker roles are defined
+ok 71 - all attendance-tracker roles are defined
+  ---
+  duration_ms: 0.743093
+  type: 'test'
+  ...
+# Subtest: School Administrator can manage official SF2 collection
+ok 72 - School Administrator can manage official SF2 collection
+  ---
+  duration_ms: 0.154243
+  type: 'test'
+  ...
+# Subtest: Department Head is a monitor, not an SF2 collector
+ok 73 - Department Head is a monitor, not an SF2 collector
+  ---
+  duration_ms: 0.137218
+  type: 'test'
+  ...
+# Subtest: Gate Keeper can perform gate lookup but cannot download the roster or access reporting
+ok 74 - Gate Keeper can perform gate lookup but cannot download the roster or access reporting
+  ---
+  duration_ms: 0.103256
+  type: 'test'
+  ...
+# Subtest: Teacher designations can be one or both and do not grant other roles
+ok 75 - Teacher designations can be one or both and do not grant other roles
+  ---
+  duration_ms: 0.169045
+  type: 'test'
+  ...
+# Subtest: Student role has only self-service permissions and no school workspace access
+ok 76 - Student role has only self-service permissions and no school workspace access
+  ---
+  duration_ms: 0.093741
+  type: 'test'
+  ...
+# Subtest: server rejects invalid configuration and closes its pool before listening
+ok 77 - server rejects invalid configuration and closes its pool before listening
+  ---
+  duration_ms: 2.770214
+  type: 'test'
+  ...
+# Subtest: SMS worker releases its pool on configuration and migration startup failures
+ok 78 - SMS worker releases its pool on configuration and migration startup failures
+  ---
+  duration_ms: 9.998421
+  type: 'test'
+  ...
+# Subtest: server startup rollback and graceful shutdown release real listeners and database pools
+    # Subtest: invalid HTTPS ports and malformed TLS credentials fail before opening HTTP
+# Checking database migrations...
+    ok 1 - invalid HTTPS ports and malformed TLS credentials fail before opening HTTP
+      ---
+      duration_ms: 190.700842
+      type: 'test'
+      ...
+# Already applied: 001_core_multischool.sql
+# Already applied: 002_authentication_foundation.sql
+# Already applied: 003_teacher_management_and_devices.sql
+# Already applied: 004_parent_management.sql
+# Already applied: 005_roles_and_class_advisers.sql
+# Already applied: 006_sf2_submission_workflow.sql
+# Already applied: 007_student_portal_accounts.sql
+# Already applied: 008_teacher_gate_attendance.sql
+# Already applied: 009_integrity_and_delivery_recovery.sql
+# Already applied: 010_school_calendar.sql
+# Database migrations ready: 0 applied, 10 total.
+    # Subtest: HTTPS bind failure closes the already opened HTTP listener
+# Checking database migrations...
+    ok 2 - HTTPS bind failure closes the already opened HTTP listener
+      ---
+      duration_ms: 25.621117
+      type: 'test'
+      ...
+# Already applied: 001_core_multischool.sql
+# Already applied: 002_authentication_foundation.sql
+# Already applied: 003_teacher_management_and_devices.sql
+# Already applied: 004_parent_management.sql
+# Already applied: 005_roles_and_class_advisers.sql
+# Already applied: 006_sf2_submission_workflow.sql
+# Already applied: 007_student_portal_accounts.sql
+# Already applied: 008_teacher_gate_attendance.sql
+# Already applied: 009_integrity_and_delivery_recovery.sql
+# Already applied: 010_school_calendar.sql
+# Database migrations ready: 0 applied, 10 total.
+# Secure HTTPS server listening on 35831
+# AttendiGo listening on 127.0.0.1:43849
+    # Subtest: normal shutdown is idempotent and drains both listener types
+    ok 3 - normal shutdown is idempotent and drains both listener types
+      ---
+      duration_ms: 47.544309
+      type: 'test'
+      ...
+    1..3
+ok 79 - server startup rollback and graceful shutdown release real listeners and database pools
+  ---
+  duration_ms: 333.995338
+  type: 'test'
+  ...
+# Subtest: authentication, tenant isolation, password rotation, and audit atomicity on PostgreSQL
+    # Subtest: bad student passwords increment the correct account and lock after five attempts
+    ok 1 - bad student passwords increment the correct account and lock after five attempts
+      ---
+      duration_ms: 270.0256
+      type: 'test'
+      ...
+    # Subtest: expired lockouts allow a fresh attempt budget and successful login resets it
+    ok 2 - expired lockouts allow a fresh attempt budget and successful login resets it
+      ---
+      duration_ms: 85.555921
+      type: 'test'
+      ...
+    # Subtest: concurrent bad passwords cannot race past account lockout
+    ok 3 - concurrent bad passwords cannot race past account lockout
+      ---
+      duration_ms: 208.288116
+      type: 'test'
+      ...
+    # Subtest: school and platform login failures use their own account counters
+    ok 4 - school and platform login failures use their own account counters
+      ---
+      duration_ms: 83.752437
+      type: 'test'
+      ...
+    # Subtest: authentication keeps platform, school, student, and parent permissions separated
+    ok 5 - authentication keeps platform, school, student, and parent permissions separated
+      ---
+      duration_ms: 100.502164
+      type: 'test'
+      ...
+    # Subtest: parent histories require an approved relationship in the authenticated school
+    ok 6 - parent histories require an approved relationship in the authenticated school
+      ---
+      duration_ms: 57.355952
+      type: 'test'
+      ...
+    # Subtest: initial passwords cannot be reused to unlock attendance and rotating revokes other sessions
+    ok 7 - initial passwords cannot be reused to unlock attendance and rotating revokes other sessions
+      ---
+      duration_ms: 110.025539
+      type: 'test'
+      ...
+# Student password reset failed { code: 'XX000' }
+    # Subtest: audit failure rolls back student password reset and leaves existing sessions usable
+    ok 8 - audit failure rolls back student password reset and leaves existing sessions usable
+      ---
+      duration_ms: 62.443482
+      type: 'test'
+      ...
+    # Subtest: successful administrator reset revokes all sessions and reinstates first-password change
+    ok 9 - successful administrator reset revokes all sessions and reinstates first-password change
+      ---
+      duration_ms: 133.372611
+      type: 'test'
+      ...
+# Student account creation failed { code: 'XX000' }
+# Parent link failed: { code: 'XX000' }
+# Parent link revoke failed: { code: 'XX000' }
+    # Subtest: account creation and parent link changes roll back when their audit write fails
+    ok 10 - account creation and parent link changes roll back when their audit write fails
+      ---
+      duration_ms: 70.310123
+      type: 'test'
+      ...
+    # Subtest: a reset racing with successful login revokes the session issued with the previous password
+    ok 11 - a reset racing with successful login revokes the session issued with the previous password
+      ---
+      duration_ms: 219.607651
+      type: 'test'
+      ...
+    # Subtest: student account creation succeeds once and stores a password hash with its audit
+    ok 12 - student account creation succeeds once and stores a password hash with its audit
+      ---
+      duration_ms: 133.786085
+      type: 'test'
+      ...
+    # Subtest: public parent registration remains inactive until authorized school approval
+    ok 13 - public parent registration remains inactive until authorized school approval
+      ---
+      duration_ms: 151.8709
+      type: 'test'
+      ...
+    # Subtest: revoked links and disabled schools immediately deny existing sessions
+    ok 14 - revoked links and disabled schools immediately deny existing sessions
+      ---
+      duration_ms: 20.905905
+      type: 'test'
+      ...
+    1..14
+ok 80 - authentication, tenant isolation, password rotation, and audit atomicity on PostgreSQL
+  ---
+  duration_ms: 2054.191237
+  type: 'test'
+  ...
+# Subtest: password hashes use independent salts and verify without exposing the password
+ok 81 - password hashes use independent salts and verify without exposing the password
+  ---
+  duration_ms: 222.448522
+  type: 'test'
+  ...
+# Subtest: opaque tokens are independent, bounded, and only their digests are stored
+ok 82 - opaque tokens are independent, bounded, and only their digests are stored
+  ---
+  duration_ms: 4.124579
+  type: 'test'
+  ...
+# Subtest: bearer parser rejects malformed or oversized credentials before querying the database
+ok 83 - bearer parser rejects malformed or oversized credentials before querying the database
+  ---
+  duration_ms: 0.583651
+  type: 'test'
+  ...
+# Subtest: unknown and prototype object keys never grant a permission or crash permission checks
+ok 84 - unknown and prototype object keys never grant a permission or crash permission checks
+  ---
+  duration_ms: 0.151839
+  type: 'test'
+  ...
+# Subtest: direct production servers do not trust forged forwarding headers
+ok 85 - direct production servers do not trust forged forwarding headers
+  ---
+  duration_ms: 1.023886
+  type: 'test'
+  ...
+# Subtest: rate limiter rejects broken configuration and retains limits when key storage fills
+ok 86 - rate limiter rejects broken configuration and retains limits when key storage fills
+  ---
+  duration_ms: 0.545333
+  type: 'test'
+  ...
+# Subtest: invalid HTTPS redirect hosts cannot introduce URL credentials or another authority
+ok 87 - invalid HTTPS redirect hosts cannot introduce URL credentials or another authority
+  ---
+  duration_ms: 2.377602
+  type: 'test'
+  ...
+# Subtest: security diagnostics omit SQL, rejected values, passwords, and connection URLs
+ok 88 - security diagnostics omit SQL, rejected values, passwords, and connection URLs
+  ---
+  duration_ms: 1.223158
+  type: 'test'
+  ...
+# Subtest: failed rollback discards the database connection rather than returning unknown state to the pool
+ok 89 - failed rollback discards the database connection rather than returning unknown state to the pool
+  ---
+  duration_ms: 0.431381
+  type: 'test'
+  ...
+# Subtest: login and registration return controlled errors when the database cannot provide a connection
+ok 90 - login and registration return controlled errors when the database cannot provide a connection
+  ---
+  duration_ms: 194.543631
+  type: 'test'
+  ...
+# Subtest: invalid session duration fails registration before an invalid timestamp reaches the database
+ok 91 - invalid session duration fails registration before an invalid timestamp reaches the database
+  ---
+  duration_ms: 0.936174
+  type: 'test'
+  ...
+# Subtest: official DepEd SF2 template exists and can be loaded
+ok 92 - official DepEd SF2 template exists and can be loaded
+  ---
+  duration_ms: 116.447169
+  type: 'test'
+  ...
+# Subtest: official SF2 template retains required header merge ranges
+ok 93 - official SF2 template retains required header merge ranges
+  ---
+  duration_ms: 61.244544
+  type: 'test'
+  ...
+# Subtest: official SF2 date and weekday rows remain separate from instructions
+ok 94 - official SF2 date and weekday rows remain separate from instructions
+  ---
+  duration_ms: 27.371197
+  type: 'test'
+  ...
+# Subtest: official SF2 route uses the official template and protects attendance conflicts
+ok 95 - official SF2 route uses the official template and protects attendance conflicts
+  ---
+  duration_ms: 0.485604
+  type: 'test'
+  ...
+# Subtest: official SF2 generator preserves male and female learner capacities
+ok 96 - official SF2 generator preserves male and female learner capacities
+  ---
+  duration_ms: 0.288376
+  type: 'test'
+  ...
+# Subtest: unconfigured messaging preserves every pending delivery without consuming attempts
+ok 97 - unconfigured messaging preserves every pending delivery without consuming attempts
+  ---
+  duration_ms: 1.527417
+  type: 'test'
+  ...
+# Subtest: SMS timing and retry configuration fail closed on invalid values
+ok 98 - SMS timing and retry configuration fail closed on invalid values
+  ---
+  duration_ms: 0.367866
+  type: 'test'
+  ...
+# Subtest: SMS leases, retries, outages and provider-response privacy on PostgreSQL
+    # Subtest: concurrent workers claim a queued message only once
+    ok 1 - concurrent workers claim a queued message only once
+      ---
+      duration_ms: 8.106263
+      type: 'test'
+      ...
+    # Subtest: provider acceptance stores only safe delivery metadata
+    ok 2 - provider acceptance stores only safe delivery metadata
+      ---
+      duration_ms: 7.761837
+      type: 'test'
+      ...
+    # Subtest: definite connectivity failure retains pending work and retry budget
+    ok 3 - definite connectivity failure retains pending work and retry budget
+      ---
+      duration_ms: 3.833109
+      type: 'test'
+      ...
+    # Subtest: uncertain provider acceptance stops automatic resends for review
+    ok 4 - uncertain provider acceptance stops automatic resends for review
+      ---
+      duration_ms: 3.977237
+      type: 'test'
+      ...
+    # Subtest: expired interrupted sends become reviewable unknown failures without automatic resend
+    ok 5 - expired interrupted sends become reviewable unknown failures without automatic resend
+      ---
+      duration_ms: 5.169597
+      type: 'test'
+      ...
+    # Subtest: legacy unclaimed and exhausted interrupted sends retain their attempt evidence
+    ok 6 - legacy unclaimed and exhausted interrupted sends retain their attempt evidence
+      ---
+      duration_ms: 2.467456
+      type: 'test'
+      ...
+    1..6
+ok 99 - SMS leases, retries, outages and provider-response privacy on PostgreSQL
+  ---
+  duration_ms: 52.019497
+  type: 'test'
+  ...
+# Subtest: Teacher monitoring table has dedicated Grade level and Section columns
+ok 100 - Teacher monitoring table has dedicated Grade level and Section columns
+  ---
+  duration_ms: 0.978037
+  type: 'test'
+  ...
+# Subtest: Teacher monitoring combines adviser, permanent schedule, and substitute grade-section assignments
+ok 101 - Teacher monitoring combines adviser, permanent schedule, and substitute grade-section assignments
+  ---
+  duration_ms: 0.181283
+  type: 'test'
+  ...
+# Subtest: Teacher monitoring displays a clear unassigned state when no grade or section exists
+ok 102 - Teacher monitoring displays a clear unassigned state when no grade or section exists
+  ---
+  duration_ms: 0.110347
+  type: 'test'
+  ...
+# Subtest: Grade and section values are escaped before being rendered
+ok 103 - Grade and section values are escaped before being rendered
+  ---
+  duration_ms: 0.135925
+  type: 'test'
+  ...
+# Teacher creation failed: XX000
+# Subtest: teacher schedules, leave, and temporary coverage remain consistent under concurrent administration
+    # Subtest: teacher creation is authorized, hashed, duplicate-safe, and atomic with its audit
+    ok 1 - teacher creation is authorized, hashed, duplicate-safe, and atomic with its audit
+      ---
+      duration_ms: 235.581171
+      type: 'test'
+      ...
+# Teacher update failed: XX000
+    # Subtest: each supplied teacher field is validated and deactivation revokes an existing session
+    ok 2 - each supplied teacher field is validated and deactivation revokes an existing session
+      ---
+      duration_ms: 44.3673
+      type: 'test'
+      ...
+# Period creation failed: XX000
+    # Subtest: period validation and audit failure preserve existing schedules
+    ok 3 - period validation and audit failure preserve existing schedules
+      ---
+      duration_ms: 21.933901
+      type: 'test'
+      ...
+    # Subtest: concurrent personal schedules cannot double-book a teacher or class
+    ok 4 - concurrent personal schedules cannot double-book a teacher or class
+      ---
+      duration_ms: 11.308639
+      type: 'test'
+      ...
+# Teacher schedule unassignment failed: XX000
+    # Subtest: permanent assignment conflicts serialize while exact repeats remain safe
+    ok 5 - permanent assignment conflicts serialize while exact repeats remain safe
+      ---
+      duration_ms: 23.368407
+      type: 'test'
+      ...
+# Teacher leave update failed: XX000
+    # Subtest: leave is atomic, invalid dates are rejected, and permanent history is retained
+    ok 6 - leave is atomic, invalid dates are rejected, and permanent history is retained
+      ---
+      duration_ms: 19.977531
+      type: 'test'
+      ...
+    # Subtest: substitute conflicts include permanent teaching even when no previous covers exist
+    ok 7 - substitute conflicts include permanent teaching even when no previous covers exist
+      ---
+      duration_ms: 19.487176
+      type: 'test'
+      ...
+# Temporary teacher substitution failed: XX000
+# Temporary substitute cancellation failed: XX000
+# Teacher return failed: XX000
+    # Subtest: concurrent temporary coverage creates one cover; cancellation and return preserve its history
+    ok 8 - concurrent temporary coverage creates one cover; cancellation and return preserve its history
+      ---
+      duration_ms: 39.787644
+      type: 'test'
+      ...
+# Automatically returned 1 teacher account(s) from leave.
+# Automatically ended 1 temporary substitute cover(s).
+    # Subtest: automatic returns cancel active covers and audit once without deleting assignments
+    ok 9 - automatic returns cancel active covers and audit once without deleting assignments
+      ---
+      duration_ms: 12.398034
+      type: 'test'
+      ...
+    1..9
+ok 104 - teacher schedules, leave, and temporary coverage remain consistent under concurrent administration
+  ---
+  duration_ms: 762.124909
+  type: 'test'
+  ...
+# Subtest: portal keeps all school views inside the school workspace
+ok 105 - portal keeps all school views inside the school workspace
+  ---
+  duration_ms: 1.153382
+  type: 'test'
+  ...
+# Subtest: Class Advisers and Subject Teachers can render QR previews only for assigned learners
+ok 106 - Class Advisers and Subject Teachers can render QR previews only for assigned learners
+  ---
+  duration_ms: 0.733507
+  type: 'test'
+  ...
+# Subtest: SF2 personal copies are exportable while Department Head remains read-only
+ok 107 - SF2 personal copies are exportable while Department Head remains read-only
+  ---
+  duration_ms: 0.594107
+  type: 'test'
+  ...
+# Subtest: photo column explains missing stored photo and retains upload controls for authorized roles
+ok 108 - photo column explains missing stored photo and retains upload controls for authorized roles
+  ---
+  duration_ms: 0.386073
+  type: 'test'
+  ...
+# Subtest: new theme is cool neutral blue and all relevant pages use v0.8.2 cache-busting
+ok 109 - new theme is cool neutral blue and all relevant pages use v0.8.2 cache-busting
+  ---
+  duration_ms: 0.5563
+  type: 'test'
+  ...
+# Subtest: rate limiter allows the limit, then blocks with Retry-After
+ok 110 - rate limiter allows the limit, then blocks with Retry-After
+  ---
+  duration_ms: 1.760119
+  type: 'test'
+  ...
+# Subtest: https redirect only applies in production and never to /health
+ok 111 - https redirect only applies in production and never to /health
+  ---
+  duration_ms: 0.552885
+  type: 'test'
+  ...
+# Subtest: storage directory is configurable for persistent disks
+ok 112 - storage directory is configurable for persistent disks
+  ---
+  duration_ms: 0.451602
+  type: 'test'
+  ...
+# Subtest: server wires proxy trust, https redirect, login limiter and shared pool
+ok 113 - server wires proxy trust, https redirect, login limiter and shared pool
+  ---
+  duration_ms: 0.507797
+  type: 'test'
+  ...
+# Subtest: every page loads the shared reliability and responsive layer
+ok 114 - every page loads the shared reliability and responsive layer
+  ---
+  duration_ms: 0.650623
+  type: 'test'
+  ...
+# Subtest: service worker is network-first so deploys reach users
+ok 115 - service worker is network-first so deploys reach users
+  ---
+  duration_ms: 0.191399
+  type: 'test'
+  ...
+# Subtest: render blueprint targets the health check and persistent storage
+ok 116 - render blueprint targets the health check and persistent storage
+  ---
+  duration_ms: 0.391341
+  type: 'test'
+  ...
+1..116
+# tests 187
+# suites 0
+# pass 186
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 13988.815547
