@@ -25,11 +25,16 @@ test('cross-school student IDs remain rejected rather than reassigned', () => {
   assert.match(receive, /if \(!student\.rowCount\)/);
   assert.match(receive, /Learner is missing, archived, inactive, or belongs to another school/);
   assert.match(receive, /Cloud learner enrollment differs from this scan/);
-  assert.match(receive, /results\.push\(\{\s*eventId:event\.eventId,status:'REJECTED'/);
+  assert.match(receive, /reject\(item,'Learner is missing/);
+  assert.match(receive, /status:'REJECTED',reason/);
 });
 
 test('attendance event identities remain replay-safe', () => {
-  assert.match(receive, /SELECT school_id FROM attendance_events WHERE event_id=\$1/);
-  assert.match(receive, /'ALREADY_SYNCED'/);
+  assert.match(receive, /sameCloudEvent\(row,item,schoolId\)/);
+  assert.match(receive, /replayResult\(row,item\.event\.eventId\)/);
+  assert.match(receive, /\['ATTENDANCE_EVENT',id\]/);
+  assert.match(source, /e\.school_date::text AS school_date/);
+  assert.match(source, /WHERE e\.event_id=\$1/);
   assert.match(receive, /ON CONFLICT DO NOTHING RETURNING event_id/);
+  assert.match(receive, /sync_status,duplicate_of/);
 });

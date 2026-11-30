@@ -2,6 +2,17 @@
 
 const crypto = require('node:crypto');
 const {receiveCloudOperation,NeedsReview} = require('./cloud-mixed-operations');
+const {lockLearnerDays,hasConfirmedAbsence,timeOutIssue} = require('./attendance-write-integrity');
+const {prepareCloudEvent,cloudMetadata,sameCloudEvent,replayResult} = require('./cloud-attendance-replay');
+
+async function findCloudEvent(client,eventId) {
+  const result=await client.query(`SELECT e.*,e.school_date::text AS school_date,p.period_name,p.subject_name,
+      p.grade_level AS period_grade_level,p.section AS period_section,
+      p.start_time AS period_start_time,p.end_time AS period_end_time
+    FROM attendance_events e LEFT JOIN class_periods p
+      ON p.school_id=e.school_id AND p.period_id=e.period_id WHERE e.event_id=$1`,[eventId]);
+  return result.rows[0]||null;
+}
 
 const SECRET = () => process.env.CLOUD_SYNC_SHARED_SECRET || '';
 function secretForSchool(schoolCode = '') {
@@ -260,33 +271,37 @@ function registerCloudSyncRoutes(app, pool, { authenticateSchoolClient, requireS
       await client.query('BEGIN');
       await client.query('DELETE FROM cloud_sync_nonces WHERE received_at<NOW()-INTERVAL \'1 day\'');
       await client.query('INSERT INTO cloud_sync_nonces(nonce) VALUES($1)', [req.cloudSyncNonce]);
-      const school = await client.query('SELECT school_id FROM schools WHERE lower(school_code)=lower($1) AND active=TRUE', [schoolCode]);
+      const school = await client.query('SELECT school_id,school_code FROM schools WHERE lower(school_code)=lower($1) AND active=TRUE', [schoolCode]);
       if (!school.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'The destination school code is not registered.' }); }
       const schoolId = school.rows[0].school_id;
-      const results = [];
-      for (const event of events) {
-        if (!event || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(event.eventId || '')) ||
-            !['SCHOOL','CLASS','ADVISORY'].includes(event.attendanceScope) || !['TIME_IN','TIME_OUT'].includes(event.eventType) ||
-            !/^\d{4}-\d{2}-\d{2}$/.test(event.schoolDate || '') || !Number.isFinite(Date.parse(event.occurredAt || '')) ||
-            !event.student || typeof event.student.studentId !== 'string' || !event.student.studentId.trim() ||
-            typeof event.student.fullName !== 'string' || !event.student.fullName.trim() ||
-            typeof event.student.gradeLevel !== 'string' || typeof event.student.section !== 'string' ||
-            (event.attendanceScope === 'CLASS' && (!event.period || !event.period.periodName || !event.period.startTime || !event.period.endTime))) {
-          results.push({ eventId: event?.eventId || null, status: 'REJECTED', reason: 'Invalid event or learner details.' });
-          continue;
-        }
+      const sourceCode=school.rows[0].school_code||schoolCode;
+      const results=Array(events.length);
+      const prepared=events.map((event,index)=>({index,...prepareCloudEvent(event,schoolId,sourceCode)}));
+      const reject=(item,reason,code)=>{results[item.index]={eventId:events[item.index]?.eventId||null,
+        status:'REJECTED',reason,...(code?{code}:{})};};
+      const replay=(item,row)=>{
+        if(sameCloudEvent(row,item,schoolId))results[item.index]=replayResult(row,item.event.eventId);
+        else reject(item,'Event ID belongs to a different school, source, or attendance payload.');
+      };
+      for(const item of prepared)if(item.error)reject(item,item.error);
+      // Every global UUID is claimed before any class or learner lock. The
+      // entire batch is prepared before taking the next lock level, so reverse
+      // batches cannot hold learner A while waiting for another class barrier.
+      for(const id of [...new Set(prepared.filter(item=>!item.error).map(item=>item.event.eventId))].sort()){
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1::text),hashtext($2::text))',
+          ['ATTENDANCE_EVENT',id]);
+      }
+      const ready=[];
+      for (const item of prepared) {
+        if(item.error)continue;
+        const event=item.event;
         // A signed QR record is proof of an observed scan, NOT authorization to
         // create/reassign a learner. Master records and school-year enrollment
         // must be independently provisioned on the receiving cloud school.
         // The latest active-year enrollment wins over old QR snapshot fields.
-        const priorEvent = await client.query(
-          'SELECT school_id FROM attendance_events WHERE event_id=$1',[event.eventId]);
-        if(priorEvent.rowCount) {
-          results.push({eventId:event.eventId,
-            status:String(priorEvent.rows[0].school_id)===String(schoolId)?'ALREADY_SYNCED':'REJECTED',
-            ...(String(priorEvent.rows[0].school_id)!==String(schoolId)?{reason:'Event ID belongs to another school.'}:{})});
-          continue;
-        }
+        const priorEvent=await findCloudEvent(client,event.eventId);
+        if(priorEvent){replay(item,priorEvent);continue;}
+        if(item.timeIssue){reject(item,item.timeIssue);continue;}
         const student = await client.query(
           `SELECT s.student_id,COALESCE(en.grade_level,s.grade_level) AS grade_level,
              COALESCE(en.section,s.section) AS section,
@@ -306,8 +321,7 @@ function registerCloudSyncRoutes(app, pool, { authenticateSchoolClient, requireS
           [schoolId,event.student.studentId.trim()]
         );
         if (!student.rowCount) {
-          results.push({eventId:event.eventId,status:'REJECTED',
-            reason:'Learner is missing, archived, inactive, or belongs to another school. Provision the cloud learner before retrying.'});
+          reject(item,'Learner is missing, archived, inactive, or belongs to another school. Provision the cloud learner before retrying.');
           continue;
         }
         let periodId = null;
@@ -318,8 +332,7 @@ function registerCloudSyncRoutes(app, pool, { authenticateSchoolClient, requireS
           if(!enrolled.current_enrollment ||
              enrolled.grade_level!==event.student.gradeLevel.trim() ||
              enrolled.section!==event.student.section.trim()){
-            results.push({eventId:event.eventId,status:'REJECTED',
-              reason:'Cloud learner enrollment differs from this scan. Verify the current school-year section before retrying.'});
+            reject(item,'Cloud learner enrollment differs from this scan. Verify the current school-year section before retrying.');
             continue;
           }
           const period=await client.query(`SELECT period_id FROM class_periods WHERE school_id=$1 AND period_name=$2
@@ -327,38 +340,81 @@ function registerCloudSyncRoutes(app, pool, { authenticateSchoolClient, requireS
             AND start_time=$6::time AND end_time=$7::time LIMIT 2`,
             [schoolId,periodName,enrolled.grade_level,enrolled.section,subjectName,event.period.startTime,event.period.endTime]);
           if(period.rowCount!==1){
-            results.push({eventId:event.eventId,status:'REJECTED',
-              reason:'Cloud class period is missing or ambiguous. Map one exact class schedule before retrying.'});
+            reject(item,'Cloud class period is missing or ambiguous. Map one exact class schedule before retrying.');
             continue;
           }
           periodId = period.rows[0].period_id;
-          await client.query('SELECT pg_advisory_xact_lock(hashtext($1::text),hashtext($2::text))',
-            [schoolId,String(periodId)+'|'+event.schoolDate]);
+        }
+        ready.push({...item,periodId});
+      }
+      for(const key of [...new Set(ready.filter(item=>item.periodId)
+        .map(item=>String(item.periodId)+'|'+item.event.schoolDate))].sort()){
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1::text),hashtext($2::text))',[String(schoolId),key]);
+      }
+      for(const key of [...new Set(ready.filter(item=>item.event.attendanceScope==='SCHOOL')
+        .map(item=>'STUDENT_GATE:'+item.event.studentId))].sort()){
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1::text),hashtext($2::text))',[String(schoolId),key]);
+      }
+      await lockLearnerDays(client,schoolId,ready.filter(item=>['CLASS','ADVISORY'].includes(item.event.attendanceScope))
+        .map(item=>({studentId:item.event.studentId,schoolDate:item.event.schoolDate})));
+
+      for(const item of ready){
+        const {event,periodId}=item;
+        // An earlier entry in this same batch may already have claimed the ID.
+        const priorEvent=await findCloudEvent(client,event.eventId);
+        if(priorEvent){replay(item,priorEvent);continue;}
+        if(periodId){
           const locked=await client.query(
             'SELECT 1 FROM class_attendance_finalizations WHERE school_id=$1 AND period_id=$2 AND school_date=$3 AND finalized=TRUE',
             [schoolId,periodId,event.schoolDate]);
           if(locked.rowCount){
-            results.push({eventId:event.eventId,status:'REJECTED',
-              reason:'Cloud class register is finalized; late QR scan needs review.'});
+            reject(item,'Cloud class register is finalized; late QR scan needs review.');
             continue;
           }
         }
-        const existing = await client.query('SELECT school_id FROM attendance_events WHERE event_id=$1', [event.eventId]);
-        if (existing.rowCount) {
-          results.push({eventId:event.eventId,status:String(existing.rows[0].school_id)===String(schoolId)?'ALREADY_SYNCED':'REJECTED',
-            ...(String(existing.rows[0].school_id)!==String(schoolId)?{reason:'Event ID belongs to another school.'}:{})});
+        if(event.eventType==='TIME_IN' && ['CLASS','ADVISORY'].includes(event.attendanceScope) &&
+           await hasConfirmedAbsence(client,schoolId,event.studentId,event.schoolDate)){
+          reject(item,'A confirmed whole-day absence exists; review it before accepting class or advisory presence.');
           continue;
         }
-        const deviceId = `CLOUD-${schoolCode.slice(0,70)}`;
-        const inserted = await client.query(
+        const chronologyIssue=await timeOutIssue(client,schoolId,event,periodId);
+        if(chronologyIssue){reject(item,chronologyIssue,'MISSING_EARLIER_TIME_IN');continue;}
+        const duplicate=await client.query(`SELECT event_id FROM attendance_events WHERE school_id=$1 AND student_id=$2
+          AND attendance_scope=$3 AND period_id IS NOT DISTINCT FROM $4::uuid AND school_date=$5::date
+          AND event_type=$6 AND sync_status='ACCEPTED' ORDER BY received_at_server,event_id LIMIT 1`,
+          [schoolId,event.studentId,event.attendanceScope,periodId,event.schoolDate,event.eventType]);
+        const duplicateOf=duplicate.rows[0]?.event_id||null;
+        const status=duplicateOf?'DUPLICATE':'ACCEPTED';
+        const deviceId = `CLOUD-${sourceCode.slice(0,70)}`;
+        const save=duplicateId=>client.query(
           `INSERT INTO attendance_events(event_id,school_id,device_id,student_id,attendance_scope,period_id,event_type,
-             occurred_at_device,school_date,late,metadata)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::date,$10,$11::jsonb)
+             occurred_at_device,school_date,late,metadata,sync_status,duplicate_of)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::date,$10,$11::jsonb,$12,$13)
            ON CONFLICT DO NOTHING RETURNING event_id`,
           [event.eventId,schoolId,deviceId,event.student.studentId,event.attendanceScope,periodId,event.eventType,event.occurredAt,event.schoolDate,
-            Boolean(event.late),JSON.stringify({ ...(event.metadata&&typeof event.metadata==='object'?event.metadata:{}), cloudSynced:true, sourceSchoolCode:schoolCode })]
+            event.late,JSON.stringify(cloudMetadata(item,periodId)),duplicateId?'DUPLICATE':'ACCEPTED',duplicateId]
         );
-        results.push({ eventId:event.eventId,status:inserted.rowCount?'ACCEPTED':'DUPLICATE' });
+        const inserted=await save(duplicateOf);
+        if(inserted.rowCount){
+          results[item.index]={eventId:event.eventId,status,...(duplicateOf?{duplicateOf}:{})};
+          continue;
+        }
+        // Non-cooperating historical writers may still race a unique index.
+        // Never acknowledge DO NOTHING without locating a durable exact row.
+        const raced=await findCloudEvent(client,event.eventId);
+        if(raced){replay(item,raced);continue;}
+        const accepted=await client.query(`SELECT event_id FROM attendance_events WHERE school_id=$1 AND student_id=$2
+          AND attendance_scope=$3 AND period_id IS NOT DISTINCT FROM $4::uuid AND school_date=$5::date
+          AND event_type=$6 AND sync_status='ACCEPTED' ORDER BY received_at_server,event_id LIMIT 1`,
+          [schoolId,event.studentId,event.attendanceScope,periodId,event.schoolDate,event.eventType]);
+        if(!accepted.rowCount)throw Error('Cloud attendance could not verify a durable conflict receipt.');
+        const recorded=await save(accepted.rows[0].event_id);
+        if(recorded.rowCount)results[item.index]={eventId:event.eventId,status:'DUPLICATE',duplicateOf:accepted.rows[0].event_id};
+        else {
+          const receipt=await findCloudEvent(client,event.eventId);
+          if(!receipt)throw Error('Cloud attendance could not verify a durable duplicate receipt.');
+          replay(item,receipt);
+        }
       }
       await client.query('COMMIT');
       return res.json({ results, serverTime:new Date().toISOString() });

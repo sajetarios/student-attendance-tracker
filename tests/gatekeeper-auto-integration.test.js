@@ -9,7 +9,13 @@ const {buildObDtrRemarks}=require('../ob-dtr-remarks');
 test('student Gatekeeper AUTO requires photo verification and server decision',()=>{
  const route=server.slice(server.indexOf("app.post('/api/sync/events'"),server.indexOf('// School dashboard:',server.indexOf("app.post('/api/sync/events'")));
  assert.match(route,/req\.auth\.role === 'GATE_KEEPER'/);
- assert.match(route,/event\.metadata\?\.photoVerified === true/);
+ assert.match(route,/prepareSubmission\(event, req\.auth\)/);
+ const {prepareSubmission}=require('../attendance-event-replay');
+ const event={eventId:require('node:crypto').randomUUID(),studentId:'synthetic',attendanceScope:'SCHOOL',eventType:'AUTO',metadata:{photoVerified:true}};
+ const auth={type:'SCHOOL_USER',role:'GATE_KEEPER',schoolId:'synthetic-school',userId:'synthetic-guard'};
+ assert.equal(prepareSubmission(event,auth).automaticGate,true);
+ assert.ok(prepareSubmission({...event,metadata:{photoVerified:false}},auth).error);
+ assert.ok(prepareSubmission(event,{...auth,role:'TEACHER'}).error);
  assert.match(route,/pg_advisory_xact_lock/);
  assert.match(route,/clock_timestamp\(\)/);
  assert.match(route,/event\.eventType=valid\.eventType/);

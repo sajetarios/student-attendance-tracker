@@ -1,0 +1,62 @@
+{
+  "recordedAtUtc": "2026-11-30T17:32:42.770Z",
+  "scope": "Synthetic localhost browser fixture; no production application changes, credentials, database or screenshot capture",
+  "upstreamFailure": {
+    "sourceCommit": "a12020d8d403f30da8a00dcbc32fda1fb8923939",
+    "jobUrl": "https://github.com/sajetarios/student-attendance-tracker/actions/runs/46472465476/job/142037704566",
+    "engine": "WebKit",
+    "reportedFailure": "Fetch API access-control error for /api/sf2/options, captured by the final expiry/logout pageerror assertion",
+    "evidenceSource": "Hosted job logs retrieved by the parent review"
+  },
+  "diagnosis": "The toolkit error context updates before loadSchoolData finishes secondary requests. The test immediately reloaded that document while its roster refresh was still running.",
+  "correction": "Wait for the existing refreshButton.disabled === false completion signal before the next fixture navigation.",
+  "script": "scripts/check-classroom-toolkit-portal.cjs",
+  "scriptSha256": "8157372277521d2e99a85d311f523307a0c2f8e89150812a70e8cf9125c8ac3b",
+  "productionFilesChanged": [],
+  "pageErrorAssertionsPreserved": true,
+  "delayedResponseProbe": {
+    "delayMs": 400,
+    "scope": "Source instrumented only in memory; original behavioral assertions retained",
+    "beforeReloadRefreshDisabled": true,
+    "afterCorrectionReloadRefreshDisabled": false,
+    "beforeExitCode": 0,
+    "afterExitCode": 0
+  },
+  "chromium": {
+    "status": "PASSED",
+    "version": "158.0.8127.0",
+    "playwrightVersion": "1.62.1",
+    "exitCode": 0,
+    "result": "chromium classroom toolkit portal identity, roster, routing, responsive shell and role checks passed"
+  },
+  "webkit": {
+    "status": "NOT_RUN_LOCALLY",
+    "reason": "Playwright WebKit executable is not installed in the local runtime; exact-head hosted WebKit verification remains required."
+  },
+  "screenshotsCreated": 0,
+  "transcript": "attendigo-live-evidence/toolkit-portal-lifecycle.txt",
+  "finalUpstreamFixture": {
+    "recordedAtUtc": "2026-11-30T17:34:00.306Z",
+    "sourceCommit": "f34ee55848e8c9d69ec097fc9e202a3aaa359453",
+    "sourceMatchesCommitExactly": true,
+    "script": "scripts/check-classroom-toolkit-portal.cjs",
+    "scriptSha256": "a8857dc608da8021f2abeb501001afbd516557e0cd4b78cc7d64ddf919a5b155",
+    "replacesEarlierLocalVariant": true,
+    "change": "Upstream includes the same refresh completion wait and network-idle waits after subsequent page loads.",
+    "chromium": {
+      "status": "PASSED",
+      "exitCode": 0,
+      "version": "158.0.8127.0",
+      "playwrightVersion": "1.62.1",
+      "executions": 1,
+      "result": "chromium classroom toolkit portal identity, roster, routing, responsive shell and role checks passed"
+    },
+    "webkit": {
+      "status": "NOT_RUN_LOCALLY",
+      "reason": "Exact-head hosted verification remains required."
+    },
+    "productionFilesChanged": [],
+    "screenshotsCreated": 0
+  },
+  "evidenceSourceSha256": "a5d2b3c5fd454df87f43d57dae000025edc8da9c8167830f9878856aa8181d4b"
+}

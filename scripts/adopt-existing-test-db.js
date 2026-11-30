@@ -1,13 +1,17 @@
 'use strict';
 
 require('dotenv').config();
-const fs = require('node:fs/promises');
-const path = require('node:path');
 const crypto = require('node:crypto');
 const { Pool } = require('pg');
-const { runMigrations, REQUIRED_MIGRATIONS } = require('./migrate');
+const { runMigrations, REQUIRED_MIGRATIONS, readMigrationSet, withMigrationLock, stripTransactionWrappers } = require('./migrate');
 
-const BASELINE_MIGRATIONS = REQUIRED_MIGRATIONS.filter(name => name !== '005_roles_and_class_advisers.sql');
+// This is a historical pre-role baseline, not "every migration except 005".
+// Deriving it from the current release silently marked new, unexecuted DDL applied.
+const BASELINE_MIGRATIONS = [
+  '001_core_multischool.sql', '002_authentication_foundation.sql',
+  '003_teacher_management_and_devices.sql', '004_parent_management.sql',
+  '006_sf2_submission_workflow.sql'
+];
 const REQUIRED_COLUMNS = {
   schools: ['school_id', 'school_code', 'school_name', 'active'],
   platform_users: ['user_id', 'username', 'display_name', 'password_hash', 'active', 'failed_login_attempts', 'locked_until', 'last_login_at', 'session_version'],
@@ -43,8 +47,8 @@ function checksum(content) {
 async function assertAdoptableTestDatabase(client) {
   const dbResult = await client.query('SELECT current_database() AS name');
   const databaseName = dbResult.rows[0]?.name || '';
-  if (!/test/i.test(databaseName)) {
-    throw new Error(`Safety stop: database "${databaseName}" does not contain "test" in its name. This adoption command only runs against a test database.`);
+  if (!/(^|[_-])test($|[_-])/i.test(databaseName)) {
+    throw new Error(`Safety stop: database "${databaseName}" must contain the separate word test. This adoption command only runs against a disposable test database.`);
   }
 
   const newColumn = await client.query(`
@@ -114,11 +118,15 @@ async function assertAdoptableTestDatabase(client) {
 }
 
 async function adoptExistingTestDatabase(pool, logger = console) {
-  const client = await pool.connect();
+  const migrationSet = await readMigrationSet();
   let baselineAdopted = false;
+  await withMigrationLock(pool, async client => {
   try {
     await client.query('BEGIN');
     const { databaseName, existingRoles } = await assertAdoptableTestDatabase(client);
+    if (process.env.ALLOW_TEST_DB_ADOPTION !== 'YES' || process.env.CONFIRM_DATABASE_ADOPTION !== databaseName) {
+      throw new Error('Adoption blocked. Set ALLOW_TEST_DB_ADOPTION=YES and CONFIRM_DATABASE_ADOPTION to the exact disposable test database name.');
+    }
 
     const historyResult = await client.query(`SELECT to_regclass('public.schema_migrations') IS NOT NULL AS exists`);
     if (historyResult.rows[0].exists) {
@@ -136,12 +144,13 @@ async function adoptExistingTestDatabase(pool, logger = console) {
       `);
     }
 
-    const migrationDir = path.join(__dirname, '..', 'migrations');
-    for (const name of BASELINE_MIGRATIONS) {
-      const content = await fs.readFile(path.join(migrationDir, name), 'utf8');
+    const roleMigration = migrationSet.find(m => m.name === '005_roles_and_class_advisers.sql');
+    await client.query(stripTransactionWrappers(roleMigration.raw));
+    for (const name of REQUIRED_MIGRATIONS.slice(0, 6)) {
+      const migration = migrationSet.find(m => m.name === name);
       await client.query(
         'INSERT INTO schema_migrations(migration_name, checksum) VALUES($1, $2)',
-        [name, checksum(content)]
+        [name, migration.hash]
       );
     }
     await client.query('COMMIT');
@@ -150,19 +159,18 @@ async function adoptExistingTestDatabase(pool, logger = console) {
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
     throw error;
-  } finally {
-    client.release();
   }
+  });
 
   if (baselineAdopted) {
     const result = await runMigrations(pool, logger);
-    return { ...result, baselineAdopted: BASELINE_MIGRATIONS.length };
+    return { ...result, applied: ['005_roles_and_class_advisers.sql', ...result.applied], baselineAdopted: BASELINE_MIGRATIONS.length };
   }
 }
 
 async function main() {
-  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is missing. Configure the existing test database in .env first.');
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const { resolveMigrationPoolOptions } = require('./db-migrate');
+  const pool = new Pool(await resolveMigrationPoolOptions());
   try {
     const result = await adoptExistingTestDatabase(pool);
     console.log(`Existing test database upgrade complete. ${result.applied.length} new migration(s) applied; ${result.baselineAdopted} existing migrations adopted.`);

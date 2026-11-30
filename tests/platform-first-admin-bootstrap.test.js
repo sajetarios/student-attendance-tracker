@@ -10,7 +10,7 @@ function build() {
   async query(sql,params=[]) {
    seen.push({sql,params});
    if(sql.includes('SELECT EXISTS'))return {rows:[{exists:count>0}],rowCount:1};
-   if(sql.includes('INSERT INTO platform_users')){count++;return {rowCount:1};}
+   if(sql.includes('INSERT INTO platform_users')){count++;return {rowCount:1,rows:[{user_id:'11111111-1111-4111-8111-111111111111'}]};}
    return {rows:[],rowCount:0};
   },release(){}
  };

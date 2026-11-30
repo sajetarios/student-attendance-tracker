@@ -38,9 +38,13 @@ test('student history is compact, private and supports light/dark appearance',()
  assertCachedAsset(html,read('public/sw.js'),'student-portal-refinement.css',{minimumVersion:2});
 });
 
-test('profile photo is mounted in the first identity row and extra profile information is collapsed',()=>{
+test('profile keeps native photo and QR identity while optional information is collapsed without obsolete PIN controls',()=>{
  assert.ok(html.indexOf('id="studentProfilePhoto"')<html.indexOf('id="studentIdValue"'));
- assert.match(html,/<details class="student-profile-settings" id="studentProfileSettings">[\s\S]*?id="studentSpecialProgramValue"[\s\S]*?<\/details>/);
+ assert.match(html,/<details class="student-profile-settings" id="studentProfileSettings">\s*<summary>More profile information<\/summary>[\s\S]*?id="studentSpecialProgramValue"[\s\S]*?<\/details>/);
+ assert.doesNotMatch(html,/id="attendancePinSetup"|src="[^\"]*attendance-pin/);
+ for(const id of ['studentIdValue','studentGradeValue','studentSectionValue','studentProfilePhoto','studentScanQr','studentQrConfirm']) {
+  assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id+' remains available once');
+ }
  assert.match(js,/container:'#studentProfilePhoto'/);
  assert.match(js,/currentUser = me.user;\s*mountStudentPhoto\(\)/);
  assert.match(js,/New photos require School Admin approval/);

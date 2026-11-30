@@ -1,0 +1,167 @@
+name: Live integration review hardening
+
+on:
+  pull_request:
+    branches: [fix/render-login-landing]
+  push:
+    branches: ['audit/attendigo-live-integration-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Node ${{ matrix.node }} / PostgreSQL 17 / review only
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: attendigo_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d attendigo_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      NODE_ENV: test
+      ATTENDIGO_PRIMARY_DATABASE: render
+      SUPABASE_DATABASE_URL: ''
+      ATTENDIGO_MIGRATION_MODE: ''
+      SEMAPHORE_API_KEY: ''
+      SMS_DELIVERY_ENABLED: 'false'
+      ATTENDIGO_BACKUP_SIGNED_PUT_URL: ''
+      PGSSLMODE: disable
+      # Native backup fixtures and Docker clients share synthetic /tmp paths.
+      TMPDIR: /tmp
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          # Tests and the review archive identify the same published source head.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - name: Prepare runtime paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/attendigo-hardening-reports" "$RUNNER_TEMP/attendigo-review-release" "$RUNNER_TEMP/attendigo-pg17-tools"
+          printf '%s\n' "ATTENDIGO_REPORT_DIR=$RUNNER_TEMP/attendigo-hardening-reports" "ATTENDIGO_REVIEW_OUTPUT=$RUNNER_TEMP/attendigo-review-release" "PG_DUMP_BIN=$RUNNER_TEMP/attendigo-pg17-tools/pg_dump" "PG_RESTORE_BIN=$RUNNER_TEMP/attendigo-pg17-tools/pg_restore" >> "$GITHUB_ENV"
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Check changed JavaScript syntax
+        run: |
+          node --check server.js
+          node --check scripts/migrate.js
+          node --check scripts/verified-database-backup.js
+          node --check scripts/build-review-release.js
+          node --check sf2-routes.js
+          node --check profile-photo-routes.js
+          node --check attendance-write-integrity.js
+          node --check public/offline-attendance.js
+          node --check public/portal.js
+      - name: Full Node suite without a database
+        env:
+          DATABASE_URL: ''
+          TEST_DATABASE_URL: ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test --test-reporter=tap tests/*.test.js | tee "$ATTENDIGO_REPORT_DIR/node-no-database.tap"
+      - name: Configure matching PostgreSQL 17 backup clients
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$PG_DUMP_BIN" <<'SH'
+          #!/bin/sh
+          exec docker run --rm --network host --user "$(id -u):$(id -g)" -v /tmp:/tmp -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE postgres:17 pg_dump "$@"
+          SH
+          cat > "$PG_RESTORE_BIN" <<'SH'
+          #!/bin/sh
+          exec docker run --rm --network host --user "$(id -u):$(id -g)" -v /tmp:/tmp -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE postgres:17 pg_restore "$@"
+          SH
+          chmod 700 "$PG_DUMP_BIN" "$PG_RESTORE_BIN"
+          "$PG_DUMP_BIN" --version
+          "$PG_RESTORE_BIN" --version
+      - name: Verify current migrations on isolated PostgreSQL
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/attendigo_test
+        run: npm run db:migrate
+      - name: Focused native database checks and receiver contract
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/attendigo_test
+          TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/attendigo_test
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test --test-reporter=tap --test-concurrency=2 \
+            tests/security-live-database.test.js \
+            tests/attendance-live-database.test.js \
+            tests/admin-write-integrity-live.test.js \
+            tests/database-migration-safety.test.js \
+            tests/report-integrity-database.test.js \
+            tests/database-backup-safety.test.js \
+            tests/cloud-replay-live-database.test.js \
+            tests/cloud-receiver-integrity.test.js \
+            | tee "$ATTENDIGO_REPORT_DIR/native-postgres.tap"
+      - name: Build committed review source and verify extracted manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/build-review-release.js --source-ref HEAD --base-ref origin/fix/render-login-landing --output-dir "$ATTENDIGO_REVIEW_OUTPUT" > "$ATTENDIGO_REPORT_DIR/release-build.json"
+          node - <<'NODE'
+          const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict'),{spawnSync}=require('node:child_process');
+          const report=JSON.parse(fs.readFileSync(path.join(process.env.ATTENDIGO_REPORT_DIR,'release-build.json'),'utf8'));
+          const hash=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
+          assert.equal(hash(fs.readFileSync(report.archiveFile)),report.archiveSha256);
+          const output=fs.mkdtempSync(path.join(process.env.RUNNER_TEMP,'attendigo-review-extract-'));
+          try {
+            const extract=spawnSync('tar',['-xzf',report.archiveFile,'-C',output],{encoding:'utf8'});
+            assert.equal(extract.status,0,extract.stderr);
+            const root=path.join(output,'attendigo-review-'+report.sourceCommit.slice(0,12));
+            const metadata=JSON.parse(fs.readFileSync(path.join(root,'REVIEW-RELEASE.json'),'utf8'));
+            const manifestBytes=fs.readFileSync(path.join(root,'SOURCE-MANIFEST.json'));
+            assert.equal(metadata.status,'REVIEW_ONLY');
+            assert.equal(metadata.sourceCommit,report.sourceCommit);
+            assert.equal(metadata.sourceTree,report.sourceTree);
+            assert.equal(hash(manifestBytes),metadata.sourceManifestSha256);
+            for(const file of JSON.parse(manifestBytes).files){
+              const resolved=path.resolve(root,file.path);
+              assert.ok(resolved.startsWith(root+path.sep));
+              assert.equal(hash(fs.readFileSync(resolved)),file.sha256,file.path);
+            }
+            assert.equal(metadata.migrationFileCount,105);
+            assert.equal(metadata.dependenciesIncluded,false);
+            console.log('Committed source, required assets, archive checksum and every extracted file hash verified. Review only; deployment remains held.');
+          } finally {fs.rmSync(output,{recursive:true,force:true});}
+          NODE
+      - name: Retain review source and textual verification
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-integration-review-node-${{ matrix.node }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/attendigo-review-release/*.tar.gz
+            ${{ runner.temp }}/attendigo-review-release/*.sha256
+            ${{ runner.temp }}/attendigo-review-release/*.json
+            ${{ runner.temp }}/attendigo-hardening-reports/*.tap
+            ${{ runner.temp }}/attendigo-hardening-reports/release-build.json

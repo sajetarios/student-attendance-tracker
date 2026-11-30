@@ -1,0 +1,101 @@
+{
+  "recordedAt": "2026-11-30T17:19:13.587Z",
+  "repository": "<local-workspace>/attendigo-integration",
+  "branch": "audit/attendigo-live-integration-20261201",
+  "runtime": {
+    "node": "v24.22.3",
+    "postgresql": "17.12",
+    "network": "HTTP loopback plus test-owned local PostgreSQL only"
+  },
+  "runs": [
+    {
+      "kind": "focused unit and mocked receiver tests",
+      "evidence": "<local-workspace>/attendigo-live-evidence/cloud-focused-final.tap",
+      "tests": 40,
+      "pass": 40,
+      "fail": 0,
+      "skipped": 0,
+      "duration_ms": 268.456713,
+      "command": "node --test --test-reporter=tap tests/cloud-attendance-replay.test.js tests/cloud-receiver-integrity.test.js tests/cloud-sync-preserves-students.test.js tests/cloud-mixed-operations.test.js tests/cloud-mixed-relay.test.js"
+    },
+    {
+      "kind": "production Express routes with real PostgreSQL transactions",
+      "evidence": "<local-workspace>/attendigo-live-evidence/cloud-live-postgres-final.tap",
+      "tests": 18,
+      "pass": 18,
+      "fail": 0,
+      "skipped": 0,
+      "duration_ms": 1960.987206,
+      "command": "ATTENDIGO_TEST_DATABASE_NAME=school_attendance_test ATTENDIGO_PG_BIN=<local-workspace>/attendigo-test-runtime/node_modules/@embedded-postgres/linux-x64/native/bin node scripts/test-local-postgres.js node --test --test-reporter=tap tests/cloud-replay-live-database.test.js",
+      "paths": [
+        "POST /api/cloud-sync/receive",
+        "POST /api/cloud-sync/receive-operations",
+        "POST /api/sync/events",
+        "PUT /api/sf2/absence"
+      ],
+      "cases": [
+        "same-UUID concurrent exact replay",
+        "changed capture/snapshot/period/source rejection",
+        "durable natural-duplicate receipts with original duplicateOf",
+        "one SMS intent per accepted scope",
+        "legacy retained-field equality and missing-snapshot limit",
+        "malformed batch member isolation and one-use HMAC nonce",
+        "CLASS/ADVISORY absence conflict with SCHOOL evidence retained",
+        "manual conflict transaction rollback including audit rows and durable nonce",
+        "QR versus SF2 absence race in both directions",
+        "manual versus SF2 absence race in both directions",
+        "reverse cloud/cloud and cloud/direct multi-period batches",
+        "concurrent typed operation receipt replay",
+        "finalization barrier with existing capture replay",
+        "new capture Manila day and five-minute future tolerance validation",
+        "TIME_OUT requires strictly earlier ACCEPTED TIME_IN for exact learner/day/scope/period; same UUID can retry after arrival sync",
+        "historical exact committed future/missing-arrival receipts remain acknowledged without changing history"
+      ]
+    },
+    {
+      "kind": "existing typed-operation database smoke",
+      "status": "passed",
+      "evidence": "<local-workspace>/attendigo-live-evidence/cloud-mixed-postgres.log",
+      "command": "ATTENDIGO_TEST_DATABASE_NAME=school_attendance_test ATTENDIGO_PG_BIN=<local-workspace>/attendigo-test-runtime/node_modules/@embedded-postgres/linux-x64/native/bin node scripts/test-local-postgres.js node tests/cloud-mixed-postgres.cjs",
+      "cases": [
+        "tenant mapping",
+        "audit",
+        "manual revisions",
+        "stale-edit rejection",
+        "typed replay",
+        "register finalization"
+      ],
+      "note": "Executed before the final chronology-only addition; cloud-mixed-operations.js did not change afterward."
+    }
+  ],
+  "ownedSourceHashesRecordedAfterRuns": {
+    "cloud-attendance-replay.js": "3c40e136e021567d1928a26cf24e28e5236ec7cfe59b6260d59d576c7959470a",
+    "cloud-sync-routes.js": "def26a3a63db07c0ba6f5b7e92741b2fcf629a0508fbc1c23c2ff6b3655aacd9",
+    "cloud-mixed-operations.js": "b0e05be59bf6c8ee892ba443216aef620b375ab563dfc422f3cb491bf56ed9c9",
+    "tests/cloud-attendance-replay.test.js": "a6db8e7d9a45c05d362c47448694d589728ebf1e1e31ba2a699aac7f988ee4d2",
+    "tests/cloud-replay-live-database.test.js": "d2b02c20b9edf9e43f96db578bab2f81217016e53694faf75e787243a8207de4",
+    "tests/cloud-receiver-integrity.test.js": "01e95572fb06edd95d70ef4241f0fd38465fdff82fad2f7963a924fd1fdb0c4e",
+    "tests/cloud-mixed-operations.test.js": "1dd89a3997df8b9044bc666025589a2a7c30661d2979842c636a68b53b9ffd5c",
+    "tests/cloud-sync-preserves-students.test.js": "9c2dd7d90aa4f4dba5f0ca53f52e611cd05f51d7b9149ea947875e82671ce231"
+  },
+  "dependencies": [
+    "attendance-write-integrity.js: lockLearnerDays, hasConfirmedAbsence, schoolDateKey, captureTimeIssue, timeOutIssue",
+    "Existing crypto, pg, Express and root production createApplication test factory; no new npm dependency or migration"
+  ],
+  "limitations": [
+    "Historical cloud attendance rows did not retain original learner fullName snapshots, and non-class rows did not retain grade/section snapshots. The compatibility matcher compares every retained capture/source/metadata field and the exact retained class descriptor; it cannot reconstruct missing snapshots or manufacture a historical fingerprint.",
+    "The database run is synthetic and local on PostgreSQL 17.12. It does not contact the production Supabase cluster, a deployed receiver, an external relay or an SMS provider.",
+    "SMS counts prove durable database intents and absence of duplicate intents, not handset delivery.",
+    "The production frontend files remained frozen throughout this cloud task; no cache or release metadata changed.",
+    "An OUT received before its matching IN is rejected for review and can be retried after the arrival is synchronized. No arrival or corrected timestamp is fabricated; existing cloud REVIEW ordering remains in effect."
+  ],
+  "previousEvidence": "<local-workspace>/attendigo-live-evidence/cloud-integrity-before-chronology.json",
+  "sharedSourceHashesRecordedAfterRuns": {
+    "attendance-write-integrity.js": "3472f535a92dccdc0569ae240d63e8f203bf51668e39d34cdc3836ac6636f474",
+    "attendance-event-replay.js": "dfeaaa4db1c8333009b27454a4dbba148220c2e81a5d4edbff7b0d897adc55ba",
+    "server.js": "46a74e352b825008a8648e855a62a09f1e8b52bf16dd653e5757f8a22486fd15",
+    "sf2-routes.js": "4607ba9f382de310c36cef1b418ce0ef4f2b7a4c88ea71a3d6ad6a197e4d72a5"
+  },
+  "evidenceSourceSha256": "336e88da7ddf2965712db767ad5d5df2ca6ea24f22b9802d233b4f4e46dd6d04",
+  "captureScopeNote": "Historical focused evidence recorded before the later upstream Classroom Toolkit merge. That upstream merge changed only frontend assets, browser scripts, workflow steps and UI assertions. Current full-suite hashes and later browser evidence identify the final integrated source; this focused record is not relabeled as a new run."
+}

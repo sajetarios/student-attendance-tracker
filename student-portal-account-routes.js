@@ -2,7 +2,7 @@
 // One student account per existing school-scoped learner. Passwords are returned once.
 'use strict';
 const crypto = require('node:crypto');
-const { hashPassword } = require('./auth-security');
+const { hashPassword, logSecurityError, rollbackTransaction } = require('./auth-security');
 
 function problem(status, message) { const err = new Error(message); err.status = status; return err; }
 const enrollmentJoin = [
@@ -68,10 +68,10 @@ async function logAudit(db, auth, action, entityType, entityId, details) {
  );
 }
 async function transaction(pool, fn) {
- const db = await pool.connect();
+ let db = await pool.connect();
  try { await db.query('BEGIN'); const value = await fn(db); await db.query('COMMIT'); return value; }
- catch(err){ await db.query('ROLLBACK').catch(()=>{}); throw err; }
- finally{db.release();}
+ catch(err){ db = await rollbackTransaction(db); throw err; }
+ finally{db?.release();}
 }
 async function provision(db, auth, studentId, action) {
  const student = await db.query(
@@ -127,7 +127,7 @@ async function settleMatchingRequests(db, auth, studentId, action) {
 function handleError(res,err,description) {
  if (err.status) return res.status(err.status).json({error:err.message});
  if (err.code==='23505') return res.status(409).json({error:'An account, username, or pending request already exists.'});
- console.error(description,err.message);
+ logSecurityError(description,err);
  return res.status(500).json({error:'Could not complete the student portal account operation.'});
 }
 function registerStudentPortalAccountRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles}) {
@@ -198,7 +198,7 @@ function registerStudentPortalAccountRoutes(app,pool,{authenticateSchoolClient,r
   const requestId=String(req.params.requestId||'');
   const decision=String(req.body?.decision||'').toUpperCase();
   const note=String(req.body?.note||'').trim();
-  if(!/^[a-f0-9-]{36}$/i.test(requestId)||!['APPROVE','REJECT'].includes(decision)||note.length>500)
+  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(requestId)||!['APPROVE','REJECT'].includes(decision)||note.length>500)
    return res.status(400).json({error:'Supply a valid request decision and optional review note.'});
   try{
    const outcome=await transaction(pool,async db=>{

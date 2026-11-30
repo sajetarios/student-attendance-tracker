@@ -229,3 +229,40 @@ test('Sync Center retry keeps server checks and never blindly deletes a reviewed
   assert.equal((await h.queue.inspect('mark-review')).status,'REVIEW');
   assert.equal(h.requests.filter(r=>r.url!=='/api/auth/me').length,2,'Every retry remains subject to server validation');
 });
+
+test('QR acknowledgements must identify the queued event before removing or reviewing it',async()=>{
+  for(const status of ['ACCEPTED','ALREADY_SYNCED','DUPLICATE','REJECTED']) {
+    for(const eventId of [undefined,'unrelated-event']) {
+      const h=harness();
+      await h.queue.enqueueOperation({type:'QR_SCAN',operationId:'scan-owned',payload:scan('scan-owned')});
+      const before=(await h.queue.pending())[0];
+      h.navigator.onLine=true;
+      h.respond(async()=>response(200,{results:[{eventId,status}]}));
+      const result=await h.queue.sync();
+      assert.deepEqual(Object.keys(result.confirmations),[],status+' must not confirm another event');
+      const after=(await h.queue.pending())[0];
+      assert.equal(after.status,'PENDING');
+      assert.equal(after.id,before.id);
+      assert.deepEqual(after.encrypted,before.encrypted,'the immutable encrypted payload must survive');
+
+      h.respond(async()=>response(200,{results:[{eventId:'scan-owned',status:'ALREADY_SYNCED'}]}));
+      const retry=await h.queue.sync({manual:true});
+      assert.equal(retry.confirmations['scan-owned'].status,'ALREADY_SYNCED');
+      assert.equal((await h.queue.pending()).length,0);
+      const submitted=h.requests.filter(r=>r.url==='/api/sync/events').map(r=>JSON.parse(r.options.body).events[0]);
+      assert.deepEqual(submitted,[scan('scan-owned'),scan('scan-owned')]);
+    }
+  }
+});
+
+test('a matching QR rejection remains available for review with its original payload',async()=>{
+  const h=harness();
+  await h.queue.enqueueOperation({type:'QR_SCAN',operationId:'scan-rejected',payload:scan('scan-rejected')});
+  h.navigator.onLine=true;
+  h.respond(async()=>response(200,{results:[{eventId:'scan-rejected',status:'REJECTED',reason:'Class register finalized'}]}));
+  await h.queue.sync();
+  const retained=await h.queue.inspect('scan-rejected');
+  assert.equal(retained.status,'REVIEW');
+  assert.equal(retained.reason,'Class register finalized');
+  assert.equal(retained.payload.eventId,'scan-rejected');
+});

@@ -23,6 +23,7 @@ function buildHarness(hash,role='TEACHER',{active=true,locked_until=null}={}){
   grade_level:'Grade 8',section:'Mabini'};
  const pool={async query(sql,params=[]){
   events.push({sql,params});
+  if (['BEGIN','COMMIT','ROLLBACK'].includes(sql)) return {rowCount:0,rows:[]};
   if(sql.includes('FROM schools WHERE lower(school_code)')){
    const found=schools.find(x=>x.school_code.toLowerCase()===String(params[0]).toLowerCase());
    return {rowCount:found?1:0,rows:found?[found]:[]};
@@ -42,6 +43,7 @@ function buildHarness(hash,role='TEACHER',{active=true,locked_until=null}={}){
   // Each unauthenticated first login has no existing staff/student cookies.
   throw Error('Unexpected test SQL: '+sql.slice(0,120));
  }};
+ pool.connect=async()=>({query:(...args)=>pool.query(...args),release(){}});
  const app=new Proxy({},{get:(_target,method)=>(route,...handlers)=>{
   routes.set(method.toUpperCase()+' '+route,handlers.at(-1));
  }});
@@ -61,7 +63,7 @@ function buildHarness(hash,role='TEACHER',{active=true,locked_until=null}={}){
  return {hit,events};
 }
 
-for(const role of ['SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER','PARENT'])
+for(const role of ['SCHOOL_ADMIN','DEPARTMENT_HEAD','PRINCIPAL','TEACHER','GATE_KEEPER','PARENT'])
  test('Synthetic '+role+' staff login succeeds in its own school with correctly scoped role',async()=>{
   const hash=await hashPassword(PASSWORD),h=buildHarness(hash,role);
   const r=await h.hit('/api/auth/school/login');

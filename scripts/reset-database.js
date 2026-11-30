@@ -2,10 +2,11 @@
 require('dotenv').config();
 const { Pool } = require('pg');
 const { runMigrations } = require('./migrate');
+const { resolveMigrationPoolOptions } = require('./db-migrate');
 
 async function main() {
-  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is missing.');
-  const databaseUrl = new URL(process.env.DATABASE_URL);
+  const options = await resolveMigrationPoolOptions();
+  const databaseUrl = new URL(options.connectionString);
   const databaseName = decodeURIComponent(databaseUrl.pathname.replace(/^\//, ''));
   if (!/(^|[_-])test($|[_-])/i.test(databaseName)) {
     throw new Error(`Refusing to reset database "${databaseName}". The database name must contain the word test.`);
@@ -16,11 +17,12 @@ async function main() {
     );
   }
 
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const pool = new Pool(options);
   try {
-    await pool.query('SELECT current_database() AS database_name');
     const client = await pool.connect();
     try {
+      const actual = await client.query('SELECT current_database() AS database_name');
+      if (actual.rows[0]?.database_name !== databaseName) throw new Error('Connected database does not match the explicitly confirmed test target. Reset refused.');
       await client.query('BEGIN');
       await client.query('DROP SCHEMA IF EXISTS public CASCADE');
       await client.query('CREATE SCHEMA public AUTHORIZATION CURRENT_USER');

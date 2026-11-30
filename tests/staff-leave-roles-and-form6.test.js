@@ -99,15 +99,33 @@ test('Form 6 uses the staff cookie, Manila filing date and recorded decision',as
  }
 });
 
-test('commutation stays optional on the attendance form without HR instructions',()=>{
+test('Form 6 commutation uses an accessible optional radio group and keeps leave eligibility',()=>{
  const ui=read('public/staff-leave-ui.js');
- // The current Form 6 UI uses radios; preserve its safe optional default.
- assert.match(ui,/type="radio" name="commutation" value="NOT_REQUESTED" checked/);
- assert.match(ui,/type="radio" name="commutation" value="REQUESTED"/);
- assert.match(ui,/if\(nonCommutable\)commutationControl.value='NOT_REQUESTED'/);
- assert.match(ui,/commutationRadios.forEach\(radio=>\{radio.disabled=nonCommutable;\}\)/);
+ assert.match(ui,/class="leave-commutation-choice" role="group" aria-labelledby="leaveCommutationLabel" aria-describedby="leaveCommutationHelp"/);
+ assert.match(ui,/<input type="radio" name="commutation" value="NOT_REQUESTED" checked>/);
+ assert.match(ui,/<input type="radio" name="commutation" value="REQUESTED">/);
+ assert.doesNotMatch(ui,/<input[^>]+name="commutation"[^>]+required/);
  assert.match(ui,/Attendigo does not process payments/);
  assert.doesNotMatch(ui,/subject to HR review|if HR confirms|HR will determine/);
+ const start=ui.indexOf('   const refreshCreditChoice=()=>{');
+ const end=ui.indexOf('   birthdayAction.addEventListener',start);
+ assert.ok(start>=0&&end>start);
+ const vm=require('node:vm');
+ for(const [leaveType,scheme,disabled,invalid] of [
+  ['SICK','REGULAR_VL_SL',false,false],['VACATION','REGULAR_VL_SL',false,false],
+  ['SPECIAL_PRIVILEGE','REGULAR_VL_SL',true,false],['WELLNESS','REGULAR_VL_SL',true,false],
+  ['SPECIAL_PRIVILEGE','TEACHING_VSC',true,true]
+ ]) {
+  const commutationControl={value:'REQUESTED'},commutationRadios=[{},{}];
+  let validity='';
+  const context={certifiedScheme:scheme,leaveTypeControl:{value:leaveType,setCustomValidity:value=>{validity=value;}},
+   sickInfo:{},start:{value:''},end:{value:''},manilaDate:()=> '2026-11-30',
+   commutationControl,commutationRadios,commutationInfo:{},typeInfo:{},updateBirthdayHint(){}};
+  vm.runInNewContext(ui.slice(start,end)+'\nrefreshCreditChoice();',context);
+  assert.equal(commutationControl.value,disabled?'NOT_REQUESTED':'REQUESTED',leaveType+'/'+scheme);
+  assert.ok(commutationRadios.every(radio=>radio.disabled===disabled));
+  assert.equal(Boolean(validity),invalid,'teaching eligibility must remain enforced');
+ }
 });
 
 test('leave filing omits the credit selector and uses only explicit or verified credit mapping',()=>{

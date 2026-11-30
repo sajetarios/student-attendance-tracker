@@ -1,0 +1,36 @@
+TAP version 13
+# Subtest: teacher class preview is read-only, school-scoped and reconciled per class date
+ok 1 - teacher class preview is read-only, school-scoped and reconciled per class date
+  ---
+  duration_ms: 1.359022
+  type: 'test'
+  ...
+# Subtest: recent attendance presents all requested fields without mixing unsynced drafts
+ok 2 - recent attendance presents all requested fields without mixing unsynced drafts
+  ---
+  duration_ms: 1.116957
+  type: 'test'
+  ...
+# Subtest: PostgreSQL preview deduplicates QR + manual, preserves corrections and excludes other schools/classes
+ok 3 - PostgreSQL preview deduplicates QR + manual, preserves corrections and excludes other schools/classes
+  ---
+  duration_ms: 33.282566
+  type: 'test'
+  ...
+# (node:67) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+# (Use `node --trace-deprecation ...` to show where the warning was created)
+# Subtest: Teacher teaching-day summary is safe and accurate on isolated PostgreSQL
+ok 4 - Teacher teaching-day summary is safe and accurate on isolated PostgreSQL
+  ---
+  duration_ms: 77.131088
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 390.973626

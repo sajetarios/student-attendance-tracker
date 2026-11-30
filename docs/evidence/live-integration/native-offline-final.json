@@ -1,0 +1,178 @@
+{
+  "suite": "unified-offline-playwright",
+  "engine": "chromium",
+  "runtime": {
+    "node": "v24.22.3",
+    "browser": "158.0.8127.0",
+    "postgresql": "17.12"
+  },
+  "status": "PASS",
+  "swRelease": "attendigo-v504-classroom-focus",
+  "sourceHashes": {
+    "public/portal.js": "52001bc41382674afe767b6a60bfd04fc32145ef17345ed2c436208ecb733539",
+    "public/portal.html": "6b73a79d8408481c4c3d6de2e77ecd32e55d2511a1e12dd05f7736568952c2d0",
+    "public/classroom-toolkit.js": "f967ccc0d7c37e6590e093aac042c630d9e386127a67403ab3f94bf1f533b41a",
+    "public/classroom-toolkit.css": "071d38677de070f1c5fe0e815a4237126a79414a397d9beee51a1be4868ae72c",
+    "public/sw.js": "cc703212ae0c27a1b90b8a8e01aa661cb8236b813d5ce0db3b8880f9b9e58762",
+    "public/offline-inline.js": "80ef5faa267de408b725164c3c4a54e99d8be36d65d3e672b0e7915cb1e3393c",
+    "public/offline-lifecycle.js": "a75965d9614fb0f3761bf9d0d71df893780ce2977d50032e253edbebc9f31773",
+    "public/offline-authorization-store.js": "122e07918f0b7bbf4b02692029e576db1c0f1842b3e47be7bab73222b9a5b4c4",
+    "public/offline-snapshot-store.js": "0d350cead34d2ba10bc39e863426a09ff87c0801d699e69c6ccd4df8c4e20205",
+    "tests/unified-offline-playwright.cjs": "3dd2bfead8c0db64ebcdec9aaa166b889e22ffd986f841fea96bf3667c24afc7"
+  },
+  "rolesVerified": [
+    "DEPARTMENT_HEAD",
+    "GATE_KEEPER",
+    "PARENT",
+    "PRINCIPAL",
+    "SCHOOL_ADMIN",
+    "STUDENT",
+    "TEACHER"
+  ],
+  "paritySnapshots": {
+    "SCHOOL_ADMIN": {
+      "path": "/portal.html",
+      "loginDurationMs": 4139,
+      "schoolTitle": "Playwright Offline High School",
+      "sidebarCount": 19,
+      "syncCenterVisible": true,
+      "zeroOverlayReplacement": true,
+      "scrollPreserved": true
+    },
+    "DEPARTMENT_HEAD": {
+      "path": "/portal.html",
+      "loginDurationMs": 703,
+      "schoolTitle": "Playwright Offline High School",
+      "sidebarCount": 17,
+      "syncCenterVisible": true,
+      "zeroOverlayReplacement": true,
+      "scrollPreserved": true
+    },
+    "PRINCIPAL": {
+      "path": "/principal.html",
+      "loginDurationMs": 427,
+      "schoolTitle": "Playwright Offline High School",
+      "sidebarCount": 0,
+      "syncCenterVisible": true,
+      "zeroOverlayReplacement": true,
+      "scrollPreserved": true
+    },
+    "PARENT": {
+      "path": "/parent-portal.html",
+      "loginDurationMs": 385,
+      "schoolTitle": "",
+      "sidebarCount": 0,
+      "syncCenterVisible": true,
+      "zeroOverlayReplacement": true,
+      "scrollPreserved": true
+    },
+    "TEACHER": {
+      "path": "/portal.html",
+      "loginDurationMs": 827,
+      "schoolTitle": "Playwright Offline High School",
+      "sidebarCount": 14,
+      "syncCenterVisible": true,
+      "zeroOverlayReplacement": true,
+      "scrollPreserved": true
+    },
+    "STUDENT": {
+      "path": "/student-portal.html",
+      "loginDurationMs": 283,
+      "schoolTitle": "",
+      "sidebarCount": 0,
+      "syncCenterVisible": true,
+      "zeroOverlayReplacement": true,
+      "scrollPreserved": true
+    },
+    "GATE_KEEPER": {
+      "path": "/portal.html",
+      "loginDurationMs": 2136,
+      "schoolTitle": "Playwright Offline High School",
+      "sidebarCount": 5,
+      "syncCenterVisible": true,
+      "zeroOverlayReplacement": true,
+      "scrollPreserved": true
+    }
+  },
+  "leaseExpiryEvidence": {
+    "provisioningGap": {
+      "issuedAt": 1796065349291,
+      "expiresAt": 1796065351791,
+      "lifetimeMs": 2500,
+      "confirmationServerTime": 1796065349322,
+      "provisioning": {
+        "state": "PROVISIONING",
+        "authorized": false,
+        "observedAt": 1796065349320,
+        "lock": {
+          "at": 1796065349319,
+          "reason": "LEASE_EXPIRED"
+        }
+      },
+      "completed": true,
+      "authorized": false,
+      "reason": "ALREADY_LOCKED",
+      "completedAt": 1796065349341,
+      "snapshotAvailable": true,
+      "lock": {
+        "at": 1796065349319,
+        "reason": "LEASE_EXPIRED"
+      }
+    },
+    "onlineProvisioning": {
+      "issuedAt": 1796065349993,
+      "expiresAt": 1796065352493,
+      "lifetimeMs": 2500,
+      "confirmationServerTime": 1796065350008,
+      "provisioning": {
+        "state": "PROVISIONING",
+        "authorized": false,
+        "observedAt": 1796065350005,
+        "lock": null
+      },
+      "completed": true,
+      "authorized": true,
+      "reason": null,
+      "completedAt": 1796065350035,
+      "snapshotAvailable": true,
+      "lock": null
+    },
+    "offlineAt": 1796065350053,
+    "pendingSavedAt": 1796065351119,
+    "remainingAfterCaptureMs": 1374,
+    "expiry": {
+      "lockReason": "LEASE_EXPIRED",
+      "hiddenSiblings": true,
+      "queuedCount": 1,
+      "observedLock": {
+        "at": 1796065352745,
+        "reason": "LEASE_EXPIRED"
+      }
+    }
+  },
+  "swConfirmedAssetCachingBeforeReadyVerified": true,
+  "alreadyOpenOfflineAuthorizationExpirationVerified": true,
+  "pendingAttendancePreservedAfterExpiration": true,
+  "zeroOverlayReplacementAcrossAll7Roles": true,
+  "scrollPositionPreservedAcrossOfflineAndStandby": true,
+  "coldReopenNativeDashboardParityVerified": true,
+  "populatedAndGenuinelyEmptyRosterDistinctionVerified": true,
+  "teacherNativeOfflineQrToStudentSyncVerified": true,
+  "teacherNativeManualMarksSyncVerified": true,
+  "gatekeeperNativeStudentAndStaffDtrSafetyVerified": true,
+  "online503NativeFallbackVerified": true,
+  "signOutFailClosedLockVerified": true,
+  "responsiveViewportsZeroOverflow": [
+    "1280x900",
+    "768x1024",
+    "390x844",
+    "375x812"
+  ],
+  "evidenceSourceSha256": "d087c4dbc47859f2fde54d51f5c65bed9f9c32d086e21ceaccd1908b63a1cf39",
+  "distribution": {
+    "absoluteRuntimePrefixesRemoved": true,
+    "screenshotPathsRemoved": true,
+    "screenshotFilesIncluded": false,
+    "scope": "Sanitized JSON from the local synthetic verification; raw transcripts and image files remain outside source publication."
+  }
+}

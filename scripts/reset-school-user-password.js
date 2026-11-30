@@ -4,15 +4,11 @@
 require('dotenv').config();
 const { Pool } = require('pg');
 const readline = require('readline');
-const { hashPassword } = require('../auth-security');
+const { hashPassword, rollbackTransaction } = require('../auth-security');
+const { resolveMigrationPoolOptions } = require('./db-migrate');
 
-if (!process.env.DATABASE_URL) {
-  console.error('DATABASE_URL is missing. Copy your existing .env file into this project folder.');
-  process.exit(1);
-}
-
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+let pool;
+let rl;
 
 function ask(question, defaultValue = '') {
   return new Promise(resolve => rl.question(question, answer => {
@@ -100,53 +96,64 @@ async function main() {
   const confirmation = await ask('\nType RESET to change this account password: ');
   if (confirmation !== 'RESET') throw new Error('Confirmation did not match. No changes were made.');
 
+  rl.close();
   const password = await askHidden('New password (12–256 characters; input hidden): ');
   const confirm = await askHidden('Confirm new password: ');
   if (password !== confirm) throw new Error('Passwords do not match. No changes were made.');
+  const result = await resetSchoolUserPassword({ pool, schoolId: account.school_id, userId: account.user_id, password });
+  console.log(`\nPassword reset completed for ${account.username}.`);
+  console.log(`Revoked ${result.revokedSessions} existing session(s).`);
+  console.log('Sign in again using the new password. Your account role and teacher designations were not changed.');
+}
+
+async function resetSchoolUserPassword({ pool, schoolId, userId, password }) {
   const passwordHash = await hashPassword(password);
 
-  const client = await pool.connect();
+  let client = await pool.connect();
   try {
     await client.query('BEGIN');
     const locked = await client.query(
       `SELECT user_id FROM school_users
        WHERE school_id=$1 AND user_id=$2 AND active=TRUE
        FOR UPDATE`,
-      [account.school_id, account.user_id]
+      [schoolId, userId]
     );
     if (!locked.rowCount) throw new Error('The account is no longer active. No changes were made.');
 
     await client.query(
       `UPDATE school_users
-       SET password_hash=$3, failed_login_attempts=0, locked_until=NULL, updated_at=NOW()
+       SET password_hash=$3, failed_login_attempts=0, locked_until=NULL, session_version=session_version+1, updated_at=NOW()
        WHERE school_id=$1 AND user_id=$2`,
-      [account.school_id, account.user_id, passwordHash]
+      [schoolId, userId, passwordHash]
     );
     const revoked = await client.query(
       `UPDATE user_sessions
        SET revoked_at=NOW()
        WHERE principal_type='SCHOOL' AND school_id=$1 AND school_user_id=$2
          AND revoked_at IS NULL`,
-      [account.school_id, account.user_id]
+      [schoolId, userId]
+    );
+    await client.query(
+      `INSERT INTO audit_logs(school_id,actor_type,action,entity_type,entity_id,details)
+       VALUES($1,'SYSTEM','CLI_RESET_SCHOOL_PASSWORD','SCHOOL_USER',$2,$3::jsonb)`,
+      [schoolId, userId, JSON.stringify({ revokedSessions: revoked.rowCount })]
     );
     await client.query('COMMIT');
-    console.log(`\nPassword reset completed for ${account.username}.`);
-    console.log(`Revoked ${revoked.rowCount} existing session(s).`);
-    console.log('Sign in again using the new password. Your account role and teacher designations were not changed.');
+    return { revokedSessions: revoked.rowCount };
   } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
+    client = await rollbackTransaction(client);
     throw err;
-  } finally {
-    client.release();
-  }
+  } finally { client?.release(); }
 }
 
-main()
-  .catch(err => {
-    console.error(`\nPassword reset failed: ${err.message}`);
-    process.exitCode = 1;
-  })
-  .finally(async () => {
-    rl.close();
-    await pool.end();
-  });
+async function runCli() {
+  pool = new Pool(await resolveMigrationPoolOptions());
+  rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  try { await main(); }
+  finally { rl.close(); await pool.end(); }
+}
+if (require.main === module) runCli().catch(err => {
+  console.error(`\nPassword reset failed: ${err.message}`);
+  process.exitCode = 1;
+});
+module.exports = { resetSchoolUserPassword };

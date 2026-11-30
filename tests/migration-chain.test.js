@@ -79,11 +79,14 @@ test('DEMO001 data correction remains pending on fresh databases without the opt
   }
   const messages = [];
   const pool = {
+    async connect() { return this; },
+    release() {},
     async query(sql, params = []) {
-      if (String(sql).includes('CREATE TABLE IF NOT EXISTS schema_migrations')) return { rowCount: 0, rows: [] };
-      if (String(sql).includes('SELECT checksum FROM schema_migrations')) {
-        const checksum = knownChecksums.get(params[0]);
-        return checksum ? { rowCount: 1, rows: [{ checksum }] } : { rowCount: 0, rows: [] };
+      if (/SET lock_timeout|RESET lock_timeout|pg_advisory_(?:un)?lock/.test(String(sql))) return { rowCount: 0, rows: [] };
+      if (String(sql).includes("to_regclass('public.schema_migrations')")) return { rowCount: 1, rows: [{ exists: true }] };
+      if (String(sql).includes('SELECT migration_name,checksum FROM schema_migrations')) {
+        const rows = [...knownChecksums].map(([migration_name, checksum]) => ({ migration_name, checksum }));
+        return { rowCount: rows.length, rows };
       }
       if (String(sql).includes("SELECT 1 FROM schools WHERE school_code='DEMO001'")) return { rowCount: 0, rows: [] };
       throw new Error('Unexpected migration test query: ' + String(sql).slice(0, 120));

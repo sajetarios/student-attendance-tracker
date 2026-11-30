@@ -6,6 +6,7 @@
 // - POST /api/class-qr/offline-grant     (server-signed bounded offline Teacher Class QR grant)
 // - POST /api/class-qr/offline-check-in  (authoritative Student offline QR check-in with cryptographic & policy checks)
 const crypto = require('node:crypto');
+const { lockLearnerDays, hasConfirmedAbsence } = require('./attendance-write-integrity');
 const {
   issueOfflineClassQrGrant,
   verifyOfflineClassQrToken,
@@ -761,6 +762,8 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
       await client.query('BEGIN');
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1::text), hashtext($2::text))',
         [String(req.auth.schoolId), grant.periodId + '|' + grant.schoolDate]);
+      await lockLearnerDays(client, req.auth.schoolId,
+        [{ studentId: req.auth.studentId, schoolDate: grant.schoolDate }]);
       // Idempotency receipt check inside the same transaction.
       const priorReceipt = await client.query(
         'SELECT receipt_id, actor_type, actor_id, payload_sha256, outcome, details, received_at FROM offline_sync_receipts WHERE school_id=$1 AND operation_id=$2',
@@ -784,6 +787,13 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
       }
 
       // Enforce finalized register barrier (never overwrite finalized registers).
+      if (await hasConfirmedAbsence(client, req.auth.schoolId, req.auth.studentId, grant.schoolDate)) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({
+          error: 'A whole-day absence is confirmed. Preserve this pending scan and ask your Class Adviser to review the attendance evidence.',
+          code: 'CONFIRMED_ABSENCE'
+        });
+      }
       const finalized = await client.query(
         'SELECT 1 FROM class_attendance_finalizations WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date AND finalized=TRUE',
         [req.auth.schoolId, grant.periodId, grant.schoolDate]
@@ -861,6 +871,12 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         'SELECT attendance_status, checked_in_at FROM class_qr_checkins WHERE school_id=$1 AND session_id=$2 AND student_id=$3 LIMIT 1',
         [req.auth.schoolId, session.session_id, req.auth.studentId]
       );
+      const existingAttendance = await client.query(
+        `SELECT late,occurred_at_device FROM attendance_events
+         WHERE school_id=$1 AND period_id=$2 AND student_id=$3 AND school_date=$4::date
+           AND attendance_scope='CLASS' AND event_type='TIME_IN' AND sync_status='ACCEPTED' LIMIT 1`,
+        [req.auth.schoolId, grant.periodId, req.auth.studentId, grant.schoolDate]
+      );
       let outcome = 'ACCEPTED';
       let finalStatus = attendanceStatus;
       let checkedInAt = new Date().toISOString();
@@ -869,6 +885,10 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         outcome = 'DUPLICATE';
         finalStatus = existingCheckin.rows[0].attendance_status;
         checkedInAt = existingCheckin.rows[0].checked_in_at;
+      } else if (existingAttendance.rowCount) {
+        outcome = 'DUPLICATE';
+        finalStatus = existingAttendance.rows[0].late ? 'LATE' : 'PRESENT';
+        checkedInAt = existingAttendance.rows[0].occurred_at_device;
       } else {
         const inserted = await client.query(
           `INSERT INTO class_qr_checkins

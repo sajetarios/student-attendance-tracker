@@ -1,9 +1,10 @@
 'use strict';
 
-const { hashPassword, verifyPassword } = require('./auth-security');
+const { hashPassword, verifyPassword, hashToken, logSecurityError, rollbackTransaction } = require('./auth-security');
+const { bearerToken } = require('./auth-middleware');
 const crypto = require('node:crypto');
 
-const validText = (value, max = 160) => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max;
+const validText = (value, max = 160) => typeof value === 'string' && value.trim().length > 0 && value.length <= max;
 
 function registerStudentRoutes(app, pool, auth) {
   const { authenticateSchoolClient, requireSchoolAdmin } = auth;
@@ -34,7 +35,7 @@ function registerStudentRoutes(app, pool, auth) {
       if (!result.rowCount) return res.status(404).json({ error: 'Student profile not found.' });
       return res.json({ student: result.rows[0], school: { schoolCode: req.auth.schoolCode, schoolName: req.auth.schoolName } });
     } catch (err) {
-      console.error('Student profile failed:', err.message);
+      logSecurityError('Student profile failed:', err);
       return res.status(500).json({ error: 'Could not load student profile.' });
     }
   });
@@ -54,7 +55,7 @@ function registerStudentRoutes(app, pool, auth) {
       );
       return res.json({ attendance: result.rows });
     } catch (err) {
-      console.error('Student attendance history failed:', err.message);
+      logSecurityError('Student attendance history failed:', err);
       return res.status(500).json({ error: 'Could not load your attendance history.' });
     }
   });
@@ -65,11 +66,11 @@ function registerStudentRoutes(app, pool, auth) {
       return res.status(400).json({ error: 'Enter your current password and a new password of at least 12 characters.' });
     }
     const cookieItem = String(req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('__Host-attendigo-student='));
-    const bearerMatch = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
-    const activeToken = (cookieItem ? cookieItem.slice('__Host-attendigo-student='.length) : '') || (bearerMatch ? bearerMatch[1].trim() : '');
-    const currentHash = activeToken ? require('./auth-security').hashToken(activeToken) : '';
-    const client = await pool.connect();
+    const activeToken = (cookieItem ? cookieItem.slice('__Host-attendigo-student='.length) : '') || bearerToken(req);
+    const currentHash = activeToken ? hashToken(activeToken) : '';
+    let client;
     try {
+      client = await pool.connect();
       await client.query('BEGIN');
       const result = await client.query(
         `SELECT password_hash FROM student_accounts
@@ -100,11 +101,11 @@ function registerStudentRoutes(app, pool, auth) {
       await client.query('COMMIT');
       return res.json({ ok: true, mustChangePassword: false });
     } catch (err) {
-      await client.query('ROLLBACK').catch(() => {});
-      console.error('Student password update failed:', err.message);
+      client = await rollbackTransaction(client);
+      logSecurityError('Student password update failed:', err);
       return res.status(500).json({ error: 'Could not update student password.' });
     } finally {
-      client.release();
+      client?.release();
     }
   });
 
@@ -117,7 +118,7 @@ function registerStudentRoutes(app, pool, auth) {
     try {
       school = await pool.query("SELECT school_id FROM schools WHERE school_id=$1 AND school_code='DEMO001' AND active=TRUE", [req.auth.schoolId]);
     } catch (error) {
-      console.error('Demo school authorization lookup failed:', error.message);
+      logSecurityError('Demo school authorization lookup failed:', error);
       return res.status(500).json({ error: 'Could not verify the demo school.' });
     }
     if (!school.rowCount) return res.status(404).json({ error: 'Demo student logins are available only for the DEMO001 test school.' });
@@ -126,8 +127,9 @@ function registerStudentRoutes(app, pool, auth) {
     let passwordHash;
     try { passwordHash = await hashPassword(temporaryPassword); }
     catch (err) { return res.status(500).json({ error: 'Could not generate a demo login.' }); }
-    const client = await pool.connect();
+    let client;
     try {
+      client = await pool.connect();
       await client.query('BEGIN');
       const student = await client.query(
         "SELECT student_id FROM students WHERE school_id=$1 AND student_id=$2 AND active=TRUE AND grade_level='Grade 8' AND section='Rizal - DEMO' FOR UPDATE",
@@ -154,11 +156,11 @@ function registerStudentRoutes(app, pool, auth) {
         note:'Copy this temporary password now. It is displayed only once and must be changed at first sign-in.'
       });
     } catch (err) {
-      await client.query('ROLLBACK').catch(() => {});
+      client = await rollbackTransaction(client);
       if (err.code === '23505') return res.status(409).json({ error:'A student login already exists for this demo learner.' });
-      console.error('Demo student login creation failed:', err.message);
+      logSecurityError('Demo student login creation failed:', err);
       return res.status(500).json({ error:'Could not create demo student login.' });
-    } finally { client.release(); }
+    } finally { client?.release(); }
   });
 
   // School Administrator creates the first student login. Username defaults to Student ID.
@@ -168,31 +170,36 @@ function registerStudentRoutes(app, pool, auth) {
     if (!validText(username, 80) || typeof password !== 'string' || password.length < 12 || password.length > 256) {
       return res.status(400).json({ error: 'Provide a username and initial password of at least 12 characters.' });
     }
+    let client;
     try {
-      const student = await pool.query(
-        `SELECT student_id FROM students WHERE school_id=$1 AND student_id=$2 AND active=TRUE`,
+      const passwordHash = await hashPassword(password);
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const student = await client.query(
+        `SELECT student_id FROM students WHERE school_id=$1 AND student_id=$2 AND active=TRUE FOR UPDATE`,
         [req.auth.schoolId, req.params.studentId]
       );
-      if (!student.rowCount) return res.status(404).json({ error: 'Active student not found.' });
-      const passwordHash = await hashPassword(password);
-      const created = await pool.query(
+      if (!student.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Active student not found.' }); }
+      const created = await client.query(
         `INSERT INTO student_accounts(school_id, student_id, username, password_hash, must_change_password)
          VALUES($1,$2,$3,$4,TRUE)
          RETURNING student_account_id AS "studentAccountId", student_id AS "studentId", username, active, must_change_password AS "mustChangePassword"`,
         [req.auth.schoolId, req.params.studentId, username, passwordHash]
       );
-      await pool.query(
+      await client.query(
         `INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)
          VALUES($1,'SCHOOL',$2,'SCHOOL_ADMIN_CREATE_STUDENT_LOGIN','student_account',$3,$4::jsonb)`,
         [req.auth.schoolId, req.auth.userId, created.rows[0].studentAccountId,
           JSON.stringify({ studentId: req.params.studentId, username })]
       );
+      await client.query('COMMIT');
       return res.status(201).json({ account: created.rows[0] });
     } catch (err) {
+      client = await rollbackTransaction(client);
       if (err.code === '23505') return res.status(409).json({ error: 'A student account or username already exists.' });
-      console.error('Student account creation failed:', err.message);
+      logSecurityError('Student account creation failed:', err);
       return res.status(500).json({ error: 'Could not create student account.' });
-    }
+    } finally { client?.release(); }
   });
 
   app.put('/api/students/:studentId/account/password', authenticateSchoolClient, requireSchoolAdmin, async (req, res) => {
@@ -200,32 +207,37 @@ function registerStudentRoutes(app, pool, auth) {
     if (typeof password !== 'string' || password.length < 12 || password.length > 256) {
       return res.status(400).json({ error: 'New password must contain at least 12 characters.' });
     }
+    let client;
     try {
       const passwordHash = await hashPassword(password);
-      const updated = await pool.query(
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const updated = await client.query(
         `UPDATE student_accounts SET password_hash=$3, must_change_password=TRUE,
            failed_login_attempts=0, locked_until=NULL, updated_at=NOW()
          WHERE school_id=$1 AND student_id=$2 AND active=TRUE
          RETURNING student_account_id AS "studentAccountId", username`,
         [req.auth.schoolId, req.params.studentId, passwordHash]
       );
-      if (!updated.rowCount) return res.status(404).json({ error: 'Student account not found.' });
-      await pool.query(
+      if (!updated.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Student account not found.' }); }
+      await client.query(
         `UPDATE student_sessions SET revoked_at=NOW()
          WHERE school_id=$1 AND student_account_id=$2 AND revoked_at IS NULL`,
         [req.auth.schoolId, updated.rows[0].studentAccountId]
       );
-      await pool.query(
+      await client.query(
         `INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)
          VALUES($1,'SCHOOL',$2,'SCHOOL_ADMIN_RESET_STUDENT_PASSWORD','student_account',$3,$4::jsonb)`,
         [req.auth.schoolId, req.auth.userId, updated.rows[0].studentAccountId,
           JSON.stringify({ studentId: req.params.studentId, username: updated.rows[0].username })]
       );
+      await client.query('COMMIT');
       return res.json({ ok: true, username: updated.rows[0].username, mustChangePassword: true });
     } catch (err) {
-      console.error('Student password reset failed:', err.message);
+      client = await rollbackTransaction(client);
+      logSecurityError('Student password reset failed:', err);
       return res.status(500).json({ error: 'Could not reset student password.' });
-    }
+    } finally { client?.release(); }
   });
 }
 
