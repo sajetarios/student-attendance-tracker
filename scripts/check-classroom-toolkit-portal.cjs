@@ -156,8 +156,14 @@ async function checkPresentationFallback(page) {
     for (const [width, height] of [[1366, 1024], [1024, 1366], [320, 844]]) {
       await page.setViewportSize({ width, height });
       for (const tool of ['groups', 'picker', 'agenda', 'tasks', 'score', 'mode', 'timer', 'draw']) {
-        await page.locator('.ctk-classroom [data-action="classroom-tool"][data-tool="' + tool + '"]').click();
+        await page.locator('.ctk-classroom [data-action="classroom-exit"]').click();
+        await back();
+        await enter(tool);
+        await toolAction('classroom').click();
         assert.equal(await page.locator('.ctk-classroom').getAttribute('data-presentation-tool'), tool);
+        assert.equal(await page.locator('.ctk-classroom').getAttribute('data-presentation-mode'), 'focus');
+        assert.equal(await page.locator('.ctk-classroom-tools, .ctk-classroom-side, [data-action="classroom-tool"]').count(), 0,
+          'Focus Mode shows the selected tool without the old navigation or sidebar');
         const primary = page.locator('.ctk-classroom [data-classroom-primary]');
         assert.ok(await primary.locator(contentSelectors[tool]).count() > 0, 'Fallback primary display contains ' + tool);
         if (tool === 'tasks') {
@@ -167,18 +173,21 @@ async function checkPresentationFallback(page) {
         const geometry = await page.evaluate(() => {
           const overlay = document.querySelector('.ctk-classroom');
           const primary = overlay.querySelector('[data-classroom-primary]');
+          const grid = overlay.querySelector('.ctk-classroom-grid');
           const exit = overlay.querySelector('[data-action="classroom-exit"]');
           const rect = node => {
             const box = node.getBoundingClientRect();
             return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height };
           };
-          return { viewport: { width: innerWidth, height: innerHeight }, overlay: rect(overlay), primary: rect(primary), exit: rect(exit),
+          return { viewport: { width: innerWidth, height: innerHeight }, overlay: rect(overlay), grid: rect(grid), primary: rect(primary), exit: rect(exit),
             overlayScroll: overlay.scrollWidth, overlayClient: overlay.clientWidth,
             primaryScroll: primary.scrollWidth, primaryClient: primary.clientWidth };
         });
         const label = width + 'x' + height + ' fallback ' + tool + ': ' + JSON.stringify(geometry);
         assert.ok(Math.abs(geometry.overlay.left) <= 1 && Math.abs(geometry.overlay.top) <= 1 &&
           Math.abs(geometry.overlay.right - width) <= 1 && Math.abs(geometry.overlay.bottom - height) <= 1, 'Fallback fills the portal viewport ' + label);
+        assert.ok(Math.abs(geometry.grid.left - geometry.primary.left) <= 1 && Math.abs(geometry.grid.right - geometry.primary.right) <= 1,
+          'The selected tool fills the classroom width ' + label);
         assert.ok(geometry.overlayScroll <= geometry.overlayClient + 1 && geometry.primaryScroll <= geometry.primaryClient + 1,
           'Projected content does not overflow horizontally ' + label);
         assert.ok(geometry.exit.left >= 0 && geometry.exit.right <= width + 1 && geometry.exit.top >= 0 && geometry.exit.bottom <= height + 1,
@@ -194,9 +203,10 @@ async function checkPresentationFallback(page) {
         }
       }
     }
-    assert.equal(await page.evaluate(() => window.__toolkitFullscreenRejected), 1, 'Tool switches do not repeatedly request fullscreen');
+    assert.equal(await page.evaluate(() => window.__toolkitFullscreenRejected), 25,
+      'Each explicit presentation entry attempts fullscreen exactly once');
     await page.locator('.ctk-classroom [data-action="classroom-exit"]').click();
-    assert.equal(await page.locator('#classroomToolkit').getAttribute('data-tool'), 'groups', 'Exiting fallback restores the original editor');
+    assert.equal(await page.locator('#classroomToolkit').getAttribute('data-tool'), 'draw', 'Exiting fallback restores the selected tool editor');
     assert.equal(await page.evaluate(() => document.activeElement?.dataset.action), 'classroom', 'Fallback restores launcher focus');
     await back();
   } finally {
