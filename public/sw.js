@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v497-seamless-native-offline";
+const CACHE = "attendigo-v498-offline-security-readiness";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -13,10 +13,10 @@ const OFFLINE_REQUIRED = [
   "/offline-snapshot-store.js?v=1",
   "/offline-qr-client.js?v=1",
   "/offline-dashboard-runtime.js?v=6",
-  "/offline-inline.js?v=3",
-  "/session-guard.js?v=9",
+  "/offline-inline.js?v=4",
+  "/session-guard.js?v=10",
   "/offline-provisioning.js?v=2",
-  "/offline-lifecycle.js?v=4",
+  "/offline-lifecycle.js?v=5",
   "/attendigo-experience.css?v=4",
   "/attendigo-role-workspaces.js?v=5",
   "/attendigo-signature.css?v=15",
@@ -28,7 +28,7 @@ const OFFLINE_REQUIRED = [
   "/offline-account-guard.js?v=2",
   "/offline-attendance.js?v=6",
   "/offline-sheet.js?v=8",
-  "/attendance-sync-center.js?v=4",
+  "/attendance-sync-center.js?v=5",
   "/attendance-sync-center.css?v=5",
   "/gate-offline.js?v=10",
   "/student-qr-offline.js?v=4",
@@ -88,7 +88,7 @@ const SHELL = [
   "/dashboard-polish.css?v=2",
   "/photo-editor.css?v=2",
   "/photo-editor.js?v=11",
-  "/session-guard.js?v=9",
+  "/session-guard.js?v=10",
   "/flicker-diagnostics.js?v=1",
   "/school-header-responsive.js?v=2",
   "/student-portal-refinement.css?v=3",
@@ -168,7 +168,7 @@ const SHELL = [
   "/parent-dashboard.js?v=4",
   "/offline-attendance.js?v=6",
   "/offline-provisioning.js?v=2",
-  "/offline-lifecycle.js?v=4",
+  "/offline-lifecycle.js?v=5",
   "/offline-sheet.html",
   "/gate-offline.html",
   "/gate-offline.js?v=10",
@@ -180,7 +180,7 @@ const SHELL = [
   "/class-attendance-mobile.css?v=1",
   "/recent-class-attendance.css?v=2",
   "/attendance-sync-center.css?v=5",
-  "/attendance-sync-center.js?v=4",
+  "/attendance-sync-center.js?v=5",
   "/manual-folio.js?v=22",
   "/student-portal-accounts.css?v=6",
   "/student-workspace-tabs.css?v=1",
@@ -248,8 +248,9 @@ self.addEventListener("install", event => {
 });
 
 const NATIVE_PORTAL_ROUTES = ["/portal.html", "/principal.html", "/student-portal.html", "/parent-portal.html"];
+const ALLOWED_WARM_HTML = new Set([...NATIVE_PORTAL_ROUTES, "/portal-login.html", "/offline-dashboard.html", ...OFFLINE_TOOL_PAGES]);
 
-// Public release identifier + bounded native portal shell warming.
+// Public release identifier + verified bounded native portal shell warming.
 // No account/session information is exposed or stored in SW state.
 self.addEventListener("message", event => {
   if (event.data?.type === "ATTENDIGO_OFFLINE_RELEASE" && event.ports?.[0]) {
@@ -257,36 +258,98 @@ self.addEventListener("message", event => {
     return;
   }
   if (event.data?.type === "ATTENDIGO_WARM_PORTAL_SHELL") {
+    const replyPort = event.ports?.[0] || null;
     const route = typeof event.data.route === "string" ? event.data.route : "";
-    if (!NATIVE_PORTAL_ROUTES.includes(route)) return;
+    if (!NATIVE_PORTAL_ROUTES.includes(route)) {
+      if (replyPort) {
+        replyPort.postMessage({
+          ok: false,
+          reason: "INVALID_ROUTE",
+          cacheName: CACHE,
+          route,
+          totalRequested: 0,
+          cachedCount: 0,
+          failedAssets: [],
+          missingAssets: []
+        });
+      }
+      return;
+    }
     const rawAssets = Array.isArray(event.data.assets) ? event.data.assets : [];
     const safeAssets = [...new Set([route, "/portal-login.html", "/login-routing.js", "/portal-login.js?v=19", ...rawAssets])]
       .filter(u => {
         if (typeof u !== "string" || !u.startsWith("/") || u.startsWith("//") || u.startsWith("/api/")) return false;
         const cleanPath = u.split("?")[0].split("#")[0];
-        if (cleanPath.endsWith(".html") && !NATIVE_PORTAL_ROUTES.includes(cleanPath) && cleanPath !== "/portal-login.html") return false;
+        if (cleanPath.endsWith(".html") && !ALLOWED_WARM_HTML.has(cleanPath)) return false;
         return true;
       })
-      .slice(0, 80);
+      .slice(0, 260);
     event.waitUntil((async () => {
+      const failedAssets = [];
+      const missingAssets = [];
       try {
         const cache = await caches.open(CACHE);
         for (let i = 0; i < safeAssets.length; i += 4) {
           await Promise.all(safeAssets.slice(i, i + 4).map(async asset => {
             try {
-              const isHtmlShell = NATIVE_PORTAL_ROUTES.includes(asset) || asset === "/portal-login.html";
-              if (!isHtmlShell) {
+              const cleanPath = asset.split("?")[0].split("#")[0];
+              const isPrimaryShell = NATIVE_PORTAL_ROUTES.includes(cleanPath) || cleanPath === "/portal-login.html";
+              const isAnyHtml = cleanPath.endsWith(".html");
+              if (!isPrimaryShell) {
                 const existing = await cache.match(asset);
                 if (existing && existing.ok) return;
               }
               const res = await fetch(asset, { credentials: "same-origin", cache: "no-store" });
-              if (!res.ok || res.redirected) return;
-              if (isHtmlShell && !(res.headers.get("content-type") || "").includes("text/html")) return;
+              if (!res.ok || res.redirected) {
+                failedAssets.push(asset);
+                return;
+              }
+              if (isAnyHtml && !(res.headers.get("content-type") || "").includes("text/html")) {
+                failedAssets.push(asset);
+                return;
+              }
               await cache.put(asset, res.clone());
-            } catch {}
+            } catch {
+              failedAssets.push(asset);
+            }
           }));
         }
-      } catch {}
+        // Post-warm verification: confirm every required shell, CSS, JS, and tool asset is present in cache.
+        for (const asset of safeAssets) {
+          try {
+            const hit = await cache.match(asset);
+            if (!hit || !hit.ok) missingAssets.push(asset);
+          } catch {
+            missingAssets.push(asset);
+          }
+        }
+        const ok = failedAssets.length === 0 && missingAssets.length === 0 && safeAssets.includes(route);
+        if (replyPort) {
+          replyPort.postMessage({
+            ok,
+            reason: ok ? "OK" : (failedAssets.length ? "ASSET_FETCH_FAILED" : "ASSET_CACHE_MISSING"),
+            cacheName: CACHE,
+            route,
+            totalRequested: safeAssets.length,
+            cachedCount: safeAssets.length - missingAssets.length,
+            failedAssets,
+            missingAssets
+          });
+        }
+      } catch {
+        if (replyPort) {
+          replyPort.postMessage({
+            ok: false,
+            reason: "CACHE_UNAVAILABLE",
+            cacheName: CACHE,
+            route,
+            totalRequested: safeAssets.length,
+            cachedCount: 0,
+            failedAssets: safeAssets,
+            missingAssets: safeAssets
+          });
+        }
+      }
     })());
   }
 });

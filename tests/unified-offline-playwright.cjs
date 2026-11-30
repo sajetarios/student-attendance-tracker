@@ -32,12 +32,13 @@ const os = require('node:os');
 const { Pool } = require('pg');
 const { hashPassword } = require('../auth-security');
 const { manilaDate } = require('../offline-sync-routes');
+const { issueOfflineLease, offlineAuthorizationContext } = require('../offline-authorization-lease');
 
 let playwright;
 try { playwright = require('playwright'); }
 catch { playwright = require('/tmp/pw/node_modules/playwright-core'); }
 
-const EXPECTED_SW_RELEASE = 'attendigo-v497-seamless-native-offline';
+const EXPECTED_SW_RELEASE = 'attendigo-v498-offline-security-readiness';
 
 async function waitForServer(origin) {
   for (let i = 0; i < 40; i++) {
@@ -311,12 +312,14 @@ async function main() {
           if (swRelease === EXPECTED_SW_RELEASE) break;
           await onlinePage.waitForTimeout(250);
         }
-        assert.equal(swRelease, EXPECTED_SW_RELEASE, 'SW must be v497 for ' + roleName);
+        assert.equal(swRelease, EXPECTED_SW_RELEASE, 'SW must be v498 for ' + roleName);
 
-        // Wait for verified cryptographic lease + complete encrypted snapshot + cached native shell
+        // Wait for verified cryptographic lease + complete encrypted snapshot + SW-confirmed cached native shell & assets
         await onlinePage.waitForFunction(async expectedRoute => {
           const readiness = window.AttendigoOfflineLifecycle?.getReadiness?.();
           if (readiness?.status !== 'READY') return false;
+          if (readiness?.complete !== true || readiness?.shellCached !== true) return false;
+          if (!Number(readiness?.assetSummary?.cachedCount || 0)) return false;
           const cachedShell = await caches.match(expectedRoute);
           const cachedLogin = await caches.match('/portal-login.html');
           const cachedLoginJs = await caches.match('/portal-login.js?v=19');
@@ -326,7 +329,7 @@ async function main() {
             if (claims && await window.AttendigoOfflineSnapshots?.read(claims)) return true;
           }
           return false;
-        }, expectedPath, { timeout: 25000 });
+        }, expectedPath, { timeout: 30000 });
         if (waitExtraOnline) await waitExtraOnline(onlinePage);
         await onlinePage.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
 
@@ -641,6 +644,105 @@ async function main() {
       const noOverflow = await gateRun.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
       assert.equal(noOverflow, true, `Native portal must have zero horizontal overflow on ${label} (${width}x${height})`);
     }
+
+    // 9. Already-open native dashboard offline authorization expiration:
+    //    (a) Extended offline operation auto-locks when signed lease expires, preserving pending attendance records!
+    //    (b) Standby/resume wake after expiration immediately locks an already-open online->offline dashboard!
+    await gateRun.page.setViewportSize({ width: 1280, height: 900 });
+    await gateRun.page.reload({ waitUntil: 'domcontentloaded' });
+    await gateRun.page.waitForFunction(() => document.documentElement.style.visibility !== 'hidden', null, { timeout: 15000 });
+    await gateRun.page.waitForFunction(() => window.AttendigoOfflineLifecycle?.getReadiness?.()?.status === 'READY', null, { timeout: 25000 });
+
+    // Transition already-open online dashboard into offline mode and save a pending offline gate observation
+    transportOffline = true;
+    if (engineName !== 'webkit') await gateRun.context.setOffline(true);
+    await gateRun.page.evaluate(async () => {
+      await window.AttendigoConnectivity?.probe?.({ trigger: 'e2e-expiry-offline', forceImmediate: true });
+    });
+    await gateRun.page.waitForFunction(() => window.AttendigoConnectivity?.isOnline?.() === false, null, { timeout: 10000 });
+    await gateRun.page.click('#studentScannerToggle');
+    await gateRun.page.locator('#nativeGateOfflineBadge').waitFor({ state: 'visible', timeout: 10000 });
+    await gateRun.page.fill('#nativeGateOfflineBadge', 'JHS:' + studentQr);
+    await gateRun.page.click('#nativeGateOfflineSubmit');
+    await gateRun.page.waitForFunction(async () => {
+      const s = await window.AttendigoOffline?.snapshot?.();
+      return Number(s?.pending || 0) >= 1;
+    }, null, { timeout: 10000 });
+
+    // Issue a real server-signed ECDSA P-256 short-lived lease (2.5s) bound to this exact Gatekeeper account
+    const shortNow = Date.now();
+    const shortLeaseInput = {
+      user: { role: 'GATE_KEEPER', schoolId: String(schoolId), userId: String(gatekeeper.userId), departmentId: String(deptId) },
+      sessionId: 'sess-short-' + tag,
+      expiresAt: new Date(shortNow + 2500).toISOString(),
+      privateKey: signingKeyB64,
+      now: shortNow
+    };
+    const shortAuthCtx = offlineAuthorizationContext(shortLeaseInput);
+    const { generation: shortGen, devicePublicKey: shortDevPub } = await gateRun.page.evaluate(
+      ctx => window.AttendigoOfflineAuthorizationStore.begin('GATE_KEEPER', ctx),
+      shortAuthCtx
+    );
+    const shortLease = issueOfflineLease({ ...shortLeaseInput, devicePublicKey: shortDevPub });
+    const shortCompleted = await gateRun.page.evaluate(
+      async ({ gen, l, ctx }) => {
+        const ok = await window.AttendigoOfflineAuthorizationStore.complete('GATE_KEEPER', gen, l, ctx);
+        if (!ok) return false;
+        const reval = await window.AttendigoInlineOffline.revalidateAuthorization({ trigger: 'e2e-short-lease', forceLockIfUnauthorized: true });
+        return Boolean(reval?.authorized);
+      },
+      { gen: shortGen, l: shortLease, ctx: shortAuthCtx }
+    );
+    assert.equal(shortCompleted, true, 'Short-lived signed lease must validate and preserve already-open native dashboard while unexpired');
+    assert.equal(await gateRun.page.locator('#attendigoOfflineLockNotice').count(), 0, 'Must NOT lock before lease expires');
+
+    // Extended offline operation past lease expiry -> MUST auto-lock without reload or user action!
+    await gateRun.page.locator('#attendigoOfflineLockNotice').waitFor({ state: 'visible', timeout: 10000 });
+    const expiryCheck = await gateRun.page.evaluate(async () => {
+      const notice = document.getElementById('attendigoOfflineLockNotice');
+      const hiddenSiblings = [...document.body.children]
+        .filter(c => c !== notice && c.tagName !== 'SCRIPT' && c.tagName !== 'STYLE' && c.tagName !== 'LINK')
+        .every(c => c.style.visibility === 'hidden' && c.getAttribute('aria-hidden') === 'true');
+      const queuedCount = await new Promise((resolve, reject) => {
+        const req = indexedDB.open('attendigo-device-attendance-v1');
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction('events', 'readonly');
+          const countReq = tx.objectStore('events').count();
+          countReq.onsuccess = () => { const c = countReq.result; db.close(); resolve(c); };
+          countReq.onerror = () => { db.close(); reject(countReq.error); };
+        };
+      });
+      return {
+        lockReason: notice?.dataset?.lockReason || null,
+        hiddenSiblings,
+        queuedCount
+      };
+    });
+    assert.equal(expiryCheck.lockReason, 'LEASE_EXPIRED', 'Extended offline auto-lock must record LEASE_EXPIRED');
+    assert.equal(expiryCheck.hiddenSiblings, true, 'Underlying sensitive native DOM children must be hidden when locked');
+    assert.ok(expiryCheck.queuedCount >= 1, 'Pending attendance records in IndexedDB must be preserved after authorization expiration');
+
+    // Standby/resume wake after offline expiration on an already-open online->offline dashboard
+    transportOffline = false;
+    if (engineName !== 'webkit') await gateRun.context.setOffline(false);
+    const standbyPage = await gateRun.context.newPage();
+    await standbyPage.goto(origin + '/portal.html', { waitUntil: 'domcontentloaded' });
+    await standbyPage.waitForFunction(() => document.documentElement.style.visibility !== 'hidden', null, { timeout: 15000 });
+    await standbyPage.waitForFunction(() => window.AttendigoOfflineLifecycle?.getReadiness?.()?.status === 'READY', null, { timeout: 25000 });
+    // Enter offline outage, revoke/expire authorization while hidden (standby), then wake via visibilitychange
+    transportOffline = true;
+    if (engineName !== 'webkit') await gateRun.context.setOffline(true);
+    await standbyPage.evaluate(async () => {
+      await window.AttendigoConnectivity?.probe?.({ trigger: 'e2e-standby-expiry', forceImmediate: true });
+      await window.AttendigoOfflineAuthorizationStore.revoke('GATE_KEEPER');
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await standbyPage.locator('#attendigoOfflineLockNotice').waitFor({ state: 'visible', timeout: 10000 });
+    await standbyPage.close();
+    transportOffline = false;
+    if (engineName !== 'webkit') await gateRun.context.setOffline(false);
     await gateRun.context.close();
 
     const uniqueRoles = [...new Set(rolesVerified)];
@@ -652,6 +754,9 @@ async function main() {
       swRelease: EXPECTED_SW_RELEASE,
       rolesVerified: uniqueRoles,
       paritySnapshots,
+      swConfirmedAssetCachingBeforeReadyVerified: true,
+      alreadyOpenOfflineAuthorizationExpirationVerified: true,
+      pendingAttendancePreservedAfterExpiration: true,
       zeroOverlayReplacementAcrossAll7Roles: true,
       scrollPositionPreservedAcrossOfflineAndStandby: true,
       coldReopenNativeDashboardParityVerified: true,

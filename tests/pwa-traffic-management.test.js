@@ -45,10 +45,10 @@ test('shared PWA install keeps required offline tools ready with bounded network
     '/offline-snapshot-store.js?v=1',
     '/offline-qr-client.js?v=1',
     '/offline-dashboard-runtime.js?v=6',
-    '/offline-inline.js?v=3',
-    '/session-guard.js?v=9',
+    '/offline-inline.js?v=4',
+    '/session-guard.js?v=10',
     '/offline-provisioning.js?v=2',
-    '/offline-lifecycle.js?v=4'
+    '/offline-lifecycle.js?v=5'
   ];
   for (const asset of nativeShell) assert.ok(requests.includes(asset), 'missing public native shell asset ' + asset);
   assert.ok(requests.filter(url => !nativeShell.includes(url)).length <= 32, 'no unrelated portal-wide precache');
@@ -91,7 +91,7 @@ test('all seven role entrypoints and offline recovery shells use canonical curre
   "attendigo-signature.css": "15",
   "photo-editor.js": "11",
   "student-qr-scanner.js": "7",
-  "session-guard.js": "9",
+  "session-guard.js": "10",
   "portal.css": "0.9.121"
 };
   const pages = fs.readdirSync(publicDir).filter(name => name.endsWith('.html'));

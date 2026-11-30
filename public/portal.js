@@ -6018,6 +6018,7 @@ let teacherActionMenuListenersInstalled = false;
     user = {
       userId: claims.userId || cachedUser.userId,
       schoolId: claims.schoolId || cachedUser.schoolId,
+      departmentId: claims.departmentId ?? cachedUser.departmentId ?? null,
       role: claims.role,
       username: cachedUser.username || claims.username || claims.displayName || claims.role,
       displayName: claims.displayName || cachedUser.displayName || claims.username || claims.role,

@@ -98,11 +98,11 @@ test('all four native portal shells mount Attendance Sync Center and hide redund
   for (const page of ['public/portal.html', 'public/principal.html', 'public/student-portal.html', 'public/parent-portal.html']) {
     const html = read(page);
     assert.match(html, /id="connectionStatus"/, `${page} must mount #connectionStatus`);
-    assert.match(html, /attendance-sync-center\.js\?v=4/, `${page} must load Sync Center JS v4`);
+    assert.match(html, /attendance-sync-center\.js\?v=5/, `${page} must load Sync Center JS v5`);
     assert.match(html, /attendance-sync-center\.css\?v=5/, `${page} must load Sync Center CSS v5`);
-    assert.match(html, /offline-inline\.js\?v=3/, `${page} must load offline-inline.js v3`);
-    assert.match(html, /offline-lifecycle\.js\?v=4/, `${page} must load offline-lifecycle.js v4`);
-    assert.match(html, /session-guard\.js\?v=9/, `${page} must load session-guard.js v9`);
+    assert.match(html, /offline-inline\.js\?v=4/, `${page} must load offline-inline.js v4`);
+    assert.match(html, /offline-lifecycle\.js\?v=5/, `${page} must load offline-lifecycle.js v5`);
+    assert.match(html, /session-guard\.js\?v=10/, `${page} must load session-guard.js v10`);
   }
   const lifecycle = read('public/offline-lifecycle.js');
   assert.match(lifecycle, /indicator\.hidden = true;/, 'legacy readiness banner must stay hidden so Sync Center is primary indicator');
@@ -402,3 +402,441 @@ test('service worker warms allowlisted native portal shells only and never cache
   assert.equal(cachedUrls.has('/admin-sdo-coordination.html'), false, 'unapproved utility page must NEVER be cached');
   assert.equal(cachedUrls.has('https://evil.example/x.js'), false, 'cross-origin URL must NEVER be cached');
 });
+
+test('v498: service worker confirms successful caching of >80 portal assets and fails closed on missing or failed assets', async () => {
+  const swSrc = read('public/sw.js');
+  const listeners = new Map();
+  const cacheStore = new Map();
+  let failUrl = null;
+  const origin = 'https://attendigo.tech';
+  vm.runInNewContext(swSrc, {
+    URL,
+    Response,
+    Headers,
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    self: {
+      location: { origin },
+      addEventListener: (k, fn) => listeners.set(k, fn),
+      skipWaiting: async () => {}
+    },
+    caches: {
+      open: async () => ({
+        match: async url => cacheStore.get(url),
+        put: async (url, res) => { cacheStore.set(url, res); }
+      }),
+      match: async url => cacheStore.get(url)
+    },
+    fetch: async url => {
+      if (url === failUrl) return new Response('error', { status: 503 });
+      const isHtml = url.split('?')[0].endsWith('.html');
+      return new Response(isHtml ? '<html></html>' : '/* asset */', {
+        status: 200,
+        headers: { 'Content-Type': isHtml ? 'text/html' : 'application/javascript' }
+      });
+    }
+  });
+
+  // 1. Warm 170 assets (more than portal.html's 163 assets) and confirm SW reports ok: true with zero truncation
+  const manyAssets = Array.from({ length: 170 }, (_, i) => `/asset-${i}.js?v=1`);
+  let confirmMsg = null;
+  let waitPromise;
+  listeners.get('message')({
+    data: { type: 'ATTENDIGO_WARM_PORTAL_SHELL', route: '/portal.html', assets: manyAssets },
+    ports: [{ postMessage: msg => { confirmMsg = msg; } }],
+    waitUntil: p => { waitPromise = p; }
+  });
+  await waitPromise;
+  assert.ok(confirmMsg, 'SW must reply on confirmation port');
+  assert.equal(confirmMsg.ok, true, 'SW must confirm ok: true when all assets cache cleanly');
+  assert.equal(confirmMsg.route, '/portal.html');
+  assert.equal(confirmMsg.failedAssets.length, 0);
+  assert.equal(confirmMsg.missingAssets.length, 0);
+  assert.ok(confirmMsg.cachedCount >= 174, 'all >80 portal assets + login shell must be cached without truncation');
+  assert.ok(cacheStore.has('/asset-169.js?v=1'), 'last asset past index 80 must be cached');
+
+  // 2. If any required CSS/JS asset fails to fetch, SW must report ok: false with failedAssets + missingAssets
+  cacheStore.clear();
+  failUrl = '/portal.css?v=0.9.121';
+  confirmMsg = null;
+  listeners.get('message')({
+    data: { type: 'ATTENDIGO_WARM_PORTAL_SHELL', route: '/portal.html', assets: ['/portal.css?v=0.9.121', '/portal.js?v=255'] },
+    ports: [{ postMessage: msg => { confirmMsg = msg; } }],
+    waitUntil: p => { waitPromise = p; }
+  });
+  await waitPromise;
+  assert.equal(confirmMsg.ok, false, 'SW must NOT report ok: true when an asset fails');
+  assert.ok(confirmMsg.failedAssets.includes('/portal.css?v=0.9.121'));
+  assert.ok(confirmMsg.missingAssets.includes('/portal.css?v=0.9.121'));
+});
+
+test('v498: offline-lifecycle never publishes READY until authorization, complete snapshot, attendance tools, and SW asset caching all succeed', async () => {
+  const src = read('public/offline-lifecycle.js');
+  const todayIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+
+  async function runPrepareScenario({ swControlled = true, swReply = null, grantUnavailable = false, missingStudentKey = false, role = 'TEACHER' }) {
+    const published = [];
+    const storage = new Map();
+    const cachedSet = new Set(['/portal.html', '/student-portal.html', '/portal-login.html']);
+    const fakeEl = () => ({ hidden: false, dataset: {} });
+    const indicator = fakeEl();
+    const doc = {
+      hidden: false,
+      readyState: 'complete',
+      documentElement: { dataset: { theme: 'light', uiTheme: 'light' }, style: {} },
+      getElementById: id => id === 'offlineDeviceReadiness' ? indicator : null,
+      querySelectorAll: sel => sel.includes('link')
+        ? [{ getAttribute: () => '/portal.css?v=0.9.121' }]
+        : [{ getAttribute: () => '/portal.js?v=255' }],
+      addEventListener: () => {}
+    };
+    const pathname = role === 'STUDENT' ? '/student-portal.html' : '/portal.html';
+    const user = role === 'STUDENT'
+      ? { role: 'STUDENT', schoolId: 's1', studentAccountId: 'stu-1' }
+      : { role: 'TEACHER', schoolId: 's1', userId: 't-1' };
+    const claims = {
+      role,
+      schoolId: 's1',
+      accountId: role === 'STUDENT' ? 'stu-1' : 't-1',
+      departmentId: null,
+      expiresAt: Date.now() + 3600000
+    };
+    let savedSnapshot = null;
+    const win = {
+      location: { pathname, origin: 'https://attendigo.test' },
+      addEventListener: () => {},
+      dispatchEvent: ev => { if (ev.type === 'attendigo:offline-readiness') published.push(ev.detail); },
+      AttendigoOfflineProvisioning: { provision: async () => ({ status: 'READY', renewed: true }) },
+      AttendigoOfflineAuthorizationStore: {
+        authorize: async r => (r === role ? claims : null),
+        getDevicePublicKey: async () => ({ kty: 'EC', crv: 'P-256', x: 'a'.repeat(43), y: 'b'.repeat(43) })
+      },
+      AttendigoOfflineSnapshots: {
+        getEtag: async () => null,
+        save: async (_c, p) => { savedSnapshot = { ...p, syncedAt: new Date().toISOString() }; return savedSnapshot; },
+        read: async () => savedSnapshot,
+        clearAll: async () => { savedSnapshot = null; }
+      }
+    };
+    win.window = win;
+
+    class FakeMessageChannel {
+      constructor() {
+        this.port1 = { onmessage: null, close: () => {} };
+        this.port2 = {
+          postMessage: data => {
+            if (this.port1.onmessage) this.port1.onmessage({ data });
+          }
+        };
+      }
+    }
+
+    const swController = swControlled ? {
+      postMessage: (msg, ports) => {
+        const reply = swReply || {
+          ok: true,
+          cacheName: 'attendigo-v498-offline-security-readiness',
+          route: msg.route,
+          totalRequested: msg.assets.length,
+          cachedCount: msg.assets.length,
+          failedAssets: [],
+          missingAssets: []
+        };
+        setImmediate(() => ports[0].postMessage(reply));
+      }
+    } : null;
+
+    const fetch = async url => {
+      if (url === '/api/offline/snapshot') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            snapshotVersion: 2,
+            role,
+            schoolId: 's1',
+            accountId: claims.accountId,
+            etag: '"snap-v2-test"',
+            generatedAt: new Date().toISOString(),
+            serverDate: todayIso,
+            data: role === 'STUDENT'
+              ? {
+                  school: { schoolName: 'Test School' },
+                  student: {
+                    profile: { studentId: 'stu-1', fullName: 'Learner' },
+                    recentAttendance: [],
+                    offlineQrIssuerPublicKey: missingStudentKey ? null : { kty: 'EC', crv: 'P-256' }
+                  }
+                }
+              : {
+                  school: { schoolName: 'Test School' },
+                  teacher: {
+                    periods: [{ periodId: 'p1', gradeLevel: 'Grade 7', section: 'A', scheduledToday: true, isAssignedTeacher: true }],
+                    rosters: { 'Grade 7||A': [{ studentId: 'stu-1', fullName: 'Learner' }] },
+                    rosterMeta: { 'Grade 7||A': { provisioned: true, enrolledCount: 1, genuinelyEmpty: false } },
+                    finalizations: []
+                  }
+                }
+          })
+        };
+      }
+      if (url === '/api/class-qr/offline-grant') {
+        if (grantUnavailable) return { ok: false, status: 503, json: async () => ({ error: 'temporarily unavailable' }) };
+        return { ok: true, status: 200, json: async () => ({ payload: 'p', signature: 's', closesAt: new Date(Date.now() + 3600000).toISOString() }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true, dbAvailable: true }) };
+    };
+
+    vm.runInNewContext(src, {
+      window: win,
+      document: doc,
+      navigator: { onLine: true, serviceWorker: swControlled ? { controller: swController, addEventListener: () => {} } : null },
+      caches: { match: async u => (cachedSet.has(u) ? { ok: true } : undefined) },
+      MessageChannel: FakeMessageChannel,
+      sessionStorage: { getItem: k => storage.get(k) || null, setItem: (k, v) => storage.set(k, String(v)), removeItem: k => storage.delete(k) },
+      localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+      CustomEvent: class { constructor(t, i = {}) { this.type = t; this.detail = i.detail; } },
+      fetch,
+      AbortController,
+      setTimeout,
+      clearTimeout,
+      Date,
+      console
+    });
+    await win.AttendigoOfflineLifecycle.provisionAndSnapshot(user);
+    return { readiness: win.AttendigoOfflineLifecycle.getReadiness(), published };
+  }
+
+  // Case 1: SW not controlling -> MUST NOT declare READY
+  const noSw = await runPrepareScenario({ swControlled: false });
+  assert.equal(noSw.readiness.status, 'ASSETS_INCOMPLETE');
+  assert.equal(noSw.readiness.reason, 'SERVICE_WORKER_NOT_CONTROLLING');
+  assert.equal(noSw.readiness.complete, false);
+  assert.equal(noSw.published.some(p => p.status === 'READY'), false);
+
+  // Case 2: SW reports failed/missing asset -> MUST NOT declare READY
+  const failedAsset = await runPrepareScenario({
+    swControlled: true,
+    swReply: {
+      ok: false,
+      reason: 'ASSET_FETCH_FAILED',
+      route: '/portal.html',
+      totalRequested: 10,
+      cachedCount: 9,
+      failedAssets: ['/portal.css?v=0.9.121'],
+      missingAssets: ['/portal.css?v=0.9.121']
+    }
+  });
+  assert.equal(failedAsset.readiness.status, 'ASSETS_INCOMPLETE');
+  assert.equal(failedAsset.readiness.complete, false);
+  assert.equal(failedAsset.published.some(p => p.status === 'READY'), false);
+
+  // Case 3: Teacher offline QR grant transiently unavailable -> MUST NOT declare READY
+  const pendingTools = await runPrepareScenario({ swControlled: true, grantUnavailable: true });
+  assert.equal(pendingTools.readiness.status, 'INCOMPLETE');
+  assert.equal(pendingTools.readiness.reason, 'TEACHER_QR_GRANTS_PENDING');
+  assert.equal(pendingTools.published.some(p => p.status === 'READY'), false);
+
+  // Case 4: Student snapshot missing offline QR verification key -> MUST NOT declare READY
+  const missingKey = await runPrepareScenario({ swControlled: true, role: 'STUDENT', missingStudentKey: true });
+  assert.equal(missingKey.readiness.status, 'INCOMPLETE');
+  assert.equal(missingKey.readiness.reason, 'MISSING_STUDENT_QR_KEY');
+
+  // Case 5: All five requirements verified -> publishes CACHING_ASSETS then READY with shellCached: true
+  const ready = await runPrepareScenario({ swControlled: true });
+  assert.equal(ready.readiness.status, 'READY');
+  assert.equal(ready.readiness.complete, true);
+  assert.equal(ready.readiness.shellCached, true);
+  assert.ok(ready.published.some(p => p.status === 'CACHING_ASSETS'), 'must transition through CACHING_ASSETS before READY');
+  assert.ok(ready.readiness.assetSummary.cachedCount > 0);
+});
+
+test('v498: already-open native dashboard revalidates offline authorization on standby, resume, and extended offline expiry while preserving valid sessions and pending attendance', async () => {
+  const inlineSrc = read('public/offline-inline.js');
+  const policySrc = read('public/offline-dashboard-policy.js');
+  let nowMs = 1_750_000_000_000;
+  let isOnline = true;
+  let isHidden = false;
+  let activeLease = {
+    role: 'TEACHER',
+    schoolId: 'school-1',
+    accountId: 'teacher-1',
+    departmentId: 'dept-1',
+    expiresAt: nowMs + 5000
+  };
+  let pendingRecordsPreserved = [{ id: 'op-1', type: 'MANUAL_MARKS' }];
+  let dialogClosed = false;
+  const winListeners = new Map();
+  const docListeners = new Map();
+  const events = [];
+  const mainAppNode = {
+    tagName: 'MAIN',
+    id: 'portalMain',
+    style: { visibility: '' },
+    attrs: {},
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    removeAttribute(k) { delete this.attrs[k]; }
+  };
+  const openDialog = {
+    tagName: 'DIALOG',
+    open: true,
+    close() { this.open = false; dialogClosed = true; }
+  };
+  const bodyChildren = [mainAppNode];
+  const createdById = new Map();
+  const makeNode = tag => {
+    const node = {
+      tagName: tag.toUpperCase(),
+      id: '',
+      style: {},
+      dataset: {},
+      attrs: {},
+      children: [],
+      textContent: '',
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      removeAttribute(k) { delete this.attrs[k]; },
+      addEventListener() {},
+      append(...items) {
+        for (const it of items) {
+          this.children.push(it);
+          if (it?.id) createdById.set(it.id, it);
+        }
+      },
+      remove() {
+        const idx = bodyChildren.indexOf(this);
+        if (idx >= 0) bodyChildren.splice(idx, 1);
+        if (this.id) createdById.delete(this.id);
+      }
+    };
+    return node;
+  };
+  const doc = {
+    get hidden() { return isHidden; },
+    documentElement: { dataset: {}, style: { visibility: '' } },
+    body: {
+      children: bodyChildren,
+      classList: { toggle: () => {} },
+      append(node) {
+        bodyChildren.push(node);
+        if (node?.id) createdById.set(node.id, node);
+      },
+      appendChild(node) {
+        bodyChildren.push(node);
+        if (node?.id) createdById.set(node.id, node);
+      }
+    },
+    createElement: makeNode,
+    getElementById: id => createdById.get(id) || null,
+    querySelectorAll: sel => (sel === 'dialog[open]' && openDialog.open ? [openDialog] : []),
+    addEventListener: (k, fn) => {
+      if (!docListeners.has(k)) docListeners.set(k, []);
+      docListeners.get(k).push(fn);
+    }
+  };
+  const scheduled = [];
+  const fakeSetTimeout = (fn, ms) => {
+    const handle = { fn, ms, cleared: false, unref() {} };
+    scheduled.push(handle);
+    return handle;
+  };
+  const fakeClearTimeout = h => { if (h) h.cleared = true; };
+  class FakeDate extends Date {
+    static now() { return nowMs; }
+  }
+
+  let connState = 'ONLINE';
+  const win = {
+    location: { pathname: '/portal.html', reload: () => {} },
+    addEventListener: (k, fn) => {
+      if (!winListeners.has(k)) winListeners.set(k, []);
+      winListeners.get(k).push(fn);
+    },
+    dispatchEvent: ev => { events.push(ev); },
+    AttendigoConnectivity: { getState: () => ({ state: connState, online: connState === 'ONLINE' }) },
+    AttendigoOfflineAuthorizationStore: {
+      authorize: async role => {
+        if (!activeLease || activeLease.role !== role) return null;
+        if (nowMs >= activeLease.expiresAt) return null;
+        return activeLease;
+      }
+    },
+    AttendigoOfflineLifecycle: {
+      getReadiness: () => ({ status: 'READY', complete: true, expiresAt: activeLease?.expiresAt || null })
+    }
+  };
+  win.window = win;
+
+  const ctx = vm.createContext({
+    window: win,
+    document: doc,
+    location: win.location,
+    navigator: { get onLine() { return isOnline; } },
+    sessionStorage: { getItem: () => null },
+    localStorage: { getItem: () => null },
+    CustomEvent: class { constructor(t, i = {}) { this.type = t; this.detail = i.detail; } },
+    setTimeout: fakeSetTimeout,
+    clearTimeout: fakeClearTimeout,
+    Date: FakeDate
+  });
+  vm.runInContext(policySrc, ctx);
+  vm.runInContext(inlineSrc, ctx);
+
+  const emitWin = (name, detail) => {
+    for (const fn of (winListeners.get(name) || [])) fn({ detail });
+  };
+  const emitDoc = name => {
+    for (const fn of (docListeners.get(name) || [])) fn({});
+  };
+
+  // 1. User opens native dashboard ONLINE
+  emitWin('attendigo:session-verified', {
+    user: { role: 'TEACHER', schoolId: 'school-1', userId: 'teacher-1', departmentId: 'dept-1' },
+    expiresAt: new Date(nowMs + 5000).toISOString()
+  });
+
+  // 2. Device enters airplane mode while lease is STILL valid -> MUST preserve native layout & arm timer!
+  isOnline = false;
+  connState = 'OFFLINE';
+  emitWin('attendigo:connectivity-change', { state: 'OFFLINE', online: false });
+  await new Promise(r => setImmediate(r));
+  assert.equal(doc.getElementById('attendigoOfflineLockNotice'), null, 'valid offline lease must NOT lock already-open dashboard');
+  assert.equal(mainAppNode.style.visibility, '', 'native dashboard DOM must remain completely visible while lease is valid');
+  assert.ok(scheduled.some(t => !t.cleared), 'expiry timer must be armed for already-open offline dashboard');
+
+  // 3. Device goes into standby & wakes BEFORE expiry -> still valid, native layout untouched!
+  isHidden = true;
+  emitDoc('visibilitychange');
+  nowMs += 2000;
+  isHidden = false;
+  emitDoc('visibilitychange');
+  await new Promise(r => setImmediate(r));
+  assert.equal(doc.getElementById('attendigoOfflineLockNotice'), null, 'standby resume before expiry must NOT interrupt valid session');
+  assert.equal(mainAppNode.style.visibility, '');
+
+  // 4. Extended offline operation OR standby resume AFTER lease expires -> MUST lock fail-closed, close open dialogs, hide sensitive DOM, and preserve pending attendance!
+  isHidden = true;
+  emitDoc('visibilitychange');
+  nowMs += 4000; // Past expiresAt (nowMs = +6000 > +5000)
+  isHidden = false;
+  emitDoc('visibilitychange');
+  await new Promise(r => setImmediate(r));
+  const lockNotice = doc.getElementById('attendigoOfflineLockNotice');
+  assert.ok(lockNotice, 'expired offline authorization on standby resume MUST display fail-closed lock notice');
+  assert.equal(lockNotice.dataset.lockReason, 'LEASE_EXPIRED');
+  assert.equal(mainAppNode.style.visibility, 'hidden', 'underlying sensitive native DOM must be hidden once locked');
+  assert.equal(mainAppNode.attrs['aria-hidden'], 'true', 'underlying sensitive DOM must be hidden from assistive tech');
+  assert.equal(dialogClosed, true, 'open top-layer modal dialogs must be closed on lock');
+  assert.ok(events.some(e => e.type === 'attendigo:offline-authorization-expired'), 'must notify session-guard of expiration');
+  assert.equal(pendingRecordsPreserved.length, 1, 'pending attendance records must NEVER be deleted on lease expiration');
+
+  // 5. Account isolation check: if another account's lease replaces IndexedDB while Tab A is open, revalidation locks fail-closed!
+  win.AttendigoInlineOffline.clearOfflineMode();
+  nowMs = 1_750_000_000_000;
+  activeLease = { role: 'TEACHER', schoolId: 'school-1', accountId: 'teacher-OTHER', departmentId: 'dept-1', expiresAt: nowMs + 60000 };
+  const isoRes = await win.AttendigoInlineOffline.revalidateAuthorization({ trigger: 'account-isolation-test', forceLockIfUnauthorized: true });
+  assert.equal(isoRes.authorized, false);
+  assert.equal(isoRes.locked, true);
+  assert.ok(doc.getElementById('attendigoOfflineLockNotice'), 'mismatched account lease must fail closed');
+});
+

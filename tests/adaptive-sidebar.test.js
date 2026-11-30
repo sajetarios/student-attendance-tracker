@@ -90,7 +90,7 @@ test('sidebar sync shortcut is removed, while topbar Sync Center and offline syn
  assert.doesNotMatch(html,/id="sidebarSyncStatus"|Attendance sync status/);
  assert.doesNotMatch(source,/sidebarSyncStatus/);
  assert.match(html,/id="connectionStatus"[^>]*aria-controls="attendanceSyncDialog"/);
- assert.match(html,/src="\/attendance-sync-center\.js\?v=4"/);
+ assert.match(html,/src="\/attendance-sync-center\.js\?v=5"/);
  assert.match(html,/src="\/offline-attendance\.js\?v=6"/);
  assert.doesNotMatch(css,/#sidebar\.sidebar \.sidebar-status/);
  assert.ok(!html.includes('Connected to local server'));

@@ -97,6 +97,8 @@
     }
     if (st === 'PREPARING') return 'Preparing offline access in the background…';
     if (st === 'SNAPSHOT_READY') return 'Offline records saved · finishing class QR authorization…';
+    if (st === 'CACHING_ASSETS') return 'Offline records saved · verifying cached dashboard & assets…';
+    if (st === 'ASSETS_INCOMPLETE') return 'Offline dashboard assets not yet fully cached — retrying automatically while connected.';
     if (st === 'INCOMPLETE') return 'Offline snapshot incomplete — retrying automatically while connected.';
     if (st === 'LOCKED' || st === 'ACCOUNT_CHANGED') return 'Offline access locked · reconnect and sign in again.';
     if (st === 'UNAVAILABLE' || st === 'SNAPSHOT_UNAVAILABLE' || st === 'AUTHORIZATION_UNAVAILABLE') {
@@ -267,10 +269,10 @@
     } else if (mode === 'INTERMITTENT' || mode === 'RECONNECTING') {
       label = mode === 'RECONNECTING' ? 'Reconnecting…' : 'Unstable net';
       state = 'waiting';
-    } else if (readiness === 'PREPARING' || readiness === 'SNAPSHOT_READY') {
+    } else if (readiness === 'PREPARING' || readiness === 'SNAPSHOT_READY' || readiness === 'CACHING_ASSETS') {
       label = 'Preparing…';
       state = 'preparing';
-    } else if (readiness === 'INCOMPLETE') {
+    } else if (readiness === 'INCOMPLETE' || readiness === 'ASSETS_INCOMPLETE') {
       label = 'Refresh cache';
       state = 'warning';
     } else if (isAdmin() && (cloudError || (lastCloud && !lastCloud.enabled))) {
@@ -281,7 +283,9 @@
     }
     trigger.dataset.state = state;
     trigger.dataset.connectivity = mode;
-    trigger.dataset.offlineReady = readiness === 'READY' || Boolean(window.AttendigoInlineOffline?.getContext?.()?.claims) ? 'true' : 'false';
+    const offlineCtx = window.AttendigoInlineOffline?.getContext?.();
+    const offlineActiveReady = Boolean(offlineCtx?.claims && offlineCtx?.completeness?.complete !== false);
+    trigger.dataset.offlineReady = (readiness === 'READY' && lastReadiness?.complete !== false) || offlineActiveReady ? 'true' : 'false';
     const text = trigger.querySelector('.asc-header-label');
     if (text) text.textContent = label;
     const badge = trigger.querySelector('.asc-header-badge');

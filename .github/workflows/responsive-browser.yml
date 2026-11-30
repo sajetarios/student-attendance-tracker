@@ -1,5 +1,17 @@
 name: Attendigo responsive browser geometry
 on:
+  push:
+    branches:
+      - fix/render-login-landing
+    paths:
+      - 'public/**'
+      - 'scripts/check-*.cjs'
+      - 'tests/unified-offline-playwright.cjs'
+      - 'tests/unified-offline-postgres-integration.cjs'
+      - 'server.js'
+      - '*-routes.js'
+      - 'migrations/**'
+      - '.github/workflows/responsive-browser.yml'
   pull_request:
     paths:
       - 'public/**'
@@ -10,6 +22,7 @@ on:
       - '*-routes.js'
       - 'migrations/**'
       - '.github/workflows/responsive-browser.yml'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

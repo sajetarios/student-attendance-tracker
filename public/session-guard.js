@@ -10,6 +10,7 @@
   let validated = false;
   let offlineAuthorized = false;
   let verifiedUserId = null;
+  let verifiedUser = null;
   let visibilityVerifyTimer = null;
   // Management navigation must be role-scoped before it is first revealed.
   let roleReady = document.documentElement.dataset.protectedRole !== 'STAFF';
@@ -20,7 +21,10 @@
     if (error) error.remove();
     const lock = document.getElementById('attendigoOfflineLockNotice');
     if (lock) lock.remove();
-    for (const child of document.body.children) child.style.visibility = '';
+    for (const child of document.body.children) {
+      child.style.visibility = '';
+      try { child.removeAttribute?.('aria-hidden'); } catch {}
+    }
     document.documentElement.style.visibility = '';
   };
   const redirect = () => { hide(); window.location.replace(login); };
@@ -42,6 +46,21 @@
     for (const child of document.body.children) if (child !== overlay) child.style.visibility = 'hidden';
   }
 
+  function revalidateOpenDashboardOffline(trigger, forceLockIfUnauthorized) {
+    if (!window.AttendigoInlineOffline?.revalidateAuthorization) return;
+    void Promise.resolve(window.AttendigoInlineOffline.revalidateAuthorization({
+      trigger,
+      expectedUser: verifiedUser,
+      forceLockIfUnauthorized: Boolean(forceLockIfUnauthorized)
+    })).then(result => {
+      if (result && result.authorized === false && result.locked) {
+        validated = false;
+        offlineAuthorized = false;
+        window.__attendigoVerifiedSession = null;
+      }
+    }).catch(() => {});
+  }
+
   async function tryNativeOfflineHydration() {
     if (!window.AttendigoInlineOffline?.enter) {
       showErrorOverlay();
@@ -51,8 +70,9 @@
       const ctx = await Promise.resolve(window.AttendigoInlineOffline.enter());
       if (ctx) {
         offlineAuthorized = true;
-        const offlineUid = ctx.user?.userId || ctx.user?.studentId || ctx.claims?.accountId || null;
+        const offlineUid = ctx.user?.studentAccountId || ctx.user?.userId || ctx.claims?.accountId || ctx.user?.studentId || null;
         if (offlineUid && !verifiedUserId) verifiedUserId = offlineUid;
+        if (ctx.user) verifiedUser = ctx.user;
         show();
       } else {
         offlineAuthorized = false;
@@ -87,6 +107,7 @@
       if ([401, 403, 428].includes(response.status)) {
         validated = false;
         offlineAuthorized = false;
+        verifiedUser = null;
         window.__attendigoVerifiedSession = null;
         window.AttendigoOfflineAccount?.clear();
         try { await window.AttendigoOfflineLifecycle?.revokeAll?.(); } catch {}
@@ -101,13 +122,14 @@
       if (sequence !== checkSequence) return;
       const expected = document.documentElement.dataset.protectedRole;
       const role = payload?.user?.role;
-      const nextUserId = payload?.user?.userId || payload?.user?.studentId || null;
+      const nextUserId = payload?.user?.studentAccountId || payload?.user?.userId || payload?.user?.studentId || null;
       if (verifiedUserId && nextUserId && String(verifiedUserId) !== String(nextUserId)) {
         hide();
         window.location.reload();
         return;
       }
       if (nextUserId) verifiedUserId = nextUserId;
+      verifiedUser = payload?.user || verifiedUser;
       window.AttendigoOfflineAccount?.record(payload.user, payload.expiresAt);
       window.__attendigoVerifiedSession = { user: payload.user, expiresAt: payload.expiresAt };
       window.AttendigoInlineOffline?.clearOfflineMode?.();
@@ -137,13 +159,13 @@
     } catch {
       if (sequence !== checkSequence) return;
       window.AttendigoConnectivity?.reportTransportFailure?.('SESSION_GUARD');
-      // If the native dashboard is ALREADY verified and visible (online session
-      // encountering standby, resume, airplane mode, or server outage), NEVER
-      // hide or replace it! Preserve the exact native UI and scroll position.
-      if (validated && !block) {
-        return;
-      }
-      if (offlineAuthorized && !block) {
+      // If the native dashboard is ALREADY verified and visible, never blank or replace
+      // it while a valid cryptographic offline lease holds — but always revalidate offline
+      // authorization so expired/revoked leases cannot expose sensitive data indefinitely.
+      if ((validated || offlineAuthorized) && !block) {
+        const confirmedOffline = (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+          (window.AttendigoConnectivity && !window.AttendigoConnectivity.isOnline());
+        revalidateOpenDashboardOffline('session-guard', confirmedOffline || offlineAuthorized);
         return;
       }
       validated = false;
@@ -169,9 +191,15 @@
     roleReady = true;
     show();
   });
-  window.addEventListener('attendigo:native-offline-ready', () => {
+  window.addEventListener('attendigo:native-offline-ready', event => {
     offlineAuthorized = true;
+    if (event?.detail?.user) verifiedUser = event.detail.user;
     show();
+  });
+  window.addEventListener('attendigo:offline-authorization-expired', () => {
+    validated = false;
+    offlineAuthorized = false;
+    window.__attendigoVerifiedSession = null;
   });
   window.addEventListener('pagehide', event => {
     window.__attendigoVerifiedSession = null;
@@ -205,18 +233,27 @@
       if (visibilityVerifyTimer !== null && typeof clearTimeout === 'function') { clearTimeout(visibilityVerifyTimer); visibilityVerifyTimer = null; }
       return;
     }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      // Waking from standby in airplane mode must still revalidate offline authorization
+      // immediately so expired/revoked leases lock fail-closed without touching valid sessions.
+      revalidateOpenDashboardOffline('standby-resume-offline', true);
+      return;
+    }
     // Debounce post-standby revalidation so waking from lock screen does not race
     // mobile radio reconnect or disrupt an already-verified native dashboard.
     if (typeof setTimeout !== 'function') {
-      if (typeof navigator === 'undefined' || navigator.onLine !== false) void verify({ block: false, silent: true });
+      void verify({ block: false, silent: true });
       return;
     }
     if (visibilityVerifyTimer !== null) clearTimeout(visibilityVerifyTimer);
     visibilityVerifyTimer = setTimeout(() => {
       visibilityVerifyTimer = null;
-      if (!document.hidden && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
-        void verify({ block: false, silent: true });
+      if (document.hidden) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        revalidateOpenDashboardOffline('standby-resume-offline', true);
+        return;
       }
+      void verify({ block: false, silent: true });
     }, 700);
     visibilityVerifyTimer?.unref?.();
   });

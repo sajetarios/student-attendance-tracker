@@ -28,7 +28,14 @@
     lastCompleteness: null,
     qrGrantsFetched: 0,
     qrGrantsSkipped: 0,
-    shellWarmRequested: false
+    shellWarmRequested: false,
+    shellWarmConfirmed: false,
+    shellWarmAt: null,
+    shellWarmReason: null,
+    shellWarmCachedCount: 0,
+    shellWarmTotal: 0,
+    shellWarmFailed: [],
+    shellWarmMissing: []
   };
 
   function todayManilaIso(nowMs = Date.now()) {
@@ -462,26 +469,235 @@
     }
   }
 
-  function warmNativePortalShell() {
-    try {
-      const route = window.location?.pathname;
-      if (!PORTAL_ROUTES.has(route)) return;
-      const worker = navigator.serviceWorker?.controller;
-      if (!worker || typeof worker.postMessage !== 'function') return;
-      const assets = new Set([route, '/portal-login.html', '/login-routing.js', '/portal-login.js?v=19']);
-      if (typeof document.querySelectorAll === 'function') {
-        for (const link of document.querySelectorAll('link[rel="stylesheet"][href], link[rel="preload"][href], link[rel="icon"][href], link[rel="apple-touch-icon"][href]')) {
-          const href = link.getAttribute?.('href');
-          if (href && href.startsWith('/') && !href.startsWith('/api/')) assets.add(href);
-        }
-        for (const script of document.querySelectorAll('script[src]')) {
-          const src = script.getAttribute?.('src');
-          if (src && src.startsWith('/') && !src.startsWith('/api/')) assets.add(src);
+  function collectRequiredPortalAssets(route, role) {
+    const assets = new Set([
+      route,
+      '/portal-login.html',
+      '/login-routing.js',
+      '/portal-login.js?v=19',
+      '/offline-dashboard-policy.js?v=1',
+      '/offline-lease-crypto.js?v=1',
+      '/offline-authorization-store.js?v=1',
+      '/offline-snapshot-store.js?v=1',
+      '/offline-attendance.js?v=6',
+      '/offline-inline.js?v=4',
+      '/offline-lifecycle.js?v=5',
+      '/session-guard.js?v=10',
+      '/attendance-sync-center.js?v=5',
+      '/attendance-sync-center.css?v=5'
+    ]);
+    if (role === 'TEACHER') {
+      for (const a of ['/manual-folio.js?v=22', '/manual-folio.css?v=13', '/offline-qr-client.js?v=1', '/offline-sheet.html', '/offline-sheet.js?v=8']) {
+        assets.add(a);
+      }
+    } else if (role === 'GATE_KEEPER') {
+      for (const a of ['/vendor/html5-qrcode.min.js', '/gate-offline.html', '/gate-offline.js?v=10']) {
+        assets.add(a);
+      }
+    } else if (role === 'STUDENT') {
+      for (const a of ['/student-qr-scanner.js?v=7', '/vendor/html5-qrcode.min.js', '/offline-qr-client.js?v=1', '/student-qr-offline.html', '/student-qr-offline.js?v=4', '/student-qr-offline-page.js?v=5']) {
+        assets.add(a);
+      }
+    }
+    if (typeof document.querySelectorAll === 'function') {
+      for (const link of document.querySelectorAll('link[rel="stylesheet"][href], link[rel="preload"][href], link[rel="icon"][href], link[rel="apple-touch-icon"][href], link[rel="manifest"][href]')) {
+        const href = link.getAttribute?.('href');
+        if (href && href.startsWith('/') && !href.startsWith('//') && !href.startsWith('/api/')) assets.add(href);
+      }
+      for (const script of document.querySelectorAll('script[src]')) {
+        const src = script.getAttribute?.('src');
+        if (src && src.startsWith('/') && !src.startsWith('//') && !src.startsWith('/api/')) assets.add(src);
+      }
+    }
+    return [...assets];
+  }
+
+  async function resolveControllingServiceWorker(timeoutMs = 5000) {
+    const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : null;
+    if (!sw) return null;
+    if (sw.controller && typeof sw.controller.postMessage === 'function') return sw.controller;
+    if (!sw.ready && typeof sw.addEventListener !== 'function') return null;
+    return await new Promise(resolve => {
+      let settled = false;
+      const done = worker => {
+        if (settled) return;
+        settled = true;
+        if (timer !== null) clearTimeout(timer);
+        try { sw.removeEventListener?.('controllerchange', onController); } catch {}
+        resolve(worker && typeof worker.postMessage === 'function' ? worker : null);
+      };
+      const onController = () => {
+        if (sw.controller) done(sw.controller);
+      };
+      const timer = setTimeout(() => done(sw.controller || null), timeoutMs);
+      timer?.unref?.();
+      try { sw.addEventListener?.('controllerchange', onController); } catch {}
+      if (sw.ready && typeof sw.ready.then === 'function') {
+        sw.ready.then(() => {
+          if (sw.controller) done(sw.controller);
+        }).catch(() => {});
+      }
+    });
+  }
+
+  function verifyRoleAttendanceTools(role, snapshot) {
+    if (!snapshot?.data) return { ready: false, reason: 'NO_SNAPSHOT' };
+    if (role === 'TEACHER') {
+      const t = snapshot.data.teacher;
+      if (!t || !Array.isArray(t.periods) || !t.rosters || typeof t.rosters !== 'object') {
+        return { ready: false, reason: 'MISSING_TEACHER_TOOLS' };
+      }
+      const statuses = t.offlineQrGrantStatus || null;
+      if (statuses && typeof statuses === 'object') {
+        for (const p of t.periods) {
+          if (p?.schedulePolicy?.eligible === false || p?.scheduledToday === false || p?.isAssignedTeacher === false) continue;
+          if (statuses[p.periodId]?.status === 'UNAVAILABLE') {
+            return { ready: false, reason: 'TEACHER_QR_GRANTS_PENDING' };
+          }
         }
       }
-      lifecycleDiag.shellWarmRequested = true;
-      worker.postMessage({ type: 'ATTENDIGO_WARM_PORTAL_SHELL', route, assets: [...assets] });
-    } catch {}
+      return { ready: true, reason: 'OK' };
+    }
+    if (role === 'GATE_KEEPER') {
+      const dir = snapshot.data.directory;
+      if (!dir || !Array.isArray(dir.learners) || !Array.isArray(dir.staff)) {
+        return { ready: false, reason: 'MISSING_GATE_DIRECTORY' };
+      }
+      return { ready: true, reason: 'OK' };
+    }
+    if (role === 'STUDENT') {
+      const st = snapshot.data.student;
+      if (!st || !st.profile || !Array.isArray(st.recentAttendance)) {
+        return { ready: false, reason: 'MISSING_STUDENT_TOOLS' };
+      }
+      if (!st.offlineQrIssuerPublicKey) {
+        return { ready: false, reason: 'MISSING_STUDENT_QR_KEY' };
+      }
+      return { ready: true, reason: 'OK' };
+    }
+    return { ready: true, reason: 'OK' };
+  }
+
+  async function warmNativePortalShell(role = lastUser?.role || null) {
+    const route = window.location?.pathname || '';
+    if (!PORTAL_ROUTES.has(route)) {
+      return { ok: false, reason: 'NON_PORTAL_ROUTE', route, cachedCount: 0, totalRequested: 0, failedAssets: [], missingAssets: [] };
+    }
+    const assets = collectRequiredPortalAssets(route, role);
+    const worker = await resolveControllingServiceWorker(5000);
+    if (!worker || typeof worker.postMessage !== 'function') {
+      lifecycleDiag.shellWarmConfirmed = false;
+      lifecycleDiag.shellWarmReason = 'SERVICE_WORKER_NOT_CONTROLLING';
+      lifecycleDiag.shellWarmMissing = [route];
+      return {
+        ok: false,
+        reason: 'SERVICE_WORKER_NOT_CONTROLLING',
+        route,
+        cachedCount: 0,
+        totalRequested: assets.length,
+        failedAssets: [],
+        missingAssets: [route]
+      };
+    }
+    if (typeof MessageChannel !== 'function') {
+      lifecycleDiag.shellWarmConfirmed = false;
+      lifecycleDiag.shellWarmReason = 'MESSAGE_CHANNEL_UNAVAILABLE';
+      return {
+        ok: false,
+        reason: 'MESSAGE_CHANNEL_UNAVAILABLE',
+        route,
+        cachedCount: 0,
+        totalRequested: assets.length,
+        failedAssets: [],
+        missingAssets: [route]
+      };
+    }
+    lifecycleDiag.shellWarmRequested = true;
+    const reply = await new Promise(resolve => {
+      let settled = false;
+      const channel = new MessageChannel();
+      const finish = data => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try { channel.port1.close?.(); } catch {}
+        resolve(data);
+      };
+      const timer = setTimeout(() => finish({
+        ok: false,
+        reason: 'SW_CONFIRM_TIMEOUT',
+        route,
+        totalRequested: assets.length,
+        cachedCount: 0,
+        failedAssets: [],
+        missingAssets: [route]
+      }), 20000);
+      timer?.unref?.();
+      channel.port1.onmessage = ev => finish(ev?.data || null);
+      try {
+        worker.postMessage({ type: 'ATTENDIGO_WARM_PORTAL_SHELL', route, assets }, [channel.port2]);
+      } catch {
+        finish({
+          ok: false,
+          reason: 'SW_POST_MESSAGE_FAILED',
+          route,
+          totalRequested: assets.length,
+          cachedCount: 0,
+          failedAssets: [],
+          missingAssets: [route]
+        });
+      }
+    });
+
+    let ok = Boolean(
+      reply &&
+      reply.ok === true &&
+      reply.route === route &&
+      (!Array.isArray(reply.failedAssets) || reply.failedAssets.length === 0) &&
+      (!Array.isArray(reply.missingAssets) || reply.missingAssets.length === 0)
+    );
+    let reason = ok ? 'OK' : (reply?.reason || 'ASSET_CACHE_INCOMPLETE');
+    const failedAssets = Array.isArray(reply?.failedAssets) ? reply.failedAssets : [];
+    const missingAssets = Array.isArray(reply?.missingAssets) ? [...reply.missingAssets] : [];
+
+    // Belt-and-suspenders verification via Cache Storage directly when available.
+    if (ok && typeof caches !== 'undefined' && typeof caches.match === 'function') {
+      try {
+        const [shellHit, loginHit] = await Promise.all([
+          caches.match(route),
+          caches.match('/portal-login.html')
+        ]);
+        if (!shellHit || !shellHit.ok) {
+          ok = false;
+          reason = 'SHELL_CACHE_MISSING';
+          if (!missingAssets.includes(route)) missingAssets.push(route);
+        }
+        if (!loginHit || !loginHit.ok) {
+          ok = false;
+          reason = 'LOGIN_SHELL_CACHE_MISSING';
+          if (!missingAssets.includes('/portal-login.html')) missingAssets.push('/portal-login.html');
+        }
+      } catch {}
+    }
+
+    lifecycleDiag.shellWarmConfirmed = ok;
+    lifecycleDiag.shellWarmAt = new Date().toISOString();
+    lifecycleDiag.shellWarmReason = reason;
+    lifecycleDiag.shellWarmCachedCount = Number(reply?.cachedCount || 0);
+    lifecycleDiag.shellWarmTotal = Number(reply?.totalRequested || assets.length);
+    lifecycleDiag.shellWarmFailed = failedAssets;
+    lifecycleDiag.shellWarmMissing = missingAssets;
+
+    return {
+      ok,
+      reason,
+      cacheName: reply?.cacheName || null,
+      route,
+      cachedCount: Number(reply?.cachedCount || 0),
+      totalRequested: Number(reply?.totalRequested || assets.length),
+      failedAssets,
+      missingAssets
+    };
   }
 
   async function refreshTeacherQrGrants(claims, snapshotData) {
@@ -754,40 +970,75 @@
         const refreshed = await refreshSnapshot(claims);
         const snapshot = await window.AttendigoOfflineSnapshots?.read?.(claims);
         const completeness = validateSnapshotCompleteness(claims.role, snapshot);
+        const toolsCheck = verifyRoleAttendanceTools(claims.role, snapshot);
         lifecycleDiag.lastCompleteness = completeness;
-        if (snapshot && ['SAVED', 'UNCHANGED'].includes(refreshed?.status) && completeness.complete) {
-          retryAttempts = 0;
-          warmNativePortalShell();
-          publishReadiness('READY', {
+        if (snapshot && ['SAVED', 'UNCHANGED'].includes(refreshed?.status) && completeness.complete && toolsCheck.ready) {
+          publishReadiness('CACHING_ASSETS', {
             role: claims.role,
-            expiresAt: claims.expiresAt,
+            complete: false,
+            shellCached: false,
             syncedAt: snapshot.syncedAt || null,
             serverDate: snapshot.serverDate || null,
-            complete: true,
             summary: completeness
           });
-          if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
-        } else if (snapshot && !completeness.complete) {
+          const shellWarm = await warmNativePortalShell(claims.role);
+          if (shellWarm.ok) {
+            const freshClaims = await window.AttendigoOfflineAuthorizationStore.authorize(user.role);
+            if (freshClaims) {
+              retryAttempts = 0;
+              publishReadiness('READY', {
+                role: freshClaims.role,
+                expiresAt: freshClaims.expiresAt,
+                syncedAt: snapshot.syncedAt || null,
+                serverDate: snapshot.serverDate || null,
+                complete: true,
+                shellCached: true,
+                assetSummary: {
+                  cachedCount: shellWarm.cachedCount,
+                  totalRequested: shellWarm.totalRequested,
+                  cacheName: shellWarm.cacheName
+                },
+                summary: completeness
+              });
+              if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
+            } else {
+              publishReadiness('AUTHORIZATION_UNAVAILABLE', { complete: false, shellCached: false });
+              retryPreparation(user);
+            }
+          } else {
+            publishReadiness('ASSETS_INCOMPLETE', {
+              role: claims.role,
+              reason: shellWarm.reason,
+              complete: false,
+              shellCached: false,
+              failedAssets: shellWarm.failedAssets,
+              missingAssets: shellWarm.missingAssets,
+              summary: completeness
+            });
+            retryPreparation(user);
+          }
+        } else if (snapshot && (!completeness.complete || !toolsCheck.ready)) {
           publishReadiness('INCOMPLETE', {
             role: claims.role,
-            reason: completeness.reason,
+            reason: !completeness.complete ? completeness.reason : toolsCheck.reason,
             complete: false,
+            shellCached: false,
             summary: completeness
           });
           retryPreparation(user);
         } else {
-          publishReadiness('SNAPSHOT_UNAVAILABLE', { role: claims.role, complete: false });
+          publishReadiness('SNAPSHOT_UNAVAILABLE', { role: claims.role, complete: false, shellCached: false });
           retryPreparation(user);
         }
       } else {
-        publishReadiness('AUTHORIZATION_UNAVAILABLE', { complete: false });
+        publishReadiness('AUTHORIZATION_UNAVAILABLE', { complete: false, shellCached: false });
         retryPreparation(user);
       }
     } else if (result?.status === 'LOCKED' || result?.status === 'ACCOUNT_CHANGED') {
-      publishReadiness(result.status, { reason: result.reason, httpStatus: result.httpStatus, complete: false });
+      publishReadiness(result.status, { reason: result.reason, httpStatus: result.httpStatus, complete: false, shellCached: false });
       await window.AttendigoOfflineSnapshots?.clearAll?.();
     } else {
-      publishReadiness(result?.status || 'UNAVAILABLE', { reason: result?.reason, httpStatus: result?.httpStatus, complete: false });
+      publishReadiness(result?.status || 'UNAVAILABLE', { reason: result?.reason, httpStatus: result?.httpStatus, complete: false, shellCached: false });
       retryPreparation(user);
     }
     if (result?.status !== 'LOCKED' && result?.status !== 'ACCOUNT_CHANGED' &&
@@ -801,7 +1052,7 @@
     lastUser = null;
     retryAttempts = 0;
     if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
-    publishReadiness('LOCKED', { complete: false });
+    publishReadiness('LOCKED', { complete: false, shellCached: false });
     try { window.__attendigoVerifiedSession = null; } catch {}
     try { window.__attendigoOfflineContext = null; } catch {}
     try { window.AttendigoOfflineAccount?.clear?.(); } catch {}
@@ -825,6 +1076,15 @@
     reportOnlineSuccess();
     if (user) void provisionAndSnapshot(user);
   });
+
+  try {
+    navigator.serviceWorker?.addEventListener?.('controllerchange', () => {
+      if (lastUser && readinessState.status !== 'READY' && navigator.onLine !== false) {
+        retryAttempts = 0;
+        void provisionAndSnapshot(lastUser);
+      }
+    });
+  } catch {}
 
   window.addEventListener('offline', () => {
     if (connectivity.offlineDebounceTimer !== null) clearTimeout(connectivity.offlineDebounceTimer);
@@ -901,6 +1161,8 @@
     provisionAndSnapshot,
     refreshSnapshot,
     validateSnapshotCompleteness,
+    verifyRoleAttendanceTools,
+    collectRequiredPortalAssets,
     findRosterEntry,
     warmNativePortalShell,
     revokeAll,
