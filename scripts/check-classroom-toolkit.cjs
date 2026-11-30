@@ -557,6 +557,9 @@ async function checkInteractivePresentation(browser, fixture) {
     await assertFocused(page, 'tasks');
     assert.equal(await page.locator('.ctk-classroom [data-timer-value], .ctk-classroom .ctk-workmode-stage').count(), 0,
       'Other tool widgets never occupy the focused display');
+    // Playwright's clock is paused between explicit advances. Progress virtual time
+    // while Task Board is focused to verify the hidden timer keeps running.
+    await page.clock.runFor(1500);
     await classroomAction(page, 'task-check', '[data-index="0"]').click();
     assert.equal(await classroomPrimary(page).locator('.ctk-task-item[data-complete="true"]').count(), 1);
     await classroomAction(page, 'classroom-exit').click();
