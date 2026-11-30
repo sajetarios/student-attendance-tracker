@@ -80,7 +80,7 @@
     orderChildren(nav, priority);
     if (role === 'TEACHER') {
       label('people', 'Teaching & Classes');
-      orderChildren(menu('people'), ['schedulesNav','classAttendanceNav','studentsNav','plannerNav','studentAccountsNav'].map($));
+      orderChildren(menu('people'), ['schedulesNav','classAttendanceNav','classroomToolkitNav','studentsNav','plannerNav','studentAccountsNav'].map($));
     } else if (role === 'DEPARTMENT_HEAD') {
       label('people', 'Department Management');
       orderChildren(menu('people'), ['schedulesNav','teachersNav','studentsNav','plannerNav'].map($));

@@ -44,6 +44,16 @@ jobs:
       - run: node scripts/check-role-workspaces.cjs
       - run: node scripts/check-enrollment-layout.cjs
       - run: node scripts/check-teaching-workspace.cjs
+      - name: Check classroom tools and teacher portal integration in Chromium
+        run: |
+          node scripts/check-classroom-toolkit.cjs
+          node scripts/check-classroom-toolkit-portal.cjs
+      - name: Check classroom tools and teacher portal integration in WebKit
+        env:
+          PLAYWRIGHT_BROWSER: webkit
+        run: |
+          node scripts/check-classroom-toolkit.cjs
+          node scripts/check-classroom-toolkit-portal.cjs
       - run: node scripts/check-offline-browser-engines.cjs
 
   authenticated-offline:
