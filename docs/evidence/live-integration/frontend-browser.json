@@ -1,0 +1,43 @@
+{
+  "suite": "frontend-integration-browser",
+  "startedAt": "2026-11-30T19:01:11.526Z",
+  "node": "v24.22.3",
+  "browser": "158.0.8127.0",
+  "fixture": "Synthetic HTTP API; production HTML, scripts, styles, real DOM and IndexedDB; no database",
+  "checks": [
+    "10,000 synthetic learners render a bounded 100-row first page with exact counts",
+    "Select this page selects only visible rows; explicit selection survives page changes",
+    "Search resets to page one, preserves total counts, clears filtered-out selections, and handles zero results",
+    "Grouped learner numbering is continuous across pages and resets per sex; filter changes reset pagination; no eager QR requests",
+    "Pagination keeps Subject Teacher batches unavailable and limits Class Adviser selection to the assigned Grade 7 section",
+    "Real IndexedDB retains encrypted scan through reload/503 and wrong-event ACK; correct replay ACK removes only the same immutable event and saves its receipt",
+    "No external requests or uncaught browser exceptions"
+  ],
+  "performance": {
+    "responseAt": 791,
+    "firstRenderAt": 865.8999999985099,
+    "rows": 100,
+    "responseToFirstRenderMs": 74.89999999850988,
+    "datasetSize": 10000
+  },
+  "sourceHashes": {
+    "public/portal.js": "52001bc41382674afe767b6a60bfd04fc32145ef17345ed2c436208ecb733539",
+    "public/portal.html": "6b73a79d8408481c4c3d6de2e77ecd32e55d2511a1e12dd05f7736568952c2d0",
+    "public/offline-attendance.js": "cc838e67e912a1b6bc236aaa8f0fe28529a7e431ba0ba2aa1e4f8e35c44a4527",
+    "public/sw.js": "cc703212ae0c27a1b90b8a8e01aa661cb8236b813d5ce0db3b8880f9b9e58762",
+    "tests/frontend-integration-browser.cjs": "812562d30af502af11b4c2c80547ddf9d329b873415b1d65b24eccce2d5f339b"
+  },
+  "status": "PASS",
+  "completedAt": "2026-11-30T19:01:22.000Z",
+  "evidenceSourceSha256": "4d4de302f5ffa3627cff62df52f5c67a3599cc6bd5d31b7d8ba38e0192a61a63",
+  "distribution": {
+    "absoluteRuntimePrefixesRemoved": true,
+    "screenshotPathsRemoved": true,
+    "screenshotFilesIncluded": false,
+    "scope": "Sanitized JSON from the local synthetic verification; raw transcripts and image files remain outside source publication."
+  },
+  "visualInspection": {
+    "completedLocally": true,
+    "imagesDistributed": false
+  }
+}

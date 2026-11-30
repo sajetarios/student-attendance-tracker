@@ -18,7 +18,11 @@ test('student create and edit forms require Male/Female and persist sex on the m
   assert.ok(portal.includes("sex: $('newSex').value"));
   assert.ok(portal.includes("payload.sex = $('editSex').value"));
   assert.ok(server.includes('sex, parentName, parentMobile'));
-  assert.ok(server.includes('sex=EXCLUDED.sex'));
+  const registration = server.slice(server.indexOf("app.post('/api/students'"), server.indexOf("app.patch('/api/students/:studentId'"));
+  assert.match(registration, /parent_name, parent_mobile, sex, qr_token/);
+  assert.match(registration, /cleanParentName, cleanParentMobile, cleanSex, qrToken/);
+  assert.doesNotMatch(registration, /ON CONFLICT\(student_id\) DO UPDATE/,
+    'creation must not overwrite an existing learner to persist sex');
   assert.ok(server.includes('parent_mobile=$8, sex=$9'));
   assert.ok(migration.includes("sex IS NULL OR sex IN ('MALE','FEMALE')"));
 });

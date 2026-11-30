@@ -2,6 +2,23 @@
 
 School attendance, class scheduling, teacher assignment, and SF2 reporting platform.
 
+## Current integration review
+
+The 1 December 2026 hardening candidate targets the verified live branch
+`fix/render-login-landing` at `e4f67e52b5cfee0dba2c1e6b65370a8f9d690050`, preserving
+the Classroom Toolkit and Focus Mode from PRs #384–386 and the v504 offline shell.
+Read the [integration audit and evidence](docs/LIVE-INTEGRATION-AUDIT-2026-12-01.md)
+and [installation, update and recovery guide](docs/LIVE-INTEGRATION-RECOVERY.md).
+The [review release notes](docs/LIVE-INTEGRATION-RELEASE-NOTES.md) summarize behavior and compatibility.
+The review package identifies its exact source commit and tree. It does not
+declare production readiness or authorize a deployment, and the older
+main-branch package from PR #383 must not be used as this application's upgrade.
+The final local complete suite recorded 1,670 passes, zero failures and five
+skips out of 1,675 tests. A separate guarded PostgreSQL supplement covers two
+of those skipped database cases; three official Annex E template cases remain
+unexecuted. Chromium browser checks passed on the reconciled source; hosted CI
+and WebKit results remain pending for the exact published revision.
+
 The current release includes school profile and branding controls, platform
 school onboarding, and signed local-to-cloud attendance forwarding. See
 [`docs/CLOUD-SYNC.md`](docs/CLOUD-SYNC.md) before enabling cloud sync.

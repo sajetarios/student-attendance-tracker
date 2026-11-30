@@ -1,6 +1,7 @@
 'use strict';
 const crypto=require('node:crypto');
 const QRCode=require('qrcode');
+const {lockLearnerDays,hasConfirmedAbsence,schoolDateKey}=require('./attendance-write-integrity');
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const localDate=()=>{const p=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const x=Object.fromEntries(p.map(v=>[v.type,v.value]));return x.year+'-'+x.month+'-'+x.day;};
 const dayOfWeek=d=>new Date(d+'T00:00:00Z').getUTCDay();
@@ -29,11 +30,15 @@ async function saveAttendance(pool,s,studentId,method,actor,reason,verificationM
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
-  await client.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',[String(s.school_id),String(s.period_id)+'|'+String(s.school_date).slice(0,10)]);
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',[String(s.school_id),String(s.period_id)+'|'+schoolDateKey(s.school_date)]);
+  await lockLearnerDays(client,s.school_id,[{studentId,schoolDate:s.school_date}]);
   const fin=await client.query('SELECT 1 FROM class_attendance_finalizations WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date AND finalized=TRUE LIMIT 1',[s.school_id,s.period_id,s.school_date]);
   if(fin.rowCount){await client.query('ROLLBACK');return {finalized:true};}
   if(await classCalendarSuspended(client,s.school_id,s.school_date)){
    await client.query('ROLLBACK');return {suspended:true};
+  }
+  if(await hasConfirmedAbsence(client,s.school_id,studentId,s.school_date)){
+   await client.query('ROLLBACK');return {confirmedAbsence:true};
   }
   const status=Date.now()<=new Date(s.starts_at).getTime()+600000?'PRESENT':'LATE';
   const id=crypto.randomUUID();
@@ -239,6 +244,7 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
       [req.auth.schoolId,req.auth.studentId,s.grade_level,s.section]);
    if(!eligible.rowCount)return res.status(403).json({error:'Student is not enrolled in this class.'});
    const result=await saveAttendance(pool,s,req.auth.studentId,'QR',null,null);
+   if(result.confirmedAbsence)return res.status(409).json({error:'A whole-day absence is confirmed. Ask your Class Adviser to review this attendance evidence.',code:'CONFIRMED_ABSENCE'});
    if(result.finalized)return res.status(409).json({error:'This class attendance register is already finalized.'});
    if(result.suspended)return res.status(410).json({error:'Classes are suspended. Check-in has closed.'});
    if(result.duplicate)return res.status(409).json({error:'Attendance already recorded for this class.',alreadyRecorded:true});
@@ -357,6 +363,7 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     [req.auth.schoolId,studentId,s.grade_level,s.section]);
    if(!e.rowCount)return res.status(403).json({error:'Student is not enrolled in this class.'});
    const result=await saveAttendance(pool,s,studentId,'MANUAL',req.auth.userId,reason);
+   if(result.confirmedAbsence)return res.status(409).json({error:'A whole-day absence is confirmed. Ask the Class Adviser to review this attendance evidence.',code:'CONFIRMED_ABSENCE'});
    if(result.finalized)return res.status(409).json({error:'This class attendance register is already finalized.'});
    if(result.suspended)return res.status(410).json({error:'Class attendance is closed due to suspension.'});
    if(result.duplicate)return res.status(409).json({error:'Attendance already recorded.'});

@@ -22,6 +22,24 @@ test('encrypted backup round-trip verifies content without writing plaintext ext
   raw[raw.length-19]^=0xff;
   await fs.writeFile(encrypted,raw);
   await assert.rejects(decryptArchive(encrypted,recovered,secret),/authenticate|Unsupported state|decrypt/i);
+  await assert.rejects(fs.access(recovered),error=>error.code==='ENOENT');
+  assert.equal((await fs.readdir(dir)).some(name=>name.endsWith('.partial')),false);
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+test('backup encryption and authenticated decryption never replace existing destinations',async()=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'attendigo-backup-overwrite-test-'));
+ const secret=crypto.randomBytes(32);
+ try{
+  const plain=path.join(dir,'source'),encrypted=path.join(dir,'encrypted'),destination=path.join(dir,'destination');
+  await fs.writeFile(plain,'Synthetic database contents');
+  await encryptArchive(plain,encrypted,secret);
+  const original=await fs.readFile(encrypted);
+  await assert.rejects(encryptArchive(plain,encrypted,secret),error=>error.code==='EEXIST');
+  assert.deepEqual(await fs.readFile(encrypted),original);
+  await fs.writeFile(destination,'Keep this existing data');
+  await assert.rejects(decryptArchive(encrypted,destination,secret),error=>error.code==='EEXIST');
+  assert.equal(await fs.readFile(destination,'utf8'),'Keep this existing data');
+  assert.equal((await fs.readdir(dir)).some(name=>name.endsWith('.partial')),false);
  }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
 test('backup target parser accepts only explicit Postgres URLs and controls password exposure',()=>{

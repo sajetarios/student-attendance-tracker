@@ -1799,22 +1799,9 @@ function coverageStatusLabel(status) {
   }
 
   function visibleBatchLearners() {
-    const grade = $('bulkQrGrade')?.value || 'ALL';
-    const section = $('bulkQrSection')?.value || 'ALL';
-    const search = ($('studentRosterSearch')?.value || '').trim().toLocaleLowerCase();
-    const statusFilter = $('studentStatusFilter')?.value || 'ACTIVE';
-    const program = $('studentSpecialProgramFilter')?.value || 'ALL';
-    return students.filter(student =>
-      (grade === 'ALL' || student.gradeLevel === grade) &&
-      (section === 'ALL' || student.section === section) &&
-      (program === 'ALL' || (program === 'NONE' ? !student.specialProgramCode : student.specialProgramCode === program)) &&
-      (user.role !== 'SCHOOL_ADMIN' || statusFilter === 'ALL' ||
-        (statusFilter === 'ACTIVE' && student.active !== false && !student.archivedAt) ||
-        (statusFilter === 'INACTIVE' && student.active === false && !student.archivedAt) ||
-        (statusFilter === 'ARCHIVED' && Boolean(student.archivedAt))) &&
-      (!search || [student.fullName, student.studentId, student.lrn].some(v =>
-        String(v || '').toLocaleLowerCase().includes(search)))
-    ).filter(canSelectLearnerForBatch);
+    // Select-all acts only on the page the user can review. Individual selected
+    // IDs remain selected when moving between pages of the same filtered list.
+    return rosterPageLearners.filter(canSelectLearnerForBatch);
   }
 
   // Initials are presentation-only. Real learner photos and records stay unchanged.
@@ -1856,6 +1843,21 @@ function coverageStatusLabel(status) {
 
   let rosterRenderRevision = 0;
   let rosterSearchTimer;
+  const ROSTER_PAGE_SIZE = 100;
+  let rosterPage = 1;
+  let rosterFilterKey = '';
+  let rosterPageLearners = [];
+  function updateRosterPagination(filteredCount, totalCount) {
+    const pages = Math.max(1, Math.ceil(filteredCount / ROSTER_PAGE_SIZE));
+    rosterPage = Math.min(Math.max(1, rosterPage), pages);
+    const first = filteredCount ? (rosterPage - 1) * ROSTER_PAGE_SIZE + 1 : 0;
+    const last = Math.min(rosterPage * ROSTER_PAGE_SIZE, filteredCount);
+    const status = $('studentRosterPageStatus');
+    if (status) status.textContent = 'Showing ' + first + '–' + last + ' of ' + filteredCount +
+      ' matching learners · ' + totalCount + ' total · Page ' + rosterPage + ' of ' + pages;
+    if ($('studentRosterPrevious')) $('studentRosterPrevious').disabled = rosterPage <= 1;
+    if ($('studentRosterNext')) $('studentRosterNext').disabled = rosterPage >= pages;
+  }
   // Only roster thumbnails are cached; gate identity verification always fetches fresh.
   const rosterPhotoCache = new Map();
   let rosterPhotoObserver;
@@ -1946,6 +1948,12 @@ function coverageStatusLabel(status) {
     const groupedRoster = $('studentRosterView')?.value === 'grouped';
     const sortedRoster = window.AttendigoRoster?.sortLearners(visible, groupedRoster) || visible;
     const numberedRoster = window.AttendigoRoster?.numberLearners(sortedRoster, groupedRoster) || [];
+    const nextFilterKey = JSON.stringify([grade, section, search, program, statusFilter, groupedRoster]);
+    if (nextFilterKey !== rosterFilterKey) rosterPage = 1;
+    rosterFilterKey = nextFilterKey;
+    updateRosterPagination(visible.length, students.length);
+    const pageOffset = (rosterPage - 1) * ROSTER_PAGE_SIZE;
+    rosterPageLearners = sortedRoster.slice(pageOffset, pageOffset + ROSTER_PAGE_SIZE);
     const sexTotals = window.AttendigoRoster?.counts(visible);
     if ($('studentRosterSexCounts') && sexTotals) {
       $('studentRosterSexCounts').textContent = 'Male ' + sexTotals.MALE +
@@ -1988,7 +1996,8 @@ function coverageStatusLabel(status) {
       ? (showSelectionColumn ? 9 : 8)
       : teacher ? (4 + Number(showSelectionColumn))
         : (9 + Number(showSelectionColumn) + Number(admin));
-    for (const id of [...selectedStudentIds]) if (!visible.some(student => student.studentId === id)) selectedStudentIds.delete(id);
+    const filteredIds = new Set(visible.map(student => student.studentId));
+    for (const id of [...selectedStudentIds]) if (!filteredIds.has(id)) selectedStudentIds.delete(id);
     if (!visible.length) {
       const emptyMessage = teacher
         ? 'No learners match the grade and section currently assigned to your teacher account. Ask your Department Head to verify your active subject schedule or Class Adviser section against the students’ current enrollment.'
@@ -1997,12 +2006,12 @@ function coverageStatusLabel(status) {
           : 'No students are available for this filter.';
       host.innerHTML = '<tr><td colspan="' + rosterColumns + '" class="empty-cell">' + esc(emptyMessage) + '</td></tr>';
     } else {
-      const rows = await Promise.all(sortedRoster.map(async (student, index) => {
+      const rows = await Promise.all(rosterPageLearners.map(async (student, index) => {
         const pendingPhoto = !departmentHead && Boolean(student.photoUrl);
         const avatar = `<span class="student-initials-avatar" role="img" ${pendingPhoto ? 'data-roster-photo="'+esc(student.studentId)+'"' : ''} aria-label="${pendingPhoto ? 'Photo loading for ' : 'No photo uploaded for '}${esc(student.fullName)}">${esc(teacherRosterInitials(student.fullName))}</span>`;
         // QR images are loaded on demand from Actions, not once for every roster row.
         const selection = canSelectLearnerForBatch(student) ? `<input type="checkbox" class="student-select-box" data-select-student="${esc(student.studentId)}" ${selectedStudentIds.has(student.studentId) ? 'checked' : ''} aria-label="Select ${esc(student.fullName)}">` : '';
-        const ordinal = groupedRoster ? '<span class="student-roster-number">' + numberedRoster[index].number + '. </span>' : '';
+        const ordinal = groupedRoster ? '<span class="student-roster-number">' + numberedRoster[pageOffset + index].number + '. </span>' : '';
         const editable = canManage && student.active !== false && !student.archivedAt;
         const familyRow=(label,value)=>`<div class="sf1-family-line"><span>${esc(label)}</span><strong>${esc(value||'Not provided')}</strong></div>`;
         const canViewFamily=teacher||admin;
@@ -2066,7 +2075,7 @@ function coverageStatusLabel(status) {
       let previousSex = null;
       host.innerHTML = rows.map((row, index) => {
         if (!groupedRoster) return row;
-        const sex = numberedRoster[index].sex;
+        const sex = numberedRoster[pageOffset + index].sex;
         const header = sex !== previousSex
           ? '<tr class="student-sex-group"><th scope="rowgroup" colspan="' + rosterColumns + '">' +
             esc(window.AttendigoRoster.sexLabels[sex]) + ' · ' + sexTotals[sex] + '</th></tr>' : '';
@@ -2145,7 +2154,7 @@ function coverageStatusLabel(status) {
       const action=actions?.value||'';
       const count=selectedStudentIds.size;
       guidance.textContent=!count
-        ? 'Select learner checkboxes first (or Select all visible students), then choose an action. No learner changes have been made.'
+        ? 'Select learner checkboxes first (or Select this page), then choose an action. No learner changes have been made.'
         : !action
           ? count+' learners selected. Choose Move grade / section or Request special-program change to continue.'
           : action==='ASSIGN'
@@ -5360,6 +5369,10 @@ let teacherActionMenuListenersInstalled = false;
       rosterPhotoObserver?.disconnect();
       rosterPhotoCache.clear();
       students = [];
+      rosterPageLearners = [];
+      updateRosterPagination(0, 0);
+      if ($('studentRosterPageStatus')) $('studentRosterPageStatus').textContent = 'Learner counts unavailable. Refresh to retry.';
+      updateStudentSelectionUi();
       const table = $('studentRows');
       if (table) table.innerHTML = '<tr><td colspan="12" class="empty-cell">Student records could not be loaded: ' +
         esc(error.message) + '. Use Refresh to retry. No records have been deleted.</td></tr>';
@@ -7758,6 +7771,18 @@ let teacherActionMenuListenersInstalled = false;
     clearTimeout(rosterSearchTimer);
     updateStudentSelectionUi();
     rosterSearchTimer = setTimeout(() => { renderStudents().catch(error => showToast(error.message, true)); }, 180);
+  });
+  $('studentRosterPrevious')?.addEventListener('click', () => {
+    if (rosterPage > 1) {
+      rosterPage -= 1;
+      renderStudents().catch(error => showToast(error.message, true));
+    }
+  });
+  $('studentRosterNext')?.addEventListener('click', () => {
+    if (!$('studentRosterNext').disabled) {
+      rosterPage += 1;
+      renderStudents().catch(error => showToast(error.message, true));
+    }
   });
   if ($('studentRosterView')) {
     try { if (localStorage.getItem('attendigo.roster.view') === 'grouped') $('studentRosterView').value = 'grouped'; } catch {}

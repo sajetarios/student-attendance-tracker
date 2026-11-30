@@ -1,0 +1,60 @@
+{
+  "generatedAt": "2026-11-30T17:19:05.225Z",
+  "startedAt": "2026-11-30T17:19:00.145Z",
+  "status": "PASSED",
+  "scope": "Local temporary Git clone and fixture commit only; no candidate commit, push, publication, database access or application listener.",
+  "sourceWorktreeBaseCommit": "ff2f0462f200d516e241f18ba6cb0c0bc6c547dc",
+  "sourceWorktreeBranch": "audit/attendigo-live-integration-20261201",
+  "originalBranchAndHeadUnchanged": true,
+  "temporaryFixtureCommit": "716ca00ebd0d41af2924b611df0d25de811bef6f",
+  "temporaryFixtureTree": "86d0adc7279246e1c9e0eb47c2b4b93aa415c321",
+  "fixtureArtifactsRemovedAfterVerification": true,
+  "finalCandidateArtifactPending": true,
+  "node": "v24.22.3",
+  "platform": "linux",
+  "archiveBytes": 3673127,
+  "archiveSha256": "ad7df28e929efcdb153048495903d0c2e1055862aa87a88262b54103d3a5f07d",
+  "sourceFileCount": 883,
+  "migrationFileCount": 105,
+  "repeatedBuildsIdentical": true,
+  "allExtractedManifestHashesVerified": true,
+  "offlineLockfileInstall": {
+    "command": "npm ci --offline --omit=dev --no-audit --no-fund",
+    "status": "PASSED",
+    "summary": "added 291 packages in 3s"
+  },
+  "applicationModuleSmoke": {
+    "status": "PASSED",
+    "summary": "Extracted source and installed dependencies load the application factory."
+  },
+  "fixtureTests": {
+    "artifact": "attendigo-live-evidence/review-release-tests.tap",
+    "tests": 3,
+    "passed": 3,
+    "failed": 0,
+    "skipped": 0
+  },
+  "workflow": {
+    "yamlParsed": true,
+    "shellBlocksSyntaxChecked": true,
+    "nodeMatrix": [
+      "22",
+      "24"
+    ],
+    "postgresService": "17",
+    "hostedRun": "NOT_RUN",
+    "dockerClientWrappersExecutedLocally": false,
+    "finalStaticValidationSourceSha256": "0716384646bb276cb3edf7d72d1587b894136027b4cc7989ed72ff09b620ca97",
+    "nativeTestConcurrency": 2,
+    "includesAdminWriteIntegrityAndCloudHttpTests": true,
+    "note": "Admin-write test and native concurrency limit were added after the isolated packaging/install fixture; final YAML and every shell block were statically checked again. Hosted workflow and Docker client wrappers remain unexecuted locally."
+  },
+  "fixtureSourceSha256": {
+    "scripts/build-review-release.js": "a5ebd4b20759e3dbb6a8974dc638945e75c712518570ea7135b6dad1fa465b71",
+    "tests/review-release.test.js": "1b8da013afc3094f406f5fe34327b0ac10edd63a432db980f2568d6a03ba796e",
+    ".github/workflows/live-integration-hardening.yml": "7e4c2417e1386dc9a144c332ea198fcb3a0c11fdeb495e5c444b16f3a5d23e7f",
+    "docs/LIVE-INTEGRATION-RECOVERY.md": "401982f71f864ab0c9230f63a1209a73ecb1117d21701005de288f38da707fec"
+  },
+  "evidenceSourceSha256": "edd5cb486807b9058fc154412850edf91ac4bca5edeb839993bdd6d3fa66c76e",
+  "captureScopeNote": "Historical focused evidence recorded before the later upstream Classroom Toolkit merge. That upstream merge changed only frontend assets, browser scripts, workflow steps and UI assertions. Current full-suite hashes and later browser evidence identify the final integrated source; this focused record is not relabeled as a new run."
+}

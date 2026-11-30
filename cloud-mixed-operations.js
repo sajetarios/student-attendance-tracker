@@ -1,5 +1,7 @@
 'use strict';
 const crypto = require('node:crypto');
+const { lockLearnerDays, hasConfirmedAbsence } = require('./attendance-write-integrity');
+const { stableJson } = require('./cloud-attendance-replay');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const STATUS = new Set(['PRESENT','LATE','ABSENT','EXCUSED']);
@@ -149,6 +151,8 @@ async function applyMarks(client,schoolId,ctx,op) {
         AND COALESCE(en.grade_level,s.grade_level)=$3 AND COALESCE(en.section,s.section)=$4`,
       [schoolId,m.studentId,ctx.grade,ctx.section]);
     if(!enrolled.rowCount)review('LEARNER_MAPPING','Learner is not enrolled in the mapped cloud class: '+m.studentId);
+    if(['PRESENT','LATE'].includes(m.status) && await hasConfirmedAbsence(client,schoolId,m.studentId,op.date))
+      review('DAILY_ABSENCE_CONFLICT','A confirmed whole-day absence exists for learner '+m.studentId+'; review it before accepting class presence.');
     const prior=await client.query(
       `SELECT status,note,revision FROM manual_attendance_marks
        WHERE school_id=$1 AND period_id=$2 AND student_id=$3 AND school_date=$4 FOR UPDATE`,
@@ -228,12 +232,20 @@ async function applySignoff(client,schoolId,ctx,op) {
 
 async function receiveCloudOperation(client,schoolId,op) {
   validateOperation(op);
-  const payloadHash=crypto.createHash('sha256').update(JSON.stringify(op)).digest('hex');
+  let payload;
+  try { payload=stableJson(op); }
+  catch { review('INVALID_OPERATION','Invalid or excessively nested synchronized attendance payload.'); }
+  const payloadHash=crypto.createHash('sha256').update(payload).digest('hex');
+  const legacyHash=crypto.createHash('sha256').update(JSON.stringify(op)).digest('hex');
+  // Receipt UUIDs are global. Claim one before any period/learner lock, even
+  // when a conflicting request names a different school or class.
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1::text),hashtext($2::text))',
+    ['CLOUD_OPERATION',op.operationId.toLowerCase()]);
   const existing=await client.query(`SELECT school_id,operation_type,payload_hash
     FROM cloud_sync_operation_receipts WHERE operation_id=$1`,[op.operationId]);
   if(existing.rowCount) {
     const e=existing.rows[0];
-    if(String(e.school_id)!==String(schoolId) || e.operation_type!==op.type || e.payload_hash!==payloadHash)
+    if(String(e.school_id)!==String(schoolId) || e.operation_type!==op.type || ![payloadHash,legacyHash].includes(e.payload_hash))
       review('OPERATION_ID_CONFLICT','Operation ID belongs to a different school or payload.');
     return {operationId:op.operationId,status:'ALREADY_SYNCED'};
   }
@@ -247,11 +259,14 @@ async function receiveCloudOperation(client,schoolId,op) {
   if(afterLock.rowCount){
     const applied=afterLock.rows[0];
     if(String(applied.school_id)!==String(schoolId)||
-       applied.operation_type!==op.type||applied.payload_hash!==payloadHash)
+       applied.operation_type!==op.type||![payloadHash,legacyHash].includes(applied.payload_hash))
       review('OPERATION_ID_CONFLICT','Operation ID belongs to a different school or payload.');
     return {operationId:op.operationId,status:'ALREADY_SYNCED'};
   }
-  if(op.type==='MANUAL_MARKS') await applyMarks(client,schoolId,ctx,op);
+  if(op.type==='MANUAL_MARKS') {
+    await lockLearnerDays(client,schoolId,op.marks.map(mark=>({studentId:mark.studentId,schoolDate:op.date})));
+    await applyMarks(client,schoolId,ctx,op);
+  }
   else await applySignoff(client,schoolId,ctx,op);
   await client.query(`INSERT INTO cloud_sync_operation_receipts
     (school_id,operation_id,operation_type,payload_hash) VALUES($1,$2,$3,$4)`,

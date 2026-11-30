@@ -2,12 +2,14 @@
 require('dotenv').config();
 
 const express = require('express');
+const { createAsyncApp } = require('./async-app');
+const http = require('node:http');
+const tls = require('node:tls');
 const { redirectLeakedCredentials } = require('./credential-url-guard');
 const { registerSmsRoutes } = require('./sms-routes');
 const { startSmsWorker } = require('./sms-service');
-let smsWorker;
 const { Pool } = require('pg');
-const { primaryPoolOptions, handleIdleClientErrors, singleFlight, createDatabaseReadiness } = require('./db-connection-reliability');
+const { primaryPoolOptions, handleIdleClientErrors, singleFlight, createDatabaseReadiness, diagnosticCode } = require('./db-connection-reliability');
 const { runMigrations } = require('./scripts/migrate');
 const { runSupabasePreflight } = require('./scripts/supabase-connection-preflight');
 const { nextStudentId } = require('./generated-record-ids');
@@ -19,7 +21,7 @@ const fsp = require('fs/promises');
 const crypto = require('crypto');
 const { sectionKey, gradeKey, inspectName, isSimilar } = require('./section-identity');
 const { registerAuthRoutes } = require('./auth-routes');
-const { hashPassword, verifyPassword } = require('./auth-security');
+const { hashPassword, verifyPassword, rollbackTransaction, logSecurityError } = require('./auth-security');
 const { createAuthMiddleware } = require('./auth-middleware');
 const { registerParentRoutes } = require('./parent-routes');
 const { registerParentSubjectRoutes } = require('./parent-subject-routes');
@@ -56,6 +58,8 @@ const { registerMissingScanRoutes } = require('./missing-scan-routes');
 const { registerForm48ReviewRoutes } = require('./form48-review-routes');
 const { registerEmployeeSecurityDirectoryRoutes } = require('./employee-security-directory-routes');
 const { registerManualAttendanceRoutes } = require('./manual-attendance-routes');
+const { hasConfirmedAbsence, timeOutIssue } = require('./attendance-write-integrity');
+const { prepareSubmission, submissionMetadata, sameSubmission, lockSubmissionBatch } = require('./attendance-event-replay');
 const { teacherRecentClassAttendanceSql } = require('./recent-class-attendance');
 const { registerClassFinalizationRoutes } = require('./class-finalization-routes');
 const { registerSardoRoutes } = require('./sardo-routes');
@@ -65,10 +69,14 @@ const { registerNotificationRoutes } = require('./notification-routes');
 const { registerHelpAiRoutes } = require('./help-ai-routes');
 const { registerStartupReadinessRoute } = require('./startup-readiness-route');
 
-const app = express();
+function createApplication(options = {}) {
+const app = createAsyncApp(express);
 const migrationReadOnly = process.env.ATTENDIGO_MIGRATION_MODE === 'read_only';
 const supabasePrimary = process.env.ATTENDIGO_PRIMARY_DATABASE === 'supabase';
+const primaryMode = process.env.ATTENDIGO_PRIMARY_DATABASE || 'render';
+if (!['render', 'supabase'].includes(primaryMode)) throw new Error('Unknown Attendigo primary database mode.');
 function configurePrimaryDatabase() {
+  if (!supabasePrimary && !process.env.DATABASE_URL) throw new Error('DATABASE_URL is required for the Render primary.');
   if (!supabasePrimary) return { connectionString: process.env.DATABASE_URL };
   const ca = process.env.ATTENDIGO_VERIFIED_SUPABASE_ROOT_CA;
   if (!ca || !ca.startsWith('-----BEGIN CERTIFICATE-----')) {
@@ -88,7 +96,8 @@ function configurePrimaryDatabase() {
     ssl: { ca, rejectUnauthorized: true }
   };
 }
-const pool = handleIdleClientErrors(new Pool(primaryPoolOptions(configurePrimaryDatabase(), { supabasePrimary })));
+const pool = options.pool || handleIdleClientErrors(new Pool(primaryPoolOptions(configurePrimaryDatabase(), { supabasePrimary })));
+const closePool = options.closePool ?? !options.pool;
 if (migrationReadOnly) {
   app.use((req, res, next) => {
     if (req.path === '/api/health') return next();
@@ -2459,62 +2468,86 @@ app.get('/api/gate/teacher/photo/:qrToken', authenticateSchoolClient, requireSch
 });
 
 app.post('/api/gate/teacher-events', authenticateSchoolClient, requireSchoolRoles('GATE_KEEPER'), async (req, res) => {
-  const teacherUserId = String(req.body?.teacherUserId || '').trim();
+  const teacherUserId = String(req.body?.teacherUserId || '').trim().toLowerCase();
   const eventType = String(req.body?.eventType || '').toUpperCase();
   // Legacy online route: browser date/time must never become an official timestamp.
   if (!isUuid(teacherUserId) || !['TIME_IN','TIME_OUT'].includes(eventType) ||
       req.body?.photoVerified !== true) {
     return res.status(400).json({ error: 'A verified teacher photo and valid time-in/time-out action are required.' });
   }
+  let client;
   try {
-    const trustedClock=await pool.query(
+    client = await pool.connect();
+    await client.query('BEGIN');
+    const teacher = await client.query(
+      `SELECT display_name FROM school_users
+       WHERE school_id=$1 AND user_id=$2 AND role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL') AND active=TRUE
+         AND (teacher_photo_path IS NOT NULL OR EXISTS (
+            SELECT 1 FROM official_profile_photos p WHERE p.school_id=school_users.school_id
+             AND p.subject_kind='STAFF' AND p.subject_id=school_users.user_id::text)) FOR SHARE`,
+      [req.auth.schoolId, teacherUserId]
+    );
+    if (!teacher.rowCount) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Active teacher or registered teacher photo not found.' });
+    }
+    // The automatic staff path uses this same person/school lock. Choose the
+    // trusted timestamp only after earlier movements have committed.
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',
+      [String(req.auth.schoolId), teacherUserId]);
+    const trustedClock=await client.query(
       `SELECT instant AS "occurredAt",
        to_char(instant AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS "schoolDate"
        FROM (SELECT clock_timestamp() AS instant) trusted_clock`);
     const {occurredAt,schoolDate}=trustedClock.rows[0];
-    const calendar = await pool.query(
+    const calendar = await client.query(
       `SELECT exception_type AS type,dismissal_time AS "dismissalTime",updated_at AS "appliedAt"
        FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date=$2::date`,
       [req.auth.schoolId,schoolDate]);
     const exception = calendar.rows[0];
     const exceptionAppliedBeforeEvent = exception && new Date(occurredAt) >= new Date(exception.appliedAt);
-    if (exceptionAppliedBeforeEvent && exception?.type === 'CLOSED') return res.status(409).json({error:'Attendance is disabled because the school is marked closed on this date.'});
-    const teacher = await pool.query(
-      `SELECT display_name FROM school_users
-       WHERE school_id=$1 AND user_id=$2 AND role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL') AND active=TRUE
-         AND (teacher_photo_path IS NOT NULL OR EXISTS (
-            SELECT 1 FROM official_profile_photos p WHERE p.school_id=school_users.school_id
-             AND p.subject_kind='STAFF' AND p.subject_id=school_users.user_id::text))`,
-      [req.auth.schoolId, teacherUserId]
-    );
-    if (!teacher.rowCount) return res.status(404).json({ error: 'Active teacher or registered teacher photo not found.' });
+    if (exceptionAppliedBeforeEvent && exception?.type === 'CLOSED') {
+      await client.query('ROLLBACK');
+      return res.status(409).json({error:'Attendance is disabled because the school is marked closed on this date.'});
+    }
     if (eventType === 'TIME_OUT') {
-      const timeIn = await pool.query(
+      const timeIn = await client.query(
         `SELECT occurred_at FROM teacher_gate_events
          WHERE school_id=$1 AND teacher_user_id=$2 AND school_date=$3::date AND event_type='TIME_IN'`,
         [req.auth.schoolId, teacherUserId, schoolDate]
       );
-      if (!timeIn.rowCount) return res.status(409).json({ error: 'Record the teacher time-in before recording time-out.' });
-      if (new Date(occurredAt) <= new Date(timeIn.rows[0].occurred_at)) return res.status(400).json({ error: 'Time-out must be later than the recorded time-in.' });
+      if (!timeIn.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: 'Record the teacher time-in before recording time-out.' });
+      }
+      if (new Date(occurredAt) <= new Date(timeIn.rows[0].occurred_at)) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'Time-out must be later than the recorded time-in.' });
+      }
     }
-    const saved = await pool.query(
+    const saved = await client.query(
       `INSERT INTO teacher_gate_events(school_id, teacher_user_id, event_type, occurred_at, school_date, recorded_by_user_id, photo_verified)
        VALUES($1,$2,$3,$4,$5::date,$6,TRUE)
        ON CONFLICT (school_id, teacher_user_id, school_date, event_type) DO NOTHING
        RETURNING event_id AS "eventId", event_type AS "eventType", occurred_at AS "occurredAt"`,
       [req.auth.schoolId, teacherUserId, eventType, occurredAt, schoolDate, req.auth.userId]
     );
-    if (!saved.rowCount) return res.status(409).json({ error: `Teacher ${eventType.replace('_',' ').toLowerCase()} has already been recorded for this date.` });
-    await pool.query(
+    if (!saved.rowCount) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: `Teacher ${eventType.replace('_',' ').toLowerCase()} has already been recorded for this date.` });
+    }
+    await client.query(
       `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
        VALUES($1,'SCHOOL',$2,'GATE_KEEPER_RECORD_TEACHER_ATTENDANCE','teacher_gate_event',$3,$4::jsonb)`,
       [req.auth.schoolId, req.auth.userId, saved.rows[0].eventId, JSON.stringify({ teacherUserId, eventType, schoolDate, timestampSource:'SERVER' })]
-    ).catch(err => console.error('Teacher gate audit log failed:', err.message));
+    );
+    await client.query('COMMIT');
     return res.status(201).json({ event: saved.rows[0], teacherName: teacher.rows[0].display_name, timestampSource:'SERVER' });
   } catch (err) {
-    console.error('Teacher gate event failed:', err.message);
+    client = await rollbackTransaction(client);
+    logSecurityError('Teacher gate event failed', err);
     return res.status(500).json({ error: 'Could not record teacher gate attendance.' });
-  }
+  } finally { client?.release(); }
 });
 
 // Read-only preview of the next physical gate movement. Never modifies DTR or OB.
@@ -2817,7 +2850,7 @@ function submittedStudentNameParts(body, fullName) {
 
 // School admins and teachers may add students for continuity when an administrator is unavailable.
 // Teachers may add ONLY new students to a grade/section covered by one of their assigned periods.
-// A teacher cannot use this endpoint to edit an existing student or move a learner between sections.
+// Registration never edits an existing student or moves a learner between sections.
 // The school ID is always derived from the authenticated session, never from the request body.
 app.post('/api/students', authenticateSchoolClient, requireSchoolAdminOrTeacher, async (req, res) => {
   const { studentId, lrn, fullName, gradeLevel, section, sex, parentName, parentMobile } = req.body || {};
@@ -2861,7 +2894,7 @@ app.post('/api/students', authenticateSchoolClient, requireSchoolAdminOrTeacher,
       }
     }
 
-    const client = await pool.connect();
+    let client = await pool.connect();
     try {
       await client.query('BEGIN');
       const activeYear = await client.query("SELECT school_year_id, EXTRACT(YEAR FROM start_date)::int AS registration_year FROM school_years WHERE school_id=$1 AND status='ACTIVE'", [req.auth.schoolId]);
@@ -2872,25 +2905,8 @@ app.post('/api/students', authenticateSchoolClient, requireSchoolAdminOrTeacher,
       const masterGrade = activeYear.rowCount ? 'Unassigned' : cleanGrade;
       const masterSection = activeYear.rowCount ? 'Unassigned' : cleanSection;
       const qrToken = require('crypto').randomUUID();
-      // Teachers cannot upsert an existing record; admins retain the legacy
-      // same-school upsert only when they explicitly supply an existing ID.
-      // Automatically generated IDs always use DO NOTHING so a collision can
-      // never modify another student, including one belonging to this school.
-      const conflictAction = (isTeacher || !requestedStudentId)
-        ? 'ON CONFLICT(student_id) DO NOTHING'
-        : `ON CONFLICT(student_id) DO UPDATE SET
-             lrn=EXCLUDED.lrn, full_name=EXCLUDED.full_name, sex=EXCLUDED.sex, parent_name=EXCLUDED.parent_name,
-             parent_mobile=EXCLUDED.parent_mobile,
-             last_name=CASE WHEN students.full_name IS DISTINCT FROM EXCLUDED.full_name OR EXCLUDED.first_name IS NOT NULL
-               THEN EXCLUDED.last_name ELSE students.last_name END,
-             first_name=CASE WHEN students.full_name IS DISTINCT FROM EXCLUDED.full_name OR EXCLUDED.first_name IS NOT NULL
-               THEN EXCLUDED.first_name ELSE students.first_name END,
-             middle_name=CASE WHEN students.full_name IS DISTINCT FROM EXCLUDED.full_name OR EXCLUDED.first_name IS NOT NULL
-               THEN EXCLUDED.middle_name ELSE students.middle_name END,
-             name_parts_source=CASE WHEN students.full_name IS DISTINCT FROM EXCLUDED.full_name OR EXCLUDED.first_name IS NOT NULL
-               THEN EXCLUDED.name_parts_source ELSE students.name_parts_source END,
-             active=TRUE, updated_at=NOW()
-           WHERE students.school_id=EXCLUDED.school_id`;
+      // Explicit IDs and generated IDs have the same creation contract. An ID
+      // collision must never overwrite identity, guardian details or enrollment.
       let result = { rowCount: 0 };
       for (let attempt = 0; attempt < (requestedStudentId ? 1 : 20); attempt++) {
         if (!requestedStudentId) cleanStudentId = await nextStudentId(client, { year: registrationYear });
@@ -2898,7 +2914,7 @@ app.post('/api/students', authenticateSchoolClient, requireSchoolAdminOrTeacher,
           `INSERT INTO students(school_id, student_id, lrn, full_name, grade_level, section,
                                parent_name, parent_mobile, sex, qr_token,last_name,first_name,middle_name,name_parts_source)
            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
-           ${conflictAction}
+           ON CONFLICT(student_id) DO NOTHING
            RETURNING student_id AS "studentId", full_name AS "fullName", sex,
                      last_name AS "lastName",first_name AS "firstName",middle_name AS "middleName",
                      grade_level AS "gradeLevel", section, qr_token AS "qrToken"`,
@@ -2913,9 +2929,7 @@ app.post('/api/students', authenticateSchoolClient, requireSchoolAdminOrTeacher,
         await client.query('ROLLBACK');
         return res.status(409).json({ error: !requestedStudentId
           ? 'Could not allocate a unique student ID. Please retry.'
-          : isTeacher
-            ? 'That student ID is already in use. Teachers cannot edit existing student records.'
-            : 'That student ID is already used by another school.' });
+          : 'That student ID is already in use. Use Edit Learner to update an existing learner in your school.' });
       }
       if (activeYear.rowCount) {
         await client.query(
@@ -2930,24 +2944,22 @@ app.post('/api/students', authenticateSchoolClient, requireSchoolAdminOrTeacher,
         await client.query('UPDATE students SET grade_level=$3,section=$4 WHERE school_id=$1 AND student_id=$2',
           [req.auth.schoolId, cleanStudentId, cleanGrade, cleanSection]);
       }
-      if (isTeacher) {
-        await client.query(
-          `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
-           VALUES($1,'SCHOOL',$2,'TEACHER_CREATE_STUDENT','student',$3,$4::jsonb)`,
-          [req.auth.schoolId, req.auth.userId, cleanStudentId,
-           JSON.stringify({ gradeLevel: cleanGrade, section: cleanSection })]
-        );
-      }
+      await client.query(
+        `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
+         VALUES($1,'SCHOOL',$2,$3,'student',$4,$5::jsonb)`,
+        [req.auth.schoolId, req.auth.userId, isTeacher ? 'TEACHER_CREATE_STUDENT' : 'SCHOOL_ADMIN_CREATE_STUDENT', cleanStudentId,
+         JSON.stringify({ gradeLevel: cleanGrade, section: cleanSection })]
+      );
       await client.query('COMMIT');
       return res.status(201).json({ student: { ...result.rows[0], gradeLevel: cleanGrade, section: cleanSection } });
     } catch (err) {
-      await client.query('ROLLBACK');
+      client = await rollbackTransaction(client);
       throw err;
     } finally {
-      client.release();
+      client?.release();
     }
   } catch (err) {
-    console.error('Student save failed:', err.message);
+    logSecurityError('Student save failed', err);
     if (err.code === '23514') return res.status(409).json({error:'That grade is not enabled for this school.'});
     if (err.code === 'STUDENT_ID_SERIES_EXHAUSTED') return res.status(409).json({ error: err.message });
     if (err.code === '23505') return res.status(409).json({ error: 'That LRN is already registered.' });
@@ -3389,19 +3401,30 @@ app.put('/api/settings', authenticateSchoolClient, requireSchoolAdmin, async (re
       !Number.isInteger(Number(schoolGraceMinutes)) || Number(schoolGraceMinutes) < 0 || Number(schoolGraceMinutes) > 240) {
     return res.status(400).json({ error: 'Provide a valid school start time and grace minutes from 0 to 240.' });
   }
+  const setting = { time: schoolStartTime, graceMinutes: Number(schoolGraceMinutes) };
+  let client;
   try {
-    await pool.query(
+    client = await pool.connect();
+    await client.query('BEGIN');
+    await client.query(
       `INSERT INTO school_settings(school_id, setting_key, setting_value)
        VALUES($1,'school_start_time',$2::jsonb)
        ON CONFLICT(school_id,setting_key)
        DO UPDATE SET setting_value=EXCLUDED.setting_value, updated_at=NOW()`,
-      [req.auth.schoolId, JSON.stringify({ time: schoolStartTime, graceMinutes: Number(schoolGraceMinutes) })]
+      [req.auth.schoolId, JSON.stringify(setting)]
     );
+    await client.query(
+      `INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)
+       VALUES($1,'SCHOOL',$2,'SCHOOL_ATTENDANCE_SETTINGS_UPDATED','school_setting','school_start_time',$3::jsonb)`,
+      [req.auth.schoolId, req.auth.userId, JSON.stringify(setting)]
+    );
+    await client.query('COMMIT');
     return res.json({ ok: true });
   } catch (err) {
-    console.error('Settings save failed:', err.message);
+    client = await rollbackTransaction(client);
+    logSecurityError('Settings save failed', err);
     return res.status(500).json({ error: 'Could not save settings.' });
-  }
+  } finally { client?.release(); }
 });
 
 // Department-owned subject catalogue. New schedules reference a canonical subject.
@@ -3978,24 +4001,20 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
   if (!Array.isArray(events) || events.length < 1 || events.length > 500) {
     return res.status(400).json({ error: 'events must be an array containing 1 to 500 records.' });
   }
+  const submissions = events.map(event => prepareSubmission(event, req.auth));
   const client = await pool.connect();
   const results = [];
+  let discardClient;
   try {
     await client.query('BEGIN');
-    for (const event of events) {
-      const automaticGate = event?.eventType === 'AUTO' &&
-        req.auth.type === 'SCHOOL_USER' && req.auth.role === 'GATE_KEEPER' &&
-        event.attendanceScope === 'SCHOOL' && event.metadata?.photoVerified === true;
-      if (!event || !event.eventId || !event.studentId || !event.eventType ||
-          (!automaticGate && (!event.occurredAt || !isValidSchoolDate(event.schoolDate) ||
-            !Number.isFinite(Date.parse(event.occurredAt)))) || !event.attendanceScope ||
-          (!['TIME_IN', 'TIME_OUT'].includes(event.eventType) && !automaticGate) ||
-          !['SCHOOL', 'CLASS', 'ADVISORY'].includes(event.attendanceScope) ||
-          (event.attendanceScope === 'CLASS' && !event.periodId) ||
-          (['SCHOOL', 'ADVISORY'].includes(event.attendanceScope) && event.periodId)) {
-        results.push({ eventId: event?.eventId || null, status: 'REJECTED', reason: 'Invalid or missing event fields.' });
+    await lockSubmissionBatch(client, req.auth.schoolId, submissions, req.auth);
+    for (let index = 0; index < submissions.length; index++) {
+      const prepared = submissions[index];
+      if (prepared.error) {
+        results.push({ eventId: events[index]?.eventId || null, status: 'REJECTED', reason: prepared.error });
         continue;
       }
+      const { event, automaticGate, rawDeviceId, actorUserId } = prepared;
       if (req.auth.type === 'DEVICE' && event.attendanceScope !== 'SCHOOL') {
         results.push({ eventId: event.eventId, status: 'REJECTED', reason: 'Gate device credentials may submit school-level attendance only.' });
         continue;
@@ -4018,21 +4037,30 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
       }
 
       const already = await client.query(
-        'SELECT school_id,student_id,attendance_scope,event_type,occurred_at_device FROM attendance_events WHERE event_id=$1', [event.eventId]
+        `SELECT school_id,student_id,attendance_scope,period_id,event_type,occurred_at_device,
+                school_date::text,device_id,recorded_by_user_id,metadata,sync_status,duplicate_of
+         FROM attendance_events WHERE event_id=$1`, [event.eventId]
       );
       if (already.rowCount) {
-        if (String(already.rows[0].school_id) === String(req.auth.schoolId) &&
-            String(already.rows[0].student_id) === String(event.studentId) &&
-            already.rows[0].attendance_scope === event.attendanceScope) {
-          results.push({ eventId: event.eventId, status: 'ALREADY_SYNCED',
+        if (sameSubmission(already.rows[0], prepared, req.auth.schoolId)) {
+          results.push({ eventId: event.eventId,
+            status: already.rows[0].sync_status === 'DUPLICATE' ? 'DUPLICATE' : 'ALREADY_SYNCED',
+            ...(already.rows[0].duplicate_of ? { duplicateOf: already.rows[0].duplicate_of } : {}),
             ...(automaticGate?{eventType:already.rows[0].event_type,
               occurredAt:already.rows[0].occurred_at_device}: {}) });
         } else {
-          results.push({ eventId: event.eventId, status: 'REJECTED', reason: 'Event ID belongs to a different school.' });
+          results.push({ eventId: event.eventId, status: 'REJECTED', code: 'EVENT_REPLAY_CONFLICT',
+            reason: 'Event ID is already recorded with different attendance details or recording identity. Preserve this capture for review.' });
         }
         continue;
       }
 
+      // Preserve an exact receipt for historical rows, but never accept a new
+      // capture with an impossible Manila date or an excessively future clock.
+      if (prepared.timeIssue) {
+        results.push({ eventId: event.eventId, status: 'REJECTED', code: 'CAPTURE_TIME_INVALID', reason: prepared.timeIssue });
+        continue;
+      }
       if (automaticGate) {
         // The Gatekeeper confirms identity; only the server selects the gate
         // direction and occurrence time. Never derive from browser state.
@@ -4083,6 +4111,12 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
             reason:'Class register is finalized. Preserve the scan for teacher review before reopening.' });
           continue;
         }
+      }
+      if (['CLASS', 'ADVISORY'].includes(event.attendanceScope) && event.eventType === 'TIME_IN' &&
+          await hasConfirmedAbsence(client, req.auth.schoolId, event.studentId, event.schoolDate)) {
+        results.push({ eventId: event.eventId, status: 'REJECTED', code: 'CONFIRMED_ABSENCE',
+          reason: 'A whole-day absence is confirmed for this learner. Preserve the capture and ask the Class Adviser to review the evidence.' });
+        continue;
       }
       const calendarResult = await client.query(
         `SELECT exception_id AS "exceptionId",exception_type AS type,dismissal_time AS "dismissalTime",
@@ -4239,6 +4273,11 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
           });        }
       }
 
+      const chronologyIssue = await timeOutIssue(client, req.auth.schoolId, event);
+      if (chronologyIssue) {
+        results.push({ eventId: event.eventId, status: 'REJECTED', code: 'MISSING_EARLIER_TIME_IN', reason: chronologyIssue });
+        continue;
+      }
       const duplicate = await client.query(
         `SELECT event_id FROM attendance_events
          WHERE school_id=$1 AND student_id=$2 AND school_date=$3 AND attendance_scope=$4
@@ -4247,12 +4286,7 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
          LIMIT 1`,
         [req.auth.schoolId, event.studentId, event.schoolDate, event.attendanceScope, event.periodId || null, event.eventType]
       );
-      const rawDeviceId = req.auth.type === 'DEVICE'
-        ? req.auth.deviceId
-        : (validText(event.deviceId) ? event.deviceId.trim() : `USER-${req.auth.userId}`);
-      const actorUserId = req.auth.type === 'SCHOOL_USER' ? req.auth.userId : null;
-      const safeMetadata = event.metadata && typeof event.metadata === 'object' && !Array.isArray(event.metadata)
-        ? event.metadata : {};
+      const safeMetadata = submissionMetadata(prepared);
 
       if (duplicate.rowCount) {
         await client.query(
@@ -4316,11 +4350,11 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
     await client.query('COMMIT');
     return res.json({ results, serverTime: new Date().toISOString() });
   } catch (err) {
-    await client.query('ROLLBACK');
-    console.error('Attendance sync failed:', err.message);
+    try { await client.query('ROLLBACK'); } catch (rollbackError) { discardClient = rollbackError; }
+    console.error('Attendance sync failed:', require('./db-connection-reliability').diagnosticCode(err));
     return res.status(500).json({ error: 'Attendance synchronization failed.' });
   } finally {
-    client.release();
+    client.release(discardClient);
   }
 });
 
@@ -4501,9 +4535,16 @@ app.get('/admin-sdo-coordination.html', authenticateSchoolClient, requireSchoolR
 });
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/api', (_req, res) => res.status(404).json({ error: 'API endpoint not found.' }));
+app.use((error, req, res, next) => {
+  console.error('Request failed:', diagnosticCode(error));
+  if (res.headersSent) return next(new Error('Request failed after response headers were sent.'));
+  if (error?.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON request body.' });
+  if (error?.type === 'entity.too.large') return res.status(413).json({ error: 'Request body exceeds the allowed size.' });
+  return res.status(500).json({ error: 'Request could not be completed.' });
+});
 
-const port = Number(process.env.PORT || 3000);
-const httpsPort = Number(process.env.HTTPS_PORT || 3443);
+const port = Number(options.port ?? process.env.PORT ?? 3000);
+const httpsPort = Number(options.httpsPort ?? process.env.HTTPS_PORT ?? 3443);
 
 
 async function processDueTeacherReturns() {
@@ -4557,79 +4598,162 @@ async function processDueTeacherReturns() {
   }
 }
 
-async function start() {
-  console.log('Checking database migrations...');
-  const migrationResult = await runMigrations(pool);
-  console.log(`Database migrations ready: ${migrationResult.applied.length} applied, ${migrationResult.total} total.`);
-  // Report only a coarse provider classification; no hostnames, secrets or
-  // personal record values. Helps confirm migration cutover without creating
-  // any public diagnostic endpoint or changing application data.
-  try {
-    const target = await pool.query('SELECT current_database() AS db');
-    const dbName = target.rows?.[0]?.db;
-    const provider = dbName === 'postgres' ? 'supabase_candidate'
-      : dbName === 'student_tracker_bpv7' ? 'render_source' : 'unrecognized';
-    console.log('[Production DB identity] ' + provider);
-  } catch {
-    console.warn('[Production DB identity] unavailable');
-  }
+const dependencies = options.dependencies || {};
+const listeners = [];
+const listenerStarts = new Map();
+const timers = new Set();
+const jobs = new Set();
+const workers = [systemReliability];
+let startPromise, closePromise, stopping = false, signalsInstalled = false;
 
-  console.log('[Database] Primary=' + (supabasePrimary ? 'supabase' : 'render') +
-    ' maintenance=' + (migrationReadOnly ? 'read_only' : 'off'));
-  // A maintenance instance must not run autonomous attendance or cleanup
-  // workers during the database snapshot window.
-  if (migrationReadOnly) {
-    app.listen(port, '0.0.0.0', () =>
-      console.log('Attendance API in secure read-only cutover maintenance mode'));
-    return;
+function ensureRunning() {
+  if (stopping) throw Object.assign(new Error('Application startup was cancelled.'), { code: 'STARTUP_CANCELLED' });
+}
+function tracked(task) {
+  if (stopping) return Promise.resolve();
+  const flight = Promise.resolve().then(() => stopping ? undefined : task());
+  jobs.add(flight);
+  flight.then(() => jobs.delete(flight), () => jobs.delete(flight));
+  return flight;
+}
+function schedule(task, milliseconds) {
+  const timer = setInterval(() => { void task(); }, milliseconds);
+  timer.unref(); timers.add(timer);
+}
+function listen(server, requestedPort) {
+  listeners.push(server);
+  const listening = new Promise((resolve, reject) => {
+    const failed = error => { server.removeListener('listening', ready); reject(error); };
+    const ready = () => { server.removeListener('error', failed); resolve(); };
+    server.once('error', failed); server.once('listening', ready);
+    server.listen(requestedPort, options.host || '0.0.0.0');
+  });
+  listenerStarts.set(server, listening);
+  return listening;
+}
+async function closeListener(server) {
+  // A shutdown can arrive while the host lookup/bind is pending. Waiting for
+  // that operation avoids closing too early and leaking a later-bound socket.
+  await listenerStarts.get(server).catch(() => {});
+  return new Promise((resolve, reject) => {
+    server.close(error => error && error.code !== 'ERR_SERVER_NOT_RUNNING' ? reject(error) : resolve());
+  });
+}
+function signalShutdown() {
+  void close().then(() => { process.exitCode = 0; }, error => {
+    console.error('Server shutdown failed:', diagnosticCode(error)); process.exitCode = 1;
+  });
+}
+function close() {
+  if (closePromise) return closePromise;
+  stopping = true;
+  for (const timer of timers) clearInterval(timer);
+  timers.clear();
+  if (signalsInstalled) {
+    process.removeListener('SIGINT', signalShutdown); process.removeListener('SIGTERM', signalShutdown);
+    signalsInstalled = false;
   }
-  // Safe read-only connectivity probe; never switches or writes to the target.
-  void runSupabasePreflight().catch(() => console.warn('[Supabase preflight] probe_unavailable'));
-
-  // Remove recovery snapshots 30 days after school deletion, including their
-  // child rows via ON DELETE CASCADE. Run at startup and hourly thereafter.
-  const { purgeExpiredSchoolDeletionBackups } = require('./platform-school-deletion-routes');
-  const purgeSchoolBackups = singleFlight(() => purgeExpiredSchoolDeletionBackups(pool)
-    .catch(error => console.error('School backup retention worker failed:', error.code || error.name || 'UNKNOWN')));
-  await purgeSchoolBackups();
-  const backupRetentionTimer = setInterval(purgeSchoolBackups, 60 * 60 * 1000);
-  backupRetentionTimer.unref();
-  const checkTeacherReturns = singleFlight(processDueTeacherReturns);
-  await checkTeacherReturns();
-  const teacherReturnTimer = setInterval(() => { void checkTeacherReturns(); }, 60 * 1000);
-  teacherReturnTimer.unref();
-  // Student QR credentials and photo columns are maintained by versioned migrations.
-  await fsp.mkdir(STUDENT_PHOTO_ROOT, { recursive: true });
-  app.listen(port, '0.0.0.0', () => console.log(`Attendance API listening on ${port} (roles-sf2-workflow-responsive-2026-11-11)`));
-  systemReliability.start();
-  smsWorker = startSmsWorker(pool);
-  startParentPushWorker(pool);
-  // Catch up on unacknowledged cloud events immediately after a sleeping Free
-  // instance resumes. Existing outbox idempotency prevents duplicate dispatch.
-  if (registerCloudSyncRoutes.cloudSyncConfigured()) {
-    const syncOnce = singleFlight(() => processCloudSyncOutbox(pool)
-      .catch(err => console.error('Cloud sync worker failed:', err.code || err.name || 'UNKNOWN')));
-    void syncOnce();
-    const cloudSyncTimer = setInterval(() => { void syncOnce(); }, 15 * 1000);
-    cloudSyncTimer.unref();
-  } else {
-    console.log('Cloud sync polling disabled: no forwarding credentials configured.');
-  }
-  const certPath = path.join(__dirname, 'localhost+ip.pem');
-  const keyPath = path.join(__dirname, 'localhost+ip-key.pem');
-  if (fs.existsSync(certPath) && fs.existsSync(keyPath)) {
-    https.createServer({ cert: fs.readFileSync(certPath), key: fs.readFileSync(keyPath) }, app)
-      .listen(httpsPort, '0.0.0.0', () => console.log(`Secure HTTPS server listening on ${httpsPort}`));
-  } else {
-    console.warn('HTTPS certificates not found; HTTPS listener not started. Use HTTPS for non-local network deployments.');
-  }
+  closePromise = (async () => {
+    // Stop accepting requests and stop producers first, then drain all users of
+    // the database before ending its pool. A failed stop must not skip the rest.
+    const settled = await Promise.allSettled([
+      ...listeners.map(closeListener),
+      ...workers.map(worker => Promise.resolve().then(() => worker?.stop?.())),
+      ...jobs
+    ]);
+    if (closePool) settled.push(...await Promise.allSettled([Promise.resolve().then(() => pool.end())]));
+    const errors = settled.filter(item => item.status === 'rejected').map(item => item.reason);
+    if (errors.length) throw new AggregateError(errors, 'Application cleanup failed.');
+  })();
+  return closePromise;
 }
 
-start().catch(err => {
-  console.error('Server startup failed:', err.message);
-  process.exit(1);
-});
+async function start() {
+  try {
+    ensureRunning();
+    for (const [name, value] of [['PORT', port], ['HTTPS_PORT', httpsPort]]) {
+      if (!Number.isInteger(value) || value < 0 || value > 65535) throw new Error(name + ' must be an integer from 0 to 65535.');
+    }
+    // Validate both TLS files and their key pair before HTTP or any worker can
+    // start. Missing both remains valid behind Render's TLS-terminating proxy.
+    const certPath = options.certPath || path.join(__dirname, 'localhost+ip.pem');
+    const keyPath = options.keyPath || path.join(__dirname, 'localhost+ip-key.pem');
+    let tlsOptions = options.tls || null;
+    if (!tlsOptions && (options.certPath || options.keyPath || fs.existsSync(certPath) || fs.existsSync(keyPath))) {
+      if (!fs.existsSync(certPath) || !fs.existsSync(keyPath)) throw new Error('Both HTTPS certificate and private key are required.');
+      tlsOptions = { cert: fs.readFileSync(certPath), key: fs.readFileSync(keyPath) };
+    }
+    if (tlsOptions) {
+      if (!tlsOptions.cert || !tlsOptions.key) throw new Error('Both HTTPS certificate and private key are required.');
+      tls.createSecureContext(tlsOptions);
+    }
+    if (options.handleSignals) {
+      process.once('SIGINT', signalShutdown); process.once('SIGTERM', signalShutdown); signalsInstalled = true;
+    }
+    console.log('Checking database migrations...');
+    const migrationResult = await tracked(() => (dependencies.migrate || runMigrations)(pool));
+    ensureRunning();
+    console.log(`Database migrations ready: ${migrationResult.applied.length} applied, ${migrationResult.total} total.`);
+    await tracked(async () => {
+      try {
+        const target = await pool.query('SELECT current_database() AS db');
+        const dbName = target.rows?.[0]?.db;
+        const provider = dbName === 'postgres' ? 'supabase_candidate'
+          : dbName === 'student_tracker_bpv7' ? 'render_source' : 'unrecognized';
+        console.log('[Production DB identity] ' + provider);
+      } catch { console.warn('[Production DB identity] unavailable'); }
+    });
+    ensureRunning();
+    console.log('[Database] Primary=' + (supabasePrimary ? 'supabase' : 'render') +
+      ' maintenance=' + (migrationReadOnly ? 'read_only' : 'off'));
+    if (!migrationReadOnly) await tracked(() => fsp.mkdir(STUDENT_PHOTO_ROOT, { recursive: true }));
+    ensureRunning();
+    await listen(http.createServer(app), port);
+    ensureRunning();
+    if (tlsOptions) { await listen(https.createServer(tlsOptions, app), httpsPort); ensureRunning(); }
+    // Maintenance mode serves the existing read-only surface without starting
+    // any autonomous maintenance, attendance, messaging, or diagnostics worker.
+    if (migrationReadOnly) {
+      console.log('Attendance API in secure read-only cutover maintenance mode');
+      return runtime;
+    }
 
-process.on('SIGINT', async () => { if (smsWorker) await smsWorker.stop(); await pool.end(); process.exit(0); });
-process.on('SIGTERM', async () => { if (smsWorker) await smsWorker.stop(); await pool.end(); process.exit(0); });
+    const { purgeExpiredSchoolDeletionBackups } = require('./platform-school-deletion-routes');
+    const purgeSchoolBackups = singleFlight(() => tracked(() => purgeExpiredSchoolDeletionBackups(pool)
+      .catch(error => console.error('School backup retention worker failed:', diagnosticCode(error)))));
+    const checkTeacherReturns = singleFlight(() => tracked(processDueTeacherReturns));
+    await purgeSchoolBackups(); await checkTeacherReturns(); ensureRunning();
+    systemReliability.start();
+    workers.push((dependencies.startSmsWorker || startSmsWorker)(pool));
+    workers.push((dependencies.startParentPushWorker || startParentPushWorker)(pool));
+    schedule(purgeSchoolBackups, 60 * 60 * 1000);
+    schedule(checkTeacherReturns, 60 * 1000);
+    void tracked(() => (dependencies.preflight || runSupabasePreflight)()
+      .catch(() => console.warn('[Supabase preflight] probe_unavailable')));
+    if (registerCloudSyncRoutes.cloudSyncConfigured()) {
+      const syncOnce = singleFlight(() => tracked(() => processCloudSyncOutbox(pool)
+        .catch(error => console.error('Cloud sync worker failed:', diagnosticCode(error)))));
+      void syncOnce(); schedule(syncOnce, 15 * 1000);
+    } else {
+      console.log('Cloud sync polling disabled: no forwarding credentials configured.');
+    }
+    console.log(`Attendance API listening on ${listeners[0].address().port} (roles-sf2-workflow-responsive-2026-11-11)`);
+    return runtime;
+  } catch (error) {
+    try { await close(); } catch (cleanupError) { console.error('Startup cleanup failed:', diagnosticCode(cleanupError)); }
+    throw error;
+  }
+}
+const runtime = { app, pool, listeners, close, start() { startPromise ||= start(); return startPromise; } };
+return runtime;
+}
+
+async function start(options) {
+  const application = createApplication(options);
+  return application.start();
+}
+if (require.main === module) start({ handleSignals: true }).catch(error => {
+  console.error('Server startup failed:', diagnosticCode(error)); process.exitCode = 1;
+});
+module.exports = { createApplication, start };
 

@@ -1,0 +1,60 @@
+{
+  "startedAt": "2026-11-30T17:25:04.269Z",
+  "completedAt": "2026-11-30T17:25:04.749Z",
+  "status": "PASSED",
+  "postgresVersion": "17.12",
+  "node": "v24.22.3",
+  "tests": 4,
+  "passed": 4,
+  "failed": 0,
+  "skipped": 0,
+  "durationMs": 390.973626,
+  "testFiles": [
+    "tests/recent-class-attendance-unified.test.js",
+    "tests/teacher-teaching-overview-postgres.test.js"
+  ],
+  "testsUnmodified": true,
+  "sourceSha256": {
+    "tests/recent-class-attendance-unified.test.js": "b333f6f5159974d4618d06bfa61b991211cdf68a183c85db57c6b01fc39c8a30",
+    "tests/teacher-teaching-overview-postgres.test.js": "da85737808691b07e418bd95419db2dc6f53c1d6af4064a9b3b262ee6001d58e",
+    "recent-class-attendance.js": "6437a2913680394b961fc22611936b8ffc226b531d195d75623882570dd28e24",
+    "flexible-schedule-routes.js": "d55474995d02db90c5146c02c84c19cc3cd0e295b7bf24459a575ddf5b44d95a",
+    "server.js": "46a74e352b825008a8648e855a62a09f1e8b52bf16dd653e5757f8a22486fd15",
+    "public/portal.js": "ffd19933ec09fc1853bc45f69a306bb8e84bb641f5a22ed1171e11964ec1b3f9",
+    "public/portal.html": "f304deb7a42da1f85b221a279096d1fefffa5c17272e9351c4f572a3e27cbe6c"
+  },
+  "sourceUnchangedDuringRun": true,
+  "scope": "Two previously skipped PostgreSQL cases executed unchanged through an exclusively owned loopback 5432 relay to the wrapper-created isolated PostgreSQL 17 cluster. The two other checks in the same files also ran. Fixtures use transaction-local temporary shadow tables.",
+  "safety": {
+    "targetDatabase": "school_attendance_test",
+    "ownedTemporaryDataDirectoryVerified": true,
+    "postmasterPidAndPortVerified": true,
+    "exclusiveRelayBindRequired": true,
+    "unknownPort5432ListenerContacted": false,
+    "existingDatabaseStoppedOrChanged": false
+  },
+  "command": "ATTENDIGO_TEST_DATABASE_NAME=school_attendance_test ATTENDIGO_PG_BIN=<verification-runtime>/attendigo-test-runtime/node_modules/@embedded-postgres/linux-x64/native/bin node scripts/test-local-postgres.js node <verification-runtime>/attendigo-live-evidence/run-guarded-pg-tests.cjs <review-worktree>",
+  "artifact": "guarded-postgres-supplemental.tap",
+  "artifactSha256": "5921272eb76cda45c2ccd9ed0a5891d8a5eac49af0c1c97d1bdb796089da78a5",
+  "limitations": [
+    "This is a separate supplemental run, not a rewritten result for the consolidated full suite.",
+    "The unrelated three Annex E PDF skips remain unresolved because their required template is absent."
+  ],
+  "currentSourceComparison": {
+    "comparedAtUtc": "2026-11-30T19:05:11.163Z",
+    "unchangedGuardedTestsAndDatabaseModules": true,
+    "changedSinceHistoricalRun": [
+      {
+        "file": "public/portal.js",
+        "testedSha256": "ffd19933ec09fc1853bc45f69a306bb8e84bb641f5a22ed1171e11964ec1b3f9",
+        "currentSha256": "52001bc41382674afe767b6a60bfd04fc32145ef17345ed2c436208ecb733539"
+      },
+      {
+        "file": "public/portal.html",
+        "testedSha256": "f304deb7a42da1f85b221a279096d1fefffa5c17272e9351c4f572a3e27cbe6c",
+        "currentSha256": "6b73a79d8408481c4c3d6de2e77ecd32e55d2511a1e12dd05f7736568952c2d0"
+      }
+    ],
+    "interpretation": "Only the separately recorded portal frontend files changed in upstream Toolkit/Focus merges. The guarded database test files and their relevant SQL modules remain byte-for-byte unchanged."
+  }
+}

@@ -1,7 +1,8 @@
 'use strict';
 const {queueCloudOperation} = require('./cloud-mixed-operations');
 const {checkServerClassSchedulePolicy} = require('./attendance-schedule-policy');
-const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value+'T00:00:00Z'));
+const {lockLearnerDays,hasConfirmedAbsence,schoolDateKey} = require('./attendance-write-integrity');
+const validDate = value => { try { return typeof value === 'string' && schoolDateKey(value) === value; } catch { return false; } };
 function registerManualAttendanceRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles}) {
  const auth=[authenticateSchoolClient,requireSchoolRoles('TEACHER')];
  async function authorizedPeriod(client,req,periodId,date) {
@@ -83,6 +84,7 @@ function registerManualAttendanceRoutes(app,pool,{authenticateSchoolClient,requi
        await client.query('ROLLBACK');
        return res.status(409).json({error:'This register is finalized. Reopen it before editing marks.',code:'FINALIZED_REGISTER'});
      }
+     await lockLearnerDays(client,req.auth.schoolId,marks.map(m=>({studentId:m.studentId,schoolDate:date})));
        // Scope is checked in the database, including the active school-year enrollment.
      const changed=[];
      for(const m of marks){
@@ -91,6 +93,10 @@ function registerManualAttendanceRoutes(app,pool,{authenticateSchoolClient,requi
          WHERE s.school_id=$1 AND s.student_id=$2 AND s.active=TRUE
            AND COALESCE(active_enrollment.grade_level,s.grade_level)=$3 AND COALESCE(active_enrollment.section,s.section)=$4`,[req.auth.schoolId,m.studentId,period.grade_level,period.section]);
        if(!r.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'Learner '+m.studentId+' is not active in this class roster. Refresh the roster or select the correct class before syncing.'});}
+       if(['PRESENT','LATE'].includes(m.status)&&await hasConfirmedAbsence(client,req.auth.schoolId,m.studentId,date)){
+         await client.query('ROLLBACK');
+         return res.status(409).json({error:'A whole-day absence is confirmed for this learner. Ask the Class Adviser to review it before saving presence; your draft has not been overwritten.',studentId:m.studentId,code:'CONFIRMED_ABSENCE'});
+       }
        // The class/date advisory lock serializes sheet edits and sign-offs. Compare
        // a per-learner revision as well, so another correction cannot be erased.
        const current=await client.query(`SELECT status,note,revision FROM manual_attendance_marks

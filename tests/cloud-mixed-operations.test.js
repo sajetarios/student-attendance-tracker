@@ -16,7 +16,7 @@ const base=()=>({
     subjectName:'English',startTime:'08:00',endTime:'09:00'},
   marks:[{studentId:'STUDENT-001',status:'PRESENT',note:'',expectedRevision:0,revision:1}]
 });
-function fakeCloud({existingMark=null,actor=true,periodMapped=true,completed=1}={}){
+function fakeCloud({existingMark=null,actor=true,periodMapped=true,completed=1,absence=false}={}){
   const state={queries:[],receipt:null,mark:existingMark,eventCount:0,markChanges:0,actor};
   const client={async query(sql,params=[]){
     state.queries.push({sql,params});
@@ -31,6 +31,7 @@ function fakeCloud({existingMark=null,actor=true,periodMapped=true,completed=1}=
     if(sql.includes('FROM class_attendance_finalizations') && sql.includes('SELECT 1'))
       return {rowCount:0,rows:[]};
     if(sql.includes('SELECT 1 FROM students s'))return {rowCount:1,rows:[{}]};
+    if(sql.includes('FROM sf2_daily_overrides'))return {rowCount:absence?1:0,rows:absence?[{}]:[]};
     if(sql.includes('SELECT status,note,revision FROM manual_attendance_marks'))
       return {rowCount:state.mark?1:0,rows:state.mark?[state.mark]:[]};
     if(sql.includes('INSERT INTO manual_attendance_marks')){
@@ -144,4 +145,56 @@ test('cloud may acknowledge already-applied matching values only at the exact re
   assert.equal((await receiveCloudOperation(client,school,operation)).status,'ACCEPTED');
   assert.equal(state.markChanges,0);
   assert.ok(state.receipt);
+});
+
+test('cloud manual presence holds learner-day locks before rejecting confirmed whole-day absence',async()=>{
+  for(const status of ['PRESENT','LATE']){
+    const {client,state}=fakeCloud({absence:true}),op=base();
+    op.marks[0].status=status;
+    await assert.rejects(receiveCloudOperation(client,school,op),
+      error=>error instanceof NeedsReview && error.code==='DAILY_ABSENCE_CONFLICT');
+    assert.equal(state.markChanges,0);
+    assert.equal(state.receipt,null);
+    assert.deepEqual(state.queries.filter(q=>q.sql.includes('pg_advisory_xact_lock')).map(q=>q.params),[
+      ['CLOUD_OPERATION',opId],[school,period+'|2026-11-16'],[school,'LEARNER_DAY:STUDENT-001|2026-11-16']]);
+    assert.ok(state.queries.findIndex(q=>q.sql.includes('FROM sf2_daily_overrides'))>
+      state.queries.findLastIndex(q=>q.sql.includes('pg_advisory_xact_lock')));
+  }
+});
+
+test('confirmed whole-day absence permits compatible non-presence corrections',async()=>{
+  for(const status of ['ABSENT','EXCUSED']){
+    const {client,state}=fakeCloud({absence:true}),op=base();op.marks[0].status=status;
+    assert.equal((await receiveCloudOperation(client,school,op)).status,'ACCEPTED');
+    assert.equal(state.markChanges,1);assert.ok(state.receipt);
+  }
+});
+
+test('cloud manual batch takes all learner-day keys in sorted order regardless of mark order',async()=>{
+  const {client,state}=fakeCloud(),op=base();
+  op.marks=[{...op.marks[0],studentId:'STUDENT-002'},op.marks[0]];
+  await receiveCloudOperation(client,school,op);
+  assert.deepEqual(state.queries.filter(q=>q.sql.includes('pg_advisory_xact_lock')).map(q=>q.params),[
+    ['CLOUD_OPERATION',opId],[school,period+'|2026-11-16'],
+    [school,'LEARNER_DAY:STUDENT-001|2026-11-16'],[school,'LEARNER_DAY:STUDENT-002|2026-11-16']]);
+});
+
+test('typed cloud replay tolerates JSON object key order and retains historical receipt matching',async()=>{
+  const {client,state}=fakeCloud(),op=base();
+  await receiveCloudOperation(client,school,op);
+  const reordered=Object.fromEntries(Object.entries(op).reverse());
+  reordered.period=Object.fromEntries(Object.entries(op.period).reverse());
+  assert.equal((await receiveCloudOperation(client,school,reordered)).status,'ALREADY_SYNCED');
+  assert.equal(state.markChanges,1);
+  state.receipt.payload_hash=crypto.createHash('sha256').update(JSON.stringify(op)).digest('hex');
+  assert.equal((await receiveCloudOperation(client,school,op)).status,'ALREADY_SYNCED');
+  assert.equal(state.markChanges,1);
+});
+
+test('excessively nested typed payload enters review before taking database locks',async()=>{
+  const {client,state}=fakeCloud(),op=base();
+  let nested={};for(let n=0;n<40;n++)nested={nested};op.extra=nested;
+  await assert.rejects(receiveCloudOperation(client,school,op),
+    error=>error instanceof NeedsReview && error.code==='INVALID_OPERATION');
+  assert.equal(state.queries.length,0);
 });

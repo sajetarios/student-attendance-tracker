@@ -33,6 +33,7 @@ function fixture(passwordHash) {
       return {rowCount:1,rows:[]};
     }
   };
+  pool.connect=async()=>({query:(...args)=>pool.query(...args),release(){}});
   registerAuthRoutes(app,pool);
   async function signIn(password) {
     const req = {path:'/api/auth/student/login',ip:'192.0.2.1',headers:{cookie:''},body:{schoolCode:'DEMO001',username:'TEST-01',password}};

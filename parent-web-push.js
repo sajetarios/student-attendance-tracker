@@ -109,12 +109,12 @@ const testPush=()=>({title:'Attendigo · Test Notification',
  body:'Phone notifications are working for this device.',url:'/parent-portal.html#pushNotifications',tag:'attendigo-push-test'});
 function startParentPushWorker(pool,{env=process.env,pollMs=15000}={}){
  if(!vapidConfig(env)){console.log('Parent Web Push disabled: no valid VAPID configuration.');return null}
- let busy=false;
- async function tick(){
-   if(busy)return;busy=true;
+ let running=null,stopped=false;
+ async function processBatch(){
    try{
      await pool.query("UPDATE parent_push_deliveries SET state='FAILED',last_error='Retry limit reached'"+
        " WHERE state='SENDING' AND lease_until<NOW() AND attempts>=4");
+     if(stopped)return;
      const claimed=await pool.query([
        'WITH locked AS (SELECT delivery_id FROM parent_push_deliveries',
        "WHERE ((state IN ('PENDING','RETRY') AND next_attempt_at<=NOW())",
@@ -125,6 +125,9 @@ function startParentPushWorker(pool,{env=process.env,pollMs=15000}={}){
        'RETURNING d.delivery_id,d.subscription_id,d.notification_id,d.attempts'
      ].join(' '));
      for(const job of claimed.rows){
+       // Leave unstarted claims for their existing lease recovery; finish only
+       // the current delivery before allowing the database pool to close.
+       if(stopped)break;
        try{
          const result=await pool.query([
            'SELECT sub.endpoint,sub.p256dh,sub.auth_secret AS "authSecret",n.event_key',
@@ -166,11 +169,16 @@ function startParentPushWorker(pool,{env=process.env,pollMs=15000}={}){
        }
      }
    }catch(error){console.warn('Parent push worker unavailable:',error.code||error.name||'UNKNOWN')}
-   finally{busy=false}
+ }
+ function tick(){
+   if(stopped)return Promise.resolve();
+   if(running)return running;
+   running=processBatch().finally(()=>{running=null;});
+   return running;
  }
  void tick();
  const timer=setInterval(()=>{void tick()},pollMs);timer.unref();
- return {stop:()=>clearInterval(timer),tick};
+ return {stop:async()=>{stopped=true;clearInterval(timer);if(running)await running;},tick};
 }
 module.exports={validatePushSubscription,validPushEndpoint,vapidConfig,createVapidToken,
  encryptWebPush,sendWebPush,safeSubjectUrl,subjectPush,testPush,hashEndpoint,startParentPushWorker};

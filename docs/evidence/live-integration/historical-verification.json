@@ -1,0 +1,108 @@
+{
+  "recordedAtUtc": "2026-11-30T19:05:11.153Z",
+  "scope": "Historical summaries retained when final evidence was refreshed for e4f67e52. Original transcripts and source maps remain in external verification evidence; they are not duplicated here.",
+  "previousIntegrationBase": "f34ee55848e8c9d69ec097fc9e202a3aaa359453",
+  "previousFullNodeSuite": {
+    "command": "CI=true ATTENDIGO_TEST_DATABASE_NAME=school_attendance_test ATTENDIGO_PG_BIN=<PostgreSQL 17.12 native bin> PG_DUMP_BIN=<matching pg_dump> PG_RESTORE_BIN=<matching pg_restore> node scripts/test-local-postgres.js node --test --test-concurrency=4 --test-reporter=tap tests/*.test.js",
+    "tests": 1675,
+    "pass": 1670,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 5,
+    "todo": 0,
+    "durationMs": 19970.838938,
+    "transcript": "full-node-pg17.tap",
+    "transcriptSha256": "76f66828ab9f3eeed6fa59174e345763738b56b8eb9ffde5089038fbe73a6e99",
+    "skippedCases": [
+      "ok 566 - actual Annex E content is preserved and stale linearization is disabled # SKIP",
+      "ok 572 - render the actual generated Locator Slip when the official master is available # SKIP",
+      "ok 575 - actual official print PDF opens as a single nonblank page # SKIP",
+      "ok 896 - PostgreSQL preview deduplicates QR + manual, preserves corrections and excludes other schools/classes # SKIP Requires the isolated local CI PostgreSQL test database",
+      "ok 1499 - Teacher teaching-day summary is safe and accurate on isolated PostgreSQL # SKIP requires isolated CI PostgreSQL test database"
+    ],
+    "sourceFilesRecorded": 852,
+    "sourceChangesSinceRunStart": []
+  },
+  "previousUpstreamReconciliation": {
+    "pullRequest": 384,
+    "mergeCommit": "a12020d8d403f30da8a00dcbc32fda1fb8923939",
+    "preserved": "Classroom Toolkit, portal script v257, service-worker v502, role navigation and associated tests",
+    "conflicts": "Two stale UI assertions were independently corrected upstream. Integration retains the stricter equivalent assertions and Form 6 eligibility behavior checks.",
+    "finalBase": "f34ee55848e8c9d69ec097fc9e202a3aaa359453",
+    "finalBaseChange": "Test-only correction to settle portal fixture refresh and initial requests before navigation/expiry. Adopted unchanged from upstream; application and Node *.test.js sources unchanged."
+  },
+  "previousPostRunChanges": {
+    "scope": "Browser harness corrections and CI checkout provenance only; no application or database code change",
+    "files": [
+      ".github/workflows/live-integration-hardening.yml",
+      "scripts/check-classroom-toolkit-portal.cjs",
+      "tests/unified-offline-playwright.cjs"
+    ],
+    "verification": "Browser harness was executed separately; workflow YAML and explicit published-head checkout parsed successfully. Hosted workflow execution is pending publication.",
+    "sourceSha256": {
+      ".github/workflows/live-integration-hardening.yml": "8748307ff20c676bbc73bd188390e35cd927b59e4e331eb264d19b0ea79aacdd",
+      "scripts/check-classroom-toolkit-portal.cjs": "a8857dc608da8021f2abeb501001afbd516557e0cd4b78cc7d64ddf919a5b155",
+      "tests/unified-offline-playwright.cjs": "7f76d8197366b2b0f3e35722e034ccbd4b60c18be9082e7471e6987c462220f7"
+    },
+    "applicationSourceChanged": false
+  },
+  "previousPerformance": {
+    "sevenRolePostgres": {
+      "suite": "unified-offline-postgres-integration",
+      "rolesVerified": 7,
+      "signingProbeVerified": true,
+      "loadRequests": 300,
+      "loadElapsedMs": 587,
+      "p50LatencyMs": 378.1,
+      "p95LatencyMs": 575.2,
+      "p99LatencyMs": 587,
+      "cpuUserMs": 561,
+      "cpuSystemMs": 247,
+      "gateObservationsCommitted": 51,
+      "qrCheckinsCommitted": 1,
+      "receiptsCommitted": 1,
+      "fabricatedDtrPunches": 0,
+      "duplicates": 0,
+      "losses": 0,
+      "rssMb": 114.6
+    },
+    "limitations": "Loopback synthetic workload. This does not establish hosted-service latency, physical scanner performance or multi-day outage reliability.",
+    "roster": {
+      "responseAt": 914.7999999998137,
+      "firstRenderAt": 1001.2999999998137,
+      "rows": 100,
+      "responseToFirstRenderMs": 86.5,
+      "datasetSize": 10000
+    }
+  },
+  "previousBrowserVerification": {
+    "status": "PASS",
+    "engine": "Chromium 158.0.8127.0",
+    "nativeSevenRolePostgresql": "17.12",
+    "evidence": "final-browser-verification.json",
+    "nativeEvidence": "native-offline-final.json",
+    "rosterEvidence": "frontend-browser.json",
+    "productSourceUnchangedForFixtureCorrection": true
+  },
+  "originalVerificationJsonSha256": "9ab1eb7773c432c9a9da197871563be7b6d5ff42410f8f8e45f4d59fdc309a51",
+  "earlierBrowserArtifacts": [
+    {
+      "artifact": "external-evidence/final-browser-verification.v502.json",
+      "sha256": "baa73e399165b7a5920be68fa08f9f4ddc2c0f51222904e5134d06b18413e76d",
+      "status": "PASS",
+      "serviceWorkerRelease": "attendigo-v502-classroom-toolkit"
+    },
+    {
+      "artifact": "external-evidence/frontend-browser.v502.json",
+      "sha256": "868846b4abdd4d1edab4b8716b69a620ef03c452e55d204aa72cbcf61eff2ddc",
+      "status": "PASS",
+      "serviceWorkerRelease": "attendigo-v502-classroom-toolkit"
+    },
+    {
+      "artifact": "external-evidence/native-offline-final.v502.json",
+      "sha256": "2681b7864a198b3c4c9e1fc97a0ef1560f89d6c857fc4ba36cb42a73a696f905",
+      "status": "PASS",
+      "serviceWorkerRelease": "attendigo-v502-classroom-toolkit"
+    }
+  ]
+}

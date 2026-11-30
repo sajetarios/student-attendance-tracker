@@ -69,7 +69,7 @@ function filterInput(q={}) {
 }
 function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Date.now(),interval=INTERVAL}={}) {
  let stats={requests:0,errors:0,slow:0,authDenied:0,latencySum:0};
- let flight=null,timer=null,lastAttempt=null,lastError=null,failures=0,ciCache=null;
+ let flight=null,timer=null,lastAttempt=null,lastError=null,failures=0,ciCache=null,stopped=false;
  const reportLimit=new Map();
  const consecutive=new Map();
  const release=releaseInfo(env);
@@ -162,8 +162,19 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
    return null;
   }finally{db?.release();}
  }
- function run(){if(flight)return flight;flight=sample().finally(()=>{flight=null;});return flight;}
- function start(){if(timer)return;const tick=async()=>{await run();timer=setTimeout(tick,Math.min(interval*(failures?2**Math.min(failures,3):1),30*60*1000));timer.unref?.();};timer=setTimeout(tick,60000);timer.unref?.();}
+ function run(){if(stopped)return Promise.resolve(null);if(flight)return flight;flight=sample().finally(()=>{flight=null;});return flight;}
+ function start(){
+  if(timer||stopped)return;
+  const tick=async()=>{
+   timer=null;
+   if(stopped)return;
+   await run();
+   if(stopped)return;
+   timer=setTimeout(tick,Math.min(interval*(failures?2**Math.min(failures,3):1),30*60*1000));timer.unref?.();
+  };
+  timer=setTimeout(tick,60000);timer.unref?.();
+ }
+ async function stop(){stopped=true;clearTimeout(timer);timer=null;if(flight)await flight;}
  async function ciStatus(){
   if(!release.commit)return {status:'NOT_VERIFIED',reason:'Commit metadata not available'};
   if(ciCache&&now()-ciCache.at<600000)return ciCache.value;
@@ -250,6 +261,6 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
    }catch{reportLimit.delete(key);res.sendStatus(503);}
   });
  }
- return {middleware,register,start,run,release};
+ return {middleware,register,start,stop,run,release};
 }
 module.exports={createSystemReliability,classify,filterInput,releaseInfo,CHECKS,mergeObservationHistory};

@@ -1,0 +1,77 @@
+{
+  "scope": "Read-only service, deploy, provider-log, schema-ledger and aggregate private-file-reference inspection; no application records or secrets exported",
+  "inspectionDateLocal": "2026-12-01",
+  "timeZone": "Asia/Manila",
+  "recordedAtUtc": "2026-11-30T17:13:38.307Z",
+  "repository": "sajetarios/student-attendance-tracker",
+  "workspace": "Ariel's workspace",
+  "production": {
+    "service": "attendigo",
+    "serviceId": "srv-dbq25k6k1f9s73dd36i0",
+    "branch": "fix/render-login-landing",
+    "commit": "ff2f0462f200d516e241f18ba6cb0c0bc6c547dc",
+    "deployId": "dep-dc6p1rcipgvc73dl13eg",
+    "status": "live",
+    "deployFinishedAtUtc": "2026-11-30T15:20:41.093566Z",
+    "url": "https://student-attendance-tracker-jmp4.onrender.com",
+    "autoDeploy": "checksPass",
+    "health": {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "service": "school-attendance",
+        "database": "reachable"
+      }
+    },
+    "healthCheckPathConfigured": false,
+    "instancePlan": "free",
+    "persistentDisks": 0
+  },
+  "primary": {
+    "provider": "supabase",
+    "projectName": "attendigo-production",
+    "serverVersion": "17.12",
+    "providerVerifiedBy": "[Database] Primary=supabase maintenance=off",
+    "currentMigrationFiles": 105,
+    "ledgerRecords": 107,
+    "pendingCurrentMigrations": [],
+    "compatibilityExceptions": [
+      {
+        "name": "009_local_server_sync.sql",
+        "checksum": "e55728f1e236849f4c47b2b87ebcfe7523e17151ae52c3c6847c7ec35ba3e8d0",
+        "kind": "historical ledger-only entry; original SQL unavailable"
+      },
+      {
+        "name": "011_sf2_schema.sql",
+        "checksum": "f993ffdd1f3541a89912d1937389be655a086991278a8268c774d1cf9feb860d",
+        "kind": "historical ledger-only entry; original SQL unavailable"
+      },
+      {
+        "name": "076_deped_sick_leave_credit_scheme.sql",
+        "storedChecksum": "ffca3411adce0027cff7fea91dcb0f66c2eeeb0d4770fa8991af57176193e969",
+        "currentChecksum": "3d6749caa38b0208c690db01c7e061d2addd1d15b13c4632b3bd66afcdfbed9d",
+        "kind": "pre-existing explicit runner compatibility"
+      }
+    ],
+    "aggregateLegacyFileReferences": {
+      "sf2_legacy_file_references": 0,
+      "student_legacy_only_photo_references": 0,
+      "staff_legacy_only_photo_references": 0
+    },
+    "aggregateLimit": "Counts cover referenced SF2 workbooks and student/staff photo fallbacks only; they do not inventory all objects/files or verify an offsite backup."
+  },
+  "legacyRenderDatabase": {
+    "role": "legacy source, not active application primary",
+    "serverVersion": "18.6",
+    "ledgerRecords": 73,
+    "lastCurrentMigrationPrefix": "071",
+    "notProductionSchemaDrift": true
+  },
+  "mutationsPerformedOnLiveServicesOrDatabases": [],
+  "limitations": [
+    "Healthy readiness probe is not a load or end-to-end production test.",
+    "No live data backup or restoration was performed.",
+    "No secrets, credentials or school record contents were read.",
+    "Service deployment and configuration are unchanged."
+  ]
+}

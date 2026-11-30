@@ -1,11 +1,13 @@
 'use strict';
 
-const { hashToken } = require('./auth-security');
+const { hashToken, logSecurityError } = require('./auth-security');
 const { hasPermission } = require('./role-permissions');
 
 function bearerToken(req) {
-  const match = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
-  return match ? match[1].trim() : '';
+  const header = req.headers?.authorization;
+  if (typeof header !== 'string' || header.length > 520) return '';
+  const match = /^Bearer[\t ]+([A-Za-z0-9._~+\/-]+=*)[\t ]*$/i.exec(header);
+  return match ? match[1] : '';
 }
 
 function createAuthMiddleware(pool) {
@@ -33,7 +35,7 @@ function createAuthMiddleware(pool) {
         username: row.username, displayName: row.display_name, role: 'SUPER_ADMIN' };
       return next();
     } catch (err) {
-      console.error('Platform authentication failed:', err.message);
+      logSecurityError('Platform authentication failed:', err);
       return res.status(500).json({ error: 'Platform authentication service unavailable.' });
     }
   }
@@ -172,7 +174,7 @@ function createAuthMiddleware(pool) {
       };
       return next();
     } catch (err) {
-      console.error('Authentication middleware failed:', err.message);
+      logSecurityError('Authentication middleware failed:', err);
       return res.status(500).json({ error: 'Authentication service unavailable.' });
     }
   }

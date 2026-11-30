@@ -8,7 +8,7 @@
  * The endpoint closes permanently as soon as any platform account exists.
  */
 const crypto = require('node:crypto');
-const { hashPassword } = require('./auth-security');
+const { hashPassword, logSecurityError, rollbackTransaction } = require('./auth-security');
 const { createIpRateLimiter } = require('./request-limiter');
 
 function bootstrapEnabled() {
@@ -38,7 +38,7 @@ function registerPlatformBootstrapRoutes(app, pool) {
       const result = await pool.query('SELECT EXISTS (SELECT 1 FROM platform_users) AS "hasOwner"');
       res.json({available:bootstrapEnabled() && !result.rows[0].hasOwner});
     } catch (error) {
-      console.error('Platform setup status failed:', error.message);
+      logSecurityError('Platform setup status failed:', error);
       res.status(503).json({available:false});
     }
   });
@@ -81,16 +81,21 @@ function registerPlatformBootstrapRoutes(app, pool) {
         await client.query('ROLLBACK');
         return res.status(410).json({error:'The private setup window has expired.'});
       }
-      await client.query(
-        'INSERT INTO platform_users (username,display_name,password_hash) VALUES ($1,$2,$3)',
+      const created = await client.query(
+        'INSERT INTO platform_users (username,display_name,password_hash) VALUES ($1,$2,$3) RETURNING user_id',
         [name,display,digest]
+      );
+      await client.query(
+        `INSERT INTO audit_logs(actor_type,action,entity_type,entity_id,details)
+         VALUES('SYSTEM','PLATFORM_BOOTSTRAP_FIRST_ADMIN','PLATFORM_USER',$1,'{}'::jsonb)`,
+        [created.rows[0].user_id]
       );
       await client.query('COMMIT');
       return res.status(201).json({created:true,username:name});
     } catch (error) {
-      if (client) await client.query('ROLLBACK').catch(()=>{});
-      console.error('First platform owner setup failed:',error.code||error.message);
-      return res.status(500).json({error:'Unable to create Super Admin account. No account was created.'});
+      client = await rollbackTransaction(client);
+      logSecurityError('First platform owner setup failed:',error);
+      return res.status(500).json({error:'Unable to confirm Super Admin account creation. Check sign-in before retrying.'});
     } finally { if (client) client.release(); }
   });
 }

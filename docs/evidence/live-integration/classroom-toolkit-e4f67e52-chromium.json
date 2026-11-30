@@ -1,0 +1,75 @@
+{
+  "recordedAtUtc": "2026-11-30T19:01:14.946Z",
+  "upstreamBaseCommit": "e4f67e52b5cfee0dba2c1e6b65370a8f9d690050",
+  "localHead": "95a1ca751e6cc4e37b8892aee45c15c23420e393",
+  "scope": "One execution of each upstream classroom check against the current rebased integration worktree; synthetic localhost data only",
+  "node": "v24.22.3",
+  "chromium": "Chromium 158.0.8127.0",
+  "playwright": "1.62.1",
+  "screenshotsEnabled": false,
+  "sourceBefore": {
+    "scripts/check-classroom-toolkit.cjs": "199ed01876afbcda329ec743c8be68610d8fda1e52ce79720b1165ed0b1f8c27",
+    "scripts/check-classroom-toolkit-portal.cjs": "1590a1128b5499647919723ff9477922e58d31669dc0a36eda4269af29a6ed7a",
+    "public/portal.html": "6b73a79d8408481c4c3d6de2e77ecd32e55d2511a1e12dd05f7736568952c2d0",
+    "public/portal.js": "52001bc41382674afe767b6a60bfd04fc32145ef17345ed2c436208ecb733539",
+    "public/classroom-toolkit.js": "f967ccc0d7c37e6590e093aac042c630d9e386127a67403ab3f94bf1f533b41a",
+    "public/classroom-toolkit.css": "071d38677de070f1c5fe0e815a4237126a79414a397d9beee51a1be4868ae72c",
+    "public/sw.js": "cc703212ae0c27a1b90b8a8e01aa661cb8236b813d5ce0db3b8880f9b9e58762"
+  },
+  "results": [
+    {
+      "script": "scripts/check-classroom-toolkit.cjs",
+      "scriptSha256": "199ed01876afbcda329ec743c8be68610d8fda1e52ce79720b1165ed0b1f8c27",
+      "matchesUpstreamExactly": true,
+      "executions": 1,
+      "status": "PASSED",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "durationMs": 24231,
+      "transcript": "external-evidence/check-classroom-toolkit-e4f67e52-chromium.txt",
+      "result": [
+        "PASS Classroom Toolkit (chromium): interactive single-tool focus and retained state",
+        "PASS Classroom Toolkit (chromium): animation cancellation and canvas listener lifecycle",
+        "PASS Classroom Toolkit (chromium): desktop/mobile layout, dark mode and reduced motion"
+      ]
+    },
+    {
+      "script": "scripts/check-classroom-toolkit-portal.cjs",
+      "scriptSha256": "1590a1128b5499647919723ff9477922e58d31669dc0a36eda4269af29a6ed7a",
+      "matchesUpstreamExactly": true,
+      "executions": 1,
+      "status": "PASSED",
+      "exitCode": 0,
+      "signal": null,
+      "error": null,
+      "durationMs": 13131,
+      "transcript": "external-evidence/check-classroom-toolkit-portal-e4f67e52-chromium.txt",
+      "result": [
+        "chromium classroom toolkit portal identity, roster, routing, responsive shell and role checks passed"
+      ]
+    }
+  ],
+  "webkit": {
+    "status": "NOT_RUN_LOCALLY",
+    "reason": "Hosted exact-head WebKit verification remains required."
+  },
+  "sourceAfter": {
+    "scripts/check-classroom-toolkit.cjs": "199ed01876afbcda329ec743c8be68610d8fda1e52ce79720b1165ed0b1f8c27",
+    "scripts/check-classroom-toolkit-portal.cjs": "1590a1128b5499647919723ff9477922e58d31669dc0a36eda4269af29a6ed7a",
+    "public/portal.html": "6b73a79d8408481c4c3d6de2e77ecd32e55d2511a1e12dd05f7736568952c2d0",
+    "public/portal.js": "52001bc41382674afe767b6a60bfd04fc32145ef17345ed2c436208ecb733539",
+    "public/classroom-toolkit.js": "f967ccc0d7c37e6590e093aac042c630d9e386127a67403ab3f94bf1f533b41a",
+    "public/classroom-toolkit.css": "071d38677de070f1c5fe0e815a4237126a79414a397d9beee51a1be4868ae72c",
+    "public/sw.js": "cc703212ae0c27a1b90b8a8e01aa661cb8236b813d5ce0db3b8880f9b9e58762"
+  },
+  "sourceUnchangedDuringRun": true,
+  "status": "PASSED",
+  "evidenceSourceSha256": "5f00b017406a045e2bcfb06345ffecb67c9ed49ee7fc5e41775e2ca59bc3b35e",
+  "distribution": {
+    "absoluteRuntimePrefixesRemoved": true,
+    "screenshotPathsRemoved": true,
+    "screenshotFilesIncluded": false,
+    "scope": "Sanitized JSON from the local synthetic verification; raw transcripts and image files remain outside source publication."
+  }
+}

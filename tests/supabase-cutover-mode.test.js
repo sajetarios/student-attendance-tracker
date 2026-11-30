@@ -25,12 +25,23 @@ test('Cutover refuses an unverified CA and never weakens certificate checks', ()
   assert.match(server, /parsed\.searchParams\.delete\('sslmode'\)/);
 });
 
-test('Maintenance freeze blocks API writes and suppresses background mutation workers', () => {
-  assert.match(server, /ATTENDIGO_MIGRATION_MODE === 'read_only'/);
-  assert.match(server, /res\.status\(503\)\.json\(/);
-  assert.match(server, /code: 'DATABASE_MAINTENANCE'/);
-  assert.match(server, /if \(migrationReadOnly\) \{\s*app\.listen\([\s\S]+?return;\s*\}/);
-  const gate = server.indexOf('if (migrationReadOnly) {', server.indexOf('async function start()'));
-  const worker = server.indexOf('startSmsWorker(pool)');
-  assert(gate > 0 && gate < worker);
+test('Maintenance freeze blocks real API writes and suppresses background mutation workers', async () => {
+  const previous=process.env.ATTENDIGO_MIGRATION_MODE;
+  process.env.ATTENDIGO_MIGRATION_MODE='read_only';
+  const {createApplication}=require('../server');
+  const queries=[];
+  const pool={async query(sql){queries.push(sql);return {rows:[],rowCount:0};}};
+  let workers=0;
+  const runtime=createApplication({pool,port:0,host:'127.0.0.1',dependencies:{migrate:async()=>({applied:[],total:105}),startSmsWorker:()=>{workers++;},startParentPushWorker:()=>{workers++;},preflight:async()=>{workers++;}}});
+  try{
+    await runtime.start();
+    const base='http://127.0.0.1:'+runtime.listeners[0].address().port;
+    const response=await fetch(base+'/api/auth/school/login',{method:'POST'});
+    assert.equal(response.status,503);assert.equal((await response.json()).code,'DATABASE_MAINTENANCE');
+    const health=await fetch(base+'/api/health');assert.equal(health.status,200);await health.text();
+    assert.equal(workers,0);assert.equal(queries.some(sql=>/UPDATE|DELETE|INSERT/.test(String(sql))),false);
+  }finally{
+    await runtime.close();
+    if(previous===undefined)delete process.env.ATTENDIGO_MIGRATION_MODE;else process.env.ATTENDIGO_MIGRATION_MODE=previous;
+  }
 });
