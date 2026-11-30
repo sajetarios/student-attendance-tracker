@@ -67,6 +67,10 @@
         };
         await runtime.boot({ root:host, embedded:true, initialReachStatus });
         if (mount.hidden) {
+          await new Promise(resolve => setTimeout(resolve, 300));
+          await runtime.boot({ root:host, embedded:true, initialReachStatus });
+        }
+        if (mount.hidden) {
           title.textContent = 'Offline access not ready';
           status.textContent = 'Reconnect to finish automatic device authorization. No new attendance can be saved until authorization is verified.';
         }
