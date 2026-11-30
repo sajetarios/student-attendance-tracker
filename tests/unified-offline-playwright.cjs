@@ -38,7 +38,7 @@ let playwright;
 try { playwright = require('playwright'); }
 catch { playwright = require('/tmp/pw/node_modules/playwright-core'); }
 
-const EXPECTED_SW_RELEASE = 'attendigo-v504-classroom-focus';
+const EXPECTED_SW_RELEASE = 'attendigo-v505-classroom-activities';
 
 async function waitForServer(origin) {
   for (let i = 0; i < 40; i++) {

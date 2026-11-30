@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v505-presenter-self-lunch";
+const CACHE = "attendigo-v506-presenter-lunch-and-live-classroom";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -92,7 +92,7 @@ const SHELL = [
   "/flicker-diagnostics.js?v=1",
   "/school-header-responsive.js?v=2",
   "/student-portal-refinement.css?v=3",
-  "/student-portal.js?v=29",
+  "/student-portal.js?v=30",
   "/student-qr-offline.js?v=4",
   "/student-qr-offline.html",
   "/student-qr-offline-page.js?v=5",
@@ -124,9 +124,11 @@ const SHELL = [
   "/class-qr-monitor-embedded.css?v=1",
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
-  "/portal.js?v=257",
-  "/classroom-toolkit.js?v=3",
+  "/portal.js?v=258",
+  "/classroom-toolkit.js?v=4",
   "/classroom-toolkit.css?v=3",
+  "/classroom-live-activities.js?v=1",
+  "/classroom-live-activities.css?v=1",
   "/attendigo-help-topics.js?v=4",
   "/attendigo-help-guide.js?v=4",
   "/attendigo-help.css?v=5",

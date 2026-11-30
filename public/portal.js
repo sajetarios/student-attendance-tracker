@@ -246,6 +246,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         gradeLevel: student.gradeLevel,
         section: student.section
       })) : [],
+      api,
       ...classroomToolkitStatus
     };
     if (classroomToolkitMountedOwner !== owner) {
