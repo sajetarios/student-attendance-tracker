@@ -1777,8 +1777,12 @@ function coverageStatusLabel(status) {
     $('editGivenNames').required = false;
   }
 
+  let rosterRenderRevision = 0;
+  let rosterSearchTimer;
   async function renderStudents() {
+    const revision = ++rosterRenderRevision;
     refreshExistingGuardianChoices();
+    refreshBulkQrSections();
     const host = $('studentRows');
     const grade = $('bulkQrGrade').value;
     const section = $('bulkQrSection').value;
@@ -1937,6 +1941,7 @@ function coverageStatusLabel(status) {
         }
         return `<tr data-student-enrollment="${esc(student.enrollmentId || '')}" data-student-name="${esc(student.fullName)}">${showSelectionColumn ? `<td data-label="Select">${selection}</td>` : ''}<td data-label="Photo">${avatar}</td><td data-label="Student ID">${esc(student.studentId)}</td><td data-label="Full name">${studentRosterName(student, ordinal)}${mobileRosterDetails}</td><td data-label="Sex">${esc(student.sex || 'Not set')}</td><td data-label="Grade">${esc(student.gradeLevel)}</td><td data-label="Section">${esc(student.section)}</td><td data-label="Special program">${programCell}</td><td data-label="Status">${statusLabel}</td><td data-label="Actions">${actions}</td>${(admin || teacher) ? `<td data-label="Parent / guardian"><strong>${esc(student.parentName || "Not provided")}</strong><small class="table-subtext">${esc(student.parentMobile || "No mobile number")}</small></td>` : ''}</tr>`;
       }));
+      if (revision !== rosterRenderRevision) return;
       let previousSex = null;
       host.innerHTML = rows.map((row, index) => {
         if (!groupedRoster) return row;
@@ -1972,6 +1977,8 @@ function coverageStatusLabel(status) {
     }
     $('studentScopeText').textContent = gateKeeper
       ? 'Gate Keeper access: view learner names and photos for entrance identity verification. Attendance can only be recorded at the school gate.'
+      : admin
+        ? 'Students registered under this school. Manage student information, photos, and QR cards. Gate scans do not determine subject attendance or SF2.'
       : canManage
         ? 'You may manage learner details only within your authorized class scope. Gate scans do not determine subject attendance or SF2.'
         : teacher
@@ -1983,7 +1990,6 @@ function coverageStatusLabel(status) {
     const bulkActions = $('studentRosterPanel')?.querySelector('.student-roster-tools > .student-bulk-actions');
     if (bulkActions) bulkActions.hidden = !canBatchManage || (!admin && !hasSelectableLearners);
     if ($('selectAllStudents')) $('selectAllStudents').disabled = !canBatchManage || (!hasSelectableLearners && !admin);
-    if (admin) refreshBulkQrSections();
     updateStudentSelectionUi();
   }
 
@@ -5605,11 +5611,11 @@ let teacherActionMenuListenersInstalled = false;
       const remove = event.target.closest('[data-sf2-remove-absent]');
       try {
         if (absent) {
-          const type = await AppDialog.prompt('Classify this confirmed full-day absence.', 'UNEXCUSED', { title: 'Confirm absence type', label: 'Absence classification', helpText: 'Choose EXCUSED or UNEXCUSED.', placeholder: 'EXCUSED or UNEXCUSED', required: true, validate: value => ['EXCUSED', 'UNEXCUSED'].includes(String(value).trim().toUpperCase()) ? true : 'Enter EXCUSED or UNEXCUSED.' });
+          const type = await AppDialog.prompt('Classify this confirmed full-day absence.', 'UNEXCUSED', { title: 'Confirm absence type', label: 'Absence classification', helpText: 'Choose EXCUSED or UNEXCUSED.', selectOptions: ['EXCUSED', 'UNEXCUSED'], required: true, validate: value => ['EXCUSED', 'UNEXCUSED'].includes(String(value).trim().toUpperCase()) ? true : 'Enter EXCUSED or UNEXCUSED.' });
           if (!type) return;
           const note=await AppDialog.prompt('Confirm the learner was absent for the entire school day based on verified evidence. Do not treat a single subject absence or missing scan as whole-day absence.', '', {title:'Document daily absence review',label:'Evidence reviewed',placeholder:'Briefly describe the evidence and checks performed',required:true,validate:value=>String(value).trim().length>=12?true:'Enter at least 12 characters describing the evidence.'});
           if(!note)return;
-          await api('/api/sf2/absence', { method: 'PUT', body: JSON.stringify({ studentId: absent.dataset.sf2Absent, date: absent.dataset.date, absenceType: type.toUpperCase(),note:String(note).trim() }) });
+          await api('/api/sf2/absence', { method: 'PUT', body: JSON.stringify({ studentId: absent.dataset.sf2Absent, date: absent.dataset.date, absenceType: String(type).trim().toUpperCase(),note:String(note).trim() }) });
           await loadSf2Preview();
         } else if (remove) {
           if (!await AppDialog.confirm('Remove this absence confirmation?', { title: 'Remove absence confirmation', confirmText: 'Remove', variant: 'danger' })) return;
@@ -5628,8 +5634,27 @@ let teacherActionMenuListenersInstalled = false;
         try {
           const response = await fetch(`/api/sf2/submissions/${encodeURIComponent(download.dataset.downloadSf2)}/download`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
           if (!response.ok) { const d = await response.json().catch(() => ({})); throw new Error(d.error || 'Download failed.'); }
-          const blob = await response.blob(), url = URL.createObjectURL(blob), anchor = document.createElement('a');
-          anchor.href = url; anchor.download = 'Submitted-SF2.xlsx'; anchor.click(); URL.revokeObjectURL(url);
+          const contentType = response.headers.get('Content-Type') || '';
+          if (!contentType.includes('spreadsheetml.sheet') && !contentType.includes('application/octet-stream')) throw new Error('The server did not return an Excel workbook.');
+          const blob = await response.blob();
+          if (!blob.size) throw new Error('The submitted SF2 workbook is empty.');
+          const disposition = response.headers.get('Content-Disposition') || '';
+          const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+          const basicMatch = disposition.match(/filename="?([^";]+)"?/i);
+          let filename = utf8Match?.[1] || basicMatch?.[1] || '';
+          if (utf8Match) { try { filename = decodeURIComponent(filename); } catch {} }
+          filename = filename.trim().replace(/[\\/\x00-\x1f\x7f]/g, '_');
+          const url = URL.createObjectURL(blob), anchor = document.createElement('a');
+          try {
+            anchor.href = url;
+            anchor.download = filename || 'Submitted-SF2.xlsx';
+            anchor.style.display = 'none';
+            document.body.appendChild(anchor);
+            anchor.click();
+          } finally {
+            anchor.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+          }
         } catch (error) { showToast(error.message, true); }
       } else if (collect) {
         if (!await AppDialog.confirm('Mark this submitted SF2 as collected?', { title: 'Confirm SF2 collection', confirmText: 'Mark as collected' })) return;
@@ -7047,7 +7072,12 @@ let teacherActionMenuListenersInstalled = false;
     }
   });
 
-  $('studentRosterSearch').addEventListener('input', () => { renderStudents(); updateStudentSelectionUi(); });
+  $('studentRosterSearch').addEventListener('input', () => {
+    ++rosterRenderRevision;
+    clearTimeout(rosterSearchTimer);
+    updateStudentSelectionUi();
+    rosterSearchTimer = setTimeout(() => { renderStudents().catch(error => showToast(error.message, true)); }, 180);
+  });
   if ($('studentRosterView')) {
     try { if (localStorage.getItem('attendigo.roster.view') === 'grouped') $('studentRosterView').value = 'grouped'; } catch {}
     $('studentRosterView').addEventListener('change', event => {
@@ -7062,10 +7092,9 @@ let teacherActionMenuListenersInstalled = false;
   $('studentQrPreviewModal').addEventListener('click', event => {
     if (event.target === $('studentQrPreviewModal')) $('studentQrPreviewModal').hidden = true;
   });
-  $('bulkQrGrade').addEventListener('change', () => refreshBulkQrSections());
   $('printBulkQr').addEventListener('click', generateBulkQrCards);
   $('bulkQrSection').addEventListener('change', () => renderStudents());
-  $('bulkQrGrade').addEventListener('change', () => { refreshBulkQrSections(); renderStudents(); });
+  $('bulkQrGrade').addEventListener('change', () => renderStudents());
   $('selectAllStudents').addEventListener('change', () => {
     const selected = Boolean($('selectAllStudents').checked);
     visibleBatchLearners().forEach(student => {
@@ -7307,7 +7336,7 @@ let teacherActionMenuListenersInstalled = false;
       middleName:selectedParts.middleName
     });
     const sexEditable = !restrictedEditor || (user.role === 'TEACHER' && !$('editSexGroup').hidden);
-    if (sexEditable) payload.sex = $('editSex').value;
+    if (sexEditable && ['MALE','FEMALE'].includes($('editSex').value)) payload.sex = $('editSex').value;
     if (placementEditable) Object.assign(payload, { gradeLevel: $('editGrade').value, section: $('editSection').value.trim() });
     if (!restrictedEditor) Object.assign(payload, {
       lrn: $('editLrn').value.trim() || null,
