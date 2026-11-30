@@ -557,9 +557,10 @@ async function checkInteractivePresentation(browser, fixture) {
     await assertFocused(page, 'tasks');
     assert.equal(await page.locator('.ctk-classroom [data-timer-value], .ctk-classroom .ctk-workmode-stage').count(), 0,
       'Other tool widgets never occupy the focused display');
-    // Playwright's clock is paused between explicit advances. Progress virtual time
-    // while Task Board is focused to verify the hidden timer keeps running.
-    await page.clock.runFor(1500);
+    // Explicitly jump simulated wall-clock time while the timer is off-screen.
+    // WebKit may throttle periodic interval callbacks for a hidden timer; the
+    // timer must still derive its progress from its deadline on reopening.
+    await page.clock.fastForward(5000);
     await classroomAction(page, 'task-check', '[data-index="0"]').click();
     assert.equal(await classroomPrimary(page).locator('.ctk-task-item[data-complete="true"]').count(), 1);
     await classroomAction(page, 'classroom-exit').click();
@@ -568,7 +569,10 @@ async function checkInteractivePresentation(browser, fixture) {
     await action(page, 'classroom').click();
     const time2 = await classroomPrimary(page).locator('[data-timer-value]').textContent();
     const seconds = t => t.trim().split(':').reduce((total, segment) => total * 60 + Number(segment), 0);
-    assert.ok(seconds(time2) < seconds(time1), 'Timer continues while a different tool is projected');
+    assert.ok(seconds(time2) < seconds(time1),
+      'Timer continues while a different tool is projected (before ' + time1 + ', after ' + time2 + ')');
+    assert.equal((await classroomAction(page, 'timer-start').textContent()).trim(), 'Pause',
+      'Countdown stays running after the classroom tool changes');
     await classroomAction(page, 'classroom-exit').click();
     await back(page);
 
