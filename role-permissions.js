@@ -26,7 +26,8 @@ const ROLE_PERMISSIONS = Object.freeze({
 });
 
 function hasPermission(role, permission) {
-  return Boolean(ROLE_PERMISSIONS[role]?.includes(permission));
+  return typeof role === 'string' && Object.hasOwn(ROLE_PERMISSIONS, role) &&
+    ROLE_PERMISSIONS[role].includes(permission);
 }
 
 function hasTeacherDesignation(auth, designation) {

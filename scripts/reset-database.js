@@ -1,6 +1,5 @@
 'use strict';
 require('dotenv').config();
-const { Pool } = require('pg');
 const { runMigrations } = require('./migrate');
 
 async function main() {
@@ -16,11 +15,12 @@ async function main() {
     );
   }
 
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const pool = require('../db').createPool();
   try {
-    await pool.query('SELECT current_database() AS database_name');
     const client = await pool.connect();
     try {
+      const actual = await client.query('SELECT current_database() AS database_name');
+      if (actual.rows[0]?.database_name !== databaseName) throw new Error('Reset blocked: the connected database does not match the explicitly confirmed database name.');
       await client.query('BEGIN');
       await client.query('DROP SCHEMA IF EXISTS public CASCADE');
       await client.query('CREATE SCHEMA public AUTHORIZATION CURRENT_USER');

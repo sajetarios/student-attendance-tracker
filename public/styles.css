@@ -20,3 +20,13 @@ select{width:100%;border:1px solid #ccd6e1;border-radius:10px;padding:13px;font:
 .qr-reader video{width:100%!important;height:auto!important}
 
 .student-roster-photo{width:46px;height:46px;object-fit:cover;border-radius:50%;border:1px solid #d7e1ea;flex:0 0 46px}.student-row{display:flex;align-items:center;gap:12px}
+
+/* Device queue states remain readable on phones and keyboard operated kiosks. */
+.summary{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.topbar p{margin:.3rem 0 0;font-size:.9rem;color:inherit;opacity:.85}
+.queue-reason{display:block;max-width:28rem;margin-top:.35rem;color:#8c2534;white-space:normal}
+.check-line{display:flex;align-items:center;gap:.65rem;margin:1rem 0}
+.check-line input{width:auto;min-height:1.25rem}
+.legacy-notice{border:1px solid #d9b659;background:#fff8e6;border-radius:12px;padding:1rem;margin-top:1rem}
+button:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:3px solid #216eab;outline-offset:3px}

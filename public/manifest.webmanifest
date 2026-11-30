@@ -1,9 +1,9 @@
 {
-  "name": "School Attendance Desk",
-  "short_name": "Attendance",
+  "name": "AttendiGo Attendance Desk",
+  "short_name": "AttendiGo",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f5f7fb",
   "theme_color": "#1c2d45",
-  "description": "Offline-first student attendance"
+  "description": "School attendance with a persistent local queue and optional internet connectivity"
 }

@@ -26,16 +26,21 @@
     el.dataset.kind = kind || 'warn';
     el.hidden = false;
   }
+  function serverStatus(online) {
+    for (const id of ['schoolServerStatus','topbarServerStatus']) { const label = document.getElementById(id);
+      if (label) { label.textContent = online ? 'School server reachable' : 'School server unavailable'; label.parentElement.dataset.state = online ? 'online' : 'offline'; }
+    }
+  }
   function hideBanner() { if (banner) banner.hidden = true; }
 
-  function onOffline() { showBanner('You are offline. Changes will not be saved until the connection returns.', 'warn'); }
+  function onOffline() { showBanner(document.body?.classList.contains('attendance-desk') ? 'Network unavailable. Confirm that each attendance punch says it was saved locally; it will synchronize with the school server later.' : 'Network unavailable. Connect to the school network for management tasks. Locally queued attendance is preserved.', 'warn'); }
   function onOnline() {
-    showBanner('Back online.', 'ok');
+    showBanner('Network connection restored. Checking the school server…', 'ok');
     setTimeout(hideBanner, 2500);
   }
   window.addEventListener('offline', onOffline);
   window.addEventListener('online', onOnline);
-  document.addEventListener('DOMContentLoaded', () => { if (navigator.onLine === false) onOffline(); });
+  document.addEventListener('DOMContentLoaded', () => { if (navigator.onLine === false) onOffline(); if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {}); });
 
   /* ---------- Friendlier network behaviour ---------- */
   // Read requests are retried once when the server is waking up (502/503/504) or the network blips.
@@ -51,19 +56,22 @@
       for (let attempt = 1; attempt <= attempts; attempt++) {
         try {
           const response = await nativeFetch(input, init);
+          if (isApi) serverStatus(true);
           if (attempt < attempts && [502, 503, 504].includes(response.status)) { await sleep(1500); continue; }
           if (isApi && [502, 503, 504].includes(response.status)) showBanner('The server is busy or restarting. Please try again in a moment.', 'warn');
-          else if (banner && !banner.hidden && banner.dataset.kind === 'warn' && navigator.onLine !== false) hideBanner();
+          else if (isApi && response.ok && banner && !banner.hidden && banner.dataset.kind === 'warn') hideBanner();
           return response;
         } catch (err) {
+          if (err?.name === 'AbortError' || init?.signal?.aborted) throw err;
+          if (isApi) serverStatus(false);
           lastError = err;
           if (attempt < attempts) await sleep(1200);
         }
       }
       const offline = navigator.onLine === false;
       const friendly = new Error(offline
-        ? 'You are offline. Check your internet connection and try again.'
-        : 'Cannot reach the server right now. Please check your connection and try again.');
+        ? 'Cannot reach the school server. Reconnect to the school network; internet access is optional for a local installation.'
+        : 'Cannot reach the school server right now. Check the school network and that the server is running.');
       friendly.cause = lastError;
       friendly.isNetworkError = true;
       throw friendly;

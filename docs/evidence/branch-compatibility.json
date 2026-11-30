@@ -1,0 +1,59 @@
+{
+  "checkedAt": "2026-11-30T16:19:13.310Z",
+  "repository": "sajetarios/student-attendance-tracker",
+  "baseline": {
+    "branch": "main",
+    "commit": "8f7625fc022f5a040cc1d595cd87fb7e33294142",
+    "migrationCount": 8
+  },
+  "candidate": {
+    "version": "0.10.0-rc.1",
+    "migrationCount": 10,
+    "scope": "main-baseline draft"
+  },
+  "otherBranches": [
+    {
+      "branch": "fix/render-login-landing",
+      "commit": "ff2f0462f200d516e241f18ba6cb0c0bc6c547dc",
+      "migrationCount": 105,
+      "ninth": {
+        "name": "009_advisory_attendance.sql",
+        "sha": "d47d377acd11f427272f786ee0edbd339a1f2a14",
+        "url": "https://github.com/sajetarios/student-attendance-tracker/blob/ff2f0462f200d516e241f18ba6cb0c0bc6c547dc/migrations/009_advisory_attendance.sql"
+      },
+      "tenth": {
+        "name": "010_school_year_enrollment_and_movements.sql",
+        "sha": "a2e6d2e8f14f51930451280dcf78fafdfe3ea58e",
+        "url": "https://github.com/sajetarios/student-attendance-tracker/blob/ff2f0462f200d516e241f18ba6cb0c0bc6c547dc/migrations/010_school_year_enrollment_and_movements.sql"
+      },
+      "last": {
+        "name": "105_system_reliability.sql",
+        "sha": "de5b6512a9311bbc5fd8a22d8a9dd71d84473685",
+        "url": "https://github.com/sajetarios/student-attendance-tracker/blob/ff2f0462f200d516e241f18ba6cb0c0bc6c547dc/migrations/105_system_reliability.sql"
+      }
+    },
+    {
+      "branch": "feat/offline-lunch-qr-attendance",
+      "commit": "e5923a2059da9b710e6f3af45d96ecb608fcef88",
+      "migrationCount": 106,
+      "ninth": {
+        "name": "009_advisory_attendance.sql",
+        "sha": "d47d377acd11f427272f786ee0edbd339a1f2a14",
+        "url": "https://github.com/sajetarios/student-attendance-tracker/blob/e5923a2059da9b710e6f3af45d96ecb608fcef88/migrations/009_advisory_attendance.sql"
+      },
+      "tenth": {
+        "name": "010_school_year_enrollment_and_movements.sql",
+        "sha": "a2e6d2e8f14f51930451280dcf78fafdfe3ea58e",
+        "url": "https://github.com/sajetarios/student-attendance-tracker/blob/e5923a2059da9b710e6f3af45d96ecb608fcef88/migrations/010_school_year_enrollment_and_movements.sql"
+      },
+      "last": {
+        "name": "106_offline_lunch_qr_attendance.sql",
+        "sha": "14e61758486fb387b0c8a7bd28d5ffbba727ae4f",
+        "url": "https://github.com/sajetarios/student-attendance-tracker/blob/e5923a2059da9b710e6f3af45d96ecb608fcef88/migrations/106_offline_lunch_qr_attendance.sql"
+      }
+    }
+  ],
+  "compatibleUpgradeForInspectedFeatureBranches": false,
+  "liveDeploymentInspected": false,
+  "reason": "Migration histories diverge after 008; live service target requires explicit Render workspace selection."
+}

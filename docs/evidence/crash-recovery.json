@@ -1,0 +1,67 @@
+{
+  "generatedAt": "2026-11-30T15:54:23.822Z",
+  "status": "passed",
+  "scope": "PostgreSQL immediate-shutdown and WAL-recovery simulation in a wrapper-created disposable local cluster.",
+  "limitations": [
+    "This does not simulate physical power loss, disk corruption, controller caches, filesystem damage, or Windows service behavior.",
+    "No external or production database is used."
+  ],
+  "safetyChecks": {
+    "loopbackTestIdentityAndPort": true,
+    "wrapperDirectoryAndOwnership": true,
+    "directChildOfIsolatedWrapper": true,
+    "postmasterIdentityMatches": true,
+    "liveDatabaseAndDataDirectoryMatch": true,
+    "durabilitySettingsEnabled": true,
+    "noUnrelatedClientConnections": true
+  },
+  "checks": {
+    "committedSentinelBeforeShutdown": true,
+    "uncommittedTransactionOpenAndIsolated": true,
+    "committedLearnerAndOriginalValuesPreserved": true,
+    "committedAttendanceEventPreserved": true,
+    "uncommittedLearnerAndAttendanceRolledBack": true,
+    "migrationHistoryIntactAndStartupIdempotent": true,
+    "automaticWalRecoveryObserved": true
+  },
+  "cleanup": {
+    "syntheticRows": "Removed only the randomly identified crash-test school and its dependent rows.",
+    "restartedPostgres": "Stopped only the replacement PostgreSQL process spawned by this script.",
+    "clusterDirectory": "The test-local-postgres wrapper owns and removes its temporary cluster after this command exits."
+  },
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "linux",
+    "architecture": "x64",
+    "postgresql": {
+      "version": "PostgreSQL 17.12 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 7.5.0-3ubuntu1~18.04) 7.5.0, 64-bit",
+      "fsync": "on",
+      "synchronous_commit": "on",
+      "full_page_writes": "on",
+      "data_checksums": "on"
+    }
+  },
+  "committedWalLsn": "0/1C8F538",
+  "immediateShutdownMs": 105.185,
+  "restartToReadyMs": 110.972,
+  "migrationsVerified": [
+    "001_core_multischool.sql",
+    "002_authentication_foundation.sql",
+    "003_teacher_management_and_devices.sql",
+    "004_parent_management.sql",
+    "005_roles_and_class_advisers.sql",
+    "006_sf2_submission_workflow.sql",
+    "007_student_portal_accounts.sql",
+    "008_teacher_gate_attendance.sql",
+    "009_integrity_and_delivery_recovery.sql",
+    "010_school_calendar.sql"
+  ],
+  "migrationLedgerSha256": "bdd8bd3429041d06c6195c6ee6c666345e4ca7c9e086914afe0985804b2a470a",
+  "recoveryLogEvidence": [
+    "2026-11-30 23:54:23.996 PST [56] LOG:  database system was interrupted; last known up at 2026-11-30 23:54:23 PST",
+    "2026-11-30 23:54:23.999 PST [56] LOG:  database system was not properly shut down; automatic recovery in progress",
+    "2026-11-30 23:54:24.000 PST [56] LOG:  redo starts at 0/1751250",
+    "2026-11-30 23:54:24.026 PST [56] LOG:  redo done at 0/1C8F510 system usage: CPU: user: 0.00 s, system: 0.02 s, elapsed: 0.02 s",
+    "2026-11-30 23:54:24.042 PST [53] LOG:  database system is ready to accept connections"
+  ]
+}

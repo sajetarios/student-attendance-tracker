@@ -46,3 +46,19 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+.attendance-queue-status{margin:0 0 20px;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.attendance-queue-status p{margin:4px 0;font-size:14px}
+.attendance-queue-status details{flex-basis:100%}
+.attendance-queue-status details div{max-height:220px;overflow:auto}
+.account-profile-dialog{border:1px solid #d8e3ec;border-radius:16px;padding:24px;max-width:min(560px,92vw);color:#1c2d45}
+.account-profile-dialog::backdrop{background:#16273999}
+.account-profile-dialog dl{display:grid;grid-template-columns:auto 1fr;gap:10px 20px}
+.account-profile-dialog dt{font-weight:700}.account-profile-dialog dd{margin:0;overflow-wrap:anywhere}
+
+.roster-pagination{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;font-size:14px;color:#52687a}
+.roster-pagination button{margin-left:8px}.sidebar-status[data-state="offline"] .status-pulse{background:#dc9d3d}
+
+.attendance-queue-status[hidden]{display:none}
+
+.connection-chip[data-state="offline"] i{background:#dc9d3d}

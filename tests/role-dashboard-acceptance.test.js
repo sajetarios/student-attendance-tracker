@@ -34,7 +34,9 @@ test('Department Head dashboard has school monitoring pages and read-only SF2 su
 
 test('Teacher dashboard scope is derived from Subject Teacher and Class Adviser designations', () => {
   assert.match(portalJs, /if \(teacherHas\('SUBJECT_TEACHER'\) \|\| teacherHas\('CLASS_ADVISER'\)\) views\.push\('students'\)/);
-  assert.match(portalJs, /if \(teacherHas\('SUBJECT_TEACHER'\)\) views\.push\('schedules'\)/);
+  assert.match(portalJs, /views\.push\('schedules'\)/); // All teachers can read the school calendar.
+  assert.match(portalJs, /const teacherCreatingOwn = user\.role === 'TEACHER' && teacherHas\('SUBJECT_TEACHER'\)/);
+  assert.match(portalJs, /calendarForm'\)\.hidden = user\.role !== 'SCHOOL_ADMIN'/);
   assert.match(portalJs, /if \(teacherHas\('SUBJECT_TEACHER'\) \|\| teacherHas\('CLASS_ADVISER'\)\) views\.push\('sf2'\)/);
   assert.match(portalJs, /Not an absence count|not an absence count/i);
 });

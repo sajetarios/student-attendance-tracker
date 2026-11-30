@@ -1,6 +1,6 @@
 'use strict';
 require('dotenv').config();
-const { Pool } = require('pg');
+const { createPool } = require('./db');
 
 const [schoolCodeArg, ...schoolNameParts] = process.argv.slice(2);
 const schoolCode = String(schoolCodeArg || '').trim();
@@ -11,7 +11,7 @@ async function main() {
   if (!/^[A-Za-z0-9][A-Za-z0-9_-]{1,79}$/.test(schoolCode) || schoolName.length < 2 || schoolName.length > 200) {
     throw new Error('Usage: node create-school.js SCHOOL-CODE "School Name"');
   }
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const pool = createPool();
   try {
     const result = await pool.query(
       `INSERT INTO schools(school_code, school_name)

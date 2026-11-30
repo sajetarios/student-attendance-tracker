@@ -1,6 +1,5 @@
 'use strict';
 require('dotenv').config();
-const { Pool } = require('pg');
 const { runMigrations } = require('./migrate');
 
 async function main() {
