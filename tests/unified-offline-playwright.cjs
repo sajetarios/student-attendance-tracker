@@ -17,8 +17,8 @@
 //   manual mark + finalization -> reconnect auto-sync -> PostgreSQL manual_attendance_marks + class_attendance_finalizations
 // - Student native #studentQrScannerCard offline: cryptographic verification of Teacher's offline QR,
 //   local replay rejection, reconnect auto-sync -> PostgreSQL class_qr_checkins + offline_sync_receipts
-// - Gatekeeper native #studentScannerPanel offline: JHS: + TCH: observation capture -> reconnect auto-sync ->
-//   PostgreSQL offline_gate_observations + ZERO fabricated staff_attendance_events DTR punches
+// - Gatekeeper native #studentScannerPanel offline: JHS: + TCH: photo-verified capture -> reconnect auto-sync ->
+//   PostgreSQL actual learner/staff gate attendance; no fabricated DTR slots without prescribed hours
 // - Online-but-503 server outage handling + atomic sign-out fail-closed lock
 // - Responsive viewports (Desktop 1280x900, iPad 768x1024, Android 390x844, iPhone 375x812) with zero overflow
 const assert = require('node:assert/strict');
@@ -38,7 +38,7 @@ let playwright;
 try { playwright = require('playwright'); }
 catch { playwright = require('/tmp/pw/node_modules/playwright-core'); }
 
-const EXPECTED_SW_RELEASE = 'attendigo-v500-native-offline-gate-camera';
+const EXPECTED_SW_RELEASE = 'attendigo-v501-verified-offline-gate';
 
 async function waitForServer(origin) {
   for (let i = 0; i < 40; i++) {
@@ -127,6 +127,13 @@ async function main() {
     "INSERT INTO parent_student_links(school_id, parent_user_id, student_id, relationship, status) VALUES($1,$2,$3,'Parent','APPROVED')",
     [schoolId, parent.userId, studentId]
   );
+
+  // Synthetic registered photo (real image, not a network fixture or photo-presence flag).
+  const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jKioAAAAASUVORK5CYII=', 'base64');
+  for (const [kind,id] of [['STAFF',teacher.userId],['STUDENT',studentId]]) {
+    await pool.query(`INSERT INTO official_profile_photos(school_id,subject_kind,subject_id,original_data,image_data,thumb_data,original_mime,image_mime,modified_by_user_id)
+      VALUES($1,$2,$3,$4,$4,$4,'image/png','image/png',$5)`,[schoolId,kind,id,photo,schoolAdmin.userId]);
+  }
 
   // Explicit operating day makes the synthetic scenario deterministic on weekends.
   await pool.query('INSERT INTO school_operating_days(school_id,weekday,is_operating_day) VALUES($1,$2,TRUE) ON CONFLICT(school_id,weekday) DO UPDATE SET is_operating_day=TRUE', [schoolId, weekday]);
@@ -608,7 +615,7 @@ async function main() {
     await studentRun.context.close();
 
     // 7. GATE_KEEPER (native /portal.html -> #studentScannerPanel + #nativeGateOfflineBox):
-    //    - Capture JHS: learner + TCH: staff observations -> reconnect -> PostgreSQL + ZERO fabricated DTR punches!
+    //    - Capture JHS: learner + TCH: staff photo-verified movements -> reconnect -> actual PostgreSQL attendance.
     const gateRun = await testRoleSeamlessOfflineFlow({
       roleName: 'GATE_KEEPER',
       username: gatekeeper.username,
@@ -617,10 +624,15 @@ async function main() {
         await page.locator('#nativeGateOfflineBadge').waitFor({ state: 'visible', timeout: 10000 });
         await page.fill('#nativeGateOfflineBadge', 'JHS:' + studentQr);
         await page.click('#nativeGateOfflineSubmit');
-        await page.waitForFunction(() => /Offline gate observation saved/i.test(document.getElementById('nativeGateOfflinePreview')?.textContent || ''), null, { timeout: 10000 });
+        const modal = page.locator('dialog[aria-labelledby="offlineGateVerifyHeading"]');
+        await modal.waitFor({state:'visible',timeout:10000});
+        await modal.getByRole('button',{name:'Verify & Record IN',exact:true}).click({timeout:10000});
+        await page.waitForFunction(() => /VERIFIED IN SAVED OFFLINE/i.test(document.getElementById('nativeGateOfflinePreview')?.textContent || ''), null, { timeout: 10000 });
 
         await page.fill('#nativeGateOfflineBadge', 'TCH:' + teacher.qrToken);
         await page.click('#nativeGateOfflineSubmit');
+        await modal.waitFor({state:'visible',timeout:10000});
+        await modal.getByRole('button',{name:'Verify & Record IN',exact:true}).click({timeout:10000});
         await page.waitForFunction(async () => {
           const s = await window.AttendigoOffline?.snapshot?.();
           return Number(s?.pending || 0) >= 2;
@@ -634,8 +646,17 @@ async function main() {
     );
     assert.equal(gateRows.rowCount, 2, 'Both learner and staff offline gate observations must commit');
     assert.deepEqual(gateRows.rows.map(r => r.subject_kind).sort(), ['STAFF', 'STUDENT']);
-    const dtrPunches = await pool.query('SELECT COUNT(*)::int AS c FROM staff_attendance_events WHERE school_id=$1', [schoolId]);
-    assert.equal(dtrPunches.rows[0].c, 0, 'Offline staff gate observations must never fabricate official DTR punches');
+    assert.ok(gateRows.rows.every(r=>r.status==='CLOSED_REVIEWED'),'Signed photo-verified offline movements must reconcile, not remain observation-only');
+    const staffGate = await pool.query("SELECT gate_direction,notes FROM staff_attendance_events WHERE school_id=$1 AND staff_user_id=$2 AND event_kind='GATE_MOVEMENT' AND verification_status='VERIFIED'",[schoolId,teacher.userId]);
+    assert.equal(staffGate.rowCount,1,'Offline verified teacher must appear in physical gate attendance');
+    assert.equal(staffGate.rows[0].gate_direction,'IN');
+    assert.equal(staffGate.rows[0].notes,'OFFLINE_DEVICE_SIGNED_CAPTURE');
+    const learnerGate = await pool.query("SELECT event_type,metadata FROM attendance_events WHERE school_id=$1 AND student_id=$2 AND attendance_scope='SCHOOL' AND sync_status='ACCEPTED'",[schoolId,studentId]);
+    assert.equal(learnerGate.rowCount,1,'Offline verified learner must appear in actual school attendance');
+    assert.equal(learnerGate.rows[0].event_type,'TIME_IN');
+    assert.equal(learnerGate.rows[0].metadata.photoVerified,true);
+    const dtrPunches = await pool.query("SELECT COUNT(*)::int AS c FROM staff_attendance_events WHERE school_id=$1 AND event_kind='DTR_SLOT'", [schoolId]);
+    assert.equal(dtrPunches.rows[0].c,0,'Without prescribed hours, no DTR slot may be invented');
 
     // 8. Responsive viewport checks (Desktop 1280, iPad 768, Android 390, iPhone 375)
     for (const [label, width, height] of [['desktop', 1280, 900], ['ipad', 768, 1024], ['android', 390, 844], ['iphone', 375, 812]]) {
@@ -664,6 +685,7 @@ async function main() {
     await gateRun.page.locator('#nativeGateOfflineBadge').waitFor({ state: 'visible', timeout: 10000 });
     await gateRun.page.fill('#nativeGateOfflineBadge', 'JHS:' + studentQr);
     await gateRun.page.click('#nativeGateOfflineSubmit');
+    await gateRun.page.locator('dialog[aria-labelledby="offlineGateVerifyHeading"]').getByRole('button',{name:'Save for review',exact:true}).click({timeout:10000});
     await gateRun.page.waitForFunction(async () => {
       const s = await window.AttendigoOffline?.snapshot?.();
       return Number(s?.pending || 0) >= 1;
