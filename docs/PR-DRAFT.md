@@ -1,6 +1,6 @@
 # Prepared pull request description
 
-Publication is pending explicit authorization. This document is a review draft; no remote pull request has been created.
+Published as [draft PR #383](https://github.com/sajetarios/student-attendance-tracker/pull/383) after explicit user authorization. The deployment/integration hold below remains in effect.
 
 ## Purpose and integration hold
 

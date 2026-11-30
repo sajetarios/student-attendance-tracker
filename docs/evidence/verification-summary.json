@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatedAt": "2026-11-30T16:17:47.136Z",
   "status": "passed_local_software_and_artifact_checks_deployment_branch_integration_blocked",
-  "scope": "Executed local candidate checks; no hosted CI, Windows installer, physical power-loss, or unconditional production-readiness claim.",
+  "scope": "Executed local candidate checks and published draft PR; hosted verification is recorded separately. No Windows installer, physical power-loss, or unconditional production-readiness claim.",
   "application": {
     "name": "AttendiGo",
     "version": "0.10.0-rc.1",
@@ -520,7 +520,7 @@
     "note": "Zero reported advisories in this captured registry snapshot is not a code-security certification."
   },
   "notCountedAsPassed": [
-    "Hosted GitHub Actions: configuration exists, but no hosted workflow run was executed in this session.",
+    "Hosted GitHub Actions: the first published workflow failed before completing verification; no hosted passing result is claimed.",
     "Node.js 22 and PostgreSQL 16 compatibility runs: proposed matrix targets, not locally executed.",
     "Windows service installation, a packaged desktop installer, and cross-platform upgrade validation.",
     "Physical cameras, real SMS delivery, intended school hardware and LAN, sustained all-day load, and actual electrical or disk failure.",
@@ -921,21 +921,28 @@
       "ownedTemporaryDirectoryRemoved": true
     },
     "sourceCommit": "f078f36c2f1db8f2fcf80b4d7a53e40a44213264",
-    "sourceCommitPublication": "Local commit only; public GitHub publication is blocked pending explicit authorization.",
+    "sourceCommitPublication": "The artifact source commit remains the recorded local build provenance. Published commit bd92f9f8d5fd5f2b82c74eba101e7b6870d0c392 has the exact reviewed final tree, including post-build attestation; its application/test/template source is unchanged from the archive source. Publication status is recorded separately.",
     "scope": "MAIN-BASELINE DRAFT; not an upgrade for the separate 105/106-migration branches."
   },
   "publication": {
-    "status": "blocked_pending_explicit_publication_authorization",
+    "status": "published_as_draft_pull_request",
     "repository": "sajetarios/student-attendance-tracker",
     "preparedLocalBranch": "audit/attendigo-offline-readiness-20261130",
-    "remoteReviewBranchCreated": false,
-    "pullRequestCreated": false,
+    "remoteReviewBranchCreated": true,
+    "pullRequestCreated": true,
     "merged": false,
     "deployed": false,
-    "reason": "Automatic approval review rejected GitHub commit creation because the visible repository confirmation did not explicitly authorize public publication of this source and documentation payload.",
+    "reason": "The user explicitly authorized publication after the earlier automatic-review rejection.",
     "visualQaImagesPublished": false,
     "preparedDescription": "docs/PR-DRAFT.md",
-    "artifactSourceLocalCommit": "f078f36c2f1db8f2fcf80b4d7a53e40a44213264"
+    "artifactSourceLocalCommit": "f078f36c2f1db8f2fcf80b4d7a53e40a44213264",
+    "explicitUserAuthorization": true,
+    "pullRequestNumber": 383,
+    "pullRequestUrl": "https://github.com/sajetarios/student-attendance-tracker/pull/383",
+    "initialPublishedCommit": "bd92f9f8d5fd5f2b82c74eba101e7b6870d0c392",
+    "initialPublishedTree": "cb05e5fcb4ef6f334436e357dc8d98d7b5461e87",
+    "matchedPreparedLocalCommit": "2e20b43fdf0e256fce72478b0c2058f1d703716a",
+    "publishedAt": "2026-11-30T16:42:45Z"
   },
   "previousVerifiedMainBaselineArtifact": {
     "status": "passed",
@@ -964,5 +971,18 @@
     "sourceCommit": "9b7eaa620aa0f3ae76b5ffa1d37846fe70a0de7a",
     "scope": "MAIN-BASELINE DRAFT; not an upgrade for the separate105/106-migration branches."
   },
-  "finalAttestationUpdatedAt": "2026-11-30T16:32:07.462535+00:00"
+  "finalAttestationUpdatedAt": "2026-11-30T16:32:07.462535+00:00",
+  "hostedCi": {
+    "status": "initial_run_failed_workflow_correction_prepared",
+    "countedAsPassed": false,
+    "initialRunId": 46465005924,
+    "initialRunUrl": "https://github.com/sajetarios/student-attendance-tracker/actions/runs/46465005924",
+    "initialCommit": "bd92f9f8d5fd5f2b82c74eba101e7b6870d0c392",
+    "note": "This is a point-in-time evidence snapshot captured before the corrected workflow is published. No hosted passing result is claimed here. Consult the PR checks for subsequent runs; local results retain their original scope.",
+    "capturedAt": "2026-11-30T16:44:56.798190+00:00",
+    "initialRunJobCount": 0,
+    "workflowCorrection": "Remove unsupported runner.temp from job-level env; initialize STORAGE_DIR from RUNNER_TEMP in a shell step through GITHUB_ENV.",
+    "workflowContextReference": "https://docs.github.com/en/actions/reference/workflows-and-actions/contexts",
+    "latestStatusUrl": "https://github.com/sajetarios/student-attendance-tracker/pull/383/checks"
+  }
 }

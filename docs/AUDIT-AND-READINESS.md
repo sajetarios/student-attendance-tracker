@@ -14,7 +14,7 @@
 
 This change delivers an implemented, tested main-baseline candidate with substantially stronger attendance integrity, local operation, recovery, authorization, reporting, and large-roster handling. Its results support review of this baseline; deployment needs the branch compatibility gate above resolved first. **It is not declared a commercial production release.**
 
-**Publication status:** the local review branch and release package are prepared. Automatic approval review blocked creating the GitHub commit because repository confirmation did not explicitly authorize public publication of this payload. No remote review branch or pull request was created. The prepared [pull-request description](PR-DRAFT.md) is available for review; public publication requires that explicit authorization. Visual QA screenshots are excluded from publication and distribution.
+**Publication status:** the user explicitly authorized publication, and [draft PR #383](https://github.com/sajetarios/student-attendance-tracker/pull/383) is open from `audit/attendigo-offline-readiness-20261130` into `main`. The initial published commit `bd92f9f8d5fd5f2b82c74eba101e7b6870d0c392` has the exact reviewed source tree. Publication resolves the earlier approval block; the deployment/integration hold remains. Visual QA screenshots are excluded from publication and distribution.
 
 The software evidence closes the concrete high-impact defects found in the exercised workflows. The remaining acceptance work concerns the actual school deployment, platform coverage, prolonged operation, physical scanning, privacy procedures, and product-policy limits described below. A green dependency audit or passing source check alone is not a production-readiness decision.
 

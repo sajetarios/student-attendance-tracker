@@ -47,7 +47,6 @@ jobs:
       PGSSLMODE: disable
       PG_DUMP_BIN: /usr/lib/postgresql/16/bin/pg_dump
       PG_RESTORE_BIN: /usr/lib/postgresql/16/bin/pg_restore
-      STORAGE_DIR: ${{ runner.temp }}/attendigo-storage
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,8 +63,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends postgresql-client-16 openssl
-      - name: Prepare test evidence
-        run: mkdir -p test-results
+      - name: Prepare test storage and evidence
+        run: |
+          printf 'STORAGE_DIR=%s/attendigo-storage\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          mkdir -p test-results
       - name: Audit dependencies
         run: npm audit --audit-level=moderate --json > test-results/dependency-audit.json
       - name: Check application and test syntax
