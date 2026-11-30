@@ -680,6 +680,87 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
       }
     }
   </style>
+<style id="attendigo-viewport-scroll-repair">
+/* Keep the staff shell within the visible viewport; only its two panes scroll.
+   On phones retain the existing document scrolling and fixed drawer behavior. */
+@media screen and (min-width:861px) {
+  html:has(> body.portal-page > .portal-layout:not([aria-hidden="true"])) {
+    overflow:hidden!important;
+    overscroll-behavior-y:none;
+  }
+  html body.portal-page:has(> .portal-layout:not([aria-hidden="true"])) {
+    height:100vh!important;
+    height:100dvh!important;
+    min-height:0!important;
+    max-height:100dvh!important;
+    overflow:hidden!important;
+  }
+  html body.portal-page > .portal-layout {
+    box-sizing:border-box!important;
+    height:100vh!important;
+    height:100dvh!important;
+    min-height:0!important;
+    max-height:100dvh!important;
+    grid-template-rows:minmax(0,1fr)!important;
+    overflow:hidden!important;
+  }
+  html body.portal-page > .portal-layout > #sidebar.sidebar {
+    position:fixed!important;
+    inset:0 auto auto 0!important;
+    box-sizing:border-box!important;
+    height:100vh!important;
+    height:100dvh!important;
+    min-height:0!important;
+    max-height:100dvh!important;
+    overflow-x:hidden!important;
+    overflow-y:auto!important;
+    overscroll-behavior-y:contain!important;
+    -webkit-overflow-scrolling:touch;
+  }
+  html body.portal-page > .portal-layout > .main-area {
+    box-sizing:border-box!important;
+    height:100%!important;
+    min-height:0!important;
+    max-height:100%!important;
+    min-width:0!important;
+    overflow-x:hidden!important;
+    overflow-y:auto!important;
+    overscroll-behavior-y:contain!important;
+    -webkit-overflow-scrolling:touch;
+  }
+  html body.portal-page > .portal-layout > .main-area > .topbar {
+    position:sticky!important;
+    top:0!important;
+    z-index:20!important;
+  }
+  html body.portal-page > .portal-layout > .main-area > .content-wrap {
+    min-height:0!important;
+  }
+}
+@media screen and (max-width:860px) {
+  html body.portal-page > .portal-layout > #sidebar.sidebar {
+    height:100vh!important;
+    height:100dvh!important;
+    min-height:0!important;
+    max-height:100dvh!important;
+    overflow-x:hidden!important;
+    overflow-y:auto!important;
+    overscroll-behavior-y:contain!important;
+    -webkit-overflow-scrolling:touch;
+  }
+}
+@media screen {
+  html body.portal-page > .portal-layout > #sidebar.sidebar#sidebar > .side-nav {
+    flex:0 0 auto!important;
+    height:auto!important;
+    max-height:none!important;
+    overflow:visible!important;
+  }
+  html body.portal-page > .portal-layout > #sidebar.sidebar > :not(.side-nav) {
+    flex-shrink:0!important;
+  }
+}
+</style>
 </head>
 <body class="portal-page">
   <div class="portal-layout">
