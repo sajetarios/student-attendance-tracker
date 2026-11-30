@@ -32,7 +32,7 @@ function scheduleDecision({date,slot,time,settings,calendar=[],adjustments=[]}){
  const assessment=summarizeForm48({month:date.slice(0,7),today:date,settings,calendar,
   scheduleAdjustments:adjustments,records:[{date,slots:{[slot]:time}}]}).assessments.find(x=>x.date===date);
  if(!assessment?.scheduled)return 'NOT_SCHEDULED_WORKDAY';
- if(['CLOSED','SHORTENED_DAY'].includes(assessment.calendarException))return 'CALENDAR_EXCEPTION_REVIEW';
+ if(assessment.calendarException==='CLOSED'||(assessment.calendarException==='SHORTENED_DAY'&&!assessment.temporaryHours))return 'CALENDAR_EXCEPTION_REVIEW';
  if(['ABSENT','EXCUSED'].includes(assessment.review))return 'DAY_ALREADY_REVIEWED';
  if(assessment.timeAnomaly)return 'OUTSIDE_OFFICIAL_DTR_SLOT';
  return null;

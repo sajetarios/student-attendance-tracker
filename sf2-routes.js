@@ -735,8 +735,14 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
         [req.auth.schoolId]
       );
       const visible = [];
+      const accessCache = new Map();
       for (const student of result.rows) {
-        const access = await getSectionAccess(req, student.gradeLevel, student.section);
+        const key = `${student.gradeLevel || ''}|${student.section || ''}`;
+        let access = accessCache.get(key);
+        if (!access) {
+          access = await getSectionAccess(req, student.gradeLevel, student.section);
+          accessCache.set(key, access);
+        }
         if (access.allowed && access.canEditSex) visible.push(student);
       }
       return res.json({ students: visible });
@@ -827,7 +833,10 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
     try {
       await migration;
       const student = await pool.query(
-        `SELECT grade_level AS "gradeLevel",section FROM students WHERE school_id=$1 AND student_id=$2 AND active=TRUE`,
+        `SELECT COALESCE(en.grade_level,s.grade_level) AS "gradeLevel",COALESCE(en.section,s.section) AS section
+         FROM students s
+         LEFT JOIN LATERAL (SELECT e.grade_level,e.section FROM student_enrollments e JOIN school_years sy ON sy.school_id=e.school_id AND sy.school_year_id=e.school_year_id WHERE e.school_id=s.school_id AND e.student_id=s.student_id AND sy.status='ACTIVE' AND e.enrollment_status='ENROLLED' ORDER BY e.created_at DESC LIMIT 1) en ON TRUE
+         WHERE s.school_id=$1 AND s.student_id=$2 AND s.active=TRUE`,
         [req.auth.schoolId, studentId]
       );
       if (!student.rowCount) return res.status(404).json({ error: 'Learner not found.' });

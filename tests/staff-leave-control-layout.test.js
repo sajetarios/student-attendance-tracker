@@ -39,13 +39,14 @@ test('cache versions match, preventing iPad from retaining overlapping old contr
  assert.match(sw,/const CACHE = "attendigo-v\d+-[^"]+";/);
 });
 
-test('leave requests remain attendance-focused while credit records are restricted',()=>{
+test('leave requests remain attendance-focused with leave credits managed externally by HR',()=>{
  assert.match(ui,/const leaveHeading=isHrAdmin\?'Leave Records':'Leave Requests'/);
  assert.match(ui,/const reviewerNav=user\.role==='DEPARTMENT_HEAD'\?/);
  assert.match(ui,/New Leave Request/);
  assert.match(ui,/Official leave-record verification/);
- assert.match(ui,/if\(!mayReviewCredits\|\|!target\)return/);
+ assert.match(ui,/if\(!isHrAdmin\|\|!target\)return/);
  assert.doesNotMatch(ui,/data-leave-tab="credits"/);
+ assert.doesNotMatch(ui,/renderCredits/);
  assert.match(ui,/const ownRequests=\(response.requests\|\|\[\]\)\.filter\(r=>r.staffUserId===user.userId\)/);
  assert.match(ui,/Print prefilled CSC Form No\. 6/);
  assert.match(ui,/call\('\/my\/credit-scheme'\)/);

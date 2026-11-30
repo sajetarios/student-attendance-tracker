@@ -51,7 +51,7 @@ test('Coverage cards show useful class information and preserve grace-period sta
     assert.ok(portal.includes(label), `Missing coverage status label: ${label}`);
   }
   assert.match(portal, /coverageNeedsAction\(row\)/);
-  assert.match(routes, /p\.start_time \+ make_interval\(mins => p\.grace_minutes\)/);
+  assert.match(routes, /COALESCE\(adj\.start_time, p\.start_time\) \+ make_interval\(mins => p\.grace_minutes\)/);
 });
 
 test('Coverage cards and tabs have responsive styling for mobile screens', () => {

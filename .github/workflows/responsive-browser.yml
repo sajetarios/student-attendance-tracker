@@ -3,7 +3,12 @@ on:
   pull_request:
     paths:
       - 'public/**'
-      - 'scripts/check-responsive-layout.cjs'
+      - 'scripts/check-*.cjs'
+      - 'tests/unified-offline-playwright.cjs'
+      - 'tests/unified-offline-postgres-integration.cjs'
+      - 'server.js'
+      - '*-routes.js'
+      - 'migrations/**'
       - '.github/workflows/responsive-browser.yml'
 permissions:
   contents: read
@@ -24,8 +29,50 @@ jobs:
       - run: node scripts/check-actual-staff-attendance.cjs
 
       - run: node scripts/check-role-workspaces.cjs
-
-      - run: node scripts/check-v51-enrollment.cjs
-
-      - run: node scripts/check-teaching-v53.cjs
+      - run: node scripts/check-enrollment-layout.cjs
+      - run: node scripts/check-teaching-workspace.cjs
       - run: node scripts/check-offline-browser-engines.cjs
+
+  authenticated-offline:
+    name: Seven-portal authenticated offline (${{ matrix.engine }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: school_attendance_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d school_attendance_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/school_attendance_test
+      ATTENDIGO_PRIMARY_DATABASE: render
+      PLAYWRIGHT_BROWSER: ${{ matrix.engine }}
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Create disposable Supabase-compatible schema
+        run: |
+          psql -h 127.0.0.1 -U postgres -d school_attendance_test -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon; CREATE ROLE authenticated;'
+          npm run db:migrate
+      - name: Authenticate synthetic accounts and exercise all seven portals
+        run: node tests/unified-offline-playwright.cjs
+      - name: Verify offline synchronization, tenant isolation and reconnect concurrency
+        if: matrix.engine == 'chromium'
+        run: node tests/unified-offline-postgres-integration.cjs

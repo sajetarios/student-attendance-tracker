@@ -85,7 +85,7 @@ const roles={SCHOOL_ADMIN:'School operations',DEPARTMENT_HEAD:'Department priori
       qr.className='is-dashboard-inline';qr.textContent='Class QR Attendance';
       document.querySelector('#dashboardScanCta .dashboard-quick-buttons').append(qr);
      },{scan:fullSection(staff,'dashboardScanCta'),summary:fullSection(staff,'learnerSummaryCard'),quick:'<section id="quickActionsCard"><button data-go="schedules">My Timetable</button></section>'});
-     await page.addScriptTag({content:read('teacher-dashboard-v3.js')});
+     await page.addScriptTag({content:read('teacher-dashboard.js')});
      await page.waitForSelector('.teacher-v3-hero');
      const cards=await page.evaluate(()=>{
       const scan=document.querySelector('#dashboardScanCta'),hero=document.querySelector('.teacher-v3-hero');

@@ -113,3 +113,13 @@ test('DEMO001 department correction is school-scoped, backed up, and preserves s
   assert.doesNotMatch(sql, /UPDATE\s+attendance_events\b/i);
   assert.doesNotMatch(sql, /DELETE\s+FROM\s+attendance_events\b/i);
 });
+
+
+test('student QR credential repair is a one-time migration, never boot-time DDL', () => {
+  const sql = fs.readFileSync(path.join(migrationDir, '104_student_qr_startup_backfill.sql'), 'utf8');
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(sql, /ALTER TABLE students ALTER COLUMN qr_token SET DEFAULT gen_random_uuid\(\)/i);
+  assert.match(sql, /UPDATE students SET qr_token=gen_random_uuid\(\) WHERE qr_token IS NULL/i);
+  assert.doesNotMatch(server, /ALTER TABLE students ADD COLUMN IF NOT EXISTS (?:qr_token|photo_path)/i);
+  assert.doesNotMatch(server, /UPDATE students SET qr_token=gen_random_uuid\(\) WHERE qr_token IS NULL/i);
+});

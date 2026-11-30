@@ -20,19 +20,27 @@ function buildObDtrRemarks(date,approvedOb=[],physicalGate=[],now=Date.now()){
   return Number.isFinite(start)&&Number.isFinite(end)&&start<dayEnd&&end>dayStart;
  }).map(ob=>{
   const start=Date.parse(ob.startsAt),end=Date.parse(ob.endsAt);
-  const sameDay=dateInManila(ob.startsAt)===date&&dateInManila(ob.endsAt)===date;
+  const startDate=dateInManila(ob.startsAt),endDate=dateInManila(ob.endsAt);
+  const sameDay=startDate===date&&endDate===date;
+  const isFinalDay=endDate===date;
   const arrivals=physicalGate.filter(g=>g.schoolDate===date&&g.eventType==='TIME_IN'&&Date.parse(g.occurredAt)>end)
     .sort((a,b)=>Date.parse(a.occurredAt)-Date.parse(b.occurredAt));
   // A later gate arrival is a verified movement, not proof of OB completion.
   const returnEvent=arrivals[0];
   // A next-date arrival is independent attendance, not a historical logout.
-  // Require a verified departure near the authorized start and no later same-day
-  // arrival before suggesting a completion review. Never infer the actual end.
+  // Require a verified departure near the authorized start and no later
+  // arrival through the OB end date before suggesting a completion review.
   const sameDayEvents=physicalGate.filter(g=>g.schoolDate===date&&dateInManila(g.occurredAt)===date)
     .sort((a,b)=>Date.parse(a.occurredAt)-Date.parse(b.occurredAt));
   const departure=sameDayEvents[sameDayEvents.length-1];
-  const hasUnreturnedDeparture=sameDay&&departure?.eventType==='TIME_OUT'&&
-    Math.abs(Date.parse(departure.occurredAt)-start)<=15*60000&&Number(now)>=dayEnd;
+  const startDayEvents=sameDay?sameDayEvents:physicalGate.filter(g=>g.schoolDate===startDate&&dateInManila(g.occurredAt)===startDate)
+    .sort((a,b)=>Date.parse(a.occurredAt)-Date.parse(b.occurredAt));
+  const startDeparture=startDayEvents[startDayEvents.length-1];
+  const hasLaterArrivalBeforeEnd=!sameDay&&physicalGate.some(g=>g.eventType==='TIME_IN'&&Date.parse(g.occurredAt)>start&&Date.parse(g.occurredAt)<=dayEnd);
+  const hasUnreturnedDeparture=(sameDay&&departure?.eventType==='TIME_OUT'&&
+    Math.abs(Date.parse(departure.occurredAt)-start)<=15*60000&&Number(now)>=dayEnd) ||
+    (!sameDay&&isFinalDay&&startDeparture?.eventType==='TIME_OUT'&&
+    Math.abs(Date.parse(startDeparture.occurredAt)-start)<=15*60000&&!hasLaterArrivalBeforeEnd&&Number(now)>=dayEnd);
   const nextDate=dateInManila(dayEnd);
   const nextEvents=physicalGate.filter(g=>g.schoolDate===nextDate&&dateInManila(g.occurredAt)===nextDate)
     .sort((a,b)=>Date.parse(a.occurredAt)-Date.parse(b.occurredAt));

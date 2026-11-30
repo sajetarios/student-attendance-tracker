@@ -27,7 +27,7 @@ function assessPartialLeave({leaves,slots,hours,obCoverage,scheduled,past,date,t
   if(sessions.has(session))continue;
   const start=minute(hours[session+'_IN']),end=minute(hours[session+'_OUT']);
   const arrival=minute(slots[session+'_IN']),departure=minute(slots[session+'_OUT']);
-  if(arrival===null||departure===null||arrival>departure||arrival>end||departure<start){
+  if(arrival===null||departure===null||arrival>=departure||arrival>end||departure<start){
    if(past||verifiedSlots.length)result.needsReview=true;
    continue;
   }

@@ -27,6 +27,10 @@
   if(settings&&settings.isOperatingDay===false&&!special)
    return {status:'NON_OPERATING',today:[],active:[],stamp};
   const t=minutes(stamp.time);
+  if(exception?.type==='CLASS_SUSPENSION'){
+   const cut=minutes(exception.suspensionTime);
+   if(cut===null||t===null||t>=cut)return {status:'SUSPENDED',today:[],active:[],stamp};
+  }
   if(exception?.type==='SHORTENED_DAY'&&minutes(exception.dismissalTime)!==null&&
     t>=minutes(exception.dismissalTime))
    return {status:'DISMISSED',today:[],active:[],stamp};
@@ -42,9 +46,9 @@
    if(special&&!allowed.includes(String(period.periodId)))continue;
    const change=adjustments.find(row=>String(row.periodId)===String(period.periodId)&&row.date===stamp.date);
    if(change?.type==='CANCEL')continue;
-   // Date-specific substitute assignments override the regular teacher.
+   // Date-specific substitute or replacement assignments override the regular teacher.
    // Do not auto-attribute a substitute's class to the original teacher.
-   const owner=change?.type==='SUBSTITUTE'&&change.teacherUserId
+   const owner=['SUBSTITUTE','REPLACE'].includes(change?.type)&&change.teacherUserId
       ?change.teacherUserId:period.assignedTeacherUserId;
    if(String(owner||'')!==String(teacherUserId))continue;
    const startTime=(change?.startTime||period.startTime||'').slice(0,5);

@@ -107,7 +107,9 @@ const REQUIRED_MIGRATIONS = [
   '099_locator_recognition_hints.sql',
   '100_ob_completion_verification.sql',
   '101_staff_leave_sessions_and_revisions.sql',
-  '102_offline_sync_receipts.sql'
+  '102_offline_sync_receipts.sql',
+  '103_system_integrity_rls_and_guards.sql',
+  '104_student_qr_startup_backfill.sql'
 ];
 
 function checksum(content) {
@@ -121,81 +123,95 @@ function stripTransactionWrappers(sql) {
     .trim();
 }
 
+const MIGRATION_ADVISORY_LOCK_KEY = 742081619;
+
 async function runMigrations(pool, logger = console) {
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS schema_migrations (
-      migration_name TEXT PRIMARY KEY,
-      checksum TEXT NOT NULL,
-      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `);
-
-  const files = (await fs.readdir(MIGRATIONS_DIR))
-    .filter(name => /^\d{3}_[a-z0-9_]+\.sql$/i.test(name))
-    .sort();
-
-  const missing = REQUIRED_MIGRATIONS.filter(name => !files.includes(name));
-  if (missing.length) {
-    throw new Error(`Migration set is incomplete. Missing: ${missing.join(', ')}`);
+  let lockClient = null;
+  if (typeof pool.connect === 'function') {
+    lockClient = await pool.connect();
+    await lockClient.query('SELECT pg_advisory_lock($1)', [MIGRATION_ADVISORY_LOCK_KEY]);
   }
-  const unexpectedOrder = REQUIRED_MIGRATIONS.filter((name, index) => files[index] !== name);
-  if (unexpectedOrder.length || files.length !== REQUIRED_MIGRATIONS.length) {
-    throw new Error(`Unexpected migration files/order. Expected: ${REQUIRED_MIGRATIONS.join(', ')}`);
-  }
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        migration_name TEXT PRIMARY KEY,
+        checksum TEXT NOT NULL,
+        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
 
-  const applied = [];
-  for (const name of REQUIRED_MIGRATIONS) {
-    const raw = await fs.readFile(path.join(MIGRATIONS_DIR, name), 'utf8');
-    const hash = checksum(raw);
-    const existing = await pool.query(
-      'SELECT checksum FROM schema_migrations WHERE migration_name=$1', [name]
-    );
-    if (existing.rowCount) {
-      // Previously deployed 076 required both Supabase roles. Its completed
-      // schema is compatible with this specific portable revision.
-      const compatible076 = name === '076_deped_sick_leave_credit_scheme.sql' &&
-        existing.rows[0].checksum === 'ffca3411adce0027cff7fea91dcb0f66c2eeeb0d4770fa8991af57176193e969' &&
-        hash === '3d6749caa38b0208c690db01c7e061d2addd1d15b13c4632b3bd66afcdfbed9d';
-      if (existing.rows[0].checksum !== hash && !compatible076) {
-        throw new Error(`Checksum mismatch for ${name}. Do not edit an applied migration; create a new migration instead.`);
-      }
-      logger.log?.(`Already applied: ${name}`);
-      continue;
+    const files = (await fs.readdir(MIGRATIONS_DIR))
+      .filter(name => /^\d{3}_[a-z0-9_]+\.sql$/i.test(name))
+      .sort();
+
+    const missing = REQUIRED_MIGRATIONS.filter(name => !files.includes(name));
+    if (missing.length) {
+      throw new Error(`Migration set is incomplete. Missing: ${missing.join(', ')}`);
+    }
+    const unexpectedOrder = REQUIRED_MIGRATIONS.filter((name, index) => files[index] !== name);
+    if (unexpectedOrder.length || files.length !== REQUIRED_MIGRATIONS.length) {
+      throw new Error(`Unexpected migration files/order. Expected: ${REQUIRED_MIGRATIONS.join(', ')}`);
     }
 
-    // This one-time data correction applies only to the seeded DEMO001 school.
-    // Fresh installations and isolated test databases may not contain that demo
-    // tenant yet, so leave the migration pending instead of failing startup.
-    if (['017_demo001_subject_department_correction.sql', '019_demo001_grade8_spj_class_adviser.sql', '023_demo001_role_and_sf2_attendance.sql'].includes(name)) {
-      const demoSchool = await pool.query(
-        "SELECT 1 FROM schools WHERE school_code='DEMO001' AND active=TRUE LIMIT 1"
+    const applied = [];
+    for (const name of REQUIRED_MIGRATIONS) {
+      const raw = await fs.readFile(path.join(MIGRATIONS_DIR, name), 'utf8');
+      const hash = checksum(raw);
+      const existing = await pool.query(
+        'SELECT checksum FROM schema_migrations WHERE migration_name=$1', [name]
       );
-      if (!demoSchool.rowCount) {
-        logger.log?.(`Skipped optional demo-only migration: ${name} (DEMO001 is not present).`);
+      if (existing.rowCount) {
+        // Previously deployed 076 required both Supabase roles. Its completed
+        // schema is compatible with this specific portable revision.
+        const compatible076 = name === '076_deped_sick_leave_credit_scheme.sql' &&
+          existing.rows[0].checksum === 'ffca3411adce0027cff7fea91dcb0f66c2eeeb0d4770fa8991af57176193e969' &&
+          hash === '3d6749caa38b0208c690db01c7e061d2addd1d15b13c4632b3bd66afcdfbed9d';
+        if (existing.rows[0].checksum !== hash && !compatible076) {
+          throw new Error(`Checksum mismatch for ${name}. Do not edit an applied migration; create a new migration instead.`);
+        }
+        logger.log?.(`Already applied: ${name}`);
         continue;
       }
-    }
 
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query(stripTransactionWrappers(raw));
-      await client.query(
-        'INSERT INTO schema_migrations(migration_name, checksum) VALUES($1,$2)',
-        [name, hash]
-      );
-      await client.query('COMMIT');
-      applied.push(name);
-      logger.log?.(`Applied: ${name}`);
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
-      error.message = `Migration ${name} failed: ${error.message}`;
-      throw error;
-    } finally {
-      client.release();
+      // This one-time data correction applies only to the seeded DEMO001 school.
+      // Fresh installations and isolated test databases may not contain that demo
+      // tenant yet, so leave the migration pending instead of failing startup.
+      if (['017_demo001_subject_department_correction.sql', '019_demo001_grade8_spj_class_adviser.sql', '023_demo001_role_and_sf2_attendance.sql'].includes(name)) {
+        const demoSchool = await pool.query(
+          "SELECT 1 FROM schools WHERE school_code='DEMO001' AND active=TRUE LIMIT 1"
+        );
+        if (!demoSchool.rowCount) {
+          logger.log?.(`Skipped optional demo-only migration: ${name} (DEMO001 is not present).`);
+          continue;
+        }
+      }
+
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(stripTransactionWrappers(raw));
+        await client.query(
+          'INSERT INTO schema_migrations(migration_name, checksum) VALUES($1,$2)',
+          [name, hash]
+        );
+        await client.query('COMMIT');
+        applied.push(name);
+        logger.log?.(`Applied: ${name}`);
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        error.message = `Migration ${name} failed: ${error.message}`;
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+    return { applied, total: REQUIRED_MIGRATIONS.length };
+  } finally {
+    if (lockClient) {
+      await lockClient.query('SELECT pg_advisory_unlock($1)', [MIGRATION_ADVISORY_LOCK_KEY]).catch(() => {});
+      lockClient.release();
     }
   }
-  return { applied, total: REQUIRED_MIGRATIONS.length };
 }
 
 module.exports = { runMigrations, REQUIRED_MIGRATIONS, stripTransactionWrappers };

@@ -1,7 +1,9 @@
 name: DepEd Leave + DTR Safety
 on:
   push:
-    branches: [feature/deped-leave-vsc-workflow-20261122, feature/leave-gate-profile-indicators-20261122, feature/leave-inbox-final-20261123]
+    branches: [fix/render-login-landing, staging/school-day-dry-run-20261120]
+  pull_request:
+    branches: [fix/render-login-landing]
   workflow_dispatch:
 permissions:
   contents: read

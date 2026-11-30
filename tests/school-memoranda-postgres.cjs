@@ -256,10 +256,13 @@ async function main(){
   await test('browser assets link memo notice to publication and acknowledgment UI',async()=>{
    const principalHtml=readFileSync(path.join(__dirname,'../public/principal.html'),'utf8');
    const viewerHtml=readFileSync(path.join(__dirname,'../public/school-memos.html'),'utf8');
-   const viewerJs=readFileSync(path.join(__dirname,'../public/school-memos.js'),'utf8');
+   const viewerJs=readFileSync(path.join(__dirname,'../public/school-memo-banner.js'),'utf8');
+   const redirectJs=readFileSync(path.join(__dirname,'../public/school-memos-redirect.js'),'utf8');
    assert.match(principalHtml,/id="principalMemoForm"/);
    assert.match(principalHtml,/school-memo-banner\.js\?v=/);
-   assert.match(viewerHtml,/id="memoList"/);
+   assert.match(viewerHtml,/school-memos-redirect\.js\?v=1/);
+   assert.match(redirectJs,/location\.replace\(path\+/);
+   assert.doesNotMatch(viewerHtml,/id="memoList"/);
    assert.ok(viewerJs.includes("'/acknowledge'")&&viewerJs.includes("'/api/school-memos/"));
   });
   await test('principal-only teaching directive previews and saves dated periods without a document or DTR changes',async()=>{

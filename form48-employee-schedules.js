@@ -36,7 +36,7 @@ function registerForm48EmployeeScheduleRoutes(app,pool,{authenticateSchoolClient
  const validateEmployee=async(schoolId,userId)=>{
   const result=await pool.query(
    "SELECT 1 FROM school_users WHERE school_id=$1 AND user_id=$2"+
-   " AND role IN ('SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER')",
+   " AND role IN ('SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER','PRINCIPAL')",
    [schoolId,userId]);return Boolean(result.rowCount);
  };
  app.get('/api/staff-attendance/admin/form48/schedule',...admin,async(req,res)=>{
@@ -65,14 +65,15 @@ function registerForm48EmployeeScheduleRoutes(app,pool,{authenticateSchoolClient
    await client.query('BEGIN');
    const valid=await client.query(
     "SELECT 1 FROM school_users WHERE school_id=$1 AND user_id=$2"+
-    " AND role IN ('SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER') FOR SHARE",
+    " AND role IN ('SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER','PRINCIPAL') FOR SHARE",
     [req.auth.schoolId,input.staffUserId]);
    if(!valid.rowCount){await client.query('ROLLBACK');
     return res.status(404).json({error:'Employee not found in this school.'});}
    const updated=await client.query(
     'INSERT INTO staff_form48_employee_schedules'+
     ' (school_id,staff_user_id,workdays,regular_hours,saturday_hours,updated_by_user_id)'+
-    ' VALUES($1,$2,$3::smallint[],$4::jsonb,$5::jsonb,$6)'+
+    ' SELECT $1,$2,$3::smallint[],$4::jsonb,$5::jsonb,$6'+
+    ' WHERE $7=0 OR EXISTS (SELECT 1 FROM staff_form48_employee_schedules WHERE school_id=$1 AND staff_user_id=$2)'+
     ' ON CONFLICT (school_id,staff_user_id) DO UPDATE SET'+
     ' workdays=EXCLUDED.workdays,regular_hours=EXCLUDED.regular_hours,'+
     ' saturday_hours=EXCLUDED.saturday_hours,updated_by_user_id=EXCLUDED.updated_by_user_id,'+

@@ -7,8 +7,7 @@ on:
   push:
     branches:
       - fix/render-login-landing
-      - fix/sf1-position-aware-pdf-20261121
-      - fix/sf1-safe-profile-recovery-20261121
+      - staging/school-day-dry-run-20261120
 
 permissions:
   contents: read

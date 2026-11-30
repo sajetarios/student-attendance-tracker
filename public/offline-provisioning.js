@@ -36,13 +36,18 @@
     await store().revoke(role,checkpoint);
     return {status:'ACCOUNT_CHANGED'};
    }
+   const offset=context.serverTime-Date.now();
+   if(Math.abs(offset)>store().MAX_CLOCK_SKEW_MS){
+    const revoked=await store().revoke(role,checkpoint);
+    return revoked?{status:'VERIFICATION_FAILED',reason:offset>0?'DEVICE_CLOCK_BEHIND':'DEVICE_CLOCK_AHEAD'}:{status:'UNAVAILABLE',reason:'GENERATION_CHANGED'};
+   }
    phase='ROLE_SCOPE';
    if(!await store().revokeOtherRoles(role,checkpoint))return {status:'UNAVAILABLE',reason:'GENERATION_CHANGED'};
    // Avoid new key generation/lease requests on every visibility event when
    // the same session, issuer and current valid grant already cover this role.
    const prior=await store().authorize(role);
    if(prior&&same(id,prior)&&prior.epoch===context.expected.epoch&&prior.kid===context.kid&&
-      prior.expiresAt<=context.expiresAt&&prior.expiresAt-Date.now()>5*60*1000)
+      prior.expiresAt<=context.expiresAt&&prior.expiresAt-context.serverTime>5*60*1000)
     return {status:'READY',renewed:false};
    phase='DEVICE_KEY';
    const attempt=await store().begin(role,context,checkpoint);

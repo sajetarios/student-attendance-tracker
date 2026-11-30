@@ -16,6 +16,7 @@ function implausibleSlot(slots,hours){
  // Chronology is independent of configured hours. Compare every known slot in order.
  const observed=SLOTS.map(s=>minuteOf(slots[s])).filter(n=>n!==null);
  if(observed.some((n,i)=>i>0&&n<observed[i-1]))return true;
+ if(['AM','PM'].some(session=>isTime(slots[session+'_IN'])&&slots[session+'_IN']===slots[session+'_OUT']))return true;
  if(!validHours(hours))return false;
  const h=Object.fromEntries(SLOTS.map(s=>[s,minuteOf(hours[s])]));
  return SLOTS.some(slot=>{
@@ -75,7 +76,9 @@ function summarizeForm48({records=[],month,today,settings=null,calendar=[],offic
   const scheduleConflict=adjustments.length>1||(adjustment&&!validHours(adjustment.hours));
   const hours=adjustment&&validHours(adjustment.hours)?adjustment.hours:weekday===6?settings?.saturdayHours:settings?.regularHours;
   // Do not choose an arbitrary memorandum or calculate against unknown shortened hours.
-  if(scheduled&&date<=today&&(scheduleConflict||(exception==='SHORTENED_DAY'&&!adjustment))){
+  // Full-day approved leave without conflicting punches or OB remains excused even on a shortened day.
+  const pureFullDayLeave=documentedLeave&&!present&&!approvedOB&&!dayLeaves.some(l=>['AM','PM'].includes(l.leaveSession));
+  if(scheduled&&date<=today&&!pureFullDayLeave&&(scheduleConflict||(exception==='SHORTENED_DAY'&&!adjustment))){
    summary.unresolvedDays++;summary.incompleteTimingDays++;summary.hasUnreviewed=true;
    assessments.push({date,day,weekday,status:'SCHEDULE_REVIEW',offlineReview,scheduled,past,verifiedCount,verifiedSlots:SLOTS.filter(k=>isTime(slots[k])),lateMinutes:0,undertimeMinutes:0,needsReview:true,approvedOB:Boolean(approvedOB),approvedLeave:documentedLeave,leaveDay:Boolean(leaveDay||documentedLeave),sickLeavePending:Boolean(sickFilingPending),otherLeavePending:Boolean(otherFilingPending),calendarException:exception||null,review,temporaryMemoId:null,temporaryHours:null});
    continue;
@@ -154,7 +157,7 @@ function summarizeForm48({records=[],month,today,settings=null,calendar=[],offic
     summary.tardyMinutes=null;summary.undertimeMinutes=null;
     if(past){summary.incompleteTimingDays++;needsReview=true;}
    }
-  }else if(scheduled&&present&&past&&(approvedOB||leaveDay||documentedLeave||exception==='SHORTENED_DAY')){
+  }else if(scheduled&&present&&date<=today&&(approvedOB||leaveDay||documentedLeave||exception==='SHORTENED_DAY')){
    summary.incompleteTimingDays++;needsReview=true;
    // OB dates remain draft/review-only; compute only evidenced, uncovered session boundaries.
    if(approvedOB&&!leaveDay&&!documentedLeave&&(exception!=='SHORTENED_DAY'||Boolean(adjustment))){

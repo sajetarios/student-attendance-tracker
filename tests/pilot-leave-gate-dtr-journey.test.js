@@ -74,6 +74,7 @@ function fixture(){
     return rows([]);
    }
    if(s.startsWith('UPDATE staff_leave_requests SET status=$3')){
+    if(s.includes('head_user_id=$4')){state.request.head_user_id=args[3];state.request.head_decided_at=new Date();}
     state.request.status=args[2];return rows([]);
    }
    if(s.startsWith("UPDATE staff_leave_requests SET status='APPROVED'")){
@@ -123,6 +124,7 @@ function fixture(){
     workdays:form48Settings.workdays,regularHours:form48Settings.regularHours,
     saturdayHours:form48Settings.saturdayHours}]);
    if(s.includes('FROM school_calendar_exceptions'))return rows([]);
+   if(s.includes('FROM school_memoranda'))return rows([]);
    if(s.includes('FROM staff_official_business_requests'))return rows([]);
    if(s.includes('AS blocked'))return rows([{blocked:state.appliedLeaves.some(l=>
     l.start_date<='2026-11-24'&&l.end_date>='2026-11-24')}]);
@@ -204,17 +206,14 @@ test('seven-step fictional leave, gate and DTR workflow uses real route function
   params:{id:requestId},body:approval,userId:principal});
  assert.equal(noPaper.status,409);assert.equal(state.request.status,'PENDING_ADMIN');
  state.signedApproval=true;state.credit=1;
- const insufficient=await run('POST','/api/staff-leave/requests/:id/external-decision',{
-  params:{id:requestId},body:approval,userId:principal});
- assert.equal(insufficient.status,409);assert.equal(state.appliedLeaves.length,0);
- state.credit=5;
+ // A low legacy balance cannot block documentation of an already signed decision.
  const final=await run('POST','/api/staff-leave/requests/:id/external-decision',{
   params:{id:requestId},body:approval,userId:principal});
  assert.equal(final.status,200);assert.equal(state.request.status,'APPROVED');
  assert.equal(state.appliedLeaves.length,1);
  assert.equal(state.appliedLeaves[0].approval_reference,approval.approvalReference);
  assert.equal(state.appliedLeaves[0].credit_account,'VSC');
- assert.equal(state.credit,3);assert.equal(state.gate.length,0);assert.equal(state.dtr.length,0);
+ assert.equal(state.credit,1);assert.equal(state.gate.length,0);assert.equal(state.dtr.length,0);
  // 4. Profile and QR Gatekeeper show the identical authorized date window.
  const status=await getStaffLeaveStatus(client,school,teacher);
  assert.equal(status.status,'ACTIVE');
@@ -271,8 +270,9 @@ test('seven-step fictional leave, gate and DTR workflow uses real route function
  assert.equal(conflict.summary.daysPresent,0);
  assert.deepEqual(buildForm48LeaveRemarks('2026-11',leaves,conflict.assessments)[0].conflictDates,
   ['2026-11-24']);
- // 7. Officially verified 2 days charge 5 -> 3; no extra debit on QR movement.
- assert.equal(state.credit,3);
+ // 7. The approved duration is recorded, with no mutation to historical HR balances.
+ assert.equal(state.credit,1);
+ assert.equal(state.request.certified_working_days,2);
  assert.equal(state.audits.filter(a=>a.action==='LEAVE_EXTERNAL_APPROVED').length,1);
  assert.ok(state.notifications.length>0);
  assert.ok(state.commits>=3);
@@ -338,9 +338,9 @@ test('seven consecutive sick days require medical clearance or notarized affidav
   {params:{id},body:documentedApproval(7),userId:principal});
  assert.equal(approved.status,200);
  assert.equal(approved.body.creditAccount,'VSC');
- assert.equal(sim.state.credit,3);
+ assert.equal(sim.state.credit,10);
 });
-test('HR-certified regular leave employees charge SL, never automatically consume VSC',async()=>{
+test('HR-certified regular leave employees reference SL without deducting credits',async()=>{
  const sim=fixture();sim.state.scheme='REGULAR_VL_SL';sim.state.signedApproval=true;
  const {id,filed}=await forwardedSick(sim);
  assert.equal(filed.body.creditAccount,'SL');
@@ -349,7 +349,7 @@ test('HR-certified regular leave employees charge SL, never automatically consum
  assert.equal(approved.status,200);
  assert.equal(approved.body.creditAccount,'SL');
  assert.equal(sim.state.appliedLeaves[0].credit_account,'SL');
- assert.equal(sim.state.credit,3);
+ assert.equal(sim.state.credit,5);
 });
 
 test('recommended staff leave can go straight to the principal for a final decision', async()=>{

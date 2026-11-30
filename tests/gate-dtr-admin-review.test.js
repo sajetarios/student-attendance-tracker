@@ -53,9 +53,11 @@ function fixture({role='SCHOOL_ADMIN',approvedOb=false,approvedLeave=false,
   if(sql.includes('FROM staff_form48_school_defaults'))return rows([{
    workdays:[1,2,3,4,5],regularHours:hours,saturdayHours:{},revision:0
   }]);
+  if(sql.includes('FROM school_memoranda'))return rows([]);
   if(sql.includes('FROM school_calendar_exceptions'))return rows(closure?[{x:1}]:[]);
   if(sql.includes('FROM staff_official_business_requests'))return rows(approvedOb?[{x:1}]:[]);
   if(sql.includes('AS blocked'))return rows([{blocked:approvedLeave}]);
+  if(sql.includes('leave_session')&&sql.includes('FROM staff_form48_approved_leaves'))return rows([]);
   if(sql.includes('gate_history ORDER BY'))return rows([untrusted?{...event,origin:'LEGACY_CLIENT_CLOCK'}:event]);
   if(sql.includes('FROM staff_attendance_events')&&sql.includes("event_kind='DTR_SLOT'"))
    return rows(existing?[{slot:'AM_IN',time:'06:25'}]:[]);

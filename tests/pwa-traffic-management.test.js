@@ -44,8 +44,8 @@ test('shared PWA install keeps required offline tools ready with bounded network
     '/offline-authorization-store.js?v=1',
     '/offline-snapshot-store.js?v=1',
     '/offline-qr-client.js?v=1',
-    '/offline-dashboard-runtime.js?v=5',
-    '/offline-inline.js?v=1',
+    '/offline-dashboard-runtime.js?v=6',
+    '/offline-inline.js?v=2',
     '/session-guard.js?v=8',
     '/offline-provisioning.js?v=2',
     '/offline-lifecycle.js?v=3'
@@ -77,4 +77,42 @@ test('a failed public native shell dependency also prevents activation', async (
   const { error, activated } = await simulateInstall('/offline-dashboard-shell.css?v=2');
   assert.ok(error);
   assert.equal(activated, false);
+});
+
+
+test('all seven role entrypoints and offline recovery shells use canonical current shared assets', () => {
+  const canonical = {
+  "offline-account-guard.js": "2",
+  "comfort-ui.css": "0.8.8",
+  "dashboard-polish.css": "2",
+  "assets/attendigo-favicon.png": "3",
+  "assets/attendigo-apple-touch-icon.png": "3",
+  "attendigo-brand-refresh.css": "5",
+  "attendigo-signature.css": "15",
+  "photo-editor.js": "11",
+  "student-qr-scanner.js": "6",
+  "session-guard.js": "8",
+  "portal.css": "0.9.121"
+};
+  const pages = fs.readdirSync(publicDir).filter(name => name.endsWith('.html'));
+  for (const page of pages) {
+    const html = fs.readFileSync(path.join(publicDir, page), 'utf8');
+    for (const match of html.matchAll(/\/([a-zA-Z0-9_./-]+)\?v=([a-zA-Z0-9.-]+)/g)) {
+      if (canonical[match[1]]) assert.equal(match[2], canonical[match[1]], page + ': stale ' + match[1]);
+    }
+  }
+  for (const match of worker.matchAll(/\/([a-zA-Z0-9_./-]+)\?v=([a-zA-Z0-9.-]+)/g)) {
+    if (canonical[match[1]]) assert.equal(match[2], canonical[match[1]], 'worker: stale ' + match[1]);
+  }
+});
+
+
+test('retired standalone attendance and memorandum assets cannot be cached or loaded', () => {
+  for (const name of ['app.js', 'styles.css', 'school-memos.js']) {
+    assert.equal(fs.existsSync(path.join(publicDir, name)), false, name + ' retired file still exists');
+    assert.equal(worker.includes('"/' + name + '"') || worker.includes('"/' + name + '?') || worker.includes("'/" + name + "'"), false, name + ' retired cache reference');
+  }
+  const redirect = fs.readFileSync(path.join(publicDir, 'school-memos.html'), 'utf8');
+  assert.match(redirect, /school-memos-redirect\.js\?v=1/);
+  assert.doesNotMatch(redirect, /id="memoList"/);
 });

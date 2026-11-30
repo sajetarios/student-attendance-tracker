@@ -1,13 +1,14 @@
 'use strict';
-/* Teacher-only progressive enhancement: no API, permission, or calculation changes. */
+/* Canonical teacher dashboard presentation. Shared workspace owns learner progress and metric icons; existing portal owns data and permissions. */
 (() => {
  const $ = id => document.getElementById(id);
  function init(user) {
   if (user?.role !== 'TEACHER') return;
   const dashboard = $('dashboardView');
-  if (!dashboard || dashboard.dataset.teacherV2 === 'true') return;
-  dashboard.dataset.teacherV2 = 'true';
-  document.documentElement.classList.add('attendigo-teacher-v2');
+  if (!dashboard || dashboard.dataset.teacherDashboard === 'true') return;
+  dashboard.dataset.teacherDashboard = 'true';
+  // Preserve established selector hooks without running two initializers.
+  document.documentElement.classList.add('attendigo-teacher-v2','attendigo-teacher-v3');
   const scan = $('dashboardScanCta'), planner = $('plannerDashboardWidget');
   const stats = $('statsGrid'), summary = $('learnerSummaryCard');
   const recent = $('recentActivityCard'), shortcuts = $('quickActionsCard');
@@ -18,7 +19,7 @@
   }
   if (summary) {
    const heading = summary.querySelector('.card-heading h3');
-   if (heading) heading.textContent = 'My Learner Attendance';
+   if (heading) heading.textContent = 'Class Attendance Snapshot';
    const note = summary.querySelector('.card-heading p');
    if (note) note.textContent = 'Confirmed class attendance only · Gate scans are separate';
   }
@@ -86,6 +87,26 @@
    if(students) students.textContent='My Assigned Learners';
    const sf2=shortcuts.querySelector('[data-go="sf2"] strong');
    if(sf2) sf2.textContent='My Section SF2';
+  }
+  if(scan && summary && !dashboard.querySelector('.teacher-v3-hero')) {
+  const hero=document.createElement('section');
+  hero.className='teacher-v3-hero';hero.setAttribute('aria-label','Teaching day overview');
+  hero.innerHTML='<div class="teacher-v3-hero-copy"><span class="teacher-v3-eyebrow">MY TEACHING DAY</span><h2>Ready for today’s classes?</h2><p>Review your assigned timetable, then record class attendance using the existing secure workflow.</p><div class="teacher-v3-hero-pills"><span>▣ Subject classes</span><span>✦ Advisory classes</span></div></div><div class="teacher-v3-hero-actions"><button type="button" class="teacher-v3-schedule">View My Timetable <span aria-hidden="true">↗</span></button><span class="teacher-v3-note">Actual class times are shown in My Timetable.</span></div>';
+  dashboard.insertBefore(hero,scan);
+  const timetableAction=shortcuts?.querySelector('[data-go="schedules"]');
+  const timetableButton=hero.querySelector('.teacher-v3-schedule');
+  timetableButton.addEventListener('click',()=>{
+   if(timetableAction&&!timetableAction.hidden&&!timetableAction.disabled)timetableAction.click();
+  });
+  if(!timetableAction){timetableButton.disabled=true;timetableButton.title='Timetable shortcut unavailable';}
+  }
+  if(recent){
+   const empty=recent.querySelector('#recentRows');
+   if(empty)empty.setAttribute('aria-live','polite');
+  }
+  if(planner){
+   const header=planner.querySelector('.planner-dashboard-intro h3');
+   if(header)header.textContent='My Planner & Priorities';
   }
  }
  if(window.attendigoStaffIdentity?.then) window.attendigoStaffIdentity.then(init).catch(()=>{});

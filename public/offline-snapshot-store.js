@@ -240,7 +240,7 @@
         const owned = ownerPrefix ? rows.filter(r => r?.owner === ownerPrefix) : rows;
         result.studentLegacyScans = owned.length;
       });
-      await inspectStore('attendigo-offline-sheets-v1', 'classes', rows => {
+      await inspectStore('attendigo-encrypted-offline-sheets-v1', 'sheets', rows => {
         const owned = ownerPrefix ? rows.filter(r => typeof r?.id === 'string' && r.id.startsWith(ownerPrefix + ':')) : rows;
         result.offlineSheetCount = owned.length;
       });

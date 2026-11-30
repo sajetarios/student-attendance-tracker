@@ -18,64 +18,41 @@ function harness(){
   post:(p,...f)=>handlers.set('POST '+p,f.at(-1))};
  registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient:()=>{},
   requireSchoolRoles:()=>()=>{}});
- const invoke=async(path,role,userId='00000000-0000-4000-8000-000000000002')=>{
+ const invoke=async(path,role,userId='00000000-0000-4000-8000-000000000002',method='GET')=>{
   const req={auth:{role,userId,schoolId:'00000000-0000-4000-8000-000000000003'},query:{}};
   const res={statusCode:200,status(n){this.statusCode=n;return this;},
    json(v){this.body=v;return this;}};
-  await handlers.get('GET '+path)(req,res);
+  await handlers.get(method+' '+path)(req,res);
   return res;
  };
  return {invoke,queries};
 }
-test('teacher cannot read anyone else’s pending credit certification queue',async()=>{
- const h=harness(),res=await h.invoke('/api/staff-leave/credits/pending','TEACHER');
- assert.equal(res.statusCode,403);
+test('legacy clients cannot retrieve balances or pending claims',async()=>{
+ const h=harness();
+ for(const role of ['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL']){
+  for(const path of ['credits','credits/pending']){
+   const res=await h.invoke('/api/staff-leave/'+path,role);
+   assert.equal(res.statusCode,410);
+   assert.equal(res.body.balances,undefined);
+   assert.equal(res.body.entries,undefined);
+  }
+ }
  assert.equal(h.queries.length,0);
 });
-test('Department Head review queue is restricted to other school administrators',async()=>{
- const h=harness(),res=await h.invoke('/api/staff-leave/credits/pending','DEPARTMENT_HEAD');
- assert.equal(res.statusCode,200);
- assert.equal(res.body.entries.length,1);
- const q=h.queries.at(-1);
- assert.match(q.sql,/e\.staff_user_id<>\$2/);
- assert.match(q.sql,/u\.role='SCHOOL_ADMIN'/);
- assert.deepEqual(q.params,[
-  '00000000-0000-4000-8000-000000000003',
-  '00000000-0000-4000-8000-000000000002','DEPARTMENT_HEAD'
- ]);
+test('retired credit operations never write to the database',async()=>{
+ const h=harness();
+ for(const role of ['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL']){
+  for(const endpoint of ['credits','credits/opening','credits/:id/verify','credits/:id/documents']){
+   const res=await h.invoke('/api/staff-leave/'+endpoint,role,undefined,'POST');
+   assert.equal(res.statusCode,410);
+  }
+ }
+ assert.equal(h.queries.length,0);
 });
-test('School Admin can review other employees, not their own credit proposals',async()=>{
- const h=harness(),res=await h.invoke('/api/staff-leave/credits/pending','SCHOOL_ADMIN');
- assert.equal(res.statusCode,200);
- assert.match(h.queries.at(-1).sql,/e\.staff_user_id<>\$2/);
- assert.equal(h.queries.at(-1).params[2],'SCHOOL_ADMIN');
-});
-test('certified balance state is explicit, never a fabricated 0.000',async()=>{
- const h=harness(),res=await h.invoke('/api/staff-leave/credits','TEACHER');
- assert.equal(res.statusCode,200);
- assert.deepEqual(res.body.balances,[]);
- assert.match(h.queries.at(-1).sql,/COUNT\(\*\) FILTER\(WHERE status='VERIFIED'\)>0 AS "isCertified"/);
+test('leave workspace offers scheme verification without balance operations',()=>{
  const ui=read('public/staff-leave-ui.js');
- assert.match(ui,/verified\?\(credits\.get\(key\)\|\|0\)\.toFixed\(3\):'Not recorded'/);
- assert.match(ui,/No Verified balance on file/);
-});
-test('only School Admin receives staff balance directory and opening import',()=>{
- const ui=read('public/staff-leave-ui.js'),routes=read('staff-leave-routes.js');
- assert.match(ui,/if\(user\.role==='SCHOOL_ADMIN'\)/);
- assert.match(ui,/Staff certified credit directory/);
- assert.match(ui,/guidance\.innerHTML=isHrAdmin/);
- assert.match(ui,/if\(!mayReviewCredits\|\|!target\)return/);
- assert.match(routes,/School Admin authorization required/);
- assert.match(routes,/wanted!==req\.auth\.userId&&req\.auth\.role!=='SCHOOL_ADMIN'/);
- assert.match(routes,/req\.auth\.userId===e\.staff_user_id/);
- assert.match(routes,/document_kind IN \('SPECIAL_ORDER','CERTIFICATION'\)/);
-});
-test('teacher can claim proposed credits only; real certification needs different officer and evidence',()=>{
- const routes=read('staff-leave-routes.js');
- assert.match(routes,/\\'PROPOSED\\'/);
- assert.match(routes,/A separate authorized verifier is required/);
- assert.match(routes,/Attach the signed Special Order or official leave-credit certification/);
- assert.match(routes,/LEAVE_CREDIT_CERTIFIED/);
+ assert.doesNotMatch(ui,/call\('\/credits/);
+ assert.match(ui,/Verify employee leave scheme/);
 });
 test('CSC Form 6 blank worksheet is available before filing, but request details still require authorization',()=>{
  const ui=read('public/staff-leave-ui.js'),print=read('public/leave-form6.js');
@@ -132,7 +109,7 @@ test('commutation stays optional on the attendance form without HR instructions'
 
 test('leave filing omits the credit selector and uses only explicit or verified credit mapping',()=>{
  const ui=read('public/staff-leave-ui.js');
- const filing=ui.slice(ui.indexOf('function newRequest()'),ui.indexOf('function creditForm()'));
+ const filing=ui.slice(ui.indexOf('function newRequest()'),ui.indexOf('async function renderScheme('));
  assert.doesNotMatch(filing,/Applicable leave credit|accountControl|leave-credit-guidance|Ask your School Admin if verification is needed/);
  const mapping=filing.match(/payload\.creditAccount=([^;]+);/)[1];
  const vm=require('node:vm');

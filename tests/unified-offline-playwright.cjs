@@ -17,7 +17,11 @@
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const http = require('node:http');
+const https = require('node:https');
+const os = require('node:os');
 const { Pool } = require('pg');
 const { hashPassword } = require('../auth-security');
 const { manilaDate } = require('../offline-sync-routes');
@@ -43,13 +47,16 @@ async function waitForServer(origin) {
 
 async function main() {
   const url = process.env.DATABASE_URL;
-  assert.ok(url && new URL(url).pathname === '/school_attendance_test',
+  assert.ok(url && new URL(url).pathname === '/school_attendance_test' && ['localhost','127.0.0.1'].includes(new URL(url).hostname),
     'Refusing browser E2E outside disposable school_attendance_test');
 
   const signer = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const signingKeyB64 = signer.privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
+  const engineName = process.env.PLAYWRIGHT_BROWSER === 'webkit' ? 'webkit' : 'chromium';
+  const useTls = engineName === 'webkit';
   const port = 39100 + Math.floor(Math.random() * 500);
-  const origin = `http://localhost:${port}`;
+  const origin = `${useTls ? 'https' : 'http'}://localhost:${port}`;
+  const appPort = port + 600;
   const pool = new Pool({ connectionString: url, max: 8 });
 
   const tag = crypto.randomBytes(4).toString('hex');
@@ -111,6 +118,9 @@ async function main() {
     [schoolId, parent.userId, studentId]
   );
 
+  // Explicit operating day makes the synthetic scenario deterministic on weekends.
+  await pool.query('INSERT INTO school_operating_days(school_id,weekday,is_operating_day) VALUES($1,$2,TRUE) ON CONFLICT(school_id,weekday) DO UPDATE SET is_operating_day=TRUE',[schoolId,weekday]);
+
   // Active full-day class period for Teacher so offline QR grant + register finalization work deterministically
   const periodId = (await pool.query(
     `INSERT INTO class_periods(school_id, department_id, period_name, subject_name, grade_level, section, start_time, end_time, active)
@@ -145,7 +155,7 @@ async function main() {
   const serverProc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env: {
       ...process.env,
-      PORT: String(port),
+      PORT: String(appPort),
       DATABASE_URL: url,
       ATTENDIGO_OFFLINE_SIGNING_KEY: signingKeyB64,
       NODE_ENV: 'test'
@@ -154,18 +164,60 @@ async function main() {
   });
   let serverStderr = '';
   serverProc.stderr.on('data', chunk => { serverStderr += chunk.toString(); });
+  serverProc.stdout.resume();
 
-  const engineName = process.env.PLAYWRIGHT_BROWSER === 'webkit' ? 'webkit' : 'chromium';
+  // An actual HTTP/HTTPS proxy simulates transport loss and server 503 responses.
+  // Playwright page routing alone cannot reliably intercept SW-owned requests, and
+  // WebKit requires HTTPS for production __Host- Secure session cookies on localhost.
+  let tlsDir = null;
+  let proxyOptions = null;
+  if (useTls) {
+    tlsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'attendigo-pw-tls-'));
+    const keyPath = path.join(tlsDir, 'key.pem');
+    const certPath = path.join(tlsDir, 'cert.pem');
+    execFileSync('openssl', [
+      'req', '-x509', '-newkey', 'rsa:2048', '-keyout', keyPath, '-out', certPath,
+      '-days', '1', '-nodes', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'
+    ], { stdio: 'ignore' });
+    proxyOptions = { key: fs.readFileSync(keyPath), cert: fs.readFileSync(certPath) };
+  }
+  let transportOffline = false, serverOutage = false;
+  const handleProxy = (req,res) => {
+    if (transportOffline) {
+      if (useTls) {
+        // Destroying an active TLS socket mid-stream crashes WebKit 26's NetworkProcess
+        // (which also hosts IDBServer). Respond with a closed 503 outage instead.
+        res.writeHead(503, {'Content-Type':'application/json','Cache-Control':'no-store','Connection':'close'});
+        res.end('{"ok":false,"dbAvailable":false,"offline":true}');
+      } else {
+        req.socket.destroy();
+      }
+      return;
+    }
+    const pathname = new URL(req.url,origin).pathname;
+    if (serverOutage && ['/principal.html','/api/offline/reachability'].includes(pathname)) {
+      res.writeHead(503, {'Content-Type':'application/json','Cache-Control':'no-store'});
+      res.end('{"ok":false,"dbAvailable":false}'); return;
+    }
+    const headers = useTls ? { ...req.headers, 'x-forwarded-proto': 'https' } : req.headers;
+    const upstream=http.request({hostname:'127.0.0.1',port:appPort,path:req.url,method:req.method,headers},r=>{
+      res.writeHead(r.statusCode,r.headers);r.pipe(res);
+    });
+    upstream.on('error',()=>{if(!res.headersSent)res.writeHead(502);res.end();});
+    req.pipe(upstream);
+  };
+  const proxy = useTls ? https.createServer(proxyOptions, handleProxy) : http.createServer(handleProxy);
+  await new Promise((resolve,reject)=>{proxy.once('error',reject);proxy.listen(port,resolve);});
   let browser;
   const rolesVerified = [];
   try {
-    await waitForServer(origin);
+    await waitForServer(`http://127.0.0.1:${appPort}`);
     if (engineName === 'webkit') {
       browser = await playwright.webkit.launch({ headless: true });
     } else {
       browser = await playwright.chromium.launch({
         headless: true,
-        executablePath: '/usr/bin/google-chrome',
+        ...(process.env.CI !== 'true' && fs.existsSync('/usr/bin/google-chrome') ? {executablePath:'/usr/bin/google-chrome'} : {}),
         args: ['--no-sandbox', '--disable-dev-shm-usage']
       });
     }
@@ -173,7 +225,7 @@ async function main() {
     async function testRoleColdOfflineFlow({ roleName, mode = 'school', username, expectedPath, waitExtraOnline, afterUnlock }) {
       // Emulate OS dark mode (like an iPhone in Dark Mode) to prove the offline workspace honors
       // the user's Attendigo appearance preference (light default) rather than forcing dark UI.
-      const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark' });
+      const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark', ignoreHTTPSErrors: useTls });
       try {
         const onlinePage = await context.newPage();
         await onlinePage.goto(origin + '/portal-login.html', { waitUntil: 'domcontentloaded' });
@@ -192,9 +244,7 @@ async function main() {
           await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
           await navigator.serviceWorker.ready;
         });
-        const extraPromise = waitExtraOnline ? waitExtraOnline(onlinePage) : null;
         await onlinePage.reload({ waitUntil: 'domcontentloaded' });
-        if (extraPromise) await extraPromise;
 
         let swRelease = null;
         for (let attempt = 0; attempt < 80; attempt++) {
@@ -211,10 +261,10 @@ async function main() {
               worker.postMessage({ type: 'ATTENDIGO_OFFLINE_RELEASE' }, [ch.port2]);
             });
           });
-          if (swRelease === 'attendigo-v490-role-navigation') break;
+          if (swRelease === 'attendigo-v494-architecture-consolidation') break;
           await onlinePage.waitForTimeout(250);
         }
-        assert.equal(swRelease, 'attendigo-v490-role-navigation', 'SW must be v490 for ' + roleName);
+        assert.equal(swRelease, 'attendigo-v494-architecture-consolidation', 'SW must be v494 for ' + roleName);
         // A database existing is not proof of readiness: require a valid signed lease
         // and a decryptable snapshot before simulating loss of internet.
         await onlinePage.waitForFunction(async () => {
@@ -224,9 +274,12 @@ async function main() {
           }
           return false;
         }, null, {timeout:20000});
+        if (waitExtraOnline) await waitExtraOnline(onlinePage);
+        await onlinePage.waitForLoadState('load', { timeout: 10000 }).catch(() => {});
         const before = onlinePage.url();
         await onlinePage.evaluate(() => { window.__offlineInPageProbe = 'original-document'; });
-        await context.setOffline(true);
+        transportOffline = true;
+        if (engineName !== 'webkit') await context.setOffline(true);
         await onlinePage.locator('#attendigo-inline-offline #offline-authorized-workspace').waitFor({state:'visible',timeout:20000});
         assert.equal(onlinePage.url(),before,roleName+' must stay at its existing dashboard URL');
         assert.equal(await onlinePage.evaluate(()=>window.__offlineInPageProbe),'original-document',roleName+' must retain the original document');
@@ -235,7 +288,13 @@ async function main() {
         await onlinePage.close();
         const coldPage = await context.newPage();
         // Test the real browser launch URL, then verify the signed role restores its canonical route.
-        await coldPage.goto(origin + '/', { waitUntil: 'domcontentloaded' });
+        try {
+          await coldPage.goto(origin + '/', { waitUntil: 'domcontentloaded' });
+        } catch (err) {
+          if (engineName !== 'webkit') throw err;
+          await coldPage.waitForTimeout(300);
+          await coldPage.goto(origin + '/', { waitUntil: 'domcontentloaded' });
+        }
         await coldPage.locator('#offline-authorized-workspace').waitFor({ state: 'visible', timeout: 15000 });
 
         const checks = await coldPage.evaluate(() => ({
@@ -260,14 +319,14 @@ async function main() {
         assert.equal(new URL(coldPage.url()).pathname, expectedPath, 'stayed at canonical route offline for ' + roleName);
 
         // All roles keep Sync Center. Only School Admin mounts diagnostics.
-        assert.equal(await coldPage.locator('.ow-nav-btn[data-view="pending"]').innerText(), 'Sync Center');
+        assert.equal((await coldPage.locator('.ow-nav-btn[data-view="pending"]').innerText()).trim(), 'Sync Center');
         if (roleName === 'SCHOOL_ADMIN') {
-          assert.equal(await coldPage.locator('.ow-nav-btn[data-view="diagnostics"]').innerText(), 'Settings');
+          assert.equal((await coldPage.locator('.ow-nav-btn[data-view="diagnostics"]').innerText()).trim(), 'Settings');
           await coldPage.click('.ow-nav-btn[data-view="diagnostics"]');
           assert.equal(await coldPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').isVisible(), false);
           await coldPage.locator('details[aria-label="Advanced Settings"] > summary').click();
           const diagText = await coldPage.locator('[aria-label="Offline provisioning and storage diagnostics"]').textContent();
-          assert.match(diagText, /attendigo-v490-role-navigation/);
+          assert.match(diagText, /attendigo-v494-architecture-consolidation/);
           assert.match(diagText, /Healthy/);
         } else {
           assert.equal(await coldPage.locator('[data-view="diagnostics"]').count(), 0);
@@ -282,14 +341,17 @@ async function main() {
         if (afterUnlock) resultData = await afterUnlock(coldPage, context);
 
         // Reconnect online: runtime detects reachability and reloads the live dashboard automatically
+        transportOffline = false;
         await Promise.all([
           coldPage.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => {}),
-          context.setOffline(false)
+          engineName !== 'webkit' ? context.setOffline(false) : Promise.resolve()
         ]);
         await coldPage.waitForFunction(() => !document.getElementById('offline-authorized-workspace'), { timeout: 20000 });
-        rolesVerified.push(roleName);
+        rolesVerified.push(roleName === 'TEACHER_QR' ? 'TEACHER' : roleName);
         return { page: coldPage, context, resultData };
       } catch (err) {
+        transportOffline = false;
+        console.error('Offline role failure:',roleName);
         await context.close();
         throw err;
       }
@@ -334,27 +396,27 @@ async function main() {
       }
     });
     // Online-but-503 server outage simulation while navigator.onLine === true
-    await principalRun.context.route('**/principal.html', route => route.fulfill({ status: 503, contentType: 'text/plain', body: 'Service Unavailable' }));
-    await principalRun.context.route('**/api/offline/reachability', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"ok":false,"dbAvailable":false}' }));
+    serverOutage = true;
     const outagePage = await principalRun.context.newPage();
     await outagePage.goto(origin + '/principal.html', { waitUntil: 'domcontentloaded' });
     await outagePage.locator('#offline-authorized-workspace').waitFor({ state: 'visible', timeout: 15000 });
     const badge503 = await outagePage.locator('.connection').textContent();
     assert.match(badge503, /Offline · server unavailable/, '503 outage must display accurate server-unavailable badge');
     await outagePage.close();
-    await principalRun.context.unroute('**/principal.html');
-    await principalRun.context.unroute('**/api/offline/reachability');
+    serverOutage = false;
 
     // Sign out online, then go offline and verify /principal.html fails closed!
     await Promise.all([
       principalRun.page.waitForURL(u => u.pathname === '/portal-login.html', { timeout: 15000 }),
       principalRun.page.click('#signOut')
     ]);
-    await principalRun.context.setOffline(true);
+    transportOffline = true;
+    if (engineName !== 'webkit') await principalRun.context.setOffline(true);
     const afterLogoutPage = await principalRun.context.newPage();
     await afterLogoutPage.goto(origin + '/principal.html', { waitUntil: 'domcontentloaded' });
     await afterLogoutPage.waitForTimeout(700);
     assert.equal(await afterLogoutPage.locator('#offline-authorized-workspace').isVisible(), false, 'Principal must stay locked offline after sign-out');
+    transportOffline = false;
     await principalRun.context.close();
 
     // 4. PARENT (read-only linked child snapshot at /parent-portal.html)
@@ -376,7 +438,11 @@ async function main() {
       roleName: 'TEACHER_QR',
       username: teacher.username,
       expectedPath: '/portal.html',
-      waitExtraOnline: page => page.waitForResponse(r => r.url().includes('/api/class-qr/offline-grant') && r.status() === 200, { timeout: 15000 }),
+      waitExtraOnline: page => page.waitForFunction(async pid => {
+        const claims = await window.AttendigoOfflineAuthorizationStore?.authorize('TEACHER');
+        const snap = claims ? await window.AttendigoOfflineSnapshots?.read(claims) : null;
+        return Boolean(snap?.data?.teacher?.offlineQrGrants?.[pid]?.signature);
+      }, periodId, { timeout: 20000 }),
       afterUnlock: async page => {
         const text = await page.locator('#offline-authorized-workspace').textContent();
         assert.match(text, /Class Attendance/);
@@ -530,19 +596,21 @@ async function main() {
     await gateRun.context.close();
 
     // 9. Mobile responsive geometry (390px) of the locked offline dashboard shell has zero horizontal overflow
-    const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, ignoreHTTPSErrors: useTls });
     const mobilePage = await mobileCtx.newPage();
     await mobilePage.goto(origin + '/offline-dashboard.html', { waitUntil: 'domcontentloaded' });
     const noOverflow = await mobilePage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
     assert.equal(noOverflow, true, 'offline-dashboard.html must have zero horizontal overflow at 390px');
     await mobileCtx.close();
 
+    const uniqueRoles = [...new Set(rolesVerified)];
+    assert.deepEqual(uniqueRoles.sort(), ['DEPARTMENT_HEAD','GATE_KEEPER','PARENT','PRINCIPAL','SCHOOL_ADMIN','STUDENT','TEACHER']);
     console.log(JSON.stringify({
       suite: 'unified-offline-playwright',
       engine: engineName,
       status: 'PASS',
-      swRelease: 'attendigo-v490-role-navigation',
-      rolesVerified: ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'PRINCIPAL', 'TEACHER', 'GATE_KEEPER', 'PARENT', 'STUDENT'],
+      swRelease: 'attendigo-v494-architecture-consolidation',
+      rolesVerified: uniqueRoles,
       coldReopenVerified: true,
       noFalseStorageUnavailable: true,
       noGradeDuplication: true,
@@ -564,7 +632,10 @@ async function main() {
     throw err;
   } finally {
     if (browser) await browser.close();
+    proxy.closeAllConnections?.();
+    proxy.close();
     serverProc.kill('SIGTERM');
+    if (tlsDir) fs.rmSync(tlsDir, { recursive: true, force: true });
     await pool.end();
   }
 }

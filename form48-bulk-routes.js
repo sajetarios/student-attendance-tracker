@@ -224,90 +224,106 @@ function registerForm48BulkRoutes(app,pool,{authenticateSchoolClient,requireScho
    return res.json({month,leaves:rows.rows});
   }catch(err){console.error('Form 48 leaves read:',err.message);return res.status(503).json({error:'Approved leave records unavailable.'});}
  });
- app.post('/api/staff-attendance/admin/form48/leaves/batch',...admin,async(req,res)=>{
-  noStore(res);
-  const raw=req.body?.entries;
-  if(!Array.isArray(raw)||!raw.length||raw.length>50)return res.status(400).json({error:'Select 1 to 50 approved leave records.'});
-  const entries=raw.map(readLeave);
-  if(entries.some(e=>!e))return res.status(400).json({error:'Each record needs an employee, valid date range, leave type, and approval reference.'});
-  for(const [i,a] of entries.entries()){
-   if(entries.slice(i+1).some(b=>a.staffUserId===b.staffUserId&&a.startDate<=b.endDate&&b.startDate<=a.endDate))
-    return res.status(400).json({error:'Overlapping leave dates in the same batch for one employee.'});
-  }
-  const client=await pool.connect();
-  try{
-   await client.query('BEGIN');
-   const ids=[...new Set(entries.map(e=>e.staffUserId))].sort();
-   for(const id of ids)await lockStaffAuthorization(client,req.auth.schoolId,id);
-   const employees=await client.query(
-    "SELECT user_id FROM school_users WHERE school_id=$1 AND user_id=ANY($2::uuid[])"+
-    " AND role IN ('SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER') FOR UPDATE",
-    [req.auth.schoolId,ids]);
-   if(employees.rowCount!==ids.length){
-    await client.query('ROLLBACK');
-    return res.status(404).json({error:'One or more employees do not belong to this school.'});
+  app.post('/api/staff-attendance/admin/form48/leaves/batch',...admin,async(req,res)=>{
+   noStore(res);
+   const raw=req.body?.entries;
+   if(!Array.isArray(raw)||!raw.length||raw.length>50)return res.status(400).json({error:'Select 1 to 50 approved leave records.'});
+   const entries=raw.map(readLeave);
+   if(entries.some(e=>!e))return res.status(400).json({error:'Each record needs an employee, valid date range, leave type, and approval reference.'});
+   if(entries.some(e=>String(e.staffUserId)===String(req.auth.userId)))
+    return res.status(403).json({error:'You cannot transcribe or record approved leave for your own account.'});
+   for(const [i,a] of entries.entries()){
+    if(entries.slice(i+1).some(b=>a.staffUserId===b.staffUserId&&a.startDate<=b.endDate&&b.startDate<=a.endDate))
+     return res.status(400).json({error:'Overlapping leave dates in the same batch for one employee.'});
    }
-   for(const item of entries){
-    if(await approvedObOverlapsLeave(client,req.auth.schoolId,item.staffUserId,item.startDate,item.endDate)){
-     await client.query('ROLLBACK');return res.status(409).json({error:'Approved leave overlaps Official Business. Reconcile the authorizations first.'});}
-    const collision=await client.query(
-     'SELECT leave_id FROM staff_form48_approved_leaves WHERE school_id=$1 AND staff_user_id=$2'+
-     ' AND revoked_at IS NULL AND start_date<=$4::date AND end_date>=$3::date LIMIT 1',
-     [req.auth.schoolId,item.staffUserId,item.startDate,item.endDate]);
-    if(collision.rowCount){
+   const client=await pool.connect();
+   try{
+    await client.query('BEGIN');
+    const ids=[...new Set(entries.map(e=>e.staffUserId))].sort();
+    for(const id of ids)await lockStaffAuthorization(client,req.auth.schoolId,id);
+    const employees=await client.query(
+     "SELECT user_id FROM school_users WHERE school_id=$1 AND user_id=ANY($2::uuid[])"+
+     " AND role IN ('SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER','PRINCIPAL') FOR UPDATE",
+     [req.auth.schoolId,ids]);
+    if(employees.rowCount!==ids.length){
      await client.query('ROLLBACK');
-     return res.status(409).json({error:'Overlapping approved leave already exists for an employee. Review existing leave first.'});
+     return res.status(404).json({error:'One or more employees do not belong to this school.'});
     }
-   }
-   const created=[];
-   for(const item of entries){
-    const leaveId=randomUUID();
-    await client.query(
-     'INSERT INTO staff_form48_approved_leaves'+
-     ' (leave_id,school_id,staff_user_id,leave_type,start_date,end_date,approval_reference,recorded_by_user_id)'+
-     ' VALUES($1,$2,$3,$4,$5::date,$6::date,$7,$8)',
-     [leaveId,req.auth.schoolId,item.staffUserId,item.leaveType,item.startDate,item.endDate,
-      item.approvalReference,req.auth.userId]);
+    for(const item of entries){
+     if(await approvedObOverlapsLeave(client,req.auth.schoolId,item.staffUserId,item.startDate,item.endDate)){
+      await client.query('ROLLBACK');return res.status(409).json({error:'Approved leave overlaps Official Business. Reconcile the authorizations first.'});}
+     const declined=await client.query(
+      "SELECT request_id,status FROM staff_leave_requests WHERE school_id=$1 AND staff_user_id=$2"+
+      " AND status IN ('DECLINED_HEAD','REJECTED') AND start_date<=$4::date AND end_date>=$3::date LIMIT 1",
+      [req.auth.schoolId,item.staffUserId,item.startDate,item.endDate]);
+     if(declined.rowCount){
+      await client.query('ROLLBACK');
+      return res.status(409).json({error:'A declined or disapproved leave request exists for these dates. Use the authorized leave workflow rather than bypassing a prior decision.'});
+     }
+     const collision=await client.query(
+      'SELECT leave_id FROM staff_form48_approved_leaves WHERE school_id=$1 AND staff_user_id=$2'+
+      ' AND revoked_at IS NULL AND start_date<=$4::date AND end_date>=$3::date LIMIT 1',
+      [req.auth.schoolId,item.staffUserId,item.startDate,item.endDate]);
+     if(collision.rowCount){
+      await client.query('ROLLBACK');
+      return res.status(409).json({error:'Overlapping approved leave already exists for an employee. Review existing leave first.'});
+     }
+    }
+    const created=[];
+    for(const item of entries){
+     const leaveId=randomUUID();
+     await client.query(
+      'INSERT INTO staff_form48_approved_leaves'+
+      ' (leave_id,school_id,staff_user_id,leave_type,start_date,end_date,approval_reference,recorded_by_user_id)'+
+      ' VALUES($1,$2,$3,$4,$5::date,$6::date,$7,$8)',
+      [leaveId,req.auth.schoolId,item.staffUserId,item.leaveType,item.startDate,item.endDate,
+       item.approvalReference,req.auth.userId]);
+     await client.query(
+      "INSERT INTO staff_attendance_audit(school_id,actor_user_id,action,target_type,target_id,details)"+
+      " VALUES($1,$2,'APPROVED_LEAVE_TRANSCRIBED','STAFF_APPROVED_LEAVE',$3,$4::jsonb)",
+      [req.auth.schoolId,req.auth.userId,leaveId,
+       JSON.stringify({staffUserId:item.staffUserId,startDate:item.startDate,endDate:item.endDate,
+        leaveType:item.leaveType,approvalReference:item.approvalReference})]);
+     created.push({leaveId,staffUserId:item.staffUserId});
+    }
+    await client.query('COMMIT');
+    return res.status(201).json({recorded:created.length,created,
+     notice:'Approved leave dates were recorded. This does not approve an application or create DTR punches.'});
+   }catch(err){
+    await client.query('ROLLBACK').catch(()=>{});
+    console.error('Form 48 approved leave batch:',err.message);
+    return res.status(503).json({error:'Unable to record approved leave; no partial batch was saved.'});
+   }finally{client.release();}
+  });
+  app.post('/api/staff-attendance/admin/form48/leaves/:leaveId/revoke',...admin,async(req,res)=>{
+   noStore(res);
+   const leaveId=String(req.params.leaveId||''),reason=String(req.body?.reason||'').trim();
+   if(!UUID.test(leaveId)||reason.length<5||reason.length>240)
+    return res.status(400).json({error:'Valid leave record and correction reason required.'});
+   const client=await pool.connect();
+   try{
+    await client.query('BEGIN');
+    const target=await client.query('SELECT staff_user_id FROM staff_form48_approved_leaves WHERE school_id=$1 AND leave_id=$2 AND revoked_at IS NULL FOR UPDATE',[req.auth.schoolId,leaveId]);
+    if(!target.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Active leave record not found.'});}
+    if(String(target.rows[0].staff_user_id)===String(req.auth.userId)){
+     await client.query('ROLLBACK');return res.status(403).json({error:'You cannot revoke your own recorded leave.'});
+    }
+    await lockStaffAuthorization(client,req.auth.schoolId,target.rows[0].staff_user_id);
+    const linked=await client.query('SELECT 1 FROM staff_leave_requests WHERE school_id=$1 AND form48_leave_id=$2 LIMIT 1',[req.auth.schoolId,leaveId]);
+    if(linked.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'This leave is linked to an official application. An authorized leave revision is required; it cannot be revoked directly from Form 48.'});}
+    const updated=await client.query(
+     'UPDATE staff_form48_approved_leaves SET revoked_at=NOW(),revoked_by_user_id=$3'+
+     ' WHERE leave_id=$2 AND school_id=$1 AND revoked_at IS NULL RETURNING staff_user_id',
+     [req.auth.schoolId,leaveId,req.auth.userId]);
+    if(!updated.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Active leave record not found.'});}
     await client.query(
      "INSERT INTO staff_attendance_audit(school_id,actor_user_id,action,target_type,target_id,details)"+
-     " VALUES($1,$2,'APPROVED_LEAVE_TRANSCRIBED','STAFF_APPROVED_LEAVE',$3,$4::jsonb)",
-     [req.auth.schoolId,req.auth.userId,leaveId,
-      JSON.stringify({staffUserId:item.staffUserId,startDate:item.startDate,endDate:item.endDate,
-       leaveType:item.leaveType,approvalReference:item.approvalReference})]);
-    created.push({leaveId,staffUserId:item.staffUserId});
-   }
-   await client.query('COMMIT');
-   return res.status(201).json({recorded:created.length,created,
-    notice:'Approved leave dates were recorded. This does not approve an application or create DTR punches.'});
-  }catch(err){
-   await client.query('ROLLBACK').catch(()=>{});
-   console.error('Form 48 approved leave batch:',err.message);
-   return res.status(503).json({error:'Unable to record approved leave; no partial batch was saved.'});
-  }finally{client.release();}
- });
- app.post('/api/staff-attendance/admin/form48/leaves/:leaveId/revoke',...admin,async(req,res)=>{
-  noStore(res);
-  const leaveId=String(req.params.leaveId||''),reason=String(req.body?.reason||'').trim();
-  if(!UUID.test(leaveId)||reason.length<5||reason.length>240)
-   return res.status(400).json({error:'Valid leave record and correction reason required.'});
-  const client=await pool.connect();
-  try{
-   await client.query('BEGIN');
-   const linked=await client.query('SELECT 1 FROM staff_leave_requests WHERE school_id=$1 AND form48_leave_id=$2 LIMIT 1',[req.auth.schoolId,leaveId]);
-   if(linked.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'This leave is linked to an official application and its credit ledger. An authorized leave amendment is required; it cannot be revoked from Form 48.'});}
-   const updated=await client.query(
-    'UPDATE staff_form48_approved_leaves SET revoked_at=NOW(),revoked_by_user_id=$3'+
-    ' WHERE leave_id=$2 AND school_id=$1 AND revoked_at IS NULL RETURNING staff_user_id',
-    [req.auth.schoolId,leaveId,req.auth.userId]);
-   if(!updated.rowCount){await client.query('ROLLBACK');return res.status(404).json({error:'Active leave record not found.'});}
-   await client.query(
-    "INSERT INTO staff_attendance_audit(school_id,actor_user_id,action,target_type,target_id,details)"+
-    " VALUES($1,$2,'APPROVED_LEAVE_REVOKED','STAFF_APPROVED_LEAVE',$3,$4::jsonb)",
-    [req.auth.schoolId,req.auth.userId,leaveId,JSON.stringify({reason,staffUserId:updated.rows[0].staff_user_id})]);
-   await client.query('COMMIT');return res.json({revoked:true});
-  }catch(err){await client.query('ROLLBACK').catch(()=>{});
-   console.error('Form 48 leave revoke:',err.message);return res.status(503).json({error:'Unable to revoke leave record.'});
-  }finally{client.release();}
- });
+     " VALUES($1,$2,'APPROVED_LEAVE_REVOKED','STAFF_APPROVED_LEAVE',$3,$4::jsonb)",
+     [req.auth.schoolId,req.auth.userId,leaveId,JSON.stringify({reason,staffUserId:updated.rows[0].staff_user_id})]);
+    await client.query('COMMIT');return res.json({revoked:true});
+   }catch(err){await client.query('ROLLBACK').catch(()=>{});
+    console.error('Form 48 leave revoke:',err.message);return res.status(503).json({error:'Unable to revoke leave record.'});
+   }finally{client.release();}
+  });
 }
 module.exports={registerForm48BulkRoutes,getSchoolForm48Defaults,mergeSchoolForm48Defaults,readDefaults,readSchoolSignatories,readLeave,validDate};

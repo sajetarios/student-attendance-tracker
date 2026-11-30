@@ -34,7 +34,7 @@ test('compact card keeps all six reconciled attendance fields in balanced three-
 test('teacher dashboard retains two balanced columns on desktop and stacks at tablet width',()=>{
  assert.match(css,/@media\(max-width:1120px\)/);
  assert.match(compactFinal,/grid-template-columns:minmax\(0,1\.45fr\) minmax\(275px,1fr\)/);
- const v3=fs.readFileSync('public/teacher-dashboard-v3.css','utf8');
+ const v3=fs.readFileSync('public/teacher-dashboard.css','utf8');
  assert.match(v3,/@media\(max-width:1000px\)[\s\S]*?#dashboardView>\.dashboard-columns\{grid-template-columns:1fr\}/);
 });
 

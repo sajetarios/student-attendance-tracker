@@ -64,26 +64,47 @@ function registerStudentRoutes(app, pool, auth) {
     if (typeof currentPassword !== 'string' || typeof newPassword !== 'string' || newPassword.length < 12 || newPassword.length > 256) {
       return res.status(400).json({ error: 'Enter your current password and a new password of at least 12 characters.' });
     }
+    const cookieItem = String(req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('__Host-attendigo-student='));
+    const bearerMatch = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
+    const activeToken = (cookieItem ? cookieItem.slice('__Host-attendigo-student='.length) : '') || (bearerMatch ? bearerMatch[1].trim() : '');
+    const currentHash = activeToken ? require('./auth-security').hashToken(activeToken) : '';
+    const client = await pool.connect();
     try {
-      const result = await pool.query(
+      await client.query('BEGIN');
+      const result = await client.query(
         `SELECT password_hash FROM student_accounts
-         WHERE school_id=$1 AND student_account_id=$2 AND active=TRUE`,
+         WHERE school_id=$1 AND student_account_id=$2 AND active=TRUE FOR UPDATE`,
         [req.auth.schoolId, req.auth.studentAccountId]
       );
       if (!result.rowCount || !(await verifyPassword(currentPassword, result.rows[0].password_hash))) {
+        await client.query('ROLLBACK');
         return res.status(400).json({ error: 'Your current password is incorrect.' });
       }
       const passwordHash = await hashPassword(newPassword);
-      await pool.query(
+      await client.query(
         `UPDATE student_accounts SET password_hash=$3, must_change_password=FALSE,
            failed_login_attempts=0, locked_until=NULL, updated_at=NOW()
          WHERE school_id=$1 AND student_account_id=$2`,
         [req.auth.schoolId, req.auth.studentAccountId, passwordHash]
       );
+      const revoked = await client.query(
+        `UPDATE student_sessions SET revoked_at=NOW()
+         WHERE school_id=$1 AND student_account_id=$2 AND revoked_at IS NULL AND token_hash<>$3`,
+        [req.auth.schoolId, req.auth.studentAccountId, currentHash]
+      );
+      await client.query(
+        `INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)
+         VALUES($1,'STUDENT',NULL,'STUDENT_CHANGE_OWN_PASSWORD','student_account',$2,$3::jsonb)`,
+        [req.auth.schoolId, String(req.auth.studentAccountId), JSON.stringify({ revokedOtherSessions: revoked.rowCount })]
+      );
+      await client.query('COMMIT');
       return res.json({ ok: true, mustChangePassword: false });
     } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
       console.error('Student password update failed:', err.message);
       return res.status(500).json({ error: 'Could not update student password.' });
+    } finally {
+      client.release();
     }
   });
 

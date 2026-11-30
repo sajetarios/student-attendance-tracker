@@ -35,6 +35,11 @@ async function approvedObConflicts(db,schoolId,staffId,requestId){
  AND l.revoked_at IS NULL
  AND current_ob.starts_at < ((CASE WHEN l.leave_session='FULL' THEN (l.end_date+1)::timestamp ELSE l.end_date+l.session_end END) AT TIME ZONE 'Asia/Manila')
  AND (${effectiveEnd('current_ob')}) > ((CASE WHEN l.leave_session='FULL' THEN l.start_date::timestamp ELSE l.start_date+l.session_start END) AT TIME ZONE 'Asia/Manila'))
+ OR EXISTS (SELECT 1 FROM school_users u
+ WHERE u.school_id=current_ob.school_id AND u.user_id=current_ob.staff_user_id
+ AND u.teacher_status='ON_LEAVE' AND u.leave_start_date IS NOT NULL AND u.expected_return_date IS NOT NULL
+ AND current_ob.starts_at < ((u.expected_return_date+1)::timestamp AT TIME ZONE 'Asia/Manila')
+ AND (${effectiveEnd('current_ob')}) > (u.leave_start_date::timestamp AT TIME ZONE 'Asia/Manila'))
  OR EXISTS (SELECT 1 FROM staff_official_business_requests other
  WHERE other.school_id=current_ob.school_id AND other.staff_user_id=current_ob.staff_user_id
  AND other.request_id<>current_ob.request_id AND other.status='APPROVED'

@@ -162,7 +162,7 @@
    const inboxLoad=window.AttendigoLeaveInbox.render(inboxContext);
    void inboxLoad.catch(()=>{});
    if(sequence!==loadSequence)return;
-   // Keep supporting credit records restricted to the existing approval workspace.
+   if(!isHrAdmin){await inboxLoad;return;}
    const records=document.createElement('details');
    records.className='leave-card leave-official-records';
    records.innerHTML='<summary>Official leave-record verification</summary>'+
@@ -174,7 +174,7 @@
    const fill=async()=>{
     if(loaded)return;
     loaded=true;
-    try{await renderCredits(records.querySelector('.leave-records-content'));}
+    try{await renderScheme(records.querySelector('.leave-records-content'));}
     catch(error){loaded=false;say('Official records unavailable: '+error.message,true);}
    };
    records.addEventListener('toggle',()=>{
@@ -219,7 +219,7 @@
   function newRequest(){
    const details=document.createElement('details');details.className='leave-card leave-start-application';details.innerHTML=
     '<summary>＋ New Leave Request</summary>'+
-    '<div class="leave-form-intro"><span>Complete this application first. After saving, use the <strong>Print prefilled CSC Form No. 6</strong> action on your request.</span>'+
+    '<div class="leave-form-intro"><span>Complete this application first. After saving, use the <strong>Print prefilled CSC Form No. 6</strong> action on your request. Leave credit balances are maintained by your school\'s external HR system.</span>'+
     '<a class="leave-btn" href="/leave-form6.html?template=1" target="_blank" rel="noopener">View blank CSC Form No. 6</a></div>'+
     '<form id="leaveNewForm" class="leave-form">'+
     '<fieldset><legend>Leave type and dates</legend>'+
@@ -289,8 +289,8 @@
      birthdayMessage.textContent='Birthday-related Special Privilege Leave generally excludes employees under the teaching leave system. Contact your School Admin to confirm a different permitted leave category; your birthday alone does not create an entitlement.';
     }else if(certifiedScheme==='REGULAR_VL_SL'){
      birthdayMessage.textContent=leaveTypeControl.value==='SPECIAL_PRIVILEGE'
-      ?'Birthday-related Special Privilege Leave has been selected. The School Admin must verify eligibility and remaining annual SPL days (maximum three in a calendar year).'
-      :'Birthday-related occasions may qualify for Special Privilege Leave for eligible non-teaching personnel. The School Admin must verify eligibility and remaining SPL days.';
+      ?'Birthday-related Special Privilege Leave has been selected. HR verifies eligibility and remaining annual SPL days in the external HR system.'
+      :'Birthday-related occasions may qualify for Special Privilege Leave for eligible non-teaching personnel. HR verifies eligibility and remaining SPL days externally.';
      birthdayAction.hidden=leaveTypeControl.value==='SPECIAL_PRIVILEGE';
     }else{
      birthdayMessage.textContent='Birthday-related Special Privilege Leave may apply to eligible non-teaching staff. Your leave scheme is not yet verified; ask your School Admin to confirm before choosing this category.';
@@ -306,9 +306,9 @@
      const basis=start.value>today?'Advance-filed':end.value&&end.value<today?
       'Post-absence filing — return date subject to verification':'During ongoing absence';
      sickInfo.textContent=basis+' sick leave. Notify your supervisor of unexpected illness and submit CSC Form No. 6 as applicable. '+
-      (verifiedTeaching?'Verified VSC is proposed for illness.':
-       verifiedRegular?'Verified Sick Leave is proposed for illness.':
-       'The applicable leave scheme remains subject to official verification.')+
+      (verifiedTeaching?'Classified under teaching VSC scheme (credits tracked externally by HR).':
+       verifiedRegular?'Classified under regular VL/SL scheme (credits tracked externally by HR).':
+       'Leave scheme classification remains subject to official verification.')+
       ' An authorized officer checks medical evidence and dates; filing alone does not change the DTR. For advance-filed illness or illness over five consecutive days, supporting medical evidence or an appropriate affidavit is required under the existing approval checks.';
     }else sickInfo.hidden=true;
     const nonCommutable=['SPECIAL_PRIVILEGE','WELLNESS'].includes(leaveType);
@@ -321,9 +321,9 @@
      :'Request only if permitted for your leave type. Attendigo records your choice on Form 6; it does not process payments.';
     typeInfo.hidden=!['SPECIAL_PRIVILEGE','WELLNESS'].includes(leaveType);
     typeInfo.textContent=leaveType==='SPECIAL_PRIVILEGE'
-     ?'Special Privilege Leave is generally for eligible non-teaching personnel, up to three days per year. Teachers under the teaching leave scheme are excluded. The School Admin must verify the remaining annual allowance before approval.'
+     ?'Special Privilege Leave is generally for eligible non-teaching personnel, up to three days per year. Teachers under the teaching leave scheme are excluded. External HR verifies remaining annual allowance.'
      :leaveType==='WELLNESS'
-       ?'2026 Wellness Leave is a separate, non-cumulative, non-commutable leave benefit. The School Admin must verify eligibility, the annual entitlement and supporting requirements.'
+       ?'2026 Wellness Leave is a separate, non-cumulative, non-commutable leave benefit. External HR verifies eligibility and annual entitlement.'
        :'';
     // The server also independently enforces certified teaching-personnel restrictions.
     leaveTypeControl.setCustomValidity(leaveType==='SPECIAL_PRIVILEGE'&&verifiedTeaching
@@ -369,8 +369,6 @@
      }
     }
     const payload=Object.fromEntries(['leaveType','startDate','endDate','reason','details','commutation','leaveSession'].map(k=>[k,String(d.get(k)||'')]));
-    // The application no longer exposes credit selection. Preserve explicit VSC
-    // requests and existing verified sick-leave mapping; do not invent an entitlement.
     payload.creditAccount=payload.leaveType==='VSC'?'VSC':payload.leaveType==='SICK'?(certifiedScheme==='TEACHING_VSC'?'VSC':certifiedScheme==='REGULAR_VL_SL'?'SL':'NONE'):payload.leaveType==='VACATION'&&certifiedScheme==='REGULAR_VL_SL'?'VL':'NONE';
     // Disabled controls are excluded from FormData, so preserve the chosen
     // Not requested value for non-commutable leave.
@@ -483,13 +481,21 @@
        esc(r.filingBasis==='POST_RETURN'?'Filed after absence; verify return date':
         r.filingBasis==='ADVANCE'?'Submitted in advance':r.filingBasis==='DURING_ABSENCE'?
         'Submitted during absence':'Submission date not classified')+
-       ' · Credit account is finalized only after official verification.</p>':'')+
+       ' · Leave credits are maintained in the school\'s external HR system.</p>':'')+
      (r.externalReference?'<p>Approval reference: '+esc(r.externalReference)+'</p>':'')+
      '<div class="leave-actions"></div>';
     const buttons=card.querySelector('.leave-actions');
     buttons.append(buttonFor('Print prefilled CSC Form No. 6',()=>{
      window.open('/leave-form6.html?requestId='+encodeURIComponent(r.requestId),'_blank');
     }));
+    if(r.staffUserId===user.userId&&['PENDING_HEAD','PENDING_ADMIN','PENDING_EXTERNAL'].includes(r.status)){
+     buttons.append(buttonFor('Withdraw request',async()=>{
+      const msg='Withdraw this pending leave request? You can file a new request later if needed.';
+      const ok=await window.AppDialog.confirm(msg,{title:'Withdraw leave request',confirmText:'Withdraw',variant:'danger'});
+      if(!ok)return;
+      action('Withdrawing leave request',()=>call('/requests/'+r.requestId+'/cancel','POST',{reason:'Withdrawn by applicant'}));
+     }));
+    }
     if(r.staffUserId===user.userId&&!['APPROVED','REJECTED','DECLINED_HEAD','CANCELLED'].includes(r.status)){
      attachDocument(card,r,'APPLICATION');
      if(r.leaveType==='SICK'){
@@ -511,7 +517,7 @@
     }
     async function review(endpoint,decision,request){
      const message='Review note (required for disapproval):';
-     const note=window.AppDialog ? await window.AppDialog.prompt(message,'',{title:'Review leave request',label:'Review note',inputType:'textarea',required:decision==='REJECT',confirmText:'Save review'}) : window.prompt(message,'');
+     const note=await window.AppDialog.prompt(message,'',{title:'Review leave request',label:'Review note',inputType:'textarea',required:decision==='REJECT',confirmText:'Save review'});
      if(note===null)return;
      action('Saving review',()=>call('/requests/'+r.requestId+'/'+endpoint,'POST',{decision,note,...request}));
     }
@@ -549,97 +555,9 @@
     list.append(card);
    });
   }
-  function creditForm(){
-   const details=document.createElement('details');details.className='leave-card';details.innerHTML=
-    '<summary>Submit earned-credit claim (not a balance adjustment)</summary>'+
-    '<p class="leave-help">Teachers may propose an eligible service-credit claim with supporting evidence, not assign or change their certified balance. The School Admin verifies approved days against an official Special Order or certification.</p>'+
-    '<form class="leave-form">'+select('creditAccount','Credit account',[['VSC','Vacation Service Credits'],['VL','Vacation Leave'],['SL','Sick Leave'],['CTO','Compensatory Time Off']])+
-    select('activityKind','Activity',[['SEMINAR','Training / seminar'],['BRIGADA_ESKWELA','Brigada Eskwela'],['TEACHING_OVERLOAD','Eligible overload'],['OTHER','Other authorized service']])+
-    textInput('activityDate','Date of service',true,'date')+textInput('hours','Qualifying hours',false,'number')+
-    textInput('proposedDays','Proposed credit days',true,'number')+
-    textInput('policyReference','DepEd memo/order reference',false)+
-    '<label>Notes<textarea name="notes" maxlength="1500"></textarea></label>'+
-    '<button class="leave-primary" type="submit">Submit claim for verification</button></form>';
-   details.querySelector('form').addEventListener('submit',e=>{
-    e.preventDefault();const d=new FormData(e.target);
-    action('Submitting service credit claim',()=>call('/credits','POST',{
-     creditAccount:String(d.get('creditAccount')),activityKind:String(d.get('activityKind')),
-     activityDate:String(d.get('activityDate')),hours:d.get('hours')?Number(d.get('hours')):null,
-     proposedDays:Number(d.get('proposedDays')),policyReference:String(d.get('policyReference')),notes:String(d.get('notes'))}));
-   });return details;
-  }
-  function creditRow(e,pending=false){
-   const card=document.createElement('article');card.className='leave-card';
-   card.innerHTML='<div class="leave-card-top"><strong>'+esc(e.staffName||'My credit record')+'</strong>'+
-    '<span class="leave-status">'+esc(classify(e.status))+'</span></div>'+
-    '<p>'+esc(e.creditAccount)+' · '+esc(e.entryKind)+' · '+esc(e.days)+' day(s)</p>'+
-    '<p>'+esc(classify(e.activityKind))+' · '+esc(safeDate(e.activityDate))+'</p>';
-   if(pending&&e.staffUserId!==user.userId){
-    const form=document.createElement('form');form.className='leave-inline-form';
-    form.innerHTML=textInput('approvalReference','Special Order / signed certification number')+
-     textInput('approvedDays','Officially approved credit days',true,'number')+
-     fileInput('file',e.entryKind==='OPENING'?'Official leave-credit certification':'Official signed Special Order / certification')+
-     '<button class="leave-primary" type="submit">Verify credit</button>';
-    form.querySelector('[name=approvedDays]').value=e.days;
-    form.addEventListener('submit',event=>{
-     event.preventDefault();const d=new FormData(form);
-     action('Certifying credits',async()=>{
-      const f=d.get('file');if(f instanceof File&&f.size)await upload('/credits/'+e.entryId+'/documents',f,e.entryKind==='OPENING'?'CERTIFICATION':'SPECIAL_ORDER');
-      return call('/credits/'+e.entryId+'/verify','POST',{
-       approvalReference:String(d.get('approvalReference')),approvedDays:Number(d.get('approvedDays'))});
-     });
-    });card.append(form);
-   }
-   return card;
-  }
-  async function renderCredits(target){
-   if(!mayReviewCredits||!target)return;
-   const body=target;
-   body.replaceChildren();
-   const guidance=document.createElement('div');guidance.className='leave-role-guidance';
-   guidance.innerHTML=isHrAdmin
-    ? '<strong>Leave-credit records</strong><p>Encode an employee\'s existing credits only from official personnel records. Entries stay pending until another authorized officer verifies the supporting certification. Your own balances are displayed separately below.</p>'
-    : '<strong>My certified credit balances · read-only</strong><p>These balances come from verified official personnel records. You cannot edit them. An earned-credit claim is only a proposal until official certification.</p>';
-   body.append(guidance);
-   const own=await call('/credits');
-   const balance=document.createElement('div');balance.className='leave-balances';
-   const credits=new Map((own.balances||[]).map(x=>[x.creditAccount,Number(x.available)]));
-   const certified=new Set((own.balances||[]).filter(x=>x.isCertified===true).map(x=>x.creditAccount));
-   [['VSC','Vacation Service Credits'],['VL','Vacation Leave'],['SL','Sick Leave'],['CTO','Compensatory Time Off']]
-    .forEach(([key,label])=>{
-     const el=document.createElement('div');el.className='leave-balance';
-     const verified=certified.has(key);
-     el.innerHTML='<small>'+esc(label)+'</small><strong class="'+(verified?'':'leave-balance-unrecorded')+'">'+
-      esc(verified?(credits.get(key)||0).toFixed(3):'Not recorded')+'</strong><span>'+
-      (verified?'Verified available days':'No Verified balance on file')+'</span>';balance.append(el);
-    });
-   body.append(balance);
-   const h=document.createElement('h3');h.textContent='My credit history';body.append(h);
-   const list=document.createElement('div');list.className='leave-list';body.append(list);
-   (own.entries||[]).forEach(row=>list.append(creditRow(row)));
-   if(!own.entries?.length){list.innerHTML='<p class="leave-empty">No certified or proposed credit transactions yet.</p>';}
-   if(user.role==='SCHOOL_ADMIN'){
-    const importPanel=document.createElement('details');importPanel.className='leave-card';
-    importPanel.innerHTML='<summary>Record staff opening balance (requires verification)</summary>'+
-     '<p class="leave-help">Record existing credits from an official leave-credit certificate. This creates a pending entry; attach the certificate and verify separately before any balance is available.</p>'+
-     '<form class="leave-form"><label>Employee<select name="staffUserId" required><option value="">Select employee</option></select></label>'+
-     select('creditAccount','Credit account',[['VSC','Vacation Service Credits'],['VL','Vacation Leave'],['SL','Sick Leave'],['CTO','Compensatory Time Off']])+
-     textInput('openingDays','Existing certified balance (days)',true,'number')+
-     '<label>Notes<textarea name="notes" maxlength="500"></textarea></label>'+
-     '<button class="leave-primary" type="submit">Record pending opening balance</button></form>';
-    const selectStaff=importPanel.querySelector('select[name=staffUserId]');
-    const roster=await call('/staff-roster');
-    (roster.staff||[]).forEach(s=>{
-     const opt=document.createElement('option');opt.value=s.userId;opt.textContent=s.displayName+' ('+s.role.replaceAll('_',' ')+')';selectStaff.append(opt);
-    });
-    importPanel.querySelector('form').addEventListener('submit',event=>{
-     event.preventDefault();const d=new FormData(event.target);
-     action('Importing opening balance',()=>call('/credits/opening','POST',{
-      staffUserId:String(d.get('staffUserId')),creditAccount:String(d.get('creditAccount')),
-      openingDays:Number(d.get('openingDays')),notes:String(d.get('notes')||'')}));
-    });
-    // Certify personnel leave classification from HR documents. The system
-    // does not guess eligibility from TEACHER, HEAD, or ADMIN application roles.
+  async function renderScheme(target){
+   if(!isHrAdmin||!target)return;
+   const roster=await call('/staff-roster');
     const schemePanel=document.createElement('details');
     schemePanel.className='leave-card';
     schemePanel.innerHTML='<summary>Verify employee leave scheme</summary>'+
@@ -673,52 +591,7 @@
       leaveScheme:String(d.get('leaveScheme')),hrReference:String(d.get('hrReference')||'')
      }));
     });
-    body.insertBefore(schemePanel,h);
-    // School HR can inspect school-scoped, certified balances before creating
-    // an opening entry. This directory is read-only; adjustments remain audited.
-    const directory=document.createElement('section');
-    directory.className='leave-card leave-hr-directory';
-    directory.innerHTML='<h3>Staff certified credit directory</h3>'+
-     '<p class="leave-help">Select an employee to inspect verified balances. An unrecorded balance is not proof of zero entitlement. Only official personnel records may establish credits.</p>'+
-     '<div class="leave-form"><label>Employee<select name="creditDirectoryStaff"><option value="">Select employee</option></select></label>'+
-     '<button type="button" class="leave-btn" data-credit-directory-check>View certified record</button></div>'+
-     '<div class="leave-hr-directory-result" role="status" aria-live="polite">Select an employee to view their verified credits.</div>';
-    const directorySelect=directory.querySelector('select[name=creditDirectoryStaff]');
-    (roster.staff||[]).forEach(s=>{
-     const opt=document.createElement('option');opt.value=s.userId;
-     opt.textContent=s.displayName+' ('+s.role.replaceAll('_',' ')+')';
-     directorySelect.append(opt);
-    });
-    directory.querySelector('[data-credit-directory-check]').addEventListener('click',async e=>{
-     const staffId=directorySelect.value,output=directory.querySelector('.leave-hr-directory-result');
-     if(!staffId){output.textContent='Select an employee first.';return;}
-     const control=e.currentTarget;control.disabled=true;output.textContent='Checking verified records…';
-     try{
-      const record=await call('/credits?staffUserId='+encodeURIComponent(staffId));
-      const confirmed=new Map((record.balances||[]).filter(x=>x.isCertified===true)
-       .map(x=>[x.creditAccount,Number(x.available)]));
-      const labels=[['VSC','Vacation Service Credits'],['VL','Vacation Leave'],['SL','Sick Leave'],['CTO','Compensatory Time Off']];
-      const person=roster.staff.find(s=>s.userId===staffId);
-      output.innerHTML='<strong>'+esc(person?.displayName||'Selected staff')+'</strong><ul>'+
-       labels.map(([key,label])=>'<li>'+esc(label)+': <strong>'+
-        (confirmed.has(key)?esc((confirmed.get(key)||0).toFixed(3))+' certified days':'Not recorded')+
-        '</strong></li>').join('')+'</ul>';
-     }catch(error){output.textContent='Cannot load certified balances: '+error.message;}
-     finally{control.disabled=false;}
-    });
-    body.insertBefore(directory,h);
-    body.insertBefore(importPanel,h);
-   }
-   if(mayReviewCredits){
-    const title=document.createElement('h3');
-    title.textContent=isHrAdmin?'Pending staff credit verification':'Administrator credits awaiting independent verification';
-    body.insertBefore(title,h);
-    const queue=document.createElement('div');queue.className='leave-list';
-    body.insertBefore(queue,h);
-    const data=await call('/credits/pending');
-    (data.entries||[]).forEach(row=>queue.append(creditRow(row,true)));
-    if(!data.entries?.length)queue.textContent='No credit claims awaiting your authorized review.';
-   }
+   target.replaceChildren(schemePanel);
   }
  }
  window.attendigoStaffIdentity?.then(init).catch(()=>{});

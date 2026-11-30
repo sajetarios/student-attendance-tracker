@@ -60,7 +60,16 @@
       try {
         const runtime = window.AttendigoOfflineDashboardRuntime;
         if (!runtime) throw Error('Native dashboard files not ready.');
-        await runtime.boot({ root:host, embedded:true });
+        const initialReachStatus = {
+          reachable: false,
+          state: 'offline',
+          label: navigator.onLine === false ? 'Offline' : 'Offline · server unreachable'
+        };
+        await runtime.boot({ root:host, embedded:true, initialReachStatus });
+        if (mount.hidden) {
+          await new Promise(resolve => setTimeout(resolve, 300));
+          await runtime.boot({ root:host, embedded:true, initialReachStatus });
+        }
         if (mount.hidden) {
           title.textContent = 'Offline access not ready';
           status.textContent = 'Reconnect to finish automatic device authorization. No new attendance can be saved until authorization is verified.';
@@ -70,15 +79,43 @@
         status.textContent = 'Reconnect to refresh the dashboard files. Existing saved attendance has not been deleted.';
       }
       // Reconnect to the same canonical dashboard, never to a standalone tool.
+      // Preserve any unsaved in-progress selections before reloading.
       window.addEventListener('online',async () => {
         const health = await window.AttendigoOfflineLifecycle?.checkReachability?.();
-        if (health?.ok && health?.dbAvailable) location.reload();
+        if (health?.ok && health?.dbAvailable) {
+          if (host.dataset.unsavedOfflineDrafts === 'true') {
+            status.textContent = 'Connection restored. Save your unsaved offline selections or click Retry connection to return online.';
+            return;
+          }
+          location.reload();
+        }
       });
       return !mount.hidden;
     })();
     return entering;
   }
   window.AttendigoInlineOffline = Object.freeze({ enter, active });
+  // WebKit and some mobile networks do not reliably emit an offline event.
+  // Use the existing lightweight reachability endpoint only while a verified
+  // dashboard is visible; the signed runtime remains the sole offline authority.
+  let probeInFlight = false;
+  async function checkConnection() {
+    if (activated || document.hidden || probeInFlight || !window.__attendigoVerifiedSession?.user) return;
+    if (navigator.onLine === false) { void enter(); return; }
+    probeInFlight = true;
+    try {
+      const health = await window.AttendigoOfflineLifecycle?.checkReachability?.(2500);
+      if (health && (health.offline || health.unreachable || health.status >= 500 ||
+          (health.status === 200 && !health.dbAvailable))) void enter();
+    } finally { probeInFlight = false; }
+  }
+  const monitor = setInterval(() => {
+    if (activated) clearInterval(monitor);
+    else void checkConnection();
+  }, 4000);
+  monitor?.unref?.();
   window.addEventListener('offline',() => void enter());
+  window.addEventListener('focus',() => void checkConnection());
+  document.addEventListener('visibilitychange',() => void checkConnection());
   if (navigator.onLine === false) void enter();
 })();

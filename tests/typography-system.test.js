@@ -74,7 +74,7 @@ test('static interface typography assets have balanced CSS rule blocks', () => {
     'admin-request-notifications.css', 'universal-notifications.css',
     'attendigo-login-refinement.css', 'attendigo-login-motion.css',
     'parent-admin.css', 'guardian-ui.css', 'sms.css', 'app-dialog.css',
-    'attendigo-sidebar-adaptive.css', 'styles.css', 'form-system.css',
+    'attendigo-sidebar-adaptive.css', 'form-system.css',
     'platform-setup.css', 'teacher-assignment-modal.css',
     'user-nav-reorg.css', 'photo-editor.css', 'special-program-ui.css',
     'sardo-monitor.css', 'responsive.css']) {

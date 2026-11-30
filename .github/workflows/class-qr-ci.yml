@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [fix/render-login-landing]
   push:
-    branches: [feature/schedule-qr-attendance]
+    branches: [fix/render-login-landing, staging/school-day-dry-run-20261120]
 jobs:
   node-tests:
     runs-on: ubuntu-latest

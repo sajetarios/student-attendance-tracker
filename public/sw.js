@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v490-role-navigation";
+const CACHE = "attendigo-v494-architecture-consolidation";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -12,8 +12,8 @@ const OFFLINE_REQUIRED = [
   "/offline-authorization-store.js?v=1",
   "/offline-snapshot-store.js?v=1",
   "/offline-qr-client.js?v=1",
-  "/offline-dashboard-runtime.js?v=5",
-  "/offline-inline.js?v=1",
+  "/offline-dashboard-runtime.js?v=6",
+  "/offline-inline.js?v=2",
   "/session-guard.js?v=8",
   "/offline-provisioning.js?v=2",
   "/offline-lifecycle.js?v=3",
@@ -34,14 +34,13 @@ const OFFLINE_REQUIRED = [
   "/student-qr-offline.js?v=4",
   "/student-qr-offline-page.js?v=5",
   "/student-qr-scanner.js?v=6",
-  "/student-qr-scanner.js?v=5",
   "/fonts/InterVariable.woff2",
   "/fonts/InterVariable-Italic.woff2",
   "/attendigo-brand.css?v=2",
-  "/attendigo-brand-refresh.css?v=1",
+  "/attendigo-brand-refresh.css?v=5",
   "/assets/attendigo-symbol-transparent.svg?v=5",
-  "/assets/attendigo-favicon.png?v=2",
-  "/assets/attendigo-apple-touch-icon.png?v=2",
+  "/assets/attendigo-favicon.png?v=3",
+  "/assets/attendigo-apple-touch-icon.png?v=3",
   "/manifest.webmanifest",
   "/vendor/html5-qrcode.min.js",
   "/assets/attendigo-official-lockup.svg?v=5"
@@ -89,9 +88,7 @@ const SHELL = [
   "/dashboard-polish.css?v=2",
   "/photo-editor.css?v=2",
   "/photo-editor.js?v=11",
-  "/photo-editor.js?v=9",
-  "/session-guard.js?v=6",
-  "/session-guard.js?v=7",
+  "/session-guard.js?v=8",
   "/flicker-diagnostics.js?v=1",
   "/school-header-responsive.js?v=2",
   "/student-portal-refinement.css?v=3",
@@ -100,7 +97,6 @@ const SHELL = [
   "/student-qr-offline.html",
   "/student-qr-offline-page.js?v=5",
   "/vendor/html5-qrcode.min.js",
-  "/session-guard.js?v=6",
   "/student-qr-scanner.js?v=6",
   "/parent-portal.js?v=6",
   "/parent-subject.js?v=1",
@@ -128,7 +124,6 @@ const SHELL = [
   "/class-qr-monitor-embedded.css?v=1",
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
-  "/portal.css?v=0.9.119",
   "/portal.js?v=252",
   "/attendigo-help-topics.js?v=4",
   "/attendigo-help-guide.js?v=4",
@@ -144,12 +139,10 @@ const SHELL = [
   "/department-monitor-refresh.css?v=1",
   "/department-dashboard-v2.css?v=2",
   "/department-dashboard-v2.js?v=2",
-  "/teacher-dashboard-v2.css?v=1",
-  "/teacher-dashboard-v2.js?v=1",
-  "/teacher-dashboard-v3.css?v=1",
+  "/teacher-dashboard.css?v=1",
+  "/teacher-dashboard.js?v=1",
   "/teacher-shortcuts-compact.css?v=1",
   "/teacher-teaching-overview.css?v=3",
-  "/teacher-dashboard-v3.js?v=1",
   "/teacher-teaching-overview.js?v=4",
   "/form48-report.js?v=25",
   "/missing-scan-ui.js?v=8",
@@ -220,15 +213,12 @@ const SHELL = [
   "/principal-trusted-campus.js?v=4",
   "/campus-location-ui.css?v=1",
   "/principal-dashboard.css?v=18",
-  "/school-memos.js?v=1",
   "/school-memos.css?v=1",
   "/school-memo-banner.js?v=9",
   "/school-memo-banner.css?v=9",
   "/school-memos-redirect.js?v=1",
   "/responsive.css?v=0.8.3",
   "/comfort-ui.css?v=0.8.8",
-  "/styles.css",
-  "/app.js",
   "/manifest.webmanifest",
   "/assets/attendigo-official-emblem.svg?v=5",
   "/assets/attendigo-official-lockup.svg?v=5",
@@ -442,8 +432,10 @@ self.addEventListener("fetch", event => {
       return offlineNavigationFallback(undefined, false);
     };
     event.respondWith((async () => {
+      const controller = request.mode === "navigate" && typeof AbortController === "function" ? new AbortController() : null;
+      const timer = controller && typeof setTimeout === "function" ? setTimeout(() => controller.abort(), 4500) : null;
       try {
-        const fresh = await fetch(request, { cache: "no-store" });
+        const fresh = await fetch(request, { cache: "no-store", ...(controller ? { signal: controller.signal } : {}) });
         if (request.mode === "navigate" && fresh.status >= 500 && ["/portal.html", "/student-portal.html"].includes(url.pathname)) {
           return await fallback();
         }
@@ -451,6 +443,8 @@ self.addEventListener("fetch", event => {
       } catch (error) {
         if (request.mode === 'navigate') return await fallback();
         throw error;
+      } finally {
+        if (timer !== null) clearTimeout(timer);
       }
     })());
     return;
@@ -467,7 +461,7 @@ self.addEventListener("fetch", event => {
         cache.put(request, fresh.clone()).catch(() => {});
         return fresh;
       } catch {
-        return (await caches.match(request)) || Response.error();
+        return (await caches.match(request)) || (await caches.match(request, { ignoreSearch: true })) || Response.error();
       }
     })());
     return;
@@ -477,7 +471,7 @@ self.addEventListener("fetch", event => {
   // Keep scheduling and shared notification UI fresh without breaking offline operation.
   // Notifications change often; always prefer online JS/CSS to avoid old large-text layouts.
   // Unlike cache-first general assets, these role-critical resources prefer the deployed version.
-  if (['/universal-notifications.js','/universal-notifications.css','/portal.js','/offline-attendance.js','/attendance-sync-center.js','/attendigo-help.css','/missing-scan-ui.js','/missing-scan-ui.css','/parent-push.js','/parent-push.css','/parent-subject.js','/parent-subject.css','/parent-portal.js','/parent-dashboard.js','/parent-admin.js','/parent-admin.css','/school-memo-banner.js','/school-memo-banner.css','/school-memos-redirect.js','/school-memos.js','/school-memos.css','/principal-dashboard.js','/principal-trusted-campus.js','/principal-dashboard.css','/leave-approval-inbox.js','/leave-approval-inbox.css','/staff-leave-ui.js','/staff-leave-ui.css','/leave-status-indicator.css','/special-program-batch-ui.js','/learner-roster-view.js','/learner-roster-view.css','/student-name-format.js','/teacher-learner-roster.css','/portal.css','/guardian-ui.js','/manual-folio.js','/manual-folio.css','/schedule-form-layout.css','/schedule-workspace-ui.js','/teacher-assignment-modal.css','/smart-attendance-overview.css','/role-controls-responsive.css','/typography.css','/attendigo-layout-density.css','/attendigo-metric-icons.css','/app-dialog.css','/app-dialog.js','/form48-intelligence.js','/staff-ob-ui.js','/locator-slip-ui.js','/locator-template-library.js','/central-locator-ui.js','/locator-table-suggest.js','/locator-field-library.js','/document-branding.css','/form48-bulk-ui.js','/admin-request-notifications.js','/gate-offline-review.js','/gate-offline.js','/planner.js','/platform-plans-ui.js','/class-qr-teacher.js','/shs-school-ui.js','/flicker-diagnostics.js','/mobile-overflow-repair.css','/user-management-readability.css','/form48-report.css','/form48-report.js','/class-qr-monitor.js','/class-qr-monitor-embedded.css','/class-qr-dashboard-link.js','/attendigo-form-overlap-guard.css','/school-weather-widget.js','/attendigo-signature.css','/simplified-workspace.js','/campus-location-ui.css','/staff-department-location.js','/staff-lunch-ui.js'].includes(url.pathname)) {
+  if (['/universal-notifications.js','/universal-notifications.css','/portal.js','/offline-attendance.js','/attendance-sync-center.js','/attendigo-help.css','/missing-scan-ui.js','/missing-scan-ui.css','/parent-push.js','/parent-push.css','/parent-subject.js','/parent-subject.css','/parent-portal.js','/parent-dashboard.js','/parent-admin.js','/parent-admin.css','/school-memo-banner.js','/school-memo-banner.css','/school-memos-redirect.js','/school-memos.css','/principal-dashboard.js','/principal-trusted-campus.js','/principal-dashboard.css','/leave-approval-inbox.js','/leave-approval-inbox.css','/staff-leave-ui.js','/staff-leave-ui.css','/leave-status-indicator.css','/special-program-batch-ui.js','/learner-roster-view.js','/learner-roster-view.css','/student-name-format.js','/teacher-learner-roster.css','/portal.css','/guardian-ui.js','/manual-folio.js','/manual-folio.css','/schedule-form-layout.css','/schedule-workspace-ui.js','/teacher-assignment-modal.css','/smart-attendance-overview.css','/role-controls-responsive.css','/typography.css','/attendigo-layout-density.css','/attendigo-metric-icons.css','/app-dialog.css','/app-dialog.js','/form48-intelligence.js','/staff-ob-ui.js','/locator-slip-ui.js','/locator-template-library.js','/central-locator-ui.js','/locator-table-suggest.js','/locator-field-library.js','/document-branding.css','/form48-bulk-ui.js','/admin-request-notifications.js','/gate-offline-review.js','/gate-offline.js','/planner.js','/platform-plans-ui.js','/class-qr-teacher.js','/shs-school-ui.js','/flicker-diagnostics.js','/mobile-overflow-repair.css','/user-management-readability.css','/form48-report.css','/form48-report.js','/class-qr-monitor.js','/class-qr-monitor-embedded.css','/class-qr-dashboard-link.js','/attendigo-form-overlap-guard.css','/school-weather-widget.js','/attendigo-signature.css','/simplified-workspace.js','/campus-location-ui.css','/staff-department-location.js','/staff-lunch-ui.js'].includes(url.pathname)) {
     event.respondWith((async () => {
       try {
         const fresh = await fetch(request, { cache: 'no-store' });
@@ -486,7 +480,7 @@ self.addEventListener("fetch", event => {
         cache.put(request, fresh.clone()).catch(() => {});
         return fresh;
       } catch {
-        return (await caches.match(request)) || Response.error();
+        return (await caches.match(request)) || (await caches.match(request, { ignoreSearch: true })) || Response.error();
       }
     })());
     return;
@@ -501,7 +495,7 @@ self.addEventListener("fetch", event => {
         if (fresh.ok) return fresh;
         throw Error("Photo editor fetch failed");
       } catch {
-        return (await caches.match(request)) || Response.error();
+        return (await caches.match(request)) || (await caches.match(request, { ignoreSearch: true })) || Response.error();
       }
     })());
     return;

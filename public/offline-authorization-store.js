@@ -44,11 +44,14 @@
  // Call only after a successful authenticated context fetch. A new attempt
  // locks the previous role authorization; incomplete provisioning fails closed.
  async function checkpoint(role){const row=await read(role);return row?.generation??null;}
+ const MAX_CLOCK_SKEW_MS=10*60*1000;
  async function begin(role,context,expectedGeneration){
   roleKey(role);
   if(!validScope(role,context?.expected)||!Number.isSafeInteger(context.serverTime)||
      !Number.isSafeInteger(context.expiresAt)||context.expiresAt<=context.serverTime||
      !context.trustedIssuer||!context.kid)throw Error('Invalid online authorization context');
+  const localNow=Date.now(),clockOffsetMs=context.serverTime-localNow;
+  if(Math.abs(clockOffsetMs)>MAX_CLOCK_SKEW_MS)throw Error('Device clock differs from school server time by more than 10 minutes');
   const id=generation();
   const started=await transact(role,'readwrite',(old,store)=>{
    if(expectedGeneration!==undefined&&(old?.generation??null)!==expectedGeneration)return false;
@@ -59,43 +62,51 @@
   const ok=await transact(role,'readwrite',(row,store)=>{
    if(row?.generation!==id||row.state!=='PROVISIONING')return false;
    store.put({...row,device,expected:context.expected,trustedIssuer:context.trustedIssuer,
-    kid:context.kid,contextExpiresAt:context.expiresAt,serverTime:context.serverTime});
+    kid:context.kid,contextExpiresAt:context.expiresAt,serverTime:context.serverTime,clockOffsetMs});
    return true;
   });
   if(!ok)throw Error('Offline provisioning superseded');
   return {generation:id,devicePublicKey:device.publicKey};
  }
  async function complete(role,id,lease,confirmedContext){
-  const row=await read(role),now=Date.now();
+  const row=await read(role),localNow=Date.now();
   if(row?.generation!==id||row.state!=='PROVISIONING'||!row.device||
      !sameScope(row.expected,confirmedContext?.expected)||row.kid!==confirmedContext.kid||
      !Number.isSafeInteger(confirmedContext.serverTime)||!Number.isSafeInteger(confirmedContext.expiresAt)||
-     now<row.serverTime||now<confirmedContext.serverTime)return false;
+     confirmedContext.serverTime<row.serverTime)return false;
+  const clockOffsetMs=confirmedContext.serverTime-localNow;
+  if(Math.abs(clockOffsetMs)>MAX_CLOCK_SKEW_MS)return false;
+  const effectiveNow=localNow+clockOffsetMs;
+  if(effectiveNow<row.serverTime||effectiveNow<confirmedContext.serverTime)return false;
   const verifier=window.AttendigoOfflineLeaseCrypto;
   if(await verifier.thumbprint(row.trustedIssuer)!==row.kid||
      await verifier.thumbprint(confirmedContext.trustedIssuer)!==row.kid)return false;
   const c=await verifier.verifyLease({lease,trustedIssuer:row.trustedIssuer,expected:row.expected,
-   device:row.device,now,lastObservedAt:row.serverTime});
+   device:row.device,now:effectiveNow,lastObservedAt:row.serverTime});
   if(!c||c.expiresAt>confirmedContext.expiresAt||c.issuedAt<row.serverTime)return false;
   return transact(role,'readwrite',(latest,store)=>{
+   const commitLocal=Date.now();
    if(latest?.generation!==id||latest.state!=='PROVISIONING')return false;
-   if(Date.now()<now||Date.now()>=c.expiresAt)return false;
-   store.put({...latest,state:'AUTHORIZED',lease,lastObservedAt:Date.now()});return true;
+   if(commitLocal<localNow||commitLocal+clockOffsetMs>=c.expiresAt)return false;
+   store.put({...latest,state:'AUTHORIZED',lease,clockOffsetMs,lastObservedAt:commitLocal});return true;
   });
  }
  async function authorize(role){
   try{
-   const row=await read(role),now=Date.now();
-   if(row?.state!=='AUTHORIZED'||!validScope(role,row.expected))return null;
+   const row=await read(role),localNow=Date.now();
+   if(row?.state!=='AUTHORIZED'||!validScope(role,row.expected)||!Number.isSafeInteger(row.lastObservedAt))return null;
+   const clockOffsetMs=Number.isSafeInteger(row.clockOffsetMs)&&Math.abs(row.clockOffsetMs)<=MAX_CLOCK_SKEW_MS?row.clockOffsetMs:0;
+   if(localNow<row.lastObservedAt)return null;
    const c=await window.AttendigoOfflineLeaseCrypto.verifyLease({lease:row.lease,
-    trustedIssuer:row.trustedIssuer,expected:row.expected,device:row.device,now,lastObservedAt:row.lastObservedAt});
+    trustedIssuer:row.trustedIssuer,expected:row.expected,device:row.device,
+    now:localNow+clockOffsetMs,lastObservedAt:row.lastObservedAt+clockOffsetMs});
    if(!c)return null;
    return await transact(role,'readwrite',(latest,store)=>{
-    const current=Date.now();
+    const currentLocal=Date.now();
     if(latest?.generation!==row.generation||latest.state!=='AUTHORIZED'||
-       !Number.isSafeInteger(latest.lastObservedAt)||current<now||current<latest.lastObservedAt||
-       current>=c.expiresAt)return null;
-    store.put({...latest,lastObservedAt:current});return c;
+       !Number.isSafeInteger(latest.lastObservedAt)||currentLocal<localNow||currentLocal<latest.lastObservedAt||
+       currentLocal+clockOffsetMs>=c.expiresAt)return null;
+    store.put({...latest,lastObservedAt:currentLocal});return c;
    });
   }catch{return null;}
  }
@@ -141,5 +152,5 @@
   const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},row.device.privateKey,bytes);
   return new Uint8Array(sig);
  }
- window.AttendigoOfflineAuthorizationStore=Object.freeze({checkpoint,begin,complete,authorize,revoke,revokeAll,revokeOtherRoles,getDevicePublicKey,signWithDeviceKey});
+ window.AttendigoOfflineAuthorizationStore=Object.freeze({MAX_CLOCK_SKEW_MS,checkpoint,begin,complete,authorize,revoke,revokeAll,revokeOtherRoles,getDevicePublicKey,signWithDeviceKey});
 })();

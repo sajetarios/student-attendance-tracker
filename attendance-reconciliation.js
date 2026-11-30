@@ -50,7 +50,7 @@ function calculateObBoundaryGaps(slots,hours,coverage){
  // Only a plausible pair of verified session boundaries supports a timing penalty.
  // Never infer an absent session or count an OB-related movement as a clock punch.
  for(let i=0;i<4;i+=2){
-  if(a[i]!==null&&a[i+1]!==null&&a[i]>a[i+1])return null;
+  if(a[i]!==null&&a[i+1]!==null&&a[i]>=a[i+1])return null;
  }
  let lateMinutes=0,undertimeMinutes=0,evaluatedSessions=0;
  for(let i=0;i<4;i+=2){

@@ -62,7 +62,27 @@ function registerManualAttendanceRoutes(app,pool,{authenticateSchoolClient,requi
        [req.auth.schoolId,date,periodId]);
      if(suspended.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'This class is suspended. Recorded learner attendance is preserved; do not enter new absences for the cancelled period.',code:'CLASS_SUSPENDED'});}
      const signed=await client.query('SELECT 1 FROM class_attendance_finalizations WHERE school_id=$1 AND period_id=$2 AND school_date=$3 AND finalized=TRUE',[req.auth.schoolId,periodId,date]);
-       if(signed.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'This register is finalized. Reopen it before editing marks.',code:'FINALIZED_REGISTER'});}
+     if(signed.rowCount){
+       // Safe idempotent retry: if every mark in this payload already matches the
+       // committed DB state (e.g. lost ack before finalization), acknowledge cleanly.
+       let allAlreadyMatch=true;
+       for(const m of marks){
+         const existing=await client.query(
+           'SELECT status,note FROM manual_attendance_marks WHERE school_id=$1 AND period_id=$2 AND student_id=$3 AND school_date=$4',
+           [req.auth.schoolId,periodId,m.studentId,date]
+         );
+         const note=(m.note||'').trim();
+         if(!existing.rowCount||existing.rows[0].status!==m.status||(existing.rows[0].note||'').trim()!==note){
+           allAlreadyMatch=false;break;
+         }
+       }
+       if(allAlreadyMatch){
+         await client.query('COMMIT');
+         return res.json({saved:marks.length,date,periodId,alreadyRecorded:true});
+       }
+       await client.query('ROLLBACK');
+       return res.status(409).json({error:'This register is finalized. Reopen it before editing marks.',code:'FINALIZED_REGISTER'});
+     }
        // Scope is checked in the database, including the active school-year enrollment.
      const changed=[];
      for(const m of marks){
@@ -77,7 +97,7 @@ function registerManualAttendanceRoutes(app,pool,{authenticateSchoolClient,requi
          WHERE school_id=$1 AND period_id=$2 AND student_id=$3 AND school_date=$4 FOR UPDATE`,
          [req.auth.schoolId,periodId,m.studentId,date]);
        const prior=current.rows[0],note=(m.note||'').trim();
-       if(prior&&prior.status===m.status&&prior.note===note)continue; // Safe retry.
+       if(prior&&prior.status===m.status&&(prior.note||'').trim()===note)continue; // Safe retry.
        if(prior&&(!Number.isSafeInteger(m.expectedRevision) || String(m.expectedRevision)!==String(prior.revision))){
          await client.query('ROLLBACK');
          return res.status(409).json({error:'Attendance changed on the server for learner '+m.studentId+'. Reload the register and review your unsynced draft; no marks were overwritten.',studentId:m.studentId,code:'STALE_MANUAL_MARK'});
@@ -155,19 +175,27 @@ function registerManualAttendanceRoutes(app,pool,{authenticateSchoolClient,requi
      return res.json({ok:true,action});
    }catch(err){console.error('Teacher note update failed:',err.message);return res.status(500).json({error:'Unable to update teacher note.'})}
  });
+ const dateAuthorizedFilter = `AND (
+   EXISTS(SELECT 1 FROM teacher_period_assignments ta WHERE ta.school_id=m.school_id AND ta.period_id=m.period_id AND ta.teacher_user_id=$3)
+   OR EXISTS(SELECT 1 FROM class_periods cp JOIN class_adviser_assignments ca ON ca.school_id=cp.school_id AND ca.grade_level=cp.grade_level AND ca.section=cp.section WHERE cp.school_id=m.school_id AND cp.period_id=m.period_id AND ca.adviser_user_id=$3)
+   OR EXISTS(SELECT 1 FROM teacher_period_substitutions ts WHERE ts.school_id=m.school_id AND ts.period_id=m.period_id AND ts.substitute_teacher_user_id=$3 AND ts.status='ACTIVE' AND m.school_date BETWEEN ts.start_date AND ts.end_date)
+   OR EXISTS(SELECT 1 FROM schedule_day_adjustments da WHERE da.school_id=m.school_id AND da.period_id=m.period_id AND da.teacher_user_id=$3 AND da.school_date=m.school_date AND da.adjustment_type<>'CANCEL')
+ )`;
  app.get('/api/manual-attendance/history',...auth,async(req,res)=>{
    const {periodId,date}=req.query;
    const page=Math.max(0,Math.min(999,Number.parseInt(String(req.query.page||'0'),10)||0));
    if(!/^[0-9a-f-]{36}$/i.test(String(periodId||''))||!validDate(date))return res.status(400).json({error:'Select a class and date.'});
    try{
      if(!await authorizedPeriod(pool,req,periodId,date))return res.status(403).json({error:'Class access denied.'});
-     const params=[req.auth.schoolId,periodId];
-     const total=await pool.query('SELECT count(*)::int AS total FROM manual_attendance_marks WHERE school_id=$1 AND period_id=$2',params);
+     const isTeacher=req.auth.role==='TEACHER';
+     const scopeClause=isTeacher?dateAuthorizedFilter:'';
+     const params=isTeacher?[req.auth.schoolId,periodId,req.auth.userId]:[req.auth.schoolId,periodId];
+     const total=await pool.query(`SELECT count(*)::int AS total FROM manual_attendance_marks m WHERE m.school_id=$1 AND m.period_id=$2 ${scopeClause}`,params);
      const rows=await pool.query(`SELECT m.student_id AS "studentId",s.full_name AS "fullName",
        m.school_date::text AS date,m.status,m.note,m.updated_at AS "updatedAt"
        FROM manual_attendance_marks m JOIN students s ON s.school_id=m.school_id AND s.student_id=m.student_id
-       WHERE m.school_id=$1 AND m.period_id=$2 ORDER BY m.school_date DESC,s.full_name ASC
-       LIMIT 10 OFFSET $3`,[...params,page*10]);
+       WHERE m.school_id=$1 AND m.period_id=$2 ${scopeClause} ORDER BY m.school_date DESC,s.full_name ASC
+       LIMIT 10 OFFSET $${params.length+1}`,[...params,page*10]);
      return res.json({records:rows.rows,page,total:total.rows[0].total,pageSize:10});
    }catch(err){console.error('Manual attendance history failed:',err.message);return res.status(500).json({error:'Unable to load attendance history.'})}
  });
@@ -178,18 +206,20 @@ function registerManualAttendanceRoutes(app,pool,{authenticateSchoolClient,requi
  app.get('/api/manual-attendance/conflicts',...auth,async(req,res)=>{
    const {periodId}=req.query||{};
    const page=Math.max(0,Math.min(999,Number.parseInt(String(req.query.page||'0'),10)||0));
-   const date=req.query.date||new Date().toISOString().slice(0,10);
+   const date=req.query.date||require('./staff-lunch-routes').manilaDate();
    if(!/^[0-9a-f-]{36}$/i.test(String(periodId||''))||!validDate(date))return res.status(400).json({error:'Choose an assigned class and valid date.'});
    try{
      if(!await authorizedPeriod(pool,req,periodId,date))return res.status(403).json({error:'You cannot review this class.'});
+     const isTeacher=req.auth.role==='TEACHER';
+     const scopeClause=isTeacher?dateAuthorizedFilter:'';
      const base=`FROM manual_attendance_marks m
        JOIN students s ON s.school_id=m.school_id AND s.student_id=m.student_id
        JOIN attendance_events e ON e.school_id=m.school_id
         AND e.student_id=m.student_id AND e.school_date=m.school_date AND e.period_id=m.period_id
         AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
         AND e.sync_status='ACCEPTED'
-       WHERE m.school_id=$1 AND m.period_id=$2 AND m.status IN ('ABSENT','EXCUSED')`;
-     const params=[req.auth.schoolId,periodId];
+       WHERE m.school_id=$1 AND m.period_id=$2 AND m.status IN ('ABSENT','EXCUSED') ${scopeClause}`;
+     const params=isTeacher?[req.auth.schoolId,periodId,req.auth.userId]:[req.auth.schoolId,periodId];
      const count=await pool.query('SELECT count(DISTINCT (m.student_id,m.school_date))::int AS total '+base,params);
      const rows=await pool.query(`SELECT DISTINCT ON (m.student_id,m.school_date)
        m.student_id AS "studentId",s.full_name AS "fullName",
@@ -198,7 +228,7 @@ function registerManualAttendanceRoutes(app,pool,{authenticateSchoolClient,requi
        e.late AS "qrLate",m.updated_at AS "manualUpdatedAt"
        ${base}
        ORDER BY m.student_id,m.school_date DESC,e.received_at_server DESC
-       LIMIT 10 OFFSET $3`,[...params,page*10]);
+       LIMIT 10 OFFSET $${params.length+1}`,[...params,page*10]);
      return res.json({records:rows.rows,page,total:count.rows[0].total,pageSize:10});
    }catch(error){console.error('Manual/QR conflicts read failed:',error.message);return res.status(500).json({error:'Could not load verified attendance conflicts.'});}
  });

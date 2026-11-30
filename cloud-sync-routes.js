@@ -4,7 +4,18 @@ const crypto = require('node:crypto');
 const {receiveCloudOperation,NeedsReview} = require('./cloud-mixed-operations');
 
 const SECRET = () => process.env.CLOUD_SYNC_SHARED_SECRET || '';
-const secretReady = () => SECRET().length >= 32;
+function secretForSchool(schoolCode = '') {
+  const code = String(schoolCode || '').trim();
+  if (code) {
+    try {
+      const map = JSON.parse(process.env.CLOUD_SYNC_SCHOOL_SECRETS_JSON || '{}');
+      const found = Object.entries(map).find(([key]) => key.toLowerCase() === code.toLowerCase())?.[1];
+      if (typeof found === 'string' && found.length >= 32) return found;
+    } catch { /* fallback to global secret if configured */ }
+  }
+  return SECRET();
+}
+const secretReady = (schoolCode = '') => secretForSchool(schoolCode).length >= 32;
 const sign = (secret, timestamp, nonce, body) => crypto.createHmac('sha256', secret)
   .update(`${timestamp}.${nonce}.`).update(body).digest('hex');
 const safeEqualHex = (left, right) => {
@@ -12,11 +23,11 @@ const safeEqualHex = (left, right) => {
   return crypto.timingSafeEqual(Buffer.from(left, 'hex'), Buffer.from(right, 'hex'));
 };
 
-function signedHeaders(body = '') {
+function signedHeaders(body = '', schoolCode = '') {
   const timestamp = String(Date.now());
   const nonce = crypto.randomUUID();
   return { 'X-Cloud-Timestamp': timestamp, 'X-Cloud-Nonce': nonce,
-    'X-Cloud-Signature': sign(SECRET(), timestamp, nonce, body) };
+    'X-Cloud-Signature': sign(secretForSchool(schoolCode), timestamp, nonce, body) };
 }
 
 function verifyCloudSignature(req, res, next) {
@@ -54,9 +65,18 @@ function verifySchoolCloudSignature(req,res,next) {
   return next();
 }
 
+// Environment settings are applied at process startup. Share this gate between
+// startup scheduling and manual outbox processing; never log credential values.
+function cloudSyncConfigured(env = process.env) {
+  if (typeof env.CLOUD_SYNC_SHARED_SECRET === 'string' && env.CLOUD_SYNC_SHARED_SECRET.length >= 32) return true;
+  try {
+    const map = JSON.parse(env.CLOUD_SYNC_SCHOOL_SECRETS_JSON || '{}');
+    return Object.values(map).some(v => typeof v === 'string' && v.length >= 32);
+  } catch { return false; }
+}
 let processingCloudOutbox = false;
-async function processCloudSyncOutbox(pool) {
-  if(!secretReady())return {sent:0,failed:0,review:0,skipped:true};
+async function processCloudSyncOutbox(pool, { schoolId = null } = {}) {
+  if(!cloudSyncConfigured())return {sent:0,failed:0,review:0,skipped:true};
   if(processingCloudOutbox)return {sent:0,failed:0,review:0,skipped:true};
   processingCloudOutbox=true;
   try {
@@ -65,6 +85,9 @@ async function processCloudSyncOutbox(pool) {
       await pool.query(`UPDATE ${table} SET status='RETRY',next_attempt_at=NOW(),updated_at=NOW()
         WHERE status='PROCESSING' AND updated_at<NOW()-INTERVAL '15 minutes'`);
     }
+    // Select only actionable rows (PENDING/RETRY/PROCESSING) for schools that do NOT
+    // have an earlier unresolved REVIEW row, so one school's REVIEW items never fill
+    // the global LIMIT 100 and starve other schools.
     const selected=await pool.query(`
       SELECT q.kind,q."rowId",q."operationId",q."schoolId",
         s.school_code AS "schoolCode",c.cloud_base_url AS "cloudBaseUrl",
@@ -73,21 +96,29 @@ async function processCloudSyncOutbox(pool) {
         SELECT 'QR_SCAN'::text AS kind,outbox_id::text AS "rowId",
           event_id AS "operationId",school_id AS "schoolId",payload,
           status,next_attempt_at AS "nextAttemptAt",created_at AS "createdAt"
-        FROM school_cloud_sync_outbox WHERE status IN ('PENDING','RETRY','PROCESSING','REVIEW')
+        FROM school_cloud_sync_outbox WHERE status IN ('PENDING','RETRY','PROCESSING')
         UNION ALL
         SELECT operation_type AS kind,operation_id::text AS "rowId",
           operation_id AS "operationId",school_id AS "schoolId",payload,
           status,next_attempt_at AS "nextAttemptAt",created_at AS "createdAt"
-        FROM school_cloud_sync_operations WHERE status IN ('PENDING','RETRY','PROCESSING','REVIEW')
+        FROM school_cloud_sync_operations WHERE status IN ('PENDING','RETRY','PROCESSING')
       ) q
       JOIN school_cloud_sync_settings c ON c.school_id=q."schoolId"
         AND c.enabled=TRUE AND c.cloud_base_url IS NOT NULL
       JOIN schools s ON s.school_id=q."schoolId" AND s.active=TRUE
-      ORDER BY q."createdAt" ASC,q.kind ASC,q."rowId" ASC LIMIT 100`);
+      WHERE ($1::uuid IS NULL OR q."schoolId"=$1::uuid)
+        AND NOT EXISTS (
+          SELECT 1 FROM school_cloud_sync_outbox r WHERE r.school_id=q."schoolId" AND r.status IN ('REVIEW') AND r.created_at <= q."createdAt"
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM school_cloud_sync_operations r WHERE r.school_id=q."schoolId" AND r.status IN ('REVIEW') AND r.created_at <= q."createdAt"
+        )
+      ORDER BY q."createdAt" ASC,q.kind ASC,q."rowId" ASC LIMIT 100`, [schoolId]);
     let sent=0,failed=0,review=0;
     const blockedSchools=new Set();
     for(const row of selected.rows){
       if(blockedSchools.has(String(row.schoolId)))continue;
+      if(!secretReady(row.schoolCode)){blockedSchools.add(String(row.schoolId));continue;}
       const due=new Date(row.nextAttemptAt).getTime()<=Date.now();
       if(row.status==='REVIEW' || row.status==='PROCESSING' || !due){
         blockedSchools.add(String(row.schoolId));
@@ -107,7 +138,7 @@ async function processCloudSyncOutbox(pool) {
           : {schoolCode:row.schoolCode,operation:row.payload});
         const endpoint=legacy?'/api/cloud-sync/receive':'/api/cloud-sync/receive-operations';
         const response=await fetch(row.cloudBaseUrl.replace(/\/+$/,'')+endpoint,{
-          method:'POST',headers:{'Content-Type':'application/json',...signedHeaders(body)},
+          method:'POST',headers:{'Content-Type':'application/json',...signedHeaders(body, row.schoolCode)},
           body,signal:AbortSignal.timeout(15000)
         });
         const data=await response.json().catch(()=>({}));
@@ -417,31 +448,38 @@ function registerCloudSyncRoutes(app, pool, { authenticateSchoolClient, requireS
     if(rawUrl){
       if(rawUrl.length>500)return res.status(400).json({error:'Cloud address must be 500 characters or fewer.'});
       let parsed;try{parsed=new URL(rawUrl);}catch{return res.status(400).json({error:'Enter a valid cloud server address.'});}
-      const localHost=['localhost','127.0.0.1','[::1]'].includes(parsed.hostname);
+      const host = parsed.hostname.toLowerCase();
+      const localHost=['localhost','127.0.0.1','[::1]'].includes(host);
+      const privateOrMeta = /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.|::1$|fc|fd|fe80)/i.test(host.replace(/^\[|\]$/g,''));
+      if(process.env.NODE_ENV==='production' && (localHost || privateOrMeta))
+        return res.status(400).json({error:'Private, loopback, and metadata addresses are not allowed for cloud forwarding in production.'});
       if(!(parsed.protocol==='https:'||(parsed.protocol==='http:'&&localHost))||parsed.username||parsed.password||parsed.search||parsed.hash)return res.status(400).json({error:'Use HTTPS for remote servers. Credentials, query strings, and fragments are not allowed.'});
       normalizedUrl=parsed.toString().replace(/\/+$/,'');
     }
-    if(enabled&&(!normalizedUrl||!secretReady()))return res.status(400).json({error:'Set the cloud address and configure CLOUD_SYNC_SHARED_SECRET on both servers before enabling forwarding.'});
     try{
+      const codeRow=await pool.query('SELECT school_code FROM schools WHERE school_id=$1',[req.auth.schoolId]);
+      const sc=codeRow.rows[0]?.school_code||'';
+      if(enabled&&(!normalizedUrl||!secretReady(sc)))return res.status(400).json({error:'Set the cloud address and configure a cloud sync secret on both servers before enabling forwarding.'});
       await pool.query(`INSERT INTO school_cloud_sync_settings(school_id,cloud_base_url,enabled,updated_by_user_id,updated_at)
         VALUES($1,$2,$3,$4,NOW()) ON CONFLICT(school_id) DO UPDATE SET cloud_base_url=EXCLUDED.cloud_base_url,
         enabled=EXCLUDED.enabled,updated_by_user_id=EXCLUDED.updated_by_user_id,updated_at=NOW()`,[req.auth.schoolId,normalizedUrl,enabled,req.auth.userId]);
       await pool.query(`INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)
         VALUES($1,'SCHOOL',$2,'SCHOOL_ADMIN_UPDATE_CLOUD_SYNC_SETTINGS','cloud_sync_settings',$1::text,$3::jsonb)`,
         [req.auth.schoolId,req.auth.userId,JSON.stringify({cloudBaseUrl:normalizedUrl,enabled})]);
-      return res.json({ok:true,cloudBaseUrl:normalizedUrl||'',enabled,configured:Boolean(normalizedUrl)&&secretReady(),message:enabled?'Cloud attendance forwarding is enabled. New accepted attendance events will sync automatically.':'Cloud destination saved; forwarding is paused.'});
+      return res.json({ok:true,cloudBaseUrl:normalizedUrl||'',enabled,configured:Boolean(normalizedUrl)&&secretReady(sc),message:enabled?'Cloud attendance forwarding is enabled. New accepted attendance events will sync automatically.':'Cloud destination saved; forwarding is paused.'});
     }catch(err){console.error('Cloud sync settings save failed:',err.message);return res.status(500).json({error:'Could not save cloud sync settings.'});}
   });
 
   app.post('/api/cloud-sync/test', authenticateSchoolClient, requireSchoolAdmin, async (req,res)=>{
-    const config=await pool.query('SELECT cloud_base_url AS url FROM school_cloud_sync_settings WHERE school_id=$1 AND enabled=TRUE',[req.auth.schoolId]);
-    if(!config.rowCount||!secretReady())return res.status(400).json({error:'Configure a destination, shared secret, and enable cloud forwarding first.'});
     try{
+      const config=await pool.query('SELECT cloud_base_url AS url FROM school_cloud_sync_settings WHERE school_id=$1 AND enabled=TRUE',[req.auth.schoolId]);
       const code=await pool.query('SELECT school_code FROM schools WHERE school_id=$1',[req.auth.schoolId]);
       if(!code.rowCount)return res.status(404).json({error:'School is unavailable.'});
-      const payload=JSON.stringify({schoolCode:code.rows[0].school_code});
+      const sc=code.rows[0].school_code;
+      if(!config.rowCount||!secretReady(sc))return res.status(400).json({error:'Configure a destination, shared secret, and enable cloud forwarding first.'});
+      const payload=JSON.stringify({schoolCode:sc});
       const response=await fetch(`${config.rows[0].url.replace(/\/+$/,'')}/api/cloud-sync/health-school`,{
-        method:'POST',headers:{'Content-Type':'application/json',...signedHeaders(payload)},
+        method:'POST',headers:{'Content-Type':'application/json',...signedHeaders(payload, sc)},
         body:payload,signal:AbortSignal.timeout(10000)
       });
       const body=await response.json().catch(()=>({}));
@@ -451,12 +489,13 @@ function registerCloudSyncRoutes(app, pool, { authenticateSchoolClient, requireS
     }catch(err){return res.status(502).json({error:err.message||'Could not reach the cloud server.'});}
   });
 
-  app.post('/api/cloud-sync/run', authenticateSchoolClient, requireSchoolAdmin, async (_req,res)=>{
-    try{return res.json(await processCloudSyncOutbox(pool));}
+  app.post('/api/cloud-sync/run', authenticateSchoolClient, requireSchoolAdmin, async (req,res)=>{
+    try{return res.json(await processCloudSyncOutbox(pool, { schoolId: req.auth.schoolId }));}
     catch(err){console.error('Cloud sync run failed:',err.message);return res.status(500).json({error:'Could not run cloud sync.'});}
   });
 }
 
 module.exports = registerCloudSyncRoutes;
 module.exports.processCloudSyncOutbox = processCloudSyncOutbox;
+module.exports.cloudSyncConfigured = cloudSyncConfigured;
 module.exports.verifySchoolCloudSignature = verifySchoolCloudSignature;

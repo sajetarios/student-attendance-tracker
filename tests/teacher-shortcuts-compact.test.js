@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const read=f=>fs.readFileSync('public/'+f,'utf8');
 const html=read('portal.html'),style=read('teacher-shortcuts-compact.css'),worker=read('sw.js');
-const portal=read('portal.js'),teacherV2=read('teacher-dashboard-v2.js');
+const portal=read('portal.js'),teacherV2=read('teacher-dashboard.js');
 
 test('teacher shortcuts retain original navigation, roles and designated SF2 action',()=>{
   const card=html.match(/id="quickActionsCard"[\s\S]*?<\/section>/)?.[0];

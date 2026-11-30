@@ -89,22 +89,26 @@ function registerStudentManagementRoutes(app,pool,auth){
   catch(e){res.status(400).json({error:e.message||'Could not read import file.'});}
  });
  app.post('/api/students/import/commit',authenticateSchoolClient,manager,async(req,res)=>{
-  let rows;try{rows=await readRows(req.body||{});}catch(e){return res.status(400).json({error:e.message});}
-  const checked=await preview(req,rows),bad=checked.filter(r=>r.action==='ERROR');if(bad.length)return res.status(409).json({error:'Import has errors. Correct the file and preview again.',rows:bad});
+  let rows,checked;
+  try{rows=await readRows(req.body||{});checked=await preview(req,rows);}catch(e){return res.status(400).json({error:e.message||'Could not read import file.'});}
+  const bad=checked.filter(r=>r.action==='ERROR');if(bad.length)return res.status(409).json({error:'Import has errors. Correct the file and preview again.',rows:bad});
   const actionable=checked.filter(r=>r.action!=='SKIP');
   if(!actionable.length)return res.json({ok:true,created:0,updated:0,skipped:checked.length,total:0,message:'All listed students already exist; no records changed.'});
   const c=await pool.connect();let created=0,updated=0,skipped=checked.length-actionable.length;
   try{
    await c.query('BEGIN');const y=await c.query("SELECT school_year_id FROM school_years WHERE school_id=$1 AND status='ACTIVE' FOR SHARE",[req.auth.schoolId]);
    for(const r of actionable){
-    const saved=await c.query(`INSERT INTO students(school_id,student_id,lrn,full_name,grade_level,section,parent_name,parent_mobile,sex,qr_token)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,gen_random_uuid())
-     ON CONFLICT(student_id) DO UPDATE SET lrn=COALESCE(EXCLUDED.lrn,students.lrn),full_name=EXCLUDED.full_name,parent_name=COALESCE(NULLIF(EXCLUDED.parent_name,''),students.parent_name),parent_mobile=COALESCE(NULLIF(EXCLUDED.parent_mobile,''),students.parent_mobile),sex=EXCLUDED.sex,qr_token=COALESCE(students.qr_token,EXCLUDED.qr_token),updated_at=NOW()
-     WHERE students.school_id=EXCLUDED.school_id AND students.active=TRUE AND students.archived_at IS NULL RETURNING student_id`,
-     [req.auth.schoolId,r.studentId,r.lrn||null,r.fullName,y.rowCount?'Unassigned':r.gradeLevel,y.rowCount?'Unassigned':r.section,r.parentName||null,r.parentMobile||'',r.sex]);
+    const saved=r.action==='CREATE'
+     ? await c.query(`INSERT INTO students(school_id,student_id,lrn,full_name,grade_level,section,parent_name,parent_mobile,sex,qr_token)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,gen_random_uuid())
+        ON CONFLICT(student_id) DO NOTHING RETURNING student_id`,
+        [req.auth.schoolId,r.studentId,r.lrn||null,r.fullName,y.rowCount?'Unassigned':r.gradeLevel,y.rowCount?'Unassigned':r.section,r.parentName||null,r.parentMobile||'',r.sex])
+     : await c.query(`UPDATE students SET lrn=COALESCE($3,lrn),full_name=$4,parent_name=COALESCE(NULLIF($5,''),parent_name),parent_mobile=COALESCE(NULLIF($6,''),parent_mobile),sex=$7,qr_token=COALESCE(qr_token,gen_random_uuid()),updated_at=NOW()
+        WHERE school_id=$1 AND student_id=$2 AND active=TRUE AND archived_at IS NULL RETURNING student_id`,
+        [req.auth.schoolId,r.studentId,r.lrn||null,r.fullName,r.parentName||null,r.parentMobile||'',r.sex]);
     if(!saved.rowCount)throw Object.assign(Error('A record changed during import. Preview again.'),{statusCode:409});
     if(y.rowCount)await c.query(`INSERT INTO student_enrollments(school_id,student_id,school_year_id,grade_level,section,enrollment_date,enrollment_status,created_by_user_id)
-     VALUES($1,$2,$3,$4,$5,CURRENT_DATE,'ENROLLED',$6)
+     VALUES($1,$2,$3,$4,$5,(NOW() AT TIME ZONE 'Asia/Manila')::date,'ENROLLED',$6)
      ON CONFLICT(school_id,student_id,school_year_id) DO UPDATE SET grade_level=EXCLUDED.grade_level,section=EXCLUDED.section,updated_at=NOW()
      WHERE student_enrollments.enrollment_status='ENROLLED'`,[req.auth.schoolId,r.studentId,y.rows[0].school_year_id,r.gradeLevel,r.section,req.auth.userId]);
     else await c.query('UPDATE students SET grade_level=$3,section=$4 WHERE school_id=$1 AND student_id=$2',[req.auth.schoolId,r.studentId,r.gradeLevel,r.section]);

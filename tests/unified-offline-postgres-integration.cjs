@@ -37,7 +37,7 @@ function signDeviceToken({ grantPayload, devicePrivateKey, now = Date.now() }) {
 
 async function main() {
   const url = process.env.DATABASE_URL;
-  assert.ok(url && new URL(url).pathname === '/school_attendance_test',
+  assert.ok(url && new URL(url).pathname === '/school_attendance_test' && ['localhost','127.0.0.1'].includes(new URL(url).hostname),
     'Refusing offline integration test outside disposable school_attendance_test');
 
   const signer = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });

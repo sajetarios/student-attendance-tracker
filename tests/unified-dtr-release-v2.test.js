@@ -100,3 +100,20 @@ test('pending offline evidence blocks signature readiness without reassigning or
  const next=run(hours,{offlineObservations:[{date:'2026-11-26'}]});
  assert.equal(next.day.offlineReview,false);
 });
+
+test('zero-duration sessions require review and do not certify ordinary duty',()=>{
+ for(const slots of [{...hours,AM_IN:'12:00'},{...hours,PM_OUT:'13:00'}]){
+  const {day,summary}=run(slots);
+  assert.equal(day.status,'TIME_SLOT_REVIEW');
+  assert.equal(day.needsReview,true);
+  assert.equal(summary.daysPresent,0);
+ }
+});
+test('half-day leave cannot certify a zero-duration working session',()=>{
+ const {day,summary}=run({PM_IN:'13:00',PM_OUT:'13:00'},{approvedLeaves:[{
+  from:date,to:date,leaveSession:'AM',sessionStart:'08:00',sessionEnd:'12:00'
+ }]});
+ assert.equal(day.needsReview,true);
+ assert.equal(summary.daysPresent,0);
+ assert.equal(summary.approvedLeaveDays,0.5);
+});

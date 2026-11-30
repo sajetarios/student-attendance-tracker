@@ -16,7 +16,7 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
    return res.status(400).json({error:'Valid employee and school date required.'});
   try{
    const schoolId=req.auth.schoolId;
-   const [employee,employeeSchedule,schoolDefaults,gate,dtr,ob,calendar]=await Promise.all([
+   const [employee,employeeSchedule,schoolDefaults,gate,dtr,ob,calendar,dtrMemos]=await Promise.all([
     pool.query("SELECT 1 FROM school_users WHERE school_id=$1 AND user_id=$2 AND active=TRUE",[schoolId,staffUserId]),
     require('./form48-employee-schedules').getEmployeeForm48Schedule(pool,schoolId,staffUserId),
     require('./form48-bulk-routes').getSchoolForm48Defaults(pool,schoolId),
@@ -25,34 +25,46 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
        to_char(occurred_at AT TIME ZONE 'Asia/Manila','HH24:MI') AS time,occurred_at,COALESCE(notes='GUARD_CONFIRMED_EXIT_MISSING_RETURN',FALSE) AS "confirmedMissingReturnExit"
       FROM staff_attendance_events WHERE school_id=$1 AND staff_user_id=$2 AND school_date=$3::date
        AND event_kind='GATE_MOVEMENT' AND verification_status='VERIFIED'
-      UNION ALL SELECT event_type AS "eventType",
-       to_char(occurred_at AT TIME ZONE 'Asia/Manila','HH24:MI') AS time,occurred_at,FALSE AS "confirmedMissingReturnExit"
-      FROM teacher_gate_events WHERE school_id=$1 AND teacher_user_id=$2 AND school_date=$3::date
+      UNION ALL SELECT t.event_type AS "eventType",
+       to_char(t.occurred_at AT TIME ZONE 'Asia/Manila','HH24:MI') AS time,t.occurred_at,FALSE AS "confirmedMissingReturnExit"
+      FROM teacher_gate_events t WHERE t.school_id=$1 AND t.teacher_user_id=$2 AND t.school_date=$3::date
+       AND t.photo_verified=TRUE
+       AND NOT EXISTS(SELECT 1 FROM staff_attendance_events e WHERE e.school_id=t.school_id AND e.legacy_gate_event_id=t.event_id)
      ) gate ORDER BY occurred_at`,[schoolId,staffUserId,date]),
     pool.query(`SELECT dtr_slot AS slot,to_char(occurred_at AT TIME ZONE 'Asia/Manila','HH24:MI') AS time
       FROM staff_attendance_events WHERE school_id=$1 AND staff_user_id=$2 AND school_date=$3::date
        AND event_kind='DTR_SLOT' AND verification_status='VERIFIED'`,[schoolId,staffUserId,date]),
-    pool.query(`SELECT to_char(starts_at AT TIME ZONE 'Asia/Manila','HH24:MI') AS start,
-       to_char((CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) AT TIME ZONE 'Asia/Manila','HH24:MI') AS "end"
+    pool.query(`SELECT
+       CASE WHEN starts_at <= ($3::date::timestamp AT TIME ZONE 'Asia/Manila') THEN '00:00'
+        ELSE to_char(starts_at AT TIME ZONE 'Asia/Manila','HH24:MI') END AS start,
+       CASE WHEN (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) >= (($3::date+INTERVAL '1 day') AT TIME ZONE 'Asia/Manila') THEN '23:59'
+        ELSE to_char((CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) AT TIME ZONE 'Asia/Manila','HH24:MI') END AS "end"
       FROM staff_official_business_requests WHERE school_id=$1 AND staff_user_id=$2 AND status='APPROVED'
        AND starts_at<(($3::date+INTERVAL '1 day') AT TIME ZONE 'Asia/Manila')
        AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END)>($3::date::timestamp AT TIME ZONE 'Asia/Manila')`,[schoolId,staffUserId,date]),
     pool.query(`SELECT exception_type FROM school_calendar_exceptions WHERE school_id=$1
-       AND calendar_date=$2::date AND exception_type IN ('CLOSED','SHORTENED_DAY')`,[schoolId,date])
+       AND calendar_date=$2::date AND exception_type='CLOSED'`,[schoolId,date]),
+    pool.query(`SELECT dtr_hours AS hours FROM school_memoranda WHERE school_id=$1 AND dtr_hours IS NOT NULL
+       AND audience IN ('ALL_USERS','SCHOOL_STAFF') AND category='SCHEDULE_NOTICE'
+       AND effective_date<=$2::date AND end_date>=$2::date
+       AND (archived_at IS NULL OR (archived_at AT TIME ZONE 'Asia/Manila')::date>$2::date)`,[schoolId,date])
    ]);
    if(!employee.rowCount)return res.status(404).json({error:'Employee not found in school.'});
    const weekday=new Date(date+'T12:00:00Z').getUTCDay();
    const existingSlots=Object.fromEntries(dtr.rows.map(x=>[x.slot,x.time]));
    const {effectiveStaffSchedule}=require('./staff-attendance-schedule');
+   const {validHours}=require('./form48-calculations');
    const {schedule,source}=effectiveStaffSchedule(employeeSchedule,schoolDefaults);
+   const memoHours=dtrMemos.rowCount===1&&validHours(dtrMemos.rows[0]?.hours)?dtrMemos.rows[0].hours:null;
    const result=calendar.rowCount?{suggestions:{},review:['CALENDAR_EXCEPTION_REQUIRES_REVIEW'],safeToApply:false}:
+    dtrMemos.rowCount>1?{suggestions:{},review:['CONFLICTING_DTR_MEMORANDA'],safeToApply:false}:
     !schedule?{suggestions:{},review:['SCHEDULE_UNAVAILABLE'],safeToApply:false}:
     !schedule.workdays.includes(weekday)?{suggestions:{},review:['NOT_SCHEDULED_WORKDAY'],safeToApply:false}:
     require('./gate-dtr-reconciliation').reconcileGateDay({
      movements:gate.rows,existingSlots,
-     hours:weekday===6?schedule.saturdayHours:schedule.regularHours,approvedOb:ob.rows});
+     hours:memoHours||(weekday===6?schedule.saturdayHours:schedule.regularHours),approvedOb:ob.rows});
    return res.json({staffUserId,date,existingSlots,gateEventCount:gate.rowCount,
-    approvedObCount:ob.rowCount,scheduleSource:source,
+    approvedObCount:ob.rowCount,scheduleSource:memoHours?'PRINCIPAL_MEMORANDUM':source,
     ...result,notice:'Review only. No DTR punch was created.'});
   }catch(err){console.error('DTR preview:',err.message);
    return res.status(503).json({error:'Unable to preview DTR reconciliation.'});}
@@ -69,7 +81,7 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
     return res.status(400).json({error:'Choose a valid school date, not in the future.'});
    const schoolId=req.auth.schoolId;
    try{
-    const [staff,schedules,defaults,gate,dtr,ob,calendar,documented]=await Promise.all([
+    const [staff,schedules,defaults,gate,dtr,ob,calendar,documented,dtrMemos]=await Promise.all([
      pool.query(`SELECT user_id AS "userId",display_name AS "displayName",role
       FROM school_users WHERE school_id=$1 AND active=TRUE
        AND role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL')
@@ -105,24 +117,34 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
       FROM staff_attendance_events WHERE school_id=$1 AND school_date=$2::date
        AND event_kind='DTR_SLOT' AND verification_status='VERIFIED'`,[schoolId,date]),
      pool.query(`SELECT staff_user_id AS "staffUserId",
-       to_char(starts_at AT TIME ZONE 'Asia/Manila','HH24:MI') AS start,
-       to_char(ends_at AT TIME ZONE 'Asia/Manila','HH24:MI') AS "end",
-       (to_char(starts_at AT TIME ZONE 'Asia/Manila','YYYY-MM-DD')<>$2
-         OR to_char(ends_at AT TIME ZONE 'Asia/Manila','YYYY-MM-DD')<>$2) AS "crossDay"
+       CASE WHEN starts_at <= ($2::date::timestamp AT TIME ZONE 'Asia/Manila') THEN '00:00'
+        ELSE to_char(starts_at AT TIME ZONE 'Asia/Manila','HH24:MI') END AS start,
+       CASE WHEN (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) >= (($2::date+INTERVAL '1 day') AT TIME ZONE 'Asia/Manila') THEN '23:59'
+        ELSE to_char((CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) AT TIME ZONE 'Asia/Manila','HH24:MI') END AS "end",
+       ((starts_at AT TIME ZONE 'Asia/Manila')::date<>$2::date
+         OR ((CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) AT TIME ZONE 'Asia/Manila')::date<>$2::date) AS "crossDay"
       FROM staff_official_business_requests
       WHERE school_id=$1 AND status='APPROVED'
        AND starts_at<(($2::date+INTERVAL '1 day') AT TIME ZONE 'Asia/Manila')
-       AND ends_at>($2::date::timestamp AT TIME ZONE 'Asia/Manila')`,[schoolId,date]),
+       AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END)>($2::date::timestamp AT TIME ZONE 'Asia/Manila')`,[schoolId,date]),
      pool.query(`SELECT exception_type FROM school_calendar_exceptions
       WHERE school_id=$1 AND calendar_date=$2::date
-       AND exception_type IN ('CLOSED','SHORTENED_DAY')`,[schoolId,date]),
+       AND exception_type='CLOSED'`,[schoolId,date]),
      pool.query(`SELECT staff_user_id AS "staffUserId",slot,to_char(verified_time,'HH24:MI') AS time
       FROM staff_missing_scan_requests WHERE school_id=$1 AND school_date=$2::date
       AND status='DOCUMENTED' AND head_reviewed_at IS NOT NULL AND head_user_id IS NOT NULL
-      AND verified_time IS NOT NULL AND evidence_bytes IS NOT NULL AND evidence_reference IS NOT NULL`,[schoolId,date])
+      AND verified_time IS NOT NULL AND evidence_bytes IS NOT NULL AND evidence_reference IS NOT NULL`,[schoolId,date]),
+     pool.query(`SELECT dtr_hours AS hours FROM school_memoranda WHERE school_id=$1 AND dtr_hours IS NOT NULL
+      AND audience IN ('ALL_USERS','SCHOOL_STAFF') AND category='SCHEDULE_NOTICE'
+      AND effective_date<=$2::date AND end_date>=$2::date
+      AND (archived_at IS NULL OR (archived_at AT TIME ZONE 'Asia/Manila')::date>$2::date)`,[schoolId,date])
     ]);
+    const {validHours}=require('./form48-calculations');
+    const memoHours=dtrMemos.rowCount===1&&validHours(dtrMemos.rows[0]?.hours)?dtrMemos.rows[0].hours:null;
+    const effectiveDefaults=memoHours&&defaults?{...defaults,regularHours:memoHours,saturdayHours:memoHours}:defaults;
+    const effectiveSchedules=memoHours?schedules.rows.map(s=>({...s,regularHours:memoHours,saturdayHours:memoHours})):schedules.rows;
     const overview=require('./smart-attendance-overview').buildSmartOverview({
-     date,staff:staff.rows,schedules:schedules.rows,defaults,
+     date,staff:staff.rows,schedules:effectiveSchedules,defaults:effectiveDefaults,
      gate:gate.rows,dtr:dtr.rows,ob:ob.rows,calendarExceptions:calendar.rows,documentedExceptions:documented.rows
     });
     return res.json(overview);
@@ -143,10 +165,13 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
    return res.status(400).json({error:'A valid staff badge, DTR slot, and confirmed photo match are required.'});
   if(req.auth?.type!=='SCHOOL_USER'||req.auth.role!=='GATE_KEEPER')
    return res.status(403).json({error:'Gatekeeper authentication required.'});
-  const schoolId=req.auth.schoolId,keeperId=req.auth.userId,schoolDate=manilaDate();
+  const schoolId=req.auth.schoolId,keeperId=req.auth.userId;
   const client=await pool.connect();
   try{
    await client.query('BEGIN');
+   const nowRow=await client.query("SELECT clock_timestamp() AS now,to_char(clock_timestamp() AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS school_date");
+   const occurredAt=nowRow.rows[0].now;
+   const schoolDate=nowRow.rows[0].school_date;
    const forbidden=await client.query(
     `SELECT 1 FROM school_calendar_exceptions
       WHERE school_id=$1 AND calendar_date=$2::date AND exception_type='CLOSED'
@@ -165,13 +190,39 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
     return res.status(404).json({error:'An active school staff member and registered photo are required.'});
    }
    const teacherId=teacher.rows[0].user_id,eventId=randomUUID();
-   // Serialize an explicitly manual DTR punch against leave finalization.
+   // Serialize an explicitly manual DTR punch against leave & OB finalization.
    // Gate movements are still recorded separately, even during approved leave.
+   const {lockStaffAuthorization}=require('./attendance-authorization-conflicts');
+   await lockStaffAuthorization(client,schoolId,teacherId);
    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',
     [schoolId+':leave:'+teacherId]);
+   const dayReview=await client.query(
+    `SELECT day_reviews->>$3 AS status FROM staff_form48_monthly_reviews
+     WHERE school_id=$1 AND staff_user_id=$2 AND report_month=date_trunc('month',$3::date)::date`,
+    [schoolId,teacherId,schoolDate]);
+   if(['ABSENT','EXCUSED'].includes(dayReview.rows[0]?.status)){
+    await client.query('ROLLBACK');
+    return res.status(409).json({
+     error:'This school date is already marked '+dayReview.rows[0].status+' on Form 48. Authorized reconciliation is required.',
+     code:'DAY_ALREADY_REVIEWED'
+    });
+   }
+   const obOverlap=await client.query(
+    `SELECT 1 FROM staff_official_business_requests
+     WHERE school_id=$1 AND staff_user_id=$2 AND status='APPROVED'
+       AND starts_at<=$3::timestamptz
+       AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END)>$3::timestamptz
+     LIMIT 1`,[schoolId,teacherId,occurredAt]);
+   if(obOverlap.rowCount){
+    await client.query('ROLLBACK');
+    return res.status(409).json({
+     error:'Approved Official Business covers this time. Physical gate movement may be recorded, but DTR reconciliation requires authorized review.',
+     code:'OB_DTR_REVIEW_REQUIRED'
+    });
+   }
    const {getStaffLeaveStatus,requiresDtrReview}=require('./staff-approved-leave-status');
    const leave=await getStaffLeaveStatus(client,schoolId,teacherId);
-   if(requiresDtrReview(leave)&&!(['AM','PM'].includes(leave.leaveSession)&&await require('./staff-leave-sessions').partialDutySlotAllowed(client,schoolId,teacherId,schoolDate,slot))){
+   if(requiresDtrReview(leave)&&!(['AM','PM'].includes(leave.leaveSession)&&await require('./staff-leave-sessions').partialDutySlotAllowed(client,schoolId,teacherId,schoolDate,slot,occurredAt))){
     await client.query('ROLLBACK');
     return res.status(409).json({
      error:'Leave is active on this school date. Physical gate movement may be recorded, but a manual DTR punch requires authorized attendance and leave reconciliation.',
@@ -179,13 +230,32 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
      schoolDate:leave.schoolDate
     });
    }
+   const existingSlots=await client.query(
+    `SELECT dtr_slot AS slot,occurred_at AS "occurredAt" FROM staff_attendance_events
+     WHERE school_id=$1 AND staff_user_id=$2 AND school_date=$3::date
+       AND event_kind='DTR_SLOT' AND verification_status='VERIFIED'`,
+    [schoolId,teacherId,schoolDate]);
+   const slotIdx=DTR_SLOTS.indexOf(slot);
+   const nowMs=new Date(occurredAt).getTime();
+   for(const row of existingSlots.rows){
+    const existingIdx=DTR_SLOTS.indexOf(row.slot);
+    const existingMs=new Date(row.occurredAt).getTime();
+    if(existingIdx<slotIdx&&nowMs<=existingMs){
+     await client.query('ROLLBACK');
+     return res.status(409).json({error:'This DTR slot time cannot precede an earlier recorded slot ('+row.slot+').'});
+    }
+    if(existingIdx>slotIdx&&nowMs>=existingMs){
+     await client.query('ROLLBACK');
+     return res.status(409).json({error:'A later DTR slot ('+row.slot+') is already recorded before this time.'});
+    }
+   }
    const recorded=await client.query(
     `INSERT INTO staff_attendance_events
       (event_id,school_id,staff_user_id,event_kind,dtr_slot,school_date,
        occurred_at,source,verification_status,verification_method,actor_user_id,client_event_key)
-     VALUES($1,$2,$3,'DTR_SLOT',$4,$5,NOW(),'GATEKEEPER','VERIFIED','GUARD_PHOTO',$6,$7)
+     VALUES($1,$2,$3,'DTR_SLOT',$4,$5,$6,'GATEKEEPER','VERIFIED','GUARD_PHOTO',$7,$8)
      ON CONFLICT DO NOTHING RETURNING event_id,occurred_at`,
-    [eventId,schoolId,teacherId,slot,schoolDate,keeperId,randomUUID()]);
+    [eventId,schoolId,teacherId,slot,schoolDate,occurredAt,keeperId,randomUUID()]);
    if(!recorded.rowCount){
     await client.query('ROLLBACK');
     return res.status(409).json({error:'This staff member already has a verified DTR entry for that slot.',alreadyRecorded:true});
@@ -270,10 +340,11 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
          AND event_kind='GATE_MOVEMENT' AND verification_status='VERIFIED'
          AND school_date BETWEEN $3::date AND ($4::date + 1)
        UNION ALL
-       SELECT to_char(school_date,'YYYY-MM-DD') AS "schoolDate",
-         event_type AS "eventType",occurred_at AS "occurredAt"
-       FROM teacher_gate_events WHERE school_id=$1 AND teacher_user_id=$2 AND photo_verified=TRUE
-         AND school_date BETWEEN $3::date AND ($4::date + 1)
+       SELECT to_char(t.school_date,'YYYY-MM-DD') AS "schoolDate",
+         t.event_type AS "eventType",t.occurred_at AS "occurredAt"
+       FROM teacher_gate_events t WHERE t.school_id=$1 AND t.teacher_user_id=$2 AND t.photo_verified=TRUE
+         AND t.school_date BETWEEN $3::date AND ($4::date + 1)
+         AND NOT EXISTS(SELECT 1 FROM staff_attendance_events e WHERE e.school_id=t.school_id AND e.legacy_gate_event_id=t.event_id)
      ) gate_history ORDER BY "occurredAt" ASC`,[req.auth.schoolId,req.auth.userId,from,to])
    ]);
    const {buildObDtrRemarks}=require('./ob-dtr-remarks');
@@ -293,7 +364,7 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
     pool.query(`SELECT to_char(calendar_date,'YYYY-MM-DD') AS "schoolDate",exception_type
       FROM school_calendar_exceptions WHERE school_id=$1 AND
        calendar_date BETWEEN $2::date AND $3::date
-       AND exception_type IN ('CLOSED','SHORTENED_DAY')`,
+       AND exception_type='CLOSED'`,
      [req.auth.schoolId,from,to])
    ]);
    const {summarizePersonalAttendance}=require('./personal-attendance-insights');
@@ -376,11 +447,12 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
           AND event_kind='GATE_MOVEMENT' AND verification_status='VERIFIED'
           AND school_date >= $3::date AND school_date <= $4::date
         UNION ALL
-        SELECT to_char(school_date,'YYYY-MM-DD') AS "schoolDate",
-          event_type AS "eventType",occurred_at AS "occurredAt",event_id
-        FROM teacher_gate_events
-        WHERE school_id=$1 AND teacher_user_id=$2 AND photo_verified=TRUE
-          AND school_date >= $3::date AND school_date <= $4::date
+        SELECT to_char(t.school_date,'YYYY-MM-DD') AS "schoolDate",
+          t.event_type AS "eventType",t.occurred_at AS "occurredAt",t.event_id
+        FROM teacher_gate_events t
+        WHERE t.school_id=$1 AND t.teacher_user_id=$2 AND t.photo_verified=TRUE
+          AND t.school_date >= $3::date AND t.school_date <= $4::date
+          AND NOT EXISTS(SELECT 1 FROM staff_attendance_events e WHERE e.school_id=t.school_id AND e.legacy_gate_event_id=t.event_id)
       ) actual_gate ORDER BY "occurredAt" ASC,event_id ASC`,
        [req.auth.schoolId,staffUserId,from,to]),
       pool.query("SELECT to_char(school_date,'YYYY-MM-DD') AS date,slot,status,evidence_reference AS reference,"+

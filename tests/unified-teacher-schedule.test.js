@@ -15,8 +15,8 @@ test('teacher weekly/list timetable is scoped to their own assignments without a
  assert.match(html,/id="teacherScheduleOverview"/);
  assert.doesNotMatch(html,/id="myTeachingScheduleCard"/);
  assert.match(js,/function renderWeeklyTimetable\(\)/);
- assert.match(js,/const effectivePeriods = periods\.filter\(period =>/);
- assert.match(js,/user\.role !== 'TEACHER' \|\| String\(period\.assignedTeacherUserId \|\| ''\) === String\(user\.userId \|\| ''\)/);
+ assert.match(js,/const effectivePeriods = periods\.filter\(period => \{/);
+ assert.match(js,/if \(user\.role === 'TEACHER'\)[\s\S]*?String\(period\.assignedTeacherUserId \|\| ''\) === uid[\s\S]*?substituteTeacherUserId/);
  assert.match(js,/user\.role==='TEACHER'\?'My Teaching & Advisory Schedules':'Weekly timetable'/);
  assert.match(js,/setScheduleDisplay\(activeScheduleDisplay\)/);
 });

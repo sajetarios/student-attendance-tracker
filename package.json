@@ -11,7 +11,6 @@
     "db:reset:test": "node scripts/reset-database.js",
     "school:create": "node create-school.js",
     "db:adopt-existing-test": "node scripts/adopt-existing-test-db.js",
-    "cleanup:legacy-tests": "node scripts/archive-legacy-public-tests.js",
     "account:reset-password": "node scripts/reset-school-user-password.js"
   },
   "dependencies": {

@@ -83,7 +83,7 @@ function registerFlexibleScheduleRoutes(app,pool,auth) {
    timeZone:'Asia/Manila',hourCycle:'h23',hour:'2-digit',minute:'2-digit'
   }).format(new Date());
   try {
-   const [allPeriods,calendar,conflicts,sf2] = await Promise.all([
+   const [allPeriods,calendar,operatingDay,conflicts,sf2] = await Promise.all([
     queryDate(pool)(schoolId,date),
     pool.query([
      'SELECT e.exception_type AS type,e.title,',
@@ -95,6 +95,7 @@ function registerFlexibleScheduleRoutes(app,pool,auth) {
      'WHERE e.school_id=$1 AND e.calendar_date=$2::date',
      'GROUP BY e.exception_id,e.exception_type,e.title,e.dismissal_time,e.suspension_time'
     ].join(' '),[schoolId,date]),
+    pool.query('SELECT is_operating_day FROM school_operating_days WHERE school_id=$1 AND weekday=EXTRACT(DOW FROM $2::date)::int',[schoolId,date]),
     // Same accepted-QR/manual contradiction as the existing conflict review:
     // one distinct manual mark per learner, period, and date; no gate scans.
     pool.query([
@@ -129,11 +130,17 @@ function registerFlexibleScheduleRoutes(app,pool,auth) {
    // calendar exception, not an attendance/DTR event.
    const exception=calendar.rows[0]||null;
    const selected=new Set((exception?.periodIds||[]).map(String));
+   const isOperating=operatingDay.rowCount?operatingDay.rows[0].is_operating_day!==false:![0,6].includes(day(date));
    const affects=id=>exception&&(!selected.size||selected.has(String(id)));
    const permitted=allPeriods.filter(p=>!p.cancelled && String(p.teacherUserId||'')===String(teacherId));
    const scheduled=permitted.filter(p=>{
+    if(!isOperating&&!['OPEN','SPECIAL_CLASS'].includes(exception?.type||''))return false;
+    if(!exception)return true;
+    if(exception.type==='CLOSED')return !affects(p.periodId);
+    if(exception.type==='SPECIAL_CLASS'||exception.type==='OPEN'){
+     return !selected.size||selected.has(String(p.periodId));
+    }
     if(!affects(p.periodId))return true;
-    if(exception.type==='CLOSED'||exception.type==='SPECIAL_CLASS')return false;
     if(exception.type==='CLASS_SUSPENSION')
      return !exception.suspensionTime || p.endTime>exception.suspensionTime ? false : true;
     if(exception.type==='SHORTENED_DAY')
@@ -218,7 +225,7 @@ function registerFlexibleScheduleRoutes(app,pool,auth) {
 
  app.post('/api/schedule-adjustments',authenticateSchoolClient,manager,async(req,res)=>{
   const b=req.body||{},dates=eachDate(b.startDate,b.endDate||b.startDate),type=b.type,reason=b.reason;
-  const types=['SUBSTITUTE','REPLACE','RESCHEDULE','CANCEL'],reasons=['SEMINAR','TRAINING','EXAMINATION','SPECIAL_ACTIVITY','LEAVE','OTHER'];
+  const types=['SUBSTITUTE','REPLACE','RESCHEDULE','CANCEL'],reasons=['SEMINAR','TRAINING','EXAMINATION','SPECIAL_ACTIVITY','LEAVE','OFFICIAL_BUSINESS','OTHER'];
   const memoId=b.memoId||null,teacherId=b.teacherUserId||null,subjectId=b.subjectId||null,
    start=b.startTime||null,end=b.endTime||null,room=b.classroom==null?null:String(b.classroom).trim(),
    notes=b.notes==null?null:String(b.notes).trim();
@@ -284,6 +291,7 @@ function registerFlexibleScheduleRoutes(app,pool,auth) {
      await c.query('ROLLBACK');return res.status(400).json({error:'Choose a teacher from the replacement subject department.'});
     }
    }
+   const {checkTeacherAvailability}=require('./teacher-availability');
    const schedulesFor=queryDate(c),savedIds=[],applicable=[];
    for(const date of dates) {
     if(base.effective_from&&iso(base.effective_from)>date||base.effective_to&&iso(base.effective_to)<date){
@@ -294,7 +302,7 @@ function registerFlexibleScheduleRoutes(app,pool,auth) {
        (!cal.rows[0].suspension_time||String(base.start_time).slice(0,5)>=cal.rows[0].suspension_time)))continue; // Already suspended or closed; do not create duplicate cancellations.
     if(memoId){
      const memo=await c.query(`SELECT 1 FROM school_memoranda WHERE school_id=$1 AND memo_id=$2
-       AND archived_at IS NULL AND effective_date<=$3::date AND end_date>=$3::date`,
+       AND archived_at IS NULL AND effective_date<=$3::date AND (end_date IS NULL OR end_date>=$3::date)`,
        [req.auth.schoolId,memoId,date]);
      if(!memo.rowCount){await c.query('ROLLBACK');return res.status(409).json({error:'Selected Principal memorandum does not cover '+date+'.'});}
     }
@@ -305,14 +313,24 @@ function registerFlexibleScheduleRoutes(app,pool,auth) {
      'SELECT 1 FROM attendance_events WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date',
      "AND sync_status='ACCEPTED' LIMIT 1"
     ].join(' '),[req.auth.schoolId,b.periodId,date]);
-    const previous=await c.query(
-      'SELECT teacher_user_id FROM schedule_day_adjustments WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date',
-      [req.auth.schoolId,b.periodId,date]);
-    const originalCover=previous.rows[0]?.teacher_user_id ? base.teacher_user_id : current.teacherUserId;
+    const activeCover=await c.query(
+      "SELECT substitute_teacher_user_id FROM teacher_period_substitutions WHERE school_id=$1 AND period_id=$2 AND original_teacher_user_id=$3 AND status='ACTIVE' AND $4::date BETWEEN start_date AND end_date ORDER BY created_at DESC LIMIT 1",
+      [req.auth.schoolId,b.periodId,base.teacher_user_id,date]);
+    const originalCover=activeCover.rows[0]?.substitute_teacher_user_id||base.teacher_user_id;
     const proposed=effective({...base,teacher_user_id:originalCover},{
      adjustment_type:type,teacher_user_id:teacherId,subject_id:subjectId,
      subject_name:subject?.subject_name||null,start_time:start,end_time:end,classroom:room
     });
+    if(teacherId&&(type==='SUBSTITUTE'||type==='REPLACE')){
+     const avail=await checkTeacherAvailability(c,{
+      schoolId:req.auth.schoolId,teacherUserId:teacherId,
+      schoolDate:date,startTime:proposed.startTime,endTime:proposed.endTime
+     });
+     if(!avail.available){
+      await c.query('ROLLBACK');
+      return res.status(409).json({error:'Selected teacher is unavailable on '+date+': '+(avail.message||avail.reason)});
+     }
+    }
     const localClock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Manila',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
     const safeEndChange=canChangeActiveEnd(current,proposed,type,date,now(),localClock);
     const session=await c.query('SELECT session_id FROM class_qr_sessions WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date FOR UPDATE',[req.auth.schoolId,b.periodId,date]);
@@ -351,9 +369,10 @@ function registerFlexibleScheduleRoutes(app,pool,auth) {
     ].join(' '),[req.auth.schoolId,b.periodId,date,type,teacherId,subjectId,start,end,room,reason,notes||null,req.auth.userId,memoId]);
     if(type==='RESCHEDULE'){
      await c.query(`UPDATE class_qr_sessions SET ends_at=($3::date+$4::time) AT TIME ZONE 'Asia/Manila',
-       closes_at=(($3::date+$4::time) AT TIME ZONE 'Asia/Manila')-INTERVAL '5 minutes'
+       closes_at=GREATEST(starts_at + INTERVAL '1 minute', (($3::date+$4::time) AT TIME ZONE 'Asia/Manila')-INTERVAL '5 minutes')
        WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date
-       AND starts_at=(($3::date+$5::time) AT TIME ZONE 'Asia/Manila')`,
+       AND starts_at=(($3::date+$5::time) AT TIME ZONE 'Asia/Manila')
+       AND (($3::date+$4::time) AT TIME ZONE 'Asia/Manila') > starts_at + INTERVAL '1 minute'`,
        [req.auth.schoolId,b.periodId,date,end,start]);
     }
     savedIds.push(saved.rows[0].adjustment_id);
@@ -395,6 +414,16 @@ function registerFlexibleScheduleRoutes(app,pool,auth) {
       UNION ALL SELECT 1 FROM class_attendance_finalizations WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date AND finalized=TRUE LIMIT 1`,[req.auth.schoolId,x.period_id,x.date]);
    if(attendance.rowCount||protectedRecords.rowCount){await c.query('ROLLBACK');return res.status(409).json({error:'Class attendance, finalization or a QR session already exists for that date.'});}
    await c.query('DELETE FROM schedule_day_adjustments WHERE school_id=$1 AND adjustment_id=$2',[req.auth.schoolId,req.params.id]);
+   // Re-validate restored base schedule against all active schedules on that date.
+   const restoredList=await queryDate(c)(req.auth.schoolId,x.date);
+   const restoredItem=restoredList.find(p=>String(p.periodId)===String(x.period_id));
+   if(restoredItem){
+    const hit=conflict(restoredItem,restoredList);
+    if(hit){
+     await c.query('ROLLBACK');
+     return res.status(409).json({error:'Cannot restore regular schedule on '+x.date+': '+hit.kind+' conflicts with '+hit.other.gradeLevel+' · '+hit.other.section+' ('+hit.other.startTime+'–'+hit.other.endTime+').'});
+    }
+   }
    await c.query([
     'INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)',
     "VALUES($1,'SCHOOL',$2,'RESTORE_REGULAR_SCHEDULE','schedule_day_adjustment',$3,$4::jsonb)"

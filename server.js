@@ -1484,6 +1484,7 @@ app.post('/api/teachers/:userId/substitutions', authenticateSchoolClient, requir
       await client.query('ROLLBACK');
       return res.status(400).json({ error: 'Unplanned teacher coverage is limited to the current school day.' });
     }
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1::text), 16016)', [req.auth.schoolId]);
     const permanentAssignment = await client.query(
       `SELECT 1 FROM teacher_period_assignments
        WHERE school_id=$1 AND teacher_user_id=$2 AND period_id=$3`,
@@ -1505,8 +1506,9 @@ app.post('/api/teachers/:userId/substitutions', authenticateSchoolClient, requir
       return res.status(400).json({ error: 'The substitute must be an active teacher in this school.' });
     }
     const period = await client.query(
-      `SELECT period_id, period_name, subject_name, grade_level, section, classroom, department_id, start_time, end_time, grace_minutes,
-              effective_from AS "effectiveFrom",effective_to AS "effectiveTo"
+      `SELECT period_id, period_name, subject_name, grade_level, section, classroom, department_id,
+              to_char(start_time,'HH24:MI') AS start_time, to_char(end_time,'HH24:MI') AS end_time, grace_minutes,
+              to_char(effective_from,'YYYY-MM-DD') AS "effectiveFrom", to_char(effective_to,'YYYY-MM-DD') AS "effectiveTo"
        FROM class_periods WHERE school_id=$1 AND period_id=$2 AND active=TRUE`,
       [req.auth.schoolId, periodId]
     );
@@ -1514,8 +1516,8 @@ app.post('/api/teachers/:userId/substitutions', authenticateSchoolClient, requir
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'The selected class schedule is not active.' });
     }
-    if ((period.rows[0].effectiveFrom && startDate < String(period.rows[0].effectiveFrom).slice(0,10)) ||
-        (period.rows[0].effectiveTo && endDate > String(period.rows[0].effectiveTo).slice(0,10))) {
+    if ((period.rows[0].effectiveFrom && startDate < period.rows[0].effectiveFrom) ||
+        (period.rows[0].effectiveTo && endDate > period.rows[0].effectiveTo)) {
       await client.query('ROLLBACK');
       return res.status(400).json({ error: 'Substitute coverage dates must fall within the class schedule effective dates.' });
     }
@@ -1538,6 +1540,12 @@ app.post('/api/teachers/:userId/substitutions', authenticateSchoolClient, requir
              WHERE tge.school_id=p.school_id AND tge.teacher_user_id=$2
                AND tge.school_date=$3::date AND tge.event_type='TIME_IN'
            )
+           AND NOT EXISTS (
+             SELECT 1 FROM staff_attendance_events sae
+             WHERE sae.school_id=p.school_id AND sae.staff_user_id=$2
+               AND sae.school_date=$3::date AND sae.event_kind='GATE_MOVEMENT'
+               AND sae.gate_direction='IN' AND sae.verification_status='VERIFIED'
+           )
          ) AS eligible
          FROM class_periods p WHERE p.school_id=$1 AND p.period_id=$4 AND p.active=TRUE`,
         [req.auth.schoolId, req.params.userId, schoolToday, periodId]
@@ -1556,45 +1564,89 @@ app.post('/api/teachers/:userId/substitutions', authenticateSchoolClient, requir
       await client.query('ROLLBACK');
       return res.status(409).json({ error: 'This teacher already has a permanent assignment to that class schedule.' });
     }
+    // Check substitute availability against approved leaves & OB across scheduled meeting dates.
+    const { checkTeacherAvailability } = require('./teacher-availability');
+    const meetingDates = await client.query(
+      `SELECT to_char(d::date, 'YYYY-MM-DD') AS day
+       FROM generate_series($2::date, $3::date, interval '1 day') AS d
+       WHERE EXISTS (
+         SELECT 1 FROM class_period_days w
+         WHERE w.school_id=$1 AND w.period_id=$4 AND w.weekday=EXTRACT(DOW FROM d)::int
+       ) LIMIT 62`,
+      [req.auth.schoolId, startDate, endDate, periodId]
+    );
+    for (const row of meetingDates.rows) {
+      const avail = await checkTeacherAvailability(
+        client, req.auth.schoolId, substituteTeacherUserId,
+        row.day, period.rows[0].start_time, period.rows[0].end_time
+      );
+      if (!avail.available) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({ error: avail.message, code: avail.reason });
+      }
+    }
     const overlap = await client.query(
-      `SELECT 1
-       FROM teacher_period_substitutions existing
-       JOIN class_periods existing_period
-         ON existing_period.school_id=existing.school_id AND existing_period.period_id=existing.period_id
-       WHERE existing.school_id=$1 AND existing.status='ACTIVE'
-         AND daterange(existing.start_date, existing.end_date, '[]') && daterange($4::date, $5::date, '[]')
-         AND daterange(COALESCE(existing_period.effective_from,'-infinity'::date),COALESCE(existing_period.effective_to,'infinity'::date),'[]')
-             && daterange($4::date,$5::date,'[]')
-         AND (
-           (existing.period_id=$3 AND existing.original_teacher_user_id=$2)
-           OR (existing.substitute_teacher_user_id=$6
-               AND existing_period.start_time < $8::time AND $7::time < existing_period.end_time
-               AND EXISTS (SELECT 1 FROM class_period_days a
-                           JOIN class_period_days b ON b.school_id=a.school_id AND b.weekday=a.weekday
-                           WHERE a.school_id=existing_period.school_id AND a.period_id=existing_period.period_id
-                             AND b.period_id=$3))
-           OR EXISTS (
-             SELECT 1 FROM teacher_period_assignments permanent
-             JOIN class_periods permanent_period
-               ON permanent_period.school_id=permanent.school_id AND permanent_period.period_id=permanent.period_id
-             WHERE permanent.school_id=$1 AND permanent.teacher_user_id=$6
-               AND permanent.period_id <> $3 AND permanent_period.active=TRUE
-               AND permanent_period.start_time < $8::time AND $7::time < permanent_period.end_time
-               AND daterange(COALESCE(permanent_period.effective_from,'-infinity'::date),COALESCE(permanent_period.effective_to,'infinity'::date),'[]')
-                   && daterange($4::date,$5::date,'[]')
-               AND EXISTS (SELECT 1 FROM class_period_days a
-                           JOIN class_period_days b ON b.school_id=a.school_id AND b.weekday=a.weekday
-                           WHERE a.school_id=permanent_period.school_id AND a.period_id=permanent_period.period_id
-                             AND b.period_id=$3)
+      `SELECT 1 FROM (
+         SELECT 1
+         FROM teacher_period_substitutions existing
+         JOIN class_periods existing_period
+           ON existing_period.school_id=existing.school_id AND existing_period.period_id=existing.period_id
+         WHERE existing.school_id=$1 AND existing.status='ACTIVE'
+           AND daterange(existing.start_date, existing.end_date, '[]') && daterange($4::date, $5::date, '[]')
+           AND daterange(COALESCE(existing_period.effective_from,'-infinity'::date),COALESCE(existing_period.effective_to,'infinity'::date),'[]')
+               && daterange($4::date,$5::date,'[]')
+           AND (
+             (existing.period_id=$3 AND existing.original_teacher_user_id=$2)
+             OR (existing.substitute_teacher_user_id=$6
+                 AND existing_period.start_time < $8::time AND $7::time < existing_period.end_time
+                 AND EXISTS (SELECT 1 FROM class_period_days a
+                             JOIN class_period_days b ON b.school_id=a.school_id AND b.weekday=a.weekday
+                             WHERE a.school_id=existing_period.school_id AND a.period_id=existing_period.period_id
+                               AND b.period_id=$3))
            )
-         )
+         UNION ALL
+         SELECT 1
+         FROM teacher_period_assignments permanent
+         JOIN class_periods permanent_period
+           ON permanent_period.school_id=permanent.school_id AND permanent_period.period_id=permanent.period_id
+         WHERE permanent.school_id=$1 AND permanent.teacher_user_id=$6
+           AND permanent.period_id <> $3 AND permanent_period.active=TRUE
+           AND permanent_period.start_time < $8::time AND $7::time < permanent_period.end_time
+           AND daterange(COALESCE(permanent_period.effective_from,'-infinity'::date),COALESCE(permanent_period.effective_to,'infinity'::date),'[]')
+               && daterange($4::date,$5::date,'[]')
+           AND EXISTS (SELECT 1 FROM class_period_days a
+                       JOIN class_period_days b ON b.school_id=a.school_id AND b.weekday=a.weekday
+                       WHERE a.school_id=permanent_period.school_id AND a.period_id=permanent_period.period_id
+                         AND b.period_id=$3)
+         UNION ALL
+         SELECT 1
+         FROM schedule_day_adjustments adj
+         JOIN class_periods adj_period
+           ON adj_period.school_id=adj.school_id AND adj_period.period_id=adj.period_id
+         WHERE adj.school_id=$1 AND adj.teacher_user_id=$6 AND adj.period_id <> $3
+           AND adj.adjustment_type <> 'CANCEL'
+           AND adj.school_date BETWEEN $4::date AND $5::date
+           AND COALESCE(adj.start_time, adj_period.start_time) < $8::time
+           AND $7::time < COALESCE(adj.end_time, adj_period.end_time)
+           AND EXISTS (SELECT 1 FROM class_period_days w
+                       WHERE w.school_id=$1 AND w.period_id=$3 AND w.weekday=EXTRACT(DOW FROM adj.school_date)::int)
+         UNION ALL
+         SELECT 1
+         FROM staff_ob_class_coverage cov
+         JOIN class_periods cov_period
+           ON cov_period.school_id=cov.school_id AND cov_period.period_id=cov.period_id
+         WHERE cov.school_id=$1 AND cov.substitute_user_id=$6 AND cov.period_id <> $3
+           AND cov.status='SUBSTITUTE_ASSIGNED'
+           AND cov.class_date BETWEEN $4::date AND $5::date
+           AND cov_period.start_time < $8::time AND $7::time < cov_period.end_time
+       ) conflicts
        LIMIT 1`,
       [req.auth.schoolId, req.params.userId, periodId, startDate, endDate,
        substituteTeacherUserId, period.rows[0].start_time, period.rows[0].end_time]
     );
     if (overlap.rowCount) {
       await client.query('ROLLBACK');
-      return res.status(409).json({ error: 'The selected teacher already has an overlapping substitute assignment for this time period.' });
+      return res.status(409).json({ error: 'The selected teacher already has an overlapping teaching or coverage assignment for this time period.' });
     }
     const inserted = await client.query(
       `INSERT INTO teacher_period_substitutions
@@ -1935,11 +1987,17 @@ app.delete('/api/periods/:periodId/assignments/:teacherUserId', authenticateScho
   if (!isUuid(req.params.periodId) || !isUuid(req.params.teacherUserId)) {
     return res.status(400).json({ error: 'Invalid schedule or teacher account ID.' });
   }
-  const client = await pool.connect();
   const password = req.body?.password;
   if (typeof password !== 'string' || !password) return res.status(400).json({ error: 'Confirm your password to remove this assignment.' });
-  const actor = await pool.query('SELECT password_hash FROM school_users WHERE school_id=$1 AND user_id=$2 AND active=TRUE', [req.auth.schoolId, req.auth.userId]);
+  let actor;
+  try {
+    actor = await pool.query('SELECT password_hash FROM school_users WHERE school_id=$1 AND user_id=$2 AND active=TRUE', [req.auth.schoolId, req.auth.userId]);
+  } catch (err) {
+    console.error('Assignment removal password check failed:', err.message);
+    return res.status(500).json({ error: 'Could not verify your password.' });
+  }
   if (!actor.rowCount || !await verifyPassword(password, actor.rows[0].password_hash)) return res.status(401).json({ error: 'Password confirmation failed. No changes were made.' });
+  const client = await pool.connect();
   try {
     await client.query('BEGIN');
     if (req.auth.role === 'DEPARTMENT_HEAD') {
@@ -2418,9 +2476,6 @@ app.post('/api/gate/teacher-events', authenticateSchoolClient, requireSchoolRole
     const exception = calendar.rows[0];
     const exceptionAppliedBeforeEvent = exception && new Date(occurredAt) >= new Date(exception.appliedAt);
     if (exceptionAppliedBeforeEvent && exception?.type === 'CLOSED') return res.status(409).json({error:'Attendance is disabled because the school is marked closed on this date.'});
-    if (exceptionAppliedBeforeEvent && exception?.type === 'SHORTENED_DAY' && exception.dismissalTime && eventType === 'TIME_IN' &&
-        new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Manila',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(occurredAt)) > String(exception.dismissalTime).slice(0,5))
-      return res.status(409).json({error:'The recorded time is after the scheduled dismissal time for this shortened day.'});
     const teacher = await pool.query(
       `SELECT display_name FROM school_users
        WHERE school_id=$1 AND user_id=$2 AND role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL') AND active=TRUE
@@ -2486,8 +2541,10 @@ app.post('/api/gate/teacher-event-preview', authenticateSchoolClient, requireSch
       FROM staff_attendance_events WHERE school_id=$1 AND staff_user_id=$2
         AND event_kind='GATE_MOVEMENT' AND verification_status='VERIFIED' AND school_date=$3::date
       UNION ALL
-      SELECT event_type AS "eventType",occurred_at AS "occurredAt",event_id
-      FROM teacher_gate_events WHERE school_id=$1 AND teacher_user_id=$2 AND school_date=$3::date
+      SELECT t.event_type AS "eventType",t.occurred_at AS "occurredAt",t.event_id
+      FROM teacher_gate_events t WHERE t.school_id=$1 AND t.teacher_user_id=$2 AND t.school_date=$3::date
+        AND t.photo_verified=TRUE
+        AND NOT EXISTS (SELECT 1 FROM staff_attendance_events e WHERE e.school_id=t.school_id AND e.legacy_gate_event_id=t.event_id)
     ) movements ORDER BY "occurredAt",event_id`,[req.auth.schoolId,teacher.rows[0].user_id,schoolDate]);
     const {decideNextGateEvent}=require('./gate-event-decision');
     const decision=decideNextGateEvent(history.rows);
@@ -2596,9 +2653,10 @@ app.post('/api/gate/teacher-auto-event', authenticateSchoolClient, requireSchool
           AND event_kind='GATE_MOVEMENT' AND verification_status='VERIFIED'
           AND school_date=$3::date
         UNION ALL
-        SELECT event_type AS "eventType",occurred_at AS "occurredAt",event_id
-          FROM teacher_gate_events WHERE school_id=$1 AND teacher_user_id=$2
-          AND school_date=$3::date
+        SELECT t.event_type AS "eventType",t.occurred_at AS "occurredAt",t.event_id
+          FROM teacher_gate_events t WHERE t.school_id=$1 AND t.teacher_user_id=$2
+          AND t.school_date=$3::date AND t.photo_verified=TRUE
+          AND NOT EXISTS (SELECT 1 FROM staff_attendance_events e WHERE e.school_id=t.school_id AND e.legacy_gate_event_id=t.event_id)
       ) gate_history ORDER BY "occurredAt" ASC,event_id ASC`,
       [req.auth.schoolId,teacherId,schoolDate]);
     const decision=decideNextGateEvent(history.rows);
@@ -3403,17 +3461,17 @@ app.post('/api/subjects', authenticateSchoolClient, requireSchoolRoles('SCHOOL_A
 
 app.get('/api/periods', authenticateSchoolClient, requireSchoolRoles('SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER'), async (req, res) => {
   try {
-    const params = [req.auth.schoolId];
+    const weekDate = isValidSchoolDate(req.query.weekDate)
+      ? req.query.weekDate : new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date());
+    const params = [req.auth.schoolId, weekDate];
     let teacherScope = '';
     if (req.auth.role === 'TEACHER') {
-      const weekDate = isValidSchoolDate(req.query.weekDate)
-        ? req.query.weekDate : new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date());
-      params.push(req.auth.userId,weekDate);
+      params.push(req.auth.userId);
       teacherScope = " AND (" +
-        "EXISTS (SELECT 1 FROM teacher_period_assignments a WHERE a.school_id=p.school_id AND a.period_id=p.period_id AND a.teacher_user_id=$2) " +
-        "OR EXISTS (SELECT 1 FROM teacher_period_substitutions ts WHERE ts.school_id=p.school_id AND ts.period_id=p.period_id AND ts.substitute_teacher_user_id=$2 AND ts.status='ACTIVE' AND (NOW() AT TIME ZONE 'Asia/Manila')::date BETWEEN ts.start_date AND ts.end_date) " +
-        "OR EXISTS (SELECT 1 FROM schedule_day_adjustments a WHERE a.school_id=p.school_id AND a.period_id=p.period_id AND a.teacher_user_id=$2 AND a.school_date BETWEEN date_trunc('week',$3::date)::date AND (date_trunc('week',$3::date)::date + 6)) " +
-        "OR EXISTS (SELECT 1 FROM class_adviser_assignments ca WHERE ca.school_id=p.school_id AND ca.adviser_user_id=$2 AND ca.grade_level=p.grade_level AND ca.section=p.section))";
+        "EXISTS (SELECT 1 FROM teacher_period_assignments a WHERE a.school_id=p.school_id AND a.period_id=p.period_id AND a.teacher_user_id=$3) " +
+        "OR EXISTS (SELECT 1 FROM teacher_period_substitutions ts WHERE ts.school_id=p.school_id AND ts.period_id=p.period_id AND ts.substitute_teacher_user_id=$3 AND ts.status='ACTIVE' AND daterange(ts.start_date, ts.end_date, '[]') && daterange(date_trunc('week',$2::date)::date, (date_trunc('week',$2::date)::date + 6), '[]')) " +
+        "OR EXISTS (SELECT 1 FROM schedule_day_adjustments a WHERE a.school_id=p.school_id AND a.period_id=p.period_id AND a.teacher_user_id=$3 AND a.school_date BETWEEN date_trunc('week',$2::date)::date AND (date_trunc('week',$2::date)::date + 6)) " +
+        "OR EXISTS (SELECT 1 FROM class_adviser_assignments ca WHERE ca.school_id=p.school_id AND ca.adviser_user_id=$3 AND ca.grade_level=p.grade_level AND ca.section=p.section))";
     }
     const result = await pool.query(
       "SELECT p.period_id AS \"periodId\",p.period_name AS \"periodName\",p.grade_level AS \"gradeLevel\",p.section," +
@@ -3434,7 +3492,7 @@ app.get('/api/periods', authenticateSchoolClient, requireSchoolRoles('SCHOOL_ADM
       "JOIN school_users original ON original.school_id=a.school_id AND original.user_id=a.teacher_user_id " +
       "LEFT JOIN LATERAL (SELECT tsub.substitute_teacher_user_id FROM teacher_period_substitutions tsub " +
       "WHERE tsub.school_id=a.school_id AND tsub.period_id=a.period_id AND tsub.original_teacher_user_id=a.teacher_user_id " +
-      "AND tsub.status='ACTIVE' AND (NOW() AT TIME ZONE 'Asia/Manila')::date BETWEEN tsub.start_date AND tsub.end_date " +
+      "AND tsub.status='ACTIVE' AND daterange(tsub.start_date, tsub.end_date, '[]') && daterange(date_trunc('week',$2::date)::date, (date_trunc('week',$2::date)::date + 6), '[]') " +
       "ORDER BY tsub.created_at DESC LIMIT 1) ts ON TRUE " +
       "LEFT JOIN school_users substitute ON substitute.school_id=a.school_id AND substitute.user_id=ts.substitute_teacher_user_id " +
       "WHERE a.school_id=p.school_id AND a.period_id=p.period_id ORDER BY a.assignment_id LIMIT 1" +
@@ -3539,20 +3597,33 @@ app.patch('/api/periods/:periodId', authenticateSchoolClient, requireSchoolRoles
 app.delete('/api/periods/:periodId', authenticateSchoolClient, requireSchoolRoles('SCHOOL_ADMIN', 'DEPARTMENT_HEAD'), async (req, res) => {
   if (!isUuid(req.params.periodId)) return res.status(400).json({ error: 'Invalid schedule ID.' });
   const password = req.body?.password;
-  if (typeof password !== 'string' || !password) return res.status(400).json({ error: 'Confirm your password to delete this schedule.' });  const actor = await pool.query('SELECT password_hash FROM school_users WHERE school_id=$1 AND user_id=$2 AND active=TRUE', [req.auth.schoolId, req.auth.userId]);
+  if (typeof password !== 'string' || !password) return res.status(400).json({ error: 'Confirm your password to delete this schedule.' });
+  let actor;
+  try {
+    actor = await pool.query('SELECT password_hash FROM school_users WHERE school_id=$1 AND user_id=$2 AND active=TRUE', [req.auth.schoolId, req.auth.userId]);
+  } catch (err) {
+    console.error('Schedule deactivation password check failed:', err.message);
+    return res.status(500).json({ error: 'Could not verify your password.' });
+  }
   if (!actor.rowCount || !await verifyPassword(password, actor.rows[0].password_hash)) return res.status(401).json({ error: 'Password confirmation failed. No changes were made.' });
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const target = await client.query('SELECT period_id,period_name,department_id FROM class_periods WHERE school_id=$1 AND period_id=$2 AND active=TRUE FOR UPDATE', [req.auth.schoolId, req.params.periodId]);
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1::text), 16016)', [req.auth.schoolId]);
+    const target = await client.query('SELECT period_id,period_name,department_id,effective_to FROM class_periods WHERE school_id=$1 AND period_id=$2 AND active=TRUE FOR UPDATE', [req.auth.schoolId, req.params.periodId]);
     if (!target.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Active class schedule not found.' }); }
     if (req.auth.role === 'DEPARTMENT_HEAD' && (!req.auth.departmentId || req.auth.departmentCode === 'UNASSIGNED' || String(target.rows[0].department_id) !== String(req.auth.departmentId))) { await client.query('ROLLBACK'); return res.status(403).json({ error: 'You can delete schedules only within your own department.' }); }
     const cover = await client.query("SELECT 1 FROM teacher_period_substitutions WHERE school_id=$1 AND period_id=$2 AND status='ACTIVE' AND end_date >= (NOW() AT TIME ZONE 'Asia/Manila')::date LIMIT 1", [req.auth.schoolId, req.params.periodId]);
     if (cover.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'End active substitute coverage before deleting this schedule.' }); }
-    await client.query('UPDATE class_periods SET active=FALSE WHERE school_id=$1 AND period_id=$2', [req.auth.schoolId, req.params.periodId]);
+    const activeQr = await client.query("SELECT 1 FROM class_qr_sessions WHERE school_id=$1 AND period_id=$2 AND school_date=(NOW() AT TIME ZONE 'Asia/Manila')::date AND ends_at > NOW() LIMIT 1", [req.auth.schoolId, req.params.periodId]);
+    if (activeQr.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'An active QR attendance session is running for this schedule today. Wait until it closes before deactivating.' }); }
+    await client.query(
+      "UPDATE class_periods SET active=FALSE, effective_to=COALESCE(effective_to, GREATEST(COALESCE(effective_from, (NOW() AT TIME ZONE 'Asia/Manila')::date), (NOW() AT TIME ZONE 'Asia/Manila')::date)) WHERE school_id=$1 AND period_id=$2",
+      [req.auth.schoolId, req.params.periodId]
+    );
     await client.query("INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details) VALUES($1,'SCHOOL',$2,'DEACTIVATE_CLASS_SCHEDULE','class_period',$3,$4::jsonb)", [req.auth.schoolId, req.auth.userId, req.params.periodId, JSON.stringify({periodName:target.rows[0].period_name,departmentId:target.rows[0].department_id,actorRole:req.auth.role})]);
     await client.query('COMMIT'); return res.json({ ok:true, message:'Schedule deactivated. Attendance history has been preserved.' });
-  } catch (err) { await client.query('ROLLBACK'); console.error('Schedule deactivation failed:',err.message); return res.status(500).json({ error:'Could not delete this class schedule.' }); }
+  } catch (err) { await client.query('ROLLBACK').catch(() => {}); console.error('Schedule deactivation failed:',err.message); return res.status(500).json({ error:'Could not delete this class schedule.' }); }
   finally { client.release(); }
 });
 
@@ -3897,6 +3968,9 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
   if (req.auth.type === 'SCHOOL_USER' && req.auth.role === 'SCHOOL_ADMIN') {
     return res.status(403).json({ error: 'School Administrator accounts do not record attendance. Use a Gate Keeper account for school-gate attendance or a designated teacher account for class attendance.' });
   }
+  if (!(req.auth.type === 'DEVICE' || (req.auth.type === 'SCHOOL_USER' && ['TEACHER', 'GATE_KEEPER'].includes(req.auth.role)))) {
+    return res.status(403).json({ error: 'This account role is not authorized to submit attendance events.' });
+  }
   const events = req.body && req.body.events;
   if (!Array.isArray(events) || events.length < 1 || events.length > 500) {
     return res.status(400).json({ error: 'events must be an array containing 1 to 500 records.' });
@@ -4008,7 +4082,8 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
         }
       }
       const calendarResult = await client.query(
-        `SELECT exception_id AS "exceptionId",exception_type AS type,dismissal_time AS "dismissalTime",updated_at AS "appliedAt"
+        `SELECT exception_id AS "exceptionId",exception_type AS type,dismissal_time AS "dismissalTime",
+                suspension_time AS "suspensionTime",updated_at AS "appliedAt"
          FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date=$2::date`,
         [req.auth.schoolId,event.schoolDate]);
       const calendarException = calendarResult.rows[0];
@@ -4017,6 +4092,14 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
       if (exceptionAppliedBeforeEvent && calendarException?.type === 'CLOSED') {
         results.push({eventId:event.eventId,status:'REJECTED',reason:'School is marked closed on this date.'});
         continue;
+      }
+      if (exceptionAppliedBeforeEvent && calendarException?.type === 'CLASS_SUSPENSION' && ['CLASS','ADVISORY'].includes(event.attendanceScope)) {
+        const suspTime = calendarException.suspensionTime ? String(calendarException.suspensionTime).slice(0,5) : null;
+        const eventClock = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Manila',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(event.occurredAt));
+        if (!suspTime || eventClock >= suspTime) {
+          results.push({eventId:event.eventId,status:'REJECTED',reason:'Classes are suspended on this date.'});
+          continue;
+        }
       }
       // Dismissal time limits new check-ins, not time-outs. Learners and staff must still be able to leave after dismissal.
       if (exceptionAppliedBeforeEvent && calendarException?.type === 'SHORTENED_DAY' && calendarException.dismissalTime && event.eventType === 'TIME_IN') {
@@ -4491,7 +4574,7 @@ async function start() {
   console.log('[Database] Primary=' + (supabasePrimary ? 'supabase' : 'render') +
     ' maintenance=' + (migrationReadOnly ? 'read_only' : 'off'));
   // A maintenance instance must not run autonomous attendance or cleanup
-  // workers or write QR tokens during the database snapshot window.
+  // workers during the database snapshot window.
   if (migrationReadOnly) {
     app.listen(port, '0.0.0.0', () =>
       console.log('Attendance API in secure read-only cutover maintenance mode'));
@@ -4512,21 +4595,22 @@ async function start() {
   await checkTeacherReturns();
   const teacherReturnTimer = setInterval(() => { void checkTeacherReturns(); }, 60 * 1000);
   teacherReturnTimer.unref();
-  // Ensure QR credentials exist before accepting requests; this is a harmless, idempotent compatibility migration.
-  await pool.query('ALTER TABLE students ADD COLUMN IF NOT EXISTS qr_token UUID');
-  await pool.query('ALTER TABLE students ADD COLUMN IF NOT EXISTS photo_path TEXT');
+  // Student QR credentials and photo columns are maintained by versioned migrations.
   await fsp.mkdir(STUDENT_PHOTO_ROOT, { recursive: true });
-  await pool.query('UPDATE students SET qr_token=gen_random_uuid() WHERE qr_token IS NULL');
   app.listen(port, '0.0.0.0', () => console.log(`Attendance API listening on ${port} (roles-sf2-workflow-responsive-2026-11-11)`));
   smsWorker = startSmsWorker(pool);
   startParentPushWorker(pool);
   // Catch up on unacknowledged cloud events immediately after a sleeping Free
   // instance resumes. Existing outbox idempotency prevents duplicate dispatch.
-  const syncOnce = singleFlight(() => processCloudSyncOutbox(pool)
-    .catch(err => console.error('Cloud sync worker failed:', err.code || err.name || 'UNKNOWN')));
-  void syncOnce();
-  const cloudSyncTimer = setInterval(() => { void syncOnce(); }, 15 * 1000);
-  cloudSyncTimer.unref();
+  if (registerCloudSyncRoutes.cloudSyncConfigured()) {
+    const syncOnce = singleFlight(() => processCloudSyncOutbox(pool)
+      .catch(err => console.error('Cloud sync worker failed:', err.code || err.name || 'UNKNOWN')));
+    void syncOnce();
+    const cloudSyncTimer = setInterval(() => { void syncOnce(); }, 15 * 1000);
+    cloudSyncTimer.unref();
+  } else {
+    console.log('Cloud sync polling disabled: no forwarding credentials configured.');
+  }
   const certPath = path.join(__dirname, 'localhost+ip.pem');
   const keyPath = path.join(__dirname, 'localhost+ip-key.pem');
   if (fs.existsSync(certPath) && fs.existsSync(keyPath)) {

@@ -149,4 +149,4 @@ test('explicit memo acknowledgment uses only persisted server receipts and updat
  }
 });
 
-test('shared memorandum workspace has one repository entry, server pagination and connected views',()=>{const s=read('school-memo-banner.js');assert.match(s,/make\('dialog','attendigo-memo-workspace'\)/);assert.match(s,/View All Memoranda/);assert.match(s,/card\(state\.memos\[0\]\)/);assert.match(s,/repository:'1',limit:'15'/);assert.match(s,/if\(!memo\.archivedAt\)actions\.append\(remove\)/);assert.match(s,/view='detail'/);});
+test('shared memorandum workspace has one repository entry, server pagination and connected views',()=>{const s=read('school-memo-banner.js');assert.match(s,/make\('dialog','attendigo-memo-workspace'\)/);assert.match(s,/View All Memoranda/);assert.match(s,/card\(state\.memos\[0\]\)/);assert.match(s,/repository:'1',limit:'15'/);assert.match(s,/if\(!memo\.archivedAt\)\{[\s\S]*?actions\.append\(remove\)/);assert.match(s,/view='detail'/);});

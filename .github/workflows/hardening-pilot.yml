@@ -2,7 +2,7 @@ name: Attendigo pilot hardening release gate
 on:
   push:
     branches:
-      - hardening/20261122-pilot-safety
+      - staging/school-day-dry-run-20261120
   pull_request:
     branches:
       - fix/render-login-landing
