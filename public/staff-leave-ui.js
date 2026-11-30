@@ -235,8 +235,13 @@
     '<span class="leave-birthday-message"></span>'+
     '<button type="button" class="leave-btn leave-birthday-switch" hidden>Choose Special Privilege Leave</button></div>'+
     '<label>Details / location (optional)<textarea name="details" rows="2" maxlength="1500"></textarea></label>'+
-    select('commutation','Commutation of leave (CSC Form No. 6)',[['NOT_REQUESTED','Not requested'],['REQUESTED','Requested — subject to verification']])+
-    '<p class="leave-commutation-help" role="status" aria-live="polite">Keep Not requested unless commutation is permitted for your leave type. Attendigo does not process payments.</p>'+
+    '<div class="leave-commutation-choice" role="group" aria-labelledby="leaveCommutationLabel" aria-describedby="leaveCommutationHelp">'+
+    '<span id="leaveCommutationLabel" class="leave-commutation-label">Commutation of leave (CSC Form No. 6)</span>'+
+    '<div class="leave-commutation-radios">'+
+    '<label><input type="radio" name="commutation" value="NOT_REQUESTED" checked>Not Requested</label>'+
+    '<label><input type="radio" name="commutation" value="REQUESTED">Requested</label>'+
+    '</div></div>'+
+    '<p id="leaveCommutationHelp" class="leave-commutation-help" role="status" aria-live="polite">Keep Not requested unless commutation is permitted for your leave type. Attendigo does not process payments.</p>'+
     '</fieldset><fieldset><legend>Supporting documents (optional at filing)</legend>'+
     fileInput('supportingDocument','Attach a PDF, JPG or PNG (up to 4 MB)')+
     select('supportingKind','Supporting-document type (when a file is attached)',[
@@ -251,7 +256,8 @@
    const birthdayTip=details.querySelector('.leave-birthday-advice');
    const birthdayMessage=details.querySelector('.leave-birthday-message');
    const birthdayAction=details.querySelector('.leave-birthday-switch');
-   const commutationControl=details.querySelector('[name=commutation]');
+   const commutationControl=details.querySelector('form').elements.namedItem('commutation');
+   const commutationRadios=details.querySelectorAll('input[type=radio][name=commutation]');
    const commutationInfo=details.querySelector('.leave-commutation-help');
    const attachmentInfo=details.querySelector('.leave-attachment-help');
    const start=details.querySelector('[name=startDate]');
@@ -311,7 +317,7 @@
     }else sickInfo.hidden=true;
     const nonCommutable=['SPECIAL_PRIVILEGE','WELLNESS'].includes(leaveType);
     if(nonCommutable)commutationControl.value='NOT_REQUESTED';
-    commutationControl.disabled=nonCommutable;
+    commutationRadios.forEach(radio=>{radio.disabled=nonCommutable;});
     commutationInfo.textContent=nonCommutable
      ?(leaveType==='SPECIAL_PRIVILEGE'
        ?'Special Privilege Leave is non-commutable. Not requested is automatically selected; no cash payment is generated.'
