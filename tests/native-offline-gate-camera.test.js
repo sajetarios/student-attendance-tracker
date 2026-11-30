@@ -40,7 +40,7 @@ test('offline camera uses direct rear-camera constraints, not server provisionin
 });
 test('offline decode retains verified queue and suppresses consecutive duplicate camera frames', () => {
   const decode = between('  async function onStudentQrDecoded(decodedText) {', '    if (teacherMatch && isGateKeeper) {');
-  assert.match(decode, /offlineGateDecodePending \|\| offlineGateLastBadge === badgeKey/);
+  assert.match(decode, /offlineGateDecodePending \|\| offlineGateVerificationOpen \|\| offlineGateLastBadge === badgeKey/);
   assert.match(decode, /await recordNativeOfflineGateObservation\(raw\)/);
   const record = between('  async function recordNativeOfflineGateObservation(rawBadge) {', '  function ensureNativeGateOfflineControls() {');
   assert.match(record, /enqueueForVerifiedClaims/);
