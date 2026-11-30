@@ -76,7 +76,7 @@
     html body.student-portal-body .student-header .student-welcome-block{flex:1 1 340px;min-width:0}
     html body.student-portal-body .student-header #studentSchoolLabel,
     html body.student-portal-body .student-header #studentWelcome,
-    html body.student-portal-body .student-header .student-welcome-block>p{color:var(--ap-primary-ink,#fff)!important;overflow-wrap:anywhere}
+    html body.portal-page.student-portal-body .student-page .student-header #studentWelcomeDescription{color:var(--ap-primary-ink,#fff)!important;overflow-wrap:anywhere}
     html body.student-portal-body .student-header #studentSchoolLabel{font-size:14px;letter-spacing:.045em;line-height:1.4}
     html body.student-portal-body .student-header #studentWelcome{font-size:clamp(24px,2.5vw,36px);line-height:1.2;letter-spacing:-.025em;margin:5px 0}
     html body.student-portal-body .student-header .student-welcome-block>p{font-size:16px;line-height:1.45;margin:0}
@@ -164,7 +164,7 @@
 <p id="offlineDeviceReadiness" role="status" aria-live="polite" hidden style="margin:8px 12px;font-size:14px;color:var(--ui-muted,inherit);font-weight:600"></p>
     
     <header class="student-header">
-      <div class="student-welcome-block"><div class="eyebrow muted" id="studentSchoolLabel">STUDENT PORTAL</div><h1 id="studentWelcome">Welcome</h1><p>Check in to your classes and review your own attendance.</p></div>
+      <div class="student-welcome-block"><div class="eyebrow muted" id="studentSchoolLabel">STUDENT PORTAL</div><h1 id="studentWelcome">Welcome</h1><p id="studentWelcomeDescription">Check in to your classes and review your own attendance.</p></div>
       <div class="student-actions">
         <button class="outline-button" id="studentRefresh" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6v5h-5M4 18v-5h5"/><path d="M5.7 9A7 7 0 0 1 18.5 7l1.5 4M4 13l1.5 4A7 7 0 0 0 18.4 15"/></svg>Refresh</button>
         
