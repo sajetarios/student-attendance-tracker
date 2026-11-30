@@ -86,6 +86,26 @@
     return entering;
   }
   window.AttendigoInlineOffline = Object.freeze({ enter, active });
+  // WebKit and some mobile networks do not reliably emit an offline event.
+  // Use the existing lightweight reachability endpoint only while a verified
+  // dashboard is visible; the signed runtime remains the sole offline authority.
+  let probeInFlight = false;
+  async function checkConnection() {
+    if (activated || document.hidden || probeInFlight || !window.__attendigoVerifiedSession?.user) return;
+    if (navigator.onLine === false) { void enter(); return; }
+    probeInFlight = true;
+    try {
+      const health = await window.AttendigoOfflineLifecycle?.checkReachability?.();
+      if (health && (health.offline || health.unreachable || health.status >= 500 ||
+          (health.status === 200 && !health.dbAvailable))) void enter();
+    } finally { probeInFlight = false; }
+  }
+  const monitor = setInterval(() => {
+    if (activated) clearInterval(monitor);
+    else void checkConnection();
+  }, 8000);
   window.addEventListener('offline',() => void enter());
+  window.addEventListener('focus',() => void checkConnection());
+  document.addEventListener('visibilitychange',() => void checkConnection());
   if (navigator.onLine === false) void enter();
 })();

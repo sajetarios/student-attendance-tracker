@@ -1539,11 +1539,20 @@
       leaseTimer?.unref?.();
     }
 
-    window.addEventListener('online', async () => {
-      reachStatus = await probeReachability();
-      updateStatusBadge(null, reachStatus.reachable);
-      if (reachStatus.reachable && root.dataset?.unsavedOfflineDrafts !== 'true') window.location.reload();
-    });
+    let reconnectInFlight = false;
+    const checkReconnect = async () => {
+      if (document.hidden || reconnectInFlight || navigator.onLine === false) return;
+      reconnectInFlight = true;
+      try {
+        reachStatus = await probeReachability();
+        updateStatusBadge(null, reachStatus.reachable);
+        if (reachStatus.reachable && root.dataset?.unsavedOfflineDrafts !== 'true') window.location.reload();
+      } finally { reconnectInFlight = false; }
+    };
+    // A reachable server may recover without a browser online event.
+    const recoveryTimer = setInterval(() => { void checkReconnect(); }, 8000);
+    window.addEventListener('pagehide', () => clearInterval(recoveryTimer), {once:true});
+    window.addEventListener('online', checkReconnect);
     window.addEventListener('offline', () => {
       reachStatus = { reachable: false, state: 'offline', label: 'Offline' };
       void refreshQueue();

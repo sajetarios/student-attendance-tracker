@@ -19,6 +19,7 @@ const crypto = require('node:crypto');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
+const http = require('node:http');
 const { Pool } = require('pg');
 const { hashPassword } = require('../auth-security');
 const { manilaDate } = require('../offline-sync-routes');
@@ -51,6 +52,7 @@ async function main() {
   const signingKeyB64 = signer.privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
   const port = 39100 + Math.floor(Math.random() * 500);
   const origin = `http://localhost:${port}`;
+  const appPort = port + 600;
   const pool = new Pool({ connectionString: url, max: 8 });
 
   const tag = crypto.randomBytes(4).toString('hex');
@@ -149,7 +151,7 @@ async function main() {
   const serverProc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env: {
       ...process.env,
-      PORT: String(port),
+      PORT: String(appPort),
       DATABASE_URL: url,
       ATTENDIGO_OFFLINE_SIGNING_KEY: signingKeyB64,
       NODE_ENV: 'test'
@@ -160,6 +162,23 @@ async function main() {
   serverProc.stderr.on('data', chunk => { serverStderr += chunk.toString(); });
   serverProc.stdout.resume();
 
+  // An actual HTTP proxy simulates transport loss and server 503 responses.
+  // Playwright page routing alone cannot reliably intercept SW-owned requests.
+  let transportOffline = false, serverOutage = false;
+  const proxy = http.createServer((req,res) => {
+    if (transportOffline) { req.socket.destroy(); return; }
+    const pathname = new URL(req.url,origin).pathname;
+    if (serverOutage && ['/principal.html','/api/offline/reachability'].includes(pathname)) {
+      res.writeHead(503, {'Content-Type':'application/json','Cache-Control':'no-store'});
+      res.end('{"ok":false,"dbAvailable":false}'); return;
+    }
+    const upstream=http.request({hostname:'127.0.0.1',port:appPort,path:req.url,method:req.method,headers:req.headers},r=>{
+      res.writeHead(r.statusCode,r.headers);r.pipe(res);
+    });
+    upstream.on('error',()=>{if(!res.headersSent)res.writeHead(502);res.end();});
+    req.pipe(upstream);
+  });
+  await new Promise((resolve,reject)=>{proxy.once('error',reject);proxy.listen(port,resolve);});
   const engineName = process.env.PLAYWRIGHT_BROWSER === 'webkit' ? 'webkit' : 'chromium';
   let browser;
   const rolesVerified = [];
@@ -231,6 +250,7 @@ async function main() {
         }, null, {timeout:20000});
         const before = onlinePage.url();
         await onlinePage.evaluate(() => { window.__offlineInPageProbe = 'original-document'; });
+        transportOffline = true;
         await context.setOffline(true);
         await onlinePage.locator('#attendigo-inline-offline #offline-authorized-workspace').waitFor({state:'visible',timeout:20000});
         assert.equal(onlinePage.url(),before,roleName+' must stay at its existing dashboard URL');
@@ -287,14 +307,17 @@ async function main() {
         if (afterUnlock) resultData = await afterUnlock(coldPage, context);
 
         // Reconnect online: runtime detects reachability and reloads the live dashboard automatically
+        transportOffline = false;
         await Promise.all([
           coldPage.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => {}),
           context.setOffline(false)
         ]);
         await coldPage.waitForFunction(() => !document.getElementById('offline-authorized-workspace'), { timeout: 20000 });
-        rolesVerified.push(roleName);
+        rolesVerified.push(roleName === 'TEACHER_QR' ? 'TEACHER' : roleName);
         return { page: coldPage, context, resultData };
       } catch (err) {
+        transportOffline = false;
+        console.error('Offline role failure:',roleName);
         await context.close();
         throw err;
       }
@@ -339,16 +362,14 @@ async function main() {
       }
     });
     // Online-but-503 server outage simulation while navigator.onLine === true
-    await principalRun.context.route('**/principal.html', route => route.fulfill({ status: 503, contentType: 'text/plain', body: 'Service Unavailable' }));
-    await principalRun.context.route('**/api/offline/reachability', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"ok":false,"dbAvailable":false}' }));
+    serverOutage = true;
     const outagePage = await principalRun.context.newPage();
     await outagePage.goto(origin + '/principal.html', { waitUntil: 'domcontentloaded' });
     await outagePage.locator('#offline-authorized-workspace').waitFor({ state: 'visible', timeout: 15000 });
     const badge503 = await outagePage.locator('.connection').textContent();
     assert.match(badge503, /Offline · server unavailable/, '503 outage must display accurate server-unavailable badge');
     await outagePage.close();
-    await principalRun.context.unroute('**/principal.html');
-    await principalRun.context.unroute('**/api/offline/reachability');
+    serverOutage = false;
 
     // Sign out online, then go offline and verify /principal.html fails closed!
     await Promise.all([
@@ -571,6 +592,8 @@ async function main() {
     throw err;
   } finally {
     if (browser) await browser.close();
+    proxy.closeAllConnections?.();
+    proxy.close();
     serverProc.kill('SIGTERM');
     await pool.end();
   }

@@ -166,8 +166,8 @@ test('credential query on Principal dashboard is redirected before network acces
   const read=name=>fs.readFileSync(path.join(__dirname,'../public',name),'utf8');
   for(const name of ['portal.html','principal.html','student-portal.html','parent-portal.html']){
     const html=read(name);
-    assert.match(html,/offline-inline\.js\?v=1/);
-    assert.match(html,/offline-dashboard-runtime\.js\?v=5/);
+    assert.match(html,/offline-inline\.js\?v=2/);
+    assert.match(html,/offline-dashboard-runtime\.js\?v=6/);
   }
   const guard=read('session-guard.js'),inline=read('offline-inline.js');
   assert.doesNotMatch(guard,/\/(?:gate-offline|offline-welcome|offline-sheet|student-qr-offline)\.html/);
