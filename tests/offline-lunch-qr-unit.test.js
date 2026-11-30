@@ -403,6 +403,10 @@ test('offline QR encoder bundle, migration 106, portal UI, SW cache, and reliabi
   assert.ok(sw.includes('"/vendor/qrcode-browser.js"'));
   assert.ok(sw.includes('"/staff-lunch-scanner.js?v=1"'));
 
+  const fallback = read('public/offline-dashboard-runtime.js');
+  assert.match(fallback, /nativeCamera\(lunchPasteInput, lunchFeedback, claims\)/);
+  assert.match(fallback, /type: 'LUNCH_OFFLINE_QR'/);
+
   const scanner = read('public/staff-lunch-scanner.js');
   assert.doesNotMatch(scanner, /attendancePin|enterPin|pinInput|pinCode|type=["']password["']/i);
   assert.match(scanner, /playsinline/);

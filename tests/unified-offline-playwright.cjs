@@ -288,11 +288,14 @@ async function main() {
         // Verify non-blocking sign-in (navigates immediately, never displays "Preparing offline access…")
         const loginStart = Date.now();
         await Promise.all([
-          onlinePage.waitForURL(u => u.pathname === expectedPath, { timeout: 20000 }),
-          onlinePage.click('#signInButton')
+          onlinePage.waitForURL(u => u.pathname === expectedPath, { waitUntil: 'commit', timeout: 20000 }),
+          onlinePage.click('#signInButton', { noWaitAfter: true })
         ]);
         const loginDurationMs = Date.now() - loginStart;
         assert.ok(loginDurationMs < 6000, `${roleName} non-blocking sign-in took too long (${loginDurationMs}ms)`);
+        // Navigation commit measures the login redirect rather than downloading unrelated
+        // deferred assets; still require the destination to become ready before assertions.
+        await onlinePage.waitForLoadState('domcontentloaded', { timeout: 20000 });
 
         // Ensure Service Worker v497 controls this origin and warms the native portal shell
         await onlinePage.evaluate(async () => {

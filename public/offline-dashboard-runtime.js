@@ -1226,6 +1226,7 @@
           ? `Department: ${lunchData.departmentName}. Offline Lunch QR scans stay encrypted on this device until verified by the school server.`
           : 'Scan or paste a signed department Lunch QR code offline. Syncs automatically when reconnected.'
       }),
+      nativeCamera(lunchPasteInput, lunchFeedback, claims),
       el('div', { className: 'ow-row' }, lunchPasteInput, lunchScanBtn),
       lunchFeedback
     );
