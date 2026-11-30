@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v499-operational-reliability";
+const CACHE = "attendigo-v500-native-offline-gate-camera";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.

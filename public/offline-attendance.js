@@ -219,8 +219,32 @@
   }
   let lastConfirmedAt = null, syncMessage = '';
   async function verifiedOwner(id){
-    const response=await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'});
-    if(!response.ok)throw Error('Sign in to the same school account to synchronize.');
+    // WebKit can briefly report online while the school transport is still
+    // recovering. Retry only the read-only identity check, never an auth denial.
+    let response;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (owner() !== id) throw Error('The active school account does not own these device records.');
+      try {
+        response = await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'});
+      } catch (error) {
+        if (attempt === 2) {
+          deferUpload(id);
+          throw Error(syncMessage);
+        }
+        await pause(350 * (attempt + 1));
+        continue;
+      }
+      if (transientStatus(response.status)) {
+        if (attempt === 2 || response.status === 429 || response.headers?.get('Retry-After')) {
+          deferUpload(id, response);
+          throw Error(syncMessage);
+        }
+        await pause(350 * (attempt + 1));
+        continue;
+      }
+      break;
+    }
+    if(!response?.ok)throw Error('Sign in to the same school account to synchronize.');
     const u=(await response.json()).user;
     const accountId = u?.role === 'STUDENT' ? (u.studentAccountId || u.userId) : u?.userId;
     if(!u||u.mustChangePassword||String(u.schoolId)+':'+String(accountId)!==id||u.role==='PARENT')throw Error('The active school account does not own these device records.');

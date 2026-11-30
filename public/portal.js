@@ -625,6 +625,13 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       const readiness = $('gateOfflineReadiness');
       const renderReadiness = detail => {
         const status = detail?.status, reason = detail?.reason;
+        const cached = window.AttendigoInlineOffline?.getContext?.();
+        if (gateScannerIsOffline() && cached?.claims?.role === 'GATE_KEEPER' &&
+            cached.claims.expiresAt && Date.now() < Number(cached.claims.expiresAt) &&
+            cached.snapshot?.data?.directory && (!status || status === 'NOT_STARTED' || status === 'PREPARING')) {
+          readiness.textContent = 'Offline scanner ready on this device.';
+          return;
+        }
         readiness.textContent = status === 'READY' ? 'Offline scanner ready on this device.' :
           status === 'PREPARING' || status === 'NOT_STARTED' || !status ? 'Automatically preparing offline access…' :
           reason === 'DEVICE_CLOCK_BEHIND' ? 'Offline authorization cannot verify the device clock. Check automatic date and time. Attendigo will retry while connected.' :
@@ -2188,14 +2195,28 @@ function coverageStatusLabel(status) {
     $('studentEditOverlay').hidden = false;
   }
 
+  let gateCameraStarting = false;
+  let offlineGateLastBadge = null;
+  let offlineGateDecodePending = false;
+  function gateScannerIsOffline() {
+    return navigator.onLine === false || (window.AttendigoConnectivity && !window.AttendigoConnectivity.isOnline());
+  }
+
   async function startStudentScanner() {
     if (!window.Html5Qrcode) throw new Error('QR scanner library did not load. Refresh the page and try again.');
     $('studentScannerPanel').hidden = false;
     if (!studentQrScanner) studentQrScanner = new Html5Qrcode('studentQrReader', { verbose: false, formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE] });
-    const cameras = await Html5Qrcode.getCameras();
-    if (!cameras.length) throw new Error('No camera was found on this device.');
-    const preferred = cameras.find(c => /back|rear|environment/i.test(c.label)) || cameras[cameras.length - 1];
-    await studentQrScanner.start(preferred.id, { fps: 10, qrbox: { width: 230, height: 230 }, aspectRatio: 1 }, onStudentQrDecoded);
+    const config = { fps: 10, qrbox: { width: 230, height: 230 }, aspectRatio: 1 };
+    if (user?.role === 'GATE_KEEPER' && gateScannerIsOffline()) {
+      // Request the local rear camera directly from the user's tap, without a network
+      // readiness round trip or a preceding camera enumeration on mobile WebKit.
+      await studentQrScanner.start({ facingMode: 'environment' }, config, onStudentQrDecoded);
+    } else {
+      const cameras = await Html5Qrcode.getCameras();
+      if (!cameras.length) throw new Error('No camera was found on this device.');
+      const preferred = cameras.find(c => /back|rear|environment/i.test(c.label)) || cameras[cameras.length - 1];
+      await studentQrScanner.start(preferred.id, config, onStudentQrDecoded);
+    }
     $('studentScannerToggle').textContent = 'Scanner open';
     const selectedSchedule = periods.find(p => String(p.periodId) === String(activeScanPeriodId));
     $('scanModeSummary').textContent = user.role === 'GATE_KEEPER'
@@ -2213,8 +2234,13 @@ function coverageStatusLabel(status) {
     if (studentQrScanner) { try { if (studentQrScanner.isScanning) await studentQrScanner.stop(); } catch {} try { await studentQrScanner.clear(); } catch {} studentQrScanner = null; }
     $('studentScannerToggle').textContent = 'Open scanner';
     $('studentScanFeedback').textContent = 'Scanner stopped. Choose attendance settings to scan again.';
-    $('studentScannerPanel').hidden = true;
+    offlineGateLastBadge = null;
+    $('studentScannerPanel').hidden = !(user?.role === 'GATE_KEEPER' && gateScannerIsOffline());
     $('studentScanSetupModal').hidden = true;
+    if (user?.role === 'GATE_KEEPER') {
+      ensureNativeGateOfflineControls();
+      if (gateScannerIsOffline()) $('studentScanFeedback').textContent = 'Camera stopped. Open scanner to scan again or enter a badge below.';
+    }
   }
 
   async function resolveGateOfflineDirectory() {
@@ -2279,7 +2305,7 @@ function coverageStatusLabel(status) {
     const panel = $('studentScannerPanel');
     if (!panel) return;
     let box = $('nativeGateOfflineBox');
-    const isOffline = window.AttendigoConnectivity ? !window.AttendigoConnectivity.isOnline() : navigator.onLine === false;
+    const isOffline = gateScannerIsOffline();
     if (!box) {
       box = document.createElement('div');
       box.id = 'nativeGateOfflineBox';
@@ -2290,23 +2316,12 @@ function coverageStatusLabel(status) {
         '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
           '<input type="text" id="nativeGateOfflineBadge" autocomplete="off" placeholder="Scan or enter badge ID (JHS:... or TCH:...)" aria-label="Offline gate badge ID" style="flex:1 1 240px;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--ui-line,#cbd5e1)">' +
           '<button type="button" id="nativeGateOfflineSubmit" class="primary-button" style="min-height:44px">Record gate observation</button>' +
-          '<button type="button" id="nativeGateOfflineCamera" class="outline-button" style="min-height:44px">Use camera scanner</button>' +
         '</div>' +
         '<p id="nativeGateOfflinePreview" style="margin:8px 0 0;font-size:14px" role="status" aria-live="polite"></p>';
       panel.append(box);
       const input = box.querySelector('#nativeGateOfflineBadge');
       const submit = box.querySelector('#nativeGateOfflineSubmit');
-      const cameraBtn = box.querySelector('#nativeGateOfflineCamera');
       const preview = box.querySelector('#nativeGateOfflinePreview');
-      cameraBtn?.addEventListener('click', async () => {
-        activeScanScope = 'SCHOOL';
-        activeScanPeriodId = null;
-        gateScanType = $('gateScanType')?.value || 'BOTH';
-        try { await startStudentScanner(); }
-        catch (err) {
-          preview.textContent = err?.message || 'Camera unavailable. Enter badge ID above instead.';
-        }
-      });
       input.addEventListener('input', async () => {
         const val = input.value.trim();
         if (!val) { preview.textContent = ''; return; }
@@ -2351,12 +2366,18 @@ function coverageStatusLabel(status) {
       $('studentScanFeedback').className = 'scanner-feedback is-error';
       return;
     }
-    if (isGateKeeper && !onlineNow && (teacherMatch || studentMatch)) {
+    if (isGateKeeper && gateScannerIsOffline() && (teacherMatch || studentMatch)) {
+      const badgeKey = raw.toLowerCase();
+      if (offlineGateDecodePending || offlineGateLastBadge === badgeKey) return;
+      offlineGateDecodePending = true;
       try {
         await recordNativeOfflineGateObservation(raw);
+        offlineGateLastBadge = badgeKey;
       } catch (error) {
         $('studentScanFeedback').textContent = error.message;
         $('studentScanFeedback').className = 'scanner-feedback is-error';
+      } finally {
+        offlineGateDecodePending = false;
       }
       return;
     }
@@ -7635,15 +7656,28 @@ let teacherActionMenuListenersInstalled = false;
     if (attendanceSubmissionPending) return;
     if (studentQrScanner?.isScanning) { await stopStudentScanner(); return; }
     if (user.role === 'GATE_KEEPER') {
-      const isOfflineNow = navigator.onLine === false || (typeof window.AttendigoConnectivity !== 'undefined' && !window.AttendigoConnectivity.isOnline());
+      if (gateCameraStarting) return;
+      gateCameraStarting = true;
+      const isOfflineNow = gateScannerIsOffline();
       if (isOfflineNow) {
-        await window.AttendigoInlineOffline?.enter?.();
-        if ($('studentScanSetupModal')) $('studentScanSetupModal').hidden = true;
-        if ($('studentScannerPanel')) $('studentScannerPanel').hidden = false;
-        if (typeof ensureNativeGateOfflineControls === 'function') ensureNativeGateOfflineControls();
-        if ($('studentScanFeedback')) {
-          $('studentScanFeedback').textContent = 'Offline gate observation mode ready. Enter a badge ID below or use the camera scanner.';
-          $('studentScanFeedback').className = 'scanner-feedback';
+        // The cached signed authorization is checked again when an observation is saved.
+        // Opening a local camera must not wait for offline provisioning or server access.
+        activeScanScope = 'SCHOOL';
+        activeScanPeriodId = null;
+        gateScanType = $('gateScanType')?.value || 'BOTH';
+        $('studentScanSetupModal').hidden = true;
+        $('studentScannerPanel').hidden = false;
+        ensureNativeGateOfflineControls();
+        $('studentScanFeedback').textContent = 'Starting offline gate camera…';
+        $('studentScanFeedback').className = 'scanner-feedback';
+        try {
+          await startStudentScanner();
+        } catch (error) {
+          await stopStudentScanner();
+          $('studentScanFeedback').textContent = (error?.message || 'Camera unavailable.') + ' Check camera permission or enter the badge below.';
+          $('studentScanFeedback').className = 'scanner-feedback is-error';
+        } finally {
+          gateCameraStarting = false;
         }
         return;
       }
@@ -7661,6 +7695,8 @@ let teacherActionMenuListenersInstalled = false;
         $('studentScanFeedback').className = 'scanner-feedback is-error';
         showToast(error.message,true);
         $('studentScannerPanel').hidden = true;
+      } finally {
+        gateCameraStarting = false;
       }
       return;
     }
