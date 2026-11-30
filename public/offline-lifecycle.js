@@ -212,7 +212,7 @@
   let readinessDiagnosticInFlight = false;
   async function refreshOperationalReadiness() {
     if (readinessDiagnosticInFlight || !lastUser || document.hidden || navigator.onLine === false ||
-        provisioningFlight || !ROLES.has(lastUser.role) || lastUser.mustChangePassword) return;
+        provisioningFlight || ['LOCKED','ACCOUNT_CHANGED'].includes(readinessState.status) || !ROLES.has(lastUser.role) || lastUser.mustChangePassword) return;
     const user = lastUser;
     readinessDiagnosticInFlight = true;
     try {
@@ -236,7 +236,7 @@
   function scheduleOperationalReadiness() {
     if (readinessDiagnosticTimer !== null) clearTimeout(readinessDiagnosticTimer);
     readinessDiagnosticTimer = null;
-    if (!lastUser || document.hidden || navigator.onLine === false) return;
+    if (!lastUser || document.hidden || navigator.onLine === false || ['LOCKED','ACCOUNT_CHANGED'].includes(readinessState.status)) return;
     // Stagger checks across clients. Revalidate no more often than 20–25 minutes.
     readinessDiagnosticTimer = setTimeout(async () => {
       readinessDiagnosticTimer = null;
