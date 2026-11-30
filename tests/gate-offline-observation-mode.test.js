@@ -129,17 +129,21 @@ test('returning to the gate scanner resets unlock controls without retaining dec
 });
 
 
-test('the primary Gatekeeper scanner action routes offline before opening the online camera',async()=>{
+test('the primary Gatekeeper scanner action opens the native offline camera without navigation or provisioning',async()=>{
  const vm=require('node:vm'),js=read('public/portal.js');
  const start=js.indexOf("  $('studentScannerToggle').addEventListener('click', async () => {");
  const end=js.indexOf("  $('gateScanType')?.addEventListener",start);
  assert.ok(start>=0&&end>start);
- let click,target,opened=0,inline=0;
- const context={$:()=>({addEventListener:(event,fn)=>{click=fn;}}),attendanceSubmissionPending:true,studentQrScanner:null,user:{role:'GATE_KEEPER'},navigator:{onLine:false},window:{location:{assign:path=>{target=path;}},AttendigoInlineOffline:{enter:()=>{inline++;}}},startStudentScanner:async()=>{opened++;}};
+ let click,target,opened=0,inline=0,controls=0;
+ const fields=new Map();
+ const $=id=>{if(!fields.has(id))fields.set(id,{value:'BOTH',addEventListener:(event,fn)=>{click=fn;}});return fields.get(id);};
+ const context={$,attendanceSubmissionPending:true,studentQrScanner:null,user:{role:'GATE_KEEPER'},navigator:{onLine:false},window:{location:{assign:path=>{target=path;}},AttendigoInlineOffline:{enter:()=>{inline++;}}},gateCameraStarting:false,gateScannerIsOffline:()=>true,activeScanScope:null,activeScanPeriodId:null,gateScanType:null,ensureNativeGateOfflineControls:()=>{controls++;},startStudentScanner:async()=>{opened++;}};
  vm.runInNewContext(js.slice(start,end),context);
  await click();assert.equal(target,undefined);assert.equal(inline,0);assert.equal(opened,0);
  context.attendanceSubmissionPending=false;
- await click();assert.equal(target,undefined);assert.equal(inline,1);assert.equal(opened,0);
+ await click();assert.equal(target,undefined);assert.equal(inline,0);assert.equal(opened,1);
+ assert.equal(controls,1);assert.equal($('studentScannerPanel').hidden,false);
+ assert.equal(context.activeScanScope,'SCHOOL');assert.equal(context.gateCameraStarting,false);
 });
 
 
