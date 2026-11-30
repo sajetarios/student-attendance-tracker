@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v504-offline-lunch-qr";
+const CACHE = "attendigo-v505-offline-lunch-launch";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -12,7 +12,9 @@ const OFFLINE_REQUIRED = [
   "/offline-authorization-store.js?v=1",
   "/offline-snapshot-store.js?v=1",
   "/offline-qr-client.js?v=1",
-  "/offline-dashboard-runtime.js?v=6",
+  "/offline-lunch-presenter.js?v=1",
+  "/staff-precise-location.js?v=1",
+  "/offline-dashboard-runtime.js?v=7",
   "/offline-inline.js?v=4",
   "/session-guard.js?v=10",
   "/offline-provisioning.js?v=2",
@@ -575,7 +577,7 @@ self.addEventListener("fetch", event => {
 
   // Authentication scripts must never remain stale across releases or domain changes.
   // They need the deployed code online, with cached copies available only offline.
-  if (['/session-guard.js','/offline-inline.js','/offline-account-guard.js','/offline-dashboard-policy.js','/offline-lease-crypto.js','/offline-authorization-store.js','/offline-snapshot-store.js','/offline-provisioning.js','/offline-lifecycle.js','/offline-qr-client.js','/offline-dashboard-runtime.js','/portal-login.js', '/login-routing.js', '/student-portal.js', '/student-qr-scanner.js', '/student-qr-offline.js', '/student-qr-offline-page.js'].includes(url.pathname)) {
+  if (['/session-guard.js','/offline-inline.js','/offline-account-guard.js','/offline-dashboard-policy.js','/offline-lease-crypto.js','/offline-authorization-store.js','/offline-snapshot-store.js','/offline-provisioning.js','/offline-lifecycle.js','/offline-qr-client.js','/offline-dashboard-runtime.js','/offline-lunch-presenter.js','/portal-login.js', '/login-routing.js', '/student-portal.js', '/student-qr-scanner.js', '/student-qr-offline.js', '/student-qr-offline-page.js'].includes(url.pathname)) {
     event.respondWith((async () => {
       try {
         const fresh = await fetch(request, { cache: 'no-store' });

@@ -535,6 +535,30 @@ async function main() {
       return img && !img.hidden && img.src.startsWith('data:image/') && code.startsWith('ATTENDIGO-OFFLINE-LUNCH-QR:v1:');
     }, { timeout: 15000 });
     const pureOfflineQrAmOut = await presPage.inputValue('#staffLunchOfflineCodeText');
+
+    // Scenario 23: cold-open the isolated public offline workspace as a prepared
+    // presenter. The verified Teacher shell must offer a LOCAL QR launch control,
+    // not just the scanner or an online-only presenter portal.
+    {
+      const coldPresenter = await presCtx.newPage();
+      try {
+        await coldPresenter.goto(origin + '/offline-dashboard.html', { waitUntil: 'domcontentloaded', timeout: 15000 });
+        await coldPresenter.waitForSelector('#offlineLunchPresenterCard', { timeout: 15000 });
+        await coldPresenter.waitForSelector('#offlineLunchPresenterLaunch:not([disabled])', { timeout: 15000 });
+        await coldPresenter.click('#offlineLunchPresenterLaunch');
+        await coldPresenter.waitForFunction(() => {
+          const img = document.getElementById('offlineLunchPresenterImage');
+          const code = document.getElementById('offlineLunchPresenterCode')?.value || '';
+          return img && !img.hidden && img.src.startsWith('data:image/png;base64,') &&
+            code.startsWith('ATTENDIGO-OFFLINE-LUNCH-QR:v1:');
+        }, null, { timeout: 15000 });
+        const code = await coldPresenter.inputValue('#offlineLunchPresenterCode');
+        assert.ok(code.startsWith('ATTENDIGO-OFFLINE-LUNCH-QR:v1:'));
+        record(23, 'Prepared presenter cold-opens protected offline shell and launches rotating QR without internet');
+      } finally {
+        await coldPresenter.close();
+      }
+    }
     if (engineName === 'webkit') fault.offline = false;
 
     // Scenario 4 + 11 + 12 + 13 + 14: Both offline + Close browser after offline auth + Close browser after saving offline Lunch QR + Reopen PWA offline + Simulated restart -> Reconnect syncs!

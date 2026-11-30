@@ -399,13 +399,28 @@ test('offline QR encoder bundle, migration 106, portal UI, SW cache, and reliabi
   assert.match(portal, /\/staff-lunch-scanner\.js\?v=1/);
 
   const sw = read('public/sw.js');
-  assert.match(sw, /const CACHE = "attendigo-v504-offline-lunch-qr";/);
+  assert.match(sw, /const CACHE = "attendigo-v505-offline-lunch-launch";/);
   assert.ok(sw.includes('"/vendor/qrcode-browser.js"'));
   assert.ok(sw.includes('"/staff-lunch-scanner.js?v=1"'));
 
   const fallback = read('public/offline-dashboard-runtime.js');
   assert.match(fallback, /nativeCamera\(lunchPasteInput, lunchFeedback, claims\)/);
   assert.match(fallback, /type: 'LUNCH_OFFLINE_QR'/);
+
+  const offlineShell = read('public/offline-dashboard.html');
+  assert.match(offlineShell, /offline-lunch-presenter\\.js\\?v=1/);
+  assert.match(offlineShell, /vendor\\/qrcode-browser\\.js/);
+  assert.match(offlineShell, /staff-precise-location\\.js\\?v=1/);
+  assert.match(offlineShell, /offline-dashboard-runtime\\.js\\?v=7/);
+  assert.match(sw, /offline-lunch-presenter\\.js\\?v=1/);
+  assert.match(sw, /staff-precise-location\\.js\\?v=1/);
+  const presenter = read('public/offline-lunch-presenter.js');
+  assert.match(presenter, /offlineLunchPresenterLaunch/);
+  assert.match(presenter, /signOfflineLunchQrToken/);
+  assert.match(presenter, /assessLunchLocationLocally/);
+  assert.match(presenter, /signWithDeviceKey/);
+  assert.match(presenter, /toDataURL/);
+  assert.match(fallback, /AttendigoOfflineLunchPresenter/);
 
   const scanner = read('public/staff-lunch-scanner.js');
   assert.doesNotMatch(scanner, /attendancePin|enterPin|pinInput|pinCode|type=["']password["']/i);

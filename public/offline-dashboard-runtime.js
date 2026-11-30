@@ -726,6 +726,7 @@
 
   function renderTeacherWorkspace(container, claims, snapshot, refreshQueue, getPendingState) {
     const snapshotData = snapshot?.data || {};
+    const lunchData = snapshotData.lunchQr || null;
     const teacher = snapshotData.teacher;
     const serverDate = snapshotData.serverDate || todayManilaIso();
     if (!teacher || !teacher.periods?.length) {
@@ -734,6 +735,10 @@
         el('p', { textContent: 'No cached assigned classes found in this snapshot. Reconnect once to load your schedule and rosters.' }),
         el('p', { className: 'ow-note', textContent: 'New class attendance requires a valid cached schedule.' })
       ));
+      // Presenters may not have scheduled classes. Lunch QR stays available
+      // independently of the class-attendance roster in verified offline mode.
+      const presenterOnly = window.AttendigoOfflineLunchPresenter?.render?.({ claims, lunchData });
+      if (presenterOnly) container.append(presenterOnly);
       return { refreshClassView() {} };
     }
 
@@ -1146,7 +1151,6 @@
     });
 
     // Offline Teacher Lunch QR card (presenter + scanner using unified AttendigoOfflineQrClient & AttendigoOffline outbox)
-    const lunchData = snapshotData?.lunchQr || null;
     const lunchCard = el('section', { className: 'ow-card' });
     const lunchFeedback = el('p', { className: 'ow-feedback', role: 'status', 'aria-live': 'polite' });
     const lunchPasteInput = el('input', {
@@ -1231,6 +1235,7 @@
       lunchFeedback
     );
 
+    const offlinePresenterCard = window.AttendigoOfflineLunchPresenter?.render?.({ claims, lunchData });
     container.append(
       el('div', { className: 'ow-kpi-grid' },
         el('div', { className: 'ow-kpi ow-kpi-1' }, el('span', { textContent: 'Assigned classes' }), el('strong', { textContent: String(teacher.periods.length) })),
@@ -1249,6 +1254,7 @@
         feedback,
         qrBox
       ),
+      ...(offlinePresenterCard ? [offlinePresenterCard] : []),
       lunchCard
     );
     renderSelectedClass();
