@@ -101,8 +101,11 @@ test('Form 6 uses the staff cookie, Manila filing date and recorded decision',as
 
 test('commutation stays optional on the attendance form without HR instructions',()=>{
  const ui=read('public/staff-leave-ui.js');
- assert.match(ui,/class="leave-form6-options"><summary>Additional Form 6 options/);
- assert.match(ui,/\['NOT_REQUESTED','Not requested'\]/);
+ // The current Form 6 UI uses radios; preserve its safe optional default.
+ assert.match(ui,/type="radio" name="commutation" value="NOT_REQUESTED" checked/);
+ assert.match(ui,/type="radio" name="commutation" value="REQUESTED"/);
+ assert.match(ui,/if\(nonCommutable\)commutationControl.value='NOT_REQUESTED'/);
+ assert.match(ui,/commutationRadios.forEach\(radio=>\{radio.disabled=nonCommutable;\}\)/);
  assert.match(ui,/Attendigo does not process payments/);
  assert.doesNotMatch(ui,/subject to HR review|if HR confirms|HR will determine/);
 });
