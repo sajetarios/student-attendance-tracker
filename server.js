@@ -4602,11 +4602,15 @@ async function start() {
   startParentPushWorker(pool);
   // Catch up on unacknowledged cloud events immediately after a sleeping Free
   // instance resumes. Existing outbox idempotency prevents duplicate dispatch.
-  const syncOnce = singleFlight(() => processCloudSyncOutbox(pool)
-    .catch(err => console.error('Cloud sync worker failed:', err.code || err.name || 'UNKNOWN')));
-  void syncOnce();
-  const cloudSyncTimer = setInterval(() => { void syncOnce(); }, 15 * 1000);
-  cloudSyncTimer.unref();
+  if (registerCloudSyncRoutes.cloudSyncConfigured()) {
+    const syncOnce = singleFlight(() => processCloudSyncOutbox(pool)
+      .catch(err => console.error('Cloud sync worker failed:', err.code || err.name || 'UNKNOWN')));
+    void syncOnce();
+    const cloudSyncTimer = setInterval(() => { void syncOnce(); }, 15 * 1000);
+    cloudSyncTimer.unref();
+  } else {
+    console.log('Cloud sync polling disabled: no forwarding credentials configured.');
+  }
   const certPath = path.join(__dirname, 'localhost+ip.pem');
   const keyPath = path.join(__dirname, 'localhost+ip-key.pem');
   if (fs.existsSync(certPath) && fs.existsSync(keyPath)) {

@@ -65,13 +65,18 @@ function verifySchoolCloudSignature(req,res,next) {
   return next();
 }
 
+// Environment settings are applied at process startup. Share this gate between
+// startup scheduling and manual outbox processing; never log credential values.
+function cloudSyncConfigured(env = process.env) {
+  if (typeof env.CLOUD_SYNC_SHARED_SECRET === 'string' && env.CLOUD_SYNC_SHARED_SECRET.length >= 32) return true;
+  try {
+    const map = JSON.parse(env.CLOUD_SYNC_SCHOOL_SECRETS_JSON || '{}');
+    return Object.values(map).some(v => typeof v === 'string' && v.length >= 32);
+  } catch { return false; }
+}
 let processingCloudOutbox = false;
 async function processCloudSyncOutbox(pool, { schoolId = null } = {}) {
-  const hasAnySchoolSecret = (() => {
-    try { return Object.values(JSON.parse(process.env.CLOUD_SYNC_SCHOOL_SECRETS_JSON || '{}')).some(v => typeof v === 'string' && v.length >= 32); }
-    catch { return false; }
-  })();
-  if(!secretReady() && !hasAnySchoolSecret)return {sent:0,failed:0,review:0,skipped:true};
+  if(!cloudSyncConfigured())return {sent:0,failed:0,review:0,skipped:true};
   if(processingCloudOutbox)return {sent:0,failed:0,review:0,skipped:true};
   processingCloudOutbox=true;
   try {
@@ -492,4 +497,5 @@ function registerCloudSyncRoutes(app, pool, { authenticateSchoolClient, requireS
 
 module.exports = registerCloudSyncRoutes;
 module.exports.processCloudSyncOutbox = processCloudSyncOutbox;
+module.exports.cloudSyncConfigured = cloudSyncConfigured;
 module.exports.verifySchoolCloudSignature = verifySchoolCloudSignature;
