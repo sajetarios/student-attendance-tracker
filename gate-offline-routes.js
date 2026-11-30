@@ -29,7 +29,7 @@ function registerGateOfflineRoutes(app,pool,{authenticateSchoolClient,requireSch
   if(req.auth.type!=='SCHOOL_USER')return res.status(403).json({error:'Gatekeeper school account required.'});
   return res.json({schoolId:req.auth.schoolId,userId:req.auth.userId,role:'GATE_KEEPER',
     validUntil:new Date(Date.now()+12*3600000).toISOString(),
-    notice:'Offline observations are NOT official attendance. Reconnect for school-scoped review.'});
+    notice:'Legacy offline observations require review. Native photo-verified captures are validated after reconnection.'});
  });
  app.post('/api/gate/offline/reconcile',authenticateSchoolClient,gate,async(req,res)=>{
   res.set('Cache-Control','no-store, private');
@@ -66,7 +66,7 @@ function registerGateOfflineRoutes(app,pool,{authenticateSchoolClient,requireSch
      }
      const promoted=e.status==='CLOSED_REVIEWED'&&String(e.reason||'').startsWith('VERIFIED_GATE_RECORDED:');
      results.push({eventId:item.eventId,status:promoted?'GATE_RECORDED':'ALREADY_RECEIVED',officialAttendance:promoted,
-       ...(promoted?{eventType:String(e.reason).split(':')[1],autoDtr:{status:String(e.reason).split(':')[2]||'REVIEW_REQUIRED'}}:{})});
+       ...(promoted?{eventType:String(e.reason).split(':')[1],autoDtr:{status:String(e.reason).split(':')[2]?.split(' — ')[0]||'REVIEW_REQUIRED'}}:{})});
      continue;
     }
     const found=item.kind==='STUDENT'
