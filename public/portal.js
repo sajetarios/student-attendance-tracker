@@ -6254,6 +6254,14 @@ let teacherActionMenuListenersInstalled = false;
     }
 
     if (user.role === 'SUPER_ADMIN') {
+      // The online-only platform diagnostics bundle is never loaded by any school role.
+      if (!document.querySelector('script[data-platform-reliability]')) {
+        const diagnostics = document.createElement('script');
+        diagnostics.src = '/platform-reliability.js?v=1';
+        diagnostics.async = true;
+        diagnostics.dataset.platformReliability = 'true';
+        document.head.append(diagnostics);
+      }
       $('schoolTitle').textContent = 'Platform workspace';
       $('schoolCodeLabel').textContent = 'PLATFORM ADMINISTRATION';
       $('schoolEmblem').textContent = 'P';

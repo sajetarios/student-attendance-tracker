@@ -227,8 +227,7 @@ const SHELL = [
   "/schedule-mobile-layout.css?v=1",
   "/weekly-list-mobile.css?v=1",
   "/platform-plans-ui.js?v=8",
-  "/platform-school-health.js?v=2",
-  "/platform-reliability.js?v=1"
+  "/platform-school-health.js?v=2"
 ];
 
 // Cache the essential public offline tools before activation. Keep download

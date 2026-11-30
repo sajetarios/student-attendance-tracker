@@ -5,7 +5,7 @@ authoritative recovery and regression mechanisms. The new module does not
 change attendance, school schedules, leave, OB, SF2, or authorization decisions.
 
 ## Evidence and limitations
-- Server observations run every five minutes while the Render process is awake,
+- Server observations begin one minute after startup, then run every five minutes while the Render process is awake,
   with single-flight, database advisory locking, statement/lock timeouts and
   bounded failure backoff. A sleeping or completely unavailable Render service
   cannot report its own outage; external monitoring is separately necessary.

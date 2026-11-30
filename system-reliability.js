@@ -139,7 +139,7 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
   }finally{db?.release();}
  }
  function run(){if(flight)return flight;flight=sample().finally(()=>{flight=null;});return flight;}
- function start(){if(timer)return;const tick=async()=>{await run();timer=setTimeout(tick,Math.min(interval*(failures?2**Math.min(failures,3):1),30*60*1000));timer.unref?.();};timer=setTimeout(tick,1000);timer.unref?.();}
+ function start(){if(timer)return;const tick=async()=>{await run();timer=setTimeout(tick,Math.min(interval*(failures?2**Math.min(failures,3):1),30*60*1000));timer.unref?.();};timer=setTimeout(tick,60000);timer.unref?.();}
  async function ciStatus(){
   if(!release.commit)return {status:'NOT_VERIFIED',reason:'Commit metadata not available'};
   if(ciCache&&now()-ciCache.at<600000)return ciCache.value;
