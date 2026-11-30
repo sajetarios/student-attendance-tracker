@@ -1348,7 +1348,7 @@
       overlay.setAttribute('aria-labelledby', 'ctk-classroom-title');
       overlay.tabIndex = -1;
       overlay.dataset.presentationMode = 'focus';
-      overlay.innerHTML = `<header class="ctk-classroom-top"><div class="ctk-classroom-heading"><span class="ctk-eyebrow">CLASSROOM VIEW · FOCUS</span><h2 id="ctk-classroom-title"></h2><p class="ctk-classroom-context ctk-muted ctk-small"></p></div><div class="ctk-inline ctk-classroom-header-actions"><span class="ctk-sr-only" aria-live="polite" data-classroom-status>Esc or Exit to close</span>${button('Edit tool', 'classroom-edit', { className: 'ctk-quiet' })}${button('Exit  ×', 'classroom-exit', { className: 'ctk-quiet', label: 'Exit Classroom View' })}</div></header><main class="ctk-classroom-grid"><section class="ctk-classroom-primary" data-classroom-primary data-focus="classroom-primary" tabindex="0"></section></main>`;
+      overlay.innerHTML = `<header class="ctk-classroom-top"><div class="ctk-classroom-heading"><span class="ctk-eyebrow">CLASSROOM VIEW · FOCUS</span><h2 id="ctk-classroom-title"></h2><p class="ctk-classroom-context ctk-muted ctk-small"></p></div><div class="ctk-inline ctk-classroom-header-actions"><span class="ctk-sr-only" aria-live="polite" data-classroom-status>Esc or Exit to close</span>${button('Edit tool', 'classroom-edit', { className: 'ctk-quiet' })}${button('Exit  ×', 'classroom-exit', { className: 'ctk-quiet', label: 'Exit Classroom View' })}</div></header><div class="ctk-classroom-grid"><section class="ctk-classroom-primary" data-classroom-primary data-focus="classroom-primary" tabindex="0"></section></div>`;
       this.overlay = overlay;
       this.content.inert = true;
       this.content.setAttribute('aria-hidden', 'true');
@@ -1407,7 +1407,7 @@
       this.content.inert = false;
       this.content.removeAttribute('aria-hidden');
       if (!this.destroyed && this.visible) {
-        // A shuffle may already have been cancelled by switching tools. Always
+        // A shuffle may have been interrupted while opening or leaving Focus Mode. Always
         // reconcile the editor so its old busy controls cannot survive exit.
         this.render(focusKey);
         const launcher = focusKey && [...this.content.querySelectorAll('[data-focus]')].find((node) => node.dataset.focus === focusKey && !node.disabled);
