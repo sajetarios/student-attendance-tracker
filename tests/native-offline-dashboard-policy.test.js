@@ -44,7 +44,7 @@ test('public shell is nonpersonal, fail-closed, and loads only allowlisted offli
     '/offline-snapshot-store.js?v=1',
     '/offline-qr-client.js?v=1',
     '/offline-attendance.js?v=5',
-    '/offline-dashboard-runtime.js?v=5'
+    '/offline-dashboard-runtime.js?v=6'
   ]);
   assert.doesNotMatch(html,/href="\/offline-welcome\.html"/);
   assert.ok(fs.existsSync(path.join(__dirname,'../public/offline-dashboard-shell.css')));
@@ -84,7 +84,7 @@ function workerHarness({network=async()=>{throw Error('offline');},shell=true}={
 test('public dashboard shell, stylesheet and verification runtime are required before service worker activation',async()=>{
   const h=workerHarness();
   await h.install();
-  for(const required of ['/offline-dashboard.html','/offline-dashboard-shell.css?v=2','/offline-dashboard-policy.js?v=1','/offline-lease-crypto.js?v=1','/offline-authorization-store.js?v=1','/offline-snapshot-store.js?v=1','/offline-qr-client.js?v=1','/offline-dashboard-runtime.js?v=5'])
+  for(const required of ['/offline-dashboard.html','/offline-dashboard-shell.css?v=2','/offline-dashboard-policy.js?v=1','/offline-lease-crypto.js?v=1','/offline-authorization-store.js?v=1','/offline-snapshot-store.js?v=1','/offline-qr-client.js?v=1','/offline-dashboard-runtime.js?v=6'])
     assert.ok(h.added.includes(required),'missing required asset '+required);
   for(const route of ['/portal.html','/principal.html','/parent-portal.html','/student-portal.html'])
     assert.ok(!h.added.includes(route));

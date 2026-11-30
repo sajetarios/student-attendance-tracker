@@ -121,8 +121,8 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
         ELSE to_char(starts_at AT TIME ZONE 'Asia/Manila','HH24:MI') END AS start,
        CASE WHEN (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) >= (($2::date+INTERVAL '1 day') AT TIME ZONE 'Asia/Manila') THEN '23:59'
         ELSE to_char((CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) AT TIME ZONE 'Asia/Manila','HH24:MI') END AS "end",
-       (to_char(starts_at AT TIME ZONE 'Asia/Manila','YYYY-MM-DD')<>$2
-         OR to_char((CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) AT TIME ZONE 'Asia/Manila','YYYY-MM-DD')<>$2) AS "crossDay"
+       ((starts_at AT TIME ZONE 'Asia/Manila')::date<>$2::date
+         OR ((CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) AT TIME ZONE 'Asia/Manila')::date<>$2::date) AS "crossDay"
       FROM staff_official_business_requests
       WHERE school_id=$1 AND status='APPROVED'
        AND starts_at<(($2::date+INTERVAL '1 day') AT TIME ZONE 'Asia/Manila')

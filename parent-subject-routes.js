@@ -71,7 +71,7 @@ function registerParentSubjectRoutes(app,pool,{authenticateSchoolClient,requireS
             ))
           OR (
             EXISTS(SELECT 1 FROM school_operating_days od WHERE od.school_id=p.school_id
-              AND od.weekday=EXTRACT(DOW FROM $4::date)::int AND od.is_operating=FALSE)
+              AND od.weekday=EXTRACT(DOW FROM $4::date)::int AND od.is_operating_day=FALSE)
             AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions x WHERE x.school_id=p.school_id
               AND x.calendar_date=$4::date AND x.exception_type IN ('OPEN','SPECIAL_CLASS'))
           )

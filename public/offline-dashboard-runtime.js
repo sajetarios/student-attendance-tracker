@@ -1292,13 +1292,13 @@
     container.append(card);
   }
 
-  async function boot({ root = document, embedded = false } = {}) {
+  async function boot({ root = document, embedded = false, initialReachStatus = null } = {}) {
     const connBadge = root.querySelector('.connection');
     const lockedPanel = root.querySelector('.workspace-status');
     const mount = root === document ? document.getElementById('offline-authorized-workspace') : root.querySelector('#offline-authorized-workspace');
     if (!mount) return;
 
-    let reachStatus = await probeReachability();
+    let reachStatus = initialReachStatus || await probeReachability();
     const updateStatusBadge = (summary = null, syncingNow = false) => {
       if (!connBadge) return;
       if (syncingNow) {
@@ -1550,7 +1550,8 @@
       } finally { reconnectInFlight = false; }
     };
     // A reachable server may recover without a browser online event.
-    const recoveryTimer = setInterval(() => { void checkReconnect(); }, 8000);
+    const recoveryTimer = setInterval(() => { void checkReconnect(); }, 4000);
+    recoveryTimer?.unref?.();
     window.addEventListener('pagehide', () => clearInterval(recoveryTimer), {once:true});
     window.addEventListener('online', checkReconnect);
     window.addEventListener('offline', () => {

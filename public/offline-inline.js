@@ -60,7 +60,12 @@
       try {
         const runtime = window.AttendigoOfflineDashboardRuntime;
         if (!runtime) throw Error('Native dashboard files not ready.');
-        await runtime.boot({ root:host, embedded:true });
+        const initialReachStatus = {
+          reachable: false,
+          state: 'offline',
+          label: navigator.onLine === false ? 'Offline' : 'Offline · server unreachable'
+        };
+        await runtime.boot({ root:host, embedded:true, initialReachStatus });
         if (mount.hidden) {
           title.textContent = 'Offline access not ready';
           status.textContent = 'Reconnect to finish automatic device authorization. No new attendance can be saved until authorization is verified.';
@@ -95,7 +100,7 @@
     if (navigator.onLine === false) { void enter(); return; }
     probeInFlight = true;
     try {
-      const health = await window.AttendigoOfflineLifecycle?.checkReachability?.();
+      const health = await window.AttendigoOfflineLifecycle?.checkReachability?.(2500);
       if (health && (health.offline || health.unreachable || health.status >= 500 ||
           (health.status === 200 && !health.dbAvailable))) void enter();
     } finally { probeInFlight = false; }
@@ -103,7 +108,8 @@
   const monitor = setInterval(() => {
     if (activated) clearInterval(monitor);
     else void checkConnection();
-  }, 8000);
+  }, 4000);
+  monitor?.unref?.();
   window.addEventListener('offline',() => void enter());
   window.addEventListener('focus',() => void checkConnection());
   document.addEventListener('visibilitychange',() => void checkConnection());

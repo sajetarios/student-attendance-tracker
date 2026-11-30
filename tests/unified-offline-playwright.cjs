@@ -216,9 +216,7 @@ async function main() {
           await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
           await navigator.serviceWorker.ready;
         });
-        const extraPromise = waitExtraOnline ? waitExtraOnline(onlinePage) : null;
         await onlinePage.reload({ waitUntil: 'domcontentloaded' });
-        if (extraPromise) await extraPromise;
 
         let swRelease = null;
         for (let attempt = 0; attempt < 80; attempt++) {
@@ -248,6 +246,8 @@ async function main() {
           }
           return false;
         }, null, {timeout:20000});
+        if (waitExtraOnline) await waitExtraOnline(onlinePage);
+        await onlinePage.waitForLoadState('load', { timeout: 10000 }).catch(() => {});
         const before = onlinePage.url();
         await onlinePage.evaluate(() => { window.__offlineInPageProbe = 'original-document'; });
         transportOffline = true;
@@ -402,7 +402,11 @@ async function main() {
       roleName: 'TEACHER_QR',
       username: teacher.username,
       expectedPath: '/portal.html',
-      waitExtraOnline: page => page.waitForResponse(r => r.url().includes('/api/class-qr/offline-grant') && r.status() === 200, { timeout: 15000 }),
+      waitExtraOnline: page => page.waitForFunction(async pid => {
+        const claims = await window.AttendigoOfflineAuthorizationStore?.authorize('TEACHER');
+        const snap = claims ? await window.AttendigoOfflineSnapshots?.read(claims) : null;
+        return Boolean(snap?.data?.teacher?.offlineQrGrants?.[pid]?.signature);
+      }, periodId, { timeout: 20000 }),
       afterUnlock: async page => {
         const text = await page.locator('#offline-authorized-workspace').textContent();
         assert.match(text, /Class Attendance/);
