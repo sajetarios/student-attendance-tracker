@@ -156,8 +156,11 @@ test('supported browser locks prevent simultaneous same-account upload attempts'
     assert.equal(calls, 1);
     assert.equal(d.stores.events.size, 1);
   } finally { release(); await first; }
+  assert.equal(calls, 3, 'first lock holder completes its bounded identity retries');
+  assert.equal(held.size, 0, 'lock releases after temporary identity failures');
   await b.sync();
-  assert.equal(calls, 2, 'lock must release for a later retry');
+  assert.equal(calls, 6, 'second tab acquires the released lock for its bounded identity retries');
+  assert.equal(held.size, 0, 'second lock holder also releases the lock');
   assert.equal(d.stores.events.size, 1);
 });
 test('failed lock acquisition does not fall back to uncoordinated upload', async () => {
