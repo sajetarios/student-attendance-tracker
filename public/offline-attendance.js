@@ -581,7 +581,7 @@
             const item = (type === 'QR_SCAN' || type === 'GATE_OBSERVATION') ? data.results?.[0] : null;
             let acknowledged = response.ok && (
               type === 'QR_SCAN' ? ['ACCEPTED', 'ALREADY_SYNCED', 'DUPLICATE'].includes(item?.status) :
-              type === 'GATE_OBSERVATION' ? (data.officialAttendance === false && ['REVIEW_REQUIRED', 'INVALID_BADGE', 'ALREADY_RECEIVED'].includes(item?.status)) :
+              type === 'GATE_OBSERVATION' ? (item?.eventId === record.id && ((item.officialAttendance === true && item.status === 'GATE_RECORDED') || (item.officialAttendance === false && ['REVIEW_REQUIRED', 'INVALID_BADGE', 'ALREADY_RECEIVED'].includes(item.status)))) :
               type === 'STUDENT_OFFLINE_QR' ? Boolean(data.ok === true || data.alreadyRecorded) :
               type === 'MANUAL_MARKS' ? data.saved === payload.marks?.length :
               data.finalized === (payload.action === 'FINALIZE')
@@ -615,7 +615,7 @@
                 syncedClassKeys.add(recClassKey);
               }
               syncMessage = type === 'GATE_OBSERVATION'
-                ? 'School server received gate observation for authorized review.'
+                ? (item?.status === 'GATE_RECORDED' ? 'School server recorded verified gate attendance.' + (item.autoDtr?.status === 'AUTO_RECORDED' ? ' DTR slot recorded.' : item.autoDtr?.status === 'REVIEW_REQUIRED' ? ' DTR requires review.' : '') : 'School server received gate observation for authorized review; no attendance recorded.')
                 : 'School server confirmed attendance.';
               confirmations[record.id] = { status: statusValue, result: data };
             } else if (response.ok && type === 'QR_SCAN' && item?.status === 'REJECTED') {
