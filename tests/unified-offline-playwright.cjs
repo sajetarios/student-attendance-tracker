@@ -18,6 +18,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const fs = require('node:fs');
 const { Pool } = require('pg');
 const { hashPassword } = require('../auth-security');
 const { manilaDate } = require('../offline-sync-routes');
@@ -43,7 +44,7 @@ async function waitForServer(origin) {
 
 async function main() {
   const url = process.env.DATABASE_URL;
-  assert.ok(url && new URL(url).pathname === '/school_attendance_test',
+  assert.ok(url && new URL(url).pathname === '/school_attendance_test' && ['localhost','127.0.0.1'].includes(new URL(url).hostname),
     'Refusing browser E2E outside disposable school_attendance_test');
 
   const signer = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
@@ -111,6 +112,9 @@ async function main() {
     [schoolId, parent.userId, studentId]
   );
 
+  // Explicit operating day makes the synthetic scenario deterministic on weekends.
+  await pool.query('INSERT INTO school_operating_days(school_id,weekday,is_operating_day) VALUES($1,$2,TRUE) ON CONFLICT(school_id,weekday) DO UPDATE SET is_operating_day=TRUE',[schoolId,weekday]);
+
   // Active full-day class period for Teacher so offline QR grant + register finalization work deterministically
   const periodId = (await pool.query(
     `INSERT INTO class_periods(school_id, department_id, period_name, subject_name, grade_level, section, start_time, end_time, active)
@@ -154,6 +158,7 @@ async function main() {
   });
   let serverStderr = '';
   serverProc.stderr.on('data', chunk => { serverStderr += chunk.toString(); });
+  serverProc.stdout.resume();
 
   const engineName = process.env.PLAYWRIGHT_BROWSER === 'webkit' ? 'webkit' : 'chromium';
   let browser;
@@ -165,7 +170,7 @@ async function main() {
     } else {
       browser = await playwright.chromium.launch({
         headless: true,
-        executablePath: '/usr/bin/google-chrome',
+        ...(process.env.CI !== 'true' && fs.existsSync('/usr/bin/google-chrome') ? {executablePath:'/usr/bin/google-chrome'} : {}),
         args: ['--no-sandbox', '--disable-dev-shm-usage']
       });
     }
@@ -537,12 +542,14 @@ async function main() {
     assert.equal(noOverflow, true, 'offline-dashboard.html must have zero horizontal overflow at 390px');
     await mobileCtx.close();
 
+    const uniqueRoles = [...new Set(rolesVerified)];
+    assert.deepEqual(uniqueRoles.sort(), ['DEPARTMENT_HEAD','GATE_KEEPER','PARENT','PRINCIPAL','SCHOOL_ADMIN','STUDENT','TEACHER']);
     console.log(JSON.stringify({
       suite: 'unified-offline-playwright',
       engine: engineName,
       status: 'PASS',
       swRelease: 'attendigo-v494-architecture-consolidation',
-      rolesVerified: ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'PRINCIPAL', 'TEACHER', 'GATE_KEEPER', 'PARENT', 'STUDENT'],
+      rolesVerified: uniqueRoles,
       coldReopenVerified: true,
       noFalseStorageUnavailable: true,
       noGradeDuplication: true,
