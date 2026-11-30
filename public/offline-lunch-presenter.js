@@ -67,7 +67,7 @@
     actions.append(launch, stop);
     card.append(heading, guide, slotLabel, actions, status, image, codeLabel, code);
 
-    let busy = false, active = false, rotations = 0, rotateAt = 0, expiresAt = 0;
+    let busy = false, active = false, rotations = 0, rotateAt = 0, expiresAt = 0, generation = 0;
     const setStatus = (message, isError = false) => {
       status.textContent = message;
       status.dataset.tone = isError ? 'warning' : 'info';
@@ -83,6 +83,7 @@
       expiresAt = 0;
     };
     const stopShowing = () => {
+      generation += 1;
       active = false;
       clearQr();
     };
@@ -131,6 +132,8 @@
       busy = true;
       launch.disabled = true;
       if (!rotating) stopShowing();
+      const requestGeneration = generation;
+      const requestedSlot = slotSelect.value;
       setStatus(rotating ? 'Refreshing verified QR and GPS location…' : 'Checking cached authorization and current GPS…');
       try {
         const store = window.AttendigoOfflineAuthorizationStore;
@@ -150,7 +153,7 @@
         }
         const offset = store.getClockOffsetMs ? await store.getClockOffsetMs('TEACHER') : 0;
         const now = Date.now() + (Number.isFinite(Number(offset)) ? Number(offset) : 0);
-        const checked = readiness(slotSelect.value, now);
+        const checked = readiness(requestedSlot, now);
         if (!checked.ok) throw Error(checked.reason);
         if (!gps?.collectPreciseLocation) {
           throw Error('Device location module is not cached; reconnect to prepare offline Lunch QR.');
@@ -172,7 +175,7 @@
           grantPayload: checked.grant.payload,
           grantSignature: checked.grant.signature,
           signBytes: bytes => store.signWithDeviceKey('TEACHER', bytes),
-          slot: slotSelect.value,
+          slot: requestedSlot,
           schoolDate: checked.grant.schoolDate,
           presenterLocation: location,
           rotationIndex: rotations,
@@ -184,6 +187,9 @@
         if (typeof imageUrl !== 'string' || !imageUrl.startsWith('data:image/png;base64,')) {
           throw Error('Offline QR renderer did not produce an image.');
         }
+        if (requestGeneration !== generation || requestedSlot !== slotSelect.value || document.hidden) {
+          throw Error('QR presentation was cancelled before completion.');
+        }
         image.src = imageUrl;
         image.hidden = false;
         code.value = signed.raw;
@@ -193,7 +199,7 @@
         active = true;
         rotateAt = performance.now() + 30000;
         expiresAt = performance.now() + 60000;
-        setStatus('Offline Lunch QR active — ' + LABELS[slotSelect.value] +
+        setStatus('Offline Lunch QR active — ' + LABELS[requestedSlot] +
           '. Rotates every 30 seconds; valid for 60 seconds. Ask colleagues to scan inside AttendiGo.');
       } catch (error) {
         stopShowing(); // Never leave an expired or unverified QR visible.

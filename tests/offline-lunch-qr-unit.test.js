@@ -408,12 +408,12 @@ test('offline QR encoder bundle, migration 106, portal UI, SW cache, and reliabi
   assert.match(fallback, /type: 'LUNCH_OFFLINE_QR'/);
 
   const offlineShell = read('public/offline-dashboard.html');
-  assert.match(offlineShell, /offline-lunch-presenter\\.js\\?v=1/);
-  assert.match(offlineShell, /vendor\\/qrcode-browser\\.js/);
-  assert.match(offlineShell, /staff-precise-location\\.js\\?v=1/);
-  assert.match(offlineShell, /offline-dashboard-runtime\\.js\\?v=7/);
-  assert.match(sw, /offline-lunch-presenter\\.js\\?v=1/);
-  assert.match(sw, /staff-precise-location\\.js\\?v=1/);
+  assert.ok(offlineShell.includes('/offline-lunch-presenter.js?v=1'));
+  assert.ok(offlineShell.includes('/vendor/qrcode-browser.js'));
+  assert.ok(offlineShell.includes('/staff-precise-location.js?v=1'));
+  assert.ok(offlineShell.includes('/offline-dashboard-runtime.js?v=7'));
+  assert.ok(sw.includes('"/offline-lunch-presenter.js?v=1"'));
+  assert.ok(sw.includes('"/staff-precise-location.js?v=1"'));
   const presenter = read('public/offline-lunch-presenter.js');
   assert.match(presenter, /offlineLunchPresenterLaunch/);
   assert.match(presenter, /signOfflineLunchQrToken/);

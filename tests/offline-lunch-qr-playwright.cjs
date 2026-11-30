@@ -1,9 +1,9 @@
 'use strict';
 // Real-browser Chromium AND WebKit E2E test verifying Offline-First Teacher Lunch QR Attendance
 // across Connectivity Scenarios (1–10) and Device, Persistence, Browser/PWA, Multi-Tab,
-// Storage Eviction, and Account Switching Scenarios (11–22).
+// Storage Eviction, Account Switching and Cold Presenter Launch Scenarios (11–23).
 // Runs against real server.js + live PostgreSQL 16 (school_attendance_test) + real Service Worker
-// (attendigo-v504-offline-lunch-qr) + real Web Crypto ECDSA P-256 + real AES-GCM IndexedDB.
+// (attendigo-v505-offline-lunch-launch) + real Web Crypto ECDSA P-256 + real AES-GCM IndexedDB.
 // NOTE: Uses Playwright desktop/mobile viewport & user-agent emulation (not physical phones).
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -21,7 +21,7 @@ let playwright;
 try { playwright = require('playwright'); }
 catch { playwright = require('/tmp/pw/node_modules/playwright-core'); }
 
-const EXPECTED_SW_RELEASE = 'attendigo-v504-offline-lunch-qr';
+const EXPECTED_SW_RELEASE = 'attendigo-v505-offline-lunch-launch';
 
 function fmtHHMM(totalMin) {
   const m = Math.max(0, Math.min(1439, Math.floor(totalMin)));
