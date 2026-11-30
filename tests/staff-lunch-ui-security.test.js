@@ -69,7 +69,7 @@ test('QR scan does not log in or record until authenticated staff confirms expli
  assert.match(server,/res\.set\('Referrer-Policy','no-referrer'\)/);
 });
 test('service worker preloads safe assets but excludes sensitive scan document from offline cache',()=>{
- assert.match(sw,/staff-lunch-ui\.js\?v=10/);
+ assert.match(sw,/staff-lunch-ui\.js\?v=11/);
  assert.match(sw,/staff-lunch\.css\?v=8/);
  assert.match(sw,/staff-lunch-checkin\.js\?v=5/);
  assert.match(sw,/staff-lunch-checkin\.html/);
