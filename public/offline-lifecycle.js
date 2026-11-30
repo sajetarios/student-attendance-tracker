@@ -198,11 +198,57 @@
     void fetch('/api/offline/readiness-diagnostic', {
       method: 'POST', credentials: 'same-origin', cache: 'no-store',
       headers: {'Content-Type':'application/json'}, body: JSON.stringify({status})
-    }).catch(() => {});
+    }).then(response => {
+      if (!response.ok && reportedReadiness.get(key) === stamp) reportedReadiness.delete(key);
+    }).catch(() => {
+      if (reportedReadiness.get(key) === stamp) reportedReadiness.delete(key);
+    });
+  }
+
+  // Refresh diagnostic evidence only while an authenticated school portal is visible.
+  // READY is revalidated from the signed lease, complete snapshot and SW-confirmed shell.
+  // This does not request a new lease or mutate attendance/portal state.
+  let readinessDiagnosticTimer = null;
+  let readinessDiagnosticInFlight = false;
+  async function refreshOperationalReadiness() {
+    if (readinessDiagnosticInFlight || !lastUser || document.hidden || navigator.onLine === false ||
+        provisioningFlight || !ROLES.has(lastUser.role) || lastUser.mustChangePassword) return;
+    const user = lastUser;
+    readinessDiagnosticInFlight = true;
+    try {
+      const claims = await window.AttendigoOfflineAuthorizationStore?.authorize?.(user.role);
+      if (lastUser !== user) return;
+      if (!claims) { reportOperationalReadiness('AUTHORIZATION_UNAVAILABLE'); return; }
+      const snapshot = await window.AttendigoOfflineSnapshots?.read?.(claims);
+      if (lastUser !== user) return;
+      if (!snapshot) { reportOperationalReadiness('SNAPSHOT_UNAVAILABLE'); return; }
+      const complete = validateSnapshotCompleteness(claims.role, snapshot);
+      const tools = verifyRoleAttendanceTools(claims.role, snapshot);
+      if (!complete.complete || !tools.ready) { reportOperationalReadiness('INCOMPLETE'); return; }
+      const warm = await warmNativePortalShell(claims.role);
+      if (lastUser !== user || document.hidden || navigator.onLine === false) return;
+      if (!warm.ok) { reportOperationalReadiness('ASSETS_INCOMPLETE'); return; }
+      const verified = await window.AttendigoOfflineAuthorizationStore?.authorize?.(user.role);
+      if (lastUser === user && !document.hidden && navigator.onLine !== false)
+        reportOperationalReadiness(verified ? 'READY' : 'AUTHORIZATION_UNAVAILABLE');
+    } catch {} finally { readinessDiagnosticInFlight = false; }
+  }
+  function scheduleOperationalReadiness() {
+    if (readinessDiagnosticTimer !== null) clearTimeout(readinessDiagnosticTimer);
+    readinessDiagnosticTimer = null;
+    if (!lastUser || document.hidden || navigator.onLine === false) return;
+    // Stagger checks across clients. Revalidate no more often than 20–25 minutes.
+    readinessDiagnosticTimer = setTimeout(async () => {
+      readinessDiagnosticTimer = null;
+      await refreshOperationalReadiness();
+      scheduleOperationalReadiness();
+    }, 1200000 + Math.floor(Math.random() * 300000));
+    readinessDiagnosticTimer?.unref?.();
   }
   function publishReadiness(status, detail = {}) {
     readinessState = { status, ...detail };
     try { reportOperationalReadiness(status); } catch {}
+    if (['READY','INCOMPLETE','ASSETS_INCOMPLETE','SNAPSHOT_UNAVAILABLE','AUTHORIZATION_UNAVAILABLE','LOCKED','ACCOUNT_CHANGED'].includes(status)) scheduleOperationalReadiness();
     // Keep the legacy page-top paragraph hidden so the Attendance Sync Center
     // serves as the single primary status indicator without redundant banners.
     const indicator = document.getElementById?.('offlineDeviceReadiness');
@@ -1067,6 +1113,7 @@
 
   async function revokeAll() {
     lastUser = null;
+    scheduleOperationalReadiness();
     retryAttempts = 0;
     if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
     publishReadiness('LOCKED', { complete: false, shellCached: false });
@@ -1104,6 +1151,7 @@
   } catch {}
 
   window.addEventListener('offline', () => {
+    scheduleOperationalReadiness();
     if (connectivity.offlineDebounceTimer !== null) clearTimeout(connectivity.offlineDebounceTimer);
     connectivity.offlineDebounceTimer = setTimeout(() => {
       connectivity.offlineDebounceTimer = null;
@@ -1115,6 +1163,7 @@
   });
 
   window.addEventListener('online', () => {
+    scheduleOperationalReadiness();
     if (connectivity.offlineDebounceTimer !== null) { clearTimeout(connectivity.offlineDebounceTimer); connectivity.offlineDebounceTimer = null; }
     retryAttempts = 0;
     if (connectivity.state !== 'ONLINE') {
@@ -1141,6 +1190,7 @@
   });
 
   document.addEventListener('visibilitychange', () => {
+    scheduleOperationalReadiness();
     if (document.hidden) {
       connectivity.lastHiddenAt = Date.now();
       if (connectivity.backoffTimer !== null) { clearTimeout(connectivity.backoffTimer); connectivity.backoffTimer = null; }
