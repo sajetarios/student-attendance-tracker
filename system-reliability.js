@@ -178,22 +178,49 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
   }catch{value={status:'UNAVAILABLE',note:'GitHub verification could not be retrieved.'};}
   ciCache={at:now(),value};return value;
  }
+
+ // Optional provider integration. Server-only read credential; no key or raw response leaves the server.
+ let renderCache=null,renderFlight=null;
+ async function renderStatus(){
+  const service=env.ATTENDIGO_RENDER_SERVICE_ID||env.RENDER_SERVICE_ID;
+  const token=env.ATTENDIGO_RENDER_READ_TOKEN;
+  if(!token||!/^srv-[a-z0-9]+$/.test(service||''))return {status:'NOT_CONFIGURED',note:'Render metrics require a server-side read credential and service ID.'};
+  if(renderCache&&now()-renderCache.at<300000)return renderCache.value;
+  if(renderFlight)return renderFlight;
+  renderFlight=(async()=>{
+   const request=async(endpoint,params)=>{
+    try{
+     const response=await fetch('https://api.render.com/v1/'+endpoint+'?'+new URLSearchParams(params),{headers:{Accept:'application/json',Authorization:'Bearer '+token},signal:AbortSignal.timeout(4000)});
+     if(!response.ok)return {status:'UNAVAILABLE',httpStatus:response.status};
+     return {status:'OBSERVED',data:await response.json()};
+    }catch{return {status:'UNAVAILABLE'};}
+   };
+   const params={resource:service,startTime:new Date(now()-3600000).toISOString(),endTime:new Date(now()).toISOString(),resolutionSeconds:'300'};
+   const [cpu,memory,deploys]=await Promise.all([request('metrics/cpu',params),request('metrics/memory',params),request('services/'+service+'/deploys',{limit:'10'})]);
+   const series=result=>({status:result.status,httpStatus:result.httpStatus,series:Array.isArray(result.data)?result.data.slice(0,12).map(s=>({unit:typeof s.unit==='string'?s.unit.slice(0,30):null,values:(Array.isArray(s.values)?s.values:[]).filter(p=>Number.isFinite(p.value)&&Number.isFinite(Date.parse(p.timestamp))).slice(-12).map(p=>({timestamp:p.timestamp,value:p.value}))})):[]});
+   const deployment=Array.isArray(deploys.data)?deploys.data.map(d=>d.deploy).find(d=>d?.status==='live'):null;
+   const value={status:[cpu,memory,deploys].some(r=>r.status==='OBSERVED')?'OBSERVED':'UNAVAILABLE',checkedAt:new Date(now()).toISOString(),cpu:series(cpu),memory:series(memory),deployment:{status:deploys.status,liveCommit:deployment?.commit?.id||null,finishedAt:deployment?.finishedAt||null},note:'Provider measurements are not a guarantee of external uptime.'};
+   renderCache={at:now(),value};return value;
+  })().finally(()=>{renderFlight=null;});
+  return renderFlight;
+ }
+
  function register(app,{authenticatePlatform,requirePlatformAdmin,authenticateSchoolClient}) {
   const guard=[authenticatePlatform,requirePlatformAdmin];
   app.get('/api/platform/reliability',...guard,async(req,res)=>{
    const params=filterInput(req.query);
    if(!params)return res.status(400).json({error:'Invalid reliability filter.'});
    try{
-    const [snapshot,incidents,ci,schools,incidentCounts]=await Promise.all([
+    const [snapshot,incidents,ci,schools,incidentCounts,infrastructure]=await Promise.all([
      pool.query('SELECT checked_at,report FROM system_reliability_snapshot WHERE singleton=true'),
      pool.query('SELECT '+REPORT_COLUMNS+' FROM system_reliability_incidents WHERE ($1::text IS NULL OR severity=$1) AND ($2::text IS NULL OR status=$2) AND ($3::text IS NULL OR category=$3) AND ($4::uuid IS NULL OR school_id=$4) AND ($5::date IS NULL OR last_seen >= $5::date) AND ($6::date IS NULL OR last_seen < $6::date + interval \'1 day\') ORDER BY CASE severity WHEN \'CRITICAL\' THEN 0 WHEN \'HIGH\' THEN 1 WHEN \'MEDIUM\' THEN 2 ELSE 3 END,last_seen DESC LIMIT 100',params),
      ciStatus(),
      pool.query('SELECT school_id,school_code,school_name FROM schools ORDER BY school_name,school_id LIMIT 1000'),
-     pool.query("SELECT severity,count(*)::int AS n FROM system_reliability_incidents WHERE status<>'RESOLVED' GROUP BY severity")
+     pool.query("SELECT severity,count(*)::int AS n FROM system_reliability_incidents WHERE status<>'RESOLVED' GROUP BY severity"),renderStatus()
     ]);
     const row=snapshot.rows[0]||null;
     const stale=!row||now()-new Date(row.checked_at).getTime()>STALE||Boolean(lastError);
-    res.json({release,snapshot:row,stale,lastAttempt,lastError,incidents:incidents.rows,ci,schools:schools.rows,incidentCounts:incidentCounts.rows,limits:'Only connected/reported activity is observed. Render infrastructure, provider backups and physical devices require independent evidence.'});
+    res.json({release,snapshot:row,stale,lastAttempt,lastError,incidents:incidents.rows,ci,infrastructure,schools:schools.rows,incidentCounts:incidentCounts.rows,limits:'Only connected/reported activity is observed. Render infrastructure, provider backups and physical devices require independent evidence.'});
    }catch{res.status(503).json({error:'Operational diagnostics unavailable. No healthy status can be inferred.'});}
   });
   app.patch('/api/platform/reliability/incidents/:key',...guard,async(req,res)=>{
