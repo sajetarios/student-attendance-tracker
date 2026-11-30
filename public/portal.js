@@ -6099,7 +6099,7 @@ let teacherActionMenuListenersInstalled = false;
     const schoolSnap = snap.school || {};
     const cachedUser = ctx.user || {};
     user = {
-      userId: claims.userId || cachedUser.userId,
+      userId: claims.userId || claims.accountId || cachedUser.userId,
       schoolId: claims.schoolId || cachedUser.schoolId,
       departmentId: claims.departmentId ?? cachedUser.departmentId ?? null,
       role: claims.role,

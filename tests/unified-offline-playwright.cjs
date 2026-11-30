@@ -38,7 +38,7 @@ let playwright;
 try { playwright = require('playwright'); }
 catch { playwright = require('/tmp/pw/node_modules/playwright-core'); }
 
-const EXPECTED_SW_RELEASE = 'attendigo-v501-verified-offline-gate';
+const EXPECTED_SW_RELEASE = 'attendigo-v502-offline-lunch-qr';
 
 async function waitForServer(origin) {
   for (let i = 0; i < 40; i++) {

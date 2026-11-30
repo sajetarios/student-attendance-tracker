@@ -1145,6 +1145,91 @@
       renderSelectedClass();
     });
 
+    // Offline Teacher Lunch QR card (presenter + scanner using unified AttendigoOfflineQrClient & AttendigoOffline outbox)
+    const lunchData = snapshotData?.lunchQr || null;
+    const lunchCard = el('section', { className: 'ow-card' });
+    const lunchFeedback = el('p', { className: 'ow-feedback', role: 'status', 'aria-live': 'polite' });
+    const lunchPasteInput = el('input', {
+      type: 'text', className: 'ow-input', autocomplete: 'off',
+      placeholder: 'Paste signed department Lunch QR code (AM Out / PM In)',
+      'aria-label': 'Signed offline Lunch QR code'
+    });
+    const lunchSeen = new Set();
+    const lunchScanBtn = el('button', {
+      type: 'button', className: 'ow-btn', textContent: 'Verify & Save Lunch QR',
+      onClick: async () => {
+        if (claims?.expiresAt && Date.now() >= Number(claims.expiresAt)) {
+          lunchFeedback.textContent = 'Offline authorization has expired. Reconnect and sign in.';
+          return;
+        }
+        const raw = lunchPasteInput.value.trim();
+        if (!raw) { lunchFeedback.textContent = 'Paste or scan a signed department Lunch QR code.'; return; }
+        const qrClient = window.AttendigoOfflineQrClient;
+        const parsed = qrClient?.parseLunchQrRaw?.(raw);
+        if (!parsed?.offlineSignedRaw || !lunchData?.offlineQrIssuerPublicKey) {
+          lunchFeedback.textContent = 'Offline Lunch QR verification key or signed QR code unavailable.';
+          return;
+        }
+        const clockOffsetMs = window.AttendigoOfflineAuthorizationStore?.getClockOffsetMs
+          ? await window.AttendigoOfflineAuthorizationStore.getClockOffsetMs('TEACHER') : 0;
+        const check = await qrClient.verifyOfflineLunchQr({
+          raw: parsed.offlineSignedRaw,
+          trustedIssuer: lunchData.offlineQrIssuerPublicKey,
+          expectedSchoolId: claims.schoolId,
+          expectedDepartmentId: lunchData.departmentId || claims.departmentId || null,
+          seenNonces: lunchSeen,
+          clockOffsetMs
+        });
+        if (!check.valid) {
+          lunchFeedback.textContent = 'Rejected locally: ' + check.reason;
+          return;
+        }
+        const capturedAtDevice = new Date().toISOString();
+        const opId = crypto.randomUUID();
+        const claimantProof = window.AttendigoOfflineAuthorizationStore?.signLunchClaim
+          ? await window.AttendigoOfflineAuthorizationStore.signLunchClaim('TEACHER', {
+              operationId: opId,
+              grantPayload: check.grantPayload,
+              tokenPayload: check.tokenPayload,
+              capturedAtDevice
+            }) : null;
+        await window.AttendigoOffline.enqueueForVerifiedClaims(claims, {
+          type: 'LUNCH_OFFLINE_QR',
+          operationId: opId,
+          payload: {
+            grantPayload: check.grantPayload,
+            grantSignature: check.grantSignature,
+            tokenPayload: check.tokenPayload,
+            tokenSignature: check.tokenSignature,
+            capturedAtDevice,
+            location: null,
+            locationSummary: 'Captured from offline fallback shell — will require review',
+            slot: check.grant.slot,
+            schoolDate: check.grant.schoolDate,
+            departmentName: check.grant.departmentName || lunchData.departmentName || '',
+            claimantProof,
+            expectedStaffUserId: claims.accountId,
+            expectedSchoolId: claims.schoolId
+          }
+        });
+        lunchSeen.add(check.replayKey);
+        lunchPasteInput.value = '';
+        lunchFeedback.textContent = `Saved offline (${check.grant.slot === 'AM_OUT' ? 'AM Out' : 'PM In'}) in encrypted storage — pending automatic synchronization.`;
+        await refreshQueue();
+      }
+    });
+    lunchCard.append(
+      el('h2', { textContent: 'Lunch QR Attendance (AM Out / PM In)' }),
+      el('p', {
+        className: 'ow-note',
+        textContent: lunchData?.departmentName
+          ? `Department: ${lunchData.departmentName}. Offline Lunch QR scans stay encrypted on this device until verified by the school server.`
+          : 'Scan or paste a signed department Lunch QR code offline. Syncs automatically when reconnected.'
+      }),
+      el('div', { className: 'ow-row' }, lunchPasteInput, lunchScanBtn),
+      lunchFeedback
+    );
+
     container.append(
       el('div', { className: 'ow-kpi-grid' },
         el('div', { className: 'ow-kpi ow-kpi-1' }, el('span', { textContent: 'Assigned classes' }), el('strong', { textContent: String(teacher.periods.length) })),
@@ -1162,7 +1247,8 @@
         el('div', { className: 'ow-row' }, saveMarksBtn, finalizeBtn),
         feedback,
         qrBox
-      )
+      ),
+      lunchCard
     );
     renderSelectedClass();
     return { refreshClassView: renderSelectedClass };

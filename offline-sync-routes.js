@@ -578,6 +578,132 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         };
       }
 
+      if (['TEACHER', 'DEPARTMENT_HEAD', 'SCHOOL_ADMIN'].includes(actor.role)) {
+        const deptId = actor.departmentId && UUID.test(actor.departmentId) ? actor.departmentId : null;
+        let deptInfo = null;
+        let lunchConfig = null;
+        let locationPolicy = { configured: false, relocationPending: false, policyVersion: null };
+        const presenterAssignments = { AM_OUT: false, PM_IN: false };
+        const todayVerifiedSlots = {};
+        const todayPendingSlots = {};
+        let activeLeaves = [];
+        let activeOb = [];
+
+        if (deptId) {
+          const deptRes = await pool.query(
+            `SELECT d.department_id AS "departmentId", d.department_name AS "departmentName",
+                    d.department_code AS "departmentCode", d.active,
+                    geo.setting_value AS point, geo.updated_at AS "pointUpdatedAt",
+                    cfg.setting_value AS config, cfg.updated_at AS "configUpdatedAt"
+             FROM school_departments d
+             LEFT JOIN school_settings geo ON geo.school_id=d.school_id AND geo.setting_key='staff_lunch_geo_'||d.department_id::text
+             LEFT JOIN school_settings cfg ON cfg.school_id=d.school_id AND cfg.setting_key='staff_lunch_config_'||d.department_id::text
+             WHERE d.school_id=$1 AND d.department_id=$2 LIMIT 1`,
+            [actor.schoolId, deptId]
+          ).catch(() => ({ rows: [] }));
+          const dRow = deptRes.rows[0] || null;
+          if (dRow) {
+            deptInfo = {
+              departmentId: String(dRow.departmentId),
+              departmentName: dRow.departmentName || '',
+              departmentCode: dRow.departmentCode || '',
+              active: Boolean(dRow.active && dRow.departmentCode !== 'UNASSIGNED')
+            };
+            lunchConfig = dRow.config || null;
+            const { trustedDepartmentPoint, campusById } = require('./staff-lunch-campus');
+            const { computeLocationPolicyVersion } = require('./offline-lunch-qr-grant');
+            const trusted = await trustedDepartmentPoint(pool, actor.schoolId, dRow.point).catch(() => null);
+            if (trusted) {
+              const campus = trusted.campusId ? await campusById(pool, actor.schoolId, trusted.campusId).catch(() => null) : null;
+              locationPolicy = {
+                configured: true,
+                relocationPending: false,
+                latitude: trusted.latitude,
+                longitude: trusted.longitude,
+                radiusMeters: trusted.radiusMeters,
+                campusId: trusted.campusId || null,
+                campusName: campus?.name || null,
+                policyVersion: computeLocationPolicyVersion(trusted),
+                updatedAt: dRow.pointUpdatedAt || null
+              };
+            } else {
+              locationPolicy = {
+                configured: false,
+                relocationPending: Boolean(dRow.point?.relocationPending),
+                policyVersion: null
+              };
+            }
+          }
+          if (actor.role === 'TEACHER') {
+            const presRes = await pool.query(
+              `SELECT dtr_slot AS slot FROM staff_lunch_presenter_assignments
+               WHERE school_id=$1 AND presenter_user_id=$2 AND department_id=$3
+                 AND school_date=$4::date AND revoked_at IS NULL`,
+              [actor.schoolId, actor.accountId, deptId, today]
+            ).catch(() => ({ rows: [] }));
+            for (const r of presRes.rows || []) {
+              if (r.slot === 'AM_OUT' || r.slot === 'PM_IN') presenterAssignments[r.slot] = true;
+            }
+          }
+        }
+
+        const dtrRes = await pool.query(
+          `SELECT dtr_slot AS slot, verification_status AS status,
+                  to_char(occurred_at AT TIME ZONE 'Asia/Manila', 'HH24:MI') AS hhmm,
+                  occurred_at AS "occurredAt"
+           FROM staff_attendance_events
+           WHERE school_id=$1 AND staff_user_id=$2 AND school_date=$3::date
+             AND event_kind='DTR_SLOT' AND verification_status IN ('VERIFIED','PENDING_VERIFICATION')`,
+          [actor.schoolId, actor.accountId, today]
+        ).catch(() => ({ rows: [] }));
+        for (const row of dtrRes.rows || []) {
+          if (row.status === 'VERIFIED') todayVerifiedSlots[row.slot] = row.hhmm;
+          else if (row.status === 'PENDING_VERIFICATION') todayPendingSlots[row.slot] = row.hhmm;
+        }
+
+        const leaveRes = await pool.query(
+          `SELECT leave_session AS "leaveSession",
+                  to_char(start_date, 'YYYY-MM-DD') AS "startDate",
+                  to_char(end_date, 'YYYY-MM-DD') AS "endDate"
+           FROM staff_form48_approved_leaves
+           WHERE school_id=$1 AND staff_user_id=$2 AND revoked_at IS NULL
+             AND start_date<=$3::date AND end_date>=$3::date`,
+          [actor.schoolId, actor.accountId, today]
+        ).catch(() => ({ rows: [] }));
+        activeLeaves = leaveRes.rows || [];
+
+        const obRes = await pool.query(
+          `SELECT request_id AS "requestId", starts_at AS "startsAt",
+                  (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at, completion_at) ELSE ends_at END) AS "endsAt"
+           FROM staff_official_business_requests
+           WHERE school_id=$1 AND staff_user_id=$2 AND status='APPROVED'
+             AND starts_at < (($3::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Manila')
+             AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at, completion_at) ELSE ends_at END) > ($3::date::timestamp AT TIME ZONE 'Asia/Manila')`,
+          [actor.schoolId, actor.accountId, today]
+        ).catch(() => ({ rows: [] }));
+        activeOb = obRes.rows || [];
+
+        data.lunchQr = {
+          schoolDate: today,
+          eligibleForRedemption: true,
+          staffDisplayName: req.auth.displayName || req.auth.username || 'Staff',
+          departmentId: deptId,
+          departmentName: deptInfo?.departmentName || null,
+          departmentActive: Boolean(deptInfo?.active),
+          enabled: lunchConfig?.enabled !== false,
+          windows: lunchConfig?.windows || null,
+          locationPolicy,
+          offlineQrIssuerPublicKey: issuerPublicKeyJwk(),
+          rotationIntervalMs: 30000,
+          tokenTtlMs: 60000,
+          presenterAssignments,
+          todayVerifiedSlots,
+          todayPendingSlots,
+          activeLeaves,
+          activeOb
+        };
+      }
+
       const contentHash = crypto.createHash('sha256').update(JSON.stringify(data)).digest('base64url');
       const etag = `"snap-v2-${contentHash.slice(0, 24)}"`;
       res.set('ETag', etag);
