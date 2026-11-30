@@ -26,3 +26,30 @@ test('concurrent failed sampling shares one diagnostic attempt and returns no he
  let calls=0;const svc=createSystemReliability({connect:async()=>{calls++;throw Error('secret');}},{logger:{warn:()=>{}}});
  const a=svc.run(),b=svc.run();assert.equal(a,b);assert.equal(await a,null);assert.equal(calls,1);
 });
+
+test('history retains actual timestamps and bounds older observations without fabricating missing values',()=>{
+ const {mergeObservationHistory}=require('../system-reliability');
+ const t=Date.UTC(2026,10,30,8),application={averageApiMs:null,dbLatencyMs:8,requests:0,errors:0};
+ const first={application};
+ const points=mergeObservationHistory({checked_at:new Date(t-300000).toISOString(),report:first},first,t);
+ assert.equal(points.length,2);
+ assert.equal(points[0].values.averageApiMs,null);
+ assert.equal(points[1].values.dbLatencyMs,8);
+ let history=[];
+ for(let i=0;i<35*24*12;i++){
+  const at=t-(35*24*12-i)*300000;
+  history=mergeObservationHistory({checked_at:new Date(at-300000).toISOString(),report:{application,history}},first,at);
+ }
+ assert.ok(history.length<=1050);
+ assert.ok(history.every(p=>p.t>=t-300000-30*86400000));
+ assert.ok(history.every(p=>p.values.requests===0&&p.values.averageApiMs===null));
+});
+test('provider metrics remain explicitly unconfigured without credentials',async()=>{
+ const routes=[]; const app={get:(...a)=>routes.push(a),patch:()=>{},post:()=>{}};
+ const pool={query:async()=>({rows:[]})};
+ const svc=createSystemReliability(pool,{env:{},logger:{warn:()=>{}}});
+ svc.register(app,{authenticatePlatform:()=>{},requirePlatformAdmin:()=>{},authenticateSchoolClient:()=>{}});
+ let data;await routes[0][3]({query:{}},{json:v=>{data=v;},status:()=>({json:()=>{}})});
+ assert.equal(data.infrastructure.status,'NOT_CONFIGURED');
+ assert.equal(data.stale,true);
+});
