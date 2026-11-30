@@ -155,6 +155,7 @@
     }
   </style>
 <link rel="stylesheet" href="/attendigo-metric-icons.css?v=1">
+<link rel="stylesheet" href="/classroom-live-activities.css?v=1">
 </head>
 <body class="portal-page student-portal-body">
   <header class="student-site-header">
@@ -240,6 +241,11 @@
       <p class="student-feedback" id="studentPasswordFeedback" role="status"></p>
     </section>
 
+    <section class="student-card cla-student-card" id="studentLiveActivity" aria-labelledby="studentLiveActivityTitle" hidden>
+      <h2 id="studentLiveActivityTitle">Live Activity</h2>
+      <div data-cla-student-body><p>Checking for classroom activities…</p></div>
+      <p class="cla-student-status" data-cla-student-status role="status"></p>
+    </section>
     <div class="student-main-grid student-attendance-workspace">
     <section class="student-card" id="studentAttendanceCard" hidden>
       <div class="student-attendance-head"><div><h2>My attendance</h2><p class="muted">Verified attendance records grouped by date and subject.</p></div></div>
@@ -277,7 +283,8 @@
   <script src="/attendance-sync-center.js?v=5" defer></script>
   <script src="/student-qr-offline.js?v=4" defer></script>
   <script src="/student-qr-scanner.js?v=7" defer></script>
-  <script src="/student-portal.js?v=29" defer></script>
+  <script src="/classroom-live-activities.js?v=1" defer></script>
+  <script src="/student-portal.js?v=30" defer></script>
   <script src="/universal-notifications.js?v=12" defer></script>
 <script defer src="/school-memo-banner.js?v=9"></script>
 </body>

@@ -2096,6 +2096,11 @@ const TEACHER_STUDENT_SCOPE = `
     )
   )`;
 
+require('./classroom-activity-routes').registerClassroomActivityRoutes(app, pool, {
+  authenticateSchoolClient, requireSchoolRoles, teacherStudentScope: TEACHER_STUDENT_SCOPE
+});
+
+
 async function isTeacherAssigned(client, schoolId, teacherId, periodId, schoolDate, occurredAt) {
   // Date-specific cover takes priority over permanent assignments only after it
   // was created. Offline scans captured before the adjustment keep their original owner.
