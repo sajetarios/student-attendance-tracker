@@ -85,6 +85,31 @@ async function startFixture() {
 
 const action = (page, name, suffix = '') => page.locator('#classroomToolkit [data-action="' + name + '"]' + suffix).first();
 const field = (page, name) => page.locator('#classroomToolkit [data-field="' + name + '"]').first();
+const classroomAction = (page, name, suffix = '') => page.locator('.ctk-classroom [data-action="' + name + '"]' + suffix).first();
+const classroomPrimary = page => page.locator('.ctk-classroom [data-classroom-primary]');
+async function switchClassroomTool(page, tool) {
+  await classroomAction(page, 'classroom-tool', '[data-tool="' + tool + '"]').click();
+  assert.equal(await page.locator('.ctk-classroom').getAttribute('data-presentation-tool'), tool);
+  assert.equal(await classroomAction(page, 'classroom-tool', '[data-tool="' + tool + '"]').getAttribute('aria-pressed'), 'true');
+}
+async function canvasHasInk(canvas) {
+  return canvas.evaluate(node => {
+    const pixels = node.getContext('2d').getImageData(0, 0, node.width, node.height).data;
+    for (let index = 0; index < pixels.length; index += 4) {
+      if (pixels[index + 3] > 0 && Math.min(pixels[index], pixels[index + 1], pixels[index + 2]) < 220) return true;
+    }
+    return false;
+  });
+}
+async function drawStroke(page, canvas, offset = 0) {
+  await canvas.scrollIntoViewIfNeeded();
+  const box = await canvas.boundingBox();
+  assert.ok(box && box.width > 100 && box.height > 100, 'The active scratchpad has a usable drawing area');
+  await page.mouse.move(box.x + box.width * .2, box.y + box.height * (.2 + offset * .15));
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * .6, box.y + box.height * (.4 + offset * .15), { steps: 6 });
+  await page.mouse.up();
+}
 async function open(page, tool) {
   await action(page, 'open', '[data-tool="' + tool + '"]').click();
 }
@@ -393,12 +418,223 @@ async function checkLessonTools(browser, fixture) {
   } finally { await test.close(); }
 }
 
+async function checkSelectedToolPresentation(browser, fixture) {
+  // The original regression opened the same Do Now board from every tool.
+  // Assert actual prepared state in the primary display, not only its label.
+  const test = await newFixturePage(browser, fixture);
+  const { page } = test;
+  try {
+    await chooseClass(page, '7', 'A');
+    for (const tool of ['timer', 'groups', 'picker', 'agenda', 'tasks', 'mode', 'draw', 'score']) {
+      await open(page, tool);
+      let expected;
+      if (tool === 'timer') {
+        await field(page, 'timer-minutes').fill('1');
+        await field(page, 'timer-seconds').fill('30');
+        await action(page, 'timer-apply').click();
+      } else if (tool === 'groups') {
+        await field(page, 'group-count').fill('2');
+        await action(page, 'groups-make').click();
+        expected = await page.locator('.ctk-content .ctk-group-card').evaluateAll(nodes =>
+          nodes.map(node => [...node.querySelectorAll('[data-student]')].map(student => student.dataset.student).sort()));
+      } else if (tool === 'picker') {
+        await action(page, 'picker-pick').click();
+        expected = await page.locator('.ctk-content [data-picker-name]').getAttribute('data-student');
+      } else if (tool === 'agenda') {
+        await action(page, 'agenda-add').click();
+        await field(page, 'agenda-title').fill('Explain the warm-up');
+        await action(page, 'agenda-add').click();
+        await page.locator('.ctk-content [data-field="agenda-title"]').nth(1).fill('Investigate in pairs');
+        await page.locator('.ctk-content [data-action="agenda-current"]').nth(1).click();
+      } else if (tool === 'tasks') {
+        await field(page, 'task-title').fill('A prepared classroom challenge');
+        await field(page, 'task-body').fill('Compare two explanations\nChoose evidence\nShare your conclusion');
+        await action(page, 'task-template', '[data-template="checklist"]').click();
+        await action(page, 'task-check', '[data-index="0"]').click();
+      } else if (tool === 'mode') {
+        await action(page, 'mode-set', '[data-mode="whisper"]').click();
+      } else if (tool === 'draw') {
+        await drawStroke(page, page.locator('.ctk-content canvas'));
+      } else if (tool === 'score') {
+        await field(page, 'score-name').fill('Prepared Team');
+        await action(page, 'score-add', '[data-delta="1"]').click();
+        await action(page, 'score-add', '[data-delta="1"]').click();
+        expected = await action(page, 'score-add', '[data-delta="1"]').getAttribute('data-team');
+      }
+      await action(page, 'classroom').click();
+      const primary = classroomPrimary(page);
+      assert.equal(await page.locator('.ctk-classroom').getAttribute('data-presentation-tool'), tool, 'Opening presentation selects ' + tool);
+      assert.equal(await primary.count(), 1, 'There is one primary classroom display');
+      if (tool === 'timer') {
+        assert.equal((await primary.locator('[data-timer-value]').textContent()).trim(), '01:30');
+        assert.equal(await page.locator('.ctk-classroom [data-timer-value]').count(), 1, 'Primary timer is not duplicated in the sidebar');
+      } else if (tool === 'groups') {
+        assert.deepEqual(await primary.locator('.ctk-group-card').evaluateAll(nodes =>
+          nodes.map(node => [...node.querySelectorAll('[data-student]')].map(student => student.dataset.student).sort())), expected);
+      } else if (tool === 'picker') {
+        assert.equal(await primary.locator('[data-picker-name]').getAttribute('data-student'), expected);
+        assert.match(await primary.locator('[data-picker-count]').textContent(), /4 of 5/);
+      } else if (tool === 'agenda') {
+        assert.match(await primary.textContent(), /Explain the warm-up/);
+        assert.match(await primary.locator('.ctk-agenda-display-step[data-current="true"]').textContent(), /Investigate in pairs/);
+      } else if (tool === 'tasks') {
+        assert.equal(await primary.locator('.ctk-task-heading').textContent(), 'A prepared classroom challenge');
+        assert.equal(await primary.locator('.ctk-task-item[data-complete="true"]').count(), 1);
+      } else if (tool === 'mode') {
+        assert.equal(await primary.locator('.ctk-workmode-stage').getAttribute('data-mode'), 'whisper');
+        assert.match(await primary.textContent(), /Whisper voices/);
+      } else if (tool === 'draw') {
+        assert.equal(await primary.locator('canvas').count(), 1);
+        assert.equal(await canvasHasInk(primary.locator('canvas')), true, 'Existing sketch appears in the classroom scratchpad');
+      } else if (tool === 'score') {
+        assert.equal(await primary.locator('[data-score="' + expected + '"]').textContent(), '2');
+        assert.match(await primary.textContent(), /Prepared Team/);
+      }
+      assert.equal(await primary.locator('img[src="x"], svg[onload]').count(), 0, 'Projection renders classroom text safely');
+      if (tool === 'groups') await primary.locator('[data-field="group-count"]').fill('3');
+      await classroomAction(page, 'classroom-exit').click();
+      assert.equal(await page.locator('#classroomToolkit').getAttribute('data-tool'), tool, 'Exit returns to the original tool editor');
+      if (tool === 'groups') assert.equal(await field(page, 'group-count').inputValue(), '3', 'Changing team count in presentation updates its editor without requiring a shuffle');
+      assert.equal(await page.evaluate(() => document.activeElement?.dataset.action), 'classroom');
+      await back(page);
+    }
+  } finally { await test.close(); }
+}
+
+async function checkInteractivePresentation(browser, fixture) {
+  const test = await newFixturePage(browser, fixture);
+  const { page } = test;
+  try {
+    await chooseClass(page, '7', 'B');
+    await open(page, 'tasks');
+    await field(page, 'task-body').fill('Observe carefully\nDiscuss one explanation');
+    await action(page, 'task-template', '[data-template="checklist"]').click();
+    await back(page); await open(page, 'agenda');
+    for (const title of ['Observe', 'Discuss']) {
+      await action(page, 'agenda-add').click();
+      await page.locator('.ctk-content [data-field="agenda-title"]').last().fill(title);
+    }
+    await back(page); await open(page, 'timer');
+    await action(page, 'timer-preset', '[data-seconds="300"]').click();
+    await back(page); await open(page, 'picker');
+    await action(page, 'picker-pick').click();
+    const picked = [await page.locator('.ctk-content [data-picker-name]').getAttribute('data-student')];
+    await action(page, 'classroom').click();
+    await page.locator('.ctk-classroom').evaluate(node => { window.__classroomOverlayForTest = node; });
+    await classroomAction(page, 'picker-pick').click();
+    picked.push(await classroomPrimary(page).locator('[data-picker-name]').getAttribute('data-student'));
+    await switchClassroomTool(page, 'groups');
+    await classroomPrimary(page).locator('[data-field="group-count"]').fill('2');
+    await classroomAction(page, 'groups-make').click();
+    assert.deepEqual(await classroomPrimary(page).locator('.ctk-name-chip').evaluateAll(nodes => nodes.map(node => node.dataset.student).sort()), ['TK_B1', 'TK_B2', 'TK_B3']);
+    assert.equal(await classroomPrimary(page).locator('.ctk-group-card').count(), 2, 'Group count and Make groups work inside presentation');
+    await switchClassroomTool(page, 'picker');
+    assert.equal(await classroomPrimary(page).locator('[data-picker-name]').getAttribute('data-student'), picked[1]);
+    await classroomAction(page, 'picker-pick').click();
+    picked.push(await classroomPrimary(page).locator('[data-picker-name]').getAttribute('data-student'));
+    assert.equal(new Set(picked).size, 3, 'Switching classroom tools preserves the no-repeat round');
+    assert.equal(await classroomAction(page, 'picker-pick').isDisabled(), true);
+    await switchClassroomTool(page, 'timer');
+    await classroomAction(page, 'timer-start').click();
+    await switchClassroomTool(page, 'agenda');
+    await classroomAction(page, 'agenda-next').click();
+    assert.match(await classroomPrimary(page).locator('.ctk-agenda-display-step[data-current="true"]').textContent(), /Discuss/);
+    await switchClassroomTool(page, 'tasks');
+    await classroomAction(page, 'task-check', '[data-index="0"]').click();
+    assert.equal(await classroomPrimary(page).locator('.ctk-task-item[data-complete="true"]').count(), 1);
+    const readProjectedSeconds = async () => (await page.locator('.ctk-classroom [data-timer-value]').first().textContent())
+      .trim().split(':').reduce((total, part) => total * 60 + Number(part), 0);
+    const beforeAdvance = await readProjectedSeconds();
+    assert.ok(beforeAdvance > 0 && beforeAdvance <= 300, 'Switching retains the running five-minute countdown');
+    await page.clock.runFor(2200);
+    const afterAdvance = await readProjectedSeconds();
+    assert.ok(afterAdvance <= beforeAdvance - 2 && afterAdvance >= beforeAdvance - 3,
+      'The same timer follows elapsed time while another tool is projected');
+    await switchClassroomTool(page, 'score');
+    const team = await classroomAction(page, 'score-add', '[data-delta="1"]').getAttribute('data-team');
+    await classroomAction(page, 'score-add', '[data-delta="1"]').click();
+    await classroomAction(page, 'score-add', '[data-delta="1"]').click();
+    await classroomAction(page, 'score-undo').click();
+    assert.equal(await classroomPrimary(page).locator('[data-score="' + team + '"]').textContent(), '1');
+    await classroomAction(page, 'score-celebrate').click();
+    assert.equal(await classroomPrimary(page).locator('[data-celebration]').isVisible(), true);
+    await page.clock.runFor(3000);
+    assert.equal(await classroomPrimary(page).locator('[data-celebration]').isHidden(), true, 'Presentation celebration clears after its animation');
+    await switchClassroomTool(page, 'draw');
+    let canvas = classroomPrimary(page).locator('canvas');
+    assert.equal(await canvasHasInk(canvas), false);
+    await drawStroke(page, canvas);
+    await switchClassroomTool(page, 'score');
+    assert.equal(await classroomPrimary(page).locator('[data-score="' + team + '"]').textContent(), '1', 'Scores survive presentation switches');
+    await switchClassroomTool(page, 'draw');
+    canvas = classroomPrimary(page).locator('canvas');
+    assert.equal(await canvasHasInk(canvas), true, 'Sketch survives switching away and back');
+    await drawStroke(page, canvas, 1);
+    await classroomAction(page, 'draw-undo').click();
+    assert.equal(await canvasHasInk(canvas), true, 'One undo removes only the second stroke');
+    await classroomAction(page, 'draw-undo').click();
+    assert.equal(await canvasHasInk(canvas), false, 'Two undos remove exactly two strokes');
+    assert.equal(await classroomAction(page, 'draw-undo').isDisabled(), true, 'Switching did not duplicate canvas listeners');
+    await drawStroke(page, canvas);
+    assert.equal(await page.evaluate(() => document.querySelector('.ctk-classroom') === window.__classroomOverlayForTest), true, 'Tool switches retain the same fullscreen root');
+    assert.equal(await page.locator('#classroomToolkit canvas').evaluateAll(nodes => nodes.filter(node => !node.closest('[inert]')).length), 1, 'Only the presentation canvas is active');
+
+    // Keyboard activation and both ends of the modal focus loop stay usable.
+    await classroomAction(page, 'classroom-tool', '[data-tool="score"]').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('.ctk-classroom').getAttribute('data-presentation-tool'), 'score');
+    for (const direction of ['last', 'first']) {
+      await page.locator('.ctk-classroom').evaluate((root, end) => {
+        const nodes = [...root.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]')]
+          .filter(node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden');
+        (end === 'last' ? nodes[nodes.length - 1] : nodes[0]).focus();
+      }, direction);
+      await page.keyboard.press(direction === 'last' ? 'Tab' : 'Shift+Tab');
+      assert.equal(await page.evaluate(() => document.querySelector('.ctk-classroom').contains(document.activeElement)), true, 'Keyboard focus stays inside Classroom View');
+    }
+    await classroomAction(page, 'classroom-exit').click();
+    assert.equal(await page.locator('#classroomToolkit').getAttribute('data-tool'), 'picker', 'Presentation switching does not replace the original workspace');
+    assert.equal(await page.locator('.ctk-content [data-picker-name]').getAttribute('data-student'), picked[2]);
+    await action(page, 'classroom').click();
+    await switchClassroomTool(page, 'draw');
+    canvas = classroomPrimary(page).locator('canvas');
+    assert.equal(await canvasHasInk(canvas), true, 'Sketch persists through exit and reopening');
+    await classroomAction(page, 'draw-undo').click();
+    assert.equal(await canvasHasInk(canvas), false);
+    assert.equal(await classroomAction(page, 'draw-undo').isDisabled(), true);
+    await switchClassroomTool(page, 'agenda');
+    assert.match(await classroomPrimary(page).locator('.ctk-agenda-display-step[data-current="true"]').textContent(), /Discuss/);
+    await switchClassroomTool(page, 'tasks');
+    assert.equal(await classroomPrimary(page).locator('.ctk-task-item[data-complete="true"]').count(), 1);
+    await classroomAction(page, 'classroom-exit').click();
+  } finally { await test.close(); }
+}
+
 async function checkTransitionCancellation(browser, fixture) {
   // Exercise cancellation while animation is active. The regular functional
   // checks use reduced motion so their results do not depend on timing effects.
   const test = await newFixturePage(browser, fixture, { reducedMotion: 'no-preference' });
   const { page } = test;
   try {
+    await open(page, 'timer');
+    await field(page, 'timer-minutes').fill('12');
+    await field(page, 'timer-seconds').fill('34');
+    await action(page, 'classroom').click();
+    await classroomAction(page, 'mode-set', '[data-mode="whisper"]').click();
+    await classroomAction(page, 'classroom-exit').click();
+    assert.equal(await field(page, 'timer-minutes').inputValue(), '12', 'Presentation work-mode changes retain an unapplied timer draft');
+    assert.equal(await field(page, 'timer-seconds').inputValue(), '34');
+    assert.equal(await timerSeconds(page), 300, 'An unsubmitted draft does not change the running timer configuration');
+    await action(page, 'classroom').click();
+    await switchClassroomTool(page, 'score');
+    await classroomAction(page, 'score-add', '[data-delta="1"]').click();
+    await classroomAction(page, 'classroom-edit').click();
+    assert.equal(await page.locator('#classroomToolkit').getAttribute('data-tool'), 'score', 'Edit tool opens the selected presentation editor');
+    await back(page); await open(page, 'timer');
+    assert.equal(await field(page, 'timer-minutes').inputValue(), '12', 'Editing another presented tool preserves the unapplied timer draft');
+    assert.equal(await field(page, 'timer-seconds').inputValue(), '34');
+    assert.equal(await timerSeconds(page), 300);
+    await back(page);
     await open(page, 'picker'); await chooseClass(page, '7', 'B');
     await action(page, 'picker-pick').click();
     assert.equal(await action(page, 'picker-pick').isDisabled(), true, 'Shuffle is in progress before changing views');
@@ -414,7 +650,25 @@ async function checkTransitionCancellation(browser, fixture) {
     await settle(page);
     assert.equal(await page.locator('#classroomToolkit [data-picker-name]').getAttribute('data-student'), '', 'Changing motion preference cancels the pending shuffle safely');
     await action(page, 'picker-pick').click();
-    assert.ok(await page.locator('#classroomToolkit [data-picker-name]').getAttribute('data-student'), 'Picker remains usable after the motion change');
+    const priorPick = await page.locator('#classroomToolkit [data-picker-name]').getAttribute('data-student');
+    assert.ok(priorPick, 'Picker remains usable after the motion change');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.waitForFunction(() => document.querySelector('#classroomToolkit').dataset.motion === 'on');
+    await action(page, 'classroom').click();
+    // Hold JavaScript time so a slower CI browser still switches before the
+    // 560ms shuffle completion, then explicitly advance past that callback.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+    await classroomAction(page, 'picker-pick').click();
+    assert.equal(await classroomAction(page, 'picker-pick').isDisabled(), true, 'Presentation shuffle is active before switching');
+    await switchClassroomTool(page, 'score');
+    await classroomAction(page, 'classroom-exit').click();
+    assert.equal(await action(page, 'picker-pick').isEnabled(), true, 'Exiting after an in-view cancellation restores usable picker buttons');
+    await settle(page);
+    assert.equal(await page.locator('.ctk-content [data-picker-name]').getAttribute('data-student'), priorPick, 'Cancelled presentation shuffle cannot replace the earlier selection');
+    assert.match(await page.locator('.ctk-content [data-picker-count]').textContent(), /2 of 3/);
+    await page.clock.resume();
+    await action(page, 'picker-pick').click(); await settle(page);
+    assert.notEqual(await page.locator('.ctk-content [data-picker-name]').getAttribute('data-student'), priorPick, 'The no-repeat round remains intact after cancellation');
     await back(page); await open(page, 'draw');
     await action(page, 'classroom').click();
     await page.locator('.ctk-classroom [data-action="mode-set"][data-mode="group"]').click();
@@ -516,6 +770,8 @@ async function main() {
       ['account preferences, teardown and role gating', checkPreferencesAndLifecycle],
       ['classroom mode, keyboard exit and drawing', checkClassroomAndDrawing],
       ['agenda, task templates, work mode and scoring', checkLessonTools],
+      ['selected tool and prepared state in Classroom View', checkSelectedToolPresentation],
+      ['interactive classroom switching, shared state and focus', checkInteractivePresentation],
       ['animation cancellation and canvas listener lifecycle', checkTransitionCancellation],
       ['desktop/mobile layout, dark mode and reduced motion', checkResponsiveAndMotion]
     ];

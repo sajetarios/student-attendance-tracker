@@ -149,6 +149,7 @@
       this.audioNodes = [];
       this.canvasCleanup = null;
       this.overlay = null;
+      this.presentationTool = null;
       this.presentationFocus = null;
       this.fullscreenOwned = false;
       this.pickerGeneration = 0;
@@ -167,7 +168,8 @@
           mode: 'countdown', duration: preferences.timerDuration,
           remaining: preferences.timerDuration * 1000, elapsed: 0,
           deadline: 0, startedAt: 0, running: false, sound: false,
-          finished: false, message: ''
+          finished: false, message: '',
+          customDraft: { minutes: null, seconds: null }
         },
         agenda: { steps: [], currentId: '' },
         tasks: { template: 'do-now', title: 'Do now', body: '', early: '', checked: new Set() },
@@ -315,16 +317,20 @@
       return current ? current.label : 'Choose a class';
     }
 
+    activeSurface() {
+      return this.overlay || this.content;
+    }
+
     captureFocus() {
       const active = document.activeElement;
-      if (!active || !this.content.contains(active) || !active.dataset.focus) return null;
+      if (!active || !this.activeSurface().contains(active) || !active.dataset.focus) return null;
       const selection = typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
       return { key: active.dataset.focus, selection };
     }
 
     restoreFocus(saved) {
       if (!saved) return;
-      const target = [...this.content.querySelectorAll('[data-focus]')].find((node) => node.dataset.focus === saved.key);
+      const target = [...this.activeSurface().querySelectorAll('[data-focus]')].find((node) => node.dataset.focus === saved.key);
       if (!target || target.disabled) return;
       target.focus({ preventScroll: true });
       if (saved.selection && typeof target.setSelectionRange === 'function') {
@@ -423,11 +429,13 @@
 
     timerMarkup() {
       const timer = this.state.timer;
+      const minutes = timer.customDraft.minutes === null ? Math.floor(timer.duration / 60) : timer.customDraft.minutes;
+      const seconds = timer.customDraft.seconds === null ? timer.duration % 60 : timer.customDraft.seconds;
       return `<div class="ctk-tool-layout"><section class="ctk-panel ctk-timer-panel"><div class="ctk-segmented" aria-label="Timer type">${button('Countdown', 'timer-mode', { data: { mode: 'countdown' }, pressed: timer.mode === 'countdown' })}${button('Stopwatch', 'timer-mode', { data: { mode: 'stopwatch' }, pressed: timer.mode === 'stopwatch' })}</div>
         ${this.timerFaceMarkup(false)}<div class="ctk-actions">${button(timer.running ? 'Pause' : timer.finished ? 'Restart' : 'Start', 'timer-start', { className: 'ctk-primary' })}${button('Reset', 'timer-reset', { className: 'ctk-quiet' })}</div></section>
         <section class="ctk-panel ctk-stack"><div><h3 class="ctk-panel-title">Your classroom rhythm</h3><p class="ctk-muted">The clock keeps its place while you switch tools or return to the portal.</p></div>
         <div${timer.mode !== 'countdown' ? ' hidden' : ''}><span class="ctk-label">Quick start</span><div class="ctk-presets">${[60, 180, 300, 600, 900].map((seconds) => button(`${seconds / 60} min`, 'timer-preset', { data: { seconds }, pressed: timer.duration === seconds })).join('')}</div>
-          <div class="ctk-inline"><label class="ctk-field"><span class="ctk-label">Minutes</span><input class="ctk-input" type="number" min="0" max="180" step="1" value="${Math.floor(timer.duration / 60)}" data-field="timer-minutes" data-focus="timer-minutes"></label><label class="ctk-field"><span class="ctk-label">Seconds</span><input class="ctk-input" type="number" min="0" max="59" step="1" value="${timer.duration % 60}" data-field="timer-seconds" data-focus="timer-seconds"></label></div>
+          <div class="ctk-inline"><label class="ctk-field"><span class="ctk-label">Minutes</span><input class="ctk-input" type="number" min="0" max="180" step="1" value="${escapeHtml(minutes)}" data-field="timer-minutes" data-focus="timer-minutes"></label><label class="ctk-field"><span class="ctk-label">Seconds</span><input class="ctk-input" type="number" min="0" max="59" step="1" value="${escapeHtml(seconds)}" data-field="timer-seconds" data-focus="timer-seconds"></label></div>
           ${button('Set duration', 'timer-apply', { className: 'ctk-quiet' })}</div>
         <label class="ctk-check-row"><input type="checkbox" data-field="timer-sound" data-focus="timer-sound"${timer.sound ? ' checked' : ''}> Play a gentle completion chime</label><p class="ctk-muted ctk-small">Sound is optional and stays off until you enable it. A countdown that finishes while this toolkit is hidden will not play a late chime.</p>
         <p class="ctk-notice" data-timer-message${timer.message ? '' : ' hidden'}>${escapeHtml(timer.message)}</p></section></div>`;
@@ -497,7 +505,7 @@
 
     drawMarkup() {
       const drawing = this.state.drawing;
-      return `<section class="ctk-panel ctk-stack"><div class="ctk-inline ctk-results-heading"><div><h3 class="ctk-panel-title">Make your thinking visible.</h3><p class="ctk-muted">Draw with a mouse, finger, or stylus. Your sketch stays here while you switch tools.</p></div></div><div class="ctk-draw-tools"><div class="ctk-inline" aria-label="Pen colors">${DRAW_COLORS.map(([name, color]) => `<button type="button" class="ctk-color" style="--ctk-swatch:${color}" data-action="draw-color" data-color="${color}" data-focus="draw-color:${color}" aria-pressed="${!drawing.eraser && drawing.color === color}" aria-label="${name} pen">${!drawing.eraser && drawing.color === color ? '✓' : ''}</button>`).join('')}</div><div class="ctk-inline">${button('Eraser', 'draw-eraser', { className: 'ctk-quiet', pressed: drawing.eraser })}${button('Undo stroke', 'draw-undo', { className: 'ctk-quiet', disabled: !drawing.strokes.length })}${button('Clear board', 'draw-clear', { className: 'ctk-quiet', disabled: !drawing.strokes.length })}</div></div><div class="ctk-canvas-wrap"><canvas class="ctk-canvas" tabindex="0" aria-label="Drawing board. Use a mouse, finger, or stylus to draw. Keyboard users can use the Task Board for written instructions."></canvas></div><p class="ctk-muted ctk-small">Sketches stay in this session. Clearing the board can be undone until you draw again.</p></section>`;
+      return `<section class="ctk-panel ctk-stack"><div class="ctk-inline ctk-results-heading"><div><h3 class="ctk-panel-title">Make your thinking visible.</h3><p class="ctk-muted">Draw with a mouse, finger, or stylus. Your sketch stays here while you switch tools.</p></div></div><div class="ctk-draw-tools"><div class="ctk-inline" aria-label="Pen colors">${DRAW_COLORS.map(([name, color]) => `<button type="button" class="ctk-color" style="--ctk-swatch:${color}" data-action="draw-color" data-color="${color}" data-focus="draw-color:${color}" aria-pressed="${!drawing.eraser && drawing.color === color}" aria-label="${name} pen">${!drawing.eraser && drawing.color === color ? '✓' : ''}</button>`).join('')}</div><div class="ctk-inline">${button('Eraser', 'draw-eraser', { className: 'ctk-quiet', pressed: drawing.eraser })}${button('Undo stroke', 'draw-undo', { className: 'ctk-quiet', disabled: !drawing.strokes.length })}${button('Clear board', 'draw-clear', { className: 'ctk-quiet', disabled: !drawing.strokes.length })}</div></div><div class="ctk-canvas-wrap"><canvas class="ctk-canvas" tabindex="0" data-focus="drawing-board" aria-label="Drawing board. Use a mouse, finger, or stylus to draw. Keyboard users can use the Task Board for written instructions."></canvas></div><p class="ctk-muted ctk-small">Sketches stay in this session. Clearing the board can be undone until you draw again.</p></section>`;
     }
 
     scoreMarkup() {
@@ -510,6 +518,7 @@
     handleClick(event) {
       const control = event.target.closest('[data-action]');
       if (!control || !this.element.contains(control) || control.disabled || this.destroyed) return;
+      if (this.overlay && !this.overlay.contains(control)) return;
       const action = control.dataset.action;
       const s = this.state;
       switch (action) {
@@ -560,6 +569,17 @@
           break;
         case 'classroom': this.openPresentation(); break;
         case 'classroom-exit': this.closePresentation(); break;
+        case 'classroom-tool': this.switchPresentationTool(control.dataset.tool); break;
+        case 'classroom-edit': {
+          const tool = this.presentationTool;
+          this.closePresentation();
+          if (TOOLS.some((item) => item.id === tool)) {
+            s.view = tool;
+            this.render();
+            this.content.querySelector('[data-workspace-heading]')?.focus({ preventScroll: true });
+          }
+          break;
+        }
         case 'timer-start': this.toggleTimer(); break;
         case 'timer-reset': this.resetTimer(); break;
         case 'timer-preset': this.setDuration(Number(control.dataset.seconds)); break;
@@ -634,7 +654,7 @@
           this.clearedDrawing = s.drawing.strokes;
           s.drawing.strokes = [];
           this.render();
-          this.content.querySelector('[data-action="draw-undo"]').disabled = false;
+          this.activeSurface().querySelector('[data-action="draw-undo"]')?.removeAttribute('disabled');
           this.announce('Board cleared. Use Undo stroke to restore it.');
           break;
         case 'score-add': this.addScore(control.dataset.team, Number(control.dataset.delta)); break;
@@ -660,10 +680,15 @@
     handleInput(event) {
       const target = event.target;
       if (!target.dataset || this.destroyed) return;
+      if (this.overlay && !this.overlay.contains(target)) return;
       const field = target.dataset.field;
       if (field === 'search') {
         this.state.search = target.value.slice(0, 80);
         this.render();
+      } else if (field === 'timer-minutes' || field === 'timer-seconds') {
+        // Draft duration fields must survive presentation updates without
+        // changing the running clock until Set duration is explicitly used.
+        this.state.timer.customDraft[field.slice(6)] = target.value.slice(0, 32);
       } else if (field === 'task-title' || field === 'task-body' || field === 'task-early') {
         const key = field.slice(5);
         this.state.tasks[key] = target.value.slice(0, key === 'title' ? 180 : key === 'early' ? 600 : MAX_TEXT);
@@ -688,6 +713,7 @@
     handleChange(event) {
       const target = event.target;
       if (!target.dataset || this.destroyed) return;
+      if (this.overlay && !this.overlay.contains(target)) return;
       const s = this.state;
       switch (target.dataset.field) {
         case 'class':
@@ -723,6 +749,12 @@
           // Keep the current DOM in place: this change may be a blur immediately
           // before the teacher's click on Make groups.
           this.savePreferences();
+          // The hidden editor shares this setting with Classroom View. Update
+          // only that field so exiting preserves every other unfinished draft.
+          if (this.overlay) {
+            const editorCount = this.content.querySelector('[data-field="group-count"]');
+            if (editorCount) { editorCount.value = String(count); editorCount.setCustomValidity(''); }
+          }
           break;
         }
         case 'roster-include':
@@ -857,6 +889,7 @@
       const timer = this.state.timer;
       timer.mode = 'countdown'; timer.duration = seconds; timer.remaining = seconds * 1000;
       timer.running = false; timer.finished = false; timer.deadline = 0; timer.message = '';
+      timer.customDraft = { minutes: null, seconds: null };
       this.state.preferences.timerDuration = seconds;
       this.savePreferences();
       this.stopAudio(false);
@@ -865,8 +898,8 @@
     }
 
     applyCustomDuration() {
-      const minuteField = this.content.querySelector('[data-field="timer-minutes"]');
-      const secondField = this.content.querySelector('[data-field="timer-seconds"]');
+      const minuteField = this.activeSurface().querySelector('[data-field="timer-minutes"]');
+      const secondField = this.activeSurface().querySelector('[data-field="timer-seconds"]');
       if (!minuteField || !secondField) return;
       const minutes = Number(minuteField.value);
       const seconds = Number(secondField.value);
@@ -939,7 +972,7 @@
       const eligible = this.eligibleStudents();
       if (!eligible.length || this.state.loading) return;
       const groups = this.state.groups;
-      const countField = this.content.querySelector('[data-field="group-count"]');
+      const countField = this.activeSurface().querySelector('[data-field="group-count"]');
       if (countField && !countField.checkValidity()) { countField.reportValidity(); return; }
       if (groups.mode === 'pairs' && eligible.length < 2) {
         this.state.notice = 'Include at least two students to make a pair.';
@@ -996,7 +1029,7 @@
       [0, 85, 170, 270, 390].forEach((wait, index) => {
         const token = this.delay(() => {
           if (generation !== this.pickerGeneration || !this.visible) return;
-          const name = this.content.querySelector('[data-picker-name]');
+          const name = this.activeSurface().querySelector('[data-picker-name]');
           if (name) { name.textContent = candidates[index % candidates.length].name; name.dataset.student = ''; }
         }, wait);
         this.pickerTimers.add(token);
@@ -1098,13 +1131,15 @@
       }
       this.celebrationTimer = this.delay(() => {
         this.state.score.celebration = '';
-        const celebration = this.content.querySelector('[data-celebration]');
-        if (celebration) { celebration.hidden = true; celebration.dataset.active = 'false'; }
+        this.element.querySelectorAll('[data-celebration]').forEach((celebration) => {
+          celebration.hidden = true; celebration.dataset.active = 'false';
+        });
       }, 2800);
     }
 
     mountCanvas() {
-      const canvas = this.content.querySelector('.ctk-canvas');
+      const surface = this.activeSurface();
+      const canvas = surface.querySelector('.ctk-canvas');
       if (!canvas || !canvas.getContext) return;
       const context = canvas.getContext('2d');
       if (!context) return;
@@ -1158,8 +1193,8 @@
         };
       };
       const updateControls = () => {
-        const undo = this.content.querySelector('[data-action="draw-undo"]');
-        const clear = this.content.querySelector('[data-action="draw-clear"]');
+        const undo = surface.querySelector('[data-action="draw-undo"]');
+        const clear = surface.querySelector('[data-action="draw-clear"]');
         if (undo) undo.disabled = !drawing.strokes.length && !this.clearedDrawing;
         if (clear) clear.disabled = !drawing.strokes.length;
       };
@@ -1177,7 +1212,7 @@
         updateControls();
       };
       const down = (event) => {
-        if (event.button !== 0 || activePointer !== null || !this.visible || this.overlay) return;
+        if (event.button !== 0 || activePointer !== null || !this.visible || surface !== this.activeSurface() || !canvas.isConnected) return;
         event.preventDefault();
         if (!width || !height) resize();
         if (!width || !height) return;
@@ -1248,6 +1283,62 @@
       return `<div class="ctk-workmode-stage" data-mode="${this.state.workMode}"><span class="ctk-mode-icon" aria-hidden="true">${mode.icon}</span><div><span class="ctk-eyebrow">OUR WORK MODE</span><h3>${mode.title}</h3><p>${mode.text}</p></div></div>`;
     }
 
+    presentationModeControls() {
+      return `<div class="ctk-mode-switch ctk-inline" aria-label="Classroom work mode">${Object.entries(MODES).map(([id, mode]) => button(mode.short, 'mode-set', { className: 'ctk-quiet', data: { mode: id }, pressed: this.state.workMode === id })).join('')}</div>`;
+    }
+
+    presentationTimerMarkup() {
+      return `${this.timerFaceMarkup(true)}<div class="ctk-actions">${button(this.state.timer.running ? 'Pause' : 'Start', 'timer-start', { className: 'ctk-primary' })}${button('Reset', 'timer-reset', { className: 'ctk-quiet' })}</div>`;
+    }
+
+    presentationRosterMessage() {
+      if (this.state.loading) return 'Your class list is loading. Other classroom tools are ready to use.';
+      if (this.state.error) return 'Your class list could not be loaded. Exit Classroom View and use Refresh to try again.';
+      if (!this.state.selectedClass) return 'Choose a class in Edit tool to begin.';
+      if (!this.eligibleStudents().length) return 'No participants are included. Choose participants in Edit tool to begin.';
+      return '';
+    }
+
+    presentationToolMarkup() {
+      const s = this.state;
+      switch (this.presentationTool) {
+        case 'timer':
+          return `<section class="ctk-presentation-timer"><div class="ctk-segmented" aria-label="Timer type">${button('Countdown', 'timer-mode', { data: { mode: 'countdown' }, pressed: s.timer.mode === 'countdown' })}${button('Stopwatch', 'timer-mode', { data: { mode: 'stopwatch' }, pressed: s.timer.mode === 'stopwatch' })}</div>${this.presentationTimerMarkup()}${s.timer.mode === 'countdown' ? `<div class="ctk-presets" aria-label="Quick timer durations">${[60, 180, 300, 600, 900].map((seconds) => button(`${seconds / 60} min`, 'timer-preset', { data: { seconds }, pressed: s.timer.duration === seconds })).join('')}</div>` : ''}</section>`;
+        case 'groups': {
+          const eligible = this.eligibleStudents();
+          const message = this.presentationRosterMessage();
+          return `<section class="ctk-presentation-groups"><div class="ctk-presentation-controls"><label class="ctk-field"><span class="ctk-label">Create</span><select class="ctk-select" data-field="group-mode" data-focus="group-mode"><option value="teams"${s.groups.mode === 'teams' ? ' selected' : ''}>Teams</option><option value="pairs"${s.groups.mode === 'pairs' ? ' selected' : ''}>Pairs</option></select></label>${s.groups.mode === 'teams' ? `<label class="ctk-field"><span class="ctk-label">Number of teams</span><input type="number" class="ctk-input" min="1" max="30" step="1" data-field="group-count" data-focus="group-count" value="${s.preferences.groupCount}"></label>` : ''}${button(s.groups.generated ? 'Shuffle again  ↻' : 'Make groups  ↻', 'groups-make', { className: 'ctk-primary', disabled: !eligible.length || s.loading })}${s.groups.generated ? `<span class="ctk-badge">${s.groups.results.length} groups · ${eligible.length} students</span>` : ''}</div>${message ? `<p class="ctk-notice">${escapeHtml(message)}</p>` : ''}${s.notice ? `<p class="ctk-notice" role="status">${escapeHtml(s.notice)}</p>` : ''}${s.groups.results.length ? `<div class="ctk-group-grid">${s.groups.results.map((ids, index) => `<section class="ctk-group-card" data-accent="${['one', 'two', 'three', 'four'][index % 4]}"><h4>${s.groups.mode === 'pairs' ? 'Pair' : 'Team'} ${index + 1}<span>${ids.length}</span></h4><div class="ctk-name-chips">${ids.map((id) => this.student(id)).filter(Boolean).map((row) => `<span class="ctk-name-chip" data-student="${escapeHtml(row.id)}">${escapeHtml(row.name)}</span>`).join('')}</div></section>`).join('')}</div>` : `<div class="ctk-empty"><div class="ctk-empty-art" aria-hidden="true">↔</div><strong>A fresh mix is one click away.</strong><p>${message ? 'Your groups will appear here.' : 'Choose teams or pairs, then make your groups.'}</p></div>`}</section>`;
+        }
+        case 'picker': {
+          const picker = s.picker;
+          const current = this.student(picker.currentId);
+          const remaining = this.remainingPicker();
+          const total = this.eligibleStudents().length;
+          const message = this.presentationRosterMessage();
+          return `<section class="ctk-picker-stage"><span class="ctk-eyebrow">EVERYONE GETS A TURN</span><div class="ctk-picker-card" data-busy="${picker.busy}"><span class="ctk-picker-mark" aria-hidden="true">✦</span><strong class="ctk-picker-name" data-picker-name data-student="${escapeHtml(current ? current.id : '')}">${escapeHtml(current ? current.name : remaining.length ? 'Who’s next?' : total ? 'Everyone had a turn!' : 'Ready when you are.')}</strong><span class="ctk-picker-count" data-picker-count>${remaining.length} of ${total} names remaining</span></div><div class="ctk-actions">${button(current ? 'Pick next name  ↻' : 'Pick a name  ↻', 'picker-pick', { className: 'ctk-primary', disabled: !remaining.length || picker.busy || s.loading })}${button('Pass & pick next', 'picker-pass', { className: 'ctk-quiet', disabled: !current || !remaining.length || picker.busy })}${button('Start a new round', 'picker-reset', { className: 'ctk-quiet', disabled: !picker.used.size && !picker.busy })}</div>${message ? `<p class="ctk-notice">${escapeHtml(message)}</p>` : total && !remaining.length ? '<p class="ctk-notice">Round complete. Start a new round when you are ready to include everyone again.</p>' : ''}</section>`;
+        }
+        case 'agenda': {
+          const agenda = s.agenda;
+          return `<section class="ctk-presentation-agenda">${agenda.steps.length ? `<ol class="ctk-agenda-display-list">${agenda.steps.map((step, index) => `<li class="ctk-agenda-display-step" data-current="${agenda.currentId === step.id}"><button type="button" class="ctk-step-number" data-action="agenda-current" data-id="${step.id}" data-focus="agenda-current:${step.id}" aria-pressed="${agenda.currentId === step.id}" aria-label="Set step ${index + 1} as current">${index + 1}</button><div><h3>${escapeHtml(step.title || `Step ${index + 1}`)}</h3>${step.minutes ? `<small>${step.minutes} min</small>` : ''}</div>${agenda.currentId === step.id ? '<span class="ctk-current-label">Now</span>' : ''}</li>`).join('')}</ol><div class="ctk-actions">${button('Next step →', 'agenda-next', { className: 'ctk-primary', disabled: agenda.currentId === agenda.steps[agenda.steps.length - 1].id })}</div>` : `<div class="ctk-empty"><div class="ctk-empty-art" aria-hidden="true">1 → 2 → 3</div><strong>Your lesson, at a glance.</strong><p>Add your lesson steps in Edit tool, then show them here.</p>${button('Edit lesson agenda', 'classroom-edit', { className: 'ctk-primary', focus: 'classroom-edit:agenda-empty' })}</div>`}</section>`;
+        }
+        case 'mode':
+          return `<section class="ctk-presentation-mode">${this.presentationModeMarkup()}${this.presentationModeControls()}</section>`;
+        case 'draw':
+          return this.drawMarkup();
+        case 'score': {
+          const score = s.score;
+          return `<section class="ctk-presentation-score"><div class="ctk-score-grid">${score.teams.map((team, index) => `<section class="ctk-score-card" data-accent="${['one', 'two', 'three', 'four'][index % 4]}"><h3 class="ctk-team-name">${escapeHtml(team.name || `Team ${index + 1}`)}</h3><strong class="ctk-score-value" data-score="${team.id}">${team.points}</strong><div class="ctk-score-controls">${button('−', 'score-add', { className: 'ctk-score-minus', data: { team: team.id, delta: -1 }, label: `Subtract a point from ${team.name || `Team ${index + 1}`}` })}${button('+', 'score-add', { className: 'ctk-score-plus', data: { team: team.id, delta: 1 }, label: `Add a point to ${team.name || `Team ${index + 1}`}` })}</div></section>`).join('')}</div><div class="ctk-actions">${button('Celebrate  ✦', 'score-celebrate', { className: 'ctk-primary' })}${button('Undo last point', 'score-undo', { className: 'ctk-quiet', disabled: !score.history.length })}${button('Reset points', 'score-reset', { className: 'ctk-quiet', disabled: !score.teams.some((team) => team.points !== 0) })}</div><div class="ctk-celebration" data-celebration data-active="${!!score.celebration}"${!score.celebration ? ' hidden' : ''}><strong>${escapeHtml(score.celebration)}</strong><div class="ctk-confetti" aria-hidden="true">${Array.from({ length: 12 }, (_, index) => `<i style="--ctk-confetti-index:${index}"></i>`).join('')}</div></div></section>`;
+        }
+        case 'tasks':
+        default:
+          return this.taskPreviewMarkup(true);
+      }
+    }
+
+    presentationSideMarkup() {
+      return `${this.presentationTool !== 'timer' ? `<section class="ctk-classroom-timer" aria-label="Classroom timer">${this.presentationTimerMarkup()}</section>` : ''}${this.presentationTool !== 'mode' ? `<section class="ctk-classroom-mode" aria-label="Classroom work mode"><div data-classroom-mode>${this.presentationModeMarkup()}</div>${this.presentationModeControls()}</section>` : ''}`;
+    }
+
     openPresentation() {
       if (this.overlay || this.destroyed || !this.visible) return;
       const wasPicking = this.state.picker.busy;
@@ -1255,19 +1346,19 @@
       if (wasPicking) this.render();
       if (this.canvasCleanup) { this.canvasCleanup(); this.canvasCleanup = null; }
       this.presentationFocus = document.activeElement;
+      this.presentationTool = TOOLS.some((tool) => tool.id === this.state.view) ? this.state.view : 'tasks';
       const overlay = document.createElement('section');
       overlay.className = 'ctk-classroom';
       overlay.setAttribute('role', 'dialog');
       overlay.setAttribute('aria-modal', 'true');
       overlay.setAttribute('aria-labelledby', 'ctk-classroom-title');
       overlay.tabIndex = -1;
-      overlay.innerHTML = `<header class="ctk-classroom-top"><div><span class="ctk-eyebrow">CLASSROOM VIEW</span><h2 id="ctk-classroom-title">Let’s make something click.</h2></div><div class="ctk-inline"><span class="ctk-muted ctk-small" data-classroom-status>Press Esc to exit</span>${button('Exit Classroom View  ×', 'classroom-exit', { className: 'ctk-quiet' })}</div></header>
-        <div class="ctk-classroom-grid"><section class="ctk-classroom-task ctk-task-preview" data-classroom-task>${this.taskPreviewMarkup(true)}</section><div class="ctk-classroom-side"><section class="ctk-classroom-timer">${this.timerFaceMarkup(true)}<div class="ctk-actions">${button(this.state.timer.running ? 'Pause' : 'Start', 'timer-start', { className: 'ctk-primary' })}${button('Reset', 'timer-reset', { className: 'ctk-quiet' })}</div></section><section class="ctk-classroom-mode"><div data-classroom-mode>${this.presentationModeMarkup()}</div><div class="ctk-mode-switch ctk-inline" aria-label="Classroom work mode">${Object.entries(MODES).map(([id, mode]) => button(mode.short, 'mode-set', { className: 'ctk-quiet', data: { mode: id }, pressed: this.state.workMode === id })).join('')}</div></section></div></div>`;
+      overlay.innerHTML = `<header class="ctk-classroom-top"><div><span class="ctk-eyebrow">CLASSROOM VIEW</span><h2 id="ctk-classroom-title"></h2><p class="ctk-classroom-context ctk-muted ctk-small"></p></div><div class="ctk-inline"><span class="ctk-muted ctk-small" data-classroom-status>Esc or Exit to close</span>${button('Edit tool', 'classroom-edit', { className: 'ctk-quiet' })}${button('Exit Classroom View  ×', 'classroom-exit', { className: 'ctk-quiet' })}</div></header><nav class="ctk-classroom-tools" aria-label="Classroom tools">${TOOLS.map((tool) => button(tool.title, 'classroom-tool', { className: 'ctk-classroom-tool ctk-quiet', data: { tool: tool.id }, pressed: tool.id === this.presentationTool })).join('')}</nav><div class="ctk-classroom-grid"><section class="ctk-classroom-primary" data-classroom-primary data-focus="classroom-primary" tabindex="0"></section><aside class="ctk-classroom-side" aria-label="Supporting classroom tools"></aside></div>`;
       this.overlay = overlay;
       this.content.inert = true;
       this.content.setAttribute('aria-hidden', 'true');
       this.element.appendChild(overlay);
-      this.updateTimerDOM();
+      this.syncPresentation();
       overlay.querySelector('[data-action="classroom-exit"]').focus({ preventScroll: true });
       if (typeof overlay.requestFullscreen === 'function') {
         try {
@@ -1275,32 +1366,59 @@
           if (request && typeof request.then === 'function') request.then(() => {
             if (!this.destroyed && this.overlay === overlay) this.fullscreenOwned = document.fullscreenElement === overlay;
           }).catch(() => {
-            if (!this.destroyed && this.overlay === overlay) overlay.querySelector('[data-classroom-status]').textContent = 'Presentation view · Esc to exit';
+            if (!this.destroyed && this.overlay === overlay) overlay.querySelector('[data-classroom-status]').textContent = 'Presentation view · Exit to close';
           });
         } catch (_) {
-          overlay.querySelector('[data-classroom-status]').textContent = 'Presentation view · Esc to exit';
+          overlay.querySelector('[data-classroom-status]').textContent = 'Presentation view · Exit to close';
         }
       }
-      this.announce('Classroom View opened. Only the task, current lesson step, timer, and work mode are displayed.');
+      this.announce(`${TOOLS.find((tool) => tool.id === this.presentationTool).title} opened in Classroom View. Use the tool switcher to choose another tool.`);
+    }
+
+    switchPresentationTool(tool) {
+      if (!this.overlay || !TOOLS.some((item) => item.id === tool) || tool === this.presentationTool) return;
+      this.cancelPicker();
+      if (this.canvasCleanup) { this.canvasCleanup(); this.canvasCleanup = null; }
+      this.presentationTool = tool;
+      this.syncPresentation();
+      this.overlay.querySelector('[data-classroom-primary]').scrollTop = 0;
+      this.overlay.querySelector(`[data-action="classroom-tool"][data-tool="${tool}"]`)?.focus({ preventScroll: true });
+      this.announce(`${TOOLS.find((item) => item.id === tool).title} shown in Classroom View.`);
     }
 
     syncPresentation() {
       if (!this.overlay) return;
-      const active = document.activeElement;
-      const focusKey = this.overlay.contains(active) ? active.dataset.focus : null;
-      this.overlay.querySelector('[data-classroom-task]').innerHTML = this.taskPreviewMarkup(true);
-      this.overlay.querySelector('[data-classroom-mode]').innerHTML = this.presentationModeMarkup();
-      this.overlay.querySelectorAll('[data-action="mode-set"]').forEach((node) => node.setAttribute('aria-pressed', String(node.dataset.mode === this.state.workMode)));
-      if (focusKey) {
-        [...this.overlay.querySelectorAll('[data-focus]')].find((node) => node.dataset.focus === focusKey)?.focus({ preventScroll: true });
-      }
+      const saved = this.captureFocus();
+      if (this.canvasCleanup) { this.canvasCleanup(); this.canvasCleanup = null; }
+      const tool = TOOLS.find((item) => item.id === this.presentationTool) || TOOLS.find((item) => item.id === 'tasks');
+      this.presentationTool = tool.id;
+      this.overlay.dataset.presentationTool = tool.id;
+      this.overlay.dataset.accent = tool.accent;
+      this.overlay.querySelector('#ctk-classroom-title').textContent = tool.title;
+      this.overlay.querySelector('.ctk-classroom-context').textContent = this.state.selectedClass
+        ? this.selectedClassLabel() : 'Choose a tool for this classroom moment';
+      this.overlay.querySelectorAll('[data-action="classroom-tool"]').forEach((node) => {
+        node.setAttribute('aria-pressed', String(node.dataset.tool === tool.id));
+      });
+      const primary = this.overlay.querySelector('[data-classroom-primary]');
+      primary.className = `ctk-classroom-primary${tool.id === 'tasks' ? ' ctk-classroom-task ctk-task-preview' : ''}`;
+      primary.toggleAttribute('data-classroom-task', tool.id === 'tasks');
+      primary.setAttribute('aria-label', `${tool.title} classroom activity`);
+      primary.innerHTML = this.presentationToolMarkup();
+      this.overlay.querySelector('.ctk-classroom-side').innerHTML = this.presentationSideMarkup();
+      if (tool.id === 'draw' && this.visible) this.mountCanvas();
       this.updateTimerDOM();
+      this.restoreFocus(saved);
     }
 
     closePresentation() {
       if (!this.overlay) return;
       const overlay = this.overlay;
+      const focusKey = this.presentationFocus?.dataset?.focus;
+      this.cancelPicker();
+      if (this.canvasCleanup) { this.canvasCleanup(); this.canvasCleanup = null; }
       this.overlay = null;
+      this.presentationTool = null;
       this.fullscreenOwned = false;
       if (document.fullscreenElement === overlay && document.exitFullscreen) {
         try { const result = document.exitFullscreen(); if (result && result.catch) result.catch(() => {}); } catch (_) { /* Browser already left fullscreen. */ }
@@ -1309,9 +1427,11 @@
       this.content.inert = false;
       this.content.removeAttribute('aria-hidden');
       if (!this.destroyed && this.visible) {
-        if (this.state.view === 'draw') this.mountCanvas();
-        if (this.presentationFocus && this.presentationFocus.isConnected && !this.presentationFocus.disabled) this.presentationFocus.focus({ preventScroll: true });
-        else this.content.querySelector('[data-action="classroom"]')?.focus({ preventScroll: true });
+        // A shuffle may already have been cancelled by switching tools. Always
+        // reconcile the editor so its old busy controls cannot survive exit.
+        this.render(focusKey);
+        const launcher = focusKey && [...this.content.querySelectorAll('[data-focus]')].find((node) => node.dataset.focus === focusKey && !node.disabled);
+        (launcher || this.content.querySelector('[data-action="classroom"]'))?.focus({ preventScroll: true });
       }
       this.presentationFocus = null;
     }

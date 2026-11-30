@@ -102,6 +102,113 @@ async function startServer() {
   return { server, origin: 'http://127.0.0.1:' + server.address().port };
 }
 
+async function checkPresentationFallback(page) {
+  const toolAction = (name, suffix = '') => page.locator('#classroomToolkit .ctk-content [data-action="' + name + '"]' + suffix).first();
+  const toolField = name => page.locator('#classroomToolkit .ctk-content [data-field="' + name + '"]').first();
+  const enter = async tool => toolAction('open', '[data-tool="' + tool + '"]').click();
+  const back = async () => toolAction('back').click();
+  const longTitle = 'Explain the evidence clearly, compare different approaches, and build a shared conclusion together.';
+  await enter('tasks');
+  await toolField('task-title').fill(longTitle);
+  await toolField('task-body').fill([
+    'Read the question carefully and identify what you already know. '.repeat(5),
+    'Discuss the evidence with your partner before deciding on an explanation. '.repeat(5),
+    'ExplainYourReasoningWithoutLeavingAnyLearnerBehind'.repeat(5),
+    'Write a clear conclusion and be ready to explain the evidence that supports it. '.repeat(5)
+  ].join('\n'));
+  await toolAction('task-template', '[data-template="checklist"]').click();
+  await back(); await enter('groups');
+  await toolField('group-count').fill('2');
+  await toolAction('groups-make').click();
+  await back(); await enter('agenda');
+  for (const title of ['Discuss a detailed explanation with your partner before sharing it with the whole class.', 'Compare both explanations and choose the strongest supporting evidence.']) {
+    await toolAction('agenda-add').click();
+    await page.locator('.ctk-content [data-field="agenda-title"]').last().fill(title);
+  }
+  await back(); await enter('score');
+  await toolField('score-name').fill('The Thoughtful Collaborators With A Long Classroom Team Name');
+  await toolAction('score-add', '[data-delta="1"]').click();
+  await back(); await enter('timer');
+  await toolField('timer-minutes').fill('125');
+  await toolField('timer-seconds').fill('0');
+  await toolAction('timer-apply').click();
+  await back(); await enter('groups');
+  await page.evaluate(() => {
+    window.__toolkitOriginalFullscreen = Element.prototype.requestFullscreen;
+    window.__toolkitFullscreenRejected = 0;
+    Element.prototype.requestFullscreen = function() {
+      window.__toolkitFullscreenRejected += 1;
+      return Promise.reject(new DOMException('Fullscreen rejected by the fixture browser', 'NotAllowedError'));
+    };
+  });
+  try {
+    await page.setViewportSize({ width: 1366, height: 1024 });
+    await toolAction('classroom').click();
+    await page.waitForFunction(() => window.__toolkitFullscreenRejected === 1);
+    assert.equal(await page.evaluate(() => document.fullscreenElement), null, 'Exercise the presentation fallback, not native fullscreen');
+    assert.equal(await page.locator('.ctk-classroom').getAttribute('data-presentation-tool'), 'groups');
+    assert.equal(await page.locator('.ctk-classroom [data-classroom-primary] .ctk-name-chip').count(), 2, 'The real portal projects its actual class groups');
+    const contentSelectors = {
+      timer: '[data-timer-value]', groups: '.ctk-group-card', picker: '[data-picker-name]',
+      agenda: '.ctk-agenda-display-step', tasks: '.ctk-task-heading', mode: '.ctk-workmode-stage',
+      draw: 'canvas', score: '[data-score]'
+    };
+    for (const [width, height] of [[1366, 1024], [1024, 1366], [320, 844]]) {
+      await page.setViewportSize({ width, height });
+      for (const tool of ['groups', 'picker', 'agenda', 'tasks', 'score', 'mode', 'timer', 'draw']) {
+        await page.locator('.ctk-classroom [data-action="classroom-tool"][data-tool="' + tool + '"]').click();
+        assert.equal(await page.locator('.ctk-classroom').getAttribute('data-presentation-tool'), tool);
+        const primary = page.locator('.ctk-classroom [data-classroom-primary]');
+        assert.ok(await primary.locator(contentSelectors[tool]).count() > 0, 'Fallback primary display contains ' + tool);
+        if (tool === 'tasks') {
+          assert.equal(await primary.locator('.ctk-task-heading').textContent(), longTitle);
+          await primary.locator('.ctk-task-item').last().scrollIntoViewIfNeeded();
+        }
+        const geometry = await page.evaluate(() => {
+          const overlay = document.querySelector('.ctk-classroom');
+          const primary = overlay.querySelector('[data-classroom-primary]');
+          const exit = overlay.querySelector('[data-action="classroom-exit"]');
+          const rect = node => {
+            const box = node.getBoundingClientRect();
+            return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height };
+          };
+          return { viewport: { width: innerWidth, height: innerHeight }, overlay: rect(overlay), primary: rect(primary), exit: rect(exit),
+            overlayScroll: overlay.scrollWidth, overlayClient: overlay.clientWidth,
+            primaryScroll: primary.scrollWidth, primaryClient: primary.clientWidth };
+        });
+        const label = width + 'x' + height + ' fallback ' + tool + ': ' + JSON.stringify(geometry);
+        assert.ok(Math.abs(geometry.overlay.left) <= 1 && Math.abs(geometry.overlay.top) <= 1 &&
+          Math.abs(geometry.overlay.right - width) <= 1 && Math.abs(geometry.overlay.bottom - height) <= 1, 'Fallback fills the portal viewport ' + label);
+        assert.ok(geometry.overlayScroll <= geometry.overlayClient + 1 && geometry.primaryScroll <= geometry.primaryClient + 1,
+          'Projected content does not overflow horizontally ' + label);
+        assert.ok(geometry.exit.left >= 0 && geometry.exit.right <= width + 1 && geometry.exit.top >= 0 && geometry.exit.bottom <= height + 1,
+          'Exit remains reachable while long content is scrolled ' + label);
+        if (tool === 'timer') {
+          const digits = primary.locator('[data-timer-value]');
+          assert.equal((await digits.textContent()).trim(), '02:05:00');
+          assert.equal(await digits.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true, 'Long timer fits in fallback view');
+        }
+        if (process.env.TOOLKIT_SCREENSHOT_DIR &&
+          ((width === 1366 && tool === 'groups') || (width === 1024 && tool === 'draw') || (width === 320 && tool === 'tasks'))) {
+          await page.screenshot({ path: path.join(process.env.TOOLKIT_SCREENSHOT_DIR, 'classroom-fallback-' + width + '-' + tool + '.png') });
+        }
+      }
+    }
+    assert.equal(await page.evaluate(() => window.__toolkitFullscreenRejected), 1, 'Tool switches do not repeatedly request fullscreen');
+    await page.locator('.ctk-classroom [data-action="classroom-exit"]').click();
+    assert.equal(await page.locator('#classroomToolkit').getAttribute('data-tool'), 'groups', 'Exiting fallback restores the original editor');
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset.action), 'classroom', 'Fallback restores launcher focus');
+    await back();
+  } finally {
+    await page.evaluate(() => {
+      if (window.__toolkitOriginalFullscreen) Element.prototype.requestFullscreen = window.__toolkitOriginalFullscreen;
+      else delete Element.prototype.requestFullscreen;
+      delete window.__toolkitOriginalFullscreen;
+    });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+  }
+}
+
 (async () => {
   const { server, origin } = await startServer();
   const engineName = process.env.PLAYWRIGHT_BROWSER || 'chromium';
@@ -175,7 +282,8 @@ async function startServer() {
       await page.locator('#classroomToolkit .ctk-catalogue').evaluate(element => element.scrollIntoView({ block: 'start', behavior: 'instant' }));
       await page.screenshot({ path: path.join(process.env.TOOLKIT_SCREENSHOT_DIR, 'toolkit-portal-dark.png') });
     }
-    assert.deepEqual(errors, [], 'Portal integration has no uncaught script errors');
+    await checkPresentationFallback(page);
+    assert.deepEqual(errors, [], 'Portal integration and fullscreen fallback have no uncaught script errors');
 
     // A roster service failure clears student tools while leaving utility tools usable.
     state.rosterError = true;

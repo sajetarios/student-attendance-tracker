@@ -16,10 +16,17 @@ Teachers open **Teaching & Classes → Classroom Toolkit**. The direct portal ro
 | Scratchpad | Mouse, touch, or pen drawing; colors, eraser, undo, and clear |
 | Team Scoreboard | Editable team names, points, team management, undo, reset, and an optional celebration |
 
-**Classroom View** combines the task, current agenda step, timer, and work mode.
+**Classroom View** opens the tool the teacher is using, with its current state and
+classroom controls. A tool switcher makes all eight tools available without leaving
+the presentation. From the gallery, it opens the combined task, current agenda step,
+timer, and work-mode view. Timer and work-mode controls support the other tools.
+Switching presentation tools preserves the lesson timer, generated groups, picker
+round, drawing, task, agenda, and scores.
+
 It uses native fullscreen when supported and a fixed presentation surface otherwise.
-Exit and Escape return to the teacher's tool. Student rosters and administration
-controls are not included in this presentation.
+Exit and Escape return to the original teacher workspace. Group members and the
+selected learner are intentionally shown in their respective tools; participant
+exclusion lists and account administration controls are not projected.
 
 The separate, collapsed roadmap lists 11 planned tools. These are not launchable.
 There is no QR generator in the toolkit. Existing attendance QR workflows are unchanged.
@@ -62,7 +69,7 @@ View. A verified role change on reconnect revokes the previous toolkit immediate
 
 No database migration, server endpoint, dependency, or permission expansion is
 required. The new local assets are included in the service worker shell release
-`attendigo-v502-classroom-toolkit`.
+`attendigo-v503-classroom-view`.
 
 ## Verification
 
@@ -84,6 +91,8 @@ workflow installs Chromium and WebKit and runs both scripts in each engine.
 The tool checks cover identity isolation, roster normalization and membership,
 no-repeat behavior, timer persistence, injected-text safety, real canvas drawing,
 keyboard/fullscreen fallback, draft retention, empty states, and responsive themes.
+Presentation checks cover all eight active tools, switching without leaving
+fullscreen, preserved state, interactive drawing, and tablet/phone layouts.
 The portal checks exercise the real controller and navigation with fixture API
 responses: verified initialization, sanitized context, no duplicate roster request,
 browser history, mobile/tablet/desktop geometry, roster failure, and role rejection.
