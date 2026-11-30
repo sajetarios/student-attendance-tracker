@@ -550,11 +550,11 @@
       '/attendance-sync-center.css?v=5'
     ]);
     if (role === 'TEACHER') {
-      for (const a of ['/manual-folio.js?v=22', '/manual-folio.css?v=13', '/offline-qr-client.js?v=1', '/offline-sheet.html', '/offline-sheet.js?v=8', '/vendor/html5-qrcode.min.js', '/vendor/qrcode-browser.js', '/staff-precise-location.js?v=1', '/staff-lunch-ui.js?v=10', '/staff-lunch-scanner.js?v=1', '/staff-lunch.css?v=8']) {
+      for (const a of ['/manual-folio.js?v=22', '/manual-folio.css?v=13', '/offline-qr-client.js?v=1', '/offline-sheet.html', '/offline-sheet.js?v=8', '/vendor/html5-qrcode.min.js', '/vendor/qrcode-browser.js', '/staff-precise-location.js?v=1', '/staff-lunch-ui.js?v=11', '/staff-lunch-scanner.js?v=1', '/staff-lunch.css?v=9']) {
         assets.add(a);
       }
     } else if (role === 'DEPARTMENT_HEAD' || role === 'SCHOOL_ADMIN') {
-      for (const a of ['/offline-qr-client.js?v=1', '/vendor/html5-qrcode.min.js', '/vendor/qrcode-browser.js', '/staff-precise-location.js?v=1', '/staff-lunch-ui.js?v=10', '/staff-lunch-scanner.js?v=1', '/staff-lunch.css?v=8']) {
+      for (const a of ['/offline-qr-client.js?v=1', '/vendor/html5-qrcode.min.js', '/vendor/qrcode-browser.js', '/staff-precise-location.js?v=1', '/staff-lunch-ui.js?v=11', '/staff-lunch-scanner.js?v=1', '/staff-lunch.css?v=9']) {
         assets.add(a);
       }
     } else if (role === 'GATE_KEEPER') {

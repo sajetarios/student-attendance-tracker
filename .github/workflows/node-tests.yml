@@ -59,6 +59,7 @@ jobs:
           node --check public/admin-request-notifications.js
           node --check public/guardian-ui.js
           node --check public/portal.js
+          node --check public/classroom-toolkit.js
           node --check public/academic-admin.js
           node --check public/parent-admin.js
           node --check public/app-dialog.js

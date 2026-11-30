@@ -38,9 +38,9 @@ test('student history is compact, private and supports light/dark appearance',()
  assertCachedAsset(html,read('public/sw.js'),'student-portal-refinement.css',{minimumVersion:2});
 });
 
-test('profile photo is mounted in the first identity row and account settings are collapsed',()=>{
+test('profile photo is mounted in the first identity row and extra profile information is collapsed',()=>{
  assert.ok(html.indexOf('id="studentProfilePhoto"')<html.indexOf('id="studentIdValue"'));
- assert.match(html,/<details class="student-profile-settings" id="studentProfileSettings">[\s\S]*?id="attendancePinSetup"[\s\S]*?<\/details>/);
+ assert.match(html,/<details class="student-profile-settings" id="studentProfileSettings">[\s\S]*?id="studentSpecialProgramValue"[\s\S]*?<\/details>/);
  assert.match(js,/container:'#studentProfilePhoto'/);
  assert.match(js,/currentUser = me.user;\s*mountStudentPhoto\(\)/);
  assert.match(js,/New photos require School Admin approval/);

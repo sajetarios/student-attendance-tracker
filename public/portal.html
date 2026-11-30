@@ -9,7 +9,7 @@
   <title>Dashboard · Attendigo</title>
   <link rel="stylesheet" href="/sf1-review-cards.css?v=2">
   <link rel="stylesheet" href="/sf1-family-details.css?v=3">
-  <link rel="stylesheet" href="/staff-lunch.css?v=8">
+  <link rel="stylesheet" href="/staff-lunch.css?v=9">
   <link rel="stylesheet" href="/staff-ob.css?v=1">
   <link rel="stylesheet" href="/department-workspace.css?v=1">
   <link rel="stylesheet" href="/form48-report.css?v=19">
@@ -652,6 +652,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <link rel="stylesheet" href="/attendigo-install.css?v=6">
 <link rel="stylesheet" href="/attendigo-experience.css?v=4">
 <link rel="stylesheet" href="/attendigo-signature.css?v=15">
+<link rel="stylesheet" href="/classroom-toolkit.css?v=2">
 <script src="/attendigo-adaptive-palette.js?v=3" defer></script>
 <script src="/school-weather-widget.js?v=4" defer></script>
 <link rel="stylesheet" href="/attendigo-metric-icons.css?v=1">
@@ -680,6 +681,87 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
       }
     }
   </style>
+<style id="attendigo-viewport-scroll-repair">
+/* Keep the staff shell within the visible viewport; only its two panes scroll.
+   On phones retain the existing document scrolling and fixed drawer behavior. */
+@media screen and (min-width:861px) {
+  html:has(> body.portal-page > .portal-layout:not([aria-hidden="true"])) {
+    overflow:hidden!important;
+    overscroll-behavior-y:none;
+  }
+  html body.portal-page:has(> .portal-layout:not([aria-hidden="true"])) {
+    height:100vh!important;
+    height:100dvh!important;
+    min-height:0!important;
+    max-height:100dvh!important;
+    overflow:hidden!important;
+  }
+  html body.portal-page > .portal-layout {
+    box-sizing:border-box!important;
+    height:100vh!important;
+    height:100dvh!important;
+    min-height:0!important;
+    max-height:100dvh!important;
+    grid-template-rows:minmax(0,1fr)!important;
+    overflow:hidden!important;
+  }
+  html body.portal-page > .portal-layout > #sidebar.sidebar {
+    position:fixed!important;
+    inset:0 auto auto 0!important;
+    box-sizing:border-box!important;
+    height:100vh!important;
+    height:100dvh!important;
+    min-height:0!important;
+    max-height:100dvh!important;
+    overflow-x:hidden!important;
+    overflow-y:auto!important;
+    overscroll-behavior-y:contain!important;
+    -webkit-overflow-scrolling:touch;
+  }
+  html body.portal-page > .portal-layout > .main-area {
+    box-sizing:border-box!important;
+    height:100%!important;
+    min-height:0!important;
+    max-height:100%!important;
+    min-width:0!important;
+    overflow-x:hidden!important;
+    overflow-y:auto!important;
+    overscroll-behavior-y:contain!important;
+    -webkit-overflow-scrolling:touch;
+  }
+  html body.portal-page > .portal-layout > .main-area > .topbar {
+    position:sticky!important;
+    top:0!important;
+    z-index:20!important;
+  }
+  html body.portal-page > .portal-layout > .main-area > .content-wrap {
+    min-height:0!important;
+  }
+}
+@media screen and (max-width:860px) {
+  html body.portal-page > .portal-layout > #sidebar.sidebar {
+    height:100vh!important;
+    height:100dvh!important;
+    min-height:0!important;
+    max-height:100dvh!important;
+    overflow-x:hidden!important;
+    overflow-y:auto!important;
+    overscroll-behavior-y:contain!important;
+    -webkit-overflow-scrolling:touch;
+  }
+}
+@media screen {
+  html body.portal-page > .portal-layout > #sidebar.sidebar#sidebar > .side-nav {
+    flex:0 0 auto!important;
+    height:auto!important;
+    max-height:none!important;
+    overflow:visible!important;
+  }
+  html body.portal-page > .portal-layout > #sidebar.sidebar > :not(.side-nav) {
+    flex-shrink:0!important;
+  }
+}
+</style>
 </head>
 <body class="portal-page">
   <div class="portal-layout">
@@ -730,6 +812,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
             <a class="nav-item" id="officialBusinessNav" data-view="officialBusiness" title="Official Business requests" hidden href="/portal.html?view=officialBusiness"><span class="nav-icon">▣</span><span class="nav-label">Official Business</span></a>
             <a class="nav-item" id="sf2Nav" data-view="sf2" title="SF2 Preparation &amp; Subject Attendance" href="/portal.html?view=sf2"><span class="nav-icon">▦</span><span class="nav-label">SF2 Preparation &amp; Subject Attendance</span></a>
             <a class="nav-item" id="plannerNav" data-view="planner" title="Planner" hidden href="/portal.html?view=planner"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6M17 2v6M3 10h18M8 15h3m4 0h2m-9 3h3"/></svg></span><span class="nav-label">Planner</span></a>
+            <a class="nav-item" id="classroomToolkitNav" data-view="classroomToolkit" title="Classroom Toolkit" hidden href="/portal.html?view=classroomToolkit"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="3"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M9 10v4M15 10v4"/></svg></span><span class="nav-label">Classroom Toolkit</span></a>
             <a class="nav-item" id="schedulesNav" data-view="schedules" title="Class schedules" href="/portal.html?view=schedules"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 9h18M7 13h3M7 17h6"/></svg></span><span class="nav-label">Class Schedules</span></a>
 
             <a class="nav-item" id="cloudSyncNav" data-view="cloudSync" title="Cloud Sync" hidden href="/portal.html?view=cloudSync"><span class="nav-icon">⇄</span><span class="nav-label">Cloud Sync</span></a>
@@ -1788,6 +1871,9 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
             </div>
           </section>
 
+          <section id="classroomToolkitView" class="view-panel" aria-label="Classroom Toolkit" hidden>
+            <div id="classroomToolkit"></div>
+          </section>
           <section id="plannerView" class="view-panel" hidden>
             <div class="planner-workspace">
               <div class="planner-overview"><div><span class="planner-eyebrow">YOUR WORKSPACE · PLAN WITH PURPOSE</span><h3>My Planner <span aria-hidden="true">✦</span></h3><p>Bring your lessons, meetings, deadlines and reminders together in one place.</p></div>
@@ -2662,10 +2748,11 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/student-name-format.js?v=2" defer></script>
   <script src="/teacher-scanner-schedule.js?v=1" defer></script>
   <script src="/gate-offline-review.js?v=2" defer></script>
-  <script src="/portal.js?v=256" defer></script>
+  <script src="/classroom-toolkit.js?v=2" defer></script>
+  <script src="/portal.js?v=258" defer></script>
   <script src="/schedule-list-filters.js?v=1" defer></script>
   <script src="/vendor/qrcode-browser.js" defer></script>
-  <script src="/staff-lunch-ui.js?v=10" defer></script>
+  <script src="/staff-lunch-ui.js?v=11" defer></script>
   <script src="/staff-lunch-scanner.js?v=1" defer></script>
   <script src="/staff-precise-location.js?v=1" defer></script>
   <script src="/staff-department-location.js?v=8" defer></script>
@@ -2700,7 +2787,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <script src="/attendigo-sidebar-adaptive.js?v=9" defer></script>
   <script src="/attendigo-unified-navigation.js?v=1" defer></script>
 <script src="/attendigo-role-workspaces.js?v=5" defer></script>
-  <script src="/simplified-workspace.js?v=7" defer></script>
+  <script src="/simplified-workspace.js?v=8" defer></script>
 <script defer src="/school-header-responsive.js?v=2"></script>
 <link rel="stylesheet" href="/staff-leave-ui.css?v=8">
 <link rel="stylesheet" href="/leave-approval-inbox.css?v=3">

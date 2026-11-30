@@ -9,6 +9,10 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
   let schoolEntitlements = null;
   let dashboardData = null;
   let students = [];
+  let classroomToolkitRosterOwner = '';
+  let classroomToolkitMountedOwner = '';
+  let classroomToolkitSessionCleared = false;
+  let classroomToolkitStatus = { loading: true, error: '', offline: false };
   let periods = [];
   let activeScheduleDisplay = 'weekly';
   let timetableTemplates = [];
@@ -147,7 +151,15 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     return true;
   }
 
+  function clearClassroomToolkit() {
+    classroomToolkitSessionCleared = true;
+    classroomToolkitRosterOwner = '';
+    classroomToolkitMountedOwner = '';
+    window.AttendigoClassroomToolkit?.destroy();
+  }
+
   function clearSession() {
+    clearClassroomToolkit();
     window.AttendigoOfflineAccount?.clear();
     sessionStorage.removeItem(tokenKey);
     sessionStorage.removeItem(userKey);
@@ -208,12 +220,49 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     return user?.role === 'TEACHER' && Array.isArray(user.teacherDesignations) && user.teacherDesignations.includes(designation);
   }
 
+  function classroomToolkitOwner() {
+    return user?.role === 'TEACHER' && user.schoolId != null && user.userId != null
+      ? JSON.stringify([String(user.schoolId), String(user.userId)]) : '';
+  }
+
+  // Share only the verified teacher's classroom fields. Contact details, LRN,
+  // photos and QR credentials stay inside the existing roster workflow.
+  function syncClassroomToolkit() {
+    const toolkit = window.AttendigoClassroomToolkit;
+    const element = $('classroomToolkit');
+    const owner = classroomToolkitOwner();
+    if (!toolkit || !element) return;
+    if (!owner || classroomToolkitSessionCleared) {
+      toolkit.destroy();
+      classroomToolkitMountedOwner = '';
+      classroomToolkitRosterOwner = '';
+      return;
+    }
+    const context = {
+      user: { role: user.role, userId: user.userId, schoolId: user.schoolId },
+      students: classroomToolkitRosterOwner === owner ? students.map(student => ({
+        studentId: student.studentId,
+        fullName: student.fullName,
+        gradeLevel: student.gradeLevel,
+        section: student.section
+      })) : [],
+      ...classroomToolkitStatus
+    };
+    if (classroomToolkitMountedOwner !== owner) {
+      toolkit.mount({ element, ...context });
+      classroomToolkitMountedOwner = owner;
+    } else {
+      toolkit.updateContext(context);
+    }
+    toolkit.setVisible(!$('classroomToolkitView')?.hidden);
+  }
+
   function allowedViewsForUser() {
     const role = user?.role;
     if (role === 'SCHOOL_ADMIN') return ['dashboard', 'students', 'studentAccounts', 'parents', 'teachers', 'schedules', 'myGateAttendance', 'form48Reports', 'classQrMonitor', 'offlineScanReviews', 'cloudSync', 'schoolBranding'];
     if (role === 'DEPARTMENT_HEAD') return ['dashboard', 'planner', 'students', 'teachers', 'schedules', 'sf2', 'officialBusiness', 'myGateAttendance', 'lunchQrAdmin'];
     if (role === 'TEACHER') {
-      const views = ['dashboard', 'planner', 'myGateAttendance', 'teacherLunchQr', 'officialBusiness'];
+      const views = ['dashboard', 'planner', 'classroomToolkit', 'myGateAttendance', 'teacherLunchQr', 'officialBusiness'];
       if (teacherHas('SUBJECT_TEACHER') || teacherHas('CLASS_ADVISER')) {
         views.push('students', 'studentAccounts', 'classAttendance');
       }
@@ -261,6 +310,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if (academicPanel) academicPanel.hidden = true;
     const isPlatform = user?.role === 'SUPER_ADMIN';
     if (isPlatform) {
+      window.AttendigoClassroomToolkit?.setVisible(false);
       $('platformWorkspace').hidden = false;
       $('schoolWorkspace').hidden = true;
       const pages = {
@@ -310,10 +360,11 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         tab.tabIndex = active ? 0 : -1;
       });
     }
-    ['dashboard', 'students', 'studentAccounts', 'parents', 'schedules', 'teachers', 'sf2', 'offlineScanReviews', 'classAttendance', 'classQrMonitor', 'myGateAttendance', 'lunchQrAdmin', 'teacherLunchQr', 'form48Reports', 'officialBusiness', 'cloudSync', 'schoolBranding', 'planner'].forEach(name => {
+    ['dashboard', 'students', 'studentAccounts', 'parents', 'schedules', 'teachers', 'sf2', 'offlineScanReviews', 'classAttendance', 'classQrMonitor', 'myGateAttendance', 'lunchQrAdmin', 'teacherLunchQr', 'form48Reports', 'officialBusiness', 'cloudSync', 'schoolBranding', 'planner', 'classroomToolkit'].forEach(name => {
       const panel = $(`${name}View`);
       if (panel) panel.hidden = name !== view;
     });
+    window.AttendigoClassroomToolkit?.setVisible(view === 'classroomToolkit' && user?.role === 'TEACHER');
     document.querySelectorAll('.nav-item').forEach(button => {
       button.classList.toggle('active', button.dataset.view === view ||
         (view === 'studentAccounts' && button.id === 'studentsNav'));
@@ -357,6 +408,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         students: ['My Students', 'View only the learners in your assigned sections and subject schedules.'],
         studentAccounts: ['My Students', 'Request student portal access for your assigned learners. School Admin approval is required.'],
         planner: ['My Planner', 'Plan lessons, tasks, personal meetings and reminders around assigned class schedules.'],
+        classroomToolkit: ['Classroom Toolkit', 'Set the pace, organize your class, and bring every activity to life.'],
         schedules: ['My teaching and advisory schedules', 'View your assigned teaching periods, active substitute assignments, and advisory class timetable.'],
         sf2: [classAdviser && subjectTeacher ? 'My SF2 reports' : classAdviser ? 'Official section SF2' : 'Personal SF2 copy', classAdviser ? 'Generate the official consolidated section SF2 only for sections assigned to you as Class Adviser.' : 'Generate a personal attendance copy from your own subject-period records.'],
         teacherLunchQr: ['My lunch QR', 'Generate your assigned rotating lunch QR; staff attendance is recorded only after individual confirmation.'],
@@ -524,6 +576,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     }
     if ($('form48SignatoryShortcut')) $('form48SignatoryShortcut').hidden = !useIdentitySignatories;
     if ($('plannerNav')) $('plannerNav').hidden = !['TEACHER', 'DEPARTMENT_HEAD'].includes(role) || schoolEntitlements?.features?.planner === false;
+    if ($('classroomToolkitNav')) $('classroomToolkitNav').hidden = !teacher;
     if ($('plannerDashboardWidget')) $('plannerDashboardWidget').hidden = !['TEACHER', 'DEPARTMENT_HEAD'].includes(role) || schoolEntitlements?.features?.planner === false;
     if ($('smsNav')) {
       const enabled = admin && (schoolEntitlements?.features?.sms_notifications === true || schoolEntitlements?.configured === false);
@@ -819,6 +872,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       relocate('classAttendanceNav', 'people');
       relocate('schedulesNav', 'people');
       relocate('plannerNav', 'people');
+      relocate('classroomToolkitNav', 'people');
       relocate('myGateAttendanceNav', 'personalAttendance');
       relocate('officialBusinessNav', 'personalAttendance');
       relocate('teacherLunchQrNav', 'assignedDuties');
@@ -851,7 +905,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     const navigation = document.querySelector('#sidebar .side-nav');
     if (teacher) {
       orderNavigation(navigation, ['dashboardNav','studentRecordsNavGroup','personalAttendanceNavGroup','assignedDutiesNavGroup','reportsNavGroup','academicNavigationGroup','operationsNavGroup','settingsNavGroup']);
-      orderNavigation($('peopleNavChildren'), ['schedulesNav','classAttendanceNav','studentsNav','plannerNav','studentAccountsNav']);
+      orderNavigation($('peopleNavChildren'), ['schedulesNav','classAttendanceNav','classroomToolkitNav','studentsNav','plannerNav','studentAccountsNav']);
       orderNavigation($('personalAttendanceNavChildren'), ['myGateAttendanceNav','officialBusinessNav']);
     } else if (departmentHead) {
       orderNavigation(navigation, ['dashboardNav','studentRecordsNavGroup','operationsNavGroup','personalAttendanceNavGroup','reportsNavGroup','academicNavigationGroup','settingsNavGroup']);
@@ -5269,6 +5323,9 @@ let teacherActionMenuListenersInstalled = false;
 
   async function loadSchoolData() {
     const role = user.role;
+    const toolkitRosterOwner = classroomToolkitOwner();
+    classroomToolkitStatus = { loading: true, error: '', offline: false };
+    syncClassroomToolkit();
     if (role === 'GATE_KEEPER') {
       // Gate accounts receive a one-student QR lookup only; no full roster is downloaded.
       students = [];
@@ -5308,6 +5365,13 @@ let teacherActionMenuListenersInstalled = false;
         esc(error.message) + '. Use Refresh to retry. No records have been deleted.</td></tr>';
       showToast('Student roster unavailable: ' + error.message, true);
     }
+    classroomToolkitRosterOwner = toolkitRosterOwner;
+    classroomToolkitStatus = {
+      loading: false,
+      error: rosterError ? 'Your class list could not be loaded. Use Refresh to try again.' : '',
+      offline: false
+    };
+    syncClassroomToolkit();
     const secondary = await Promise.allSettled([
       isSchoolAdmin ? Promise.resolve({}) : api('/api/admin/dashboard'),
       canViewClassSchedules ? api('/api/periods?weekDate='+encodeURIComponent($('weeklyScheduleAsOf')?.value||dataSchoolDate())) : Promise.resolve({ periods: [] }),
@@ -6047,6 +6111,7 @@ let teacherActionMenuListenersInstalled = false;
   function resolveStaffIdentityOnce(nextUser) {
     if (staffIdentityResolved) return;
     staffIdentityResolved = true;
+    syncClassroomToolkit();
     resolveStaffIdentity(nextUser);
   }
 
@@ -6177,6 +6242,9 @@ let teacherActionMenuListenersInstalled = false;
           }
         }
         students = [...seen.values()];
+        classroomToolkitRosterOwner = classroomToolkitOwner();
+        classroomToolkitStatus = { loading: false, error: '', offline: true };
+        syncClassroomToolkit();
         periods = Array.isArray(teacherSnap.periods) ? teacherSnap.periods : [];
         adviserAssignments = Array.isArray(teacherSnap.adviserAssignments) ? teacherSnap.adviserAssignments : [];
         const todayMarks = teacherSnap.todayAttendance?.manualMarks || [];
@@ -6252,6 +6320,7 @@ let teacherActionMenuListenersInstalled = false;
   function bindPortalConnectivityHandlers() {
     if (portalConnectivityListenersBound) return;
     portalConnectivityListenersBound = true;
+    window.addEventListener('attendigo:offline-authorization-expired', clearClassroomToolkit);
     window.addEventListener('attendigo:connectivity-change', event => {
       const online = Boolean(event?.detail?.online);
       applyOfflineOnlineOnlyGuards(!online);
@@ -6262,6 +6331,8 @@ let teacherActionMenuListenersInstalled = false;
         const me = await api('/api/auth/me');
         if (!me?.user) return;
         user = me.user;
+        classroomToolkitStatus = { loading: true, error: '', offline: false };
+        syncClassroomToolkit();
         sessionStorage.setItem(userKey, JSON.stringify(user));
         window.__attendigoVerifiedSession = { user, expiresAt: me.expiresAt };
         window.AttendigoOfflineAccount?.record(user, me.expiresAt);

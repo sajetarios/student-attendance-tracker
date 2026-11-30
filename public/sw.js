@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v502-offline-lunch-qr";
+const CACHE = "attendigo-v504-offline-lunch-qr";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -58,7 +58,7 @@ const SHELL = [
   "/attendigo-workspace-density-theme.css?v=1",
   "/attendigo-unified-workspace.css?v=1",
   "/attendigo-unified-navigation.js?v=1",
-  "/simplified-workspace.js?v=7",
+  "/simplified-workspace.js?v=8",
   "/simplified-workspace.css?v=1",
   "/teacher-timetable-identities.css?v=6",
   "/schedule-relationships.js?v=2",
@@ -125,7 +125,9 @@ const SHELL = [
   "/class-qr-monitor-embedded.css?v=1",
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
-  "/portal.js?v=256",
+  "/portal.js?v=258",
+  "/classroom-toolkit.js?v=2",
+  "/classroom-toolkit.css?v=2",
   "/attendigo-help-topics.js?v=4",
   "/attendigo-help-guide.js?v=4",
   "/attendigo-help.css?v=5",
@@ -155,7 +157,7 @@ const SHELL = [
   "/role-controls-responsive.css?v=2",
   "/smart-attendance-overview.js?v=5",
   "/my-gate-insights.css?v=4",
-  "/staff-lunch-ui.js?v=10",
+  "/staff-lunch-ui.js?v=11",
   "/staff-lunch-scanner.js?v=1",
   "/vendor/qrcode-browser.js",
   "/staff-precise-location.js?v=1",
@@ -163,7 +165,7 @@ const SHELL = [
   "/staff-ob-ui.js?v=11",
   "/locator-slip-ui.js?v=5",
   "/staff-ob.css?v=1",
-  "/staff-lunch.css?v=8",
+  "/staff-lunch.css?v=9",
   "/staff-lunch-checkin.js?v=5",
   "/sardo-monitor.js?v=2",
   "/sardo-monitor.css?v=1",

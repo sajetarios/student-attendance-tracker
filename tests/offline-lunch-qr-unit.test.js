@@ -399,7 +399,7 @@ test('offline QR encoder bundle, migration 106, portal UI, SW cache, and reliabi
   assert.match(portal, /\/staff-lunch-scanner\.js\?v=1/);
 
   const sw = read('public/sw.js');
-  assert.match(sw, /const CACHE = "attendigo-v502-offline-lunch-qr";/);
+  assert.match(sw, /const CACHE = "attendigo-v504-offline-lunch-qr";/);
   assert.ok(sw.includes('"/vendor/qrcode-browser.js"'));
   assert.ok(sw.includes('"/staff-lunch-scanner.js?v=1"'));
 
