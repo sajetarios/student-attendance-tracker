@@ -198,7 +198,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
       if (actor.role === 'GATE_KEEPER') {
         const learners = await pool.query(
           `SELECT s.student_id AS "studentId", s.full_name AS "fullName", s.grade_level AS "gradeLevel",
-                  s.section, s.qr_token AS "qrToken",
+                  s.section, s.qr_token AS "qrToken", s.photo_path AS "legacyPhotoPath",
                   (s.photo_path IS NOT NULL OR EXISTS(SELECT 1 FROM official_profile_photos p
                     WHERE p.school_id=s.school_id AND p.subject_kind='STUDENT' AND p.subject_id=s.student_id)) AS "hasPhoto"
            FROM students s
@@ -208,7 +208,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         );
         const staff = await pool.query(
           `SELECT su.user_id AS "userId", su.display_name AS "displayName", su.role,
-                  su.teacher_qr_token AS "qrToken",
+                  su.teacher_qr_token AS "qrToken", su.teacher_photo_path AS "legacyPhotoPath",
                   (su.teacher_photo_path IS NOT NULL OR EXISTS(SELECT 1 FROM official_profile_photos p
                     WHERE p.school_id=su.school_id AND p.subject_kind='STAFF' AND p.subject_id=su.user_id::text)) AS "hasPhoto"
            FROM school_users su
@@ -228,6 +228,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
             badge: 'TCH:' + r.qrToken, hasPhoto: Boolean(r.hasPhoto)
           }))
         };
+        await require('./verified-offline-gate').addGatePhotos(pool,actor.schoolId,data.directory,learners.rows,staff.rows);
       } else if (actor.role === 'TEACHER') {
         const periods = await pool.query(
           `SELECT p.period_id AS "periodId", p.grade_level AS "gradeLevel", p.section,
