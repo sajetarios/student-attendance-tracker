@@ -134,6 +134,12 @@
       html body.student-portal-body .student-summary-item>span:not(.student-summary-icon){font-size:14px;padding:0;overflow-wrap:anywhere}
       html body.student-portal-body .student-summary-icon{display:none}
     }
+    /* Keep the total full width and the two record types paired on mobile. */
+    @media(max-width:700px){
+      html body.student-portal-body #studentAttendanceSummary{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px}
+      html body.student-portal-body #studentAttendanceSummary>.student-summary-item{grid-column:auto!important;min-width:0;justify-self:stretch;align-self:stretch}
+      html body.student-portal-body #studentAttendanceSummary>.student-summary-item:first-child{grid-column:1/-1!important}
+    }
     @media(max-width:480px){
       html body.student-portal-body .student-site-inner{min-height:56px}
       html body.student-portal-body .student-page{padding-inline:12px}
