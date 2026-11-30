@@ -2261,7 +2261,7 @@ function coverageStatusLabel(status) {
     return new Promise(resolve => {
       const dialog=document.createElement('dialog');
       dialog.className='student-scan-notice-dialog';
-      dialog.style.cssText='width:min(92vw,440px);max-height:90vh;overflow:auto;border:1px solid var(--ui-line,#cbd5e1);border-radius:18px;padding:20px;background:var(--ui-panel,Canvas);color:var(--ui-text,CanvasText)';
+      dialog.style.cssText='position:fixed;inset:0;margin:auto!important;box-sizing:border-box;width:min(92vw,440px);height:fit-content;max-height:90vh;overflow:auto;border:1px solid var(--ui-line,#cbd5e1);border-radius:18px;padding:20px;background:var(--ui-panel,Canvas);color:var(--ui-text,CanvasText)';
       const heading=document.createElement('h3');
       heading.textContent='Verify offline gate attendance';
       heading.id='offlineGateVerifyHeading';
