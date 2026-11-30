@@ -476,14 +476,13 @@
       const totalMinutes = agenda.steps.reduce((sum, step) => sum + step.minutes, 0);
       return `<section class="ctk-panel ctk-stack"><div class="ctk-inline ctk-results-heading"><div><h3 class="ctk-panel-title">Give the lesson a clear path.</h3><p class="ctk-muted">Add your steps, then choose the one your class is working on.</p></div><span class="ctk-badge" data-agenda-total>${agenda.steps.length} steps${totalMinutes ? ` · ${totalMinutes} min` : ''}</span></div>
         ${agenda.steps.length ? `<ol class="ctk-agenda-list">${agenda.steps.map((step, index) => `<li class="ctk-agenda-step" data-current="${agenda.currentId === step.id}"><button type="button" class="ctk-step-number" data-action="agenda-current" data-id="${step.id}" data-focus="agenda-current:${step.id}" aria-pressed="${agenda.currentId === step.id}" aria-label="Set step ${index + 1} as current">${index + 1}</button><label class="ctk-field ctk-agenda-name"><span class="ctk-sr-only">Step ${index + 1} name</span><input class="ctk-input" data-field="agenda-title" data-id="${step.id}" data-focus="agenda-title:${step.id}" value="${escapeHtml(step.title)}" placeholder="What happens next?" maxlength="180"></label><label class="ctk-field ctk-agenda-minutes"><span class="ctk-label">Minutes</span><input class="ctk-input" type="number" min="0" max="180" step="1" data-field="agenda-minutes" data-id="${step.id}" data-focus="agenda-minutes:${step.id}" value="${step.minutes}"></label><div class="ctk-step-controls">${button('↑', 'agenda-move', { className: 'ctk-icon-button ctk-quiet', data: { id: step.id, direction: -1 }, disabled: index === 0, label: `Move step ${index + 1} up` })}${button('↓', 'agenda-move', { className: 'ctk-icon-button ctk-quiet', data: { id: step.id, direction: 1 }, disabled: index === agenda.steps.length - 1, label: `Move step ${index + 1} down` })}${button('×', 'agenda-remove', { className: 'ctk-icon-button ctk-quiet', data: { id: step.id }, label: `Remove step ${index + 1}` })}</div>${agenda.currentId === step.id ? '<span class="ctk-current-label">Now</span>' : ''}</li>`).join('')}</ol>` : '<div class="ctk-empty"><div class="ctk-empty-art" aria-hidden="true">1 → 2 → 3</div><strong>Your lesson, at a glance.</strong><p>Add a warm-up, an activity, or a reflection to begin.</p></div>'}
-        <div class="ctk-actions">${button('+ Add lesson step', 'agenda-add', { className: 'ctk-primary', disabled: agenda.steps.length >= 15 })}${button('Next step →', 'agenda-next', { className: 'ctk-quiet', disabled: !agenda.steps.length || agenda.currentId === agenda.steps[agenda.steps.length - 1].id })}</div><p class="ctk-muted ctk-small">The current step can also appear above your task in Classroom View.</p></section>`;
+        <div class="ctk-actions">${button('+ Add lesson step', 'agenda-add', { className: 'ctk-primary', disabled: agenda.steps.length >= 15 })}${button('Next step →', 'agenda-next', { className: 'ctk-quiet', disabled: !agenda.steps.length || agenda.currentId === agenda.steps[agenda.steps.length - 1].id })}</div><p class="ctk-muted ctk-small">Use Lesson Agenda to project your lesson steps separately in Classroom View.</p></section>`;
     }
 
     taskPreviewMarkup(classroom) {
       const task = this.state.tasks;
       const lines = task.body.split('\n').map((line) => line.trim()).filter(Boolean);
-      const current = this.state.agenda.steps.find((step) => step.id === this.state.agenda.currentId);
-      return `${classroom && current && current.title ? `<div class="ctk-classroom-agenda"><span class="ctk-eyebrow">NOW</span><span>${escapeHtml(current.title)}</span>${current.minutes ? `<small>${current.minutes} min</small>` : ''}</div>` : ''}
+      return `
         <span class="ctk-eyebrow">${task.template === 'exit' ? 'BEFORE YOU GO' : task.template === 'checklist' ? 'YOUR NEXT STEPS' : 'LET’S GET STARTED'}</span><h3 class="ctk-task-heading">${escapeHtml(task.title || 'Today’s task')}</h3>
         ${lines.length ? `<${task.template === 'checklist' ? 'ol' : 'ul'} class="ctk-task-list" data-template="${task.template}">${lines.map((line, index) => `<li class="ctk-task-item" data-complete="${task.checked.has(index)}">${task.template === 'checklist' ? `<button type="button" class="ctk-task-check" data-action="task-check" data-index="${index}" data-focus="task-check:${index}" aria-pressed="${task.checked.has(index)}" aria-label="${task.checked.has(index) ? 'Mark incomplete' : 'Complete'}: ${escapeHtml(line)}">${task.checked.has(index) ? '✓' : index + 1}</button>` : '<span class="ctk-task-dot" aria-hidden="true">•</span>'}<span>${escapeHtml(line)}</span></li>`).join('')}</${task.template === 'checklist' ? 'ol' : 'ul'}>` : `<p class="ctk-task-placeholder">${classroom ? 'Ready for our next classroom moment.' : 'Write your prompt or activity steps to see the student view here.'}</p>`}
         ${task.early ? `<div class="ctk-early-finish"><strong>Finished early?</strong><p>${escapeHtml(task.early)}</p></div>` : ''}`;
@@ -569,7 +568,6 @@
           break;
         case 'classroom': this.openPresentation(); break;
         case 'classroom-exit': this.closePresentation(); break;
-        case 'classroom-tool': this.switchPresentationTool(control.dataset.tool); break;
         case 'classroom-edit': {
           const tool = this.presentationTool;
           this.closePresentation();
@@ -1335,10 +1333,6 @@
       }
     }
 
-    presentationSideMarkup() {
-      return `${this.presentationTool !== 'timer' ? `<section class="ctk-classroom-timer" aria-label="Classroom timer">${this.presentationTimerMarkup()}</section>` : ''}${this.presentationTool !== 'mode' ? `<section class="ctk-classroom-mode" aria-label="Classroom work mode"><div data-classroom-mode>${this.presentationModeMarkup()}</div>${this.presentationModeControls()}</section>` : ''}`;
-    }
-
     openPresentation() {
       if (this.overlay || this.destroyed || !this.visible) return;
       const wasPicking = this.state.picker.busy;
@@ -1353,7 +1347,8 @@
       overlay.setAttribute('aria-modal', 'true');
       overlay.setAttribute('aria-labelledby', 'ctk-classroom-title');
       overlay.tabIndex = -1;
-      overlay.innerHTML = `<header class="ctk-classroom-top"><div><span class="ctk-eyebrow">CLASSROOM VIEW</span><h2 id="ctk-classroom-title"></h2><p class="ctk-classroom-context ctk-muted ctk-small"></p></div><div class="ctk-inline"><span class="ctk-muted ctk-small" data-classroom-status>Esc or Exit to close</span>${button('Edit tool', 'classroom-edit', { className: 'ctk-quiet' })}${button('Exit Classroom View  ×', 'classroom-exit', { className: 'ctk-quiet' })}</div></header><nav class="ctk-classroom-tools" aria-label="Classroom tools">${TOOLS.map((tool) => button(tool.title, 'classroom-tool', { className: 'ctk-classroom-tool ctk-quiet', data: { tool: tool.id }, pressed: tool.id === this.presentationTool })).join('')}</nav><div class="ctk-classroom-grid"><section class="ctk-classroom-primary" data-classroom-primary data-focus="classroom-primary" tabindex="0"></section><aside class="ctk-classroom-side" aria-label="Supporting classroom tools"></aside></div>`;
+      overlay.dataset.presentationMode = 'focus';
+      overlay.innerHTML = `<header class="ctk-classroom-top"><div class="ctk-classroom-heading"><span class="ctk-eyebrow">CLASSROOM VIEW · FOCUS</span><h2 id="ctk-classroom-title"></h2><p class="ctk-classroom-context ctk-muted ctk-small"></p></div><div class="ctk-inline ctk-classroom-header-actions"><span class="ctk-sr-only" aria-live="polite" data-classroom-status>Esc or Exit to close</span>${button('Edit tool', 'classroom-edit', { className: 'ctk-quiet' })}${button('Exit  ×', 'classroom-exit', { className: 'ctk-quiet', label: 'Exit Classroom View' })}</div></header><main class="ctk-classroom-grid"><section class="ctk-classroom-primary" data-classroom-primary data-focus="classroom-primary" tabindex="0"></section></main>`;
       this.overlay = overlay;
       this.content.inert = true;
       this.content.setAttribute('aria-hidden', 'true');
@@ -1372,18 +1367,7 @@
           overlay.querySelector('[data-classroom-status]').textContent = 'Presentation view · Exit to close';
         }
       }
-      this.announce(`${TOOLS.find((tool) => tool.id === this.presentationTool).title} opened in Classroom View. Use the tool switcher to choose another tool.`);
-    }
-
-    switchPresentationTool(tool) {
-      if (!this.overlay || !TOOLS.some((item) => item.id === tool) || tool === this.presentationTool) return;
-      this.cancelPicker();
-      if (this.canvasCleanup) { this.canvasCleanup(); this.canvasCleanup = null; }
-      this.presentationTool = tool;
-      this.syncPresentation();
-      this.overlay.querySelector('[data-classroom-primary]').scrollTop = 0;
-      this.overlay.querySelector(`[data-action="classroom-tool"][data-tool="${tool}"]`)?.focus({ preventScroll: true });
-      this.announce(`${TOOLS.find((item) => item.id === tool).title} shown in Classroom View.`);
+      this.announce(`${TOOLS.find((tool) => tool.id === this.presentationTool).title} opened in Focus Mode. Exit to choose another tool.`);
     }
 
     syncPresentation() {
@@ -1396,16 +1380,12 @@
       this.overlay.dataset.accent = tool.accent;
       this.overlay.querySelector('#ctk-classroom-title').textContent = tool.title;
       this.overlay.querySelector('.ctk-classroom-context').textContent = this.state.selectedClass
-        ? this.selectedClassLabel() : 'Choose a tool for this classroom moment';
-      this.overlay.querySelectorAll('[data-action="classroom-tool"]').forEach((node) => {
-        node.setAttribute('aria-pressed', String(node.dataset.tool === tool.id));
-      });
+        ? this.selectedClassLabel() : 'Focused classroom display';
       const primary = this.overlay.querySelector('[data-classroom-primary]');
       primary.className = `ctk-classroom-primary${tool.id === 'tasks' ? ' ctk-classroom-task ctk-task-preview' : ''}`;
       primary.toggleAttribute('data-classroom-task', tool.id === 'tasks');
       primary.setAttribute('aria-label', `${tool.title} classroom activity`);
       primary.innerHTML = this.presentationToolMarkup();
-      this.overlay.querySelector('.ctk-classroom-side').innerHTML = this.presentationSideMarkup();
       if (tool.id === 'draw' && this.visible) this.mountCanvas();
       this.updateTimerDOM();
       this.restoreFocus(saved);
