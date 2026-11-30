@@ -655,6 +655,31 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <script src="/attendigo-adaptive-palette.js?v=3" defer></script>
 <script src="/school-weather-widget.js?v=4" defer></script>
 <link rel="stylesheet" href="/attendigo-metric-icons.css?v=1">
+  <style id="teacher-timetable-week-control-repair">
+    /* Keep native date picker and both week arrows inside their own grid tracks. */
+    @media screen {
+      #weeklyTimetableWorkspace.tt-teacher-refresh .weekly-timetable-controls {
+        display:grid; grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) 44px;
+        align-items:end; gap:8px; width:100%; min-width:0; box-sizing:border-box;
+      }
+      #weeklyTimetableWorkspace.tt-teacher-refresh #teacherTimetablePrevious {grid-column:1;grid-row:1;}
+      #weeklyTimetableWorkspace.tt-teacher-refresh .weekly-timetable-controls > label:has(#weeklyScheduleAsOf) {
+        grid-column:2/4;grid-row:1;grid-template-columns:minmax(0,1fr);min-width:0;max-width:100%;margin:0;
+      }
+      #weeklyTimetableWorkspace.tt-teacher-refresh #teacherTimetableNext {grid-column:4;grid-row:1;}
+      #weeklyTimetableWorkspace.tt-teacher-refresh #weeklyScheduleAsOf {
+        display:block;box-sizing:border-box!important;width:100%!important;min-width:0!important;
+        max-width:100%!important;min-inline-size:0!important;max-inline-size:100%!important;
+      }
+      #weeklyTimetableWorkspace.tt-teacher-refresh #weeklyScheduleAsOf::-webkit-date-and-time-value {min-width:0;max-width:100%;}
+      #weeklyTimetableWorkspace.tt-teacher-refresh .weekly-timetable-controls > label:has(#weeklyGradeFilter) {grid-column:1/3;grid-row:2;min-width:0;grid-template-columns:minmax(0,1fr);}
+      #weeklyTimetableWorkspace.tt-teacher-refresh .weekly-timetable-controls > label:has(#weeklySectionFilter) {grid-column:3/5;grid-row:2;min-width:0;grid-template-columns:minmax(0,1fr);}
+      #weeklyTimetableWorkspace.tt-teacher-refresh .weekly-timetable-controls > .schedule-display-toggle {grid-column:1/-1;grid-row:3;}
+      #weeklyTimetableWorkspace.tt-teacher-refresh .weekly-timetable-controls > .tt-week-step {
+        box-sizing:border-box;width:44px;min-width:44px;max-width:44px;height:44px;min-height:44px;margin:0;
+      }
+    }
+  </style>
 </head>
 <body class="portal-page">
   <div class="portal-layout">
