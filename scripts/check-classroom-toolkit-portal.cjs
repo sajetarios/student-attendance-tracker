@@ -183,12 +183,18 @@ async function startServer() {
     await page.waitForFunction(() => window.__toolkitContexts.some(c => c.error && c.students.length === 0));
     assert.equal(await page.locator('#classroomToolkit .ctk-card').count(), 8);
     assert.equal(await page.locator('#classroomToolkit').textContent().then(s => s.includes('PRIVATE_TEST_')), false);
+    // The toolkit receives the roster result before the refresh finishes its
+    // secondary requests. Complete that cycle before navigating the fixture.
+    await page.waitForFunction(() => document.getElementById('refreshButton').disabled === false);
 
     // Expiring a validated offline session must release native fullscreen and
     // all local classroom state, even if the presentation is currently open.
     state.rosterError = false;
     await page.goto(origin + '/portal.html?view=classroomToolkit', { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#classroomToolkit .ctk-card');
+    // Cards mount early; finish this isolated page's initial API requests before
+    // exercising expiry and a second, explicit Refresh cycle.
+    await page.waitForLoadState('networkidle');
     await page.locator('#classroomToolkit [data-action="classroom"]').first().click();
     await page.waitForSelector('.ctk-classroom');
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('attendigo:offline-authorization-expired')));
