@@ -11,11 +11,11 @@ const start=html.indexOf('<section id="myGateAttendanceView"');
 // Extract the complete matching <section> so its date filters remain covered.
 let end=-1, depth=0;
 if(start>=0){
-  const sections=/<\\/?section\\b[^>]*>/gi;
+  const sections=/<\/?section\b[^>]*>/gi;
   sections.lastIndex=start;
   let tag;
   while((tag=sections.exec(html))){
-    depth += /^<\\/section/i.test(tag[0]) ? -1 : 1;
+    depth += /^<\/section/i.test(tag[0]) ? -1 : 1;
     if(depth===0){end=sections.lastIndex;break;}
   }
 }
