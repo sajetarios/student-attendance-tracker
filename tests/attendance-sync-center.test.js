@@ -9,12 +9,12 @@ test('Sync Center is loaded for staff dashboard and prepared offline attendance'
   const html = read('public/portal.html');
   const offline = read('public/offline-sheet.html');
   const sw = read('public/sw.js');
-  for (const file of ['attendance-sync-center.css?v=4','attendance-sync-center.js?v=3']) {
+  for (const file of ['attendance-sync-center.css?v=5','attendance-sync-center.js?v=4']) {
     assert.ok(html.includes('/' + file), 'Staff portal must load ' + file);
     assert.ok(sw.includes('"/' + file + '"'), 'Offline shell must cache ' + file);
   }
-  assert.ok(offline.includes('/attendance-sync-center.css?v=4'));
-  assert.ok(offline.includes('/attendance-sync-center.js?v=3'));
+  assert.ok(offline.includes('/attendance-sync-center.css?v=5'));
+  assert.ok(offline.includes('/attendance-sync-center.js?v=4'));
   assert.ok(offline.includes('data-offline-sheet="true"'));
 });
 
@@ -111,9 +111,9 @@ test('single unified Sync Center is triggered from the existing responsive heade
   const rosterCss = read('public/teacher-learner-roster.css');
   assert.match(rosterCss, /#classQrTeacherShortcut\{position:fixed;right:18px;bottom:18px/);
   assert.match(qr, /is-roster-inline/);
-  assert.match(offlineSheet, /attendance-sync-center\.css\?v=4/);
-  assert.match(offlineSheet, /attendance-sync-center\.js\?v=3/);
+  assert.match(offlineSheet, /attendance-sync-center\.css\?v=5/);
+  assert.match(offlineSheet, /attendance-sync-center\.js\?v=4/);
   assert.match(sw, /const CACHE = "attendigo-v\d+-/);
-  assert.match(sw, /"\/attendance-sync-center\.css\?v=4"/);
-  assert.match(sw, /"\/attendance-sync-center\.js\?v=3"/);
+  assert.match(sw, /"\/attendance-sync-center\.css\?v=5"/);
+  assert.match(sw, /"\/attendance-sync-center\.js\?v=4"/);
 });

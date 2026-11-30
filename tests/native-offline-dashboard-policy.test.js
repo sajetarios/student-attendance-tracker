@@ -43,7 +43,7 @@ test('public shell is nonpersonal, fail-closed, and loads only allowlisted offli
     '/offline-authorization-store.js?v=1',
     '/offline-snapshot-store.js?v=1',
     '/offline-qr-client.js?v=1',
-    '/offline-attendance.js?v=5',
+    '/offline-attendance.js?v=6',
     '/offline-dashboard-runtime.js?v=6'
   ]);
   assert.doesNotMatch(html,/href="\/offline-welcome\.html"/);
@@ -53,7 +53,7 @@ test('public shell is nonpersonal, fail-closed, and loads only allowlisted offli
 const vm=require('node:vm');
 const swSource=fs.readFileSync(path.join(__dirname,'../public/sw.js'),'utf8');
 const origin='https://attendigo.test';
-function workerHarness({network=async()=>{throw Error('offline');},shell=true}={}){
+function workerHarness({network=async()=>{throw Error('offline');},shell=true,nativeShells=null}={}){
   const listeners=new Map(),matched=[],requests=[],added=[],writes=[];
   const cache={
     add:async url=>{added.push(url);},
@@ -62,6 +62,7 @@ function workerHarness({network=async()=>{throw Error('offline');},shell=true}={
   const self={location:{origin},addEventListener:(name,fn)=>listeners.set(name,fn),skipWaiting:async()=>{}};
   const caches={open:async()=>cache,match:async url=>{
     matched.push(url);
+    if(nativeShells && nativeShells[url]) return new Response(nativeShells[url]);
     if(shell&&url==='/offline-dashboard.html')return new Response('locked public dashboard shell');
     if(url==='/offline-welcome.html')return new Response('legacy recovery');
     if(url==='/student-qr-offline.html')return new Response('legacy student scanner');
@@ -89,13 +90,18 @@ test('public dashboard shell, stylesheet and verification runtime are required b
   for(const route of ['/portal.html','/principal.html','/parent-portal.html','/student-portal.html'])
     assert.ok(!h.added.includes(route));
 });
-test('all four canonical dashboard routes cold reopen into the locked public shell at their existing route when shell is cached',async()=>{
+test('all four canonical dashboard routes cold reopen into their cached native portal shell (or locked fallback if uncached)',async()=>{
   for(const route of ['/portal.html','/principal.html','/parent-portal.html','/student-portal.html']){
-    const h=workerHarness();
-    assert.equal(await (await h.navigate(route)).text(),'locked public dashboard shell');
-    assert.deepEqual(h.matched,['/offline-dashboard.html']);
-    assert.equal(h.requests[0][1].cache,'no-store');
-    assert.equal(h.writes.length,0);
+    const withNative=workerHarness({nativeShells:{[route]:'native static portal shell '+route}});
+    assert.equal(await (await withNative.navigate(route)).text(),'native static portal shell '+route);
+    assert.deepEqual(withNative.matched,[route]);
+    assert.equal(withNative.requests[0][1].cache,'no-store');
+    assert.equal(withNative.writes.length,0);
+
+    const withoutNative=workerHarness();
+    assert.equal(await (await withoutNative.navigate(route)).text(),'locked public dashboard shell');
+    assert.deepEqual(withoutNative.matched,[route,'/offline-dashboard.html']);
+    assert.equal(withoutNative.writes.length,0);
   }
 });
 test('server errors select the public shell but authorization denials remain authoritative',async()=>{
@@ -127,12 +133,12 @@ test('credential query on Principal dashboard is redirected before network acces
   assert.equal(h.matched.length,0);
 });
 
- test('main domain and PWA launch routes open only the locked native shell on outage',async()=>{
+ test('main domain and PWA launch routes prefer cached login shell or locked fallback on outage and preserve 403 denials',async()=>{
   for(const route of ['/','/index.html','/portal-login.html','/offline-dashboard.html']){
     for(const network of [async()=>{throw Error('offline');},async()=>new Response('outage',{status:503})]){
       const h=workerHarness({network});
       assert.equal(await (await h.navigate(route)).text(),'locked public dashboard shell');
-      assert.deepEqual(h.matched,['/offline-dashboard.html']);
+      assert.deepEqual(h.matched,route==='/offline-dashboard.html'?['/offline-dashboard.html']:['/portal-login.html','/offline-dashboard.html']);
     }
     const denied=workerHarness({network:async()=>new Response('denied',{status:403})});
     assert.equal((await denied.navigate(route)).status,403);
@@ -162,26 +168,34 @@ test('credential query on Principal dashboard is redirected before network acces
   grants={TEACHER:{role:'STUDENT'}};assert.equal(await verify('/'),null);
 });
 
- test('all existing dashboard pages load the in-document runtime and session guard never routes to legacy tools',()=>{
+ test('all existing dashboard pages hydrate natively in-place without DOM replacement and session guard never routes to legacy tools',()=>{
   const read=name=>fs.readFileSync(path.join(__dirname,'../public',name),'utf8');
   for(const name of ['portal.html','principal.html','student-portal.html','parent-portal.html']){
     const html=read(name);
-    assert.match(html,/offline-inline\.js\?v=2/);
-    assert.match(html,/offline-dashboard-runtime\.js\?v=6/);
+    assert.match(html,/offline-inline\.js\?v=3/);
+    assert.match(html,/offline-lifecycle\.js\?v=4/);
+    assert.match(html,/attendance-sync-center\.js\?v=4/);
+    assert.match(html,/id="connectionStatus"/);
   }
   const guard=read('session-guard.js'),inline=read('offline-inline.js');
   assert.doesNotMatch(guard,/\/(?:gate-offline|offline-welcome|offline-sheet|student-qr-offline)\.html/);
-  assert.match(inline,/AttendigoOfflineDashboardRuntime/);
-  assert.match(inline,/child\.inert = true/);
+  assert.match(inline,/hydrateNative/);
+  assert.doesNotMatch(inline,/child\.inert = true/);
+  assert.doesNotMatch(inline,/attendigo-inline-offline/);
   assert.doesNotMatch(inline,/location\.(?:assign|replace)\(/);
+  assert.doesNotMatch(inline,/setInterval\(/);
  });
 
- test('all seven roles expose shared device readiness and sign-in starts bounded preparation',()=>{
+ test('all seven roles expose Attendance Sync Center as primary indicator and sign-in never blocks navigation',()=>{
  const read=name=>fs.readFileSync(path.join(__dirname,'../public',name),'utf8');
- for(const p of ['portal.html','principal.html','student-portal.html','parent-portal.html']) assert.match(read(p),/id="offlineDeviceReadiness"/);
+ for(const p of ['portal.html','principal.html','student-portal.html','parent-portal.html']) {
+   assert.match(read(p),/id="connectionStatus"/);
+   assert.match(read(p),/id="offlineDeviceReadiness"/);
+ }
  assert.match(read('portal-login.html'),/offline-provisioning\.js\?v=2/);
- assert.match(read('portal-login.js'),/AttendigoOfflineLifecycle\.provisionAndSnapshot\(data\.user\)/);
- assert.match(read('portal-login.js'),/setTimeout\(resolve, 5000\)/);
+ assert.doesNotMatch(read('portal-login.js'),/Preparing offline access/);
+ assert.doesNotMatch(read('portal-login.js'),/setTimeout\(resolve, 5000\)/);
+ assert.match(read('portal-login.js'),/tryRestoreVerifiedOfflinePortal/);
  });
 
  test('offline technical settings are mounted only for the verified school administrator role',()=>{

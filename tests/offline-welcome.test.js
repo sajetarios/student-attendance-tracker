@@ -139,10 +139,11 @@ test('offline welcome links to the existing prepared attendance tools, not dashb
 });
 
 
-test('staff portal offline navigation returns the locked native shell, not cached private data', async () => {
+test('staff portal offline navigation returns the cached native shell (or locked fallback if uncached)', async () => {
+  const nativeShell = { nativePortal: true };
   const hub = { branded: true };
-  const result = await requestServiceWorker('https://attendigo.tech/portal.html', { hit: {'/offline-dashboard.html':hub,'/offline-welcome.html':{legacy:true},'/portal.html':{private:true}} });
-  assert.equal(await result, hub);
+  assert.equal(await requestServiceWorker('https://attendigo.tech/portal.html', { hit: {'/portal.html':nativeShell,'/offline-dashboard.html':hub,'/offline-welcome.html':{legacy:true}} }), nativeShell);
+  assert.equal(await requestServiceWorker('https://attendigo.tech/portal.html', { hit: {'/offline-dashboard.html':hub,'/offline-welcome.html':{legacy:true}} }), hub);
 });
 test('staff online portal continues to use the live authenticated response', async () => {
   assert.equal((await requestServiceWorker('https://attendigo.tech/portal.html',{offline:false})).live,true);
@@ -156,8 +157,8 @@ test('all three offline tools link directly to the shared hub', () => {
     assert.match(fs.readFileSync(path.join(root,'public',name),'utf8'),/href="\/offline-welcome\.html"/);
   }
 });
-test('protected dashboards without an approved offline fallback remain fail closed', async () => {
-  const response = await requestServiceWorker('https://attendigo.tech/principal.html',{hit:{'/principal.html':{private:true},'/offline-welcome.html':{branded:true}}});
+test('protected utility pages without an approved offline fallback remain fail closed', async () => {
+  const response = await requestServiceWorker('https://attendigo.tech/admin-sdo-coordination.html',{hit:{'/admin-sdo-coordination.html':{private:true},'/offline-welcome.html':{branded:true}}});
   assert.ok(response instanceof Response);
   const html = await response.text();
   assert.match(html,/Connection unavailable/);
@@ -273,29 +274,15 @@ test('offline appearance defaults to light and changes only through an explicit 
  }
 });
 
-test('online login hides the offline shortcut and redirects controlled pages only on disconnection', () => {
+test('online login hides the offline shortcut and uses fail-closed verified native portal discovery instead of unconditional offline-dashboard redirect', () => {
   const html = fs.readFileSync(path.join(root, 'public/portal-login.html'), 'utf8');
+  const loginJs = fs.readFileSync(path.join(root, 'public/portal-login.js'), 'utf8');
   assert.doesNotMatch(html, /href="\/offline-welcome\.html"/);
-  const source = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
-    .map(match => match[1]).find(s => s.includes('function openOfflineWhenReady'));
-  assert.ok(source, 'Missing automatic offline entry');
-  for (const [online, controlled, event, expected] of [
-    [true, true, null, []],
-    [false, true, null, ['/offline-dashboard.html']],
-    [false, false, null, []],
-    [true, true, 'offline', ['/offline-dashboard.html']],
-    [true, true, 'pageshow', ['/offline-dashboard.html']],
-    [true, false, 'offline', []],
-    [false, true, 'online', ['/offline-dashboard.html']]
-  ]) {
-    const events = {}, calls = [];
-    const navigator = {onLine:online,serviceWorker:{controller:controlled ? {} : null}};
-    vm.runInNewContext(source, {
-      navigator, window:{addEventListener(name, fn){events[name]=fn;}},
-      location:{replace(url){calls.push(url);}}
-    });
-    if (event && event !== 'online') { navigator.onLine=false; events[event](); }
-    if (event === 'online') { navigator.onLine=true; events.pageshow(); }
-    assert.deepEqual(calls, expected);
-  }
+  assert.doesNotMatch(html, /location\.replace\(['"]\/offline-dashboard\.html['"]\)/);
+  assert.match(html, /offline-dashboard-policy\.js\?v=1/);
+  assert.match(html, /portal-login\.js\?v=19/);
+  assert.match(loginJs, /async function tryRestoreVerifiedOfflinePortal\(\)/);
+  assert.match(loginJs, /matches\.length !== 1/);
+  assert.match(loginJs, /AttendigoOfflineDashboardPolicy/);
+  assert.match(loginJs, /routeForRole/);
 });

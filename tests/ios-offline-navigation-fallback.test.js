@@ -41,7 +41,8 @@ test('API requests remain outside service worker interception',async()=>{
   const go=worker();assert.equal(await go('/api/auth/me'),undefined);
 });
 
-test('unapproved offline dashboards receive only a neutral document, even when the public hub is cached',async()=>{
-  const go=worker({cache:{'/offline-welcome.html':new Response('cached welcome'),'/principal.html':new Response('private data')}});
-  const html=await(await go('/principal.html')).text();assert.match(html,/Connection unavailable/);assert.doesNotMatch(html,/cached welcome|private data/);
+test('unapproved offline utility pages receive only a neutral document, even when cached',async()=>{
+  const go=worker({cache:{'/offline-welcome.html':new Response('cached welcome'),'/admin-sdo-coordination.html':new Response('private data')}});
+  const html=await(await go('/admin-sdo-coordination.html')).text();assert.match(html,/Connection unavailable/);assert.doesNotMatch(html,/cached welcome|private data/);
+  const uncachedPrincipal=await(await go('/principal.html')).text();assert.match(uncachedPrincipal,/Connection unavailable/);assert.doesNotMatch(uncachedPrincipal,/cached welcome|private data/);
 });

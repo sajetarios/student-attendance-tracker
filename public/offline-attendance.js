@@ -12,8 +12,15 @@
     try {
       const u = JSON.parse(sessionStorage.getItem(userKey) || '{}');
       if (u.role === 'STUDENT' && u.schoolId && u.studentAccountId) return String(u.schoolId) + ':' + String(u.studentAccountId);
-      return u.schoolId && u.userId ? String(u.schoolId) + ':' + String(u.userId) : null;
-    } catch { return null; }
+      if (u.schoolId && u.userId) return String(u.schoolId) + ':' + String(u.userId);
+    } catch {}
+    try {
+      const claims = window.AttendigoInlineOffline?.getContext?.()?.claims;
+      if (claims?.schoolId && claims?.accountId && (!claims.expiresAt || Date.now() < Number(claims.expiresAt))) {
+        return String(claims.schoolId) + ':' + String(claims.accountId);
+      }
+    } catch {}
+    return null;
   };
   const diagnostics = {
     outboxReady: null,
@@ -680,6 +687,7 @@
     const verified = await byId(operationId);
     if (!verified || verified.owner !== id) throw Error('Could not verify committed device storage.');
     void registerBackgroundSync();
+    if (owner() === id) void emit();
     return { operationId, status: 'PENDING', committed: true };
   }
   async function snapshotForVerifiedClaims(claims) {
@@ -955,6 +963,8 @@
     }
     emit();
     window.addEventListener('online', sync);
+    window.addEventListener('attendigo:connectivity-restored', sync);
+    window.addEventListener('attendigo:native-offline-ready', () => { void emit(); });
     window.addEventListener('pageshow', sync);
     document.addEventListener('attendigo:portal-ready', sync);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });

@@ -63,6 +63,13 @@ body.dark-mode,body[data-theme="dark"],html[data-theme="dark"]{
   border-radius:999px;font-size:var(--type-secondary);line-height:1;font-weight:850;
 }
 .asc-header-trigger .asc-header-badge[hidden]{display:none!important}
+#connectionStatus.asc-header-trigger[data-state="preparing"],
+#ascHeaderTrigger.asc-header-trigger[data-state="preparing"]{
+  color:var(--asc-accent);background:var(--asc-elevated);border-color:var(--asc-accent);
+}
+#connectionStatus.asc-header-trigger[data-state="preparing"] i{
+  background:var(--asc-accent);box-shadow:0 0 0 3px var(--asc-elevated);
+}
 #connectionStatus.asc-header-trigger[data-state="warning"],
 #connectionStatus.asc-header-trigger[data-state="waiting"],
 #ascHeaderTrigger.asc-header-trigger[data-state="warning"],
@@ -120,9 +127,11 @@ html[data-offline-sheet="true"] #ascHeaderTrigger{grid-column:2;grid-row:1 / spa
   border:1px solid var(--asc-line);border-radius:12px;background:var(--asc-elevated);
   color:var(--asc-ink);font-size:25px;cursor:pointer
 }
-.asc-banner{padding:11px 14px;margin:0 0 15px;border-radius:13px;background:var(--asc-success-bg);
+.asc-banner{padding:11px 14px;margin:0 0 10px;border-radius:13px;background:var(--asc-success-bg);
   color:var(--asc-success);font:700 13px/1.45 system-ui,sans-serif}
-.asc-banner[data-state=offline]{color:var(--asc-warn);background:var(--asc-warn-bg)}
+.asc-banner[data-state=offline],.asc-banner[data-state=warning]{color:var(--asc-warn);background:var(--asc-warn-bg)}
+.asc-readiness-line{margin:0 0 14px;padding:9px 12px;border-radius:11px;border:1px solid var(--asc-line);background:var(--asc-elevated);color:var(--asc-subtle);font:650 13px/1.4 system-ui,sans-serif}
+.asc-readiness-line[data-ready="true"]{color:var(--asc-success);border-color:color-mix(in srgb,var(--asc-success) 35%,var(--asc-line))}
 .asc-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}
 .asc-metric{min-width:0;min-height:100px;padding:15px 13px;border:1px solid var(--asc-line);border-radius:15px;
   background:var(--asc-elevated);display:flex;flex-direction:column;gap:10px;justify-content:space-between}

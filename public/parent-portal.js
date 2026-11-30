@@ -153,13 +153,94 @@
     }).catch(()=>{}));
     await Promise.all(tasks);
   }
-  $('parentChildSelect').addEventListener('change',()=>{selectedId=$('parentChildSelect').value;renderChild();void loadHistory(selectedId,{reset:true}).catch(()=>{});});
+  let offlineCachedEvents = [];
+  function renderOfflineHistoryForChild(studentId) {
+    const child = linkedChildren.find(c => String(c.studentId) === studentId);
+    if (!child || studentId !== selectedId) {
+      attendanceRecords = []; $('parentAttendanceCard').hidden = true; clearHistoryView('Select an approved linked child.'); return;
+    }
+    $('parentAttendanceCard').hidden = false;
+    $('historyTitle').textContent = 'Attendance · ' + child.fullName;
+    attendanceRecords = offlineCachedEvents.filter(ev => String(ev.studentId) === String(studentId));
+    updateHistoryFilters();
+    setHistoryControls(false);
+    renderAttendance();
+  }
+
+  function hydrateFromOfflineContext(ctx) {
+    const parentData = ctx?.snapshot?.data?.parent || {};
+    const school = ctx?.snapshot?.data?.school || {};
+    $('welcome').textContent = 'Welcome, ' + (parentData.displayName || ctx.user?.displayName || 'Parent');
+    $('schoolLabel').textContent = school.schoolName || ctx.user?.schoolName || 'PARENT PORTAL';
+    linkedChildren = Array.isArray(parentData.children) ? parentData.children : [];
+    offlineCachedEvents = Array.isArray(parentData.recentEvents) ? parentData.recentEvents : [];
+    selectedId = String(linkedChildren[0]?.studentId ?? '');
+    const select = $('parentChildSelect');
+    select.replaceChildren(...(linkedChildren.length
+      ? linkedChildren.map(c => new Option(c.fullName + ' · ' + c.gradeLevel + ' ' + c.section, String(c.studentId)))
+      : [new Option('No cached linked children', '')]));
+    select.value = selectedId;
+    select.disabled = !linkedChildren.length;
+    $('parentChildCount').textContent = String(linkedChildren.length);
+    $('parentTodayTimeIns').textContent = String(linkedChildren.reduce((sum, c) => sum + (Number(c.todayTimeIns) || 0), 0));
+    $('parentChildrenArrived').textContent = String(linkedChildren.filter(c => Number(c.todayTimeIns) > 0).length);
+    renderChild();
+    if (selectedId) renderOfflineHistoryForChild(selectedId);
+    if ($('subjectFeedback')) {
+      $('subjectFeedback').textContent = 'Offline mode — live subject schedules refresh automatically when reconnected.';
+    }
+    if ($('pushStatus')) {
+      $('pushStatus').textContent = 'Offline mode — phone notification changes require an internet connection.';
+    }
+    if ($('pushEnable')) $('pushEnable').disabled = true;
+    $('feedback').textContent = ctx.snapshot
+      ? 'Offline mode — showing cached attendance records. Online-only updates unlock when reconnected.'
+      : 'Offline mode — reconnect once while signed in to cache your children’s attendance overview.';
+  }
+
+  $('parentChildSelect').addEventListener('change', () => {
+    selectedId = $('parentChildSelect').value;
+    renderChild();
+    if (window.AttendigoInlineOffline?.isOfflineMode?.() && offlineCachedEvents.length) {
+      renderOfflineHistoryForChild(selectedId);
+      return;
+    }
+    void loadHistory(selectedId, { reset: true }).catch(() => {
+      if (offlineCachedEvents.length) renderOfflineHistoryForChild(selectedId);
+    });
+  });
   const resetPage=()=>{if(!historyLoading){historyPage=0;renderAttendance();}};
   $('parentAttendanceSearch').addEventListener('input',resetPage);
   for(const id of ['parentAttendanceDate','parentAttendanceScopeFilter','parentAttendanceSubject'])$(id).addEventListener('change',resetPage);
   $('parentHistoryPrevious').addEventListener('click',()=>{if(!historyLoading){historyPage=Math.max(0,historyPage-1);renderAttendance();}});
   $('parentHistoryNext').addEventListener('click',()=>{if(!historyLoading){historyPage++;renderAttendance();}});
-  async function init(){const me=await api('/api/auth/me');if(me.user.role!=='PARENT'){location.replace('/portal.html');return;}$('welcome').textContent='Welcome, '+(me.user.displayName||me.user.username);$('schoolLabel').textContent=me.user.schoolName||'PARENT PORTAL';window.ProfilePhotos?.mountSelf({token,role:'PARENT',container:'#parentProfilePhoto',displayName:me.user.displayName||me.user.username});const note=$('parentProfilePhoto').querySelector('.my-photo-copy p');if(note)note.textContent='Manage your parent account photo.';window.ProfilePhotos?.mountParentStudentRequests(token);await load();}
+  async function init(){
+    let me;
+    try {
+      me=await api('/api/auth/me');
+    } catch (error) {
+      if (window.AttendigoInlineOffline?.hydrateNative) {
+        const ctx = await window.AttendigoInlineOffline.hydrateNative();
+        if (ctx && ctx.claims?.role === 'PARENT') {
+          hydrateFromOfflineContext(ctx);
+          return;
+        }
+      }
+      throw error;
+    }
+    if(me.user.role!=='PARENT'){location.replace('/portal.html');return;}
+    $('welcome').textContent='Welcome, '+(me.user.displayName||me.user.username);
+    $('schoolLabel').textContent=me.user.schoolName||'PARENT PORTAL';
+    window.ProfilePhotos?.mountSelf({token,role:'PARENT',container:'#parentProfilePhoto',displayName:me.user.displayName||me.user.username});
+    const note=$('parentProfilePhoto').querySelector('.my-photo-copy p');
+    if(note)note.textContent='Manage your parent account photo.';
+    window.ProfilePhotos?.mountParentStudentRequests(token);
+    await load();
+  }
+  window.addEventListener('attendigo:connectivity-restored', () => {
+    if ($('pushEnable')) $('pushEnable').disabled = false;
+    void load().then(() => { $('feedback').textContent = ''; }).catch(() => {});
+  });
   $('refreshButton').addEventListener('click',async()=>{const button=$('refreshButton');if(button.disabled)return;button.disabled=true;document.dispatchEvent(new Event('attendigo:requests-changed'));try{await load();$('feedback').textContent='Information refreshed.';}catch(e){$('feedback').textContent=e.message;}finally{button.disabled=false;}});
   $('logoutButton').addEventListener('click',async()=>{++historyRequest;try{await window.AttendigoOfflineLifecycle?.signOut?.();}catch{}try{await api('/api/auth/logout',{method:'POST'});}catch{}sessionStorage.removeItem('schoolAttendance.accessToken');sessionStorage.removeItem('schoolAttendance.user');sessionStorage.removeItem('schoolAttendance.expiresAt');location.replace('/portal-login.html');});
   init().catch(e=>$('feedback').textContent=e.message);

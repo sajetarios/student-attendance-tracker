@@ -233,6 +233,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
           `SELECT p.period_id AS "periodId", p.grade_level AS "gradeLevel", p.section,
                   COALESCE(sub.subject_name, p.subject_name) AS "subjectName",
                   p.period_name AS "periodName",
+                  p.classroom,
                   to_char(p.effective_from, 'YYYY-MM-DD') AS "effectiveFrom",
                   to_char(p.effective_to, 'YYYY-MM-DD') AS "effectiveTo",
                   to_char(COALESCE(a.start_time, p.start_time), 'HH24:MI') AS "startTime",
@@ -242,12 +243,13 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                   EXISTS(SELECT 1 FROM class_period_days d WHERE d.school_id=p.school_id AND d.period_id=p.period_id) AS "hasPeriodDays",
                   EXISTS(SELECT 1 FROM class_period_days d WHERE d.school_id=p.school_id AND d.period_id=p.period_id AND d.weekday=$3) AS "scheduledToday",
                   COALESCE((SELECT array_agg(d.weekday ORDER BY d.weekday) FROM class_period_days d WHERE d.school_id=p.school_id AND d.period_id=p.period_id), '{}') AS "scheduledWeekdays",
+                  COALESCE(a.teacher_user_id, cover.substitute_teacher_user_id, regular.teacher_user_id) AS "assignedTeacherUserId",
                   (COALESCE(a.teacher_user_id, cover.substitute_teacher_user_id, regular.teacher_user_id) = $4::uuid) AS "isAssignedTeacher",
                   (
                     EXISTS(SELECT 1 FROM teacher_period_assignments t WHERE t.school_id=p.school_id AND t.period_id=p.period_id AND t.teacher_user_id=$4)
                     OR EXISTS(SELECT 1 FROM teacher_period_substitutions ts WHERE ts.school_id=p.school_id AND ts.period_id=p.period_id AND ts.substitute_teacher_user_id=$4 AND ts.status='ACTIVE' AND $2::date BETWEEN ts.start_date AND ts.end_date)
                     OR COALESCE(a.teacher_user_id=$4, FALSE)
-                    OR EXISTS(SELECT 1 FROM class_adviser_assignments ca WHERE ca.school_id=p.school_id AND ca.adviser_user_id=$4 AND ca.grade_level=p.grade_level AND ca.section=p.section)
+                    OR EXISTS(SELECT 1 FROM class_adviser_assignments ca WHERE ca.school_id=p.school_id AND ca.adviser_user_id=$4 AND LOWER(BTRIM(ca.grade_level))=LOWER(BTRIM(p.grade_level)) AND LOWER(BTRIM(ca.section))=LOWER(BTRIM(p.section)))
                   ) AS "authorizedToday"
            FROM class_periods p
            LEFT JOIN LATERAL (SELECT teacher_user_id FROM teacher_period_assignments t
@@ -263,23 +265,53 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                EXISTS(SELECT 1 FROM teacher_period_assignments t WHERE t.school_id=p.school_id AND t.period_id=p.period_id AND t.teacher_user_id=$4)
                OR EXISTS(SELECT 1 FROM teacher_period_substitutions ts WHERE ts.school_id=p.school_id AND ts.period_id=p.period_id AND ts.substitute_teacher_user_id=$4 AND ts.status='ACTIVE' AND $2::date BETWEEN ts.start_date AND ts.end_date)
                OR EXISTS(SELECT 1 FROM schedule_day_adjustments wa WHERE wa.school_id=p.school_id AND wa.period_id=p.period_id AND wa.teacher_user_id=$4 AND wa.school_date BETWEEN date_trunc('week',$2::date)::date AND (date_trunc('week',$2::date)::date + 6))
-               OR EXISTS(SELECT 1 FROM class_adviser_assignments ca WHERE ca.school_id=p.school_id AND ca.adviser_user_id=$4 AND ca.grade_level=p.grade_level AND ca.section=p.section)
+               OR EXISTS(SELECT 1 FROM class_adviser_assignments ca WHERE ca.school_id=p.school_id AND ca.adviser_user_id=$4 AND LOWER(BTRIM(ca.grade_level))=LOWER(BTRIM(p.grade_level)) AND LOWER(BTRIM(ca.section))=LOWER(BTRIM(p.section)))
              )
            ORDER BY COALESCE(a.start_time, p.start_time), p.grade_level, p.section, p.period_id`,
           [actor.schoolId, today, todayWeekday, actor.accountId]
         );
-        // Match the online active assignment catalog, but provision learner data
-        // only for periods actually authorized and effective on the snapshot date.
+        const adviserRes = await pool.query(
+          `SELECT grade_level AS "gradeLevel", section
+           FROM class_adviser_assignments
+           WHERE school_id=$1 AND adviser_user_id=$2
+           ORDER BY grade_level, section`,
+          [actor.schoolId, actor.accountId]
+        ).catch(() => ({ rows: [] }));
+        const adviserAssignments = adviserRes.rows;
+        const teacherDesignations = Array.isArray(req.auth.teacherDesignations) ? req.auth.teacherDesignations : [];
+        const canIncludeQrToken = teacherDesignations.includes('SUBJECT_TEACHER') || teacherDesignations.includes('CLASS_ADVISER');
+
+        // Provision learner rosters for EVERY active assigned period AND every
+        // Class Adviser section so switching classes, viewing weekly schedules,
+        // or opening advisory sections offline never reports missing rosters.
         const attendancePeriods = periods.rows.filter(p => p.authorizedToday === true &&
           (!p.effectiveFrom || p.effectiveFrom <= today) &&
           (!p.effectiveTo || p.effectiveTo >= today));
         const periodIds = attendancePeriods.map(p => p.periodId);
-        const sections = [...new Set(attendancePeriods.map(p => `${p.gradeLevel}||${p.section}`))];
+
+        const sectionEntries = new Map();
+        const addSectionEntry = (gradeLevel, section) => {
+          const gl = String(gradeLevel ?? '').trim();
+          const sec = section == null ? '' : String(section).trim();
+          if (!gl) return;
+          const rawKey = `${gradeLevel ?? ''}||${section ?? ''}`;
+          if (!sectionEntries.has(rawKey)) sectionEntries.set(rawKey, { gradeLevel: gl, section: sec, rawKey });
+        };
+        for (const p of attendancePeriods) addSectionEntry(p.gradeLevel, p.section);
+        for (const adv of adviserAssignments) addSectionEntry(adv.gradeLevel, adv.section);
+
         const rosters = {};
-        for (const key of sections) {
-          const [gl, sec] = key.split('||');
+        const rosterMeta = {};
+        const uniqueLearnerIds = new Set();
+        const qrSelect = canIncludeQrToken ? ', s.qr_token AS "qrToken"' : '';
+        for (const { gradeLevel: gl, section: sec, rawKey } of sectionEntries.values()) {
+          const gradeWide = !sec;
           const students = await pool.query(
-            `SELECT s.student_id AS "studentId", s.full_name AS "fullName", s.grade_level AS "gradeLevel", s.section
+            `SELECT s.student_id AS "studentId", s.full_name AS "fullName",
+                    s.last_name AS "lastName", s.first_name AS "firstName", s.middle_name AS "middleName",
+                    COALESCE(ae.grade_level, s.grade_level) AS "gradeLevel",
+                    COALESCE(ae.section, s.section) AS section,
+                    s.sex, s.active, (s.photo_path IS NOT NULL) AS "hasPhoto"${qrSelect}
              FROM students s
              LEFT JOIN LATERAL (
                SELECT en.grade_level, en.section FROM student_enrollments en
@@ -288,13 +320,27 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                  AND sy.status='ACTIVE' AND en.enrollment_status='ENROLLED'
                ORDER BY en.created_at DESC LIMIT 1
              ) ae ON TRUE
-             WHERE s.school_id=$1 AND s.active=TRUE
-               AND COALESCE(ae.grade_level, s.grade_level)=$2
-               AND lower(COALESCE(ae.section, s.section))=lower($3)
-             ORDER BY s.full_name LIMIT 200`,
-            [actor.schoolId, String(gl), sec]
+             WHERE s.school_id=$1 AND s.active=TRUE AND s.archived_at IS NULL
+               AND (
+                 LOWER(BTRIM(COALESCE(ae.grade_level, s.grade_level))) = LOWER(BTRIM($2))
+                 OR regexp_replace(LOWER(BTRIM(COALESCE(ae.grade_level, s.grade_level))), '^grade\\s*', '') = regexp_replace(LOWER(BTRIM($2)), '^grade\\s*', '')
+               )
+               ${gradeWide ? '' : `AND (
+                 LOWER(BTRIM(COALESCE(ae.section, s.section))) = LOWER(BTRIM($3))
+                 OR regexp_replace(LOWER(BTRIM(COALESCE(ae.section, s.section))), '[\\s._-]+', '', 'g') = regexp_replace(LOWER(BTRIM($3)), '[\\s._-]+', '', 'g')
+               )`}
+             ORDER BY COALESCE(NULLIF(s.last_name,''), s.full_name), COALESCE(NULLIF(s.first_name,''), s.full_name), s.student_id
+             LIMIT 1000`,
+            gradeWide ? [actor.schoolId, String(gl)] : [actor.schoolId, String(gl), sec]
           );
-          rosters[key] = students.rows;
+          rosters[rawKey] = students.rows;
+          rosterMeta[rawKey] = {
+            provisioned: true,
+            enrolledCount: students.rows.length,
+            genuinelyEmpty: students.rows.length === 0,
+            gradeWide
+          };
+          for (const st of students.rows) uniqueLearnerIds.add(st.studentId);
         }
         let marks = [], finalizations = [], qrMarks = [];
         if (periodIds.length) {
@@ -328,6 +374,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         const finalizedMap = new Set(finalizations.filter(f => f.finalized).map(f => String(f.periodId)));
         const enrichedPeriods = periods.rows.map(p => ({
           ...p,
+          weekdays: Array.isArray(p.scheduledWeekdays) ? p.scheduledWeekdays : [],
           schedulePolicy: p.authorizedToday !== true ? {
             eligible: false, code: 'NOT_ASSIGNED_TODAY',
             statusLabel: 'Not assigned today',
@@ -352,10 +399,21 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
             exceptionAllowsPeriod: exceptionPeriodSet.has(String(p.periodId))
           })
         }));
+        const expectedKeys = [...sectionEntries.keys()];
         data.teacher = {
           displayName: req.auth.displayName || req.auth.username || 'Teacher',
+          teacherDesignations,
+          adviserAssignments,
           periods: enrichedPeriods,
           rosters,
+          rosterMeta,
+          provisioningSummary: {
+            totalPeriods: enrichedPeriods.length,
+            expectedRosterKeys: expectedKeys.length,
+            provisionedRosterKeys: Object.keys(rosters).length,
+            totalCachedLearners: uniqueLearnerIds.size,
+            complete: expectedKeys.every(k => rosterMeta[k]?.provisioned === true && Array.isArray(rosters[k]))
+          },
           todayMarks: marks,
           todayQrMarks: qrMarks,
           finalizations
@@ -364,15 +422,25 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         const st = await pool.query(
           `SELECT s.student_id AS "studentId", s.full_name AS "fullName",
                   COALESCE(ae.grade_level, s.grade_level) AS "gradeLevel",
-                  COALESCE(ae.section, s.section) AS section
+                  COALESCE(ae.section, s.section) AS section,
+                  prog.program_code AS "specialProgramCode",
+                  prog.program_name AS "specialProgramName"
            FROM students s
            LEFT JOIN LATERAL (
-             SELECT en.grade_level, en.section FROM student_enrollments en
+             SELECT en.enrollment_id, en.grade_level, en.section FROM student_enrollments en
              JOIN school_years sy ON sy.school_id=en.school_id AND sy.school_year_id=en.school_year_id
              WHERE en.school_id=s.school_id AND en.student_id=s.student_id
                AND sy.status='ACTIVE' AND en.enrollment_status='ENROLLED'
              ORDER BY en.created_at DESC LIMIT 1
            ) ae ON TRUE
+           LEFT JOIN LATERAL (
+             SELECT pt.program_code, pt.program_name
+             FROM student_special_programs sp
+             JOIN special_program_types pt ON pt.school_id=sp.school_id AND pt.program_type_id=sp.program_type_id
+             WHERE sp.school_id=s.school_id AND sp.enrollment_id=ae.enrollment_id
+               AND sp.is_primary=TRUE AND sp.status='ACTIVE'
+             LIMIT 1
+           ) prog ON TRUE
            WHERE s.school_id=$1 AND s.student_id=$2 AND s.active=TRUE LIMIT 1`,
           [actor.schoolId, actor.studentId]
         );
@@ -385,7 +453,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         const history = await pool.query(
           `SELECT e.event_id AS "eventId", e.attendance_scope AS scope, e.event_type AS "eventType",
                   e.school_date AS "schoolDate", e.occurred_at_device AS "occurredAt",
-                  e.late, p.subject_name AS "subjectName"
+                  e.late, p.subject_name AS "subjectName", p.period_name AS "periodName"
            FROM attendance_events e
            LEFT JOIN class_periods p ON p.school_id=e.school_id AND p.period_id=e.period_id
            WHERE e.school_id=$1 AND e.student_id=$2 AND e.sync_status='ACCEPTED'
@@ -399,12 +467,25 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         };
       } else if (actor.role === 'PARENT') {
         const children = await pool.query(
-          `SELECT s.student_id AS "studentId", s.full_name AS "fullName", s.grade_level AS "gradeLevel", s.section
+          `SELECT s.student_id AS "studentId", s.full_name AS "fullName",
+                  COALESCE(ae.grade_level, s.grade_level) AS "gradeLevel",
+                  COALESCE(ae.section, s.section) AS section,
+                  l.relationship,
+                  (SELECT COUNT(*)::int FROM attendance_events te
+                   WHERE te.school_id=s.school_id AND te.student_id=s.student_id
+                     AND te.school_date=$3::date AND te.event_type='TIME_IN' AND te.sync_status='ACCEPTED') AS "todayTimeIns"
            FROM parent_student_links l
            JOIN students s ON s.school_id=l.school_id AND s.student_id=l.student_id AND s.active=TRUE
+           LEFT JOIN LATERAL (
+             SELECT en.grade_level, en.section FROM student_enrollments en
+             JOIN school_years sy ON sy.school_id=en.school_id AND sy.school_year_id=en.school_year_id
+             WHERE en.school_id=s.school_id AND en.student_id=s.student_id
+               AND sy.status='ACTIVE' AND en.enrollment_status='ENROLLED'
+             ORDER BY en.created_at DESC LIMIT 1
+           ) ae ON TRUE
            WHERE l.school_id=$1 AND l.parent_user_id=$2 AND l.status='APPROVED'
            ORDER BY s.full_name LIMIT 20`,
-          [actor.schoolId, actor.accountId]
+          [actor.schoolId, actor.accountId, today]
         );
         const childIds = children.rows.map(c => c.studentId);
         let events = [];
@@ -412,7 +493,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
           const ev = await pool.query(
             `SELECT e.student_id AS "studentId", e.attendance_scope AS scope, e.event_type AS "eventType",
                     e.school_date AS "schoolDate", e.occurred_at_device AS "occurredAt",
-                    e.late, p.subject_name AS "subjectName"
+                    e.late, p.subject_name AS "subjectName", p.period_name AS "periodName"
              FROM attendance_events e
              LEFT JOIN class_periods p ON p.school_id=e.school_id AND p.period_id=e.period_id
              WHERE e.school_id=$1 AND e.student_id = ANY($2::text[]) AND e.sync_status='ACCEPTED'
@@ -497,13 +578,13 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
       }
 
       const contentHash = crypto.createHash('sha256').update(JSON.stringify(data)).digest('base64url');
-      const etag = `"snap-v1-${contentHash.slice(0, 24)}"`;
+      const etag = `"snap-v2-${contentHash.slice(0, 24)}"`;
       res.set('ETag', etag);
       if (req.headers['if-none-match'] === etag) {
         return res.status(304).end();
       }
       return res.json({
-        snapshotVersion: 1,
+        snapshotVersion: 2,
         role: actor.role,
         schoolId: actor.schoolId,
         accountId: actor.accountId,

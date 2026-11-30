@@ -837,7 +837,9 @@
       if (!currentLearners.length) {
         saveMarksBtn.disabled = true;
         finalizeBtn.disabled = true;
-        actionHint.textContent = 'No enrolled learners are cached for this class. Reconnect to refresh the class roster.';
+        actionHint.textContent = currentRosterMeta?.genuinelyEmpty
+          ? 'This class currently has no enrolled learners.'
+          : 'Class roster snapshot is incomplete or outdated. Reconnect to refresh the class roster.';
         return;
       }
       if (stats.qrConflicts.length) {
@@ -853,6 +855,29 @@
         finalizeBtn.disabled = false;
         actionHint.textContent = 'All learners are accounted for. Tap Finalize Attendance to queue finalization for server verification.';
       }
+    }
+
+    let currentRosterMeta = null;
+
+    function resolveRoster(period) {
+      if (window.AttendigoOfflineLifecycle?.findRosterEntry) {
+        const res = window.AttendigoOfflineLifecycle.findRosterEntry(teacher, period.gradeLevel, period.section);
+        return { learners: res.learners || [], meta: res.meta || null };
+      }
+      const exactKey = `${period.gradeLevel || ''}||${period.section || ''}`;
+      if (Array.isArray(teacher.rosters?.[exactKey])) {
+        return { learners: teacher.rosters[exactKey], meta: teacher.rosterMeta?.[exactKey] || null };
+      }
+      const normG = v => String(v || '').trim().toLowerCase().replace(/^grade\s*/i, '').replace(/\s+/g, ' ');
+      const normS = v => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const targetG = normG(period.gradeLevel), targetS = normS(period.section);
+      for (const [k, list] of Object.entries(teacher.rosters || {})) {
+        const [g = '', s = ''] = k.split('||');
+        if (normG(g) === targetG && (!targetS || normS(s) === targetS)) {
+          return { learners: Array.isArray(list) ? list : [], meta: teacher.rosterMeta?.[k] || null };
+        }
+      }
+      return { learners: [], meta: null };
     }
 
     function renderSelectedClass() {
@@ -874,12 +899,18 @@
 
       rosterBox.replaceChildren();
       markControls.clear();
-      const key = `${period.gradeLevel}||${period.section}`;
-      const learners = teacher.rosters?.[key] || [];
+      const resolved = resolveRoster(period);
+      const learners = resolved.learners;
+      currentRosterMeta = resolved.meta;
       currentLearners = learners;
 
       if (!learners.length) {
-        rosterBox.append(el('p', { className: 'ow-note', textContent: 'No cached learners for this section.' }));
+        rosterBox.append(el('p', {
+          className: 'ow-note',
+          textContent: currentRosterMeta?.genuinelyEmpty
+            ? 'No learners are currently enrolled in this class.'
+            : 'Class roster was not cached in the offline snapshot. Reconnect to refresh this class roster.'
+        }));
       } else {
         for (const learner of learners) {
           const confirmed = confirmedMarksByKey.get(`${period.periodId}:${learner.studentId}`) || null;

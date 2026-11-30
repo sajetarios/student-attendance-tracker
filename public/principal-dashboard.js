@@ -1212,7 +1212,56 @@
     await revokeAndRedirectToLogin();
    }catch(error){status(error.message,'error');button.disabled=false;}
   });
-  const me=await getSession();if(!me)return;
+  function hydrateFromOfflineContext(ctx){
+   const school=ctx?.snapshot?.data?.school||{};
+   const pr=ctx?.snapshot?.data?.principal||{};
+   currentRole='PRINCIPAL';
+   currentUserId=ctx?.claims?.accountId||null;
+   if($('roleBadge'))$('roleBadge').textContent='Principal · School oversight';
+   window.AttendigoPalette?.apply(school.brandColor);
+   if($('schoolTitle'))$('schoolTitle').textContent=school.schoolName||'School leadership dashboard';
+   if($('schoolCode'))$('schoolCode').textContent='School '+(school.schoolCode||'');
+   const syncedAt=ctx?.snapshot?.syncedAt?new Date(ctx.snapshot.syncedAt):null;
+   if($('generatedAt'))$('generatedAt').textContent=syncedAt&&Number.isFinite(syncedAt.getTime())
+     ?'Cached snapshot · '+new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'}).format(syncedAt)
+     :'Offline snapshot';
+   if($('activeStudentRecords'))$('activeStudentRecords').textContent=fmt(pr.activeStudents);
+   if($('studentSummaryActive'))$('studentSummaryActive').textContent=fmt(pr.activeStudents);
+   if($('acceptedClassCheckins'))$('acceptedClassCheckins').textContent=fmt(pr.learnersSeenToday);
+   if($('studentSummaryCheckins'))$('studentSummaryCheckins').textContent=fmt(pr.learnersSeenToday);
+   if($('staffTrackedDescription'))$('staffTrackedDescription').textContent='Of '+fmt(pr.activeStaff)+' tracked active staff';
+   if($('principalSchoolAlerts'))$('principalSchoolAlerts').textContent='Offline mode — displaying cached school snapshot. Live approvals, DTR verification, and reporting require an internet connection.';
+   if(Array.isArray(pr.departments)&&pr.departments.length){
+    applyDepartmentOptions({departments:pr.departments.map(d=>({departmentId:d.departmentId,name:d.departmentName}))});
+   }
+   for(const id of ['principalMemoForm','principalLeaveForm','principalObForm']){
+    const form=$(id);
+    if(form)form.querySelectorAll('button[type="submit"]').forEach(b=>{b.disabled=true;});
+   }
+   status('Offline mode — showing your latest verified school snapshot. Online-only approvals and live reports unlock automatically when reconnected.','info');
+  }
+
+  let me=null;
+  try{
+   me=await getSession();
+  }catch(error){
+   if(window.AttendigoInlineOffline?.hydrateNative){
+    const ctx=await window.AttendigoInlineOffline.hydrateNative();
+    if(ctx&&ctx.claims?.role==='PRINCIPAL'){
+     hydrateFromOfflineContext(ctx);
+     window.addEventListener('attendigo:connectivity-restored',()=>{
+      for(const id of ['principalMemoForm','principalLeaveForm','principalObForm']){
+       const form=$(id);
+       if(form)form.querySelectorAll('button[type="submit"]').forEach(b=>{b.disabled=false;});
+      }
+      void load().catch(()=>{});
+     });
+     return;
+    }
+   }
+   throw error;
+  }
+  if(!me)return;
   window.__attendigoVerifiedSession={user:me};
   try{window.dispatchEvent(new CustomEvent('attendigo:session-verified',{detail:{user:me}}));}catch{}
   currentRole=me.role;
@@ -1223,6 +1272,20 @@
   if(currentRole==='PRINCIPAL')void loadMemoAdmin();
   $('principalLeaveForm').hidden=currentRole!=='PRINCIPAL';
   $('principalObForm').hidden=currentRole!=='PRINCIPAL';
+  window.addEventListener('attendigo:connectivity-restored',()=>{
+   for(const id of ['principalMemoForm','principalLeaveForm','principalObForm']){
+    const form=$(id);
+    if(form)form.querySelectorAll('button[type="submit"]').forEach(b=>{b.disabled=false;});
+   }
+   void load().catch(()=>{});
+  });
+  window.addEventListener('attendigo:connectivity-change',event=>{
+   const online=Boolean(event?.detail?.online);
+   for(const id of ['principalMemoForm','principalLeaveForm','principalObForm']){
+    const form=$(id);
+    if(form)form.querySelectorAll('button[type="submit"]').forEach(b=>{b.disabled=!online;});
+   }
+  });
   await load();
  }
  void init().catch(error=>{

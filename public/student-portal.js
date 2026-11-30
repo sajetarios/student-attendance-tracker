@@ -191,8 +191,49 @@
     try { await api('/api/auth/logout', {method:'POST'}); } catch {}
     clearSession(); location.replace('/portal-login.html');
   });
+  function hydrateFromOfflineContext(ctx) {
+    const studentData = ctx?.snapshot?.data?.student || {};
+    const school = ctx?.snapshot?.data?.school || {};
+    const prof = studentData.profile || {};
+    currentUser = ctx.user;
+    profile = prof;
+    $('studentSchoolLabel').textContent = school.schoolName || currentUser?.schoolName || 'STUDENT PORTAL';
+    $('studentWelcome').textContent = `Welcome, ${prof.fullName || currentUser?.displayName || 'Student'}`;
+    $('studentIdValue').textContent = prof.studentId || currentUser?.studentId || '—';
+    $('studentGradeValue').textContent = prof.gradeLevel || '—';
+    $('studentSectionValue').textContent = prof.section || '—';
+    $('studentSpecialProgramValue').textContent = prof.specialProgramCode
+      ? prof.specialProgramCode + ' — ' + prof.specialProgramName
+      : 'Cached offline (reconnect for live details)';
+    $('studentPasswordRequired').hidden = true;
+    $('studentAttendanceSummary').hidden = false;
+    $('studentAttendanceCard').hidden = false;
+    attendanceRecords = Array.isArray(studentData.recentAttendance) ? studentData.recentAttendance : [];
+    $('studentRecordCount').textContent = String(attendanceRecords.length);
+    $('studentSubjectCount').textContent = String(attendanceRecords.filter(record => record.scope === 'CLASS').length);
+    $('studentGateCount').textContent = String(attendanceRecords.filter(record => record.scope === 'SCHOOL').length);
+    updateHistoryFilters();
+    renderAttendance();
+    if (window.StudentClassQrScanner) window.StudentClassQrScanner.enable(currentUser);
+    $('studentPortalFeedback').textContent = ctx.snapshot
+      ? 'Offline mode — showing cached attendance records. Offline class QR scans save securely on this device.'
+      : 'Offline mode — reconnect once to download your cached attendance records.';
+  }
+
   async function init() {
-    const me = await api('/api/auth/me');
+    let me;
+    try {
+      me = await api('/api/auth/me');
+    } catch (error) {
+      if (window.AttendigoInlineOffline?.hydrateNative) {
+        const ctx = await window.AttendigoInlineOffline.hydrateNative();
+        if (ctx && ctx.claims?.role === 'STUDENT') {
+          hydrateFromOfflineContext(ctx);
+          return;
+        }
+      }
+      throw error;
+    }
     window.AttendigoOfflineAccount?.record(me.user,me.expiresAt);
     if (me.user.role !== 'STUDENT') { location.replace(me.user.role === 'PARENT' ? '/parent-portal.html' : '/portal.html'); return; }
     currentUser = me.user;
@@ -215,7 +256,15 @@
     const results = await Promise.allSettled(tasks);
     const failed = results.find(result => result.status === 'rejected');
     if (failed) $('studentPortalFeedback').textContent = failed.reason?.message || 'Some dashboard information could not be loaded.';
-
   }
+
+  window.addEventListener('attendigo:connectivity-restored', () => {
+    if (!currentUser || currentUser.mustChangePassword) return;
+    void window.AttendigoOffline?.sync?.();
+    void Promise.allSettled([loadProfile(), loadAttendance()]).then(() => {
+      $('studentPortalFeedback').textContent = '';
+    });
+  });
+
   init().catch(error => { $('studentPortalFeedback').textContent = error.message || 'Could not load the Student Portal.'; });
 })();

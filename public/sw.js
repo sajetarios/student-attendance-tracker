@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v496-comprehensive-integration";
+const CACHE = "attendigo-v497-seamless-native-offline";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -13,10 +13,10 @@ const OFFLINE_REQUIRED = [
   "/offline-snapshot-store.js?v=1",
   "/offline-qr-client.js?v=1",
   "/offline-dashboard-runtime.js?v=6",
-  "/offline-inline.js?v=2",
-  "/session-guard.js?v=8",
+  "/offline-inline.js?v=3",
+  "/session-guard.js?v=9",
   "/offline-provisioning.js?v=2",
-  "/offline-lifecycle.js?v=3",
+  "/offline-lifecycle.js?v=4",
   "/attendigo-experience.css?v=4",
   "/attendigo-role-workspaces.js?v=5",
   "/attendigo-signature.css?v=15",
@@ -26,14 +26,14 @@ const OFFLINE_REQUIRED = [
   "/app-dialog.js?v=1",
   "/typography.css?v=1",
   "/offline-account-guard.js?v=2",
-  "/offline-attendance.js?v=5",
+  "/offline-attendance.js?v=6",
   "/offline-sheet.js?v=8",
-  "/attendance-sync-center.js?v=3",
-  "/attendance-sync-center.css?v=4",
+  "/attendance-sync-center.js?v=4",
+  "/attendance-sync-center.css?v=5",
   "/gate-offline.js?v=10",
   "/student-qr-offline.js?v=4",
   "/student-qr-offline-page.js?v=5",
-  "/student-qr-scanner.js?v=6",
+  "/student-qr-scanner.js?v=7",
   "/fonts/InterVariable.woff2",
   "/fonts/InterVariable-Italic.woff2",
   "/attendigo-brand.css?v=2",
@@ -88,17 +88,17 @@ const SHELL = [
   "/dashboard-polish.css?v=2",
   "/photo-editor.css?v=2",
   "/photo-editor.js?v=11",
-  "/session-guard.js?v=8",
+  "/session-guard.js?v=9",
   "/flicker-diagnostics.js?v=1",
   "/school-header-responsive.js?v=2",
   "/student-portal-refinement.css?v=3",
-  "/student-portal.js?v=28",
+  "/student-portal.js?v=29",
   "/student-qr-offline.js?v=4",
   "/student-qr-offline.html",
   "/student-qr-offline-page.js?v=5",
   "/vendor/html5-qrcode.min.js",
-  "/student-qr-scanner.js?v=6",
-  "/parent-portal.js?v=6",
+  "/student-qr-scanner.js?v=7",
+  "/parent-portal.js?v=7",
   "/parent-subject.js?v=1",
   "/parent-subject.css?v=1",
   "/parent-push.js?v=3",
@@ -124,7 +124,7 @@ const SHELL = [
   "/class-qr-monitor-embedded.css?v=1",
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
-  "/portal.js?v=254",
+  "/portal.js?v=255",
   "/attendigo-help-topics.js?v=4",
   "/attendigo-help-guide.js?v=4",
   "/attendigo-help.css?v=5",
@@ -166,9 +166,9 @@ const SHELL = [
   "/sardo-monitor.css?v=1",
   "/schedule-form-layout.css?v=15",
   "/parent-dashboard.js?v=4",
-  "/offline-attendance.js?v=5",
+  "/offline-attendance.js?v=6",
   "/offline-provisioning.js?v=2",
-  "/offline-lifecycle.js?v=3",
+  "/offline-lifecycle.js?v=4",
   "/offline-sheet.html",
   "/gate-offline.html",
   "/gate-offline.js?v=10",
@@ -179,9 +179,9 @@ const SHELL = [
   "/manual-folio.css?v=13",
   "/class-attendance-mobile.css?v=1",
   "/recent-class-attendance.css?v=2",
-  "/attendance-sync-center.css?v=4",
-  "/attendance-sync-center.js?v=3",
-  "/manual-folio.js?v=21",
+  "/attendance-sync-center.css?v=5",
+  "/attendance-sync-center.js?v=4",
+  "/manual-folio.js?v=22",
   "/student-portal-accounts.css?v=6",
   "/student-workspace-tabs.css?v=1",
   "/student-portal-accounts.js?v=11",
@@ -207,9 +207,9 @@ const SHELL = [
   "/form-system.css?v=1",
   "/password-visibility.css",
   "/password-visibility.js",
-  "/portal-login.js?v=18",
+  "/portal-login.js?v=19",
   "/login-routing.js",
-  "/principal-dashboard.js?v=27",
+  "/principal-dashboard.js?v=28",
   "/principal-trusted-campus.js?v=4",
   "/campus-location-ui.css?v=1",
   "/principal-dashboard.css?v=18",
@@ -247,9 +247,48 @@ self.addEventListener("install", event => {
   })());
 });
 
-// Public release identifier only; no account/session information is exposed.
-self.addEventListener("message",event=>{
-  if(event.data?.type==="ATTENDIGO_OFFLINE_RELEASE"&&event.ports?.[0])event.ports[0].postMessage({offlineRelease:CACHE});
+const NATIVE_PORTAL_ROUTES = ["/portal.html", "/principal.html", "/student-portal.html", "/parent-portal.html"];
+
+// Public release identifier + bounded native portal shell warming.
+// No account/session information is exposed or stored in SW state.
+self.addEventListener("message", event => {
+  if (event.data?.type === "ATTENDIGO_OFFLINE_RELEASE" && event.ports?.[0]) {
+    event.ports[0].postMessage({ offlineRelease: CACHE });
+    return;
+  }
+  if (event.data?.type === "ATTENDIGO_WARM_PORTAL_SHELL") {
+    const route = typeof event.data.route === "string" ? event.data.route : "";
+    if (!NATIVE_PORTAL_ROUTES.includes(route)) return;
+    const rawAssets = Array.isArray(event.data.assets) ? event.data.assets : [];
+    const safeAssets = [...new Set([route, "/portal-login.html", "/login-routing.js", "/portal-login.js?v=19", ...rawAssets])]
+      .filter(u => {
+        if (typeof u !== "string" || !u.startsWith("/") || u.startsWith("//") || u.startsWith("/api/")) return false;
+        const cleanPath = u.split("?")[0].split("#")[0];
+        if (cleanPath.endsWith(".html") && !NATIVE_PORTAL_ROUTES.includes(cleanPath) && cleanPath !== "/portal-login.html") return false;
+        return true;
+      })
+      .slice(0, 80);
+    event.waitUntil((async () => {
+      try {
+        const cache = await caches.open(CACHE);
+        for (let i = 0; i < safeAssets.length; i += 4) {
+          await Promise.all(safeAssets.slice(i, i + 4).map(async asset => {
+            try {
+              const isHtmlShell = NATIVE_PORTAL_ROUTES.includes(asset) || asset === "/portal-login.html";
+              if (!isHtmlShell) {
+                const existing = await cache.match(asset);
+                if (existing && existing.ok) return;
+              }
+              const res = await fetch(asset, { credentials: "same-origin", cache: "no-store" });
+              if (!res.ok || res.redirected) return;
+              if (isHtmlShell && !(res.headers.get("content-type") || "").includes("text/html")) return;
+              await cache.put(asset, res.clone());
+            } catch {}
+          }));
+        }
+      } catch {}
+    })());
+  }
 });
 
 // Background Sync (when supported by browser): signal open controlled clients
@@ -317,10 +356,14 @@ async function offlineCachedPage(path) {
   try { return await caches.match(path); } catch { return undefined; }
 }
 
-async function offlineNavigationFallback(preferred, allowWelcome = false) {
+async function offlineNavigationFallback(preferred, allowWelcome = false, fallbackToPublicShell = false) {
   if (preferred) {
     const prepared = await offlineCachedPage(preferred);
     if (prepared && prepared.ok) return prepared;
+  }
+  if (fallbackToPublicShell && preferred !== "/offline-dashboard.html") {
+    const publicShell = await offlineCachedPage("/offline-dashboard.html");
+    if (publicShell && publicShell.ok) return publicShell;
   }
   const welcome = allowWelcome ? await offlineCachedPage("/offline-welcome.html") : undefined;
   if (welcome && welcome.ok) return welcome;
@@ -365,7 +408,7 @@ self.addEventListener("fetch", event => {
   if (request.mode === "navigate" && OFFLINE_TOOL_PAGES.includes(url.pathname)) {
     event.respondWith((async () => {
       const canonical = url.pathname;
-      const fallback = () => offlineNavigationFallback(canonical, true);
+      const fallback = () => offlineNavigationFallback(canonical, true, false);
       const controller = typeof AbortController === "function" ? new AbortController() : null;
       const timer = controller && typeof setTimeout === "function" ? setTimeout(() => controller.abort(), 4500) : null;
       try {
@@ -385,32 +428,55 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  // Every normal launch route (including the installed PWA start URL) must
-  // enter the public shell on transport failure, never the old tools page.
+  // Launch routes (/, /index.html, /portal-login.html, /offline-dashboard.html):
+  // Online always prefers live network (preserving 4xx responses).
+  // Offline serves cached /portal-login.html (which discovers a single verified
+  // device lease and opens the canonical native portal) or /offline-dashboard.html.
   if (request.mode === "navigate" && ["/", "/index.html", "/portal-login.html", "/offline-dashboard.html"].includes(url.pathname)) {
     event.respondWith((async () => {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 4500);
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = controller && typeof setTimeout === "function" ? setTimeout(() => controller.abort(), 4500) : null;
       try {
-        const fresh = await fetch(request, { cache: "no-store", signal: controller.signal });
-        if (fresh.status < 500) return fresh;
-      } catch {} finally { clearTimeout(timer); }
-      return offlineNavigationFallback("/offline-dashboard.html", false);
+        const fresh = await fetch(request, { cache: "no-store", ...(controller ? { signal: controller.signal } : {}) });
+        if (fresh.status < 500) {
+          if (url.pathname === "/portal-login.html" && fresh.ok && !fresh.redirected &&
+              (fresh.headers?.get("content-type") || "").includes("text/html")) {
+            try { const cache = await caches.open(CACHE); await cache.put("/portal-login.html", fresh.clone()); } catch {}
+          }
+          return fresh;
+        }
+      } catch {} finally { if (timer !== null) clearTimeout(timer); }
+      if (url.pathname === "/offline-dashboard.html") {
+        return offlineNavigationFallback("/offline-dashboard.html", false, false);
+      }
+      return offlineNavigationFallback("/portal-login.html", false, true);
     })());
     return;
   }
 
-  // Principal and Parent dashboards have no legacy attendance capture screen.
-  // Serve only the public, locked shell on transport failure or server outage.
-  // Never cache the authenticated HTML and never convert a denial into offline access.
-  if (request.mode === "navigate" && ["/principal.html", "/parent-portal.html"].includes(url.pathname)) {
+  // Canonical native portal shells (/portal.html, /principal.html, /student-portal.html, /parent-portal.html):
+  // All four files are static public UI shells with zero embedded user/school PII,
+  // guarded fail-closed by session-guard.js + cryptographic ECDSA P-256 lease verification.
+  // Online: network-first (401/403/428/redirects are ALWAYS authoritative and never cached).
+  // Offline / 5xx outage: serve the cached native portal shell directly so the user
+  // sees the exact identical native dashboard (falling back to /offline-dashboard.html only if uncached).
+  if (NATIVE_PORTAL_ROUTES.includes(url.pathname)) {
     event.respondWith((async () => {
+      if (request.mode !== "navigate") {
+        return await fetch(request, { cache: "no-store" });
+      }
+      const canonical = url.pathname;
       const controller = typeof AbortController === "function" ? new AbortController() : null;
       const timer = controller && typeof setTimeout === "function" ? setTimeout(() => controller.abort(), 4500) : null;
-      const fallback = () => offlineNavigationFallback("/offline-dashboard.html", false);
+      const fallback = () => offlineNavigationFallback(canonical, false, true);
       try {
         const fresh = await fetch(request, { cache: "no-store", ...(controller ? { signal: controller.signal } : {}) });
         if (fresh.status >= 500) return await fallback();
+        if (fresh.ok && !fresh.redirected && (!fresh.url || new URL(fresh.url).pathname === canonical) &&
+            (fresh.headers?.get("content-type") || "").includes("text/html") &&
+            typeof caches !== "undefined") {
+          try { const cache = await caches.open(CACHE); await cache.put(canonical, fresh.clone()); } catch {}
+        }
         return fresh;
       } catch {
         return await fallback();
@@ -421,27 +487,16 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  // Authenticated dashboards are never served from the offline shell cache.
-  if (["/portal.html", "/class-qr-monitor.html", "/principal.html", "/school-memos.html", "/admin-sdo-coordination.html", "/student-portal.html", "/parent-portal.html",
+  // Authenticated utility pages are never served from the offline shell cache.
+  if (["/class-qr-monitor.html", "/school-memos.html", "/admin-sdo-coordination.html",
        "/force-password-change.html", "/attendance-pin.html", "/class-qr-checkin.html", "/staff-lunch-checkin.html", "/leave-form6.html"].includes(url.pathname)) {
-    const fallback = async () => {
-      if (["/portal.html", "/student-portal.html"].includes(url.pathname)) {
-        const nativeShell = await offlineCachedPage("/offline-dashboard.html");
-        if (nativeShell && nativeShell.ok) return nativeShell;
-      }
-      return offlineNavigationFallback(undefined, false);
-    };
     event.respondWith((async () => {
       const controller = request.mode === "navigate" && typeof AbortController === "function" ? new AbortController() : null;
       const timer = controller && typeof setTimeout === "function" ? setTimeout(() => controller.abort(), 4500) : null;
       try {
-        const fresh = await fetch(request, { cache: "no-store", ...(controller ? { signal: controller.signal } : {}) });
-        if (request.mode === "navigate" && fresh.status >= 500 && ["/portal.html", "/student-portal.html"].includes(url.pathname)) {
-          return await fallback();
-        }
-        return fresh;
+        return await fetch(request, { cache: "no-store", ...(controller ? { signal: controller.signal } : {}) });
       } catch (error) {
-        if (request.mode === 'navigate') return await fallback();
+        if (request.mode === 'navigate') return await offlineNavigationFallback(undefined, false);
         throw error;
       } finally {
         if (timer !== null) clearTimeout(timer);

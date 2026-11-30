@@ -51,8 +51,9 @@ test('PWA caches new memo UI and always fetches authenticated portal pages onlin
  const s=read('sw.js');
  for(const file of ['/school-memo-banner.js?v=9','/school-memo-banner.css?v=9',
     '/school-memos-redirect.js?v=1'])assert.ok(s.includes(file),file);
- assert.match(s,/"\/portal\.html", "\/class-qr-monitor\.html", "\/principal\.html", "\/school-memos\.html"/);
- assert.match(s,/fetch\(request, \{ cache: "no-store" \}\)/);
+ assert.match(s,/const NATIVE_PORTAL_ROUTES = \["\/portal\.html", "\/principal\.html"/);
+ assert.match(s,/"\/class-qr-monitor\.html", "\/school-memos\.html"/);
+ assert.match(s,/fetch\(request, \{ cache: "no-store"/);
 });
 
 test('School Memoranda inherits active Light, Dark and Automatic settings across roles',()=>{

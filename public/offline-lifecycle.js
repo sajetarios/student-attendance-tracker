@@ -1,52 +1,208 @@
-/* Portal lifecycle coordinator for automatic offline authorization, encrypted
- * role-scoped snapshot provisioning, renewal, reachability probing, UI theme
- * synchronization, Teacher QR grant policy prefetching, and atomic browser-wide
- * revocation on sign-out or session invalidation.
+/* Portal lifecycle & resilient connectivity coordinator for Attendigo:
+ * - Non-blocking background offline authorization & encrypted snapshot provisioning
+ * - Snapshot completeness & freshness verification (distinguishing genuinely empty
+ *   classes from incomplete/failed/stale provisioning)
+ * - Resilient multi-signal connectivity detection (debouncing, wake/standby grace,
+ *   exponential backoff, Render cold-start/503 detection, zero aggressive polling)
+ * - Native portal shell warming via Service Worker for persistent offline access
+ * - Atomic browser-wide revocation on sign-out or session invalidation
  * Never persists bearer tokens and never deletes queued attendance records. */
 (() => {
   'use strict';
   const ROLES = new Set(['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'PRINCIPAL', 'TEACHER', 'GATE_KEEPER', 'PARENT', 'STUDENT']);
+  const PORTAL_ROUTES = new Set(['/portal.html', '/principal.html', '/student-portal.html', '/parent-portal.html']);
   let lastUser = null;
   let snapshotInFlight = null;
   let persistenceRequested = false;
   let provisioningFlight = null;
   let provisioningIdentity = null;
   let retryTimer = null;
-  let readinessState = {status:'NOT_STARTED'};
-  function publishReadiness(status, detail = {}) {
-    readinessState = {status,...detail};
-    // All seven portals show the real readiness state. No account information
-    // is displayed, and no offline permissions are granted by this indicator.
-    const indicator = document.getElementById?.('offlineDeviceReadiness');
-    if (indicator) {
-      const ready = status === 'READY';
-      const partial = status === 'SNAPSHOT_READY';
-      indicator.hidden = false;
-      indicator.textContent = ready ? 'Offline ready on this device' :
-        partial ? 'Offline class records saved · preparing QR access' :
-        status === 'PREPARING' ? 'Preparing offline access…' :
-        status === 'LOCKED' || status === 'ACCOUNT_CHANGED' ? 'Offline access locked · reconnect and sign in' :
-        'Offline access not ready · reconnect to finish preparation';
-      indicator.dataset.ready = ready ? 'true' : 'false';
-    }
-    try { window.dispatchEvent(new CustomEvent('attendigo:offline-readiness', {detail:readinessState})); } catch {}
-  }
-  function retryPreparation(user) {
-    if (retryTimer !== null) clearTimeout(retryTimer);
-    retryTimer = setTimeout(() => {
-      retryTimer = null;
-      if (lastUser === user && navigator.onLine !== false && !document.hidden)
-        void provisionAndSnapshot(user);
-    }, 15000);
-  }
+  let retryAttempts = 0;
+  let readinessState = { status: 'NOT_STARTED', complete: false, syncedAt: null, summary: null };
+
   const lifecycleDiag = {
     lastProvisionStatus: null,
     lastProvisionAt: null,
     lastSnapshotStatus: null,
     lastSnapshotAt: null,
+    lastCompleteness: null,
     qrGrantsFetched: 0,
-    qrGrantsSkipped: 0
+    qrGrantsSkipped: 0,
+    shellWarmRequested: false
   };
+
+  function todayManilaIso(nowMs = Date.now()) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit'
+      }).formatToParts(new Date(nowMs));
+      const y = parts.find(p => p.type === 'year')?.value;
+      const m = parts.find(p => p.type === 'month')?.value;
+      const d = parts.find(p => p.type === 'day')?.value;
+      if (y && m && d) return `${y}-${m}-${d}`;
+    } catch {}
+    return new Date(nowMs + 8 * 3600000).toISOString().slice(0, 10);
+  }
+
+  function normalizeGrade(value) {
+    return String(value ?? '').trim().toLowerCase().replace(/^grade\s*/i, '');
+  }
+  function normalizeSection(value) {
+    return String(value ?? '').trim().toLowerCase().replace(/[\s._-]+/g, '');
+  }
+
+  function findRosterEntry(teacher, gradeLevel, section) {
+    const rosters = teacher?.rosters;
+    if (!rosters || typeof rosters !== 'object') return { found: false, learners: [], meta: null, key: null };
+    const metaMap = teacher?.rosterMeta || {};
+    const exactKey = `${gradeLevel ?? ''}||${section ?? ''}`;
+    if (Object.hasOwn(rosters, exactKey) && Array.isArray(rosters[exactKey])) {
+      return { found: true, learners: rosters[exactKey], meta: metaMap[exactKey] || null, key: exactKey };
+    }
+    const targetGrade = normalizeGrade(gradeLevel);
+    const targetSec = normalizeSection(section);
+    for (const [k, list] of Object.entries(rosters)) {
+      if (!Array.isArray(list)) continue;
+      const [g, s = ''] = k.split('||');
+      if (normalizeGrade(g) === targetGrade && normalizeSection(s) === targetSec) {
+        return { found: true, learners: list, meta: metaMap[k] || null, key: k };
+      }
+    }
+    return { found: false, learners: [], meta: null, key: null };
+  }
+
+  function validateSnapshotCompleteness(role, snapshot, nowMs = Date.now()) {
+    if (!snapshot || !snapshot.data || typeof snapshot.data !== 'object') {
+      return { complete: false, reason: 'NO_SNAPSHOT', fresh: false };
+    }
+    const data = snapshot.data;
+    const serverDate = snapshot.serverDate || data.serverDate || null;
+    const today = todayManilaIso(nowMs);
+    const fresh = Boolean(!serverDate || String(serverDate).slice(0, 10) === today);
+    if (!data.school || !data.school.schoolName) {
+      return { complete: false, reason: 'MISSING_SCHOOL_IDENTITY', fresh };
+    }
+    if (role === 'TEACHER') {
+      const t = data.teacher;
+      if (!t || !Array.isArray(t.periods) || !t.rosters || typeof t.rosters !== 'object') {
+        return { complete: false, reason: 'MISSING_TEACHER_DATA', fresh };
+      }
+      const requiredSections = [];
+      for (const p of t.periods) {
+        if (p?.schedulePolicy?.code === 'OUTSIDE_EFFECTIVE_DATES' || p?.authorizedToday === false) continue;
+        if (p?.gradeLevel != null && String(p.gradeLevel).trim()) {
+          requiredSections.push({ gradeLevel: p.gradeLevel, section: p.section ?? '' });
+        }
+      }
+      for (const adv of (t.adviserAssignments || [])) {
+        if (adv?.gradeLevel != null && String(adv.gradeLevel).trim()) {
+          requiredSections.push({ gradeLevel: adv.gradeLevel, section: adv.section ?? '' });
+        }
+      }
+      let missingRosters = 0;
+      let totalLearners = 0;
+      const seenIds = new Set();
+      for (const sec of requiredSections) {
+        const entry = findRosterEntry(t, sec.gradeLevel, sec.section);
+        const metaInvalid = Boolean(t.rosterMeta && (!entry.meta || entry.meta.provisioned !== true));
+        if (!entry.found || metaInvalid) {
+          missingRosters += 1;
+        } else {
+          for (const l of entry.learners) if (l?.studentId) seenIds.add(l.studentId);
+        }
+      }
+      totalLearners = seenIds.size;
+      if (missingRosters > 0) {
+        return {
+          complete: false,
+          reason: 'MISSING_TEACHER_ROSTERS',
+          fresh,
+          missingRosters,
+          totalPeriods: t.periods.length,
+          totalLearners
+        };
+      }
+      if (t.periods.length > 0 && !t.rosterMeta) {
+        // Upgrade older v1 cached snapshots that lacked rosterMeta completeness tracking
+        return {
+          complete: false,
+          reason: 'UPGRADE_SNAPSHOT_SCHEMA',
+          fresh,
+          totalPeriods: t.periods.length,
+          totalLearners
+        };
+      }
+      return {
+        complete: true,
+        reason: fresh ? 'OK' : 'STALE_DATE',
+        fresh,
+        totalPeriods: t.periods.length,
+        totalLearners,
+        syncedAt: snapshot.syncedAt || null,
+        serverDate
+      };
+    }
+    if (role === 'GATE_KEEPER') {
+      const dir = data.directory;
+      if (!dir || !Array.isArray(dir.learners) || !Array.isArray(dir.staff)) {
+        return { complete: false, reason: 'MISSING_GATE_DIRECTORY', fresh };
+      }
+      return {
+        complete: true,
+        reason: fresh ? 'OK' : 'STALE_DATE',
+        fresh,
+        learnersCount: dir.learners.length,
+        staffCount: dir.staff.length,
+        syncedAt: snapshot.syncedAt || null,
+        serverDate
+      };
+    }
+    if (role === 'STUDENT') {
+      const st = data.student;
+      if (!st || !st.profile || !Array.isArray(st.recentAttendance)) {
+        return { complete: false, reason: 'MISSING_STUDENT_DATA', fresh };
+      }
+      return { complete: true, reason: fresh ? 'OK' : 'STALE_DATE', fresh, syncedAt: snapshot.syncedAt || null, serverDate };
+    }
+    if (role === 'PARENT') {
+      const pa = data.parent;
+      if (!pa || !Array.isArray(pa.children)) {
+        return { complete: false, reason: 'MISSING_PARENT_DATA', fresh };
+      }
+      return { complete: true, reason: fresh ? 'OK' : 'STALE_DATE', fresh, childrenCount: pa.children.length, syncedAt: snapshot.syncedAt || null, serverDate };
+    }
+    if (role === 'SCHOOL_ADMIN' && !data.schoolAdmin) return { complete: false, reason: 'MISSING_ADMIN_DATA', fresh };
+    if (role === 'DEPARTMENT_HEAD' && !data.departmentHead) return { complete: false, reason: 'MISSING_DEPT_DATA', fresh };
+    if (role === 'PRINCIPAL' && !data.principal) return { complete: false, reason: 'MISSING_PRINCIPAL_DATA', fresh };
+    return { complete: true, reason: fresh ? 'OK' : 'STALE_DATE', fresh, syncedAt: snapshot.syncedAt || null, serverDate };
+  }
+
+  function publishReadiness(status, detail = {}) {
+    readinessState = { status, ...detail };
+    // Keep the legacy page-top paragraph hidden so the Attendance Sync Center
+    // serves as the single primary status indicator without redundant banners.
+    const indicator = document.getElementById?.('offlineDeviceReadiness');
+    if (indicator) {
+      indicator.hidden = true;
+      indicator.dataset.ready = status === 'READY' ? 'true' : 'false';
+      indicator.dataset.status = status;
+    }
+    try { window.dispatchEvent(new CustomEvent('attendigo:offline-readiness', { detail: readinessState })); } catch {}
+  }
+
+  function retryPreparation(user) {
+    if (retryTimer !== null) clearTimeout(retryTimer);
+    retryAttempts = Math.min(retryAttempts + 1, 5);
+    const delays = [5000, 12000, 25000, 45000, 60000];
+    const delay = delays[retryAttempts - 1] || 60000;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (lastUser === user && navigator.onLine !== false && !document.hidden) {
+        void provisionAndSnapshot(user);
+      }
+    }, delay);
+    retryTimer?.unref?.();
+  }
 
   function captureUiPreferences(claims, schoolBrandColor) {
     let preference = 'light';
@@ -56,7 +212,7 @@
       let stored = typeof localStorage !== 'undefined' ? localStorage.getItem(accountKey) : null;
       if (!stored && claims.role === 'PRINCIPAL' && typeof localStorage !== 'undefined') {
         const principalStored = localStorage.getItem('attendigo.principal.theme');
-        if (principalStored === 'light' || principalStored === 'dark') stored = principalStored;
+        if (principalStored === 'light' || principalStored === 'dark' || principalStored === 'system') stored = principalStored;
       }
       if (stored === 'light' || stored === 'dark' || stored === 'system') preference = stored;
       const domTheme = document.documentElement?.dataset?.uiTheme || document.documentElement?.dataset?.theme;
@@ -72,11 +228,23 @@
     if (!brandColor && /^#[0-9a-f]{6}$/i.test(String(schoolBrandColor || ''))) {
       brandColor = String(schoolBrandColor);
     }
-    return { themePreference: preference, resolvedTheme: resolved, brandColor };
+    const entitlementFeatures = window.__attendigoSchoolEntitlements?.features && typeof window.__attendigoSchoolEntitlements.features === 'object'
+      ? { ...window.__attendigoSchoolEntitlements.features }
+      : null;
+    const entitlementConfigured = typeof window.__attendigoSchoolEntitlements?.configured === 'boolean'
+      ? window.__attendigoSchoolEntitlements.configured
+      : null;
+    return {
+      themePreference: preference,
+      resolvedTheme: resolved,
+      brandColor,
+      ...(entitlementFeatures ? { entitlementFeatures } : {}),
+      ...(entitlementConfigured !== null ? { entitlementConfigured } : {})
+    };
   }
 
   async function checkReachability(timeoutMs = 4000) {
-    if (navigator.onLine === false) return { ok: false, dbAvailable: false, offline: true };
+    if (navigator.onLine === false) return { ok: false, dbAvailable: false, offline: true, reason: 'BROWSER_OFFLINE' };
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
@@ -86,18 +254,234 @@
         ...(controller ? { signal: controller.signal } : {})
       });
       const data = await res.json().catch(() => ({}));
+      const serverStarting = res.status === 502 || res.status === 503 || res.status === 504;
       return {
-        ok: Boolean(res.ok && data.ok),
+        ok: Boolean(res.ok && data.ok && data.dbAvailable !== false),
         dbAvailable: Boolean(data.dbAvailable),
         offlineSigningConfigured: Boolean(data.offlineSigningConfigured),
         status: res.status,
+        serverUnavailable: serverStarting || (res.ok && data.dbAvailable === false),
+        reason: serverStarting ? 'SERVER_STARTUP_OR_OUTAGE' : (res.ok && data.dbAvailable === false ? 'DB_UNAVAILABLE' : (res.ok ? 'OK' : 'HTTP_' + res.status)),
         serverTime: data.serverTime || null
       };
-    } catch {
-      return { ok: false, dbAvailable: false, unreachable: true };
+    } catch (err) {
+      const timedOut = err?.name === 'AbortError';
+      return {
+        ok: false,
+        dbAvailable: false,
+        unreachable: true,
+        timedOut,
+        reason: timedOut ? 'PROBE_TIMEOUT' : 'NETWORK_UNREACHABLE'
+      };
     } finally {
       if (timer !== null) clearTimeout(timer);
     }
+  }
+
+  // ---- Resilient Connectivity Manager (shared across all 7 portals) ----
+  const connectivity = {
+    state: navigator.onLine === false ? 'OFFLINE' : 'ONLINE',
+    online: navigator.onLine !== false,
+    serverReachable: navigator.onLine !== false,
+    dbAvailable: navigator.onLine !== false,
+    reason: navigator.onLine === false ? 'BROWSER_OFFLINE' : 'INITIAL',
+    lastCheckedAt: null,
+    lastOnlineAt: navigator.onLine !== false ? new Date().toISOString() : null,
+    consecutiveFailures: 0,
+    transitionTimestamps: [],
+    lastHiddenAt: null,
+    standbyGraceUntil: 0,
+    probeInFlight: null,
+    offlineDebounceTimer: null,
+    wakeSettleTimer: null,
+    backoffTimer: null,
+    heartbeatTimer: null
+  };
+
+  function getConnectivityState() {
+    return {
+      state: connectivity.state,
+      online: connectivity.state === 'ONLINE',
+      browserOnline: navigator.onLine !== false,
+      serverReachable: connectivity.serverReachable,
+      dbAvailable: connectivity.dbAvailable,
+      reason: connectivity.reason,
+      lastCheckedAt: connectivity.lastCheckedAt,
+      lastOnlineAt: connectivity.lastOnlineAt,
+      consecutiveFailures: connectivity.consecutiveFailures
+    };
+  }
+
+  function recordTransition(nextState, detail = {}) {
+    const prevState = connectivity.state;
+    const now = Date.now();
+    connectivity.transitionTimestamps = connectivity.transitionTimestamps.filter(t => now - t < 30000);
+    if (prevState !== nextState) {
+      connectivity.transitionTimestamps.push(now);
+    }
+    let resolvedState = nextState;
+    if (nextState !== 'ONLINE' && nextState !== 'OFFLINE' && connectivity.transitionTimestamps.length >= 4) {
+      resolvedState = 'INTERMITTENT';
+    }
+    connectivity.state = resolvedState;
+    connectivity.online = resolvedState === 'ONLINE';
+    if (detail.serverReachable !== undefined) connectivity.serverReachable = detail.serverReachable;
+    if (detail.dbAvailable !== undefined) connectivity.dbAvailable = detail.dbAvailable;
+    if (detail.reason) connectivity.reason = detail.reason;
+    connectivity.lastCheckedAt = new Date().toISOString();
+    if (resolvedState === 'ONLINE') {
+      connectivity.lastOnlineAt = connectivity.lastCheckedAt;
+      connectivity.consecutiveFailures = 0;
+    }
+    const snapshot = getConnectivityState();
+    try {
+      window.dispatchEvent(new CustomEvent('attendigo:connectivity-change', {
+        detail: { ...snapshot, previousState: prevState }
+      }));
+    } catch {}
+
+    if (prevState !== 'ONLINE' && resolvedState === 'ONLINE') {
+      try {
+        window.dispatchEvent(new CustomEvent('attendigo:connectivity-restored', { detail: snapshot }));
+      } catch {}
+      if (lastUser) void provisionAndSnapshot(lastUser);
+      if (window.AttendigoOffline?.sync) void window.AttendigoOffline.sync();
+    }
+    scheduleConnectivityNextCheck();
+  }
+
+  function scheduleConnectivityNextCheck() {
+    if (connectivity.backoffTimer !== null) { clearTimeout(connectivity.backoffTimer); connectivity.backoffTimer = null; }
+    if (connectivity.heartbeatTimer !== null) { clearTimeout(connectivity.heartbeatTimer); connectivity.heartbeatTimer = null; }
+    if (document.hidden) return;
+    if (connectivity.state === 'ONLINE') {
+      // Gentle heartbeat only while visible & healthy (60s, never aggressive polling).
+      connectivity.heartbeatTimer = setTimeout(() => {
+        connectivity.heartbeatTimer = null;
+        if (!document.hidden && connectivity.state === 'ONLINE' && navigator.onLine !== false) {
+          void probeConnectivity({ trigger: 'heartbeat' });
+        }
+      }, 60000);
+      connectivity.heartbeatTimer?.unref?.();
+      return;
+    }
+    if (navigator.onLine === false) return; // Wait for browser 'online' event in airplane mode.
+    const step = Math.min(connectivity.consecutiveFailures, 4);
+    const baseMs = [5000, 10000, 20000, 30000, 30000][step] || 30000;
+    const jitter = Math.floor(Math.random() * 1500);
+    connectivity.backoffTimer = setTimeout(() => {
+      connectivity.backoffTimer = null;
+      if (!document.hidden && navigator.onLine !== false) {
+        void probeConnectivity({ trigger: 'backoff' });
+      }
+    }, baseMs + jitter);
+    connectivity.backoffTimer?.unref?.();
+  }
+
+  async function probeConnectivity({ trigger = 'manual', forceImmediate = false } = {}) {
+    if (navigator.onLine === false) {
+      connectivity.consecutiveFailures += 1;
+      recordTransition('OFFLINE', { serverReachable: false, dbAvailable: false, reason: 'BROWSER_OFFLINE' });
+      return getConnectivityState();
+    }
+    if (connectivity.probeInFlight) return connectivity.probeInFlight;
+    const run = (async () => {
+      try {
+        const health = await checkReachability(4000);
+        if (health.ok && health.dbAvailable) {
+          recordTransition('ONLINE', { serverReachable: true, dbAvailable: true, reason: 'OK' });
+          return getConnectivityState();
+        }
+        connectivity.consecutiveFailures += 1;
+        const inStandbyGrace = Date.now() < connectivity.standbyGraceUntil;
+        // Require 2 consecutive failures while browser reports online (or during wake grace)
+        // to avoid flickering into offline mode on transient radio/standby hiccups.
+        if (!forceImmediate && connectivity.state === 'ONLINE' && (inStandbyGrace || connectivity.consecutiveFailures < 2)) {
+          const retryMs = inStandbyGrace ? 1500 : 1200;
+          if (connectivity.backoffTimer !== null) clearTimeout(connectivity.backoffTimer);
+          connectivity.backoffTimer = setTimeout(() => {
+            connectivity.backoffTimer = null;
+            if (!document.hidden) void probeConnectivity({ trigger: 'confirm-failure' });
+          }, retryMs);
+          connectivity.backoffTimer?.unref?.();
+          return getConnectivityState();
+        }
+        const nextState = health.offline ? 'OFFLINE'
+          : health.serverUnavailable ? 'SERVER_UNAVAILABLE'
+          : 'SERVER_UNAVAILABLE';
+        recordTransition(nextState, {
+          serverReachable: false,
+          dbAvailable: Boolean(health.dbAvailable),
+          reason: health.reason || 'SERVER_UNREACHABLE'
+        });
+        return getConnectivityState();
+      } finally {
+        if (connectivity.probeInFlight === run) connectivity.probeInFlight = null;
+      }
+    })();
+    connectivity.probeInFlight = run;
+    return run;
+  }
+
+  function reportTransportFailure(reason = 'API_TRANSPORT_ERROR') {
+    if (navigator.onLine === false) {
+      recordTransition('OFFLINE', { serverReachable: false, dbAvailable: false, reason: 'BROWSER_OFFLINE' });
+      return;
+    }
+    if (connectivity.state === 'ONLINE') {
+      void probeConnectivity({ trigger: reason });
+    }
+  }
+
+  function reportOnlineSuccess() {
+    if (connectivity.state !== 'ONLINE') {
+      recordTransition('ONLINE', { serverReachable: true, dbAvailable: true, reason: 'API_SUCCESS' });
+    } else {
+      connectivity.consecutiveFailures = 0;
+      connectivity.lastOnlineAt = new Date().toISOString();
+    }
+  }
+
+  function handleWakeOrResume(source) {
+    if (document.hidden) return;
+    const hiddenDuration = connectivity.lastHiddenAt ? Date.now() - connectivity.lastHiddenAt : 0;
+    connectivity.lastHiddenAt = null;
+    if (hiddenDuration >= 5000 || source === 'resume' || source === 'pageshow') {
+      // Allow mobile Wi-Fi/cellular radio a short settle window after standby/screen unlock.
+      connectivity.standbyGraceUntil = Date.now() + 4500;
+      if (connectivity.wakeSettleTimer !== null) clearTimeout(connectivity.wakeSettleTimer);
+      connectivity.wakeSettleTimer = setTimeout(() => {
+        connectivity.wakeSettleTimer = null;
+        if (!document.hidden) {
+          void probeConnectivity({ trigger: source });
+        }
+      }, 650);
+      connectivity.wakeSettleTimer?.unref?.();
+    } else {
+      scheduleConnectivityNextCheck();
+    }
+  }
+
+  function warmNativePortalShell() {
+    try {
+      const route = window.location?.pathname;
+      if (!PORTAL_ROUTES.has(route)) return;
+      const worker = navigator.serviceWorker?.controller;
+      if (!worker || typeof worker.postMessage !== 'function') return;
+      const assets = new Set([route, '/portal-login.html', '/login-routing.js', '/portal-login.js?v=19']);
+      if (typeof document.querySelectorAll === 'function') {
+        for (const link of document.querySelectorAll('link[rel="stylesheet"][href], link[rel="preload"][href], link[rel="icon"][href], link[rel="apple-touch-icon"][href]')) {
+          const href = link.getAttribute?.('href');
+          if (href && href.startsWith('/') && !href.startsWith('/api/')) assets.add(href);
+        }
+        for (const script of document.querySelectorAll('script[src]')) {
+          const src = script.getAttribute?.('src');
+          if (src && src.startsWith('/') && !src.startsWith('/api/')) assets.add(src);
+        }
+      }
+      lifecycleDiag.shellWarmRequested = true;
+      worker.postMessage({ type: 'ATTENDIGO_WARM_PORTAL_SHELL', route, assets: [...assets] });
+    } catch {}
   }
 
   async function refreshTeacherQrGrants(claims, snapshotData) {
@@ -220,15 +604,25 @@
     return false;
   }
 
-  async function refreshSnapshot(claims) {
+  async function refreshSnapshot(claims, { forceFull = false } = {}) {
     if (!claims || !window.AttendigoOfflineSnapshots) return { status: 'SKIPPED' };
     if (snapshotInFlight) return snapshotInFlight;
     snapshotInFlight = (async () => {
       try {
-        const etag = await window.AttendigoOfflineSnapshots.getEtag(claims);
+        let etag = forceFull ? null : await window.AttendigoOfflineSnapshots.getEtag(claims);
+        // If local cached snapshot is missing or a v2 snapshot is incomplete, bypass ETag to download full snapshot.
+        if (etag) {
+          const existing = await window.AttendigoOfflineSnapshots.read(claims);
+          if (!existing?.data) {
+            etag = null;
+          } else if (existing.data.teacher?.rosterMeta || (existing.snapshotVersion && existing.snapshotVersion >= 2)) {
+            const check = validateSnapshotCompleteness(claims.role, existing);
+            if (!check.complete) etag = null;
+          }
+        }
         const headers = etag ? { 'If-None-Match': etag } : {};
         const controller = typeof AbortController === 'function' ? new AbortController() : null;
-        const timer = controller ? setTimeout(() => controller.abort(), 10000) : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 12000) : null;
         let res;
         try {
           res = await fetch('/api/offline/snapshot', {
@@ -242,11 +636,13 @@
           if (timer !== null) clearTimeout(timer);
         }
         if (res.status === 304) {
-          // Even when the DB snapshot ETag is unchanged, refresh missing Teacher QR
-          // grants (e.g., after signing key configuration or morning login) and
-          // sync any updated Attendigo theme preference into the cached snapshot.
           try {
             const cached = await window.AttendigoOfflineSnapshots.read(claims);
+            if (!cached?.data || ((cached.data.teacher?.rosterMeta || (cached.snapshotVersion && cached.snapshotVersion >= 2)) && !validateSnapshotCompleteness(claims.role, cached).complete)) {
+              // Local copy is missing or v2-incomplete despite 304; re-fetch without ETag.
+              snapshotInFlight = null;
+              return await refreshSnapshot(claims, { forceFull: true });
+            }
             if (cached?.data) {
               const latestUi = captureUiPreferences(claims, cached.data.school?.brandColor);
               const uiChanged = JSON.stringify(cached.data.uiPreferences || null) !== JSON.stringify(latestUi);
@@ -285,15 +681,11 @@
           ...payload.data,
           uiPreferences: captureUiPreferences(claims, payload.data?.school?.brandColor)
         };
-        // Persist the base snapshot before optional network QR enrichment. An
-        // interruption must not discard the already downloaded roster/schedule.
         if (claims.role === 'TEACHER') {
           const previous = await window.AttendigoOfflineSnapshots.read(claims);
-          // Avoid replacing a complete same-day snapshot with a partial one
-          // during a routine refresh. A fresh epoch must first save its base.
           if (!previous || previous.serverDate !== payload.serverDate) {
-            await window.AttendigoOfflineSnapshots.save(claims, {...payload, data:enrichedData});
-            publishReadiness('SNAPSHOT_READY',{role:claims.role});
+            await window.AttendigoOfflineSnapshots.save(claims, { ...payload, data: enrichedData });
+            publishReadiness('SNAPSHOT_READY', { role: claims.role, complete: false });
           }
         }
         enrichedData = await refreshTeacherQrGrants(claims, enrichedData);
@@ -318,10 +710,9 @@
   }
 
   function provisionAndSnapshot(user) {
-    const identity = JSON.stringify([user?.role,user?.schoolId,user?.studentAccountId || user?.userId,user?.departmentId ?? null]);
+    const identity = JSON.stringify([user?.role, user?.schoolId, user?.studentAccountId || user?.userId, user?.departmentId ?? null]);
     if (provisioningFlight) {
       if (provisioningIdentity === identity) return provisioningFlight;
-      // A verified identity change must not inherit the previous account's result.
       return provisioningFlight.catch(() => {}).then(() => provisionAndSnapshot(user));
     }
     provisioningIdentity = identity;
@@ -334,10 +725,7 @@
       return { status: 'INELIGIBLE' };
     }
     lastUser = user;
-    publishReadiness('PREPARING');
-    // On a cookie-restored cold browser reopen, sessionStorage may be empty until
-    // portal scripts finish loading; sync the server-verified user identity (never
-    // a bearer token) so unified outbox auto-sync and Sync Center resolve the owner.
+    publishReadiness('PREPARING', { role: user.role, complete: false });
     try {
       const existing = JSON.parse(sessionStorage.getItem('schoolAttendance.user') || '{}');
       const incomingId = user.role === 'STUDENT' ? (user.studentAccountId || user.userId) : user.userId;
@@ -353,7 +741,7 @@
       void window.AttendigoOffline.requestPersistentStorage();
     }
     if (!window.AttendigoOfflineProvisioning?.provision) {
-      publishReadiness('UNAVAILABLE', {reason:'PROVISIONING_MODULE'});
+      publishReadiness('UNAVAILABLE', { reason: 'PROVISIONING_MODULE', complete: false });
       retryPreparation(user);
       return { status: 'UNAVAILABLE' };
     }
@@ -365,22 +753,41 @@
       if (claims) {
         const refreshed = await refreshSnapshot(claims);
         const snapshot = await window.AttendigoOfflineSnapshots?.read?.(claims);
-        if (snapshot && ['SAVED','UNCHANGED'].includes(refreshed?.status)) {
-          publishReadiness('READY', {role:claims.role, expiresAt:claims.expiresAt});
+        const completeness = validateSnapshotCompleteness(claims.role, snapshot);
+        lifecycleDiag.lastCompleteness = completeness;
+        if (snapshot && ['SAVED', 'UNCHANGED'].includes(refreshed?.status) && completeness.complete) {
+          retryAttempts = 0;
+          warmNativePortalShell();
+          publishReadiness('READY', {
+            role: claims.role,
+            expiresAt: claims.expiresAt,
+            syncedAt: snapshot.syncedAt || null,
+            serverDate: snapshot.serverDate || null,
+            complete: true,
+            summary: completeness
+          });
           if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
+        } else if (snapshot && !completeness.complete) {
+          publishReadiness('INCOMPLETE', {
+            role: claims.role,
+            reason: completeness.reason,
+            complete: false,
+            summary: completeness
+          });
+          retryPreparation(user);
         } else {
-          publishReadiness('SNAPSHOT_UNAVAILABLE', {role:claims.role});
+          publishReadiness('SNAPSHOT_UNAVAILABLE', { role: claims.role, complete: false });
           retryPreparation(user);
         }
       } else {
-        publishReadiness('AUTHORIZATION_UNAVAILABLE');
+        publishReadiness('AUTHORIZATION_UNAVAILABLE', { complete: false });
         retryPreparation(user);
       }
     } else if (result?.status === 'LOCKED' || result?.status === 'ACCOUNT_CHANGED') {
-      publishReadiness(result.status,{reason:result.reason,httpStatus:result.httpStatus});
+      publishReadiness(result.status, { reason: result.reason, httpStatus: result.httpStatus, complete: false });
       await window.AttendigoOfflineSnapshots?.clearAll?.();
     } else {
-      publishReadiness(result?.status || 'UNAVAILABLE',{reason:result?.reason,httpStatus:result?.httpStatus});
+      publishReadiness(result?.status || 'UNAVAILABLE', { reason: result?.reason, httpStatus: result?.httpStatus, complete: false });
       retryPreparation(user);
     }
     if (result?.status !== 'LOCKED' && result?.status !== 'ACCOUNT_CHANGED' &&
@@ -392,9 +799,11 @@
 
   async function revokeAll() {
     lastUser = null;
+    retryAttempts = 0;
     if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
-    publishReadiness('LOCKED');
+    publishReadiness('LOCKED', { complete: false });
     try { window.__attendigoVerifiedSession = null; } catch {}
+    try { window.__attendigoOfflineContext = null; } catch {}
     try { window.AttendigoOfflineAccount?.clear?.(); } catch {}
     try { await window.AttendigoOfflineAuthorizationStore?.revokeAll?.(); } catch {}
     try { await window.AttendigoOfflineSnapshots?.clearAll?.(); } catch {}
@@ -410,13 +819,31 @@
     } catch {}
   }
 
+  // ---- Lifecycle event bindings (single consolidated set) ----
   window.addEventListener('attendigo:session-verified', event => {
     const user = event?.detail?.user;
+    reportOnlineSuccess();
     if (user) void provisionAndSnapshot(user);
   });
 
+  window.addEventListener('offline', () => {
+    if (connectivity.offlineDebounceTimer !== null) clearTimeout(connectivity.offlineDebounceTimer);
+    connectivity.offlineDebounceTimer = setTimeout(() => {
+      connectivity.offlineDebounceTimer = null;
+      if (navigator.onLine === false) {
+        recordTransition('OFFLINE', { serverReachable: false, dbAvailable: false, reason: 'BROWSER_OFFLINE' });
+      }
+    }, 300);
+    connectivity.offlineDebounceTimer?.unref?.();
+  });
+
   window.addEventListener('online', () => {
-    if (lastUser) void provisionAndSnapshot(lastUser);
+    if (connectivity.offlineDebounceTimer !== null) { clearTimeout(connectivity.offlineDebounceTimer); connectivity.offlineDebounceTimer = null; }
+    retryAttempts = 0;
+    if (connectivity.state !== 'ONLINE') {
+      recordTransition('RECONNECTING', { serverReachable: false, reason: 'BROWSER_ONLINE' });
+    }
+    void probeConnectivity({ trigger: 'online-event' });
   });
 
   document.addEventListener('dashboard-theme-change', () => {
@@ -437,22 +864,54 @@
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && navigator.onLine !== false && lastUser) {
-      void provisionAndSnapshot(lastUser);
+    if (document.hidden) {
+      connectivity.lastHiddenAt = Date.now();
+      if (connectivity.backoffTimer !== null) { clearTimeout(connectivity.backoffTimer); connectivity.backoffTimer = null; }
+      if (connectivity.heartbeatTimer !== null) { clearTimeout(connectivity.heartbeatTimer); connectivity.heartbeatTimer = null; }
+      return;
     }
+    handleWakeOrResume('visibilitychange');
+    if (navigator.onLine !== false && lastUser) {
+      // Gently refresh in background if readiness was not yet complete.
+      if (readinessState.status !== 'READY') void provisionAndSnapshot(lastUser);
+    }
+  });
+
+  window.addEventListener('pageshow', event => {
+    if (event?.persisted) handleWakeOrResume('pageshow');
+  });
+  window.addEventListener('focus', () => {
+    if (!document.hidden && connectivity.state !== 'ONLINE' && navigator.onLine !== false) {
+      handleWakeOrResume('focus');
+    }
+  });
+  document.addEventListener('resume', () => handleWakeOrResume('resume'));
+  document.addEventListener('freeze', () => { connectivity.lastHiddenAt = Date.now(); });
+
+  window.AttendigoConnectivity = Object.freeze({
+    getState: getConnectivityState,
+    isOnline: () => connectivity.state === 'ONLINE',
+    probe: probeConnectivity,
+    reportTransportFailure,
+    reportOnlineSuccess
   });
 
   window.AttendigoOfflineLifecycle = Object.freeze({
     checkReachability,
     provisionAndSnapshot,
     refreshSnapshot,
+    validateSnapshotCompleteness,
+    findRosterEntry,
+    warmNativePortalShell,
     revokeAll,
     signOut,
-    getDiagnostics: () => ({ ...lifecycleDiag }),
-    getReadiness: () => ({...readinessState})
+    getConnectivity: getConnectivityState,
+    getDiagnostics: () => ({ ...lifecycleDiag, connectivity: getConnectivityState() }),
+    getReadiness: () => ({ ...readinessState })
   });
 
   if (window.__attendigoVerifiedSession?.user) {
     void provisionAndSnapshot(window.__attendigoVerifiedSession.user);
   }
+  scheduleConnectivityNextCheck();
 })();

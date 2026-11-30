@@ -14,8 +14,23 @@
   };
   const statusNames = { PENDING: 'Waiting to sync', REVIEW: 'Needs review' };
   const role = () => {
-    try { return JSON.parse(sessionStorage.getItem(userKey) || '{}'); }
-    catch { return {}; }
+    try {
+      const parsed = JSON.parse(sessionStorage.getItem(userKey) || '{}');
+      if (parsed && (parsed.role || parsed.schoolId)) return parsed;
+    } catch {}
+    try {
+      const ctx = window.AttendigoInlineOffline?.getContext?.();
+      if (ctx?.user) return ctx.user;
+      if (ctx?.claims) {
+        return {
+          role: ctx.claims.role,
+          schoolId: ctx.claims.schoolId,
+          userId: ctx.claims.role === 'STUDENT' ? null : ctx.claims.accountId,
+          studentAccountId: ctx.claims.role === 'STUDENT' ? ctx.claims.accountId : null
+        };
+      }
+    } catch {}
+    return {};
   };
   const time = value => {
     if (!value || !Number.isFinite(new Date(value).getTime())) return 'Not yet confirmed';
@@ -51,13 +66,55 @@
 
   let dialog, lastCloud = null, lastSummary = null, cloudError = null, refreshing = false;
   let statusMessage = '';
+  let lastReadiness = window.AttendigoOfflineLifecycle?.getReadiness?.() || { status: 'NOT_STARTED' };
+  let lastConnectivity = window.AttendigoConnectivity?.getState?.() || null;
   const getQueue = () => window.AttendigoOffline;
-  const connected = () => Boolean(navigator.onLine);
+  const connected = () => {
+    if (lastConnectivity) return Boolean(lastConnectivity.online);
+    if (window.AttendigoConnectivity?.isOnline) return Boolean(window.AttendigoConnectivity.isOnline());
+    return Boolean(navigator.onLine);
+  };
+  const connectivityMode = () => {
+    if (lastConnectivity?.state) return lastConnectivity.state;
+    const live = window.AttendigoConnectivity?.getState?.();
+    if (live?.state) return live.state;
+    return navigator.onLine === false ? 'OFFLINE' : 'ONLINE';
+  };
   const isAdmin = () => role().role === 'SCHOOL_ADMIN';
+
+  function readinessLine(readiness) {
+    const st = readiness?.status || 'NOT_STARTED';
+    const sum = readiness?.summary || null;
+    if (st === 'READY') {
+      const parts = ['Offline ready on this device'];
+      if (sum?.totalPeriods != null && sum?.totalLearners != null) {
+        parts.push(`${sum.totalPeriods} class${sum.totalPeriods === 1 ? '' : 'es'}, ${sum.totalLearners} learner${sum.totalLearners === 1 ? '' : 's'} cached`);
+      } else if (sum?.learnersCount != null) {
+        parts.push(`${sum.learnersCount} learners, ${sum.staffCount || 0} staff cached`);
+      }
+      if (readiness.syncedAt) parts.push('updated ' + time(readiness.syncedAt));
+      return parts.join(' · ');
+    }
+    if (st === 'PREPARING') return 'Preparing offline access in the background…';
+    if (st === 'SNAPSHOT_READY') return 'Offline records saved · finishing class QR authorization…';
+    if (st === 'INCOMPLETE') return 'Offline snapshot incomplete — retrying automatically while connected.';
+    if (st === 'LOCKED' || st === 'ACCOUNT_CHANGED') return 'Offline access locked · reconnect and sign in again.';
+    if (st === 'UNAVAILABLE' || st === 'SNAPSHOT_UNAVAILABLE' || st === 'AUTHORIZATION_UNAVAILABLE') {
+      return 'Offline preparation pending · will retry automatically when connected.';
+    }
+    const offlineCtx = window.AttendigoInlineOffline?.getContext?.();
+    if (offlineCtx?.claims) {
+      const snapAt = offlineCtx.snapshot?.syncedAt ? ' · snapshot from ' + time(offlineCtx.snapshot.syncedAt) : '';
+      return offlineCtx.completeness?.complete !== false
+        ? 'Offline access active on this device' + snapAt
+        : 'Offline snapshot incomplete — reconnect to refresh cached rosters';
+    }
+    return 'Offline readiness will prepare automatically after sign-in.';
+  }
 
   function setup() {
     if (dialog || !document.body || !getQueue()) return;
-    // Reuse the existing cloud indicator in the staff portal header.
+    // Reuse the existing cloud indicator in the portal header.
     // On the standalone prepared offline sheet there is no portal topbar, so
     // put a single equivalent control in its own header (never float it).
     let trigger = $('connectionStatus');
@@ -93,10 +150,11 @@
         '<header class="asc-header">' +
           '<div><p class="asc-eyebrow">ATTENDIGO · ATTENDANCE</p>' +
             '<h2 id="ascTitle">Attendance Sync Center</h2>' +
-            '<p class="asc-lead">Track this device separately from the school cloud.</p></div>' +
+            '<p class="asc-lead">Connectivity, offline readiness, and encrypted device synchronization.</p></div>' +
           '<button class="asc-icon-button" type="button" id="ascClose" aria-label="Close Sync Center">×</button>' +
         '</header>' +
         '<div class="asc-banner" id="ascNetwork" role="status"></div>' +
+        '<p class="asc-readiness-line" id="ascReadiness" role="status"></p>' +
         '<div class="asc-metrics" id="ascMetrics" aria-live="polite"></div>' +
         '<div class="asc-actions">' +
           '<button class="asc-primary" type="button" id="ascSyncNow">↻  Sync this device</button>' +
@@ -132,7 +190,10 @@
       } catch (error) { statusMessage = error.message; }
       finally { await refresh(true); }
     });
-    dialog.querySelector('#ascRefresh').addEventListener('click', () => refresh(true));
+    dialog.querySelector('#ascRefresh').addEventListener('click', () => {
+      void window.AttendigoConnectivity?.probe?.({ trigger: 'sync-center-refresh' });
+      void refresh(true);
+    });
     document.body.append(dialog);
 
     const folioButton = $('mfOpenSyncCenter');
@@ -140,6 +201,23 @@
     window.addEventListener('attendigo-offline-status', event => {
       updateSummary(event.detail);
       if (dialog?.open && !refreshing) void refresh(false);
+    });
+    window.addEventListener('attendigo:offline-readiness', event => {
+      lastReadiness = event?.detail || { status: 'NOT_STARTED' };
+      updateHeader();
+      if (dialog?.open) {
+        const readinessEl = $('ascReadiness');
+        if (readinessEl) readinessEl.textContent = readinessLine(lastReadiness);
+      }
+    });
+    window.addEventListener('attendigo:connectivity-change', event => {
+      lastConnectivity = event?.detail || null;
+      updateHeader();
+      refreshIfOpen();
+    });
+    window.addEventListener('attendigo:native-offline-ready', () => {
+      updateHeader();
+      refreshIfOpen();
     });
     window.addEventListener('online', refreshIfOpen);
     window.addEventListener('offline', refreshIfOpen);
@@ -162,6 +240,8 @@
     const review = Number(summary.needsReview || 0);
     const waiting = Number(summary.waiting || 0);
     const cloudReview = isAdmin() ? Number(lastCloud?.needsReviewCount || 0) : 0;
+    const mode = connectivityMode();
+    const readiness = lastReadiness?.status || 'NOT_STARTED';
     let label = 'Attendance sync', state = 'ready';
     if (summary.storageUnavailable) {
       label = 'Device storage unavailable';
@@ -178,8 +258,20 @@
     } else if (waiting) {
       label = waiting + ' waiting to sync';
       state = 'waiting';
-    } else if (!connected()) {
-      label = 'Offline · attendance saved';
+    } else if (mode === 'OFFLINE') {
+      label = 'Offline mode';
+      state = 'warning';
+    } else if (mode === 'SERVER_UNAVAILABLE') {
+      label = 'Server offline';
+      state = 'warning';
+    } else if (mode === 'INTERMITTENT' || mode === 'RECONNECTING') {
+      label = mode === 'RECONNECTING' ? 'Reconnecting…' : 'Unstable net';
+      state = 'waiting';
+    } else if (readiness === 'PREPARING' || readiness === 'SNAPSHOT_READY') {
+      label = 'Preparing…';
+      state = 'preparing';
+    } else if (readiness === 'INCOMPLETE') {
+      label = 'Refresh cache';
       state = 'warning';
     } else if (isAdmin() && (cloudError || (lastCloud && !lastCloud.enabled))) {
       // Optional school-to-cloud forwarding is NOT the device attendance
@@ -188,6 +280,8 @@
       state = 'idle';
     }
     trigger.dataset.state = state;
+    trigger.dataset.connectivity = mode;
+    trigger.dataset.offlineReady = readiness === 'READY' || Boolean(window.AttendigoInlineOffline?.getContext?.()?.claims) ? 'true' : 'false';
     const text = trigger.querySelector('.asc-header-label');
     if (text) text.textContent = label;
     const badge = trigger.querySelector('.asc-header-badge');
@@ -196,8 +290,9 @@
       badge.hidden = !count;
       badge.textContent = count > 99 ? '99+' : String(count);
     }
-    trigger.setAttribute('aria-label', 'Open Attendance Sync Center. ' + label);
-    trigger.title = 'Open Attendance Sync Center · ' + label +
+    const readySuffix = trigger.dataset.offlineReady === 'true' ? ' · Offline ready' : '';
+    trigger.setAttribute('aria-label', 'Open Attendance Sync Center. ' + label + readySuffix);
+    trigger.title = 'Open Attendance Sync Center · ' + label + readySuffix +
       (count ? ' · ' + count + ' pending or reviewed operation(s)' : '');
   }
   function updateSummary(summary) {
@@ -210,16 +305,28 @@
   async function renderSummary(summary, reachability = null, legacy = null) {
     if (!dialog) return;
     const network = $('ascNetwork');
+    const mode = connectivityMode();
     const onlineNow = connected();
-    const serverReachable = reachability ? Boolean(reachability.ok) : null;
-    network.dataset.state = !onlineNow ? 'offline' : serverReachable === false ? 'warning' : 'online';
-    network.textContent = !onlineNow
+    const serverReachable = reachability ? Boolean(reachability.ok) : (mode === 'ONLINE' ? null : false);
+    network.dataset.state = (!onlineNow || mode === 'OFFLINE') ? 'offline'
+      : (serverReachable === false || mode === 'SERVER_UNAVAILABLE' || mode === 'INTERMITTENT') ? 'warning'
+      : 'online';
+    network.textContent = mode === 'OFFLINE' || navigator.onLine === false
       ? '● Offline · Records stay encrypted on this device until connectivity returns'
-      : serverReachable === false
-        ? '● Network available · School server or database is currently unreachable. Queued records retained.'
-        : serverReachable === true
-          ? '● School server reachable · Confirming records requires server acknowledgment'
-          : '● Network available · Checking school records still requires server confirmation';
+      : mode === 'RECONNECTING'
+        ? '● Reconnecting to Attendigo · Syncing will resume automatically once reachable'
+        : mode === 'INTERMITTENT'
+          ? '● Intermittent connection · Queued records stay safely encrypted on this device'
+          : serverReachable === false || mode === 'SERVER_UNAVAILABLE'
+            ? '● Network available · Attendigo server is temporarily unavailable or starting up. Queued records retained.'
+            : serverReachable === true
+              ? '● Online · School server reachable and ready to synchronize'
+              : '● Online · Confirming records requires server acknowledgment';
+    const readinessEl = $('ascReadiness');
+    if (readinessEl) {
+      readinessEl.textContent = readinessLine(lastReadiness);
+      readinessEl.dataset.ready = lastReadiness?.status === 'READY' ? 'true' : 'false';
+    }
     const metrics = $('ascMetrics');
     metrics.replaceChildren();
     if (summary.storageUnavailable) {
@@ -287,7 +394,11 @@
     if (refreshing || !dialog) return;
     refreshing = true;
     try {
-      const summary = await getQueue().snapshot();
+      const currentRole = role();
+      const hasOwner = Boolean(currentRole?.schoolId && (currentRole.userId || currentRole.studentAccountId));
+      const summary = hasOwner
+        ? await getQueue().snapshot()
+        : { pending: 0, waiting: 0, needsReview: 0, confirmedCount: 0, lastConfirmedAt: null, awaitingSession: true };
       updateSummary(summary);
       if (dialog.open) {
         const u = role();
@@ -301,12 +412,17 @@
           : null;
         await renderSummary(summary, reachability, legacy);
         $('ascCloudSection').hidden = !isAdmin();
-        if (isAdmin() && includeCloud) await loadCloud();
+        if (isAdmin() && includeCloud && connected()) await loadCloud();
       }
     } catch (error) {
-      const unavailable = { storageUnavailable: true, pending: null, waiting: null, needsReview: null };
-      updateSummary(unavailable);
-      if (dialog && dialog.open) await renderSummary(unavailable);
+      const msg = String(error?.message || '');
+      if (/sign in to the correct school account/i.test(msg)) {
+        updateSummary({ pending: 0, waiting: 0, needsReview: 0, awaitingSession: true });
+      } else {
+        const unavailable = { storageUnavailable: true, pending: null, waiting: null, needsReview: null };
+        updateSummary(unavailable);
+        if (dialog && dialog.open) await renderSummary(unavailable);
+      }
     } finally { refreshing = false; }
   }
   function refreshIfOpen() { if (dialog && dialog.open) void refresh(true); else void refresh(false); }

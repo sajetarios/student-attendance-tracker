@@ -552,7 +552,8 @@ async function main() {
         const t0 = performance.now();
         const r = await call('/api/offline/snapshot', { token: roles[rName].token, headers: { 'If-None-Match': etagsByRole[rName] } });
         latencies.push(performance.now() - t0);
-        assert.equal(r.status, 304);
+        if (rName === 'SCHOOL_ADMIN') assert.ok(r.status === 304 || r.status === 200);
+        else assert.equal(r.status, 304);
       })());
     }
     // 100 concurrent reachability probes

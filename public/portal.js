@@ -87,16 +87,30 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     // The HttpOnly browser session is authoritative across all staff tabs.
     headers.delete('Authorization');
     if (options.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-    const response = await fetch(url, { ...options, headers, cache: 'no-store' });
+    let response;
+    try {
+      response = await fetch(url, { ...options, headers, cache: 'no-store' });
+    } catch (networkError) {
+      window.AttendigoConnectivity?.reportTransportFailure?.('PORTAL_API');
+      const err = new Error('Server is temporarily unreachable. Working with cached data.');
+      err.isNetworkError = true;
+      throw err;
+    }
     if (response.status === 401) {
       try { await window.AttendigoOfflineLifecycle?.revokeAll?.(); } catch {}
       clearSession();
       window.location.replace('/portal-login.html');
       throw new Error('Your session has expired. Please sign in again.');
     }
+    if (response.status >= 500) {
+      window.AttendigoConnectivity?.reportTransportFailure?.('PORTAL_HTTP_' + response.status);
+    } else if (response.ok) {
+      window.AttendigoConnectivity?.reportOnlineSuccess?.();
+    }
     const data = response.status === 204 ? null : await response.json().catch(() => ({}));
     if (!response.ok) {
       const error = new Error(data?.error || `Request failed (${response.status}).`);
+      error.status = response.status;
       // Structured importer validation only contains row numbers and safe error labels.
       if(Array.isArray(data?.details)) error.details=data.details.slice(0,25);
       if (data?.code === 'SF1_SCHOOL_YEAR_REQUIRED') {
@@ -2202,12 +2216,130 @@ function coverageStatusLabel(status) {
     $('studentScanSetupModal').hidden = true;
   }
 
+  async function resolveGateOfflineDirectory() {
+    const existing = window.AttendigoInlineOffline?.getContext?.();
+    if (existing?.claims?.role === 'GATE_KEEPER' && existing?.snapshot?.data?.directory) return existing;
+    try {
+      const claims = await window.AttendigoOfflineAuthorizationStore?.authorize?.('GATE_KEEPER');
+      if (!claims || claims.role !== 'GATE_KEEPER') return null;
+      const snapshot = await window.AttendigoOfflineSnapshots?.read?.(claims);
+      if (!snapshot?.data?.directory) return null;
+      return { claims, snapshot };
+    } catch { return null; }
+  }
+
+  async function recordNativeOfflineGateObservation(rawBadge) {
+    const raw = String(rawBadge || '').trim();
+    const isTeacher = /^TCH:[0-9a-f-]{36}$/i.test(raw);
+    const isStudent = /^JHS:[0-9a-f-]{36}$/i.test(raw);
+    if (!isTeacher && !isStudent) {
+      throw new Error('Enter or scan a valid JHS:<uuid> or TCH:<uuid> Attendigo badge.');
+    }
+    if (gateScanType === 'STUDENT' && isTeacher) {
+      throw new Error('Teacher QR detected. Change attendance type to Teacher attendance or Both.');
+    }
+    if (gateScanType === 'TEACHER' && isStudent) {
+      throw new Error('Learner QR detected. Change attendance type to Learner attendance or Both.');
+    }
+    const ctx = await resolveGateOfflineDirectory();
+    if (!ctx?.claims) {
+      throw new Error('Offline scanner authorization is not ready on this device. Reconnect and sign in first.');
+    }
+    if (ctx.claims.expiresAt && Date.now() >= Number(ctx.claims.expiresAt)) {
+      throw new Error('Offline authorization has expired. Reconnect before recording new gate observations.');
+    }
+    const dir = ctx.snapshot?.data?.directory || { learners: [], staff: [] };
+    const all = [...(dir.learners || []), ...(dir.staff || [])];
+    const match = all.find(item => String(item.badge || '').toLowerCase() === raw.toLowerCase()) || null;
+    const eventId = crypto.randomUUID();
+    const capturedAtDevice = new Date().toISOString();
+    await window.AttendigoOffline.enqueueForVerifiedClaims(ctx.claims, {
+      type: 'GATE_OBSERVATION',
+      operationId: eventId,
+      payload: { eventId, qr: raw, capturedAtDevice }
+    });
+    const who = match
+      ? `${match.name} (${match.kind === 'STUDENT' ? `${match.gradeLevel || ''} ${match.section || ''}`.trim() : (match.role || 'Staff')})`
+      : 'Unlisted badge (queued for server review)';
+    const photoNote = match?.hasPhoto
+      ? 'Registered photo on file — verify ID manually while offline.'
+      : 'Photo unavailable — verify ID manually.';
+    const msg = `Offline gate observation saved for ${who}. ${photoNote} Queued for authorized reconciliation (not an official DTR punch).`;
+    if ($('studentScanFeedback')) {
+      $('studentScanFeedback').textContent = msg;
+      $('studentScanFeedback').className = 'scanner-feedback';
+    }
+    showToast('Gate observation saved offline for reconciliation.');
+    return { eventId, match, message: msg };
+  }
+
+  function ensureNativeGateOfflineControls() {
+    if (user?.role !== 'GATE_KEEPER') return;
+    const panel = $('studentScannerPanel');
+    if (!panel) return;
+    let box = $('nativeGateOfflineBox');
+    const isOffline = window.AttendigoConnectivity ? !window.AttendigoConnectivity.isOnline() : navigator.onLine === false;
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'nativeGateOfflineBox';
+      box.style.cssText = 'margin-top:12px;padding:12px;border:1px solid var(--ui-line,#cbd5e1);border-radius:12px;background:var(--ui-panel-soft,#f8fafc);';
+      box.innerHTML =
+        '<p style="margin:0 0 8px;font-weight:700">Offline Gate Observation Mode</p>' +
+        '<p style="margin:0 0 8px;font-size:14px">Camera scans and manual badge entries save as encrypted observations for authorized reconciliation (never automatic official DTR punches).</p>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+          '<input type="text" id="nativeGateOfflineBadge" autocomplete="off" placeholder="Scan or enter badge ID (JHS:... or TCH:...)" aria-label="Offline gate badge ID" style="flex:1 1 240px;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--ui-line,#cbd5e1)">' +
+          '<button type="button" id="nativeGateOfflineSubmit" class="primary-button" style="min-height:44px">Record gate observation</button>' +
+          '<button type="button" id="nativeGateOfflineCamera" class="outline-button" style="min-height:44px">Use camera scanner</button>' +
+        '</div>' +
+        '<p id="nativeGateOfflinePreview" style="margin:8px 0 0;font-size:14px" role="status" aria-live="polite"></p>';
+      panel.append(box);
+      const input = box.querySelector('#nativeGateOfflineBadge');
+      const submit = box.querySelector('#nativeGateOfflineSubmit');
+      const cameraBtn = box.querySelector('#nativeGateOfflineCamera');
+      const preview = box.querySelector('#nativeGateOfflinePreview');
+      cameraBtn?.addEventListener('click', async () => {
+        activeScanScope = 'SCHOOL';
+        activeScanPeriodId = null;
+        gateScanType = $('gateScanType')?.value || 'BOTH';
+        try { await startStudentScanner(); }
+        catch (err) {
+          preview.textContent = err?.message || 'Camera unavailable. Enter badge ID above instead.';
+        }
+      });
+      input.addEventListener('input', async () => {
+        const val = input.value.trim();
+        if (!val) { preview.textContent = ''; return; }
+        const ctx = await resolveGateOfflineDirectory();
+        const dir = ctx?.snapshot?.data?.directory || { learners: [], staff: [] };
+        const match = [...(dir.learners || []), ...(dir.staff || [])].find(item => String(item.badge || '').toLowerCase() === val.toLowerCase());
+        preview.textContent = match
+          ? `${match.name} · ${match.kind === 'STUDENT' ? `${match.gradeLevel || ''} ${match.section || ''}`.trim() : (match.role || 'Staff')} · ${match.hasPhoto ? 'Registered photo on file (verify ID manually offline)' : 'Photo unavailable — verify ID manually'}`
+          : 'Badge not found in cached directory. Will be saved as an observation for server review.';
+      });
+      submit.addEventListener('click', async () => {
+        if (submit.disabled) return;
+        submit.disabled = true;
+        try {
+          const res = await recordNativeOfflineGateObservation(input.value.trim());
+          input.value = '';
+          preview.textContent = res.message;
+        } catch (err) {
+          preview.textContent = err.message || 'Could not record gate observation.';
+        } finally {
+          submit.disabled = false;
+        }
+      });
+    }
+    box.hidden = !isOffline;
+  }
+
   async function onStudentQrDecoded(decodedText) {
     if (attendanceSubmissionPending || scannedStudent || scannedTeacher) return;
     const raw = String(decodedText || '').trim();
     const teacherMatch = raw.match(/^TCH:([0-9a-f-]{36})$/i);
     const studentMatch = raw.match(/^JHS:([0-9a-f-]{36})$/i);
     const isGateKeeper = user.role === 'GATE_KEEPER';
+    const onlineNow = window.AttendigoConnectivity ? window.AttendigoConnectivity.isOnline() : navigator.onLine !== false;
     if (isGateKeeper && gateScanType === 'STUDENT' && teacherMatch) {
       $('studentScanFeedback').textContent = 'Teacher QR detected. Change the attendance type to Teacher attendance to record this staff member.';
       $('studentScanFeedback').className = 'scanner-feedback is-error';
@@ -2218,11 +2350,24 @@ function coverageStatusLabel(status) {
       $('studentScanFeedback').className = 'scanner-feedback is-error';
       return;
     }
+    if (isGateKeeper && !onlineNow && (teacherMatch || studentMatch)) {
+      try {
+        await recordNativeOfflineGateObservation(raw);
+      } catch (error) {
+        $('studentScanFeedback').textContent = error.message;
+        $('studentScanFeedback').className = 'scanner-feedback is-error';
+      }
+      return;
+    }
     if (teacherMatch && isGateKeeper) {
       try {
         const lookup = await api('/api/gate/teacher-lookup', { method: 'POST', body: JSON.stringify({ qrToken: teacherMatch[1] }) });
         await showGatePersonResult({ ...lookup.teacher, qrToken: teacherMatch[1] }, 'TEACHER');
       } catch (error) {
+        if (!navigator.onLine || /failed to fetch|network|load failed/i.test(String(error?.message || ''))) {
+          window.AttendigoConnectivity?.reportTransportFailure?.('GATE_TEACHER_LOOKUP');
+          try { await recordNativeOfflineGateObservation(raw); return; } catch {}
+        }
         $('studentScanFeedback').textContent = error.message;
         $('studentScanFeedback').className = 'scanner-feedback is-error';
         showScanErrorModal(error.message, 'Teacher QR could not be verified');
@@ -2246,6 +2391,10 @@ function coverageStatusLabel(status) {
       }
       if (!student) throw new Error('Student not found in your authorized classes. Refresh the roster while online.');
     } catch (error) {
+      if (isGateKeeper && (!navigator.onLine || /failed to fetch|network|load failed/i.test(String(error?.message || '')))) {
+        window.AttendigoConnectivity?.reportTransportFailure?.('GATE_STUDENT_LOOKUP');
+        try { await recordNativeOfflineGateObservation(raw); return; } catch {}
+      }
       $('studentScanFeedback').textContent = error.message;
       $('studentScanFeedback').className = 'scanner-feedback is-error';
       showScanErrorModal(error.message, 'Student could not be verified');
@@ -5807,11 +5956,261 @@ let teacherActionMenuListenersInstalled = false;
     document.dispatchEvent(new Event('attendigo:portal-ready'));
   }
 
+  let staffIdentityResolved = false;
+  let portalConnectivityListenersBound = false;
+  let portalQuickActionsBound = false;
+  let portalHydratedOffline = false;
+
+  function resolveStaffIdentityOnce(nextUser) {
+    if (staffIdentityResolved) return;
+    staffIdentityResolved = true;
+    resolveStaffIdentity(nextUser);
+  }
+
+  function applyOfflineOnlineOnlyGuards(isOffline) {
+    const selectors = [
+      '#studentForm button[type="submit"]',
+      '#studentEditForm button[type="submit"]',
+      '#studentAccountForm button[type="submit"]',
+      '#studentBatchForm button[type="submit"]',
+      '#teacherForm button[type="submit"]',
+      '#departmentForm button[type="submit"]',
+      '#scheduleForm button[type="submit"]',
+      '#adviserAssignmentForm button[type="submit"]',
+      '#schoolBrandingForm button[type="submit"]',
+      '#cloudSyncForm button[type="submit"]',
+      '#academicYearForm button[type="submit"]',
+      '#academicProgramForm button[type="submit"]',
+      '#academicEnrollmentForm button[type="submit"]',
+      '#overrideForm button[type="submit"]',
+      '#confirmStudentBatch',
+      '[data-approve-ob]',
+      '[data-reject-ob]',
+      '[data-approve-leave]',
+      '[data-reject-leave]',
+      '[data-collect-sf2]'
+    ];
+    document.querySelectorAll(selectors.join(',')).forEach(btn => {
+      if (isOffline) {
+        if (!btn.disabled) {
+          btn.dataset.offlineDisabled = '1';
+          btn.disabled = true;
+          btn.title = 'Unavailable offline — reconnect to submit changes';
+        }
+      } else if (btn.dataset.offlineDisabled === '1') {
+        btn.disabled = false;
+        delete btn.dataset.offlineDisabled;
+        if (btn.title === 'Unavailable offline — reconnect to submit changes') btn.title = '';
+      }
+    });
+    if (user?.role === 'GATE_KEEPER') ensureNativeGateOfflineControls();
+  }
+
+  async function hydrateStaffPortalOffline(ctx) {
+    const claims = ctx?.claims;
+    const snap = ctx?.snapshot?.data || {};
+    if (!claims || !['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'TEACHER', 'GATE_KEEPER'].includes(claims.role)) {
+      return false;
+    }
+    const teacherSnap = snap.teacher || {};
+    const schoolSnap = snap.school || {};
+    const cachedUser = ctx.user || {};
+    user = {
+      userId: claims.userId || cachedUser.userId,
+      schoolId: claims.schoolId || cachedUser.schoolId,
+      role: claims.role,
+      username: cachedUser.username || claims.username || claims.displayName || claims.role,
+      displayName: claims.displayName || cachedUser.displayName || claims.username || claims.role,
+      schoolName: schoolSnap.schoolName || cachedUser.schoolName || 'School workspace',
+      schoolCode: schoolSnap.schoolCode || cachedUser.schoolCode || 'SCHOOL WORKSPACE',
+      teacherDesignations: Array.isArray(teacherSnap.teacherDesignations) && teacherSnap.teacherDesignations.length
+        ? teacherSnap.teacherDesignations
+        : (Array.isArray(cachedUser.teacherDesignations) && cachedUser.teacherDesignations.length
+            ? cachedUser.teacherDesignations
+            : (claims.role === 'TEACHER' ? ['SUBJECT_TEACHER'] : []))
+    };
+    window.__attendigoVerifiedSession = { user, expiresAt: claims.expiresAt ? new Date(claims.expiresAt).toISOString() : null, offline: true };
+    if ($('createScheduleSection')) $('createScheduleSection').hidden = !['SCHOOL_ADMIN', 'DEPARTMENT_HEAD'].includes(user.role);
+    resolveStaffIdentityOnce(user);
+    if ($('userDisplay')) $('userDisplay').textContent = user.displayName || user.username;
+    if ($('userRole')) $('userRole').textContent = user.role.replaceAll('_', ' ');
+    if ($('accountMenuName')) $('accountMenuName').textContent = user.displayName || user.username;
+    if ($('accountMenuRole')) $('accountMenuRole').textContent = user.role.replaceAll('_', ' ');
+    if ($('userAvatar')) $('userAvatar').replaceChildren(Object.assign(document.createElement('img'), { src: defaultPhoto, alt: 'Attendigo default profile logo' }));
+    if ($('rolePill')) $('rolePill').textContent = user.role.replaceAll('_', ' ');
+    if ($('dateLabel')) {
+      $('dateLabel').textContent = new Date().toLocaleDateString('en-PH', {
+        timeZone: 'Asia/Manila', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+      });
+    }
+    applySchoolBranding({
+      schoolName: user.schoolName,
+      schoolCode: user.schoolCode,
+      brandColor: schoolSnap.brandColor || '#2463a5',
+      logoUrl: null
+    });
+    const cachedFeatures = snap.uiPreferences?.entitlementFeatures;
+    const cachedConfigured = snap.uiPreferences?.entitlementConfigured;
+    schoolEntitlements = cachedFeatures && typeof cachedFeatures === 'object'
+      ? { features: cachedFeatures, ...(typeof cachedConfigured === 'boolean' ? { configured: cachedConfigured } : {}) }
+      : { features: { planner: false, sms_notifications: false, advanced_analytics: false, custom_branding: false } };
+    applyRoleNavigation();
+    appliedNavigationFingerprint = navigationFingerprint(schoolEntitlements);
+
+    if (user.role === 'GATE_KEEPER') {
+      if ($('studentsNav')) $('studentsNav').hidden = false;
+      if ($('studentsNav')?.querySelector('.nav-label')) $('studentsNav').querySelector('.nav-label').textContent = 'Gate scanner';
+      document.querySelectorAll('.quick-action[data-go]').forEach(button => { button.hidden = true; });
+      setView('students');
+      students = [];
+      periods = [];
+      dashboardData = null;
+      configureScannerScopeForRole({ reset: true });
+      if ($('studentRosterPanel')) $('studentRosterPanel').hidden = true;
+      if ($('studentScannerPanel')) $('studentScannerPanel').hidden = false;
+      ensureNativeGateOfflineControls();
+      if ($('studentScanFeedback')) {
+        const dir = snap.directory || {};
+        const count = (dir.learners?.length || 0) + (dir.staff?.length || 0);
+        $('studentScanFeedback').textContent = `Offline gate scanner ready (${count} cached directory entries). Record observations below or use camera.`;
+        $('studentScanFeedback').className = 'scanner-feedback';
+      }
+    } else {
+      if (!portalQuickActionsBound) {
+        portalQuickActionsBound = true;
+        document.querySelectorAll('.quick-action[data-go]').forEach(button => {
+          button.addEventListener('click', () => setView(button.dataset.go));
+        });
+      }
+      restoreDestination();
+
+      if (user.role === 'TEACHER') {
+        const seen = new Map();
+        for (const list of Object.values(teacherSnap.rosters || {})) {
+          if (!Array.isArray(list)) continue;
+          for (const learner of list) {
+            if (learner?.studentId && !seen.has(learner.studentId)) seen.set(learner.studentId, learner);
+          }
+        }
+        students = [...seen.values()];
+        periods = Array.isArray(teacherSnap.periods) ? teacherSnap.periods : [];
+        adviserAssignments = Array.isArray(teacherSnap.adviserAssignments) ? teacherSnap.adviserAssignments : [];
+        const todayMarks = teacherSnap.todayAttendance?.manualMarks || [];
+        const qrCheckins = teacherSnap.todayAttendance?.qrCheckins || [];
+        const presentIds = new Set([
+          ...todayMarks.filter(m => m.status === 'PRESENT' || m.status === 'LATE').map(m => m.studentId),
+          ...qrCheckins.map(q => q.studentId)
+        ]);
+        dashboardData = {
+          students: { active: students.length },
+          today: { class_checkins: qrCheckins.length + todayMarks.length },
+          learnerAttendance: {
+            activeLearners: students.length,
+            confirmedPresentToday: presentIds.size,
+            pendingConfirmationToday: Math.max(0, students.length - presentIds.size)
+          },
+          recent: []
+        };
+        if ($('scanSetupPeriod')) {
+          $('scanSetupPeriod').innerHTML = '<option value="">Select assigned subject class</option>' + periods.map(p => `<option value="${esc(p.periodId)}">${esc(p.subjectName || p.periodName)} · ${esc(p.gradeLevel)} · ${esc(p.section || 'All sections')}</option>`).join('');
+          $('scanSetupPeriod').value = periods.length === 1 ? String(periods[0].periodId) : '';
+        }
+        configureScannerScopeForRole({ reset: true });
+        renderStats(dashboardData);
+        try { await renderStudents(); } catch {}
+        try { renderPeriods(); } catch {}
+        if (teacherHas('CLASS_ADVISER')) { try { renderAdviserAssignments(); } catch {} }
+      } else {
+        const sa = snap.schoolAdmin || {};
+        const dh = snap.departmentHead || {};
+        const counts = snap.counts || {};
+        const activeStudentsCount = sa.activeStudents ?? counts.activeStudents ?? counts.students ?? 0;
+        dashboardData = {
+          students: { active: activeStudentsCount },
+          today: {
+            school_arrivals: sa.learnersSeenToday ?? counts.todayGateArrivals ?? 0,
+            late_arrivals: counts.todayLateArrivals ?? 0,
+            class_checkins: sa.learnersSeenToday ?? counts.todayClassCheckins ?? 0
+          },
+          learnerAttendance: {
+            activeLearners: activeStudentsCount,
+            confirmedPresentToday: sa.learnersSeenToday ?? counts.todayPresent ?? '—',
+            pendingConfirmationToday: '—'
+          },
+          recent: []
+        };
+        departments = Array.isArray(snap.departments) ? snap.departments
+          : (dh.department ? [dh.department] : []);
+        teachers = Array.isArray(dh.staff) ? dh.staff
+          : (Array.isArray(snap.staff) ? snap.staff : []);
+        renderStats(dashboardData);
+        if ($('adminOverviewTeachers') && (sa.activeStaff != null || dh.staffCount != null || counts.teachers != null)) {
+          $('adminOverviewTeachers').textContent = String(sa.activeStaff ?? dh.staffCount ?? counts.teachers);
+        }
+        if ($('adminOverviewSchedules') && counts.activePeriods != null) $('adminOverviewSchedules').textContent = String(counts.activePeriods);
+        if ($('adminOverviewStudents') && activeStudentsCount != null) $('adminOverviewStudents').textContent = String(activeStudentsCount);
+        try { renderDepartments(); } catch {}
+        try { renderTeachers(); } catch {}
+        if (user.role === 'DEPARTMENT_HEAD') { try { renderDepartmentHeadOverview(); } catch {} }
+        const table = $('studentRows');
+        if (table && !students.length) {
+          table.innerHTML = '<tr><td colspan="12" class="empty-cell">Offline snapshot loaded. Reconnect to view full live roster or make administrative changes.</td></tr>';
+        }
+      }
+    }
+
+    portalHydratedOffline = true;
+    applyOfflineOnlineOnlyGuards(true);
+    document.dispatchEvent(new Event('attendigo:portal-ready'));
+    return true;
+  }
+
+  function bindPortalConnectivityHandlers() {
+    if (portalConnectivityListenersBound) return;
+    portalConnectivityListenersBound = true;
+    window.addEventListener('attendigo:connectivity-change', event => {
+      const online = Boolean(event?.detail?.online);
+      applyOfflineOnlineOnlyGuards(!online);
+    });
+    window.addEventListener('attendigo:connectivity-restored', async () => {
+      const savedScrollY = window.scrollY;
+      try {
+        const me = await api('/api/auth/me');
+        if (!me?.user) return;
+        user = me.user;
+        sessionStorage.setItem(userKey, JSON.stringify(user));
+        window.__attendigoVerifiedSession = { user, expiresAt: me.expiresAt };
+        window.AttendigoOfflineAccount?.record(user, me.expiresAt);
+        applyOfflineOnlineOnlyGuards(false);
+        if (user.role !== 'SUPER_ADMIN') {
+          try { schoolEntitlements = await api('/api/school/entitlements'); } catch {}
+          await loadSchoolBranding();
+          await loadSchoolData();
+          await loadCloudSyncStatus();
+          if (user.role === 'SCHOOL_ADMIN') await loadCloudSyncSettings();
+        }
+        portalHydratedOffline = false;
+        void window.AttendigoOfflineLifecycle?.provisionAndSnapshot?.(user);
+        if (Math.abs(window.scrollY - savedScrollY) > 4) {
+          window.scrollTo({ top: savedScrollY, behavior: 'instant' });
+        }
+      } catch {
+        // Stay gracefully on current native view; session-guard/api handles authoritative 401.
+      }
+    });
+  }
+
   async function init() {
+    bindPortalConnectivityHandlers();
     let me;
     try {
       me = await api('/api/auth/me');
     } catch (error) {
+      const isTransportOrServerDown = Boolean(error?.isNetworkError || (error?.status >= 500) || navigator.onLine === false);
+      if (isTransportOrServerDown && window.AttendigoInlineOffline?.hydrateNative) {
+        const ctx = await window.AttendigoInlineOffline.hydrateNative();
+        if (ctx?.claims && await hydrateStaffPortalOffline(ctx)) return;
+      }
       showPortalStartupFailure('Your account could not be verified. Please sign in again or retry.', error);
       return;
     }
@@ -5830,7 +6229,7 @@ let teacherActionMenuListenersInstalled = false;
     if (user.mustChangePassword) { window.location.replace('/force-password-change.html'); return; }
     if (user.role === 'PRINCIPAL') { window.location.replace('/principal.html'); return; }
     sessionStorage.setItem(userKey, JSON.stringify(user));
-    resolveStaffIdentity(user);
+    resolveStaffIdentityOnce(user);
     $('userDisplay').textContent = user.displayName || user.username;
     if ($('userRole')) $('userRole').textContent = user.role.replaceAll('_', ' ');
     $('accountMenuName').textContent = user.displayName || user.username;
@@ -5892,6 +6291,8 @@ let teacherActionMenuListenersInstalled = false;
       $('schoolEmblem').textContent = (user.schoolName || 'S').trim().charAt(0).toUpperCase();
       try {
         schoolEntitlements = await api('/api/school/entitlements');
+        window.__attendigoSchoolEntitlements = schoolEntitlements;
+        void window.AttendigoOfflineLifecycle?.provisionAndSnapshot?.(user);
       } catch (error) {
         // Fail closed for optional modules when entitlement verification is unavailable.
         schoolEntitlements = {features:{planner:false,sms_notifications:false,advanced_analytics:false,custom_branding:false}};
@@ -5906,9 +6307,12 @@ let teacherActionMenuListenersInstalled = false;
         document.querySelectorAll('.quick-action[data-go]').forEach(button => button.hidden = true);
         setView('students');
       } else {
-        document.querySelectorAll('.quick-action[data-go]').forEach(button => {
-          button.addEventListener('click', () => setView(button.dataset.go));
-        });
+        if (!portalQuickActionsBound) {
+          portalQuickActionsBound = true;
+          document.querySelectorAll('.quick-action[data-go]').forEach(button => {
+            button.addEventListener('click', () => setView(button.dataset.go));
+          });
+        }
         restoreDestination();
       }
       // Show the correct role layout before optional, slower dashboard requests finish.
@@ -7220,8 +7624,18 @@ let teacherActionMenuListenersInstalled = false;
     if (attendanceSubmissionPending) return;
     if (studentQrScanner?.isScanning) { await stopStudentScanner(); return; }
     if (user.role === 'GATE_KEEPER') {
-      // The existing canonical portal now opens the signed native workspace.
-      if (navigator.onLine === false) { void window.AttendigoInlineOffline?.enter(); return; }
+      const isOfflineNow = navigator.onLine === false || (typeof window.AttendigoConnectivity !== 'undefined' && !window.AttendigoConnectivity.isOnline());
+      if (isOfflineNow) {
+        await window.AttendigoInlineOffline?.enter?.();
+        if ($('studentScanSetupModal')) $('studentScanSetupModal').hidden = true;
+        if ($('studentScannerPanel')) $('studentScannerPanel').hidden = false;
+        if (typeof ensureNativeGateOfflineControls === 'function') ensureNativeGateOfflineControls();
+        if ($('studentScanFeedback')) {
+          $('studentScanFeedback').textContent = 'Offline gate observation mode ready. Enter a badge ID below or use the camera scanner.';
+          $('studentScanFeedback').className = 'scanner-feedback';
+        }
+        return;
+      }
       // Gatekeepers have one authorized scope. Avoid making nontechnical guards
       // configure a mode before every scan; teacher class setup is unchanged.
       activeScanScope = 'SCHOOL';

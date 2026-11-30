@@ -197,21 +197,9 @@
         window.location.replace(lunchContinuation);
         return;
       }
-      // Prepare the signed grant and snapshot before redirecting when possible.
-      // Bound the extra login latency; the dashboard continues automatically if
-      // the connection is slow. Never block ordinary online access indefinitely.
-      if (window.AttendigoOfflineLifecycle?.provisionAndSnapshot &&
-          ['SCHOOL_ADMIN','PRINCIPAL','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER','STUDENT','PARENT'].includes(data.user.role) &&
-          !data.user.mustChangePassword && navigator.onLine !== false) {
-        button.querySelector('span:first-child').textContent = 'Preparing offline access…';
-        let timer;
-        try {
-          await Promise.race([
-            window.AttendigoOfflineLifecycle.provisionAndSnapshot(data.user),
-            new Promise(resolve => { timer = setTimeout(resolve, 5000); })
-          ]);
-        } catch {} finally { clearTimeout(timer); }
-      }
+      // Open the native dashboard immediately after server authentication.
+      // Offline authorization and encrypted snapshots prepare automatically
+      // in the background inside the authenticated dashboard without blocking login.
       window.location.assign(destination);
     } catch (error) {
       const locked = mode === 'school' && /temporarily locked/i.test(error.message || '');
@@ -280,28 +268,69 @@
       location.replace('/student-portal.html');
     }).catch(()=>{});
   }
+  const OFFLINE_ROLES = ['SCHOOL_ADMIN','DEPARTMENT_HEAD','PRINCIPAL','TEACHER','GATE_KEEPER','PARENT','STUDENT'];
+  async function tryRestoreVerifiedOfflinePortal() {
+    if (loginParams.has('switch') || loginParams.has('mode') || loginParams.has('returnTo') || lunchContinuation) return false;
+    const store = window.AttendigoOfflineAuthorizationStore;
+    const policy = window.AttendigoOfflineDashboardPolicy;
+    const routing = window.AttendanceLoginRouting;
+    if (!store?.authorize) return false;
+    const matches = [];
+    for (const role of OFFLINE_ROLES) {
+      try {
+        const claims = await store.authorize(role);
+        const route = policy?.routeForRole?.(role) || routing?.destinationForRole?.(role);
+        if (claims && claims.role === role && route) matches.push({ claims, route });
+      } catch {}
+    }
+    if (matches.length !== 1) return false;
+    window.location.replace(matches[0].route);
+    return true;
+  }
+
   // A normal visit to the sign-in URL from a new tab should restore the
-  // server-verified browser session. Explicit mode/switch links must continue
-  // to show the login form so account switching remains intentional.
+  // server-verified browser session. When offline or the server is unreachable,
+  // restore a uniquely verified signed device lease directly into its canonical
+  // native portal route (never into an alternative offline dashboard).
   if ((!loginParams.has('mode') && !loginParams.has('switch') && !loginParams.has('returnTo')) || lunchContinuation) {
-    fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' })
-      .then(async response => {
-        if (!response.ok) return;
-        const data = await response.json();
-        window.AttendigoOfflineAccount?.record(data.user,data.expiresAt);
-        if (!data?.user || data.user.mustChangePassword) {
-          if (data?.user?.mustChangePassword) location.replace('/force-password-change.html');
-          return;
+    if (navigator.onLine === false) {
+      void tryRestoreVerifiedOfflinePortal().then(restored => {
+        if (!restored && !feedback.textContent) {
+          feedback.textContent = 'You are currently offline. Connect to the internet to sign in.';
+          feedback.className = 'form-feedback';
         }
-        const destination = window.AttendanceLoginRouting?.destinationForRole(data.user.role);
-        if(lunchContinuation && isLunchStaff(data.user.role)) {
-          location.replace(lunchContinuation);
-          return;
-        }
-        if(lunchContinuation)return; // Never auto-open a staff QR as another account role.
-        if (destination) location.replace(destination);
-      })
-      .catch(() => { /* Keep the sign-in form accessible when verification fails. */ });
+      });
+    } else {
+      fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' })
+        .then(async response => {
+          if (response.status >= 500) {
+            await tryRestoreVerifiedOfflinePortal();
+            return;
+          }
+          if (!response.ok) return;
+          const data = await response.json();
+          window.AttendigoOfflineAccount?.record(data.user,data.expiresAt);
+          if (!data?.user || data.user.mustChangePassword) {
+            if (data?.user?.mustChangePassword) location.replace('/force-password-change.html');
+            return;
+          }
+          const destination = window.AttendanceLoginRouting?.destinationForRole(data.user.role);
+          if(lunchContinuation && isLunchStaff(data.user.role)) {
+            location.replace(lunchContinuation);
+            return;
+          }
+          if(lunchContinuation)return; // Never auto-open a staff QR as another account role.
+          if (destination) location.replace(destination);
+        })
+        .catch(() => {
+          void tryRestoreVerifiedOfflinePortal().then(restored => {
+            if (!restored && navigator.onLine === false && !feedback.textContent) {
+              feedback.textContent = 'You are currently offline. Connect to the internet to sign in.';
+              feedback.className = 'form-feedback';
+            }
+          });
+        });
+    }
   }
 
   

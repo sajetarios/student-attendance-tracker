@@ -52,7 +52,7 @@ test('the offline shell precaches typography and font assets with a fresh versio
     '/fonts/InterVariable-Italic.woff2']) {
     assert.ok(sw.includes('"' + asset + '"'), asset);
   }
-  assert.match(sw, /Authenticated dashboards are never served from the offline shell cache/);
+  assert.match(sw, /Authenticated utility pages are never served from the offline shell cache/);
 });
 
 test('high-density interface styles use shared readable tokens', () => {

@@ -5,16 +5,13 @@ window.attendigoStaffIdentity.then(user => {
 
  if(user.role!=='TEACHER')return;
  const scope=[user.schoolId||'school',user.userId||user.id||'teacher'].join(':');
- // Offline preparation is a separate encrypted workflow; never bypass the dashboard session guard.
- const offlineLink=document.createElement('a');
- offlineLink.href='/offline-sheet.html';
- offlineLink.textContent='Prepare / open offline attendance';
- offlineLink.style.cssText='display:inline-flex;align-items:center;min-height:44px;padding:9px 14px;margin:10px 0;border-radius:12px;background:#164c81;color:white;font-weight:700;text-decoration:none';
- host.prepend(offlineLink);
  const el=id=>document.getElementById(id);
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const dateToday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
- const state={periods:[],students:[],period:null,date:dateToday(),marks:{},synced:{},notes:'',tab:'sheet',rosterView:'grouped',selected:new Set(),busy:false,finalized:false,noteItems:[],editingNoteId:null,historyPage:0,historyTotal:0,historyRows:[],notesLoadedFor:null,qrMarks:{}};
+ const normalizeGrade=v=>String(v??'').trim().toLowerCase().replace(/^grade\s*/i,'');
+ const normalizeSection=v=>String(v??'').trim().toLowerCase().replace(/[\s._-]+/g,'');
+ const isOnlineNow=()=>window.AttendigoConnectivity?window.AttendigoConnectivity.isOnline():navigator.onLine!==false;
+ const state={periods:[],students:[],period:null,date:dateToday(),marks:{},synced:{},notes:'',tab:'sheet',rosterView:'grouped',selected:new Set(),busy:false,finalized:false,noteItems:[],editingNoteId:null,historyPage:0,historyTotal:0,historyRows:[],notesLoadedFor:null,qrMarks:{},snapshot:null,offlineClaims:null};
  try { if(localStorage.getItem('attendigo.attendance.roster.view')==='alphabetical')state.rosterView='alphabetical'; } catch {}
  const statuses=['PRESENT','LATE','ABSENT','EXCUSED'],symbols={PRESENT:'✓',LATE:'◷',ABSENT:'✕',EXCUSED:'!'},names={PRESENT:'Present',LATE:'Late',ABSENT:'Absent',EXCUSED:'Excused'};
  async function api(path,options={}) {
@@ -26,9 +23,26 @@ window.attendigoStaffIdentity.then(user => {
  const rosterKey=()=>['attendigo.manual.roster.v1',scope].join(':');
  function draftSave(){if(!state.period)return;try{localStorage.setItem(key(),JSON.stringify({marks:state.marks,notes:state.notes,updatedAt:new Date().toISOString()}));setSyncPill('local','Saved on device','A local draft exists. Choose Save Attendance to confirm it in school records.');}catch{setSyncPill('review','Save unavailable','This browser could not retain the attendance draft. Check device storage.');}}
  function draftLoad(){let raw={};try{raw=JSON.parse(localStorage.getItem(key())||'{}')}catch{}state.marks=raw.marks||{};state.notes=raw.notes||'';}
- const roster=()=>window.AttendigoRoster.sortLearners(
-   state.students.filter(s=>state.period&&s.active!==false&&s.gradeLevel===state.period.gradeLevel&&s.section===state.period.section),
-   state.rosterView==='grouped');
+ function periodRosterEntry(){
+   if(!state.period)return {found:false,learners:[],meta:null};
+   const teacher=state.snapshot?.data?.teacher;
+   if(teacher&&window.AttendigoOfflineLifecycle?.findRosterEntry){
+     const entry=window.AttendigoOfflineLifecycle.findRosterEntry(teacher,state.period.gradeLevel,state.period.section);
+     if(entry.found)return entry;
+   }
+   const pGrade=normalizeGrade(state.period.gradeLevel);
+   const pSec=normalizeSection(state.period.section);
+   const matched=state.students.filter(s=>s.active!==false&&normalizeGrade(s.gradeLevel)===pGrade&&(!pSec||normalizeSection(s.section)===pSec));
+   return {found:state.students.length>0||isOnlineNow(),learners:matched,meta:null};
+ }
+ const roster=()=>{
+   if(!state.period)return [];
+   const pGrade=normalizeGrade(state.period.gradeLevel);
+   const pSec=normalizeSection(state.period.section);
+   const fromState=state.students.filter(s=>s.active!==false&&normalizeGrade(s.gradeLevel)===pGrade&&(!pSec||normalizeSection(s.section)===pSec));
+   const list=fromState.length?fromState:periodRosterEntry().learners;
+   return window.AttendigoRoster.sortLearners(list,state.rosterView==='grouped');
+ };
  // Accepted QR presence fills unmarked cells only, preserving manual corrections.
  const effectiveMark=id=>state.marks[id]?.status||state.qrMarks[id]?.status||null;
  const counts=()=>{const out={TOTAL:roster().length,PRESENT:0,LATE:0,ABSENT:0,EXCUSED:0,UNMARKED:0};roster().forEach(s=>{const st=effectiveMark(s.studentId);if(out[st]!==undefined)out[st]++;else out.UNMARKED++});return out};
@@ -55,6 +69,14 @@ window.attendigoStaffIdentity.then(user => {
    el('mfSelectAll').disabled=shown.length===0;
    if(el('mfSelectedCount'))el('mfSelectedCount').textContent=state.selected.size+' selected in this class';
    let previousSex=null;
+   const entryInfo=shown.length?null:periodRosterEntry();
+   const emptyCopy=!state.period
+     ?'Select an assigned class to view enrolled learners.'
+     :(entryInfo?.meta?.genuinelyEmpty===true)
+       ?'No learners are currently enrolled in this class section.'
+       :(!isOnlineNow()&&(!entryInfo?.found||(state.snapshot?.data?.teacher?.rosterMeta&&entryInfo?.meta?.provisioned!==true)))
+         ?'Class roster has not finished caching for offline use. Reconnect to download the class roster.'
+         :'No students in this selected class.';
    el('mfRows').innerHTML=shown.length?shown.map(entry=>{
      const s=entry.learner;
      const mark=state.marks[s.studentId]||{};
@@ -69,7 +91,7 @@ window.attendigoStaffIdentity.then(user => {
      <td class="manual-learner"><strong>${entry.number}. ${esc(s.fullName)}</strong><small>${esc(s.studentId)}</small></td>
      <td class="manual-flip-cell"><button type="button" class="manual-flip-card" data-flip-id="${esc(s.studentId)}" data-face="${cardStatus}" data-unmarked="${!status}" data-extra="${extras}" aria-label="${status?names[status]:'Unmarked'} for ${esc(s.fullName)}. Tap to flip between Present and Absent" aria-pressed="${status==='ABSENT'}"><span class="manual-flip-inner"><span class="manual-flip-face manual-flip-present"><b aria-hidden="true">✓</b><small>Present</small><span class="manual-flip-placeholder">Tap to mark</span><span class="manual-flip-change">Change</span></span><span class="manual-flip-face manual-flip-absent"><b aria-hidden="true">✕</b><small>Absent</small></span></span></button></td>
      <td class="manual-other-status"><button type="button" class="manual-extra-status" data-id="${esc(s.studentId)}" data-status="LATE" data-active="${status==='LATE'}" aria-pressed="${status==='LATE'}" aria-label="Late for ${esc(s.fullName)}">L</button><button type="button" class="manual-extra-status" data-id="${esc(s.studentId)}" data-status="EXCUSED" data-active="${status==='EXCUSED'}" aria-pressed="${status==='EXCUSED'}" aria-label="Excused for ${esc(s.fullName)}">E</button>${extras?'<small class="manual-other-label">'+esc(names[status])+'</small>':''}</td>
-     <td><button class="manual-note-btn" type="button" data-note="${esc(s.studentId)}" data-has-note="${Boolean(mark.note)}" aria-label="Note for ${esc(s.fullName)}" title="Student note"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z"/></svg></button></td></tr>`}).join(''):'<tr><td colspan="5" class="manual-empty">No students in this selected class.</td></tr>';
+     <td><button class="manual-note-btn" type="button" data-note="${esc(s.studentId)}" data-has-note="${Boolean(mark.note)}" aria-label="Note for ${esc(s.fullName)}" title="Student note"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z"/></svg></button></td></tr>`}).join(''):'<tr><td colspan="5" class="manual-empty">'+esc(emptyCopy)+'</td></tr>';
 
  }
  function renderDetails(){
@@ -232,22 +254,144 @@ window.attendigoStaffIdentity.then(user => {
    const out=Object.entries(state.synced);
    el('mfRecord').innerHTML='<h3>Saved class record</h3><p>Server-confirmed manual entries for the selected date.</p>'+(out.length?'<div class="manual-detail-card">'+out.map(([id,m])=>{const s=state.students.find(v=>v.studentId===id);return '<p>'+esc(s?.fullName||id)+' — '+esc(names[m.status]||m.status)+'</p>'}).join('')+'</div>':'<p class="manual-empty">No server-confirmed entries for this date. Mark your sheet and choose Save Attendance.</p>');
  }
+ function getOfflinePolicyForCurrentPeriod(){
+   if(!state.period||!state.snapshot?.data||!window.AttendigoOfflineValidation?.evaluatePeriodPolicy)return null;
+   const finalizedSet=new Set((state.snapshot.data.teacher?.finalizations||[]).filter(f=>f.finalized).map(f=>String(f.periodId)));
+   return window.AttendigoOfflineValidation.evaluatePeriodPolicy(state.period,state.snapshot.data,finalizedSet,state.offlineClaims);
+ }
+ function ensureOfflineQrCard(){
+   let box=el('mfOfflineQrBox');
+   if(box)return box;
+   box=document.createElement('section');
+   box.id='mfOfflineQrBox';
+   box.className='manual-detail-card';
+   box.hidden=true;
+   box.style.marginTop='12px';
+   box.setAttribute('aria-label','Offline Class QR');
+   const sheet=el('mfSheet')||host;
+   sheet.append(box);
+   return box;
+ }
+ function renderOfflineQrPanel(){
+   const box=ensureOfflineQrCard();
+   const teacher=state.snapshot?.data?.teacher;
+   const period=state.period;
+   if(!period||!teacher||isOnlineNow()){
+     box.hidden=true;
+     return;
+   }
+   box.hidden=false;
+   box.replaceChildren();
+   const heading=document.createElement('h4');
+   heading.textContent='Offline Class QR';
+   box.append(heading);
+   const policy=getOfflinePolicyForCurrentPeriod();
+   const grant=teacher.offlineQrGrants?.[period.periodId];
+   const grantStatus=teacher.offlineQrGrantStatus?.[period.periodId];
+   if(policy&&!policy.eligible){
+     const p=document.createElement('p');
+     p.textContent=policy.reason||'Offline class QR is unavailable for this class.';
+     box.append(p);
+     return;
+   }
+   if(grant?.payload&&grant?.signature&&window.AttendigoOfflineQrClient){
+     const note=document.createElement('p');
+     note.textContent='Preauthorized offline class QR grant ready for today’s scheduled window.';
+     const btn=document.createElement('button');
+     btn.id='mfOfflineQrBtn';
+     btn.type='button';
+     btn.className='manual-btn primary';
+     btn.textContent='Generate signed offline class QR';
+     const out=document.createElement('textarea');
+     out.id='mfOfflineQrPayload';
+     out.readOnly=true;
+     out.rows=2;
+     out.setAttribute('aria-label','Signed offline class QR payload');
+     out.style.cssText='width:100%;margin-top:8px;font-family:monospace;font-size:12px;padding:8px;border-radius:8px;border:1px solid var(--ui-line,#cbd5e1)';
+     const fb=document.createElement('p');
+     fb.setAttribute('role','status');
+     fb.style.marginTop='6px';
+     btn.addEventListener('click',async()=>{
+       btn.disabled=true;
+       try{
+         const livePolicy=getOfflinePolicyForCurrentPeriod();
+         if(livePolicy&&!livePolicy.eligible){fb.textContent=livePolicy.reason;return;}
+         const signed=await window.AttendigoOfflineQrClient.signOfflineClassQrToken({
+           grantPayload:grant.payload,
+           grantSignature:grant.signature,
+           signBytes:bytes=>window.AttendigoOfflineAuthorizationStore.signWithDeviceKey('TEACHER',bytes)
+         });
+         out.value=signed.raw;
+         fb.textContent='Signed offline class QR generated. Students can scan or paste it in their native Student Portal.';
+       }catch(err){fb.textContent=err.message||'Unable to sign offline class QR.';}
+       finally{btn.disabled=false;}
+     });
+     box.append(note,btn,out,fb);
+   }else{
+     const p=document.createElement('p');
+     p.textContent=grantStatus?.message||'No active offline QR grant cached for this period today. Reconnect before or during the scheduled class window.';
+     box.append(p);
+   }
+ }
+ async function loadEncryptedTeacherSnapshot(){
+   const ctx=window.AttendigoInlineOffline?.getContext?.();
+   if(ctx?.claims?.role==='TEACHER'&&ctx?.snapshot?.data?.teacher){
+     state.offlineClaims=ctx.claims;
+     state.snapshot=ctx.snapshot;
+     return ctx.snapshot;
+   }
+   try{
+     const claims=await window.AttendigoOfflineAuthorizationStore?.authorize?.('TEACHER');
+     if(!claims||claims.role!=='TEACHER')return null;
+     state.offlineClaims=claims;
+     const snap=await window.AttendigoOfflineSnapshots?.read?.(claims);
+     if(snap?.data?.teacher){state.snapshot=snap;return snap;}
+   }catch{}
+   return null;
+ }
+ async function hydratePeriodFromSnapshot(){
+   const teacher=state.snapshot?.data?.teacher;
+   if(!state.period||!teacher)return false;
+   const pid=String(state.period.periodId);
+   const snapDate=state.snapshot.serverDate||state.snapshot.data?.serverDate||dateToday();
+   if(state.date===snapDate){
+     state.synced=Object.fromEntries((teacher.todayMarks||[]).filter(m=>String(m.periodId)===pid).map(m=>[m.studentId,m]));
+     state.qrMarks=Object.fromEntries((teacher.todayQrMarks||[]).filter(q=>String(q.periodId)===pid).map(q=>[q.studentId,q]));
+     state.finalized=Boolean((teacher.finalizations||[]).find(f=>String(f.periodId)===pid&&f.finalized));
+     for(const [id,m] of Object.entries(state.synced)){if(!state.marks[id])state.marks[id]={status:m.status,note:m.note||''};}
+   }
+   if(state.offlineClaims&&window.AttendigoOffline?.listForVerifiedClaims){
+     try{
+       const pending=await window.AttendigoOffline.listForVerifiedClaims(state.offlineClaims);
+       const queuedMarks=pending?.marksByPeriod?.[`${pid}|${state.date}`]||{};
+       for(const [id,m] of Object.entries(queuedMarks)){
+         if(!state.marks[id]?.status)state.marks[id]={status:m.status,note:m.note||''};
+       }
+     }catch{}
+   }
+   render();
+   return true;
+ }
  function render(){
- renderStats();renderRows();renderDetails();renderTab();
+  renderStats();renderRows();renderDetails();renderTab();renderOfflineQrPanel();
   if(el('mfRosterView'))el('mfRosterView').value=state.rosterView;
- host.classList.toggle('is-finalized',Boolean(state.finalized));
- if(el('mfFinalize')){el('mfFinalize').disabled=!state.period;el('mfFinalize').textContent=state.finalized?'↺ Reopen register':'✓ Finalize Day';}
- if(el('mfFinalizationState'))el('mfFinalizationState').textContent=state.finalized?'Finalized · editing locked':'Not finalized';
- if(el('mfSync'))el('mfSync').disabled=Boolean(state.finalized);
-}
+  host.classList.toggle('is-finalized',Boolean(state.finalized));
+  if(el('mfFinalize')){el('mfFinalize').disabled=!state.period;el('mfFinalize').textContent=state.finalized?'↺ Reopen register':'✓ Finalize Day';}
+  if(el('mfFinalizationState'))el('mfFinalizationState').textContent=state.finalized?'Finalized · editing locked':'Not finalized';
+  if(el('mfSync'))el('mfSync').disabled=Boolean(state.finalized);
+ }
  function changeClass(){
    state.period=state.periods.find(p=>p.periodId===el('mfPeriod').value)||null;state.selected.clear();state.editingNoteId=null;draftLoad();state.synced={};state.qrMarks={};state.finalized=false;state.noteItems=[];state.historyPage=0;state.historyLoadedFor=null;render();
    setSyncPill('local','Saved on device','Check this class draft against the school server before finalizing.');
-   if(state.period){loadRemote();loadNotes();}
+   if(state.period){
+     if(isOnlineNow()){loadRemote();loadNotes();}
+     else void hydratePeriodFromSnapshot();
+   }
  }
  async function loadRemote(){
    try{
      if(!state.period)return false;
+     if(!isOnlineNow()){await hydratePeriodFromSnapshot();return false;}
      const requestPeriod=state.period.periodId,requestDate=state.date;
      const d=await api('/api/manual-attendance?'+new URLSearchParams({periodId:requestPeriod,date:requestDate}));
      if(state.period?.periodId!==requestPeriod||state.date!==requestDate)return false;
@@ -266,12 +410,20 @@ window.attendigoStaffIdentity.then(user => {
        draftMatchesServer?'Current marked entries match school records. Cloud delivery is separate.'
          :'This device has entries that may not match school records. Open Sync Center to review.');
      return true;
-   }catch(e){notice('Local attendance sheet is available. Server: '+e.message,true);return false}
+   }catch(e){
+     await hydratePeriodFromSnapshot();
+     notice('Offline mode — local attendance sheet is ready. Saved marks will sync when reconnected.');
+     return false;
+   }
  }
  function setMark(id,status){if(state.finalized)return notice('Reopen the finalized register to edit marks.',true);const prev=state.marks[id]||{};state.marks[id]=prev.status===status?{...prev,status:null}:{...prev,status};draftSave();render();}
  async function sync(){
    if(state.finalized){notice('Reopen this finalized register before changing marks.',true);return false;}
    if(!state.period){notice('Choose a class first.',true);return false;}
+   if(!isOnlineNow()){
+     const policy=getOfflinePolicyForCurrentPeriod();
+     if(policy&&!policy.eligible){notice(policy.reason||'Attendance cannot be recorded for this class today.',true);return false;}
+   }
    const allowed=new Set(roster().map(s=>s.studentId));
    const marks=Object.entries(state.marks).filter(([id,m])=>allowed.has(id)&&statuses.includes(m.status))
      .map(([studentId,m])=>({studentId,status:m.status,note:m.note||'',expectedRevision:Number(state.synced[studentId]?.revision||0)}));
@@ -286,10 +438,10 @@ window.attendigoStaffIdentity.then(user => {
        type:'MANUAL_MARKS',operationId,payload:{periodId:state.period.periodId,date:state.date,marks}
      });
      setSyncPill('waiting','Waiting to sync','Marks queued securely; the school server has not yet confirmed them.');
-     await window.AttendigoOffline.sync();
+     if(isOnlineNow())await window.AttendigoOffline.sync();
      const remaining=(await window.AttendigoOffline.pending()).find(item=>item.id===queued.operationId);
      if(remaining?.status==='REVIEW')throw Error(remaining.reason||'Attendance requires conflict review.');
-     if(remaining){notice('Saved encrypted attendance on this device. Waiting to sync; do not clear site data.');return false;}
+     if(remaining){notice('Saved encrypted attendance on this device. Waiting to sync automatically when reconnected.');return false;}
      if(!await loadRemote())throw Error('Server accepted the sheet, but the readback failed. Check the device queue before retrying.');
      if(!marks.every(m=>state.synced[m.studentId]?.status===m.status &&
         (state.synced[m.studentId]?.note||'')===(m.note||''))){
@@ -305,15 +457,39 @@ window.attendigoStaffIdentity.then(user => {
  async function initialize(){
    host.hidden=false;
    el('mfDate').value=state.date;
-   try{
-     const [ps,ss]=await Promise.all([api('/api/periods'),api('/api/students')]);
-     state.periods=(ps.periods||[]).filter(p=>p.periodId&&p.section&&p.gradeLevel&&p.assignedTeacherUserId===user.userId);
-     // Authorization is always rechecked server-side.
-     state.students=ss.students||[];
-     try{localStorage.setItem(rosterKey(),JSON.stringify({periods:state.periods,students:state.students}))}catch{}
-   }catch(e){
-     try{const cached=JSON.parse(localStorage.getItem(rosterKey())||'{}');state.periods=cached.periods||[];state.students=cached.students||[];notice('Offline roster: local-only until connected. '+e.message,true)}
-     catch{notice('Could not load classes: '+e.message,true)}
+   await loadEncryptedTeacherSnapshot();
+   let loadedOnline=false;
+   if(isOnlineNow()){
+     try{
+       const [ps,ss]=await Promise.all([api('/api/periods'),api('/api/students')]);
+       state.periods=(ps.periods||[]).filter(p=>p.periodId&&p.gradeLevel&&(p.assignedTeacherUserId===user.userId||p.isAssignedTeacher===true));
+       // Authorization is always rechecked server-side.
+       state.students=ss.students||[];
+       loadedOnline=true;
+       try{localStorage.setItem(rosterKey(),JSON.stringify({periods:state.periods,students:state.students}))}catch{}
+     }catch(e){
+       window.AttendigoConnectivity?.reportTransportFailure?.('MANUAL_FOLIO_INIT');
+     }
+   }
+   if(!loadedOnline){
+     const teacherSnap=state.snapshot?.data?.teacher;
+     if(teacherSnap&&Array.isArray(teacherSnap.periods)){
+       state.periods=teacherSnap.periods.filter(p=>p.periodId&&p.gradeLevel&&(p.isAssignedTeacher!==false||p.authorizedToday===true));
+       const seen=new Map();
+       for(const list of Object.values(teacherSnap.rosters||{})){
+         if(!Array.isArray(list))continue;
+         for(const st of list)if(st?.studentId&&!seen.has(st.studentId))seen.set(st.studentId,st);
+       }
+       state.students=[...seen.values()];
+       notice('Offline mode — loaded your cached class schedules and enrolled learner rosters.');
+     }else{
+       try{
+         const cached=JSON.parse(localStorage.getItem(rosterKey())||'{}');
+         state.periods=cached.periods||[];
+         state.students=cached.students||[];
+         notice('Offline mode — loaded local roster cache. Reconnect to refresh latest schedules.');
+       }catch{notice('Offline mode — reconnect once to cache your assigned classes and learner rosters.',true);}
+     }
    }
    // Default to the currently running period, while keeping every class today selectable.
    const weekday=new Date(state.date+'T12:00:00+08:00').getUTCDay();
@@ -326,9 +502,13 @@ window.attendigoStaffIdentity.then(user => {
    const current=today?daily.find(p=>minutes(p.startTime)!==null&&minutes(p.endTime)!==null&&minutes(p.startTime)<=now&&now<minutes(p.endTime)):null;
    const upcoming=today?daily.find(p=>minutes(p.startTime)>now):null;
    state.period=current||upcoming||visible[0]||null;
-   el('mfPeriod').innerHTML=visible.length?visible.map(p=>`<option value="${esc(p.periodId)}">${esc(p.startTime||'')} · ${esc(p.gradeLevel)} – ${esc(p.section)} · ${esc(p.subjectName||p.periodName||'Advisory')}${current?.periodId===p.periodId?' (Current)':''}</option>`).join(''):'<option value="">No assigned classes available</option>';
+   el('mfPeriod').innerHTML=visible.length?visible.map(p=>`<option value="${esc(p.periodId)}">${esc(p.startTime||'')} · ${esc(p.gradeLevel)} – ${esc(p.section||'All sections')} · ${esc(p.subjectName||p.periodName||'Advisory')}${current?.periodId===p.periodId?' (Current)':''}</option>`).join(''):'<option value="">No assigned classes available</option>';
    if(state.period)el('mfPeriod').value=state.period.periodId;
-   draftLoad();render();if(state.period&&navigator.onLine){loadRemote();loadNotes();}
+   draftLoad();render();
+   if(state.period){
+     if(loadedOnline) { loadRemote(); loadNotes(); }
+     else await hydratePeriodFromSnapshot();
+   }
  }
  host.addEventListener('click',async event=>{
    const b=event.target.closest('button');if(!b)return;
@@ -479,10 +659,20 @@ window.attendigoStaffIdentity.then(user => {
    if(summary.needsReview>0&&el('mfSyncPill')?.dataset.state==='waiting')
      setSyncPill('review','Needs review','At least one queued device operation requires review in Sync Center.');
  });
+ window.addEventListener('attendigo:connectivity-change',()=>{
+   void loadEncryptedTeacherSnapshot().then(()=>renderOfflineQrPanel());
+ });
+ window.addEventListener('attendigo:offline-snapshot-updated',()=>{
+   void loadEncryptedTeacherSnapshot().then(()=>renderOfflineQrPanel());
+ });
+ window.addEventListener('attendigo:connectivity-restored',()=>{
+   notice('Connection restored. Synchronizing saved attendance…');
+   void window.AttendigoOffline?.sync?.().then(()=>{ if(state.period) return loadRemote(); }).catch(()=>{});
+ });
  window.addEventListener('online',()=>notice('Connection restored. Sync your saved attendance when ready.'));
  // Read-only refresh for newly accepted QR check-ins; do not overwrite local manual drafts.
  async function refreshAcceptedQr(){
-   if(!state.period||!navigator.onLine||document.visibilityState==='hidden')return;
+   if(!state.period||!isOnlineNow()||document.visibilityState==='hidden')return;
    const id=state.period.periodId,date=state.date;
    try{
      const result=await api('/api/manual-attendance?'+new URLSearchParams({periodId:id,date}));

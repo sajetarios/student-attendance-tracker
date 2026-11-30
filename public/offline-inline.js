@@ -1,121 +1,256 @@
-/* In-document transition to the existing signed native workspace. No iframe,
- * new page, legacy session stamp, or localStorage-derived authorization. */
+/* Seamless native offline coordinator for Attendigo's seven portals.
+ * Never replaces the native dashboard DOM, never hides native navigation,
+ * never polls on an aggressive timer, and never reloads on reconnect.
+ * Cold offline access unlocks ONLY after cryptographic ECDSA P-256 lease
+ * verification + non-extractable device key proof-of-possession + canonical
+ * route match. */
 (() => {
   'use strict';
-  const routes = new Set(['/portal.html','/principal.html','/student-portal.html','/parent-portal.html']);
-  if (!routes.has(location.pathname)) return;
-  let entering = null;
+  const ROUTES = new Set(['/portal.html', '/principal.html', '/student-portal.html', '/parent-portal.html']);
+  if (!ROUTES.has(location.pathname)) return;
+
+  let hydrating = null;
   let activated = false;
+  let context = null;
+  let leaseExpiryTimer = null;
+
   function active() { return activated; }
-  function enter() {
-    if (entering) return entering;
-    activated = true;
-    entering = (async () => {
-      // Original dashboard nodes stay in the document but must never expose
-      // stale private records or accept actions after a transport failure.
-      const host = document.createElement('section');
-      host.id = 'attendigo-inline-offline';
-      host.setAttribute('aria-label','Dashboard offline mode');
-      host.style.cssText = 'position:fixed;inset:0;z-index:2147483647;overflow:auto;background:#f4f6fc;color:#182947;visibility:visible;';
-      document.body.append(host);
-      document.documentElement.dataset.attendigoInlineOffline = 'true';
-      const isolate = child => {
-        if (child !== host && child.tagName !== 'SCRIPT' && child.tagName !== 'STYLE' && child.tagName !== 'LINK') {
-          child.inert = true;
-          child.style.setProperty('display','none','important');
-          child.setAttribute('aria-hidden','true');
-        }
-      };
-      for (const child of document.body.children) isolate(child);
-      new MutationObserver(records => {
-        for (const record of records) for (const node of record.addedNodes)
-          if (node.nodeType === 1 && node.parentNode === document.body) isolate(node);
-      }).observe(document.body,{childList:true});
-      document.documentElement.style.visibility = '';
-      document.body.style.visibility = 'visible';
-      // Prevent a previously open camera or dialog from continuing behind
-      // the verified offline surface. Native camera starts only on request.
-      for (const video of document.querySelectorAll('video')) {
-        try { for (const track of video.srcObject?.getTracks?.() || []) track.stop(); } catch {}
-      }
-      const header = document.createElement('header');
-      header.className = 'workspace-header';
-      const brand = document.createElement('span'); brand.className = 'brand'; brand.textContent = 'Attendigo';
-      const connection = document.createElement('span'); connection.className = 'connection'; connection.textContent = 'Offline';
-      header.append(brand,connection);
-      const main = document.createElement('main'); main.className = 'workspace';
-      const locked = document.createElement('section'); locked.className = 'workspace-status';
-      const title = document.createElement('h1'); title.textContent = 'Checking dashboard offline access';
-      const status = document.createElement('p'); status.setAttribute('role','status'); status.textContent = 'Verifying the device’s signed authorization and cached school records.';
-      const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'Retry connection';
-      retry.addEventListener('click',async () => {
-        const health = await window.AttendigoOfflineLifecycle?.checkReachability?.();
-        if (health?.ok && health?.dbAvailable) location.reload();
-        else status.textContent = 'Connection unavailable. Saved records remain on this device.';
-      });
-      locked.append(title,status,retry);
-      const mount = document.createElement('section'); mount.id = 'offline-authorized-workspace'; mount.hidden = true;
-      main.append(locked,mount); host.append(header,main);
-      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/offline-dashboard-shell.css?v=2'; document.head.append(css);
-      try {
-        const runtime = window.AttendigoOfflineDashboardRuntime;
-        if (!runtime) throw Error('Native dashboard files not ready.');
-        const initialReachStatus = {
-          reachable: false,
-          state: 'offline',
-          label: navigator.onLine === false ? 'Offline' : 'Offline · server unreachable'
-        };
-        await runtime.boot({ root:host, embedded:true, initialReachStatus });
-        if (mount.hidden) {
-          await new Promise(resolve => setTimeout(resolve, 300));
-          await runtime.boot({ root:host, embedded:true, initialReachStatus });
-        }
-        if (mount.hidden) {
-          title.textContent = 'Offline access not ready';
-          status.textContent = 'Reconnect to finish automatic device authorization. No new attendance can be saved until authorization is verified.';
-        }
-      } catch {
-        title.textContent = 'Offline workspace unavailable';
-        status.textContent = 'Reconnect to refresh the dashboard files. Existing saved attendance has not been deleted.';
-      }
-      // Reconnect to the same canonical dashboard, never to a standalone tool.
-      // Preserve any unsaved in-progress selections before reloading.
-      window.addEventListener('online',async () => {
-        const health = await window.AttendigoOfflineLifecycle?.checkReachability?.();
-        if (health?.ok && health?.dbAvailable) {
-          if (host.dataset.unsavedOfflineDrafts === 'true') {
-            status.textContent = 'Connection restored. Save your unsaved offline selections or click Retry connection to return online.';
-            return;
-          }
-          location.reload();
-        }
-      });
-      return !mount.hidden;
-    })();
-    return entering;
+  function getContext() { return context; }
+  function isOfflineMode() {
+    if (activated) return true;
+    const conn = window.AttendigoConnectivity?.getState?.();
+    if (conn) return !conn.online;
+    return navigator.onLine === false;
   }
-  window.AttendigoInlineOffline = Object.freeze({ enter, active });
-  // WebKit and some mobile networks do not reliably emit an offline event.
-  // Use the existing lightweight reachability endpoint only while a verified
-  // dashboard is visible; the signed runtime remains the sole offline authority.
-  let probeInFlight = false;
-  async function checkConnection() {
-    if (activated || document.hidden || probeInFlight || !window.__attendigoVerifiedSession?.user) return;
-    if (navigator.onLine === false) { void enter(); return; }
-    probeInFlight = true;
+
+  function applyOfflineThemeAndPalette(claims, snapshot) {
     try {
-      const health = await window.AttendigoOfflineLifecycle?.checkReachability?.(2500);
-      if (health && (health.offline || health.unreachable || health.status >= 500 ||
-          (health.status === 200 && !health.dbAvailable))) void enter();
-    } finally { probeInFlight = false; }
+      const root = document.documentElement;
+      const uiPrefs = snapshot?.data?.uiPreferences || {};
+      const brandColor = uiPrefs.brandColor || snapshot?.data?.school?.brandColor || null;
+      if (brandColor && window.AttendigoPalette?.apply) {
+        window.AttendigoPalette.apply(brandColor);
+      } else if (brandColor && /^#[0-9a-f]{6}$/i.test(brandColor)) {
+        root.style.setProperty('--brand', brandColor);
+      }
+      let pref = uiPrefs.themePreference || 'light';
+      try {
+        const accountKey = 'attendance-dashboard-appearance:' + String(claims.schoolId || 'platform') + ':' + String(claims.accountId || 'guest');
+        const stored = localStorage.getItem(accountKey);
+        if (stored === 'light' || stored === 'dark' || stored === 'system') pref = stored;
+        else if (claims.role === 'PRINCIPAL') {
+          const pStored = localStorage.getItem('attendigo.principal.theme');
+          if (pStored === 'light' || pStored === 'dark' || pStored === 'system') pref = pStored;
+        }
+      } catch {}
+      const resolved = pref === 'dark' ? 'dark'
+        : pref === 'system' ? (window.matchMedia?.('(prefers-color-scheme: dark)')?.matches ? 'dark' : 'light')
+        : 'light';
+      root.dataset.uiTheme = resolved;
+      root.dataset.theme = pref === 'system' ? resolved : pref;
+      root.style.colorScheme = resolved;
+      if (document.body) document.body.classList.toggle('dark-mode', resolved === 'dark');
+    } catch {}
   }
-  const monitor = setInterval(() => {
-    if (activated) clearInterval(monitor);
-    else void checkConnection();
-  }, 4000);
-  monitor?.unref?.();
-  window.addEventListener('offline',() => void enter());
-  window.addEventListener('focus',() => void checkConnection());
-  document.addEventListener('visibilitychange',() => void checkConnection());
-  if (navigator.onLine === false) void enter();
+
+  function buildVerifiedUser(claims, snapshot) {
+    const data = snapshot?.data || {};
+    const school = data.school || {};
+    const roleData = claims.role === 'TEACHER' ? data.teacher
+      : claims.role === 'STUDENT' ? data.student?.profile
+      : claims.role === 'PARENT' ? data.parent
+      : claims.role === 'DEPARTMENT_HEAD' ? data.departmentHead
+      : claims.role === 'SCHOOL_ADMIN' ? data.schoolAdmin
+      : claims.role === 'PRINCIPAL' ? data.principal
+      : null;
+    const displayName = roleData?.displayName || roleData?.fullName || claims.role.replaceAll('_', ' ');
+    return {
+      role: claims.role,
+      schoolId: claims.schoolId,
+      schoolName: school.schoolName || 'Attendigo School',
+      schoolCode: school.schoolCode || '',
+      brandColor: school.brandColor || null,
+      userId: claims.role === 'STUDENT' ? null : claims.accountId,
+      studentAccountId: claims.role === 'STUDENT' ? claims.accountId : null,
+      studentId: claims.role === 'STUDENT' ? (data.student?.profile?.studentId || null) : null,
+      departmentId: claims.departmentId ?? null,
+      departmentName: data.departmentHead?.department?.departmentName || null,
+      displayName,
+      username: displayName,
+      mustChangePassword: false,
+      teacherDesignations: claims.role === 'TEACHER'
+        ? (Array.isArray(data.teacher?.teacherDesignations) && data.teacher.teacherDesignations.length
+            ? data.teacher.teacherDesignations
+            : ['SUBJECT_TEACHER', ...(data.teacher?.adviserAssignments?.length ? ['CLASS_ADVISER'] : [])])
+        : [],
+      offlineVerified: true
+    };
+  }
+
+  function showLockNotice(titleText, bodyText) {
+    const existing = document.getElementById('attendigoOfflineLockNotice');
+    if (existing) existing.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'attendigoOfflineLockNotice';
+    overlay.setAttribute('role', 'alert');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:var(--ui-bg,#f4f6fc);color:var(--ui-text,#172338);display:grid;place-items:center;padding:24px;font:16px/1.5 system-ui,sans-serif;';
+    const card = document.createElement('section');
+    card.style.cssText = 'width:min(100%,440px);background:var(--ui-panel,#fff);border:1px solid var(--ui-line,#dce5ef);border-radius:18px;padding:28px;box-shadow:0 16px 48px rgba(15,23,42,.12);text-align:left;';
+    const heading = document.createElement('h1');
+    heading.style.cssText = 'font-size:22px;margin:0 0 10px;';
+    heading.textContent = titleText;
+    const copy = document.createElement('p');
+    copy.style.cssText = 'margin:0 0 20px;color:var(--ui-muted,#475569);';
+    copy.textContent = bodyText;
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;';
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = 'Retry connection';
+    retry.style.cssText = 'padding:10px 18px;border-radius:10px;border:0;background:#1d4ed8;color:#fff;font-weight:700;cursor:pointer;min-height:44px;';
+    retry.addEventListener('click', async () => {
+      retry.disabled = true;
+      const health = await window.AttendigoOfflineLifecycle?.checkReachability?.();
+      if (health?.ok && health?.dbAvailable) {
+        window.location.reload();
+        return;
+      }
+      copy.textContent = 'Still unable to reach Attendigo. Reconnect and sign in; any saved attendance remains safely on this device.';
+      retry.disabled = false;
+    });
+    const signIn = document.createElement('a');
+    signIn.href = '/portal-login.html';
+    signIn.textContent = 'Sign in';
+    signIn.style.cssText = 'display:inline-flex;align-items:center;padding:10px 18px;border-radius:10px;border:1px solid #cbd5e1;color:inherit;text-decoration:none;font-weight:700;min-height:44px;';
+    actions.append(retry, signIn);
+    card.append(heading, copy, actions);
+    overlay.append(card);
+    document.body.append(overlay);
+    document.documentElement.style.visibility = '';
+    for (const child of document.body.children) {
+      if (child !== overlay && child.tagName !== 'SCRIPT' && child.tagName !== 'STYLE' && child.tagName !== 'LINK') {
+        child.style.visibility = 'hidden';
+      }
+    }
+  }
+
+  function scheduleLeaseExpiry(claims) {
+    if (leaseExpiryTimer !== null) { clearTimeout(leaseExpiryTimer); leaseExpiryTimer = null; }
+    const remainingMs = Number(claims?.expiresAt) - Date.now();
+    if (!Number.isFinite(remainingMs) || remainingMs <= 0 || remainingMs > 24 * 60 * 60 * 1000) return;
+    leaseExpiryTimer = setTimeout(() => {
+      leaseExpiryTimer = null;
+      if (!activated) return; // Already upgraded back to live online session.
+      activated = false;
+      context = null;
+      window.__attendigoOfflineContext = null;
+      showLockNotice(
+        'Offline authorization expired',
+        'Your device’s offline authorization window has ended. Reconnect and sign in to continue. Any saved attendance remains safely encrypted on this device.'
+      );
+    }, remainingMs + 1000);
+    leaseExpiryTimer?.unref?.();
+  }
+
+  async function verifyRouteLease() {
+    const policy = window.AttendigoOfflineDashboardPolicy;
+    const store = window.AttendigoOfflineAuthorizationStore;
+    if (!policy || !store?.authorize) return null;
+    const workspace = policy.workspaceForPath(location.pathname);
+    if (!workspace) return null;
+    for (const role of workspace.roles) {
+      if (!policy.matchesRoute(location.pathname, role)) continue;
+      const claims = await store.authorize(role);
+      if (claims && claims.role === role) return { workspace, claims };
+    }
+    return null;
+  }
+
+  async function hydrateNative() {
+    if (activated && context) {
+      // Re-verify lease hasn't expired
+      if (context.claims?.expiresAt && Date.now() >= Number(context.claims.expiresAt)) {
+        activated = false;
+        context = null;
+        window.__attendigoOfflineContext = null;
+      } else {
+        return context;
+      }
+    }
+    if (hydrating) return hydrating;
+    hydrating = (async () => {
+      try {
+        const auth = await verifyRouteLease();
+        if (!auth) {
+          activated = false;
+          context = null;
+          window.__attendigoOfflineContext = null;
+          showLockNotice(
+            'Offline access requires sign-in',
+            'Your device does not have an active offline authorization for this portal. Connect to the internet and sign in to continue. Any previously saved attendance remains safely on this device.'
+          );
+          return null;
+        }
+        const { claims } = auth;
+        const snapshot = window.AttendigoOfflineSnapshots
+          ? await window.AttendigoOfflineSnapshots.read(claims)
+          : null;
+        const completeness = window.AttendigoOfflineLifecycle?.validateSnapshotCompleteness
+          ? window.AttendigoOfflineLifecycle.validateSnapshotCompleteness(claims.role, snapshot)
+          : { complete: Boolean(snapshot?.data), fresh: true };
+        const user = buildVerifiedUser(claims, snapshot);
+        context = { claims, snapshot, user, completeness };
+        activated = true;
+        window.__attendigoOfflineContext = context;
+        document.documentElement.dataset.attendigoOfflineMode = 'true';
+        applyOfflineThemeAndPalette(claims, snapshot);
+        scheduleLeaseExpiry(claims);
+
+        const existingLock = document.getElementById('attendigoOfflineLockNotice');
+        if (existingLock) existingLock.remove();
+        const existingErr = document.getElementById('sessionGuardError');
+        if (existingErr) existingErr.remove();
+
+        try {
+          window.dispatchEvent(new CustomEvent('attendigo:native-offline-ready', { detail: context }));
+        } catch {}
+        return context;
+      } catch {
+        activated = false;
+        context = null;
+        showLockNotice(
+          'Offline workspace unavailable',
+          'Could not verify this device’s offline authorization. Reconnect and sign in. Existing saved attendance has not been deleted.'
+        );
+        return null;
+      } finally {
+        hydrating = null;
+      }
+    })();
+    return hydrating;
+  }
+
+  function clearOfflineMode() {
+    activated = false;
+    context = null;
+    window.__attendigoOfflineContext = null;
+    if (leaseExpiryTimer !== null) { clearTimeout(leaseExpiryTimer); leaseExpiryTimer = null; }
+    delete document.documentElement.dataset.attendigoOfflineMode;
+    const existingLock = document.getElementById('attendigoOfflineLockNotice');
+    if (existingLock) existingLock.remove();
+  }
+
+  window.addEventListener('attendigo:connectivity-change', event => {
+    const state = event?.detail?.state || (navigator.onLine === false ? 'OFFLINE' : 'ONLINE');
+    document.documentElement.dataset.attendigoConnectivity = state;
+  });
+
+  window.AttendigoInlineOffline = Object.freeze({
+    enter: hydrateNative,
+    hydrateNative,
+    active,
+    getContext,
+    isOfflineMode,
+    clearOfflineMode
+  });
 })();
