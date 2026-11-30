@@ -55,7 +55,7 @@ test('responsive student workspace preserves control IDs, contrast and scanner a
  assert.match(html,/<div class="student-primary-workspace">\s*<section[^>]*id="studentProfileCard"[\s\S]*?id="studentScanQr"[\s\S]*?<\/section>\s*<\/div>\s*<section[^>]*id="studentQrScannerCard"/);
  assert.match(responsive,/@media\(min-width:1000px\)[\s\S]*?grid-template-columns:minmax\(0,1.25fr\) minmax\(0,1fr\)/);
  assert.match(responsive,/@media\(max-width:480px\)[\s\S]*?grid-template-columns:minmax\(0,1fr\)/);
- assert.match(responsive,/\.student-header \.student-welcome-block>p\{color:var\(--ap-primary-ink,#fff\)!important/);
+ assert.match(responsive,/html body\.portal-page\.student-portal-body \.student-page \.student-header #studentWelcomeDescription\{color:var\(--ap-primary-ink,#fff\)!important/);
  assert.match(responsive,/#studentScanQr\{width:100%;min-height:50px/);
  assert.match(responsive,/#studentQrScannerCard\[hidden\]\{display:none!important\}/);
  assert.match(html,/<button class="outline-button" id="studentLogout" type="button">Sign out<\/button>/);
