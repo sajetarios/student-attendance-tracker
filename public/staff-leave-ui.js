@@ -235,10 +235,8 @@
     '<span class="leave-birthday-message"></span>'+
     '<button type="button" class="leave-btn leave-birthday-switch" hidden>Choose Special Privilege Leave</button></div>'+
     '<label>Details / location (optional)<textarea name="details" rows="2" maxlength="1500"></textarea></label>'+
-    '<details class="leave-form6-options"><summary>Additional Form 6 options</summary>'+
     select('commutation','Commutation of leave (CSC Form No. 6)',[['NOT_REQUESTED','Not requested'],['REQUESTED','Requested — subject to verification']])+
     '<p class="leave-commutation-help" role="status" aria-live="polite">Keep Not requested unless commutation is permitted for your leave type. Attendigo does not process payments.</p>'+
-    '</details>'+
     '</fieldset><fieldset><legend>Supporting documents (optional at filing)</legend>'+
     fileInput('supportingDocument','Attach a PDF, JPG or PNG (up to 4 MB)')+
     select('supportingKind','Supporting-document type (when a file is attached)',[
