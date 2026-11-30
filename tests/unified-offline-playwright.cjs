@@ -38,7 +38,7 @@ let playwright;
 try { playwright = require('playwright'); }
 catch { playwright = require('/tmp/pw/node_modules/playwright-core'); }
 
-const EXPECTED_SW_RELEASE = 'attendigo-v498-offline-security-readiness';
+const EXPECTED_SW_RELEASE = 'attendigo-v499-operational-reliability';
 
 async function waitForServer(origin) {
   for (let i = 0; i < 40; i++) {
@@ -312,7 +312,7 @@ async function main() {
           if (swRelease === EXPECTED_SW_RELEASE) break;
           await onlinePage.waitForTimeout(250);
         }
-        assert.equal(swRelease, EXPECTED_SW_RELEASE, 'SW must be v498 for ' + roleName);
+        assert.equal(swRelease, EXPECTED_SW_RELEASE, 'SW must be v499 for ' + roleName);
 
         // Wait for verified cryptographic lease + complete encrypted snapshot + SW-confirmed cached native shell & assets
         await onlinePage.waitForFunction(async expectedRoute => {

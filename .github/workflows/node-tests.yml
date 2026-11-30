@@ -75,6 +75,8 @@ jobs:
 
       - name: Validate complete PostgreSQL migration chain
         run: npm run db:migrate
+      - name: Verify operational monitoring, incident lifecycle and receipt preservation
+        run: node tests/system-reliability-postgres.cjs
       - name: Verify JHS/SHS level isolation and tracks against temporary PostgreSQL
         run: node tests/shs-grade-offerings-postgres.cjs
       - name: Verify school deletion handles pilot reset archives and preserves other schools
@@ -87,6 +89,26 @@ jobs:
         run: node tests/universal-notifications-postgres.cjs
       - name: Verify mixed attendance cloud relay against isolated PostgreSQL
         run: node tests/cloud-mixed-postgres.cjs
+      - name: Simulate encrypted database backup and restore on isolated PostgreSQL
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          docker exec -e PGPASSWORD=postgres "$PG_CONTAINER" pg_dump -U postgres -Fc --no-owner --no-acl school_attendance_test > "$work/source.dump"
+          node - "$work" <<'NODE'
+          const path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict'),fs=require('node:fs/promises');
+          const {encryptArchive,decryptArchive}=require('./scripts/verified-database-backup');
+          (async()=>{const p=process.argv[2],key=crypto.randomBytes(32),src=path.join(p,'source.dump'),enc=path.join(p,'encrypted.attbk'),out=path.join(p,'restored.dump');await encryptArchive(src,enc,key);await decryptArchive(enc,out,key);assert.deepEqual(crypto.createHash('sha256').update(await fs.readFile(src)).digest(),crypto.createHash('sha256').update(await fs.readFile(out)).digest());})().catch(e=>{console.error(e);process.exitCode=1;});
+          NODE
+          docker exec -e PGPASSWORD=postgres "$PG_CONTAINER" createdb -U postgres school_attendance_restore_test
+          docker exec -i -e PGPASSWORD=postgres "$PG_CONTAINER" pg_restore -U postgres --no-owner --no-acl --exit-on-error -d school_attendance_restore_test < "$work/restored.dump"
+          query="SELECT (SELECT count(*) FROM schools),(SELECT count(*) FROM students),(SELECT count(*) FROM school_users),(SELECT count(*) FROM attendance_events),(SELECT count(*) FROM teacher_gate_events),(SELECT count(*) FROM staff_leave_requests),(SELECT count(*) FROM staff_official_business_requests),(SELECT count(*) FROM sf2_submissions),(SELECT count(*) FROM offline_sync_receipts),(SELECT count(*) FROM system_reliability_incidents),(SELECT count(*) FROM schema_migrations)"
+          source="$(docker exec -e PGPASSWORD=postgres "$PG_CONTAINER" psql -U postgres -d school_attendance_test -Atc "$query")"
+          restored="$(docker exec -e PGPASSWORD=postgres "$PG_CONTAINER" psql -U postgres -d school_attendance_restore_test -Atc "$query")"
+          test "$source" = "$restored"
+          echo "Isolated encrypted archive restoration and core record-count comparison passed; this is not a production backup verification."
       - name: Enforce full regression gate
         if: always()
         run: |

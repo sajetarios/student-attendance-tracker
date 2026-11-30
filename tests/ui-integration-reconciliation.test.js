@@ -35,8 +35,8 @@ test('inactive parent link actions are unavailable and successful creation clear
   assert.ok(parent.includes("Parent account created and child relationship approved.';$('createFeedback').className='form-feedback'"));
 });
 test('updated portal assets are cache-versioned',()=>{
-  assert.match(read('public/portal.html'),/portal\.js\?v=255/);
-  assert.match(read('public/sw.js'),/portal\.js\?v=255/);
+  assert.match(read('public/portal.html'),/portal\.js\?v=256/);
+  assert.match(read('public/sw.js'),/portal\.js\?v=256/);
   assert.match(read('public/parent-admin.html'),/parent-admin\.js\?v=6/);
 });
 

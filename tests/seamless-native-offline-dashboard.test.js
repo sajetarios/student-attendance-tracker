@@ -101,7 +101,7 @@ test('all four native portal shells mount Attendance Sync Center and hide redund
     assert.match(html, /attendance-sync-center\.js\?v=5/, `${page} must load Sync Center JS v5`);
     assert.match(html, /attendance-sync-center\.css\?v=5/, `${page} must load Sync Center CSS v5`);
     assert.match(html, /offline-inline\.js\?v=4/, `${page} must load offline-inline.js v4`);
-    assert.match(html, /offline-lifecycle\.js\?v=5/, `${page} must load offline-lifecycle.js v5`);
+    assert.match(html, /offline-lifecycle\.js\?v=6/, `${page} must load offline-lifecycle.js v6`);
     assert.match(html, /session-guard\.js\?v=10/, `${page} must load session-guard.js v10`);
   }
   const lifecycle = read('public/offline-lifecycle.js');
@@ -389,7 +389,7 @@ test('service worker warms allowlisted native portal shells only and never cache
     data: {
       type: 'ATTENDIGO_WARM_PORTAL_SHELL',
       route: '/portal.html',
-      assets: ['/portal.html', '/portal.js?v=255', '/api/auth/me', '/admin-sdo-coordination.html', 'https://evil.example/x.js']
+      assets: ['/portal.html', '/portal.js?v=256', '/api/auth/me', '/admin-sdo-coordination.html', 'https://evil.example/x.js']
     },
     waitUntil: p => { waitPromise = p; }
   });
@@ -397,7 +397,7 @@ test('service worker warms allowlisted native portal shells only and never cache
   await new Promise(r => setTimeout(r, 30));
 
   assert.ok(cachedUrls.has('/portal.html'), 'canonical native portal shell should be warmed');
-  assert.ok(cachedUrls.has('/portal.js?v=255'), 'same-origin portal asset should be warmed');
+  assert.ok(cachedUrls.has('/portal.js?v=256'), 'same-origin portal asset should be warmed');
   assert.equal(cachedUrls.has('/api/auth/me'), false, '/api/* must NEVER be cached');
   assert.equal(cachedUrls.has('/admin-sdo-coordination.html'), false, 'unapproved utility page must NEVER be cached');
   assert.equal(cachedUrls.has('https://evil.example/x.js'), false, 'cross-origin URL must NEVER be cached');
@@ -461,7 +461,7 @@ test('v498: service worker confirms successful caching of >80 portal assets and 
   failUrl = '/portal.css?v=0.9.121';
   confirmMsg = null;
   listeners.get('message')({
-    data: { type: 'ATTENDIGO_WARM_PORTAL_SHELL', route: '/portal.html', assets: ['/portal.css?v=0.9.121', '/portal.js?v=255'] },
+    data: { type: 'ATTENDIGO_WARM_PORTAL_SHELL', route: '/portal.html', assets: ['/portal.css?v=0.9.121', '/portal.js?v=256'] },
     ports: [{ postMessage: msg => { confirmMsg = msg; } }],
     waitUntil: p => { waitPromise = p; }
   });
@@ -488,7 +488,7 @@ test('v498: offline-lifecycle never publishes READY until authorization, complet
       getElementById: id => id === 'offlineDeviceReadiness' ? indicator : null,
       querySelectorAll: sel => sel.includes('link')
         ? [{ getAttribute: () => '/portal.css?v=0.9.121' }]
-        : [{ getAttribute: () => '/portal.js?v=255' }],
+        : [{ getAttribute: () => '/portal.js?v=256' }],
       addEventListener: () => {}
     };
     const pathname = role === 'STUDENT' ? '/student-portal.html' : '/portal.html';
@@ -536,7 +536,7 @@ test('v498: offline-lifecycle never publishes READY until authorization, complet
       postMessage: (msg, ports) => {
         const reply = swReply || {
           ok: true,
-          cacheName: 'attendigo-v498-offline-security-readiness',
+          cacheName: 'attendigo-v499-operational-reliability',
           route: msg.route,
           totalRequested: msg.assets.length,
           cachedCount: msg.assets.length,

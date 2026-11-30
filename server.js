@@ -161,6 +161,8 @@ app.use(express.json({ limit: '10mb', verify(req, _res, buffer) {
        '/api/cloud-sync/health-school'].includes(req.path)) req.rawBody = Buffer.from(buffer);
 } }));
 
+const systemReliability = require('./system-reliability').createSystemReliability(pool);
+app.use(systemReliability.middleware);
 registerAuthRoutes(app, pool);
 const { authenticateSchoolClient, requireSchoolRoles, requireSchoolPermission, requireTeacherDesignations, requireSchoolClient, authenticatePlatform, requirePlatformAdmin } = createAuthMiddleware(pool);
 const { requireSchoolFeature } = require('./school-feature-guard');
@@ -211,6 +213,7 @@ registerAccountRoutes(app, pool, { authenticateSchoolClient });
 registerSchoolRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 require('./school-weather-routes').registerSchoolWeatherRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles});
 registerPlatformRoutes(app, pool, { authenticatePlatform, requirePlatformAdmin });
+systemReliability.register(app, { authenticatePlatform, requirePlatformAdmin, authenticateSchoolClient });
 require('./locator-template-library-routes').registerLocatorLibraryRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles,authenticatePlatform,requirePlatformAdmin,canCustomizeBranding:requireSchoolFeature(pool,'custom_branding')});
 require('./central-locator-templates').registerCentralLocatorRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles,authenticatePlatform,requirePlatformAdmin,canCustomizeBranding:requireSchoolFeature(pool,'custom_branding')});
 registerPlatformBootstrapRoutes(app, pool);
@@ -4598,6 +4601,7 @@ async function start() {
   // Student QR credentials and photo columns are maintained by versioned migrations.
   await fsp.mkdir(STUDENT_PHOTO_ROOT, { recursive: true });
   app.listen(port, '0.0.0.0', () => console.log(`Attendance API listening on ${port} (roles-sf2-workflow-responsive-2026-11-11)`));
+  systemReliability.start();
   smsWorker = startSmsWorker(pool);
   startParentPushWorker(pool);
   // Catch up on unacknowledged cloud events immediately after a sleeping Free

@@ -1,0 +1,204 @@
+'use strict';
+// Operational monitoring is intentionally read-only for all school records.
+// Only aggregate diagnostics and the incident journal may be written.
+const fs = require('node:fs');
+const path = require('node:path');
+const {performance} = require('node:perf_hooks');
+const INTERVAL = 5 * 60 * 1000;
+const STALE = 15 * 60 * 1000;
+const ROLES = new Set(['SCHOOL_ADMIN','DEPARTMENT_HEAD','PRINCIPAL','TEACHER','GATE_KEEPER','STUDENT','PARENT']);
+const READINESS = new Set(['READY','INCOMPLETE','ASSETS_INCOMPLETE','SNAPSHOT_UNAVAILABLE','AUTHORIZATION_UNAVAILABLE']);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const STATUSES = new Set(['OPEN','ACKNOWLEDGED','INVESTIGATING','RESOLVED']);
+const SEVERITIES = new Set(['CRITICAL','HIGH','MEDIUM','INFORMATIONAL']);
+const CATEGORIES = new Set(['APPLICATION','SYNC','INTEGRITY','PROVISIONING','DIAGNOSTICS']);
+const REPORT_COLUMNS = 'incident_key,category,severity,school_id,description,status,first_seen,last_seen,resolved_at,observations,recurrence,history';
+
+function releaseInfo(env=process.env) {
+ let release=null;
+ try { release=fs.readFileSync(path.join(__dirname,'public/sw.js'),'utf8').match(/const CACHE = "([^"]+)"/)?.[1] || null; } catch {}
+ const commit=/^[a-f0-9]{40}$/.test(env.RENDER_GIT_COMMIT||'') ? env.RENDER_GIT_COMMIT : null;
+ return {commit,release,provider:env.ATTENDIGO_PRIMARY_DATABASE==='supabase'?'Supabase':'Render PostgreSQL',
+  backup:{status:'NOT_VERIFIED',lastSuccessfulBackup:null,lastRestoreTest:null,retention:null,rpo:null,rto:null,
+   encryptedBackupTool:true,independentDestinationConfigured:Boolean(env.ATTENDIGO_BACKUP_SIGNED_PUT_URL&&env.ATTENDIGO_BACKUP_KEY_BASE64),
+   note:'Configuration is not proof of a successful backup. Provider retention and an actual restore must be independently verified.'}};
+}
+function classify({requests,errors,slow,queuedOld,integrity,readinessFailures}) {
+ return [
+  {key:'api-5xx',category:'APPLICATION',severity:'HIGH',active:requests>=10&&errors>=3&&errors/requests>=0.1,description:'At least 3 server errors and 10% of API requests failed in the observation window.'},
+  {key:'api-slow',category:'APPLICATION',severity:'MEDIUM',active:requests>=10&&slow>=3&&slow/requests>=0.2,description:'At least 20% of observed API requests exceeded two seconds.'},
+  {key:'cloud-retry-old',category:'SYNC',severity:'HIGH',active:queuedOld>0,description:'Server-observed cloud operations have repeated retries and are older than one hour.'},
+  {key:'attendance-invariants',category:'INTEGRITY',severity:'HIGH',active:integrity>0,description:'Read-only integrity checks found records requiring authorized review. No school records were changed.'},
+  {key:'readiness-reports',category:'PROVISIONING',severity:'MEDIUM',active:readinessFailures>=10,description:'At least 10 incomplete readiness reports in the last hour; counts are reports, not devices.'}
+ ];
+}
+const CHECKS = [
+ ['duplicateAcceptedLearnerPunches', "SELECT school_id,count(*)::int AS n FROM (SELECT school_id,student_id,school_date,attendance_scope,period_id,event_type FROM attendance_events WHERE school_date >= (now() AT TIME ZONE 'Asia/Manila')::date - 7 AND sync_status='ACCEPTED' GROUP BY school_id,student_id,school_date,attendance_scope,period_id,event_type HAVING count(*)>1) x GROUP BY school_id"],
+ ['duplicatePersonnelGateEvents', "SELECT school_id,count(*)::int AS n FROM (SELECT school_id,teacher_user_id,school_date,event_type FROM teacher_gate_events WHERE school_date >= (now() AT TIME ZONE 'Asia/Manila')::date - 7 GROUP BY school_id,teacher_user_id,school_date,event_type HAVING count(*)>1) x GROUP BY school_id"],
+ ['unlinkedLearnerAttendance', "SELECT a.school_id,count(*)::int AS n FROM attendance_events a LEFT JOIN students s ON s.school_id=a.school_id AND s.student_id=a.student_id LEFT JOIN class_periods p ON p.school_id=a.school_id AND p.period_id=a.period_id WHERE a.school_date >= (now() AT TIME ZONE 'Asia/Manila')::date - 7 AND (s.student_id IS NULL OR (a.attendance_scope='CLASS' AND p.period_id IS NULL)) GROUP BY a.school_id"],
+ ['invalidLeaveDateRanges', "SELECT school_id,count(*)::int AS n FROM staff_leave_requests WHERE submitted_at>=now()-interval '30 days' AND end_date<start_date GROUP BY school_id"],
+ ['invalidObDateRanges', "SELECT school_id,count(*)::int AS n FROM staff_official_business_requests WHERE submitted_at>=now()-interval '30 days' AND ends_at<=starts_at GROUP BY school_id"],
+ ['unresolvedSubmittedSf2', "SELECT school_id,count(*)::int AS n FROM sf2_submissions WHERE is_current AND submitted_at>=now()-interval '30 days' AND (summary->'conflicts' <> '0'::jsonb OR summary->'pending' <> '0'::jsonb) GROUP BY school_id"]
+];
+function filterInput(q={}) {
+ const {severity,status,category,schoolId,from,to}=q;
+ const date=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
+ if ((severity&&!SEVERITIES.has(severity))||(status&&!STATUSES.has(status))||(category&&!CATEGORIES.has(category))||(schoolId&&!UUID.test(schoolId))||(from&&!date(from))||(to&&!date(to))||(from&&to&&from>to)) return null;
+ return [severity||null,status||null,category||null,schoolId||null,from||null,to||null];
+}
+function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Date.now(),interval=INTERVAL}={}) {
+ let stats={requests:0,errors:0,slow:0,authDenied:0,latencySum:0};
+ let flight=null,timer=null,lastAttempt=null,lastError=null,failures=0,ciCache=null;
+ const reportLimit=new Map();
+ const consecutive=new Map();
+ const release=releaseInfo(env);
+ function middleware(req,res,next) {
+  if(req.path.startsWith('/api/')&&!req.path.startsWith('/api/platform/reliability')&&req.path!=='/api/offline/reachability'&&req.path!=='/api/health'){
+   const start=performance.now();
+   res.once('finish',()=>{const ms=performance.now()-start;stats.requests++;stats.latencySum+=ms;if(ms>2000)stats.slow++;if(res.statusCode>=500)stats.errors++;if([401,403,428].includes(res.statusCode))stats.authDenied++;});
+  }
+  next();
+ }
+ async function observation(db,item,active) {
+  if(active) {
+   await db.query(
+    "INSERT INTO system_reliability_incidents AS i(incident_key,category,severity,school_id,description,history) VALUES($1,$2,$3,$4,$5,jsonb_build_array(jsonb_build_object('at',now(),'action','DETECTED'))) ON CONFLICT(incident_key) DO UPDATE SET last_seen=now(),observations=i.observations+1,recurrence=i.recurrence+CASE WHEN i.status='RESOLVED' THEN 1 ELSE 0 END,status=CASE WHEN i.status='RESOLVED' THEN 'OPEN' ELSE i.status END,resolved_at=NULL,history=CASE WHEN i.status='RESOLVED' THEN (SELECT coalesce(jsonb_agg(value ORDER BY ord),'[]'::jsonb) FROM (SELECT value,ord FROM jsonb_array_elements(i.history||jsonb_build_array(jsonb_build_object('at',now(),'action','REOPENED'))) WITH ORDINALITY AS x(value,ord) ORDER BY ord DESC LIMIT 50) h) ELSE i.history END",
+    [item.key,item.category,item.severity,item.schoolId||null,item.description]);
+   if(['HIGH','CRITICAL'].includes(item.severity))await db.query(
+    "INSERT INTO user_notifications(school_id,recipient_kind,recipient_id,event_key,category,title,body,action_url) SELECT NULL,'PLATFORM',p.user_id,'reliability:'||i.incident_key||':'||i.recurrence,'SYSTEM','System reliability: '||i.severity,i.description,'/portal.html?view=platformReliability' FROM platform_users p CROSS JOIN system_reliability_incidents i WHERE p.active AND i.incident_key=$1 AND NOT EXISTS (SELECT 1 FROM user_notifications n WHERE n.recipient_kind='PLATFORM' AND n.recipient_id=p.user_id AND left(n.event_key,length('reliability:'||i.incident_key||':'))='reliability:'||i.incident_key||':' AND n.created_at>now()-interval '1 hour') ON CONFLICT(recipient_kind,recipient_id,event_key) DO NOTHING",
+    [item.key]);
+  } else {
+   await db.query("UPDATE system_reliability_incidents SET status='RESOLVED',resolved_at=now(),history=(SELECT coalesce(jsonb_agg(value ORDER BY ord),'[]'::jsonb) FROM (SELECT value,ord FROM jsonb_array_elements(history||jsonb_build_array(jsonb_build_object('at',now(),'action','CONDITION_CLEARED'))) WITH ORDINALITY AS x(value,ord) ORDER BY ord DESC LIMIT 50) h) WHERE incident_key=$1 AND status<>'RESOLVED'",[item.key]);
+  }
+ }
+ async function sample() {
+  lastAttempt=new Date(now()).toISOString();
+  const captured={...stats};
+  const started=performance.now();
+  let db;
+  try {
+   db=await pool.connect();
+   await db.query('BEGIN');
+   await db.query("SET LOCAL statement_timeout='4000ms'");
+   await db.query("SET LOCAL lock_timeout='1000ms'");
+   const lock=await db.query('SELECT pg_try_advisory_xact_lock(742081620) AS locked');
+   if(!lock.rows[0]?.locked){await db.query('ROLLBACK');return null;}
+   await db.query('SELECT 1');
+   const dbLatencyMs=Math.round(performance.now()-started);
+   const receipts=(await db.query("SELECT outcome,count(*)::int AS n,max(received_at) AS latest FROM offline_sync_receipts WHERE received_at>=now()-interval '24 hours' GROUP BY outcome")).rows;
+   const cloud=(await db.query("SELECT count(*) FILTER (WHERE status IN ('PENDING','RETRY','PROCESSING'))::int AS queued,count(*) FILTER (WHERE status='RETRY' AND attempts>=3 AND created_at<now()-interval '1 hour')::int AS old_retry FROM (SELECT status,attempts,created_at FROM school_cloud_sync_outbox WHERE status IN ('PENDING','RETRY','PROCESSING') UNION ALL SELECT status,attempts,created_at FROM school_cloud_sync_operations WHERE status IN ('PENDING','RETRY','PROCESSING')) q")).rows[0];
+   const readiness=(await db.query("SELECT role,status,sum(reports)::int AS reports,max(bucket) AS latest FROM system_reliability_readiness WHERE bucket>=date_trunc('hour',now())-interval '1 hour' GROUP BY role,status")).rows;
+   const integrity={},integrityBySchool={};
+   for(const [key,sql] of CHECKS){
+    integrity[key]=0;
+    for(const row of (await db.query(sql)).rows){
+     const n=Number(row.n);
+     integrity[key]+=n;
+     if(!integrityBySchool[row.school_id])integrityBySchool[row.school_id]={};
+     integrityBySchool[row.school_id][key]=n;
+    }
+   }
+   const findings=Object.values(integrity).reduce((a,b)=>a+b,0);
+   const readinessFailures=readiness.filter(x=>x.status!=='READY').reduce((a,b)=>a+Number(b.reports),0);
+   const report={application:{status:'OBSERVED',dbAvailable:true,dbLatencyMs,requests:captured.requests,errors:captured.errors,slow:captured.slow,authDenied:captured.authDenied,averageApiMs:captured.requests?Math.round(captured.latencySum/captured.requests):null,processRssBytes:process.memoryUsage().rss,poolTotal:pool.totalCount??null,poolWaiting:pool.waitingCount??null,windowMs:interval},
+    sync:{receipts,cloud,readiness,deviceQueue:'UNOBSERVABLE_WHILE_DISCONNECTED'},integrity,integrityBySchool,scope:'Recent records only; invariant checks are not a full historical DTR/SF2 recomputation.',
+    recovery:{mechanism:'Existing offline lifecycle and synchronization retries are preserved. This worker only retries non-destructive diagnostics; CONDITION_CLEARED is not proof that a repair action occurred.',previousDiagnosticFailures:failures}};
+   const items=classify({requests:captured.requests,errors:captured.errors,slow:captured.slow,queuedOld:Number(cloud.old_retry),integrity:findings,readinessFailures});
+   // Require two consecutive observed unhealthy samples for noisy conditions.
+   // Do not resolve an API incident from an empty observation window.
+   const next=new Map(consecutive);
+   for(const item of items) {
+    if(item.category==='INTEGRITY')continue; // School-scoped findings avoid duplicate global alerts.
+    if((item.key==='api-5xx'||item.key==='api-slow')&&captured.requests<10)continue;
+    const n=item.active?(next.get(item.key)||0)+1:0;
+    next.set(item.key,n);
+    if(!item.active||n>=2||item.category==='INTEGRITY') await observation(db,item,item.active);
+   }
+   const openIntegrity=(await db.query("SELECT incident_key,school_id FROM system_reliability_incidents WHERE category='INTEGRITY' AND status<>'RESOLVED'")).rows;
+   for(const schoolId of Object.keys(integrityBySchool))await observation(db,{key:'integrity-'+schoolId,category:'INTEGRITY',severity:'HIGH',schoolId,description:'Recent read-only attendance invariant checks found records requiring authorized review. No attendance records were modified.'},true);
+   for(const row of openIntegrity)if(!integrityBySchool[row.school_id])await observation(db,{key:row.incident_key},false);
+   if(failures>0){
+    const recovered={key:'diagnostic-recovery',category:'DIAGNOSTICS',severity:'MEDIUM',description:'A failed diagnostic observation subsequently completed successfully.'};
+    await observation(db,recovered,true);
+    await observation(db,recovered,false);
+   }
+   await db.query("INSERT INTO system_reliability_snapshot(singleton,checked_at,report) VALUES(true,now(),$1::jsonb) ON CONFLICT(singleton) DO UPDATE SET checked_at=EXCLUDED.checked_at,report=EXCLUDED.report",[JSON.stringify(report)]);
+   // Only diagnostic counters expire, never attendance or incident records.
+   await db.query("DELETE FROM system_reliability_readiness WHERE bucket<now()-interval '30 days'");
+   await db.query('COMMIT');
+   consecutive.clear();for(const [k,v] of next)consecutive.set(k,v);
+   // Subtract captured values without losing requests arriving during the sample.
+   for(const key of Object.keys(captured))stats[key]=Math.max(0,stats[key]-captured[key]);
+   failures=0;lastError=null;return report;
+  }catch(error){
+   if(db)await db.query('ROLLBACK').catch(()=>{});
+   failures++;lastError='DIAGNOSTICS_UNAVAILABLE';
+   // Never log raw database messages, SQL parameters, identities or credentials.
+   if(failures===1||failures===3)logger.warn('[System reliability] diagnostic sample unavailable; retry is bounded');
+   return null;
+  }finally{db?.release();}
+ }
+ function run(){if(flight)return flight;flight=sample().finally(()=>{flight=null;});return flight;}
+ function start(){if(timer)return;const tick=async()=>{await run();timer=setTimeout(tick,Math.min(interval*(failures?2**Math.min(failures,3):1),30*60*1000));timer.unref?.();};timer=setTimeout(tick,1000);timer.unref?.();}
+ async function ciStatus(){
+  if(!release.commit)return {status:'NOT_VERIFIED',reason:'Commit metadata not available'};
+  if(ciCache&&now()-ciCache.at<600000)return ciCache.value;
+  let value;
+  try{
+   const response=await fetch('https://api.github.com/repos/sajetarios/student-attendance-tracker/actions/runs?head_sha='+release.commit+'&per_page=100',{headers:{Accept:'application/vnd.github+json'},signal:AbortSignal.timeout(4000)});
+   if(!response.ok)throw Error('unavailable');
+   const result=await response.json();
+   const runs=(result.workflow_runs||[]).filter(x=>x.head_sha===release.commit);
+   const latest=new Map();for(const r of runs){if(!latest.has(r.name))latest.set(r.name,{name:r.name,status:r.status,conclusion:r.conclusion});}
+   value={status:latest.size?'OBSERVED':'NOT_VERIFIED',checkedAt:new Date(now()).toISOString(),workflows:[...latest.values()],testCounts:null,note:'Workflow conclusions only; individual test counts and deployment status are not inferred.'};
+  }catch{value={status:'UNAVAILABLE',note:'GitHub verification could not be retrieved.'};}
+  ciCache={at:now(),value};return value;
+ }
+ function register(app,{authenticatePlatform,requirePlatformAdmin,authenticateSchoolClient}) {
+  const guard=[authenticatePlatform,requirePlatformAdmin];
+  app.get('/api/platform/reliability',...guard,async(req,res)=>{
+   const params=filterInput(req.query);
+   if(!params)return res.status(400).json({error:'Invalid reliability filter.'});
+   try{
+    const [snapshot,incidents,ci,schools,incidentCounts]=await Promise.all([
+     pool.query('SELECT checked_at,report FROM system_reliability_snapshot WHERE singleton=true'),
+     pool.query('SELECT '+REPORT_COLUMNS+' FROM system_reliability_incidents WHERE ($1::text IS NULL OR severity=$1) AND ($2::text IS NULL OR status=$2) AND ($3::text IS NULL OR category=$3) AND ($4::uuid IS NULL OR school_id=$4) AND ($5::date IS NULL OR last_seen >= $5::date) AND ($6::date IS NULL OR last_seen < $6::date + interval \'1 day\') ORDER BY CASE severity WHEN \'CRITICAL\' THEN 0 WHEN \'HIGH\' THEN 1 WHEN \'MEDIUM\' THEN 2 ELSE 3 END,last_seen DESC LIMIT 100',params),
+     ciStatus(),
+     pool.query('SELECT school_id,school_code,school_name FROM schools ORDER BY school_name,school_id LIMIT 1000'),
+     pool.query("SELECT severity,count(*)::int AS n FROM system_reliability_incidents WHERE status<>'RESOLVED' GROUP BY severity")
+    ]);
+    const row=snapshot.rows[0]||null;
+    const stale=!row||now()-new Date(row.checked_at).getTime()>STALE||Boolean(lastError);
+    res.json({release,snapshot:row,stale,lastAttempt,lastError,incidents:incidents.rows,ci,schools:schools.rows,incidentCounts:incidentCounts.rows,limits:'Only connected/reported activity is observed. Render infrastructure, provider backups and physical devices require independent evidence.'});
+   }catch{res.status(503).json({error:'Operational diagnostics unavailable. No healthy status can be inferred.'});}
+  });
+  app.patch('/api/platform/reliability/incidents/:key',...guard,async(req,res)=>{
+   const key=req.params.key,status=req.body?.status;
+   if(!/^[a-z0-9-]{1,160}$/.test(key)||!['ACKNOWLEDGED','INVESTIGATING'].includes(status))return res.status(400).json({error:'Only acknowledgment or investigation is allowed; resolution requires a verified cleared condition.'});
+   try{
+    const result=await pool.query("UPDATE system_reliability_incidents SET status=$2,history=(SELECT coalesce(jsonb_agg(value ORDER BY ord),'[]'::jsonb) FROM (SELECT value,ord FROM jsonb_array_elements(history||jsonb_build_array(jsonb_build_object('at',now(),'action',$2::text,'actor',$3::text))) WITH ORDINALITY AS x(value,ord) ORDER BY ord DESC LIMIT 50) h) WHERE incident_key=$1 AND status<>'RESOLVED' RETURNING incident_key,status",[key,status,String(req.auth.userId)]);
+    if(!result.rowCount)return res.status(404).json({error:'Open incident not found.'});
+    res.json(result.rows[0]);
+   }catch{res.status(503).json({error:'Incident update unavailable.'});}
+  });
+  // No device IDs, learner identities, URLs, free-form text, or secrets accepted.
+  // Authenticated school scope is derived from the server, never from the payload.
+  app.post('/api/offline/readiness-diagnostic',authenticateSchoolClient,async(req,res)=>{
+   const auth=req.auth||{},role=auth.type==='STUDENT'?'STUDENT':auth.role,status=req.body?.status;
+   if(auth.mustChangePassword||!ROLES.has(role)||!UUID.test(auth.schoolId||'')||!READINESS.has(status))return res.status(400).json({error:'Invalid readiness diagnostic.'});
+   const actor=auth.studentAccountId||auth.userId;
+   if(!actor)return res.sendStatus(403);
+   const key=auth.schoolId+':'+actor+':'+status;
+   const previous=reportLimit.get(key)||0;
+   if(now()-previous<600000)return res.sendStatus(204);
+   if(reportLimit.size>=10000){for(const [k,v] of reportLimit)if(now()-v>=600000)reportLimit.delete(k);if(reportLimit.size>=10000)return res.sendStatus(429);}
+   reportLimit.set(key,now());
+   try{
+    await pool.query("INSERT INTO system_reliability_readiness(bucket,school_id,role,status) VALUES(date_trunc('hour',now()),$1,$2,$3) ON CONFLICT(bucket,school_id,role,status) DO UPDATE SET reports=system_reliability_readiness.reports+1",[auth.schoolId,role,status]);
+    res.sendStatus(204);
+   }catch{reportLimit.delete(key);res.sendStatus(503);}
+  });
+ }
+ return {middleware,register,start,run,release};
+}
+module.exports={createSystemReliability,classify,filterInput,releaseInfo,CHECKS};

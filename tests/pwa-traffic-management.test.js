@@ -48,7 +48,7 @@ test('shared PWA install keeps required offline tools ready with bounded network
     '/offline-inline.js?v=4',
     '/session-guard.js?v=10',
     '/offline-provisioning.js?v=2',
-    '/offline-lifecycle.js?v=5'
+    '/offline-lifecycle.js?v=6'
   ];
   for (const asset of nativeShell) assert.ok(requests.includes(asset), 'missing public native shell asset ' + asset);
   assert.ok(requests.filter(url => !nativeShell.includes(url)).length <= 32, 'no unrelated portal-wide precache');

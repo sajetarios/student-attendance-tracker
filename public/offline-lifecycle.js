@@ -184,8 +184,25 @@
     return { complete: true, reason: fresh ? 'OK' : 'STALE_DATE', fresh, syncedAt: snapshot.syncedAt || null, serverDate };
   }
 
+  const reportedReadiness = new Map();
+  function reportOperationalReadiness(status) {
+    if (!['READY','INCOMPLETE','ASSETS_INCOMPLETE','SNAPSHOT_UNAVAILABLE','AUTHORIZATION_UNAVAILABLE'].includes(status)) return;
+    if (navigator.onLine === false || typeof fetch !== 'function' || !lastUser || !ROLES.has(lastUser.role)) return;
+    const key = String(lastUser.schoolId || '') + ':' + String(lastUser.studentAccountId || lastUser.userId || '') + ':' + status;
+    const stamp = Date.now();
+    if (stamp - (reportedReadiness.get(key) || 0) < 600000) return;
+    reportedReadiness.set(key, stamp);
+    if (reportedReadiness.size > 50) reportedReadiness.delete(reportedReadiness.keys().next().value);
+    // Only the enumerated status is transmitted. No identity, snapshot, asset list,
+    // queue contents or attendance records are included. Never block provisioning.
+    void fetch('/api/offline/readiness-diagnostic', {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      headers: {'Content-Type':'application/json'}, body: JSON.stringify({status})
+    }).catch(() => {});
+  }
   function publishReadiness(status, detail = {}) {
     readinessState = { status, ...detail };
+    try { reportOperationalReadiness(status); } catch {}
     // Keep the legacy page-top paragraph hidden so the Attendance Sync Center
     // serves as the single primary status indicator without redundant banners.
     const indicator = document.getElementById?.('offlineDeviceReadiness');
@@ -481,7 +498,7 @@
       '/offline-snapshot-store.js?v=1',
       '/offline-attendance.js?v=6',
       '/offline-inline.js?v=4',
-      '/offline-lifecycle.js?v=5',
+      '/offline-lifecycle.js?v=6',
       '/session-guard.js?v=10',
       '/attendance-sync-center.js?v=5',
       '/attendance-sync-center.css?v=5'

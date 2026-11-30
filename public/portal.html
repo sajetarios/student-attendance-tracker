@@ -2472,7 +2472,23 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
               </div>
             </section>
           </div>
-          <div class="platform-tab-panel" data-platform-tab="schools" hidden>
+          <div class="platform-tab-panel" data-platform-tab="reliability" hidden>
+ <section class="surface-card section-card">
+  <div class="section-toolbar"><div><p class="eyebrow muted">PLATFORM OPERATIONS</p><h3>System Health &amp; Reliability</h3><p>Observed system health, synchronization, integrity and verified recovery evidence.</p></div><button id="platformReliabilityRefresh" type="button" class="outline-button">Refresh</button></div>
+  <form id="platformReliabilityFilters" class="form-grid platform-school-form">
+   <div class="field-group"><label for="platformReliability_severity">Severity</label><select id="platformReliability_severity"><option value="">All severities</option><option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>INFORMATIONAL</option></select></div>
+   <div class="field-group"><label for="platformReliability_category">Category</label><select id="platformReliability_category"><option value="">All categories</option><option>APPLICATION</option><option>SYNC</option><option>INTEGRITY</option><option>PROVISIONING</option><option>DIAGNOSTICS</option></select></div>
+   <div class="field-group"><label for="platformReliability_status">Status</label><select id="platformReliability_status"><option value="">All statuses</option><option>OPEN</option><option>ACKNOWLEDGED</option><option>INVESTIGATING</option><option>RESOLVED</option></select></div>
+   <div class="field-group"><label for="platformReliability_schoolId">School</label><select id="platformReliability_schoolId"><option value="">All schools</option></select></div>
+   <div class="field-group"><label for="platformReliability_from">Observed from</label><input type="date" id="platformReliability_from"></div>
+   <div class="field-group"><label for="platformReliability_to">Observed through</label><input type="date" id="platformReliability_to"></div>
+   <div class="form-actions"><button type="submit" class="primary-button">Apply filters</button></div>
+  </form>
+  <p id="platformReliabilityFeedback" role="status" aria-live="polite"></p>
+ </section>
+ <div id="platformReliabilityResults"></div>
+</div>
+<div class="platform-tab-panel" data-platform-tab="schools" hidden>
 
           <section class="surface-card section-card platform-create-card"><div class="section-toolbar"><div><h3>Onboard a school</h3><p>Create the school and its first School Administrator account.</p></div></div>
             <form id="platformCreateSchoolForm" class="form-grid platform-school-form" method="post">
@@ -2557,7 +2573,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/offline-authorization-store.js?v=1" defer></script>
   <script src="/offline-snapshot-store.js?v=1" defer></script>
   <script src="/offline-provisioning.js?v=2" defer></script>
-  <script src="/offline-lifecycle.js?v=5" defer></script>
+  <script src="/offline-lifecycle.js?v=6" defer></script>
 <script src="/offline-dashboard-policy.js?v=1" defer></script>
 <script src="/offline-qr-client.js?v=1" defer></script>
 <script src="/offline-dashboard-runtime.js?v=6" defer></script>
@@ -2568,7 +2584,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/student-name-format.js?v=2" defer></script>
   <script src="/teacher-scanner-schedule.js?v=1" defer></script>
   <script src="/gate-offline-review.js?v=2" defer></script>
-  <script src="/portal.js?v=255" defer></script>
+  <script src="/portal.js?v=256" defer></script>
   <script src="/schedule-list-filters.js?v=1" defer></script>
   <script src="/staff-lunch-ui.js?v=10" defer></script>
   <script src="/staff-precise-location.js?v=1" defer></script>
@@ -2589,6 +2605,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/sardo-monitor.js?v=2" defer></script><script src="/parent-dashboard.js?v=4" defer></script>
   <script src="/platform-plans-ui.js?v=8" defer></script>
   <script src="/platform-school-health.js?v=2" defer></script>
+  <script src="/platform-reliability.js?v=1" defer></script>
   <script src="/planner.js?v=5" defer></script>
   <script src="/manual-folio.js?v=22" defer></script>
   <script src="/student-portal-accounts.js?v=11" defer></script>

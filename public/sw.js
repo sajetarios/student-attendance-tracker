@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v498-offline-security-readiness";
+const CACHE = "attendigo-v499-operational-reliability";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -16,7 +16,7 @@ const OFFLINE_REQUIRED = [
   "/offline-inline.js?v=4",
   "/session-guard.js?v=10",
   "/offline-provisioning.js?v=2",
-  "/offline-lifecycle.js?v=5",
+  "/offline-lifecycle.js?v=6",
   "/attendigo-experience.css?v=4",
   "/attendigo-role-workspaces.js?v=5",
   "/attendigo-signature.css?v=15",
@@ -124,7 +124,7 @@ const SHELL = [
   "/class-qr-monitor-embedded.css?v=1",
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
-  "/portal.js?v=255",
+  "/portal.js?v=256",
   "/attendigo-help-topics.js?v=4",
   "/attendigo-help-guide.js?v=4",
   "/attendigo-help.css?v=5",
@@ -168,7 +168,7 @@ const SHELL = [
   "/parent-dashboard.js?v=4",
   "/offline-attendance.js?v=6",
   "/offline-provisioning.js?v=2",
-  "/offline-lifecycle.js?v=5",
+  "/offline-lifecycle.js?v=6",
   "/offline-sheet.html",
   "/gate-offline.html",
   "/gate-offline.js?v=10",
@@ -227,7 +227,8 @@ const SHELL = [
   "/schedule-mobile-layout.css?v=1",
   "/weekly-list-mobile.css?v=1",
   "/platform-plans-ui.js?v=8",
-  "/platform-school-health.js?v=2"
+  "/platform-school-health.js?v=2",
+  "/platform-reliability.js?v=1"
 ];
 
 // Cache the essential public offline tools before activation. Keep download

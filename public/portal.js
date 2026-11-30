@@ -247,7 +247,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     // Preserve deep links and back/forward navigation without generating history loops.
     if (user && !restoringHistory && location.pathname === '/portal.html') {
       const permitted = user.role === 'SUPER_ADMIN'
-        ? ['platform','platformSchools','platformOnboard','platformDocuments','platformPlans','platformSecurity']
+        ? ['platform','platformSchools','platformOnboard','platformDocuments','platformPlans','platformSecurity','platformReliability']
         : allowedViewsForUser();
       if (permitted.includes(view) && new URLSearchParams(location.search).get('view') !== view) {
         const current = new URL(location.href);
@@ -269,7 +269,8 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         platformOnboard: ['schools', 'Onboard school', 'Create a school and its administrator'],
         platformDocuments: ['documents', 'Document Templates', 'Review and publish verified division forms'],
         platformPlans: ['plans', 'Plans & feature access', 'Subscription plans, quotas and audit history'],
-        platformSecurity: ['security', 'Account security', 'School Admin recovery center']
+        platformSecurity: ['security', 'Account security', 'School Admin recovery center'],
+        platformReliability: ['reliability', 'System Health & Reliability', 'Operational diagnostics and preventive monitoring']
       };
       if (!pages[view]) view = 'platform';
       const [panel, heading, description] = pages[view];
@@ -6262,7 +6263,8 @@ let teacherActionMenuListenersInstalled = false;
         ['platformOnboard', 'school-plus', 'Onboard school'],
         ['platformDocuments', 'file-text', 'Document Templates'],
         ['platformPlans', 'credit-card', 'Plans & feature access'],
-        ['platformSecurity', 'shield-check', 'Account security']
+        ['platformSecurity', 'shield-check', 'Account security'],
+        ['platformReliability', 'activity', 'System Health & Reliability']
       ];
       const navigation = document.querySelector('.side-nav');
       navigation.replaceChildren();
