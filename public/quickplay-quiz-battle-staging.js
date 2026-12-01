@@ -65,8 +65,11 @@ async function generate(){
 }
 function starterBoard(){
  const packs=state.packs;
- const menu='<div class="qb-mode-switch"><button type="button" data-qp="quiz-mode" data-value="packs" aria-pressed="'+(state.mode==='packs')+'">📚 Ready questions</button>'+
-  '<button type="button" data-qp="quiz-mode" data-value="ai" aria-pressed="'+(state.mode==='ai')+'">✨ Topic generator</button></div>';
+ const menu=state.aiEnabled?
+   '<div class="qb-mode-switch"><button type="button" data-qp="quiz-mode" data-value="packs" aria-pressed="'+(state.mode==='packs')+'">📚 Ready questions</button>'+
+   '<button type="button" data-qp="quiz-mode" data-value="ai" aria-pressed="'+(state.mode==='ai')+'">✨ Topic generator</button></div>':
+   '<div class="qb-ready-only"><strong>📚 Ready-to-play questions</strong>'+
+   '<span>AI topic generation is not enabled in staging yet. Choose a starter pack below.</span></div>';
  const settings='<div class="qb-setup-options"><div><span>Questions</span><div class="qb-segments">'+[3,5].map(n=>
   '<button type="button" data-qp="quiz-count" data-value="'+n+'" aria-pressed="'+(state.count===n)+'">'+n+'</button>').join('')+'</div></div>'+
   '<div><span>Time / question</span><div class="qb-segments">'+[15,20,30].map(n=>
