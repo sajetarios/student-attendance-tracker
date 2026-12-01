@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v510-live-classroom-results";
+const CACHE = "attendigo-v511-toolkit-icon-layer-fix";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -127,6 +127,7 @@ const SHELL = [
   "/portal.js?v=258",
   "/classroom-toolkit.js?v=5",
   "/classroom-toolkit.css?v=4",
+  "/attendigo-metric-icons.css?v=2",
   "/classroom-live-activities.js?v=3",
   "/classroom-live-activities.css?v=2",
   "/attendigo-help-topics.js?v=4",
