@@ -122,7 +122,7 @@
     ],
     "steps": [
       "Open My Attendance → Gate Attendance & DTR (Department Heads may see My Attendance / DTR). School Admins open their personal DTR from Attendance Management.",
-      "Select the reporting month and review verified staff punches, gate evidence and remarks.",
+      "Select the date range and use View attendance to review verified staff punches, gate evidence and remarks.",
       "Check approved OB/leave dates alongside the DTR; a missing punch alone is not proof of absence.",
       "Ask for an authorized correction if an entry is missing or incorrect. Do not treat a draft as officially certified."
     ],
@@ -607,7 +607,133 @@
       "Save the settings and check affected class schedules."
     ],
     "note": "Timetable settings are school-admin-only and are not the same as SF2 attendance calculations."
-  }
+  },
+{
+  "id": "classroom-toolkit",
+  "title": "Find and use the Classroom Toolkit",
+  "roles": [
+    "TEACHER"
+  ],
+  "nav": "classroomToolkitNav",
+  "keywords": [
+    "classroom toolkit",
+    "classroom tools",
+    "classroom view",
+    "focus mode",
+    "classroom presentation"
+  ],
+  "steps": [
+    "Open Classroom Toolkit under Teaching & Classes.",
+    "Choose a tool from the gallery. For classroom activities, choose an assigned class when prompted.",
+    "Use the tool's own controls. Focus Mode projects the selected tool; exit Focus Mode to change tools.",
+    "Check the lesson and participants before starting a live activity."
+  ],
+  "note": "Guide assistance is hidden during Focus Mode. It never starts a live activity or changes attendance."
+},
+{
+  "id": "classroom-timer",
+  "title": "Use Timer & Stopwatch",
+  "roles": [
+    "TEACHER"
+  ],
+  "nav": "classroomToolkitNav",
+  "keywords": [
+    "timer",
+    "stopwatch",
+    "countdown",
+    "classroom timer"
+  ],
+  "steps": [
+    "Open Classroom Toolkit.",
+    "Choose Timer & Stopwatch.",
+    "Choose a countdown or stopwatch and use its start, pause and reset controls."
+  ],
+  "note": "The teacher controls the timer. The guide never starts it."
+},
+{
+  "id": "classroom-groups",
+  "title": "Use Quick Group Maker",
+  "roles": [
+    "TEACHER"
+  ],
+  "nav": "classroomToolkitNav",
+  "keywords": [
+    "group maker",
+    "quick group maker",
+    "random groups",
+    "make teams",
+    "make pairs"
+  ],
+  "steps": [
+    "Open Classroom Toolkit and choose Quick Group Maker or Group Maker.",
+    "Select the correct class meeting and review eligible participants. With live class integration, only learners marked present are grouped.",
+    "Choose Teams or Pairs and review the generated groups."
+  ],
+  "note": "The guide never changes attendance or generates groups automatically."
+},
+{
+  "id": "classroom-picker",
+  "title": "Use Smart Recitation Picker",
+  "roles": [
+    "TEACHER"
+  ],
+  "nav": "classroomToolkitNav",
+  "keywords": [
+    "smart recitation picker",
+    "recitation picker",
+    "name picker",
+    "spin the wheel",
+    "student picker"
+  ],
+  "steps": [
+    "Open Classroom Toolkit and choose Smart Recitation Picker or Name Picker.",
+    "Select the correct class meeting and review eligible participants and no-repeat settings.",
+    "Use the picker to choose a learner and review the result."
+  ],
+  "note": "The guide never chooses learners or changes records."
+},
+{
+  "id": "lunch-qr-presenter",
+  "title": "Present a staff Lunch QR",
+  "roles": [
+    "TEACHER"
+  ],
+  "nav": "teacherLunchQrNav",
+  "keywords": [
+    "lunch qr",
+    "present lunch qr",
+    "generate lunch qr",
+    "lunch qr presenter"
+  ],
+  "steps": [
+    "Open My lunch QR. The presenter workspace is available only when authorized.",
+    "Select the correct DTR entry, AM Out or PM In. Check your assignment and status.",
+    "When authorized, use Generate secure QR. Staff scan from their own signed-in phones; the displayed QR is not the presenter's own attendance."
+  ],
+  "note": "Only assigned presenters may display codes. The guide does not generate, copy or expose QR tokens."
+},
+{
+  "id": "lunch-self",
+  "title": "Record your own lunch attendance as presenter",
+  "roles": [
+    "TEACHER"
+  ],
+  "nav": "teacherLunchQrNav",
+  "keywords": [
+    "my lunch attendance",
+    "record my lunch out",
+    "record my lunch in",
+    "presenter self attendance",
+    "presenter lunch attendance",
+    "presenter self attendance lunch"
+  ],
+  "steps": [
+    "Open My lunch QR and find My lunch attendance.",
+    "Review the status and your authorized AM Out or PM In action. Your device location and presenter authorization are checked.",
+    "Use Record My Lunch Out or Record My Lunch In yourself when eligible. Check the displayed result."
+  ],
+  "note": "The guide never records punches or bypasses location validation."
+}
 ];
   function normalize(input) {
     return String(input == null ? '' : input).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -692,5 +818,33 @@
     };
     return {topic, title: topic.title, steps: topic.steps.slice(), note: topic.note};
   }
-  return Object.freeze({ topics, forRole, match, answer, normalize });
+
+  // Approved UI anchors only. No model-provided selectors, values, or actions.
+  const TOUR_ANCHORS = Object.freeze({
+    'dtr': [['#myGateFrom','From date','Choose the first date to review.'],['#myGateTo','To date','Choose the last date to review.'],['#myGateApply','View attendance','Use View attendance yourself to review verified entries.']],
+    'gate-scan': [['#myGateFrom','From date','Choose the first date for your gate-record review.'],['#myGateTo','To date','Choose the last date.'],['#myGateApply','View attendance','Select View attendance to review the results.']],
+    'class-attendance': [['#mfPeriod','Class / Subject','Select your assigned class or subject.'],['#mfDate','Attendance date','Check the attendance date before recording anything.']],
+    'student-account': [['#studentAccountsTab','Portal Accounts','Open Portal Accounts to see the actions available to your role.']],
+    'sf2': [['#sf2Month','Reporting month','Choose your reporting month.'],['#sf2Grade','Grade level','Choose the authorized grade.'],['#sf2Section','Section','Choose the assigned section.'],['#sf2PreviewButton','Preview attendance','Review the preview yourself before any submission.']],
+    'classroom-timer': [['#classroomToolkit .ctk-card-main[data-tool="timer"]','Timer & Stopwatch','Open the Timer & Stopwatch card.']],
+    'classroom-groups': [['#classroomToolkit .ctk-card-main[data-tool="groups"]','Group Maker','Open the Group Maker card.']],
+    'classroom-picker': [['#classroomToolkit .ctk-card-main[data-tool="picker"]','Recitation Picker','Open the Recitation Picker card.']],
+    'classroom-toolkit': [['#classroomToolkit','Classroom Toolkit','Choose a tool in the gallery.']],
+    'lunch-qr-presenter': [['#staffLunchPresenterSlot','DTR entry','Choose AM Out or PM In if authorized.'],['#staffLunchIssueQr','Generate secure QR','Only generate the QR yourself when the workspace confirms your authorization.']],
+    'lunch-self': [['#staffLunchSelfOut','Record My Lunch Out','Use this yourself only when you are authorized and eligible for AM Out.'],['#staffLunchSelfIn','Record My Lunch In','Use this yourself only when eligible for PM In; do not record both at once.']]
+  });
+  function tourPlan(id, role) {
+    const topic = forRole(role).find(item => item.id === id);
+    if (!topic || !topic.nav) return [];
+    return [{nav:topic.nav,label:topic.title,instruction:'Open the highlighted menu to reach the authorized feature.'},
+      ...(TOUR_ANCHORS[id] || []).map(([selector,label,instruction])=>({selector,label,instruction}))];
+  }
+  // Stable content revision for client/server/offline compatibility; not a security token.
+  const revision = (() => {
+    const source=JSON.stringify([topics,TOUR_ANCHORS]);
+    let n=2166136261;
+    for(let i=0;i<source.length;i++){n=Math.imul(n^source.charCodeAt(i),16777619);}
+    return 'help-'+(n>>>0).toString(16).padStart(8,'0');
+  })();
+  return Object.freeze({ topics, forRole, match, answer, normalize, tourPlan, revision });
 });

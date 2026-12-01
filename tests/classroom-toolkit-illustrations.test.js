@@ -38,7 +38,7 @@ test('the teacher portal and offline shell fetch the same new toolkit assets', (
     assert.ok(portal.includes(ref), 'portal includes ' + ref);
     assert.ok(worker.includes(ref), 'service worker caches ' + ref);
   }
-  assert.match(worker, /attendigo-v512-private-classroom-review/);
+  require('./support/asset-contract').assertCacheRevisionAtLeast(worker,512);
   assert.ok(portal.includes('/attendigo-metric-icons.css?v=2'), 'teacher portal loads revised stylesheet');
   assert.ok(worker.includes('/attendigo-metric-icons.css?v=2'), 'offline shell precaches revised stylesheet');
 });
