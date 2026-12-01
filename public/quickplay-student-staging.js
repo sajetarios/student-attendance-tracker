@@ -3,8 +3,8 @@
 'use strict';
 if(window.AttendigoStudentQuickPlayStaging)return;
 const BASE='/api/student/quickplay/live';
-const names={wheel:'Mystery Wheel',sprint:'Team Sprint',vote:'This or That',detective:'Word Detective'};
-const icons={wheel:'🎡',sprint:'🚀',vote:'⚡',detective:'🕵️'};
+const names={wheel:'Mystery Wheel',sprint:'Team Sprint',vote:'This or That',detective:'Word Detective',quiz:'Quiz Battle'};
+const icons={wheel:'🎡',sprint:'🚀',vote:'⚡',detective:'🕵️',quiz:'🏆'};
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let sessions=[],signature='',opened='',fetching=false,sending=false,warning='',feedback='',seen=new Set();
 const attempts=new Map();
@@ -106,8 +106,47 @@ function detectiveMarkup(s){
   }
   return '<div class="qps-word-mask" aria-label="Hidden word">'+tiles+'</div>'+form;
 }
+function quizMarkup(s){
+ const q=s.quiz;
+ if(!q)return '<p class="qps-description">Waiting for your teacher to launch the quiz.</p>';
+ const team=q.myTeam===0?'🔵 Team Ocean':'🟠 Team Sunset';
+ const scores=q.scores||[0,0];
+ const scoreBoard='<div class="qps-quiz-scoreboard"><span>🔵 Ocean <strong>'+Number(scores[0]||0)+'</strong></span>'+
+  '<b>VS</b><span>🟠 Sunset <strong>'+Number(scores[1]||0)+'</strong></span></div>';
+ if(q.finished){
+  const winner=scores[0]===scores[1]?'🤝 Great battle! It’s a draw!':
+   scores[0]>scores[1]?'🏆 Team Ocean wins!':'🏆 Team Sunset wins!';
+  return '<div class="qps-quiz-finale"><strong>🎉 Quiz complete!</strong><p>'+winner+'</p></div>'+
+   scoreBoard+'<div class="qps-success">Your team: '+team+' · Your points: '+Number(q.myScore||0)+'</div>';
+ }
+ if(!q.startedAt)return '<div class="qps-quiz-lobby"><span>🏆</span><strong>Get ready to battle!</strong>'+
+   '<p>The teacher will start the first question when the class is ready.</p><small>You are on '+team+'</small></div>'+scoreBoard;
+ const remaining=Math.max(0,Math.ceil((new Date(q.deadlineAt).getTime()-Date.now())/1000));
+ const locked=q.expired||remaining===0||q.revealed||s.submitted;
+ const correct=Number(q.question?.correctIndex);
+ const options=q.question?.choices||[];
+ const buttons='<div class="qps-quiz-choices">'+options.map((label,i)=>{
+   const mine=s.myAnswer===String(i),right=q.revealed&&i===correct;
+   return '<button type="button" class="qps-quiz-answer" data-qps-choice="'+i+'" data-choice="'+i+'"'+
+    (locked?' disabled':'')+' aria-pressed="'+mine+'" data-right="'+right+'">'+
+    '<span>'+['A','B','C','D'][i]+'</span><strong>'+esc(label)+'</strong>'+
+    (right?'<b>✓</b>':'')+'</button>';
+ }).join('')+'</div>';
+ let result='';
+ if(q.revealed){
+   result='<div class="qps-quiz-reveal"><strong>✨ Answer: '+['A','B','C','D'][correct]+'</strong><p>'+
+     esc(q.question?.explanation||'')+'</p>'+
+     (s.submitted?'<small>'+((q.myCorrect===true)?'🎉 You earned a point!':'Keep practicing—you’re improving!')+'</small>':'')+'</div>';
+ }else if(s.submitted)result='<div class="qps-success">✓ Answer locked in! Watch for the reveal.</div>';
+ else if(remaining===0)result='<div class="qps-quiz-timeup">⏰ Time is up. Watch for the answer reveal.</div>';
+ const progress= '<div class="qps-quiz-head"><span>QUESTION '+(q.index+1)+'/'+q.total+'</span>'+
+   '<span class="qps-quiz-clock" data-qps-quiz-deadline="'+esc(q.deadlineAt)+'">⏱ <strong>'+remaining+'s</strong></span></div>';
+ return progress+'<p class="qps-game-prompt">'+esc(q.question?.prompt||'')+'</p>'+
+  '<p class="qps-description">Your team: '+team+' · Correct answers earn 1 point.</p>'+
+  buttons+result+scoreBoard;
+}
 function detailMarkup(s){
-  const content={wheel:wheelMarkup,sprint:sprintMarkup,vote:voteMarkup,detective:detectiveMarkup}[s.kind](s);
+  const content={wheel:wheelMarkup,sprint:sprintMarkup,vote:voteMarkup,detective:detectiveMarkup,quiz:quizMarkup}[s.kind](s);
   return '<div class="qps-dialog-header"><div><small>ATTENDIGO · LIVE CLASSROOM GAME</small>'+
     '<h2>'+icons[s.kind]+' '+esc(names[s.kind])+'</h2></div>'+
     '<button type="button" data-qps-close>✕ Close</button></div>'+
@@ -130,7 +169,7 @@ function renderDialog(){
 }
 function signatureFor(items){
   return JSON.stringify(items.map(s=>[s.id,s.kind,s.round,s.revealed,s.submitted,s.myAnswer,
-    s.challenge,s.mask,s.scores,s.choices,s.expiresAt,s.revealed?s.counts:null]));
+    s.challenge,s.mask,s.scores,s.choices,s.quiz,s.expiresAt,s.revealed?s.counts:null]));
 }
 async function refresh(){
   if(fetching||sending||document.hidden)return;
@@ -151,6 +190,7 @@ async function refresh(){
 async function submit(answer){
   const game=activity();
   if(!game||sending||game.submitted||game.revealed)return;
+  if(game.kind==='quiz'&&(!game.quiz?.startedAt||game.quiz.finished||game.quiz.revealed||game.quiz.expired||Date.now()>=new Date(game.quiz.deadlineAt).getTime()))return;
   sending=true;warning='';feedback='';
   const key=game.id+':'+game.round;
   const previous=attempts.get(key);
@@ -163,7 +203,8 @@ async function submit(answer){
     });
     game.submitted=!!result.submitted;
     game.myAnswer=game.kind==='detective'?(result.correct?'correct':'incorrect'):answer;
-    feedback=game.kind==='detective'?(result.correct?'Great job! Correct guess.':'Guess recorded. Watch for the next clue.'):'Your response was received.';
+    feedback=game.kind==='detective'?(result.correct?'Great job! Correct guess.':'Guess recorded. Watch for the next clue.'):
+      game.kind==='quiz'?'Answer locked in. Wait for the reveal.':'Your response was received.';
     attempts.delete(key);
     signature=signatureFor(sessions);
   }catch(e){warning=e.message;}
@@ -191,6 +232,13 @@ dialog.addEventListener('submit',ev=>{
 window.addEventListener('online',()=>void refresh());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh();});
 window.setInterval(()=>void refresh(),4000);
+window.setInterval(()=>{
+ const target=dialog.querySelector('[data-qps-quiz-deadline]');
+ if(!target||!dialog.open)return;
+ const remaining=Math.max(0,Math.ceil((new Date(target.dataset.qpsQuizDeadline).getTime()-Date.now())/1000));
+ const counter=target.querySelector('strong');if(counter)counter.textContent=remaining+'s';
+ if(remaining===0){target.dataset.expired='true';dialog.querySelectorAll('.qps-quiz-answer').forEach(btn=>btn.disabled=true);}
+},350);
 void refresh();
 window.AttendigoStudentQuickPlayStaging={refresh};
 })();
