@@ -13,8 +13,54 @@
     if(!response.ok)throw new Error(data.error || ('Request failed ('+response.status+')'));
     return data;
   }
+  const timeNowManila = (ms = Date.now()) => {
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+      }).formatToParts(new Date(ms));
+      return parts.find(p => p.type === 'hour').value + ':' + parts.find(p => p.type === 'minute').value;
+    } catch { return new Date(ms + 8 * 3600000).toISOString().slice(11, 16); }
+  };
+  const withinLocalWindow = (windows, slotName, hhmm) => {
+    if (!windows || !windows[slotName]) return true;
+    const w = windows[slotName];
+    return Boolean(w.start && w.end && hhmm >= w.start && hhmm <= w.end);
+  };
+  const isNetworkOnline = () => {
+    if (navigator.onLine === false) return false;
+    if (window.AttendigoConnectivity?.isOnline) return Boolean(window.AttendigoConnectivity.isOnline());
+    return true;
+  };
+  function reportTelemetry(metric) {
+    if (!isNetworkOnline() || typeof fetch !== 'function') return;
+    void fetch('/api/staff-attendance/lunch/telemetry', {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ metric })
+    }).catch(() => {});
+  }
+  async function readOfflinePresenterContext() {
+    try {
+      const inlineCtx = window.AttendigoInlineOffline?.getContext?.();
+      const store = window.AttendigoOfflineAuthorizationStore;
+      const snaps = window.AttendigoOfflineSnapshots;
+      let claims = inlineCtx?.claims?.role === 'TEACHER' ? inlineCtx.claims : null;
+      if (store?.authorize) {
+        const verified = await store.authorize('TEACHER');
+        if (verified && verified.role === 'TEACHER') claims = verified;
+        else if (!verified) claims = null;
+      }
+      if (!claims) return null;
+      let snapshot = inlineCtx?.snapshot?.data?.lunchQr ? inlineCtx.snapshot : null;
+      if (!snapshot && snaps?.read) snapshot = await snaps.read(claims);
+      const clockOffsetMs = store?.getClockOffsetMs ? await store.getClockOffsetMs('TEACHER') : 0;
+      return { claims, snapshot, lunchQr: snapshot?.data?.lunchQr || null, clockOffsetMs };
+    } catch { return null; }
+  }
+  let initialized = false;
   async function init(user) {
-    if(!['DEPARTMENT_HEAD','TEACHER'].includes(user?.role))return;
+    if(!['DEPARTMENT_HEAD','TEACHER'].includes(user?.role) || initialized)return;
+    initialized = true;
     const admin=user.role==='DEPARTMENT_HEAD';
     const host=$(admin?'staffLunchAdminCard':'staffLunchPresenterCard');
     if(!host)return;
@@ -26,6 +72,10 @@
     const revoked=admin?$('staffLunchRevoke'):null;
     const output=admin?null:$('staffLunchQrImage');
     const expiry=admin?null:$('staffLunchQrExpiry');
+    const modePill=admin?null:$('staffLunchPresenterModePill');
+    const offlineCodeBox=admin?null:$('staffLunchOfflineCodeWrap');
+    const offlineCodeInput=admin?null:$('staffLunchOfflineCodeText');
+    const offlineCopyBtn=admin?null:$('staffLunchOfflineCopyBtn');
     const teacherSelect=admin?$('staffLunchTeacher'):null;
     const teacherCount=admin?$('staffLunchTeacherCount'):null;
     const selectedTeacherIds=()=>teacherSelect ? [...teacherSelect.querySelectorAll('input[type="checkbox"]:checked')].map(input=>input.value) : [];
@@ -40,7 +90,14 @@
     const windowInputs={AM_OUT:[$('staffLunchAMOutStart'),$('staffLunchAMOutEnd')],PM_IN:[$('staffLunchPMInStart'),$('staffLunchPMInEnd')]};
     windowToggle?.addEventListener('change',()=>{if(windowFields)windowFields.hidden=!windowToggle.checked;});
     let eligibleTeachers=[];
-    let assigned=false,expiryMonotonicDeadline=0,rotationMonotonicDeadline=0,busy=false;
+    let assigned=false,expiryMonotonicDeadline=0,rotationMonotonicDeadline=0,busy=false,rotationIndex=0;
+    function setModePill(text, tone) {
+      if (!modePill) return;
+      modePill.hidden = !text;
+      modePill.textContent = text || '';
+      if (tone) modePill.dataset.tone = tone;
+      else delete modePill.dataset.tone;
+    }
     function setStatus(message,failed=false) {
       status.textContent=message;
       status.classList.toggle('is-error',failed);
@@ -49,6 +106,8 @@
       expiryMonotonicDeadline=0;rotationMonotonicDeadline=0;
       if(output){output.removeAttribute('src');output.hidden=true;}
       if(expiry)expiry.textContent='';
+      if(offlineCodeBox)offlineCodeBox.hidden=true;
+      if(offlineCodeInput)offlineCodeInput.value='';
     }
     function setBusy(value) {
       busy=value;
@@ -59,10 +118,59 @@
       if(departmentSelect)departmentSelect.disabled=value;
       if(activeList)activeList.querySelectorAll('button').forEach(button=>{button.disabled=value;});
     }
+    if (offlineCopyBtn && offlineCodeInput) {
+      offlineCopyBtn.addEventListener('click', async () => {
+        if (!offlineCodeInput.value) return;
+        try {
+          await navigator.clipboard.writeText(offlineCodeInput.value);
+          offlineCopyBtn.textContent = 'Copied';
+          setTimeout(() => { offlineCopyBtn.textContent = 'Copy code'; }, 1800);
+        } catch {
+          offlineCodeInput.select();
+        }
+      });
+    }
+    async function refreshTeacherFromOffline(reasonPrefix = '') {
+      const ctx = await readOfflinePresenterContext();
+      const lunch = ctx?.lunchQr || null;
+      const grant = lunch?.offlineGrants?.[slot.value] || null;
+      const grantValid = Boolean(grant?.payload && grant?.signature && grant?.schoolDate === dateNow() && (!grant.expiresAt || Date.parse(grant.expiresAt) > Date.now() + (ctx?.clockOffsetMs || 0)));
+      const slotAssigned = Boolean(lunch?.presenterAssignments?.[slot.value] === true || grantValid);
+      if (!ctx?.claims || !lunch) {
+        assigned = false;
+        action.disabled = true;
+        setModePill('Offline unavailable', 'warning');
+        setStatus((reasonPrefix ? reasonPrefix + ' ' : '') + 'Offline presenter authorization is not cached on this device. Reconnect while signed in or use Gatekeeper scanning.', true);
+        return;
+      }
+      if (lunch.enabled === false) {
+        assigned = false;
+        action.disabled = true;
+        setModePill('Disabled', 'warning');
+        setStatus('Lunch QR is disabled in your department. Use supervised Gatekeeper scanning.', false);
+        return;
+      }
+      assigned = slotAssigned && grantValid;
+      action.disabled = !assigned;
+      if (assigned) {
+        setModePill('Offline-ready', 'offline');
+        setStatus('Offline mode — you are authorized to present the ' + slotLabel(slot.value) + ' QR for ' + (lunch.departmentName || 'your department') + '. Fresh GPS is still required.');
+      } else if (slotAssigned && !grantValid) {
+        setModePill('Grant expired', 'warning');
+        setStatus('Your offline ' + slotLabel(slot.value) + ' presenter grant expired or is not cached yet. Reconnect briefly to renew, or use Gatekeeper scanning.', true);
+      } else {
+        setModePill('Not assigned', 'neutral');
+        setStatus('You are not assigned to present the ' + slotLabel(slot.value) + ' QR today. Ask your Department Head.');
+      }
+    }
     async function refresh() {
       if(busy)return;
       clearQr();
       if(day)day.textContent=dateNow();
+      if(!admin && !isNetworkOnline()) {
+        await refreshTeacherFromOffline();
+        return;
+      }
       try {
         const info=await request('/api/staff-attendance/lunch/presenter?'+
           new URLSearchParams({slot:slot.value}).toString());
@@ -109,14 +217,23 @@
           revoked.disabled=true;
         }else{
           assigned=!!info.isCurrentPresenter;
+          const offlineCtx = await readOfflinePresenterContext();
+          const hasOfflineGrant = Boolean(offlineCtx?.lunchQr?.offlineGrants?.[slot.value]?.payload);
+          setModePill(assigned ? (hasOfflineGrant ? 'Online · Offline-ready' : 'Online') : 'Not assigned', assigned ? 'online' : 'neutral');
           setStatus(info.enabled===false?'Lunch QR is disabled in your department. Use supervised Gatekeeper scanning.':assigned
-            ? 'You are assigned to present the '+slotLabel(slot.value)+' QR today.'
+            ? 'You are assigned to present the '+slotLabel(slot.value)+' QR today.'+(hasOfflineGrant?' Offline backup is ready.':'')
             : info.assigned
               ? slotLabel(slot.value)+' QR is assigned to another teacher.'
               : 'No presenter assigned. Ask your Department Head.');
           action.disabled=!assigned;
         }
-      }catch(error){assigned=false;action.disabled=true;if(revoked)revoked.disabled=true;setStatus(error.message,true);}
+      }catch(error){
+        if(!admin){
+          await refreshTeacherFromOffline();
+          return;
+        }
+        assigned=false;action.disabled=true;if(revoked)revoked.disabled=true;setStatus(error.message,true);
+      }
     }
     slot.addEventListener('change',()=>{refresh().catch(()=>{});});
     if(admin) {
@@ -265,6 +382,62 @@
         });
       }
       void refreshSelf();
+      async function signOfflineTokenForSlot(slotName, position) {
+        const ctx = await readOfflinePresenterContext();
+        if (!ctx?.claims) {
+          reportTelemetry('AUTH_EXPIRED');
+          throw Error('Offline presenter authorization expired or unavailable.');
+        }
+        const lunch = ctx.lunchQr;
+        if (!lunch || lunch.enabled === false) {
+          throw Error('Lunch QR is disabled in your department.');
+        }
+        const grant = lunch.offlineGrants?.[slotName];
+        const today = dateNow();
+        const effectiveNow = Date.now() + (ctx.clockOffsetMs || 0);
+        if (!grant?.payload || !grant?.signature || grant.schoolDate !== today ||
+            (grant.expiresAt && effectiveNow >= Date.parse(grant.expiresAt))) {
+          reportTelemetry('AUTH_EXPIRED');
+          throw Error('No valid offline presenter grant for ' + slotLabel(slotName) + ' today.');
+        }
+        if (!withinLocalWindow(grant.windows || lunch.windows, slotName, timeNowManila(effectiveNow))) {
+          throw Error('This department QR slot is outside its configured operating window.');
+        }
+        const deptPoint = grant.departmentPoint || lunch.locationPolicy;
+        const qrClient = window.AttendigoOfflineQrClient;
+        if (!qrClient?.assessLunchLocationLocally || !qrClient?.signOfflineLunchQrToken) {
+          throw Error('Offline Lunch QR security module unavailable. Refresh Attendigo.');
+        }
+        const presence = qrClient.assessLunchLocationLocally(deptPoint, position, Date.now(), { maxAgeMs: 30000 });
+        if (!presence.verified) {
+          const messages = {
+            DEPARTMENT_LOCATION_NOT_CONFIGURED: 'Your department has no active attendance location. Ask your Department Head.',
+            OUTSIDE_DEPARTMENT_AREA: 'You are outside the approved department attendance area.',
+            DEPARTMENT_BOUNDARY_UNCERTAIN: 'Your GPS accuracy overlaps the department boundary. Move closer to the approved point and retry.',
+            LOCATION_NOT_AVAILABLE: 'Location is unavailable. Enable precise location and try again.',
+            LOCATION_SAMPLE_STALE: 'Your GPS reading is too old. Request a fresh location and retry.'
+          };
+          throw Error(messages[presence.reason] || 'GPS evidence is not precise or consistent enough near your department.');
+        }
+        rotationIndex += 1;
+        return qrClient.signOfflineLunchQrToken({
+          grantPayload: grant.payload,
+          grantSignature: grant.signature,
+          signBytes: bytes => window.AttendigoOfflineAuthorizationStore.signWithDeviceKey('TEACHER', bytes),
+          slot: slotName,
+          schoolDate: today,
+          presenterLocation: position,
+          rotationIndex,
+          ttlMs: 60000,
+          now: effectiveNow
+        });
+      }
+
+      async function renderLocalQrDataUrl(text) {
+        if (!window.AttendigoQRCode?.toDataURL) return null;
+        return window.AttendigoQRCode.toDataURL(text, { width: 360, margin: 2, errorCorrectionLevel: 'L' });
+      }
+
       action.addEventListener('click',()=>issue().catch(()=>{}));
       async function issue(){
         if(busy||!assigned)return;
@@ -279,6 +452,37 @@
           gpsError=error?.code===1?'Location permission denied. Enable precise location in your phone and browser settings.':
             'Could not capture fresh GPS. Enable location services and retry near your department.';
         }
+
+        async function issueOffline(fallbackNotice = '') {
+          const signed = await signOfflineTokenForSlot(slot.value, position);
+          const dataUrl = await renderLocalQrDataUrl(signed.raw);
+          if (!dataUrl || !dataUrl.startsWith('data:image/png;base64,')) {
+            reportTelemetry('QR_GEN_FAILED');
+            throw Error('Local QR image renderer unavailable.');
+          }
+          output.src = dataUrl;
+          output.hidden = false;
+          if (offlineCodeBox && offlineCodeInput) {
+            offlineCodeInput.value = signed.raw;
+            offlineCodeBox.hidden = false;
+          }
+          expiryMonotonicDeadline = performance.now() + 60000;
+          rotationMonotonicDeadline = performance.now() + 30000;
+          setModePill('Offline QR active', 'offline');
+          setStatus((fallbackNotice ? fallbackNotice + ' ' : '') + 'Location verified (offline) — ' + slotLabel(slot.value) + ' signed QR ready. Staff scan inside Attendigo.');
+          if (expiry) expiry.textContent = 'Offline signed QR · Rotates every 30 seconds (60s validity). Syncs automatically when devices reconnect.';
+        }
+
+        if (!isNetworkOnline()) {
+          try {
+            await issueOffline();
+          } catch (error) {
+            clearQr();
+            setStatus(error.message + (gpsError ? ' ' + gpsError : '') + ' QR stopped. Use the Gatekeeper fallback if needed.', true);
+          } finally { setBusy(false); }
+          return;
+        }
+
         try{
           // Report missing GPS too, allowing the server to revoke this presenter's old QR.
           const result=await request('/api/staff-attendance/lunch/challenges',{
@@ -287,16 +491,53 @@
           if(result.locationVerified!==true)throw Error('Presenter location was not verified. Refresh Attendigo and try again.');
           if(typeof result.qrImage!=='string'||!result.qrImage.startsWith('data:image/png;base64,'))
             throw Error('QR image unavailable. Please retry.');
-          output.src=result.qrImage;
+          let displayedImage = result.qrImage;
+          let unifiedRaw = 'https://attendigo.tech/staff-lunch-checkin.html#' + new URLSearchParams({ id: result.challengeId, token: result.token }).toString();
+          let dualReady = false;
+          // Embed signed offline proof in fragment so offline scanning teachers can also scan an online presenter's QR.
+          try {
+            const signed = await signOfflineTokenForSlot(slot.value, position);
+            const dualUrl = 'https://attendigo.tech/staff-lunch-checkin.html#' +
+              new URLSearchParams({ id: result.challengeId, token: result.token, olq: signed.compactBundle }).toString();
+            const dualImg = await renderLocalQrDataUrl(dualUrl);
+            if (dualImg && dualImg.startsWith('data:image/png;base64,')) {
+              displayedImage = dualImg;
+              unifiedRaw = dualUrl;
+              dualReady = true;
+            }
+          } catch {}
+          output.src=displayedImage;
           output.hidden=false;
+          if (offlineCodeBox && offlineCodeInput) {
+            offlineCodeInput.value = unifiedRaw;
+            offlineCodeBox.hidden = false;
+          }
           if(!Number.isFinite(Number(result.remainingMs)))
             throw Error('Secure lunch QR lifetime unavailable.');
           // Monotonic time does not shift when someone changes the device wall clock.
           expiryMonotonicDeadline=performance.now()+Math.max(0,Math.min(60000,Number(result.remainingMs)));
           rotationMonotonicDeadline=performance.now()+30000;
+          setModePill(dualReady ? 'Online · Offline-scannable' : 'Online', 'online');
           setStatus('Location verified — '+slotLabel(slot.value)+' QR ready. Staff scan with their own signed-in phone.');
-          if(expiry)expiry.textContent='Changes every 30 seconds. Previous QR remains valid briefly for slow connections.';
-        }catch(error){clearQr();setStatus(error.message+(gpsError?' '+gpsError:'')+' QR stopped. Use the Gatekeeper fallback if needed.',true);}finally{setBusy(false);}
+          if(expiry)expiry.textContent=dualReady
+            ? 'Changes every 30 seconds. Works for both online and offline staff scanners inside Attendigo.'
+            : 'Changes every 30 seconds. Previous QR remains valid briefly for slow connections.';
+        }catch(error){
+          // If connectivity dropped or server became temporarily unreachable during QR generation,
+          // seamlessly transition to local cryptographically signed offline QR generation.
+          const isTransportFailure = error instanceof TypeError || /Failed to fetch|NetworkError|Load failed|503|502|504|unavailable/i.test(String(error?.message || ''));
+          if (isTransportFailure) {
+            try {
+              await issueOffline('Connection lost — switched to offline mode.');
+              return;
+            } catch (offlineErr) {
+              clearQr();
+              setStatus(offlineErr.message + (gpsError ? ' ' + gpsError : '') + ' QR stopped. Use the Gatekeeper fallback if needed.', true);
+              return;
+            }
+          }
+          clearQr();setStatus(error.message+(gpsError?' '+gpsError:'')+' QR stopped. Use the Gatekeeper fallback if needed.',true);
+        }finally{setBusy(false);}
       }
       // Rotations happen only in the visible presenter view. The backend
       // overlaps at most a short 60-second validity window for slow networks.
@@ -305,8 +546,13 @@
         if(!document.hidden && view&&!view.hidden && assigned && expiryMonotonicDeadline &&
            performance.now()>=rotationMonotonicDeadline && !busy)issue().catch(()=>{});
       },5000);
+      window.addEventListener?.('attendigo:offline-snapshot-updated',()=>{if(!busy)refresh().catch(()=>{});});
+      window.addEventListener?.('attendigo:connectivity-change',()=>{if(!busy&&!expiryMonotonicDeadline)refresh().catch(()=>{});});
     }
     await refresh();
   }
   window.attendigoStaffIdentity?.then(init).catch(()=>{});
+  window.addEventListener?.('attendigo:native-offline-ready',ev=>{
+    if(ev?.detail?.user)void init(ev.detail.user);
+  });
 })();

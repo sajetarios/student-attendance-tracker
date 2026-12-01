@@ -292,8 +292,8 @@ async function main() {
         // Verify non-blocking sign-in (navigates immediately, never displays "Preparing offline access…")
         const loginStart = Date.now();
         await Promise.all([
-          onlinePage.waitForURL(u => u.pathname === expectedPath, { timeout: 20000 }),
-          onlinePage.click('#signInButton')
+          onlinePage.waitForURL(u => u.pathname === expectedPath, { waitUntil: 'commit', timeout: 20000 }),
+          onlinePage.click('#signInButton', { noWaitAfter: true })
         ]);
         const loginDurationMs = Date.now() - loginStart;
         assert.ok(loginDurationMs < 6000, `${roleName} non-blocking sign-in took too long (${loginDurationMs}ms)`);
@@ -690,10 +690,31 @@ async function main() {
     await gateRun.page.fill('#nativeGateOfflineBadge', 'JHS:' + studentQr);
     await gateRun.page.click('#nativeGateOfflineSubmit');
     await gateRun.page.locator('dialog[aria-labelledby="offlineGateVerifyHeading"]').getByRole('button',{name:'Save for review',exact:true}).click({timeout:10000});
-    await gateRun.page.waitForFunction(async () => {
-      const s = await window.AttendigoOffline?.snapshot?.();
-      return Number(s?.pending || 0) >= 1;
-    }, null, { timeout: 10000 });
+    // Wait for the real save confirmation, which is emitted only after the
+    // encrypted IndexedDB transaction and readback have completed.
+    await gateRun.page.waitForFunction(() =>
+      /Saved for review/.test(document.getElementById('nativeGateOfflinePreview')?.textContent || ''),
+      null, { timeout: 15000 });
+    const readPendingGateIds = () => gateRun.page.evaluate(ownerId => new Promise((resolve, reject) => {
+      const req = indexedDB.open('attendigo-device-attendance-v1', 2);
+      req.onerror = () => reject(req.error);
+      req.onsuccess = () => {
+        const db = req.result;
+        const tx = db.transaction('events', 'readonly');
+        const read = tx.objectStore('events').index('owner').getAll(ownerId);
+        let ids = [];
+        read.onsuccess = () => {
+          ids = (read.result || []).filter(row =>
+            row.type === 'GATE_OBSERVATION' && row.status === 'PENDING' && row.encrypted
+          ).map(row => row.id).sort();
+        };
+        tx.oncomplete = () => { db.close(); resolve(ids); };
+        tx.onerror = tx.onabort = () => { db.close(); reject(tx.error || read.error || Error('Outbox read failed')); };
+      };
+    }), String(schoolId) + ':' + String(gatekeeper.userId));
+    const pendingBeforeExpiry = await readPendingGateIds();
+    assert.ok(pendingBeforeExpiry.length >= 1,
+      'A real encrypted gate observation must be committed before the test expires authorization');
 
     // Issue a real server-signed ECDSA P-256 short-lived lease (2.5s) bound to this exact Gatekeeper account
     const shortNow = Date.now();
@@ -729,26 +750,18 @@ async function main() {
       const hiddenSiblings = [...document.body.children]
         .filter(c => c !== notice && c.tagName !== 'SCRIPT' && c.tagName !== 'STYLE' && c.tagName !== 'LINK')
         .every(c => c.style.visibility === 'hidden' && c.getAttribute('aria-hidden') === 'true');
-      const queuedCount = await new Promise((resolve, reject) => {
-        const req = indexedDB.open('attendigo-device-attendance-v1');
-        req.onerror = () => reject(req.error);
-        req.onsuccess = () => {
-          const db = req.result;
-          const tx = db.transaction('events', 'readonly');
-          const countReq = tx.objectStore('events').count();
-          countReq.onsuccess = () => { const c = countReq.result; db.close(); resolve(c); };
-          countReq.onerror = () => { db.close(); reject(countReq.error); };
-        };
-      });
       return {
         lockReason: notice?.dataset?.lockReason || null,
-        hiddenSiblings,
-        queuedCount
+        hiddenSiblings
       };
     });
     assert.equal(expiryCheck.lockReason, 'LEASE_EXPIRED', 'Extended offline auto-lock must record LEASE_EXPIRED');
     assert.equal(expiryCheck.hiddenSiblings, true, 'Underlying sensitive native DOM children must be hidden when locked');
-    assert.ok(expiryCheck.queuedCount >= 1, 'Pending attendance records in IndexedDB must be preserved after authorization expiration');
+    const pendingAfterExpiry = await readPendingGateIds();
+    for (const operationId of pendingBeforeExpiry) {
+      assert.ok(pendingAfterExpiry.includes(operationId),
+        'Every encrypted pending attendance operation must remain after authorization expiry: ' + operationId);
+    }
 
     // Standby/resume wake after offline expiration on an already-open online->offline dashboard
     transportOffline = false;
