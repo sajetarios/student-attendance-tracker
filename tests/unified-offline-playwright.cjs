@@ -42,7 +42,7 @@ catch { playwright = require('/tmp/pw/node_modules/playwright-core'); }
 // never makes the browser smoke test expect an obsolete release.
 const workerSource = fs.readFileSync(path.join(__dirname, '../public/sw.js'), 'utf8');
 const EXPECTED_SW_RELEASE = workerSource.match(/^const CACHE = ["']([^"']+)["'];/m)?.[1];
-assert.match(EXPECTED_SW_RELEASE || '', /^attendigo-v\\d+-/, 'service worker release must be versioned');
+assert.match(EXPECTED_SW_RELEASE || '', /^attendigo-v\d+-/, 'service worker release must be versioned');
 
 async function waitForServer(origin) {
   for (let i = 0; i < 40; i++) {
