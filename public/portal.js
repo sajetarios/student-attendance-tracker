@@ -2814,7 +2814,9 @@ function coverageStatusLabel(status) {
         ? ' Approved OB '+(obMovement==='OB_EXIT'?'departure':'return')+' recorded as verified gate evidence, not a DTR slot.'+(classification.reviewRequired?' Timing needs authorized review.':'')
         : classification?.kind==='REVIEW_REQUIRED'
         ? ' Official DTR not auto-filled; '+(reviewReasons[classification.reason] || 'the record needs authorized review')+'.'
-        : result.obContext
+        : verifiedDtr
+        ? ' Official DTR ' + dtrLabel + ' saved automatically.'+(classification?.reviewRequired?' Authorization conflict requires review.':'')
+        : result.obContext && !classification
         ? ' Approved OB '+(result.obContext.movement==='OB_EXIT'?'departure':'return')+' recorded as gate evidence; DTR remarks reflect the movement.'+(result.obContext.reviewRequired?' Timing needs authorized review.':'')
         : verifiedDtr
         ? ' Official DTR ' + dtrLabel + ' saved automatically.'
