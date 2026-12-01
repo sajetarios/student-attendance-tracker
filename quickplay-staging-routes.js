@@ -207,7 +207,7 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
   }
   route('get','/api/teacher/quickplay/quiz/packs',teacher,async()=>{
     return {packs:quizSource.packs,aiEnabled:quizSource.hasAi(),pdfSupported:true,
-      maxPdfBytes:quizSource.MAX_PDF_BYTES,visualEnabled:visualSource.available(),
+      maxPdfBytes:visualSource.available()?25*1024*1024:quizSource.MAX_PDF_BYTES,visualEnabled:visualSource.available(),
       visualMaxPages:visualSource.MAX_PAGES,maxVisualPageBytes:visualSource.MAX_IMAGE_BYTES};
   });
   route('post','/api/teacher/quickplay/quiz/generate',teacher,async(req)=>{

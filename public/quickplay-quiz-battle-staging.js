@@ -153,7 +153,7 @@ async function generatePdf(){
  if(!file){state.error='Select a PDF file first.';redraw();return;}
  if(!state.pdfConsent){state.error='Confirm the PDF contains lesson material and no student personal records.';redraw();return;}
  if(file.size>state.maxPdfBytes||file.size<90||!file.name.toLowerCase().endsWith('.pdf')){
-  state.error='Select a valid PDF smaller than 3 MB.';redraw();return;
+  state.error='Select a valid PDF up to '+Math.floor(state.maxPdfBytes/1048576)+' MB.';redraw();return;
  }
  state.error='';state.generating=true;redraw();
  try{
@@ -186,7 +186,7 @@ function change(event,render){
   state.pdfFile=null;state.pdfName='';state.pdfConsent=false;state.error='';
   if(file){
    if(file.size>state.maxPdfBytes||file.size<90||!file.name.toLowerCase().endsWith('.pdf')){
-    state.error='Choose a .pdf file smaller than 3 MB.';
+    state.error='Choose a .pdf file up to '+Math.floor(state.maxPdfBytes/1048576)+' MB.';
    }else{
     state.pdfFile=file;state.pdfName=file.name;state.pdfStep=state.visualEnabled?2:3;state.questions=[];state.approved=false;
    }
@@ -242,7 +242,7 @@ function starterBoard(){
   '<p class="qp-small">Selected: '+(selected.join(', ')||'none')+'</p>'+
   (state.pdfPreviewOpen&&state.pdfPagePreview?'<div class="qb-visual-selected-preview"><button type="button" class="qp-btn" data-qp="quiz-pdf-close-preview">Close preview</button><img src="'+esc(state.pdfPagePreview.imageData)+'" alt="Full preview of page '+state.pdfCurrentPage+'"></div>':'')+
   '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-pdf-configure" '+(!selected.length||state.pdfLoading?'disabled':'')+'>Continue to configuration →</button></div>';
- const upload='<label for="qb-pdf-file">Choose a lesson PDF (maximum 3 MB)</label><input id="qb-pdf-file" class="qb-pdf-file" type="file" accept=".pdf,application/pdf" data-qb-pdf-file aria-label="Upload a lesson PDF"><p class="qb-pdf-hint">'+(state.visualEnabled?'The original PDF stays in this browser. Only selected images and short extracted text are sent to Cloudflare.':'The configured AI provider receives the PDF file. Use non-confidential lesson material only.')+'</p>';
+ const upload='<label for="qb-pdf-file">Choose a lesson PDF (maximum '+Math.floor(state.maxPdfBytes/1048576)+' MB)</label><input id="qb-pdf-file" class="qb-pdf-file" type="file" accept=".pdf,application/pdf" data-qb-pdf-file aria-label="Upload a lesson PDF"><p class="qb-pdf-hint">'+(state.visualEnabled?'The original PDF stays in this browser. Only selected images and short extracted text are sent to Cloudflare.':'The configured AI provider receives the PDF file. Use non-confidential lesson material only.')+'</p>';
  const configure=settings+
   (state.visualEnabled?'<button type="button" class="qp-btn" data-qp="quiz-pdf-back" '+(state.generating?'disabled':'')+'>← Change selected pages ('+selected.join(', ')+')</button>':'')+
   '<label class="qb-pdf-consent"><input type="checkbox" data-qb-pdf-consent '+(state.pdfConsent?'checked':'')+' '+(state.generating?'disabled':'')+'><span>I confirm this lesson contains no student names, grades, LRNs, identifiable photos or confidential information. '+(state.visualEnabled?'Cloudflare processes only selected pages.':'The configured AI provider processes the PDF.')+'</span></label>'+

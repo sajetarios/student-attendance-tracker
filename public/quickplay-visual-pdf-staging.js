@@ -11,7 +11,7 @@ function loadPdfjs(){
  });
  return pdfjsPromise;
 }
-const MAX_FILE=3*1024*1024,MAX_PAGE_BYTES=160*1024,MAX_PAGES_IN_DOCUMENT=80;
+const MAX_FILE=25*1024*1024,MAX_PAGE_BYTES=160*1024,MAX_PAGES_IN_DOCUMENT=80;
 function isJpeg(s){return /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(s);}
 async function renderPage(pdf,pageNumber){
  if(!Number.isInteger(pageNumber)||pageNumber<1||pageNumber>pdf.numPages)
@@ -45,7 +45,7 @@ async function renderPage(pdf,pageNumber){
 }
 async function load(file){
  if(!file||!file.name?.toLowerCase().endsWith('.pdf')||file.size<90||file.size>MAX_FILE)
-  throw new Error('Choose a lesson PDF smaller than 3 MB.');
+  throw new Error('Choose a lesson PDF up to 25 MB.');
  const lib=await loadPdfjs();
  const bytes=new Uint8Array(await file.arrayBuffer());
  if(String.fromCharCode(...bytes.slice(0,5))!=='%PDF-')
