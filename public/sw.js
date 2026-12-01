@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v516-class-qr-ampm";
+const CACHE = "attendigo-v517-ai-configuration-center";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -232,6 +232,8 @@ const SHELL = [
   "/parent-admin.css?v=8",
   "/schedule-mobile-layout.css?v=1",
   "/weekly-list-mobile.css?v=1",
+  "/platform-ai-ui.js?v=1",
+  "/question-maker-ui.js?v=1",
   "/platform-plans-ui.js?v=8",
   "/platform-school-health.js?v=2"
 ];

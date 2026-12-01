@@ -1,0 +1,30 @@
+name: AI Configuration Center security and regression checks
+on:
+  pull_request:
+    branches:
+      - fix/render-login-landing
+  push:
+    branches:
+      - fix/render-login-landing
+permissions:
+  contents: read
+jobs:
+  ai-center:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Parse backend and browser scripts
+        run: |
+          node --check ai-provider-center.js
+          node --check question-maker.js
+          node --check question-maker-routes.js
+          node --check public/platform-ai-ui.js
+          node --check public/question-maker-ui.js
+          node --check server.js
+          node --check scripts/migrate.js
+          node --check public/sw.js
+      - name: Focused provider, vault, privacy and role tests
+        run: node --test tests/ai-provider-center.test.js
