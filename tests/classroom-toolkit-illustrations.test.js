@@ -34,11 +34,11 @@ test('the unified artwork preserves accessible motion and compact grid behavior'
 });
 
 test('the teacher portal and offline shell fetch the same new toolkit assets', () => {
-  for (const ref of ['/classroom-toolkit.js?v=5', '/classroom-toolkit.css?v=4']) {
+  for (const ref of ['/classroom-toolkit.js?v=6', '/classroom-toolkit.css?v=4']) {
     assert.ok(portal.includes(ref), 'portal includes ' + ref);
     assert.ok(worker.includes(ref), 'service worker caches ' + ref);
   }
-  assert.match(worker, /attendigo-v511-toolkit-icon-layer-fix/);
+  assert.match(worker, /attendigo-v512-private-classroom-review/);
   assert.ok(portal.includes('/attendigo-metric-icons.css?v=2'), 'teacher portal loads revised stylesheet');
   assert.ok(worker.includes('/attendigo-metric-icons.css?v=2'), 'offline shell precaches revised stylesheet');
 });
