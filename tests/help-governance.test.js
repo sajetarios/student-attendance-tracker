@@ -25,7 +25,8 @@ test('provider settings are constrained and governance routes use both platform 
  assert.equal(validateSettings({mode:'hybrid',aiEnabled:true,provider:'cloudflare',dailyLimit:501}),null);
  assert.equal(validateSettings({mode:'hybrid',aiEnabled:true,provider:'cloudflare',dailyLimit:100,model:'../../unsafe'}),null);
  const registry=[],auth=()=>{},admin=()=>{};
- const pool={query:async()=>({rows:[{version:1,policy:{}}],rowCount:1})};
+ let policy={};
+ const pool={query:async()=>({rows:[{version:1,policy}],rowCount:1})};
  const gov=createHelpGovernance(pool);
  gov.register({get:(...args)=>registry.push(args),put:(...args)=>registry.push(args)},{authenticatePlatform:auth,requirePlatformAdmin:admin},()=>null);
  assert.equal(registry.length,2);
@@ -33,6 +34,13 @@ test('provider settings are constrained and governance routes use both platform 
  const staff=await gov.staff('TEACHER');
  assert.ok(!staff.activeIds.includes('form48-admin'));
  assert.ok(!staff.activeIds.includes('school-settings'));
- assert.ok(staff.activeIds.includes('dtr'));
+ const dtr=inventory.find(t=>t.id==='dtr');
+ assert.equal(staff.activeIds.includes('dtr'),dtr.reviewed,'Changed release fingerprints must require review, not auto-approval');
+ // Simulate explicit approval of this exact guide revision; never change the deployed manifest.
+ policy=applyChange(defaultPolicy(),{action:'approve',topicId:'dtr',fingerprint:dtr.fingerprint,reviewed:true});
+ const reviewedStaff=await gov.staff('TEACHER');
+ assert.ok(reviewedStaff.activeIds.includes('dtr'));
+ assert.ok(!reviewedStaff.activeIds.includes('form48-admin'));
+ assert.ok(!reviewedStaff.activeIds.includes('school-settings'));
  assert.match(fs.readFileSync('migrations/108_help_governance.sql','utf8'),/ENABLE ROW LEVEL SECURITY/);
 });

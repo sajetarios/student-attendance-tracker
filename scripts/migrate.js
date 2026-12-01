@@ -114,7 +114,10 @@ const REQUIRED_MIGRATIONS = [
   '106_classroom_live_activities.sql',
   '107_presenter_self_gps_verification.sql',
   '108_help_governance.sql',
-  '109_platform_ai_configuration.sql'
+  '109_platform_ai_configuration.sql',
+  '110_quickplay_live_games.sql',
+  '111_quickplay_quiz_battle.sql',
+  '112_quickplay_saved_quizzes.sql'
 ];
 
 function checksum(content) {
