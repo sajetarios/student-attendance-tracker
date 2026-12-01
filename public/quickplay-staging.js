@@ -4,7 +4,7 @@
   if (window.AttendigoQuickPlayStaging) return;
   const style = document.createElement('link');
   style.rel = 'stylesheet';
-  style.href = '/quickplay-staging.css?v=2';
+  style.href = '/quickplay-staging.css?v=3';
   document.head.appendChild(style);
   const games = [
     { id:'wheel', title:'Mystery Wheel', icon:'🎡', note:'Spin a real wheel. Discover a challenge.', short:'Spin. Surprise. Share.', how:['Spin to pick a classroom challenge.','Let a learner or team respond.','Spin again for a fresh prompt.'] },
