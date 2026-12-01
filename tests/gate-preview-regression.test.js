@@ -26,7 +26,7 @@ function buildHandler(source,pool) {
     require:id=>id.includes('gate-event-decision')?{decideNextGateEvent}:
       id.includes('gate-attendance-boundary')?boundary:
       id.includes('staff-gate-dtr-auto')?{autoRecordVerifiedGateDtr:async()=>({status:'REVIEW_REQUIRED',reason:'SCHEDULE_UNAVAILABLE'})}:
-      id==='node:crypto'?crypto:require(id),
+      id==='node:crypto'?crypto:id.startsWith('./')?require('../'+id.slice(2)):require(id),
     ...require('../gate-record-classification'),
     Date,Intl,console
   });
@@ -51,6 +51,7 @@ async function preview(opts={}){
     if(sql.includes('clock_timestamp() AS'))return {rows:[{now:o.when,schoolDate:'2026-11-23',localTime:o.localTime}]};
     if(sql.includes('FROM school_calendar_exceptions'))return {rows:o.closed?[{exception_type:'CLOSED'}]:[]};
     if(sql.includes(') movements ORDER BY'))return {rows:o.history.map((eventType,i)=>({eventType,occurredAt:(o.timestamps||[])[i]||'2026-11-23T06:00:00+08:00'}))};
+    if(sql.includes('FROM staff_official_business_requests'))return {rows:[]};
     throw new Error('Unmocked preview query');
   }};
   const output=await invoke(buildHandler(previewSource,pool),{teacherQrToken:badge});
@@ -99,6 +100,7 @@ async function automatic(opts={}){
       return {rows:o.approvedLeave?[{session:o.approvedLeave}]:[]};
      if(sql.includes("INSERT INTO staff_attendance_audit")&&sql.includes("'GATE_RECORD_CLASSIFIED'"))return {rowCount:1,rows:[]};
      if(sql.includes('SELECT details FROM staff_attendance_audit'))return {rows:o.priorClassification?[{details:o.priorClassification}]:[]};
+     if(sql.includes('FROM staff_official_business_requests'))return {rows:[]};
      throw new Error('Unmocked automatic recording query');
    }
  })};
