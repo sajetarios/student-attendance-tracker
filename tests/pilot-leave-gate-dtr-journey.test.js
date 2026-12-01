@@ -244,7 +244,7 @@ test('seven-step fictional leave, gate and DTR workflow uses real route function
   require:id=>id.includes('gate-event-decision')?{decideNextGateEvent}:
    id.includes('gate-attendance-boundary')?gateBoundary:
    id.includes('staff-gate-dtr-auto')?{autoRecordVerifiedGateDtr}:
-   id==='node:crypto'?crypto:require(id),
+   id==='node:crypto'?crypto:id.startsWith('./')?require('../'+id.slice(2)):require(id),
   Date,Intl,console
  });
  assert.equal(typeof gateHandler,'function');
