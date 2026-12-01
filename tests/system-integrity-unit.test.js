@@ -97,7 +97,10 @@ test('OB: unverified return after approved end is flagged for review, not auto-a
  const [r]=buildObDtrRemarks('2026-11-24',[OB],gate,Date.parse('2026-11-24T18:00:00+08:00'));
  assert.equal(r.exception,'RETURN_AFTER_APPROVED_END_REVIEW');
  assert.match(r.exceptionRemark,/1h 10m after OB end/);
- assert.match(r.remark,/^Approved OB 13:00–15:00$/);
+ assert.match(r.remark,/^Approved OB 13:00–15:00 · OB exit 13:00 · OB return 16:10$/);
+ assert.equal(r.actualGateExit,gate[0].occurredAt);
+ assert.equal(r.actualGateReturn,gate[1].occurredAt);
+ assert.equal(r.slot,undefined);
 });
 
 test('OB: verified completion is labeled, pending completion is never an official DTR punch',()=>{

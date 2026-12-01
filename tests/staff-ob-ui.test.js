@@ -20,8 +20,9 @@ test('staff OB portal view initializes only for authorized roles and uses same-o
  assert.match(ui,/staff-ob-coverage/);
  assert.match(ui,/form\.reportValidity\(\)/);
  assert.match(ui,/const toManilaIso=s=>/);
- assert.match(portal,/staff-ob-ui\.js\?v=11/);
- assert.match(sw,/staff-ob-ui\.js\?v=11/);
+ const obAsset=portal.match(/staff-ob-ui\.js\?v=(\d+)/);
+ assert.ok(obAsset&&Number(obAsset[1])>=11);
+ assert.ok(sw.includes('/'+obAsset[0]));
 });
 test('substitute picker uses department-filtered names instead of manual user IDs',()=>{
  assert.ok(ui.includes("basePath+'/substitutes'"));

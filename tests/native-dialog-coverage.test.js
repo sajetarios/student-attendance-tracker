@@ -56,10 +56,10 @@ test('Official Business decision cancellation, note and duplicate guard preserve
  const calls=[],controls=[{disabled:false},{disabled:false}];
  let refreshes=0,opened=0,resolveNote;
  const ctx=vm.createContext({
-  busy:false,window:{AppDialog:{prompt:async(...args)=>{opened++;assert.equal(args[2].maxLength,1000);return new Promise(resolve=>resolveNote=resolve);}}},
+  busy:false,previewMode:false,previewReady:false,previewRows:[],selected:new Map(),window:{AppDialog:{prompt:async(...args)=>{opened++;assert.equal(args[2].maxLength,1000);return new Promise(resolve=>resolveNote=resolve);}}},
   actions:{querySelectorAll:()=>controls},ob:{requestId:'fixture',staffName:'Sample staff'},api:'/api/staff-ob',
   call:async(...args)=>calls.push(JSON.parse(JSON.stringify(args))),say:()=>{},refresh:async()=>refreshes++,
-  document:{dispatchEvent(){}},Event:class {}
+  document:{dispatchEvent(){}},Event:class {},previewCoverage:async()=>{}
  });
  vm.runInContext(handler,ctx);
  const canceled=ctx.decide('decide','APPROVE');
@@ -73,4 +73,15 @@ test('Official Business decision cancellation, note and duplicate guard preserve
  assert.equal(refreshes,1);assert.ok(controls.every(b=>!b.disabled));
  const rejected=ctx.decide('recommend','REJECT');resolveNote('Reviewed evidence');await rejected;
  assert.deepEqual(calls[1],['/api/staff-ob/fixture/recommend','POST',{decision:'REJECT',note:'Reviewed evidence'}]);
+ // Pending Department Head review must load the real affected-class preview.
+ ctx.previewMode=true;ctx.previewReady=false;
+ const before=opened;
+ await ctx.decide('recommend','RECOMMEND');
+ assert.equal(opened,before);
+ assert.equal(calls.length,2);
+ ctx.previewReady=true;ctx.previewRows=[{periodId:'period-1',classDate:'2026-12-02'}];
+ ctx.selected.set('period-1:2026-12-02',{periodId:'period-1',classDate:'2026-12-02',substituteUserId:'teacher-2',startTime:'08:00',endTime:'09:00'});
+ const recommended=ctx.decide('recommend','RECOMMEND');resolveNote('Coverage arranged');await recommended;
+ assert.deepEqual(calls[2],['/api/staff-ob/fixture/recommend','POST',{decision:'RECOMMEND',note:'Coverage arranged',coveragePlan:[{periodId:'period-1',classDate:'2026-12-02',substituteUserId:'teacher-2'}]}]);
+ assert.ok(controls.every(b=>!b.disabled));
 });
