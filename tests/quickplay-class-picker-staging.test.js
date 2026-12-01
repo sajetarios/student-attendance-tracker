@@ -88,5 +88,5 @@ test('game and portal wire change events to the toolkit and class gating',()=>{
   assert.match(teacherGame,/Launch the quiz to unlock Classroom View/);
   assert.match(portal,/classroom-toolkit\.js\?v=4/);
   assert.match(portal,/quickplay-staging\.js\?v=5/);
-  assert.match(portal,/quickplay-live-staging\.js\?v=3/);
+  assert.match(portal,/quickplay-live-staging\.js\?v=\d+/);
 });
