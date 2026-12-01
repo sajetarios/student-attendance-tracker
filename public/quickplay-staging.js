@@ -6,12 +6,15 @@
   style.rel = 'stylesheet';
   style.href = '/quickplay-staging.css?v=4';
   document.head.appendChild(style);
+  const brandStyle = document.createElement('link');
+  brandStyle.rel = 'stylesheet'; brandStyle.href = '/quickplay-brand-staging.css?v=1';
+  document.head.appendChild(brandStyle);
   const games = [
-    { id:'quiz',title:'Quiz Battle',icon:'🏆',note:'Real A–D quiz battles with live team scores.',short:'Questions ready. Classmates compete.',how:['Pick a ready-to-play quiz or review AI-generated questions.','Start live, then begin the first question after students join.','Reveal the answer and advance until a winning team is announced.'] },
-    { id:'wheel', title:'Mystery Wheel', icon:'🎡', note:'Spin a real wheel. Discover a challenge.', short:'Spin. Surprise. Share.', how:['Spin to pick a classroom challenge.','Let a learner or team respond.','Spin again for a fresh prompt.'] },
-    { id:'sprint', title:'Team Sprint', icon:'🚀', note:'Race across the screen as teams earn points.', short:'Two teams. One finish line.', how:['Ask a question aloud or set a task.','Award a point for a thoughtful response.','The first team to reach five points wins.'] },
-    { id:'vote', title:'This or That', icon:'⚡', note:'Put two choices head-to-head.', short:'Two choices. Instant discussion.', how:['Enter two options before the round.','Students vote by raising hands.','Tap the matching choice to tally, then reveal the result.'] },
-    { id:'detective', title:'Word Detective', icon:'🕵️', note:'Unlock a mystery word, letter by letter.', short:'Clues. Guesses. The big reveal.', how:['Type one word before you present.','Switch to the puzzle screen; the word stays hidden.','Reveal letters as students guess.'] }
+    { id:'quiz',title:'Quiz Battle',icon:'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 21h8m-4-4v4M7 4h10v7a5 5 0 0 1-10 0V4ZM7 6H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4"/></svg>',note:'Real A–D quiz battles with live team scores.',short:'Questions ready. Classmates compete.',how:['Pick a ready-to-play quiz or review AI-generated questions.','Start live, then begin the first question after students join.','Reveal the answer and advance until a winning team is announced.'] },
+    { id:'wheel', title:'Mystery Wheel', icon:'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>', note:'Spin a real wheel. Discover a challenge.', short:'Spin. Surprise. Share.', how:['Spin to pick a classroom challenge.','Let a learner or team respond.','Spin again for a fresh prompt.'] },
+    { id:'sprint', title:'Team Sprint', icon:'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 20V4m0 1c3-3 5 3 8 0s5-2 8 0v10c-3-2-5-1-8 1s-5-3-8-1"/><path d="M12 5v10m-4-7h8"/></svg>', note:'Race across the screen as teams earn points.', short:'Two teams. One finish line.', how:['Ask a question aloud or set a task.','Award a point for a thoughtful response.','The first team to reach five points wins.'] },
+    { id:'vote', title:'This or That', icon:'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="8" height="14" rx="2"/><rect x="13" y="5" width="8" height="14" rx="2"/><path d="m5 12 1.5 1.5L9 11m7 1h2"/></svg>', note:'Put two choices head-to-head.', short:'Two choices. Instant discussion.', how:['Enter two options before the round.','Students vote by raising hands.','Tap the matching choice to tally, then reveal the result.'] },
+    { id:'detective', title:'Word Detective', icon:'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15 15 5 5m-11-11 2-1 2 1v2l-2 1v1"/><circle cx="11" cy="15" r=".6" fill="currentColor" stroke="none"/></svg>', note:'Unlock a mystery word, letter by letter.', short:'Clues. Guesses. The big reveal.', how:['Type one word before you present.','Switch to the puzzle screen; the word stays hidden.','Reveal letters as students guess.'] }
   ];
   const challenges = [
     { short:'EXPLAIN', prompt:'Explain an idea in 20 seconds.', icon:'💡' },
@@ -55,8 +58,8 @@
     if(kind==='quiz')window.AttendigoQuizBattleStaging?.enter(render);
   }
   function gameLauncher() {
-    return '<div class="qp-intro"><div><h2>Pick a game. Make the room come alive.</h2>'+
-      '<p>Five quick classroom games. Pick a prepared quiz, or play without writing questions.</p></div>'+ 
+    return '<div class="qp-intro"><div><h2>Choose your classroom game.</h2>'+
+      '<p>Ready-to-play quizzes and short classroom challenges. Choose a game to get started.</p></div>'+ 
       '<span class="qp-chip">✦ Ready in seconds</span></div>'+
       '<div class="qp-game-grid">'+games.map((game,i) =>
       '<button type="button" class="qp-game-card" data-game="'+game.id+'" data-qp="game">'+
@@ -180,7 +183,7 @@
     dialog.dataset.project = state.project?'true':'false';
     const game=view();
     dialog.innerHTML='<div class="qp-shell"><header class="qp-topbar"><div class="qp-brand">'+
-      '<div class="qp-mark" aria-hidden="true">⚡</div><div><span class="qp-eyebrow">ATTENDIGO · CLASSROOM TOOLKIT</span>'+
+      '<div class="qp-mark" aria-hidden="true"><img src="/assets/attendigo-official-emblem.svg?v=5" alt="" width="31" height="31"></div><div><span class="qp-eyebrow">ATTENDIGO · CLASSROOM TOOLKIT</span>'+
       '<h1 class="qp-title">'+(state.project&&game?html(game.title):'QuickPlay Game Arena')+'</h1></div></div>'+
       '<div class="qp-top-actions">'+(state.project?'<button type="button" data-qp="present" class="qp-exit">Exit Classroom View</button>':'')+
       '<button type="button" data-qp="close" aria-label="Close QuickPlay">✕ Close</button></div></header>'+
