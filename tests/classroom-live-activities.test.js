@@ -43,3 +43,41 @@ test('balanced groups retain each learner and enforce keep-apart rules', () => {
   assert.ok(!ada.includes('ben') && !ada.includes('cara'));
   assert.equal(balancedGroups(ids, 2, [['ada', 'ben'], ['ada', 'cara'], ['ben', 'cara']]), null);
 });
+
+test('word cloud accepts configurable response limits and defaults to three', () => {
+  for (const responseLimit of [1, 3, 5, 'unlimited']) {
+    assert.equal(activitySettings('cloud', { prompt: 'One idea?', responseLimit }).responseLimit, responseLimit);
+  }
+  assert.equal(activitySettings('cloud', { prompt: 'Your ideas?' }).responseLimit, 3);
+  for (const invalid of [0, 2, 6, '3', null, 'infinite', -1]) {
+    assert.throws(() => activitySettings('cloud', { prompt: 'Your ideas?', responseLimit: invalid }), { status: 400 });
+  }
+});
+
+test('student cloud payload exposes response limits and counts without unapproved words', () => {
+  const row = {
+    activity_id: 'cloud-activity', kind: 'cloud', settings: { prompt: 'Your ideas?', responseLimit: 5 },
+    round: 0, open: true, revealed: false
+  };
+  const student = safeActivity(row, { submitted: true, responseCount: 2 });
+  assert.equal(student.responseLimit, 5);
+  assert.equal(student.responseCount, 2);
+  assert.equal(student.submitted, true);
+  assert.equal(student.prompt, 'Your ideas?');
+  assert.ok(!JSON.stringify(student).includes('responses'));
+  assert.equal(safeActivity({ ...row, settings: { prompt: 'Older activity' } }).responseLimit, 1);
+  assert.equal(safeActivity({ ...row, settings: { ...row.settings, responseLimit: 'unlimited' } }).responseLimit, 'unlimited');
+  assert.equal(safeActivity({ ...row, kind: 'confidence' }).responseLimit, undefined);
+});
+
+test('word cloud client renders a teacher limit selector and student response counter', () => {
+  const clientScript = readFileSync(join(__dirname, '../public/classroom-live-activities.js'), 'utf8');
+  assert.match(clientScript, /data-cla-field="responseLimit"/);
+  assert.match(clientScript, /Up to 3 responses \(recommended\)/);
+  assert.match(clientScript, /responseCount/);
+  assert.match(clientScript, /remaining/);
+  const routes = readFileSync(join(__dirname, '../classroom-activity-routes.js'), 'utf8');
+  assert.match(routes, /maxResponses !== 'unlimited'/);
+  assert.match(routes, /You already shared that word/);
+  assert.match(routes, /Wait two seconds/);
+});

@@ -78,6 +78,14 @@ single Live Activity card in the Student Portal. The parking lot can stay open
 while another activity runs. Teachers approve questions and words before
 projecting them. Focus Mode shows results without student names.
 
+For Word Cloud, teachers choose a per-student limit of 1, 3 (the default), 5,
+or unlimited responses. The Student Portal shows responses submitted and remaining;
+the API enforces each limit and rejects duplicate words from the same student.
+Unlimited mode has a two-second pause between submissions to reduce spam.
+Existing activities created before this setting retain their original limit of one.
+Words are still moderated before they appear in Focus Mode. No schema change is
+required because settings use the existing activity JSON column.
+
 Live activities and private tally saves use migration
 `106_classroom_live_activities.sql`. Run the normal migration process before
 serving the updated portals. Portal assets are cached under
