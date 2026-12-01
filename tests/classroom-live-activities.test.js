@@ -5,9 +5,9 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
-const { activitySettings, safeActivity } = require('../classroom-activity-routes');
+const { activitySettings, safeActivity, teacherActivityView } = require('../classroom-activity-routes');
 
-const client = { window: {} };
+const client = { URLSearchParams, window: { matchMedia: () => ({ matches: false }) } };
 runInNewContext(readFileSync(join(__dirname, '../public/classroom-live-activities.js'), 'utf8'), client);
 const { balancedGroups, TeacherActivities } = client.window.AttendigoClassroomLive;
 
@@ -91,8 +91,9 @@ function projectedTeacher(activity) {
   return { teacher, host };
 }
 
-test('new Word Clouds show live by default while older ones retain moderation', () => {
-  assert.equal(activitySettings('cloud', { prompt: 'Your ideas' }).displayMode, 'live');
+test('new Word Clouds require review by default; live display is an explicit choice', () => {
+  assert.equal(activitySettings('cloud', { prompt: 'Your ideas' }).displayMode, 'review');
+  assert.equal(activitySettings('cloud', { prompt: 'Your ideas', displayMode: 'live' }).displayMode, 'live');
   assert.equal(activitySettings('cloud', { prompt: 'Your ideas', displayMode: 'review' }).displayMode, 'review');
   assert.throws(() => activitySettings('cloud', { prompt: 'Your ideas', displayMode: 'unsafe' }), { status: 400 });
   const row = { kind: 'cloud', activity_id: 'cloud-1', settings: { prompt: 'Your ideas', responseLimit: 3 },
@@ -132,25 +133,97 @@ test('Classroom View shows live poll charts without ending voting', () => {
   assert.match(output, /Show live results/);
 });
 
-test('Classroom View hides unpublished words until teacher explicitly opens moderation', async () => {
-  const activity = { kind: 'cloud', id: 'cloud', prompt: 'Share an idea', round: 0,
-    open: true, revealed: false, displayMode: 'live', total: 2,
-    responses: [{ id: 'one', answer: 'Learning', approved: true },
-      { id: 'two', answer: 'Not yet approved', approved: false }] };
+for (const kind of ['cloud', 'parking']) {
+  test(kind + ': classroom payload contains approved text and a pending count, never pending text', () => {
+    const row = { activity_id: 'activity', kind, settings: { prompt: 'Share an idea', displayMode: 'review' }, round: 0, open: true };
+    const responses = [
+      { activity_id: 'activity', round: 0, response_id: 'one', answer: 'Learning', approved: true },
+      { activity_id: 'activity', round: 0, response_id: 'two', answer: 'PRIVATE_PENDING_TEXT', approved: false },
+      { activity_id: 'other', round: 0, response_id: 'three', answer: 'OTHER_CLASS_TEXT', approved: false }
+    ];
+    const normal = teacherActivityView(row, responses, '');
+    assert.equal(normal.pendingCount, 1);
+    assert.equal(normal.total, 2);
+    assert.match(JSON.stringify(normal), /Learning/);
+    assert.doesNotMatch(JSON.stringify(normal), /PRIVATE_PENDING_TEXT|OTHER_CLASS_TEXT/);
+    assert.doesNotMatch(JSON.stringify(teacherActivityView(row, responses, 'different')), /PRIVATE_PENDING_TEXT/);
+    const privateView = teacherActivityView(row, responses, 'activity');
+    assert.match(JSON.stringify(privateView), /PRIVATE_PENDING_TEXT/);
+    assert.doesNotMatch(JSON.stringify(privateView), /OTHER_CLASS_TEXT/);
+  });
+
+  test(kind + ': opening review is blocked in Classroom View and pending text stays out of projection', async () => {
+    const activity = { kind, id: 'activity', prompt: 'Share an idea', round: 0, open: true,
+      revealed: false, displayMode: 'review', total: 2, pendingCount: 1,
+      responses: [{ id: 'one', answer: 'Learning', approved: true }, { id: 'two', answer: 'PRIVATE_PENDING_TEXT', approved: false }] };
+    const { teacher, host } = projectedTeacher(activity);
+    const output = teacher.markup(kind, true);
+    assert.match(output, /Learning/);
+    assert.match(output, /1 awaiting review/);
+    assert.doesNotMatch(output, /PRIVATE_PENDING_TEXT|cla-review-open|cla-approve|cla-hide/);
+    await teacher.act('review-open', { kind });
+    assert.equal(teacher.reviewOpen, false);
+    assert.equal(host.renderCalls, 0);
+    assert.doesNotMatch(teacher.markup(kind, true), /PRIVATE_PENDING_TEXT|cla-review-open/);
+    assert.doesNotMatch(teacher.markup(kind, false), /PRIVATE_PENDING_TEXT/);
+  });
+
+  test(kind + ': teacher can open private review on another device, and closing it discards private text', async () => {
+    const activity = { kind, id: 'activity', prompt: 'Share an idea', round: 0, open: true,
+      displayMode: 'review', total: 2, pendingCount: 1,
+      responses: [{ id: 'one', answer: 'Learning', approved: true }] };
+    const pending = { id: 'two', answer: 'PRIVATE_PENDING_TEXT', approved: false };
+    const { teacher, host } = projectedTeacher(activity);
+    host.presentationTool = null;
+    host.visible = true;
+    const paths = [];
+    teacher.api = async path => {
+      paths.push(path);
+      return { activities: [{ ...activity, responses: path.includes('reviewActivity=activity') ? [...activity.responses, pending] : activity.responses }] };
+    };
+    assert.doesNotMatch(teacher.markup(kind), /PRIVATE_PENDING_TEXT/);
+    assert.match(teacher.markup(kind), /Open private review/);
+    await teacher.act('review-open', { kind });
+    assert.ok(paths.some(path => path.includes('reviewActivity=activity')));
+    assert.match(teacher.markup(kind), /PRIVATE_PENDING_TEXT/);
+    assert.match(teacher.markup(kind), /Approve &amp; publish/);
+    assert.doesNotMatch(JSON.stringify(teacher.activities), /PRIVATE_PENDING_TEXT/);
+    host.presentationTool = kind;
+    assert.doesNotMatch(teacher.markup(kind, true), /PRIVATE_PENDING_TEXT/);
+    assert.equal(teacher.privateResponses, null);
+    assert.equal(teacher.reviewOpen, false);
+    host.presentationTool = null;
+    assert.doesNotMatch(teacher.markup(kind), /PRIVATE_PENDING_TEXT/);
+  });
+}
+
+test('an in-flight private queue is ignored when presentation starts', async () => {
+  const activity = { kind: 'cloud', id: 'activity', prompt: 'Share an idea', round: 0, open: true,
+    displayMode: 'review', total: 1, pendingCount: 1, responses: [] };
   const { teacher, host } = projectedTeacher(activity);
-  let output = teacher.markup('cloud', true);
-  assert.match(output, /Learning/);
-  assert.doesNotMatch(output, /Not yet approved/);
-  assert.match(output, /Pause auto-display/);
-  assert.match(output, /Review submissions \(1\)/);
-  await teacher.act('review-open', { kind: 'cloud' });
-  assert.ok(host.renderCalls > 0);
-  output = teacher.markup('cloud', true);
-  assert.match(output, /Not yet approved/);
-  assert.match(output, /Visible to everyone watching this screen/);
-  assert.match(output, /data-action="cla-approve"/);
-  await teacher.act('review-close', { kind: 'cloud' });
-  assert.doesNotMatch(teacher.markup('cloud', true), /Not yet approved/);
+  host.presentationTool = null;
+  host.visible = true;
+  let resolve;
+  teacher.api = () => new Promise(r => { resolve = r; });
+  const request = teacher.act('review-open', { kind: 'cloud' });
+  host.presentationTool = 'cloud';
+  teacher.resetPrivateReview();
+  resolve({ activities: [{ ...activity, responses: [{ id: 'two', answer: 'PRIVATE_PENDING_TEXT', approved: false }] }] });
+  await request;
+  assert.equal(teacher.privateResponses, null);
+  assert.doesNotMatch(teacher.markup('cloud', true), /PRIVATE_PENDING_TEXT/);
+  assert.doesNotMatch(JSON.stringify(teacher.activities), /PRIVATE_PENDING_TEXT/);
+});
+
+test('projector can pause live Word Cloud but cannot enable unreviewed display', async () => {
+  const activity = { kind: 'cloud', id: 'activity', prompt: 'Share an idea', round: 0, open: true,
+    displayMode: 'live', total: 0, pendingCount: 0, responses: [] };
+  const { teacher } = projectedTeacher(activity);
+  assert.match(teacher.markup('cloud', true), /Pause auto-display/);
+  teacher.activities[0].displayMode = 'review';
+  assert.doesNotMatch(teacher.markup('cloud', true), /Enable unreviewed|Auto-display new words/);
+  teacher.api = () => { throw Error('Unsafe mode request must not be made from projection'); };
+  await teacher.act('display-mode', { kind: 'cloud', mode: 'live' });
 });
 
 test('Live results submit approval is server-controlled and polling refreshes the projected view', () => {
