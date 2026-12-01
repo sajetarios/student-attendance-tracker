@@ -9,6 +9,7 @@ const choices=['A','B','C','D'];
 const state={
  packs:[],loaded:false,loading:false,generating:false,error:'',mode:'packs',selected:'',
  count:3,durationSeconds:20,topic:'',questions:[],aiEnabled:false,
+ pdfFile:null,pdfName:'',pdfConsent:false,maxPdfBytes:3*1024*1024,
  approved:true,aiDraft:false,review:false,reviewedOnce:false,editing:-1
 };
 const clone=x=>JSON.parse(JSON.stringify(x));
@@ -22,6 +23,7 @@ async function getPacks(){
   if(!res.ok)throw Error(data.error||'Could not load starter questions.');
   state.packs=Array.isArray(data.packs)?data.packs:[];
   state.aiEnabled=!!data.aiEnabled;
+  if(Number.isSafeInteger(data.maxPdfBytes)&&data.maxPdfBytes>0)state.maxPdfBytes=data.maxPdfBytes;
   state.loaded=true;
   if(state.packs.length&&!state.selected)choosePack(state.packs[0].id,false);
  }catch(e){state.error=e.message;}
@@ -46,10 +48,15 @@ function payload(){
  if(!state.approved||!validQuestions())throw Error('Review and approve all questions first.');
  return {questions:clone(state.questions),durationSeconds:state.durationSeconds};
 }
+function installGenerated(data){
+ state.questions=clone(data.questions||[]);
+ state.aiDraft=true;state.approved=false;state.review=false;state.reviewedOnce=false;state.editing=-1;
+ if(!validQuestions())throw Error('The generated questions were incomplete. Try again or use ready questions.');
+}
 async function generate(){
  if(state.generating)return;
  const topic=state.topic.trim();
- if(!state.aiEnabled){state.error='AI question generation is not configured in staging. Use a ready-made pack.';redraw();return;}
+ if(!state.aiEnabled){state.error='AI generation needs the school administrator to configure the staging API key.';redraw();return;}
  if(topic.length<3||topic.length>100){state.error='Enter a lesson topic of 3–100 characters.';redraw();return;}
  state.error='';state.generating=true;redraw();
  try{
@@ -57,19 +64,70 @@ async function generate(){
    headers:{'Content-Type':'application/json'},body:JSON.stringify({topic,count:state.count})});
   const data=await res.json().catch(()=>({}));
   if(!res.ok)throw Error(data.error||'Generation was unavailable.');
-  state.questions=clone(data.questions||[]);
-  state.aiDraft=true;state.approved=false;state.review=false;state.reviewedOnce=false;state.editing=-1;
-  if(!validQuestions())throw Error('Generated questions were incomplete. Try a starter pack.');
+  installGenerated(data);
  }catch(e){state.error=e.message;state.questions=[];}
  finally{state.generating=false;redraw();}
 }
+async function generatePdf(){
+ if(state.generating)return;
+ const file=state.pdfFile;
+ if(!state.aiEnabled){state.error='The AI key must be configured on staging before generating from PDF.';redraw();return;}
+ if(!file){state.error='Select a PDF file first.';redraw();return;}
+ if(!state.pdfConsent){state.error='Confirm the PDF contains lesson material and no student personal records.';redraw();return;}
+ if(file.size>state.maxPdfBytes||file.size<90||!file.name.toLowerCase().endsWith('.pdf')){
+  state.error='Select a valid PDF smaller than 3 MB.';redraw();return;
+ }
+ state.error='';state.generating=true;redraw();
+ try{
+  const pdfBase64=await new Promise((resolve,reject)=>{
+   const reader=new FileReader();
+   reader.onerror=()=>reject(new Error('This PDF could not be read. Select the file again.'));
+   reader.onload=()=>{
+    const result=String(reader.result||'');
+    const match=/^data:application\/pdf;base64,([A-Za-z0-9+/=]+)$/.exec(result);
+    if(!match)reject(new Error('Please choose a valid PDF document.'));
+    else resolve(match[1]);
+   };
+   reader.readAsDataURL(file);
+  });
+  const response=await fetch(BASE+'/from-pdf',{method:'POST',credentials:'same-origin',cache:'no-store',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({filename:file.name,pdfBase64,count:state.count})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw Error(data.error||'PDF question generation was unavailable.');
+  installGenerated(data);
+  state.pdfFile=null;state.pdfName='';state.pdfConsent=false;
+ }catch(e){state.error=e.message;state.questions=[];}
+ finally{state.generating=false;redraw();}
+}
+function change(event,render){
+ redraw=render;
+ const el=event.target;
+ if(el.matches('[data-qb-pdf-file]')){
+  const file=el.files?.[0]||null;
+  state.pdfFile=null;state.pdfName='';state.pdfConsent=false;state.error='';
+  if(file){
+   if(file.size>state.maxPdfBytes||file.size<90||!file.name.toLowerCase().endsWith('.pdf')){
+    state.error='Choose a .pdf file smaller than 3 MB.';
+   }else{
+    state.pdfFile=file;state.pdfName=file.name;
+   }
+  }
+  render();
+ }
+ if(el.matches('[data-qb-pdf-consent]')){state.pdfConsent=el.checked;render();}
+}
+function resetPrivateFile(){
+ state.pdfFile=null;state.pdfName='';state.pdfConsent=false;
+}
+
 function starterBoard(){
  const packs=state.packs;
- const menu=state.aiEnabled?
-   '<div class="qb-mode-switch"><button type="button" data-qp="quiz-mode" data-value="packs" aria-pressed="'+(state.mode==='packs')+'">📚 Ready questions</button>'+
-   '<button type="button" data-qp="quiz-mode" data-value="ai" aria-pressed="'+(state.mode==='ai')+'">✨ Topic generator</button></div>':
-   '<div class="qb-ready-only"><strong>📚 Ready-to-play questions</strong>'+
-   '<span>AI topic generation is not enabled in staging yet. Choose a starter pack below.</span></div>';
+ const menu='<div class="qb-mode-switch qb-three-ways" role="group" aria-label="Choose how to create quiz questions">'+
+   '<button type="button" data-qp="quiz-mode" data-value="packs" aria-pressed="'+(state.mode==='packs')+'">📚 Ready Questions</button>'+
+   '<button type="button" data-qp="quiz-mode" data-value="ai" aria-pressed="'+(state.mode==='ai')+'">✨ AI by Topic</button>'+
+   '<button type="button" data-qp="quiz-mode" data-value="pdf" aria-pressed="'+(state.mode==='pdf')+'">📄 AI from PDF</button></div>';
+ const aiConfig=state.aiEnabled?'':'<p class="qb-ai-unavailable" role="status"><strong>AI setup required</strong> · Your school administrator must set ATTENDIGO_QUIZ_AI_API_KEY in the Render staging environment. No key is entered in this page.</p>';
  const settings='<div class="qb-setup-options"><div><span>Questions</span><div class="qb-segments">'+[3,5].map(n=>
   '<button type="button" data-qp="quiz-count" data-value="'+n+'" aria-pressed="'+(state.count===n)+'">'+n+'</button>').join('')+'</div></div>'+
   '<div><span>Time / question</span><div class="qb-segments">'+[15,20,30].map(n=>
@@ -77,12 +135,25 @@ function starterBoard(){
  const library='<div class="qb-pack-grid">'+packs.map(p=>
   '<button type="button" class="qb-pack" data-qp="quiz-pack" data-value="'+esc(p.id)+'" aria-pressed="'+(state.selected===p.id&&state.mode==='packs')+'">'+
    '<span>📘 '+esc(p.subject)+'</span><strong>'+esc(p.title)+'</strong><small>5 ready-to-play questions</small></button>').join('')+'</div>';
- const ai='<div class="qb-topic-box"><label for="qb-topic-input">Lesson topic</label>'+
-  '<input id="qb-topic-input" class="qp-input" maxlength="100" autocomplete="off" data-qb-topic value="'+esc(state.topic)+'" placeholder="e.g. Properties of matter">'+
+ const ai='<div class="qb-topic-box"><div class="qb-create-heading"><span>✨</span><div><strong>AI Question Maker</strong><small>Type only the lesson topic. AttendiGo drafts the questions.</small></div></div>'+
+  '<label for="qb-topic-input">Lesson topic</label>'+
+  '<input id="qb-topic-input" class="qp-input" maxlength="100" autocomplete="off" data-qb-topic value="'+esc(state.topic)+'" placeholder="e.g. Grade 7 — Photosynthesis">'+
+  aiConfig+
   '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-generate"'+(!state.aiEnabled||state.generating?' disabled':'')+'>'+
-  (state.generating?'Generating…':'✨ Generate '+state.count+' questions')+'</button>'+
-  '<p class="qp-small">'+(state.aiEnabled?'AI-generated questions need teacher review and approval. Do not include student information.':
-  'AI is not configured for staging. The ready-made packs work without it.')+'</p></div>';
+  (state.generating?'Creating quiz…':'✨ Create '+state.count+' questions')+'</button>'+
+  '<p class="qp-small">Preview, edit, and approve the questions before students can see them. No student details should be included.</p></div>';
+ const pdf='<div class="qb-topic-box qb-pdf-maker"><div class="qb-create-heading"><span>📄</span><div><strong>PDF Question Maker</strong><small>Upload lesson notes or a handout. No questionnaire needed.</small></div></div>'+
+  '<label for="qb-pdf-file">Choose your lesson PDF <small>(maximum 3 MB)</small></label>'+
+  '<input id="qb-pdf-file" class="qb-pdf-file" type="file" accept=".pdf,application/pdf" data-qb-pdf-file aria-label="Upload a lesson PDF">'+
+  (state.pdfName?'<div class="qb-pdf-selected">✓ '+esc(state.pdfName)+' · Ready for generation</div>':
+    '<p class="qb-pdf-hint">PDF pages are sent securely to the AI service only when you select Create. They are not saved to AttendiGo storage.</p>')+
+  '<label class="qb-pdf-consent"><input type="checkbox" data-qb-pdf-consent '+(state.pdfConsent?'checked':'')+'>'+
+  '<span>I confirm this PDF contains lesson material—not student names, grades, LRNs, or other personal records.</span></label>'+
+  aiConfig+
+  '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-generate-pdf"'+
+   (!state.aiEnabled||!state.pdfFile||!state.pdfConsent||state.generating?' disabled':'')+'>'+
+  (state.generating?'Reading and creating…':'📄 Create '+state.count+' questions from PDF')+'</button>'+
+  '<p class="qp-small">Scanned PDFs may be supported by the model. Always verify answers against the source. No PDF is permanently stored.</p></div>';
  const reviews=state.questions.length?
   '<div class="qb-review"><div class="qb-review-head"><h3>Question preview</h3>'+
   '<button type="button" class="qp-btn" data-qp="quiz-review">'+(state.review?'Hide answer review':'🔒 Review privately')+'</button></div>'+
@@ -104,7 +175,7 @@ function starterBoard(){
   '<div class="qp-board-heading">🏆 Build your battle</div>'+
   '<p class="qp-small">Start with trusted questions—no questionnaire to prepare. Keep answer review private if you are projecting this screen.</p>'+
   '<div class="qb-class-step">'+classPicker+'</div>'+
-  menu+settings+(state.loading?'<p class="qb-loading">Loading questions…</p>':state.mode==='packs'?library:ai)+
+  menu+settings+(state.loading?'<p class="qb-loading">Loading questions…</p>':state.mode==='packs'?library:state.mode==='ai'?ai:pdf)+
   reviews+(state.error?'<p class="qb-error" role="status">'+esc(state.error)+'</p>':'')+
   '<div class="qp-actions qb-launch">'+
   '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-launch"'+(!canLaunch?' disabled':'')+
@@ -199,15 +270,23 @@ function handle(action,event,stage,render){
  redraw=render;
  const val=event.target.closest('[data-qp]')?.dataset.value;
  if(action==='quiz-pack'){choosePack(val);return;}
- if(action==='quiz-mode'){state.mode=val==='ai'?'ai':'packs';state.review=false;state.editing=-1;state.error='';
-   if(state.mode==='ai'){state.questions=[];state.aiDraft=false;state.approved=false;state.reviewedOnce=false;}
-   if(state.mode==='packs'&&state.selected)choosePack(state.selected,false);render();return;}
+ if(action==='quiz-mode'){
+   if(state.generating)return;
+   const next=['packs','ai','pdf'].includes(val)?val:'packs';
+   if(state.mode===next)return;
+   state.mode=next;state.review=false;state.editing=-1;state.error='';
+   if(next!=='packs'){state.questions=[];state.aiDraft=false;state.approved=false;state.reviewedOnce=false;}
+   if(next==='packs'&&state.selected)choosePack(state.selected,false);
+   if(next!=='pdf')resetPrivateFile();
+   render();return;
+ }
  if(action==='quiz-count'){state.count=val==='5'?5:3;
    if(state.mode==='packs')choosePack(state.selected,false);
    else if(state.questions.length){state.questions=[];state.approved=false;state.error='Generate questions for the new count.';}
    render();return;}
  if(action==='quiz-duration'){state.durationSeconds=[15,20,30].includes(Number(val))?Number(val):20;render();return;}
  if(action==='quiz-generate'){void generate();return;}
+ if(action==='quiz-generate-pdf'){void generatePdf();return;}
  if(action==='quiz-review'){state.review=!state.review;if(state.review)state.reviewedOnce=true;state.editing=-1;render();return;}
  if(action==='quiz-edit'){state.review=true;state.editing=Number(val);render();return;}
  if(action==='quiz-edit-cancel'){state.editing=-1;render();return;}
@@ -244,5 +323,5 @@ window.setInterval(()=>{
  clock.textContent=secs+'s';
  target.dataset.expired=String(secs===0);
 },350);
-window.AttendigoQuizBattleStaging={enter,board,input,handle,payload,ready:()=>state.approved&&validQuestions(),getPrep:()=>state};
+window.AttendigoQuizBattleStaging={enter,board,input,change,handle,payload,resetPrivateFile,ready:()=>state.approved&&validQuestions(),getPrep:()=>state};
 })();
