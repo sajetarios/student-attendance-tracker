@@ -2683,26 +2683,58 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
           </div>
           <div class="platform-tab-panel" data-platform-tab="security" hidden>
           <section class="surface-card section-card" id="platformAiCenter" aria-labelledby="platformAiCenterTitle">
-            <div class="section-toolbar"><div><p class="eyebrow muted">AI SERVICES</p><h3 id="platformAiCenterTitle">AI Configuration Center</h3><p>Configure the AI Question Maker without redeploying. Only Super Admins can change credentials.</p></div><button type="button" class="outline-button" id="platformAiReload">Refresh</button></div>
-            <div class="stats-grid platform-stat-grid"><article class="stat-card"><span class="stat-top">Active provider</span><strong id="platformAiActive">—</strong></article><article class="stat-card"><span class="stat-top">Monthly request cap</span><strong id="platformAiUsage">—</strong></article></div>
+            <style>
+              #platformAiCenter [hidden]{display:none!important}
+              #platformAiCenter{min-width:0;overflow-wrap:anywhere}
+              #platformAiCenter .platform-ai-overview,#platformAiCenter .platform-ai-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+              #platformAiCenter .platform-ai-overview{margin-block:12px}
+              #platformAiCenter .platform-ai-overview .stat-card{min-width:0;padding:12px}
+              #platformAiCenter .platform-ai-overview strong{font-size:clamp(.95rem,2vw,1.2rem);line-height:1.4;white-space:normal}
+              #platformAiCenter .platform-ai-fields{margin-block:12px}
+              #platformAiCenter .platform-ai-wide{grid-column:1/-1}
+              #platformAiCenter .field-group,#platformAiCenter details{min-width:0}
+              #platformAiCenter .field-group input:not([type=checkbox]),#platformAiCenter .field-group select{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+              #platformAiCenter label input[type=checkbox]{width:auto;min-width:0;vertical-align:middle;margin-inline-end:6px}
+              #platformAiCenter .platform-ai-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-block:12px}
+              #platformAiCenter details{border:1px solid var(--border-color,#dbe4ee);border-radius:12px;padding:12px;margin-block:12px}
+              #platformAiCenter summary{cursor:pointer;font-weight:600;line-height:1.5}
+              #platformAiCenter .scope-note{margin-block:8px}
+              #platformAiCenter button{max-width:100%;white-space:normal}
+              @media(max-width:760px){#platformAiCenter .platform-ai-fields{grid-template-columns:minmax(0,1fr)}}
+              @media(max-width:420px){#platformAiCenter .platform-ai-overview{grid-template-columns:minmax(0,1fr)}}
+            </style>
+            <div class="section-toolbar"><div><p class="eyebrow muted">AI SERVICES</p><h3 id="platformAiCenterTitle">Smart AI Configuration Center</h3><p>Choose a provider, select a model, and validate your credentials. Super Admin only.</p></div><button type="button" class="outline-button" id="platformAiReload">Refresh</button></div>
+            <div class="platform-ai-overview"><article class="stat-card"><span class="stat-top">Active provider</span><strong id="platformAiActive">—</strong></article><article class="stat-card"><span class="stat-top">Monthly requests used</span><strong id="platformAiUsage">—</strong></article></div>
+            <p class="scope-note" role="status" aria-live="polite"><strong>Connection: </strong><span id="platformAiConnection">Not checked</span></p>
             <p id="platformAiVault" class="scope-note"></p>
-            <form id="platformAiForm" class="form-grid platform-school-form" method="post" autocomplete="off">
+            <form id="platformAiForm" method="post" autocomplete="off">
               <div class="field-group"><label><input type="checkbox" id="platformAiEnabled" checked> Enable AI Question Maker</label><small>Disable without interrupting attendance or manual quiz creation.</small></div>
-              <div class="field-group"><label for="platformAiMonthlyLimit">Monthly API request limit</label><input id="platformAiMonthlyLimit" type="number" min="1" max="100000" required value="500"><small>Counts attempts and connection tests; not a monetary spending cap.</small></div>
-              <div class="field-group"><label for="platformAiPrimaryProvider">Primary provider</label><select id="platformAiPrimaryProvider"></select></div>
-              <div class="field-group"><label for="platformAiPrimaryModel">Primary model identifier</label><input id="platformAiPrimaryModel" maxlength="160" spellcheck="false"></div>
-              <div class="field-group" id="platformAiPrimaryAccountWrap" hidden><label for="platformAiPrimaryAccount">Cloudflare account ID</label><input id="platformAiPrimaryAccount" maxlength="32" spellcheck="false" autocomplete="off"><small>Required for Cloudflare Workers AI; leave blank to use the deployment account ID.</small></div>
-              <div class="field-group"><label for="platformAiPrimaryKey">Primary API key</label><input id="platformAiPrimaryKey" type="password" autocomplete="new-password" maxlength="4096"><small id="platformAiPrimaryNote"></small></div>
-              <div class="form-actions"><button id="platformAiTestPrimary" type="button" class="outline-button">Test primary</button></div>
-              <div class="field-group"><label for="platformAiFallbackProvider">Optional fallback provider</label><select id="platformAiFallbackProvider"></select><small>Opt in only if you approve its costs and data handling.</small></div>
-              <div class="field-group"><label for="platformAiFallbackModel">Fallback model identifier</label><input id="platformAiFallbackModel" maxlength="160" spellcheck="false"></div>
-              <div class="field-group" id="platformAiFallbackAccountWrap" hidden><label for="platformAiFallbackAccount">Cloudflare fallback account ID</label><input id="platformAiFallbackAccount" maxlength="32" spellcheck="false" autocomplete="off"></div>
-              <div class="field-group"><label for="platformAiFallbackKey">Fallback API key</label><input id="platformAiFallbackKey" type="password" autocomplete="new-password" maxlength="4096"><small id="platformAiFallbackNote"></small></div>
-              <div class="form-actions"><button id="platformAiTestFallback" type="button" class="outline-button">Test fallback</button></div>
-              <div class="form-actions"><button id="platformAiSave" class="primary-button" type="submit">Save AI configuration</button></div>
+              <h4>Primary AI provider</h4>
+              <div class="field-group"><label for="platformAiPrimaryProvider">Provider</label><select id="platformAiPrimaryProvider"></select></div>
+              <div id="platformAiPrimaryFields" class="platform-ai-fields" hidden>
+                <div class="field-group" id="platformAiPrimaryModelPresetWrap" hidden><label for="platformAiPrimaryModelPreset">Primary AI model</label><select id="platformAiPrimaryModelPreset"></select></div>
+                <div class="field-group" id="platformAiPrimaryModelWrap"><label for="platformAiPrimaryModel">Primary model identifier</label><input id="platformAiPrimaryModel" maxlength="160" spellcheck="false" autocomplete="off"></div>
+                <div class="field-group" id="platformAiPrimaryAccountWrap" hidden><label for="platformAiPrimaryAccount">Cloudflare account ID</label><input id="platformAiPrimaryAccount" maxlength="32" spellcheck="false" autocomplete="off"><small>Leave blank to use the deployment account ID.</small></div>
+                <div class="field-group"><label for="platformAiPrimaryKey">Primary API token / key</label><input id="platformAiPrimaryKey" type="password" autocomplete="new-password" maxlength="4096"><small id="platformAiPrimaryNote"></small></div>
+                <p class="scope-note platform-ai-wide" id="platformAiPrimaryCapability"></p>
+                <div class="platform-ai-wide"><button id="platformAiTestPrimary" type="button" class="outline-button">Test primary connection only</button></div>
+              </div>
+              <details id="platformAiAdvanced"><summary>Advanced settings · fallback and usage limit</summary>
+                <div class="field-group"><label for="platformAiMonthlyLimit">Monthly API request limit</label><input id="platformAiMonthlyLimit" type="number" min="1" max="100000" required value="500"><small>Counts attempts and connection tests; not a monetary spending cap.</small></div>
+                <div class="field-group"><label for="platformAiFallbackProvider">Optional fallback provider</label><select id="platformAiFallbackProvider"></select><small>Opt in only if you approve its costs and data handling. QuickPlay continues to use Cloudflare only.</small></div>
+                <div id="platformAiFallbackFields" class="platform-ai-fields" hidden>
+                <div class="field-group" id="platformAiFallbackModelPresetWrap" hidden><label for="platformAiFallbackModelPreset">Fallback AI model</label><select id="platformAiFallbackModelPreset"></select></div>
+                <div class="field-group" id="platformAiFallbackModelWrap"><label for="platformAiFallbackModel">Fallback model identifier</label><input id="platformAiFallbackModel" maxlength="160" spellcheck="false" autocomplete="off"></div>
+                <div class="field-group" id="platformAiFallbackAccountWrap" hidden><label for="platformAiFallbackAccount">Cloudflare account ID</label><input id="platformAiFallbackAccount" maxlength="32" spellcheck="false" autocomplete="off"><small>Leave blank to use the deployment account ID.</small></div>
+                <div class="field-group"><label for="platformAiFallbackKey">Fallback API token / key</label><input id="platformAiFallbackKey" type="password" autocomplete="new-password" maxlength="4096"><small id="platformAiFallbackNote"></small></div>
+                <p class="scope-note platform-ai-wide" id="platformAiFallbackCapability"></p>
+                <div class="platform-ai-wide"><button id="platformAiTestFallback" type="button" class="outline-button">Test fallback connection only</button></div>
+              </div>
+              </details>
+              <div class="platform-ai-actions"><button id="platformAiSave" class="primary-button" type="submit">Test &amp; save AI configuration</button></div>
+              <p id="platformAiFeedback" class="inline-feedback" role="status" aria-live="polite"></p>
             </form>
-            <p id="platformAiFeedback" class="inline-feedback" role="status" aria-live="polite"></p>
-            <h4>Recent AI activity</h4><div class="table-scroll"><table><thead><tr><th>Date</th><th>Action</th><th>Provider</th><th>Model</th><th>Result</th><th>Input tokens</th><th>Output tokens</th></tr></thead><tbody id="platformAiHistory"><tr><td colspan="7">No activity loaded.</td></tr></tbody></table></div>
+            <details><summary>Recent AI activity</summary><div class="table-scroll"><table><thead><tr><th>Date</th><th>Action</th><th>Provider</th><th>Model</th><th>Result</th><th>Input tokens</th><th>Output tokens</th></tr></thead><tbody id="platformAiHistory"><tr><td colspan="7">No activity loaded.</td></tr></tbody></table></div></details>
           </section>
           <section class="surface-card section-card platform-recovery-card" aria-labelledby="recoveryCenterTitle">
             <div class="section-toolbar"><div><p class="eyebrow muted">ACCOUNT SECURITY</p><h3 id="recoveryCenterTitle"><span data-ui-icon="key"></span> School Admin recovery center</h3><p>Issue a single-use recovery code to an active School Administrator. Codes cannot be issued for teachers, parents, students, or other roles.</p></div></div>
@@ -2789,7 +2821,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/form48-bulk-ui.js?v=4" defer></script>
   <script src="/teacher-roster-popover.js?v=2" defer></script>
   <script src="/sardo-monitor.js?v=2" defer></script><script src="/parent-dashboard.js?v=4" defer></script>
-  <script src="/platform-ai-ui.js?v=1" defer></script>
+  <script src="/platform-ai-ui.js?v=2" defer></script>
   <script src="/question-maker-ui.js?v=1" defer></script>
   <script src="/platform-plans-ui.js?v=8" defer></script>
   <script src="/platform-school-health.js?v=2" defer></script>
