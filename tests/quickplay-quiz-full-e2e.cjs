@@ -259,7 +259,7 @@ async function main(){
       'student earns exactly one point across browser battle');
     const studentOverflow=await studentPage.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2);
     check(!studentOverflow,'student mobile page must not overflow horizontally');
-    await teacherPage.locator('button[data-qp="live-end"]').click();
+    await teacherPage.locator('.qp-playboard button[data-qp="live-end"]').click();
     await studentPage.waitForFunction(()=>document.querySelector('.qps-banner')?.hidden===true,null,{timeout:16000});
     check(errors.length===0,'frontend must not throw uncaught JS errors: '+errors.join('; '));
     const attendance=await pool.query('SELECT count(*)::int AS total FROM attendance_events WHERE school_id=$1',[fixture.school.schoolId]);
