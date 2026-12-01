@@ -1829,6 +1829,29 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
           </section>
 
           <section id="classroomToolkitView" class="view-panel" aria-label="Classroom Toolkit" hidden>
+            <details class="surface-card section-card" id="teacherQuestionMaker" hidden>
+              <summary><strong>AI Question Maker</strong> <small> · Draft and review classroom questions</small></summary>
+              <p class="scope-note">Teacher-only preparation. Close this panel before projecting your screen. Use public lesson material only; selected external providers may process it. AttendiGo does not save uploaded PDFs.</p>
+              <p id="questionMakerStatus" class="inline-feedback" role="status" aria-live="polite"></p>
+              <div class="form-grid">
+                <div class="field-group"><label for="questionMakerPack">Ready-made question set</label><select id="questionMakerPack"><option value="">Choose a starter pack</option></select></div>
+                <div class="form-actions"><button type="button" class="outline-button" id="questionMakerLoadPack">Load starter pack</button></div>
+              </div>
+              <form id="questionMakerForm" class="form-grid platform-school-form" method="post" autocomplete="off">
+                <div class="field-group"><label for="questionMakerMode">Source</label><select id="questionMakerMode"><option value="topic">Lesson topic</option><option value="pdf">Lesson PDF</option></select></div>
+                <div class="field-group" id="questionMakerTopicWrap"><label for="questionMakerTopic">Lesson topic</label><input id="questionMakerTopic" maxlength="100" placeholder="e.g. Grade 8 linear equations"></div>
+                <div class="field-group" id="questionMakerPdfWrap" hidden><label for="questionMakerPdf">PDF document (up to 3 MB)</label><input id="questionMakerPdf" type="file" accept="application/pdf,.pdf"><small>Native PDF providers only. Questions remain text; verify graphs and calculations yourself.</small></div>
+                <div class="field-group"><label for="questionMakerCount">Number of questions</label><select id="questionMakerCount"><option value="3">3 questions</option><option value="5">5 questions</option></select></div>
+                <div class="field-group"><label><input id="questionMakerConsent" type="checkbox"> I confirm this is public educational material without student or confidential information and authorize processing by the configured provider(s).</label></div>
+                <div class="form-actions"><button id="questionMakerGenerate" class="primary-button" type="submit" disabled>Generate draft</button></div>
+              </form>
+              <div id="questionMakerReview" hidden>
+                <h4>Review generated questions</h4><p>Check every question, choice, answer and explanation before sharing.</p>
+                <div id="questionMakerResults"></div>
+                <label><input id="questionMakerApproved" type="checkbox"> I have reviewed this question set.</label>
+                <div class="form-actions"><button type="button" class="outline-button" id="questionMakerCopy" disabled>Copy reviewed questions</button><button type="button" class="outline-button" id="questionMakerClear">Clear</button></div>
+              </div>
+            </details>
             <div id="classroomToolkit"></div>
           </section>
           <section id="plannerView" class="view-panel" hidden>
@@ -2641,6 +2664,28 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
           </section>
           </div>
           <div class="platform-tab-panel" data-platform-tab="security" hidden>
+          <section class="surface-card section-card" id="platformAiCenter" aria-labelledby="platformAiCenterTitle">
+            <div class="section-toolbar"><div><p class="eyebrow muted">AI SERVICES</p><h3 id="platformAiCenterTitle">AI Configuration Center</h3><p>Configure the AI Question Maker without redeploying. Only Super Admins can change credentials.</p></div><button type="button" class="outline-button" id="platformAiReload">Refresh</button></div>
+            <div class="stats-grid platform-stat-grid"><article class="stat-card"><span class="stat-top">Active provider</span><strong id="platformAiActive">—</strong></article><article class="stat-card"><span class="stat-top">Monthly request cap</span><strong id="platformAiUsage">—</strong></article></div>
+            <p id="platformAiVault" class="scope-note"></p>
+            <form id="platformAiForm" class="form-grid platform-school-form" method="post" autocomplete="off">
+              <div class="field-group"><label><input type="checkbox" id="platformAiEnabled" checked> Enable AI Question Maker</label><small>Disable without interrupting attendance or manual quiz creation.</small></div>
+              <div class="field-group"><label for="platformAiMonthlyLimit">Monthly API request limit</label><input id="platformAiMonthlyLimit" type="number" min="1" max="100000" required value="500"><small>Counts attempts and connection tests; not a monetary spending cap.</small></div>
+              <div class="field-group"><label for="platformAiPrimaryProvider">Primary provider</label><select id="platformAiPrimaryProvider"></select></div>
+              <div class="field-group"><label for="platformAiPrimaryModel">Primary model identifier</label><input id="platformAiPrimaryModel" maxlength="160" spellcheck="false"></div>
+              <div class="field-group" id="platformAiPrimaryAccountWrap" hidden><label for="platformAiPrimaryAccount">Cloudflare account ID</label><input id="platformAiPrimaryAccount" maxlength="32" spellcheck="false" autocomplete="off"><small>Required for Cloudflare Workers AI; leave blank to use the deployment account ID.</small></div>
+              <div class="field-group"><label for="platformAiPrimaryKey">Primary API key</label><input id="platformAiPrimaryKey" type="password" autocomplete="new-password" maxlength="4096"><small id="platformAiPrimaryNote"></small></div>
+              <div class="form-actions"><button id="platformAiTestPrimary" type="button" class="outline-button">Test primary</button></div>
+              <div class="field-group"><label for="platformAiFallbackProvider">Optional fallback provider</label><select id="platformAiFallbackProvider"></select><small>Opt in only if you approve its costs and data handling.</small></div>
+              <div class="field-group"><label for="platformAiFallbackModel">Fallback model identifier</label><input id="platformAiFallbackModel" maxlength="160" spellcheck="false"></div>
+              <div class="field-group" id="platformAiFallbackAccountWrap" hidden><label for="platformAiFallbackAccount">Cloudflare fallback account ID</label><input id="platformAiFallbackAccount" maxlength="32" spellcheck="false" autocomplete="off"></div>
+              <div class="field-group"><label for="platformAiFallbackKey">Fallback API key</label><input id="platformAiFallbackKey" type="password" autocomplete="new-password" maxlength="4096"><small id="platformAiFallbackNote"></small></div>
+              <div class="form-actions"><button id="platformAiTestFallback" type="button" class="outline-button">Test fallback</button></div>
+              <div class="form-actions"><button id="platformAiSave" class="primary-button" type="submit">Save AI configuration</button></div>
+            </form>
+            <p id="platformAiFeedback" class="inline-feedback" role="status" aria-live="polite"></p>
+            <h4>Recent AI activity</h4><div class="table-scroll"><table><thead><tr><th>Date</th><th>Action</th><th>Provider</th><th>Model</th><th>Result</th><th>Input tokens</th><th>Output tokens</th></tr></thead><tbody id="platformAiHistory"><tr><td colspan="7">No activity loaded.</td></tr></tbody></table></div>
+          </section>
           <section class="surface-card section-card platform-recovery-card" aria-labelledby="recoveryCenterTitle">
             <div class="section-toolbar"><div><p class="eyebrow muted">ACCOUNT SECURITY</p><h3 id="recoveryCenterTitle"><span data-ui-icon="key"></span> School Admin recovery center</h3><p>Issue a single-use recovery code to an active School Administrator. Codes cannot be issued for teachers, parents, students, or other roles.</p></div></div>
             <form id="platformRecoveryForm" class="form-grid platform-school-form" method="post">
@@ -2727,6 +2772,8 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/teacher-roster-popover.js?v=2" defer></script>
   <script src="/sardo-monitor.js?v=2" defer></script><script src="/parent-dashboard.js?v=4" defer></script>
   <script src="/platform-plans-ui.js?v=8" defer></script>
+  <script src="/platform-ai-ui.js?v=1" defer></script>
+  <script src="/question-maker-ui.js?v=1" defer></script>
   <script src="/platform-school-health.js?v=2" defer></script>
   <script src="/planner.js?v=5" defer></script>
   <script src="/manual-folio.js?v=22" defer></script>
