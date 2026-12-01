@@ -24,7 +24,7 @@ test('server rejects incomplete questions, copied answer choices and unauthorize
   const questions=packs[0].questions.slice(0,3);
   assert.deepEqual(settingsFor('quiz',{questions,durationSeconds:20}).questions,questions);
   assert.throws(()=>settingsFor('quiz',{questions,durationSeconds:999}),/15, 20, or 30/);
-  assert.throws(()=>settingsFor('quiz',{questions:[],durationSeconds:20}),/3 to 5/);
+  assert.throws(()=>settingsFor('quiz',{questions:[],durationSeconds:20}),/1 to 100/);
   assert.throws(()=>settingsFor('quiz',{questions:[...questions.slice(0,2),{...questions[2],choices:['same','same','same','same']}],durationSeconds:20}),/distinct/);
   assert.throws(()=>settingsFor('quiz',{questions:[...questions.slice(0,2),{...questions[2],correctIndex:4}],durationSeconds:20}),/correct answer/);
 });
@@ -87,4 +87,11 @@ test('student, teacher, and migration assets are connected in staging',()=>{
   assert.match(migration,/quickplay_live_sessions_kind_check/);
   assert.match(migration,/question_started_at/);
   assert.match(migrationRunner,/108_quickplay_quiz_battle\.sql/);
+});
+
+test('long assessments accept 100 items, reject 101 and retain expanded question timers',()=>{
+ const items=Array.from({length:100},(_,i)=>({...packs[0].questions[0],prompt:'Assessment item '+(i+1)}));
+ assert.equal(validate(items).length,100);
+ assert.throws(()=>validate([...items,items[0]]),/1 to 100/);
+ assert.equal(settingsFor('quiz',{questions:items,durationSeconds:120}).durationSeconds,120);
 });
