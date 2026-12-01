@@ -1,0 +1,48 @@
+# Dedicated synthetic Lunch QR acceptance environment. Never connect this to production.
+name: attendigo-lunch-acceptance
+services:
+  acceptance-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: attendigo_lunch_acceptance
+      POSTGRES_USER: acceptance
+      POSTGRES_PASSWORD: ${ACCEPTANCE_DB_PASSWORD:?Set a new random hex password in .env.acceptance}
+    volumes:
+      - acceptance-data:/var/lib/postgresql/data
+    networks: [acceptance]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U acceptance -d attendigo_lunch_acceptance"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.local
+    depends_on:
+      acceptance-db:
+        condition: service_healthy
+    command: ["node", "scripts/lunch-qr-acceptance.js"]
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      ATTENDIGO_ACCEPTANCE_ONLY: "1"
+      ATTENDIGO_PRIMARY_DATABASE: render
+      DATABASE_URL: postgres://acceptance:${ACCEPTANCE_DB_PASSWORD:?Set a new random hex password}@acceptance-db:5432/attendigo_lunch_acceptance
+      ACCEPTANCE_TEST_PASSWORD: ${ACCEPTANCE_TEST_PASSWORD:?Set a separate strong test password}
+      ACCEPTANCE_LATITUDE: ${ACCEPTANCE_LATITUDE:?Set the approved test-site latitude}
+      ACCEPTANCE_LONGITUDE: ${ACCEPTANCE_LONGITUDE:?Set the approved test-site longitude}
+      ACCEPTANCE_AM_IN: ${ACCEPTANCE_AM_IN:-07:00}
+      ACCEPTANCE_AM_OUT: ${ACCEPTANCE_AM_OUT:-12:00}
+      ACCEPTANCE_PM_IN: ${ACCEPTANCE_PM_IN:-13:00}
+      ACCEPTANCE_PM_OUT: ${ACCEPTANCE_PM_OUT:-16:00}
+      SMS_DELIVERY_ENABLED: "false"
+      ATTENDIGO_OFFLINE_SIGNING_KEY: ${ACCEPTANCE_SIGNING_KEY:?Generate a separate test-only signing key}
+    ports:
+      - "127.0.0.1:3300:3000"
+    networks: [acceptance]
+volumes:
+  acceptance-data:
+networks:
+  acceptance:
+    internal: true
