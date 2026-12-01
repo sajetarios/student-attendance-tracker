@@ -79,6 +79,30 @@ async function seed(pool){
 async function main(){
   const pool=new Pool({connectionString:safeDatabase(),max:12});
   let server, browser;
+  const oldAiKey=process.env.ATTENDIGO_QUIZ_AI_API_KEY;
+  const nativeFetch=global.fetch;
+  const aiRequests=[];
+  process.env.ATTENDIGO_QUIZ_AI_API_KEY='disposable-quiz-e2e-key';
+  // Synthetic provider response: genuine browser→API flow, zero paid external calls.
+  global.fetch=(url,options)=> {
+    if(String(url)==='https://api.openai.com/v1/responses'){
+      const payload=JSON.parse(options.body);
+      aiRequests.push(payload);
+      const count=Number(/You draft (\d+)/.exec(payload.instructions)?.[1]||3);
+      return Promise.resolve({ok:true,json:async()=>({
+        output:[{content:[{type:'output_text',text:JSON.stringify({
+          questions:packs[0].questions.slice(0,count)
+        })}]}]
+      })});
+    }
+    return nativeFetch(url,options);
+  };
+  const pdfBytes=Buffer.from([
+    '%PDF-1.4','1 0 obj','<< /Type /Catalog /Pages 2 0 R >>','endobj',
+    '2 0 obj','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','endobj',
+    '3 0 obj','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 240 240] >>','endobj',
+    'trailer','<< /Root 1 0 R >>','%%EOF'
+  ].join('\n'));
   let assertions=0;
   const check=(condition,message)=>{
     assertions++;
@@ -143,6 +167,19 @@ async function main(){
     await expectCode(teacher,'GET','/api/student/quickplay/live',undefined,403);
     const library=await expectCode(teacher,'GET','/api/teacher/quickplay/quiz/packs',undefined,200);
     check(library.packs.length>=4,'starter packs must be served to teachers');
+    check(library.aiEnabled===true&&library.pdfSupported===true,'staging exposes both AI and PDF makers when a private key is configured');
+    const pdfPayload={filename:'lesson.pdf',pdfBase64:pdfBytes.toString('base64'),count:3};
+    await expectCode(null,'POST','/api/teacher/quickplay/quiz/from-pdf',pdfPayload,401);
+    await expectCode(studentA,'POST','/api/teacher/quickplay/quiz/from-pdf',pdfPayload,401);
+    const pdfDraft=await expectCode(teacher,'POST','/api/teacher/quickplay/quiz/from-pdf',pdfPayload,200);
+    check(pdfDraft.questions.length===3,'authorized teacher can draft quiz from transient PDF');
+    check(aiRequests[0]?.input?.[0]?.content?.[0]?.type==='input_file','PDF is forwarded only as a temporary AI file input');
+    check(aiRequests[0]?.store===false,'AI PDF must disable provider-side response storage');
+    await expectCode(teacher,'POST','/api/teacher/quickplay/quiz/from-pdf',
+      {...pdfPayload,pdfBase64:Buffer.from('not a pdf'.repeat(20)).toString('base64')},400);
+    const topicDraft=await expectCode(teacher,'POST','/api/teacher/quickplay/quiz/generate',
+      {topic:'Ecosystems',count:3},200);
+    check(topicDraft.questions.length===3,'teacher can also generate questions by lesson topic');
     await expectCode(fixture.unassigned.token,'POST','/api/teacher/quickplay/live',
       {operationId:uid(),kind:'quiz',grade:'7',section:'Sapphire',durationSeconds:20,questions:quiz},403);
     const requestData={operationId:sessionId,grade:'7',section:'Sapphire',kind:'quiz',durationSeconds:20,questions:quiz};
@@ -228,6 +265,29 @@ async function main(){
     await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep()?.questions?.length===3,{timeout:10000});
     check(await teacherPage.locator('.qb-class-step [data-qp-class]').count()===1,'teacher can choose class in modal');
     check(await teacherPage.locator('button[data-qp="quiz-launch"]').isDisabled(),'quiz cannot launch without class');
+    check(await teacherPage.locator('[data-qp="quiz-mode"]').count()===3,'teacher visibly sees ready questions, AI topic and PDF');
+    await teacherPage.locator('[data-qp="quiz-mode"][data-value="ai"]').click();
+    await teacherPage.locator('[data-qb-topic]').fill('Ecosystems');
+    await teacherPage.locator('[data-qp="quiz-generate"]').click();
+    await teacherPage.locator('.qb-ai-review').waitFor({timeout:10000});
+    check(await teacherPage.locator('[data-qp="quiz-launch"]').isDisabled(),'AI draft must not launch before teacher approval');
+    await teacherPage.locator('[data-qp="quiz-review"]').click();
+    await teacherPage.locator('[data-qp="quiz-approve"]').click();
+    check(await teacherPage.locator('.qb-review .qb-answer-private').count()===3,'AI answers are shown only in private review');
+    await teacherPage.locator('[data-qp="quiz-mode"][data-value="pdf"]').click();
+    await teacherPage.locator('[data-qb-pdf-file]').setInputFiles({
+      name:'lesson.pdf',mimeType:'application/pdf',buffer:pdfBytes
+    });
+    check(await teacherPage.locator('[data-qp="quiz-generate-pdf"]').isDisabled(),'PDF upload requires explicit privacy confirmation');
+    await teacherPage.locator('[data-qb-pdf-consent]').check();
+    await teacherPage.locator('[data-qp="quiz-generate-pdf"]').click();
+    await teacherPage.locator('.qb-ai-review').waitFor({timeout:10000});
+    check(await teacherPage.locator('[data-qp="quiz-launch"]').isDisabled(),'PDF draft must be reviewed and class selected');
+    await teacherPage.locator('[data-qp="quiz-review"]').click();
+    await teacherPage.locator('[data-qp="quiz-approve"]').click();
+    check(await teacherPage.locator('.qb-preview-item').count()===3,'three grounded PDF draft questions appear for review');
+    check(aiRequests.some(x=>x.input?.[0]?.content?.[0]?.type==='input_file'),'browser PDF flow invokes file-based AI generation');
+    await teacherPage.locator('[data-qp="quiz-mode"][data-value="packs"]').click();
     await teacherPage.locator('.qb-class-step [data-qp-class]').selectOption(classKey);
     check(await teacherPage.locator('button[data-qp="quiz-launch"]').isEnabled(),'class selection enables launch');
     await teacherPage.locator('button[data-qp="quiz-launch"]').click({timeout:10000});
@@ -270,6 +330,9 @@ async function main(){
     if(browser)await browser.close().catch(()=>{});
     if(server)await new Promise(resolve=>server.close(resolve));
     await pool.end();
+    global.fetch=nativeFetch;
+    if(oldAiKey===undefined)delete process.env.ATTENDIGO_QUIZ_AI_API_KEY;
+    else process.env.ATTENDIGO_QUIZ_AI_API_KEY=oldAiKey;
   }
 }
 main().catch(error=>{console.error('QuickPlay full E2E failed:',error.stack||error.message);process.exitCode=1});
