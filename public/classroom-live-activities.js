@@ -274,7 +274,17 @@
           <select class="ctk-select" data-cla-field="responseLimit" data-focus="cla:responseLimit">
             ${[['1', '1 response'], ['3', 'Up to 3 responses (recommended)'], ['5', 'Up to 5 responses'], ['unlimited', 'Unlimited responses']].map(([value, label]) =>
               `<option value="${value}"${draft.responseLimit === value ? ' selected' : ''}>${label}</option>`).join('')}
-          </select><small class="ctk-muted">One word or short phrase per submission. Repeated words from the same student are blocked.</small></label>` : '')
+          </select><small class="ctk-muted">One word or short phrase per submission. Repeated words from the same student are blocked.</small></label>
+          <label class="ctk-field"><span class="ctk-label">How words appear in Classroom View</span>
+          <select class="ctk-select" data-cla-field="displayMode" data-focus="cla:displayMode">
+            <option value="live"${draft.displayMode === 'live' ? ' selected' : ''}>Auto-display (live)</option>
+            <option value="review"${draft.displayMode === 'review' ? ' selected' : ''}>Review before displaying</option>
+          </select><small class="ctk-muted">Auto-display publishes student words immediately. Choose Review first when screening submissions is important.</small></label>` : '')
+        + (['pulse', 'confidence'].includes(kind) ? `<label class="ctk-field"><span class="ctk-label">Classroom View results</span>
+          <select class="ctk-select" data-cla-field="liveResultsMode" data-focus="cla:liveResultsMode">
+            <option value="live"${draft.liveResultsMode === 'live' ? ' selected' : ''}>Show live responses</option>
+            <option value="hidden"${draft.liveResultsMode === 'hidden' ? ' selected' : ''}>Hide results until close</option>
+          </select></label>` : '')
         + (kind === 'pulse' ? choices.map((choice) => input('Choice ' + choice, choice, draft[choice], 120)).join('') : '');
     }
 
@@ -348,7 +358,9 @@
           const data = { ...this.keys, kind, prompt: draft.prompt,
             items: kind === 'flash' ? draft.items : undefined, choices: choices.map((choice) => draft[choice]),
             exercise: draft.exercise, seconds: Number(draft.seconds),
-            responseLimit: kind === 'cloud' ? (draft.responseLimit === 'unlimited' ? 'unlimited' : Number(draft.responseLimit)) : undefined };
+            responseLimit: kind === 'cloud' ? (draft.responseLimit === 'unlimited' ? 'unlimited' : Number(draft.responseLimit)) : undefined,
+            displayMode: kind === 'cloud' ? draft.displayMode : undefined,
+            liveResults: ['pulse', 'confidence'].includes(kind) ? draft.liveResultsMode === 'live' : undefined };
           const intent = JSON.stringify(data);
           if (draft.startIntent !== intent) { draft.startIntent = intent; draft.startId = id(); }
           await this.hydrate('/activities', { ...data, operationId: draft.startId });
