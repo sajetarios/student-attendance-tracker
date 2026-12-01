@@ -129,3 +129,14 @@ integration are not implemented. Developers must review the source and
 update the reviewed manifest when publishing revised guides; do not regenerate
 it merely to silence validation. The Super Admin can approve a structurally
 valid current guide after checking the real UI and permissions.
+
+## Direct on-screen guide entry
+Staff can select **Guide me on my screen** directly in Help & Support, or the
+prominent action inside Ask Attendigo. The searchable picker lists only active,
+role-authorized topics with real navigation targets and prioritizes the current
+page. It explains unavailable policy instead of hiding the entry point.
+Super Admins can use the matching action inside Help Intelligence Center to tour
+their own governance controls without impersonating school staff. The staff
+picker and platform tour do not require Cloudflare AI credentials.
+
+Numeric cache-busting version changes on local JS/CSS tags no longer invalidate every guide. Changes to real markup or reviewed dependencies still require validation.

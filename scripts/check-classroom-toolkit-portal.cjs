@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const playwright = require('playwright');
+const helpCatalog = require('../public/attendigo-help-topics');
 
 const publicDir = path.join(__dirname, '..', 'public');
 const teacher = { role: 'TEACHER', userId: 'fixture-teacher', schoolId: 'fixture-school',
@@ -52,7 +53,7 @@ function fixtureHtml() {
   return html.replace('</body>', scripts + capture +
     '<script src="/portal.js"></script><script src="/attendigo-adaptive-palette.js"></script>' +
     '<script src="/attendigo-role-workspaces.js"></script><script src="/simplified-workspace.js"></script>' +
-    '<script src="/teacher-dashboard.js"></script></body>');
+    '<script src="/teacher-dashboard.js"></script><script src="/attendigo-help-topics.js"></script><script src="/attendigo-help-guide.js"></script></body>');
 }
 
 function sendJson(res, data, status = 200) {
@@ -69,6 +70,7 @@ async function startServer() {
         if (state.holdIdentity) await new Promise(resolve => { state.releaseIdentity = resolve; });
         return sendJson(res, { user: state.user });
       }
+      if(pathname==='/api/help/config')return sendJson(res,{revision:helpCatalog.revision,policyVersion:1,activeIds:helpCatalog.forRole(state.user.role).map(t=>t.id),aiEnabled:false});
       if (pathname === '/api/students') return state.rosterError
         ? sendJson(res, { error: 'Fixture roster unavailable' }, 503) : sendJson(res, { students: state.roster });
       if (pathname === '/api/school/entitlements') return sendJson(res, { features: { planner: true } });
@@ -250,6 +252,24 @@ async function checkPresentationFallback(page) {
     }
     assert.equal(state.requests.filter(r => r.path === '/api/students').length, 1, 'Reuse portal roster request');
     assert.ok(state.requests.every(r => !r.authorization), 'Use existing cookie session');
+
+    // Direct screen guide is discoverable without an AI query on the real portal.
+    await page.locator('#attendigoHelpLauncher').click();
+    assert.equal(await page.locator('#attendigoHelpTourEntry').isVisible(),true);
+    await page.locator('#attendigoHelpTourEntry').click();
+    await page.locator('[data-tour-topic="classroom-timer"]').waitFor({state:'visible'});
+    assert.equal(await page.locator('[data-tour-topic="form48-admin"]').count(),0,'Teacher must not see admin-only tours');
+    await page.locator('#attendigoHelpTourSearch').fill('timer');
+    await page.locator('[data-tour-topic="classroom-timer"]').click();
+    await page.locator('.ah-tour-coach').waitFor({state:'visible'});
+    await page.locator('.ah-tour-ring').waitFor({state:'visible'});
+    assert.match(await page.locator('.ah-tour-title').textContent(),/Timer/);
+    assert.equal(await page.locator('#attendigoHelpPanel').isHidden(),true);
+    await page.locator('.ah-tour-coach .ah-tour-close').click();
+    await page.locator('#attendigoHelpClose').click();
+    assert.equal(await page.locator('#attendigoHelpScreenLauncher').isVisible(),true);
+    assert.ok(state.requests.some(r=>r.path==='/api/help/config'));
+    assert.ok(!state.requests.some(r=>r.path==='/api/help/ask'),'Screen walkthrough requires no AI call');
 
     // Exercise the real navigation handler and browser history, keeping a task draft.
     await page.locator('#classroomToolkit [data-action="open"][data-tool="tasks"]').first().click();

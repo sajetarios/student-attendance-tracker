@@ -36,3 +36,19 @@ test('Cloudflare configuration is explicitly enabled; no paid fallback and no se
   assert.equal(providerConfig({...env,ATTENDIGO_HELP_CLOUDFLARE_MODEL:'../../unexpected'}),null);
   assert.equal(providerConfig({ATTENDIGO_HELP_AI_API_KEY:'legacy'}).provider,'openai');
 });
+
+test('permanent screen-guide entries do not depend on an AI reply or chat question',()=>{
+ const css=fs.readFileSync('public/attendigo-help.css','utf8');
+ const admin=fs.readFileSync('public/platform-help-center.js','utf8');
+ assert.match(client,/id="attendigoHelpTourEntry"/);
+ assert.match(client,/attendigoHelpScreenLauncher/);
+ assert.match(client,/function availableTours\(\)/);
+ assert.match(client,/topicActive\(topic\)&&allowedMenu\(topic\)/);
+ assert.match(client,/function showTourPicker\(\)/);
+ assert.match(client,/Unable to verify guides for this release/);
+ assert.doesNotMatch(client,/AbortSignal\.timeout/);
+ assert.match(css,/\.ah-tour-picker\[hidden\]/);
+ assert.match(admin,/identity\?\.role!=='SUPER_ADMIN'/);
+ assert.match(admin,/platformHelpTourEntry/);
+ assert.match(admin,/Guide me on my screen/);
+});

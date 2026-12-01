@@ -41,7 +41,7 @@
     "public/leave-approval-inbox.js": "97c3ab497703a7671216750b4f52e0f2b3427c54",
     "public/manual-folio.js": "eb17541da0828e15c303998f9f9045f8b23d6d6d",
     "public/offline-lifecycle.js": "210d9dfb50d6a1e9268664429c255208b4ab904d",
-    "public/portal.html": "de8eb69f0e6c44d2e7fa28c9929b236978395310",
+    "public/portal.html": "660d97bcdba27db7fafd909238312703303a1b3f",
     "public/portal.js": "1fd581b1ac2e8602905d1ea636d4c0fee6d52c53",
     "public/schedule-workspace-ui.js": "7f495b97b64a0c1eb1566ee53711dee7b3ac7e18",
     "public/session-guard.js": "22e7f5c4860c06eeffda140d69f33fb051cf2229",
@@ -55,5 +55,6 @@
     "staff-gate-dtr-routes.js": "f9e74dd4b0b5ca402600a59041cb09dd2880f08b",
     "staff-lunch-presenter-self.js": "814bb17377b12a575654900d4849eade88ea4318",
     "staff-lunch-routes.js": "8bce9e4f89a67f05bf96bcb837aa0f17702dadc2"
-  }
+  },
+  "portalAssetVersionIndependentHash": "ed93d5a1f417e051e1cbc708045a08d71ecc47d8"
 }
