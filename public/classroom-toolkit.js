@@ -616,6 +616,7 @@
           if (!TOOLS.some((tool) => tool.id === control.dataset.tool)) return;
           this.cancelPicker();
           s.notice = '';
+          this.liveActivities?.resetPrivateReview();
           s.view = control.dataset.tool;
           this.render();
           this.content.querySelector('[data-workspace-heading]')?.focus({ preventScroll: true });
@@ -623,6 +624,7 @@
         case 'back': {
           const previous = s.view;
           this.cancelPicker();
+          this.liveActivities?.resetPrivateReview();
           s.view = 'gallery';
           s.notice = '';
           this.render(`open:${previous}`);
@@ -1488,7 +1490,9 @@
       if (this.overlay || this.destroyed || !this.visible) return;
       const wasPicking = this.state.picker.busy;
       this.cancelPicker();
-      if (wasPicking) this.render();
+      const wasReviewing = this.liveActivities?.reviewOpen;
+      this.liveActivities?.resetPrivateReview();
+      if (wasPicking || wasReviewing) this.render();
       if (this.canvasCleanup) { this.canvasCleanup(); this.canvasCleanup = null; }
       this.presentationFocus = document.activeElement;
       this.presentationTool = TOOLS.some((tool) => tool.id === this.state.view) ? this.state.view : 'tasks';
@@ -1591,6 +1595,7 @@
       const next = !!visible;
       if (next === this.visible) return;
       if (!next) {
+        this.liveActivities?.resetPrivateReview();
         this.visible = false;
         this.closePresentation();
         this.cancelPicker();
@@ -1617,6 +1622,7 @@
     destroy() {
       if (this.destroyed) return;
       this.destroyed = true;
+      this.liveActivities?.resetPrivateReview();
       this.visible = false;
       this.closePresentation();
       this.cancelPicker();
