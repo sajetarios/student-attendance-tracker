@@ -1,6 +1,7 @@
 'use strict';
 const {createHash}=require('node:crypto');
 const quizSource=require('./quickplay-quiz-staging');
+const visualSource=require('./quickplay-cloudflare-visual-staging');
 const teamFor=(sessionId,studentId)=>createHash('sha256').update(String(sessionId)+':'+String(studentId)).digest()[0]%2;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const challengeTexts=[
@@ -119,6 +120,7 @@ function publicSession(row,stats,teacher){
       deadlineAt:started?new Date(deadline).toISOString():null,
       expired,revealed,finished,
       question:current&&(started||teacher)?{prompt:current.prompt,choices:current.choices,
+        ...(current.visual?{visual:current.visual}:{}),
         ...(revealed||teacher?{correctIndex:current.correctIndex,explanation:current.explanation}:{})}:null,
       scores:stats.teamScores||[0,0],
       ...(teacher?{counts:stats.counts}:{counts:revealed?stats.counts:{}}),
@@ -173,7 +175,8 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
   }
   route('get','/api/teacher/quickplay/quiz/packs',teacher,async()=>{
     return {packs:quizSource.packs,aiEnabled:quizSource.hasAi(),pdfSupported:true,
-      maxPdfBytes:quizSource.MAX_PDF_BYTES};
+      maxPdfBytes:quizSource.MAX_PDF_BYTES,visualEnabled:visualSource.available(),
+      visualMaxPages:visualSource.MAX_PAGES,maxVisualPageBytes:visualSource.MAX_IMAGE_BYTES};
   });
   route('post','/api/teacher/quickplay/quiz/generate',teacher,async(req)=>{
     const questions=await quizSource.generate(req.body?.topic,req.body?.count,req.auth.schoolId,req.auth.userId);
@@ -185,6 +188,14 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
       req.auth.schoolId,req.auth.userId
     );
     return {questions,source:'pdf',notice:'Only the temporary PDF input was processed. Review all answers before launching.'};
+  });
+  // Only sanitized PDF-page renderings are sent to Cloudflare. Never use a paid fallback.
+  route('post','/api/teacher/quickplay/quiz/visual-from-pdf',teacher,async(req)=>{
+    const questions=await visualSource.generateVisual(
+      req.body?.pages,req.body?.count,req.auth.schoolId,req.auth.userId,req.body?.teacherConsent
+    );
+    return {questions,source:'cloudflare-visual-pdf',
+      notice:'Only selected lesson-page images and text were sent. Review each graph and answer key before playing.'};
   });
   route('get','/api/teacher/quickplay/live',teacher,async(req)=>{
     const [g,s]=classKeys(req.query);
