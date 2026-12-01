@@ -11,7 +11,7 @@
     parking: 'Collect anonymous questions to revisit with the class.',
     flash: 'Run a two-minute round of true/false or short-answer questions.',
     brain: 'Give the class a short stretch, breathing exercise, or screen break.',
-    cloud: 'Collect up to 3 ideas per student by default, or choose your response limit.',
+    cloud: 'Show student ideas live with an optional review-first setting.',
     confidence: 'Find out who needs more help before moving on.'
   };
   const teacherPath = '/api/teacher/classroom-toolkit';
@@ -40,7 +40,7 @@
     }).join('')}</ul>`;
   }
 
-  function cloud(responses) {
+  function cloud(responses, autoDisplay = false) {
     const words = new Map();
     for (const { answer, approved } of responses) {
       if (!approved) continue;
@@ -53,7 +53,7 @@
     return ordered.length
       ? `<ul class="cla-cloud" aria-label="Approved words">${ordered.map(({ answer, count }) =>
         `<li style="--cla-word-size:${(1 + 2 * count / max).toFixed(2)}rem"><span>${esc(answer)}</span><small aria-label="${count} responses">${count}</small></li>`).join('')}</ul>`
-      : '<p class="ctk-muted">Approved words appear here.</p>';
+      : `<p class="cla-live-empty">${autoDisplay ? 'Listening for student ideas… Words will appear automatically.' : 'Waiting for teacher-approved words…'}</p>`;
   }
 
   const actions = { pulse: 'Vote now', confidence: 'Share confidence', cloud: 'Add a word', parking: 'Pin a question', brain: 'View break', flash: 'Join review' };
@@ -79,7 +79,7 @@
   function responseRows(activity, projected) {
     const responses = activity.responses || [];
     if (activity.kind === 'parking') return questionBoard(projected ? responses.filter(q => q.approved) : responses, !projected);
-    if (projected && activity.kind === 'cloud') return cloud(responses);
+    if (projected && activity.kind === 'cloud') return cloud(responses, activity.displayMode === 'live');
     const visible = projected ? responses.filter((response) => response.approved) : responses;
     if (!visible.length) return '<p class="ctk-muted">No questions or words to display yet.</p>';
     return `<ul class="cla-response-list">${visible.map(({ id: responseId, answer, approved, answered }) => {
@@ -100,7 +100,9 @@
       const correct = responses.filter(({ answer }) => answer.toLocaleLowerCase() === activity.answer.toLocaleLowerCase()).length;
       return reveal + `<p>${correct} of ${responses.length} matched the answer</p>`;
     }
-    return activity.revealed || !activity.open ? bars(activity) : '';
+    if (activity.revealed || !activity.open) return bars(activity);
+    if (activity.liveResults) return `<div class="cla-live-poll"><p class="cla-live-note">Live results · Updates automatically as students respond</p>${bars(activity)}</div>`;
+    return '<p class="cla-live-empty">Votes are arriving. Results are hidden until you turn on Live results or close the poll.</p>';
   }
 
   class TeacherActivities {
@@ -118,6 +120,8 @@
       this.nextActivityRefresh = 0;
       this.attendance = new Map();
       this.error = '';
+      this.reviewOpen = false;
+      this.reviewActivityId = '';
     }
 
     get tool() { return this.host.presentationTool || this.host.state.view; }
@@ -137,6 +141,8 @@
       this.drafts = {};
       this.requests = {};
       this.error = '';
+      this.reviewOpen = false;
+      this.reviewActivityId = '';
       this.tallyIntent = null;
       this.nextRosterRefresh = 0;
       this.nextActivityRefresh = 0;
@@ -156,7 +162,7 @@
       });
       if (this.host.state.offline || document.hidden || !this.classKey || !this.api) return;
       if (Object.hasOwn(titles, this.tool) && Date.now() >= this.nextActivityRefresh) {
-        this.nextActivityRefresh = Date.now() + 3000;
+        this.nextActivityRefresh = Date.now() + 2000;
         void this.refresh('activities');
       }
       if (['picker', 'groups', 'tally'].includes(this.tool) && Date.now() >= this.nextRosterRefresh) {
@@ -232,7 +238,7 @@
     }
 
     draft(kind) {
-      return this.drafts[kind] ||= { prompt: defaults[kind] || '', responseLimit: '3', exercise: 'stretch', seconds: '60', items: [{ mode: 'boolean', prompt: '', answer: 'True' }] };
+      return this.drafts[kind] ||= { prompt: defaults[kind] || '', responseLimit: '3', displayMode: 'live', liveResultsMode: 'live', exercise: 'stretch', seconds: '60', items: [{ mode: 'boolean', prompt: '', answer: 'True' }] };
     }
 
     edit(field, value) {
