@@ -23,8 +23,8 @@ test('ready-made Quiz Battle packs are complete and unambiguous',()=>{
 test('server rejects incomplete questions, copied answer choices and unauthorized durations',()=>{
   const questions=packs[0].questions.slice(0,3);
   assert.deepEqual(settingsFor('quiz',{questions,durationSeconds:20}).questions,questions);
-  assert.throws(()=>settingsFor('quiz',{questions,durationSeconds:999}),/15, 20, or 30/);
-  assert.throws(()=>settingsFor('quiz',{questions:[],durationSeconds:20}),/3 to 5/);
+  assert.throws(()=>settingsFor('quiz',{questions,durationSeconds:999}),/15, 20, 30, 45, or 60/);
+  assert.throws(()=>settingsFor('quiz',{questions:[],durationSeconds:20}),/3 to 10/);
   assert.throws(()=>settingsFor('quiz',{questions:[...questions.slice(0,2),{...questions[2],choices:['same','same','same','same']}],durationSeconds:20}),/distinct/);
   assert.throws(()=>settingsFor('quiz',{questions:[...questions.slice(0,2),{...questions[2],correctIndex:4}],durationSeconds:20}),/correct answer/);
 });
@@ -87,4 +87,20 @@ test('student, teacher, and migration assets are connected in staging',()=>{
   assert.match(migration,/quickplay_live_sessions_kind_check/);
   assert.match(migration,/question_started_at/);
   assert.match(migrationRunner,/108_quickplay_quiz_battle\.sql/);
+});
+
+test('anonymous leaderboard ranks ties, hides student identifiers, and retains personal rank',()=>{
+ const {rankQuizPlayers,publicSession}=require('../quickplay-staging-routes');
+ const summary=rankQuizPlayers([{student_id:'private-a',points:4,answered:4},{student_id:'private-b',points:4,answered:4},{student_id:'private-c',points:2,answered:4}],'session','private-c');
+ assert.deepEqual(summary.leaderboard.map(p=>p.rank),[1,1,3]);
+ assert.equal(summary.myRank,3);
+ assert.ok(!JSON.stringify(summary).includes('private-'));
+ const hidden=publicSession(row({question_started_at:new Date()}),{...stats,...summary},false);
+ assert.deepEqual(hidden.quiz.leaderboard,[]);
+ const revealed=publicSession(row({question_started_at:new Date(),revealed:1}),{...stats,...summary},false);
+ assert.equal(revealed.quiz.leaderboard.length,3);
+});
+test('quiz settings accept ten questions and sixty seconds',()=>{
+ const items=Array.from({length:10},(_,i)=>({...packs[0].questions[i%5]}));
+ assert.equal(settingsFor('quiz',{questions:items,durationSeconds:60}).questions.length,10);
 });

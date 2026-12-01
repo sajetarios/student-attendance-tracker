@@ -16,7 +16,7 @@ test('QuickPlay supports five games and validates quiz durations and answer sets
   assert.deepEqual(api.settingsFor('detective',{secret:'Photosynthesis'}),{secret:'Photosynthesis'});
   assert.throws(()=>api.settingsFor('vote',{choices:['A']}),/two voting choices/);
   assert.throws(()=>api.settingsFor('detective',{secret:'<img>'}),/mystery word/);
-  assert.throws(()=>api.settingsFor('quiz',{choices:[]}),/15, 20, or 30-second round/);
+  assert.throws(()=>api.settingsFor('quiz',{choices:[]}),/15, 20, 30, 45, or 60-second round/);
   assert.throws(()=>api.settingsFor('unknown-game',{choices:[]}),/supported game/);
 });
 

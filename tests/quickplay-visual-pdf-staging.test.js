@@ -120,6 +120,6 @@ test('teacher and student use the same visual data, but answer keys stay locked 
  assert.match(client,/pdfjs\/pdf\.mjs/);
  assert.match(client,/getTextContent/);
  assert.match(client,/toDataURL\('image\/jpeg'/);
- assert.match(teacher,/quiz-pdf-select/);
+ assert.match(teacher,/quiz-pdf-toggle/);
  assert.match(teacher,/quiz-approve/);
 });

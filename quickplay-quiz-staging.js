@@ -31,7 +31,7 @@ const packs=[
 ]}];
 const bad=m=>Object.assign(new Error(m),{status:400});
 function validate(questions){
- if(!Array.isArray(questions)||questions.length<3||questions.length>5)throw bad('Choose 3 to 5 reviewed questions.');
+ if(!Array.isArray(questions)||questions.length<3||questions.length>10)throw bad('Choose 3 to 10 reviewed questions.');
  return questions.map((q,i)=>{
   if(!q||typeof q!=='object')throw bad('Question '+(i+1)+' is incomplete.');
   const prompt=typeof q.prompt==='string'?q.prompt.trim():'';
@@ -53,7 +53,7 @@ const privatePattern=/\b\d{12}\b|\b09\d{9}\b|\+63[\s-]?9\d{9}\b|[a-z0-9.+_-]+@[a
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 const hasAi=()=>Boolean(process.env.ATTENDIGO_QUIZ_AI_API_KEY);
 function assertCount(count){
- if(![3,5].includes(count))throw bad('Choose 3 or 5 questions.');
+ if(!Number.isInteger(count)||count<3||count>10)throw bad('Choose 3 to 10 questions.');
 }
 function validatePdf(filename,pdfBase64){
  if(typeof filename!=='string'||!filename.toLowerCase().endsWith('.pdf')||filename.length<5||filename.length>120)
@@ -152,7 +152,7 @@ async function invokeModel(input,count,mode){
    body:JSON.stringify({
     model:process.env.ATTENDIGO_QUIZ_AI_MODEL||'gpt-4.1-mini',
     store:false,
-    max_output_tokens:2400,
+    max_output_tokens:Math.max(2400,count*520),
     instructions,
     text:{format:{type:'json_schema',name:'attendigo_quiz_questions',strict:true,schema}},
     input

@@ -369,7 +369,7 @@ async function main(){
     await teacherPage.locator('[data-qb-pdf-file]').setInputFiles({
       name:'synthetic-grade8-graph.pdf',mimeType:'application/pdf',buffer:mathLessonPdf()
     });
-    await teacherPage.locator('.qb-visual-selected-preview img').waitFor({timeout:14000}).catch(async e=>{
+    await teacherPage.locator('.qb-gallery-thumb img').first().waitFor({timeout:14000}).catch(async e=>{
       const state=await teacherPage.evaluate(()=>{
         const p=window.AttendigoQuizBattleStaging?.getPrep?.()||{};
         return {visualEnabled:p.visualEnabled,pdfLoading:p.pdfLoading,pdfPageCount:p.pdfPageCount,
@@ -379,14 +379,11 @@ async function main(){
       console.error('VISUAL PDF DIAGNOSTIC (no lesson material):',JSON.stringify(state),'pageErrors:',errors.join(' | '));
       throw e;
     });
-    check(await teacherPage.locator('.qb-visual-nav strong').innerText()==='Page 1 / 1',
-      'PDF.js renders the first graph page with a page indicator');
-    check(await teacherPage.locator('[data-qp="quiz-pdf-select"]').getAttribute('aria-pressed')==='true',
-      'teacher has explicitly selected a graph page');
-    check(await teacherPage.locator('[data-qp="quiz-generate-pdf"]').isDisabled(),
-      'Cloudflare cannot receive PDF page without consent');
-    check((await teacherPage.locator('.qb-visual-selected-preview img').getAttribute('src')).startsWith('data:image/jpeg;base64,'),
-      'PDF page is rasterized in browser as JPEG');
+    await teacherPage.locator('[data-qp="quiz-pdf-toggle"][data-value="1"]').click();
+    check(await teacherPage.locator('[data-qp="quiz-pdf-toggle"][data-value="1"]').getAttribute('aria-pressed')==='true','teacher selected page');
+    check((await teacherPage.locator('.qb-gallery-thumb img').first().getAttribute('src')).startsWith('data:image/jpeg;base64,'),'PDF page rendered locally');
+    await teacherPage.locator('[data-qp="quiz-pdf-configure"]').click();
+    check(await teacherPage.locator('[data-qp="quiz-generate-pdf"]').isDisabled(),'consent required before sending PDF images');
     await teacherPage.locator('[data-qb-pdf-consent]').check();
     await teacherPage.locator('[data-qp="quiz-generate-pdf"]').click();
     await teacherPage.locator('.qb-ai-review').waitFor({timeout:15000});

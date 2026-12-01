@@ -105,7 +105,7 @@ const SYSTEM_RULES=[
 async function generateVisual(pages,count,schoolId,userId,teacherConsent,fetchImpl=fetch){
  if(teacherConsent!==true)throw fail(400,'Confirm that the selected PDF pages contain no student or confidential information.');
  if(!available())throw fail(503,'Cloudflare Visual PDF Question Maker is not enabled on AttendiGo Staging.');
- if(![3,5].includes(count))throw fail(400,'Choose 3 or 5 questions.');
+ if(!Number.isInteger(count)||count<3||count>10)throw fail(400,'Choose 3 to 10 questions.');
  const validated=validatePages(pages);
  const release=takeSlot(schoolId,userId);
  const {validate}=require('./quickplay-quiz-staging');
@@ -122,7 +122,7 @@ async function generateVisual(pages,count,schoolId,userId,teacherConsent,fetchIm
   },body:JSON.stringify({messages:[
    {role:'system',content:SYSTEM_RULES},{role:'user',content}
   ],chat_template_kwargs:{enable_thinking:false},
-    response_format:{type:'json_object'},max_completion_tokens:2600,temperature:0.2})});
+    response_format:{type:'json_object'},max_completion_tokens:Math.max(2600,count*520),temperature:0.2})});
   if(!response?.ok){
    const details=await response.json().catch(()=>({}));
    throw upstreamError(response?.status||502,details?.errors?.[0]||details?.error);
