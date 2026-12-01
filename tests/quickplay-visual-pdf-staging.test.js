@@ -143,5 +143,5 @@ test('visual PDF upload allows 25 MiB locally without raising the provider image
  const client=fs.readFileSync(path.join(__dirname,'../public/quickplay-visual-pdf-staging.js'),'utf8');
  const route=fs.readFileSync(path.join(__dirname,'../quickplay-staging-routes.js'),'utf8');
  assert.match(client,/MAX_FILE=25\*1024\*1024,MAX_PAGE_BYTES=160\*1024/);
- assert.match(route,/maxPdfBytes:visualSource\.available\(\)\?25\*1024\*1024:quizSource\.MAX_PDF_BYTES/);
+ assert.match(route,/maxPdfBytes:25\*1024\*1024/);
 });

@@ -339,3 +339,22 @@
 
 /* Keep the launch action on the adaptive school palette across hover and refresh. */
 html .qp-dialog .qb-studio-overview .qb-launch .qp-btn-primary:not(:disabled),html .qp-dialog .qb-studio-overview .qb-launch .qp-btn-primary:hover:not(:disabled){background:var(--ap-primary,#352575);border-color:var(--ap-primary,#352575);color:var(--ap-primary-ink,#fff);box-shadow:none}
+
+/* Compact, single-click Cloudflare generation workspace. */
+.qp-dialog .qb-studio-shell .qb-compact-settings{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.qp-dialog .qb-compact-settings .qb-setting-card{padding:12px;gap:7px}
+.qp-dialog .qb-compact-settings .qb-count-field .qp-input{min-height:44px;font-size:18px;width:84px;max-width:100%}
+.qp-dialog .qb-compact-settings .qb-count-field span{font-size:11px;line-height:1.2}
+.qp-dialog .qb-compact-settings select.qp-input{min-height:44px;max-width:100%;width:100%;font-weight:750;font-size:14px;padding:9px}
+.qp-dialog .qb-generation-panel{display:grid;gap:12px;padding:16px;background:#f1f8f7;border:1px solid #c2ddd6;border-radius:14px}
+.qp-dialog .qb-generation-heading{display:flex;align-items:center;gap:10px;min-width:0}
+.qp-dialog .qb-generation-heading>div{display:grid;gap:4px;flex:1;min-width:0}
+.qp-dialog .qb-generation-heading strong{font-size:14px;line-height:1.35;color:var(--qb-ink)}
+.qp-dialog .qb-generation-heading small,.qp-dialog .qb-generation-panel p{font-size:12px;line-height:1.45;color:var(--qb-muted);margin:0}
+.qp-dialog .qb-generation-heading>b{font-size:21px;font-variant-numeric:tabular-nums;color:var(--qb-brand)}
+.qp-dialog .qb-generation-panel progress{width:100%;height:9px;accent-color:var(--qb-brand)}
+.qp-dialog .qb-generation-spinner{width:24px;height:24px;flex:0 0 24px;border:3px solid #c7e1da;border-top-color:var(--qb-brand);border-radius:50%;animation:qb-generate-spin .9s linear infinite}
+@keyframes qb-generate-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.qp-dialog .qb-generation-spinner{animation:none}}
+@media(max-width:570px){.qp-dialog .qb-studio-shell .qb-compact-settings{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.qp-dialog .qb-compact-settings .qb-setting-card{padding:9px;gap:6px}.qp-dialog .qb-compact-settings .qb-count-field{gap:5px}.qp-dialog .qb-compact-settings .qb-count-field .qp-input{width:60px;padding:6px;min-width:0;font-size:17px}.qp-dialog .qb-compact-settings select.qp-input{padding:6px;font-size:12px}.qp-dialog .qb-compact-settings .qb-count-field span{font-size:10px}.qp-dialog .qb-studio-shell .qb-topic-box{padding:13px}.qp-dialog .qb-studio-shell .qb-studio-hero{padding:16px}.qp-dialog .qb-studio-shell .qb-studio-hero h2{font-size:26px}}
+@media(max-width:345px){.qp-dialog .qb-studio-shell .qb-compact-settings{grid-template-columns:1fr}}
