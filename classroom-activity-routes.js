@@ -68,15 +68,28 @@ function activitySettings(kind, body) {
     if (choices.length !== 4 || choices.some((choice) => !choice)) throw problem(400, 'Enter all four choices.');
     return { prompt, choices };
   }
+  if (kind === 'cloud') {
+    const responseLimit = body.responseLimit === undefined ? 3 : body.responseLimit;
+    if (![1, 3, 5, 'unlimited'].includes(responseLimit)) {
+      throw problem(400, 'Choose 1, 3, 5, or unlimited Word Cloud responses.');
+    }
+    return { prompt, responseLimit };
+  }
   return kind === 'confidence' ? { prompt, choices: CONFIDENCE } : { prompt };
 }
 
-function safeActivity(row, { teacher = false, submitted = false } = {}) {
+// Activities created before this setting was introduced keep their original one-response limit.
+const cloudLimit = (settings) => settings?.responseLimit === 'unlimited' ? 'unlimited'
+  : [1, 3, 5].includes(settings?.responseLimit) ? settings.responseLimit : 1;
+
+function safeActivity(row, { teacher = false, submitted = false, responseCount = 0 } = {}) {
   const { activity_id: id, kind, settings, round, revealed, open, ends_at: endsAt, teacher_name: teacherName } = row;
   const item = settings.items?.[round];
   const choices = item?.mode === 'boolean' ? ['True', 'False'] : settings.choices;
   return {
     id, kind, round, open, revealed, endsAt, teacherName, submitted,
+    responseLimit: kind === 'cloud' ? cloudLimit(settings) : undefined,
+    responseCount: kind === 'cloud' ? responseCount : undefined,
     prompt: item?.prompt || settings.prompt, choices,
     answer: revealed ? item?.answer : undefined,
     hasNext: teacher && Boolean(settings.items?.[round + 1])
@@ -302,16 +315,16 @@ function registerClassroomActivityRoutes(app, pool, { authenticateSchoolClient, 
 
   route('get', learn, student, async (req) => {
     const { rows } = await pool.query(`
-      SELECT activity.*, (${activityOpen('activity')}) AS open, u.display_name AS teacher_name, EXISTS (
-        SELECT 1 FROM classroom_activity_responses r WHERE r.activity_id=activity.activity_id
+      SELECT activity.*, (${activityOpen('activity')}) AS open, u.display_name AS teacher_name, (
+        SELECT count(*)::int FROM classroom_activity_responses r WHERE r.activity_id=activity.activity_id
           AND r.round=activity.round AND r.responder_id=$2
-      ) AS submitted
+      ) AS response_count
       FROM classroom_activities activity JOIN school_users u ON u.user_id=activity.teacher_user_id AND u.school_id=activity.school_id
       WHERE activity.school_id=$1 AND u.active=TRUE AND u.role='TEACHER'
         AND ((${activityOpen('activity')}) OR (activity.kind='flash' AND activity.revealed AND coalesce(activity.closed_at,activity.ends_at)>now()-interval '5 minutes'))
         AND ${studentMembership}
       ORDER BY activity.created_at DESC LIMIT 30`, [req.auth.schoolId, req.auth.studentId]);
-    return { activities: rows.map((row) => safeActivity(row, { submitted: row.submitted })) };
+    return { activities: rows.map((row) => safeActivity(row, { submitted: row.response_count > 0, responseCount: row.response_count })) };
   });
 
   route('post', learn + '/:id/response', student, (req) => transaction(pool, async (db) => {
@@ -326,17 +339,38 @@ function registerClassroomActivityRoutes(app, pool, { authenticateSchoolClient, 
     if (!row) throw problem(404, 'Activity not found.');
     const values = [id, req.auth.studentId, round, responseId];
     const { rows: [prior] } = await db.query(`
-      SELECT response_id,answer,count(*) OVER ()::int AS count
+      SELECT response_id,answer,created_at,count(*) OVER ()::int AS count
       FROM classroom_activity_responses WHERE activity_id=$1 AND responder_id=$2 AND round=$3
-      ORDER BY (response_id=$4) DESC LIMIT 1`, values);
-    if (prior?.response_id === responseId && prior.answer === answer) return { saved: true };
+      ORDER BY (response_id=$4) DESC, created_at DESC LIMIT 1`, values);
+    if (prior?.response_id === responseId && prior.answer === answer) {
+      return { saved: true, ...(row.kind === 'cloud' ? { responseCount: prior.count } : {}) };
+    }
     if (round !== row.round || !row.open || row.revealed) throw problem(409, 'This round is closed.');
-    if (prior && (row.kind !== 'parking' || prior.count >= 5)) throw problem(409, 'You already submitted the maximum responses for this activity.');
+    const maxResponses = row.kind === 'parking' ? 5 : row.kind === 'cloud' ? cloudLimit(row.settings) : 1;
+    if (prior && maxResponses !== 'unlimited' && prior.count >= maxResponses) {
+      throw problem(409, 'You already submitted the maximum responses for this activity.');
+    }
+    const cleanAnswer = responseAnswer(row, answer);
+    if (row.kind === 'cloud') {
+      // Block repeated words from the same learner even if case or spacing differs.
+      const normalized = cleanAnswer.toLocaleLowerCase().replace(/\\s+/g, ' ');
+      const duplicate = await db.query(`
+        SELECT 1 FROM classroom_activity_responses
+        WHERE activity_id=$1 AND responder_id=$2 AND round=$3
+          AND lower(regexp_replace(btrim(answer), '[[:space:]]+', ' ', 'g'))=$4
+        LIMIT 1`, [id, req.auth.studentId, round, normalized]);
+      if (duplicate.rowCount) throw problem(409, 'You already shared that word. Try a different idea.');
+      // Unlimited mode still requires a short pause to prevent rapid-fire spam.
+      if (maxResponses === 'unlimited' && prior &&
+          Date.now() - new Date(prior.created_at).getTime() < 2000) {
+        throw problem(429, 'Wait two seconds before sharing another word.');
+      }
+    }
     const result = await db.query(`
       INSERT INTO classroom_activity_responses (activity_id,responder_id,round,response_id,answer)
-      VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, [...values, responseAnswer(row, answer)]);
+      VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, [...values, cleanAnswer]);
     if (!result.rowCount) throw problem(409, 'This response request ID was already used.');
-    return { saved: true };
+    return { saved: true, ...(row.kind === 'cloud' ? { responseCount: Number(prior?.count || 0) + 1 } : {}) };
   }));
 }
 
