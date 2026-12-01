@@ -369,7 +369,16 @@ async function main(){
     await teacherPage.locator('[data-qb-pdf-file]').setInputFiles({
       name:'synthetic-grade8-graph.pdf',mimeType:'application/pdf',buffer:mathLessonPdf()
     });
-    await teacherPage.locator('.qb-visual-selected-preview img').waitFor({timeout:25000});
+    await teacherPage.locator('.qb-visual-selected-preview img').waitFor({timeout:14000}).catch(async e=>{
+      const state=await teacherPage.evaluate(()=>{
+        const p=window.AttendigoQuizBattleStaging?.getPrep?.()||{};
+        return {visualEnabled:p.visualEnabled,pdfLoading:p.pdfLoading,pdfPageCount:p.pdfPageCount,
+          pdfName:p.pdfName,error:p.error,selected:p.pdfSelectedPages,
+          previewLoaded:!!p.pdfPagePreview,module:!!window.AttendigoVisualPdfStaging};
+      });
+      console.error('VISUAL PDF DIAGNOSTIC (no lesson material):',JSON.stringify(state),'pageErrors:',errors.join(' | '));
+      throw e;
+    });
     check(await teacherPage.locator('.qb-visual-nav strong').innerText()==='Page 1 / 1',
       'PDF.js renders the first graph page with a page indicator');
     check(await teacherPage.locator('[data-qp="quiz-pdf-select"]').getAttribute('aria-pressed')==='true',
