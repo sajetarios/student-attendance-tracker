@@ -11,7 +11,7 @@
     parking: 'Collect anonymous questions to revisit with the class.',
     flash: 'Run a two-minute round of true/false or short-answer questions.',
     brain: 'Give the class a short stretch, breathing exercise, or screen break.',
-    cloud: 'Collect short ideas and project approved words.',
+    cloud: 'Collect up to 3 ideas per student by default, or choose your response limit.',
     confidence: 'Find out who needs more help before moving on.'
   };
   const teacherPath = '/api/teacher/classroom-toolkit';
@@ -211,7 +211,7 @@
     }
 
     draft(kind) {
-      return this.drafts[kind] ||= { prompt: defaults[kind] || '', exercise: 'stretch', seconds: '60', items: [{ mode: 'boolean', prompt: '', answer: 'True' }] };
+      return this.drafts[kind] ||= { prompt: defaults[kind] || '', responseLimit: '3', exercise: 'stretch', seconds: '60', items: [{ mode: 'boolean', prompt: '', answer: 'True' }] };
     }
 
     edit(field, value) {
@@ -243,6 +243,11 @@
           ${draft.items.length > 1 ? controls('Remove question', 'draft-remove', `data-index="${index}"`) : ''}</fieldset>`;
       }).join('')}${draft.items.length < 10 ? controls('Add another question', 'draft-add') : ''}`;
       return input('Prompt', 'prompt', draft.prompt)
+        + (kind === 'cloud' ? `<label class="ctk-field"><span class="ctk-label">Responses per student</span>
+          <select class="ctk-select" data-cla-field="responseLimit" data-focus="cla:responseLimit">
+            ${[['1', '1 response'], ['3', 'Up to 3 responses (recommended)'], ['5', 'Up to 5 responses'], ['unlimited', 'Unlimited responses']].map(([value, label]) =>
+              `<option value="${value}"${draft.responseLimit === value ? ' selected' : ''}>${label}</option>`).join('')}
+          </select><small class="ctk-muted">One word or short phrase per submission. Repeated words from the same student are blocked.</small></label>` : '')
         + (kind === 'pulse' ? choices.map((choice) => input('Choice ' + choice, choice, draft[choice], 120)).join('') : '');
     }
 
@@ -308,7 +313,8 @@
         if (action === 'start') {
           const data = { ...this.keys, kind, prompt: draft.prompt,
             items: kind === 'flash' ? draft.items : undefined, choices: choices.map((choice) => draft[choice]),
-            exercise: draft.exercise, seconds: Number(draft.seconds) };
+            exercise: draft.exercise, seconds: Number(draft.seconds),
+            responseLimit: kind === 'cloud' ? (draft.responseLimit === 'unlimited' ? 'unlimited' : Number(draft.responseLimit)) : undefined };
           const intent = JSON.stringify(data);
           if (draft.startIntent !== intent) { draft.startIntent = intent; draft.startId = id(); }
           await this.hydrate('/activities', { ...data, operationId: draft.startId });
@@ -367,8 +373,11 @@
       const selection = focusType === 'INPUT' ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
       body.innerHTML = activities.length ? activities.map((activity) => {
         const key = activity.id + ':' + activity.round;
+        const isCloud = activity.kind === 'cloud';
+        const cloudCount = Math.max(0, Number(activity.responseCount || 0));
+        const cloudMax = activity.responseLimit === 'unlimited' ? Infinity : (Number(activity.responseLimit) || 1);
         const canRespond = activity.open && !activity.revealed && activity.kind !== 'brain' &&
-          (activity.kind === 'parking' || (!activity.submitted && !recent.get(key)?.saved));
+          (activity.kind === 'parking' || (isCloud ? cloudCount < cloudMax : (!activity.submitted && !recent.get(key)?.saved)));
         const options = activity.choices;
         const form = !canRespond ? '' : options
           ? `<div class="cla-student-choices">${options.map((choice, index) => `<button type="button" class="ui-action ui-button-secondary" data-choice="${index}">${activity.kind === 'pulse' ? choices[index] + '. ' : ''}${esc(choice)}</button>`).join('')}</div>`
@@ -379,7 +388,10 @@
           <p class="cla-student-prompt">${esc(activity.prompt)}</p>
           ${activity.open && ['brain','flash'].includes(activity.kind) ? timer(activity.endsAt) : ''}
           ${activity.revealed && activity.answer ? `<p><strong>Answer</strong> ${esc(activity.answer)}</p>` : ''}
-          ${form}${(!canRespond && (activity.submitted || recent.get(key)?.saved)) ? '<p class="cla-received">Response received.</p>' : ''}</article>`;
+          ${form}${isCloud ? `<p class="cla-received" aria-live="polite">
+            ${cloudMax === Infinity ? `${cloudCount} idea${cloudCount === 1 ? '' : 's'} shared · Add another idea when ready`
+              : `${cloudCount} of ${cloudMax} responses submitted${cloudCount >= cloudMax ? ' · Limit reached' : ` · ${cloudMax - cloudCount} remaining`}`}
+          </p>` : (!canRespond && (activity.submitted || recent.get(key)?.saved)) ? '<p class="cla-received">Response received.</p>' : ''}</article>`;
       }).join('') : '<p>No live activities for your class right now.</p>';
       if (focus) {
         const match = Array.from(body.querySelectorAll('[data-activity]')).find((node) => node.dataset.activity === focus);
@@ -426,10 +438,15 @@
       const buttons = [...body.querySelectorAll('button')];
       buttons.forEach((button) => { button.disabled = true; });
       try {
-        await api(studentPath + '/' + activity + '/response', {
+        const result = await api(studentPath + '/' + activity + '/response', {
           method: 'POST', body: JSON.stringify({ responseId, round: Number(round), answer: value })
         });
         if (stopped) return;
+        const current = activities.find((item) => item.id === activity && item.round === Number(round));
+        if (current?.kind === 'cloud') {
+          current.responseCount = Number(result?.responseCount ?? (Number(current.responseCount || 0) + 1));
+          current.submitted = current.responseCount > 0;
+        }
         recent.get(key).saved = true;
         drafts.delete(key);
         status.textContent = 'Response received.';
