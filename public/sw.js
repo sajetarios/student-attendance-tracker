@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v518-classroom-activity-deletion-focus-gesture";
+const CACHE = "attendigo-v519-classroom-activity-confirmation-focus-gesture";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -128,7 +128,7 @@ const SHELL = [
   "/classroom-toolkit.js?v=7",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",
-  "/classroom-live-activities.js?v=5",
+  "/classroom-live-activities.js?v=6",
   "/classroom-live-activities.css?v=2",
   "/attendigo-help-topics.js?v=6",
   "/attendigo-help-guide.js?v=7",

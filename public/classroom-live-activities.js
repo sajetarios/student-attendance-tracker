@@ -432,7 +432,31 @@
       if (action === 'approve' && this.reviewTarget() !== activity?.id) return;
       if (action === 'delete') {
         if (this.host.overlay || this.host.presentationTool || this.host.state.view !== kind || !activity?.canDelete || activity.open || activity.id !== dataset.activityId) return;
-        if (!window.confirm('Delete this activity? This cannot be undone.')) return;
+        // A branded dialog is required; fail closed if the shared component has not loaded.
+        if (!window.AppDialog) {
+          this.error = 'Refresh the Teacher Portal before deleting an activity.';
+          this.host.render();
+          return;
+        }
+        this.waiting = true;
+        let confirmed = false;
+        try {
+          confirmed = await window.AppDialog.confirm('Delete this activity? This cannot be undone.', {
+            title: 'Delete activity', variant: 'danger', confirmText: 'Delete activity', cancelText: 'Cancel'
+          });
+        } catch (error) {
+          this.error = 'The confirmation could not open. Please try again.';
+          this.host.render();
+        } finally {
+          this.waiting = false;
+        }
+        const latest = this.current(kind);
+        if (!confirmed || this.host.destroyed || this.classKey !== key || this.host.state.offline ||
+            this.host.overlay || this.host.presentationTool || this.host.state.view !== kind ||
+            latest?.id !== activity.id || latest.round !== activity.round || latest.open || !latest.canDelete) {
+          if (!this.host.destroyed) this.host.render();
+          return;
+        }
       }
       if (action === 'discuss') {
         this.discussion = response;

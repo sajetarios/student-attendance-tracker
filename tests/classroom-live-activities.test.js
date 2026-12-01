@@ -293,8 +293,14 @@ test('delete activity is teacher-only in the editor and requires confirmation fo
   assert.doesNotMatch(teacher.markup('pulse'), /cla-delete/);
   teacher.activities = [activity];
   let confirmed = 0, posted = 0;
-  const oldConfirm = client.window.confirm;
-  client.window.confirm = () => { confirmed++; return false; };
+  const oldDialog = client.window.AppDialog;
+  client.window.AppDialog = { confirm: async (message, options) => {
+    confirmed++;
+    assert.match(message, /cannot be undone/);
+    assert.equal(options.variant, 'danger');
+    assert.equal(options.confirmText, 'Delete activity');
+    return false;
+  } };
   teacher.api = async () => { posted++; return { activities: [] }; };
   try {
     await teacher.act('delete', { kind: 'pulse', activityId: 'different-poll' });
@@ -306,7 +312,7 @@ test('delete activity is teacher-only in the editor and requires confirmation fo
     await teacher.act('delete', { kind: 'pulse', activityId: 'poll' });
     assert.equal(confirmed, 1);
     host.presentationTool = '';
-    client.window.confirm = () => true;
+    client.window.AppDialog = { confirm: async () => true };
     host.captureFocus = () => null;
     host.restoreFocus = () => {};
     teacher.api = async (path, options) => {
@@ -321,7 +327,7 @@ test('delete activity is teacher-only in the editor and requires confirmation fo
     await teacher.act('delete', { kind: 'pulse', activityId: 'poll' });
     assert.equal(posted, 1);
     assert.equal(teacher.current('pulse'), undefined);
-  } finally { client.window.confirm = oldConfirm; }
+  } finally { client.window.AppDialog = oldDialog; }
 });
 
 test('delete route locks the owned activity, rechecks the class and refuses live or answered activities', async () => {
@@ -370,4 +376,27 @@ test('delete route locks the owned activity, rechecks the class and refuses live
     assert.equal(result.deleteQueries, deleteQueries);
     assert.ok(result.calls.includes('ROLLBACK'));
   }
+});
+
+
+test('deletion confirmation is single-flight and cannot delete a replacement activity after switching class', async () => {
+  const row = { activity_id: 'poll', kind: 'pulse', settings: { prompt: 'Which one?', choices: ['A','B','C','D'] },
+    round: 0, open: false, revealed: true };
+  const { teacher, host } = projectedTeacher(teacherActivityView(row, []));
+  host.presentationTool = '';
+  let finish, calls = 0, writes = 0;
+  const oldDialog = client.window.AppDialog;
+  client.window.AppDialog = { confirm: () => { calls++; return new Promise(resolve => { finish = resolve; }); } };
+  teacher.api = async () => { writes++; return {}; };
+  try {
+    const pending = teacher.act('delete', { kind: 'pulse', activityId: 'poll' });
+    await teacher.act('delete', { kind: 'pulse', activityId: 'poll' });
+    assert.equal(calls, 1);
+    teacher.classKey = JSON.stringify(['8', 'different']);
+    teacher.activities = [teacherActivityView({ ...row, activity_id: 'replacement' }, [])];
+    finish(true);
+    await pending;
+    assert.equal(writes, 0);
+    assert.equal(teacher.waiting, false);
+  } finally { client.window.AppDialog = oldDialog; }
 });
