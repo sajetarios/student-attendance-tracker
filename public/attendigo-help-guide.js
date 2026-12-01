@@ -7,6 +7,9 @@
   const hasSensitiveData = value => /\b\d{12}\b|\b09\d{9}\b|\+63[\s-]?9\d{9}\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(value);
   let user, open = false, busy = false, apiEnabled = false, lastFocus = null;
   let speaking = false, recognition = null, listening = false, abort = null;
+  let lastTopic = null, tour = null;
+  const presenting = () => Boolean(document.fullscreenElement || document.querySelector('.ctk-classroom'));
+  const visible = element => Boolean(element?.isConnected && !element.closest('[hidden],[inert],[aria-hidden="true"]') && element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden');
   const $ = id => document.getElementById(id);
   const robotMarkup = () => '<span class="attendigo-help-robot" aria-hidden="true">'+
     '<i class="ah-antenna"></i><i class="ah-head"><i class="ah-face">'+
@@ -48,6 +51,8 @@
     }
   }
   function togglePanel(force) {
+    if (force !== false && presenting()) return;
+    if (force !== false && tour) finishTour(false);
     open = typeof force === 'boolean' ? force : !open;
     const panel = $('attendigoHelpPanel'), trigger = $('attendigoHelpLauncher');
     if (!panel || !trigger) return;
@@ -90,18 +95,149 @@
     utterance.rate = 0.95;
     window.speechSynthesis.speak(utterance);
   }
+
+  // Live visual guides use the real authorized DOM, never snapshots of personal data.
+  function menuLabel(menu, fallback) {
+    return menu?.querySelector('.nav-label')?.textContent?.trim() || menu?.getAttribute('title') || fallback;
+  }
+  function finishTour(reopen = false) {
+    if (!tour) return;
+    const old = tour;
+    tour = null;
+    clearInterval(old.timer);
+    old.box.remove();
+    old.ring.remove();
+    if (reopen && !presenting()) togglePanel(true);
+    else if (!presenting() && old.focus?.isConnected && visible(old.focus)) old.focus.focus({preventScroll:true});
+  }
+  function revealMenu(topic) {
+    const menu = allowedMenu(topic);
+    if (!menu) return null;
+    const sidebar = $('sidebar'), toggle = $('sidebarToggle');
+    if (sidebar?.contains(menu) && visible(toggle) && !sidebar.classList.contains('open')) toggle.click();
+    const group = menu.closest('.nav-group');
+    const groupToggle = group?.querySelector('.nav-group-toggle');
+    if (groupToggle?.getAttribute('aria-expanded') === 'false' && visible(groupToggle)) groupToggle.click();
+    return allowedMenu(topic);
+  }
+  function renderTour(scroll = false) {
+    if (!tour) return;
+    if (presenting() || !allowedMenu(tour.topic) || document.querySelector('dialog[open]')) { finishTour(false); return; }
+    const step = tour.steps[tour.index];
+    if (!step) { finishTour(true); return; }
+    const nav = allowedMenu(tour.topic);
+    const view = nav?.dataset.view;
+    const inView = !view || visible($(view + 'View'));
+    const target = step.nav ? nav : inView ? document.querySelector(step.selector) : null;
+    const usable = visible(target);
+    const changed = tour.target !== target || tour.usable !== usable || tour.renderedIndex !== tour.index;
+    if (changed) {
+      tour.target = target;
+      tour.usable = usable;
+      tour.renderedIndex = tour.index;
+      tour.count.textContent = 'Step ' + (tour.index+1) + ' of ' + tour.steps.length;
+      tour.title.textContent = step.nav ? menuLabel(nav,step.label) : step.label;
+      tour.instruction.textContent = usable
+        ? step.instruction + (target.disabled ? ' This control is currently disabled; check the feature status.' : '')
+        : 'This control is not visible yet. Open the authorized feature or check its current state; use Back or finish the guide if unavailable.';
+      tour.back.disabled = tour.index===0;
+      tour.next.textContent = tour.index===tour.steps.length-1 ? 'Finish' : 'Next';
+      tour.next.disabled = Boolean(step.nav && tour.steps.length>1 && !inView);
+    }
+    if (!usable) { tour.ring.hidden=true; return; }
+    if (scroll) target.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+    const rect=target.getBoundingClientRect();
+    const width=document.documentElement.clientWidth,height=document.documentElement.clientHeight;
+    const left=Math.max(2,rect.left-4),top=Math.max(2,rect.top-4);
+    const right=Math.min(width-2,rect.right+4),bottom=Math.min(height-2,rect.bottom+4);
+    tour.ring.hidden=right<=left || bottom<=top;
+    if (!tour.ring.hidden) Object.assign(tour.ring.style,{left:left+'px',top:top+'px',width:(right-left)+'px',height:(bottom-top)+'px'});
+    // Keep the coachmark on the opposite side of the viewport from its target.
+    tour.box.classList.toggle('ah-tour-top',rect.top>height/2);
+  }
+  function moveTour(delta) {
+    if (!tour) return;
+    const next = tour.index + delta;
+    if (next<0) return;
+    if (next>=tour.steps.length) { finishTour(true); return; }
+    tour.index=next;
+    if (tour.steps[next].nav) revealMenu(tour.topic);
+    renderTour(true);
+  }
+  function startTour(topic) {
+    if (presenting() || !allowedMenu(topic)) return;
+    const steps=library.tourPlan(topic.id,user.role);
+    if (!steps.length) return;
+    finishTour(false);
+    togglePanel(false);
+    const focus=document.activeElement;
+    revealMenu(topic);
+    const ring=make('div','ah-tour-ring');
+    ring.setAttribute('aria-hidden','true'); ring.hidden=true;
+    const box=make('section','ah-tour-coach');
+    box.setAttribute('role','region');box.setAttribute('aria-label','Attendigo on-screen guide');
+    const top=make('div','ah-tour-topline');
+    const count=make('span','ah-tour-count');
+    const close=make('button','ah-tour-close','×');close.type='button';close.setAttribute('aria-label','Exit on-screen guide');
+    close.addEventListener('click',()=>finishTour(true));
+    top.append(count,close);
+    const title=make('strong','ah-tour-title'), instruction=make('p','ah-tour-instruction');
+    instruction.setAttribute('aria-live','polite');
+    const controls=make('div','ah-tour-controls');
+    const back=make('button','ah-tour-secondary','Back'), next=make('button','ah-tour-primary','Next');
+    back.type=next.type='button';
+    back.addEventListener('click',()=>moveTour(-1));next.addEventListener('click',()=>moveTour(1));
+    controls.append(back,next);box.append(top,title,instruction,controls);
+    document.body.append(ring,box);
+    tour={topic,steps,index:0,box,ring,count,title,instruction,back,next,focus};
+    renderTour(true);
+    if (!tour) return;
+    tour.timer=setInterval(()=>renderTour(false),250);
+    close.focus({preventScroll:true});
+  }
+  function appendIllustration(body,response,menu) {
+    if (!response.topic) return;
+    const visual=make('section','ah-visual-guide');
+    visual.append(make('strong','ah-visual-title','Visual guide'));
+    const path=make('div','ah-visual-path');
+    if (menu) {
+      const group=menu.closest('.nav-group')?.querySelector('.nav-group-toggle .nav-label')?.textContent?.trim();
+      if (group) path.append(make('span','ah-visual-parent',group));
+      const node=make('span','ah-visual-target',menuLabel(menu,response.topic.title));
+      path.append(node);
+    } else path.append(make('span','ah-visual-target',response.title));
+    visual.append(path);
+    const plan=library.tourPlan(response.topic.id,user.role);
+    const steps=make('ol','ah-visual-steps');
+    (plan.length ? plan.map(step=>step.nav?menuLabel(menu,step.label):step.label) : response.steps).forEach((label,index)=>{
+      const row=make('li','ah-visual-step');
+      row.append(make('span','ah-visual-number',String(index+1)),make('span','',label));
+      steps.append(row);
+    });
+    visual.append(steps);
+    visual.append(make('small','ah-visual-caption','Interface map from the verified guide. No private screenshots.'));
+    if (menu && plan.length) {
+      const start=make('button','ah-visual-start','Guide me on my screen');start.type='button';
+      start.addEventListener('click',()=>startTour(response.topic));
+      visual.append(start);
+    }
+    body.append(visual);
+  }
+
   function showAnswer(response, spoken = false, aiText = '') {
     const article = addMessage('assistant', response.title);
     const body = article.querySelector('.attendigo-help-msg-body');
     if (aiText) {
       body.textContent = aiText;
-    } else {
+    }
+    {
       const list = make('ol', 'attendigo-help-steps');
       response.steps.forEach(step => list.append(make('li', '', step)));
       body.append(list);
       if (response.note) body.append(make('p', 'attendigo-help-note', response.note));
     }
     const menu = allowedMenu(response.topic);
+    appendIllustration(body,response,menu);
     if (menu) {
       const button = make('button', 'attendigo-help-go', 'Open ' + (menu.querySelector('.nav-label')?.textContent?.trim() || response.topic.title));
       button.type = 'button';
@@ -131,7 +267,10 @@
     }
     addMessage('user', question);
     $('attendigoHelpQuestion').value = '';
-    let response = library.answer(question, user.role);
+    // Context is session-local; ambiguous new topics are never guessed.
+    const followUp = /^(?:what next|what now|next step|how do i do that|show me|explain more|please explain|tell me more)[?.!\s]*$/i.test(question);
+    const query = followUp && lastTopic ? lastTopic.keywords[0] : question;
+    let response = library.answer(query, user.role);
     // A role may be generally eligible for a topic but lack the particular
     // designation or actual navigation link. Do not describe an unavailable
     // feature as if this account could use it.
@@ -148,17 +287,18 @@
         note: 'Do not try to open another user\'s tools through a direct URL.'
       };
     }
+    lastTopic = response.topic || null;
     busy = true;
     $('attendigoHelpSend').disabled = true;
     setStatus('Finding guidance…');
     let aiText = '';
-    if (apiEnabled && response.topic && !unavailable && user.role !== 'SUPER_ADMIN') {
+    if (apiEnabled && response.topic && !unavailable && user.role !== 'SUPER_ADMIN' && (followUp || /\b(?:explain|why|troubleshoot|paliwanag|bakit)\b/i.test(question))) {
       abort = new AbortController();
       try {
         const result = await fetch('/api/help/ask', {
           method:'POST', credentials:'same-origin', cache:'no-store',
           headers: {'Content-Type':'application/json'},
-          body: JSON.stringify({question}),
+          body: JSON.stringify({question:query, language:$('attendigoHelpLanguage').value}),
           signal: abort.signal
         });
         const json = await result.json().catch(() => ({}));
@@ -217,7 +357,7 @@
       apiEnabled = Boolean(data.aiEnabled);
       const disclosure = $('attendigoHelpDisclosure');
       if (disclosure) disclosure.textContent = apiEnabled
-        ? 'AI-enabled questions are sent to the configured AI provider. Do not enter personal or confidential information.'
+        ? 'Ask why or request more explanation for optional AI support. Only approved guide content is sent to the provider; never enter personal information.'
         : 'Built-in guide. No teacher or learner records are sent to an AI service.';
     } catch { /* The built-in, offline-friendly guide always remains available. */ }
   }
@@ -240,7 +380,7 @@
     panel.setAttribute('aria-label', 'Attendigo help assistant');
     panel.innerHTML = `
       <div class="attendigo-help-header">
-        <div class="attendigo-help-brand">${robotMarkup()}<span><strong>Attendigo Guide</strong><small>Your in-app teacher assistant</small></span></div>
+        <div class="attendigo-help-brand">${robotMarkup()}<span><strong>Attendigo Guide</strong><small>Visual help · Interactive guides</small></span></div>
         <button id="attendigoHelpClose" type="button" aria-label="Close help assistant">×</button>
       </div>
       <div class="attendigo-help-messages" id="attendigoHelpMessages" aria-label="Help conversation" aria-live="polite" aria-relevant="additions"></div>
@@ -249,7 +389,7 @@
         <label for="attendigoHelpQuestion">Ask how to use Attendigo</label>
         <textarea id="attendigoHelpQuestion" rows="2" maxlength="320" placeholder="e.g. How do I import SF1?" required></textarea>
         <div class="attendigo-help-controls">
-          <select id="attendigoHelpLanguage" aria-label="Voice language"><option value="en">English</option><option value="fil">Filipino</option></select>
+          <select id="attendigoHelpLanguage" aria-label="Voice language"><option value="en">English</option><option value="fil">Filipino</option><option value="ceb">Cebuano (AI text)</option></select>
           <button id="attendigoHelpMic" type="button" aria-label="Ask by voice" aria-pressed="false" title="Voice question">🎙</button>
           <button id="attendigoHelpSend" type="submit">Ask</button>
         </div>
@@ -291,15 +431,26 @@
       $('attendigoHelpMic').title = 'Voice recognition unavailable. Use the text box.';
     }
     document.addEventListener('keydown', event => {
-      if (open && event.key === 'Escape') { event.preventDefault(); togglePanel(false); }
+      if (tour && event.key === 'Escape') { event.preventDefault(); finishTour(true); }
+      else if (open && event.key === 'Escape') { event.preventDefault(); togglePanel(false); }
     });
+    document.addEventListener('click', event => {
+      if (!tour || !tour.steps[tour.index]?.nav || !tour.target?.contains(event.target)) return;
+      const active = tour;
+      setTimeout(()=>{if(tour===active){if(tour.steps.length===1)finishTour(false);else moveTour(1);}},160);
+    },true);
+    const hideDuringPresentation = () => { if (presenting()) { finishTour(false); if (open) togglePanel(false); } };
+    document.addEventListener('fullscreenchange',hideDuringPresentation);
+    const presentationWatch = new MutationObserver(hideDuringPresentation);
+    const classroom = $('classroomToolkit');
+    if (classroom) presentationWatch.observe(classroom,{childList:true,subtree:true});
     const greeting = user.role === 'TEACHER'
       ? 'Hello! Ask me about class attendance, SF1, schedules, OB, leave or your DTR. I can guide you one step at a time.'
       : 'Hello! Ask me how to find or use Attendigo features available to your role.';
     addMessage('assistant', greeting);
     const suggestions = $('attendigoHelpSuggestions');
     const picks = user.role === 'TEACHER'
-      ? ['class-attendance','sf1-import','dtr','leave','official-business','schedule']
+      ? ['class-attendance','dtr','classroom-toolkit','lunch-qr-presenter','sf1-import','leave','official-business','schedule']
       : user.role === 'GATE_KEEPER' ? ['gate-scan','technical','navigation']
       : ['schedule','teacher-assignment','sf2','leave','technical'];
     const topics = library.forRole(user.role);

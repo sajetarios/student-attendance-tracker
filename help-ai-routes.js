@@ -6,6 +6,24 @@ const ROLES = new Set(['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','GATE_KEEPER',
 const WINDOW_MS = 5 * 60 * 1000;
 const REQUEST_LIMIT = 12;
 const limiter = new Map();
+let daily = {date:'',count:0};
+const CF_MODELS = new Set(['@cf/meta/llama-3.1-8b-instruct-fp8-fast','@cf/meta/llama-3.2-3b-instruct']);
+function providerConfig(env=process.env) {
+  if (env.ATTENDIGO_HELP_AI_PROVIDER === 'cloudflare') {
+    const account=String(env.ATTENDIGO_CLOUDFLARE_ACCOUNT_ID||'');
+    const model=env.ATTENDIGO_HELP_CLOUDFLARE_MODEL||'@cf/meta/llama-3.1-8b-instruct-fp8-fast';
+    return /^[a-f0-9]{32}$/i.test(account)&&env.ATTENDIGO_CLOUDFLARE_AI_TOKEN&&CF_MODELS.has(model)?{provider:'cloudflare',account,model,key:env.ATTENDIGO_CLOUDFLARE_AI_TOKEN}:null;
+  }
+  if (env.ATTENDIGO_HELP_AI_PROVIDER && env.ATTENDIGO_HELP_AI_PROVIDER !== 'openai') return null;
+  return env.ATTENDIGO_HELP_AI_API_KEY?{provider:'openai',key:env.ATTENDIGO_HELP_AI_API_KEY,model:env.ATTENDIGO_HELP_AI_MODEL||'gpt-4.1-mini'}:null;
+}
+function cloudflareQuota() {
+  const day=new Date().toISOString().slice(0,10);
+  if(daily.date!==day)daily={date:day,count:0};
+  const limit=Math.max(1,Math.min(500,Number(process.env.ATTENDIGO_HELP_AI_DAILY_LIMIT)||100));
+  if(daily.count>=limit)return false;
+  daily.count++;return true;
+}
 const privatePattern = /\b\d{12}\b|\b09\d{9}\b|\+63[\s-]?9\d{9}\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}/i;
 
 function allowed(req, res, next) {
@@ -46,11 +64,13 @@ function buildInstructions(role, question) {
 function registerHelpAiRoutes(app, authenticateSchoolClient) {
   app.get('/api/help/config', authenticateSchoolClient, allowed, (req,res) => {
     res.set('Cache-Control','no-store, private');
-    res.json({aiEnabled:Boolean(process.env.ATTENDIGO_HELP_AI_API_KEY)});
+    const config=providerConfig();
+    res.json({aiEnabled:Boolean(config),provider:config?.provider||null});
   });
   app.post('/api/help/ask', authenticateSchoolClient, allowed, async (req,res) => {
     res.set('Cache-Control','no-store, private');
-    if (!process.env.ATTENDIGO_HELP_AI_API_KEY) return res.status(503).json({error:'AI support is not configured. Use the built-in guide.'});
+    const config=providerConfig();
+    if (!config) return res.status(503).json({error:'AI support is not configured. Use the built-in guide.'});
     const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
     if (!question || question.length > 320 || privatePattern.test(question))
       return res.status(400).json({error:'Ask a brief system question without personal details, LRNs, phone numbers or email addresses.'});
@@ -59,19 +79,35 @@ function registerHelpAiRoutes(app, authenticateSchoolClient) {
     if (!library.match(question, req.auth.role))
       return res.status(422).json({error:'This question is not covered by the verified Attendigo guide.'});
     if (!quota(req)) return res.status(429).json({error:'Help question limit reached. Please try again later.'});
+    if(config.provider==='cloudflare'&&!cloudflareQuota())return res.status(429).json({error:'Daily help AI request budget reached. Use the built-in guide.'});
+    const topic=library.match(question,req.auth.role);
+    const language={en:'English',fil:'Filipino',ceb:'Cebuano'}[req.body?.language]||'English';
+    const instructions=buildInstructions(req.auth.role,topic.keywords[0])+'\nExplain in '+language+'; preserve exact UI labels. Never infer user-specific records.';
+    const safeInput='Explain the verified steps and troubleshooting notes for: '+topic.title;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 11000);
     try {
+      if(config.provider==='cloudflare') {
+        const result=await fetch('https://api.cloudflare.com/client/v4/accounts/'+config.account+'/ai/run/'+config.model,{
+          method:'POST',signal:controller.signal,headers:{Authorization:'Bearer '+config.key,'Content-Type':'application/json'},
+          body:JSON.stringify({messages:[{role:'system',content:instructions},{role:'user',content:safeInput}],max_tokens:300,temperature:0.1})
+        });
+        if(!result.ok)return res.status(result.status===429?429:502).json({error:'Cloudflare help AI is unavailable. Use the built-in guide.'});
+        const json=await result.json();
+        const answer=typeof json.result?.response==='string'?json.result.response.trim().slice(0,2400):'';
+        if(json.success!==true||!answer)return res.status(502).json({error:'AI guidance was unavailable. Use the built-in guide.'});
+        return res.json({answer});
+      }
       const result = await fetch('https://api.openai.com/v1/responses', {
         method:'POST',signal:controller.signal,
-        headers:{'Authorization':'Bearer '+process.env.ATTENDIGO_HELP_AI_API_KEY,
+        headers:{'Authorization':'Bearer '+config.key,
           'Content-Type':'application/json'},
         body: JSON.stringify({
-          model:process.env.ATTENDIGO_HELP_AI_MODEL || 'gpt-4.1-mini',
+          model:config.model,
           store:false,
           max_output_tokens:400,
-          instructions:buildInstructions(req.auth.role,question),
-          input:[{role:'user',content:question}]
+          instructions,
+          input:[{role:'user',content:safeInput}]
         })
       });
       if (!result.ok) return res.status(502).json({error:'AI support is temporarily unavailable. Use the built-in guide.'});
@@ -86,4 +122,4 @@ function registerHelpAiRoutes(app, authenticateSchoolClient) {
     } finally { clearTimeout(timer); }
   });
 }
-module.exports = {registerHelpAiRoutes,buildInstructions};
+module.exports = {registerHelpAiRoutes,buildInstructions,providerConfig};

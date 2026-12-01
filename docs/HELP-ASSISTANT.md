@@ -68,3 +68,35 @@ The currently verified topics are grounded in:
 Whenever a menu, button, role permission or API workflow changes, update `public/attendigo-help-topics.js` and run `node --test tests/attendigo-help-accuracy.test.js tests/attendigo-help.test.js` before release.
 
 Unknown questions are **not** sent to an optional generative model. If the user's actual menu is hidden, Help Guide explains that the feature is unavailable rather than pretending to perform it. A matching guide is not proof that an unauthorized action can be submitted; server-side permissions remain authoritative. The system is not guaranteed to answer every possible question about Attendigo, and the guide cannot certify DepEd legal compliance.
+
+## Visual guide and Cloudflare (production release candidate)
+
+Approved topics now show a small navigation map and **Guide me on my screen**.
+The guide points to real, role-checked interface controls. It opens only
+navigation drawers/groups, never attendance, QR issuance, approval or
+submission actions. Next/Back and Escape dismiss the temporary coachmark.
+If a target is unavailable, the guide states that instead of guessing. The
+guide hides in Classroom Toolkit Focus Mode. No live user screenshots,
+field values or records are collected or sent to AI.
+
+The first release supports real multi-step anchors for personal DTR, class
+attendance, SF2, student Portal Accounts, Lunch QR and three Classroom
+Toolkit tools. Remaining approved topics have guided navigation and written
+steps. Existing voice and offline catalog are retained. Student/parent
+portal integration, screenshot assets and Super Admin editing remain follow-ups.
+
+For optional Cloudflare AI, set these server-side production secrets:
+- ATTENDIGO_HELP_AI_PROVIDER=cloudflare
+- ATTENDIGO_CLOUDFLARE_ACCOUNT_ID
+- ATTENDIGO_CLOUDFLARE_AI_TOKEN
+- optional ATTENDIGO_HELP_CLOUDFLARE_MODEL (default @cf/meta/llama-3.1-8b-instruct-fp8-fast)
+- optional ATTENDIGO_HELP_AI_DAILY_LIMIT (default 100 attempts per process per UTC day, maximum 500)
+
+Use a Workers Free account if no charges are allowed. The application cap is
+process-local, not a billing guarantee; Cloudflare enforces account limits.
+No automatic fallback to a paid provider when Cloudflare is selected.
+Only verified topic titles, role-specific approved steps, and a fixed
+explanation request go to AI, not the raw question or any user records.
+Simple queries are answered locally; asking why/explain or following up may
+use the optional AI. AI explanations are supplemental; the actual
+illustration and live anchors come exclusively from the approved catalog.
