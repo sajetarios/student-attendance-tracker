@@ -2,17 +2,82 @@
 (function(){
 'use strict';
 if(window.AttendigoQuizBattleStaging)return;
-const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href='/quickplay-quiz-battle-staging.css?v=4';document.head.append(stylesheet);
+const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href='/quickplay-quiz-battle-staging.css?v=6';document.head.append(stylesheet);
 const BASE='/api/teacher/quickplay/quiz';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const choices=['A','B','C','D'];
 const state={
  packs:[],loaded:false,loading:false,generating:false,error:'',mode:'packs',selected:'',
- count:3,durationSeconds:20,topic:'',questions:[],aiEnabled:false,
+ count:3,durationSeconds:20,topic:'',questions:[],aiEnabled:false,visualEnabled:false,
  pdfFile:null,pdfName:'',pdfConsent:false,maxPdfBytes:3*1024*1024,
+ pdfLoading:false,pdfDocument:null,pdfPageCount:0,pdfCurrentPage:1,pdfPagePreview:null,pdfSelectedPages:[],
  approved:true,aiDraft:false,review:false,reviewedOnce:false,editing:-1
 };
 const clone=x=>JSON.parse(JSON.stringify(x));
+
+const math=v=>window.AttendigoQuizMath?.format?.(v)||esc(v);
+const safeVisual=v=>v?.mime==='image/jpeg'&&typeof v.dataUrl==='string'&&
+ /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v.dataUrl)&&v.dataUrl.length<230000;
+function visualImage(v,student=false){
+ if(!safeVisual(v))return '';
+ return '<figure class="qb-question-visual'+(student?' qb-student-visual':'')+'">'+
+  '<img loading="lazy" alt="'+esc(v.alt||'Source lesson illustration')+'" src="'+esc(v.dataUrl)+'">'+
+  '<figcaption><span>'+esc(v.alt||'Lesson illustration')+'</span>'+
+  '<button type="button" data-qp-zoom="'+(student?'student':'teacher')+'" aria-label="Expand or reduce lesson illustration">⤢ Enlarge</button></figcaption></figure>';
+}
+function clearPdfDocument(){
+ const old=state.pdfDocument;
+ state.pdfDocument=null;state.pdfPageCount=0;state.pdfCurrentPage=1;
+ state.pdfPagePreview=null;state.pdfSelectedPages=[];state.pdfLoading=false;
+ if(old)Promise.resolve(old.destroy()).catch(()=>{});
+}
+let pdfSequence=0;
+async function preparePdf(file,render){
+ const n=++pdfSequence;
+ clearPdfDocument();
+ state.pdfLoading=true;state.error='';render();
+ let doc=null;
+ try{
+  if(!window.AttendigoVisualPdfStaging?.load)throw Error('The PDF preview library is not available. Reload the page.');
+  doc=await window.AttendigoVisualPdfStaging.load(file);
+  if(n!==pdfSequence||state.pdfFile!==file){await doc.destroy();return;}
+  state.pdfDocument=doc;state.pdfPageCount=doc.pageCount;state.pdfSelectedPages=[1];
+  state.pdfPagePreview=await doc.getPage(1);
+  if(n!==pdfSequence||state.pdfFile!==file)return;
+ }catch(e){
+  if(n!==pdfSequence)return;
+  state.error=e.message||'Could not preview this lesson PDF.';
+  state.pdfSelectedPages=[];
+ }finally{if(n===pdfSequence){state.pdfLoading=false;render();}}
+}
+async function selectPdfPage(n,render){
+ if(state.pdfLoading||!state.pdfDocument||n<1||n>state.pdfPageCount)return;
+ state.pdfLoading=true;state.error='';render();
+ try{state.pdfPagePreview=await state.pdfDocument.getPage(n);state.pdfCurrentPage=n;}
+ catch(e){state.error=e.message||'Could not display this PDF page.';}
+ finally{state.pdfLoading=false;render();}
+}
+async function generateVisualPdf(){
+ if(state.generating||state.pdfLoading)return;
+ if(!state.pdfDocument||!state.pdfSelectedPages.length){state.error='Select at least one lesson page.';redraw();return;}
+ if(!state.pdfConsent){state.error='Confirm your selected pages contain no confidential or student information.';redraw();return;}
+ state.generating=true;state.error='';redraw();
+ try{
+  const pages=await Promise.all([...state.pdfSelectedPages].sort((a,b)=>a-b)
+    .map(n=>state.pdfDocument.getPage(n)));
+  const response=await fetch(BASE+'/visual-from-pdf',{
+   method:'POST',credentials:'same-origin',cache:'no-store',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({pages,count:state.count,teacherConsent:true})
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw Error(data.error||'Cloudflare visual quiz generation failed.');
+  installGenerated(data);
+  resetPrivateFile();
+ }catch(e){state.error=e.message||'Visual question generation was unavailable.';state.questions=[];}
+ finally{state.generating=false;redraw();}
+}
+
 let redraw=()=>{};
 async function getPacks(){
  if(state.loaded||state.loading)return;
@@ -23,6 +88,7 @@ async function getPacks(){
   if(!res.ok)throw Error(data.error||'Could not load starter questions.');
   state.packs=Array.isArray(data.packs)?data.packs:[];
   state.aiEnabled=!!data.aiEnabled;
+  state.visualEnabled=!!data.visualEnabled;
   if(Number.isSafeInteger(data.maxPdfBytes)&&data.maxPdfBytes>0)state.maxPdfBytes=data.maxPdfBytes;
   state.loaded=true;
   if(state.packs.length&&!state.selected)choosePack(state.packs[0].id,false);
@@ -69,6 +135,7 @@ async function generate(){
  finally{state.generating=false;redraw();}
 }
 async function generatePdf(){
+ if(state.visualEnabled)return generateVisualPdf();
  if(state.generating)return;
  const file=state.pdfFile;
  if(!state.aiEnabled){state.error='The AI key must be configured on staging before generating from PDF.';redraw();return;}
@@ -113,11 +180,13 @@ function change(event,render){
     state.pdfFile=file;state.pdfName=file.name;
    }
   }
-  render();
+  if(state.visualEnabled&&state.pdfFile)void preparePdf(state.pdfFile,render);
+  else{++pdfSequence;clearPdfDocument();render();}
  }
  if(el.matches('[data-qb-pdf-consent]')){state.pdfConsent=el.checked;render();}
 }
 function resetPrivateFile(){
+ ++pdfSequence;clearPdfDocument();
  state.pdfFile=null;state.pdfName='';state.pdfConsent=false;
 }
 
