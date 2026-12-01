@@ -1496,7 +1496,21 @@
       if (this.canvasCleanup) { this.canvasCleanup(); this.canvasCleanup = null; }
       this.presentationFocus = document.activeElement;
       this.presentationTool = TOOLS.some((tool) => tool.id === this.state.view) ? this.state.view : 'tasks';
-      const overlay = document.createElement('section');
+      // iPadOS native fullscreen reserves a downward swipe for exiting. Drawing
+      // and scrolling must not dismiss the classroom, so use the browser's modal
+      // top layer (a viewport-sized focus view) on Apple touch devices instead.
+      const nav = window.navigator || {};
+      const appleTouch = /iPad|iPhone|iPod/i.test(nav.userAgent || '') ||
+        (/Mac/i.test(`${nav.platform || ''} ${nav.userAgent || ''}`) && Number(nav.maxTouchPoints) > 1);
+      const dialog = appleTouch ? document.createElement('dialog') : null;
+      const overlay = dialog && typeof dialog.showModal === 'function' ? dialog : document.createElement('section');
+      if (overlay === dialog) {
+        Object.assign(overlay.style, { margin: '0', border: '0', maxWidth: 'none', maxHeight: 'none' });
+        overlay.addEventListener('cancel', (event) => {
+          event.preventDefault();
+          if (this.overlay === overlay) this.closePresentation();
+        });
+      }
       overlay.className = 'ctk-classroom';
       overlay.setAttribute('role', 'dialog');
       overlay.setAttribute('aria-modal', 'true');
@@ -1508,9 +1522,15 @@
       this.content.inert = true;
       this.content.setAttribute('aria-hidden', 'true');
       this.element.appendChild(overlay);
+      if (overlay === dialog) {
+        try { overlay.showModal(); } catch (_) {
+          // Older or restricted browsers still get the existing fixed focus view.
+          overlay.setAttribute('open', '');
+        }
+      }
       this.syncPresentation();
       overlay.querySelector('[data-action="classroom-exit"]').focus({ preventScroll: true });
-      if (typeof overlay.requestFullscreen === 'function') {
+      if (!appleTouch && typeof overlay.requestFullscreen === 'function') {
         try {
           const request = overlay.requestFullscreen();
           if (request && typeof request.then === 'function') request.then(() => {
@@ -1558,6 +1578,7 @@
       if (document.fullscreenElement === overlay && document.exitFullscreen) {
         try { const result = document.exitFullscreen(); if (result && result.catch) result.catch(() => {}); } catch (_) { /* Browser already left fullscreen. */ }
       }
+      if (overlay.open && typeof overlay.close === 'function') overlay.close();
       overlay.remove();
       this.content.inert = false;
       this.content.removeAttribute('aria-hidden');
