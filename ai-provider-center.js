@@ -1,6 +1,12 @@
 'use strict';
 const { createCipheriv, createDecipheriv, randomBytes } = require('node:crypto');
 
+const CLOUDFLARE_RECOMMENDED_MODEL='@cf/google/gemma-4-26b-a4b-it';
+const CLOUDFLARE_MODELS=Object.freeze([
+  {id:CLOUDFLARE_RECOMMENDED_MODEL,label:'Gemma 4 — Recommended (QuickPlay)'},
+  {id:'@cf/meta/llama-4-scout-17b-16e-instruct',label:'Llama 4 Scout — Alternative'}
+]);
+
 const PROVIDERS = Object.freeze({
   openai:{name:'OpenAI',pdf:true,url:'https://api.openai.com/v1/responses'},
   gemini:{name:'Google Gemini',pdf:true,url:'https://generativelanguage.googleapis.com/v1beta/models/'},
@@ -48,7 +54,7 @@ function endpoint(provider){
 function normalizeSlot(input,previous){
   if(input==null)return null;
   if(typeof input!=='object'||Array.isArray(input)||typeof input.provider!=='string'||!own(PROVIDERS,input.provider))throw fault(400,'Choose a supported provider.');
-  const provider=input.provider,model=String(input.model||'').trim();
+  const provider=input.provider,model=String(input.model||'').trim()||(input.provider==='cloudflare'?CLOUDFLARE_RECOMMENDED_MODEL:'');
   const modelPattern=provider==='cloudflare'?/^@(cf|hf)\/[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+$/:/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,159}$/;
   if(model.length>160||!modelPattern.test(model))throw fault(400,'Enter a valid provider model identifier.');
   endpoint(provider);
@@ -158,7 +164,14 @@ async function callProvider(slot,input,instructions,schema,mode,fetcher=fetch){
     const r=await fetcher(request.url,{method:'POST',headers:request.headers,body:JSON.stringify(request.body),signal:controller.signal,redirect:'error'});
     if(!r.ok){
       const temporary=[401,402,403,404,408,429].includes(r.status)||r.status>=500;
-      throw fault(temporary?503:422,'The selected AI provider rejected the request. Check the configured model, credentials, quota or document compatibility.',temporary);
+      const diagnostic=slot.provider==='cloudflare'?(
+        r.status===401||r.status===403?'Cloudflare denied access. Check the account ID, Workers AI token and account permissions.':
+        r.status===404?'Cloudflare could not find the account or model. Check the account ID and selected model.':
+        r.status===402||r.status===429?'Cloudflare usage, billing or rate limit reached. Check the Workers AI quota.':
+        r.status>=500?'Cloudflare Workers AI is temporarily unavailable. Try again later.':
+        'Cloudflare rejected the request. Check model compatibility and the Workers AI configuration.'
+      ):'The selected AI provider rejected the request. Check the configured model, credentials, quota or document compatibility.';
+      throw fault(temporary?503:422,diagnostic,temporary);
     }
     const data=await r.json();
     if(slot.provider==='cloudflare'&&data.success===false)throw fault(503,'Cloudflare Workers AI rejected the request. Check the account, token and quota.',true);
@@ -169,7 +182,7 @@ async function callProvider(slot,input,instructions,schema,mode,fetcher=fetch){
   }catch(e){
     if(e.status)throw e;
     // Upstream exception text can contain credentials or request URLs.
-    throw fault(e.name==='AbortError'?504:503,'The AI provider is temporarily unavailable.',true);
+    throw fault(e.name==='AbortError'?504:503,e.name==='AbortError'?'AI connection timed out. The provider may be busy; try again later.':'The AI provider is temporarily unavailable.',true);
   }finally{clearTimeout(timeout);}
 }
 async function run(pool,{input,instructions,schema,mode,validate}){
@@ -221,7 +234,7 @@ function registerPlatformAiRoutes(app,pool,{authenticatePlatform,requirePlatform
     return {version,updatedAt:updated_at,enabled:settings.enabled,primary:publicSlot(settings.primary),fallback:publicSlot(settings.fallback),
       effective:publicSlot(effective(settings)),legacy:!settings.primary&&Boolean(legacySlot()),vaultReady:Boolean(encryptionKey()),
       monthlyLimit:settings.monthlyLimit,attempts:usage.rows[0]?.attempts||0,history:history.rows,
-      providers:Object.entries(PROVIDERS).filter(([id])=>id!=='custom'||Boolean(process.env.ATTENDIGO_AI_CUSTOM_CHAT_URL)).map(([id,p])=>({id,name:p.name,pdfSupported:p.pdf}))};
+      providers:Object.entries(PROVIDERS).filter(([id])=>id!=='custom'||Boolean(process.env.ATTENDIGO_AI_CUSTOM_CHAT_URL)).map(([id,p])=>({id,name:p.name,pdfSupported:p.pdf,...(id==='cloudflare'?{recommendedModel:CLOUDFLARE_RECOMMENDED_MODEL,models:CLOUDFLARE_MODELS}:{} )}))};
   }));
   const lastTest=new Map();
   function throttle(actor){

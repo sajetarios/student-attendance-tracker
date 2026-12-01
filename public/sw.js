@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v527-compact-ob-leave-coverage";
+const CACHE = "attendigo-v528-ai-ob-leave-gate";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -234,7 +234,7 @@ const SHELL = [
   "/parent-admin.css?v=8",
   "/schedule-mobile-layout.css?v=1",
   "/weekly-list-mobile.css?v=1",
-  "/platform-ai-ui.js?v=1",
+  "/platform-ai-ui.js?v=2",
   "/question-maker-ui.js?v=1",
   "/platform-plans-ui.js?v=8",
   "/platform-school-health.js?v=2"
