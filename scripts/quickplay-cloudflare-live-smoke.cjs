@@ -19,9 +19,13 @@ async function main(){
   console.log('[CF-MATH-EVAL] missing_credentials');
   return;
  }
+ const requested=process.env.ATTENDIGO_CF_EVAL_KIND||'both';
+ if(!['both','pdf','image'].includes(requested)){
+  console.log('[CF-MATH-EVAL] unsupported_test_kind');return;
+ }
  const tests=[
-  {kind:'pdf',name:'synthetic-grade8-line.pdf',bytes:mathLessonPdf()},
-  {kind:'image',name:'synthetic-coordinate-line.png',bytes:mathGraphPng()}
+  ...(requested==='both'||requested==='pdf'?[{kind:'pdf',name:'synthetic-grade8-line.pdf',bytes:mathLessonPdf()}]:[]),
+  ...(requested==='both'||requested==='image'?[{kind:'image',name:'synthetic-coordinate-line.png',bytes:mathGraphPng()}]:[])
  ];
  for(const item of tests){
   try{
@@ -47,7 +51,7 @@ async function main(){
    }));
   }
  }
- console.log('[CF-MATH-EVAL] finished_two_trials_no_paid_fallback');
+ console.log('[CF-MATH-EVAL] '+JSON.stringify({finished:true,trials:tests.length,paidFallback:false}));
 }
 if(require.main===module){
  main().catch(()=>{console.log('[CF-MATH-EVAL] unexpected_failure');process.exitCode=1;});
