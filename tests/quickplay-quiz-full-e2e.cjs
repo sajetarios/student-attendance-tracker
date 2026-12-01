@@ -282,6 +282,9 @@ async function main(){
     await teacherPage.locator('[data-qb-pdf-file]').setInputFiles({
       name:'lesson.pdf',mimeType:'application/pdf',buffer:pdfBytes
     });
+    check(await teacherPage.locator('.qb-pdf-selected').count()===1,'uploaded PDF name is visible');
+    check(await teacherPage.locator('[data-qb-pdf-file]').count()===0,'selected file must not also show an empty file picker');
+    check(await teacherPage.locator('[data-qp="quiz-pdf-clear"]').count()===1,'teacher can replace the PDF');
     check(await teacherPage.locator('[data-qp="quiz-generate-pdf"]').isDisabled(),'PDF upload requires explicit privacy confirmation');
     await teacherPage.locator('[data-qb-pdf-consent]').check();
     await teacherPage.locator('[data-qp="quiz-generate-pdf"]').click();
