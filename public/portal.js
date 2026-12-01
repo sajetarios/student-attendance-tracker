@@ -2804,7 +2804,17 @@ function coverageStatusLabel(status) {
         CALENDAR_EXCEPTION:'the school calendar needs review',
         MORNING_ARRIVAL_UNCONFIRMED:'a morning arrival was not established'
       };
-      const statusNote = result.obContext
+      const classification = result.gateClassification;
+      const approvedLeaveRemark = classification?.kind === 'LEAVE_REMARK';
+      const obRemark = classification?.kind === 'OB_REMARK';
+      const obMovement = classification?.movement || result.obContext?.movement;
+      const statusNote = approvedLeaveRemark
+        ? ' APPROVED LEAVE — REMARK ONLY. Verified physical movement saved; no official DTR slot was created. Authorized reconciliation is required.'
+        : obRemark
+        ? ' Approved OB '+(obMovement==='OB_EXIT'?'departure':'return')+' recorded as verified gate evidence, not a DTR slot.'+(classification.reviewRequired?' Timing needs authorized review.':'')
+        : classification?.kind==='REVIEW_REQUIRED'
+        ? ' Official DTR not auto-filled; '+(reviewReasons[classification.reason] || 'the record needs authorized review')+'.'
+        : result.obContext
         ? ' Approved OB '+(result.obContext.movement==='OB_EXIT'?'departure':'return')+' recorded as gate evidence; DTR remarks reflect the movement.'+(result.obContext.reviewRequired?' Timing needs authorized review.':'')
         : verifiedDtr
         ? ' Official DTR ' + dtrLabel + ' saved automatically.'
@@ -2812,10 +2822,14 @@ function coverageStatusLabel(status) {
           (reviewReasons[result.autoDtr?.reason] || 'the record needs review') + '.';
       $('studentScanFeedback').textContent = name + ': gate ' + label + ' saved.' + statusNote;
       $('studentScanFeedback').className = 'scanner-feedback is-success';
-      showToast(result.obContext
+      showToast(approvedLeaveRemark
+        ? 'APPROVED LEAVE — REMARK ONLY · '+name
+        : obRemark
+        ? 'OB '+(obMovement==='OB_EXIT'?'EXIT':'RETURN')+' — REMARK ONLY · '+name
+        : result.obContext && !classification
         ? 'OB '+(result.obContext.movement==='OB_EXIT'?'EXIT':'RETURN')+' RECORDED — '+name
         : verifiedDtr
-        ? 'GATE + DTR SAVED — ' + name + ' · ' + dtrLabel
+        ? 'DTR VERIFIED — ' + name + ' · ' + dtrLabel
         : 'GATE SAVED — DTR REVIEW NEEDED · ' + name);
       scannedTeacher = null;
       $('studentScanNotice').hidden = true;
