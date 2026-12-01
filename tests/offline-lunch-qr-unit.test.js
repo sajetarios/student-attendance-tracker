@@ -428,3 +428,20 @@ test('offline QR encoder bundle, migration 109, portal UI, SW cache, and reliabi
   assert.match(scanner, /enqueueForVerifiedClaims/);
   assert.match(scanner, /signLunchClaim/);
 });
+
+
+test('integrated Lunch QR preserves production presenter self-service and existing migration history', () => {
+  const portal = read('public/portal.html');
+  const ui = read('public/staff-lunch-ui.js');
+  const migrate = read('scripts/migrate.js');
+  for (const id of ['staffLunchSelfOut', 'staffLunchSelfIn', 'staffLunchScannerCard', 'staffLunchIssueQr']) {
+    assert.equal(portal.split('id="' + id + '"').length - 1, 1, id + ' must appear exactly once');
+  }
+  assert.ok(ui.includes('/api/staff-attendance/lunch/self/status'));
+  assert.ok(ui.includes('/api/staff-attendance/lunch/self'));
+  assert.ok(ui.includes('disableSelfOffline'));
+  assert.ok(ui.includes('signOfflineTokenForSlot'));
+  const migrations = ['106_classroom_live_activities.sql', '107_presenter_self_gps_verification.sql', '109_offline_lunch_qr_attendance.sql'];
+  assert.ok(migrations.every(name => migrate.includes(name)));
+  assert.ok(migrations.every((name, index) => index === 0 || migrate.indexOf(migrations[index-1]) < migrate.indexOf(name)));
+});

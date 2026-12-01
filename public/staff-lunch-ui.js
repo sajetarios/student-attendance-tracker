@@ -341,9 +341,15 @@
         selfStatus.textContent=message;
         selfStatus.classList.toggle('is-error',error);
       };
+      function disableSelfOffline(){
+        Object.values(selfButtons).forEach(button=>{if(button)button.disabled=true;});
+        selfMessage('Personal lunch punches require a server connection. Your assigned presenter QR can still work offline.');
+      }
       async function refreshSelf(){
+        if(!isNetworkOnline()){disableSelfOffline();return;}
         try{
           const result=await request('/api/staff-attendance/lunch/self/status');
+          if(!isNetworkOnline()){disableSelfOffline();return;}
           const events=Array.isArray(result.events)?result.events:[];
           const granted=new Set(result.authorizedSlots||[]);
           for(const entry of ['AM_OUT','PM_IN']){
@@ -364,6 +370,7 @@
       for(const [entry,button] of Object.entries(selfButtons)){
         button?.addEventListener('click',async()=>{
           if(selfBusy||button.disabled)return;
+          if(!isNetworkOnline()){disableSelfOffline();return;}
           selfBusy=true;
           Object.values(selfButtons).forEach(b=>{if(b)b.disabled=true;});
           selfMessage('Collecting fresh department GPS location for your own '+slotLabel(entry)+'…');
@@ -382,6 +389,7 @@
         });
       }
       void refreshSelf();
+      window.addEventListener?.('attendigo:connectivity-change',()=>{if(!selfBusy)void refreshSelf();});
       async function signOfflineTokenForSlot(slotName, position) {
         const ctx = await readOfflinePresenterContext();
         if (!ctx?.claims) {
