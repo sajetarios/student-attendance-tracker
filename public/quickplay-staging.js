@@ -105,7 +105,7 @@
   }
   function voteBoard() {
     if(!state.vote.started) return votePrep();
-    const counts=state.vote.votes, total=counts[0]+counts[1], a=total?Math.round(100*counts[0]/total):50, b=100-a;
+    const counts=state.vote.votes, total=counts[0]+counts[1], a=total?Math.round(100*counts[0]/total):0, b=total?100-a:0;
     return '<span class="qp-playtitle">LIVE CLASSROOM SHOWDOWN</span>'+
       '<div class="qp-board-heading">This <em>or</em> That?</div>'+
       '<div class="qp-vote-choices">'+state.vote.labels.map((label,i) =>
@@ -164,7 +164,7 @@
       '<aside class="qp-sidebar">'+timerActions+how+'<div class="qp-info">'+
       '<h3>🖥️ Classroom screen</h3><p>Show only this game, enlarged for your class.</p>'+
       button(state.project?'Exit Classroom View':'▶ Classroom View', 'present',
-        (canPresent?'':' disabled')+' class="qp-btn qp-full qp-btn-accent"')+
+        (canPresent?'':' disabled')+' data-variant="accent" data-full="true"')+
       (canPresent?'':'<p class="qp-progress-note">Set the secret word first.</p>')+
       '</div></aside></div>';
   }
