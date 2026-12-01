@@ -4,6 +4,7 @@
 const {randomUUID}=require('node:crypto');
 const {certifiedSession}=require('./staff-leave-sessions');
 const {checkTeacherAvailability}=require('./teacher-availability');
+const {lockStaffAuthorization}=require('./attendance-authorization-conflicts');
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const DATE=/^\d{4}-\d{2}-\d{2}$/;
 const MAX=300;
@@ -90,7 +91,7 @@ async function availableTeachers(db,schoolId,row,p,reviewerId){
       OR EXISTS(SELECT 1 FROM school_calendar_exceptions ce JOIN school_calendar_exception_periods cep ON cep.school_id=ce.school_id AND cep.exception_id=ce.exception_id
        WHERE ce.school_id=p.school_id AND ce.calendar_date=$5::date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS') AND cep.period_id=p.period_id))
     AND (EXISTS(SELECT 1 FROM teacher_period_assignments ta WHERE ta.school_id=p.school_id AND ta.period_id=p.period_id AND ta.teacher_user_id=u.user_id)
-     OR EXISTS(SELECT 1 FROM teacher_period_substitutions ts WHERE ts.school_id=p.school_id AND ts.period_id=p.period_id AND ts.substitute_teacher_user_id=u.user_id AND ts.status='ACTIVE' AND $5::date BETWEEN ts.start_date AND ts.end_date)))))
+     OR EXISTS(SELECT 1 FROM teacher_period_substitutions ts WHERE ts.school_id=p.school_id AND ts.period_id=p.period_id AND ts.substitute_teacher_user_id=u.user_id AND ts.status='ACTIVE' AND $5::date BETWEEN ts.start_date AND ts.end_date))))
  )
  ORDER BY u.display_name,u.user_id LIMIT 150`,[schoolId,row.department_id,row.staff_user_id,reviewerId||row.staff_user_id,p.classDate,p.startTime,p.endTime]);
  return q.rows;
@@ -131,7 +132,7 @@ async function validatePlan(db,schoolId,row,reviewerId,choices){
   const t=(await availableTeachers(db,schoolId,row,p,reviewerId)).find(t=>t.userId===choice.substituteUserId);
   if(!t)throw Error('Substitute no longer available. Refresh coverage.');
   if(checked.some(c=>c.classDate===p.classDate&&c.substituteUserId===choice.substituteUserId&&c.startTime<p.endTime&&c.endTime>p.startTime))throw Error('Substitute has overlapping coverage choices.');
-  checked.push({...choice,startTime:p.startTime,endTime:p.endTime});
+  checked.push({...choice,startTime:p.startTime,endTime:p.endTime,substituteName:t.displayName});
  }
  return checked;
 }
@@ -141,7 +142,9 @@ async function applyPlan(db,schoolId,row,reviewerId,plan,session){
  let assigned=0,unavailable=0;
  for(const c of plan){
   const p=periods.find(p=>p.periodId===c.periodId&&p.classDate===c.classDate&&p.canAssign&&p.startTime===c.startTime&&p.endTime===c.endTime);
-  if(!p||!(await availableTeachers(db,schoolId,row,p,reviewerId)).some(t=>t.userId===c.substituteUserId)){unavailable++;continue;}
+  if(!p){unavailable++;continue;}
+  await lockStaffAuthorization(db,schoolId,c.substituteUserId);
+  if(!(await availableTeachers(db,schoolId,row,p,reviewerId)).some(t=>t.userId===c.substituteUserId)){unavailable++;continue;}
   const id=randomUUID();
   const result=await db.query(`INSERT INTO schedule_day_adjustments
     (adjustment_id,school_id,period_id,school_date,adjustment_type,teacher_user_id,reason_type,notes,created_by_user_id)
