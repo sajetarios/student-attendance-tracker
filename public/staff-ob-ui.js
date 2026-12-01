@@ -101,6 +101,48 @@
       </div><div class="staff-lunch-controls" data-actions></div></div>
       <div class="staff-ob-coverage" hidden></div>`;
      const actions=item.querySelector('[data-actions]');
+     const previewMode=user.role==='DEPARTMENT_HEAD'&&ob.status==='PENDING_HEAD'&&ob.staffUserId!==user.userId&&['TEACHER','SCHOOL_ADMIN'].includes(ob.staffRole);
+     let previewReady=false,previewLoading=false,previewRows=[];
+     const selected=new Map();
+     const panel=item.querySelector('.staff-ob-coverage');
+     async function previewCoverage(){
+      if(previewLoading)return;
+      previewLoading=true;previewReady=false;panel.hidden=false;panel.textContent='Checking affected classes and available teachers…';
+      try{
+       const data=await call(api+'/'+encodeURIComponent(ob.requestId)+'/coverage-preview');
+       previewRows=Array.isArray(data.coverage)?data.coverage:[];
+       selected.clear();panel.replaceChildren();
+       const summary=document.createElement('p');summary.setAttribute('role','status');summary.style.fontWeight='650';
+       const update=()=>{summary.textContent=previewRows.length+' affected class(es) · '+selected.size+' proposed substitute(s) · '+(previewRows.length-selected.size)+' uncovered';};
+       update();panel.append(summary);
+       if(!previewRows.length){const p=document.createElement('p');p.textContent='No scheduled classes affected.';panel.append(p);}
+       else {
+        const info=document.createElement('p');info.textContent='Select provisional substitutes before recommending. Assignments activate only after Principal authorization and availability revalidation.';panel.append(info);
+        previewRows.forEach(period=>{
+         const line=document.createElement('div');line.className='staff-ob-coverage-row';
+         const description=document.createElement('span');description.textContent=period.classDate+' · '+period.gradeLevel+' '+period.section+' · '+(period.periodName||'Class')+' ('+displayClock(period.startTime)+'–'+displayClock(period.endTime)+')';
+         const select=document.createElement('select');select.setAttribute('aria-label','Proposed substitute for '+description.textContent);
+         select.style.cssText='max-width:100%;min-width:0;min-height:40px;';
+         const candidates=Array.isArray(period.substitutes)?period.substitutes:[];
+         const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent=candidates.length?candidates.length+' available · Select substitute':'No available substitute';select.append(placeholder);
+         candidates.forEach(t=>{const option=document.createElement('option');option.value=t.userId;option.textContent=t.displayName||'Teacher';select.append(option);});
+         select.disabled=!candidates.length;
+         const key=period.periodId+':'+period.classDate;
+         select.addEventListener('change',()=>{
+          const value=select.value;
+          if(value&&[...selected.values()].some(p=>p.key!==key&&p.substituteUserId===value&&p.classDate===period.classDate&&p.startTime<period.endTime&&p.endTime>period.startTime)){
+           select.value=selected.get(key)?.substituteUserId||'';say('This teacher already has overlapping proposed coverage.',true);return;
+          }
+          if(value)selected.set(key,{key,periodId:period.periodId,classDate:period.classDate,startTime:period.startTime,endTime:period.endTime,substituteUserId:value});
+          else selected.delete(key);update();
+         });
+         line.append(description,select);panel.append(line);
+        });
+       }
+       previewReady=true;
+      }catch(e){panel.textContent='Class assessment unavailable: '+e.message+' Use Review affected classes to retry.';}
+      finally{previewLoading=false;}
+     }
      if(ob.completionStatus){
       const detail=document.createElement('p');detail.textContent='OB completion: '+String(ob.completionStatus).replaceAll('_',' ')+' · '+date(ob.completionAt)+(ob.completionReference?' · Evidence: '+ob.completionReference:'')+(ob.completionReason?' · Reason: '+ob.completionReason:'')+(ob.completionHeadNote?' · Department note: '+ob.completionHeadNote:'')+(ob.completionDecisionNote?' · Decision: '+ob.completionDecisionNote:'');
       item.querySelector('.section-toolbar > div').append(detail);
@@ -111,6 +153,7 @@
      }
      async function decide(kind,decision){
       if(busy)return;
+      if(previewMode&&kind==='recommend'&&decision==='RECOMMEND'&&!previewReady){say('Review affected classes before recommending.',true);void previewCoverage();return;}
       if(!window.AppDialog){say('The review dialog could not load. Refresh Attendigo before recording a decision.',true);return;}
       busy=true;
       const controls=[...actions.querySelectorAll('button')];
@@ -119,19 +162,24 @@
       let saved=false;
       try{
        const completion=kind==='completion-recommend';
-       const note=await window.AppDialog.prompt(label+' this '+(completion?'OB completion':'Official Business request')+' for '+(ob.staffName||'this staff member')+'? '+(completion&&decision==='REJECT'?'Provide a rejection reason.':'Add an optional decision note (maximum 1000 characters).'),'',{
-        title:label+' Official Business request',label:'Decision note (optional)',inputType:'textarea',maxLength:1000,
-        validate:value=>value.length<=1000&&(!completion||decision!=='REJECT'||value.trim().length>0)||'Enter a valid note (maximum 1000 characters).',confirmText:label,variant:decision==='REJECT'?'danger':undefined
+       const needsCoverageNote=previewMode&&kind==='recommend'&&decision==='RECOMMEND'&&selected.size<previewRows.length;
+       const coverageSummary=previewMode&&decision==='RECOMMEND'?' '+selected.size+' of '+previewRows.length+' affected class(es) have proposed substitutes.'+(needsCoverageNote?' Explain the alternative arrangement for uncovered classes.':''):'';
+       const note=await window.AppDialog.prompt(label+' this '+(completion?'OB completion':'Official Business request')+' for '+(ob.staffName||'this staff member')+'?'+coverageSummary+' '+(completion&&decision==='REJECT'?'Provide a rejection reason.':'Add an optional decision note (maximum 1000 characters).'),'',{
+        title:label+' Official Business request',label:needsCoverageNote?'Uncovered-class arrangement (required)':'Decision note (optional)',inputType:'textarea',maxLength:1000,
+        validate:value=>value.length<=1000&&(!(needsCoverageNote||(completion&&decision==='REJECT'))||value.trim().length>0)||'Enter a valid note (maximum 1000 characters).',confirmText:label,variant:decision==='REJECT'?'danger':undefined
        });
        if(note===null)return;
        say('Saving decision…');
-       await call(api+'/'+encodeURIComponent(ob.requestId)+'/'+kind,'POST',{decision,note});
+       const payload={decision,note};
+       if(previewMode&&kind==='recommend'&&decision==='RECOMMEND')payload.coveragePlan=[...selected.values()].map(({periodId,classDate,substituteUserId})=>({periodId,classDate,substituteUserId}));
+       await call(api+'/'+encodeURIComponent(ob.requestId)+'/'+kind,'POST',payload);
        saved=true;say('Decision recorded.');document.dispatchEvent(new Event('attendigo:requests-changed'));
       }catch(e){say(e.message,true);}
       finally{busy=false;controls.forEach(button=>button.disabled=false);}
       if(saved)await refresh();
      }
      if(user.role==='DEPARTMENT_HEAD'&&ob.status==='PENDING_HEAD'&&ob.staffUserId!==user.userId&&['TEACHER','SCHOOL_ADMIN'].includes(ob.staffRole)){
+      action('Review affected classes',()=>previewCoverage());
       action('Recommend',()=>decide('recommend','RECOMMEND'));
       action('Reject',()=>decide('recommend','REJECT'));
      }
@@ -168,19 +216,20 @@
        action('Recommend OB completion',()=>decide('completion-recommend','RECOMMEND'));
        action('Reject OB completion',()=>decide('completion-recommend','REJECT'));
       }
-      action('Affected classes',async()=>{
+      async function showApprovedCoverage(force=false){
        const target=item.querySelector('.staff-ob-coverage');
-       if(!target.hidden){target.hidden=true;return;}
+       if(!force&&!target.hidden){target.hidden=true;return;}
        target.hidden=false;target.textContent='Loading affected classes…';
        try{
         const data=await call(api+'/'+encodeURIComponent(ob.requestId)+'/coverage');
         target.replaceChildren();
         if(!data.coverage?.length){target.textContent='No scheduled classes affected.';return;}
+        const summary=document.createElement('strong');summary.textContent=data.coverage.length+' affected class(es) · '+data.coverage.filter(c=>c.status==='SUBSTITUTE_ASSIGNED').length+' substitute(s) confirmed';target.append(summary);
         data.coverage.forEach(coverage=>{
          const line=document.createElement('div');line.className='staff-ob-coverage-row';
          line.innerHTML=`<span>${esc(coverage.classDate)} · ${esc(coverage.gradeLevel)} ${esc(coverage.section)} ·
            ${esc(coverage.periodName||'Class')} (${esc(displayClock(coverage.startTime))}–${esc(displayClock(coverage.endTime))}) ·
-           ${esc(coverage.status)} ${esc(coverage.substituteName||'')}</span>`;
+           ${esc(coverage.status==='SUBSTITUTE_ASSIGNED'?'Assigned substitute: '+(coverage.substituteName||'Teacher'):String(coverage.status||'').replaceAll('_',' '))}</span>`;
          if(user.role==='DEPARTMENT_HEAD'&&coverage.status==='NEEDS_COVERAGE'){
           const button=document.createElement('button');button.type='button';button.className='outline-button';
           button.textContent='Assign substitute';
@@ -218,9 +267,12 @@
          target.append(line);
         });
        }catch(e){target.textContent=e.message;}
-      });
+      }
+      action('Affected classes',()=>showApprovedCoverage());
+      if(ob.staffUserId===user.userId&&requests.indexOf(ob)<10)void showApprovedCoverage(true);
      }
      list.append(item);
+     if(previewMode&&requests.filter(o=>o.status==='PENDING_HEAD').indexOf(ob)<8)void previewCoverage();
     });
    }catch(e){if(sequence===refreshSequence)say(e.message,true);}
   }
