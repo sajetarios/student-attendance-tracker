@@ -83,7 +83,7 @@ function panel(state,game){
     game.id==='detective'?'<p class="qp-small">Guesses stay private. Correct guesses: '+
       Number(live.counts?.correct||0)+'</p>':
       '<p class="qp-small">Spin the wheel to publish each challenge.</p>')+
-    '<button type="button" class="qp-btn qp-full qp-live-end" data-qp="live-end">End student game</button>':
+    (game.id==='quiz'&&live.quiz?.finished?'':'<button type="button" class="qp-btn qp-full qp-live-end" data-qp="live-end">End student game</button>'):
     (game.id==='quiz'?'<p>Choose your quiz in the large game area, then tap Launch live Quiz Battle.</p>':'<p>Connect the current game to students in their portal.</p>')+
     (live&&live.kind!==game.id?'<p class="qp-small">Another game is still live. Starting this one will replace it.</p>':'')+
     (game.id==='quiz'?'':('<button type="button" class="qp-btn qp-btn-primary qp-full" data-qp="live-start"'+
