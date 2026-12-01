@@ -84,7 +84,7 @@ async function generatePdf(){
    reader.onerror=()=>reject(new Error('This PDF could not be read. Select the file again.'));
    reader.onload=()=>{
     const result=String(reader.result||'');
-    const match=/^data:application\/pdf;base64,([A-Za-z0-9+/=]+)$/.exec(result);
+    const match=/^data:[^,]*;base64,([A-Za-z0-9+/=]+)$/.exec(result);
     if(!match)reject(new Error('Please choose a valid PDF document.'));
     else resolve(match[1]);
    };
