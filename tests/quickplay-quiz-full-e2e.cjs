@@ -282,6 +282,9 @@ async function main(){
     await teacherPage.locator('[data-qb-pdf-file]').setInputFiles({
       name:'lesson.pdf',mimeType:'application/pdf',buffer:pdfBytes
     });
+    check(await teacherPage.locator('.qb-pdf-selected').count()===1,'uploaded PDF name is visible');
+    check(await teacherPage.locator('[data-qb-pdf-file]').count()===0,'selected file must not also show an empty file picker');
+    check(await teacherPage.locator('[data-qp="quiz-pdf-clear"]').count()===1,'teacher can replace the PDF');
     check(await teacherPage.locator('[data-qp="quiz-generate-pdf"]').isDisabled(),'PDF upload requires explicit privacy confirmation');
     await teacherPage.locator('[data-qb-pdf-consent]').check();
     await teacherPage.locator('[data-qp="quiz-generate-pdf"]').click();
@@ -294,6 +297,10 @@ async function main(){
     await teacherPage.locator('[data-qp="quiz-mode"][data-value="packs"]').click();
     await teacherPage.locator('.qb-class-step [data-qp-class]').selectOption(classKey);
     check(await teacherPage.locator('button[data-qp="quiz-launch"]').isEnabled(),'class selection enables launch');
+    await teacherPage.waitForFunction(()=>{
+      const el=document.querySelector('button[data-qp="quiz-launch"]');
+      return el&&getComputedStyle(el).backgroundColor==='rgb(53, 37, 117)';
+    },null,{timeout:7000});
     check(await teacherPage.locator('button[data-qp="quiz-launch"]').evaluate(el=>getComputedStyle(el).backgroundColor==='rgb(53, 37, 117)'),'teacher launch follows adaptive primary');
     await teacherPage.locator('button[data-qp="quiz-launch"]').click({timeout:10000});
     await teacherPage.locator('.qb-lobby [data-qp="quiz-start"]').waitFor({timeout:15000});
@@ -302,6 +309,10 @@ async function main(){
     await studentPage.waitForFunction(()=>Array.from(document.styleSheets).some(s=>s.href?.includes('/quickplay-brand-staging.css')));
     await studentPage.evaluate(()=>document.documentElement.style.setProperty('--ap-primary','#352575'));
     check(await studentPage.locator('.qps-banner-icon svg').count()===1,'student banner uses matching outline icon');
+    await studentPage.waitForFunction(()=>{
+      const el=document.querySelector('[data-qps-open]');
+      return el&&getComputedStyle(el).backgroundColor==='rgb(53, 37, 117)';
+    },null,{timeout:7000});
     check(await studentPage.locator('[data-qps-open]').evaluate(el=>getComputedStyle(el).backgroundColor==='rgb(53, 37, 117)'),'student join follows adaptive primary');
     await studentPage.locator('[data-qps-open]').click();
     await studentPage.locator('.qps-quiz-lobby').waitFor({timeout:5000});

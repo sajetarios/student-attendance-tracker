@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 if(window.AttendigoQuizBattleStaging)return;
-const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href='/quickplay-quiz-battle-staging.css?v=3';document.head.append(stylesheet);
+const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href='/quickplay-quiz-battle-staging.css?v=4';document.head.append(stylesheet);
 const BASE='/api/teacher/quickplay/quiz';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const choices=['A','B','C','D'];
@@ -143,9 +143,10 @@ function starterBoard(){
   (state.generating?'Creating quiz…':'✨ Create '+state.count+' questions')+'</button>'+
   '<p class="qp-small">Preview, edit, and approve the questions before students can see them. No student details should be included.</p></div>';
  const pdf='<div class="qb-topic-box qb-pdf-maker"><div class="qb-create-heading"><span>📄</span><div><strong>PDF Question Maker</strong><small>Upload lesson notes or a handout. No questionnaire needed.</small></div></div>'+
-  '<label for="qb-pdf-file">Choose your lesson PDF <small>(maximum 3 MB)</small></label>'+
-  '<input id="qb-pdf-file" class="qb-pdf-file" type="file" accept=".pdf,application/pdf" data-qb-pdf-file aria-label="Upload a lesson PDF">'+
-  (state.pdfName?'<div class="qb-pdf-selected">✓ '+esc(state.pdfName)+' · Ready for generation</div>':
+  (state.pdfName?'<div class="qb-pdf-selected"><span>✓ '+esc(state.pdfName)+' · Ready for generation</span>'+
+    '<button type="button" class="qp-btn qb-pdf-change" data-qp="quiz-pdf-clear">Change PDF</button></div>':
+    '<label for="qb-pdf-file">Choose your lesson PDF <small>(maximum 3 MB)</small></label>'+
+    '<input id="qb-pdf-file" class="qb-pdf-file" type="file" accept=".pdf,application/pdf" data-qb-pdf-file aria-label="Upload a lesson PDF">'+
     '<p class="qb-pdf-hint">PDF pages are sent securely to the AI service only when you select Create. They are not saved to AttendiGo storage.</p>')+
   '<label class="qb-pdf-consent"><input type="checkbox" data-qb-pdf-consent '+(state.pdfConsent?'checked':'')+'>'+
   '<span>I confirm this PDF contains lesson material—not student names, grades, LRNs, or other personal records.</span></label>'+
@@ -287,6 +288,7 @@ function handle(action,event,stage,render){
  if(action==='quiz-duration'){state.durationSeconds=[15,20,30].includes(Number(val))?Number(val):20;render();return;}
  if(action==='quiz-generate'){void generate();return;}
  if(action==='quiz-generate-pdf'){void generatePdf();return;}
+ if(action==='quiz-pdf-clear'){resetPrivateFile();state.error='';render();return;}
  if(action==='quiz-review'){state.review=!state.review;if(state.review)state.reviewedOnce=true;state.editing=-1;render();return;}
  if(action==='quiz-edit'){state.review=true;state.editing=Number(val);render();return;}
  if(action==='quiz-edit-cancel'){state.editing=-1;render();return;}

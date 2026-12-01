@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {packs,generate,generateFromPdf,validatePdf,hasAi,MAX_PDF_BYTES}=require('../quickplay-quiz-staging');
+const {packs,generate,generateFromPdf,validatePdf,hasAi,MAX_PDF_BYTES,providerFailure}=require('../quickplay-quiz-staging');
 const path=require('node:path');
 const fs=require('node:fs');
 
@@ -117,4 +117,66 @@ test('both teacher quiz sources are visible even when AI is not enabled',()=>{
  assert.match(route,/quiz\/from-pdf/);
  assert.match(route,/quizSource\.generateFromPdf/);
  assert.doesNotMatch(route,/INSERT INTO .*pdf_file/i);
+});
+
+test('OpenAI 429 insufficient quota shows billing guidance, not a generic key/model error',()=>{
+ const previous=console.warn;
+ console.warn=()=>{};
+ try{
+  for(const code of ['insufficient_quota','credit_balance_exhausted','project_spend_limit_exceeded']){
+   const e=providerFailure(429,{code,type:'insufficient_quota'},'pdf');
+   assert.equal(e.status,503);
+   assert.match(e.message,/credits or spending limit/i);
+   assert.match(e.message,/Billing/);
+  }
+ }finally{console.warn=previous;}
+});
+test('Safe AI diagnostics distinguish wrong key, model permissions, rate limits, request format and upstream outage',()=>{
+ const prev=console.warn;
+ let log='';
+ console.warn=(...args)=>{log+=args.join(' ');};
+ try{
+  const auth=providerFailure(401,{code:'invalid_api_key',message:'secret PDF content'},'pdf');
+  assert.match(auth.message,/rejected the staging API key/i);
+  const model=providerFailure(404,{code:'model_not_found'},'pdf');
+  assert.match(model.message,/configured AI model/i);
+  const denied=providerFailure(403,{type:'permission_denied'},'topic');
+  assert.match(denied.message,/permission/i);
+  const rate=providerFailure(429,{code:'rate_limit_exceeded'},'pdf');
+  assert.match(rate.message,/rate-limiting/i);
+  const format=providerFailure(400,{code:'invalid_request_error'},'pdf');
+  assert.match(format.message,/PDF input or question format/i);
+  const down=providerFailure(502,{code:'server_error'},'pdf');
+  assert.match(down.message,/temporarily unavailable/i);
+  assert.doesNotMatch(log,/secret PDF content/);
+  assert.doesNotMatch(log,/sk-test/);
+ }finally{console.warn=prev;}
+});
+test('HTTP 429 provider response is classified without storing or exposing the raw provider error',async(t)=>{
+ const prev=global.fetch,old=process.env.ATTENDIGO_QUIZ_AI_API_KEY;
+ process.env.ATTENDIGO_QUIZ_AI_API_KEY='private-fixture';
+ const priorWarn=console.warn;
+ console.warn=()=>{};
+ global.fetch=async()=>({
+  ok:false,status:429,
+  json:async()=>({error:{
+   code:'insufficient_quota',type:'insufficient_quota',
+   message:'Provider details should never be returned'
+  }})
+ });
+ t.after(()=>{
+  global.fetch=prev;console.warn=priorWarn;
+  if(old===undefined)delete process.env.ATTENDIGO_QUIZ_AI_API_KEY;
+  else process.env.ATTENDIGO_QUIZ_AI_API_KEY=old;
+ });
+ await assert.rejects(
+  ()=>generateFromPdf('lesson.pdf',demoPdf().toString('base64'),3,'quota-school','quota-teacher'),
+  err=>err.status===503&&/API credits/.test(err.message)&&!err.message.includes('Provider details')
+ );
+});
+test('Selected PDF view hides the blank native input and gives a clear change action',()=>{
+ const script=fs.readFileSync(path.join(__dirname,'../public/quickplay-quiz-battle-staging.js'),'utf8');
+ assert.match(script,/data-qp="quiz-pdf-clear"/);
+ assert.match(script,/state\.pdfName\?'<div class="qb-pdf-selected"/);
+ assert.match(script,/if\(action==='quiz-pdf-clear'\)/);
 });
