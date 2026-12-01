@@ -1,5 +1,6 @@
 'use strict';
 const {createHash}=require('node:crypto');
+const path=require('node:path');
 const quizSource=require('./quickplay-quiz-staging');
 const visualSource=require('./quickplay-cloudflare-visual-staging');
 const teamFor=(sessionId,studentId)=>createHash('sha256').update(String(sessionId)+':'+String(studentId)).digest()[0]%2;
@@ -148,6 +149,16 @@ async function transaction(pool,task){
   finally{db.release();}
 }
 function registerQuickPlayStagingRoutes(app,pool,auth){
+  // Bundled PDF.js assets are served same-origin, with no third-party CDN or
+  // remote source upload. The paths are fixed; no client-controlled filesystem paths.
+  for(const name of ['pdf.mjs','pdf.worker.mjs']){
+    app.get('/vendor/attendigo/pdfjs/'+name,(_req,res)=>{
+      res.type('application/javascript');
+      res.set('Cache-Control','public, max-age=3600');
+      res.set('X-Content-Type-Options','nosniff');
+      return res.sendFile(path.join(__dirname,'node_modules','pdfjs-dist','build',name));
+    });
+  }
   // Bounded cleanup: quiz answers and correct keys are transient classroom data.
   const cleanup=()=>pool.query("DELETE FROM quickplay_live_sessions WHERE session_id IN (SELECT session_id FROM quickplay_live_sessions WHERE expires_at<now()-interval '1 day' ORDER BY expires_at LIMIT 250)")
     .catch(err=>console.warn('QuickPlay cleanup skipped:',err.message));
