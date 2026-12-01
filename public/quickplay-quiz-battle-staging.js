@@ -1,0 +1,239 @@
+/* Quiz Battle for AttendiGo staging: ready-made packs, teacher review, and animated battle board. */
+(function(){
+'use strict';
+if(window.AttendigoQuizBattleStaging)return;
+const BASE='/api/teacher/quickplay/quiz';
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const choices=['A','B','C','D'];
+const state={
+ packs:[],loaded:false,loading:false,generating:false,error:'',mode:'packs',selected:'',
+ count:3,durationSeconds:20,topic:'',questions:[],aiEnabled:false,
+ approved:true,aiDraft:false,review:false,editing:-1
+};
+const clone=x=>JSON.parse(JSON.stringify(x));
+let redraw=()=>{};
+async function getPacks(){
+ if(state.loaded||state.loading)return;
+ state.loading=true;state.error='';redraw();
+ try{
+  const res=await fetch(BASE+'/packs',{credentials:'same-origin',cache:'no-store'});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok)throw Error(data.error||'Could not load starter questions.');
+  state.packs=Array.isArray(data.packs)?data.packs:[];
+  state.aiEnabled=!!data.aiEnabled;
+  state.loaded=true;
+  if(state.packs.length&&!state.selected)choosePack(state.packs[0].id,false);
+ }catch(e){state.error=e.message;}
+ finally{state.loading=false;redraw();}
+}
+function choosePack(id,notify=true){
+ const pack=state.packs.find(x=>x.id===id);
+ if(!pack)return;
+ state.selected=id;state.mode='packs';state.aiDraft=false;
+ state.questions=clone(pack.questions).slice(0,state.count);
+ state.approved=true;state.review=false;state.editing=-1;state.error='';
+ if(notify)redraw();
+}
+function validQuestions(){
+ if(!Array.isArray(state.questions)||state.questions.length!==state.count)return false;
+ return state.questions.every(q=>q.prompt?.trim().length>=12&&q.prompt.length<=240&&
+  Array.isArray(q.choices)&&q.choices.length===4&&q.choices.every(c=>c?.trim().length>0&&c.length<=110)&&
+  new Set(q.choices.map(x=>x.trim().toLowerCase())).size===4&&
+  Number.isInteger(q.correctIndex)&&q.correctIndex>=0&&q.correctIndex<4);
+}
+function payload(){
+ if(!state.approved||!validQuestions())throw Error('Review and approve all questions first.');
+ return {questions:clone(state.questions),durationSeconds:state.durationSeconds};
+}
+async function generate(){
+ if(state.generating)return;
+ const topic=state.topic.trim();
+ if(!state.aiEnabled){state.error='AI question generation is not configured in staging. Use a ready-made pack.';redraw();return;}
+ if(topic.length<3||topic.length>100){state.error='Enter a lesson topic of 3–100 characters.';redraw();return;}
+ state.error='';state.generating=true;redraw();
+ try{
+  const res=await fetch(BASE+'/generate',{method:'POST',credentials:'same-origin',cache:'no-store',
+   headers:{'Content-Type':'application/json'},body:JSON.stringify({topic,count:state.count})});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok)throw Error(data.error||'Generation was unavailable.');
+  state.questions=clone(data.questions||[]);
+  state.aiDraft=true;state.approved=false;state.review=true;state.editing=-1;
+  if(!validQuestions())throw Error('Generated questions were incomplete. Try a starter pack.');
+ }catch(e){state.error=e.message;state.questions=[];}
+ finally{state.generating=false;redraw();}
+}
+function starterBoard(){
+ const packs=state.packs;
+ const menu='<div class="qb-mode-switch"><button type="button" data-qp="quiz-mode" data-value="packs" aria-pressed="'+(state.mode==='packs')+'">📚 Ready questions</button>'+
+  '<button type="button" data-qp="quiz-mode" data-value="ai" aria-pressed="'+(state.mode==='ai')+'">✨ Topic generator</button></div>';
+ const settings='<div class="qb-setup-options"><div><span>Questions</span><div class="qb-segments">'+[3,5].map(n=>
+  '<button type="button" data-qp="quiz-count" data-value="'+n+'" aria-pressed="'+(state.count===n)+'">'+n+'</button>').join('')+'</div></div>'+
+  '<div><span>Time / question</span><div class="qb-segments">'+[15,20,30].map(n=>
+  '<button type="button" data-qp="quiz-duration" data-value="'+n+'" aria-pressed="'+(state.durationSeconds===n)+'">'+n+'s</button>').join('')+'</div></div></div>';
+ const library='<div class="qb-pack-grid">'+packs.map(p=>
+  '<button type="button" class="qb-pack" data-qp="quiz-pack" data-value="'+esc(p.id)+'" aria-pressed="'+(state.selected===p.id&&state.mode==='packs')+'">'+
+   '<span>📘 '+esc(p.subject)+'</span><strong>'+esc(p.title)+'</strong><small>5 ready-to-play questions</small></button>').join('')+'</div>';
+ const ai='<div class="qb-topic-box"><label for="qb-topic-input">Lesson topic</label>'+
+  '<input id="qb-topic-input" class="qp-input" maxlength="100" autocomplete="off" data-qb-topic value="'+esc(state.topic)+'" placeholder="e.g. Properties of matter">'+
+  '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-generate"'+(!state.aiEnabled||state.generating?' disabled':'')+'>'+
+  (state.generating?'Generating…':'✨ Generate '+state.count+' questions')+'</button>'+
+  '<p class="qp-small">'+(state.aiEnabled?'AI-generated questions need teacher review and approval. Do not include student information.':
+  'AI is not configured for staging. The ready-made packs work without it.')+'</p></div>';
+ const reviews=state.questions.length?
+  '<div class="qb-review"><div class="qb-review-head"><h3>Question preview</h3>'+
+  '<button type="button" class="qp-btn" data-qp="quiz-review">'+(state.review?'Hide answer review':'🔒 Review privately')+'</button></div>'+
+  '<div class="qb-preview-list">'+state.questions.map((q,i)=>
+  '<div class="qb-preview-item"><span class="qb-index">'+(i+1)+'</span><div><strong>'+esc(q.prompt)+'</strong>'+
+  (state.review?'<p class="qb-answer-private">Answer: '+choices[q.correctIndex]+
+  ' · '+esc(q.choices[q.correctIndex])+'</p>':'')+'</div>'+
+  (state.review?'<button type="button" class="qp-btn" data-qp="quiz-edit" data-value="'+i+'">Edit</button>':'')+
+  '</div>').join('')+'</div>'+
+  (state.editing>=0&&state.review?editForm(state.editing):'')+
+  (state.aiDraft?'<p class="qb-ai-review">AI draft — check every answer key and explanation before approving.</p>'+
+   '<button type="button" class="qp-btn qp-btn-accent" data-qp="quiz-approve" '+(validQuestions()?'':'disabled')+'>'+
+   (state.approved?'✓ Approved':'✓ Approve reviewed questions')+'</button>':'')+'</div>':'';
+ const canLaunch=state.approved&&validQuestions();
+ return '<span class="qp-playtitle">READY IN UNDER A MINUTE</span>'+
+  '<div class="qp-board-heading">🏆 Build your battle</div>'+
+  '<p class="qp-small">Start with trusted questions—no questionnaire to prepare. Keep answer review private if you are projecting this screen.</p>'+
+  menu+settings+(state.loading?'<p class="qb-loading">Loading questions…</p>':state.mode==='packs'?library:ai)+
+  reviews+(state.error?'<p class="qb-error" role="status">'+esc(state.error)+'</p>':'')+
+  '<div class="qp-actions qb-launch">'+
+  '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-launch"'+(!canLaunch?' disabled':'')+
+  '>🚀 Launch live Quiz Battle</button></div>';
+}
+function editForm(index){
+ const q=state.questions[index];
+ if(!q)return '';
+ return '<div class="qb-edit-form"><h4>Review question '+(index+1)+'</h4>'+
+  '<label class="qb-label">Question<input class="qp-input" data-qb-edit="prompt" maxlength="240" value="'+esc(q.prompt)+'"></label>'+
+  q.choices.map((choice,i)=>'<label class="qb-label">Option '+choices[i]+
+   '<input class="qp-input" data-qb-edit="choice'+i+'" maxlength="110" value="'+esc(choice)+'"></label>').join('')+
+  '<label class="qb-label">Correct answer<select class="qp-input" data-qb-edit="correctIndex">'+q.choices.map((x,i)=>
+  '<option value="'+i+'"'+(i===q.correctIndex?' selected':'')+'>'+choices[i]+' · '+esc(x)+'</option>').join('')+'</select></label>'+
+  '<label class="qb-label">Explanation<input class="qp-input" data-qb-edit="explanation" maxlength="250" value="'+esc(q.explanation||'')+'"></label>'+
+  '<div class="qp-actions"><button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-edit-save">Save changes</button>'+
+  '<button type="button" class="qp-btn" data-qp="quiz-edit-cancel">Cancel</button></div></div>';
+}
+function liveQuiz(){
+ const session=window.AttendigoQuickPlayLiveStaging?.session();
+ return session?.kind==='quiz'?session.quiz:null;
+}
+function scoreMarkup(scores){
+ const a=Number(scores?.[0]||0),b=Number(scores?.[1]||0),total=Math.max(1,a+b);
+ return '<div class="qb-battle-scores"><div class="qb-team qb-blue"><span>🔵 TEAM OCEAN</span><strong>'+a+'</strong>'+
+  '<div class="qb-score-track"><i style="width:'+(a/total*100)+'%"></i></div></div>'+
+  '<div class="qb-versus">VS</div>'+
+  '<div class="qb-team qb-orange"><span>🟠 TEAM SUNSET</span><strong>'+b+'</strong>'+
+  '<div class="qb-score-track"><i style="width:'+(b/total*100)+'%"></i></div></div></div>';
+}
+function battleBoard(){
+ const live=liveQuiz();
+ if(!live)return starterBoard();
+ const counts=live.counts||{};
+ const current=live.question;
+ const questionNum=live.index+1;
+ const header='<span class="qp-playtitle">🏆 LIVE QUIZ BATTLE · '+(live.finished?'FINAL SCORE':
+    'QUESTION '+questionNum+' OF '+live.total)+'</span>';
+ if(live.finished){
+  const score=live.scores||[0,0],winner=score[0]===score[1]?'🤝 It’s a draw!':score[0]>score[1]?
+    '🏅 Team Ocean wins!':'🏅 Team Sunset wins!';
+  return header+'<div class="qb-finale"><div class="qb-trophy">🏆</div><h2>Battle Complete!</h2>'+
+    '<p>'+winner+'</p></div>'+scoreMarkup(score)+
+    '<p class="qb-helper">Celebrate learning. Scores count correct answers, not student attendance.</p>'+
+    '<div class="qp-actions"><button type="button" class="qp-btn qp-btn-primary" data-qp="live-end">End game & close student activity</button></div>';
+ }
+ if(!live.startedAt){
+  return header+'<div class="qb-lobby"><span class="qb-trophy">🎉</span><h2>Players, get ready!</h2>'+
+    '<p>The live game is open in Student Portal. Give students a moment to join.</p>'+
+    '<span class="qb-joined">📱 '+Number(window.AttendigoQuickPlayLiveStaging?.session()?.responded||0)+' responses so far</span>'+
+    '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-start">▶ Start question 1</button></div>';
+ }
+ const remaining=Math.max(0,Math.ceil((new Date(live.deadlineAt).getTime()-Date.now())/1000));
+ const q=live.question;
+ const correct=Number(q?.correctIndex);
+ const revealed=!!live.revealed;
+ const expire=!!live.expired||remaining===0;
+ const answers=q?.choices?.map((label,i)=>{
+   const isCorrect=revealed&&i===correct,wrong=revealed&&i!==correct;
+   const total=Object.values(counts).reduce((n,v)=>n+Number(v),0);
+   const pct=total?Math.round(100*Number(counts[String(i)]||0)/total):0;
+   return '<div class="qb-answer-card'+(isCorrect?' qb-correct':'')+(wrong?' qb-muted':'')+'" data-choice="'+i+'">'+
+      '<span class="qb-letter">'+choices[i]+'</span><span class="qb-choice-text">'+esc(label)+'</span>'+
+      (revealed?'<span class="qb-choice-bar" style="width:'+pct+'%"></span><b class="qb-count">'+
+      Number(counts[String(i)]||0)+'</b>':'')+
+      (isCorrect?'<span class="qb-check">✓</span>':'')+'</div>';
+ }).join('')||'';
+ const actions= !revealed?'<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-reveal">'+
+  (expire?'✨ Reveal answer':'Reveal answer now')+'</button>':
+  '<button type="button" class="qp-btn qp-btn-primary" data-qp="'+
+    (live.index>=live.total-1?'quiz-finish':'quiz-next')+'">'+
+    (live.index>=live.total-1?'🏆 Show final results':'Next question →')+'</button>';
+ return header+'<div class="qb-round-head"><span class="qb-round-progress">ROUND '+questionNum+'/'+live.total+
+  '</span><span class="qb-round-clock" data-qb-deadline="'+esc(live.deadlineAt||'')+'" data-expired="'+expire+'">'+
+  '⏱ <strong>'+remaining+'s</strong></span></div>'+
+  '<h2 class="qb-question">'+esc(q?.prompt||'')+'</h2>'+
+  '<div class="qb-answers">'+answers+'</div>'+
+  (revealed?'<div class="qb-reveal-note">✨ Correct answer: '+choices[correct]+
+    (q?.explanation?' · '+esc(q.explanation):'')+'</div>':'')+
+  '<div class="qb-answers-footer"><span>📱 '+Number(window.AttendigoQuickPlayLiveStaging?.session()?.responded||0)+
+   ' students answered'+(expire&&!revealed?' · Time is up':'')+'</span>'+actions+'</div>'+
+  scoreMarkup(live.scores);
+}
+function board(){
+ return liveQuiz()?battleBoard():starterBoard();
+}
+function input(event){
+ const el=event.target;
+ if(el.matches('[data-qb-topic]'))state.topic=el.value.slice(0,100);
+}
+function handle(action,event,stage,render){
+ redraw=render;
+ const val=event.target.closest('[data-qp]')?.dataset.value;
+ if(action==='quiz-pack'){choosePack(val);return;}
+ if(action==='quiz-mode'){state.mode=val==='ai'?'ai':'packs';state.review=false;state.editing=-1;state.error='';
+   if(state.mode==='packs'&&state.selected)choosePack(state.selected,false);render();return;}
+ if(action==='quiz-count'){state.count=val==='5'?5:3;
+   if(state.mode==='packs')choosePack(state.selected,false);
+   else if(state.questions.length){state.questions=[];state.approved=false;state.error='Generate questions for the new count.';}
+   render();return;}
+ if(action==='quiz-duration'){state.durationSeconds=[15,20,30].includes(Number(val))?Number(val):20;render();return;}
+ if(action==='quiz-generate'){void generate();return;}
+ if(action==='quiz-review'){state.review=!state.review;state.editing=-1;render();return;}
+ if(action==='quiz-edit'){state.review=true;state.editing=Number(val);render();return;}
+ if(action==='quiz-edit-cancel'){state.editing=-1;render();return;}
+ if(action==='quiz-edit-save'){
+   const form=event.target.closest('.qb-edit-form');
+   const q=state.questions[state.editing];
+   if(!q||!form)return;
+   const entry=key=>form.querySelector('[data-qb-edit="'+key+'"]')?.value||'';
+   const prompt=entry('prompt').trim(),options=[0,1,2,3].map(i=>entry('choice'+i).trim());
+   if(prompt.length<12||options.some(x=>!x)||new Set(options.map(x=>x.toLowerCase())).size<4){
+     state.error='Enter a clear question and four distinct answers.';render();return;
+   }
+   q.prompt=prompt;q.choices=options;q.correctIndex=Number(entry('correctIndex'));q.explanation=entry('explanation').trim();
+   state.editing=-1;state.approved=false;state.aiDraft=true;state.error='';
+   render();return;
+ }
+ if(action==='quiz-approve'){state.approved=validQuestions();state.error=state.approved?'':'Please fix incomplete questions first.';render();return;}
+ if(action==='quiz-launch'){
+   try{payload();state.error='';window.AttendigoQuickPlayLiveStaging?.handle('live-start',stage,render);}
+   catch(e){state.error=e.message;render();}
+   return;
+ }
+ if(['quiz-start','quiz-reveal','quiz-next','quiz-finish'].includes(action)){
+   const cmd={'quiz-start':'start','quiz-reveal':'reveal','quiz-next':'next','quiz-finish':'finish'}[action];
+   void window.AttendigoQuickPlayLiveStaging?.control(cmd,stage,render);
+ }
+}
+function enter(render){redraw=render;void getPacks();}
+window.setInterval(()=>{
+ const clock=document.querySelector('dialog.qp-dialog[open] [data-qb-deadline] strong');
+ const target=clock?.closest('[data-qb-deadline]');
+ if(!target)return;
+ const secs=Math.max(0,Math.ceil((new Date(target.dataset.qbDeadline).getTime()-Date.now())/1000));
+ clock.textContent=secs+'s';
+ target.dataset.expired=String(secs===0);
+},350);
+window.AttendigoQuizBattleStaging={enter,board,input,handle,payload,ready:()=>state.approved&&validQuestions(),getPrep:()=>state};
+})();
