@@ -1,5 +1,5 @@
 {
-  "review": "2026-12-01: verified additive AI Question Maker and AI Configuration Center markup; existing reviewed guide targets and portal markup unchanged.",
+  "review": "2026-12-01: reviewed additive empty closed classroom activity deletion control and asset revision; existing guide selectors, access rules and prior AI configuration center markup preserved.",
   "topics": [
     "class-attendance",
     "gate-scan",
@@ -33,7 +33,7 @@
     "auth-middleware.js": "c4f64370e762acc202fd001e0394a82139d5e754",
     "public/attendigo-help-topics.js": "e015ff41cd04f7347bd4b0181264b28d9000378a",
     "public/attendigo-unified-navigation.js": "6a1b624f8425207064a6626b87eae2ec877abfee",
-    "public/classroom-live-activities.js": "9042217909f621fa332232fa88f82c2dd92bcc4f",
+    "public/classroom-live-activities.js": "8491f2f8c17054dd51f19dae86ba38147d18fa80",
     "public/classroom-toolkit.js": "f30a0a506ed13124ce5d78b0c46d02735b9c268e",
     "public/form48-bulk-ui.js": "046c92540bec68a0ad6de22dc0c114e3130b9d7d",
     "public/form48-report.js": "f75a4be25cb71cba8de4b5d9ad027784e1d8198f",
@@ -41,7 +41,7 @@
     "public/leave-approval-inbox.js": "97c3ab497703a7671216750b4f52e0f2b3427c54",
     "public/manual-folio.js": "eb17541da0828e15c303998f9f9045f8b23d6d6d",
     "public/offline-lifecycle.js": "210d9dfb50d6a1e9268664429c255208b4ab904d",
-    "public/portal.html": "1c5685128c013d8e3a2f56c33f4657e5b0217bda",
+    "public/portal.html": "9291f70926b564aabcd0d3087ca7bf37c9268810",
     "public/portal.js": "1fd581b1ac2e8602905d1ea636d4c0fee6d52c53",
     "public/schedule-workspace-ui.js": "7f495b97b64a0c1eb1566ee53711dee7b3ac7e18",
     "public/session-guard.js": "22e7f5c4860c06eeffda140d69f33fb051cf2229",

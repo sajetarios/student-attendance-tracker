@@ -115,11 +115,13 @@ function safeActivity(row, { teacher = false, submitted = false, responseCount =
 // Standard teacher/classroom polling must not deliver unpublished free text.
 function teacherActivityView(row, responseRows, reviewActivity) {
   const activity = safeActivity(row, { teacher: true });
-  const responses = responseRows.filter((response) => response.activity_id === activity.id && response.round === activity.round);
+  const allResponses = responseRows.filter((response) => response.activity_id === activity.id);
+  const responses = allResponses.filter((response) => response.round === activity.round);
   const counts = activity.choices?.map((_, index) => responses.filter((response) => response.answer === String(index)).length);
   const moderated = ['cloud', 'parking'].includes(activity.kind);
   const visible = moderated && reviewActivity !== activity.id ? responses.filter((response) => response.approved) : responses;
   return { ...activity, counts, total: responses.length,
+    canDelete: !activity.open && allResponses.length === 0,
     pendingCount: moderated ? responses.filter((response) => !response.approved).length : undefined,
     responses: counts ? undefined : visible.map(({ response_id: id, answer, approved, answered }) => ({ id, answer, approved, answered }))
   };
@@ -319,7 +321,17 @@ function registerClassroomActivityRoutes(app, pool, { authenticateSchoolClient, 
     if (!row) throw problem(404, 'Activity not found.');
     await authorizedClass(db, req.auth, { grade: row.grade_key, section: row.section_key });
     if (round !== row.round) throw problem(409, 'The activity moved to another round. Refresh and try again.');
-    if (action === 'close') {
+    if (action === 'delete') {
+      if (row.open) throw problem(409, 'Close the activity before deleting it.');
+      // The locked activity row also serializes student submissions. Check every round, not just the current one.
+      const removed = await db.query(`DELETE FROM classroom_activities a
+        WHERE a.activity_id=$1 AND a.school_id=$2 AND a.teacher_user_id=$3
+          AND NOT (${activityOpen('a')})
+          AND NOT EXISTS (SELECT 1 FROM classroom_activity_responses r WHERE r.activity_id=a.activity_id)
+        RETURNING a.activity_id`, [id, req.auth.schoolId, req.auth.userId]);
+      if (!removed.rowCount) throw problem(409, 'Activities with responses cannot be deleted.');
+      return { saved: true, deleted: true };
+    } else if (action === 'close') {
       await db.query("UPDATE classroom_activities SET closed_at=coalesce(closed_at,now()), revealed=(revealed OR kind IN ('pulse','confidence','flash')) WHERE activity_id=$1", [id]);
     } else if (row.kind === 'cloud' && action === 'display-mode' && row.open &&
         ['live', 'review'].includes(mode)) {
