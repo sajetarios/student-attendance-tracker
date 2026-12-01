@@ -44,7 +44,10 @@ test('shared PWA install keeps required offline tools ready with bounded network
     '/offline-authorization-store.js?v=1',
     '/offline-snapshot-store.js?v=1',
     '/offline-qr-client.js?v=1',
-    '/offline-dashboard-runtime.js?v=6',
+    '/vendor/qrcode-browser.js',
+    '/staff-precise-location.js?v=1',
+    '/offline-lunch-presenter.js?v=1',
+    '/offline-dashboard-runtime.js?v=7',
     '/offline-inline.js?v=4',
     '/session-guard.js?v=10',
     '/offline-provisioning.js?v=2',
@@ -77,6 +80,15 @@ test('a failed public native shell dependency also prevents activation', async (
   const { error, activated } = await simulateInstall('/offline-dashboard-shell.css?v=2');
   assert.ok(error);
   assert.equal(activated, false);
+});
+
+
+test('failed offline Lunch QR dependencies prevent service worker activation', async () => {
+  for (const asset of ['/vendor/qrcode-browser.js', '/staff-precise-location.js?v=1', '/offline-lunch-presenter.js?v=1', '/offline-dashboard-runtime.js?v=7']) {
+    const { error, activated } = await simulateInstall(asset);
+    assert.ok(error, 'must fail closed if ' + asset + ' is missing');
+    assert.equal(activated, false);
+  }
 });
 
 
