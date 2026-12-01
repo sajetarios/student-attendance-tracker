@@ -69,7 +69,7 @@ jobs:
         run: npm run db:migrate
       - name: Targeted Quiz Battle unit, class selector and security tests
         run: |
-          node --test tests/quickplay-live-staging.test.js tests/quickplay-class-picker-staging.test.js tests/quickplay-quiz-battle-staging.test.js tests/quickplay-question-maker-staging.test.js tests/quickplay-cloudflare-evaluate.test.js
+          node --test tests/quickplay-live-staging.test.js tests/quickplay-class-picker-staging.test.js tests/quickplay-quiz-battle-staging.test.js tests/quickplay-question-maker-staging.test.js tests/quickplay-cloudflare-evaluate.test.js tests/quickplay-cloudflare-live-smoke.test.js
       - name: Install browser test runtime
         run: |
           npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
