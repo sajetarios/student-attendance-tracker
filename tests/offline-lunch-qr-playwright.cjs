@@ -286,7 +286,8 @@ async function main() {
     }
 
     async function signInTeacher(page, user) {
-      await page.goto(origin + '/portal-login.html', { waitUntil: 'domcontentloaded' });
+      await page.goto(origin + '/portal-login.html', { waitUntil: 'commit', timeout: 30000 });
+      await page.waitForLoadState('domcontentloaded', { timeout: 30000 });
       await page.locator('#signInButton:not([disabled])').waitFor({ state: 'visible', timeout: 15000 });
       await page.fill('#schoolCode', schoolCode);
       await page.fill('#username', user.username);
@@ -793,6 +794,9 @@ async function main() {
       const fbText = await p21.textContent('#staffLunchScannerFeedback');
       assert.ok(!/saved offline\b/i.test(fbText), `Must NEVER claim 'Saved offline' when IndexedDB fails; got: ${fbText}`);
       await ctx21.close();
+      // WebKit's shared proxy is not tied to the disposed browser context.
+      // Restore transport before the next independent synthetic account test.
+      fault.offline = false;
       record(21, 'Low storage / IndexedDB failure -> never claims Saved offline, displays clear error', { feedback: fbText.trim() });
     }
 
@@ -800,18 +804,23 @@ async function main() {
     {
       const qr22 = await getFreshOfflineQr('AM_OUT');
       const ctx22 = await makeContext();
-      const p22 = await ctx22.newPage();
+      let p22 = await ctx22.newPage();
       // Teacher A signs in, goes offline, saves pending AM_OUT scan
       await signInTeacher(p22, tSwitchA);
       await openMyGateAttendance(p22);
       await setPageOffline(ctx22, p22, true);
       await scanAndConfirm(p22, qr22, { expectOfflineSave: true });
       // Teacher A signs out (revokes offline lease/snapshot while preserving encrypted account-isolated outbox!)
-      await p22.evaluate(async () => { await window.AttendigoOfflineLifecycle?.signOut?.(); }).catch(() => {});
+      await p22.evaluate(async () => { await window.AttendigoOfflineLifecycle.signOut(); });
+      // Close the signed-out document before restoring transport; its offline
+      // lifecycle must not race navigation or sync under the old account.
+      await p22.close();
+      fault.offline = false;
       if (engineName === 'chromium') await ctx22.setOffline(false);
-      else fault.offline = false;
-      // Clear auth cookies & sign in Teacher B on the SAME device/browser profile
       await ctx22.clearCookies();
+      // A new page in the SAME context retains the encrypted IndexedDB outbox,
+      // service worker and device storage; it does not retain sessionStorage.
+      p22 = await ctx22.newPage();
       await signInTeacher(p22, tSwitchB);
       await openMyGateAttendance(p22);
       await p22.evaluate(() => window.AttendigoOffline?.sync?.({ manual: true }));
@@ -827,8 +836,10 @@ async function main() {
       assert.equal(rowsDuringB.rowCount, 0, 'Teacher B must never sync Teacher A pending transaction');
 
       // Switch back to Teacher A -> Teacher A's preserved encrypted transaction syncs cleanly to Teacher A's DTR!
-      await p22.evaluate(async () => { await window.AttendigoOfflineLifecycle?.signOut?.(); });
+      await p22.evaluate(async () => { await window.AttendigoOfflineLifecycle.signOut(); });
+      await p22.close();
       await ctx22.clearCookies();
+      p22 = await ctx22.newPage();
       await signInTeacher(p22, tSwitchA);
       await p22.evaluate(() => window.AttendigoOffline?.sync?.({ manual: true }));
       const rowsA = await waitForDbSlot(tSwitchA.userId, 'AM_OUT', 'VERIFIED');
