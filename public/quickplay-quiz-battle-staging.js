@@ -9,7 +9,7 @@ const choices=['A','B','C','D'];
 const state={
  packs:[],loaded:false,loading:false,generating:false,error:'',mode:'packs',selected:'',
  count:3,durationSeconds:20,topic:'',questions:[],aiEnabled:false,
- approved:true,aiDraft:false,review:false,editing:-1
+ approved:true,aiDraft:false,review:false,reviewedOnce:false,editing:-1
 };
 const clone=x=>JSON.parse(JSON.stringify(x));
 let redraw=()=>{};
@@ -32,7 +32,7 @@ function choosePack(id,notify=true){
  if(!pack)return;
  state.selected=id;state.mode='packs';state.aiDraft=false;
  state.questions=clone(pack.questions).slice(0,state.count);
- state.approved=true;state.review=false;state.editing=-1;state.error='';
+ state.approved=true;state.review=false;state.reviewedOnce=false;state.editing=-1;state.error='';
  if(notify)redraw();
 }
 function validQuestions(){
@@ -58,7 +58,7 @@ async function generate(){
   const data=await res.json().catch(()=>({}));
   if(!res.ok)throw Error(data.error||'Generation was unavailable.');
   state.questions=clone(data.questions||[]);
-  state.aiDraft=true;state.approved=false;state.review=true;state.editing=-1;
+  state.aiDraft=true;state.approved=false;state.review=false;state.reviewedOnce=false;state.editing=-1;
   if(!validQuestions())throw Error('Generated questions were incomplete. Try a starter pack.');
  }catch(e){state.error=e.message;state.questions=[];}
  finally{state.generating=false;redraw();}
@@ -91,7 +91,7 @@ function starterBoard(){
   '</div>').join('')+'</div>'+
   (state.editing>=0&&state.review?editForm(state.editing):'')+
   (state.aiDraft?'<p class="qb-ai-review">AI draft — check every answer key and explanation before approving.</p>'+
-   '<button type="button" class="qp-btn qp-btn-accent" data-qp="quiz-approve" '+(validQuestions()?'':'disabled')+'>'+
+   '<button type="button" class="qp-btn qp-btn-accent" data-qp="quiz-approve" '+(validQuestions()&&state.reviewedOnce?'':'disabled')+'>'+
    (state.approved?'✓ Approved':'✓ Approve reviewed questions')+'</button>':'')+'</div>':'';
  const canLaunch=state.approved&&validQuestions();
  return '<span class="qp-playtitle">READY IN UNDER A MINUTE</span>'+
@@ -193,6 +193,7 @@ function handle(action,event,stage,render){
  const val=event.target.closest('[data-qp]')?.dataset.value;
  if(action==='quiz-pack'){choosePack(val);return;}
  if(action==='quiz-mode'){state.mode=val==='ai'?'ai':'packs';state.review=false;state.editing=-1;state.error='';
+   if(state.mode==='ai'){state.questions=[];state.aiDraft=false;state.approved=false;state.reviewedOnce=false;}
    if(state.mode==='packs'&&state.selected)choosePack(state.selected,false);render();return;}
  if(action==='quiz-count'){state.count=val==='5'?5:3;
    if(state.mode==='packs')choosePack(state.selected,false);
@@ -200,7 +201,7 @@ function handle(action,event,stage,render){
    render();return;}
  if(action==='quiz-duration'){state.durationSeconds=[15,20,30].includes(Number(val))?Number(val):20;render();return;}
  if(action==='quiz-generate'){void generate();return;}
- if(action==='quiz-review'){state.review=!state.review;state.editing=-1;render();return;}
+ if(action==='quiz-review'){state.review=!state.review;if(state.review)state.reviewedOnce=true;state.editing=-1;render();return;}
  if(action==='quiz-edit'){state.review=true;state.editing=Number(val);render();return;}
  if(action==='quiz-edit-cancel'){state.editing=-1;render();return;}
  if(action==='quiz-edit-save'){
@@ -213,10 +214,10 @@ function handle(action,event,stage,render){
      state.error='Enter a clear question and four distinct answers.';render();return;
    }
    q.prompt=prompt;q.choices=options;q.correctIndex=Number(entry('correctIndex'));q.explanation=entry('explanation').trim();
-   state.editing=-1;state.approved=false;state.aiDraft=true;state.error='';
+   state.editing=-1;state.approved=false;state.aiDraft=true;state.reviewedOnce=true;state.error='';
    render();return;
  }
- if(action==='quiz-approve'){state.approved=validQuestions();state.error=state.approved?'':'Please fix incomplete questions first.';render();return;}
+ if(action==='quiz-approve'){state.approved=state.reviewedOnce&&validQuestions();state.error=state.approved?'':'Review and correct the questions before approving.';render();return;}
  if(action==='quiz-launch'){
    try{payload();state.error='';window.AttendigoQuickPlayLiveStaging?.handle('live-start',stage,render);}
    catch(e){state.error=e.message;render();}
