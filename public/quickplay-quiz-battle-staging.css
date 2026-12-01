@@ -358,3 +358,6 @@ html .qp-dialog .qb-studio-overview .qb-launch .qp-btn-primary:not(:disabled),ht
 @media(prefers-reduced-motion:reduce){.qp-dialog .qb-generation-spinner{animation:none}}
 @media(max-width:570px){.qp-dialog .qb-studio-shell .qb-compact-settings{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.qp-dialog .qb-compact-settings .qb-setting-card{padding:9px;gap:6px}.qp-dialog .qb-compact-settings .qb-count-field{gap:5px}.qp-dialog .qb-compact-settings .qb-count-field .qp-input{width:60px;padding:6px;min-width:0;font-size:17px}.qp-dialog .qb-compact-settings select.qp-input{padding:6px;font-size:12px}.qp-dialog .qb-compact-settings .qb-count-field span{font-size:10px}.qp-dialog .qb-studio-shell .qb-topic-box{padding:13px}.qp-dialog .qb-studio-shell .qb-studio-hero{padding:16px}.qp-dialog .qb-studio-shell .qb-studio-hero h2{font-size:26px}}
 @media(max-width:345px){.qp-dialog .qb-studio-shell .qb-compact-settings{grid-template-columns:1fr}}
+
+.qp-dialog .qb-studio-shell .qb-hero-tag{white-space:normal;max-width:100%;line-height:1.35;text-align:left}
+.qp-dialog .qb-pdf-maker>.qb-compact-settings{margin:0 0 4px}

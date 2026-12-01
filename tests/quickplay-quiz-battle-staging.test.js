@@ -122,3 +122,20 @@ test('Quiz Studio has an adaptive workspace, private answer cards, and multi-pag
  assert.match(script,/state\.review\?'<div class="qb-private-choices"/);
  assert.match(css,/grid-template-areas:"workspace summary" "review summary"/);
 });
+
+test('PDF question count is visible from upload onward and fresh online assets bypass stale cache',()=>{
+ const read=p=>fs.readFileSync(path.join(root,p),'utf8');
+ const script=read('public/quickplay-quiz-battle-staging.js'),portal=read('public/portal.html'),sw=read('public/sw.js');
+ assert.match(script,/steps\+\(step<4\?settings:''\)/);
+ assert.match(script,/Cloudflare · One-click generation/);
+ assert.match(script,/data-qb-count/);
+ assert.match(portal,/quickplay-quiz-battle-staging\.js\?v=14/);
+ const gate=sw.indexOf('if (/^\\/quickplay-');
+ const fallback=sw.indexOf('caches.match(request).then(cached');
+ assert.ok(gate>=0&&fallback>gate,'QuickPlay refresh must run before generic cache-first handler');
+ const section=sw.slice(gate,sw.indexOf('// Never send, cache',gate));
+ assert.match(section,/fetch\(request, \{ cache: "no-store" \}\)/);
+ assert.match(section,/caches\.match\(request\)/);
+ assert.doesNotMatch(section,/ignoreSearch/);
+ assert.match(sw,/classroom-toolkit\.js\?v=5/);
+});

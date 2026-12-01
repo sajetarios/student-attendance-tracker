@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 if(window.AttendigoQuizBattleStaging)return;
-const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href='/quickplay-quiz-battle-staging.css?v=11';document.head.append(stylesheet);
+const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href='/quickplay-quiz-battle-staging.css?v=12';document.head.append(stylesheet);
 const BASE='/api/teacher/quickplay/quiz';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const choices=['A','B','C','D'];
@@ -287,7 +287,7 @@ function starterBoard(){
   ['pdf','file','AI from PDF','Build from a lesson file']
  ].map(([id,img,label,sub])=>'<button type="button" data-qp="quiz-mode" data-value="'+id+'" aria-pressed="'+(state.mode===id)+'"'+(state.generating?' disabled':'')+'><span class="qb-source-icon">'+icon(img)+'</span><span class="qb-source-copy"><strong>'+label+'</strong><small>'+sub+'</small></span></button>').join('')+'</div>';
  const aiConfig=state.aiEnabled?'':'<p class="qb-ai-unavailable" role="status"><strong>Cloudflare AI unavailable</strong> · Contact your school administrator. Ready questions remain available.</p>';
- const settings='<div class="qb-setup-options qb-compact-settings"><div class="qb-setting-card"><span class="qb-setting-label">Questions</span>'+
+ const settings='<div class="qb-setup-options qb-compact-settings"><div class="qb-setting-card"><span class="qb-setting-label">Number of questions</span>'+
   (state.mode!=='packs'?'<div class="qb-count-field"><input class="qp-input" aria-label="Number of questions" type="number" min="1" max="100" step="1" value="'+state.count+'" data-qb-count '+(state.generating?'disabled':'')+'><span>1–100 items</span></div>':
   '<div class="qb-segments">'+[1,3,5].map(n=>'<button type="button" data-qp="quiz-count" data-value="'+n+'" aria-pressed="'+(state.count===n)+'">'+n+'</button>').join('')+'</div>')+'</div>'+
   '<div class="qb-setting-card"><label class="qb-setting-label" for="qb-time-select">Time / question</label><select id="qb-time-select" class="qp-input" data-qb-duration '+(state.generating?'disabled':'')+'>'+[15,20,30,45,60,90,120].map(n=>'<option value="'+n+'" '+(state.durationSeconds===n?'selected':'')+'>'+n+' seconds</option>').join('')+'</select></div></div>';
@@ -323,12 +323,12 @@ function starterBoard(){
   (state.pdfPreviewOpen&&state.pdfPagePreview?'<div class="qb-visual-selected-preview"><button type="button" class="qp-btn" data-qp="quiz-pdf-close-preview">Close preview</button><img src="'+esc(state.pdfPagePreview.imageData)+'" alt="Full preview of page '+state.pdfCurrentPage+'"></div>':'')+
   '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-pdf-configure" '+(!selected.length||state.pdfLoading?'disabled':'')+'>Continue to configuration →</button></div>';
  const upload='<div class="qb-upload-zone"><span class="qb-upload-icon">'+icon('upload')+'</span><strong>Upload your lesson</strong><p class="qp-small">PDF document · up to '+Math.floor(state.maxPdfBytes/1048576)+' MB</p><label class="qb-upload-label" for="qb-pdf-file">Choose PDF</label><input id="qb-pdf-file" class="qb-pdf-file" type="file" accept=".pdf,application/pdf" data-qb-pdf-file aria-label="Upload a lesson PDF"></div><p class="qb-pdf-hint">'+'Your PDF stays on this device. Only selected page images and short extracted text are sent to Cloudflare.'+'</p>';
- const configure=settings+
+ const configure=
   '<div class="qb-batch-summary"><strong>Automatic generation</strong><span>'+state.count+' questions · '+selected.length+' selected pages</span><small>AttendiGo processes pages in safe batches and resumes automatically after local usage limits reset.</small></div>'+
   (state.visualEnabled?'<button type="button" class="qp-btn" data-qp="quiz-pdf-back" '+(state.generating?'disabled':'')+'>← Change selected pages ('+selected.join(', ')+')</button>':'')+
   '<label class="qb-pdf-consent"><input type="checkbox" data-qb-pdf-consent '+(state.pdfConsent?'checked':'')+' '+(state.generating?'disabled':'')+'><span>I confirm this lesson contains no student names, grades, LRNs, identifiable photos or confidential information. '+'Cloudflare processes only selected pages.'+'</span></label>'+
   visualConfig+'<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-generate-pdf" '+(!state.visualEnabled||!state.pdfFile||!state.pdfConsent||state.generating||!batchSize(5)||state.pdfLoading||!selected.length?'disabled':'')+'>'+(state.generating?'Generating…':state.questions.length?'Resume generation · '+(state.count-state.questions.length)+' remaining':'Generate '+state.count+' questions')+'</button>'+generationProgress+'<p class="qp-small">Review the source values, illustrations and answer keys privately before launch.</p>';
- const pdf='<div class="qb-topic-box qb-pdf-maker qb-studio"><div class="qb-create-heading"><span>'+icon('file')+'</span><div><strong>Lesson to quiz</strong><small>Create, check and launch an assessment.</small></div></div>'+steps+
+ const pdf='<div class="qb-topic-box qb-pdf-maker qb-studio"><div class="qb-create-heading"><span>'+icon('file')+'</span><div><strong>Lesson to quiz</strong><small>Choose 1–100 questions, select your lesson pages, then generate once.</small></div></div>'+steps+(step<4?settings:'')+
   (step===4?'<p class="qp-small">Your questions are ready. Review privately before projecting.</p><div class="qp-actions"><button type="button" class="qp-btn" data-qp="quiz-pdf-more">Configure more questions</button><button type="button" class="qp-btn" data-qp="quiz-pdf-clear">Change lesson PDF</button></div>':fileInfo+(step===1?upload:step===2?pagePicker:configure))+'</div>';
  const draftStatus=state.mode==='packs'?'':'<div class="qb-draft-status"><div class="qb-progress-title"><strong>Question bank</strong><span>'+state.questions.length+' of '+state.count+'</span></div><progress value="'+state.questions.length+'" max="'+state.count+'"></progress>'+
   '<div class="qp-actions"><button type="button" class="qp-btn" data-qp="quiz-manual-add"'+(state.questions.length>=state.count||state.generating?' disabled':'')+'>＋ Add question manually</button>'+
@@ -354,7 +354,7 @@ function starterBoard(){
  const classPicker=window.AttendigoQuickPlayLiveStaging?.classSelector({game:'quiz'})||
    '<p class="qb-error">Class selection is currently unavailable.</p>';
  const status=state.generating?'Generating questions':state.approved&&validQuestions()?'Ready to launch':state.questions.length===state.count&&state.count>0?'Review required':'Draft in progress';
- return '<div class="qb-studio-shell"><header class="qb-studio-hero"><div><span class="qb-section-kicker">ATTENDIGO / SMART QUIZ</span><h2>Quiz Studio</h2><p>Build your assessment. Review the visuals. Bring your class together.</p></div><span class="qb-hero-tag">'+icon('spark')+' Smart assessments</span></header>'+
+ return '<div class="qb-studio-shell"><header class="qb-studio-hero"><div><span class="qb-section-kicker">ATTENDIGO / SMART QUIZ</span><h2>Quiz Studio</h2><p>Build your assessment. Review the visuals. Bring your class together.</p></div><span class="qb-hero-tag">'+icon('spark')+' Cloudflare · One-click generation</span></header>'+
   menu+'<div class="qb-studio-layout"><section class="qb-studio-workspace" aria-label="Create questions">'+(state.mode==='packs'?settings:'')+(state.loading?'<p class="qb-loading">Loading questions…</p>':state.mode==='packs'?library:state.mode==='ai'?ai:pdf)+
   (state.error?'<p class="qb-error" role="alert">'+esc(state.error)+'</p>':'')+(state.notice?'<p class="qb-notice" role="status">'+icon('check')+esc(state.notice)+'</p>':'')+'</section>'+
   '<aside class="qb-studio-overview"><span class="qb-section-kicker">QUIZ SUMMARY</span><h3>'+status+'</h3><div class="qb-summary-metrics"><div><strong>'+state.questions.length+'<small>/'+state.count+'</small></strong><span>Questions</span></div><div><strong>'+state.durationSeconds+'<small>s</small></strong><span>Per question</span></div></div>'+

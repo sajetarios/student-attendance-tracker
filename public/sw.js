@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v505-offline-lunch-launch-focus-gesture";
+const CACHE = "attendigo-v505-smart-quiz-cloudflare-fresh";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -128,7 +128,7 @@ const SHELL = [
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
   "/portal.js?v=258",
-  "/classroom-toolkit.js?v=4",
+  "/classroom-toolkit.js?v=5",
   "/classroom-toolkit.css?v=3",
   "/attendigo-help-topics.js?v=4",
   "/attendigo-help-guide.js?v=4",
@@ -457,6 +457,26 @@ self.addEventListener("fetch", event => {
     url.pathname.startsWith("/api/") ||
     request.headers.has("Authorization")
   ) {
+    return;
+  }
+
+  // QuickPlay is a live, versioned tool. Never serve a stale provider/UI script
+  // when the device is online; an offline fallback must match the exact version.
+  if (/^\/quickplay-[a-z-]+-staging\.(?:js|css)$/.test(url.pathname) ||
+      ['/classroom-toolkit.js','/classroom-toolkit.css'].includes(url.pathname)) {
+    event.respondWith((async () => {
+      try {
+        const fresh = await fetch(request, { cache: "no-store" });
+        if (fresh.ok && !fresh.redirected) {
+          try { const cache = await caches.open(CACHE); await cache.put(request, fresh.clone()); } catch {}
+          return fresh;
+        }
+        if (fresh.status < 500) return fresh;
+        throw Error("Toolkit assets temporarily unavailable");
+      } catch {
+        return (await caches.match(request)) || Response.error();
+      }
+    })());
     return;
   }
 
