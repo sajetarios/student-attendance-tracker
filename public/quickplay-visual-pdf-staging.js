@@ -56,18 +56,27 @@ async function load(file){
   await pdf.destroy();
   throw new Error('Use a PDF containing 1 to 80 pages for this visual quiz.');
  }
- const cache=new Map();
+ const cache=new Map(),textCache=new Map();
  let destroyed=false;
+ async function getText(pageNumber){
+  if(destroyed||!Number.isInteger(pageNumber)||pageNumber<1||pageNumber>pdf.numPages)throw Error('Choose a valid lesson page.');
+  if(textCache.has(pageNumber))return textCache.get(pageNumber);
+  const page=await pdf.getPage(pageNumber);
+  const items=(await page.getTextContent({includeMarkedContent:false})).items||[];
+  const value={pageNumber,text:items.map(item=>typeof item.str==='string'?item.str+(item.hasEOL?'\\n':' '):'').join('').replace(/\\s+/g,' ').trim().slice(0,2600)};
+  textCache.set(pageNumber,value);return value;
+ }
  async function getPage(pageNumber){
   if(destroyed)throw new Error('Select a PDF again.');
   if(cache.has(pageNumber))return cache.get(pageNumber);
   const value=await renderPage(pdf,pageNumber);
+  if(!textCache.has(pageNumber))textCache.set(pageNumber,{pageNumber,text:value.text});
   if(cache.size>=4)cache.delete(cache.keys().next().value);
   cache.set(pageNumber,value);
   return value;
  }
- return {pageCount:pdf.numPages,getPage,destroy:async()=>{
-  destroyed=true;cache.clear();await pdf.destroy();
+ return {pageCount:pdf.numPages,getPage,getText,destroy:async()=>{
+  destroyed=true;cache.clear();textCache.clear();await pdf.destroy();
  }};
 }
 function normalizeCrop(crop){

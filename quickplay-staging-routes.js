@@ -208,7 +208,7 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
   route('get','/api/teacher/quickplay/quiz/packs',teacher,async()=>{
     return {packs:quizSource.packs,aiEnabled:quizSource.hasAi(),pdfSupported:visualSource.available(),provider:'cloudflare',
       maxPdfBytes:25*1024*1024,visualEnabled:visualSource.available(),
-      visualMaxPages:visualSource.MAX_PAGES,maxVisualPageBytes:visualSource.MAX_IMAGE_BYTES,maxQuizQuestions:100};
+      visualMaxPages:visualSource.MAX_PAGES,textMaxPages:visualSource.MAX_TEXT_PAGES,textMaxQuestions:visualSource.MAX_TEXT_QUESTIONS,maxVisualPageBytes:visualSource.MAX_IMAGE_BYTES,maxQuizQuestions:100};
   });
   route('post','/api/teacher/quickplay/quiz/generate',teacher,async(req)=>{
     const questions=await quizSource.generate(req.body?.topic,req.body?.count,req.auth.schoolId,req.auth.userId,req.body?.priorPrompts);
@@ -217,9 +217,13 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
   route('post','/api/teacher/quickplay/quiz/from-pdf',teacher,async()=>{
     throw fail(410,'Raw PDF upload has been retired. Reload Quiz Studio and select local PDF pages.');
   });
+  route('post','/api/teacher/quickplay/quiz/text-from-pdf',teacher,async(req)=>{
+    const questions=await visualSource.generateTextPdf(req.body?.pages,req.body?.count,req.auth.schoolId,req.auth.userId,req.body?.teacherConsent,fetch,req.body?.priorPrompts);
+    return {questions,source:'cloudflare-text-pdf',notice:'Only selected lesson text was sent. Review every question and answer.'};
+  });
   // Only sanitized PDF-page renderings are sent to Cloudflare. Never use a paid fallback.
   route('post','/api/teacher/quickplay/quiz/visual-from-pdf',teacher,async(req)=>{
-    if(req.body?.cropVersion!==1)throw fail(409,'Reload AttendiGo to use the redesigned visual quiz maker.');
+    if(req.body?.cropVersion!==2)throw fail(409,'Reload AttendiGo to use the updated Smart Quiz with selective illustrations.');
     const questions=await visualSource.generateVisual(
       req.body?.pages,req.body?.count,req.auth.schoolId,req.auth.userId,req.body?.teacherConsent,fetch,req.body?.priorPrompts
     );

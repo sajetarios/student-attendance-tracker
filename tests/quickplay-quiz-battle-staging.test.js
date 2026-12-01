@@ -118,8 +118,9 @@ test('Quiz Studio has an adaptive workspace, private answer cards, and multi-pag
  assert.match(script,/qb-studio-layout/);
  assert.match(script,/qb-studio-overview/);
  assert.match(script,/quiz-pdf-all/);
- assert.match(script,/selected\.slice\(cursor\*2,cursor\*2\+2\)/);
- assert.match(script,/state\.review\?'<div class="qb-private-choices"/);
+ assert.match(script,/selected\.slice\(cursor\*groupSize,cursor\*groupSize\+groupSize\)/);
+ assert.match(script,/state\.review\?'qb-private-choices':'qb-option-preview'/);
+ assert.match(script,/state\.review\?' data-correct=/);
  assert.match(css,/grid-template-areas:"workspace summary" "review summary"/);
 });
 
@@ -129,7 +130,7 @@ test('PDF question count is visible from upload onward and fresh online assets b
  assert.match(script,/steps\+\(step<4\?settings:''\)/);
  assert.match(script,/Cloudflare · One-click generation/);
  assert.match(script,/data-qb-count/);
- assert.match(portal,/quickplay-quiz-battle-staging\.js\?v=14/);
+ assert.match(portal,/quickplay-quiz-battle-staging\.js\?v=16/);
  const gate=sw.indexOf('if (/^\\/quickplay-');
  const fallback=sw.indexOf('caches.match(request).then(cached');
  assert.ok(gate>=0&&fallback>gate,'QuickPlay refresh must run before generic cache-first handler');
