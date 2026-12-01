@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 if(window.AttendigoQuizBattleStaging)return;
-const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href='/quickplay-quiz-battle-staging.css?v=1';document.head.append(stylesheet);
+const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href='/quickplay-quiz-battle-staging.css?v=2';document.head.append(stylesheet);
 const BASE='/api/teacher/quickplay/quiz';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const choices=['A','B','C','D'];
@@ -65,8 +65,11 @@ async function generate(){
 }
 function starterBoard(){
  const packs=state.packs;
- const menu='<div class="qb-mode-switch"><button type="button" data-qp="quiz-mode" data-value="packs" aria-pressed="'+(state.mode==='packs')+'">📚 Ready questions</button>'+
-  '<button type="button" data-qp="quiz-mode" data-value="ai" aria-pressed="'+(state.mode==='ai')+'">✨ Topic generator</button></div>';
+ const menu=state.aiEnabled?
+   '<div class="qb-mode-switch"><button type="button" data-qp="quiz-mode" data-value="packs" aria-pressed="'+(state.mode==='packs')+'">📚 Ready questions</button>'+
+   '<button type="button" data-qp="quiz-mode" data-value="ai" aria-pressed="'+(state.mode==='ai')+'">✨ Topic generator</button></div>':
+   '<div class="qb-ready-only"><strong>📚 Ready-to-play questions</strong>'+
+   '<span>AI topic generation is not enabled in staging yet. Choose a starter pack below.</span></div>';
  const settings='<div class="qb-setup-options"><div><span>Questions</span><div class="qb-segments">'+[3,5].map(n=>
   '<button type="button" data-qp="quiz-count" data-value="'+n+'" aria-pressed="'+(state.count===n)+'">'+n+'</button>').join('')+'</div></div>'+
   '<div><span>Time / question</span><div class="qb-segments">'+[15,20,30].map(n=>
@@ -93,15 +96,19 @@ function starterBoard(){
   (state.aiDraft?'<p class="qb-ai-review">AI draft — check every answer key and explanation before approving.</p>'+
    '<button type="button" class="qp-btn qp-btn-accent" data-qp="quiz-approve" '+(validQuestions()&&state.reviewedOnce?'':'disabled')+'>'+
    (state.approved?'✓ Approved':'✓ Approve reviewed questions')+'</button>':'')+'</div>':'';
- const canLaunch=state.approved&&validQuestions();
+ const classReady=!!window.AttendigoClassroomToolkit?.getSelectedClass?.();
+ const canLaunch=classReady&&state.approved&&validQuestions();
+ const classPicker=window.AttendigoQuickPlayLiveStaging?.classSelector({game:'quiz'})||
+   '<p class="qb-error">Class selection is currently unavailable.</p>';
  return '<span class="qp-playtitle">READY IN UNDER A MINUTE</span>'+
   '<div class="qp-board-heading">🏆 Build your battle</div>'+
   '<p class="qp-small">Start with trusted questions—no questionnaire to prepare. Keep answer review private if you are projecting this screen.</p>'+
+  '<div class="qb-class-step">'+classPicker+'</div>'+
   menu+settings+(state.loading?'<p class="qb-loading">Loading questions…</p>':state.mode==='packs'?library:ai)+
   reviews+(state.error?'<p class="qb-error" role="status">'+esc(state.error)+'</p>':'')+
   '<div class="qp-actions qb-launch">'+
   '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-launch"'+(!canLaunch?' disabled':'')+
-  '>🚀 Launch live Quiz Battle</button></div>';
+  '>'+(classReady?'🚀 Launch live Quiz Battle':'Choose a class to launch')+'</button></div>';
 }
 function editForm(index){
  const q=state.questions[index];

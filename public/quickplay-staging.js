@@ -4,7 +4,7 @@
   if (window.AttendigoQuickPlayStaging) return;
   const style = document.createElement('link');
   style.rel = 'stylesheet';
-  style.href = '/quickplay-staging.css?v=3';
+  style.href = '/quickplay-staging.css?v=4';
   document.head.appendChild(style);
   const games = [
     { id:'quiz',title:'Quiz Battle',icon:'🏆',note:'Real A–D quiz battles with live team scores.',short:'Questions ready. Classmates compete.',how:['Pick a ready-to-play quiz or review AI-generated questions.','Start live, then begin the first question after students join.','Reveal the answer and advance until a winning team is announced.'] },
@@ -172,7 +172,8 @@
       '<h3>🖥️ Classroom screen</h3><p>Show only this game, enlarged for your class.</p>'+
       button(state.project?'Exit Classroom View':'▶ Classroom View', 'present',
         (canPresent?'':' disabled')+' data-variant="accent" data-full="true"')+
-      (canPresent?'':'<p class="qp-progress-note">Set the secret word first.</p>')+
+      (canPresent?'':'<p class="qp-progress-note">'+(game.id==='quiz'?
+    'Launch the quiz to unlock Classroom View.':'Set the secret word first.')+'</p>')+
       '</div></aside></div>';
   }
   function render() {
@@ -303,6 +304,11 @@
     if(act==='change-word'){
       void window.AttendigoQuickPlayLiveStaging?.end(state,render);
       state.project=false;state.detective.started=false;state.detective.revealed=0;render();}
+  });
+  dialog.addEventListener('change',event=>{
+    if(event.target.matches('[data-qp-class]')){
+      window.AttendigoQuickPlayLiveStaging?.selectClass(event.target.value,state,render);
+    }
   });
   dialog.addEventListener('input',event=>{
     window.AttendigoQuizBattleStaging?.input(event);

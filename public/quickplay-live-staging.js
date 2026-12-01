@@ -6,6 +6,33 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 let live=null,loading=false,error='',seen='',polling=false,activeClass='',generation=0;
 const currentClass=()=>window.AttendigoClassroomToolkit?.getSelectedClass?.()||null;
 const identity=c=>c?JSON.stringify([c.grade,c.section]):'';
+function classSelector(state,compact=false){
+  const classes=window.AttendigoClassroomToolkit?.getAvailableClasses?.()||[];
+  const current=identity(currentClass());
+  const inProgress=Boolean(same(state));
+  if(!classes.length){
+    return '<div class="qp-class-empty" role="status"><strong>No class roster is loaded.</strong> '+
+      'Open Teaching &amp; Classes and load your assigned class list first.</div>';
+  }
+  const options=classes.map(item=>'<option value="'+esc(item.key)+'"'+
+    (item.key===current?' selected':'')+'>'+
+    esc(item.label)+' ('+Number(item.count||0)+' students)</option>').join('');
+  return '<label class="qp-class-field'+(compact?' qp-class-compact':'')+'">'+
+   '<span class="qp-class-label">'+(compact?'Choose class':'1. Choose your class')+'</span>'+
+   '<select class="qp-input qp-class-select" data-qp-class aria-label="Class for QuickPlay"'+
+     (inProgress?' disabled':'')+'>'+
+   '<option value="">Select your class…</option>'+options+'</select>'+
+   '<small>'+(inProgress?'End the live activity to switch classes.':
+     current?'✓ Class ready for this game':'Select a class to enable the live game.')+'</small></label>';
+}
+function selectClass(key,state,render){
+  if(same(state)){error='End the current live game before changing classes.';render();return;}
+  const ok=window.AttendigoClassroomToolkit?.selectClass?.(key);
+  if(!ok){error='This class is unavailable. Refresh your assigned class list.';render();return;}
+  generation++;activeClass='';live=null;seen='';error='';
+  render();
+  void refresh(state,render);
+}
 async function api(path,method,body){
   const options={method:method||'GET',credentials:'same-origin',cache:'no-store',headers:{}};
   if(body){options.headers['Content-Type']='application/json';options.body=JSON.stringify(body);}
@@ -41,8 +68,10 @@ function panel(state,game){
       (game.id!=='quiz'||!!window.AttendigoQuizBattleStaging?.ready());
   const header='<span class="qp-live-eyebrow">STUDENT PORTAL CONNECTION</span>'+
     '<h3>📱 Play together</h3>';
-  const classroom=cls?'<p class="qp-live-class">'+esc(cls.label)+'</p>':
-    '<p class="qp-screen-notice">Choose a class in the Classroom Toolkit first.</p>';
+  const classroom=cls?'<p class="qp-live-class">✓ '+esc(cls.label)+'</p>':
+    (game.id==='quiz'?
+      '<p class="qp-screen-notice">Choose a class in the quiz setup area to unlock Launch.</p>':
+      '<p class="qp-screen-notice">Choose a class above to launch a live game.</p>');
   const status=error?'<p class="qp-live-error" role="status">'+esc(error)+'</p>':'';
   const content=attached?
     '<span class="qp-live-pill">● LIVE FOR STUDENTS</span>'+
@@ -60,7 +89,9 @@ function panel(state,game){
     (game.id==='quiz'?'':('<button type="button" class="qp-btn qp-btn-primary qp-full" data-qp="live-start"'+
     (!canStart||loading?' disabled':'')+'>'+
     (loading?'Connecting…':'📡 Start live for students')+'</button>'));
-  return '<section class="qp-info qp-live-panel">'+header+classroom+content+status+'</section>';
+  return '<section class="qp-info qp-live-panel">'+header+
+    (game.id==='quiz'?'':classSelector(state,true))+
+    classroom+content+status+'</section>';
 }
 async function refresh(state,render){
   const cls=currentClass();
@@ -142,7 +173,7 @@ window.setInterval(()=>{
   if(dialog&&stateGetter&&renderer)void refresh(stateGetter(),renderer);
 },2500);
 window.AttendigoQuickPlayLiveStaging={
-  panel,handle,control,end,onRender,
+  panel,handle,control,end,onRender,classSelector,selectClass,
   attach(getState,render){stateGetter=getState;renderer=render;},
   active(state){return !!same(state)},
   session(){return live;}

@@ -206,3 +206,28 @@
 .qp-dialog[data-project="true"] .qp-sidebar{display:none!important}
 .qp-dialog[data-project="true"] .qp-gameplay{grid-template-columns:minmax(0,1fr)!important}
 .qp-dialog[data-project="true"] .qp-playboard{min-height:min(73dvh,700px)}
+
+/* Inline class selection: teachers never need to close an active game just to choose a class. */
+.qp-dialog .qb-class-step{
+  margin:18px 0 20px;padding:17px 19px;border:2px solid #0d9a92;
+  border-radius:18px;background:linear-gradient(130deg,#e4faf3,#eff7ff);
+  box-shadow:0 6px 16px #0e68571c;
+}
+.qp-dialog .qp-class-field{display:grid;gap:9px;color:#1b4961;font-weight:900}
+.qp-dialog .qp-class-label{font-size:16px;font-weight:950;color:#164c68}
+.qp-dialog .qp-class-field .qp-class-select{
+  min-height:53px;background:#fff;border:2px solid #7abfbf;
+  font-size:16px;font-weight:800;color:#164b68;
+}
+.qp-dialog .qp-class-field .qp-class-select:focus-visible{
+  outline:3px solid #f2af4d;outline-offset:3px;
+}
+.qp-dialog .qp-class-field small{font-size:13px;font-weight:750;color:#347273;line-height:1.4}
+.qp-dialog .qp-class-field.qp-class-compact{margin:7px 0 10px}
+.qp-dialog .qp-class-field.qp-class-compact .qp-class-select{font-size:14px}
+.qp-dialog .qp-class-empty{
+  background:#fff0df;border:1px solid #ebc58d;color:#85571c;
+  border-radius:13px;padding:13px;font-size:14px;line-height:1.5;
+}
+.qp-dialog .qp-class-empty strong{display:block;font-weight:950}
+.qp-dialog .qb-launch .qp-btn:disabled{background:#d8e4ec;color:#416179;box-shadow:none;border-color:#b6d0e0;opacity:1}

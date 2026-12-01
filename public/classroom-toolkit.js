@@ -317,6 +317,24 @@
       return current ? current.label : 'Choose a class';
     }
 
+    setActiveClass(key) {
+      if (this.destroyed || this.state.offline) return false;
+      const next = String(key || '');
+      if (next && !this.state.classes.some((item) => item.key === next)) return false;
+      if (next === this.state.selectedClass) return true;
+      this.state.selectedClass = next;
+      this.state.exclusions.clear();
+      this.state.groups.results = [];
+      this.state.groups.generated = false;
+      this.state.notice = '';
+      this.resetPicker();
+      this.render();
+      this.announce(next
+        ? this.selectedClassLabel() + '. ' + this.eligibleStudents().length + ' students included.'
+        : 'Choose a class to begin.');
+      return true;
+    }
+
     activeSurface() {
       return this.overlay || this.content;
     }
@@ -715,14 +733,7 @@
       const s = this.state;
       switch (target.dataset.field) {
         case 'class':
-          if (target.value && !s.classes.some((item) => item.key === target.value)) return;
-          s.selectedClass = target.value;
-          s.exclusions.clear();
-          s.groups.results = []; s.groups.generated = false;
-          s.notice = '';
-          this.resetPicker();
-          this.render();
-          this.announce(`${this.selectedClassLabel()}. ${this.eligibleStudents().length} students included.`);
+          this.setActiveClass(target.value);
           break;
         case 'layout':
           if (!['auto', 'grid', 'list'].includes(target.value)) return;
@@ -1537,6 +1548,16 @@
       const [grade, section] = JSON.parse(instance.state.selectedClass);
       if (!grade || !section) return null;
       return { grade, section, label: instance.selectedClassLabel() };
+    },
+    getAvailableClasses() {
+      if (!instance || instance.destroyed || instance.state.offline) return [];
+      return instance.state.classes.map((item) => ({
+        key: item.key, label: item.label, count: item.count
+      }));
+    },
+    selectClass(key) {
+      if (!instance || instance.destroyed) return false;
+      return instance.setActiveClass(key);
     },
     setVisible(visible) { if (instance) instance.setVisible(visible); },
     destroy() { if (instance) { instance.destroy(); instance = null; } }
