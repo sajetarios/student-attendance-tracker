@@ -11,11 +11,11 @@ const state={
  count:3,durationSeconds:20,topic:'',questions:[],aiEnabled:false,visualEnabled:false,
  pdfFile:null,pdfName:'',pdfConsent:false,maxPdfBytes:3*1024*1024,
  pdfLoading:false,pdfDocument:null,pdfPageCount:0,pdfCurrentPage:1,pdfPagePreview:null,pdfSelectedPages:[],
- approved:true,aiDraft:false,review:false,reviewedOnce:false,editing:-1,cropping:-1,cropBusy:false
+ approved:true,aiDraft:false,review:false,reviewedOnce:false,editing:-1,cropping:-1,cropBusy:false,clearConfirm:false
 };
 const clone=x=>JSON.parse(JSON.stringify(x));
 let draftSources=[];
-function clearDraft(){state.questions=[];draftSources=[];state.approved=false;state.reviewedOnce=false;state.editing=-1;state.cropping=-1;}
+function clearDraft(){state.clearConfirm=false;state.questions=[];draftSources=[];state.approved=false;state.reviewedOnce=false;state.editing=-1;state.cropping=-1;}
 const batchSize=max=>Math.min(max,Math.max(0,state.count-state.questions.length));
 const key=q=>q.prompt.trim().toLowerCase().replace(/\s+/g,' ');
 function appendDraft(questions,sources=[]){
@@ -282,7 +282,7 @@ function starterBoard(){
  const draftStatus=state.mode==='packs'?'':'<div class="qb-draft-status"><strong>'+state.questions.length+' / '+state.count+' questions drafted</strong><progress value="'+state.questions.length+'" max="'+state.count+'"></progress>'+
   '<div class="qp-actions"><button type="button" class="qp-btn" data-qp="quiz-manual-add"'+(state.questions.length>=state.count||state.generating?' disabled':'')+'>＋ Add question manually</button>'+
   (state.questions.length&&state.questions.length!==state.count?'<button type="button" class="qp-btn" data-qp="quiz-use-draft">Use current count</button>':'')+
-  (state.questions.length?'<button type="button" class="qp-btn" data-qp="quiz-clear-draft">Clear draft</button>':'')+'</div></div>';
+  (state.questions.length?(state.clearConfirm?'<span role="status">Clear all drafted questions?</span><button type="button" class="qp-btn" data-qp="quiz-clear-confirm">Yes, clear</button><button type="button" class="qp-btn" data-qp="quiz-clear-cancel">Keep draft</button>':'<button type="button" class="qp-btn" data-qp="quiz-clear-draft">Clear draft</button>'):'')+'</div></div>';
  const reviews=state.questions.length?
   '<div class="qb-review"><div class="qb-review-head"><h3>Question preview</h3>'+
   '<button type="button" class="qp-btn" data-qp="quiz-review">'+(state.review?'Hide answer review':'🔒 Review privately')+'</button></div>'+
@@ -467,6 +467,7 @@ function handle(action,event,stage,render){
  redraw=render;
  const val=event.target.closest('[data-qp]')?.dataset.value;
  if(state.generating||state.cropBusy)return;
+ if(!['quiz-clear-draft','quiz-clear-confirm','quiz-clear-cancel'].includes(action))state.clearConfirm=false;
  if(action==='quiz-pack'){choosePack(val);return;}
  if(action==='quiz-mode'){
    if(state.generating)return;
@@ -506,7 +507,9 @@ function handle(action,event,stage,render){
  }
  if(action==='quiz-crop-cancel'){state.cropping=-1;state.error='';render();return;}
  if(action==='quiz-use-draft'){if(state.questions.length)setCount(state.questions.length,render);return;}
- if(action==='quiz-clear-draft'){if(window.confirm('Clear all drafted questions?')){clearDraft();state.error='';render();}return;}
+ if(action==='quiz-clear-draft'){state.clearConfirm=true;render();return;}
+ if(action==='quiz-clear-cancel'){state.clearConfirm=false;render();return;}
+ if(action==='quiz-clear-confirm'){if(state.clearConfirm){clearDraft();state.error='';render();}return;}
  if(action==='quiz-manual-add'){
   if(state.questions.length>=state.count)return;
   state.questions.push({prompt:'',choices:['','','',''],correctIndex:0,explanation:''});draftSources.push(null);
