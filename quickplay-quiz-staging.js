@@ -41,7 +41,8 @@ function validate(questions){
   if(choices.length!==4||choices.some(x=>x.length<1||x.length>110)||new Set(choices.map(x=>x.toLowerCase())).size!==4)throw bad('Question '+(i+1)+' needs four distinct choices.');
   if(!Number.isInteger(q.correctIndex)||q.correctIndex<0||q.correctIndex>3)throw bad('Select the correct answer for question '+(i+1)+'.');
   if(explanation.length>250)throw bad('The explanation is too long.');
-  return {prompt,choices,correctIndex:q.correctIndex,explanation};
+  const visual=q.visual===undefined?null:require('./quickplay-cloudflare-visual-staging').validateVisualData(q.visual);
+  return {prompt,choices,correctIndex:q.correctIndex,explanation,...(visual?{visual}:{})};
  });
 }
 // Only server-side credentials may invoke AI. The key is never sent to the browser.

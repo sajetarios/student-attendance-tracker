@@ -11,6 +11,7 @@ const {hashPassword,hashToken,createOpaqueToken}=require('../auth-security');
 const {createAuthMiddleware}=require('../auth-middleware');
 const {registerQuickPlayStagingRoutes}=require('../quickplay-staging-routes');
 const {packs}=require('../quickplay-quiz-staging');
+const {mathLessonPdf}=require('../scripts/quickplay-cloudflare-math-fixtures.cjs');
 
 function safeDatabase(){
   const url=process.env.DATABASE_URL;
@@ -80,6 +81,8 @@ async function main(){
   const pool=new Pool({connectionString:safeDatabase(),max:12});
   let server, browser;
   const oldAiKey=process.env.ATTENDIGO_QUIZ_AI_API_KEY;
+  const oldVisualEnv=Object.fromEntries(['ATTENDIGO_QUIZ_VISUAL_PROVIDER','ATTENDIGO_VISUAL_UNIT_TEST','ATTENDIGO_CLOUDFLARE_ACCOUNT_ID','ATTENDIGO_CLOUDFLARE_AI_TOKEN'].map(k=>[k,process.env[k]]));
+  const cloudflareRequests=[];
   const nativeFetch=global.fetch;
   const aiRequests=[];
   process.env.ATTENDIGO_QUIZ_AI_API_KEY='disposable-quiz-e2e-key';
@@ -94,6 +97,16 @@ async function main(){
           questions:packs[0].questions.slice(0,count)
         })}]}]
       })});
+    }
+    if(String(url).includes('https://api.cloudflare.com/client/v4/accounts/')){
+      cloudflareRequests.push(JSON.parse(options.body));
+      const questions=[
+        {prompt:'What are the coordinates of point $P$?',choices:['$(0,1)$','$(1,0)$','$(2,5)$','$(1,2)$'],correctIndex:0,explanation:'Point P is at (0,1).',sourcePage:1},
+        {prompt:'Which ordered pair identifies point $Q$?',choices:['$(5,2)$','$(2,5)$','$(1,5)$','$(0,2)$'],correctIndex:1,explanation:'The graph labels Q at (2,5).',sourcePage:1},
+        {prompt:'Calculate the slope of the line from P to Q.',choices:['$m=4$','$m=1$','$m=2$','$m=5$'],correctIndex:2,explanation:'$m=\\frac{5-1}{2-0}=2$',sourcePage:1}
+      ];
+      const answer={success:true,result:{choices:[{finish_reason:'stop',message:{content:JSON.stringify({questions})}}]}};
+      return Promise.resolve({ok:true,json:async()=>answer});
     }
     return nativeFetch(url,options);
   };
@@ -111,7 +124,7 @@ async function main(){
   try{
     const fixture=await seed(pool);
     const app=express();
-    app.use(express.json({limit:'60kb'}));
+    app.use(express.json({limit:'2mb'}));
     const auth=createAuthMiddleware(pool);
     registerQuickPlayStagingRoutes(app,pool,auth);
     const classKey=JSON.stringify(['7','sapphire']);
@@ -129,6 +142,8 @@ async function main(){
         {studentId:fixture.learnerB.studentId,fullName:'QuickPlay Learner B',gradeLevel:'Grade 7',section:'Sapphire'},
         {studentId:fixture.outsider.studentId,fullName:'QuickPlay Learner Other',gradeLevel:'Grade 7',section:'Emerald'}
       ]),'});</script>',
+      '<script src="/quickplay-math-staging.js"></script>',
+      '<script src="/quickplay-visual-pdf-staging.js"></script>',
       '<script src="/quickplay-quiz-battle-staging.js"></script>',
       '<script src="/quickplay-live-staging.js"></script>',
       '<script src="/quickplay-staging.js"></script></body></html>'
@@ -341,6 +356,75 @@ async function main(){
     check(!studentOverflow,'student mobile page must not overflow horizontally');
     await teacherPage.locator('.qp-playboard button[data-qp="live-end"]').click();
     await studentPage.waitForFunction(()=>document.querySelector('.qps-banner')?.hidden===true,null,{timeout:16000});
+    // Visual PDF regression: render a real synthetic vector-graph PDF in the browser.
+    // The provider is mocked; the teacher/student API flow is real and school-scoped.
+    process.env.ATTENDIGO_QUIZ_VISUAL_PROVIDER='cloudflare';
+    process.env.ATTENDIGO_VISUAL_UNIT_TEST='1';
+    process.env.ATTENDIGO_CLOUDFLARE_ACCOUNT_ID='0123456789abcdef0123456789abcdef';
+    process.env.ATTENDIGO_CLOUDFLARE_AI_TOKEN='synthetic-visual-test-key';
+    await teacherPage.goto(origin+'/test/quiz-teacher.html');
+    await teacherPage.locator('.qp-card button').click({timeout:10000});
+    await teacherPage.locator('button[data-qp="game"][data-game="quiz"]').click({timeout:10000});
+    await teacherPage.locator('[data-qp="quiz-mode"][data-value="pdf"]').click();
+    await teacherPage.locator('[data-qb-pdf-file]').setInputFiles({
+      name:'synthetic-grade8-graph.pdf',mimeType:'application/pdf',buffer:mathLessonPdf()
+    });
+    await teacherPage.locator('.qb-visual-selected-preview img').waitFor({timeout:14000}).catch(async e=>{
+      const state=await teacherPage.evaluate(()=>{
+        const p=window.AttendigoQuizBattleStaging?.getPrep?.()||{};
+        return {visualEnabled:p.visualEnabled,pdfLoading:p.pdfLoading,pdfPageCount:p.pdfPageCount,
+          pdfName:p.pdfName,error:p.error,selected:p.pdfSelectedPages,
+          previewLoaded:!!p.pdfPagePreview,module:!!window.AttendigoVisualPdfStaging};
+      });
+      console.error('VISUAL PDF DIAGNOSTIC (no lesson material):',JSON.stringify(state),'pageErrors:',errors.join(' | '));
+      throw e;
+    });
+    check(await teacherPage.locator('.qb-visual-nav strong').innerText()==='Page 1 / 1',
+      'PDF.js renders the first graph page with a page indicator');
+    check(await teacherPage.locator('[data-qp="quiz-pdf-select"]').getAttribute('aria-pressed')==='true',
+      'teacher has explicitly selected a graph page');
+    check(await teacherPage.locator('[data-qp="quiz-generate-pdf"]').isDisabled(),
+      'Cloudflare cannot receive PDF page without consent');
+    check((await teacherPage.locator('.qb-visual-selected-preview img').getAttribute('src')).startsWith('data:image/jpeg;base64,'),
+      'PDF page is rasterized in browser as JPEG');
+    await teacherPage.locator('[data-qb-pdf-consent]').check();
+    await teacherPage.locator('[data-qp="quiz-generate-pdf"]').click();
+    await teacherPage.locator('.qb-ai-review').waitFor({timeout:15000});
+    check(cloudflareRequests.length===1,'only one private Cloudflare request');
+    check(cloudflareRequests[0].messages[1].content.some(c=>c.type==='image_url'&&c.image_url.url.startsWith('data:image/jpeg;base64,')),
+      'Cloudflare receives selected PDF page image');
+    check(!JSON.stringify(cloudflareRequests[0]).includes('%PDF-'),'raw PDF is never forwarded to Cloudflare');
+    check(await teacherPage.locator('.qb-preview-item .qb-question-visual img').count()===3,
+      'each teacher draft question retains the source graph');
+    check(await teacherPage.locator('.qb-preview-item math').count()>=1,
+      'math expressions are rendered with MathML');
+    check(await teacherPage.locator('[data-qp="quiz-launch"]').isDisabled(),
+      'visual AI draft must be privately approved');
+    await teacherPage.locator('[data-qp="quiz-review"]').click();
+    await teacherPage.locator('[data-qp="quiz-approve"]').click();
+    await teacherPage.locator('.qb-class-step [data-qp-class]').selectOption(classKey);
+    await teacherPage.locator('button[data-qp="quiz-launch"]').click();
+    await teacherPage.locator('.qb-lobby [data-qp="quiz-start"]').waitFor({timeout:15000});
+    await teacherPage.locator('.qb-lobby [data-qp="quiz-start"]').click();
+    await teacherPage.locator('.qb-question-visual img').waitFor({timeout:15000});
+    check(await teacherPage.locator('.qb-question-visual img').count()===1,'teacher live presenter shows graph image');
+    await studentPage.goto(origin+'/test/quiz-student.html');
+    await studentPage.locator('.qps-banner:not([hidden]) [data-qps-open]').waitFor({timeout:16000});
+    await studentPage.locator('[data-qps-open]').click();
+    await studentPage.locator('.qps-visual-source img').waitFor({timeout:16000});
+    check(await studentPage.locator('.qps-visual-source img').count()===1,'student receives the correct source graph');
+    await studentPage.locator('[data-qps-image-expand]').click();
+    check(await studentPage.locator('.qps-visual-source').evaluate(el=>el.classList.contains('qps-visual-expanded')),
+      'student can enlarge graph without changing their answer');
+    const openedVisual=await expectCode(studentA,'GET','/api/student/quickplay/live',undefined,200);
+    check(openedVisual.sessions[0].quiz.question.correctIndex===undefined,
+      'student cannot access visual question answer key before reveal');
+    await teacherPage.locator('[data-qp="quiz-reveal"]').click();
+    await studentPage.locator('.qps-quiz-reveal').waitFor({timeout:15000});
+    check((await studentPage.locator('.qps-quiz-reveal').innerText()).includes('Answer:'),
+      'visual question reveal remains controlled by teacher');
+    const visualSession=await expectCode(teacher,'GET','/api/teacher/quickplay/live?grade=7&section=sapphire',undefined,200);
+    await expectCode(teacher,'POST','/api/teacher/quickplay/live/'+visualSession.session.id+'/action',{action:'close'},200);
     check(errors.length===0,'frontend must not throw uncaught JS errors: '+errors.join('; '));
     const attendance=await pool.query('SELECT count(*)::int AS total FROM attendance_events WHERE school_id=$1',[fixture.school.schoolId]);
     check(attendance.rows[0].total===0,'Quiz Battle cannot write official attendance');
@@ -351,6 +435,8 @@ async function main(){
     if(server)await new Promise(resolve=>server.close(resolve));
     await pool.end();
     global.fetch=nativeFetch;
+    for(const [key,value] of Object.entries(oldVisualEnv))
+      if(value===undefined)delete process.env[key];else process.env[key]=value;
     if(oldAiKey===undefined)delete process.env.ATTENDIGO_QUIZ_AI_API_KEY;
     else process.env.ATTENDIGO_QUIZ_AI_API_KEY=oldAiKey;
   }
