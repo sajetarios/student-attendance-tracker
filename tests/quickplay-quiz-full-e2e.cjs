@@ -92,14 +92,19 @@ async function main(){
     registerQuickPlayStagingRoutes(app,pool,auth);
     const classKey=JSON.stringify(['7','sapphire']);
     // Browser fixture mounts real shipping QuickPlay JS against real protected Node routes.
-    // The class roster adapter is a controlled replacement for unrelated Portal widgets.
+    // The actual Classroom Toolkit module is mounted with synthetic roster data.
     const teacherHtml=[
       '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
       '<title>QuickPlay Teacher E2E</title></head><body>',
-      '<div class="ctk-shell"><div class="ctk-grid"></div></div>',
-      '<script>window.AttendigoClassroomToolkit=(function(){let selected="";const classes=',
-       JSON.stringify([{key:classKey,label:'Grade 7 · Sapphire',count:2}]),
-      ';return {getAvailableClasses:()=>classes,getSelectedClass:()=>selected?{grade:"7",section:"sapphire",label:"Grade 7 · Sapphire"}:null,selectClass:key=>{if(key&&key!==classes[0].key)return false;selected=key;return true;}}})();</script>',
+      '<div id="ctk-test"></div>',
+      '<script src="/classroom-toolkit.js"></script>',
+      '<script>window.AttendigoClassroomToolkit.mount({element:document.getElementById("ctk-test"),user:',
+      JSON.stringify({role:'TEACHER',schoolId:fixture.school.schoolId,userId:fixture.staff.userId}),
+      ',students:',JSON.stringify([
+        {studentId:fixture.learnerA.studentId,fullName:'QuickPlay Learner A',gradeLevel:'Grade 7',section:'Sapphire'},
+        {studentId:fixture.learnerB.studentId,fullName:'QuickPlay Learner B',gradeLevel:'Grade 7',section:'Sapphire'},
+        {studentId:fixture.outsider.studentId,fullName:'QuickPlay Learner Other',gradeLevel:'Grade 7',section:'Emerald'}
+      ]),'});</script>',
       '<script src="/quickplay-quiz-battle-staging.js"></script>',
       '<script src="/quickplay-live-staging.js"></script>',
       '<script src="/quickplay-staging.js"></script></body></html>'
