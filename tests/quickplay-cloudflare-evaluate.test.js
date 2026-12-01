@@ -60,6 +60,10 @@ test('Cloudflare graph experiment sends an actual PNG to the vision model, not a
  const mock=async(url,opts)=>{
   calls.push({url,opts});
   const body=JSON.parse(opts.body);
+  assert.equal(body.chat_template_kwargs.enable_thinking,false,'Gemma should not exhaust output tokens on invisible reasoning');
+  assert.equal(body.response_format.type,'json_object');
+  assert.equal(body.max_completion_tokens,2300);
+  assert.equal(body.max_tokens,undefined);
   const parts=body.messages[1].content;
   assert.equal(parts[0].type,'text');
   assert.equal(parts[1].type,'image_url');
@@ -129,4 +133,15 @@ test('Cloudflare image evaluation handles OpenAI-compatible choices payload for 
   name:'graph.png',bytes:sample,count:3,fetchImpl});
  assert.equal(out.questions.length,3);
  assert.equal(out.usage.output_tokens,400);
+});
+
+test('A provider finish_reason of length blocks an incomplete visual quiz',async()=>{
+ const sample=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9rV+B/8AAAAASUVORK5CYII=','base64');
+ await assert.rejects(()=>evaluate({accountId:ACCOUNT,token:TOKEN,kind:'image',
+  name:'example.png',bytes:sample,count:3,
+  fetchImpl:async()=>({ok:true,json:async()=>({success:true,result:{
+   choices:[{finish_reason:'length',message:{content:null}}],
+   usage:{completion_tokens:2300}
+  }})})
+ }),/reached the answer token limit/);
 });
