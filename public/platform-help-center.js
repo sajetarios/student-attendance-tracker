@@ -9,6 +9,58 @@ window.attendigoStaffIdentity.then(identity=>{
  const status=(message,error=false)=>{const el=$('platformHelpStatus');el.textContent=message;el.classList.toggle('error',error);};
  const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
  let state=null,busy=false;
+ // Super Admin's actual screen, not a simulated teacher portal or impersonation.
+ let adminTour=null;
+ function stopAdminTour(){
+  if(!adminTour)return;
+  clearInterval(adminTour.timer);adminTour.ring.remove();adminTour.box.remove();adminTour=null;
+ }
+ const adminSteps=[
+  ['platformHelpMode','Automation mode','Choose how reviewed help topics become active. Unverified guides remain excluded.'],
+  ['platformHelpAi','AI assistance','Enable or disable AI explanations. Verified walkthroughs do not require AI.'],
+  ['platformHelpProvider','AI provider','Select an available server-configured provider or built-in guides only.'],
+  ['platformHelpLimit','Daily AI attempts','Set a daily request cap. Provider billing and quota rules still apply.'],
+  ['platformHelpTopics','Current guides and review queue','Review, approve or retire current guide revisions. No action is taken by the walkthrough.'],
+  ['platformHelpAudit','Governance audit','Review the history of saved governance changes.']
+ ];
+ function isShown(target){return Boolean(target?.isConnected&&!target.closest('[hidden],[inert],[aria-hidden="true"]')&&target.getClientRects().length);}
+ function adminPosition(scroll=false){
+  if(!adminTour)return;
+  if(!isShown(root)||document.fullscreenElement||document.querySelector('dialog[open]')){stopAdminTour();return;}
+  const step=adminSteps[adminTour.index],target=$(step[0]);
+  if(scroll&&target){const details=target.closest('details');if(details)details.open=true;target.scrollIntoView({block:'center',behavior:'instant'});}
+  const visible=isShown(target);
+  adminTour.title.textContent=step[1];
+  adminTour.copy.textContent=visible?step[2]:'This control is not visible. Open its section or choose another step.';
+  adminTour.count.textContent='Step '+(adminTour.index+1)+' of '+adminSteps.length;
+  adminTour.back.disabled=adminTour.index===0;adminTour.next.textContent=adminTour.index===adminSteps.length-1?'Finish':'Next';
+  adminTour.ring.hidden=!visible;
+  if(!visible)return;
+  const b=target.getBoundingClientRect(),w=document.documentElement.clientWidth,h=document.documentElement.clientHeight;
+  const l=Math.max(2,b.left-4),t=Math.max(2,b.top-4),r=Math.min(w-2,b.right+4),bottom=Math.min(h-2,b.bottom+4);
+  adminTour.ring.hidden=r<=l||bottom<=t;
+  if(!adminTour.ring.hidden)Object.assign(adminTour.ring.style,{left:l+'px',top:t+'px',width:(r-l)+'px',height:(bottom-t)+'px'});
+  adminTour.box.classList.toggle('ah-tour-top',b.top>h/2);
+ }
+ function startAdminTour(){
+  if(!state){status('Refresh Help Intelligence Center before starting the walkthrough.',true);return;}
+  if(!isShown(root)||document.fullscreenElement)return;
+  stopAdminTour();
+  const ring=el('div',undefined,'ah-tour-ring');ring.setAttribute('aria-hidden','true');
+  const box=el('section',undefined,'ah-tour-coach');box.setAttribute('role','region');box.setAttribute('aria-label','Attendigo on-screen guide');
+  const top=el('div',undefined,'ah-tour-topline'),count=el('span',undefined,'ah-tour-count');
+  const close=el('button','×','ah-tour-close');close.type='button';close.setAttribute('aria-label','Exit on-screen guide');
+  close.addEventListener('click',()=>{stopAdminTour();$('platformHelpTourEntry').focus({preventScroll:true});});top.append(count,close);
+  const title=el('strong',undefined,'ah-tour-title'),copy=el('p',undefined,'ah-tour-instruction');
+  const controls=el('div',undefined,'ah-tour-controls'),back=el('button','Back','ah-tour-secondary'),next=el('button','Next','ah-tour-primary');
+  back.type=next.type='button';
+  back.addEventListener('click',()=>{if(adminTour?.index>0){adminTour.index--;adminPosition(true);}});
+  next.addEventListener('click',()=>{if(!adminTour)return;if(adminTour.index===adminSteps.length-1){stopAdminTour();$('platformHelpTourEntry').focus({preventScroll:true});}else{adminTour.index++;adminPosition(true);}});
+  controls.append(back,next);box.append(top,title,copy,controls);document.body.append(ring,box);
+  adminTour={index:0,ring,box,count,title,copy,back,next};
+  adminPosition(true);if(adminTour){adminTour.timer=setInterval(()=>adminPosition(false),250);close.focus({preventScroll:true});}
+ }
+
  async function request(options={}){
   const response=await fetch('/api/platform/help-center',{credentials:'same-origin',cache:'no-store',...options,headers:{...(options.body?{'Content-Type':'application/json'}:{})}});
   const data=await response.json().catch(()=>({}));
@@ -54,6 +106,10 @@ window.attendigoStaffIdentity.then(identity=>{
  }
  async function load(){if(busy)return;busy=true;try{state=await request();render();status('Current release and policy loaded.');}catch(e){status(e.message,true);}finally{busy=false;}}
  async function save(change){if(busy||!state)return;busy=true;try{await request({method:'PUT',body:JSON.stringify({...change,version:state.version})});state=await request();render();status('Help policy saved.');}catch(e){status(e.message,true);}finally{busy=false;}}
+ const tourEntry=el('button','Guide me on my screen','primary-button');tourEntry.type='button';tourEntry.id='platformHelpTourEntry';
+ $('platformHelpReload').before(tourEntry);
+ tourEntry.addEventListener('click',startAdminTour);
+ document.addEventListener('keydown',event=>{if(adminTour&&event.key==='Escape'){event.preventDefault();stopAdminTour();tourEntry.focus({preventScroll:true});}});
  $('platformHelpReload').addEventListener('click',load);
  $('platformHelpSettings').addEventListener('submit',event=>{event.preventDefault();save({action:'settings',mode:$('platformHelpMode').value,aiEnabled:$('platformHelpAi').checked,provider:$('platformHelpProvider').value,model:$('platformHelpModel').value,dailyLimit:Number($('platformHelpLimit').value)});});
  load();
