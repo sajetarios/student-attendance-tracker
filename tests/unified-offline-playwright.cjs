@@ -292,8 +292,10 @@ async function main() {
         // Verify non-blocking sign-in (navigates immediately, never displays "Preparing offline access…")
         const loginStart = Date.now();
         await Promise.all([
-          onlinePage.waitForURL(u => u.pathname === expectedPath, { timeout: 20000 }),
-          onlinePage.click('#signInButton')
+          // Measure the authenticated navigation commit, not the destination page's
+          // full asset load or service worker warm-up. Keep the 6-second limit.
+          onlinePage.waitForURL(u => u.pathname === expectedPath, { timeout: 20000, waitUntil: 'commit' }),
+          onlinePage.click('#signInButton', { noWaitAfter: true })
         ]);
         const loginDurationMs = Date.now() - loginStart;
         assert.ok(loginDurationMs < 6000, `${roleName} non-blocking sign-in took too long (${loginDurationMs}ms)`);
@@ -689,11 +691,18 @@ async function main() {
     await gateRun.page.locator('#nativeGateOfflineBadge').waitFor({ state: 'visible', timeout: 10000 });
     await gateRun.page.fill('#nativeGateOfflineBadge', 'JHS:' + studentQr);
     await gateRun.page.click('#nativeGateOfflineSubmit');
+    // The prior two gate observations have synced. Confirm the NEW review capture
+    // finished and read back its exact committed encrypted outbox record before expiry.
+    assert.equal((await gateRun.page.evaluate(() => window.AttendigoOffline.snapshot())).pending, 0,
+      'Earlier gate observations must not count as the new expiry-test capture');
     await gateRun.page.locator('dialog[aria-labelledby="offlineGateVerifyHeading"]').getByRole('button',{name:'Save for review',exact:true}).click({timeout:10000});
-    await gateRun.page.waitForFunction(async () => {
-      const s = await window.AttendigoOffline?.snapshot?.();
-      return Number(s?.pending || 0) >= 1;
-    }, null, { timeout: 10000 });
+    await gateRun.page.waitForFunction(() => /Saved for review/i.test(document.getElementById('nativeGateOfflinePreview')?.textContent || ''), null, { timeout: 10000 });
+    const savedBeforeExpiry = await gateRun.page.evaluate(async () => {
+      const rows = await window.AttendigoOffline.pending();
+      return rows.filter(row => row.type === 'GATE_OBSERVATION').map(row => ({ id: row.id, owner: row.owner, encrypted: row.encrypted }));
+    });
+    assert.equal(savedBeforeExpiry.length, 1, 'The new gate review observation must be committed to the outbox');
+    assert.ok(savedBeforeExpiry[0].encrypted?.ciphertext?.length, 'New gate observation must be encrypted at rest');
 
     // Issue a real server-signed ECDSA P-256 short-lived lease (2.5s) bound to this exact Gatekeeper account
     const shortNow = Date.now();
@@ -729,26 +738,43 @@ async function main() {
       const hiddenSiblings = [...document.body.children]
         .filter(c => c !== notice && c.tagName !== 'SCRIPT' && c.tagName !== 'STYLE' && c.tagName !== 'LINK')
         .every(c => c.style.visibility === 'hidden' && c.getAttribute('aria-hidden') === 'true');
-      const queuedCount = await new Promise((resolve, reject) => {
-        const req = indexedDB.open('attendigo-device-attendance-v1');
+      return { lockReason: notice?.dataset?.lockReason || null, hiddenSiblings };
+    });
+    assert.equal(expiryCheck.lockReason, 'LEASE_EXPIRED', 'Extended offline auto-lock must record LEASE_EXPIRED');
+    assert.equal(expiryCheck.hiddenSiblings, true, 'Underlying sensitive native DOM children must be hidden when locked');
+    // Read the actual persisted record by primary key, not a database-wide count
+    // or an authorized UI snapshot (access must be locked after expiry). Allow
+    // brief IndexedDB connection recovery, but never accept a missing, replaced,
+    // unencrypted or altered record. The outage stays in force throughout.
+    const persistedAfterExpiry = await gateRun.page.evaluate(async (expected) => {
+      const read = () => new Promise((resolve, reject) => {
+        const req = indexedDB.open('attendigo-device-attendance-v1', 2);
         req.onerror = () => reject(req.error);
         req.onsuccess = () => {
           const db = req.result;
           const tx = db.transaction('events', 'readonly');
-          const countReq = tx.objectStore('events').count();
-          countReq.onsuccess = () => { const c = countReq.result; db.close(); resolve(c); };
-          countReq.onerror = () => { db.close(); reject(countReq.error); };
+          const recordReq = tx.objectStore('events').get(expected.id);
+          let row;
+          recordReq.onsuccess = () => { row = recordReq.result; };
+          tx.oncomplete = () => { db.close(); resolve(row ? { id: row.id, owner: row.owner, encrypted: row.encrypted } : null); };
+          tx.onabort = tx.onerror = () => { db.close(); reject(tx.error || Error('Outbox read failed')); };
         };
       });
-      return {
-        lockReason: notice?.dataset?.lockReason || null,
-        hiddenSiblings,
-        queuedCount
-      };
-    });
-    assert.equal(expiryCheck.lockReason, 'LEASE_EXPIRED', 'Extended offline auto-lock must record LEASE_EXPIRED');
-    assert.equal(expiryCheck.hiddenSiblings, true, 'Underlying sensitive native DOM children must be hidden when locked');
-    assert.ok(expiryCheck.queuedCount >= 1, 'Pending attendance records in IndexedDB must be preserved after authorization expiration');
+      let observed = null, error = null;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        try {
+          observed = await read();
+          error = null;
+          if (observed) break;
+        } catch (err) { error = String(err?.name || 'Storage error'); }
+        await new Promise(resolve => setTimeout(resolve, 100 * (attempt + 1)));
+      }
+      return { record: observed, error };
+    }, savedBeforeExpiry[0]);
+    assert.deepEqual(persistedAfterExpiry.record, savedBeforeExpiry[0],
+      'Pending attendance record must survive authorization expiration unchanged (read error: ' + persistedAfterExpiry.error + ')');
+    const unsyncedGateRows = await pool.query('SELECT COUNT(*)::int AS c FROM offline_gate_observations WHERE school_id=$1', [schoolId]);
+    assert.equal(unsyncedGateRows.rows[0].c, 2, 'The new observation must not reach the server during the simulated outage');
 
     // Standby/resume wake after offline expiration on an already-open online->offline dashboard
     transportOffline = false;
