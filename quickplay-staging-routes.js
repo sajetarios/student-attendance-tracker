@@ -4,6 +4,20 @@ const path=require('node:path');
 const quizSource=require('./quickplay-quiz-staging');
 const visualSource=require('./quickplay-cloudflare-visual-staging');
 const teamFor=(sessionId,studentId)=>createHash('sha256').update(String(sessionId)+':'+String(studentId)).digest()[0]%2;
+const playerLabel=(sessionId,studentId)=>'Player '+createHash('sha256').update(String(sessionId)+':leaderboard:'+String(studentId)).digest('hex').slice(0,8).toUpperCase();
+function rankQuizPlayers(rows,sessionId,studentId){
+ const ordered=rows.map(r=>({id:String(r.student_id),points:Number(r.points)||0,answered:Number(r.answered)||0}))
+   .sort((a,b)=>b.points-a.points||playerLabel(sessionId,a.id).localeCompare(playerLabel(sessionId,b.id)));
+ let rank=0,last=null;
+ const players=ordered.map((r,i)=>{
+   if(r.points!==last){rank=i+1;last=r.points;}
+   return {id:r.id,label:playerLabel(sessionId,r.id),rank,points:r.points,answered:r.answered};
+ });
+ const mine=studentId==null?null:players.find(p=>p.id===String(studentId));
+ const publicPlayer=({label,rank,points,answered})=>({label,rank,points,answered});
+ return {leaderboard:players.filter(p=>p.points>0).slice(0,5).map(publicPlayer),
+   ...(studentId==null?{}:{myRank:mine?.rank??null,myLabel:playerLabel(sessionId,studentId)})};
+}
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const challengeTexts=[
   'Explain an idea in 20 seconds.','Give one example from today’s lesson.',
@@ -29,7 +43,7 @@ function settingsFor(kind,body){
     return {choices};
   }
   if(kind==='quiz'){
-    if(![15,20,30].includes(body?.durationSeconds))throw fail(400,'Choose a 15, 20, or 30-second round.');
+    if(![15,20,30,45,60].includes(body?.durationSeconds))throw fail(400,'Choose a 15, 20, 30, 45, or 60-second round.');
     return {questions:quizSource.validate(body?.questions),durationSeconds:body.durationSeconds};
   }
   if(kind==='detective'){
@@ -87,6 +101,11 @@ async function aggregate(db,row,studentId){
       [row.session_id,row.round,row.revealed>0]);
     summary.teamScores=[0,0];
     for(const x of result.rows)if([0,1].includes(Number(x.team_index)))summary.teamScores[Number(x.team_index)]=Number(x.points);
+    // Rank only answers from completed/revealed rounds; no student names or IDs in the public payload.
+    const ranking=await db.query(
+      'SELECT student_id,coalesce(sum(awarded_points),0)::int AS points,count(*)::int AS answered FROM quickplay_live_responses WHERE session_id=$1 AND (round<$2 OR ($3 AND round=$2)) GROUP BY student_id',
+      [row.session_id,row.round,row.revealed>0]);
+    Object.assign(summary,rankQuizPlayers(ranking.rows,row.session_id,studentId));
     if(studentId){
       const own=await db.query('SELECT coalesce(sum(awarded_points),0)::int AS points FROM quickplay_live_responses WHERE session_id=$1 AND student_id=$2 AND (round<$3 OR ($4 AND round=$3))',[row.session_id,studentId,row.round,row.revealed>0]);
       summary.myScore=Number(own.rows[0]?.points||0);
@@ -124,6 +143,8 @@ function publicSession(row,stats,teacher){
         ...(current.visual?{visual:current.visual}:{}),
         ...(revealed||teacher?{correctIndex:current.correctIndex,explanation:current.explanation}:{})}:null,
       scores:stats.teamScores||[0,0],
+      leaderboard:(revealed||finished)?(stats.leaderboard||[]):[],
+      ...(stats.myLabel?{myLabel:stats.myLabel,myRank:stats.myRank??null}:{}),
       ...(teacher?{counts:stats.counts}:{counts:revealed?stats.counts:{}}),
       ...(stats.myTeam===undefined?{}:{myTeam:stats.myTeam,myScore:stats.myScore}),
       ...(stats.mine&&revealed&&current?{myCorrect:Number(stats.mine)===current.correctIndex}:{})
@@ -337,4 +358,4 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
     return {saved:!!mine,duplicate:!inserted,submitted:!!mine,correct:r.kind==='detective'?mine?.answer==='correct':undefined};
   }));
 }
-module.exports={registerQuickPlayStagingRoutes,settingsFor,classKeys,publicSession,challengeTexts};
+module.exports={registerQuickPlayStagingRoutes,settingsFor,classKeys,publicSession,challengeTexts,rankQuizPlayers};
