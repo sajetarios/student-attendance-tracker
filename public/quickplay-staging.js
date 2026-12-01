@@ -1,58 +1,309 @@
-/* QuickPlay staging pilot: teacher-led, no uploads or database writes. */
-(function(){
-'use strict';
-const labels={wheel:'Mystery Wheel',sprint:'Team Sprint',vote:'This or That',detective:'Word Detective'};
-const prompts=['Explain an idea in 20 seconds.','Share an example from this lesson.','Summarize the topic in five words.','Ask a partner a useful question.','Name a common misconception.','Connect this lesson to daily life.'];
-const st={game:'wheel',challenge:'',scores:[0,0],votes:[0,0],round:1,secret:'',reveal:0};
-const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const css=document.createElement('style');
-css.textContent='.qp-dialog{border:0;border-radius:20px;width:min(820px,calc(100vw - 20px));max-height:95dvh;padding:0;color:#1b3552;background:white;box-shadow:0 24px 80px #10274b66;overflow:auto}.qp-dialog::backdrop{background:#102c4dbb}.qp-wrap{padding:clamp(18px,4vw,32px);display:grid;gap:18px}.qp-head{display:flex;justify-content:space-between;align-items:start;gap:10px}.qp-head h2{font-size:clamp(22px,4vw,34px);margin:4px 0}.qp-head small{color:#586da3;font-weight:800;letter-spacing:.08em}.qp-actions{display:flex;flex-wrap:wrap;gap:9px}.qp-btn{min-height:45px;border:1px solid #c9d5e9;background:white;border-radius:12px;padding:10px 14px;color:#213a60;font:inherit;font-weight:700;cursor:pointer}.qp-btn:focus-visible{outline:3px solid #407acc}.qp-btn[aria-pressed=true],.qp-primary{background:#3453a6;color:white;border-color:#3453a6}.qp-btn:disabled{opacity:.5}.qp-stage{display:grid;gap:20px;padding:clamp(16px,4vw,28px);background:linear-gradient(135deg,#ecf3ff,#fff7e9);border:1px solid #dae4f4;border-radius:18px}.qp-stage h3{margin:0}.qp-stage p{line-height:1.5;margin:0;color:#51637c}.qp-display{text-align:center;font-size:clamp(25px,5vw,46px);font-weight:850;line-height:1.4;overflow-wrap:anywhere}.qp-scores{display:grid;grid-template-columns:1fr 1fr;gap:12px}.qp-score{display:grid;gap:8px;justify-items:center;background:white;padding:18px;border-radius:16px}.qp-score strong{font-size:56px}.qp-input{box-sizing:border-box;width:100%;padding:12px;border:1px solid #c1cee0;border-radius:10px;font:inherit}.qp-dialog:fullscreen{width:100%;max-height:none;border-radius:0}@media(prefers-reduced-motion:no-preference){.qp-display{transition:transform .2s ease}}';
-document.head.append(css);
-const dialog=document.createElement('dialog');dialog.className='qp-dialog';dialog.setAttribute('aria-label','QuickPlay Game Arena');document.body.append(dialog);
-let projected=false;
-function btn(label,action,id,primary){return '<button class="qp-btn'+(primary?' qp-primary':'')+'" type="button" data-qp="'+action+'"'+(id==null?'':' data-id="'+esc(id)+'"')+'>'+esc(label)+'</button>';}
-function render(){
-let stage='';
-if(st.game==='wheel'){
-stage='<h3>Mystery Wheel</h3><p>Spin and discuss a ready-made challenge about the current lesson.</p><div class="qp-display" aria-live="polite">'+esc(st.challenge||'✦ Ready for a surprise?')+'</div>'+btn('Spin challenge ↻','spin',null,true);
-}else if(st.game==='sprint'){
-stage='<h3>Team Sprint · Round '+st.round+'</h3><p>Ask questions verbally and award points for thoughtful responses. No question bank needed.</p><div class="qp-scores">'+st.scores.map((v,i)=>'<div class="qp-score"><b>Team '+(i+1)+'</b><strong>'+v+'</strong>'+btn('+1 point','point',i,true)+'</div>').join('')+'</div><div class="qp-actions">'+btn('Next round','round',null,true)+btn('Reset','scores-reset')+'</div>';
-}else if(st.game==='vote'){
-stage='<h3>This or That</h3><p>Ask two alternatives orally. Students raise hands; the teacher counts by tapping the choices.</p><div class="qp-scores">'+st.votes.map((v,i)=>'<div class="qp-score"><b>Choice '+(i?'B':'A')+'</b><strong>'+v+'</strong>'+btn('+1 vote','vote',i,true)+'</div>').join('')+'</div>'+btn('New vote','votes-reset');
-}else{
-const chars=Array.from(st.secret.toUpperCase());
-stage='<h3>Word Detective</h3><p>Reveal a lesson keyword one letter at a time.</p>'
-+(projected?'':'<label><b>Teacher-only word or phrase</b><input class="qp-input" data-qp-secret maxlength="40" value="'+esc(st.secret)+'" placeholder="Enter a lesson keyword" autocomplete="off"></label>')
-+'<div class="qp-display" aria-live="polite">'+esc(st.secret?chars.map((ch,i)=>ch===' '?'  ':i<st.reveal?ch:'□').join(' '):'Enter a mystery word')+'</div>'
-+'<div class="qp-actions">'+btn('Reveal letter','reveal',null,true)+btn('Hide letters','hide')+'</div>';
-}
-const nav=Object.entries(labels).map(([k,v])=>'<button class="qp-btn'+(st.game===k?' qp-primary':'')+'" data-qp="game" data-id="'+k+'" aria-pressed="'+(st.game===k)+'">'+esc(v)+'</button>').join('');
-dialog.innerHTML='<div class="qp-wrap"><header class="qp-head"><div><small>ATTENDIGO · STAGING QUICKPLAY</small><h2>⚡ '+esc(labels[st.game])+'</h2><p>Teacher-led pilot · No PDF uploads or database storage</p></div>'+btn('Close','close')+'</header><nav class="qp-actions">'+nav+'</nav><section class="qp-stage">'+stage+'</section><div class="qp-actions">'+btn(projected?'Exit Classroom View':'Classroom View ↗','present',null,true)+'</div></div>';
-}
-dialog.addEventListener('click',ev=>{
-const el=ev.target.closest('[data-qp]');if(!el)return;
-const action=el.dataset.qp,id=el.dataset.id;
-if(action==='close'){if(document.fullscreenElement===dialog)document.exitFullscreen().catch(()=>{});dialog.close();return;}
-if(action==='game'&&Object.hasOwn(labels,id)){st.game=id;projected=false;}
-if(action==='spin'){const a=prompts.filter(p=>p!==st.challenge);st.challenge=a[Math.floor(Math.random()*a.length)];}
-if(action==='point'&&['0','1'].includes(id))st.scores[+id]++;
-if(action==='round')st.round++;
-if(action==='scores-reset'){st.scores=[0,0];st.round=1;}
-if(action==='vote'&&['0','1'].includes(id))st.votes[+id]++;
-if(action==='votes-reset')st.votes=[0,0];
-if(action==='reveal')st.reveal=Math.min(st.secret.length,st.reveal+1);
-if(action==='hide')st.reveal=0;
-if(action==='present'){projected=!projected;if(projected&&dialog.requestFullscreen)dialog.requestFullscreen().catch(()=>{});else if(document.fullscreenElement===dialog)document.exitFullscreen().catch(()=>{});}
-render();
-});
-dialog.addEventListener('input',ev=>{if(ev.target.matches('[data-qp-secret]')){st.secret=ev.target.value.slice(0,40);st.reveal=0;}});
-dialog.addEventListener('change',ev=>{if(ev.target.matches('[data-qp-secret]'))render();});
-dialog.addEventListener('close',()=>{projected=false;});
-function mount(){
-const grid=document.querySelector('.ctk-shell .ctk-grid');if(!grid||grid.querySelector('.qp-card'))return;
-const card=document.createElement('article');card.className='ctk-card qp-card';card.dataset.accent='one';card.dataset.kind='engage';
-card.innerHTML='<button class="ctk-card-main" type="button" aria-label="Open QuickPlay Game Arena"><span class="ctk-preview" aria-hidden="true"><span style="font-size:40px">✦ ⚡ ✦</span></span><span class="ctk-card-copy"><span class="ctk-card-meta">No questionnaire needed</span><span class="ctk-card-title">QuickPlay Game Arena</span><span class="ctk-card-description">Four teacher-led games ready to play.</span><span class="ctk-open">Open games ↗</span></span></button>';
-card.querySelector('button').addEventListener('click',ev=>{ev.stopPropagation();projected=false;render();dialog.showModal();});grid.append(card);
-}
-new MutationObserver(mount).observe(document.body,{childList:true,subtree:true});mount();
+/* AttendiGo QuickPlay v2: staging only, zero-prep teacher-led classroom games. */
+(function quickPlayStaging() {
+  'use strict';
+  if (window.AttendigoQuickPlayStaging) return;
+  const style = document.createElement('link');
+  style.rel = 'stylesheet';
+  style.href = '/quickplay-staging.css?v=2';
+  document.head.appendChild(style);
+  const games = [
+    { id:'wheel', title:'Mystery Wheel', icon:'🎡', note:'Spin a real wheel. Discover a challenge.', short:'Spin. Surprise. Share.', how:['Spin to pick a classroom challenge.','Let a learner or team respond.','Spin again for a fresh prompt.'] },
+    { id:'sprint', title:'Team Sprint', icon:'🚀', note:'Race across the screen as teams earn points.', short:'Two teams. One finish line.', how:['Ask a question aloud or set a task.','Award a point for a thoughtful response.','The first team to reach five points wins.'] },
+    { id:'vote', title:'This or That', icon:'⚡', note:'Put two choices head-to-head.', short:'Two choices. Instant discussion.', how:['Enter two options before the round.','Students vote by raising hands.','Tap the matching choice to tally, then reveal the result.'] },
+    { id:'detective', title:'Word Detective', icon:'🕵️', note:'Unlock a mystery word, letter by letter.', short:'Clues. Guesses. The big reveal.', how:['Type one word before you present.','Switch to the puzzle screen; the word stays hidden.','Reveal letters as students guess.'] }
+  ];
+  const challenges = [
+    { short:'EXPLAIN', prompt:'Explain an idea in 20 seconds.', icon:'💡' },
+    { short:'EXAMPLE', prompt:'Give one example from today’s lesson.', icon:'🎯' },
+    { short:'SUMMARIZE', prompt:'Sum up the topic in just five words.', icon:'🧠' },
+    { short:'CONNECT', prompt:'Connect today’s lesson to real life.', icon:'🔗' },
+    { short:'QUESTION', prompt:'Ask a useful question about the lesson.', icon:'❓' },
+    { short:'COMPARE', prompt:'Name one similarity or difference.', icon:'⚖️' }
+  ];
+  const html = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fresh = () => ({
+    game:null, duration:180, remaining:180, running:false, deadline:0, done:false, project:false,
+    wheel:{angle:0,selected:-1,spinning:false,turn:0},
+    sprint:{scores:[0,0],round:1},
+    vote:{labels:['Option A','Option B'],votes:[0,0],started:false,revealed:false},
+    detective:{secret:'',started:false,revealed:0}
+  });
+  let state = fresh();
+  const dialog = document.createElement('dialog');
+  dialog.className = 'qp-dialog';
+  dialog.setAttribute('aria-label','AttendiGo QuickPlay Game Arena');
+  document.body.appendChild(dialog);
+  const view = () => games.find(g => g.id === state.game);
+  const button = (label, action, extra, primary) =>
+    '<button type="button" class="qp-btn'+(primary?' qp-btn-primary':'')+'" data-qp="'+action+'"'+
+    (extra || '')+'>'+html(label)+'</button>';
+  const fixedTime = secs => {
+    const s = Math.max(0,Math.ceil(secs));
+    return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+  };
+  const durationButtons = () => '<div class="qp-duration" role="group" aria-label="Session time">'+[60,180,300].map(n =>
+    '<button type="button" data-qp="duration" data-value="'+n+'" aria-pressed="'+(n===state.duration)+'">'+(n/60)+' min</button>').join('')+'</div>';
+  const timerView = () => '<div class="qp-timer" data-timer data-done="'+state.done+'"><span aria-hidden="true">⏱</span><strong>'+fixedTime(state.remaining)+'</strong></div>';
+  function resetTimer() {
+    state.running=false; state.done=false; state.remaining=state.duration; state.deadline=0;
+  }
+  function openGame(kind) {
+    if (!games.some(g => g.id===kind)) return;
+    state.game=kind; state.project=false; resetTimer(); render();
+  }
+  function gameLauncher() {
+    return '<div class="qp-intro"><div><h2>Pick a game. Make the room come alive.</h2>'+
+      '<p>Four quick classroom games. No questionnaire, no file upload, and no long setup.</p></div>'+
+      '<span class="qp-chip">✦ Ready in seconds</span></div>'+
+      '<div class="qp-game-grid">'+games.map((game,i) =>
+      '<button type="button" class="qp-game-card" data-game="'+game.id+'" data-qp="game">'+
+      '<span class="qp-game-icon" aria-hidden="true">'+game.icon+'</span><span>'+
+      '<span class="qp-game-number">GAME '+String(i+1).padStart(2,'0')+'</span>'+
+      '<span class="qp-game-name">'+html(game.title)+'</span>'+
+      '<span class="qp-game-desc">'+html(game.note)+'</span></span>'+
+      '<span class="qp-game-arrow" aria-hidden="true">↗</span></button>').join('')+'</div>'+
+      '<p class="qp-project-note">Staging preview · Teacher-led activities for the shared classroom screen</p>';
+  }
+  function wheelBoard() {
+    const labels = challenges.map((item,i) =>
+      '<span class="qp-wheel-label" style="transform:rotate('+(i*60)+'deg) translateY(-118px) rotate('+(-i*60)+'deg)">'+html(item.short)+'</span>').join('');
+    const chosen = state.wheel.selected >= 0 ? challenges[state.wheel.selected] : null;
+    return '<span class="qp-playtitle">THE SURPRISE ROUND</span>'+
+      '<div class="qp-board-heading">What will the wheel choose?</div>'+
+      '<div class="qp-wheel-wrap"><span class="qp-pointer" aria-hidden="true"></span>'+
+      '<div class="qp-wheel" style="transform:rotate('+state.wheel.angle+'deg)" role="img" aria-label="Six-color spinning challenge wheel">'+
+      labels+'<span class="qp-wheel-center">✦</span></div></div>'+
+      '<div class="qp-result" role="status" data-wheel-result data-new="'+Boolean(chosen)+'">'+
+      (state.wheel.spinning ? 'Spinning… ✨' : chosen ? chosen.icon+' '+html(chosen.prompt) : 'Ready for a surprise?')+
+      '</div><div class="qp-actions">'+button(state.wheel.spinning?'Spinning…':'🎡 Spin the wheel','spin',
+        state.wheel.spinning?' disabled':'',true)+'</div>';
+  }
+  const pct = n => 8+Math.min(5,n)/5*83;
+  function sprintBoard() {
+    const scores = state.sprint.scores;
+    const winner = scores.findIndex(n => n>=5);
+    return '<span class="qp-playtitle">TEAM CHALLENGE · ROUND '+state.sprint.round+'</span>'+
+      '<div class="qp-board-heading">Race to the finish! 🏁</div>'+
+      '<div class="qp-lanes">'+scores.map((count,i)=>{
+        const progress=pct(count);
+        return '<div class="qp-lane"><div class="qp-lane-top"><span class="qp-lane-name">'+(i?'🟠 Team Sunset':'🔵 Team Ocean')+
+          '</span><strong>'+count+' / 5</strong></div>'+
+          '<div class="qp-track"><div class="qp-track-progress" data-progress="'+i+'" style="width:'+progress+'%"></div>'+
+          '<span class="qp-racer" data-racer="'+i+'" style="left:'+progress+'%" aria-hidden="true">'+(i?'🚗':'🚀')+'</span></div>'+
+          '<div class="qp-actions">'+button('🏅 Award point','point',' data-value="'+i+'"'+(winner>=0?' disabled':''),true)+'</div></div>';
+      }).join('')+'</div>'+
+      (winner>=0?'<div class="qp-win" role="status">🎉 '+(winner?'Team Sunset':'Team Ocean')+' wins the race! 🎉</div>':'')+
+      '<div class="qp-actions">'+button('Next challenge →','round','')+button('↺ New race','reset-sprint','')+'</div>';
+  }
+  function votePrep() {
+    return '<span class="qp-playtitle">READY IN ONE STEP</span><div class="qp-board-heading">Which side will win?</div>'+
+      '<p class="qp-small">Give the class two choices, then start the showdown.</p>'+
+      '<div class="qp-actions" style="display:grid;grid-template-columns:1fr 1fr;margin:18px 0">'+
+      [0,1].map(i=>'<label class="qp-field">'+(i?'Choice B':'Choice A')+
+        '<input class="qp-input" data-qp-label="'+i+'" maxlength="45" value="'+html(state.vote.labels[i])+'"></label>').join('')+
+      '</div>'+button('⚡ Start the showdown','start-vote','',true);
+  }
+  function voteBoard() {
+    if(!state.vote.started) return votePrep();
+    const counts=state.vote.votes, total=counts[0]+counts[1], a=total?Math.round(100*counts[0]/total):50, b=100-a;
+    return '<span class="qp-playtitle">LIVE CLASSROOM SHOWDOWN</span>'+
+      '<div class="qp-board-heading">This <em>or</em> That?</div>'+
+      '<div class="qp-vote-choices">'+state.vote.labels.map((label,i) =>
+        '<button class="qp-vote-card" type="button" data-side="'+(i?'b':'a')+'" data-qp="cast" data-value="'+i+'"'+
+        (state.vote.revealed?' disabled':'')+'><span class="qp-vote-label">'+html(label)+'</span>'+
+        '<span class="qp-vote-count">'+(state.vote.revealed?(i?b:a)+'%':counts[i])+'</span>'+
+        '<small>'+(state.vote.revealed?'FINAL RESULT':'Tap to count one vote')+'</small></button>'
+      ).join('')+'</div>'+
+      '<div class="qp-vote-chart" aria-label="Vote distribution"><span style="width:'+
+       (state.vote.revealed?a:50)+'%"></span><span style="width:'+(state.vote.revealed?b:50)+'%"></span></div>'+
+      '<p class="qp-vote-hint">'+(state.vote.revealed? total+' votes counted. Ask: Why did you choose that side?':
+          'Students raise their hands. The teacher taps each side to tally votes.')+'</p>'+
+      '<div class="qp-actions">'+(state.vote.revealed?'':button('✨ Reveal results','reveal-votes','',true))+
+      button('↺ New showdown','reset-votes','')+'</div>';
+  }
+  function detectiveBoard() {
+    const word=state.detective;
+    if(!word.started) return '<span class="qp-playtitle">TEACHER SETUP</span>'+
+      '<div class="qp-board-heading">Set a secret word 🕵️</div>'+
+      '<p class="qp-small">Enter one lesson keyword or phrase. When you start, the word is hidden from the classroom display.</p>'+
+      '<label class="qp-field" style="margin:25px 0">Mystery word or phrase'+
+      '<input type="text" class="qp-input" data-qp-secret maxlength="40" autocomplete="off" spellcheck="false"'+
+      ' value="'+html(word.secret)+'" placeholder="e.g. Photosynthesis"></label>'+
+      '<div class="qp-actions">'+button('🔒 Hide word & start','start-detective','',true)+'</div>'+
+      '<p class="qp-screen-notice" style="margin-top:19px">If your computer is already being projected, students can see what you type. Prepare the word before showing the screen.</p>';
+    const chars=Array.from(word.secret.toUpperCase());
+    let index=0;
+    const tiles=chars.map(ch => {
+      if(ch===' ') return '<span class="qp-tile qp-space" aria-label="Space"></span>';
+      const shown=index++<word.revealed;
+      return '<span class="qp-tile" data-open="'+shown+'" aria-label="'+(shown?html(ch):'Hidden letter')+'">'+(shown?html(ch):'?')+'</span>';
+    }).join('');
+    const done=word.revealed>=index;
+    return '<span class="qp-playtitle">MYSTERY WORD · '+index+' LETTERS</span>'+
+      '<div class="qp-board-heading">Can your class solve it?</div>'+
+      '<div class="qp-board-word" aria-live="polite">'+tiles+'</div>'+
+      '<p class="qp-word-counter">'+word.revealed+' of '+index+' letters uncovered</p>'+
+      (done?'<div class="qp-win" role="status" style="margin-top:19px">🔓 Mystery solved! Great teamwork! 🎉</div>':'')+
+      '<div class="qp-actions">'+button('🔎 Reveal next letter','reveal-letter',done?' disabled':'',true)+
+      button('↺ Start over','reset-letters','')+button('Change word','change-word','')+'</div>';
+  }
+  function stage() {
+    const game=view();
+    if(!game) return gameLauncher();
+    const board = {wheel:wheelBoard,sprint:sprintBoard,vote:voteBoard,detective:detectiveBoard}[game.id]();
+    const timerActions='<div class="qp-info"><h3>⏱ Keep it quick</h3><p>Set a short activity timer.</p>'+
+      durationButtons()+'<div class="qp-actions">'+
+      button(state.running?'Pause timer':state.done?'Restart timer':state.remaining<state.duration?'Resume timer':'Start timer',
+        'timer-toggle','',true)+button('↺','timer-reset',' aria-label="Reset timer"')+'</div></div>';
+    const how='<div class="qp-info"><h3>How to play</h3><ol class="qp-how">'+game.how.map(s=>'<li>'+html(s)+'</li>').join('')+'</ol></div>';
+    const canPresent=!(game.id==='detective'&&!state.detective.started);
+    return '<div class="qp-stage-header">'+
+      '<button type="button" class="qp-stage-back" data-qp="home">← All games</button>'+
+      '<span class="qp-stage-name">'+game.icon+' '+html(game.title)+'</span>'+timerView()+'</div>'+
+      '<div class="qp-gameplay"><section class="qp-playboard" data-mode="'+game.id+'">'+board+'</section>'+
+      '<aside class="qp-sidebar">'+timerActions+how+'<div class="qp-info">'+
+      '<h3>🖥️ Classroom screen</h3><p>Show only this game, enlarged for your class.</p>'+
+      button(state.project?'Exit Classroom View':'▶ Classroom View', 'present',
+        (canPresent?'':' disabled')+' class="qp-btn qp-full qp-btn-accent"')+
+      (canPresent?'':'<p class="qp-progress-note">Set the secret word first.</p>')+
+      '</div></aside></div>';
+  }
+  function render() {
+    dialog.dataset.project = state.project?'true':'false';
+    const game=view();
+    dialog.innerHTML='<div class="qp-shell"><header class="qp-topbar"><div class="qp-brand">'+
+      '<div class="qp-mark" aria-hidden="true">⚡</div><div><span class="qp-eyebrow">ATTENDIGO · CLASSROOM TOOLKIT</span>'+
+      '<h1 class="qp-title">'+(state.project&&game?html(game.title):'QuickPlay Game Arena')+'</h1></div></div>'+
+      '<div class="qp-top-actions">'+(state.project?'<button type="button" data-qp="present" class="qp-exit">Exit Classroom View</button>':'')+
+      '<button type="button" data-qp="close" aria-label="Close QuickPlay">✕ Close</button></div></header>'+
+      '<main class="qp-page">'+(game?stage():gameLauncher())+'</main></div>';
+  }
+  function spin() {
+    if(state.wheel.spinning) return;
+    const i=Math.floor(Math.random()*challenges.length);
+    const wheel=dialog.querySelector('.qp-wheel');
+    state.wheel.spinning=true;
+    state.wheel.selected=-1;
+    const landing=((challenges.length-i)%challenges.length)*(360/challenges.length);
+    state.wheel.angle=(Math.floor(state.wheel.angle/360)+5)*360+landing;
+    const result=dialog.querySelector('[data-wheel-result]');
+    if(result) result.textContent='Spinning… ✨';
+    const spinButton=dialog.querySelector('[data-qp="spin"]');
+    if(spinButton) { spinButton.disabled=true; spinButton.textContent='Spinning…'; }
+    if(wheel) wheel.style.transform='rotate('+state.wheel.angle+'deg)';
+    const turn=++state.wheel.turn;
+    window.setTimeout(()=>{
+      if(state.wheel.turn!==turn) return;
+      state.wheel.spinning=false;state.wheel.selected=i;
+      if(dialog.open&&state.game==='wheel')render();
+    }, 4050);
+  }
+  function updateScore(which) {
+    const scores=state.sprint.scores;
+    if(scores.some(n=>n>=5)) return;
+    const from=pct(scores[which]);
+    scores[which]=Math.min(scores[which]+1,5);
+    const to=pct(scores[which]);
+    render();
+    const runner=dialog.querySelector('[data-racer="'+which+'"]');
+    const progress=dialog.querySelector('[data-progress="'+which+'"]');
+    if(runner&&progress){
+      runner.style.left=from+'%';progress.style.width=from+'%';
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{runner.style.left=to+'%';progress.style.width=to+'%';}));
+    }
+  }
+  function tick() {
+    if(!state.running||!dialog.open) return;
+    state.remaining=Math.max(0,Math.ceil((state.deadline-Date.now())/1000));
+    if(state.remaining===0){state.running=false;state.done=true;}
+    const node=dialog.querySelector('[data-timer]');
+    if(node){
+      const text=node.querySelector('strong');if(text)text.textContent=fixedTime(state.remaining);
+      node.dataset.done=String(state.done);
+    }
+    if(state.done){
+      const toggle=dialog.querySelector('[data-qp="timer-toggle"]');
+      if(toggle)toggle.textContent='Restart timer';
+    }
+  }
+  dialog.addEventListener('click',event=>{
+    const el=event.target.closest('[data-qp]');
+    if(!el||!dialog.contains(el))return;
+    const act=el.dataset.qp;
+    const v=el.dataset.value;
+    if(act==='close'){dialog.close();return;}
+    if(act==='game'){openGame(el.closest('[data-game]')?.dataset.game);return;}
+    if(act==='home'){state.project=false;state.game=null;resetTimer();render();return;}
+    if(act==='present'){
+      if(state.game==='detective'&&!state.detective.started)return;
+      state.project=!state.project;render();return;
+    }
+    if(act==='duration'&&!state.running){
+      state.duration=Number(v);resetTimer();render();return;
+    }
+    if(act==='timer-reset'){resetTimer();render();return;}
+    if(act==='timer-toggle'){
+      if(state.running){state.remaining=Math.max(0,Math.ceil((state.deadline-Date.now())/1000));state.running=false;}
+      else{
+        if(state.done||state.remaining<=0)resetTimer();
+        state.deadline=Date.now()+state.remaining*1000;state.running=true;
+      }
+      render();return;
+    }
+    if(act==='spin'){spin();return;}
+    if(act==='point'&&['0','1'].includes(v)){updateScore(Number(v));return;}
+    if(act==='round'){state.sprint.round++;render();return;}
+    if(act==='reset-sprint'){state.sprint={scores:[0,0],round:1};render();return;}
+    if(act==='start-vote'){
+      if(state.vote.labels.some(x=>!x.trim()))return;
+      state.vote.started=true;state.vote.revealed=false;state.vote.votes=[0,0];render();return;
+    }
+    if(act==='cast'&&['0','1'].includes(v)&&!state.vote.revealed){
+      state.vote.votes[Number(v)]++;render();return;
+    }
+    if(act==='reveal-votes'){state.vote.revealed=true;render();return;}
+    if(act==='reset-votes'){state.vote.started=false;state.vote.revealed=false;state.vote.votes=[0,0];render();return;}
+    if(act==='start-detective'){
+      if(!state.detective.secret.trim())return;
+      state.detective.secret=state.detective.secret.trim();
+      state.detective.revealed=0;state.detective.started=true;render();return;
+    }
+    if(act==='reveal-letter'){
+      const total=Array.from(state.detective.secret).filter(c=>c!==' ').length;
+      state.detective.revealed=Math.min(total,state.detective.revealed+1);render();return;
+    }
+    if(act==='reset-letters'){state.detective.revealed=0;render();return;}
+    if(act==='change-word'){state.project=false;state.detective.started=false;state.detective.revealed=0;render();}
+  });
+  dialog.addEventListener('input',event=>{
+    const label=event.target.dataset.qpLabel;
+    if(['0','1'].includes(label))state.vote.labels[Number(label)]=event.target.value.slice(0,45);
+    if(event.target.matches('[data-qp-secret]'))state.detective.secret=event.target.value.slice(0,40);
+  });
+  dialog.addEventListener('close',()=>{
+    state.wheel.turn++;state=fresh();
+    dialog.dataset.project='false';
+  });
+  const clock=window.setInterval(tick,350);
+  function mount() {
+    const grid=document.querySelector('.ctk-shell .ctk-grid');
+    if(!grid||grid.querySelector('.qp-card'))return;
+    const card=document.createElement('article');
+    card.className='ctk-card qp-card';card.dataset.accent='one';card.dataset.kind='engage';
+    card.innerHTML='<button type="button" class="ctk-card-main" aria-label="Open QuickPlay Game Arena">'+
+      '<span class="ctk-preview" aria-hidden="true"><span style="display:grid;place-items:center;min-height:112px;font-size:48px">🎡 🏁</span></span>'+
+      '<span class="ctk-card-copy"><span class="ctk-card-meta">NEW · 1–5 minute games</span>'+
+      '<span class="ctk-card-title">QuickPlay Game Arena</span>'+
+      '<span class="ctk-card-description">Animated, teacher-led games. No questions to prepare.</span>'+
+      '<span class="ctk-open">Choose a game ↗</span></span></button>';
+    card.querySelector('button').addEventListener('click',event=>{
+      event.preventDefault();event.stopPropagation();
+      state=fresh();render();
+      if(!dialog.open)dialog.showModal();
+    });
+    grid.appendChild(card);
+  }
+  new MutationObserver(mount).observe(document.body,{childList:true,subtree:true});
+  mount();
+  window.AttendigoQuickPlayStaging={version:2,open(){state=fresh();render();if(!dialog.open)dialog.showModal();}};
 })();
