@@ -314,6 +314,13 @@
     const state=completionReview?'Awaiting OB completion verification':obApprovalScope==='pending'?'Awaiting Principal authorization':String(request.status||'').replaceAll('_',' ');
     item.append(title,make('p','source-note',role+' · '+state),make('p',null,'Purpose: '+(request.purpose||'Not supplied')),make('p',null,'Destination: '+(request.destination||'Not supplied')),make('p',null,obApprovalDate(request.startsAt)+' – '+obApprovalDate(request.endsAt)));
     if(request.headDecidedAt)item.append(make('p','source-note','Department recommendation recorded '+obApprovalDate(request.headDecidedAt)));
+    if(request.status==='PENDING_ADMIN'&&Array.isArray(request.coveragePlan)){
+     const plan=request.coveragePlan;
+     item.append(make('h4',null,'Proposed class coverage · '+plan.length+' selected'));
+     if(!plan.length)item.append(make('p','source-note','No provisional substitutes were selected. Check the Department Head’s recommendation before authorizing.'));
+     for(const entry of plan)item.append(make('p',null,entry.classDate+' · '+entry.gradeLevel+' '+entry.section+' · '+(entry.periodName||'Class')+' · '+entry.startTime+'–'+entry.endTime+' · '+entry.substituteName));
+     if(plan.length)item.append(make('p','source-note','Provisional only. Availability will be checked again when you authorize the OB.'));
+    }
     if(request.decidedAt)item.append(make('p','source-note','Decision recorded '+obApprovalDate(request.decidedAt)));
     if(request.decisionNote)item.append(make('p','source-note','Recorded note: '+request.decisionNote));
     if(request.completionStatus)item.append(make('p',null,'OB completion: '+String(request.completionStatus).replaceAll('_',' ')+' · '+obApprovalDate(request.completionAt)),make('p',null,'Evidence reference: '+(request.completionReference||'Not supplied')),make('p',null,'Reason: '+(request.completionReason||'Completed as scheduled')));
