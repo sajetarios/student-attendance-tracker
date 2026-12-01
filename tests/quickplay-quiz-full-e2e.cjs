@@ -11,6 +11,7 @@ const {hashPassword,hashToken,createOpaqueToken}=require('../auth-security');
 const {createAuthMiddleware}=require('../auth-middleware');
 const {registerQuickPlayStagingRoutes}=require('../quickplay-staging-routes');
 const {packs}=require('../quickplay-quiz-staging');
+const {mathLessonPdf}=require('../scripts/quickplay-cloudflare-math-fixtures.cjs');
 
 function safeDatabase(){
   const url=process.env.DATABASE_URL;
@@ -80,6 +81,8 @@ async function main(){
   const pool=new Pool({connectionString:safeDatabase(),max:12});
   let server, browser;
   const oldAiKey=process.env.ATTENDIGO_QUIZ_AI_API_KEY;
+  const oldVisualEnv=Object.fromEntries(['ATTENDIGO_QUIZ_VISUAL_PROVIDER','ATTENDIGO_VISUAL_UNIT_TEST','ATTENDIGO_CLOUDFLARE_ACCOUNT_ID','ATTENDIGO_CLOUDFLARE_AI_TOKEN'].map(k=>[k,process.env[k]]));
+  const cloudflareRequests=[];
   const nativeFetch=global.fetch;
   const aiRequests=[];
   process.env.ATTENDIGO_QUIZ_AI_API_KEY='disposable-quiz-e2e-key';
@@ -111,7 +114,7 @@ async function main(){
   try{
     const fixture=await seed(pool);
     const app=express();
-    app.use(express.json({limit:'60kb'}));
+    app.use(express.json({limit:'2mb'}));
     const auth=createAuthMiddleware(pool);
     registerQuickPlayStagingRoutes(app,pool,auth);
     const classKey=JSON.stringify(['7','sapphire']);
@@ -129,6 +132,8 @@ async function main(){
         {studentId:fixture.learnerB.studentId,fullName:'QuickPlay Learner B',gradeLevel:'Grade 7',section:'Sapphire'},
         {studentId:fixture.outsider.studentId,fullName:'QuickPlay Learner Other',gradeLevel:'Grade 7',section:'Emerald'}
       ]),'});</script>',
+      '<script src="/quickplay-math-staging.js"></script>',
+      '<script src="/quickplay-visual-pdf-staging.js"></script>',
       '<script src="/quickplay-quiz-battle-staging.js"></script>',
       '<script src="/quickplay-live-staging.js"></script>',
       '<script src="/quickplay-staging.js"></script></body></html>'
@@ -351,6 +356,8 @@ async function main(){
     if(server)await new Promise(resolve=>server.close(resolve));
     await pool.end();
     global.fetch=nativeFetch;
+    for(const [key,value] of Object.entries(oldVisualEnv))
+      if(value===undefined)delete process.env[key];else process.env[key]=value;
     if(oldAiKey===undefined)delete process.env.ATTENDIGO_QUIZ_AI_API_KEY;
     else process.env.ATTENDIGO_QUIZ_AI_API_KEY=oldAiKey;
   }
