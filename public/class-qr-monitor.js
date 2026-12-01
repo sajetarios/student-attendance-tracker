@@ -37,10 +37,16 @@
     return 'Window ended';
   }
   function displayTime(value) {
-    const text = String(value || '');
-    if (/^\d{2}:\d{2}/.test(text)) return text.slice(0,5);
-    return value ? new Date(value).toLocaleTimeString('en-PH',
-      {timeZone:'Asia/Manila',hour:'2-digit',minute:'2-digit'}) : '—';
+   const text=String(value??'').trim();
+   const match=/^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(text);
+   if(match){
+    const hour=Number(match[1]),minute=Number(match[2]);
+    if(hour>23||minute>59)return '—';
+    return (hour%12||12)+':'+match[2]+' '+(hour<12?'AM':'PM');
+   }
+   if(!text)return '—';
+   const date=new Date(value);
+   return Number.isFinite(date.getTime())?date.toLocaleTimeString('en-US',{timeZone:'Asia/Manila',hour:'numeric',minute:'2-digit',hour12:true}):'—';
   }
   function addRow(tbody, item, session) {
     const row = document.createElement('tr');
