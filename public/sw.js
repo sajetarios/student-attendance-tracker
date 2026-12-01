@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v506-presenter-lunch-and-live-classroom";
+const CACHE = "attendigo-v507-word-cloud-response-limits";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -127,7 +127,7 @@ const SHELL = [
   "/portal.js?v=258",
   "/classroom-toolkit.js?v=4",
   "/classroom-toolkit.css?v=3",
-  "/classroom-live-activities.js?v=1",
+  "/classroom-live-activities.js?v=2",
   "/classroom-live-activities.css?v=1",
   "/attendigo-help-topics.js?v=4",
   "/attendigo-help-guide.js?v=4",
