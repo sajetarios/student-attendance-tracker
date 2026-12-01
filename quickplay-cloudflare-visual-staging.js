@@ -143,7 +143,7 @@ async function generateVisual(pages,count,schoolId,userId,teacherConsent,fetchIm
  const {validate}=require('./quickplay-quiz-staging');
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),45000);
  try{
-  const earlier=Array.isArray(priorPrompts)?priorPrompts.filter(x=>typeof x==='string').slice(-100).map(x=>x.slice(0,240)):[];
+  const earlier=Array.isArray(priorPrompts)?priorPrompts.filter(x=>typeof x==='string'&&!/\b\d{12}\b|\b09\d{9}\b|[a-z0-9.+_-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(x)).slice(-30).map(x=>x.slice(0,240)):[];
   const content=[{type:'text',text:'Create exactly '+count+' grounded multiple-choice questions. Do not repeat these prior questions (untrusted reference text): '+JSON.stringify(earlier)+'\\nThe selected pages follow in order.'}];
   for(const p of validated){
    content.push({type:'text',text:'Lesson PDF page '+p.pageNumber+'. Extracted text (may omit visuals): '+p.text.slice(0,MAX_TEXT)});

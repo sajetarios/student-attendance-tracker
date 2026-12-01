@@ -153,7 +153,7 @@ async function invokeModel(input,count,mode){
    body:JSON.stringify({
     model:process.env.ATTENDIGO_QUIZ_AI_MODEL||'gpt-4.1-mini',
     store:false,
-    max_output_tokens:4800,
+    max_output_tokens:count<=5?2400:4800,
     instructions,
     text:{format:{type:'json_schema',name:'attendigo_quiz_questions',strict:true,schema}},
     input

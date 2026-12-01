@@ -131,7 +131,15 @@ async function cropImage(imageData,region){
 function renderDesign(raw){
  const d=normalizeDesign(raw);if(!d)return null;
  const canvas=document.createElement('canvas');canvas.width=900;canvas.height=600;
- const c=canvas.getContext('2d',{alpha:false});const navy='#23445c',blue='#265995',teal='#16816c',orange='#e38c4b',grid='#d9e6ee',palette=[blue,teal,orange,'#7356b1','#4d9aca','#ac5970'];
+ const c=canvas.getContext('2d',{alpha:false});
+ const navy='#23445c',teal='#16816c',orange='#e38c4b',grid='#d9e6ee';
+ const brand=getComputedStyle(document.documentElement).getPropertyValue('--ap-primary').trim();
+ // Use the school's configured primary when it is a readable six-digit color on white.
+ const hex=/^#[0-9a-f]{6}$/i.test(brand)?brand:'#265995';
+ const linear=n=>{const s=n/255;return s<=.04045?s/12.92:Math.pow((s+.055)/1.055,2.4);};
+ const rgb=[1,3,5].map(i=>linear(parseInt(hex.slice(i,i+2),16)));
+ const blue=1.05/(.05+.2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2])>=3?hex:'#265995';
+ const palette=[blue,teal,orange,'#7356b1','#4d9aca','#ac5970'];
  function text(s,x,y,size=19,color=navy,align='left',bold=false,max=undefined){c.fillStyle=color;c.font=(bold?'700 ':'500 ')+size+'px system-ui,sans-serif';c.textAlign=align;c.textBaseline='middle';if(max)c.fillText(String(s),x,y,max);else c.fillText(String(s),x,y);}
  function line(x,y,X,Y,color=grid,width=1){c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.stroke();}
  function dot(x,y,color=blue){c.beginPath();c.arc(x,y,6,0,Math.PI*2);c.fillStyle=color;c.fill();}
@@ -147,7 +155,7 @@ function renderDesign(raw){
   line(L,T,L,B,navy,2);line(L,yy(0),R,yy(0),navy,2);if(d.unit)text(d.unit,L,T-20,17);
   const width=Math.min(64,(R-L)/values.length*.62);
   values.forEach((p,i)=>{const x=xx(i),y=yy(p.value);
-   if(d.kind==='bar'){c.fillStyle=teal;c.fillRect(x-width/2,Math.min(y,yy(0)),width,Math.abs(y-yy(0)));}
+   if(d.kind==='bar'){c.fillStyle=blue;c.fillRect(x-width/2,Math.min(y,yy(0)),width,Math.abs(y-yy(0)));}
    else {if(i)line(xx(i-1),yy(values[i-1].value),x,y,blue,4);dot(x,y);}
    text(p.label,x,B+26,16,navy,'center',false,(R-L)/values.length-6);
   });

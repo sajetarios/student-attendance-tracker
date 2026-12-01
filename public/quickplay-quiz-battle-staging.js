@@ -35,7 +35,7 @@ async function prepareVisualDraft(data,pages){
  for(const raw of data.questions){
   const imageData=byPage.get(raw.sourcePage);if(!imageData)throw Error('Question source page is invalid.');
   const {crop,design,sourcePage,visual,...q}=raw;
-  const src={pageNumber:sourcePage,imageData,crop:engine.normalizeCrop(crop),design:engine.normalizeDesign(design),original:null,redesign:null};
+  const src={pageNumber:sourcePage,imageData,generatedPrompt:q.prompt,crop:engine.normalizeCrop(crop),design:engine.normalizeDesign(design),original:null,redesign:null};
   if(src.crop)try{src.original=makeVisual(await engine.cropImage(imageData,src.crop),'Original lesson illustration');}catch{src.crop=null;}
   if(src.design)try{const rendered=engine.renderDesign(src.design);if(rendered)src.redesign=makeVisual(rendered,'AttendiGo redesigned lesson illustration');}catch{}
   if(src.redesign||src.original)q.visual=src.redesign||src.original;
@@ -98,7 +98,7 @@ async function generateVisualPdf(){
   const response=await fetch(BASE+'/visual-from-pdf',{
    method:'POST',credentials:'same-origin',cache:'no-store',
    headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({pages,count:batchSize(5),teacherConsent:true,cropVersion:1,priorPrompts:state.questions.map(q=>q.prompt)})
+   body:JSON.stringify({pages,count:batchSize(5),teacherConsent:true,cropVersion:1,priorPrompts:draftSources.filter(src=>src?.generatedPrompt).map(src=>src.generatedPrompt)})
   });
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(data.error||'Cloudflare visual quiz generation failed.');
@@ -146,7 +146,7 @@ function validQuestions(){
   Number.isInteger(q.correctIndex)&&q.correctIndex>=0&&q.correctIndex<4);
 }
 function payload(){
- if(state.generating||state.cropBusy||state.cropping>=0||!state.approved||!validQuestions())throw Error('Finish the draft and review all questions and illustrations first.');
+ if(state.generating||state.cropBusy||state.cropping>=0||state.editing>=0||!state.approved||!validQuestions())throw Error('Finish the draft and review all questions and illustrations first.');
  return {questions:clone(state.questions),durationSeconds:state.durationSeconds};
 }
 function installGenerated(data){
