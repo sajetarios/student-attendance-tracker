@@ -296,6 +296,8 @@ async function main(){
     check(await teacherPage.locator('.qb-review .qb-answer-private').count()===3,'AI answers are shown only in private review');
     check(await teacherPage.locator('.qb-private-option').count()===12,'private review shows all answer options');
     await teacherPage.locator('[data-qp="quiz-mode"][data-value="pdf"]').click();
+    await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().loaded===true,null,{timeout:15000});
+    check(await teacherPage.locator('[data-qp="quiz-mode"][data-value="pdf"]').getAttribute('aria-pressed')==='true','asynchronous starter-pack loading must not reset the selected PDF mode');
     await teacherPage.locator('[data-qb-pdf-file]').setInputFiles({
       name:'lesson.pdf',mimeType:'application/pdf',buffer:pdfBytes
     });
@@ -368,6 +370,8 @@ async function main(){
     await teacherPage.locator('.qp-card button').click({timeout:10000});
     await teacherPage.locator('button[data-qp="game"][data-game="quiz"]').click({timeout:10000});
     await teacherPage.locator('[data-qp="quiz-mode"][data-value="pdf"]').click();
+    await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().loaded===true,null,{timeout:15000});
+    check(await teacherPage.locator('[data-qp="quiz-mode"][data-value="pdf"]').getAttribute('aria-pressed')==='true','asynchronous starter-pack loading must not reset the selected PDF mode');
     await teacherPage.locator('[data-qb-pdf-file]').setInputFiles({
       name:'synthetic-grade8-graph.pdf',mimeType:'application/pdf',buffer:mathLessonPdf()
     });

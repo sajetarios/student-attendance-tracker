@@ -144,7 +144,7 @@ async function getPacks(){
   state.visualEnabled=!!data.visualEnabled;
   if(Number.isSafeInteger(data.maxPdfBytes)&&data.maxPdfBytes>0)state.maxPdfBytes=data.maxPdfBytes;
   state.loaded=true;
-  if(state.packs.length&&!state.selected)choosePack(state.packs[0].id,false);
+  if(state.packs.length&&!state.selected){state.selected=state.packs[0].id;if(state.mode==='packs')choosePack(state.selected,false);}
  }catch(e){state.error=e.message;}
  finally{state.loading=false;redraw();}
 }
@@ -229,7 +229,7 @@ function change(event,render){
  if(el.matches('[data-qb-pdf-file]')){
   if(state.generating||state.cropBusy)return;
   const file=el.files?.[0]||null;
-  state.pdfFile=null;state.pdfName='';state.pdfConsent=false;state.error='';
+  state.pdfFile=null;state.pdfName='';state.pdfConsent=false;state.error='';state.pdfStep=1;
   if(file){
    if(file.size>state.maxPdfBytes||file.size<90||!file.name.toLowerCase().endsWith('.pdf')){
     state.error='Choose a .pdf file up to '+Math.floor(state.maxPdfBytes/1048576)+' MB.';

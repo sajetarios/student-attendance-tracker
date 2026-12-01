@@ -38,7 +38,8 @@ let playwright;
 try { playwright = require('playwright'); }
 catch { playwright = require('/tmp/pw/node_modules/playwright-core'); }
 
-const EXPECTED_SW_RELEASE = 'attendigo-v505-offline-lunch-launch';
+const EXPECTED_SW_RELEASE = fs.readFileSync(path.join(__dirname,'../public/sw.js'),'utf8').match(/const CACHE = "(attendigo-v\d+[-a-z0-9]*)";/)?.[1];
+assert.ok(EXPECTED_SW_RELEASE,'Service worker source must declare a versioned cache');
 
 async function waitForServer(origin) {
   for (let i = 0; i < 40; i++) {
