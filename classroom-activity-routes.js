@@ -353,7 +353,7 @@ function registerClassroomActivityRoutes(app, pool, { authenticateSchoolClient, 
     const cleanAnswer = responseAnswer(row, answer);
     if (row.kind === 'cloud') {
       // Block repeated words from the same learner even if case or spacing differs.
-      const normalized = cleanAnswer.toLocaleLowerCase().replace(/\\s+/g, ' ');
+      const normalized = cleanAnswer.toLocaleLowerCase().replace(/\s+/g, ' ');
       const duplicate = await db.query(`
         SELECT 1 FROM classroom_activity_responses
         WHERE activity_id=$1 AND responder_id=$2 AND round=$3
