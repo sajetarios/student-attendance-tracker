@@ -192,3 +192,6 @@
  .qp-wheel,.qp-racer,.qp-track-progress,.qp-vote-chart span,.qp-game-card {transition-duration:.01ms!important}
  .qp-result[data-new="true"],.qp-tile[data-open="true"],.qp-win {animation:none}
 }
+.qp-btn[data-full="true"] {width:100%}
+.qp-btn[data-variant="accent"] {background:#0b8a80;border-color:#0b8a80;color:white;box-shadow:0 5px 0 #056960}
+.qp-btn[data-variant="accent"]:hover:not(:disabled) {background:#066e67}
