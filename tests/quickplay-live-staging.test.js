@@ -10,13 +10,14 @@ test('QuickPlay class selection normalizes teacher and student class keys',()=>{
   assert.throws(()=>api.classKeys({grade:'7',section:''}),/Select an assigned class/);
 });
 
-test('QuickPlay only accepts one of four games and sanitized settings',()=>{
+test('QuickPlay supports five games and validates quiz durations and answer sets',()=>{
   assert.deepEqual(api.settingsFor('sprint',{}),{});
   assert.deepEqual(api.settingsFor('vote',{choices:['Agree','Disagree']}),{choices:['Agree','Disagree']});
   assert.deepEqual(api.settingsFor('detective',{secret:'Photosynthesis'}),{secret:'Photosynthesis'});
   assert.throws(()=>api.settingsFor('vote',{choices:['A']}),/two voting choices/);
   assert.throws(()=>api.settingsFor('detective',{secret:'<img>'}),/mystery word/);
-  assert.throws(()=>api.settingsFor('quiz',{choices:[]}),/supported game/);
+  assert.throws(()=>api.settingsFor('quiz',{choices:[]}),/15, 20, or 30-second round/);
+  assert.throws(()=>api.settingsFor('unknown-game',{choices:[]}),/supported game/);
 });
 
 test('student activity never receives the teacher-only mystery secret',()=>{
