@@ -457,8 +457,46 @@ async function main(){
     await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().count===10);
     check(await teacherPage.locator('[data-qp="quiz-generate-pdf"]').isDisabled(),'consent required before sending PDF images');
     await teacherPage.locator('[data-qb-pdf-consent]').check();
-    await teacherPage.locator('[data-qp="quiz-generate-pdf"]').click();
-    await teacherPage.waitForFunction(()=>{const s=window.AttendigoQuizBattleStaging?.getPrep?.();return s&&!s.generating&&s.questions.length===10;},null,{timeout:25000});
+    // Hold actual browser requests so the teacher can scroll between AI batches.
+    const visualRoute='**/api/teacher/quickplay/quiz/visual-from-pdf';
+    let requestIndex=0;
+    const releases={};
+    const gates=Object.fromEntries([2,3,5].map(n=>[n,new Promise(resolve=>{releases[n]=resolve;})]));
+    await teacherPage.route(visualRoute,async route=>{
+      const n=++requestIndex;
+      if(gates[n])await gates[n];
+      await route.continue();
+    });
+    try{
+      await teacherPage.locator('[data-qp="quiz-generate-pdf"]').click();
+      await teacherPage.waitForFunction(()=>{const s=window.AttendigoQuizBattleStaging.getPrep();return s.generating&&s.questions.length===2;},null,{timeout:20000});
+      const anchor=await teacherPage.evaluate(()=>{
+        const page=document.querySelector('dialog.qp-dialog[open] .qp-page');
+        const question=page.querySelector('#qb-question-0');
+        page.scrollTop+=question.getBoundingClientRect().top-page.getBoundingClientRect().top-24;
+        window.__quizGenerationScrollNode=page;
+        return {top:page.scrollTop,offset:question.getBoundingClientRect().top-page.getBoundingClientRect().top};
+      });
+      check(anchor.top>0,'teacher can scroll to completed questions during AI generation');
+      const anchorPreserved=()=>teacherPage.evaluate(offset=>{
+        const page=document.querySelector('dialog.qp-dialog[open] .qp-page');
+        const item=page?.querySelector('#qb-question-0');
+        return page===window.__quizGenerationScrollNode&&page.scrollTop>0&&!!item&&
+          Math.abs(item.getBoundingClientRect().top-page.getBoundingClientRect().top-offset)<=8;
+      },anchor.offset);
+      releases[2]();
+      await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging.getPrep().questions.length===4,null,{timeout:20000});
+      check(await anchorPreserved(),'the next AI batch preserves the scroll container and visible question');
+      releases[3]();
+      await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging.getPrep().questions.length===8,null,{timeout:25000});
+      check(await anchorPreserved(),'subsequent AI updates do not return the teacher to the header');
+      releases[5]();
+      await teacherPage.waitForFunction(()=>{const s=window.AttendigoQuizBattleStaging?.getPrep?.();return s&&!s.generating&&s.questions.length===10;},null,{timeout:25000});
+      check(await anchorPreserved(),'completion and automatic Review transition preserve the visible question');
+    }finally{
+      Object.values(releases).forEach(release=>release());
+      await teacherPage.unroute(visualRoute);
+    }
     check(cloudflareRequests.length===5,'ten illustrated pages finish five visual batches without the previous five-minute stall');
     check(await teacherPage.evaluate(()=>window.AttendigoQuizBattleStaging.getPrep().pdfAnalysisSummary)==='10 visual/scanned pages · 0 text pages','illustrations are not downgraded to bypass rate limits');
     check(await teacherPage.evaluate(()=>window.AttendigoQuizBattleStaging.getPrep().retryUntil===0),'no local cooldown remains after ten-page generation');
