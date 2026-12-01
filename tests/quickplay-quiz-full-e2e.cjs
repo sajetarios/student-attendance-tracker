@@ -191,7 +191,7 @@ async function main(){
     await expectCode(teacher,'POST','/api/teacher/quickplay/quiz/from-pdf',pdfPayload,410);
     check(aiRequests.length===0&&cloudflareRequests.length===0,'legacy raw PDF route is retired without invoking any provider');
     const libraryPath='/api/teacher/quickplay/quiz/library';
-    await expectCode(studentA,'GET',libraryPath,undefined,403);
+    await expectCode(studentA,'GET',libraryPath,undefined,401);
     await expectCode(teacher,'POST',libraryPath,{title:'Unreviewed',questions:quiz,durationSeconds:20},400);
     const saved=await expectCode(teacher,'POST',libraryPath,{title:'Private synthetic quiz',reviewed:true,questions:quiz,durationSeconds:20},200);
     const savedPath=libraryPath+'/'+saved.id;
