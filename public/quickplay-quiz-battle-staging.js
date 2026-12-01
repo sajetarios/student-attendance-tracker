@@ -248,9 +248,9 @@ function starterBoard(){
   '<div class="qb-review"><div class="qb-review-head"><h3>Question preview</h3>'+
   '<button type="button" class="qp-btn" data-qp="quiz-review">'+(state.review?'Hide answer review':'🔒 Review privately')+'</button></div>'+
   '<div class="qb-preview-list">'+state.questions.map((q,i)=>
-  '<div class="qb-preview-item"><span class="qb-index">'+(i+1)+'</span><div><strong>'+esc(q.prompt)+'</strong>'+
+  '<div class="qb-preview-item"><span class="qb-index">'+(i+1)+'</span><div><strong>'+math(q.prompt)+'</strong>'+visualImage(q.visual)+
   (state.review?'<p class="qb-answer-private">Answer: '+choices[q.correctIndex]+
-  ' · '+esc(q.choices[q.correctIndex])+'</p>':'')+'</div>'+
+  ' · '+math(q.choices[q.correctIndex])+'</p>':'')+'</div>'+
   (state.review?'<button type="button" class="qp-btn" data-qp="quiz-edit" data-value="'+i+'">Edit</button>':'')+
   '</div>').join('')+'</div>'+
   (state.editing>=0&&state.review?editForm(state.editing):'')+
@@ -328,7 +328,7 @@ function battleBoard(){
    const total=Object.values(counts).reduce((n,v)=>n+Number(v),0);
    const pct=total?Math.round(100*Number(counts[String(i)]||0)/total):0;
    return '<div class="qb-answer-card'+(isCorrect?' qb-correct':'')+(wrong?' qb-muted':'')+'" data-choice="'+i+'">'+
-      '<span class="qb-letter">'+choices[i]+'</span><span class="qb-choice-text">'+esc(label)+'</span>'+
+      '<span class="qb-letter">'+choices[i]+'</span><span class="qb-choice-text">'+math(label)+'</span>'+
       (revealed?'<span class="qb-choice-bar" style="width:'+pct+'%"></span><b class="qb-count">'+
       Number(counts[String(i)]||0)+'</b>':'')+
       (isCorrect?'<span class="qb-check">✓</span>':'')+'</div>';
@@ -341,10 +341,10 @@ function battleBoard(){
  return header+'<div class="qb-round-head"><span class="qb-round-progress">ROUND '+questionNum+'/'+live.total+
   '</span><span class="qb-round-clock" data-qb-deadline="'+esc(live.deadlineAt||'')+'" data-expired="'+expire+'">'+
   '⏱ <strong>'+remaining+'s</strong></span></div>'+
-  '<h2 class="qb-question">'+esc(q?.prompt||'')+'</h2>'+
+  '<h2 class="qb-question">'+math(q?.prompt||'')+'</h2>'+visualImage(q?.visual)+
   '<div class="qb-answers">'+answers+'</div>'+
   (revealed?'<div class="qb-reveal-note">✨ Correct answer: '+choices[correct]+
-    (q?.explanation?' · '+esc(q.explanation):'')+'</div>':'')+
+    (q?.explanation?' · '+math(q.explanation):'')+'</div>':'')+
   '<div class="qb-answers-footer"><span>📱 '+Number(window.AttendigoQuickPlayLiveStaging?.session()?.responded||0)+
    ' students answered'+(expire&&!revealed?' · Time is up':'')+'</span>'+actions+'</div>'+
   scoreMarkup(live.scores);
@@ -378,6 +378,15 @@ function handle(action,event,stage,render){
  if(action==='quiz-generate'){void generate();return;}
  if(action==='quiz-generate-pdf'){void generatePdf();return;}
  if(action==='quiz-pdf-clear'){resetPrivateFile();state.error='';render();return;}
+ if(action==='quiz-pdf-prev'){void selectPdfPage(state.pdfCurrentPage-1,render);return;}
+ if(action==='quiz-pdf-next'){void selectPdfPage(state.pdfCurrentPage+1,render);return;}
+ if(action==='quiz-pdf-select'){
+   const n=state.pdfCurrentPage;
+   if(state.pdfSelectedPages.includes(n))state.pdfSelectedPages=state.pdfSelectedPages.filter(p=>p!==n);
+   else if(state.pdfSelectedPages.length>=2){state.error='Select up to two pages. Remove one before choosing another.';render();return;}
+   else state.pdfSelectedPages.push(n);
+   state.error='';render();return;
+ }
  if(action==='quiz-review'){state.review=!state.review;if(state.review)state.reviewedOnce=true;state.editing=-1;render();return;}
  if(action==='quiz-edit'){state.review=true;state.editing=Number(val);render();return;}
  if(action==='quiz-edit-cancel'){state.editing=-1;render();return;}
@@ -414,5 +423,12 @@ window.setInterval(()=>{
  clock.textContent=secs+'s';
  target.dataset.expired=String(secs===0);
 },350);
+document.addEventListener('click',event=>{
+ const button=event.target.closest('[data-qp-zoom="teacher"]');
+ if(!button)return;
+ const figure=button.closest('.qb-question-visual');
+ if(figure){figure.classList.toggle('qb-visual-expanded');
+  button.textContent=figure.classList.contains('qb-visual-expanded')?'⤡ Reduce':'⤢ Enlarge';}
+});
 window.AttendigoQuizBattleStaging={enter,board,input,change,handle,payload,resetPrivateFile,ready:()=>state.approved&&validQuestions(),getPrep:()=>state};
 })();
