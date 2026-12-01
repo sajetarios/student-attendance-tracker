@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v507-word-cloud-response-limits";
+const CACHE = "attendigo-v508-live-activity-board";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.

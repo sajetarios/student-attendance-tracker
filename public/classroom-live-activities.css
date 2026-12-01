@@ -43,3 +43,17 @@
 .cla-review-item { display: grid; gap: .55rem; min-width: 0; padding: .7rem; border: 1px solid var(--ui-line, #d8e0ec); border-radius: .75rem; }
 .cla-review-item legend { padding-inline: .35rem; font-weight: 700; }
 .cla-review-item button { justify-self: start; }
+
+.cla-announcement:not([hidden]) {display:flex;align-items:center;flex-wrap:wrap;gap:.75rem;padding:1rem;border-radius:1rem;background:#122969;color:white;border-inline-start:.45rem solid #65dab7;margin-block:.75rem}.cla-announcement.cla-enter {animation:cla-arrive .22s ease-out}
+.cla-announcement div {display:grid;gap:.2rem;flex:1 1 14rem}
+.cla-announcement strong {font-size:1.25rem}.cla-announcement button,.cla-dialog [data-close] {background:white;color:#172d61;border:1px solid #becbe0;border-radius:.65rem;padding:.6rem;min-height:44px}
+.cla-symbol {display:grid;place-items:center;background:#d4f7ef;color:#124f55;border-radius:.8rem;width:3rem;height:3rem;font:bold 2rem system-ui}
+.cla-dialog {box-sizing:border-box;width:min(38rem,94vw);max-height:85dvh;overflow:auto;border:0;border-radius:1.25rem;padding:1.25rem;color:var(--ui-text,#17233a);background:var(--ui-panel,white)}
+.cla-dialog::backdrop {background:#10224599}.cla-dialog [data-close]{display:block;margin:0 0 .5rem auto}
+.cla-board {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:1rem}
+.cla-board h4 {margin:.5rem 0}.cla-board small {font-size:.8em}.cla-note,.cla-discussion {background:#fff2b9;color:#29283a;border-inline-start:4px solid #d39b26;border-radius:.65rem;padding:1rem;margin-block:.5rem;overflow-wrap:anywhere}
+.cla-board section:last-child .cla-note {background:#ddf2ea;border-color:#45907c}.cla-note p {margin:0 0 .6rem;font-weight:600}
+.cla-discussion h2 {font-size:clamp(1.7rem,4vw,4rem)}
+@keyframes cla-arrive {from {opacity:0;transform:translateY(-.5rem)}to {opacity:1;transform:none}}
+@media(max-width:600px){.cla-dialog {position:fixed;inset:auto 0 0;width:100%;max-width:100%;margin:0;border-radius:1rem 1rem 0 0;padding-bottom:max(1rem,env(safe-area-inset-bottom))}.cla-board {grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.cla-announcement:not([hidden]){animation:none}}

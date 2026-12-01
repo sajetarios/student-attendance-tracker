@@ -56,8 +56,29 @@
       : '<p class="ctk-muted">Approved words appear here.</p>';
   }
 
+  const actions = { pulse: 'Vote now', confidence: 'Share confidence', cloud: 'Add a word', parking: 'Pin a question', brain: 'View break', flash: 'Join review' };
+  const icons = { pulse: '▥', confidence: '◔', cloud: '☁', parking: '?', brain: '☀', flash: 'ϟ' };
+
+  function questionBoard(questions, teacher = false) {
+    function column(label, notes, empty) {
+      const collapsible = label === 'Answered' && !teacher && window.matchMedia('(max-width:600px)').matches;
+      const heading = `${label} <small>${notes.length}</small>`;
+      return `<section>${collapsible ? `<details><summary>${heading}</summary>` : `<h4>${heading}</h4>`}${notes.map((note) => {
+        const attrs = `data-kind="parking" data-response="${esc(note.id)}"`;
+        return `<article class="cla-note"><p>${esc(note.answer)}</p>${teacher ? `<div class="ctk-inline">
+          ${controls(note.approved ? 'Hide' : 'Publish', note.approved ? 'hide' : 'approve', attrs)}
+          ${note.approved && !note.answered ? controls('Discuss now', 'discuss', attrs) : ''}
+          ${!note.answered ? controls('Mark answered', 'answered', attrs) : ''}</div>` : ''}</article>`;
+      }).join('') || `<p>${empty}</p>`}${collapsible ? '</details>' : ''}</section>`;
+    }
+    return `<div class="cla-board">${teacher && questions.some(q => !q.approved) ? column('For review', questions.filter(q => !q.approved), '') : ''}
+      ${column('Up next', questions.filter(q => (!teacher || q.approved) && !q.answered), 'Published questions will appear here.')}
+      ${column('Answered', questions.filter(q => (!teacher || q.approved) && q.answered), 'Questions move here after discussion.')}</div>`;
+  }
+
   function responseRows(activity, projected) {
     const responses = activity.responses || [];
+    if (activity.kind === 'parking') return questionBoard(projected ? responses.filter(q => q.approved) : responses, !projected);
     if (projected && activity.kind === 'cloud') return cloud(responses);
     const visible = projected ? responses.filter((response) => response.approved) : responses;
     if (!visible.length) return '<p class="ctk-muted">No questions or words to display yet.</p>';
@@ -260,6 +281,8 @@
       const setup = projected || activity?.open ? '' : `<section class="ctk-panel ctk-stack">${this.editor(kind)}${controls(kind === 'brain' ? 'Start break' : 'Open for students', 'start', attrs, true)}</section>`;
       const feedback = projected ? '' : this.error || (offline ? 'Connect to the internet to sync Live Activities.' : '');
       if (!activity) return (feedback ? `<p class="ctk-notice" role="status">${esc(feedback)}</p>` : '') + setup;
+      const discussing = projected && kind === 'parking' && activity.responses?.find(q => q.id === this.discussion && q.approved && !q.answered);
+      if (discussing) return `<section class="ctk-panel cla-discussion"><small>Class discussion</small><h2>${esc(discussing.answer)}</h2>${controls('Mark answered', 'answered', attrs + ` data-response="${esc(discussing.id)}"`, true)}</section>`;
       const roundOpen = activity.open && !activity.revealed;
       const canReveal = kind === 'flash' && !activity.revealed;
       const action = projected || (!activity.open && !canReveal) ? '' : `<div class="ctk-inline">${canReveal ? controls('Reveal answer', 'reveal', attrs, true) : ''}
@@ -303,6 +326,11 @@
       const key = this.classKey;
       const { kind, response, student, operation } = dataset;
       const activity = this.current(kind);
+      if (action === 'discuss') {
+        this.discussion = response;
+        this.host.openPresentation();
+        return;
+      }
       const draft = kind ? this.draft(kind) : null;
       this.waiting = true;
       this.error = '';
@@ -366,12 +394,53 @@
     let loading = false;
     let activities = [];
 
-    function render() {
-      const previous = document.activeElement?.closest('[data-activity]');
-      const focus = previous?.dataset.activity;
-      const focusType = document.activeElement?.tagName;
-      const selection = focusType === 'INPUT' ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
-      body.innerHTML = activities.length ? activities.map((activity) => {
+    const banner = document.createElement('aside');
+    banner.className = 'cla-announcement';
+    banner.hidden = true;
+    banner.setAttribute('aria-label', 'Live class activity');
+    (document.querySelector('.student-header') || element).after(banner);
+    const dialog = document.createElement('dialog');
+    dialog.className = 'cla-dialog cla-student-card';
+    dialog.setAttribute('aria-label', 'Live activity response');
+    dialog.innerHTML = '<button type="button" class="ui-action" data-close>Close</button><div data-detail></div><p role="status" data-feedback></p>';
+    element.append(dialog);
+    const detail = dialog.querySelector('[data-detail]');
+    const feedback = dialog.querySelector('[data-feedback]');
+    let selected = '';
+    let displayed = '';
+    let detailHtml = '';
+    const seen = new Set();
+    function announced(key) {
+      try { return seen.has(key) || sessionStorage.getItem('cla-seen:' + key); } catch { return seen.has(key); }
+    }
+    function updateBanner() {
+      banner.classList.remove('cla-enter');
+      if (document.getElementById('studentQrScannerCard')?.getClientRects().length || dialog.open) {
+        banner.hidden = true;
+        return;
+      }
+      let activity = activities.find(a => a.open && a.id === displayed);
+      if (!activity) {
+        activity = activities.find(a => a.open && !announced(a.id));
+        displayed = activity?.id || '';
+      }
+      banner.hidden = !activity;
+      if (!activity) return;
+      const markup = `<span class="cla-symbol" aria-hidden="true">${icons[activity.kind] || '●'}</span><div><small>Live now · ${esc(document.getElementById('studentSchoolLabel')?.textContent || 'Student Portal')}</small>
+        <strong>${esc(titles[activity.kind])}</strong><span>${esc(activity.teacherName)} · ${esc(activity.prompt)}</span></div>
+        <button class="ui-action" data-open="${esc(activity.id)}">${actions[activity.kind]}</button><button class="ui-action" data-dismiss aria-label="Dismiss activity announcement">×</button>`;
+      if (banner.dataset.signature !== markup) {
+        banner.innerHTML = markup;
+        banner.classList.remove('cla-enter');
+        void banner.offsetWidth;
+        banner.classList.add('cla-enter');
+        banner.dataset.signature = markup;
+        seen.add(activity.id);
+        try { sessionStorage.setItem('cla-seen:' + activity.id, '1'); } catch {}
+      }
+    }
+
+    function activityDetail(activity) {
         const key = activity.id + ':' + activity.round;
         const isCloud = activity.kind === 'cloud';
         const cloudCount = Math.max(0, Number(activity.responseCount || 0));
@@ -382,23 +451,51 @@
         const form = !canRespond ? '' : options
           ? `<div class="cla-student-choices">${options.map((choice, index) => `<button type="button" class="ui-action ui-button-secondary" data-choice="${index}">${activity.kind === 'pulse' ? choices[index] + '. ' : ''}${esc(choice)}</button>`).join('')}</div>`
           : `<form class="cla-student-response"><label><span>${activity.kind === 'parking' ? 'Ask a question' : activity.kind === 'cloud' ? 'Your word or short phrase' : 'Your answer'}</span>
-            <input name="answer" required maxlength="${activity.kind === 'parking' ? 240 : activity.kind === 'cloud' ? 48 : 100}" value="${esc(drafts.get(key))}"></label><button type="submit" class="ui-action ui-button-primary">Submit</button></form>`;
+            <input name="answer" required maxlength="${activity.kind === 'parking' ? 240 : activity.kind === 'cloud' ? 48 : 100}" value="${esc(drafts.get(key))}"></label><button type="submit" class="ui-action ui-button-primary">${activity.kind === 'parking' ? 'Pin anonymously' : 'Submit'}</button></form>`;
         return `<article class="cla-student-activity" data-activity="${esc(key)}">
           <div class="cla-student-meta"><strong>${esc(titles[activity.kind])}</strong><span>${esc(activity.teacherName)}</span></div>
           <p class="cla-student-prompt">${esc(activity.prompt)}</p>
           ${activity.open && ['brain','flash'].includes(activity.kind) ? timer(activity.endsAt) : ''}
           ${activity.revealed && activity.answer ? `<p><strong>Answer</strong> ${esc(activity.answer)}</p>` : ''}
-          ${form}${isCloud ? `<p class="cla-received" aria-live="polite">
+          ${activity.kind === 'parking' ? '<p>Ask anonymously. Your teacher reviews each question before it appears on the class board.</p>' : ''}
+          ${form}${activity.kind === 'parking' ? questionBoard(activity.questions || []) : ''}${isCloud ? `<p class="cla-received" aria-live="polite">
             ${cloudMax === Infinity ? `${cloudCount} idea${cloudCount === 1 ? '' : 's'} shared · Add another idea when ready`
               : `${cloudCount} of ${cloudMax} responses submitted${cloudCount >= cloudMax ? ' · Limit reached' : ` · ${cloudMax - cloudCount} remaining`}`}
           </p>` : (!canRespond && (activity.submitted || recent.get(key)?.saved)) ? '<p class="cla-received">Response received.</p>' : ''}</article>`;
-      }).join('') : '<p>No live activities for your class right now.</p>';
-      if (focus) {
-        const match = Array.from(body.querySelectorAll('[data-activity]')).find((node) => node.dataset.activity === focus);
-        const target = match?.querySelector(focusType === 'INPUT' ? 'input' : 'button');
-        target?.focus({ preventScroll: true });
-        if (selection) target?.setSelectionRange(...selection);
-      }
+    }
+
+    function render() {
+      const cards = activities.map(a => `<article class="cla-student-activity"><strong>${esc(titles[a.kind])}</strong><p>${esc(a.prompt)}</p>
+        <button class="ui-action ui-button-primary" data-open="${esc(a.id)}">${a.submitted && a.kind !== 'cloud' && a.kind !== 'parking' || !a.open ? 'View activity' : actions[a.kind]}</button></article>`).join('') || '<p>No live activities for your class right now.</p>';
+      if (body.dataset.cards !== cards) { body.innerHTML = cards; body.dataset.cards = cards; }
+      const activity = activities.find(a => a.id === selected);
+      if (activity) {
+        const markup = activityDetail(activity);
+        if (detailHtml !== markup) {
+          const focused = document.activeElement;
+          const cursor = focused.name === 'answer' ? focused.selectionStart : null;
+          const choice = focused.dataset.choice;
+          detail.innerHTML = markup;
+          detailHtml = markup;
+          if (cursor !== null) {
+            const field = detail.querySelector('input');
+            field?.focus({ preventScroll: true });
+            field?.setSelectionRange(cursor, cursor);
+          } else if (choice !== undefined) detail.querySelector(`[data-choice="${choice}"]`)?.focus();
+        }
+      } else if (dialog.open) dialog.close();
+      updateBanner();
+    }
+
+    function openActivity(event) {
+      if (event.target.closest('[data-dismiss]')) { displayed = ''; updateBanner(); return; }
+      const button = event.target.closest('[data-open]');
+      if (!button) return;
+      selected = button.dataset.open;
+      feedback.textContent = '';
+      render();
+      dialog.showModal();
+      updateBanner();
     }
 
     async function refresh() {
@@ -435,7 +532,7 @@
       recent.set(key, { id: responseId, answer: value, saved: false });
       pending = true;
       revision += 1;
-      const buttons = [...body.querySelectorAll('button')];
+      const buttons = [...detail.querySelectorAll('button')];
       buttons.forEach((button) => { button.disabled = true; });
       try {
         const result = await api(studentPath + '/' + activity + '/response', {
@@ -449,10 +546,10 @@
         }
         recent.get(key).saved = true;
         drafts.delete(key);
-        status.textContent = 'Response received.';
+        feedback.textContent = current?.kind === 'parking' ? 'Question sent to your teacher for review.' : 'Response received.';
         render();
       } catch (error) {
-        if (!stopped) status.textContent = error.message;
+        if (!stopped) feedback.textContent = error.message;
       } finally {
         pending = false;
         buttons.forEach((button) => { button.disabled = false; });
@@ -462,25 +559,31 @@
 
     const listeners = new AbortController();
     const listenerOptions = { signal: listeners.signal };
-    body.addEventListener('input', (event) => {
+    banner.addEventListener('click', openActivity, listenerOptions);
+    body.addEventListener('click', openActivity, listenerOptions);
+    dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close(), listenerOptions);
+    dialog.addEventListener('close', () => { selected = ''; updateBanner(); }, listenerOptions);
+    detail.addEventListener('input', (event) => {
       if (event.target.name === 'answer') drafts.set(event.target.closest('[data-activity]').dataset.activity, event.target.value);
     }, listenerOptions);
-    body.addEventListener('submit', (event) => {
+    detail.addEventListener('submit', (event) => {
       event.preventDefault();
       void submit(event.target.closest('[data-activity]'), event.target.elements.answer.value);
     }, listenerOptions);
-    body.addEventListener('click', (event) => {
+    detail.addEventListener('click', (event) => {
       const button = event.target.closest('[data-choice]');
       if (button) void submit(button.closest('[data-activity]'), button.dataset.choice);
     }, listenerOptions);
     window.addEventListener('online', refresh, listenerOptions);
     document.addEventListener('visibilitychange', refresh, listenerOptions);
     const clockTicker = window.setInterval(() => {
-      body.querySelectorAll('[data-cla-clock]').forEach((node) => { node.textContent = secondsLeft(node.dataset.claClock) + ' s'; });
+      updateBanner();
+      detail.querySelectorAll('[data-cla-clock]').forEach((node) => { node.textContent = secondsLeft(node.dataset.claClock) + ' s'; });
     }, 1000);
     const activityTicker = window.setInterval(refresh, 3500);
     studentCleanup = () => {
       stopped = true;
+      dialog.close(); dialog.remove(); banner.remove(); delete body.dataset.cards;
       element.hidden = true;
       body.replaceChildren();
       status.textContent = '';

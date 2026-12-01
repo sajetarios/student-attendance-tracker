@@ -90,6 +90,7 @@ function safeActivity(row, { teacher = false, submitted = false, responseCount =
     id, kind, round, open, revealed, endsAt, teacherName, submitted,
     responseLimit: kind === 'cloud' ? cloudLimit(settings) : undefined,
     responseCount: kind === 'cloud' ? responseCount : undefined,
+    questions: kind === 'parking' && !teacher ? (row.questions || []) : undefined,
     prompt: item?.prompt || settings.prompt, choices,
     answer: revealed ? item?.answer : undefined,
     hasNext: teacher && Boolean(settings.items?.[round + 1])
@@ -318,7 +319,11 @@ function registerClassroomActivityRoutes(app, pool, { authenticateSchoolClient, 
       SELECT activity.*, (${activityOpen('activity')}) AS open, u.display_name AS teacher_name, (
         SELECT count(*)::int FROM classroom_activity_responses r WHERE r.activity_id=activity.activity_id
           AND r.round=activity.round AND r.responder_id=$2
-      ) AS response_count
+      ) AS response_count,
+        CASE WHEN activity.kind='parking' THEN (
+          SELECT json_agg(json_build_object('answer',r.answer,'answered',r.answered) ORDER BY r.created_at,r.response_id)
+          FROM classroom_activity_responses r WHERE r.activity_id=activity.activity_id AND r.round=activity.round AND r.approved
+        ) END AS questions
       FROM classroom_activities activity JOIN school_users u ON u.user_id=activity.teacher_user_id AND u.school_id=activity.school_id
       WHERE activity.school_id=$1 AND u.active=TRUE AND u.role='TEACHER'
         AND ((${activityOpen('activity')}) OR (activity.kind='flash' AND activity.revealed AND coalesce(activity.closed_at,activity.ends_at)>now()-interval '5 minutes'))
