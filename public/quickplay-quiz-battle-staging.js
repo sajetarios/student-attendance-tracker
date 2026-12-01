@@ -2,13 +2,13 @@
 (function(){
 'use strict';
 if(window.AttendigoQuizBattleStaging)return;
-const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href='/quickplay-quiz-battle-staging.css?v=4';document.head.append(stylesheet);
+const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href='/quickplay-quiz-battle-staging.css?v=5';document.head.append(stylesheet);
 const BASE='/api/teacher/quickplay/quiz';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const choices=['A','B','C','D'];
 const state={
  packs:[],loaded:false,loading:false,generating:false,error:'',mode:'packs',selected:'',
- count:3,durationSeconds:20,topic:'',questions:[],aiEnabled:false,
+ count:3,durationSeconds:20,topic:'',questions:[],aiEnabled:false,aiProvider:'none',aiSetup:'',
  pdfFile:null,pdfName:'',pdfConsent:false,maxPdfBytes:3*1024*1024,
  approved:true,aiDraft:false,review:false,reviewedOnce:false,editing:-1
 };
@@ -23,6 +23,8 @@ async function getPacks(){
   if(!res.ok)throw Error(data.error||'Could not load starter questions.');
   state.packs=Array.isArray(data.packs)?data.packs:[];
   state.aiEnabled=!!data.aiEnabled;
+  state.aiProvider=['gemini','openai'].includes(data.aiProvider)?data.aiProvider:'none';
+  state.aiSetup=typeof data.aiSetup==='string'?data.aiSetup:'';
   if(Number.isSafeInteger(data.maxPdfBytes)&&data.maxPdfBytes>0)state.maxPdfBytes=data.maxPdfBytes;
   state.loaded=true;
   if(state.packs.length&&!state.selected)choosePack(state.packs[0].id,false);
@@ -56,7 +58,7 @@ function installGenerated(data){
 async function generate(){
  if(state.generating)return;
  const topic=state.topic.trim();
- if(!state.aiEnabled){state.error='AI generation needs the school administrator to configure the staging API key.';redraw();return;}
+ if(!state.aiEnabled){state.error=state.aiSetup||'Create a Gemini free-tier API key for staging first.';redraw();return;}
  if(topic.length<3||topic.length>100){state.error='Enter a lesson topic of 3–100 characters.';redraw();return;}
  state.error='';state.generating=true;redraw();
  try{
@@ -71,9 +73,9 @@ async function generate(){
 async function generatePdf(){
  if(state.generating)return;
  const file=state.pdfFile;
- if(!state.aiEnabled){state.error='The AI key must be configured on staging before generating from PDF.';redraw();return;}
+ if(!state.aiEnabled){state.error=state.aiSetup||'Create a Gemini free-tier API key for staging first.';redraw();return;}
  if(!file){state.error='Select a PDF file first.';redraw();return;}
- if(!state.pdfConsent){state.error='Confirm the PDF contains lesson material and no student personal records.';redraw();return;}
+ if(!state.pdfConsent){state.error='Confirm the PDF contains only non-confidential lesson material and no student records.';redraw();return;}
  if(file.size>state.maxPdfBytes||file.size<90||!file.name.toLowerCase().endsWith('.pdf')){
   state.error='Select a valid PDF smaller than 3 MB.';redraw();return;
  }
@@ -92,7 +94,7 @@ async function generatePdf(){
   });
   const response=await fetch(BASE+'/from-pdf',{method:'POST',credentials:'same-origin',cache:'no-store',
    headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({filename:file.name,pdfBase64,count:state.count})});
+   body:JSON.stringify({filename:file.name,pdfBase64,count:state.count,teacherConsent:true})});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(data.error||'PDF question generation was unavailable.');
   installGenerated(data);
@@ -127,7 +129,11 @@ function starterBoard(){
    '<button type="button" data-qp="quiz-mode" data-value="packs" aria-pressed="'+(state.mode==='packs')+'">📚 Ready Questions</button>'+
    '<button type="button" data-qp="quiz-mode" data-value="ai" aria-pressed="'+(state.mode==='ai')+'">✨ AI by Topic</button>'+
    '<button type="button" data-qp="quiz-mode" data-value="pdf" aria-pressed="'+(state.mode==='pdf')+'">📄 AI from PDF</button></div>';
- const aiConfig=state.aiEnabled?'':'<p class="qb-ai-unavailable" role="status"><strong>AI setup required</strong> · Your school administrator must set ATTENDIGO_QUIZ_AI_API_KEY in the Render staging environment. No key is entered in this page.</p>';
+ const aiConfig=state.aiEnabled?
+  (state.aiProvider==='gemini'?
+   '<p class="qb-ai-ready" role="status"><strong>🌱 Gemini free-tier option</strong> · Subject to your Google project’s free-tier eligibility and usage limits. Free-tier submissions may be used to improve Google products. No automatic paid OpenAI fallback.</p>':
+   '<p class="qb-ai-unavailable" role="status"><strong>Paid OpenAI mode is enabled</strong> · Requests may incur API charges. Change the staging provider to Gemini to use its free tier.</p>'):
+  '<p class="qb-ai-unavailable" role="status"><strong>Free-tier AI setup required</strong> · '+esc(state.aiSetup||'Add ATTENDIGO_QUIZ_GEMINI_API_KEY to Render staging. An OpenAI key is not used as a fallback.')+'</p>';
  const settings='<div class="qb-setup-options"><div><span>Questions</span><div class="qb-segments">'+[3,5].map(n=>
   '<button type="button" data-qp="quiz-count" data-value="'+n+'" aria-pressed="'+(state.count===n)+'">'+n+'</button>').join('')+'</div></div>'+
   '<div><span>Time / question</span><div class="qb-segments">'+[15,20,30].map(n=>
@@ -149,12 +155,12 @@ function starterBoard(){
     '<input id="qb-pdf-file" class="qb-pdf-file" type="file" accept=".pdf,application/pdf" data-qb-pdf-file aria-label="Upload a lesson PDF">'+
     '<p class="qb-pdf-hint">PDF pages are sent securely to the AI service only when you select Create. They are not saved to AttendiGo storage.</p>')+
   '<label class="qb-pdf-consent"><input type="checkbox" data-qb-pdf-consent '+(state.pdfConsent?'checked':'')+'>'+
-  '<span>I confirm this PDF contains lesson material—not student names, grades, LRNs, or other personal records.</span></label>'+
+  '<span>I confirm this PDF has only non-confidential lesson material, with no student names, grades, LRNs, or other personal records. I understand free-tier Google AI may use submitted material to improve its products.</span></label>'+
   aiConfig+
   '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-generate-pdf"'+
    (!state.aiEnabled||!state.pdfFile||!state.pdfConsent||state.generating?' disabled':'')+'>'+
   (state.generating?'Reading and creating…':'📄 Create '+state.count+' questions from PDF')+'</button>'+
-  '<p class="qp-small">Scanned PDFs may be supported by the model. Always verify answers against the source. No PDF is permanently stored.</p></div>';
+  '<p class="qp-small">Scanned PDFs may be supported. Review every answer against your lesson. AttendiGo does not permanently store the uploaded PDF, but the AI provider processes its contents.</p></div>';
  const reviews=state.questions.length?
   '<div class="qb-review"><div class="qb-review-head"><h3>Question preview</h3>'+
   '<button type="button" class="qp-btn" data-qp="quiz-review">'+(state.review?'Hide answer review':'🔒 Review privately')+'</button></div>'+
