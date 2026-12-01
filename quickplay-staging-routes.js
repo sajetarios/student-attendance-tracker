@@ -118,7 +118,7 @@ function publicSession(row,stats,teacher){
       startedAt:started?new Date(started).toISOString():null,
       deadlineAt:started?new Date(deadline).toISOString():null,
       expired,revealed,finished,
-      question:current?{prompt:current.prompt,choices:current.choices,
+      question:current&&(started||teacher)?{prompt:current.prompt,choices:current.choices,
         ...(revealed||teacher?{correctIndex:current.correctIndex,explanation:current.explanation}:{})}:null,
       scores:stats.teamScores||[0,0],
       ...(teacher?{counts:stats.counts}:{counts:revealed?stats.counts:{}}),
