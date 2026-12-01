@@ -29,7 +29,7 @@ function settingsFor(kind,body){
     return {choices};
   }
   if(kind==='quiz'){
-    if(![15,20,30].includes(body?.durationSeconds))throw fail(400,'Choose a 15, 20, or 30-second round.');
+    if(![15,20,30,45,60,90,120].includes(body?.durationSeconds))throw fail(400,'Choose a 15, 20, or 30-second round, or 45, 60, 90 or 120 seconds.');
     return {questions:quizSource.validate(body?.questions),durationSeconds:body.durationSeconds};
   }
   if(kind==='detective'){
@@ -187,7 +187,7 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
   route('get','/api/teacher/quickplay/quiz/packs',teacher,async()=>{
     return {packs:quizSource.packs,aiEnabled:quizSource.hasAi(),pdfSupported:true,
       maxPdfBytes:quizSource.MAX_PDF_BYTES,visualEnabled:visualSource.available(),
-      visualMaxPages:visualSource.MAX_PAGES,maxVisualPageBytes:visualSource.MAX_IMAGE_BYTES};
+      visualMaxPages:visualSource.MAX_PAGES,maxVisualPageBytes:visualSource.MAX_IMAGE_BYTES,maxQuizQuestions:100};
   });
   route('post','/api/teacher/quickplay/quiz/generate',teacher,async(req)=>{
     const questions=await quizSource.generate(req.body?.topic,req.body?.count,req.auth.schoolId,req.auth.userId);
@@ -202,8 +202,9 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
   });
   // Only sanitized PDF-page renderings are sent to Cloudflare. Never use a paid fallback.
   route('post','/api/teacher/quickplay/quiz/visual-from-pdf',teacher,async(req)=>{
+    if(req.body?.cropVersion!==1)throw fail(409,'Reload AttendiGo to use the redesigned visual quiz maker.');
     const questions=await visualSource.generateVisual(
-      req.body?.pages,req.body?.count,req.auth.schoolId,req.auth.userId,req.body?.teacherConsent
+      req.body?.pages,req.body?.count,req.auth.schoolId,req.auth.userId,req.body?.teacherConsent,fetch,req.body?.priorPrompts
     );
     return {questions,source:'cloudflare-visual-pdf',
       notice:'Only selected lesson-page images and text were sent. Review each graph and answer key before playing.'};
@@ -231,8 +232,8 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
       'UPDATE quickplay_live_sessions SET closed_at=coalesce(closed_at,now()) WHERE school_id=$1 AND grade_key=$2 AND section_key=$3 AND closed_at IS NULL',
       [req.auth.schoolId,g,s]);
     const {rows:[r]}=await db.query(
-      "INSERT INTO quickplay_live_sessions (session_id,school_id,teacher_user_id,grade_key,section_key,kind,settings,expires_at,question_started_at) VALUES ($1,$2,$3,$4,$5,$6,$7,now()+interval '20 minutes',NULL) RETURNING *",
-      [operationId,req.auth.schoolId,req.auth.userId,g,s,kind,JSON.stringify(settings)]);
+      "INSERT INTO quickplay_live_sessions (session_id,school_id,teacher_user_id,grade_key,section_key,kind,settings,expires_at,question_started_at) VALUES ($1,$2,$3,$4,$5,$6,$7,now()+($8::int * interval '1 minute'),NULL) RETURNING *",
+      [operationId,req.auth.schoolId,req.auth.userId,g,s,kind,JSON.stringify(settings),kind==='quiz'?Math.max(20,Math.min(300,15+Math.ceil(settings.questions.length*(settings.durationSeconds+20)/60))):20]);
     await db.query("DELETE FROM quickplay_live_sessions WHERE school_id=$1 AND expires_at<now()-interval '1 day'",[req.auth.schoolId]);
     return {session:await teacherView(db,r)};
   }));

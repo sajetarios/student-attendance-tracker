@@ -101,9 +101,9 @@ async function main(){
     if(String(url).includes('https://api.cloudflare.com/client/v4/accounts/')){
       cloudflareRequests.push(JSON.parse(options.body));
       const questions=[
-        {prompt:'What are the coordinates of point $P$?',choices:['$(0,1)$','$(1,0)$','$(2,5)$','$(1,2)$'],correctIndex:0,explanation:'Point P is at (0,1).',sourcePage:1},
-        {prompt:'Which ordered pair identifies point $Q$?',choices:['$(5,2)$','$(2,5)$','$(1,5)$','$(0,2)$'],correctIndex:1,explanation:'The graph labels Q at (2,5).',sourcePage:1},
-        {prompt:'Calculate the slope of the line from P to Q.',choices:['$m=4$','$m=1$','$m=2$','$m=5$'],correctIndex:2,explanation:'$m=\\frac{5-1}{2-0}=2$',sourcePage:1}
+        {prompt:'What are the coordinates of point $P$?',choices:['$(0,1)$','$(1,0)$','$(2,5)$','$(1,2)$'],correctIndex:0,explanation:'Point P is at (0,1).',sourcePage:1,crop:{left:140,top:140,right:800,bottom:720},design:{kind:'coordinate',title:'Linear graph',xMin:-4,xMax:5,yMin:-4,yMax:6,xStep:1,yStep:1,xLabel:'x',yLabel:'y',points:[{x:-2.5,y:-4,label:''},{x:0,y:1,label:'P'},{x:2,y:5,label:'Q'},{x:2.5,y:6,label:''}],connect:true}},
+        {prompt:'Which ordered pair identifies point $Q$?',choices:['$(5,2)$','$(2,5)$','$(1,5)$','$(0,2)$'],correctIndex:1,explanation:'The graph labels Q at (2,5).',sourcePage:1,crop:{left:140,top:140,right:800,bottom:720}},
+        {prompt:'Calculate the slope of the line from P to Q.',choices:['$m=4$','$m=1$','$m=2$','$m=5$'],correctIndex:2,explanation:'$m=\\frac{5-1}{2-0}=2$',sourcePage:1,crop:null}
       ];
       const answer={success:true,result:{choices:[{finish_reason:'stop',message:{content:JSON.stringify({questions})}}]}};
       return Promise.resolve({ok:true,json:async()=>answer});
@@ -394,13 +394,25 @@ async function main(){
     check(cloudflareRequests[0].messages[1].content.some(c=>c.type==='image_url'&&c.image_url.url.startsWith('data:image/jpeg;base64,')),
       'Cloudflare receives selected PDF page image');
     check(!JSON.stringify(cloudflareRequests[0]).includes('%PDF-'),'raw PDF is never forwarded to Cloudflare');
-    check(await teacherPage.locator('.qb-preview-item .qb-question-visual img').count()===3,
-      'each teacher draft question retains the source graph');
+    check(await teacherPage.locator('.qb-preview-item .qb-question-visual img').count()===2,'suggested visuals appear; missing crop requires teacher selection');
+    const original=cloudflareRequests[0].messages[1].content.find(c=>c.type==='image_url').image_url.url;
+    const firstVisual=await teacherPage.locator('.qb-preview-item .qb-question-visual img').first().getAttribute('src');
+    check(firstVisual!==original,'original full page is not shown as the quiz visual');
     check(await teacherPage.locator('.qb-preview-item math').count()>=1,
       'math expressions are rendered with MathML');
     check(await teacherPage.locator('[data-qp="quiz-launch"]').isDisabled(),
       'visual AI draft must be privately approved');
     await teacherPage.locator('[data-qp="quiz-review"]').click();
+    check(await teacherPage.locator('[data-qp="quiz-approve"]').isDisabled(),'missing illustration blocks approval');
+    await teacherPage.locator('[data-qp="quiz-crop"][data-value="2"]').click();
+    await teacherPage.locator('[data-qb-crop-edge="left"]').fill('14');
+    await teacherPage.locator('[data-qb-crop-edge="top"]').fill('14');
+    await teacherPage.locator('[data-qb-crop-edge="right"]').fill('80');
+    await teacherPage.locator('[data-qb-crop-edge="bottom"]').fill('72');
+    await teacherPage.locator('[data-qp="quiz-crop-save"]').click();
+    await teacherPage.locator('.qb-crop-form').waitFor({state:'hidden',timeout:10000});
+    check(await teacherPage.locator('.qb-preview-item .qb-question-visual img').count()===3,'manual crop creates missing graph');
+    check(cloudflareRequests.length===1,'manual crop requires no additional AI request');
     await teacherPage.locator('[data-qp="quiz-approve"]').click();
     await teacherPage.locator('.qb-class-step [data-qp-class]').selectOption(classKey);
     await teacherPage.locator('button[data-qp="quiz-launch"]').click();
@@ -413,6 +425,7 @@ async function main(){
     await studentPage.locator('[data-qps-open]').click();
     await studentPage.locator('.qps-visual-source img').waitFor({timeout:16000});
     check(await studentPage.locator('.qps-visual-source img').count()===1,'student receives the correct source graph');
+    check(await studentPage.locator('.qps-visual-source img').getAttribute('src')===firstVisual,'only approved redesigned visual reaches students');
     await studentPage.locator('[data-qps-image-expand]').click();
     check(await studentPage.locator('.qps-visual-source').evaluate(el=>el.classList.contains('qps-visual-expanded')),
       'student can enlarge graph without changing their answer');

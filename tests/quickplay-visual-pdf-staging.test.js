@@ -14,10 +14,12 @@ const jpeg=Buffer.concat([
 ]);
 const url='data:image/jpeg;base64,'+jpeg.toString('base64');
 const pages=[{pageNumber:1,imageData:url,text:'Grade 8 Linear Graphs. P(0,1) and Q(2,5). Slope = 2.'}];
+const region={left:140,top:140,right:800,bottom:720};
+const design={kind:'coordinate',title:'Linear graph',xMin:-4,xMax:5,yMin:-4,yMax:6,xStep:1,yStep:1,xLabel:'x',yLabel:'y',points:[{x:0,y:1,label:'P'},{x:2,y:5,label:'Q'}],connect:true,closed:false};
 const questions=[
- {prompt:'What are the coordinates of point $P$?',choices:['$(0,1)$','$(1,0)$','$(2,5)$','$(2,1)$'],correctIndex:0,explanation:'The graph shows $P$ at $(0,1)$.',sourcePage:1},
- {prompt:'Which statement identifies the coordinates of $Q$?',choices:['$(1,5)$','$(2,5)$','$(5,2)$','$(0,2)$'],correctIndex:1,explanation:'The graph shows Q at (2,5).',sourcePage:1},
- {prompt:'What is the gradient of the line through P and Q?',choices:['4','1','2','5'],correctIndex:2,explanation:'$m=\\frac{5-1}{2-0}=2$.',sourcePage:1}
+ {prompt:'What are the coordinates of point $P$?',choices:['$(0,1)$','$(1,0)$','$(2,5)$','$(2,1)$'],correctIndex:0,explanation:'The graph shows $P$ at $(0,1)$.',sourcePage:1,crop:region,design},
+ {prompt:'Which statement identifies the coordinates of $Q$?',choices:['$(1,5)$','$(2,5)$','$(5,2)$','$(0,2)$'],correctIndex:1,explanation:'The graph shows Q at (2,5).',sourcePage:1,crop:region,design},
+ {prompt:'What is the gradient of the line through P and Q?',choices:['4','1','2','5'],correctIndex:2,explanation:'$m=\\frac{5-1}{2-0}=2$.',sourcePage:1,crop:region,design}
 ];
 function setup(t){
  const saved=Object.fromEntries(['ATTENDIGO_QUIZ_VISUAL_PROVIDER','ATTENDIGO_VISUAL_UNIT_TEST','ATTENDIGO_CLOUDFLARE_ACCOUNT_ID',
@@ -69,10 +71,20 @@ test('Cloudflare gets only selected pages and generates grounded source-linked v
  const output=await visual.generateVisual(pages,3,'visual-school','visual-teacher',true,mock);
  assert.equal(calls.length,1,'only one model request per generated quiz');
  assert.equal(output.length,3);
- assert.equal(output[0].visual.dataUrl,url);
+ assert.equal(output[0].visual,undefined,'original page never travels as the quiz image');
+ assert.deepEqual(output[0].crop,region);
+ assert.deepEqual(output[0].design,design);
  assert.equal(output[2].correctIndex,2);
  assert.equal(output[2].explanation,questions[2].explanation);
- assert.equal(output[0].visual.alt,'Lesson PDF page 1');
+ assert.ok(!JSON.stringify(output).includes(url));
+});
+test('invalid or whole-page regions and unsafe or impossible designs require manual review',()=>{
+ assert.deepEqual(visual.normalizeCrop(region),region);
+ for(const bad of [null,{}, {left:0,top:0,right:1000,bottom:1000}, {...region,right:1}, {...region,top:-1}, {...region,left:'110'}])assert.equal(visual.normalizeCrop(bad),null);
+ assert.deepEqual(visual.normalizeDesign(design),design);
+ for(const bad of [null,{kind:'svg',html:'<script>'},{...design,xStep:0},{...design,points:[{x:999,y:1},{x:2,y:5}]},{kind:'pie',values:[{label:'A',value:-2},{label:'B',value:4}]}])assert.equal(visual.normalizeDesign(bad),null);
+ const drafts=visual.parseQuiz(JSON.stringify({questions:questions.map(q=>({...q,crop:null,design:null}))}),pages,3,validate);
+ assert.ok(drafts.every(q=>q.crop===null&&q.design===null&&q.visual===undefined));
 });
 test('no teacher consent means no model request even when page image is supplied',async t=>{
  setup(t);let called=false;
@@ -122,4 +134,7 @@ test('teacher and student use the same visual data, but answer keys stay locked 
  assert.match(client,/toDataURL\('image\/jpeg'/);
  assert.match(teacher,/quiz-pdf-select/);
  assert.match(teacher,/quiz-approve/);
+ assert.match(client,/ctx\.drawImage/);
+ assert.match(client,/renderDesign/);
+ assert.match(teacher,/quiz-crop-save/);
 });
