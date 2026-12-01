@@ -140,9 +140,18 @@ async function evaluate({accountId,token,model=DEFAULT_MODEL,kind,name,bytes,cou
   ];
   const answer=await safeFetch(fetchImpl,endpoint+'/ai/run/'+model,{
    method:'POST',headers:{...headers,'Content-Type':'application/json'},
-   body:JSON.stringify({messages,max_tokens:2300,temperature:0.2}),
+   body:JSON.stringify({
+    messages,
+    // Gemma 4 otherwise may spend the output allocation on invisible reasoning.
+    chat_template_kwargs:{enable_thinking:false},
+    response_format:{type:'json_object'},
+    max_completion_tokens:2300,
+    temperature:0.2
+   }),
    signal:controller.signal
   },'question generation');
+  if(answer?.result?.choices?.[0]?.finish_reason==='length')
+   throw Error('Cloudflare reached the answer token limit before completing a visible quiz. No questions were launched.');
   const questions=parseQuestions(modelText(answer),count);
   return {
    model,kind,count,elapsedMs:Date.now()-started,questions,
