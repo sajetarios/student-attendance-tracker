@@ -192,3 +192,113 @@ test('Selected PDF view hides the blank native input and gives a clear change ac
  assert.match(script,/state\.pdfName\?'<div class="qb-pdf-selected"/);
  assert.match(script,/if\(action==='quiz-pdf-clear'\)/);
 });
+
+
+test('Gemini is default and an existing OpenAI key never triggers a paid fallback',async()=>{
+ const old={google:process.env.ATTENDIGO_QUIZ_GEMINI_API_KEY,
+  openai:process.env.ATTENDIGO_QUIZ_AI_API_KEY,mode:process.env.ATTENDIGO_QUIZ_AI_PROVIDER};
+ try{
+  delete process.env.ATTENDIGO_QUIZ_GEMINI_API_KEY;
+  delete process.env.ATTENDIGO_QUIZ_AI_PROVIDER;
+  process.env.ATTENDIGO_QUIZ_AI_API_KEY='existing-but-unused-openai-key';
+  assert.equal(providerConfig().kind,'none');
+  assert.equal(config().aiEnabled,false);
+  await assert.rejects(()=>generate('Photosynthesis',3,'gemini-missing-school','gemini-missing-teacher'),
+   e=>e.status===503&&/GEMINI_API_KEY/.test(e.message));
+  process.env.ATTENDIGO_QUIZ_GEMINI_API_KEY='synthetic-key';
+  assert.equal(providerConfig().kind,'gemini');
+  assert.equal(config().aiEnabled,true);
+  assert.equal(config().aiModel,'gemini-3.5-flash-lite');
+ }finally{
+  for(const [key,value] of Object.entries({
+   ATTENDIGO_QUIZ_GEMINI_API_KEY:old.google,
+   ATTENDIGO_QUIZ_AI_API_KEY:old.openai,
+   ATTENDIGO_QUIZ_AI_PROVIDER:old.mode
+  }))if(value===undefined)delete process.env[key];else process.env[key]=value;
+ }
+});
+
+function mockGemini(t,handler){
+ const env={provider:process.env.ATTENDIGO_QUIZ_AI_PROVIDER,
+  key:process.env.ATTENDIGO_QUIZ_GEMINI_API_KEY,
+  openai:process.env.ATTENDIGO_QUIZ_AI_API_KEY,
+  model:process.env.ATTENDIGO_QUIZ_GEMINI_MODEL};
+ delete process.env.ATTENDIGO_QUIZ_AI_PROVIDER;
+ delete process.env.ATTENDIGO_QUIZ_GEMINI_MODEL;
+ process.env.ATTENDIGO_QUIZ_GEMINI_API_KEY='synthetic-free-test-key';
+ process.env.ATTENDIGO_QUIZ_AI_API_KEY='never-charge-openai';
+ const previousFetch=global.fetch,calls=[];
+ global.fetch=async(url,opts)=>{
+  if(String(url).includes('api.openai.com'))throw Error('Paid OpenAI was called unexpectedly');
+  calls.push({url:String(url),opts});
+  return handler?handler(url,opts):{ok:true,json:async()=>({
+   candidates:[{finishReason:'STOP',content:{parts:[
+    {text:JSON.stringify({questions:packs[0].questions.slice(0,3)})}
+   ]}}]
+  })};
+ };
+ t.after(()=>{
+  global.fetch=previousFetch;
+  for(const [name,value] of Object.entries({
+   ATTENDIGO_QUIZ_AI_PROVIDER:env.provider,
+   ATTENDIGO_QUIZ_GEMINI_API_KEY:env.key,
+   ATTENDIGO_QUIZ_AI_API_KEY:env.openai,
+   ATTENDIGO_QUIZ_GEMINI_MODEL:env.model
+  }))if(value===undefined)delete process.env[name];else process.env[name]=value;
+ });
+ return calls;
+}
+test('Gemini generates a structured topic quiz using its own private API key',async t=>{
+ const calls=mockGemini(t);
+ const questions=await generate('Photosynthesis',3,'free-topic-school','free-topic-teacher');
+ assert.equal(questions.length,3);
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].url,'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent');
+ assert.equal(calls[0].opts.headers['x-goog-api-key'],'synthetic-free-test-key');
+ const body=JSON.parse(calls[0].opts.body);
+ assert.equal(body.generationConfig.responseMimeType,'application/json');
+ assert.equal(body.generationConfig.responseSchema.type,'OBJECT');
+ assert.match(body.contents[0].parts[0].text,/Photosynthesis/);
+});
+test('Gemini PDF sends inline bytes only after explicit server-enforced teacher consent',async t=>{
+ const calls=mockGemini(t),pdf=demoPdf().toString('base64');
+ await assert.rejects(
+  ()=>generateFromPdf('teacher.pdf',pdf,3,'free-pdf-school','free-pdf-teacher'),
+  err=>err.status===400&&/Confirm the PDF/.test(err.message));
+ assert.equal(calls.length,0,'no upstream request without consent');
+ const questions=await generateFromPdf('teacher.pdf',pdf,3,'free-pdf-school','free-pdf-teacher',true);
+ assert.equal(questions.length,3);
+ const body=JSON.parse(calls[0].opts.body);
+ assert.equal(body.contents[0].parts[1].inlineData.mimeType,'application/pdf');
+ assert.equal(body.contents[0].parts[1].inlineData.data,pdf);
+ assert.equal(body.generationConfig.maxOutputTokens,2800);
+ assert.match(body.systemInstruction.parts[0].text,/ONLY facts supported by the supplied PDF/);
+});
+test('Free Gemini rate limit never silently uses OpenAI and gives a free-tier warning',async t=>{
+ const prev=console.warn;console.warn=()=>{};
+ const calls=mockGemini(t,async()=>({ok:false,status:429,json:async()=>({error:{
+  status:'RESOURCE_EXHAUSTED',message:'Hidden content from the PDF'
+ }})}));
+ t.after(()=>{console.warn=prev});
+ await assert.rejects(()=>generate('Earthquakes',3,'gemini-quota-school','gemini-quota-teacher'),
+  e=>e.status===429&&/free-tier quota/.test(e.message)&&/not automatically use paid OpenAI/.test(e.message));
+ assert.equal(calls.length,1);
+});
+test('Only selected free-tier-capable Gemini model IDs are accepted',()=>{
+ const old={model:process.env.ATTENDIGO_QUIZ_GEMINI_MODEL,
+  key:process.env.ATTENDIGO_QUIZ_GEMINI_API_KEY,
+  preference:process.env.ATTENDIGO_QUIZ_AI_PROVIDER};
+ try{
+  process.env.ATTENDIGO_QUIZ_GEMINI_API_KEY='synthetic-key';
+  delete process.env.ATTENDIGO_QUIZ_AI_PROVIDER;
+  process.env.ATTENDIGO_QUIZ_GEMINI_MODEL='gemini-4-argon';
+  assert.equal(providerConfig().kind,'none');
+  assert.equal(providerConfig().invalidGeminiModel,true);
+ }finally{
+  for(const [name,value] of Object.entries({
+   ATTENDIGO_QUIZ_GEMINI_MODEL:old.model,
+   ATTENDIGO_QUIZ_GEMINI_API_KEY:old.key,
+   ATTENDIGO_QUIZ_AI_PROVIDER:old.preference
+  }))if(value===undefined)delete process.env[name];else process.env[name]=value;
+ }
+});
