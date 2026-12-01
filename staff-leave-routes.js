@@ -222,7 +222,14 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
    const canPlan=req.auth.role==='DEPARTMENT_HEAD'&&req.auth.departmentId===row.department_id&&
     req.auth.userId!==row.staff_user_id&&(row.status==='APPROVED'||allowReviewer(req.auth.role,req.auth.userId,req.auth.departmentId,row,'HEAD'));
    const result=await coverage.preview(pool,req.auth.schoolId,row,req.auth.userId,canPlan);
-   return res.json({...result,canPlan,provisional:row.status!=='APPROVED'});
+   let plannedCoverage=[];
+   if(row.status!=='APPROVED'&&row.head_user_id){
+    const planned=await pool.query(`SELECT details->'coveragePlan' AS plan FROM staff_attendance_audit
+     WHERE school_id=$1 AND target_id=$2 AND target_type='STAFF_LEAVE_REQUEST' AND action='LEAVE_HEAD_REVIEWED'
+     AND actor_user_id=$3 ORDER BY created_at DESC,audit_id DESC LIMIT 1`,[req.auth.schoolId,row.request_id,row.head_user_id]);
+    plannedCoverage=Array.isArray(planned.rows[0]?.plan)?planned.rows[0].plan:[];
+   }
+   return res.json({...result,plannedCoverage,canPlan,provisional:row.status!=='APPROVED'});
   }catch(e){return sqlErr(res,e);}
  });
  app.post('/api/staff-leave/requests/:id/coverage',...auth,async(req,res)=>{
@@ -242,7 +249,7 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
    const session=await coverage.sessionFor(c,req.auth.schoolId,row);
    const result=await coverage.applyPlan(c,req.auth.schoolId,row,req.auth.userId,plan,session);
    await audit(c,req,'LEAVE_COVERAGE_ASSIGNED',row.request_id,result);
-   await c.query('COMMIT');return res.json(result);
+   await c.query('COMMIT');return res.json({...result,notice:result.assigned+' coverage assignment(s) confirmed; '+result.unavailable+' need review.'});
   }catch(e){await c.query('ROLLBACK').catch(()=>{});return sqlErr(res,e);}finally{c.release();}
  });
  async function stagedDecision(req,res,step){
