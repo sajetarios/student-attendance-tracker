@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v522-leave-native-field-layout";
+const CACHE = "attendigo-v523-leave-layout-stable-signin";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -112,7 +112,7 @@ const SHELL = [
   "/portal-login.html",
   "/offline-welcome.html",
   "/attendigo-login-motion.css?v=2",
-  "/attendigo-login-refinement.css?v=7",
+  "/attendigo-login-refinement.css?v=8",
   "/sf1-review-cards.css?v=2",
   "/portal.css?v=0.9.121",
   "/student-roster-toolbar.css?v=2",

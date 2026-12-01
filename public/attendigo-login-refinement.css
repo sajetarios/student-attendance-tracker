@@ -31,10 +31,10 @@
 .login-page .login-panel .password-input-wrap input{padding-right:52px!important}
 .login-page .password-visibility-toggle{color:#536b92!important}
 .login-page .password-visibility-toggle:hover{background:#e8edfc!important}
-.login-page #signInButton{position:relative;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:15px!important;overflow:hidden!important;width:100%!important;height:53px!important;min-height:53px!important;margin:12px 0 0!important;padding:0 19px!important;border:0!important;border-radius:13px!important;background:linear-gradient(115deg,#3921bc 0%,#6231e5 52%,#216fd6 100%)!important;color:#fff!important;font-size:16px!important;font-weight:800!important;box-shadow:0 10px 21px #3c2bc644!important;transition:transform .2s ease,box-shadow .2s ease,filter .2s ease!important;isolation:isolate}
+.login-page #signInButton{position:relative;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:15px!important;overflow:hidden!important;width:100%!important;height:53px!important;min-height:53px!important;margin:12px 0 0!important;padding:0 19px!important;border:0!important;border-radius:13px!important;background:linear-gradient(115deg,#3921bc 0%,#6231e5 52%,#216fd6 100%)!important;color:#fff!important;font-size:16px!important;font-weight:800!important;box-shadow:0 10px 21px #3c2bc644!important;transition:box-shadow .2s ease,filter .2s ease!important;isolation:isolate}
 .login-page #signInButton::before{content:"";position:absolute;inset:0;width:36%;background:linear-gradient(90deg,transparent,#ffffff3c,transparent);transform:translateX(-200%) skewX(-16deg);animation:attendigo-button-shimmer 5.8s ease-in-out infinite;z-index:-1;pointer-events:none}
-.login-page #signInButton:hover:not(:disabled){transform:translateY(-2px)!important;box-shadow:0 14px 28px #3c2bc65c!important;filter:brightness(1.06)}
-.login-page #signInButton:active:not(:disabled){transform:translateY(0)!important}
+.login-page #signInButton:hover:not(:disabled){transform:none!important;box-shadow:0 14px 28px #3c2bc65c!important;filter:brightness(1.06)}
+.login-page #signInButton:active:not(:disabled){transform:none!important}
 .login-page #signInButton .sign-in-caption{position:relative;z-index:1}
 .login-page #signInButton .sign-in-arrow{position:relative;z-index:1;display:grid!important;place-items:center!important;flex:0 0 28px;width:28px;height:28px;border-radius:50%;background:#ffffff22}
 .login-page #signInButton .sign-in-arrow svg{width:19px;height:19px;transition:transform .23s ease}
@@ -121,4 +121,22 @@
 }
 .login-page #platformMode[aria-pressed="true"] {
   text-decoration: underline !important;
+}
+
+/* Keep the interactive sign-in target stable. Decorative motion may play
+   on the welcome screen, but must not consume the rendering budget while
+   the user is entering credentials. The branded gradients remain visible. */
+.login-page #signInButton{transform:none!important}
+.login-page:has(#loginForm :is(input:focus,input:not(:placeholder-shown)))::before,
+.login-page:has(#loginForm :is(input:focus,input:not(:placeholder-shown)))::after,
+.login-page:has(#loginForm :is(input:focus,input:not(:placeholder-shown))) .login-art::before,
+.login-page:has(#loginForm :is(input:focus,input:not(:placeholder-shown))) .login-art::after,
+.login-page:has(#loginForm :is(input:focus,input:not(:placeholder-shown))) .login-motion-phone,
+.login-page:has(#loginForm :is(input:focus,input:not(:placeholder-shown))) .login-motion-beam,
+.login-page:has(#loginForm :is(input:focus,input:not(:placeholder-shown))) #signInButton::before{
+ animation:none!important;
+}
+.login-page:has(#loginForm :is(input:focus,input:not(:placeholder-shown))) .login-shell{
+ backdrop-filter:none;
+ -webkit-backdrop-filter:none;
 }
