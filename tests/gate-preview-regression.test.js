@@ -51,6 +51,7 @@ async function preview(opts={}){
     if(sql.includes('clock_timestamp() AS'))return {rows:[{now:o.when,schoolDate:'2026-11-23',localTime:o.localTime}]};
     if(sql.includes('FROM school_calendar_exceptions'))return {rows:o.closed?[{exception_type:'CLOSED'}]:[]};
     if(sql.includes(') movements ORDER BY'))return {rows:o.history.map((eventType,i)=>({eventType,occurredAt:(o.timestamps||[])[i]||'2026-11-23T06:00:00+08:00'}))};
+    if(sql.includes('FROM staff_official_business_requests'))return {rows:o.ob||[]};
     if(sql.includes('FROM staff_official_business_requests'))return {rows:[]};
     throw new Error('Unmocked preview query');
   }};
@@ -182,4 +183,34 @@ test('an approved leave gate event remains a physical remark and retry preserves
  assert.equal(retry.status,200);
  assert.equal(retry.result.gateClassification.kind,'LEAVE_REMARK');
  assert.equal(retry.calls.some(x=>x.sql.includes('INSERT INTO')),false);
+});
+
+test('compact gate preview exposes approved same-day OB before departure without assigning a DTR slot',async()=>{
+ const ob={requestId:'fictional-ob',status:'APPROVED',startsAt:'2026-11-23T08:00:00+08:00',endsAt:'2026-11-23T12:00:00+08:00',purpose:'Division meeting',destination:'Division office'};
+ const arrival=await preview({ob:[ob,{...ob,requestId:'pending',status:'PENDING_HEAD'}]});
+ assert.equal(arrival.result.obContext,null);
+ assert.equal(arrival.result.obDisplay.length,1);
+ assert.equal(arrival.result.obDisplay[0].purpose,ob.purpose);
+ assert.equal(arrival.result.obDisplay[0].movement,null);
+ assert.equal(arrival.result.recordingTarget,'PHYSICAL_GATE');
+ const departure=await preview({history:['TIME_IN'],when:'2026-11-23T08:05:00+08:00',localTime:'08:05',ob:[ob]});
+ assert.equal(departure.result.obContext.movement,'OB_EXIT');
+ assert.equal(departure.result.obDisplay[0].movement,'OB_EXIT');
+ const late=await preview({history:['TIME_IN','TIME_OUT'],timestamps:['2026-11-23T07:00:00+08:00','2026-11-23T08:05:00+08:00'],when:'2026-11-23T12:30:00+08:00',localTime:'12:30',ob:[ob]});
+ assert.equal(late.result.obDisplay[0].movement,'OB_RETURN');
+ assert.equal(late.result.obDisplay[0].lateReturn,true);
+ assert.equal(late.result.obDisplay[0].reviewRequired,true);
+ assert.deepEqual((await preview()).result.obDisplay,[]);
+});
+test('compact OB strip uses text nodes, does not change registered photo sizing, and keeps authorization before confirmation',()=>{
+ const js=fs.readFileSync('public/portal.js','utf8'), html=fs.readFileSync('public/portal.html','utf8');
+ const render=js.slice(js.indexOf('function showGateObStrip'),js.indexOf('async function showGatePersonResult'));
+ assert.match(render,/textContent/);
+ assert.doesNotMatch(render,/innerHTML/);
+ assert.match(render,/host\.replaceChildren\(\)/);
+ assert.match(render,/host\.hidden=true/);
+ assert.match(render,/createElement\(tag\)/);
+ assert.ok(html.indexOf('id="studentScanNoticeOb"')<html.indexOf('id="studentScanNoticeConfirmation"'));
+ assert.match(html,/id="studentScanNoticeOb"[^>]*hidden/);
+ assert.match(html,/max-width:min\(180px,60vw\); max-height:185px/);
 });

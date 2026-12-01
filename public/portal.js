@@ -2342,7 +2342,14 @@ function coverageStatusLabel(status) {
       }
       dialog.append(heading);
       if(photoOk){image.src=match.photoDataUrl;dialog.append(image);}
-      dialog.append(name,meta,detail,controls);
+      dialog.append(name,meta);
+      if(match?.kind==='STAFF'){
+        const authorization=document.createElement('p');
+        authorization.className='gate-ob-unavailable';
+        authorization.textContent='Offline · OB/OOO authorization not live-verified. Movement is checked after sync.';
+        dialog.append(authorization);
+      }
+      dialog.append(detail,controls);
       if(photoOk){
         const incoming=button('Verify & Record IN','TIME_IN',true);
         const outgoing=button('Verify & Record OUT','TIME_OUT',true);
@@ -2583,6 +2590,66 @@ function coverageStatusLabel(status) {
     el.hidden = false;
   }
 
+  // Render all authorization values as text, never as HTML from a request.
+  function showGateObStrip(preview) {
+    const host=$('studentScanNoticeOb');
+    if(!host)return;
+    host.replaceChildren();
+    host.hidden=true;
+    host.removeAttribute('data-review');
+    if(!preview)return;
+    if(preview.obDisplay===null){
+      host.textContent='OB/OOO authorization unavailable — verify with authorized personnel.';
+      host.classList.add('gate-ob-unavailable');
+      host.hidden=false;
+      return;
+    }
+    host.classList.remove('gate-ob-unavailable');
+    const rows=Array.isArray(preview.obDisplay)?preview.obDisplay.filter(o=>o?.status==='APPROVED'):[];
+    if(!rows.length)return;
+    const dateFmt=new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',month:'short',day:'numeric',year:'numeric'});
+    const timeFmt=new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',hour:'numeric',minute:'2-digit',hour12:true});
+    const windowText=(row,full=false)=>{
+      const start=new Date(row.startsAt),end=new Date(row.endsAt);
+      if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime()))return 'Time unavailable';
+      const sameDay=dateFmt.format(start)===dateFmt.format(end);
+      const times=timeFmt.format(start)+' – '+timeFmt.format(end);
+      if(sameDay)return full?dateFmt.format(start)+' · '+times:times;
+      return dateFmt.format(start)+' '+timeFmt.format(start)+' – '+dateFmt.format(end)+' '+timeFmt.format(end);
+    };
+    const titleFor=row=>row.lateReturn?'Overdue OB return':row.movement==='OB_RETURN'?'OOO · OB return':row.movement==='OB_EXIT'?'Approved OB · Exit':'Approved OB';
+    const make=(tag,cls,value)=>{
+      const el=document.createElement(tag);
+      if(cls)el.className=cls;
+      if(value!=null)el.textContent=value;
+      return el;
+    };
+    const first=rows[0], details=make('details'), summary=make('summary');
+    const top=make('span','gate-ob-top');
+    top.append(make('strong','gate-ob-title',titleFor(first)+(rows.length>1?' +'+(rows.length-1):'')),
+      make('span','gate-ob-time',windowText(first)),make('span','gate-ob-chevron','▾'));
+    top.lastChild.setAttribute('aria-hidden','true');
+    const subtitle=make('span','gate-ob-line',[first.purpose,first.destination].filter(Boolean).join(' · ')||'Approved official business');
+    summary.append(top,subtitle);
+    details.append(summary);
+    const expanded=make('div','gate-ob-expanded');
+    for(const row of rows){
+      const block=make('div');
+      block.append(make('strong',null,titleFor(row)),
+        make('p',null,windowText(row,true)),
+        make('p',null,'Purpose: '+(row.purpose||'Not specified')),
+        make('p',null,'Destination: '+(row.destination||'Not specified')),
+        make('p',null,'Reference: '+(row.requestId||'Unavailable')));
+      if(row.reviewRequired)block.append(make('p',null,'Timing requires authorized review.'));
+      expanded.append(block);
+    }
+    expanded.append(make('p',null,'Authorization is not a DTR punch. The server validates the observed movement on confirmation.'));
+    details.append(expanded);
+    host.dataset.review=String(rows.some(o=>o.reviewRequired));
+    host.append(details);
+    host.hidden=false;
+  }
+
   async function showGatePersonResult(person, personType) {
     const isTeacherPerson = personType === 'TEACHER';
     const fullName = person.fullName || person.displayName || 'Unknown';
@@ -2622,6 +2689,7 @@ function coverageStatusLabel(status) {
     $('studentScanNoticeName').textContent = fullName;
     $('studentScanNoticeMeta').textContent = meta;
     showGateLeaveBanner(person,isTeacherPerson);
+    showGateObStrip(null);
     const noticeCopy = document.querySelector('.student-scan-notice-copy');
     if (noticeCopy) noticeCopy.textContent = `Compare the displayed registered ${isTeacherPerson ? 'teacher' : 'learner'} photo before recording gate attendance.`;
     const noticePhoto = $('studentScanNoticePhoto');
@@ -2639,9 +2707,11 @@ function coverageStatusLabel(status) {
     const noticePhotoWarning = $('studentScanNoticePhotoWarning');
     const noticeDtr = $('studentScanNoticeDtr');
     noticeDtr.replaceChildren();
+    const predictionHost=$('studentScanNoticePrediction');
+    predictionHost?.replaceChildren();
     if (isGateVerification && isTeacherPerson) {
       const prediction = $('teacherGateEventPreview');
-      if (prediction) noticeDtr.appendChild(prediction);
+      if (prediction) (predictionHost||noticeDtr).appendChild(prediction);
     }
     $('studentPhotoVerified').checked = false;
     noticeContinue.hidden = isGateVerification;
@@ -2714,16 +2784,17 @@ function coverageStatusLabel(status) {
         if (scannedTeacher !== person || $('studentScanNotice').hidden ||
             !previewElement?.isConnected) return;
         person.expectedGateEventType = preview.status === 'READY' ? preview.eventType : null;
+        showGateObStrip(preview);
         if (previewElement) {
           previewElement.textContent = preview.status === 'READY'
-            ? 'Predicted gate movement: ' + preview.label + ' · ' + preview.localTime +
+            ? preview.label + ' · ' + preview.localTime +
               (gateLeaveBlocksDtr(person)
-                ? ' (Philippine time). Leave overlaps today: physical movement only; DTR requires authorized review.'
-                : ' (Philippine time). A clear, verified scan can fill the matching DTR time; OB and uncertain scans require review.')
-            : 'Gate movement requires review: ' + (preview.reason || preview.status);
+                ? ' · Leave / DTR review'
+                : ' · DTR checked on record')
+            : 'Review required · ' + (preview.reason || preview.status);
           if(preview.obContext) {
             const ob=preview.obContext;
-            previewElement.textContent='Approved Official Business · '+(ob.movement==='OB_EXIT'?'expected departure':'expected return')+' · '+preview.localTime+' (Philippine time). Verify the physical movement; the DTR will show the observed OB evidence, not a substitute clock punch.'+(ob.reviewRequired?' Outside the authorized time: review required.':'');
+            previewElement.textContent=(ob.movement==='OB_EXIT'?'OB departure':'OB return')+' · '+preview.localTime+' · Gate evidence / OB remarks'+(ob.reviewRequired?' · Review timing':'');
           }
         }
         if (preview.status === 'READY' && preview.canConfirmMissingReturnExit && previewElement) {

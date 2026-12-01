@@ -139,4 +139,27 @@ async function loadObGateContext(client,{schoolId,staffUserId,schoolDate,history
    AND ends_at > ($3::date::timestamp AT TIME ZONE 'Asia/Manila')`,[schoolId,staffUserId,schoolDate]);
  return describeObGateMovement(result.rows,history,{...movement,schoolDate});
 }
-module.exports={buildObDtrRemarks,pairObGateMovements,describeObGateMovement,loadObGateContext};
+// Gatekeeper-only, read-only context for the compact identity dialog.
+ // Keep display separate from attendance writes; a schedule alone never proves a departure.
+async function loadGateObDisplay(client,{schoolId,staffUserId,schoolDate,history,movement}){
+ const result=await client.query(`SELECT request_id AS "requestId",starts_at AS "startsAt",ends_at AS "endsAt",status,purpose,destination
+  FROM staff_official_business_requests WHERE school_id=$1 AND staff_user_id=$2 AND status='APPROVED'
+   AND starts_at < (($3::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Manila')
+   AND ends_at > ($3::date::timestamp AT TIME ZONE 'Asia/Manila')
+  ORDER BY starts_at,request_id`,[schoolId,staffUserId,schoolDate]);
+ const requests=result.rows.filter(o=>o.status==='APPROVED');
+ const context=describeObGateMovement(requests,history,{...movement,schoolDate});
+ const at=Date.parse(movement.occurredAt);
+ // A return context requires the verified departure/return pairing, not merely an approved schedule.
+ const display=requests.map(o=>({
+   requestId:o.requestId,startsAt:o.startsAt,endsAt:o.endsAt,purpose:o.purpose,destination:o.destination,
+   status:'APPROVED',
+   movement:context?.requestId===o.requestId?context.movement:null,
+   reviewRequired:context?.requestId===o.requestId&&context.reviewRequired===true,
+   lateReturn:context?.requestId===o.requestId&&context.lateReturn===true
+ }));
+ const rank=o=>o.movement?0:Date.parse(o.startsAt)<=at&&at<Date.parse(o.endsAt)?1:at<Date.parse(o.startsAt)?2:3;
+ display.sort((a,b)=>rank(a)-rank(b)||Date.parse(a.startsAt)-Date.parse(b.startsAt));
+ return {context,requests:display};
+}
+module.exports={buildObDtrRemarks,pairObGateMovements,describeObGateMovement,loadObGateContext,loadGateObDisplay};

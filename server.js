@@ -2571,16 +2571,20 @@ app.post('/api/gate/teacher-event-preview', authenticateSchoolClient, requireSch
     if(last && Date.parse(now)-Date.parse(last.occurredAt)<90000)
       return res.json({status:'RECENT_SCAN',reason:'A gate scan was recorded less than 90 seconds ago.',schoolDate});
     // OB context is a read-only hint; gate history and authorization remain distinct.
-    let obContext=null;
-    try{obContext=await require('./ob-dtr-remarks').loadObGateContext(pool,{
-      schoolId:req.auth.schoolId,staffUserId:teacher.rows[0].user_id,schoolDate,history:history.rows,
-      movement:{eventType:decision.eventType,occurredAt:now}
-    });}catch(error){console.error('Gate OB preview:',error.code||error.name||'unknown');}
+    let obContext=null,obDisplay=null;
+    try{
+      const authorization=await require('./ob-dtr-remarks').loadGateObDisplay(pool,{
+        schoolId:req.auth.schoolId,staffUserId:teacher.rows[0].user_id,schoolDate,history:history.rows,
+        movement:{eventType:decision.eventType,occurredAt:now}
+      });
+      obContext=authorization.context;
+      obDisplay=authorization.requests;
+    }catch(error){console.error('Gate OB preview:',error.code||error.name||'unknown');}
     // AM/PM is a descriptive gate-time label, NOT a DTR slot assignment.
     const half=Number(localTime.slice(0,2))<12?'AM':'PM';
     return res.json({status:'READY',eventType:decision.eventType,
       label:half+' '+(decision.eventType==='TIME_IN'?'Time-In':'Time-Out'),
-      localTime,schoolDate,recordingTarget:'PHYSICAL_GATE',obContext,
+      localTime,schoolDate,recordingTarget:'PHYSICAL_GATE',obContext,obDisplay,
       canConfirmMissingReturnExit:history.rows.length===2&&decision.eventType==='TIME_IN',
       note:'Gate movement only. Official DTR slots and approved OB are evaluated separately.'});
   }catch(err){
