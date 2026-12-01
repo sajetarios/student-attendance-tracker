@@ -216,6 +216,55 @@
         finally{setBusy(false);await refresh();}
       });
     }else{
+      const selfButtons={AM_OUT:$('staffLunchSelfOut'),PM_IN:$('staffLunchSelfIn')};
+      const selfStatus=$('staffLunchSelfStatus');
+      let selfBusy=false;
+      const selfMessage=(message,error=false)=>{
+        if(!selfStatus)return;
+        selfStatus.textContent=message;
+        selfStatus.classList.toggle('is-error',error);
+      };
+      async function refreshSelf(){
+        try{
+          const result=await request('/api/staff-attendance/lunch/self/status');
+          const events=Array.isArray(result.events)?result.events:[];
+          const granted=new Set(result.authorizedSlots||[]);
+          for(const entry of ['AM_OUT','PM_IN']){
+            const button=selfButtons[entry];
+            if(!button)continue;
+            const found=events.find(e=>e.slot===entry);
+            button.disabled=selfBusy||!granted.has(entry)||!!found;
+            button.textContent=found?
+              (entry==='AM_OUT'?'Lunch Out':'Lunch In')+' · '+(found.status==='VERIFIED'?'Recorded':'Pending Review'):
+              (entry==='AM_OUT'?'Record My Lunch Out':'Record My Lunch In');
+          }
+          selfMessage('Only authorized presenter slots can be recorded. Times are assigned by the server.');
+        }catch(error){
+          Object.values(selfButtons).forEach(button=>{if(button)button.disabled=true;});
+          selfMessage(error.message,true);
+        }
+      }
+      for(const [entry,button] of Object.entries(selfButtons)){
+        button?.addEventListener('click',async()=>{
+          if(selfBusy||button.disabled)return;
+          selfBusy=true;
+          Object.values(selfButtons).forEach(b=>{if(b)b.disabled=true;});
+          selfMessage('Collecting fresh department GPS location for your own '+slotLabel(entry)+'…');
+          try{
+            if(!window.attendigoPreciseLocation)throw Error('Precise location service unavailable. Refresh AttendiGo.');
+            const position=await window.attendigoPreciseLocation.collectPreciseLocation({
+              onProgress:quality=>selfMessage('GPS accuracy: about '+quality.accuracyMeters+' m…')
+            });
+            const saved=await request('/api/staff-attendance/lunch/self',{
+              method:'POST',body:JSON.stringify({slot:entry,location:position})
+            });
+            if(saved.status!=='VERIFIED')throw Error('Attendance is not verified. Please contact your Department Head.');
+            selfMessage(slotLabel(entry)+' recorded successfully in your official DTR.');
+          }catch(error){selfMessage(error.message,true);}
+          finally{selfBusy=false;await refreshSelf();}
+        });
+      }
+      void refreshSelf();
       action.addEventListener('click',()=>issue().catch(()=>{}));
       async function issue(){
         if(busy||!assigned)return;

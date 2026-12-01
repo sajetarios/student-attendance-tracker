@@ -1236,6 +1236,15 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 <label>DTR entry<select id="staffLunchPresenterSlot"><option value="AM_OUT">AM Out</option><option value="PM_IN">PM In</option></select></label>
                 <button id="staffLunchIssueQr" type="button" class="primary-button" disabled>Generate secure QR</button>
               </div>
+              <section class="surface-card section-card" aria-label="Presenter personal lunch attendance">
+                <h4>My lunch attendance</h4>
+                <p>Record your own lunch punches without scanning your displayed QR. Your device location and presenter authorization are checked each time.</p>
+                <div class="staff-lunch-controls">
+                  <button id="staffLunchSelfOut" type="button" class="primary-button" disabled>Record My Lunch Out</button>
+                  <button id="staffLunchSelfIn" type="button" class="outline-button" disabled>Record My Lunch In</button>
+                </div>
+                <p id="staffLunchSelfStatus" role="status" aria-live="polite">Checking your personal attendance…</p>
+              </section>
               <p id="staffLunchPresenterStatus" class="staff-lunch-status" role="status" aria-live="polite">Checking whether you are assigned…</p>
               <img id="staffLunchQrImage" class="staff-lunch-qr" src="" alt="Rotating lunch attendance QR for authorized staff" hidden>
               <p id="staffLunchQrExpiry" class="staff-lunch-expires" role="status" aria-live="polite"></p>
@@ -2700,7 +2709,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/classroom-toolkit.js?v=4" defer></script>
   <script src="/portal.js?v=258" defer></script>
   <script src="/schedule-list-filters.js?v=1" defer></script>
-  <script src="/staff-lunch-ui.js?v=10" defer></script>
+  <script src="/staff-lunch-ui.js?v=11" defer></script>
   <script src="/staff-precise-location.js?v=1" defer></script>
   <script src="/staff-department-location.js?v=8" defer></script>
   <link rel="stylesheet" href="/campus-location-ui.css?v=1">

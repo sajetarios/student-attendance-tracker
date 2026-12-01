@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v505-classroom-activities";
+const CACHE = "attendigo-v506-presenter-lunch-and-live-classroom";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -158,7 +158,7 @@ const SHELL = [
   "/role-controls-responsive.css?v=2",
   "/smart-attendance-overview.js?v=5",
   "/my-gate-insights.css?v=4",
-  "/staff-lunch-ui.js?v=10",
+  "/staff-lunch-ui.js?v=11",
   "/staff-precise-location.js?v=1",
   "/staff-department-location.js?v=8",
   "/staff-ob-ui.js?v=11",
