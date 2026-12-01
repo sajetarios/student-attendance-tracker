@@ -75,11 +75,17 @@ View. A verified role change on reconnect revokes the previous toolkit immediate
 The Teacher Portal opens Multiple-Choice Pulse, Question Parking Lot, Flash
 Review, Brain Break, Word Cloud, and Confidence Poll. Enrolled students use the
 single Live Activity card in the Student Portal. The parking lot can stay open
-while another activity runs. Teachers approve questions and words before
-projecting them. Focus Mode shows results without student names.
+while another activity runs. Teachers approve questions before projecting them. New Word Clouds can automatically
+display words as students respond. Focus Mode shows results without student names.
 
 For Word Cloud, teachers choose a per-student limit of 1, 3 (the default), 5,
-or unlimited responses. The Student Portal shows responses submitted and remaining;
+or unlimited responses. New activities default to auto-display, with a Review first
+option to require teacher approval before words are projected. Existing activities
+retain their review-first behavior. Classroom View includes in-place auto-display
+and moderation controls; the moderation panel warns it is visible on a projector.
+Multiple-Choice Pulse and Confidence Poll now support live anonymous result charts
+while voting is open, and teacher controls to hide/reveal them without ending
+the activity. Results refresh approximately every two seconds. The Student Portal shows responses submitted and remaining;
 the API enforces each limit and rejects duplicate words from the same student.
 Unlimited mode has a two-second pause between submissions to reduce spam.
 Existing activities created before this setting retain their original limit of one.
@@ -89,7 +95,7 @@ required because settings use the existing activity JSON column.
 Live activities and private tally saves use migration
 `106_classroom_live_activities.sql`. Run the normal migration process before
 serving the updated portals. Portal assets are cached under
-`attendigo-v505-classroom-activities`.
+`attendigo-v510-live-classroom-results`.
 
 ## Verification
 

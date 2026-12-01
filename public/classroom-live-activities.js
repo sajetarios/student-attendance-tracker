@@ -11,7 +11,7 @@
     parking: 'Collect anonymous questions to revisit with the class.',
     flash: 'Run a two-minute round of true/false or short-answer questions.',
     brain: 'Give the class a short stretch, breathing exercise, or screen break.',
-    cloud: 'Collect up to 3 ideas per student by default, or choose your response limit.',
+    cloud: 'Show student ideas live with an optional review-first setting.',
     confidence: 'Find out who needs more help before moving on.'
   };
   const teacherPath = '/api/teacher/classroom-toolkit';
@@ -40,7 +40,7 @@
     }).join('')}</ul>`;
   }
 
-  function cloud(responses) {
+  function cloud(responses, autoDisplay = false) {
     const words = new Map();
     for (const { answer, approved } of responses) {
       if (!approved) continue;
@@ -53,7 +53,7 @@
     return ordered.length
       ? `<ul class="cla-cloud" aria-label="Approved words">${ordered.map(({ answer, count }) =>
         `<li style="--cla-word-size:${(1 + 2 * count / max).toFixed(2)}rem"><span>${esc(answer)}</span><small aria-label="${count} responses">${count}</small></li>`).join('')}</ul>`
-      : '<p class="ctk-muted">Approved words appear here.</p>';
+      : `<p class="cla-live-empty">${autoDisplay ? 'Listening for student ideas… Words will appear automatically.' : 'Waiting for teacher-approved words…'}</p>`;
   }
 
   const actions = { pulse: 'Vote now', confidence: 'Share confidence', cloud: 'Add a word', parking: 'Pin a question', brain: 'View break', flash: 'Join review' };
@@ -79,7 +79,7 @@
   function responseRows(activity, projected) {
     const responses = activity.responses || [];
     if (activity.kind === 'parking') return questionBoard(projected ? responses.filter(q => q.approved) : responses, !projected);
-    if (projected && activity.kind === 'cloud') return cloud(responses);
+    if (projected && activity.kind === 'cloud') return cloud(responses, activity.displayMode === 'live');
     const visible = projected ? responses.filter((response) => response.approved) : responses;
     if (!visible.length) return '<p class="ctk-muted">No questions or words to display yet.</p>';
     return `<ul class="cla-response-list">${visible.map(({ id: responseId, answer, approved, answered }) => {
@@ -100,7 +100,9 @@
       const correct = responses.filter(({ answer }) => answer.toLocaleLowerCase() === activity.answer.toLocaleLowerCase()).length;
       return reveal + `<p>${correct} of ${responses.length} matched the answer</p>`;
     }
-    return activity.revealed || !activity.open ? bars(activity) : '';
+    if (activity.revealed || !activity.open) return bars(activity);
+    if (activity.liveResults) return `<div class="cla-live-poll"><p class="cla-live-note">Live results · Updates automatically as students respond</p>${bars(activity)}</div>`;
+    return '<p class="cla-live-empty">Votes are arriving. Results are hidden until you turn on Live results or close the poll.</p>';
   }
 
   class TeacherActivities {
@@ -118,6 +120,8 @@
       this.nextActivityRefresh = 0;
       this.attendance = new Map();
       this.error = '';
+      this.reviewOpen = false;
+      this.reviewActivityId = '';
     }
 
     get tool() { return this.host.presentationTool || this.host.state.view; }
@@ -137,6 +141,8 @@
       this.drafts = {};
       this.requests = {};
       this.error = '';
+      this.reviewOpen = false;
+      this.reviewActivityId = '';
       this.tallyIntent = null;
       this.nextRosterRefresh = 0;
       this.nextActivityRefresh = 0;
@@ -156,7 +162,7 @@
       });
       if (this.host.state.offline || document.hidden || !this.classKey || !this.api) return;
       if (Object.hasOwn(titles, this.tool) && Date.now() >= this.nextActivityRefresh) {
-        this.nextActivityRefresh = Date.now() + 3000;
+        this.nextActivityRefresh = Date.now() + 2000;
         void this.refresh('activities');
       }
       if (['picker', 'groups', 'tally'].includes(this.tool) && Date.now() >= this.nextRosterRefresh) {
@@ -232,7 +238,7 @@
     }
 
     draft(kind) {
-      return this.drafts[kind] ||= { prompt: defaults[kind] || '', responseLimit: '3', exercise: 'stretch', seconds: '60', items: [{ mode: 'boolean', prompt: '', answer: 'True' }] };
+      return this.drafts[kind] ||= { prompt: defaults[kind] || '', responseLimit: '3', displayMode: 'live', liveResultsMode: 'live', exercise: 'stretch', seconds: '60', items: [{ mode: 'boolean', prompt: '', answer: 'True' }] };
     }
 
     edit(field, value) {
@@ -268,8 +274,54 @@
           <select class="ctk-select" data-cla-field="responseLimit" data-focus="cla:responseLimit">
             ${[['1', '1 response'], ['3', 'Up to 3 responses (recommended)'], ['5', 'Up to 5 responses'], ['unlimited', 'Unlimited responses']].map(([value, label]) =>
               `<option value="${value}"${draft.responseLimit === value ? ' selected' : ''}>${label}</option>`).join('')}
-          </select><small class="ctk-muted">One word or short phrase per submission. Repeated words from the same student are blocked.</small></label>` : '')
+          </select><small class="ctk-muted">One word or short phrase per submission. Repeated words from the same student are blocked.</small></label>
+          <label class="ctk-field"><span class="ctk-label">How words appear in Classroom View</span>
+          <select class="ctk-select" data-cla-field="displayMode" data-focus="cla:displayMode">
+            <option value="live"${draft.displayMode === 'live' ? ' selected' : ''}>Auto-display (live)</option>
+            <option value="review"${draft.displayMode === 'review' ? ' selected' : ''}>Review before displaying</option>
+          </select><small class="ctk-muted">Auto-display publishes student words immediately. Choose Review first when screening submissions is important.</small></label>` : '')
+        + (['pulse', 'confidence'].includes(kind) ? `<label class="ctk-field"><span class="ctk-label">Classroom View results</span>
+          <select class="ctk-select" data-cla-field="liveResultsMode" data-focus="cla:liveResultsMode">
+            <option value="live"${draft.liveResultsMode === 'live' ? ' selected' : ''}>Show live responses</option>
+            <option value="hidden"${draft.liveResultsMode === 'hidden' ? ' selected' : ''}>Hide results until close</option>
+          </select></label>` : '')
         + (kind === 'pulse' ? choices.map((choice) => input('Choice ' + choice, choice, draft[choice], 120)).join('') : '');
+    }
+
+    presentationControls(kind, activity) {
+      if (!activity || !['cloud', 'parking', 'pulse', 'confidence'].includes(kind)) return '';
+      const attrs = `data-kind="${kind}"${this.waiting || this.host.state.offline ? ' disabled' : ''}`;
+      const tools = [];
+      if (activity.open && kind === 'cloud') {
+        const auto = activity.displayMode === 'live';
+        tools.push(`<span class="cla-presentation-status">${auto ? '● Live words' : '◉ Review first'}</span>`);
+        tools.push(controls(auto ? 'Pause auto-display' : 'Auto-display new words',
+          'display-mode', attrs + ` data-mode="${auto ? 'review' : 'live'}"`));
+      }
+      if (activity.open && ['pulse', 'confidence'].includes(kind)) {
+        const live = activity.liveResults;
+        tools.push(`<span class="cla-presentation-status">${live ? '● Live results' : '◉ Results hidden'}</span>`);
+        tools.push(controls(live ? 'Hide live results' : 'Show live results',
+          'results-mode', attrs + ` data-mode="${live ? 'hidden' : 'live'}"`));
+      }
+      const responses = activity.responses || [];
+      const reviewable = kind === 'cloud' || kind === 'parking';
+      const pending = responses.filter((item) => !item.approved).length;
+      const expanded = reviewable && this.reviewOpen && this.reviewActivityId === activity.id;
+      if (reviewable) tools.push(controls(
+        expanded ? 'Close moderation' : `Review submissions${pending ? ` (${pending})` : ''}`,
+        expanded ? 'review-close' : 'review-open', attrs));
+      if (!tools.length) return '';
+      const reviewList = expanded ? `<aside class="cla-moderation" aria-label="Teacher moderation panel">
+        <strong>Teacher moderation</strong>
+        <p>Visible to everyone watching this screen while open. Unpublished words and questions are hidden from the normal Classroom View.</p>
+        <ul class="cla-moderation-list" data-cla-review-list>${responses.slice(-80).reverse().map(({ id: responseId, answer, approved }) =>
+          `<li><span>${esc(answer)}</span><div class="ctk-inline"><small>${approved ? 'Displayed' : 'Not displayed'}</small>
+          ${controls(approved ? 'Hide' : 'Show', approved ? 'hide' : 'approve',
+            attrs + ` data-response="${esc(responseId)}"`)}</div></li>`).join('') || '<li>No responses submitted yet.</li>'}</ul>
+      </aside>` : '';
+      return `<div class="cla-presenter-controls" aria-label="Live activity teacher controls">
+        <div class="cla-live-actions">${tools.join('')}</div>${reviewList}</div>`;
     }
 
     markup(kind, projected = false) {
@@ -295,7 +347,7 @@
         <div class="ctk-inline"><span class="ctk-badge">${activity.open ? 'Live' : 'Closed'}</span>
         ${kind === 'flash' ? `<span>Question ${activity.round + 1}</span>${activity.open ? timer(activity.endsAt) : ''}` : ''}
         ${kind === 'brain' ? '' : `<span>${activity.total} ${kind === 'parking' ? 'question' : 'response'}${activity.total === 1 ? '' : 's'}</span>`}</div>
-        <h3>${esc(activity.prompt)}</h3>${choiceList}${resultMarkup(activity, projected)}${teacherQuestion}${action}
+        <h3>${esc(activity.prompt)}</h3>${projected ? this.presentationControls(kind, activity) : ''}${choiceList}${resultMarkup(activity, projected)}${teacherQuestion}${action}
         ${feedback ? `<p class="ctk-notice" role="status">${esc(feedback)}</p>` : ''}</section>${setup}`;
     }
 
@@ -315,6 +367,14 @@
     }
 
     async act(action, dataset) {
+      if (action === 'review-open' || action === 'review-close') {
+        const selected = this.current(dataset.kind);
+        if (!selected || !['cloud', 'parking'].includes(selected.kind)) return;
+        this.reviewOpen = action === 'review-open';
+        this.reviewActivityId = this.reviewOpen ? selected.id : '';
+        this.host.render();
+        return;
+      }
       if (action === 'draft-add' || action === 'draft-remove') {
         const items = this.draft('flash').items;
         if (action === 'draft-add' && items.length < 10) items.push({ mode: 'boolean', prompt: '', answer: 'True' });
@@ -324,7 +384,7 @@
       }
       if (this.waiting || !this.api || !this.classKey || this.host.state.offline) return;
       const key = this.classKey;
-      const { kind, response, student, operation } = dataset;
+      const { kind, response, student, operation, mode } = dataset;
       const activity = this.current(kind);
       if (action === 'discuss') {
         this.discussion = response;
@@ -342,7 +402,9 @@
           const data = { ...this.keys, kind, prompt: draft.prompt,
             items: kind === 'flash' ? draft.items : undefined, choices: choices.map((choice) => draft[choice]),
             exercise: draft.exercise, seconds: Number(draft.seconds),
-            responseLimit: kind === 'cloud' ? (draft.responseLimit === 'unlimited' ? 'unlimited' : Number(draft.responseLimit)) : undefined };
+            responseLimit: kind === 'cloud' ? (draft.responseLimit === 'unlimited' ? 'unlimited' : Number(draft.responseLimit)) : undefined,
+            displayMode: kind === 'cloud' ? draft.displayMode : undefined,
+            liveResults: ['pulse', 'confidence'].includes(kind) ? draft.liveResultsMode === 'live' : undefined };
           const intent = JSON.stringify(data);
           if (draft.startIntent !== intent) { draft.startIntent = intent; draft.startId = id(); }
           await this.hydrate('/activities', { ...data, operationId: draft.startId });
@@ -360,7 +422,7 @@
             draft.questionIntent = answer; draft.questionId = id();
           }
           await this.hydrate('/activities/' + activity.id + '/action', {
-            action, round: activity.round, responseId: response || draft.questionId, answer
+            action, round: activity.round, responseId: response || draft.questionId, answer, mode
           });
           if (action === 'add') { draft.question = ''; delete draft.questionIntent; }
         }

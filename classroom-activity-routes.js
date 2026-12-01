@@ -66,16 +66,29 @@ function activitySettings(kind, body) {
   if (kind === 'pulse') {
     const choices = Array.isArray(body.choices) ? body.choices.map((choice) => text(choice, 120)) : [];
     if (choices.length !== 4 || choices.some((choice) => !choice)) throw problem(400, 'Enter all four choices.');
-    return { prompt, choices };
+    if (body.liveResults !== undefined && typeof body.liveResults !== 'boolean') {
+      throw problem(400, 'Choose whether poll results appear live.');
+    }
+    return { prompt, choices, liveResults: body.liveResults !== false };
   }
   if (kind === 'cloud') {
     const responseLimit = body.responseLimit === undefined ? 3 : body.responseLimit;
     if (![1, 3, 5, 'unlimited'].includes(responseLimit)) {
       throw problem(400, 'Choose 1, 3, 5, or unlimited Word Cloud responses.');
     }
-    return { prompt, responseLimit };
+    const displayMode = body.displayMode === undefined ? 'live' : body.displayMode;
+    if (!['live', 'review'].includes(displayMode)) {
+      throw problem(400, 'Choose automatic display or teacher review for Word Cloud.');
+    }
+    return { prompt, responseLimit, displayMode };
   }
-  return kind === 'confidence' ? { prompt, choices: CONFIDENCE } : { prompt };
+  if (kind === 'confidence') {
+    if (body.liveResults !== undefined && typeof body.liveResults !== 'boolean') {
+      throw problem(400, 'Choose whether poll results appear live.');
+    }
+    return { prompt, choices: CONFIDENCE, liveResults: body.liveResults !== false };
+  }
+  return { prompt };
 }
 
 // Activities created before this setting was introduced keep their original one-response limit.
@@ -90,6 +103,8 @@ function safeActivity(row, { teacher = false, submitted = false, responseCount =
     id, kind, round, open, revealed, endsAt, teacherName, submitted,
     responseLimit: kind === 'cloud' ? cloudLimit(settings) : undefined,
     responseCount: kind === 'cloud' ? responseCount : undefined,
+    displayMode: teacher && kind === 'cloud' ? (settings.displayMode === 'live' ? 'live' : 'review') : undefined,
+    liveResults: teacher && ['pulse', 'confidence'].includes(kind) ? settings.liveResults === true : undefined,
     questions: kind === 'parking' && !teacher ? (row.questions || []) : undefined,
     prompt: item?.prompt || settings.prompt, choices,
     answer: revealed ? item?.answer : undefined,
@@ -286,7 +301,7 @@ function registerClassroomActivityRoutes(app, pool, { authenticateSchoolClient, 
   route('post', teach + '/activities/:id/action', teacher, (req) => transaction(pool, async (db) => {
     const { id } = req.params;
     if (!UUID.test(id)) throw problem(404, 'Activity not found.');
-    const { action, round, responseId, answer } = req.body || {};
+    const { action, round, responseId, answer, mode } = req.body || {};
     const { rows: [row] } = await db.query(`
       SELECT a.*, (${activityOpen('a')}) AS open FROM classroom_activities a
       WHERE a.school_id=$1 AND a.teacher_user_id=$2 AND a.activity_id=$3 FOR UPDATE`,
@@ -296,6 +311,14 @@ function registerClassroomActivityRoutes(app, pool, { authenticateSchoolClient, 
     if (round !== row.round) throw problem(409, 'The activity moved to another round. Refresh and try again.');
     if (action === 'close') {
       await db.query("UPDATE classroom_activities SET closed_at=coalesce(closed_at,now()), revealed=(revealed OR kind IN ('pulse','confidence','flash')) WHERE activity_id=$1", [id]);
+    } else if (row.kind === 'cloud' && action === 'display-mode' && row.open &&
+        ['live', 'review'].includes(mode)) {
+      await db.query(`UPDATE classroom_activities SET settings=jsonb_set(settings,'{displayMode}',to_jsonb($2::text),true)
+        WHERE activity_id=$1`, [id, mode]);
+    } else if (['pulse', 'confidence'].includes(row.kind) && action === 'results-mode' && row.open &&
+        ['live', 'hidden'].includes(mode)) {
+      await db.query(`UPDATE classroom_activities SET settings=jsonb_set(settings,'{liveResults}',to_jsonb($2::boolean),true)
+        WHERE activity_id=$1`, [id, mode === 'live']);
     } else if (row.kind === 'flash' && action === 'reveal') {
       await db.query('UPDATE classroom_activities SET revealed=true WHERE activity_id=$1', [id]);
     } else if (row.kind === 'flash' && action === 'next' && row.open && row.revealed && row.settings.items[round + 1]) {
@@ -372,8 +395,9 @@ function registerClassroomActivityRoutes(app, pool, { authenticateSchoolClient, 
       }
     }
     const result = await db.query(`
-      INSERT INTO classroom_activity_responses (activity_id,responder_id,round,response_id,answer)
-      VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, [...values, cleanAnswer]);
+      INSERT INTO classroom_activity_responses (activity_id,responder_id,round,response_id,answer,approved)
+      VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,
+    [...values, cleanAnswer, row.kind === 'cloud' && row.settings.displayMode === 'live']);
     if (!result.rowCount) throw problem(409, 'This response request ID was already used.');
     return { saved: true, ...(row.kind === 'cloud' ? { responseCount: Number(prior?.count || 0) + 1 } : {}) };
   }));
