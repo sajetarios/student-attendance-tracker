@@ -177,7 +177,7 @@ test('Memoranda: only staff-audience SCHEDULE_NOTICE memos with explicit dtr_hou
 // ---------------------------------------------------------------- Offline / migrations
 test('Offline: bounded clock skew, versioned service worker and advisory-locked migrations are in place',()=>{
  assert.match(read('public/offline-authorization-store.js'),/MAX_CLOCK_SKEW_MS\s*=\s*10\s*\*\s*60\s*\*\s*1000/);
- assert.match(read('public/sw.js'),/attendigo-v509-toolkit-illustrations/);
+ assert.match(read('public/sw.js'),/attendigo-v510-classroom-no-icon-overlay/);
  assert.doesNotMatch(read('public/gate-offline.js'),/attendigo-v486-unified-offline-first/);
  const migrate=read('scripts/migrate.js');
  assert.match(migrate,/MIGRATION_ADVISORY_LOCK_KEY\s*=\s*742081619/);
