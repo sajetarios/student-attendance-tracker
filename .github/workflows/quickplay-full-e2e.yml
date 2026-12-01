@@ -1,0 +1,78 @@
+name: QuickPlay Quiz Battle authenticated full E2E (disposable DB)
+
+on:
+  pull_request:
+    branches: [staging/school-day-dry-run-20261120]
+    paths:
+      - 'quickplay-*.js'
+      - 'public/quickplay-*.js'
+      - 'public/quickplay-*.css'
+      - 'public/classroom-toolkit.js'
+      - 'tests/quickplay-*'
+      - 'migrations/107_quickplay_live_games.sql'
+      - 'migrations/108_quickplay_quiz_battle.sql'
+      - '.github/workflows/quickplay-full-e2e.yml'
+  push:
+    branches: [staging/school-day-dry-run-20261120]
+    paths:
+      - 'quickplay-*.js'
+      - 'public/quickplay-*.js'
+      - 'public/quickplay-*.css'
+      - 'public/classroom-toolkit.js'
+      - 'tests/quickplay-*'
+      - 'migrations/107_quickplay_live_games.sql'
+      - 'migrations/108_quickplay_quiz_battle.sql'
+      - '.github/workflows/quickplay-full-e2e.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  authenticated-quiz-battle:
+    name: Authenticated Quiz Battle (${{ matrix.browser }}, disposable PostgreSQL)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: school_attendance_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d school_attendance_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/school_attendance_test
+      ATTENDIGO_PRIMARY_DATABASE: render
+      QB_BROWSER: ${{ matrix.browser }}
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Install disposable DB compatibility roles
+        run: |
+          psql -h localhost -U postgres -d school_attendance_test -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon; CREATE ROLE authenticated;'
+      - name: Run all database migrations in isolated database
+        run: npm run db:migrate
+      - name: Targeted Quiz Battle unit, class selector and security tests
+        run: |
+          node --test tests/quickplay-live-staging.test.js tests/quickplay-class-picker-staging.test.js tests/quickplay-quiz-battle-staging.test.js
+      - name: Install browser test runtime
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          npx playwright install --with-deps "${{ matrix.browser }}"
+      - name: Authenticated teacher, student, privacy, scoring, timer and real browser E2E
+        run: node tests/quickplay-quiz-full-e2e.cjs
