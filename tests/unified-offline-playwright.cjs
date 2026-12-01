@@ -300,6 +300,8 @@ async function main() {
         const loginDurationMs = Date.now() - loginStart;
         assert.ok(loginDurationMs < 6000, `${roleName} non-blocking sign-in took too long (${loginDurationMs}ms)`);
 
+        await onlinePage.waitForLoadState('domcontentloaded', { timeout: 20000 });
+
         // Ensure the current Service Worker controls this origin and warms the native portal shell
         await onlinePage.evaluate(async () => {
           await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });

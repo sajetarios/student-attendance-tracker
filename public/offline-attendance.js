@@ -6,7 +6,7 @@
   const DB = 'attendigo-device-attendance-v1', RECEIPTS_DB = 'attendigo-sync-receipts-v1';
   const STORE = 'events', KEYS = 'keys', RECEIPTS = 'receipts';
   const userKey = 'schoolAttendance.user';
-  const TYPES = new Set(['QR_SCAN', 'MANUAL_MARKS', 'REGISTER_SIGNOFF', 'GATE_OBSERVATION', 'STUDENT_OFFLINE_QR']);
+  const TYPES = new Set(['QR_SCAN', 'MANUAL_MARKS', 'REGISTER_SIGNOFF', 'GATE_OBSERVATION', 'STUDENT_OFFLINE_QR', 'LUNCH_OFFLINE_QR']);
   const encoder = new TextEncoder(), decoder = new TextDecoder();
   const owner = () => {
     try {
@@ -258,7 +258,7 @@
       r?.confirmedAt && (!latest || r.confirmedAt > latest) ? r.confirmedAt : latest
     ), lastConfirmedAt);
     if (persistedConfirmedAt) lastConfirmedAt = persistedConfirmedAt;
-    const counts = { QR_SCAN: 0, MANUAL_MARKS: 0, REGISTER_SIGNOFF: 0, GATE_OBSERVATION: 0, STUDENT_OFFLINE_QR: 0 };
+    const counts = { QR_SCAN: 0, MANUAL_MARKS: 0, REGISTER_SIGNOFF: 0, GATE_OBSERVATION: 0, STUDENT_OFFLINE_QR: 0, LUNCH_OFFLINE_QR: 0 };
     for (const row of pending) {
       const type = row.type || 'QR_SCAN';
       if (Object.hasOwn(counts, type)) counts[type] += 1;
@@ -535,13 +535,14 @@
             : type === 'MANUAL_MARKS' ? '/api/manual-attendance/sync'
             : type === 'GATE_OBSERVATION' ? '/api/gate/offline/reconcile'
             : type === 'STUDENT_OFFLINE_QR' ? '/api/class-qr/offline-check-in'
+            : type === 'LUNCH_OFFLINE_QR' ? '/api/staff-attendance/lunch/offline-redeem'
             : '/api/manual-attendance/finalization';
           const body = type === 'QR_SCAN' ? { events: [payload] }
             : type === 'GATE_OBSERVATION' ? { events: [payload] }
-            : type === 'STUDENT_OFFLINE_QR' ? { ...payload, operationId: record.id }
+            : (type === 'STUDENT_OFFLINE_QR' || type === 'LUNCH_OFFLINE_QR') ? { ...payload, operationId: record.id }
             : type === 'REGISTER_SIGNOFF' ? { ...payload, operationId: record.id } : payload;
           try {
-            if (type === 'STUDENT_OFFLINE_QR' && (Number(record.attempts) || 0) > 0) {
+            if ((type === 'STUDENT_OFFLINE_QR' || type === 'LUNCH_OFFLINE_QR') && (Number(record.attempts) || 0) > 0) {
               const receiptRes = await fetch('/api/offline/receipts/' + encodeURIComponent(record.id), {
                 credentials: 'same-origin', cache: 'no-store', headers: ownerHeaders
               });
@@ -552,6 +553,8 @@
                   const statusValue = receiptData.receipt?.outcome || receiptData.outcome || 'ACCEPTED';
                   await saveReceipt({
                     id: record.id, owner: id, type, status: statusValue,
+                    slot: payload?.slot || null, schoolDate: payload?.schoolDate || null,
+                    capturedAtDevice: payload?.capturedAtDevice || null,
                     receiptId: receiptData.receipt?.receiptId || receiptData.receiptId || null, confirmedAt: lastConfirmedAt
                   });
                   await remove(record.id);
@@ -559,6 +562,9 @@
                   madeProgress = true;
                   syncMessage = 'School server previously confirmed attendance.';
                   confirmations[record.id] = { status: statusValue, result: receiptData };
+                  if (type === 'LUNCH_OFFLINE_QR') {
+                    try { window.dispatchEvent(new CustomEvent('attendigo:lunch-sync-updated', { detail: { operationId: record.id, status: statusValue } })); } catch {}
+                  }
                   continue;
                 }
               }
@@ -568,9 +574,24 @@
               headers: { ...ownerHeaders, 'Content-Type': 'application/json' },
               body: JSON.stringify(body)
             });
-            if (response.status === 401 || response.status === 403 || response.status===428){syncMessage='School session or permissions need verification. Queued records retained.';madeProgress=false;break;}
+            if (response.status === 401 || response.status === 403 || response.status===428){
+              if (type === 'LUNCH_OFFLINE_QR' && response.status === 403) {
+                const denied = await response.json().catch(() => ({}));
+                if (['DEPARTMENT_MISMATCH','SCHOOL_MISMATCH','UNKNOWN_PRESENTER_GRANT','INVALID_CLAIMANT_PROOF','ACCOUNT_INACTIVE'].includes(denied?.code)) {
+                  await put({
+                    ...record, status: 'REVIEW',
+                    failureCategory: 'POLICY_CONFLICT',
+                    errorCode: denied.code || null,
+                    reason: String(denied.error || 'Lunch QR scan was rejected by the school server.').slice(0, 250)
+                  });
+                  skippedReviewIds.add(record.id);
+                  continue;
+                }
+              }
+              syncMessage='School session or permissions need verification. Queued records retained.';madeProgress=false;break;
+            }
             if (transientStatus(response.status)) {
-              if (type === 'STUDENT_OFFLINE_QR') {
+              if (type === 'STUDENT_OFFLINE_QR' || type === 'LUNCH_OFFLINE_QR') {
                 try { await put({ ...record, attempts: (Number(record.attempts) || 0) + 1 }); } catch {}
               }
               deferUpload(id, response);
@@ -583,6 +604,7 @@
               type === 'QR_SCAN' ? ['ACCEPTED', 'ALREADY_SYNCED', 'DUPLICATE'].includes(item?.status) :
               type === 'GATE_OBSERVATION' ? (item?.eventId === record.id && ((item.officialAttendance === true && item.status === 'GATE_RECORDED') || (item.officialAttendance === false && ['REVIEW_REQUIRED', 'INVALID_BADGE', 'ALREADY_RECEIVED'].includes(item.status)))) :
               type === 'STUDENT_OFFLINE_QR' ? Boolean(data.ok === true || data.alreadyRecorded) :
+              type === 'LUNCH_OFFLINE_QR' ? Boolean(data.ok === true || data.alreadyRecorded) :
               type === 'MANUAL_MARKS' ? data.saved === payload.marks?.length :
               data.finalized === (payload.action === 'FINALIZE')
             );
@@ -603,9 +625,17 @@
             if (owner()!==id) { madeProgress = false; break; }
             if (acknowledged) {
               lastConfirmedAt = new Date().toISOString();
-              const statusValue = (type === 'QR_SCAN' || type === 'GATE_OBSERVATION') ? item.status : (data.outcome || 'ACCEPTED');
+              const statusValue = (type === 'QR_SCAN' || type === 'GATE_OBSERVATION') ? item.status
+                : type === 'LUNCH_OFFLINE_QR' ? (data.outcome === 'DUPLICATE' ? 'DUPLICATE' : data.status === 'PENDING_VERIFICATION' || data.outcome === 'REVIEW_REQUIRED' ? 'REVIEW_REQUIRED' : 'VERIFIED')
+                : (data.outcome || 'ACCEPTED');
               await saveReceipt({
                 id: record.id, owner: id, type, status: statusValue,
+                slot: data.slot || payload?.slot || null,
+                schoolDate: data.schoolDate || payload?.schoolDate || null,
+                capturedAtDevice: payload?.capturedAtDevice || null,
+                occurredAt: data.occurredAt || null,
+                message: data.message || null,
+                flags: Array.isArray(data.flags) ? data.flags : null,
                 receiptId: data.receiptId || null, confirmedAt: lastConfirmedAt
               });
               await remove(record.id);
@@ -616,8 +646,15 @@
               }
               syncMessage = type === 'GATE_OBSERVATION'
                 ? (item?.status === 'GATE_RECORDED' ? 'School server recorded verified gate attendance.' + (item.autoDtr?.status === 'AUTO_RECORDED' ? ' DTR slot recorded.' : item.autoDtr?.status === 'REVIEW_REQUIRED' ? ' DTR requires review.' : '') : 'School server received gate observation for authorized review; no attendance recorded.')
+                : type === 'LUNCH_OFFLINE_QR'
+                  ? (statusValue === 'VERIFIED' ? 'Lunch QR verified and recorded in official DTR.'
+                    : statusValue === 'DUPLICATE' ? 'Duplicate — this lunch DTR slot was already recorded.'
+                    : 'Lunch QR synchronized and routed for authorized review.')
                 : 'School server confirmed attendance.';
               confirmations[record.id] = { status: statusValue, result: data };
+              if (type === 'LUNCH_OFFLINE_QR') {
+                try { window.dispatchEvent(new CustomEvent('attendigo:lunch-sync-updated', { detail: { operationId: record.id, status: statusValue, result: data } })); } catch {}
+              }
             } else if (response.ok && type === 'QR_SCAN' && item?.status === 'REJECTED') {
               await put({
                 ...record, status: 'REVIEW', failureCategory: 'POLICY_CONFLICT', errorCode: item.code || null,
@@ -644,7 +681,7 @@
               break; // Incomplete or unverifiable acknowledgment: never discard.
             }
           } catch {
-            if (type === 'STUDENT_OFFLINE_QR') {
+            if (type === 'STUDENT_OFFLINE_QR' || type === 'LUNCH_OFFLINE_QR') {
               try { await put({ ...record, attempts: (Number(record.attempts) || 0) + 1 }); } catch {}
             }
             deferUpload(id);
@@ -671,7 +708,8 @@
     }
     if (claims.role === 'STUDENT' && type !== 'STUDENT_OFFLINE_QR') throw Error('Operation not permitted for student role.');
     if (claims.role === 'GATE_KEEPER' && type !== 'GATE_OBSERVATION' && type !== 'QR_SCAN') throw Error('Operation not permitted for gatekeeper role.');
-    if (['PARENT', 'DEPARTMENT_HEAD', 'SCHOOL_ADMIN', 'PRINCIPAL'].includes(claims.role)) {
+    if (['PARENT', 'PRINCIPAL'].includes(claims.role) ||
+        (['DEPARTMENT_HEAD', 'SCHOOL_ADMIN'].includes(claims.role) && type !== 'LUNCH_OFFLINE_QR')) {
       throw Error('Offline attendance mutations are not permitted for read-only roles.');
     }
     const id = String(claims.schoolId) + ':' + String(claims.accountId);
@@ -719,7 +757,7 @@
     const id = String(claims.schoolId) + ':' + String(claims.accountId);
     const pending = await rowsForVerifiedOwner(id);
     const receipts = await readReceipts(id);
-    const counts = { QR_SCAN: 0, MANUAL_MARKS: 0, REGISTER_SIGNOFF: 0, GATE_OBSERVATION: 0, STUDENT_OFFLINE_QR: 0 };
+    const counts = { QR_SCAN: 0, MANUAL_MARKS: 0, REGISTER_SIGNOFF: 0, GATE_OBSERVATION: 0, STUDENT_OFFLINE_QR: 0, LUNCH_OFFLINE_QR: 0 };
     for (const row of pending) {
       const type = row.type || 'QR_SCAN';
       if (Object.hasOwn(counts, type)) counts[type] += 1;
@@ -763,7 +801,11 @@
         paused: Boolean(row.paused || (isPending && win?.paused)),
         createdAt: row.createdAt || null,
         periodId: payload?.periodId || null,
-        date: payload?.date || null,
+        date: payload?.date || payload?.schoolDate || null,
+        slot: payload?.slot || null,
+        departmentName: payload?.departmentName || null,
+        capturedAtDevice: payload?.capturedAtDevice || null,
+        locationSummary: payload?.locationSummary || null,
         action: payload?.action || null,
         marksCount: Array.isArray(payload?.marks) ? payload.marks.length : 0
       };
@@ -888,8 +930,17 @@
       : type === 'MANUAL_MARKS' ? 'Attendance marks'
       : type === 'GATE_OBSERVATION' ? 'Gate observation'
       : type === 'STUDENT_OFFLINE_QR' ? 'Student class QR'
+      : type === 'LUNCH_OFFLINE_QR' ? 'Lunch QR attendance'
       : 'Finalize Attendance';
     return label + ': ' + (record.status === 'REVIEW' ? 'Action Required' : 'Pending Attendance');
+  }
+  async function listReceipts(claims = null) {
+    const id = claims?.schoolId && claims?.accountId
+      ? String(claims.schoolId) + ':' + String(claims.accountId)
+      : owner();
+    if (!id) return [];
+    const list = await readReceipts(id);
+    return [...list].sort((a, b) => String(b?.confirmedAt || '').localeCompare(String(a?.confirmedAt || '')));
   }
   async function notify(message) {
     if (window.AppDialog?.alert) await window.AppDialog.alert(message, { title: 'Pending Attendance' });
@@ -1007,7 +1058,7 @@
   }
   window.AttendigoOffline = {
     record, enqueueOperation, enqueueForVerifiedClaims, sync, pending: rows,
-    snapshot, snapshotForVerifiedClaims, listForVerifiedClaims,
+    snapshot, snapshotForVerifiedClaims, listForVerifiedClaims, listReceipts,
     inspect, retryReviewed, cancelPending, cancelForVerifiedClaims, showQueue,
     requestPersistentStorage, registerBackgroundSync, getDiagnostics, refreshStatus: emit
   };
