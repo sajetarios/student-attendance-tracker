@@ -172,7 +172,7 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
     return r;
   }
   route('get','/api/teacher/quickplay/quiz/packs',teacher,async()=>{
-    return {packs:quizSource.packs,aiEnabled:quizSource.hasAi(),pdfSupported:true,
+    return {packs:quizSource.packs,...quizSource.config(),pdfSupported:true,
       maxPdfBytes:quizSource.MAX_PDF_BYTES};
   });
   route('post','/api/teacher/quickplay/quiz/generate',teacher,async(req)=>{
@@ -182,7 +182,7 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
   route('post','/api/teacher/quickplay/quiz/from-pdf',teacher,async(req)=>{
     const questions=await quizSource.generateFromPdf(
       req.body?.filename,req.body?.pdfBase64,req.body?.count,
-      req.auth.schoolId,req.auth.userId
+      req.auth.schoolId,req.auth.userId,req.body?.teacherConsent
     );
     return {questions,source:'pdf',notice:'Only the temporary PDF input was processed. Review all answers before launching.'};
   });
