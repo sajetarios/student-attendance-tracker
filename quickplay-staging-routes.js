@@ -192,7 +192,7 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
       res.set('Cache-Control','no-store, private');
       try{return res.json(await fn(req));}
       catch(e){if(!e.status)console.error('QuickPlay staging API:',e.message);
-        return res.status(e.status||500).json({error:e.status?e.message:'QuickPlay is currently unavailable.'});}
+        return res.status(e.status||500).json({error:e.status?e.message:'QuickPlay is currently unavailable.',...(Number.isFinite(e.retryAfterMs)?{retryAfterMs:Math.max(1000,Math.min(300000,e.retryAfterMs))}:{})});}
     });
   }
   const teacherView=async(db,row)=>publicSession(row,await aggregate(db,row),true);
@@ -206,20 +206,16 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
     return r;
   }
   route('get','/api/teacher/quickplay/quiz/packs',teacher,async()=>{
-    return {packs:quizSource.packs,aiEnabled:quizSource.hasAi(),pdfSupported:true,
-      maxPdfBytes:visualSource.available()?25*1024*1024:quizSource.MAX_PDF_BYTES,visualEnabled:visualSource.available(),
+    return {packs:quizSource.packs,aiEnabled:quizSource.hasAi(),pdfSupported:visualSource.available(),provider:'cloudflare',
+      maxPdfBytes:25*1024*1024,visualEnabled:visualSource.available(),
       visualMaxPages:visualSource.MAX_PAGES,maxVisualPageBytes:visualSource.MAX_IMAGE_BYTES,maxQuizQuestions:100};
   });
   route('post','/api/teacher/quickplay/quiz/generate',teacher,async(req)=>{
-    const questions=await quizSource.generate(req.body?.topic,req.body?.count,req.auth.schoolId,req.auth.userId);
+    const questions=await quizSource.generate(req.body?.topic,req.body?.count,req.auth.schoolId,req.auth.userId,req.body?.priorPrompts);
     return {questions,source:'topic',notice:'AI questions are drafts. Check answers before launching.'};
   });
-  route('post','/api/teacher/quickplay/quiz/from-pdf',teacher,async(req)=>{
-    const questions=await quizSource.generateFromPdf(
-      req.body?.filename,req.body?.pdfBase64,req.body?.count,
-      req.auth.schoolId,req.auth.userId
-    );
-    return {questions,source:'pdf',notice:'Only the temporary PDF input was processed. Review all answers before launching.'};
+  route('post','/api/teacher/quickplay/quiz/from-pdf',teacher,async()=>{
+    throw fail(410,'Raw PDF upload has been retired. Reload Quiz Studio and select local PDF pages.');
   });
   // Only sanitized PDF-page renderings are sent to Cloudflare. Never use a paid fallback.
   route('post','/api/teacher/quickplay/quiz/visual-from-pdf',teacher,async(req)=>{

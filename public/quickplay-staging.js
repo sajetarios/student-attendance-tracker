@@ -256,6 +256,7 @@
     if(act==='close'){dialog.close();return;}
     if(act==='game'){openGame(el.closest('[data-game]')?.dataset.game);return;}
     if(act==='home'){
+      window.AttendigoQuizBattleStaging?.resetPrivateFile?.();
       void window.AttendigoQuickPlayLiveStaging?.end(state,render);
       state.project=false;state.game=null;resetTimer();render();return;}
     if(act==='present'){
