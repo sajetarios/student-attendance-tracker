@@ -96,6 +96,40 @@ const schema={
   }}
  }
 };
+// Return specific, safe explanations for upstream failures. Never log the secret,
+// file data, model prompts, or the provider's raw error message.
+const CREDIT_ERRORS=new Set([
+ 'insufficient_quota','credit_balance_exhausted','billing_hard_limit_reached',
+ 'organization_usage_limit_exceeded','organization_spend_limit_exceeded',
+ 'project_spend_limit_exceeded','billing_not_active','billing_not_enabled'
+]);
+function providerFailure(status,error,mode){
+ const code=typeof error?.code==='string'?error.code:'';
+ const type=typeof error?.type==='string'?error.type:'';
+ const publicCode=/^[a-z0-9_]{1,70}$/i.test(code)?code:'unclassified';
+ const publicType=/^[a-z0-9_]{1,70}$/i.test(type)?type:'unclassified';
+ console.warn('QuickPlay AI upstream rejected request (no document or secret logged):',
+  JSON.stringify({httpStatus:status,code:publicCode,type:publicType,mode}));
+ if(CREDIT_ERRORS.has(code)||CREDIT_ERRORS.has(type)||status===402)
+  return fail(503,'OpenAI API credits or spending limit are unavailable. Ask the API account owner to check OpenAI Platform → Billing. ChatGPT subscriptions do not include API usage.');
+ if(status===401||code==='invalid_api_key')
+  return fail(503,'OpenAI rejected the staging API key. Recheck ATTENDIGO_QUIZ_AI_API_KEY in Render staging; never paste the key into chat.');
+ if(code==='model_not_found'||status===404)
+  return fail(503,'The configured AI model is unavailable for this API project. Check ATTENDIGO_QUIZ_AI_MODEL and model access in OpenAI Platform.');
+ if(status===403)
+  return fail(503,'The OpenAI API project lacks permission to use the selected model. Check the project and service-account access.');
+ if(status===429)
+  return fail(503,'OpenAI is temporarily rate-limiting question generation. Try again after the limit resets; repeated retries may extend the wait.');
+ if(status===413||code==='context_length_exceeded')
+  return fail(422,mode==='pdf'?'This PDF is too large for the selected AI model. Try a shorter lesson PDF.':'The topic request is too long for the selected AI model.');
+ if(status===400||status===422)
+  return fail(502,mode==='pdf'?
+   'OpenAI rejected the PDF input or question format. Try a smaller text-based lesson PDF; if it persists, an application update may be needed.':
+   'OpenAI rejected the question-generation format. The AI integration may need an update.');
+ if(status>=500)
+  return fail(503,'OpenAI is temporarily unavailable. Please try again later; ready-made Quiz Battle questions still work.');
+ return fail(502,'AI question generation failed. Check API project billing and service availability.');
+}
 async function invokeModel(input,count,mode){
  const controller=new AbortController();
  const timeout=setTimeout(()=>controller.abort(),45000);
@@ -123,8 +157,15 @@ async function invokeModel(input,count,mode){
     input
    })
   });
-  if(!response.ok)throw fail(502,'The AI question maker is unavailable. Check the staging API key and model.');
+  if(!response.ok){
+   // Read the status and provider's structured error code, but never return raw
+   // provider messages or PDF content to the browser or application logs.
+   const details=await response.json().catch(()=>({}));
+   throw providerFailure(response.status,details?.error,mode);
+  }
   const data=await response.json();
+  if(data.status==='incomplete'&&data.incomplete_details?.reason==='max_output_tokens')
+   throw fail(422,'The AI stopped before completing the quiz. Try 3 questions or a shorter PDF.');
   const output=(data.output||[]).flatMap(x=>x.content||[])
     .filter(x=>x.type==='output_text'&&typeof x.text==='string')
     .map(x=>x.text).join('').trim();
@@ -166,4 +207,4 @@ async function generateFromPdf(filename,pdfBase64,count,schoolId,userId){
   }],count,'pdf');
  }finally{release();}
 }
-module.exports={packs,validate,generate,generateFromPdf,validatePdf,MAX_PDF_BYTES,hasAi};
+module.exports={packs,validate,generate,generateFromPdf,validatePdf,MAX_PDF_BYTES,hasAi,providerFailure};
