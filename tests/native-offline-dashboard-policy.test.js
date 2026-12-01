@@ -35,16 +35,22 @@ test('public shell is nonpersonal, fail-closed, and loads only allowlisted offli
   assert.match(html,/<section id="offline-authorized-workspace" hidden aria-label="Authorized workspace"><\/section>/);
   assert.match(html,/stay locked until this device's offline authorization can be verified/);
   // Never allow inline scripts, iframes, static inputs, Web Storage references, or external origins.
-  assert.doesNotMatch(html,/<script\b(?![^>]*\bsrc="\/offline-[a-z-]+\.js\?v=\d+")|<iframe\b|<input\b|localStorage|sessionStorage|https?:\/\//i);
+  assert.doesNotMatch(html,/<iframe\b|<input\b|localStorage|sessionStorage|https?:\/\//i);
+  // Never accept inline, external, or unapproved scripts in the public shell.
+  // Local QR rendering and GPS helpers execute only after verified Teacher action.
   const scripts=[...html.matchAll(/<script\s+src="([^"]+)"\s+defer><\/script>/g)].map(m=>m[1]);
+  assert.equal((html.match(/<script\b/gi)||[]).length,scripts.length,'All scripts must be explicit allowlisted deferred local files');
   assert.deepEqual(scripts,[
     '/offline-dashboard-policy.js?v=1',
     '/offline-lease-crypto.js?v=1',
     '/offline-authorization-store.js?v=1',
     '/offline-snapshot-store.js?v=1',
     '/offline-qr-client.js?v=1',
+    '/vendor/qrcode-browser.js',
+    '/staff-precise-location.js?v=1',
+    '/offline-lunch-presenter.js?v=1',
     '/offline-attendance.js?v=6',
-    '/offline-dashboard-runtime.js?v=6'
+    '/offline-dashboard-runtime.js?v=7'
   ]);
   assert.doesNotMatch(html,/href="\/offline-welcome\.html"/);
   assert.ok(fs.existsSync(path.join(__dirname,'../public/offline-dashboard-shell.css')));
@@ -85,7 +91,7 @@ function workerHarness({network=async()=>{throw Error('offline');},shell=true,na
 test('public dashboard shell, stylesheet and verification runtime are required before service worker activation',async()=>{
   const h=workerHarness();
   await h.install();
-  for(const required of ['/offline-dashboard.html','/offline-dashboard-shell.css?v=2','/offline-dashboard-policy.js?v=1','/offline-lease-crypto.js?v=1','/offline-authorization-store.js?v=1','/offline-snapshot-store.js?v=1','/offline-qr-client.js?v=1','/offline-dashboard-runtime.js?v=6'])
+  for(const required of ['/offline-dashboard.html','/offline-dashboard-shell.css?v=2','/offline-dashboard-policy.js?v=1','/offline-lease-crypto.js?v=1','/offline-authorization-store.js?v=1','/offline-snapshot-store.js?v=1','/offline-qr-client.js?v=1','/vendor/qrcode-browser.js','/staff-precise-location.js?v=1','/offline-lunch-presenter.js?v=1','/offline-dashboard-runtime.js?v=7'])
     assert.ok(h.added.includes(required),'missing required asset '+required);
   for(const route of ['/portal.html','/principal.html','/parent-portal.html','/student-portal.html'])
     assert.ok(!h.added.includes(route));

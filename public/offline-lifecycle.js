@@ -415,7 +415,7 @@
         window.dispatchEvent(new CustomEvent('attendigo:connectivity-restored', { detail: snapshot }));
       } catch {}
       if (lastUser) void provisionAndSnapshot(lastUser);
-      if (window.AttendigoOffline?.sync) void window.AttendigoOffline.sync();
+      if (window.AttendigoOffline?.sync) void window.AttendigoOffline.sync({ manual: true });
     }
     scheduleConnectivityNextCheck();
   }
@@ -550,7 +550,11 @@
       '/attendance-sync-center.css?v=5'
     ]);
     if (role === 'TEACHER') {
-      for (const a of ['/manual-folio.js?v=22', '/manual-folio.css?v=13', '/offline-qr-client.js?v=1', '/offline-sheet.html', '/offline-sheet.js?v=8']) {
+      for (const a of ['/manual-folio.js?v=22', '/manual-folio.css?v=13', '/offline-qr-client.js?v=1', '/offline-sheet.html', '/offline-sheet.js?v=8', '/vendor/html5-qrcode.min.js', '/vendor/qrcode-browser.js', '/staff-precise-location.js?v=1', '/staff-lunch-ui.js?v=11', '/staff-lunch-scanner.js?v=1', '/staff-lunch.css?v=9']) {
+        assets.add(a);
+      }
+    } else if (role === 'DEPARTMENT_HEAD' || role === 'SCHOOL_ADMIN') {
+      for (const a of ['/offline-qr-client.js?v=1', '/vendor/html5-qrcode.min.js', '/vendor/qrcode-browser.js', '/staff-precise-location.js?v=1', '/staff-lunch-ui.js?v=11', '/staff-lunch-scanner.js?v=1', '/staff-lunch.css?v=9']) {
         assets.add(a);
       }
     } else if (role === 'GATE_KEEPER') {
@@ -861,6 +865,89 @@
     };
   }
 
+  async function refreshTeacherLunchQrGrants(claims, snapshotData) {
+    if (claims.role !== 'TEACHER' || !snapshotData?.lunchQr) return snapshotData;
+    const lunch = snapshotData.lunchQr;
+    const assignments = lunch.presenterAssignments || {};
+    const assignedSlots = ['AM_OUT', 'PM_IN'].filter(slot => assignments[slot] === true);
+    const offlineGrants = {};
+    const offlineGrantStatus = {};
+    if (!assignedSlots.length) {
+      return {
+        ...snapshotData,
+        lunchQr: { ...lunch, offlineGrants, offlineGrantStatus }
+      };
+    }
+    const store = window.AttendigoOfflineAuthorizationStore;
+    const devicePublicKey = store?.getDevicePublicKey ? await store.getDevicePublicKey('TEACHER') : null;
+    for (const slot of assignedSlots) {
+      if (lunch.enabled === false) {
+        offlineGrantStatus[slot] = { status: 'LUNCH_QR_DISABLED', message: 'Lunch QR is disabled in your department.' };
+        continue;
+      }
+      if (!lunch.locationPolicy?.configured) {
+        offlineGrantStatus[slot] = { status: 'DEPARTMENT_LOCATION_NOT_CONFIGURED', message: 'Department attendance location is not active.' };
+        continue;
+      }
+      if (!devicePublicKey) {
+        offlineGrantStatus[slot] = { status: 'UNAVAILABLE', message: 'Device offline signing key is still initializing.' };
+        continue;
+      }
+      try {
+        const res = await fetch('/api/staff-attendance/lunch/offline-grant', {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            slot,
+            schoolDate: snapshotData.serverDate || lunch.schoolDate,
+            devicePublicKey
+          })
+        });
+        const body = await res.json().catch(() => ({}));
+        if (res.ok && body?.payload && body?.signature) {
+          offlineGrants[slot] = body;
+          offlineGrantStatus[slot] = {
+            status: 'READY',
+            grantId: body.grantId || null,
+            expiresAt: body.expiresAt || null,
+            message: 'Offline Lunch QR presenter authorization ready.'
+          };
+        } else {
+          offlineGrantStatus[slot] = {
+            status: body.code || (res.status === 403 ? 'NOT_ASSIGNED_PRESENTER' : 'UNAVAILABLE'),
+            message: body.error || 'Offline Lunch QR presenter grant is not available.'
+          };
+        }
+      } catch {
+        offlineGrantStatus[slot] = { status: 'UNAVAILABLE', message: 'Unable to reach school server for offline Lunch QR grant.' };
+      }
+    }
+    return {
+      ...snapshotData,
+      lunchQr: { ...lunch, offlineGrants, offlineGrantStatus }
+    };
+  }
+
+  function teacherNeedsLunchGrantRefresh(cached) {
+    const lunch = cached?.data?.lunchQr;
+    if (!lunch || lunch.enabled === false || !lunch.locationPolicy?.configured) return false;
+    const assignments = lunch.presenterAssignments || {};
+    const grants = lunch.offlineGrants || {};
+    const statuses = lunch.offlineGrantStatus || {};
+    const now = Date.now();
+    for (const slot of ['AM_OUT', 'PM_IN']) {
+      if (assignments[slot] !== true) continue;
+      const g = grants[slot];
+      if (g?.payload && g?.signature && g?.expiresAt && Date.parse(g.expiresAt) > now + 5 * 60 * 1000) continue;
+      const st = statuses[slot]?.status;
+      if (['NOT_ASSIGNED_PRESENTER', 'LUNCH_QR_DISABLED', 'DEPARTMENT_LOCATION_NOT_CONFIGURED'].includes(st)) continue;
+      return true;
+    }
+    return false;
+  }
+
   function teacherNeedsGrantRefresh(cached) {
     if (!cached?.data?.teacher?.periods?.length) return false;
     const grants = cached.data.teacher.offlineQrGrants || {};
@@ -926,9 +1013,11 @@
               const latestUi = captureUiPreferences(claims, cached.data.school?.brandColor);
               const uiChanged = JSON.stringify(cached.data.uiPreferences || null) !== JSON.stringify(latestUi);
               const needQr = claims.role === 'TEACHER' && teacherNeedsGrantRefresh(cached);
-              if (uiChanged || needQr) {
+              const needLunchQr = claims.role === 'TEACHER' && teacherNeedsLunchGrantRefresh(cached);
+              if (uiChanged || needQr || needLunchQr) {
                 let updatedData = { ...cached.data, uiPreferences: latestUi };
                 if (needQr) updatedData = await refreshTeacherQrGrants(claims, updatedData);
+                if (needLunchQr) updatedData = await refreshTeacherLunchQrGrants(claims, updatedData);
                 await window.AttendigoOfflineSnapshots.save(claims, {
                   etag: cached.etag,
                   generatedAt: cached.generatedAt,
@@ -968,6 +1057,7 @@
           }
         }
         enrichedData = await refreshTeacherQrGrants(claims, enrichedData);
+        enrichedData = await refreshTeacherLunchQrGrants(claims, enrichedData);
         const saved = await window.AttendigoOfflineSnapshots.save(claims, {
           ...payload,
           data: enrichedData

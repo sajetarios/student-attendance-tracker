@@ -10,7 +10,8 @@
     MANUAL_MARKS: 'Manual correction',
     REGISTER_SIGNOFF: 'Register sign-off',
     GATE_OBSERVATION: 'Gate observation',
-    STUDENT_OFFLINE_QR: 'Student class QR'
+    STUDENT_OFFLINE_QR: 'Student class QR',
+    LUNCH_OFFLINE_QR: 'Lunch QR attendance'
   };
   const statusNames = { PENDING: 'Waiting to sync', REVIEW: 'Needs review' };
   const role = () => {
@@ -508,7 +509,20 @@
       'This record is preserved on the device. No school record is changed by opening this review.'));
     if (record.type === 'MANUAL_MARKS') await compareManual(record, body);
     else if (record.type === 'REGISTER_SIGNOFF') await compareSignoff(record, body);
-    else {
+    else if (record.type === 'LUNCH_OFFLINE_QR') {
+      const p = record.payload || {};
+      const slotText = p.slot === 'AM_OUT' ? 'AM Out' : p.slot === 'PM_IN' ? 'PM In' : 'Lunch DTR';
+      body.append(element('p', 'asc-support-note',
+        'Transaction: ' + slotText + (p.schoolDate ? ' · ' + p.schoolDate : '') +
+        (p.departmentName ? ' · ' + p.departmentName : '')));
+      if (p.capturedAtDevice) {
+        body.append(element('p', 'asc-support-note', 'Captured on device: ' + time(p.capturedAtDevice)));
+      }
+      if (p.locationSummary) {
+        body.append(element('p', 'asc-support-note', 'Location evidence: ' + p.locationSummary));
+      }
+      body.append(element('p', 'asc-support-note', 'Reference: ' + String(record.id).slice(0, 36)));
+    } else {
       body.append(element('p', 'asc-support-note',
         'QR scan details are retained on this device. Confirm the learner, school date, and scanned class with an authorized teacher or School Administrator.'));
       body.append(element('p', 'asc-support-note', 'Event: ' + String(record.id).slice(0, 36)));
