@@ -156,7 +156,7 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
       res.type('application/javascript');
       res.set('Cache-Control','public, max-age=3600');
       res.set('X-Content-Type-Options','nosniff');
-      return res.sendFile(path.join(__dirname,'node_modules','pdfjs-dist','build',name));
+      return res.sendFile(path.join(__dirname,'node_modules','pdfjs-dist','legacy','build',name));
     });
   }
   // Bounded cleanup: quiz answers and correct keys are transient classroom data.
