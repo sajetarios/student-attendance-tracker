@@ -37,7 +37,8 @@ function panel(state,game){
   const cls=currentClass();
   const attached=same(state);
   const canStart=!!cls&&(game.id!=='detective'||!!state.detective.secret?.trim())&&
-      (game.id!=='vote'||state.vote.labels.every(x=>!!x.trim()));
+      (game.id!=='vote'||state.vote.labels.every(x=>!!x.trim()))&&
+      (game.id!=='quiz'||!!window.AttendigoQuizBattleStaging?.ready());
   const header='<span class="qp-live-eyebrow">STUDENT PORTAL CONNECTION</span>'+
     '<h3>📱 Play together</h3>';
   const classroom=cls?'<p class="qp-live-class">'+esc(cls.label)+'</p>':
@@ -47,17 +48,18 @@ function panel(state,game){
     '<span class="qp-live-pill">● LIVE FOR STUDENTS</span>'+
     '<p><strong>'+Number(live.responded||0)+'</strong> student'+(live.responded===1?'':'s')+
     ' responded in this round.</p>'+
-    (game.id==='vote'?'<p class="qp-small">Votes appear automatically. Use Reveal to show the results.</p>':
+    (game.id==='quiz'?'<p class="qp-small">Questions, answer checking, and team scores are synchronized automatically.</p>':
+    game.id==='vote'?'<p class="qp-small">Votes appear automatically. Use Reveal to show the results.</p>':
     game.id==='sprint'?'<p class="qp-small">Students see the moving race and can tap Ready.</p>':
     game.id==='detective'?'<p class="qp-small">Guesses stay private. Correct guesses: '+
       Number(live.counts?.correct||0)+'</p>':
       '<p class="qp-small">Spin the wheel to publish each challenge.</p>')+
     '<button type="button" class="qp-btn qp-full qp-live-end" data-qp="live-end">End student game</button>':
-    '<p>Connect the current game to students in their portal.</p>'+
+    (game.id==='quiz'?'<p>Choose your quiz in the large game area, then tap Launch live Quiz Battle.</p>':'<p>Connect the current game to students in their portal.</p>')+
     (live&&live.kind!==game.id?'<p class="qp-small">Another game is still live. Starting this one will replace it.</p>':'')+
-    '<button type="button" class="qp-btn qp-btn-primary qp-full" data-qp="live-start"'+
+    (game.id==='quiz'?'':('<button type="button" class="qp-btn qp-btn-primary qp-full" data-qp="live-start"'+
     (!canStart||loading?' disabled':'')+'>'+
-    (loading?'Connecting…':'📡 Start live for students')+'</button>';
+    (loading?'Connecting…':'📡 Start live for students')+'</button>'));
   return '<section class="qp-info qp-live-panel">'+header+classroom+content+status+'</section>';
 }
 async function refresh(state,render){
@@ -85,6 +87,10 @@ async function start(state,render){
   const request={operationId:crypto.randomUUID(),grade:cls.grade,section:cls.section,kind:state.game};
   if(state.game==='vote')request.choices=state.vote.labels;
   if(state.game==='detective')request.secret=state.detective.secret;
+  if(state.game==='quiz'){
+    try{Object.assign(request,window.AttendigoQuizBattleStaging.payload());}
+    catch(e){error=e.message;render();return;}
+  }
   error='';loading=true;render();
   const gen=++generation;
   activeClass=identity(cls);

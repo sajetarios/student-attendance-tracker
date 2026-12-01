@@ -1,5 +1,7 @@
 'use strict';
-const {randomUUID}=require('node:crypto');
+const {createHash}=require('node:crypto');
+const quizSource=require('./quickplay-quiz-staging');
+const teamFor=(sessionId,studentId)=>createHash('sha256').update(String(sessionId)+':'+String(studentId)).digest()[0]%2;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const challengeTexts=[
   'Explain an idea in 20 seconds.','Give one example from today’s lesson.',
@@ -18,11 +20,15 @@ function classKeys(body){
   return [g,s];
 }
 function settingsFor(kind,body){
-  if(!['wheel','sprint','vote','detective'].includes(kind))throw fail(400,'Choose a supported game.');
+  if(!['wheel','sprint','vote','detective','quiz'].includes(kind))throw fail(400,'Choose a supported game.');
   if(kind==='vote'){
     const choices=Array.isArray(body?.choices)?body.choices.map(x=>clean(x,45)):[];
     if(choices.length!==2||choices.some(x=>!x))throw fail(400,'Enter two voting choices.');
     return {choices};
+  }
+  if(kind==='quiz'){
+    if(![15,20,30].includes(body?.durationSeconds))throw fail(400,'Choose a 15, 20, or 30-second round.');
+    return {questions:quizSource.validate(body?.questions),durationSeconds:body.durationSeconds};
   }
   if(kind==='detective'){
     const secret=clean(body?.secret,40);
@@ -72,7 +78,20 @@ async function aggregate(db,row,studentId){
     const {rows:[m]}=await db.query('SELECT answer FROM quickplay_live_responses WHERE session_id=$1 AND round=$2 AND student_id=$3',[row.session_id,row.round,studentId]);
     mine=m?.answer||null;
   }
-  return {counts,responded:Object.values(counts).reduce((n,v)=>n+v,0),mine};
+  const summary={counts,responded:Object.values(counts).reduce((n,v)=>n+v,0),mine};
+  if(row.kind==='quiz'){
+    const result=await db.query(
+      'SELECT team_index,coalesce(sum(awarded_points),0)::int AS points FROM quickplay_live_responses WHERE session_id=$1 AND team_index IS NOT NULL AND (round<$2 OR ($3 AND round=$2)) GROUP BY team_index',
+      [row.session_id,row.round,row.revealed>0]);
+    summary.teamScores=[0,0];
+    for(const x of result.rows)if([0,1].includes(Number(x.team_index)))summary.teamScores[Number(x.team_index)]=Number(x.points);
+    if(studentId){
+      const own=await db.query('SELECT coalesce(sum(awarded_points),0)::int AS points FROM quickplay_live_responses WHERE session_id=$1 AND student_id=$2 AND (round<$3 OR ($4 AND round=$3))',[row.session_id,studentId,row.round,row.revealed>0]);
+      summary.myScore=Number(own.rows[0]?.points||0);
+      summary.myTeam=teamFor(row.session_id,studentId);
+    }
+  }
+  return summary;
 }
 function publicSession(row,stats,teacher){
   const settings=row.settings||{};
@@ -85,6 +104,30 @@ function publicSession(row,stats,teacher){
   }
   if(row.kind==='wheel')o.challenge=settings.challenge||null;
   if(row.kind==='sprint')o.scores=[row.score_a,row.score_b];
+  if(row.kind==='quiz'){
+    const questions=Array.isArray(settings.questions)?settings.questions:[];
+    const finished=row.round>=questions.length;
+    const current=finished?null:questions[row.round];
+    const started=row.question_started_at?new Date(row.question_started_at).getTime():0;
+    const deadline=started+Number(settings.durationSeconds||20)*1000;
+    const expired=!!started&&Date.now()>=deadline;
+    const revealed=row.revealed>0;
+    o.quiz={
+      index:row.round,total:questions.length,
+      durationSeconds:Number(settings.durationSeconds||20),
+      startedAt:started?new Date(started).toISOString():null,
+      deadlineAt:started?new Date(deadline).toISOString():null,
+      expired,revealed,finished,
+      question:current&&(started||teacher)?{prompt:current.prompt,choices:current.choices,
+        ...(revealed||teacher?{correctIndex:current.correctIndex,explanation:current.explanation}:{})}:null,
+      scores:stats.teamScores||[0,0],
+      ...(teacher?{counts:stats.counts}:{counts:revealed?stats.counts:{}}),
+      ...(stats.myTeam===undefined?{}:{myTeam:stats.myTeam,myScore:stats.myScore}),
+      ...(stats.mine&&revealed&&current?{myCorrect:Number(stats.mine)===current.correctIndex}:{})
+    };
+    // Neither the answer key nor the pre-reveal response distribution may reach students.
+    if(!teacher){o.counts=o.quiz.counts;}
+  }
   if(row.kind==='detective'){
     const chars=Array.from(settings.secret||'');let i=0;
     o.mask=chars.map(ch=>ch===' '?' ':i++<row.revealed?ch:'□').join('');
@@ -103,6 +146,11 @@ async function transaction(pool,task){
   finally{db.release();}
 }
 function registerQuickPlayStagingRoutes(app,pool,auth){
+  // Bounded cleanup: quiz answers and correct keys are transient classroom data.
+  const cleanup=()=>pool.query("DELETE FROM quickplay_live_sessions WHERE session_id IN (SELECT session_id FROM quickplay_live_sessions WHERE expires_at<now()-interval '1 day' ORDER BY expires_at LIMIT 250)")
+    .catch(err=>console.warn('QuickPlay cleanup skipped:',err.message));
+  const cleanupTimer=setInterval(cleanup,60*60*1000);
+  cleanupTimer.unref?.();
   const teacher=auth.requireSchoolRoles('TEACHER');
   const student=(req,res,next)=>req.auth?.type==='STUDENT'?next():res.status(403).json({error:'Student Portal session required.'});
   function route(method,url,role,fn){
@@ -123,6 +171,13 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
     await authorizedTeacher(db,req.auth,r.grade_key,r.section_key);
     return r;
   }
+  route('get','/api/teacher/quickplay/quiz/packs',teacher,async()=>{
+    return {packs:quizSource.packs,aiEnabled:Boolean(process.env.ATTENDIGO_QUIZ_AI_API_KEY)};
+  });
+  route('post','/api/teacher/quickplay/quiz/generate',teacher,async(req)=>{
+    const questions=await quizSource.generate(req.body?.topic,req.body?.count,req.auth.schoolId,req.auth.userId);
+    return {questions,notice:'AI questions are drafts. Review each question and answer key before starting.'};
+  });
   route('get','/api/teacher/quickplay/live',teacher,async(req)=>{
     const [g,s]=classKeys(req.query);
     await authorizedTeacher(pool,req.auth,g,s);
@@ -146,7 +201,7 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
       'UPDATE quickplay_live_sessions SET closed_at=coalesce(closed_at,now()) WHERE school_id=$1 AND grade_key=$2 AND section_key=$3 AND closed_at IS NULL',
       [req.auth.schoolId,g,s]);
     const {rows:[r]}=await db.query(
-      "INSERT INTO quickplay_live_sessions (session_id,school_id,teacher_user_id,grade_key,section_key,kind,settings,expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,now()+interval '20 minutes') RETURNING *",
+      "INSERT INTO quickplay_live_sessions (session_id,school_id,teacher_user_id,grade_key,section_key,kind,settings,expires_at,question_started_at) VALUES ($1,$2,$3,$4,$5,$6,$7,now()+interval '20 minutes',NULL) RETURNING *",
       [operationId,req.auth.schoolId,req.auth.userId,g,s,kind,JSON.stringify(settings)]);
     await db.query("DELETE FROM quickplay_live_sessions WHERE school_id=$1 AND expires_at<now()-interval '1 day'",[req.auth.schoolId]);
     return {session:await teacherView(db,r)};
@@ -160,6 +215,22 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
     }
     if(r.closed_at||new Date(r.expires_at)<=new Date())throw fail(409,'This game has ended.');
     let q='',params=[r.session_id];
+    if(r.kind==='quiz'){
+      const items=Array.isArray(r.settings?.questions)?r.settings.questions:[];
+      if(act==='start'&&r.question_started_at===null&&r.round<items.length){
+        q='UPDATE quickplay_live_sessions SET question_started_at=now(),revealed=0 WHERE session_id=$1 RETURNING *';
+      }else if(act==='reveal'&&r.question_started_at!==null&&r.round<items.length){
+        q='UPDATE quickplay_live_sessions SET revealed=1 WHERE session_id=$1 RETURNING *';
+      }else if(act==='next'&&r.question_started_at!==null&&r.round<items.length-1&&
+        (r.revealed>0||Date.now()>=new Date(r.question_started_at).getTime()+Number(r.settings.durationSeconds)*1000)){
+        q='UPDATE quickplay_live_sessions SET round=round+1,question_started_at=now(),revealed=0 WHERE session_id=$1 RETURNING *';
+      }else if(act==='finish'&&r.question_started_at!==null&&r.round===items.length-1&&
+        (r.revealed>0||Date.now()>=new Date(r.question_started_at).getTime()+Number(r.settings.durationSeconds)*1000)){
+        q='UPDATE quickplay_live_sessions SET round=round+1,question_started_at=NULL,revealed=1 WHERE session_id=$1 RETURNING *';
+      }else throw fail(409,'Start, reveal, or finish the current question before advancing.');
+      const {rows:[changed]}=await db.query(q,params);
+      return {session:await teacherView(db,changed)};
+    }
     if(act==='spin'&&r.kind==='wheel'&&Number.isInteger(req.body?.index)&&req.body.index>=0&&req.body.index<challengeTexts.length){
       q="UPDATE quickplay_live_sessions SET settings=jsonb_set(settings,'{challenge}',to_jsonb($2::text),true),round=least(round+1,100) WHERE session_id=$1 RETURNING *";
       params.push(challengeTexts[req.body.index]);
@@ -203,7 +274,15 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
     if(!Number.isInteger(req.body?.round)||req.body.round!==r.round)throw fail(409,'The game has moved to another round.');
     let answer;
     const raw=req.body?.answer;
-    if(r.kind==='vote'){
+    if(r.kind==='quiz'){
+      const items=r.settings?.questions||[];
+      const current=items[r.round];
+      const deadline=r.question_started_at?
+        new Date(r.question_started_at).getTime()+Number(r.settings.durationSeconds)*1000:0;
+      if(!current||!deadline||r.revealed>0||Date.now()>=deadline)throw fail(409,'Answers are closed for this question.');
+      if(!['0','1','2','3'].includes(raw))throw fail(400,'Choose A, B, C, or D.');
+      answer=raw;
+    }else if(r.kind==='vote'){
       if(r.revealed)throw fail(409,'Voting has ended.');
       if(!['0','1'].includes(raw))throw fail(400,'Choose an option.');
       answer=raw;
@@ -216,9 +295,12 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
       if(r.kind==='wheel'&&!r.settings.challenge)throw fail(409,'The wheel is still spinning.');
       answer='ready';
     }
+    const isQuiz=r.kind==='quiz';
+    const team=isQuiz?teamFor(r.session_id,req.auth.studentId):null;
+    const awarded=isQuiz&&Number(answer)===r.settings.questions[r.round].correctIndex?1:0;
     const {rows:[inserted]}=await db.query(
-      'INSERT INTO quickplay_live_responses(response_id,session_id,student_id,round,answer) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING response_id',
-      [responseId,id,req.auth.studentId,r.round,answer]);
+      'INSERT INTO quickplay_live_responses(response_id,session_id,student_id,round,answer,team_index,awarded_points) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING response_id',
+      [responseId,id,req.auth.studentId,r.round,answer,team,isQuiz?awarded:0]);
     const {rows:[mine]}=await db.query(
       'SELECT answer FROM quickplay_live_responses WHERE session_id=$1 AND round=$2 AND student_id=$3',
       [id,r.round,req.auth.studentId]);

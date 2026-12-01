@@ -7,6 +7,7 @@
   style.href = '/quickplay-staging.css?v=3';
   document.head.appendChild(style);
   const games = [
+    { id:'quiz',title:'Quiz Battle',icon:'🏆',note:'Real A–D quiz battles with live team scores.',short:'Questions ready. Classmates compete.',how:['Pick a ready-to-play quiz or review AI-generated questions.','Start live, then begin the first question after students join.','Reveal the answer and advance until a winning team is announced.'] },
     { id:'wheel', title:'Mystery Wheel', icon:'🎡', note:'Spin a real wheel. Discover a challenge.', short:'Spin. Surprise. Share.', how:['Spin to pick a classroom challenge.','Let a learner or team respond.','Spin again for a fresh prompt.'] },
     { id:'sprint', title:'Team Sprint', icon:'🚀', note:'Race across the screen as teams earn points.', short:'Two teams. One finish line.', how:['Ask a question aloud or set a task.','Award a point for a thoughtful response.','The first team to reach five points wins.'] },
     { id:'vote', title:'This or That', icon:'⚡', note:'Put two choices head-to-head.', short:'Two choices. Instant discussion.', how:['Enter two options before the round.','Students vote by raising hands.','Tap the matching choice to tally, then reveal the result.'] },
@@ -51,10 +52,11 @@
     if (!games.some(g => g.id===kind)) return;
     if(state.game&&state.game!==kind)void window.AttendigoQuickPlayLiveStaging?.end(state,render);
     state.game=kind; state.project=false; resetTimer(); render();
+    if(kind==='quiz')window.AttendigoQuizBattleStaging?.enter(render);
   }
   function gameLauncher() {
     return '<div class="qp-intro"><div><h2>Pick a game. Make the room come alive.</h2>'+
-      '<p>Four quick classroom games. No questionnaire, no file upload, and no long setup.</p></div>'+
+      '<p>Five quick classroom games. Pick a prepared quiz, or play without writing questions.</p></div>'+ 
       '<span class="qp-chip">✦ Ready in seconds</span></div>'+
       '<div class="qp-game-grid">'+games.map((game,i) =>
       '<button type="button" class="qp-game-card" data-game="'+game.id+'" data-qp="game">'+
@@ -152,19 +154,21 @@
   function stage() {
     const game=view();
     if(!game) return gameLauncher();
-    const board = {wheel:wheelBoard,sprint:sprintBoard,vote:voteBoard,detective:detectiveBoard}[game.id]();
+    const board = {wheel:wheelBoard,sprint:sprintBoard,vote:voteBoard,detective:detectiveBoard,quiz:()=>window.AttendigoQuizBattleStaging?.board()||'<p>Quiz module unavailable.</p>'}[game.id]();
     const livePanel=window.AttendigoQuickPlayLiveStaging?.panel(state,game)||'';
     const timerActions='<div class="qp-info"><h3>⏱ Keep it quick</h3><p>Set a short activity timer.</p>'+
       durationButtons()+'<div class="qp-actions">'+
       button(state.running?'Pause timer':state.done?'Restart timer':state.remaining<state.duration?'Resume timer':'Start timer',
         'timer-toggle','',true)+button('↺','timer-reset',' aria-label="Reset timer"')+'</div></div>';
     const how='<div class="qp-info"><h3>How to play</h3><ol class="qp-how">'+game.how.map(s=>'<li>'+html(s)+'</li>').join('')+'</ol></div>';
-    const canPresent=!(game.id==='detective'&&!state.detective.started);
+    const canPresent=!(game.id==='detective'&&!state.detective.started)&&
+      !(game.id==='quiz'&&!window.AttendigoQuickPlayLiveStaging?.active(state));
     return '<div class="qp-stage-header">'+
       '<button type="button" class="qp-stage-back" data-qp="home">← All games</button>'+
-      '<span class="qp-stage-name">'+game.icon+' '+html(game.title)+'</span>'+timerView()+'</div>'+
+      '<span class="qp-stage-name">'+game.icon+' '+html(game.title)+'</span>'+
+      (game.id==='quiz'?'<span class="qp-chip">⚡ Quick Battle</span>':timerView())+'</div>'+
       '<div class="qp-gameplay"><section class="qp-playboard" data-mode="'+game.id+'">'+board+'</section>'+
-      '<aside class="qp-sidebar">'+livePanel+timerActions+how+'<div class="qp-info">'+
+      '<aside class="qp-sidebar">'+livePanel+(game.id==='quiz'?'':timerActions)+how+'<div class="qp-info">'+
       '<h3>🖥️ Classroom screen</h3><p>Show only this game, enlarged for your class.</p>'+
       button(state.project?'Exit Classroom View':'▶ Classroom View', 'present',
         (canPresent?'':' disabled')+' data-variant="accent" data-full="true"')+
@@ -241,6 +245,7 @@
     const act=el.dataset.qp;
     const v=el.dataset.value;
     if(act.startsWith('live-')){window.AttendigoQuickPlayLiveStaging?.handle(act,state,render);return;}
+    if(act.startsWith('quiz-')){window.AttendigoQuizBattleStaging?.handle(act,event,state,render);return;}
     if(act==='close'){dialog.close();return;}
     if(act==='game'){openGame(el.closest('[data-game]')?.dataset.game);return;}
     if(act==='home'){
@@ -300,6 +305,7 @@
       state.project=false;state.detective.started=false;state.detective.revealed=0;render();}
   });
   dialog.addEventListener('input',event=>{
+    window.AttendigoQuizBattleStaging?.input(event);
     const label=event.target.dataset.qpLabel;
     if(['0','1'].includes(label))state.vote.labels[Number(label)]=event.target.value.slice(0,45);
     if(event.target.matches('[data-qp-secret]'))state.detective.secret=event.target.value.slice(0,40);
@@ -331,5 +337,5 @@
   new MutationObserver(mount).observe(document.body,{childList:true,subtree:true});
   mount();
   window.AttendigoQuickPlayLiveStaging?.attach(()=>state,render);
-  window.AttendigoQuickPlayStaging={version:3,open(){state=fresh();render();if(!dialog.open)dialog.showModal();}};
+  window.AttendigoQuickPlayStaging={version:4,open(){state=fresh();render();if(!dialog.open)dialog.showModal();}};
 })();

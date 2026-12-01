@@ -1,0 +1,90 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {packs,validate}=require('../quickplay-quiz-staging');
+const {settingsFor,publicSession}=require('../quickplay-staging-routes');
+const root=path.join(__dirname,'..');
+
+test('ready-made Quiz Battle packs are complete and unambiguous',()=>{
+  assert.ok(packs.length>=3);
+  for(const pack of packs){
+    assert.equal(pack.questions.length,5,pack.id);
+    assert.deepEqual(validate(pack.questions),pack.questions,pack.id);
+    for(const q of pack.questions){
+      assert.equal(q.choices.length,4);
+      assert.ok(Number.isInteger(q.correctIndex));
+      assert.ok(q.explanation.length>10);
+    }
+  }
+});
+
+test('server rejects incomplete questions, copied answer choices and unauthorized durations',()=>{
+  const questions=packs[0].questions.slice(0,3);
+  assert.deepEqual(settingsFor('quiz',{questions,durationSeconds:20}).questions,questions);
+  assert.throws(()=>settingsFor('quiz',{questions,durationSeconds:999}),/15, 20, or 30/);
+  assert.throws(()=>settingsFor('quiz',{questions:[],durationSeconds:20}),/3 to 5/);
+  assert.throws(()=>settingsFor('quiz',{questions:[...questions.slice(0,2),{...questions[2],choices:['same','same','same','same']}],durationSeconds:20}),/distinct/);
+  assert.throws(()=>settingsFor('quiz',{questions:[...questions.slice(0,2),{...questions[2],correctIndex:4}],durationSeconds:20}),/correct answer/);
+});
+
+function row(override={}){
+  return {
+    session_id:'test-quiz',kind:'quiz',round:0,question_started_at:null,revealed:0,
+    settings:{questions:packs[0].questions.slice(0,3),durationSeconds:20},
+    expires_at:new Date(Date.now()+120000),score_a:0,score_b:0,...override
+  };
+}
+const stats={
+  counts:{'0':5,'1':7,'2':3},responded:15,mine:'1',myTeam:0,myScore:0,teamScores:[0,0]
+};
+
+test('waiting student sees no question or answer key before the teacher starts',()=>{
+  const student=publicSession(row(),stats,false);
+  assert.equal(student.quiz.question,null);
+  assert.equal(student.quiz.startedAt,null);
+  assert.equal(JSON.stringify(student).includes('correctIndex'),false);
+});
+
+test('live student sees choices but not the correct answer or response distribution',()=>{
+  const active=row({question_started_at:new Date()});
+  const student=publicSession(active,stats,false);
+  assert.equal(student.quiz.question.choices.length,4);
+  assert.equal(student.quiz.question.correctIndex,undefined);
+  assert.equal(student.quiz.question.explanation,undefined);
+  assert.deepEqual(student.counts,{});
+  assert.deepEqual(student.quiz.counts,{});
+  assert.equal(student.quiz.myCorrect,undefined);
+  const teacher=publicSession(active,stats,true);
+  assert.ok(Number.isInteger(teacher.quiz.question.correctIndex));
+});
+
+test('reveal shows correct answer and team points, then final summary',()=>{
+  const active=row({revealed:1,question_started_at:new Date()});
+  const student=publicSession(active,{...stats,teamScores:[3,2]},false);
+  assert.equal(student.quiz.question.correctIndex,packs[0].questions[0].correctIndex);
+  assert.deepEqual(student.quiz.scores,[3,2]);
+  assert.deepEqual(student.quiz.counts,stats.counts);
+  assert.equal(student.quiz.myCorrect,Number(stats.mine)===packs[0].questions[0].correctIndex);
+  const final=publicSession(row({round:3,revealed:1}),{...stats,teamScores:[8,7]},false);
+  assert.equal(final.quiz.finished,true);
+  assert.equal(final.quiz.question,null);
+  assert.deepEqual(final.quiz.scores,[8,7]);
+});
+
+test('student, teacher, and migration assets are connected in staging',()=>{
+  const teacher=fs.readFileSync(path.join(root,'public/portal.html'),'utf8');
+  const student=fs.readFileSync(path.join(root,'public/student-portal.html'),'utf8');
+  const game=fs.readFileSync(path.join(root,'public/quickplay-staging.js'),'utf8');
+  const studentGame=fs.readFileSync(path.join(root,'public/quickplay-student-staging.js'),'utf8');
+  const migration=fs.readFileSync(path.join(root,'migrations/108_quickplay_quiz_battle.sql'),'utf8');
+  const migrationRunner=fs.readFileSync(path.join(root,'scripts/migrate.js'),'utf8');
+  assert.match(teacher,/quickplay-quiz-battle-staging\.js/);
+  assert.match(student,/quickplay-student-staging\.js\?v=2/);
+  assert.match(game,/id:'quiz'/);
+  assert.match(studentGame,/function quizMarkup/);
+  assert.match(migration,/quickplay_live_sessions_kind_check/);
+  assert.match(migration,/question_started_at/);
+  assert.match(migrationRunner,/108_quickplay_quiz_battle\.sql/);
+});
