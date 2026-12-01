@@ -51,4 +51,22 @@ const hasAi=()=>require('./quickplay-cloudflare-visual-staging').available();
 async function generate(topic,count,schoolId,userId,priorPrompts=[]){
  return require('./quickplay-cloudflare-visual-staging').generateTopic(topic,count,schoolId,userId,fetch,priorPrompts);
 }
-module.exports={packs,validate,generate,hasAi};
+// Local diagnostic tooling retains bounded PDF validation, not provider upload.
+const MAX_PDF_BYTES=3*1024*1024;
+const fail=(status,message)=>Object.assign(new Error(message),{status});
+function validatePdf(filename,pdfBase64){
+ if(typeof filename!=='string'||!filename.toLowerCase().endsWith('.pdf')||filename.length<5||filename.length>120)
+  throw bad('Choose a PDF file with a .pdf extension.');
+ if(typeof pdfBase64!=='string'||pdfBase64.length<100||
+    pdfBase64.length>Math.ceil(MAX_PDF_BYTES*4/3)+12||
+    !/^[A-Za-z0-9+/]+={0,2}$/.test(pdfBase64))
+  throw fail(413,'PDF must be a valid file smaller than 3 MB.');
+ const bytes=Buffer.from(pdfBase64,'base64');
+ if(bytes.length<90||bytes.length>MAX_PDF_BYTES)throw fail(413,'PDF must be smaller than 3 MB.');
+ if(bytes.subarray(0,5).toString('ascii')!=='%PDF-'||
+     !bytes.subarray(-2048).toString('latin1').includes('%%EOF'))
+  throw bad('The selected file is not a complete PDF document.');
+ const safeName=filename.replace(/[^a-zA-Z0-9._ -]/g,'_').slice(0,90);
+ return {bytes,filename:safeName};
+}
+module.exports={packs,validate,generate,hasAi,validatePdf,MAX_PDF_BYTES};
