@@ -32,9 +32,9 @@
        <label>Purpose<textarea name="purpose" maxlength="1000" required minlength="3" rows="2"></textarea></label>
        <label>Destination<input name="destination" maxlength="300" required minlength="2"></label>
        <label>Start date (Philippine time)<input name="startsAt" type="date" required></label>
-       <label>Start time (AM/PM)<input name="startClock" type="text" placeholder="e.g. 8:00 AM" maxlength="9" required></label>
+       <label>Start time (Philippine time)<input name="startClock" type="time" step="60" required></label>
        <label>End date (Philippine time)<input name="endsAt" type="date" required></label>
-       <label>End time (AM/PM)<input name="endClock" type="text" placeholder="e.g. 5:00 PM" maxlength="9" required></label>
+       <label>End time (Philippine time)<input name="endClock" type="time" step="60" required></label>
        <button class="primary-button" type="submit">Submit OB request</button>
       </form>
     </details>
@@ -233,8 +233,9 @@
    if(!form.reportValidity())return;
    const values=new FormData(form);
    const toManilaIso=s=>{const value=new Date(s+':00+08:00');if(!Number.isFinite(value.getTime()))throw Error('Invalid date');return value.toISOString();};
-   const startClock=parseClock(values.get('startClock')),endClock=parseClock(values.get('endClock'));
-   if(!startClock||!endClock){say('Enter start and end times with AM or PM, e.g. 8:00 AM or 5:00 PM.',true);return;}
+   const readTime=value=>/^([01]\d|2[0-3]):[0-5]\d$/.test(String(value??''))?String(value):null;
+   const startClock=readTime(values.get('startClock')),endClock=readTime(values.get('endClock'));
+   if(!startClock||!endClock){say('Select valid start and end times.',true);return;}
    let body;
    try{body={purpose:String(values.get('purpose')).trim(),destination:String(values.get('destination')).trim(),
     startsAt:toManilaIso(String(values.get('startsAt'))+'T'+startClock),endsAt:toManilaIso(String(values.get('endsAt'))+'T'+endClock)};}
