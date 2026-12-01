@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v521-priority-signin-responsive-layout";
+const CACHE = "attendigo-v522-leave-native-field-layout";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -135,11 +135,11 @@ const SHELL = [
   "/attendigo-help-guide.js?v=7",
   "/platform-help-center.js?v=2",
   "/attendigo-help.css?v=7",
-  "/staff-leave-ui.js?v=14",
+  "/staff-leave-ui.js?v=15",
   "/leave-approval-inbox.js?v=4",
   "/leave-approval-inbox.css?v=3",
   "/attendigo-presenter-nav.js?v=1",
-  "/staff-leave-ui.css?v=8",
+  "/staff-leave-ui.css?v=9",
   "/leave-status-indicator.css?v=1",
   "/department-workspace.css?v=1",
   "/department-workspace.js?v=6",

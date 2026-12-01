@@ -156,3 +156,67 @@ async function auditAuthenticatedPortal(page, role, engine) {
   console.log(role+' '+engine+' authenticated responsive geometry: '+report.length+' states passed');
 }
 module.exports={auditAuthenticatedPortal};
+
+/* Exercise the real Leave Request dialog, not a synthetic AppDialog.
+   All accounts and records in this test are disposable; never submit. */
+async function auditLeaveRequest(page,engine) {
+  const original=page.viewportSize();
+  const dir=path.join(process.env.ATTENDIGO_UI_ARTIFACT_DIR || 'test-artifacts/responsive-layout',engine,'TEACHER','leave-request');
+  fs.mkdirSync(dir,{recursive:true});
+  const report=[];
+  const failures=[];
+  const dialog=page.locator('#staffLeaveDialog');
+  await page.locator('#staffLeaveNav').waitFor({state:'attached',timeout:15000});
+  await page.locator('#staffLeaveNav').evaluate(button=>button.click());
+  await dialog.waitFor({state:'visible',timeout:15000});
+  try {
+    const form=dialog.locator('#leaveNewForm');
+    await form.waitFor({state:'attached',timeout:15000});
+    await dialog.locator('.leave-start-application > summary').click();
+    await form.waitFor({state:'visible',timeout:15000});
+    const dates=form.locator('fieldset').first();
+    for(const [label,width,height] of [['iphone',375,812],['ipad-portrait',820,1180],['ipad-split-view',1000,800],['ipad-landscape',1180,820],['desktop',1440,900]]) {
+      await page.setViewportSize({width,height});
+      for(const populated of [false,true]){
+        await form.locator('[name=startDate]').fill(populated?'2026-12-01':'');
+        await form.locator('[name=endDate]').fill(populated?'2026-12-01':'');
+        await dates.scrollIntoViewIfNeeded();
+        await settle(page);
+        const row=await dates.evaluate(group=>{
+          const issues=[];
+          const grid=group.querySelector('.leave-field-grid');
+          const controls=[...group.querySelectorAll('input[type=date],select')];
+          if(!grid||controls.length!==4)return{issues:['Expected four native controls in actual Leave Request grid'],controlCount:controls.length};
+          const bounds=el=>el.getBoundingClientRect();
+          const describe=el=>({name:el.name,x:bounds(el).x,y:bounds(el).y,width:bounds(el).width,height:bounds(el).height});
+          const contained=(child,parent)=>{const a=bounds(child),b=bounds(parent);return a.left>=b.left-1&&a.right<=b.right+1&&a.top>=b.top-1&&a.bottom<=b.bottom+1;};
+          for(const c of controls){
+            if(!contained(c,c.closest('label')))issues.push(c.name+' overflows label');
+            if(!contained(c,grid)||!contained(c,group))issues.push(c.name+' overflows leave fieldset');
+            if(bounds(c).height<44)issues.push(c.name+' smaller than touch target');
+          }
+          for(let i=0;i<controls.length;i++)for(let j=i+1;j<controls.length;j++){
+            const a=bounds(controls[i]),b=bounds(controls[j]);
+            if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1)issues.push(controls[i].name+' overlaps '+controls[j].name);
+          }
+          const dialog=group.closest('dialog'),body=dialog.querySelector('.leave-body');
+          if(body.scrollWidth>body.clientWidth+1)issues.push('Leave dialog horizontal overflow');
+          const help=group.querySelector('.leave-help');
+          if(help&&bounds(help).width<bounds(grid).width-2)issues.push('Half-day guidance is not full width');
+          return{issues,controlCount:controls.length,controls:controls.map(describe),viewport:innerWidth,gridWidth:bounds(grid).width};
+        });
+        const name=label+(populated?'-filled':'-empty');
+        report.push({name,...row});
+        if(row.issues.length)failures.push(name+': '+row.issues.join('; '));
+        await page.screenshot({path:path.join(dir,name+'.png'),animations:'disabled',scale:'css',timeout:10000});
+        fs.writeFileSync(path.join(dir,'geometry.json'),JSON.stringify(report,null,2));
+      }
+    }
+  } finally {
+    if(original)await page.setViewportSize(original);
+    if(await dialog.isVisible())await dialog.evaluate(el=>el.close());
+  }
+  assert.deepEqual(failures,[],engine+' real Leave Request form geometry failures');
+  console.log(engine+' actual authenticated Leave Request: '+report.length+' empty/filled states passed');
+}
+module.exports.auditLeaveRequest=auditLeaveRequest;

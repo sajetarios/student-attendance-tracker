@@ -1,5 +1,5 @@
 {
-  "review": "2026-12-01: reviewed responsive stylesheet reference and login asset version changes; verified unchanged guide selectors, role access and offline authorization logic.",
+  "review": "2026-12-01: reviewed leave request presentation-only fieldset wrappers and versioned assets; verified unchanged guide selectors, role access and submission logic. Official Business source remains pending its separate guide review.",
   "topics": [
     "class-attendance",
     "gate-scan",
@@ -41,11 +41,11 @@
     "public/leave-approval-inbox.js": "97c3ab497703a7671216750b4f52e0f2b3427c54",
     "public/manual-folio.js": "eb17541da0828e15c303998f9f9045f8b23d6d6d",
     "public/offline-lifecycle.js": "a2ca4d984c22c1d4c9037ff1317f9f673d8cb74c",
-    "public/portal.html": "5d53b947e918fd1f0a51f044c671abd0fcd74373",
+    "public/portal.html": "77011b6dd6d51783b42081d1ac5be042951bec93",
     "public/portal.js": "1fd581b1ac2e8602905d1ea636d4c0fee6d52c53",
     "public/schedule-workspace-ui.js": "7f495b97b64a0c1eb1566ee53711dee7b3ac7e18",
     "public/session-guard.js": "22e7f5c4860c06eeffda140d69f33fb051cf2229",
-    "public/staff-leave-ui.js": "2659d7df1c876d8949bbcca842957be34b085119",
+    "public/staff-leave-ui.js": "4bd851584215838829dd8889ef4f746976d603cb",
     "public/staff-lunch-ui.js": "185bb428888bfdfab542824e297059f0712dfc64",
     "public/staff-ob-ui.js": "18e904afe2e1f28586c862083f1f3b56e0cf9790",
     "public/student-portal-accounts.js": "022ba2378e5fa8a2a4a0286e72d7df723697a135",

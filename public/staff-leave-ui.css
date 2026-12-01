@@ -117,14 +117,15 @@
  #staffLeaveDialog .leave-header{gap:8px}
 }
 
-/* Each fieldset establishes its own tracks. Inheriting the outer form's resolved
-   columns makes the inner content wider than the fieldset padding box in Safari. */
+/* Fieldset is a semantic group, not a layout grid. WebKit's anonymous
+   fieldset content box and nested grid labels can expand native date inputs
+   beyond the visible track. Put the grid in an ordinary block and use
+   column flex labels, so no intrinsic grid track can widen a control. */
 #staffLeaveDialog #leaveNewForm fieldset{
  grid-column:1/-1;
- display:grid;
- grid-template-columns:repeat(2,minmax(0,1fr));
- gap:13px;
+ display:block;
  min-width:0;
+ min-inline-size:0;
  width:100%;
  max-width:100%;
  margin:0;
@@ -132,24 +133,76 @@
  border:1px solid #dbe5ed;
  border-radius:10px;
 }
-#staffLeaveDialog #leaveNewForm fieldset > label{
+#staffLeaveDialog #leaveNewForm .leave-field-grid{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ align-items:start;
+ gap:13px;
+ width:100%;
+ max-width:100%;
+ min-width:0;
+}
+#staffLeaveDialog #leaveNewForm .leave-field-grid > *{
+ min-width:0;
+ max-width:100%;
+}
+#staffLeaveDialog #leaveNewForm .leave-field-grid > label{
+ display:flex;
+ flex-direction:column;
+ align-items:stretch;
+ align-self:start;
+ gap:6px;
  width:100%;
  min-width:0;
+ min-inline-size:0;
  max-width:100%;
  justify-self:stretch;
+ overflow-wrap:anywhere;
 }
-#staffLeaveDialog #leaveNewForm fieldset > label > input,
-#staffLeaveDialog #leaveNewForm fieldset > label > select,
-#staffLeaveDialog #leaveNewForm fieldset > label > textarea{
+#staffLeaveDialog #leaveNewForm .leave-field-grid > label > input,
+#staffLeaveDialog #leaveNewForm .leave-field-grid > label > select,
+#staffLeaveDialog #leaveNewForm .leave-field-grid > label > textarea{
+ display:block;
  width:100%;
+ inline-size:100%;
  max-width:100%;
+ max-inline-size:100%;
  min-width:0;
+ min-inline-size:0;
  box-sizing:border-box;
+ margin:0;
 }
-#staffLeaveDialog #leaveNewForm legend{font-weight:650;padding:0 5px}
+#staffLeaveDialog #leaveNewForm .leave-field-grid > label > :is(input[type=date],select){
+ block-size:max(46px,2.9em);
+ min-block-size:46px;
+ padding:10px 11px;
+ line-height:1.4;
+}
+#staffLeaveDialog #leaveNewForm .leave-field-grid input[type=date]::-webkit-date-and-time-value{
+ min-width:0;
+ min-inline-size:0;
+ text-align:start;
+}
+#staffLeaveDialog #leaveNewForm .leave-field-grid > .leave-help{grid-column:1/-1}
+#staffLeaveDialog #leaveNewForm legend{font-weight:650;padding:0 5px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 @media(max-width:700px){
- #staffLeaveDialog #leaveNewForm fieldset{grid-template-columns:minmax(0,1fr)}
- #staffLeaveDialog #leaveNewForm fieldset > label{grid-column:1/-1}
+ #staffLeaveDialog #leaveNewForm .leave-field-grid{grid-template-columns:minmax(0,1fr)}
+ #staffLeaveDialog #leaveNewForm .leave-field-grid > label{grid-column:1/-1}
+}
+@media(pointer:coarse){
+ #staffLeaveDialog #leaveNewForm .leave-field-grid > label > :is(input:not([type=file]),select,textarea){font-size:max(16px,1rem)}
+}
+/* iOS-native date controls retain type=date, value, validation and picker
+   behavior; remove only the OS-drawn outer bevel that can overrun its box.
+   Desktop date controls and all native selects keep their normal appearance. */
+@supports (-webkit-touch-callout:none){
+ #staffLeaveDialog #leaveNewForm .leave-field-grid input[type=date]{
+  -webkit-appearance:none;
+  appearance:none;
+  box-sizing:border-box;
+  min-width:0;
+  max-width:100%;
+ }
 }
 
 /* Contextual CSC Form No. 6 leave guidance: contained, readable on phones. */

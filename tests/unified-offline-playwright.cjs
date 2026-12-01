@@ -370,7 +370,9 @@ async function main() {
 
         // Check each authenticated role, not just the final Gatekeeper session.
         if (process.env.ATTENDIGO_UI_LAYOUT_AUDIT === '1') {
-          await require('./support/responsive-portal-geometry.cjs').auditAuthenticatedPortal(onlinePage, roleName, engineName);
+          const layoutAudit=require('./support/responsive-portal-geometry.cjs');
+          await layoutAudit.auditAuthenticatedPortal(onlinePage, roleName, engineName);
+          if(roleName==='TEACHER')await layoutAudit.auditLeaveRequest(onlinePage,engineName);
         }
 
         // Capture online native signature & probe

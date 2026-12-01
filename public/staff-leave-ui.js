@@ -222,14 +222,14 @@
     '<div class="leave-form-intro"><span>Complete this application first. After saving, use the <strong>Print prefilled CSC Form No. 6</strong> action on your request. Leave credit balances are maintained by your school\'s external HR system.</span>'+
     '<a class="leave-btn" href="/leave-form6.html?template=1" target="_blank" rel="noopener">View blank CSC Form No. 6</a></div>'+
     '<form id="leaveNewForm" class="leave-form">'+
-    '<fieldset><legend>Leave type and dates</legend>'+
+    '<fieldset><legend>Leave type and dates</legend><div class="leave-field-grid">'+
     select('leaveType','Type of leave',docTypes)+
     '<p class="leave-sick-guidance" role="status" aria-live="polite"></p>'+ 
     '<p class="leave-type-guidance" role="status" aria-live="polite"></p>'+
     textInput('startDate','Start date',true,'date')+textInput('endDate','End date',true,'date')+
     select('leaveSession','Duration',[['FULL','Full day(s)'],['AM','Morning only (half-day)'],['PM','Afternoon only (half-day)']])+
     '<p class="leave-help">Half-day: select the same date for start and end. Available for eligible sick, vacation or VSC leave, subject to official certification.</p>'+
-    '</fieldset><fieldset><legend>Reason and details</legend>'+
+    '</div></fieldset><fieldset><legend>Reason and details</legend><div class="leave-field-grid">'+
     '<label>Reason / purpose (required)<textarea name="reason" rows="2" minlength="3" maxlength="1000" required placeholder="Briefly explain the purpose of your leave"></textarea></label>'+
     '<div class="leave-birthday-advice" role="status" aria-live="polite" hidden>'+
     '<span class="leave-birthday-message"></span>'+
@@ -242,13 +242,13 @@
     '<label><input type="radio" name="commutation" value="REQUESTED">Requested</label>'+
     '</div></div>'+
     '<p id="leaveCommutationHelp" class="leave-commutation-help" role="status" aria-live="polite">Keep Not requested unless commutation is permitted for your leave type. Attendigo does not process payments.</p>'+
-    '</fieldset><fieldset><legend>Supporting documents (optional at filing)</legend>'+
+    '</div></fieldset><fieldset><legend>Supporting documents (optional at filing)</legend><div class="leave-field-grid">'+
     fileInput('supportingDocument','Attach a PDF, JPG or PNG (up to 4 MB)')+
     select('supportingKind','Supporting-document type (when a file is attached)',[
      ['','No document attached'],['APPLICATION','Application / general evidence'],['MEDICAL','Medical certificate / clearance'],
      ['AFFIDAVIT','Notarized affidavit if no medical consultation']])+
     '<p class="leave-attachment-help" role="status" aria-live="polite">No file attached. You can submit now, subject to any supporting documents the School Admin may request.</p>'+
-    '</fieldset><button type="submit" class="leave-primary">Submit for review</button></form>';
+    '</div></fieldset><button type="submit" class="leave-primary">Submit for review</button></form>';
    const leaveTypeControl=details.querySelector('[name=leaveType]');
    const sickInfo=details.querySelector('.leave-sick-guidance');
    const typeInfo=details.querySelector('.leave-type-guidance');
