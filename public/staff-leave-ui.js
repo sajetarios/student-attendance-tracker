@@ -489,6 +489,12 @@
      (r.externalReference?'<p>Approval reference: '+esc(r.externalReference)+'</p>':'')+
      '<div class="leave-actions"></div>';
     const buttons=card.querySelector('.leave-actions');
+    const classCoverage=['APPROVED','PENDING_HEAD','PENDING_ADMIN','PENDING_EXTERNAL'].includes(r.status)
+     ?window.AttendigoLeaveInbox?.coveragePanel(r,{user,call,action,message},{
+      propose:user.role==='DEPARTMENT_HEAD'&&r.status==='PENDING_HEAD'&&r.staffUserId!==user.userId,
+      assign:user.role==='DEPARTMENT_HEAD'&&r.status==='APPROVED'&&r.staffUserId!==user.userId
+     }):null;
+    if(classCoverage)card.append(classCoverage.panel);
     buttons.append(buttonFor('Print prefilled CSC Form No. 6',()=>{
      window.open('/leave-form6.html?requestId='+encodeURIComponent(r.requestId),'_blank');
     }));
@@ -526,7 +532,7 @@
      action('Saving review',()=>call('/requests/'+r.requestId+'/'+endpoint,'POST',{decision,note,...request}));
     }
     if(user.role==='DEPARTMENT_HEAD'&&r.status==='PENDING_HEAD'&&r.staffUserId!==user.userId){
-     buttons.append(buttonFor('Recommend',()=>review('recommend','FORWARD')));
+     buttons.append(buttonFor('Recommend',()=>review('recommend','FORWARD',{coveragePlan:classCoverage?.plan()||[]})));
      buttons.append(buttonFor('Decline at department',()=>review('recommend','REJECT')));
     }
     if(r.status==='PENDING_EXTERNAL'&&r.staffUserId!==user.userId&&
