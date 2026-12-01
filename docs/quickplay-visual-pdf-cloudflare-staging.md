@@ -41,3 +41,10 @@ The raw PDF is **never uploaded to AttendiGo or Cloudflare by this visual path**
 3. Staging deployment live, tested and without errors.
 4. Verify that `ATTENDIGO_CF_EVAL_ONCE=0` stays off; no other one-shot diagnostic jobs should execute.
 5. Keep official production `attendigo.tech` untouched until repeated real teacher tests and a separate approval.
+
+## Smart assessment update (staging)
+- AI suggests bounded structured chart or process data, not executable markup. The browser renders AttendiGo-themed images and can crop the original selected page locally. Check every source value, label, axis and shape in private review. Only the selected visual is attached to the live question.
+- Build 1–100 questions in batches (visual PDF: at most 5 per request, other AI modes: at most 10); existing quota caps remain. Drafts survive failed requests, and teachers can add, edit, remove and reorder questions. Current starter packs retain their own item limits. Aggregate image payload is capped at 7 MB of encoded image data. Longer live sessions scale with item count and per-question timer.
+- No official gradebook writes, self-paced examination or persistent quiz library are introduced by this change. Real Cloudflare output still requires live teacher verification.
+
+The consolidated studio retains the full-screen page-selection wizard, individual leaderboard, 25 MiB local PDF cap, and incremental drafts. The current AI provider caps are unchanged.

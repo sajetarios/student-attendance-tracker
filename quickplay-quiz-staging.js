@@ -31,7 +31,8 @@ const packs=[
 ]}];
 const bad=m=>Object.assign(new Error(m),{status:400});
 function validate(questions){
- if(!Array.isArray(questions)||questions.length<3||questions.length>10)throw bad('Choose 3 to 10 reviewed questions.');
+ if(!Array.isArray(questions)||questions.length<1||questions.length>100)throw bad('Choose 1 to 100 reviewed questions.');
+ if(questions.reduce((n,x)=>n+(typeof x?.visual?.dataUrl==='string'?x.visual.dataUrl.length:0),0)>7000000)throw bad('This quiz has too many large images. Reduce image count or split the assessment.');
  return questions.map((q,i)=>{
   if(!q||typeof q!=='object')throw bad('Question '+(i+1)+' is incomplete.');
   const prompt=typeof q.prompt==='string'?q.prompt.trim():'';
@@ -53,7 +54,7 @@ const privatePattern=/\b\d{12}\b|\b09\d{9}\b|\+63[\s-]?9\d{9}\b|[a-z0-9.+_-]+@[a
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 const hasAi=()=>Boolean(process.env.ATTENDIGO_QUIZ_AI_API_KEY);
 function assertCount(count){
- if(!Number.isInteger(count)||count<3||count>10)throw bad('Choose 3 to 10 questions.');
+ if(!Number.isInteger(count)||count<1||count>10)throw bad('Generate 1 to 10 questions per batch.');
 }
 function validatePdf(filename,pdfBase64){
  if(typeof filename!=='string'||!filename.toLowerCase().endsWith('.pdf')||filename.length<5||filename.length>120)
