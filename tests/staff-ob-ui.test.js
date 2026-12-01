@@ -67,3 +67,28 @@ test('OB time input requires AM or PM and preserves canonical 24-hour values',()
  for(const invalid of ['17:45','0:00 AM','13:00 PM','5:60 PM','5:00'])assert.equal(parseClock(invalid),null);
  assert.match(ui,/Actual completion time \(AM\/PM\)/);assert.match(ui,/parseClock\(form.time\)/);
 });
+
+test('compact OB inbox pages matching requests and keeps coverage lazy',()=>{
+ const vm=require('node:vm');
+ const start=ui.indexOf(' const OB_PAGE_SIZE=');
+ const end=ui.indexOf(' async function init(user)',start);
+ const source=ui.slice(start,end);
+ const {matchesOb,pageSlice,dateRange,classDate}=vm.runInNewContext(source+';({matchesOb,pageSlice,dateRange,classDate})',{date:value=>String(value)});
+ const items=Array.from({length:37},(_,i)=>({staffName:'Teacher '+i,purpose:i%2?'Seminar':'Meeting',destination:'School',status:i%3?'APPROVED':'PENDING_HEAD',startsAt:'2026-12-02T08:28:00+08:00',endsAt:'2026-12-02T10:28:00+08:00'}));
+ assert.equal(pageSlice(items,0).rows.length,12);
+ assert.equal(pageSlice(items,2).rows.length,12);
+ assert.equal(pageSlice(items,99).rows.length,1);
+ assert.equal(pageSlice([],5).current,0);
+ assert.equal(items.filter(ob=>matchesOb(ob,'pending','')).length,13);
+ assert.equal(items.filter(ob=>matchesOb(ob,'all','seminar school')).length,18);
+ assert.equal(items.filter(ob=>matchesOb(ob,'all','2026-12-02')).length,37);
+ assert.equal(matchesOb({...items[1],completionStatus:'VERIFIED'},'completed',''),true);
+ assert.match(dateRange(items[0].startsAt,items[0].endsAt),/8:28.*10:28/);
+ assert.doesNotMatch(classDate('2026-12-02T00:00:00.000Z'),/T00:00/);
+ assert.match(ui,/createElement\('details'\)/);
+ assert.match(ui,/item.addEventListener\('toggle'/);
+ assert.match(ui,/if\(!item.open\|\|item.hidden\)return/);
+ assert.match(ui,/if\(other!==item\)other.open=false/);
+ assert.doesNotMatch(ui,/requests.indexOf\(ob\)<10|indexOf\(ob\)<8/);
+ assert.match(ui,/if\(previewMode&&kind==='recommend'&&decision==='RECOMMEND'&&!previewReady\)/);
+});
