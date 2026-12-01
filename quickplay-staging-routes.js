@@ -173,7 +173,7 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
     }else if(act==='reveal'&&r.kind==='vote'){
       q='UPDATE quickplay_live_sessions SET revealed=1 WHERE session_id=$1 RETURNING *';
     }else if(act==='reveal'&&r.kind==='detective'){
-      q="UPDATE quickplay_live_sessions SET revealed=least(revealed+1,length(regexp_replace(settings->>'secret','[[:space:]]','','g'))) WHERE session_id=$1 RETURNING *";
+      q="UPDATE quickplay_live_sessions SET revealed=least(revealed+1,length(regexp_replace(settings->>'secret','[[:space:]]','','g'))),round=least(round+1,100) WHERE session_id=$1 RETURNING *";
     }else if(act==='reset'&&r.kind==='detective'&&r.round<100){
       q='UPDATE quickplay_live_sessions SET revealed=0,round=round+1 WHERE session_id=$1 RETURNING *';
     }else throw fail(400,'Invalid game action.');
