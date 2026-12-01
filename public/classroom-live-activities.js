@@ -380,7 +380,8 @@
       return `<section class="ctk-panel ctk-stack cla-stage">
         <div class="ctk-inline"><span class="ctk-badge">${activity.open ? 'Live' : 'Closed'}</span>
         ${kind === 'flash' ? `<span>Question ${activity.round + 1}</span>${activity.open ? timer(activity.endsAt) : ''}` : ''}
-        ${kind === 'brain' ? '' : `<span>${activity.total} ${kind === 'parking' ? 'question' : 'response'}${activity.total === 1 ? '' : 's'}</span>`}</div>
+        ${kind === 'brain' ? '' : `<span>${activity.total} ${kind === 'parking' ? 'question' : 'response'}${activity.total === 1 ? '' : 's'}</span>`}
+        ${!projected && !this.host.overlay && !this.host.presentationTool && activity.canDelete && !activity.open ? controls('Delete activity', 'delete', attrs + ` data-activity-id="${esc(activity.id)}"`) : ''}</div>
         <h3>${esc(activity.prompt)}</h3>${projected ? this.presentationControls(kind, activity) : this.privateReviewMarkup(kind, activity)}${choiceList}${resultMarkup(activity, projected)}${teacherQuestion}${action}
         ${feedback ? `<p class="ctk-notice" role="status">${esc(feedback)}</p>` : ''}</section>${setup}`;
     }
@@ -429,6 +430,10 @@
       if ((this.host.overlay || this.host.presentationTool) &&
           (['approve', 'hide'].includes(action) || (action === 'display-mode' && mode === 'live'))) return;
       if (action === 'approve' && this.reviewTarget() !== activity?.id) return;
+      if (action === 'delete') {
+        if (this.host.overlay || this.host.presentationTool || this.host.state.view !== kind || !activity?.canDelete || activity.open || activity.id !== dataset.activityId) return;
+        if (!window.confirm('Delete this activity? This cannot be undone.')) return;
+      }
       if (action === 'discuss') {
         this.discussion = response;
         this.host.openPresentation();
@@ -468,6 +473,12 @@
             action, round: activity.round, responseId: response || draft.questionId, answer, mode
           });
           if (action === 'add') { draft.question = ''; delete draft.questionIntent; }
+          if (action === 'delete' && key === this.classKey) {
+            // Do not keep showing a deleted card while waiting for the authoritative refresh.
+            delete this.requests.activities;
+            this.activities = this.activities.filter(item => item.id !== activity.id);
+            if (this.reviewActivityId === activity.id) this.resetPrivateReview();
+          }
         }
       } catch (error) {
         if (key === this.classKey) this.error = error.message;
