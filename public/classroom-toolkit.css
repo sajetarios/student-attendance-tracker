@@ -1288,3 +1288,9 @@ html[data-ui-theme="dark"] body.portal-page .ctk-shell .ctk-classroom[data-prese
 @media screen and (max-width: 420px) {
   .ctk-shell .ctk-card .ctk-mini-scene { transform: scale(.39); }
 }
+
+.ctk-shell .ctk-group-register {display:grid;gap:.65rem;padding:1rem;border:1px solid var(--ctk-line);border-inline-start:4px solid var(--ap-card-2,#83cbb5);border-radius:14px;background:var(--ctk-surface)}
+.ctk-shell .ctk-group-register .ctk-inline {justify-content:space-between}
+.ctk-shell .ctk-group-register p {margin:0}
+.ctk-shell .ctk-group-grid .ctk-group-card {border-block-start:4px solid var(--ctk-accent)}
+.ctk-shell .ctk-group-card .ctk-name-chip + .ctk-name-chip {border-block-start:1px solid var(--ctk-line)}

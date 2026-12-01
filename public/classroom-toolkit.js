@@ -492,11 +492,14 @@
     }
 
     rosterMarkup() {
-      const rows = this.classStudents();
+      const presentOnly = this.state.view === 'groups' && this.liveActivities?.api;
+      const rows = this.classStudents().filter(row => !presentOnly || this.liveActivities.attendance.get(row.id) === 'PRESENT');
+      const included = rows.filter(row => !this.state.exclusions.has(row.id)).length;
+      if (presentOnly && !rows.length) return '';
       if (this.state.loading) return '<div class="ctk-empty"><strong>Loading your class list…</strong><p>You can use the other tools while the portal loads your assigned students.</p></div>';
       if (!this.state.selectedClass) return '<div class="ctk-empty"><strong>Choose a class to begin.</strong><p>Use the class selector above. Students from different classes will stay separate.</p></div>';
       if (!rows.length) return '<div class="ctk-empty"><strong>No students are available for this class.</strong><p>Your assigned student list will appear here when the portal has it.</p></div>';
-      return `<details class="ctk-roster"${!this.eligibleStudents().length ? ' open' : ''}><summary>Activity participants <span class="ctk-badge">${this.eligibleStudents().length} of ${rows.length}</span></summary><p class="ctk-muted ctk-small">Uncheck anyone sitting out this activity. This does not change attendance.</p><div class="ctk-inline">${button('Include everyone', 'roster-all', { className: 'ctk-quiet' })}</div><div class="ctk-roster-list">${rows.map((row) => `<label class="ctk-roster-row"><input type="checkbox" data-field="roster-include" data-student="${escapeHtml(row.id)}" data-focus="include:${escapeHtml(row.id)}"${!this.state.exclusions.has(row.id) ? ' checked' : ''}><span>${escapeHtml(row.name)}</span></label>`).join('')}</div></details>`;
+      return `<details class="ctk-roster"${!included ? ' open' : ''}><summary>Activity participants <span class="ctk-badge">${included} of ${rows.length}</span></summary><p class="ctk-muted ctk-small">Uncheck anyone sitting out this activity. This does not change attendance.</p><div class="ctk-inline">${button('Include everyone', 'roster-all', { className: 'ctk-quiet' })}</div><div class="ctk-roster-list">${rows.map((row) => `<label class="ctk-roster-row"><input type="checkbox" data-field="roster-include" data-student="${escapeHtml(row.id)}" data-focus="include:${escapeHtml(row.id)}"${!this.state.exclusions.has(row.id) ? ' checked' : ''}><span>${escapeHtml(row.name)}</span></label>`).join('')}</div></details>`;
     }
 
     groupSizeMarkup() {
@@ -505,7 +508,32 @@
         `<option value="${option}"${option === size ? ' selected' : ''}>${option} students</option>`).join('')}</select></label>`;
     }
 
-    keepApartMarkupIfReady() { return this.liveActivities?.api ? this.keepApartMarkup() : ''; }
+    groupReadiness(count) {
+      const liveRoster = this.liveActivities;
+      if (!liveRoster?.api) return '';
+      if (!this.state.selectedClass) return 'Select a class to load its attendance.';
+      if (this.state.offline) return 'Reconnect to load current attendance.';
+      if (liveRoster.loadError) return 'Attendance could not be refreshed. Try again.';
+      if (!liveRoster.roster) return 'Loading current attendance…';
+      if (!liveRoster.roster.meetings.length) return 'This class has no assigned meeting.';
+      if (!liveRoster.meeting) return 'Select a class meeting to load its register.';
+      if (!count) return liveRoster.roster.rows.some(row => row.attendance === 'PRESENT')
+        ? 'Include at least two present students under Activity participants.'
+        : 'No students are marked present for this meeting. Record attendance, then refresh here.';
+      if (count < 2) return 'Include one more present student to make a pair.';
+      if (this.state.groups.mode === 'teams' && count === 2) return 'Choose Pairs to group the two present students.';
+      return '';
+    }
+
+    groupRegister(count) {
+      if (!this.liveActivities?.api) return '';
+      const live = this.liveActivities;
+      const message = this.groupReadiness(count);
+      return `<div class="ctk-group-register">${live.meetingMarkup()}
+        <div class="ctk-inline"><strong>${count} ready to group</strong>
+          ${button('Refresh attendance', 'groups-refresh', { className: 'ctk-quiet', disabled: !this.state.selectedClass || this.state.offline })}</div>
+        ${message ? `<p class="ctk-muted" role="status">${escapeHtml(message)}</p>` : ''}</div>`;
+    }
 
     pickerMark() {
       return this.liveActivities?.api ? '<span class="cla-wheel" aria-hidden="true"></span>' : '<span class="ctk-picker-mark" aria-hidden="true">✦</span>';
@@ -514,11 +542,11 @@
     groupsMarkup() {
       const s = this.state;
       const eligible = this.attendanceEligible('groups');
-      return `<div class="ctk-tool-layout"><section class="ctk-panel ctk-stack"><div><h3 class="ctk-panel-title">Make room for a new mix.</h3><p class="ctk-muted">${this.liveActivities?.api ? 'Only students marked present are grouped. Team sizes differ by at most one.' : 'Every included student appears once. Team sizes differ by at most one.'}</p></div>${this.liveActivities?.meetingMarkup() || ''}<label class="ctk-field"><span class="ctk-label">Create</span><select class="ctk-select" data-field="group-mode" data-focus="group-mode"><option value="teams"${s.groups.mode === 'teams' ? ' selected' : ''}>Teams</option><option value="pairs"${s.groups.mode === 'pairs' ? ' selected' : ''}>Pairs</option></select></label>
+      return `<div class="ctk-tool-layout"><section class="ctk-panel ctk-stack"><div><h3 class="ctk-panel-title">Group setup</h3><p class="ctk-muted">${this.liveActivities?.api ? 'Only students marked present are grouped. Team sizes differ by at most one.' : 'Every included student appears once. Team sizes differ by at most one.'}</p></div>${this.groupRegister(eligible.length)}<label class="ctk-field"><span class="ctk-label">Create</span><select class="ctk-select" data-field="group-mode" data-focus="group-mode"><option value="teams"${s.groups.mode === 'teams' ? ' selected' : ''}>Teams</option><option value="pairs"${s.groups.mode === 'pairs' ? ' selected' : ''}>Pairs</option></select></label>
         ${s.groups.mode === 'teams' && this.liveActivities?.api ? this.groupSizeMarkup() : s.groups.mode === 'teams' ? `<label class="ctk-field"><span class="ctk-label">Number of teams</span><input type="number" class="ctk-input" min="1" max="30" step="1" data-field="group-count" data-focus="group-count" value="${s.preferences.groupCount}"></label>` : '<p class="ctk-muted">An odd class size leaves one group of three, so nobody is left alone.</p>'}
-        ${button(s.groups.generated ? 'Shuffle again  ↻' : 'Make groups  ↻', 'groups-make', { className: 'ctk-primary', disabled: !eligible.length || s.loading })}
-        ${this.keepApartMarkupIfReady()}${this.rosterMarkup()}</section><section class="ctk-panel"><div class="ctk-inline ctk-results-heading"><h3 class="ctk-panel-title">Your groups</h3>${s.groups.generated ? `<span class="ctk-badge">${s.groups.results.length} groups · ${eligible.length} students</span>` : ''}</div>
-        ${s.groups.results.length ? `<div class="ctk-group-grid">${s.groups.results.map((ids, index) => `<section class="ctk-group-card" data-accent="${['one', 'two', 'three', 'four'][index % 4]}"><h4>${s.groups.mode === 'pairs' ? 'Pair' : 'Team'} ${index + 1}<span>${ids.length}</span></h4><div class="ctk-name-chips">${ids.map((id) => this.student(id)).filter(Boolean).map((row) => `<span class="ctk-name-chip" data-student="${escapeHtml(row.id)}">${escapeHtml(row.name)}</span>`).join('')}</div></section>`).join('')}</div>` : '<div class="ctk-empty"><div class="ctk-empty-art" aria-hidden="true">↔</div><strong>A fresh mix is one click away.</strong><p>Choose a class, check your participants, and make your groups.</p></div>'}</section></div>`;
+        ${button(s.groups.generated ? 'Shuffle again  ↻' : 'Make groups  ↻', 'groups-make', { className: 'ctk-primary', disabled: !eligible.length || s.loading || Boolean(this.groupReadiness(eligible.length)) })}
+        ${this.liveActivities?.api ? this.keepApartMarkup() : ''}${this.rosterMarkup()}</section><section class="ctk-panel"><div class="ctk-inline ctk-results-heading"><h3 class="ctk-panel-title">Your groups</h3>${s.groups.generated ? `<span class="ctk-badge">${s.groups.results.length} groups · ${eligible.length} students</span>` : ''}</div>
+        ${s.groups.results.length ? `<div class="ctk-group-grid">${s.groups.results.map((ids, index) => `<section class="ctk-group-card" data-accent="${['one', 'two', 'three', 'four'][index % 4]}"><h4>${s.groups.mode === 'pairs' ? (ids.length === 3 ? 'Trio' : 'Pair') : 'Team'} ${index + 1}<span>${ids.length}</span></h4><div class="ctk-name-chips">${ids.map((id) => this.student(id)).filter(Boolean).map((row) => `<span class="ctk-name-chip" data-student="${escapeHtml(row.id)}">${escapeHtml(row.name)}</span>`).join('')}</div></section>`).join('')}</div>` : '<div class="ctk-empty"><div class="ctk-empty-art" aria-hidden="true">↔</div><strong>Your teams will appear here</strong><p>Choose Teams or Pairs, then select Make groups.</p></div>'}</section></div>`;
     }
 
     pickerMarkup() {
@@ -659,6 +687,9 @@
         case 'apart-remove':
           s.keepApart.splice(Number(control.dataset.index), 1);
           this.attendanceChanged(); this.render();
+          break;
+        case 'groups-refresh':
+          if (this.liveActivities?.api) void this.liveActivities.refresh('roster');
           break;
         case 'groups-make': this.makeGroups(); break;
         case 'roster-all':
@@ -1078,8 +1109,19 @@
           ? Math.max(Math.ceil(eligible.length / 5), Math.min(Math.round(eligible.length / size), Math.floor(eligible.length / 3)))
           : Math.min(this.state.preferences.groupCount, eligible.length);
       const ids = shuffle(eligible).map((row) => row.id);
-      const result = this.liveActivities?.api ? live.balancedGroups(ids, count, this.state.keepApart)
+      let result = this.liveActivities?.api ? live.balancedGroups(ids, count, this.state.keepApart)
         : Array.from({ length: count }, (_, i) => ids.filter((_, index) => index % count === i));
+      if (!result && this.liveActivities?.api && groups.mode === 'teams') {
+        const alternatives = [];
+        for (let n = Math.ceil(ids.length / 5); n <= Math.floor(ids.length / 3); n++) {
+          if (n !== count) alternatives.push(n);
+        }
+        alternatives.sort((a, b) => Math.abs(ids.length / a - size) - Math.abs(ids.length / b - size));
+        for (const n of alternatives) {
+          result = live.balancedGroups(ids, n, this.state.keepApart);
+          if (result) break;
+        }
+      }
       if (!result || (this.liveActivities?.api && groups.mode === 'teams' && ids.length < 3)) {
         groups.results = []; groups.generated = false;
         this.state.notice = ids.length < 3 && groups.mode === 'teams'
@@ -1093,7 +1135,7 @@
       this.state.notice = !this.liveActivities?.api && groups.mode === 'teams' && this.state.preferences.groupCount > eligible.length
         ? `Created ${count} ${count === 1 ? 'team' : 'teams'} so no team is empty.` : '';
       this.render();
-      this.announce(`${count} ${groups.mode === 'pairs' ? 'pairs or small groups' : 'teams'} created for ${eligible.length} students.`);
+      this.announce(`${result.length} ${groups.mode === 'pairs' ? 'pairs or small groups' : 'teams'} created for ${eligible.length} students.`);
     }
 
     cancelPicker() {
@@ -1413,8 +1455,8 @@
           return `<section class="ctk-presentation-timer"><div class="ctk-segmented" aria-label="Timer type">${button('Countdown', 'timer-mode', { data: { mode: 'countdown' }, pressed: s.timer.mode === 'countdown' })}${button('Stopwatch', 'timer-mode', { data: { mode: 'stopwatch' }, pressed: s.timer.mode === 'stopwatch' })}</div>${this.presentationTimerMarkup()}${s.timer.mode === 'countdown' ? `<div class="ctk-presets" aria-label="Quick timer durations">${[60, 180, 300, 600, 900].map((seconds) => button(`${seconds / 60} min`, 'timer-preset', { data: { seconds }, pressed: s.timer.duration === seconds })).join('')}</div>` : ''}</section>`;
         case 'groups': {
           const eligible = this.attendanceEligible('groups');
-          const message = this.presentationRosterMessage();
-          return `<section class="ctk-presentation-groups"><div class="ctk-presentation-controls"><label class="ctk-field"><span class="ctk-label">Create</span><select class="ctk-select" data-field="group-mode" data-focus="group-mode"><option value="teams"${s.groups.mode === 'teams' ? ' selected' : ''}>Teams</option><option value="pairs"${s.groups.mode === 'pairs' ? ' selected' : ''}>Pairs</option></select></label>${s.groups.mode === 'teams' && this.liveActivities?.api ? this.groupSizeMarkup() : s.groups.mode === 'teams' ? `<label class="ctk-field"><span class="ctk-label">Number of teams</span><input type="number" class="ctk-input" min="1" max="30" step="1" data-field="group-count" data-focus="group-count" value="${s.preferences.groupCount}"></label>` : ''}${button(s.groups.generated ? 'Shuffle again  ↻' : 'Make groups  ↻', 'groups-make', { className: 'ctk-primary', disabled: !eligible.length || s.loading })}${s.groups.generated ? `<span class="ctk-badge">${s.groups.results.length} groups · ${eligible.length} students</span>` : ''}</div>${message ? `<p class="ctk-notice">${escapeHtml(message)}</p>` : ''}${s.notice ? `<p class="ctk-notice" role="status">${escapeHtml(s.notice)}</p>` : ''}${s.groups.results.length ? `<div class="ctk-group-grid">${s.groups.results.map((ids, index) => `<section class="ctk-group-card" data-accent="${['one', 'two', 'three', 'four'][index % 4]}"><h4>${s.groups.mode === 'pairs' ? 'Pair' : 'Team'} ${index + 1}<span>${ids.length}</span></h4><div class="ctk-name-chips">${ids.map((id) => this.student(id)).filter(Boolean).map((row) => `<span class="ctk-name-chip" data-student="${escapeHtml(row.id)}">${escapeHtml(row.name)}</span>`).join('')}</div></section>`).join('')}</div>` : `<div class="ctk-empty"><div class="ctk-empty-art" aria-hidden="true">↔</div><strong>A fresh mix is one click away.</strong><p>${message ? 'Your groups will appear here.' : 'Choose teams or pairs, then make your groups.'}</p></div>`}</section>`;
+          const message = this.liveActivities?.api ? '' : this.presentationRosterMessage();
+          return `<section class="ctk-presentation-groups">${this.groupRegister(eligible.length)}<div class="ctk-presentation-controls"><label class="ctk-field"><span class="ctk-label">Create</span><select class="ctk-select" data-field="group-mode" data-focus="group-mode"><option value="teams"${s.groups.mode === 'teams' ? ' selected' : ''}>Teams</option><option value="pairs"${s.groups.mode === 'pairs' ? ' selected' : ''}>Pairs</option></select></label>${s.groups.mode === 'teams' && this.liveActivities?.api ? this.groupSizeMarkup() : s.groups.mode === 'teams' ? `<label class="ctk-field"><span class="ctk-label">Number of teams</span><input type="number" class="ctk-input" min="1" max="30" step="1" data-field="group-count" data-focus="group-count" value="${s.preferences.groupCount}"></label>` : ''}${button(s.groups.generated ? 'Shuffle again  ↻' : 'Make groups  ↻', 'groups-make', { className: 'ctk-primary', disabled: !eligible.length || s.loading || Boolean(this.groupReadiness(eligible.length)) })}${s.groups.generated ? `<span class="ctk-badge">${s.groups.results.length} groups · ${eligible.length} students</span>` : ''}</div>${message ? `<p class="ctk-notice">${escapeHtml(message)}</p>` : ''}${s.notice ? `<p class="ctk-notice" role="status">${escapeHtml(s.notice)}</p>` : ''}${s.groups.results.length ? `<div class="ctk-group-grid">${s.groups.results.map((ids, index) => `<section class="ctk-group-card" data-accent="${['one', 'two', 'three', 'four'][index % 4]}"><h4>${s.groups.mode === 'pairs' ? (ids.length === 3 ? 'Trio' : 'Pair') : 'Team'} ${index + 1}<span>${ids.length}</span></h4><div class="ctk-name-chips">${ids.map((id) => this.student(id)).filter(Boolean).map((row) => `<span class="ctk-name-chip" data-student="${escapeHtml(row.id)}">${escapeHtml(row.name)}</span>`).join('')}</div></section>`).join('')}</div>` : `<div class="ctk-empty"><div class="ctk-empty-art" aria-hidden="true">↔</div><strong>Your teams will appear here</strong><p>${message ? 'Your groups will appear here.' : 'Choose teams or pairs, then make your groups.'}</p></div>`}</section>`;
         }
         case 'picker': {
           const picker = s.picker;

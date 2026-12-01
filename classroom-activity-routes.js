@@ -191,13 +191,13 @@ function registerClassroomActivityRoutes(app, pool, { authenticateSchoolClient, 
           SELECT 1 FROM attendance_events e WHERE e.school_id=s.school_id AND e.student_id=s.student_id
             AND e.school_date=$6::date AND e.event_type='TIME_IN' AND coalesce(e.sync_status,'ACCEPTED')='ACCEPTED'
             AND (($5='advisory' AND e.attendance_scope='ADVISORY')
-              OR (e.attendance_scope='CLASS' AND e.period_id=CASE WHEN $5='advisory' THEN NULL ELSE $5::uuid END))
+              OR (e.attendance_scope='CLASS' AND e.period_id=NULLIF($5::text,'advisory')::uuid))
         ) THEN 'PRESENT'
         ELSE 'UNRECORDED' END AS attendance,
         coalesce(tally.count,0)::int AS count, tally.last_id AS "lastId"
       FROM students s ${enrollment}
       LEFT JOIN manual_attendance_marks mark ON mark.school_id=s.school_id AND mark.student_id=s.student_id
-        AND mark.school_date=$6::date AND mark.period_id=CASE WHEN $5='advisory' THEN NULL ELSE $5::uuid END
+        AND mark.school_date=$6::date AND mark.period_id=NULLIF($5::text,'advisory')::uuid
       LEFT JOIN LATERAL (
         SELECT count(*) AS count, (array_agg(operation_id ORDER BY created_at DESC,operation_id DESC))[1] AS last_id
         FROM classroom_participation_events
