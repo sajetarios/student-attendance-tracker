@@ -93,3 +93,7 @@
 }
 @media(prefers-reduced-motion:reduce){.qp-dialog .qb-trophy,.qp-dialog .qb-answer-card.qb-correct{animation:none}
  .qp-dialog .qb-choice-bar,.qp-dialog .qb-score-track i{transition:none}}
+
+.qp-dialog .qb-ready-only{display:grid;gap:5px;margin:15px 0 14px;padding:13px 15px;border-radius:14px;background:#e8f7f6;border:1px solid #aedcd5;color:#246174}
+.qp-dialog .qb-ready-only strong{font-size:15px;font-weight:950}
+.qp-dialog .qb-ready-only span{font-size:13px;line-height:1.45;color:#456a77}
