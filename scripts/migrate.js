@@ -111,7 +111,8 @@ const REQUIRED_MIGRATIONS = [
   '103_system_integrity_rls_and_guards.sql',
   '104_student_qr_startup_backfill.sql',
   '105_system_reliability.sql',
-  '106_offline_lunch_qr_attendance.sql'
+  '106_offline_lunch_qr_attendance.sql',
+  '107_quickplay_live_games.sql'
 ];
 
 function checksum(content) {

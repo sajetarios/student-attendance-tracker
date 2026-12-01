@@ -4,7 +4,7 @@
   if (window.AttendigoQuickPlayStaging) return;
   const style = document.createElement('link');
   style.rel = 'stylesheet';
-  style.href = '/quickplay-staging.css?v=2';
+  style.href = '/quickplay-staging.css?v=3';
   document.head.appendChild(style);
   const games = [
     { id:'wheel', title:'Mystery Wheel', icon:'🎡', note:'Spin a real wheel. Discover a challenge.', short:'Spin. Surprise. Share.', how:['Spin to pick a classroom challenge.','Let a learner or team respond.','Spin again for a fresh prompt.'] },
@@ -49,6 +49,7 @@
   }
   function openGame(kind) {
     if (!games.some(g => g.id===kind)) return;
+    if(state.game&&state.game!==kind)void window.AttendigoQuickPlayLiveStaging?.end(state,render);
     state.game=kind; state.project=false; resetTimer(); render();
   }
   function gameLauncher() {
@@ -106,18 +107,19 @@
   function voteBoard() {
     if(!state.vote.started) return votePrep();
     const counts=state.vote.votes, total=counts[0]+counts[1], a=total?Math.round(100*counts[0]/total):0, b=total?100-a:0;
+    const liveVote=window.AttendigoQuickPlayLiveStaging?.active(state);
     return '<span class="qp-playtitle">LIVE CLASSROOM SHOWDOWN</span>'+
       '<div class="qp-board-heading">This <em>or</em> That?</div>'+
       '<div class="qp-vote-choices">'+state.vote.labels.map((label,i) =>
         '<button class="qp-vote-card" type="button" data-side="'+(i?'b':'a')+'" data-qp="cast" data-value="'+i+'"'+
-        (state.vote.revealed?' disabled':'')+'><span class="qp-vote-label">'+html(label)+'</span>'+
+        ((state.vote.revealed||liveVote)?' disabled':'')+'><span class="qp-vote-label">'+html(label)+'</span>'+
         '<span class="qp-vote-count">'+(state.vote.revealed?(i?b:a)+'%':counts[i])+'</span>'+
-        '<small>'+(state.vote.revealed?'FINAL RESULT':'Tap to count one vote')+'</small></button>'
+        '<small>'+(state.vote.revealed?'FINAL RESULT':liveVote?'Students vote on phones':'Tap to count one vote')+'</small></button>'
       ).join('')+'</div>'+
       '<div class="qp-vote-chart" aria-label="Vote distribution"><span style="width:'+
        (state.vote.revealed?a:50)+'%"></span><span style="width:'+(state.vote.revealed?b:50)+'%"></span></div>'+
       '<p class="qp-vote-hint">'+(state.vote.revealed? total+' votes counted. Ask: Why did you choose that side?':
-          'Students raise their hands. The teacher taps each side to tally votes.')+'</p>'+
+          liveVote?'Live votes arrive automatically from the Student Portal.':'Students raise their hands. The teacher taps each side to tally votes.')+'</p>'+
       '<div class="qp-actions">'+(state.vote.revealed?'':button('✨ Reveal results','reveal-votes','',true))+
       button('↺ New showdown','reset-votes','')+'</div>';
   }
@@ -151,6 +153,7 @@
     const game=view();
     if(!game) return gameLauncher();
     const board = {wheel:wheelBoard,sprint:sprintBoard,vote:voteBoard,detective:detectiveBoard}[game.id]();
+    const livePanel=window.AttendigoQuickPlayLiveStaging?.panel(state,game)||'';
     const timerActions='<div class="qp-info"><h3>⏱ Keep it quick</h3><p>Set a short activity timer.</p>'+
       durationButtons()+'<div class="qp-actions">'+
       button(state.running?'Pause timer':state.done?'Restart timer':state.remaining<state.duration?'Resume timer':'Start timer',
@@ -161,7 +164,7 @@
       '<button type="button" class="qp-stage-back" data-qp="home">← All games</button>'+
       '<span class="qp-stage-name">'+game.icon+' '+html(game.title)+'</span>'+timerView()+'</div>'+
       '<div class="qp-gameplay"><section class="qp-playboard" data-mode="'+game.id+'">'+board+'</section>'+
-      '<aside class="qp-sidebar">'+timerActions+how+'<div class="qp-info">'+
+      '<aside class="qp-sidebar">'+livePanel+timerActions+how+'<div class="qp-info">'+
       '<h3>🖥️ Classroom screen</h3><p>Show only this game, enlarged for your class.</p>'+
       button(state.project?'Exit Classroom View':'▶ Classroom View', 'present',
         (canPresent?'':' disabled')+' data-variant="accent" data-full="true"')+
@@ -177,6 +180,7 @@
       '<div class="qp-top-actions">'+(state.project?'<button type="button" data-qp="present" class="qp-exit">Exit Classroom View</button>':'')+
       '<button type="button" data-qp="close" aria-label="Close QuickPlay">✕ Close</button></div></header>'+
       '<main class="qp-page">'+(game?stage():gameLauncher())+'</main></div>';
+    window.AttendigoQuickPlayLiveStaging?.onRender(state,render);
   }
   function spin() {
     if(state.wheel.spinning) return;
@@ -195,7 +199,10 @@
     window.setTimeout(()=>{
       if(state.wheel.turn!==turn) return;
       state.wheel.spinning=false;state.wheel.selected=i;
-      if(dialog.open&&state.game==='wheel')render();
+      if(dialog.open&&state.game==='wheel'){
+        render();
+        void window.AttendigoQuickPlayLiveStaging?.control('spin',state,render,{index:i});
+      }
     }, 4050);
   }
   function updateScore(which) {
@@ -215,7 +222,9 @@
   function tick() {
     if(!state.running||!dialog.open) return;
     state.remaining=Math.max(0,Math.ceil((state.deadline-Date.now())/1000));
-    if(state.remaining===0){state.running=false;state.done=true;}
+    if(state.remaining===0){state.running=false;state.done=true;
+      void window.AttendigoQuickPlayLiveStaging?.end(state,render);
+    }
     const node=dialog.querySelector('[data-timer]');
     if(node){
       const text=node.querySelector('strong');if(text)text.textContent=fixedTime(state.remaining);
@@ -231,9 +240,12 @@
     if(!el||!dialog.contains(el))return;
     const act=el.dataset.qp;
     const v=el.dataset.value;
+    if(act.startsWith('live-')){window.AttendigoQuickPlayLiveStaging?.handle(act,state,render);return;}
     if(act==='close'){dialog.close();return;}
     if(act==='game'){openGame(el.closest('[data-game]')?.dataset.game);return;}
-    if(act==='home'){state.project=false;state.game=null;resetTimer();render();return;}
+    if(act==='home'){
+      void window.AttendigoQuickPlayLiveStaging?.end(state,render);
+      state.project=false;state.game=null;resetTimer();render();return;}
     if(act==='present'){
       if(state.game==='detective'&&!state.detective.started)return;
       state.project=!state.project;render();return;
@@ -251,18 +263,26 @@
       render();return;
     }
     if(act==='spin'){spin();return;}
-    if(act==='point'&&['0','1'].includes(v)){updateScore(Number(v));return;}
-    if(act==='round'){state.sprint.round++;render();return;}
-    if(act==='reset-sprint'){state.sprint={scores:[0,0],round:1};render();return;}
+    if(act==='point'&&['0','1'].includes(v)){
+      updateScore(Number(v));
+      void window.AttendigoQuickPlayLiveStaging?.control('point',state,render,{team:Number(v)});
+      return;}
+    if(act==='round'){state.sprint.round++;render();
+      void window.AttendigoQuickPlayLiveStaging?.control('next',state,render);return;}
+    if(act==='reset-sprint'){state.sprint={scores:[0,0],round:1};render();
+      void window.AttendigoQuickPlayLiveStaging?.control('reset',state,render);return;}
     if(act==='start-vote'){
       if(state.vote.labels.some(x=>!x.trim()))return;
       state.vote.started=true;state.vote.revealed=false;state.vote.votes=[0,0];render();return;
     }
-    if(act==='cast'&&['0','1'].includes(v)&&!state.vote.revealed){
+    if(act==='cast'&&['0','1'].includes(v)&&!state.vote.revealed&&!window.AttendigoQuickPlayLiveStaging?.active(state)){
       state.vote.votes[Number(v)]++;render();return;
     }
-    if(act==='reveal-votes'){state.vote.revealed=true;render();return;}
-    if(act==='reset-votes'){state.vote.started=false;state.vote.revealed=false;state.vote.votes=[0,0];render();return;}
+    if(act==='reveal-votes'){state.vote.revealed=true;render();
+      void window.AttendigoQuickPlayLiveStaging?.control('reveal',state,render);return;}
+    if(act==='reset-votes'){
+      void window.AttendigoQuickPlayLiveStaging?.end(state,render);
+      state.vote.started=false;state.vote.revealed=false;state.vote.votes=[0,0];render();return;}
     if(act==='start-detective'){
       if(!state.detective.secret.trim())return;
       state.detective.secret=state.detective.secret.trim();
@@ -270,10 +290,14 @@
     }
     if(act==='reveal-letter'){
       const total=Array.from(state.detective.secret).filter(c=>c!==' ').length;
-      state.detective.revealed=Math.min(total,state.detective.revealed+1);render();return;
+      state.detective.revealed=Math.min(total,state.detective.revealed+1);render();
+      void window.AttendigoQuickPlayLiveStaging?.control('reveal',state,render);return;
     }
-    if(act==='reset-letters'){state.detective.revealed=0;render();return;}
-    if(act==='change-word'){state.project=false;state.detective.started=false;state.detective.revealed=0;render();}
+    if(act==='reset-letters'){state.detective.revealed=0;render();
+      void window.AttendigoQuickPlayLiveStaging?.control('reset',state,render);return;}
+    if(act==='change-word'){
+      void window.AttendigoQuickPlayLiveStaging?.end(state,render);
+      state.project=false;state.detective.started=false;state.detective.revealed=0;render();}
   });
   dialog.addEventListener('input',event=>{
     const label=event.target.dataset.qpLabel;
@@ -281,6 +305,7 @@
     if(event.target.matches('[data-qp-secret]'))state.detective.secret=event.target.value.slice(0,40);
   });
   dialog.addEventListener('close',()=>{
+    void window.AttendigoQuickPlayLiveStaging?.end(state,render);
     state.wheel.turn++;state=fresh();
     dialog.dataset.project='false';
   });
@@ -305,5 +330,6 @@
   }
   new MutationObserver(mount).observe(document.body,{childList:true,subtree:true});
   mount();
-  window.AttendigoQuickPlayStaging={version:2,open(){state=fresh();render();if(!dialog.open)dialog.showModal();}};
+  window.AttendigoQuickPlayLiveStaging?.attach(()=>state,render);
+  window.AttendigoQuickPlayStaging={version:3,open(){state=fresh();render();if(!dialog.open)dialog.showModal();}};
 })();

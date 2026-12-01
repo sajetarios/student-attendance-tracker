@@ -195,3 +195,14 @@
 .qp-btn[data-full="true"] {width:100%}
 .qp-btn[data-variant="accent"] {background:#0b8a80;border-color:#0b8a80;color:white;box-shadow:0 5px 0 #056960}
 .qp-btn[data-variant="accent"]:hover:not(:disabled) {background:#066e67}
+
+/* Keep teacher controls and any private game setup off the shared classroom display. */
+.qp-live-eyebrow{font-size:11px;font-weight:950;color:#0b8278;letter-spacing:.09em}
+.qp-live-panel{border:2px solid #a4d6d2;background:linear-gradient(160deg,#fff,#ecfaf8)}
+.qp-live-panel .qp-live-pill{display:inline-flex;background:#daf5e7;color:#08704c;border-radius:99px;padding:5px 11px;margin:7px 0 8px;font-size:12px;font-weight:950}
+.qp-live-panel .qp-live-class{color:#1e6581;font-weight:850;margin:5px 0 10px}
+.qp-live-panel .qp-live-error{color:#a93d31;background:#fff2ef;border:1px solid #f0c9c0;border-radius:11px;padding:10px;margin:10px 0}
+.qp-live-panel .qp-live-end{border-color:#de9a7f;color:#a64b33;margin-top:7px}
+.qp-dialog[data-project="true"] .qp-sidebar{display:none!important}
+.qp-dialog[data-project="true"] .qp-gameplay{grid-template-columns:minmax(0,1fr)!important}
+.qp-dialog[data-project="true"] .qp-playboard{min-height:min(73dvh,700px)}

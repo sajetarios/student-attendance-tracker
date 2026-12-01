@@ -200,6 +200,8 @@ registerParentSubjectRoutes(app, pool, { authenticateSchoolClient, requireSchool
 registerParentPushRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerGuardianRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerStudentRoutes(app, pool, { authenticateSchoolClient, requireSchoolAdmin });
+// Staging-only QuickPlay multiplayer pilot: authenticated, tenant-scoped game sessions.
+require('./quickplay-staging-routes').registerQuickPlayStagingRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 require('./subject-management-routes').registerSubjectManagementRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerStudentPortalAccountRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerAcademicRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
