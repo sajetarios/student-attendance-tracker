@@ -2,7 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {packs}=require('../quickplay-quiz-staging');
-const {evaluate,setup,looksLikeImage,responseError,parseQuestions,DEFAULT_MODEL}=require('../scripts/quickplay-cloudflare-evaluate.cjs');
+const {evaluate,setup,looksLikeImage,responseError,parseQuestions,modelText,DEFAULT_MODEL}=require('../scripts/quickplay-cloudflare-evaluate.cjs');
 
 const ACCOUNT='0123456789abcdef0123456789abcdef';
 const TOKEN='synthetic-fixture-token-not-live';
@@ -108,4 +108,25 @@ test('Invalid machine generated answers cannot be used as a quiz',()=>{
   prompt:'Q',choices:['A','A','B','C'],correctIndex:0,explanation:'Wrong'
  }]}),3),/invalid question structure/);
  assert.equal(parseQuestions(JSON.stringify({questions}),3).length,3);
+});
+
+test('Cloudflare Gemma 4 chat-choice envelope is extracted without raw output or credentials in logs',()=>{
+ const lesson=JSON.stringify({questions});
+ assert.equal(modelText({result:{response:lesson}}),lesson);
+ assert.equal(modelText({result:{choices:[{message:{content:lesson}}]}}),lesson);
+ assert.equal(modelText({result:{choices:[{message:{content:[{type:'text',text:lesson}]}}]}}),lesson);
+ assert.equal(modelText({result:{output_text:lesson}}),lesson);
+ assert.throws(()=>modelText({result:{unknown_field:'PRIVATE_API_TOKEN_SHOULD_NOT_APPEAR'}}),
+  e=>/unsupported response envelope/.test(e.message)&&!e.message.includes('PRIVATE_API_TOKEN'));
+});
+test('Cloudflare image evaluation handles OpenAI-compatible choices payload for Gemma 4',async()=>{
+ const sample=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9rV+B/8AAAAASUVORK5CYII=','base64');
+ const fetchImpl=async()=>({ok:true,json:async()=>({success:true,result:{
+  choices:[{message:{role:'assistant',content:JSON.stringify({questions})}}],
+  usage:{input_tokens:100,output_tokens:400}
+ }})});
+ const out=await evaluate({accountId:ACCOUNT,token:TOKEN,kind:'image',
+  name:'graph.png',bytes:sample,count:3,fetchImpl});
+ assert.equal(out.questions.length,3);
+ assert.equal(out.usage.output_tokens,400);
 });
