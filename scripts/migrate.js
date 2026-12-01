@@ -112,7 +112,8 @@ const REQUIRED_MIGRATIONS = [
   '104_student_qr_startup_backfill.sql',
   '105_system_reliability.sql',
   '106_classroom_live_activities.sql',
-  '107_presenter_self_gps_verification.sql'
+  '107_presenter_self_gps_verification.sql',
+  '108_help_governance.sql'
 ];
 
 function checksum(content) {

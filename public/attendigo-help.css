@@ -288,3 +288,12 @@ html[data-theme="dark"] .ah-visual-title,html[data-ui-theme="dark"] .ah-visual-t
 html[data-theme="dark"] .ah-visual-caption,html[data-ui-theme="dark"] .ah-visual-caption,body:is(.dark-mode,.theme-dark) .ah-visual-caption{color:#c4d9e8}
 .ah-visual-parent,.ah-visual-target{color:#153b56}
 body:has(.ctk-classroom) :is(.attendigo-help-panel,.attendigo-help-dock,.ah-tour-coach,.ah-tour-ring){display:none!important}
+
+.platform-help-center{margin:16px 0}
+.platform-help-center details{margin:10px 0;padding:10px;border:1px solid currentColor;border-radius:10px}
+.platform-help-center summary{cursor:pointer;font-weight:650}
+.platform-help-topic{margin:8px 0!important;overflow-wrap:anywhere}
+.platform-help-topic .toolbar-actions{display:flex;flex-wrap:wrap;gap:8px}
+.platform-help-center p,.platform-help-center li{overflow-wrap:anywhere}
+.platform-help-center label{min-width:0}
+.attendigo-help-chip[hidden]{display:none!important}

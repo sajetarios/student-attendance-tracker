@@ -839,5 +839,12 @@
     return [{nav:topic.nav,label:topic.title,instruction:'Open the highlighted menu to reach the authorized feature.'},
       ...(TOUR_ANCHORS[id] || []).map(([selector,label,instruction])=>({selector,label,instruction}))];
   }
-  return Object.freeze({ topics, forRole, match, answer, normalize, tourPlan });
+  // Stable content revision for client/server/offline compatibility; not a security token.
+  const revision = (() => {
+    const source=JSON.stringify([topics,TOUR_ANCHORS]);
+    let n=2166136261;
+    for(let i=0;i<source.length;i++){n=Math.imul(n^source.charCodeAt(i),16777619);}
+    return 'help-'+(n>>>0).toString(16).padStart(8,'0');
+  })();
+  return Object.freeze({ topics, forRole, match, answer, normalize, tourPlan, revision });
 });

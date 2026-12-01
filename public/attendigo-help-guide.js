@@ -7,7 +7,9 @@
   const hasSensitiveData = value => /\b\d{12}\b|\b09\d{9}\b|\+63[\s-]?9\d{9}\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(value);
   let user, open = false, busy = false, apiEnabled = false, lastFocus = null;
   let speaking = false, recognition = null, listening = false, abort = null;
-  let lastTopic = null, tour = null;
+  let lastTopic = null, tour = null, policy = null;
+  const policyValid=()=>Boolean(policy && policy.revision===library.revision && Date.now()<policy.expires);
+  const topicActive=topic=>Boolean(topic && policyValid() && policy.activeIds.includes(topic.id));
   const presenting = () => Boolean(document.fullscreenElement || document.querySelector('.ctk-classroom'));
   const visible = element => Boolean(element?.isConnected && !element.closest('[hidden],[inert],[aria-hidden="true"]') && element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden');
   const $ = id => document.getElementById(id);
@@ -60,6 +62,7 @@
     trigger.setAttribute('aria-expanded', String(open));
     document.body.classList.toggle('attendigo-help-open', open);
     if (open) {
+      checkAI();
       lastFocus = document.activeElement === trigger ? trigger : document.activeElement;
       $('attendigoHelpQuestion').focus({preventScroll:true});
     } else {
@@ -122,7 +125,7 @@
   }
   function renderTour(scroll = false) {
     if (!tour) return;
-    if (presenting() || !allowedMenu(tour.topic) || document.querySelector('dialog[open]')) { finishTour(false); return; }
+    if (presenting() || !topicActive(tour.topic) || !allowedMenu(tour.topic) || document.querySelector('dialog[open]')) { finishTour(false); return; }
     const step = tour.steps[tour.index];
     if (!step) { finishTour(true); return; }
     const nav = allowedMenu(tour.topic);
@@ -164,7 +167,9 @@
     if (tour.steps[next].nav) revealMenu(tour.topic);
     renderTour(true);
   }
-  function startTour(topic) {
+  async function startTour(topic) {
+    await checkAI();
+    if (!topicActive(topic)) {setStatus('This guide is retired or has not been verified for this release.',true);return;}
     if (presenting() || !allowedMenu(topic)) return;
     const steps=library.tourPlan(topic.id,user.role);
     if (!steps.length) return;
@@ -196,7 +201,7 @@
     close.focus({preventScroll:true});
   }
   function appendIllustration(body,response,menu) {
-    if (!response.topic) return;
+    if (!topicActive(response.topic)) return;
     const visual=make('section','ah-visual-guide');
     visual.append(make('strong','ah-visual-title','Visual guide'));
     const path=make('div','ah-visual-path');
@@ -241,7 +246,9 @@
     if (menu) {
       const button = make('button', 'attendigo-help-go', 'Open ' + (menu.querySelector('.nav-label')?.textContent?.trim() || response.topic.title));
       button.type = 'button';
-      button.addEventListener('click', () => {
+      button.addEventListener('click', async () => {
+        await checkAI();
+        if(!topicActive(response.topic)){setStatus('This guide is no longer active.',true);return;}
         // Re-evaluate at activation in case role/navigation permissions changed.
         const allowed = allowedMenu(response.topic);
         if (!allowed) { setStatus('This menu is not available for your account.', true); return; }
@@ -265,6 +272,11 @@
       setStatus('Please remove names, LRNs, phone numbers and email addresses before asking.', true);
       return;
     }
+    busy=true;
+    $('attendigoHelpSend').disabled=true;
+    setStatus('Checking current verified guides…');
+    await checkAI();
+    if(!open){busy=false;$('attendigoHelpSend').disabled=false;return;}
     addMessage('user', question);
     $('attendigoHelpQuestion').value = '';
     // Context is session-local; ambiguous new topics are never guessed.
@@ -274,6 +286,8 @@
     // A role may be generally eligible for a topic but lack the particular
     // designation or actual navigation link. Do not describe an unavailable
     // feature as if this account could use it.
+    const inactive=Boolean(response.topic && !topicActive(response.topic));
+    if(inactive){response={topic:null,title:'This guide is not currently verified',steps:['Connect to the internet to check current guide availability.','If the topic has been retired or is awaiting validation, ask your School Admin for guidance.'],note:'I will not provide outdated or unverified steps.'};}
     const unavailable = Boolean(response.topic?.nav && !allowedMenu(response.topic));
     if (unavailable) {
       response = {
@@ -348,22 +362,42 @@
       setStatus('Could not start voice input. Please type instead.', true);
     }
   }
+  let policyRequest=null;
+  function applyPolicy(data) {
+    const next={revision:data.revision,activeIds:Array.isArray(data.activeIds)?data.activeIds:[],version:data.policyVersion,expires:Date.now()+3600000};
+    const changed=policy&&(policy.version!==next.version||policy.revision!==next.revision||JSON.stringify(policy.activeIds)!==JSON.stringify(next.activeIds));
+    policy=next;
+    if(changed){
+      lastTopic=null;finishTour(false);
+      $('attendigoHelpMessages')?.replaceChildren();
+      if($('attendigoHelpMessages'))addMessage('assistant','Help guides have been updated. Ask your question again for the current instructions.');
+    }
+    document.querySelectorAll('[data-help-topic]').forEach(chip=>{chip.hidden=!policyValid()||!policy.activeIds.includes(chip.dataset.helpTopic);});
+    apiEnabled=Boolean(data.aiEnabled)&&policyValid();
+  }
   async function checkAI() {
-    if (user.role === 'SUPER_ADMIN') return;
-    try {
-      const res = await fetch('/api/help/config', {credentials:'same-origin',cache:'no-store'});
-      if (!res.ok) return;
-      const data = await res.json();
-      apiEnabled = Boolean(data.aiEnabled);
-      const disclosure = $('attendigoHelpDisclosure');
-      if (disclosure) disclosure.textContent = apiEnabled
-        ? 'Ask why or request more explanation for optional AI support. Only approved guide content is sent to the provider; never enter personal information.'
-        : 'Built-in guide. No teacher or learner records are sent to an AI service.';
-    } catch { /* The built-in, offline-friendly guide always remains available. */ }
+    if (!user || user.role === 'SUPER_ADMIN') return;
+    if(policyRequest)return policyRequest;
+    policyRequest=(async()=>{
+      try {
+        const res=await fetch('/api/help/config',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(3500)});
+        if(!res.ok){
+          if(res.status===401||res.status===403){policy=null;apiEnabled=false;lastTopic=null;finishTour(false);$('attendigoHelpMessages')?.replaceChildren();}
+          return;
+        }
+        const data=await res.json();
+        if(data.revision!==library.revision){policy=null;apiEnabled=false;lastTopic=null;finishTour(false);$('attendigoHelpMessages')?.replaceChildren();setStatus('Your guide is from another release. Reload Attendigo when connected.',true);return;}
+        applyPolicy(data);
+        const disclosure=$('attendigoHelpDisclosure');
+        if(disclosure)disclosure.textContent=apiEnabled?'Optional AI explains approved guide content. Do not enter personal information.':'Verified built-in guides. No records are sent to AI.';
+      }catch{apiEnabled=false;}
+      finally{if(!policyValid()){apiEnabled=false;document.querySelectorAll('[data-help-topic]').forEach(chip=>{chip.hidden=true;});}}
+    })();
+    try{await policyRequest;}finally{policyRequest=null;}
   }
   function init(identity) {
     user = identity;
-    if (!STAFF_ROLES.has(user?.role) || $('attendigoHelpLauncher')) return;
+    if (!STAFF_ROLES.has(user?.role) || user.role==='SUPER_ADMIN' || $('attendigoHelpLauncher')) return;
     const launcher = make('button', 'attendigo-help-launcher');
     launcher.innerHTML = robotMarkup() + '<span class="attendigo-help-label">Ask Attendigo</span>';
     launcher.id = 'attendigoHelpLauncher';
@@ -456,7 +490,7 @@
     const topics = library.forRole(user.role);
     picks.map(id => topics.find(topic => topic.id === id)).filter(Boolean).forEach(topic => {
       const chip = make('button', 'attendigo-help-chip', topic.title);
-      chip.type = 'button';
+      chip.type = 'button';chip.dataset.helpTopic=topic.id;chip.hidden=true;
       chip.addEventListener('click', () => ask(topic.title));
       suggestions.append(chip);
     });

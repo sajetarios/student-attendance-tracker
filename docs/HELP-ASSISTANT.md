@@ -100,3 +100,32 @@ explanation request go to AI, not the raw question or any user records.
 Simple queries are answered locally; asking why/explain or following up may
 use the optional AI. AI explanations are supplemental; the actual
 illustration and live anchors come exclusively from the approved catalog.
+
+## Version-aware Help Intelligence Center
+
+Super Admin → Platform overview → Help Intelligence Center. The release
+inventory uses only the deployed catalog and reviewed source fingerprints.
+New/unmapped topics, changed source dependencies and invalid anchors are
+quarantined until reviewed. The shared portal/navigation/catalog fingerprint is
+intentionally conservative: shared code changes can require multiple reviews.
+Hybrid and automatic modes accept only unchanged reviewed baseline content or
+explicitly approved current fingerprints; manual mode requires approval.
+Static navigation candidates identify potential documentation gaps, not an
+automatically generated guide. Retiring a topic immediately blocks online
+staff answers, model calls and new tours; restoring it does not override
+validation. Every governance write is Super Admin-only, version-checked and
+audited. AI budget reservations are database-atomic by UTC day. No paid
+fallback is used when Cloudflare is selected; provider account limits still
+determine billing. Existing OpenAI credentials may be selected explicitly.
+No credentials are accepted in the browser.
+
+Offline help uses the last verified policy in the open staff session for up
+to one hour; it cannot learn remote retirement while disconnected. A fresh
+offline session must reconnect before using role-specific guides. When the
+catalog revision differs, online answers are withheld until reload.
+Historical/retired guide bodies, screenshot authoring, unrestricted AI
+generation, full semantic change discovery and student/parent portal
+integration are not implemented. Developers must review the source and
+update the reviewed manifest when publishing revised guides; do not regenerate
+it merely to silence validation. The Super Admin can approve a structurally
+valid current guide after checking the real UI and permissions.
