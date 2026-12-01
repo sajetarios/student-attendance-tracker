@@ -147,7 +147,7 @@ function battleBoard(){
  if(!live.startedAt){
   return header+'<div class="qb-lobby"><span class="qb-trophy">🎉</span><h2>Players, get ready!</h2>'+
     '<p>The live game is open in Student Portal. Give students a moment to join.</p>'+
-    '<span class="qb-joined">📱 '+Number(window.AttendigoQuickPlayLiveStaging?.session()?.responded||0)+' responses so far</span>'+
+    '<span class="qb-joined">📱 Students can now join from Student Portal</span>' +
     '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-start">▶ Start question 1</button></div>';
  }
  const remaining=Math.max(0,Math.ceil((new Date(live.deadlineAt).getTime()-Date.now())/1000));
