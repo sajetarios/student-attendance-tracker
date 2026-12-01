@@ -16,6 +16,20 @@ async function main() {
     console.log('[Database] Verified Supabase TLS certificate for primary connection.');
   }
   require('../server');
+  // A one-time, staging-only diagnostic. Never run on production, without
+  // explicit opt-in, or as part of ordinary classroom requests.
+  if(process.env.ATTENDIGO_CF_EVAL_ONCE==='1'&&(
+     process.env.RENDER_SERVICE_NAME==='attendigo-staging'||
+     process.env.RENDER_SERVICE_ID==='srv-dbvkgbu1egvs73aiivi0'
+  )){
+    const {spawn}=require('node:child_process');
+    const child=spawn(process.execPath,[require.resolve('./quickplay-cloudflare-live-smoke.cjs')],{
+      env:process.env,stdio:['ignore','pipe','pipe']
+    });
+    child.stdout?.on('data',d=>process.stdout.write(d));
+    child.stderr?.on('data',d=>process.stderr.write(d));
+    child.on('error',()=>console.warn('[CF-MATH-EVAL] diagnostic process could not start'));
+  }
 }
 main().catch(() => {
   // Do not log native connection errors: some include private connection strings.
