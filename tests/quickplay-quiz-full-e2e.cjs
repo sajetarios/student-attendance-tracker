@@ -98,6 +98,16 @@ async function main(){
         })}]}]
       })});
     }
+    if(String(url).includes('https://api.cloudflare.com/client/v4/accounts/')){
+      cloudflareRequests.push(JSON.parse(options.body));
+      const questions=[
+        {prompt:'What are the coordinates of point $P$?',choices:['$(0,1)$','$(1,0)$','$(2,5)$','$(1,2)$'],correctIndex:0,explanation:'Point P is at (0,1).',sourcePage:1},
+        {prompt:'Which ordered pair identifies point $Q$?',choices:['$(5,2)$','$(2,5)$','$(1,5)$','$(0,2)$'],correctIndex:1,explanation:'The graph labels Q at (2,5).',sourcePage:1},
+        {prompt:'Calculate the slope of the line from P to Q.',choices:['$m=4$','$m=1$','$m=2$','$m=5$'],correctIndex:2,explanation:'$m=\\frac{5-1}{2-0}=2$',sourcePage:1}
+      ];
+      const answer={success:true,result:{choices:[{finish_reason:'stop',message:{content:JSON.stringify({questions})}}]}};
+      return Promise.resolve({ok:true,json:async()=>answer});
+    }
     return nativeFetch(url,options);
   };
   const pdfBytes=Buffer.from([
