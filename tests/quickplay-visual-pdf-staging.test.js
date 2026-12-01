@@ -187,10 +187,10 @@ test('one fast text request generates ten validated native questions without ima
  assert.equal(calls,1);assert.equal(out.length,10);
  assert.ok(out.every(q=>q.visualKind==='text'&&q.sourcePage===1&&!q.visual&&!q.crop&&!q.design));
 });
-test('fast text and topic share the existing safety window',async t=>{
+test('fast text and topic share the rolling one-minute safety window',async t=>{
  setup(t);const lesson=[{pageNumber:1,text:'A straight line has a constant slope measured as rise over run.'}];const fixture={prompt:'What measures the rate of change of a line?',choices:['Slope','Area','Volume','Length'],correctIndex:0,explanation:'Slope measures rate of change.',sourcePage:1};
  const mock=async()=>({ok:true,json:async()=>({success:true,result:{choices:[{finish_reason:'stop',message:{content:JSON.stringify({questions:[fixture]})}}]}})});
- for(let n=0;n<5;n++)await visual.generateTextPdf(lesson,1,'text-quota-school','text-quota-teacher',true,mock);
+ for(let n=0;n<10;n++)await visual.generateTextPdf(lesson,1,'text-quota-school','text-quota-teacher',true,mock);
  await assert.rejects(()=>visual.generateTopic('Slope',1,'text-quota-school','text-quota-teacher',mock),e=>e.status===429&&e.retryAfterMs>0);
 });
 
@@ -230,4 +230,21 @@ test('helpful structured illustration may enrich a text lesson without an image 
  assert.equal(out[0].visualKind,'helpful');assert.equal(out[0].design.kind,'process');assert.equal(out[0].crop,undefined);
  const fast=await visual.generateTextPdf(lesson,1,'helpful-school','helpful-teacher',true,mock,[],{style:'text'});
  assert.equal(fast[0].visualKind,'text');assert.equal(fast[0].design,undefined);
+});
+
+test('ten illustrated pages complete five sequential visual requests without an artificial cooldown',async t=>{
+ setup(t);const used=[];
+ for(let n=0;n<5;n++){
+  const selected=[{...pages[0],pageNumber:n*2+1},{...pages[0],pageNumber:n*2+2}];
+  const mock=async(_url,options)=>{
+   const content=JSON.parse(options.body).messages[1].content;
+   assert.equal(content.filter(c=>c.type==='image_url').length,2);
+   used.push(...selected.map(p=>p.pageNumber));
+   const output=questions.slice(0,2).map((q,i)=>({...q,sourcePage:selected[i].pageNumber}));
+   return {ok:true,json:async()=>({success:true,result:{choices:[{finish_reason:'stop',message:{content:JSON.stringify({questions:output})}}]}})};
+  };
+  const out=await visual.generateVisual(selected,2,'ten-page-school','ten-page-teacher',true,mock);
+  assert.equal(out.length,2);assert.ok(out.every(q=>q.design&&q.visualKind==='diagram'));
+ }
+ assert.deepEqual(used,[1,2,3,4,5,6,7,8,9,10]);
 });

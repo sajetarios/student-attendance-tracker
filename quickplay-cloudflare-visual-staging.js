@@ -5,6 +5,7 @@
 const {modelText}=require('./scripts/quickplay-cloudflare-evaluate.cjs');
 const MODEL='@cf/google/gemma-4-26b-a4b-it';
 const MAX_PAGES=2,MAX_IMAGE_BYTES=160*1024,MAX_TEXT=2600,MAX_TEXT_PAGES=6,MAX_TEXT_QUESTIONS=10;
+const REQUEST_WINDOW_MS=60000,REQUESTS_PER_WINDOW=10,DAILY_REQUEST_CAP=30;
 const perTeacher=new Map(),inFlight=new Set();
 let globalDay='',globalCount=0;
 const fail=(status,message)=>Object.assign(new Error(message),{status});
@@ -53,19 +54,22 @@ function validatePages(pages){
 function takeSlot(schoolId,userId,mode='visual'){
  const key=String(schoolId)+':'+String(userId),now=Date.now(),day=new Date(now).toISOString().slice(0,10);
  if(day!==globalDay){globalDay=day;globalCount=0;}
- if(globalCount>=30)throw fail(429,'The staging AI daily safety cap is reached. Ready-made Quiz Battle remains available.');
+ // Keep the original daily safety cap and one active request per teacher.
+ if(globalCount>=DAILY_REQUEST_CAP)throw fail(429,'AttendiGo staging daily AI request cap reached. Completed questions are retained; saved quizzes remain available.');
  if(inFlight.has(key))throw fail(429,'Your quiz is already generating. Finish it before requesting another.');
- const quotaKey=key+':'+mode,limit=mode==='topic'?5:3,entry=perTeacher.get(quotaKey);
- if(entry&&entry.until>now&&entry.count>=limit)throw Object.assign(fail(429,'The quiz generation safety limit is active. Your draft is saved.'),{retryAfterMs:entry.until-now});
- if(perTeacher.size>1000)for(const [id,e] of perTeacher)if(e.until<now)perTeacher.delete(id);
- perTeacher.set(quotaKey,entry&&entry.until>now?{count:entry.count+1,until:entry.until}:{count:1,until:now+300000});
+ const recent=(perTeacher.get(key)||[]).filter(at=>now-at<REQUEST_WINDOW_MS);
+ if(recent.length>=REQUESTS_PER_WINDOW)throw Object.assign(fail(429,'AttendiGo short request-rate limit reached. Completed questions are retained.'),{retryAfterMs:Math.max(1000,recent[0]+REQUEST_WINDOW_MS-now),limitType:'local-rate'});
+ if(perTeacher.size>1000)for(const [id,times] of perTeacher)if(times.every(at=>now-at>=REQUEST_WINDOW_MS))perTeacher.delete(id);
+ recent.push(now);perTeacher.set(key,recent);
  inFlight.add(key);globalCount++;
- return ()=>inFlight.delete(key);
+ return ()=>{inFlight.delete(key);
+  if(process.env.ATTENDIGO_VISUAL_UNIT_TEST!=='1')console.info('QuickPlay AI batch duration:',JSON.stringify({mode,elapsedMs:Date.now()-now}));
+ };
 }
 function upstreamError(status,error){
  const code=typeof error?.code==='number'?error.code:0;
  console.warn('QuickPlay Cloudflare visual AI upstream rejection:',JSON.stringify({status,code}));
- if(status===429||status===402)return fail(429,'Cloudflare free-tier or staging usage limit reached. No paid fallback was attempted.');
+ if(status===429||status===402)return Object.assign(fail(429,'Cloudflare usage or capacity limit reached. No paid fallback was attempted. Completed questions are retained.'),{limitType:'provider'});
  if(status===401||status===403)return fail(503,'Cloudflare token, model permissions, or free-tier eligibility require attention. No paid fallback.');
  if(status===413)return fail(413,'Selected PDF page images are too large. Choose fewer or smaller pages.');
  if(status>=500)return fail(503,'Cloudflare is temporarily unavailable. Try a ready-made quiz; no paid fallback.');

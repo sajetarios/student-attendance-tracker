@@ -105,8 +105,9 @@ async function main(){
         {prompt:'Calculate the slope of the line from P to Q.',choices:['$m=4$','$m=1$','$m=2$','$m=5$'],correctIndex:2,explanation:'$m=\\frac{5-1}{2-0}=2$',sourcePage:1,visualKind:'diagram',crop:null}
       ];
       const count=Number(/Create exactly (\d+)/.exec(payload.messages[1].content[0].text)?.[1]||3);
-      const offset=(cloudflareRequests.length-1)*5;
-      const items=Array.from({length:count},(_,i)=>{const index=offset+i;const q=questions[index%3];return index<3?q:{...questions[1],prompt:questions[1].prompt+' (item '+(index+1)+')'};});
+      const offset=(cloudflareRequests.length-1)*2;
+      const sourcePages=payload.messages[1].content.filter(c=>c.type==='text'&&/^Lesson PDF page \d+/.test(c.text)).map(c=>Number(/^Lesson PDF page (\d+)/.exec(c.text)[1]));
+      const items=Array.from({length:count},(_,i)=>{const index=offset+i;const q=index<3?questions[index]:{...questions[1],prompt:questions[1].prompt+' (item '+(index+1)+')'};return {...q,sourcePage:sourcePages[i%sourcePages.length]};});
       const answer={success:true,result:{choices:[{finish_reason:'stop',message:{content:JSON.stringify({questions:items})}}]}};
       return Promise.resolve({ok:true,json:async()=>answer});
     }
@@ -387,7 +388,7 @@ async function main(){
     await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().loaded===true,null,{timeout:15000});
     check(await teacherPage.locator('[data-qp="quiz-mode"][data-value="pdf"]').getAttribute('aria-pressed')==='true','asynchronous starter-pack loading must not reset the selected PDF mode');
     await teacherPage.locator('[data-qb-pdf-file]').setInputFiles({
-      name:'synthetic-grade8-graph.pdf',mimeType:'application/pdf',buffer:mathLessonPdf(8)
+      name:'synthetic-grade8-graph.pdf',mimeType:'application/pdf',buffer:mathLessonPdf(10)
     });
     await teacherPage.locator('.qb-gallery-thumb img').first().waitFor({timeout:14000}).catch(async e=>{
       const state=await teacherPage.evaluate(()=>{
@@ -402,7 +403,7 @@ async function main(){
     await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().pdfLoading===false);
     check(await teacherPage.locator('.qb-gallery-count').innerText()==='0 selected','multi-page PDF starts with no selected pages');
     await teacherPage.locator('[data-qp="quiz-pdf-all"]').click();
-    check(await teacherPage.locator('.qb-gallery-count').innerText()==='8 selected','select-all includes pages across galleries');
+    check(await teacherPage.locator('.qb-gallery-count').innerText()==='10 selected','select-all includes pages across galleries');
     check(await teacherPage.locator('[data-qp="quiz-pdf-toggle"][data-value="1"]').getAttribute('aria-pressed')==='true','select-all includes the lesson page');
     await teacherPage.locator('[data-qp="quiz-pdf-none"]').click();
     check(await teacherPage.locator('.qb-gallery-count').innerText()==='0 selected','clear selection updates counter');
@@ -446,15 +447,21 @@ async function main(){
     await teacherPage.locator('[data-qp="quiz-clear-draft"]').click();
     await teacherPage.locator('[data-qp="quiz-clear-confirm"]').click();
     await teacherPage.locator('[data-qp="quiz-pdf-more"]').click();
+    await teacherPage.locator('[data-qp="quiz-pdf-back"]').click();
+    await teacherPage.locator('[data-qp="quiz-pdf-all"]').click();
+    check(await teacherPage.locator('.qb-gallery-count').innerText()==='10 selected','all ten illustrated pages selected for latency regression');
+    await teacherPage.locator('[data-qp="quiz-pdf-configure"]').click();
     await teacherPage.locator('[data-qb-pdf-generation-mode]').selectOption('auto');
-    await teacherPage.locator('[data-qb-count]').fill('6');
+    await teacherPage.locator('[data-qb-count]').fill('10');
     await teacherPage.locator('[data-qb-count]').press('Tab');
-    await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().count===6);
+    await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().count===10);
     check(await teacherPage.locator('[data-qp="quiz-generate-pdf"]').isDisabled(),'consent required before sending PDF images');
     await teacherPage.locator('[data-qb-pdf-consent]').check();
     await teacherPage.locator('[data-qp="quiz-generate-pdf"]').click();
-    await teacherPage.waitForFunction(()=>{const s=window.AttendigoQuizBattleStaging?.getPrep?.();return s&&!s.generating&&s.questions.length===6;},null,{timeout:25000});
-    check(cloudflareRequests.length===2,'Smart balanced automatically routes illustrated pages to visual batches');
+    await teacherPage.waitForFunction(()=>{const s=window.AttendigoQuizBattleStaging?.getPrep?.();return s&&!s.generating&&s.questions.length===10;},null,{timeout:25000});
+    check(cloudflareRequests.length===5,'ten illustrated pages finish five visual batches without the previous five-minute stall');
+    check(await teacherPage.locator('.qb-analysis-summary').innerText()==='10 visual/scanned pages · 0 text pages','illustrations are not downgraded to bypass rate limits');
+    check(await teacherPage.evaluate(()=>window.AttendigoQuizBattleStaging.getPrep().retryUntil===0),'no local cooldown remains after ten-page generation');
     check(cloudflareRequests[0].messages[1].content.some(c=>c.type==='image_url'&&c.image_url.url.startsWith('data:image/jpeg;base64,')),
       'Cloudflare receives selected PDF page image');
     check(!JSON.stringify(cloudflareRequests[0]).includes('%PDF-'),'raw PDF is never forwarded to Cloudflare');
@@ -481,7 +488,7 @@ async function main(){
     await teacherPage.locator('[data-qp="quiz-crop-save"]').click();
     await teacherPage.locator('.qb-crop-form').waitFor({state:'hidden',timeout:10000});
     check(await teacherPage.locator('.qb-preview-item .qb-question-visual img').count()===2,'only a teacher-verified crop creates the missing graph');
-    check(cloudflareRequests.length===2,'manual crop requires no additional AI request');
+    check(cloudflareRequests.length===5,'manual crop requires no additional AI request');
     await teacherPage.locator('[data-qp="quiz-approve"]').click();
     await teacherPage.locator('.qb-class-step [data-qp-class]').selectOption(classKey);
     await teacherPage.locator('button[data-qp="quiz-launch"]').click();
