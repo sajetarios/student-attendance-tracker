@@ -50,7 +50,7 @@
   }
   function openGame(kind) {
     if (!games.some(g => g.id===kind)) return;
-    if(state.game&&state.game!==kind)void window.AttendigoQuickPlayLiveStaging?.end(state,render);
+    if(state.game&&state.game!==kind){window.AttendigoQuizBattleStaging?.resetPrivateFile?.();void window.AttendigoQuickPlayLiveStaging?.end(state,render);}
     state.game=kind; state.project=false; resetTimer(); render();
     if(kind==='quiz')window.AttendigoQuizBattleStaging?.enter(render);
   }
@@ -306,6 +306,7 @@
       state.project=false;state.detective.started=false;state.detective.revealed=0;render();}
   });
   dialog.addEventListener('change',event=>{
+    window.AttendigoQuizBattleStaging?.change?.(event,render);
     if(event.target.matches('[data-qp-class]')){
       window.AttendigoQuickPlayLiveStaging?.selectClass(event.target.value,state,render);
     }
@@ -317,6 +318,7 @@
     if(event.target.matches('[data-qp-secret]'))state.detective.secret=event.target.value.slice(0,40);
   });
   dialog.addEventListener('close',()=>{
+    window.AttendigoQuizBattleStaging?.resetPrivateFile?.();
     void window.AttendigoQuickPlayLiveStaging?.end(state,render);
     state.wheel.turn++;state=fresh();
     dialog.dataset.project='false';
