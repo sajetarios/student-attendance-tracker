@@ -316,11 +316,14 @@ async function main(){
     await teacherPage.locator('[data-qp="quiz-mode"][data-value="packs"]').click();
     await teacherPage.locator('.qb-class-step [data-qp-class]').selectOption(classKey);
     check(await teacherPage.locator('button[data-qp="quiz-launch"]').isEnabled(),'class selection enables launch');
-    await teacherPage.waitForFunction(()=>{
-      const el=document.querySelector('button[data-qp="quiz-launch"]');
-      return el&&getComputedStyle(el).backgroundColor==='rgb(53, 37, 117)';
-    },null,{timeout:7000});
-    check(await teacherPage.locator('button[data-qp="quiz-launch"]').evaluate(el=>getComputedStyle(el).backgroundColor==='rgb(53, 37, 117)'),'teacher launch follows adaptive primary');
+    // Live polling can replace the controls between independent browser evaluations.
+    // Assert the actual enabled control's rendered brand color in a single retryable read.
+    const teacherPageBrand=await teacherPage.waitForFunction(selector=>{
+      const el=document.querySelector(selector);
+      return !!(el&&!el.disabled&&getComputedStyle(el).backgroundColor==='rgb(53, 37, 117)');
+    },'button[data-qp="quiz-launch"]',{timeout:10000});
+    check(await teacherPageBrand.jsonValue()===true,'teacher launch follows adaptive primary');
+    await teacherPageBrand.dispose();
     await teacherPage.locator('button[data-qp="quiz-launch"]').click({timeout:10000});
     await teacherPage.locator('.qb-lobby [data-qp="quiz-start"]').waitFor({timeout:15000});
     await studentPage.goto(origin+'/test/quiz-student.html');
@@ -328,11 +331,14 @@ async function main(){
     await studentPage.waitForFunction(()=>Array.from(document.styleSheets).some(s=>s.href?.includes('/quickplay-brand-staging.css')));
     await studentPage.evaluate(()=>document.documentElement.style.setProperty('--ap-primary','#352575'));
     check(await studentPage.locator('.qps-banner-icon svg').count()===1,'student banner uses matching outline icon');
-    await studentPage.waitForFunction(()=>{
-      const el=document.querySelector('[data-qps-open]');
-      return el&&getComputedStyle(el).backgroundColor==='rgb(53, 37, 117)';
-    },null,{timeout:7000});
-    check(await studentPage.locator('[data-qps-open]').evaluate(el=>getComputedStyle(el).backgroundColor==='rgb(53, 37, 117)'),'student join follows adaptive primary');
+    // Live polling can replace the controls between independent browser evaluations.
+    // Assert the actual enabled control's rendered brand color in a single retryable read.
+    const studentPageBrand=await studentPage.waitForFunction(selector=>{
+      const el=document.querySelector(selector);
+      return !!(el&&!el.disabled&&getComputedStyle(el).backgroundColor==='rgb(53, 37, 117)');
+    },'[data-qps-open]',{timeout:10000});
+    check(await studentPageBrand.jsonValue()===true,'student join follows adaptive primary');
+    await studentPageBrand.dispose();
     await studentPage.locator('[data-qps-open]').click();
     await studentPage.locator('.qps-quiz-lobby').waitFor({timeout:5000});
     await teacherPage.locator('[data-qp="quiz-start"]').click();
