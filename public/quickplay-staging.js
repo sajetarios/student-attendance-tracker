@@ -180,6 +180,10 @@
       '</div>'+how+'</aside></div>';
   }
   function render() {
+    // Preserve the inner scroll position on PDF gallery redraws (thumbnail loading,
+    // preview, pagination). Intentionally changing steps/games still starts at the top.
+    const galleryScroll=dialog.open&&state.game==='quiz'&&dialog.querySelector('.qb-gallery')
+      ?dialog.querySelector('.qp-page')?.scrollTop:null;
     dialog.dataset.project = state.project?'true':'false';
     dialog.dataset.stage = state.game || 'home';
     dialog.dataset.phase = (state.game==='detective'&&!state.detective.started)||(state.game==='vote'&&!state.vote.started)?'setup':'play';
@@ -191,6 +195,10 @@
       '<div class="qp-top-actions">'+(state.project?'<button type="button" data-qp="present" class="qp-exit">Exit Classroom View</button>':'')+
       '<button type="button" data-qp="close" aria-label="Close QuickPlay">✕ Close</button></div></header>'+
       '<main class="qp-page">'+(game?stage():gameLauncher())+'</main></div>';
+    if(galleryScroll!=null&&dialog.querySelector('.qb-gallery')){
+      const page=dialog.querySelector('.qp-page');
+      if(page)page.scrollTop=galleryScroll;
+    }
     window.AttendigoQuickPlayLiveStaging?.onRender(state,render);
   }
   function spin() {

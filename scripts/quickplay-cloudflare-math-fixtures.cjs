@@ -74,7 +74,7 @@ function mathGraphPng(){
  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',ihdr),
   chunk('IDAT',zlib.deflateSync(raw,{level:9})),chunk('IEND',Buffer.alloc(0))]);
 }
-function mathLessonPdf(){
+function mathLessonPdf(pageCount=1){
  const draw=[];
  draw.push('0.85 0.9 0.94 RG 0.45 w');
  const gx=270,gy=420,unit=40;
@@ -107,6 +107,9 @@ function mathLessonPdf(){
   '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
   '<< /Length '+Buffer.byteLength(stream,'latin1')+' >>\nstream\n'+stream+'endstream'
  ];
+ for(let i=1;i<pageCount;i++)objects.push(objects[2]);
+ const kids=[3,...Array.from({length:pageCount-1},(_,i)=>6+i)].map(n=>n+' 0 R').join(' ');
+ objects[1]='<< /Type /Pages /Kids ['+kids+'] /Count '+pageCount+' >>';
  let doc='%PDF-1.4\n',offsets=[0];
  for(let i=0;i<objects.length;i++){
   offsets.push(Buffer.byteLength(doc,'latin1'));

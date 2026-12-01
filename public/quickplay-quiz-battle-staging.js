@@ -95,6 +95,32 @@ async function loadGallery(start,render,sequence=pdfSequence){
   }
  }finally{if(sequence===pdfSequence&&doc===state.pdfDocument){state.pdfLoading=false;render();}}
 }
+function updatePdfSelection(render){
+ // Keep the existing gallery, thumbnails and focused control mounted while selecting pages.
+ const gallery=document.querySelector('dialog.qp-dialog[open] .qb-gallery');
+ if(!gallery){render();return;}
+ const selected=state.pdfSelectedPages.slice().sort((a,b)=>a-b);
+ const selectedSet=new Set(selected);
+ const count=gallery.querySelector('.qb-gallery-count');
+ const summary=gallery.querySelector('[data-qb-selected-pages]');
+ const clear=gallery.querySelector('[data-qp="quiz-pdf-none"]');
+ const next=gallery.querySelector('[data-qp="quiz-pdf-configure"]');
+ if(!count||!summary||!clear||!next){render();return;}
+ count.textContent=selected.length+' selected';
+ summary.textContent='Selected: '+(selected.join(', ')||'none');
+ clear.disabled=state.pdfLoading||!selected.length;
+ next.disabled=state.pdfLoading||!selected.length;
+ gallery.querySelectorAll('[data-qp="quiz-pdf-toggle"]').forEach(button=>{
+  const checked=selectedSet.has(Number(button.dataset.value));
+  button.setAttribute('aria-pressed',String(checked));
+  const badge=button.querySelector('span:last-child b');
+  if(badge)badge.textContent=checked?'✓ Selected':'＋ Select';
+ });
+ const workspace=gallery.closest('.qb-studio-workspace');
+ workspace?.querySelector('.qb-error[role="alert"]')?.remove();
+ const clearDraftConfirm=gallery.closest('.qb-studio-layout')?.querySelector('[data-qp="quiz-clear-confirm"]');
+ if(clearDraftConfirm)render();
+}
 async function selectPdfPage(n,render){
  if(state.pdfLoading||!state.pdfDocument||n<1||n>state.pdfPageCount)return;
  const seq=pdfSequence,doc=state.pdfDocument;state.pdfLoading=true;state.error='';render();
@@ -293,7 +319,7 @@ function starterBoard(){
     '<span>Page '+n+' <b>'+(checked?'✓ Selected':'＋ Select')+'</b></span></button><button type="button" class="qp-btn qb-gallery-preview" data-qp="quiz-pdf-focus" data-value="'+n+'" '+(state.pdfLoading||!thumb?'disabled':'')+'>Preview page '+n+'</button></div>';
   }).join('')+'</div>'+
   '<div class="qb-visual-nav"><button type="button" class="qp-btn" data-qp="quiz-gallery-prev" '+(state.pdfGalleryStart<=1||state.pdfLoading?'disabled':'')+'>← Previous pages</button><strong>'+Math.min(state.pdfGalleryStart,state.pdfPageCount)+'–'+Math.min(state.pdfGalleryStart+5,state.pdfPageCount)+' of '+state.pdfPageCount+'</strong><button type="button" class="qp-btn" data-qp="quiz-gallery-next" '+(state.pdfGalleryStart+6>state.pdfPageCount||state.pdfLoading?'disabled':'')+'>Next pages →</button></div>'+
-  '<p class="qp-small">Selected: '+(selected.join(', ')||'none')+'</p>'+
+  '<p class="qp-small" data-qb-selected-pages>Selected: '+(selected.join(', ')||'none')+'</p>'+
   (state.pdfPreviewOpen&&state.pdfPagePreview?'<div class="qb-visual-selected-preview"><button type="button" class="qp-btn" data-qp="quiz-pdf-close-preview">Close preview</button><img src="'+esc(state.pdfPagePreview.imageData)+'" alt="Full preview of page '+state.pdfCurrentPage+'"></div>':'')+
   '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-pdf-configure" '+(!selected.length||state.pdfLoading?'disabled':'')+'>Continue to configuration →</button></div>';
  const upload='<div class="qb-upload-zone"><span class="qb-upload-icon">'+icon('upload')+'</span><strong>Upload your lesson</strong><p class="qp-small">PDF document · up to '+Math.floor(state.maxPdfBytes/1048576)+' MB</p><label class="qb-upload-label" for="qb-pdf-file">Choose PDF</label><input id="qb-pdf-file" class="qb-pdf-file" type="file" accept=".pdf,application/pdf" data-qb-pdf-file aria-label="Upload a lesson PDF"></div><p class="qb-pdf-hint">'+'Your PDF stays on this device. Only selected page images and short extracted text are sent to Cloudflare.'+'</p>';
@@ -517,13 +543,13 @@ function handle(action,event,stage,render){
  if(action==='quiz-pdf-focus'){void selectPdfPage(Number(val),render);return;}
  if(action==='quiz-pdf-close-preview'){state.pdfPreviewOpen=false;render();return;}
  if(action==='quiz-pdf-all'||action==='quiz-pdf-none'){
-  if(state.pdfLoading)return;state.pdfSelectedPages=action==='quiz-pdf-all'?Array.from({length:state.pdfPageCount},(_,i)=>i+1):[];state.pdfBatchCursor=0;state.pdfConsent=false;state.error='';render();return;
+  if(state.pdfLoading)return;state.pdfSelectedPages=action==='quiz-pdf-all'?Array.from({length:state.pdfPageCount},(_,i)=>i+1):[];state.pdfBatchCursor=0;state.pdfConsent=false;state.error='';updatePdfSelection(render);return;
  }
  if(action==='quiz-pdf-toggle'){
   const n=Number(val);if(state.pdfLoading||!Number.isInteger(n)||!state.pdfThumbs[n])return;
   if(state.pdfSelectedPages.includes(n))state.pdfSelectedPages=state.pdfSelectedPages.filter(p=>p!==n);
   else state.pdfSelectedPages.push(n);
-  state.pdfBatchCursor=0;state.pdfConsent=false;state.error='';render();return;
+  state.pdfBatchCursor=0;state.pdfConsent=false;state.error='';updatePdfSelection(render);return;
  }
  if(action==='quiz-pdf-more'){state.pdfStep=state.pdfFile?(state.visualEnabled&&!state.pdfSelectedPages.length?2:3):1;state.error='';render();return;}
  if(action==='quiz-pdf-configure'){if(state.pdfSelectedPages.length&&!state.pdfLoading){state.pdfStep=3;state.error='';render();}return;}

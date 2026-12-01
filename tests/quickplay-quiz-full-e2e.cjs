@@ -364,7 +364,7 @@ async function main(){
     await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().loaded===true,null,{timeout:15000});
     check(await teacherPage.locator('[data-qp="quiz-mode"][data-value="pdf"]').getAttribute('aria-pressed')==='true','asynchronous starter-pack loading must not reset the selected PDF mode');
     await teacherPage.locator('[data-qb-pdf-file]').setInputFiles({
-      name:'synthetic-grade8-graph.pdf',mimeType:'application/pdf',buffer:mathLessonPdf()
+      name:'synthetic-grade8-graph.pdf',mimeType:'application/pdf',buffer:mathLessonPdf(8)
     });
     await teacherPage.locator('.qb-gallery-thumb img').first().waitFor({timeout:14000}).catch(async e=>{
       const state=await teacherPage.evaluate(()=>{
@@ -376,8 +376,33 @@ async function main(){
       console.error('VISUAL PDF DIAGNOSTIC (no lesson material):',JSON.stringify(state),'pageErrors:',errors.join(' | '));
       throw e;
     });
+    await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().pdfLoading===false);
+    check(await teacherPage.locator('.qb-gallery-count').innerText()==='0 selected','multi-page PDF starts with no selected pages');
     await teacherPage.locator('[data-qp="quiz-pdf-all"]').click();
+    check(await teacherPage.locator('.qb-gallery-count').innerText()==='8 selected','select-all includes pages across galleries');
     check(await teacherPage.locator('[data-qp="quiz-pdf-toggle"][data-value="1"]').getAttribute('aria-pressed')==='true','select-all includes the lesson page');
+    await teacherPage.locator('[data-qp="quiz-pdf-none"]').click();
+    check(await teacherPage.locator('.qb-gallery-count').innerText()==='0 selected','clear selection updates counter');
+    const sixthPage=teacherPage.locator('[data-qp="quiz-pdf-toggle"][data-value="6"]');
+    await sixthPage.scrollIntoViewIfNeeded();
+    const originalScroll=await teacherPage.evaluate(()=>{
+      const page=document.querySelector('dialog.qp-dialog[open] .qp-page');
+      window.__quizGalleryScrollNode=page;
+      return page.scrollTop;
+    });
+    check(originalScroll>0,'multi-page gallery can be scrolled');
+    await sixthPage.click();
+    check(await sixthPage.getAttribute('aria-pressed')==='true','sixth page selected');
+    check(await teacherPage.evaluate(top=>{const page=document.querySelector('dialog.qp-dialog[open] .qp-page');return page===window.__quizGalleryScrollNode&&Math.abs(page.scrollTop-top)<=2;},originalScroll),'selecting a thumbnail keeps the same scroll container and position');
+    await sixthPage.click();
+    check(await sixthPage.getAttribute('aria-pressed')==='false','deselection updates the same thumbnail');
+    await teacherPage.locator('[data-qp="quiz-gallery-next"]').click();
+    await teacherPage.locator('[data-qp="quiz-pdf-toggle"][data-value="7"]').waitFor();
+    await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().pdfLoading===false);
+    await teacherPage.locator('[data-qp="quiz-pdf-toggle"][data-value="7"]').click();
+    await teacherPage.locator('[data-qp="quiz-gallery-prev"]').click();
+    await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().pdfLoading===false);
+    check(await teacherPage.locator('.qb-gallery-count').innerText()==='1 selected','selection survives gallery navigation');
     await teacherPage.locator('[data-qp="quiz-pdf-none"]').click();
     await teacherPage.locator('[data-qp="quiz-pdf-toggle"][data-value="1"]').click();
     check(await teacherPage.locator('[data-qp="quiz-pdf-toggle"][data-value="1"]').getAttribute('aria-pressed')==='true','teacher selected page');
