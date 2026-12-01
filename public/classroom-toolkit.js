@@ -134,12 +134,14 @@
       case 'mode': return '<div class="ctk-mini-mode"><i></i><i></i><i></i><span>Set the mood</span></div>';
       case 'draw': return '<div class="ctk-mini-draw"><svg viewBox="0 0 180 80" focusable="false"><path d="M15 59 Q40 3 65 45 T125 34 T165 24"/></svg><i>✦</i></div>';
       case 'score': return '<div class="ctk-mini-score"><span>TEAM SPIRIT</span><strong>0 <small>:</small> 0</strong></div>';
-      case 'cloud': return '<div class="cla-mini cla-mini-cloud"><span>Ideas</span><strong>Explore</strong><span>Share</span></div>';
-      case 'brain': return '<div class="cla-mini cla-mini-brain"><strong>60</strong><span>seconds</span></div>';
-      case 'parking': return '<div class="cla-mini cla-mini-board"><i></i><strong>?</strong><i></i></div>';
-      case 'flash': return '<div class="cla-mini"><strong>True</strong><span>or</span><strong>False</strong></div>';
-      case 'pulse': case 'confidence': case 'tally':
-        return '<div class="cla-mini cla-mini-bars"><i></i><i></i><i></i></div>';
+      /* All live tools share the original toolkit's large, layered illustration language. */
+      case 'pulse': return "<div class=\"ctk-mini-scene ctk-mini-pulse\"> <div class=\"ctk-art-paper ctk-pulse-paper\"><span class=\"ctk-art-kicker\">QUICK CHECK</span> <span class=\"ctk-pulse-options\"><i>A</i><i>B</i><i>C</i><i>D</i></span> <span class=\"ctk-pulse-bars\"><i></i><i></i><i></i></span></div> <span class=\"ctk-art-sticker ctk-pulse-sticker\">✓</span></div>";
+      case 'parking': return "<div class=\"ctk-mini-scene ctk-mini-parking\"> <span class=\"ctk-parking-back-note\"></span> <div class=\"ctk-art-paper ctk-parking-note\"><strong>?</strong> <span class=\"ctk-parking-lines\"><i></i><i></i><i></i></span></div> <span class=\"ctk-parking-pin\"></span></div>";
+      case 'flash': return "<div class=\"ctk-mini-scene ctk-mini-flash\"> <div class=\"ctk-art-paper ctk-flash-card\"><span class=\"ctk-art-kicker\">REVIEW ROUND</span> <strong>TRUE <small>or</small> FALSE</strong></div> <span class=\"ctk-flash-bolt\"></span><span class=\"ctk-art-sticker ctk-flash-time\">2 MIN</span></div>";
+      case 'brain': return "<div class=\"ctk-mini-scene ctk-mini-brain\"> <span class=\"ctk-brain-cloud ctk-brain-cloud-left\"></span> <div class=\"ctk-brain-ring\"><span>INHALE · EXHALE</span><strong>Breathe</strong></div> <span class=\"ctk-brain-cloud ctk-brain-cloud-right\"></span> <span class=\"ctk-brain-caption\">A LITTLE RESET</span></div>";
+      case 'cloud': return "<div class=\"ctk-mini-scene ctk-mini-cloud\"> <span class=\"ctk-cloud-word ctk-cloud-word-top\">Explore</span> <strong class=\"ctk-cloud-word ctk-cloud-word-main\">IDEAS</strong> <span class=\"ctk-cloud-word ctk-cloud-word-left\">Learn</span> <span class=\"ctk-cloud-word ctk-cloud-word-right\">Share</span></div>";
+      case 'confidence': return "<div class=\"ctk-mini-scene ctk-mini-confidence\"> <div class=\"ctk-confidence-panel\"><span class=\"ctk-art-kicker\">HOW ARE WE DOING?</span> <svg viewBox=\"0 0 160 87\" focusable=\"false\" aria-hidden=\"true\"> <path class=\"ctk-confidence-track\" d=\"M23 79 A57 57 0 0 1 137 79\"/> <path class=\"ctk-confidence-low\" d=\"M23 79 A57 57 0 0 1 42 39\"/> <path class=\"ctk-confidence-mid\" d=\"M47 34 A57 57 0 0 1 88 23\"/> <path class=\"ctk-confidence-high\" d=\"M95 25 A57 57 0 0 1 137 79\"/> <path class=\"ctk-confidence-needle\" d=\"M80 79 L116 44\"/><circle cx=\"80\" cy=\"79\" r=\"6\"/> </svg><strong>CHECK-IN</strong></div></div>";
+      case 'tally': return "<div class=\"ctk-mini-scene ctk-mini-tally\"> <div class=\"ctk-art-paper ctk-tally-paper\"><span class=\"ctk-art-kicker\">EVERY VOICE COUNTS</span> <span class=\"ctk-tally-strokes\"><i></i><i></i><i></i><i></i><i></i></span> <small>PARTICIPATION</small></div><span class=\"ctk-art-sticker ctk-tally-pop\">+1</span></div>";
       default: return '';
     }
   }
