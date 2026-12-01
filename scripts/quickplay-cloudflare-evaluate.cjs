@@ -59,6 +59,30 @@ function prompt(count,kind){
  'Use ONLY the visible details of the provided graph or illustration. Describe any visual relationships precisely. Do not invent missing labels.'
  ].join('\n');
 }
+// Workers AI model generations can use the legacy {response} envelope or
+// OpenAI-compatible choices/message envelopes. Never print raw provider output.
+function modelText(answer){
+ const result=answer?.result;
+ const candidates=[
+  result?.response,
+  result?.choices?.[0]?.message?.content,
+  result?.choices?.[0]?.text,
+  result?.output_text,
+  result?.message?.content
+ ];
+ for(const content of candidates){
+  if(typeof content==='string'&&content.trim())return content;
+  if(Array.isArray(content)){
+   const text=content.filter(x=>x?.type==='text'&&typeof x.text==='string')
+    .map(x=>x.text).join('');
+   if(text.trim())return text;
+  }
+ }
+ // Structure only; exclude prompts, PDF bytes, API tokens and generated content.
+ const keys=result&&typeof result==='object'?
+  Object.keys(result).filter(x=>/^[a-zA-Z_]{1,30}$/.test(x)).slice(0,8):[];
+ throw Error('Cloudflare returned an unsupported response envelope (fields: '+keys.join(',')+').');
+}
 function parseQuestions(raw,count){
  if(typeof raw!=='string')throw Error('Cloudflare returned no usable question text.');
  const clean=raw.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
@@ -119,7 +143,7 @@ async function evaluate({accountId,token,model=DEFAULT_MODEL,kind,name,bytes,cou
    body:JSON.stringify({messages,max_tokens:2300,temperature:0.2}),
    signal:controller.signal
   },'question generation');
-  const questions=parseQuestions(answer?.result?.response,count);
+  const questions=parseQuestions(modelText(answer),count);
   return {
    model,kind,count,elapsedMs:Date.now()-started,questions,
    usage:answer?.result?.usage||null,
@@ -155,4 +179,4 @@ if(require.main===module){
   process.exitCode=1;
  });
 }
-module.exports={evaluate,setup,responseError,parseQuestions,looksLikeImage,prompt,MODELS,DEFAULT_MODEL};
+module.exports={evaluate,setup,responseError,parseQuestions,modelText,looksLikeImage,prompt,MODELS,DEFAULT_MODEL};
