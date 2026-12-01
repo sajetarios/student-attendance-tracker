@@ -87,5 +87,16 @@ test('root URL and legacy index open the login page without serving a stale cach
   assert.ok(serviceWorker.includes('if (request.mode === "navigate")'));
   assert.equal(shell.includes('"/"'), false);
   assert.equal(shell.includes('"/index.html"'), false);
-  assert.ok(loginScript.includes("navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })"));
+  // Login now delegates worker installation to a single owner, avoiding
+  // competing downloads during authentication. Preserve fresh-update and
+  // cache-contract assertions against the actual registration owner.
+  const loginHtml = read('public/portal-login.html');
+  const installer = read('public/attendigo-install.js');
+  const installerUrl = loginHtml.match(/src="(\/attendigo-install\.js\?v=\d+)"/)?.[1];
+  assert.ok(installerUrl, 'Login must load the versioned installation owner');
+  assert.ok(serviceWorker.includes(JSON.stringify(installerUrl)), 'Offline shell must retain the current installation owner');
+  assert.match(installer, /nav\.serviceWorker\.register\('\/sw\.js',\s*\{\s*updateViaCache:\s*'none'\s*\}\)/);
+  assert.match(installer, /registration\.update\(\)/);
+  assert.match(installer, /login\.addEventListener\('submit',scheduleLoginWorker\)/);
+  assert.doesNotMatch(loginScript, /serviceWorker\.register\s*\(/);
 });
