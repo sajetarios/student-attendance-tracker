@@ -81,7 +81,7 @@ test('student, teacher, and migration assets are connected in staging',()=>{
   const migration=fs.readFileSync(path.join(root,'migrations/108_quickplay_quiz_battle.sql'),'utf8');
   const migrationRunner=fs.readFileSync(path.join(root,'scripts/migrate.js'),'utf8');
   assert.match(teacher,/quickplay-quiz-battle-staging\.js/);
-  assert.match(student,/quickplay-student-staging\.js\?v=2/);
+  assert.match(student,/quickplay-student-staging\.js\?v=\d+/);
   assert.match(game,/id:'quiz'/);
   assert.match(studentGame,/function quizMarkup/);
   assert.match(migration,/quickplay_live_sessions_kind_check/);

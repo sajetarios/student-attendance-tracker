@@ -5,7 +5,7 @@ if(window.AttendigoStudentQuickPlayStaging)return;
 const qbStyles=document.createElement('link');qbStyles.rel='stylesheet';qbStyles.href='/quickplay-student-quiz-staging.css?v=1';document.head.append(qbStyles);
 const BASE='/api/student/quickplay/live';
 const names={wheel:'Mystery Wheel',sprint:'Team Sprint',vote:'This or That',detective:'Word Detective',quiz:'Quiz Battle'};
-const icons={wheel:'🎡',sprint:'🚀',vote:'⚡',detective:'🕵️',quiz:'🏆'};
+const icons={quiz:'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 21h8m-4-4v4M7 4h10v7a5 5 0 0 1-10 0V4ZM7 6H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4"/></svg>',wheel:'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>',sprint:'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 20V4m0 1c3-3 5 3 8 0s5-2 8 0v10c-3-2-5-1-8 1s-5-3-8-1"/><path d="M12 5v10m-4-7h8"/></svg>',vote:'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="8" height="14" rx="2"/><rect x="13" y="5" width="8" height="14" rx="2"/><path d="m5 12 1.5 1.5L9 11m7 1h2"/></svg>',detective:'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15 15 5 5m-11-11 2-1 2 1v2l-2 1v1"/><circle cx="11" cy="15" r=".6" fill="currentColor" stroke="none"/></svg>'};
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let sessions=[],signature='',opened='',fetching=false,sending=false,warning='',feedback='',seen=new Set();
 const attempts=new Map();
@@ -21,6 +21,7 @@ dialog.className='qps-dialog';dialog.setAttribute('aria-label','Live game activi
 document.body.append(dialog);
 const style=document.createElement('link');
 style.rel='stylesheet';style.href='/quickplay-student-staging.css?v=1';document.head.append(style);
+const brandStyle=document.createElement('link');brandStyle.rel='stylesheet';brandStyle.href='/quickplay-brand-staging.css?v=1';document.head.append(brandStyle);
 function activity(){return sessions.find(s=>s.id===opened)||null;}
 async function api(path,method,body){
   const options={method:method||'GET',credentials:'same-origin',cache:'no-store',headers:{}};
@@ -120,7 +121,7 @@ function quizMarkup(s){
   return '<div class="qps-quiz-finale"><strong>🎉 Quiz complete!</strong><p>'+winner+'</p></div>'+
    scoreBoard+'<div class="qps-success">Your team: '+team+' · Your points: '+Number(q.myScore||0)+'</div>';
  }
- if(!q.startedAt)return '<div class="qps-quiz-lobby"><span>🏆</span><strong>Get ready to battle!</strong>'+
+ if(!q.startedAt)return '<div class="qps-quiz-lobby"><span><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 21h8m-4-4v4M7 4h10v7a5 5 0 0 1-10 0V4ZM7 6H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4"/></svg></span><strong>Get ready to battle!</strong>'+
    '<p>The teacher will start the first question when the class is ready.</p><small>You are on '+team+'</small></div>'+scoreBoard;
  const remaining=Math.max(0,Math.ceil((new Date(q.deadlineAt).getTime()-Date.now())/1000));
  const locked=q.expired||remaining===0||q.revealed||s.submitted;
