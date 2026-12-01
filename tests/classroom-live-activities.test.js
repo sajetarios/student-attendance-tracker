@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
-const { activitySettings, safeActivity, teacherActivityView } = require('../classroom-activity-routes');
+const { activitySettings, safeActivity, teacherActivityView, registerClassroomActivityRoutes } = require('../classroom-activity-routes');
 
 const client = { URLSearchParams, window: { matchMedia: () => ({ matches: false }) } };
 runInNewContext(readFileSync(join(__dirname, '../public/classroom-live-activities.js'), 'utf8'), client);
@@ -265,4 +265,109 @@ test('private teacher approval becomes visible to a separate projector on its ne
   await projector.teacher.refresh('activities');
   assert.match(projector.teacher.markup('cloud', true), /Approved from phone/);
   assert.match(projector.teacher.markup('cloud', true), /0 awaiting review/);
+});
+
+
+test('only closed activities without responses in any round can be deleted', () => {
+  const row = { activity_id: 'activity', kind: 'flash', settings: { items: [
+    { mode: 'boolean', prompt: 'First?', answer: 'True' }, { mode: 'boolean', prompt: 'Second?', answer: 'False' }
+  ] }, round: 1, open: false, revealed: true };
+  assert.equal(teacherActivityView(row, []).canDelete, true);
+  assert.equal(teacherActivityView({ ...row, open: true }, []).canDelete, false);
+  const earlier = { activity_id: 'activity', round: 0, answer: '0', approved: true };
+  const prior = teacherActivityView(row, [earlier]);
+  assert.equal(prior.total, 0);
+  assert.equal(prior.canDelete, false);
+  assert.equal(teacherActivityView(row, [{ ...earlier, activity_id: 'other' }]).canDelete, true);
+});
+
+test('delete activity is teacher-only in the editor and requires confirmation for the exact card', async () => {
+  const row = { activity_id: 'poll', kind: 'pulse', settings: { prompt: 'Which one?', choices: ['A','B','C','D'] },
+    round: 0, open: false, revealed: true };
+  const activity = teacherActivityView(row, []);
+  const { teacher, host } = projectedTeacher(activity);
+  assert.doesNotMatch(teacher.markup('pulse', true), /cla-delete/);
+  host.presentationTool = '';
+  assert.match(teacher.markup('pulse'), /data-action="cla-delete"[^>]+data-activity-id="poll"/);
+  teacher.activities = [{ ...activity, canDelete: false }];
+  assert.doesNotMatch(teacher.markup('pulse'), /cla-delete/);
+  teacher.activities = [activity];
+  let confirmed = 0, posted = 0;
+  const oldConfirm = client.window.confirm;
+  client.window.confirm = () => { confirmed++; return false; };
+  teacher.api = async () => { posted++; return { activities: [] }; };
+  try {
+    await teacher.act('delete', { kind: 'pulse', activityId: 'different-poll' });
+    assert.equal(confirmed, 0);
+    await teacher.act('delete', { kind: 'pulse', activityId: 'poll' });
+    assert.equal(confirmed, 1);
+    assert.equal(posted, 0);
+    host.presentationTool = 'pulse';
+    await teacher.act('delete', { kind: 'pulse', activityId: 'poll' });
+    assert.equal(confirmed, 1);
+    host.presentationTool = '';
+    client.window.confirm = () => true;
+    host.captureFocus = () => null;
+    host.restoreFocus = () => {};
+    teacher.api = async (path, options) => {
+      if (options) {
+        posted++;
+        assert.match(path, /activities\/poll\/action$/);
+        assert.equal(JSON.parse(options.body).action, 'delete');
+        return { saved: true, deleted: true };
+      }
+      return { activities: [] };
+    };
+    await teacher.act('delete', { kind: 'pulse', activityId: 'poll' });
+    assert.equal(posted, 1);
+    assert.equal(teacher.current('pulse'), undefined);
+  } finally { client.window.confirm = oldConfirm; }
+});
+
+test('delete route locks the owned activity, rechecks the class and refuses live or answered activities', async () => {
+  const activityId = '00000000-0000-4000-8000-000000000001';
+  async function attempt({ open = false, removed = 1, owned = true, assigned = true } = {}) {
+    let actionHandler, deleteQueries = 0, released = false;
+    const calls = [];
+    const app = { get() {}, post(path, ...handlers) {
+      if (path.endsWith('/activities/:id/action')) actionHandler = handlers.at(-1);
+    } };
+    const db = { async query(sql, params) {
+      calls.push(sql);
+      if (sql.includes('FOR UPDATE')) {
+        assert.deepEqual(params, ['school', 'teacher', activityId]);
+        return { rows: owned ? [{ open, round: 0, grade_key: '7', section_key: 'a' }] : [] };
+      }
+      if (sql.includes('SELECT 1 FROM students')) return { rowCount: assigned ? 1 : 0 };
+      if (sql.includes('DELETE FROM classroom_activities')) {
+        deleteQueries++;
+        assert.match(sql, /NOT EXISTS \(SELECT 1 FROM classroom_activity_responses/);
+        assert.match(sql, /a.school_id=\$2 AND a.teacher_user_id=\$3/);
+        assert.match(sql, /NOT \(a.closed_at IS NULL AND a.ends_at > now\(\)\)/);
+        assert.deepEqual(params, [activityId, 'school', 'teacher']);
+        return { rowCount: removed };
+      }
+      return {};
+    }, release() { released = true; } };
+    registerClassroomActivityRoutes(app, { connect: async () => db }, {
+      authenticateSchoolClient() {}, requireSchoolRoles: () => () => {}, teacherStudentScope: 'TRUE'
+    });
+    const response = { statusCode: 200, set() {}, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; } };
+    await actionHandler({ auth: { schoolId: 'school', userId: 'teacher' }, params: { id: activityId },
+      body: { action: 'delete', round: 0 } }, response);
+    assert.equal(released, true);
+    return { response, deleteQueries, calls };
+  }
+  const empty = await attempt();
+  assert.equal(empty.response.body.deleted, true);
+  assert.equal(empty.deleteQueries, 1);
+  assert.ok(empty.calls.includes('COMMIT'));
+  for (const [options, status, deleteQueries] of [
+    [{ open: true }, 409, 0], [{ removed: 0 }, 409, 1], [{ owned: false }, 404, 0], [{ assigned: false }, 403, 0]
+  ]) {
+    const result = await attempt(options);
+    assert.equal(result.response.statusCode, status);
+    assert.equal(result.deleteQueries, deleteQueries);
+    assert.ok(result.calls.includes('ROLLBACK'));
+  }
 });
