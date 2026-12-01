@@ -235,3 +235,34 @@ test('Live results submit approval is server-controlled and polling refreshes th
   assert.match(clientScript, /this\.nextActivityRefresh = Date\.now\(\) \+ 2000/);
   assert.match(clientScript, /this\.host\.render\(\)/);
 });
+
+test('private teacher approval becomes visible to a separate projector on its next refresh', async () => {
+  const row = { activity_id: 'activity', kind: 'cloud', settings: { prompt: 'Ideas', displayMode: 'review' }, round: 0, open: true };
+  const responses = [{ activity_id: 'activity', round: 0, response_id: 'one', answer: 'Approved from phone', approved: false }];
+  const initial = teacherActivityView(row, responses, '');
+  const projector = projectedTeacher(initial);
+  const phone = projectedTeacher(initial);
+  phone.host.presentationTool = null;
+  phone.host.visible = projector.host.visible = true;
+  phone.host.captureFocus = () => null;
+  phone.host.restoreFocus = () => {};
+  const api = async (path, options) => {
+    if (options?.method === 'POST') {
+      const payload = JSON.parse(options.body);
+      assert.equal(payload.action, 'approve');
+      assert.equal(payload.responseId, 'one');
+      responses[0].approved = true;
+      return {};
+    }
+    return { activities: [teacherActivityView(row, responses, path.includes('reviewActivity=activity') ? 'activity' : '')] };
+  };
+  phone.teacher.api = projector.teacher.api = api;
+  assert.doesNotMatch(projector.teacher.markup('cloud', true), /Approved from phone/);
+  await phone.teacher.act('review-open', { kind: 'cloud' });
+  assert.match(phone.teacher.markup('cloud'), /Approved from phone/);
+  await phone.teacher.act('approve', { kind: 'cloud', response: 'one' });
+  assert.equal(phone.teacher.error, '');
+  await projector.teacher.refresh('activities');
+  assert.match(projector.teacher.markup('cloud', true), /Approved from phone/);
+  assert.match(projector.teacher.markup('cloud', true), /0 awaiting review/);
+});
