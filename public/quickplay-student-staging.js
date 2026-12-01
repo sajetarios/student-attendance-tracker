@@ -119,6 +119,7 @@ function detectiveMarkup(s){
 function quizMarkup(s){
  const q=s.quiz;
  if(!q)return '<p class="qps-description">Waiting for your teacher to launch the quiz.</p>';
+ const personal='<div class="qps-personal-rank">Your player: '+esc(q.myLabel||'')+(q.myRank==null?'':' · Rank #'+Number(q.myRank))+'</div>';
  const team=q.myTeam===0?'🔵 Team Ocean':'🟠 Team Sunset';
  const scores=q.scores||[0,0];
  const scoreBoard='<div class="qps-quiz-scoreboard"><span>🔵 Ocean <strong>'+Number(scores[0]||0)+'</strong></span>'+
@@ -127,10 +128,10 @@ function quizMarkup(s){
   const winner=scores[0]===scores[1]?'🤝 Great battle! It’s a draw!':
    scores[0]>scores[1]?'🏆 Team Ocean wins!':'🏆 Team Sunset wins!';
   return '<div class="qps-quiz-finale"><strong>🎉 Quiz complete!</strong><p>'+winner+'</p></div>'+
-   scoreBoard+'<div class="qps-success">Your team: '+team+' · Your points: '+Number(q.myScore||0)+'</div>';
+   scoreBoard+personal+'<div class="qps-success">Your team: '+team+' · Your points: '+Number(q.myScore||0)+'</div>';
  }
  if(!q.startedAt)return '<div class="qps-quiz-lobby"><span><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 21h8m-4-4v4M7 4h10v7a5 5 0 0 1-10 0V4ZM7 6H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4"/></svg></span><strong>Get ready to battle!</strong>'+
-   '<p>The teacher will start the first question when the class is ready.</p><small>You are on '+team+'</small></div>'+scoreBoard;
+   '<p>The teacher will start the first question when the class is ready.</p><small>You are on '+team+'</small></div>'+personal+scoreBoard;
  const remaining=Math.max(0,Math.ceil((new Date(q.deadlineAt).getTime()-Date.now())/1000));
  const locked=q.expired||remaining===0||q.revealed||s.submitted;
  const correct=Number(q.question?.correctIndex);
@@ -153,7 +154,7 @@ function quizMarkup(s){
    '<span class="qps-quiz-clock" data-qps-quiz-deadline="'+esc(q.deadlineAt)+'">⏱ <strong>'+remaining+'s</strong></span></div>';
  return progress+'<p class="qps-game-prompt">'+math(q.question?.prompt||'')+'</p>'+studentVisual(q.question?.visual)+
   '<p class="qps-description">Your team: '+team+' · Correct answers earn 1 point.</p>'+
-  buttons+result+scoreBoard;
+  buttons+result+(q.revealed?personal:'')+scoreBoard;
 }
 function detailMarkup(s){
   const content={wheel:wheelMarkup,sprint:sprintMarkup,vote:voteMarkup,detective:detectiveMarkup,quiz:quizMarkup}[s.kind](s);

@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 if(window.AttendigoQuizBattleStaging)return;
-const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href='/quickplay-quiz-battle-staging.css?v=6';document.head.append(stylesheet);
+const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href='/quickplay-quiz-battle-staging.css?v=7';document.head.append(stylesheet);
 const BASE='/api/teacher/quickplay/quiz';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const choices=['A','B','C','D'];
@@ -10,7 +10,7 @@ const state={
  packs:[],loaded:false,loading:false,generating:false,error:'',mode:'packs',selected:'',
  count:3,durationSeconds:20,topic:'',questions:[],aiEnabled:false,visualEnabled:false,
  pdfFile:null,pdfName:'',pdfConsent:false,maxPdfBytes:3*1024*1024,
- pdfLoading:false,pdfDocument:null,pdfPageCount:0,pdfCurrentPage:1,pdfPagePreview:null,pdfSelectedPages:[],
+ pdfLoading:false,pdfDocument:null,pdfPageCount:0,pdfCurrentPage:1,pdfPagePreview:null,pdfSelectedPages:[],pdfStep:1,pdfGalleryStart:1,pdfThumbs:{},pdfPreviewOpen:false,
  approved:true,aiDraft:false,review:false,reviewedOnce:false,editing:-1
 };
 const clone=x=>JSON.parse(JSON.stringify(x));
@@ -28,7 +28,7 @@ function visualImage(v,student=false){
 function clearPdfDocument(){
  const old=state.pdfDocument;
  state.pdfDocument=null;state.pdfPageCount=0;state.pdfCurrentPage=1;
- state.pdfPagePreview=null;state.pdfSelectedPages=[];state.pdfLoading=false;
+ state.pdfPagePreview=null;state.pdfSelectedPages=[];state.pdfLoading=false;state.pdfGalleryStart=1;state.pdfThumbs={};state.pdfPreviewOpen=false;
  if(old)Promise.resolve(old.destroy()).catch(()=>{});
 }
 let pdfSequence=0;
@@ -41,8 +41,8 @@ async function preparePdf(file,render){
   if(!window.AttendigoVisualPdfStaging?.load)throw Error('The PDF preview library is not available. Reload the page.');
   doc=await window.AttendigoVisualPdfStaging.load(file);
   if(n!==pdfSequence||state.pdfFile!==file){await doc.destroy();return;}
-  state.pdfDocument=doc;state.pdfPageCount=doc.pageCount;state.pdfSelectedPages=[1];
-  state.pdfPagePreview=await doc.getPage(1);
+  state.pdfDocument=doc;state.pdfPageCount=doc.pageCount;state.pdfSelectedPages=[];state.pdfStep=2;
+  await loadGallery(1,render,n);
   if(n!==pdfSequence||state.pdfFile!==file)return;
  }catch(e){
   if(n!==pdfSequence)return;
@@ -50,12 +50,23 @@ async function preparePdf(file,render){
   state.pdfSelectedPages=[];
  }finally{if(n===pdfSequence){state.pdfLoading=false;render();}}
 }
+async function loadGallery(start,render,sequence=pdfSequence){
+ const doc=state.pdfDocument;if(!doc||start<1||start>state.pdfPageCount)return;
+ state.pdfGalleryStart=start;state.pdfThumbs={};state.pdfLoading=true;state.pdfPreviewOpen=false;render();
+ try{
+  for(let n=start;n<Math.min(start+6,state.pdfPageCount+1);n++){
+   let page;try{page=await doc.getPage(n);}catch{page=null;}
+   if(sequence!==pdfSequence||doc!==state.pdfDocument)return;
+   state.pdfThumbs[n]=page?.imageData||null;
+  }
+ }finally{if(sequence===pdfSequence&&doc===state.pdfDocument){state.pdfLoading=false;render();}}
+}
 async function selectPdfPage(n,render){
  if(state.pdfLoading||!state.pdfDocument||n<1||n>state.pdfPageCount)return;
- state.pdfLoading=true;state.error='';render();
- try{state.pdfPagePreview=await state.pdfDocument.getPage(n);state.pdfCurrentPage=n;}
- catch(e){state.error=e.message||'Could not display this PDF page.';}
- finally{state.pdfLoading=false;render();}
+ const seq=pdfSequence,doc=state.pdfDocument;state.pdfLoading=true;state.error='';render();
+ try{const page=await doc.getPage(n);if(seq!==pdfSequence)return;state.pdfPagePreview=page;state.pdfCurrentPage=n;state.pdfPreviewOpen=true;}
+ catch(e){if(seq===pdfSequence)state.error=e.message||'Could not display this PDF page.';}
+ finally{if(seq===pdfSequence){state.pdfLoading=false;render();}}
 }
 async function generateVisualPdf(){
  if(state.generating||state.pdfLoading)return;
@@ -73,7 +84,7 @@ async function generateVisualPdf(){
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(data.error||'Cloudflare visual quiz generation failed.');
   installGenerated(data);
-  resetPrivateFile();
+  resetPrivateFile();state.pdfStep=4;
  }catch(e){state.error=e.message||'Visual question generation was unavailable.';state.questions=[];}
  finally{state.generating=false;redraw();}
 }
@@ -163,7 +174,7 @@ async function generatePdf(){
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(data.error||'PDF question generation was unavailable.');
   installGenerated(data);
-  state.pdfFile=null;state.pdfName='';state.pdfConsent=false;
+  resetPrivateFile();state.pdfStep=4;
  }catch(e){state.error=e.message;state.questions=[];}
  finally{state.generating=false;redraw();}
 }
@@ -177,17 +188,18 @@ function change(event,render){
    if(file.size>state.maxPdfBytes||file.size<90||!file.name.toLowerCase().endsWith('.pdf')){
     state.error='Choose a .pdf file smaller than 3 MB.';
    }else{
-    state.pdfFile=file;state.pdfName=file.name;
+    state.pdfFile=file;state.pdfName=file.name;state.pdfStep=state.visualEnabled?2:3;state.questions=[];state.approved=false;
    }
   }
   if(state.visualEnabled&&state.pdfFile)void preparePdf(state.pdfFile,render);
   else{++pdfSequence;clearPdfDocument();render();}
  }
  if(el.matches('[data-qb-pdf-consent]')){state.pdfConsent=el.checked;render();}
+ if(el.matches('[data-qb-count]')&&!state.generating){const n=Number(el.value);if(Number.isInteger(n)&&n>=3&&n<=10){state.count=n;state.questions=[];state.approved=false;state.error='';render();}}
 }
 function resetPrivateFile(){
  ++pdfSequence;clearPdfDocument();
- state.pdfFile=null;state.pdfName='';state.pdfConsent=false;
+ state.pdfFile=null;state.pdfName='';state.pdfConsent=false;state.pdfStep=1;
 }
 
 function starterBoard(){
@@ -197,10 +209,10 @@ function starterBoard(){
    '<button type="button" data-qp="quiz-mode" data-value="ai" aria-pressed="'+(state.mode==='ai')+'">✨ AI by Topic</button>'+
    '<button type="button" data-qp="quiz-mode" data-value="pdf" aria-pressed="'+(state.mode==='pdf')+'">📄 AI from PDF</button></div>';
  const aiConfig=state.aiEnabled?'':'<p class="qb-ai-unavailable" role="status"><strong>AI setup required</strong> · Topic AI needs OpenAI credits and may incur charges. Visual PDF uses Cloudflare separately.</p>';
- const settings='<div class="qb-setup-options"><div><span>Questions</span><div class="qb-segments">'+[3,5].map(n=>
-  '<button type="button" data-qp="quiz-count" data-value="'+n+'" aria-pressed="'+(state.count===n)+'">'+n+'</button>').join('')+'</div></div>'+
-  '<div><span>Time / question</span><div class="qb-segments">'+[15,20,30].map(n=>
-  '<button type="button" data-qp="quiz-duration" data-value="'+n+'" aria-pressed="'+(state.durationSeconds===n)+'">'+n+'s</button>').join('')+'</div></div></div>';
+ const settings='<div class="qb-setup-options"><div><span>Questions</span>'+
+  (state.mode==='packs'?'<div class="qb-segments">'+[3,5].map(n=>'<button type="button" data-qp="quiz-count" data-value="'+n+'" aria-pressed="'+(state.count===n)+'">'+n+'</button>').join('')+'</div>':
+  '<select class="qp-input qb-count-select" aria-label="Number of questions" data-qb-count '+(state.generating?'disabled':'')+'>'+Array.from({length:8},(_,i)=>i+3).map(n=>'<option value="'+n+'" '+(state.count===n?'selected':'')+'>'+n+' questions</option>').join('')+'</select>')+'</div>'+
+  '<div><span>Time / question</span><div class="qb-segments">'+[15,20,30,45,60].map(n=>'<button type="button" data-qp="quiz-duration" data-value="'+n+'" aria-pressed="'+(state.durationSeconds===n)+'">'+n+'s</button>').join('')+'</div></div></div>';
  const library='<div class="qb-pack-grid">'+packs.map(p=>
   '<button type="button" class="qb-pack" data-qp="quiz-pack" data-value="'+esc(p.id)+'" aria-pressed="'+(state.selected===p.id&&state.mode==='packs')+'">'+
    '<span>📘 '+esc(p.subject)+'</span><strong>'+esc(p.title)+'</strong><small>5 ready-to-play questions</small></button>').join('')+'</div>';
@@ -214,36 +226,29 @@ function starterBoard(){
  const visualConfig=state.visualEnabled?
   '<p class="qb-visual-status" role="status"><strong>🌱 Cloudflare Visual PDF</strong> · Free-tier test mode. Only selected page images and brief lesson text are sent. No paid fallback. Check all answer keys.</p>':
   aiConfig;
- const pagePicker=state.visualEnabled&&state.pdfFile?
-  '<div class="qb-visual-picker"><div class="qb-visual-picker-heading">'+
-  '<strong>Choose pages containing graphs or diagrams</strong><small>Select up to two pages. Your original PDF stays in this browser.</small></div>'+
-  (state.pdfLoading?'<p class="qb-loading" role="status">Preparing local lesson preview…</p>':'')+
-  (state.pdfPageCount?
-    '<div class="qb-visual-nav"><button type="button" class="qp-btn" data-qp="quiz-pdf-prev"'+(state.pdfLoading||state.pdfCurrentPage<=1?' disabled':'')+'>← Previous</button>'+
-    '<strong>Page '+state.pdfCurrentPage+' / '+state.pdfPageCount+'</strong>'+
-    '<button type="button" class="qp-btn" data-qp="quiz-pdf-next"'+(state.pdfLoading||state.pdfCurrentPage>=state.pdfPageCount?' disabled':'')+'>Next →</button></div>'+
-    (state.pdfPagePreview?'<div class="qb-visual-selected-preview"><img src="'+esc(state.pdfPagePreview.imageData)+'" alt="PDF page '+state.pdfCurrentPage+' local preview"></div>':'')+
-    '<button type="button" class="qp-btn qb-visual-select" data-qp="quiz-pdf-select"'+(state.pdfLoading?' disabled':'')+
-    ' aria-pressed="'+state.pdfSelectedPages.includes(state.pdfCurrentPage)+'">'+
-    (state.pdfSelectedPages.includes(state.pdfCurrentPage)?'✓ Selected (tap to remove)':'＋ Use this page')+'</button>'+
-    '<p class="qp-small">Selected: '+(state.pdfSelectedPages.length?state.pdfSelectedPages.slice().sort((a,b)=>a-b).join(', '):'No page selected')+'</p>':
-    '')+'</div>':'';
- const pdf='<div class="qb-topic-box qb-pdf-maker"><div class="qb-create-heading"><span>📄</span><div>'+
-  '<strong>Visual PDF Question Maker</strong><small>Turn lesson pages, graphs and diagrams into a teacher-reviewed quiz.</small></div></div>'+
-  (state.pdfName?'<div class="qb-pdf-selected"><span>✓ '+esc(state.pdfName)+' · '+(state.pdfLoading?'Preparing…':'Ready for page selection')+'</span>'+
-    '<button type="button" class="qp-btn qb-pdf-change" data-qp="quiz-pdf-clear">Change PDF</button></div>':
-    '<label for="qb-pdf-file">Choose lesson PDF <small>(maximum 3 MB)</small></label>'+
-    '<input id="qb-pdf-file" class="qb-pdf-file" type="file" accept=".pdf,application/pdf" data-qb-pdf-file aria-label="Upload a lesson PDF">'+
-    '<p class="qb-pdf-hint">The PDF is previewed locally. Only selected images and short extracted text are sent for AI drafting.</p>')+
-  (state.visualEnabled?pagePicker:'')+
-  '<label class="qb-pdf-consent"><input type="checkbox" data-qb-pdf-consent '+(state.pdfConsent?'checked':'')+'>'+
-  '<span>I confirm these pages contain only non-confidential lesson material. No student names, grades, LRNs, identifiable photos or personal records. Cloudflare will process the chosen page images.</span></label>'+
-  visualConfig+
-  '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-generate-pdf"'+
-   (!(state.visualEnabled||state.aiEnabled)||!state.pdfFile||!state.pdfConsent||state.generating||
-     (state.visualEnabled&&(state.pdfLoading||!state.pdfDocument||!state.pdfSelectedPages.length))?' disabled':'')+'>'+
-  (state.generating?'Analyzing selected pages…':state.visualEnabled?'✨ Generate '+state.count+' visual questions':'📄 Create '+state.count+' questions from PDF')+'</button>'+
-  '<p class="qp-small">AI questions are drafts. The source page image stays with each question in the temporary live game until it expires. Review and approve every graph, equation and answer.</p></div>';
+ const step=state.pdfStep;
+ const steps='<ol class="qb-studio-steps" aria-label="Quiz creation steps">'+['Upload','Select pages','Configure','Review'].map((x,i)=>'<li aria-current="'+(step===i+1?'step':'false')+'" class="'+(step===i+1?'qb-step-active':'')+'"><b>'+(i+1)+'</b><span>'+x+'</span></li>').join('')+'</ol>';
+ const selected=state.pdfSelectedPages.slice().sort((a,b)=>a-b);
+ const fileInfo=state.pdfName?'<div class="qb-pdf-selected"><span>✓ '+esc(state.pdfName)+(state.visualEnabled?' · '+state.pdfPageCount+' pages':'')+'</span><button type="button" class="qp-btn qb-pdf-change" data-qp="quiz-pdf-clear" '+(state.generating?'disabled':'')+'>Change PDF</button></div>':'';
+ const pagePicker='<div class="qb-gallery"><div class="qb-gallery-head"><div><strong>Select lesson pages</strong><p class="qp-small">Tap thumbnails to select up to two pages.</p></div><span class="qb-gallery-count">'+selected.length+' / 2 selected</span></div>'+
+  (state.pdfLoading?'<p class="qb-loading" role="status">Preparing local thumbnails…</p>':'')+
+  '<div class="qb-gallery-grid">'+Array.from({length:Math.max(0,Math.min(6,state.pdfPageCount-state.pdfGalleryStart+1))},(_,i)=>state.pdfGalleryStart+i).map(n=>{
+   const checked=selected.includes(n),thumb=state.pdfThumbs[n];
+   return '<div class="qb-gallery-card"><button type="button" class="qb-gallery-thumb" data-qp="quiz-pdf-toggle" data-value="'+n+'" aria-pressed="'+checked+'" '+(state.pdfLoading||!thumb?'disabled':'')+'>'+
+    (thumb?'<img src="'+esc(thumb)+'" alt="Thumbnail of page '+n+'">':'<span class="qb-thumb-empty">Page '+n+' · preview unavailable</span>')+
+    '<span>Page '+n+' <b>'+(checked?'✓ Selected':'＋ Select')+'</b></span></button><button type="button" class="qp-btn qb-gallery-preview" data-qp="quiz-pdf-focus" data-value="'+n+'" '+(state.pdfLoading||!thumb?'disabled':'')+'>Preview page '+n+'</button></div>';
+  }).join('')+'</div>'+
+  '<div class="qb-visual-nav"><button type="button" class="qp-btn" data-qp="quiz-gallery-prev" '+(state.pdfGalleryStart<=1||state.pdfLoading?'disabled':'')+'>← Previous pages</button><strong>'+Math.min(state.pdfGalleryStart,state.pdfPageCount)+'–'+Math.min(state.pdfGalleryStart+5,state.pdfPageCount)+' of '+state.pdfPageCount+'</strong><button type="button" class="qp-btn" data-qp="quiz-gallery-next" '+(state.pdfGalleryStart+6>state.pdfPageCount||state.pdfLoading?'disabled':'')+'>Next pages →</button></div>'+
+  '<p class="qp-small">Selected: '+(selected.join(', ')||'none')+'</p>'+
+  (state.pdfPreviewOpen&&state.pdfPagePreview?'<div class="qb-visual-selected-preview"><button type="button" class="qp-btn" data-qp="quiz-pdf-close-preview">Close preview</button><img src="'+esc(state.pdfPagePreview.imageData)+'" alt="Full preview of page '+state.pdfCurrentPage+'"></div>':'')+
+  '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-pdf-configure" '+(!selected.length||state.pdfLoading?'disabled':'')+'>Continue to configuration →</button></div>';
+ const upload='<label for="qb-pdf-file">Choose a lesson PDF (maximum 3 MB)</label><input id="qb-pdf-file" class="qb-pdf-file" type="file" accept=".pdf,application/pdf" data-qb-pdf-file aria-label="Upload a lesson PDF"><p class="qb-pdf-hint">'+(state.visualEnabled?'The original PDF stays in this browser. Only selected images and short extracted text are sent to Cloudflare.':'The configured AI provider receives the PDF file. Use non-confidential lesson material only.')+'</p>';
+ const configure=settings+
+  (state.visualEnabled?'<button type="button" class="qp-btn" data-qp="quiz-pdf-back" '+(state.generating?'disabled':'')+'>← Change selected pages ('+selected.join(', ')+')</button>':'')+
+  '<label class="qb-pdf-consent"><input type="checkbox" data-qb-pdf-consent '+(state.pdfConsent?'checked':'')+' '+(state.generating?'disabled':'')+'><span>I confirm this lesson contains no student names, grades, LRNs, identifiable photos or confidential information. '+(state.visualEnabled?'Cloudflare processes only selected pages.':'The configured AI provider processes the PDF.')+'</span></label>'+
+  visualConfig+'<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-generate-pdf" '+(!(state.visualEnabled||state.aiEnabled)||!state.pdfFile||!state.pdfConsent||state.generating||(state.visualEnabled&&(state.pdfLoading||!selected.length))?'disabled':'')+'>'+(state.generating?'Analyzing lesson material…':'Generate '+state.count+' questions →')+'</button><p class="qp-small">Review all questions, images and answer keys before launching.</p>';
+ const pdf='<div class="qb-topic-box qb-pdf-maker qb-studio"><div class="qb-create-heading"><span>📄</span><div><strong>AI Quiz Studio</strong><small>Turn lesson material into a live Quiz Battle.</small></div></div>'+steps+
+  (step===4?'<p class="qp-small">Your questions are ready. Review privately before projecting.</p><button type="button" class="qp-btn" data-qp="quiz-pdf-clear">Create from another PDF</button>':fileInfo+(step===1?upload:step===2?pagePicker:configure))+'</div>';
  const reviews=state.questions.length?
   '<div class="qb-review"><div class="qb-review-head"><h3>Question preview</h3>'+
   '<button type="button" class="qp-btn" data-qp="quiz-review">'+(state.review?'Hide answer review':'🔒 Review privately')+'</button></div>'+
@@ -265,7 +270,7 @@ function starterBoard(){
   '<div class="qp-board-heading">🏆 Build your battle</div>'+
   '<p class="qp-small">Start with trusted questions—no questionnaire to prepare. Keep answer review private if you are projecting this screen.</p>'+
   '<div class="qb-class-step">'+classPicker+'</div>'+
-  menu+settings+(state.loading?'<p class="qb-loading">Loading questions…</p>':state.mode==='packs'?library:state.mode==='ai'?ai:pdf)+
+  menu+(state.mode==='pdf'?'':settings)+(state.loading?'<p class="qb-loading">Loading questions…</p>':state.mode==='packs'?library:state.mode==='ai'?ai:pdf)+
   reviews+(state.error?'<p class="qb-error" role="status">'+esc(state.error)+'</p>':'')+
   '<div class="qp-actions qb-launch">'+
   '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-launch"'+(!canLaunch?' disabled':'')+
@@ -296,6 +301,13 @@ function scoreMarkup(scores){
   '<div class="qb-team qb-orange"><span>🟠 TEAM SUNSET</span><strong>'+b+'</strong>'+
   '<div class="qb-score-track"><i style="width:'+(b/total*100)+'%"></i></div></div></div>';
 }
+function leaderboardMarkup(live){
+ const players=Array.isArray(live.leaderboard)?live.leaderboard:[];
+ if(!live.revealed&&!live.finished)return '';
+ const max=Math.max(1,...players.map(p=>Number(p.points)||0));
+ return '<section class="qb-leaderboard" aria-label="Live individual leaderboard"><div class="qb-leader-head"><strong>🏆 '+(live.finished?'Final leaderboard':'Live leaderboard')+'</strong><small>Correct answers · anonymous player names</small></div>'+
+ (players.length?players.map(p=>'<div class="qb-leader-row" data-rank="'+Number(p.rank)+'"><b class="qb-rank">'+Number(p.rank)+'</b><div><strong>'+esc(p.label)+'</strong><div class="qb-leader-track"><i style="width:'+Math.max(0,Math.min(100,100*Number(p.points)/max))+'%"></i></div></div><b>'+Number(p.points)+' pts</b></div>').join(''):'<p>No correct answers yet. Every round is a fresh chance!</p>')+'</section>';
+}
 function battleBoard(){
  const live=liveQuiz();
  if(!live)return starterBoard();
@@ -308,7 +320,7 @@ function battleBoard(){
   const score=live.scores||[0,0],winner=score[0]===score[1]?'🤝 It’s a draw!':score[0]>score[1]?
     '🏅 Team Ocean wins!':'🏅 Team Sunset wins!';
   return header+'<div class="qb-finale"><div class="qb-trophy"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 21h8m-4-4v4M7 4h10v7a5 5 0 0 1-10 0V4ZM7 6H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4"/></svg></div><h2>Battle Complete!</h2>'+
-    '<p>'+winner+'</p></div>'+scoreMarkup(score)+
+    '<p>'+winner+'</p></div>'+leaderboardMarkup(live)+scoreMarkup(score)+
     '<p class="qb-helper">Celebrate learning. Scores count correct answers, not student attendance.</p>'+
     '<div class="qp-actions"><button type="button" class="qp-btn qp-btn-primary" data-qp="live-end">End game & close student activity</button></div>';
  }
@@ -347,7 +359,7 @@ function battleBoard(){
     (q?.explanation?' · '+math(q.explanation):'')+'</div>':'')+
   '<div class="qb-answers-footer"><span>📱 '+Number(window.AttendigoQuickPlayLiveStaging?.session()?.responded||0)+
    ' students answered'+(expire&&!revealed?' · Time is up':'')+'</span>'+actions+'</div>'+
-  scoreMarkup(live.scores);
+  leaderboardMarkup(live)+scoreMarkup(live.scores);
 }
 function board(){
  return liveQuiz()?battleBoard():starterBoard();
@@ -366,7 +378,7 @@ function handle(action,event,stage,render){
    if(state.mode===next)return;
    state.mode=next;state.review=false;state.editing=-1;state.error='';
    if(next!=='packs'){state.questions=[];state.aiDraft=false;state.approved=false;state.reviewedOnce=false;}
-   if(next==='packs'&&state.selected)choosePack(state.selected,false);
+   if(next==='packs'&&state.selected){state.count=state.count===3?3:5;choosePack(state.selected,false);}
    if(next!=='pdf')resetPrivateFile();
    render();return;
  }
@@ -374,19 +386,22 @@ function handle(action,event,stage,render){
    if(state.mode==='packs')choosePack(state.selected,false);
    else if(state.questions.length){state.questions=[];state.approved=false;state.error='Generate questions for the new count.';}
    render();return;}
- if(action==='quiz-duration'){state.durationSeconds=[15,20,30].includes(Number(val))?Number(val):20;render();return;}
+ if(action==='quiz-duration'){if(state.generating)return;state.durationSeconds=[15,20,30,45,60].includes(Number(val))?Number(val):20;render();return;}
  if(action==='quiz-generate'){void generate();return;}
  if(action==='quiz-generate-pdf'){void generatePdf();return;}
- if(action==='quiz-pdf-clear'){resetPrivateFile();state.error='';render();return;}
- if(action==='quiz-pdf-prev'){void selectPdfPage(state.pdfCurrentPage-1,render);return;}
- if(action==='quiz-pdf-next'){void selectPdfPage(state.pdfCurrentPage+1,render);return;}
- if(action==='quiz-pdf-select'){
-   const n=state.pdfCurrentPage;
-   if(state.pdfSelectedPages.includes(n))state.pdfSelectedPages=state.pdfSelectedPages.filter(p=>p!==n);
-   else if(state.pdfSelectedPages.length>=2){state.error='Select up to two pages. Remove one before choosing another.';render();return;}
-   else state.pdfSelectedPages.push(n);
-   state.error='';render();return;
+ if(action==='quiz-pdf-clear'){if(state.generating)return;resetPrivateFile();state.questions=[];state.approved=false;state.review=false;state.error='';render();return;}
+ if(action==='quiz-gallery-prev'||action==='quiz-gallery-next'){if(!state.pdfLoading)void loadGallery(state.pdfGalleryStart+(action==='quiz-gallery-prev'?-6:6),render);return;}
+ if(action==='quiz-pdf-focus'){void selectPdfPage(Number(val),render);return;}
+ if(action==='quiz-pdf-close-preview'){state.pdfPreviewOpen=false;render();return;}
+ if(action==='quiz-pdf-toggle'){
+  const n=Number(val);if(state.pdfLoading||!Number.isInteger(n)||!state.pdfThumbs[n])return;
+  if(state.pdfSelectedPages.includes(n))state.pdfSelectedPages=state.pdfSelectedPages.filter(p=>p!==n);
+  else if(state.pdfSelectedPages.length>=2){state.error='Select up to two pages. Remove one before choosing another.';render();return;}
+  else state.pdfSelectedPages.push(n);
+  state.pdfConsent=false;state.error='';render();return;
  }
+ if(action==='quiz-pdf-configure'){if(state.pdfSelectedPages.length&&!state.pdfLoading){state.pdfStep=3;state.error='';render();}return;}
+ if(action==='quiz-pdf-back'){if(!state.generating){state.pdfStep=2;state.pdfConsent=false;render();}return;}
  if(action==='quiz-review'){state.review=!state.review;if(state.review)state.reviewedOnce=true;state.editing=-1;render();return;}
  if(action==='quiz-edit'){state.review=true;state.editing=Number(val);render();return;}
  if(action==='quiz-edit-cancel'){state.editing=-1;render();return;}

@@ -181,6 +181,7 @@
   }
   function render() {
     dialog.dataset.project = state.project?'true':'false';
+    dialog.dataset.quizStudio=String(state.game==='quiz'&&!window.AttendigoQuickPlayLiveStaging?.active(state));
     const game=view();
     dialog.innerHTML='<div class="qp-shell"><header class="qp-topbar"><div class="qp-brand">'+
       '<div class="qp-mark" aria-hidden="true"><img src="/assets/attendigo-official-emblem.svg?v=5" alt="" width="31" height="31"></div><div><span class="qp-eyebrow">ATTENDIGO · CLASSROOM TOOLKIT</span>'+
