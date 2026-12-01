@@ -2,6 +2,7 @@
 (function(){
 'use strict';
 if(window.AttendigoStudentQuickPlayStaging)return;
+const qbStyles=document.createElement('link');qbStyles.rel='stylesheet';qbStyles.href='/quickplay-student-quiz-staging.css?v=1';document.head.append(qbStyles);
 const BASE='/api/student/quickplay/live';
 const names={wheel:'Mystery Wheel',sprint:'Team Sprint',vote:'This or That',detective:'Word Detective',quiz:'Quiz Battle'};
 const icons={wheel:'🎡',sprint:'🚀',vote:'⚡',detective:'🕵️',quiz:'🏆'};
