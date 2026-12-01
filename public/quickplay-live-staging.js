@@ -66,9 +66,9 @@ function panel(state,game){
   const canStart=!!cls&&(game.id!=='detective'||!!state.detective.secret?.trim())&&
       (game.id!=='vote'||state.vote.labels.every(x=>!!x.trim()))&&
       (game.id!=='quiz'||!!window.AttendigoQuizBattleStaging?.ready());
-  const header='<span class="qp-live-eyebrow">STUDENT PORTAL CONNECTION</span>'+
-    '<h3>📱 Play together</h3>';
-  const classroom=cls?'<p class="qp-live-class">✓ '+esc(cls.label)+'</p>':
+  const header='<span class="qp-live-eyebrow">STUDENT PORTAL</span>'+
+    '<h3>Play together</h3>';
+  const classroom=cls?(game.id==='quiz'?'<p class="qp-live-class">✓ '+esc(cls.label)+'</p>':''):
     (game.id==='quiz'?
       '<p class="qp-screen-notice">Choose a class in the quiz setup area to unlock Launch.</p>':
       '<p class="qp-screen-notice">Choose a class above to launch a live game.</p>');
@@ -84,11 +84,11 @@ function panel(state,game){
       Number(live.counts?.correct||0)+'</p>':
       '<p class="qp-small">Spin the wheel to publish each challenge.</p>')+
     (game.id==='quiz'&&live.quiz?.finished?'':'<button type="button" class="qp-btn qp-full qp-live-end" data-qp="live-end">End student game</button>'):
-    (game.id==='quiz'?'<p>Choose your quiz in the large game area, then tap Launch live Quiz Battle.</p>':'<p>Connect the current game to students in their portal.</p>')+
+    (game.id==='quiz'?'<p>Choose your quiz in the large game area, then tap Launch live Quiz Battle.</p>':'<p>Students join from their own portal.</p>')+
     (live&&live.kind!==game.id?'<p class="qp-small">Another game is still live. Starting this one will replace it.</p>':'')+
     (game.id==='quiz'?'':('<button type="button" class="qp-btn qp-btn-primary qp-full" data-qp="live-start"'+
     (!canStart||loading?' disabled':'')+'>'+
-    (loading?'Connecting…':'📡 Start live for students')+'</button>'));
+    (loading?'Connecting…':'Start live for students')+'</button>'));
   return '<section class="qp-info qp-live-panel">'+header+
     (game.id==='quiz'?'':classSelector(state,true))+
     classroom+content+status+'</section>';
