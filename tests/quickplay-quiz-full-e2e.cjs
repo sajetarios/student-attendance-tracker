@@ -285,6 +285,7 @@ async function main(){
     check(await teacherPage.locator('.qb-class-step [data-qp-class]').count()===1,'teacher can choose class in modal');
     check(await teacherPage.locator('button[data-qp="quiz-launch"]').isDisabled(),'quiz cannot launch without class');
     check(await teacherPage.locator('[data-qp="quiz-mode"]').count()===3,'teacher visibly sees ready questions, AI topic and PDF');
+    check(await teacherPage.locator('.qb-studio-overview').count()===1,'teacher has dedicated assessment summary');
     await teacherPage.locator('[data-qp="quiz-mode"][data-value="ai"]').click();
     await teacherPage.locator('[data-qb-topic]').fill('Ecosystems');
     await teacherPage.locator('[data-qp="quiz-generate"]').click();
@@ -293,6 +294,7 @@ async function main(){
     await teacherPage.locator('[data-qp="quiz-review"]').click();
     await teacherPage.locator('[data-qp="quiz-approve"]').click();
     check(await teacherPage.locator('.qb-review .qb-answer-private').count()===3,'AI answers are shown only in private review');
+    check(await teacherPage.locator('.qb-private-option').count()===12,'private review shows all answer options');
     await teacherPage.locator('[data-qp="quiz-mode"][data-value="pdf"]').click();
     await teacherPage.locator('[data-qb-pdf-file]').setInputFiles({
       name:'lesson.pdf',mimeType:'application/pdf',buffer:pdfBytes
@@ -379,6 +381,9 @@ async function main(){
       console.error('VISUAL PDF DIAGNOSTIC (no lesson material):',JSON.stringify(state),'pageErrors:',errors.join(' | '));
       throw e;
     });
+    await teacherPage.locator('[data-qp="quiz-pdf-all"]').click();
+    check(await teacherPage.locator('[data-qp="quiz-pdf-toggle"][data-value="1"]').getAttribute('aria-pressed')==='true','select-all includes the lesson page');
+    await teacherPage.locator('[data-qp="quiz-pdf-none"]').click();
     await teacherPage.locator('[data-qp="quiz-pdf-toggle"][data-value="1"]').click();
     check(await teacherPage.locator('[data-qp="quiz-pdf-toggle"][data-value="1"]').getAttribute('aria-pressed')==='true','teacher selected page');
     check((await teacherPage.locator('.qb-gallery-thumb img').first().getAttribute('src')).startsWith('data:image/jpeg;base64,'),'PDF page rendered locally');
