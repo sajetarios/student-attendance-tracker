@@ -1532,6 +1532,12 @@
       instance.updateContext(context);
       return true;
     },
+    getSelectedClass() {
+      if (!instance || instance.destroyed || !instance.state?.selectedClass || instance.state.offline) return null;
+      const [grade, section] = JSON.parse(instance.state.selectedClass);
+      if (!grade || !section) return null;
+      return { grade, section, label: instance.selectedClassLabel() };
+    },
     setVisible(visible) { if (instance) instance.setVisible(visible); },
     destroy() { if (instance) { instance.destroy(); instance = null; } }
   });
