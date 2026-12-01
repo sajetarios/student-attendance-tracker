@@ -146,13 +146,13 @@ function battleBoard(){
  if(live.finished){
   const score=live.scores||[0,0],winner=score[0]===score[1]?'🤝 It’s a draw!':score[0]>score[1]?
     '🏅 Team Ocean wins!':'🏅 Team Sunset wins!';
-  return header+'<div class="qb-finale"><div class="qb-trophy">🏆</div><h2>Battle Complete!</h2>'+
+  return header+'<div class="qb-finale"><div class="qb-trophy"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 21h8m-4-4v4M7 4h10v7a5 5 0 0 1-10 0V4ZM7 6H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4"/></svg></div><h2>Battle Complete!</h2>'+
     '<p>'+winner+'</p></div>'+scoreMarkup(score)+
     '<p class="qb-helper">Celebrate learning. Scores count correct answers, not student attendance.</p>'+
     '<div class="qp-actions"><button type="button" class="qp-btn qp-btn-primary" data-qp="live-end">End game & close student activity</button></div>';
  }
  if(!live.startedAt){
-  return header+'<div class="qb-lobby"><span class="qb-trophy">🎉</span><h2>Players, get ready!</h2>'+
+  return header+'<div class="qb-lobby"><span class="qb-trophy"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 21h8m-4-4v4M7 4h10v7a5 5 0 0 1-10 0V4ZM7 6H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4"/></svg></span><h2>Players, get ready!</h2>'+
     '<p>The live game is open in Student Portal. Give students a moment to join.</p>'+
     '<span class="qb-joined">📱 Students can now join from Student Portal</span>' +
     '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-start">▶ Start question 1</button></div>';
