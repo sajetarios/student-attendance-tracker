@@ -46,7 +46,7 @@ test('the teacher portal and offline shell fetch the same new toolkit assets', (
 test('illustrated live cards do not receive old centered square icon overlays', () => {
   assert.doesNotMatch(metricCss, /--activity-icon|ctk-card-main.*ctk-preview::after/s,
     'dashboard metric styles must not draw a second icon on classroom illustrations');
-  assert.match(css, /\\.ctk-shell \\.ctk-preview::before/, 'original artwork background details remain intact');
-  assert.match(css, /\\.ctk-shell \\.ctk-mini-scene/, 'custom new-tool artwork remains intact');
-  assert.match(metricCss, /\\.dh-command-metric/, 'dashboard KPI icons and layout are preserved');
+  assert.match(css, /\.ctk-shell \.ctk-preview::before/, 'original artwork background details remain intact');
+  assert.match(css, /\.ctk-shell \.ctk-mini-scene/, 'custom new-tool artwork remains intact');
+  assert.match(metricCss, /\.dh-command-metric/, 'dashboard KPI icons and layout are preserved');
 });
