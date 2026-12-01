@@ -92,7 +92,7 @@ function publicSession(row,stats,teacher){
   }
   if(teacher){
     o.grade=row.grade_key;o.section=row.section_key;
-    if(row.kind==='detective')o.secret=settings.secret;
+    if(row.kind==='detective'){o.secret=settings.secret;o.revealCount=row.revealed;}
   }
   return o;
 }
