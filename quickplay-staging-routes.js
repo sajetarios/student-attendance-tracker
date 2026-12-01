@@ -1,0 +1,228 @@
+'use strict';
+const {randomUUID}=require('node:crypto');
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const challengeTexts=[
+  'Explain an idea in 20 seconds.','Give one example from today’s lesson.',
+  'Sum up the topic in just five words.','Connect today’s lesson to real life.',
+  'Ask a useful question about the lesson.','Name one similarity or difference.'
+];
+const fail=(status,message)=>Object.assign(new Error(message),{status});
+const clean=(x,max)=>typeof x==='string'&&x.trim().length<=max?x.trim():'';
+const grade=x=>clean(x,100).toLowerCase().replace(/^grade\s*/,'').trim();
+const section=x=>clean(x,100).toLowerCase();
+const norm=x=>"regexp_replace(lower(trim("+x+")), '^grade[[:space:]]*', '')";
+const sec=x=>'lower(trim('+x+'))';
+function classKeys(body){
+  const g=grade(body?.grade),s=section(body?.section);
+  if(!g||!s)throw fail(400,'Select an assigned class.');
+  return [g,s];
+}
+function settingsFor(kind,body){
+  if(!['wheel','sprint','vote','detective'].includes(kind))throw fail(400,'Choose a supported game.');
+  if(kind==='vote'){
+    const choices=Array.isArray(body?.choices)?body.choices.map(x=>clean(x,45)):[];
+    if(choices.length!==2||choices.some(x=>!x))throw fail(400,'Enter two voting choices.');
+    return {choices};
+  }
+  if(kind==='detective'){
+    const secret=clean(body?.secret,40);
+    if(!/^[\p{L}\p{N}][\p{L}\p{N} ]{1,39}$/u.test(secret))throw fail(400,'Enter a two-to-forty-character mystery word.');
+    return {secret};
+  }
+  return {};
+}
+async function authorizedTeacher(db,auth,g,s){
+  const q=[
+    'SELECT (',
+    'EXISTS(SELECT 1 FROM class_adviser_assignments ca WHERE ca.school_id=$1 AND ca.adviser_user_id=$2',
+      'AND '+norm('ca.grade_level')+'=$3 AND '+sec('ca.section')+'=$4)',
+    'OR EXISTS(SELECT 1 FROM class_periods p JOIN teacher_period_assignments tpa',
+      'ON tpa.school_id=p.school_id AND tpa.period_id=p.period_id AND tpa.teacher_user_id=$2',
+      'WHERE p.school_id=$1 AND p.active=TRUE AND '+norm('p.grade_level')+'=$3',
+      'AND (p.section IS NULL OR '+sec('p.section')+'=$4))',
+    'OR EXISTS(SELECT 1 FROM class_periods p JOIN teacher_period_substitutions ts',
+      "ON ts.school_id=p.school_id AND ts.period_id=p.period_id AND ts.substitute_teacher_user_id=$2 AND ts.status='ACTIVE'",
+      "AND (now() AT TIME ZONE 'Asia/Manila')::date BETWEEN ts.start_date AND ts.end_date",
+      'WHERE p.school_id=$1 AND p.active=TRUE AND '+norm('p.grade_level')+'=$3',
+      'AND (p.section IS NULL OR '+sec('p.section')+'=$4))',
+    ') AS allowed'
+  ].join(' ');
+  const {rows:[r]}=await db.query(q,[auth.schoolId,auth.userId,g,s]);
+  if(!r?.allowed)throw fail(403,'Only the assigned teacher can open this class game.');
+}
+async function studentClass(db,auth){
+  const q=[
+    'SELECT coalesce(en.grade_level,s.grade_level) AS grade,coalesce(en.section,s.section) AS section',
+    'FROM students s LEFT JOIN LATERAL (',
+    'SELECT e.grade_level,e.section FROM student_enrollments e',
+    'JOIN school_years sy ON sy.school_id=e.school_id AND sy.school_year_id=e.school_year_id',
+    "WHERE e.school_id=s.school_id AND e.student_id=s.student_id AND sy.status='ACTIVE' AND e.enrollment_status='ENROLLED'",
+    'ORDER BY e.created_at DESC LIMIT 1) en ON TRUE',
+    'WHERE s.school_id=$1 AND s.student_id=$2 AND s.active=TRUE AND s.archived_at IS NULL'
+  ].join(' ');
+  const {rows:[r]}=await db.query(q,[auth.schoolId,auth.studentId]);
+  if(!r)throw fail(403,'Active student enrollment is required.');
+  return [grade(r.grade),section(r.section)];
+}
+async function aggregate(db,row,studentId){
+  const {rows}=await db.query('SELECT answer,count(*)::int AS count FROM quickplay_live_responses WHERE session_id=$1 AND round=$2 GROUP BY answer',[row.session_id,row.round]);
+  const counts=Object.fromEntries(rows.map(r=>[r.answer,Number(r.count)]));
+  let mine=null;
+  if(studentId){
+    const {rows:[m]}=await db.query('SELECT answer FROM quickplay_live_responses WHERE session_id=$1 AND round=$2 AND student_id=$3',[row.session_id,row.round,studentId]);
+    mine=m?.answer||null;
+  }
+  return {counts,responded:Object.values(counts).reduce((n,v)=>n+v,0),mine};
+}
+function publicSession(row,stats,teacher){
+  const settings=row.settings||{};
+  const o={id:row.session_id,kind:row.kind,round:row.round,expiresAt:row.expires_at,
+    teacherName:row.teacher_name||undefined,counts:stats.counts,responded:stats.responded,
+    submitted:Boolean(stats.mine),myAnswer:stats.mine||undefined};
+  if(row.kind==='vote'){
+    o.choices=settings.choices;o.revealed=row.revealed>0;
+    if(!teacher&&!o.revealed)o.counts={};
+  }
+  if(row.kind==='wheel')o.challenge=settings.challenge||null;
+  if(row.kind==='sprint')o.scores=[row.score_a,row.score_b];
+  if(row.kind==='detective'){
+    const chars=Array.from(settings.secret||'');let i=0;
+    o.mask=chars.map(ch=>ch===' '?' ':i++<row.revealed?ch:'□').join('');
+    o.wordLength=i;o.revealed=i>0&&row.revealed>=i;
+  }
+  if(teacher){
+    o.grade=row.grade_key;o.section=row.section_key;
+    if(row.kind==='detective')o.secret=settings.secret;
+  }
+  return o;
+}
+async function transaction(pool,task){
+  const db=await pool.connect();
+  try{await db.query('BEGIN');const value=await task(db);await db.query('COMMIT');return value;}
+  catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}
+  finally{db.release();}
+}
+function registerQuickPlayStagingRoutes(app,pool,auth){
+  const teacher=auth.requireSchoolRoles('TEACHER');
+  const student=(req,res,next)=>req.auth?.type==='STUDENT'?next():res.status(403).json({error:'Student Portal session required.'});
+  function route(method,url,role,fn){
+    app[method](url,auth.authenticateSchoolClient,role,async(req,res)=>{
+      res.set('Cache-Control','no-store, private');
+      try{return res.json(await fn(req));}
+      catch(e){if(!e.status)console.error('QuickPlay staging API:',e.message);
+        return res.status(e.status||500).json({error:e.status?e.message:'QuickPlay is currently unavailable.'});}
+    });
+  }
+  const teacherView=async(db,row)=>publicSession(row,await aggregate(db,row),true);
+  async function owned(db,req,id,lock){
+    if(!UUID.test(id||''))throw fail(404,'Game not found.');
+    const {rows:[r]}=await db.query(
+      'SELECT * FROM quickplay_live_sessions WHERE session_id=$1 AND school_id=$2 AND teacher_user_id=$3'+(lock?' FOR UPDATE':''),
+      [id,req.auth.schoolId,req.auth.userId]);
+    if(!r)throw fail(404,'Game not found.');
+    await authorizedTeacher(db,req.auth,r.grade_key,r.section_key);
+    return r;
+  }
+  route('get','/api/teacher/quickplay/live',teacher,async(req)=>{
+    const [g,s]=classKeys(req.query);
+    await authorizedTeacher(pool,req.auth,g,s);
+    const {rows:[r]}=await pool.query(
+      'SELECT * FROM quickplay_live_sessions WHERE school_id=$1 AND teacher_user_id=$2 AND grade_key=$3 AND section_key=$4 AND closed_at IS NULL AND expires_at>now() ORDER BY created_at DESC LIMIT 1',
+      [req.auth.schoolId,req.auth.userId,g,s]);
+    return {session:r?await teacherView(pool,r):null};
+  });
+  route('post','/api/teacher/quickplay/live',teacher,req=>transaction(pool,async db=>{
+    const [g,s]=classKeys(req.body);
+    const kind=req.body?.kind,settings=settingsFor(kind,req.body);
+    const operationId=req.body?.operationId;
+    if(!UUID.test(operationId||''))throw fail(400,'Invalid game request ID.');
+    await authorizedTeacher(db,req.auth,g,s);
+    await db.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',[req.auth.schoolId,g+'|'+s]);
+    const {rows:[existing]}=await db.query(
+      'SELECT * FROM quickplay_live_sessions WHERE session_id=$1 AND school_id=$2 AND teacher_user_id=$3',
+      [operationId,req.auth.schoolId,req.auth.userId]);
+    if(existing)return {session:await teacherView(db,existing)};
+    await db.query(
+      'UPDATE quickplay_live_sessions SET closed_at=coalesce(closed_at,now()) WHERE school_id=$1 AND grade_key=$2 AND section_key=$3 AND closed_at IS NULL',
+      [req.auth.schoolId,g,s]);
+    const {rows:[r]}=await db.query(
+      "INSERT INTO quickplay_live_sessions (session_id,school_id,teacher_user_id,grade_key,section_key,kind,settings,expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,now()+interval '20 minutes') RETURNING *",
+      [operationId,req.auth.schoolId,req.auth.userId,g,s,kind,JSON.stringify(settings)]);
+    await db.query("DELETE FROM quickplay_live_sessions WHERE school_id=$1 AND expires_at<now()-interval '1 day'",[req.auth.schoolId]);
+    return {session:await teacherView(db,r)};
+  }));
+  route('post','/api/teacher/quickplay/live/:id/action',teacher,req=>transaction(pool,async db=>{
+    const r=await owned(db,req,req.params.id,true);
+    const act=req.body?.action;
+    if(act==='close'){
+      await db.query('UPDATE quickplay_live_sessions SET closed_at=coalesce(closed_at,now()) WHERE session_id=$1',[r.session_id]);
+      return {closed:true};
+    }
+    if(r.closed_at||new Date(r.expires_at)<=new Date())throw fail(409,'This game has ended.');
+    let q='',params=[r.session_id];
+    if(act==='spin'&&r.kind==='wheel'&&Number.isInteger(req.body?.index)&&req.body.index>=0&&req.body.index<challengeTexts.length){
+      q="UPDATE quickplay_live_sessions SET settings=jsonb_set(settings,'{challenge}',to_jsonb($2::text),true),round=least(round+1,100) WHERE session_id=$1 RETURNING *";
+      params.push(challengeTexts[req.body.index]);
+    }else if(act==='point'&&r.kind==='sprint'&&[0,1].includes(req.body?.team)&&r.score_a<5&&r.score_b<5){
+      const f=req.body.team===0?'score_a':'score_b';
+      q='UPDATE quickplay_live_sessions SET '+f+'='+f+'+1 WHERE session_id=$1 RETURNING *';
+    }else if(act==='next'&&r.kind==='sprint'&&r.round<100){
+      q='UPDATE quickplay_live_sessions SET round=round+1 WHERE session_id=$1 RETURNING *';
+    }else if(act==='reset'&&r.kind==='sprint'&&r.round<100){
+      q='UPDATE quickplay_live_sessions SET round=round+1,score_a=0,score_b=0 WHERE session_id=$1 RETURNING *';
+    }else if(act==='reveal'&&r.kind==='vote'){
+      q='UPDATE quickplay_live_sessions SET revealed=1 WHERE session_id=$1 RETURNING *';
+    }else if(act==='reveal'&&r.kind==='detective'){
+      q="UPDATE quickplay_live_sessions SET revealed=least(revealed+1,length(regexp_replace(settings->>'secret','[[:space:]]','','g'))) WHERE session_id=$1 RETURNING *";
+    }else if(act==='reset'&&r.kind==='detective'&&r.round<100){
+      q='UPDATE quickplay_live_sessions SET revealed=0,round=round+1 WHERE session_id=$1 RETURNING *';
+    }else throw fail(400,'Invalid game action.');
+    const {rows:[updated]}=await db.query(q,params);
+    return {session:await teacherView(db,updated)};
+  }));
+  route('get','/api/student/quickplay/live',student,async(req)=>{
+    const [g,s]=await studentClass(pool,req.auth);
+    if(!g||!s)return {sessions:[]};
+    const {rows}=await pool.query([
+      'SELECT q.*,su.display_name AS teacher_name FROM quickplay_live_sessions q',
+      'JOIN school_users su ON su.school_id=q.school_id AND su.user_id=q.teacher_user_id AND su.active=TRUE',
+      'WHERE q.school_id=$1 AND q.grade_key=$2 AND q.section_key=$3 AND q.closed_at IS NULL AND q.expires_at>now()',
+      'ORDER BY q.created_at DESC LIMIT 2'
+    ].join(' '),[req.auth.schoolId,g,s]);
+    const sessions=[];
+    for(const r of rows)sessions.push(publicSession(r,await aggregate(pool,r,req.auth.studentId),false));
+    return {sessions};
+  });
+  route('post','/api/student/quickplay/live/:id/respond',student,req=>transaction(pool,async db=>{
+    const id=req.params.id,responseId=req.body?.responseId;
+    if(!UUID.test(id||'')||!UUID.test(responseId||''))throw fail(400,'Invalid response ID.');
+    const {rows:[r]}=await db.query('SELECT * FROM quickplay_live_sessions WHERE session_id=$1 AND school_id=$2 FOR UPDATE',[id,req.auth.schoolId]);
+    if(!r||r.closed_at||new Date(r.expires_at)<=new Date())throw fail(409,'This game is no longer open.');
+    const [g,s]=await studentClass(db,req.auth);
+    if(!g||!s||g!==r.grade_key||s!==r.section_key)throw fail(403,'This game is not assigned to your class.');
+    if(!Number.isInteger(req.body?.round)||req.body.round!==r.round)throw fail(409,'The game has moved to another round.');
+    let answer;
+    const raw=req.body?.answer;
+    if(r.kind==='vote'){
+      if(r.revealed)throw fail(409,'Voting has ended.');
+      if(!['0','1'].includes(raw))throw fail(400,'Choose an option.');
+      answer=raw;
+    }else if(r.kind==='detective'){
+      if(r.revealed>=Array.from(r.settings.secret||'').filter(c=>c!==' ').length)throw fail(409,'The word is already revealed.');
+      if(typeof raw!=='string'||raw.trim().length<2||raw.trim().length>40)throw fail(400,'Enter a short guess.');
+      answer=raw.trim().toLocaleLowerCase()===r.settings.secret.toLocaleLowerCase()?'correct':'incorrect';
+    }else{
+      if(raw!=='ready')throw fail(400,'Tap Ready to participate.');
+      if(r.kind==='wheel'&&!r.settings.challenge)throw fail(409,'The wheel is still spinning.');
+      answer='ready';
+    }
+    const {rows:[inserted]}=await db.query(
+      'INSERT INTO quickplay_live_responses(response_id,session_id,student_id,round,answer) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING response_id',
+      [responseId,id,req.auth.studentId,r.round,answer]);
+    const {rows:[mine]}=await db.query(
+      'SELECT answer FROM quickplay_live_responses WHERE session_id=$1 AND round=$2 AND student_id=$3',
+      [id,r.round,req.auth.studentId]);
+    return {saved:!!mine,duplicate:!inserted,submitted:!!mine,correct:r.kind==='detective'?mine?.answer==='correct':undefined};
+  }));
+}
+module.exports={registerQuickPlayStagingRoutes,settingsFor,classKeys,publicSession,challengeTexts};
