@@ -7,6 +7,7 @@ const { join } = require('node:path');
 const root = join(__dirname, '..');
 const js = readFileSync(join(root, 'public/classroom-toolkit.js'), 'utf8');
 const css = readFileSync(join(root, 'public/classroom-toolkit.css'), 'utf8');
+const metricCss = readFileSync(join(root, 'public/attendigo-metric-icons.css'), 'utf8');
 const portal = readFileSync(join(root, 'public/portal.html'), 'utf8');
 const worker = readFileSync(join(root, 'public/sw.js'), 'utf8');
 
@@ -37,5 +38,15 @@ test('the teacher portal and offline shell fetch the same new toolkit assets', (
     assert.ok(portal.includes(ref), 'portal includes ' + ref);
     assert.ok(worker.includes(ref), 'service worker caches ' + ref);
   }
-  assert.match(worker, /attendigo-v509-toolkit-illustrations/);
+  assert.match(worker, /attendigo-v510-classroom-no-icon-overlay/);
+  assert.ok(portal.includes('/attendigo-metric-icons.css?v=2'), 'portal loads fixed dashboard metric CSS');
+  assert.ok(worker.includes('/attendigo-metric-icons.css?v=2'), 'PWA precaches the corrected CSS');
+});
+
+test('illustrated live cards do not receive old centered square icon overlays', () => {
+  assert.doesNotMatch(metricCss, /--activity-icon|ctk-card-main.*ctk-preview::after/s,
+    'dashboard metric styles must not draw a second icon on classroom illustrations');
+  assert.match(css, /\\.ctk-shell \\.ctk-preview::before/, 'original artwork background details remain intact');
+  assert.match(css, /\\.ctk-shell \\.ctk-mini-scene/, 'custom new-tool artwork remains intact');
+  assert.match(metricCss, /\\.dh-command-metric/, 'dashboard KPI icons and layout are preserved');
 });
