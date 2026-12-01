@@ -14,7 +14,7 @@ const state={
  count:3,durationSeconds:20,topic:'',questions:[],aiEnabled:false,visualEnabled:false,
  pdfFile:null,pdfName:'',pdfConsent:false,maxPdfBytes:25*1024*1024,
  pdfLoading:false,pdfDocument:null,pdfPageCount:0,pdfCurrentPage:1,pdfPagePreview:null,pdfSelectedPages:[],pdfStep:1,pdfGalleryStart:1,pdfThumbs:{},pdfPreviewOpen:false,
- approved:true,aiDraft:false,review:false,reviewedOnce:false,editing:-1,cropping:-1,cropBusy:false,clearConfirm:false,pdfBatchCursor:0,pdfGenerationMode:'auto',difficulty:'mixed',pdfAnalysisSummary:'',notice:'',generationPhase:'',retryUntil:0
+ approved:true,aiDraft:false,review:false,reviewedOnce:false,editing:-1,cropping:-1,cropBusy:false,clearConfirm:false,pdfBatchCursor:0,pdfGenerationMode:'auto',difficulty:'mixed',pdfAnalysisSummary:'',libraryOpen:false,libraryItems:[],libraryBusy:false,libraryTitle:'',libraryReplace:'',libraryDelete:'',notice:'',generationPhase:'',retryUntil:0
 };
 const clone=x=>JSON.parse(JSON.stringify(x));
 let draftSources=[],topicPrompts=[],generationJob=null;
@@ -319,6 +319,47 @@ function resetPrivateFile(){
  state.pdfFile=null;state.pdfName='';state.pdfConsent=false;state.pdfStep=1;
 }
 
+async function libraryRequest(suffix='',method='GET',body){
+ const res=await fetch(BASE+'/library'+suffix,{method,credentials:'same-origin',cache:'no-store',...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
+ const data=await res.json().catch(()=>({}));if(!res.ok)throw Error(data.error||'Could not access your private quiz library.');return data;
+}
+async function refreshLibrary(render){
+ state.libraryBusy=true;state.error='';render();
+ try{const data=await libraryRequest();state.libraryItems=Array.isArray(data.quizzes)?data.quizzes:[];}
+ catch(e){state.error=e.message;}finally{state.libraryBusy=false;render();}
+}
+async function saveLibrary(render){
+ if(state.libraryBusy||!state.approved||!validQuestions())return;
+ const title=state.libraryTitle.trim();if(!title){state.error='Enter a title for the saved quiz.';render();return;}
+ state.libraryBusy=true;state.error='';render();
+ try{
+  const data=await libraryRequest('','POST',{title,reviewed:true,...payload()});
+  state.libraryTitle='';state.libraryOpen=true;state.notice='Saved to your private quiz library: '+data.title;
+  const list=await libraryRequest();state.libraryItems=Array.isArray(list.quizzes)?list.quizzes:[];
+ }catch(e){state.error=e.message;}finally{state.libraryBusy=false;render();}
+}
+async function openLibrary(id,render){
+ state.libraryBusy=true;state.error='';render();
+ try{
+  const data=await libraryRequest('/'+encodeURIComponent(id));
+  if(!Array.isArray(data.questions)||!data.questions.length)throw Error('Saved quiz is invalid.');
+  resetPrivateFile();clearDraft();state.questions=clone(data.questions);state.count=data.questions.length;state.durationSeconds=data.durationSeconds;state.mode='saved';state.aiDraft=true;state.review=false;state.libraryReplace='';state.libraryOpen=false;
+  draftSources=state.questions.map(()=>null);state.notice='Opened '+data.title+'. Review before launching.';
+ }catch(e){state.error=e.message;}finally{state.libraryBusy=false;render();}
+}
+async function deleteLibrary(id,render){
+ state.libraryBusy=true;state.error='';render();
+ try{await libraryRequest('/'+encodeURIComponent(id),'DELETE');state.libraryItems=state.libraryItems.filter(q=>q.id!==id);state.libraryDelete='';state.notice='Saved quiz deleted.';}
+ catch(e){state.error=e.message;}finally{state.libraryBusy=false;render();}
+}
+function libraryBoard(){
+ const busy=state.libraryBusy?' disabled':'';
+ return '<section class="qb-saved-library"><div class="qb-saved-heading"><div><strong>My quiz library</strong><small>Private to your teacher account. Reuse reviewed assessments without another AI request.</small></div><button type="button" class="qp-btn" data-qp="quiz-library-toggle"'+busy+'>'+(state.libraryOpen?'Hide library':'My saved quizzes')+'</button></div>'+
+ (state.libraryOpen?(state.libraryBusy?'<p role="status">Loading library…</p>':state.libraryItems.length?'<div class="qb-saved-list">'+state.libraryItems.map(q=>'<div class="qb-saved-item"><div><strong>'+esc(q.title)+'</strong><small>'+esc(q.count)+' questions</small></div><div class="qp-actions">'+
+ (state.libraryReplace===q.id?'<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-library-open-confirm" data-value="'+esc(q.id)+'">Replace current draft</button>':'<button type="button" class="qp-btn" data-qp="quiz-library-open" data-value="'+esc(q.id)+'">Open</button>')+
+ (state.libraryDelete===q.id?'<button type="button" class="qp-btn" data-qp="quiz-library-delete-confirm" data-value="'+esc(q.id)+'">Confirm delete</button>':'<button type="button" class="qp-btn" data-qp="quiz-library-delete" data-value="'+esc(q.id)+'">Delete</button>')+'</div></div>').join('')+'</div>':'<p class="qp-small">No saved quizzes yet.</p>'):'')+
+ (state.approved&&validQuestions()&&!state.generating?'<div class="qb-library-save"><input type="text" class="qp-input" data-qb-library-title maxlength="120" placeholder="Name this assessment" aria-label="Saved assessment title" value="'+esc(state.libraryTitle)+'"'+busy+'><button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-library-save"'+busy+'>Save reviewed quiz</button></div>':'')+'</section>';
+}
 function starterBoard(){
  const packs=state.packs;
  const menu='<div class="qb-mode-switch qb-three-ways" role="group" aria-label="Choose how to create quiz questions">'+[
@@ -398,7 +439,7 @@ function starterBoard(){
    '<p class="qb-error">Class selection is currently unavailable.</p>';
  const status=state.generating?'Generating questions':state.approved&&validQuestions()?'Ready to launch':state.questions.length===state.count&&state.count>0?'Review required':'Draft in progress';
  return '<div class="qb-studio-shell"><header class="qb-studio-hero"><div><span class="qb-section-kicker">ATTENDIGO / SMART QUIZ</span><h2>Quiz Studio</h2><p>Smart lesson recognition, clear questions and professionally reconstructed illustrations.</p></div><span class="qb-hero-tag">'+icon('spark')+' Cloudflare · One-click generation</span></header>'+
-  menu+'<div class="qb-studio-layout"><section class="qb-studio-workspace" aria-label="Create questions">'+(state.mode==='packs'?settings:'')+(state.loading?'<p class="qb-loading">Loading questions…</p>':state.mode==='packs'?library:state.mode==='ai'?ai:pdf)+
+  menu+libraryBoard()+'<div class="qb-studio-layout"><section class="qb-studio-workspace" aria-label="Create questions">'+(state.mode==='packs'?settings:'')+(state.loading?'<p class="qb-loading">Loading questions…</p>':state.mode==='packs'?library:state.mode==='ai'?ai:state.mode==='saved'?'<div class="qb-topic-box"><strong>Saved assessment</strong><p class="qp-small">Review the questions below before launching. You can edit or save a new copy.</p>'+settings+'</div>':pdf)+
   (state.error?'<p class="qb-error" role="alert">'+esc(state.error)+'</p>':'')+(state.notice?'<p class="qb-notice" role="status">'+icon('check')+esc(state.notice)+'</p>':'')+'</section>'+
   '<aside class="qb-studio-overview"><span class="qb-section-kicker">QUIZ SUMMARY</span><h3>'+status+'</h3><div class="qb-summary-metrics"><div><strong>'+state.questions.length+'<small>/'+state.count+'</small></strong><span>Questions</span></div><div><strong>'+state.durationSeconds+'<small>s</small></strong><span>Per question</span></div></div>'+
   '<div class="qb-class-step">'+classPicker+'</div>'+draftStatus+
@@ -561,13 +602,20 @@ function board(){
 function input(event){
  const el=event.target;
  if(el.matches('[data-qb-topic]'))state.topic=el.value.slice(0,100);
+ if(el.matches('[data-qb-library-title]'))state.libraryTitle=el.value.slice(0,120);
 }
 function handle(action,event,stage,render){
  redraw=render;
  const val=event.target.closest('[data-qp]')?.dataset.value;
  if(action==='quiz-stop-generation'){cancelGeneration();render();return;}
  if(action==='quiz-review'&&state.generating){state.review=!state.review;render();return;}
- if(state.generating||state.cropBusy)return;
+ if(state.generating||state.cropBusy||state.libraryBusy)return;
+ if(action==='quiz-library-toggle'){state.libraryOpen=!state.libraryOpen;state.libraryReplace='';state.libraryDelete='';if(state.libraryOpen)void refreshLibrary(render);else render();return;}
+ if(action==='quiz-library-save'){void saveLibrary(render);return;}
+ if(action==='quiz-library-open'){if(state.questions.length){state.libraryReplace=val;render();}else void openLibrary(val,render);return;}
+ if(action==='quiz-library-open-confirm'){if(state.libraryReplace===val)void openLibrary(val,render);return;}
+ if(action==='quiz-library-delete'){state.libraryDelete=val;render();return;}
+ if(action==='quiz-library-delete-confirm'){if(state.libraryDelete===val)void deleteLibrary(val,render);return;}
  if(!['quiz-clear-draft','quiz-clear-confirm','quiz-clear-cancel'].includes(action))state.clearConfirm=false;
  if(action==='quiz-pack'){choosePack(val);return;}
  if(action==='quiz-mode'){

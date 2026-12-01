@@ -216,7 +216,7 @@ async function generateTextPdf(pages,count,schoolId,userId,teacherConsent,fetchI
   const data=await response.json().catch(()=>null);
   if(!data||data.success===false||data?.result?.choices?.[0]?.finish_reason==='length')throw fail(422,'Cloudflare could not complete a reliable text batch. The existing draft is retained.');
   const questions=parseQuiz(modelText(data),validated,count,require('./quickplay-quiz-staging').validate);
-  if(questions.some(q=>q.visualKind==='diagram'))throw fail(422,'The lesson needs an illustration. Use Illustration-rich mode to continue.');
+  if(questions.some(q=>q.visualKind==='diagram'))throw Object.assign(fail(422,'The lesson needs an illustration. Use Illustration-rich mode to continue.'),{requiresVisual:true});
   return questions.map(({crop,design,visualKind,...q})=>({...q,visualKind:options?.style==='auto'&&visualKind==='helpful'?'helpful':'text',...(options?.style==='auto'&&visualKind==='helpful'?{design}:{})}));
  }catch(e){if(e?.name==='AbortError')throw fail(504,'Text generation timed out. The completed draft is retained.');throw e;}
  finally{clearTimeout(timer);release();}
