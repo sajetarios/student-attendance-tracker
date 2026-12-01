@@ -1,0 +1,32 @@
+# Lunch QR v512 controlled release and recovery gate
+
+Candidate: c7d4fa602e9ce5310547f80647a3b92d1c891bc3; production base: 40807bebae0e1c4773d90e0ef2e8ea7d1f615a84. PR #382. All 12 candidate workflows were green after the WebKit rerun (run 46576916750, attempt 2). Physical acceptance and actual production backup are **not** certified by those results.
+
+## Environments
+- Official production: https://attendigo.tech; never use it for synthetic device or restore tests.
+- Existing staging: retain the separate Classroom Toolkit/Quiz Battle branch.
+- Disposable acceptance: this branch uses the tested candidate application, a dedicated Docker Compose PostgreSQL 17 database and synthetic school. No existing Render/Supabase database is used. No extra shared Render free instance hours are consumed.
+
+## Run acceptance from a secure operator computer
+1. Check out this branch in a clean clone without production secrets. Install Docker Compose. Copy .env.acceptance.example to .env.acceptance and restrict access. Generate independent random DB hex password, strong test password and persistent test-only signing key; set the operator-approved test point and chronological Manila hours for the actual test. Do not reuse any live credentials.
+2. Run `docker compose --env-file .env.acceptance -f compose.acceptance.yml up --build -d`. Check logs and the local /health endpoint on port 3300. No database port is published. The app binds only to host loopback. The internal network has no production forwarding configuration.
+3. For physical devices, use an operator-managed **private, trusted HTTPS** reverse proxy to 127.0.0.1:3300 on the test LAN; install/trust its certificate on test devices as appropriate. Do not expose this synthetic service or plain HTTP to the public internet; ensure the actual app origin remains constant across reconnects. Camera, geolocation and service workers need a secure context. If no trusted HTTPS can be provided, stop and use an approved isolated HTTPS environment.
+4. Sign in with school code LUNCH_ACCEPTANCE, username test_presenter on device A and test_scanner on device B; the password is the operator's chosen test password. test_head, test_principal and test_admin are available for review. Sign in online and wait for offline READY and same-day grants. If a new test date/location/password is required, create a fresh dedicated acceptance volume; the seed deliberately never deletes records. Do not reset another Compose project.
+5. Test AM Out and PM In at allowed synthetic schedule times on iOS Safari/PWA and Android Chrome/PWA. Record device model, OS/browser, release SHA, slot, timestamp, result, and anonymized operation ID. Verify QR launches and rotates in airplane mode; test permitted camera/GPS and fail-closed denied location, stale grant, wrong account, canceled confirmation. Save once; close/reopen app while offline, check pending queue, reconnect and confirm one verified DTR entry or authorized review as applicable. Repeat scan and check no duplicate. Verify presenter self-punch separately online, not by self-scanning; self-punch is not enabled offline.
+6. Use only fake school records. After evidence is captured, stop the acceptance project. Remove the acceptance volume only if the operator explicitly wants to erase its synthetic data.
+
+## Production backup/recovery gate
+Use the existing encrypted backup script with an independently approved private object store and secure operator machine, PostgreSQL 17 clients and a fresh isolated PostgreSQL 17 database named attendigo_restore_test. Production source must be the approved Supabase session connection. Never paste credentials in chat, write them in Git, or send archive bytes to CI artifacts. Set the variables from the existing recovery runbook, plus ATTENDIGO_BACKUP_APPROVED_HOST and fresh matching ATTENDIGO_BACKUP_SIGNED_PUT_URL / ATTENDIGO_BACKUP_SIGNED_GET_URL for a unique object key. The object store must report 404 for a missing object when GET is authorized. Enforce no overwrite/retention at the store. The key must be stored separately from the archive. 
+Run `node scripts/production-backup-recovery-gate.js` on a secure backup worker. It checks the exact source, independent HTTPS target, empty local restore database, uploads encrypted bytes, reads them back, compares SHA-256, and performs a real restore. Any failure blocks the gate. The operator must compare migration history, restored totals, audit references, Form 48, and actual SF2 workbook/checksums with approved evidence. A full production Supabase dump may require compatible extensions and privileges; do not mark recovery complete until the real rehearsal succeeds. Keep the evidence privately.
+For automation, configure an existing approved secure scheduler to generate fresh signed URLs for each unique dated object, run the gate nightly with separately managed secrets, retain 7 daily and 4 weekly copies (subject to policy), and alert on missing/failed jobs. No paid storage, runner, or schedule is provisioned by this branch. Never use the live Render web process or restore into production.
+
+## Production promotion evidence (one release at a time)
+- [ ] Exact candidate SHA reviewed independently; production branch still ancestor, no unrelated game changes.
+- [ ] All current exact-head required CI checks pass; migrations 106/107 remain intact, 109 is additive.
+- [ ] Device acceptance on both physical platforms and same candidate application; evidence recorded.
+- [ ] Actual production encrypted backup, independent readback SHA-256 and isolated restore validated; operator checks report/DTR integrity.
+- [ ] Maintenance window and approval; record currently live commit and Render deploy ID; migration-aware rollback plan approved.
+- [ ] Merge only PR #382 after required reviews; verify Render deployment commit and /health, service worker release, database migration and protected authenticated smoke tests. No synthetic writes in production.
+- [ ] Monitor error logs, DTR duplicate invariant and sync failures; disable Lunch QR via existing department setting if necessary, preserve encrypted queues and use supervised Gatekeeper fallback. A code rollback alone cannot undo an applied schema migration. Never delete migration rows or restore to production without incident approval.
+
+Record SHA, evidence references, operator, date/time, decision and deployment/rollback IDs in private release records. Missing evidence means **hold**, not pass.
