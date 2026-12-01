@@ -41,5 +41,5 @@ CREATE INDEX IF NOT EXISTS quickplay_live_response_round
 -- session ownership, class authorization and response limits.
 ALTER TABLE quickplay_live_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE quickplay_live_responses ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON quickplay_live_sessions FROM anon, authenticated;
-REVOKE ALL ON quickplay_live_responses FROM anon, authenticated;
+-- On PostgreSQL installations without Supabase-specific roles, RLS remains enabled.
+-- No direct grants are made. Only the database-owning Node server accesses these tables.
