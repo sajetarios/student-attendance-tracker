@@ -138,3 +138,9 @@
  .qp-dialog .qb-pdf-file{padding:11px}
 }
 @media(prefers-reduced-motion:reduce){.qp-dialog .qb-three-ways button{transition:none}}
+
+/* Once a PDF is selected, don't show a conflicting empty native file input. */
+.qp-dialog .qb-pdf-selected{justify-content:space-between;flex-wrap:wrap}
+.qp-dialog .qb-pdf-selected span{flex:1;min-width:170px;overflow-wrap:anywhere}
+.qp-dialog .qb-pdf-change{flex:0 0 auto;min-height:40px;border:1px solid #6fafa1;background:#fff;color:#145e57;font-size:13px;font-weight:900}
+.qp-dialog .qb-pdf-change:focus-visible{outline:3px solid #eab64f;outline-offset:2px}
