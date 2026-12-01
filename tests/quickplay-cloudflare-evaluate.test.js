@@ -15,7 +15,7 @@ const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 const questions=packs[0].questions.slice(0,3);
 
 test('Only Cloudflare-hosted reviewed zero-retention models and a private API token are supported',()=>{
- assert.throws(()=>setup({accountId:ACCOUNT,token:'',model:DEFAULT_MODEL}),/token privately/);
+ assert.throws(()=>setup({accountId:ACCOUNT,token:'',model:DEFAULT_MODEL}),/TOKEN privately/);
  assert.throws(()=>setup({accountId:'abc',token:TOKEN,model:DEFAULT_MODEL}),/account ID/);
  assert.throws(()=>setup({accountId:ACCOUNT,token:TOKEN,model:'google/gemini-3-flash'}),/Unsupported model/);
  assert.equal(setup({accountId:ACCOUNT,token:TOKEN}).model,DEFAULT_MODEL);
