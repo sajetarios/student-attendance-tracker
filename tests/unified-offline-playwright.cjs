@@ -291,13 +291,31 @@ async function main() {
 
         // Verify non-blocking sign-in (navigates immediately, never displays "Preparing offline access…")
         const loginStart = Date.now();
-        await Promise.all([
-          // Measure the authenticated navigation commit, not the destination page's
-          // full asset load or service worker warm-up. Keep the 6-second limit.
-          onlinePage.waitForURL(u => u.pathname === expectedPath, { timeout: 20000, waitUntil: 'commit' }),
-          onlinePage.click('#signInButton', { noWaitAfter: true })
-        ]);
-        const loginDurationMs = Date.now() - loginStart;
+        const loginPhases = {};
+        const isLogin = request => request.method()==='POST' && /^\/api\/auth\/(school|student)\/login$/.test(new URL(request.url()).pathname);
+        const isDestination = request => request.isNavigationRequest() && new URL(request.url()).pathname===expectedPath;
+        const onRequest = request => {
+          if(isLogin(request))loginPhases.authRequestMs=Date.now()-loginStart;
+          if(isDestination(request))loginPhases.navigationRequestMs=Date.now()-loginStart;
+        };
+        const onResponse = response => {
+          if(isLogin(response.request()))loginPhases.authResponseMs=Date.now()-loginStart;
+          if(isDestination(response.request()))loginPhases.navigationResponseMs=Date.now()-loginStart;
+        };
+        onlinePage.on('request',onRequest);onlinePage.on('response',onResponse);
+        let loginDurationMs;
+        try {
+          await Promise.all([
+            // Preserve the original strict six-second foreground navigation gate.
+            onlinePage.waitForURL(u => u.pathname === expectedPath, { timeout: 20000, waitUntil: 'commit' }).then(()=>{loginPhases.navigationCommitMs=Date.now()-loginStart;}),
+            onlinePage.click('#signInButton', { noWaitAfter: true }).then(()=>{loginPhases.clickCompleteMs=Date.now()-loginStart;})
+          ]);
+          loginDurationMs=Date.now()-loginStart;
+        } finally {
+          onlinePage.off('request',onRequest);onlinePage.off('response',onResponse);
+          // Role and elapsed times only; never record credentials or tokens.
+          console.log('Sign-in phase timing '+engineName+' '+roleName+' '+JSON.stringify(loginPhases));
+        }
         assert.ok(loginDurationMs < 6000, `${roleName} non-blocking sign-in took too long (${loginDurationMs}ms)`);
 
         // Ensure the current Service Worker controls this origin and warms the native portal shell
@@ -335,8 +353,9 @@ async function main() {
           if (!Number(readiness?.assetSummary?.cachedCount || 0)) return false;
           const cachedShell = await caches.match(expectedRoute);
           const cachedLogin = await caches.match('/portal-login.html');
-          const cachedLoginJs = await caches.match('/portal-login.js?v=19');
-          if (!cachedShell || !cachedLogin || !cachedLoginJs) return false;
+          const cachedLoginJs = await caches.match('/portal-login.js?v=20');
+          const cachedInstaller = await caches.match('/attendigo-install.js?v=6');
+          if (!cachedShell || !cachedLogin || !cachedLoginJs || !cachedInstaller) return false;
           for (const role of ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'TEACHER', 'GATE_KEEPER', 'PRINCIPAL', 'STUDENT', 'PARENT']) {
             const claims = await window.AttendigoOfflineAuthorizationStore?.authorize(role);
             if (claims && await window.AttendigoOfflineSnapshots?.read(claims)) return true;

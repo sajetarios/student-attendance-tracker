@@ -280,7 +280,7 @@ test('online login hides the offline shortcut and uses fail-closed verified nati
   assert.doesNotMatch(html, /href="\/offline-welcome\.html"/);
   assert.doesNotMatch(html, /location\.replace\(['"]\/offline-dashboard\.html['"]\)/);
   assert.match(html, /offline-dashboard-policy\.js\?v=1/);
-  assert.match(html, /portal-login\.js\?v=19/);
+  assert.match(html, /portal-login\.js\?v=20/);
   assert.match(loginJs, /async function tryRestoreVerifiedOfflinePortal\(\)/);
   assert.match(loginJs, /matches\.length !== 1/);
   assert.match(loginJs, /AttendigoOfflineDashboardPolicy/);

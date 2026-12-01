@@ -1,5 +1,5 @@
 {
-  "review": "2026-12-01: verified shared responsive stylesheet version change only in portal markup; guide selectors, reviewed source files, roles and access rules preserved.",
+  "review": "2026-12-01: reviewed responsive stylesheet reference and login asset version changes; verified unchanged guide selectors, role access and offline authorization logic.",
   "topics": [
     "class-attendance",
     "gate-scan",
@@ -40,7 +40,7 @@
     "public/guardian-ui.js": "3bd2f2e77c240edc94bde8dc0b430ac5becce120",
     "public/leave-approval-inbox.js": "97c3ab497703a7671216750b4f52e0f2b3427c54",
     "public/manual-folio.js": "eb17541da0828e15c303998f9f9045f8b23d6d6d",
-    "public/offline-lifecycle.js": "210d9dfb50d6a1e9268664429c255208b4ab904d",
+    "public/offline-lifecycle.js": "a2ca4d984c22c1d4c9037ff1317f9f673d8cb74c",
     "public/portal.html": "5d53b947e918fd1f0a51f044c671abd0fcd74373",
     "public/portal.js": "1fd581b1ac2e8602905d1ea636d4c0fee6d52c53",
     "public/schedule-workspace-ui.js": "7f495b97b64a0c1eb1566ee53711dee7b3ac7e18",

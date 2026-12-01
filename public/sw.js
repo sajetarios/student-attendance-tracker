@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v520-shared-responsive-layout-contract";
+const CACHE = "attendigo-v521-priority-signin-responsive-layout";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -50,6 +50,7 @@ const SHELL = [
   "/attendigo-adaptive-palette.js?v=3",
   "/install.html",
   "/attendigo-install.js?v=5",
+  "/attendigo-install.js?v=6",
   "/attendigo-install-walkthrough.js?v=2",
   "/attendigo-install.css?v=6",
   "/typography.css?v=1",
@@ -214,6 +215,7 @@ const SHELL = [
   "/password-visibility.css",
   "/password-visibility.js",
   "/portal-login.js?v=19",
+  "/portal-login.js?v=20",
   "/login-routing.js",
   "/principal-dashboard.js?v=28",
   "/principal-trusted-campus.js?v=4",
@@ -284,7 +286,7 @@ self.addEventListener("message", event => {
       return;
     }
     const rawAssets = Array.isArray(event.data.assets) ? event.data.assets : [];
-    const safeAssets = [...new Set([route, "/portal-login.html", "/login-routing.js", "/portal-login.js?v=19", ...rawAssets])]
+    const safeAssets = [...new Set([route, "/portal-login.html", "/login-routing.js", "/portal-login.js?v=20", "/attendigo-install.js?v=6", ...rawAssets])]
       .filter(u => {
         if (typeof u !== "string" || !u.startsWith("/") || u.startsWith("//") || u.startsWith("/api/")) return false;
         const cleanPath = u.split("?")[0].split("#")[0];
@@ -578,7 +580,7 @@ self.addEventListener("fetch", event => {
 
   // Authentication scripts must never remain stale across releases or domain changes.
   // They need the deployed code online, with cached copies available only offline.
-  if (['/session-guard.js','/offline-inline.js','/offline-account-guard.js','/offline-dashboard-policy.js','/offline-lease-crypto.js','/offline-authorization-store.js','/offline-snapshot-store.js','/offline-provisioning.js','/offline-lifecycle.js','/offline-qr-client.js','/offline-dashboard-runtime.js','/portal-login.js', '/login-routing.js', '/student-portal.js', '/student-qr-scanner.js', '/student-qr-offline.js', '/student-qr-offline-page.js'].includes(url.pathname)) {
+  if (['/session-guard.js','/offline-inline.js','/offline-account-guard.js','/offline-dashboard-policy.js','/offline-lease-crypto.js','/offline-authorization-store.js','/offline-snapshot-store.js','/offline-provisioning.js','/offline-lifecycle.js','/offline-qr-client.js','/offline-dashboard-runtime.js','/attendigo-install.js','/portal-login.js', '/login-routing.js', '/student-portal.js', '/student-qr-scanner.js', '/student-qr-offline.js', '/student-qr-offline-page.js'].includes(url.pathname)) {
     event.respondWith((async () => {
       try {
         const fresh = await fetch(request, { cache: 'no-store' });
