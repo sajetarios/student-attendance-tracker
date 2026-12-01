@@ -52,6 +52,14 @@ function fixture(){
    if(s.includes('pg_advisory_xact_lock'))return rows([]);
    if(s.includes('SELECT 1 FROM staff_official_business_requests o')&&s.includes('o.starts_at <'))return rows(state.authorizationConflict?[{}]:[]);
    if(s.includes('attendigo_notify')){state.notifications.push(args);return rows([])}
+   if(s.includes("details->'coveragePlan' AS plan"))return rows([]);
+   if(s.includes('UPDATE staff_ob_class_coverage c')||s.includes('DELETE FROM schedule_day_adjustments a'))return rows([]);
+   if(s.includes('INSERT INTO user_notifications')){state.notifications.push(args);return rows([])}
+   if(s.includes("COALESCE(leave_session,'FULL') AS session")&&s.includes('staff_form48_approved_leaves'))
+    return rows(state.appliedLeaves.filter(l=>!l.revoked_at&&l.start_date<=args[2]&&l.end_date>=args[2]).map(l=>({session:l.leave_session||'FULL'})));
+   if(s.includes("INSERT INTO staff_attendance_audit")&&s.includes("'GATE_RECORD_CLASSIFIED'")){
+    state.audits.push({action:'GATE_RECORD_CLASSIFIED',details:args[3]});return rows([]);
+   }
    if(s.startsWith('SELECT department_id,role,active FROM school_users')){
     const u=actors[args[1]];return rows(u?[{department_id:u.department_id,role:u.role,active:true}]:[]);
    }
@@ -232,6 +240,7 @@ test('seven-step fictional leave, gate and DTR workflow uses real route function
  vm.runInNewContext(server.slice(start,end),{
   app,pool:sim.pool,authenticateSchoolClient:()=>{},requireSchoolRoles:()=>{},
   isUuid:()=>true,
+  ...require('../gate-record-classification'),
   require:id=>id.includes('gate-event-decision')?{decideNextGateEvent}:
    id.includes('gate-attendance-boundary')?gateBoundary:
    id.includes('staff-gate-dtr-auto')?{autoRecordVerifiedGateDtr}:
@@ -246,6 +255,8 @@ test('seven-step fictional leave, gate and DTR workflow uses real route function
   body:{teacherQrToken:badge,photoVerified:true,clientEventKey:eventKey}},response);
  assert.equal(gateCode,201);
  assert.equal(gateOutput.recordingTarget,'PHYSICAL_GATE');
+ assert.equal(gateOutput.gateClassification.kind,'LEAVE_REMARK');
+ assert.equal(gateOutput.gateClassification.dtrStatus,'NOT_RECORDED');
  assert.equal(gateOutput.autoDtr.status,'REVIEW_REQUIRED');
  assert.equal(gateOutput.autoDtr.reason,'LEAVE_REQUIRES_REVIEW',
   'Recent SQL: '+JSON.stringify(state.queryLog.slice(-15)));
