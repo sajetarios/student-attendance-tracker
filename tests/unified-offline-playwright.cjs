@@ -349,6 +349,11 @@ async function main() {
         // Wait for document to become visible (session-guard revealed native portal)
         await onlinePage.waitForFunction(() => document.documentElement.style.visibility !== 'hidden', null, { timeout: 15000 });
 
+        // Check each authenticated role, not just the final Gatekeeper session.
+        if (process.env.ATTENDIGO_UI_LAYOUT_AUDIT === '1') {
+          await require('./support/responsive-portal-geometry.cjs').auditAuthenticatedPortal(onlinePage, roleName, engineName);
+        }
+
         // Capture online native signature & probe
         await onlinePage.evaluate(() => {
           window.__offlineInPageProbe = 'original-native-document';
