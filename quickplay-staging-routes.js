@@ -172,11 +172,19 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
     return r;
   }
   route('get','/api/teacher/quickplay/quiz/packs',teacher,async()=>{
-    return {packs:quizSource.packs,aiEnabled:Boolean(process.env.ATTENDIGO_QUIZ_AI_API_KEY)};
+    return {packs:quizSource.packs,aiEnabled:quizSource.hasAi(),pdfSupported:true,
+      maxPdfBytes:quizSource.MAX_PDF_BYTES};
   });
   route('post','/api/teacher/quickplay/quiz/generate',teacher,async(req)=>{
     const questions=await quizSource.generate(req.body?.topic,req.body?.count,req.auth.schoolId,req.auth.userId);
-    return {questions,notice:'AI questions are drafts. Review each question and answer key before starting.'};
+    return {questions,source:'topic',notice:'AI questions are drafts. Check answers before launching.'};
+  });
+  route('post','/api/teacher/quickplay/quiz/from-pdf',teacher,async(req)=>{
+    const questions=await quizSource.generateFromPdf(
+      req.body?.filename,req.body?.pdfBase64,req.body?.count,
+      req.auth.schoolId,req.auth.userId
+    );
+    return {questions,source:'pdf',notice:'Only the temporary PDF input was processed. Review all answers before launching.'};
   });
   route('get','/api/teacher/quickplay/live',teacher,async(req)=>{
     const [g,s]=classKeys(req.query);
