@@ -2567,11 +2567,17 @@ app.post('/api/gate/teacher-event-preview', authenticateSchoolClient, requireSch
     const last=history.rows[history.rows.length-1];
     if(last && Date.parse(now)-Date.parse(last.occurredAt)<90000)
       return res.json({status:'RECENT_SCAN',reason:'A gate scan was recorded less than 90 seconds ago.',schoolDate});
+    // OB context is a read-only hint; gate history and authorization remain distinct.
+    let obContext=null;
+    try{obContext=await require('./ob-dtr-remarks').loadObGateContext(pool,{
+      schoolId:req.auth.schoolId,staffUserId:teacher.rows[0].user_id,schoolDate,history:history.rows,
+      movement:{eventType:decision.eventType,occurredAt:now}
+    });}catch(error){console.error('Gate OB preview:',error.code||error.name||'unknown');}
     // AM/PM is a descriptive gate-time label, NOT a DTR slot assignment.
     const half=Number(localTime.slice(0,2))<12?'AM':'PM';
     return res.json({status:'READY',eventType:decision.eventType,
       label:half+' '+(decision.eventType==='TIME_IN'?'Time-In':'Time-Out'),
-      localTime,schoolDate,recordingTarget:'PHYSICAL_GATE',
+      localTime,schoolDate,recordingTarget:'PHYSICAL_GATE',obContext,
       canConfirmMissingReturnExit:history.rows.length===2&&decision.eventType==='TIME_IN',
       note:'Gate movement only. Official DTR slots and approved OB are evaluated separately.'});
   }catch(err){
@@ -2718,6 +2724,18 @@ app.post('/api/gate/teacher-auto-event', authenticateSchoolClient, requireSchool
     // inferred lunch punch, OB approval, absence, or overwritten slot.
     // SAVEPOINT ensures a projection failure cannot discard the real gate scan.
     let autoDtr={status:'REVIEW_REQUIRED',reason:'AUTO_MATCH_UNAVAILABLE'};
+    let obContext=null;
+    try {
+      await client.query('SAVEPOINT gate_ob_context');
+      obContext=await require('./ob-dtr-remarks').loadObGateContext(client,{
+       schoolId:req.auth.schoolId,staffUserId:teacherId,schoolDate,history:history.rows,movement:savedEvent
+      });
+      await client.query('RELEASE SAVEPOINT gate_ob_context');
+    }catch(error){
+      await client.query('ROLLBACK TO SAVEPOINT gate_ob_context');
+      await client.query('RELEASE SAVEPOINT gate_ob_context');
+      console.error('Gate OB context:',error.code||error.name||'unknown');
+    }
     try {
       await client.query('SAVEPOINT auto_gate_dtr');
       autoDtr=await require('./staff-gate-dtr-auto').autoRecordVerifiedGateDtr(client,{
@@ -2732,7 +2750,7 @@ app.post('/api/gate/teacher-auto-event', authenticateSchoolClient, requireSchool
     }
     await client.query('COMMIT');
     return res.status(201).json({event:savedEvent,teacherName:teacher.rows[0].display_name,
-      schoolDate,recordingTarget:'PHYSICAL_GATE',autoDtr});
+      schoolDate,recordingTarget:'PHYSICAL_GATE',autoDtr,obContext});
   }catch(err){
     await client.query('ROLLBACK').catch(()=>{});
     console.error('Automatic staff gate event:',err.message);

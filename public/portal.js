@@ -2721,6 +2721,10 @@ function coverageStatusLabel(status) {
                 ? ' (Philippine time). Leave overlaps today: physical movement only; DTR requires authorized review.'
                 : ' (Philippine time). A clear, verified scan can fill the matching DTR time; OB and uncertain scans require review.')
             : 'Gate movement requires review: ' + (preview.reason || preview.status);
+          if(preview.obContext) {
+            const ob=preview.obContext;
+            previewElement.textContent='Approved Official Business · '+(ob.movement==='OB_EXIT'?'expected departure':'expected return')+' · '+preview.localTime+' (Philippine time). Verify the physical movement; the DTR will show the observed OB evidence, not a substitute clock punch.'+(ob.reviewRequired?' Outside the authorized time: review required.':'');
+          }
         }
         if (preview.status === 'READY' && preview.canConfirmMissingReturnExit && previewElement) {
           const option = document.createElement('label');
@@ -2800,13 +2804,17 @@ function coverageStatusLabel(status) {
         CALENDAR_EXCEPTION:'the school calendar needs review',
         MORNING_ARRIVAL_UNCONFIRMED:'a morning arrival was not established'
       };
-      const statusNote = verifiedDtr
+      const statusNote = result.obContext
+        ? ' Approved OB '+(result.obContext.movement==='OB_EXIT'?'departure':'return')+' recorded as gate evidence; DTR remarks reflect the movement.'+(result.obContext.reviewRequired?' Timing needs authorized review.':'')
+        : verifiedDtr
         ? ' Official DTR ' + dtrLabel + ' saved automatically.'
         : ' Official DTR not auto-filled; ' +
           (reviewReasons[result.autoDtr?.reason] || 'the record needs review') + '.';
       $('studentScanFeedback').textContent = name + ': gate ' + label + ' saved.' + statusNote;
       $('studentScanFeedback').className = 'scanner-feedback is-success';
-      showToast(verifiedDtr
+      showToast(result.obContext
+        ? 'OB '+(result.obContext.movement==='OB_EXIT'?'EXIT':'RETURN')+' RECORDED — '+name
+        : verifiedDtr
         ? 'GATE + DTR SAVED — ' + name + ' · ' + dtrLabel
         : 'GATE SAVED — DTR REVIEW NEEDED · ' + name);
       scannedTeacher = null;

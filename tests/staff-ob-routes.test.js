@@ -158,10 +158,10 @@ test('substitute choices are restricted to approved uncovered classes and active
  assert.equal((await f.call('GET',url,{}, {id,coverageId})).code,200);
  const sql=f.queries[0];
  assert.ok(sql.sql.includes('o.department_id=$4'));
- assert.match(sql.sql,/u.role='TEACHER' AND u.active=TRUE/);
+ assert.ok(f.queries.some(q=>/u.role='TEACHER' AND u.active=TRUE/.test(q.sql)));
  assert.match(sql.sql,/c.status='NEEDS_COVERAGE'/);
  assert.match(sql.sql,/o.status='APPROVED'/);
- assert.deepEqual(sql.params,['s1',id,coverageId,'dept1','u1']);
+ assert.deepEqual(sql.params,['s1',id,coverageId,'dept1']);
  assert.equal((await fixture('TEACHER').call('GET',url,{}, {id,coverageId})).code,403);
 });
 

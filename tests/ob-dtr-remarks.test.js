@@ -71,3 +71,49 @@ test('verified completion replaces unresolved review without inventing DTR punch
  assert.equal(buildObDtrRemarks(date,[pending],[])[0].exception,'OB_COMPLETION_REVIEW');
  assert.equal(buildObDtrRemarks('2026-11-20',[pending],[]).length,0);
 });
+
+test('verified in-window OB exit and early return are printed without a synthetic slot',()=>{
+ const gate=[{schoolDate:date,eventType:'TIME_IN',occurredAt:date+'T07:00:00+08:00'},
+  {schoolDate:date,eventType:'TIME_OUT',occurredAt:date+'T09:05:00+08:00'},
+  {schoolDate:date,eventType:'TIME_IN',occurredAt:date+'T10:15:00+08:00'},
+  {schoolDate:date,eventType:'TIME_OUT',occurredAt:date+'T17:10:00+08:00'}];
+ const r=buildObDtrRemarks(date,[ob],gate)[0];
+ assert.match(r.remark,/OB exit 09:05.*OB return 10:15/);
+ assert.equal(r.actualGateExit,gate[1].occurredAt);
+ assert.equal(r.actualGateReturn,gate[2].occurredAt);
+ assert.equal(r.exception,undefined);assert.equal(r.slot,undefined);
+});
+test('a later unrelated arrival never replaces an observed in-window return',()=>{
+ const gate=[{schoolDate:date,eventType:'TIME_OUT',occurredAt:date+'T09:05:00+08:00'},
+  {schoolDate:date,eventType:'TIME_IN',occurredAt:date+'T10:15:00+08:00'},
+  {schoolDate:date,eventType:'TIME_OUT',occurredAt:date+'T17:05:00+08:00'},
+  {schoolDate:date,eventType:'TIME_IN',occurredAt:date+'T18:00:00+08:00'}];
+ const r=buildObDtrRemarks(date,[ob],gate)[0];
+ assert.equal(r.actualGateReturn,gate[1].occurredAt);
+ assert.equal(r.exception,undefined);
+});
+test('two same-day authorizations pair each trip separately and unapproved requests are ignored',()=>{
+ const a={...ob,endsAt:date+'T10:00:00+08:00'},b={...ob,requestId:'ob2',startsAt:date+'T13:00:00+08:00',endsAt:date+'T15:00:00+08:00'};
+ const gate=['09:01','09:55','13:05','14:40'].map((time,i)=>({schoolDate:date,eventType:i%2?'TIME_IN':'TIME_OUT',occurredAt:date+'T'+time+':00+08:00'}));
+ const rows=buildObDtrRemarks(date,[a,b],gate);
+ assert.equal(rows[0].actualGateReturn,gate[1].occurredAt);
+ assert.equal(rows[1].actualGateReturn,gate[3].occurredAt);
+ assert.deepEqual(buildObDtrRemarks(date,[{...a,status:'PENDING_HEAD'}],gate),[]);
+});
+test('early departure is flagged and verified completion retains gate evidence',()=>{
+ const gate=[{schoolDate:date,eventType:'TIME_OUT',occurredAt:date+'T08:50:00+08:00'},
+  {schoolDate:date,eventType:'TIME_IN',occurredAt:date+'T16:45:00+08:00'}];
+ assert.equal(buildObDtrRemarks(date,[ob],gate)[0].exception,'EARLY_OB_DEPARTURE_REVIEW');
+ const verified={...ob,completionStatus:'VERIFIED',completionAt:date+'T16:45:00+08:00'};
+ assert.match(buildObDtrRemarks(date,[verified],gate)[0].remark,/Verified OB completion.*OB exit 08:50.*OB return 16:45/);
+});
+
+test('gate scan distinguishes authorized OB exit and its matching return from regular arrival',()=>{
+ const {describeObGateMovement}=require('../ob-dtr-remarks');
+ const move=(eventType,time)=>({schoolDate:date,eventType,occurredAt:date+'T'+time+':00+08:00'});
+ assert.equal(describeObGateMovement([ob],[],move('TIME_IN','09:05')),null);
+ assert.equal(describeObGateMovement([ob],[],move('TIME_OUT','09:05')).movement,'OB_EXIT');
+ assert.equal(describeObGateMovement([ob],[move('TIME_OUT','09:05')],move('TIME_IN','10:15')).movement,'OB_RETURN');
+ assert.equal(describeObGateMovement([ob],[move('TIME_OUT','09:05')],move('TIME_IN','18:00')).reviewRequired,true);
+ assert.equal(describeObGateMovement([{...ob,status:'PENDING_HEAD'}],[],move('TIME_OUT','09:05')),null);
+});

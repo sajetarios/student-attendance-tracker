@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v523-leave-layout-stable-signin";
+const CACHE = "attendigo-v524-ob-class-coverage-gate-evidence";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -125,7 +125,7 @@ const SHELL = [
   "/class-qr-monitor-embedded.css?v=1",
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
-  "/portal.js?v=258",
+  "/portal.js?v=259",
   "/classroom-toolkit.js?v=7",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",
@@ -164,7 +164,7 @@ const SHELL = [
   "/staff-lunch-ui.js?v=11",
   "/staff-precise-location.js?v=1",
   "/staff-department-location.js?v=8",
-  "/staff-ob-ui.js?v=11",
+  "/staff-ob-ui.js?v=12",
   "/locator-slip-ui.js?v=5",
   "/staff-ob.css?v=1",
   "/staff-lunch.css?v=8",
@@ -217,7 +217,7 @@ const SHELL = [
   "/portal-login.js?v=19",
   "/portal-login.js?v=20",
   "/login-routing.js",
-  "/principal-dashboard.js?v=28",
+  "/principal-dashboard.js?v=29",
   "/principal-trusted-campus.js?v=4",
   "/campus-location-ui.css?v=1",
   "/principal-dashboard.css?v=18",
