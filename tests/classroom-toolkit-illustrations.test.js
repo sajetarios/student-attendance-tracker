@@ -37,5 +37,5 @@ test('the teacher portal and offline shell fetch the same new toolkit assets', (
     assert.ok(portal.includes(ref), 'portal includes ' + ref);
     assert.ok(worker.includes(ref), 'service worker caches ' + ref);
   }
-  assert.match(worker, /attendigo-v509-toolkit-illustrations/);
+  assert.match(worker, /attendigo-v510-live-classroom-results/);
 });
