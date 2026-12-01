@@ -81,12 +81,12 @@ async function aggregate(db,row,studentId){
   const summary={counts,responded:Object.values(counts).reduce((n,v)=>n+v,0),mine};
   if(row.kind==='quiz'){
     const result=await db.query(
-      'SELECT team_index,coalesce(sum(awarded_points),0)::int AS points FROM quickplay_live_responses WHERE session_id=$1 AND team_index IS NOT NULL GROUP BY team_index',
-      [row.session_id]);
+      'SELECT team_index,coalesce(sum(awarded_points),0)::int AS points FROM quickplay_live_responses WHERE session_id=$1 AND team_index IS NOT NULL AND (round<$2 OR ($3 AND round=$2)) GROUP BY team_index',
+      [row.session_id,row.round,row.revealed>0]);
     summary.teamScores=[0,0];
     for(const x of result.rows)if([0,1].includes(Number(x.team_index)))summary.teamScores[Number(x.team_index)]=Number(x.points);
     if(studentId){
-      const own=await db.query('SELECT coalesce(sum(awarded_points),0)::int AS points FROM quickplay_live_responses WHERE session_id=$1 AND student_id=$2',[row.session_id,studentId]);
+      const own=await db.query('SELECT coalesce(sum(awarded_points),0)::int AS points FROM quickplay_live_responses WHERE session_id=$1 AND student_id=$2 AND (round<$3 OR ($4 AND round=$3))',[row.session_id,studentId,row.round,row.revealed>0]);
       summary.myScore=Number(own.rows[0]?.points||0);
       summary.myTeam=teamFor(row.session_id,studentId);
     }
