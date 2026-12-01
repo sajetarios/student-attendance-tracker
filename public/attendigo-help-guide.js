@@ -382,7 +382,8 @@
       try {
         const res=await fetch('/api/help/config',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(3500)});
         if(!res.ok){
-          if(res.status===401||res.status===403){policy=null;apiEnabled=false;lastTopic=null;finishTour(false);$('attendigoHelpMessages')?.replaceChildren();}
+          policy=null;apiEnabled=false;lastTopic=null;finishTour(false);$('attendigoHelpMessages')?.replaceChildren();
+          setStatus('Unable to verify current help guides. Try again when the help service is available.',true);
           return;
         }
         const data=await res.json();

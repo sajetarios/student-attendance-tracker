@@ -32,7 +32,7 @@ window.attendigoStaffIdentity.then(identity=>{
    const controls=el('div',undefined,'toolbar-actions');
    if(t.status!=='retired'){
     const retire=el('button','Retire guide','outline-button');retire.type='button';
-    retire.addEventListener('click',()=>{if(window.confirm('Retire this guide for all staff?'))save({action:'retire',topicId:t.id,fingerprint:t.fingerprint});});
+    retire.addEventListener('click',async()=>{if(busy||!window.AppDialog)return;if(await window.AppDialog.confirm('Retire this guide for all staff?',{title:'Retire help guide',confirmText:'Retire',variant:'danger'}))save({action:'retire',topicId:t.id,fingerprint:t.fingerprint});});
     controls.append(retire);
    }
    if(t.status==='retired'){
@@ -41,7 +41,7 @@ window.attendigoStaffIdentity.then(identity=>{
    }
    if(t.status==='review'&&t.valid){
     const approve=el('button','Approve this verified revision','primary-button');approve.type='button';
-    approve.addEventListener('click',()=>{if(window.confirm('Have you personally checked these instructions against the current deployed interface and permissions?'))save({action:'approve',topicId:t.id,fingerprint:t.fingerprint,reviewed:true});});
+    approve.addEventListener('click',async()=>{if(busy||!window.AppDialog)return;if(await window.AppDialog.confirm('Have you personally checked these instructions against the current deployed interface and permissions?',{title:'Approve current guide revision',confirmText:'Approve'}))save({action:'approve',topicId:t.id,fingerprint:t.fingerprint,reviewed:true});});
     controls.append(approve);
    }
    if(t.status==='invalid')row.append(el('p','Missing or unsupported UI anchor. A source-code correction and review are required.'));

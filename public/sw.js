@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v514-help-governance";
+const CACHE = "attendigo-v515-help-governance";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -131,8 +131,8 @@ const SHELL = [
   "/classroom-live-activities.js?v=4",
   "/classroom-live-activities.css?v=2",
   "/attendigo-help-topics.js?v=6",
-  "/attendigo-help-guide.js?v=6",
-  "/platform-help-center.js?v=1",
+  "/attendigo-help-guide.js?v=7",
+  "/platform-help-center.js?v=2",
   "/attendigo-help.css?v=7",
   "/staff-leave-ui.js?v=14",
   "/leave-approval-inbox.js?v=4",
