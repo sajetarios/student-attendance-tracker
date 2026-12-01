@@ -144,3 +144,11 @@
 .qp-dialog .qb-pdf-selected span{flex:1;min-width:170px;overflow-wrap:anywhere}
 .qp-dialog .qb-pdf-change{flex:0 0 auto;min-height:40px;border:1px solid #6fafa1;background:#fff;color:#145e57;font-size:13px;font-weight:900}
 .qp-dialog .qb-pdf-change:focus-visible{outline:3px solid #eab64f;outline-offset:2px}
+
+/* Gemini free-tier readiness; make the data-use disclosure legible before sending PDF pages. */
+.qp-dialog .qb-ai-ready{background:#e7f8f1;border:1px solid #8bd6b3;border-radius:13px;
+ padding:12px 14px;color:#155a4b;font-size:13px;line-height:1.55;margin:2px 0}
+.qp-dialog .qb-ai-ready strong{font-weight:950}
+.qp-dialog .qb-ai-unavailable{line-height:1.55}
+.qp-dialog .qb-pdf-consent{background:#fff7e9;border-color:#e6c69c;color:#6b4f26}
+.qp-dialog .qb-pdf-consent input{accent-color:#178a7b}
