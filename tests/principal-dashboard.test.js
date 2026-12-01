@@ -165,5 +165,5 @@ test('Principal compact header preserves one control per action and accessible m
  assert.ok(css.includes('min-height:44px;height:44px'));
  assert.ok(css.includes('.shell > .topbar #signOut > span{display:none}'));
  assert.ok(css.includes('.shell > .topbar .universal-panel{position:fixed'));
- assert.match(sw,/const CACHE = "attendigo-v509-toolkit-illustrations";/);
+ assert.match(sw,/const CACHE = "attendigo-v510-classroom-no-icon-overlay";/);
 });
