@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {packs,generate,generateFromPdf,validatePdf,hasAi,MAX_PDF_BYTES,providerFailure}=require('../quickplay-quiz-staging');
+const {packs,generate,generateFromPdf,validatePdf,hasAi,MAX_PDF_BYTES,providerFailure,geminiFailure,providerConfig,config}=require('../quickplay-quiz-staging');
 const path=require('node:path');
 const fs=require('node:fs');
 
@@ -15,10 +15,12 @@ function demoPdf(){
  return Buffer.from(content,'latin1');
 }
 function mockModel(t,fn){
+ const savedProvider=process.env.ATTENDIGO_QUIZ_AI_PROVIDER;
  const savedKey=process.env.ATTENDIGO_QUIZ_AI_API_KEY;
  const previousFetch=global.fetch;
  const calls=[];
  process.env.ATTENDIGO_QUIZ_AI_API_KEY='test-fixture-only-key';
+ process.env.ATTENDIGO_QUIZ_AI_PROVIDER='openai';
  global.fetch=async(url,options)=>{
   const body=JSON.parse(options.body);
   calls.push({url:String(url),headers:options.headers,body});
@@ -28,6 +30,8 @@ function mockModel(t,fn){
   }]}]})};
  };
  t.after(()=>{global.fetch=previousFetch;
+  if(savedProvider===undefined)delete process.env.ATTENDIGO_QUIZ_AI_PROVIDER;
+  else process.env.ATTENDIGO_QUIZ_AI_PROVIDER=savedProvider;
   if(savedKey===undefined)delete process.env.ATTENDIGO_QUIZ_AI_API_KEY;
   else process.env.ATTENDIGO_QUIZ_AI_API_KEY=savedKey;
  });
@@ -73,33 +77,37 @@ test('topic question maker uses a private server-side Responses API structured-o
 test('PDF question maker streams only the lesson file to AI; no Supabase or storage upload',async(t)=>{
  await mockModel(t,async(calls)=>{
   const data=demoPdf().toString('base64');
-  const questions=await generateFromPdf('Lesson Grade 7.pdf',data,3,'school-pdf','teacher-pdf');
+  const questions=await generateFromPdf('Lesson Grade 7.pdf',data,3,'school-pdf','teacher-pdf',true);
   assert.equal(questions.length,3);
   assert.equal(calls.length,1);
   const call=calls[0],file=call.body.input[0].content[0];
   assert.equal(file.type,'input_file');
   assert.equal(file.filename,'Lesson Grade 7.pdf');
-  assert.equal(file.detail,'low');
+  assert.equal(file.detail,undefined);
   assert.equal(file.file_data,'data:application/pdf;base64,'+data);
   assert.equal(call.body.input[0].content[1].type,'input_text');
-  assert.match(call.body.instructions,/ONLY on the attached PDF/);
+  assert.match(call.body.instructions,/ONLY facts supported by the supplied PDF/);
   assert.equal(call.body.store,false);
  });
 });
 test('PDF generation quota and same-teacher concurrency prevent costly repeated requests',async(t)=>{
  let releaseFetch;
  const original=global.fetch,old=process.env.ATTENDIGO_QUIZ_AI_API_KEY;
+ const oldProvider=process.env.ATTENDIGO_QUIZ_AI_PROVIDER;
  process.env.ATTENDIGO_QUIZ_AI_API_KEY='test-fixture-only-key';
+ process.env.ATTENDIGO_QUIZ_AI_PROVIDER='openai';
  global.fetch=()=>new Promise(resolve=>{
   releaseFetch=()=>resolve({ok:true,json:async()=>({output:[{content:[{
     type:'output_text',text:JSON.stringify({questions:packs[0].questions.slice(0,3)})
   }]}]})});
  });
  t.after(()=>{global.fetch=original;
+  if(oldProvider===undefined)delete process.env.ATTENDIGO_QUIZ_AI_PROVIDER;
+  else process.env.ATTENDIGO_QUIZ_AI_PROVIDER=oldProvider;
   if(old===undefined)delete process.env.ATTENDIGO_QUIZ_AI_API_KEY;
   else process.env.ATTENDIGO_QUIZ_AI_API_KEY=old;
  });
- const first=generateFromPdf('lesson.pdf',demoPdf().toString('base64'),3,'school-concurrent','teacher-concurrent');
+ const first=generateFromPdf('lesson.pdf',demoPdf().toString('base64'),3,'school-concurrent','teacher-concurrent',true);
  await Promise.resolve();
  await assert.rejects(()=>generate('Ecology',3,'school-concurrent','teacher-concurrent'),e=>e.status===429);
  releaseFetch();
@@ -154,7 +162,9 @@ test('Safe AI diagnostics distinguish wrong key, model permissions, rate limits,
 });
 test('HTTP 429 provider response is classified without storing or exposing the raw provider error',async(t)=>{
  const prev=global.fetch,old=process.env.ATTENDIGO_QUIZ_AI_API_KEY;
+ const oldProvider=process.env.ATTENDIGO_QUIZ_AI_PROVIDER;
  process.env.ATTENDIGO_QUIZ_AI_API_KEY='private-fixture';
+ process.env.ATTENDIGO_QUIZ_AI_PROVIDER='openai';
  const priorWarn=console.warn;
  console.warn=()=>{};
  global.fetch=async()=>({
@@ -166,11 +176,13 @@ test('HTTP 429 provider response is classified without storing or exposing the r
  });
  t.after(()=>{
   global.fetch=prev;console.warn=priorWarn;
+  if(oldProvider===undefined)delete process.env.ATTENDIGO_QUIZ_AI_PROVIDER;
+  else process.env.ATTENDIGO_QUIZ_AI_PROVIDER=oldProvider;
   if(old===undefined)delete process.env.ATTENDIGO_QUIZ_AI_API_KEY;
   else process.env.ATTENDIGO_QUIZ_AI_API_KEY=old;
  });
  await assert.rejects(
-  ()=>generateFromPdf('lesson.pdf',demoPdf().toString('base64'),3,'quota-school','quota-teacher'),
+  ()=>generateFromPdf('lesson.pdf',demoPdf().toString('base64'),3,'quota-school','quota-teacher',true),
   err=>err.status===503&&/API credits/.test(err.message)&&!err.message.includes('Provider details')
  );
 });
