@@ -460,7 +460,7 @@ async function main(){
     await teacherPage.locator('[data-qp="quiz-generate-pdf"]').click();
     await teacherPage.waitForFunction(()=>{const s=window.AttendigoQuizBattleStaging?.getPrep?.();return s&&!s.generating&&s.questions.length===10;},null,{timeout:25000});
     check(cloudflareRequests.length===5,'ten illustrated pages finish five visual batches without the previous five-minute stall');
-    check(await teacherPage.locator('.qb-analysis-summary').innerText()==='10 visual/scanned pages · 0 text pages','illustrations are not downgraded to bypass rate limits');
+    check(await teacherPage.evaluate(()=>window.AttendigoQuizBattleStaging.getPrep().pdfAnalysisSummary)==='10 visual/scanned pages · 0 text pages','illustrations are not downgraded to bypass rate limits');
     check(await teacherPage.evaluate(()=>window.AttendigoQuizBattleStaging.getPrep().retryUntil===0),'no local cooldown remains after ten-page generation');
     check(cloudflareRequests[0].messages[1].content.some(c=>c.type==='image_url'&&c.image_url.url.startsWith('data:image/jpeg;base64,')),
       'Cloudflare receives selected PDF page image');
