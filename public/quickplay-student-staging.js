@@ -2,7 +2,15 @@
 (function(){
 'use strict';
 if(window.AttendigoStudentQuickPlayStaging)return;
-const qbStyles=document.createElement('link');qbStyles.rel='stylesheet';qbStyles.href='/quickplay-student-quiz-staging.css?v=1';document.head.append(qbStyles);
+const qbStyles=document.createElement('link');qbStyles.rel='stylesheet';qbStyles.href='/quickplay-student-quiz-staging.css?v=2';document.head.append(qbStyles);
+if(!window.AttendigoQuizMath){const js=document.createElement('script');js.src='/quickplay-math-staging.js?v=1';document.head.append(js);}
+const math=v=>window.AttendigoQuizMath?.format?.(v)||esc(v);
+function studentVisual(v){
+ if(v?.mime!=='image/jpeg'||typeof v.dataUrl!=='string'||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v.dataUrl)||v.dataUrl.length>230000)return '';
+ return '<figure class="qps-visual-source"><img src="'+esc(v.dataUrl)+'" alt="'+esc(v.alt||'Lesson graph or illustration')+'" loading="lazy">'+
+  '<figcaption><span>'+esc(v.alt||'Lesson illustration')+'</span><button type="button" data-qps-image-expand>⤢ Enlarge</button></figcaption></figure>';
+}
+
 const BASE='/api/student/quickplay/live';
 const names={wheel:'Mystery Wheel',sprint:'Team Sprint',vote:'This or That',detective:'Word Detective',quiz:'Quiz Battle'};
 const icons={quiz:'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 21h8m-4-4v4M7 4h10v7a5 5 0 0 1-10 0V4ZM7 6H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4"/></svg>',wheel:'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>',sprint:'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 20V4m0 1c3-3 5 3 8 0s5-2 8 0v10c-3-2-5-1-8 1s-5-3-8-1"/><path d="M12 5v10m-4-7h8"/></svg>',vote:'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="8" height="14" rx="2"/><rect x="13" y="5" width="8" height="14" rx="2"/><path d="m5 12 1.5 1.5L9 11m7 1h2"/></svg>',detective:'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15 15 5 5m-11-11 2-1 2 1v2l-2 1v1"/><circle cx="11" cy="15" r=".6" fill="currentColor" stroke="none"/></svg>'};
@@ -131,19 +139,19 @@ function quizMarkup(s){
    const mine=s.myAnswer===String(i),right=q.revealed&&i===correct;
    return '<button type="button" class="qps-quiz-answer" data-qps-choice="'+i+'" data-choice="'+i+'"'+
     (locked?' disabled':'')+' aria-pressed="'+mine+'" data-right="'+right+'">'+
-    '<span>'+['A','B','C','D'][i]+'</span><strong>'+esc(label)+'</strong>'+
+    '<span>'+['A','B','C','D'][i]+'</span><strong>'+math(label)+'</strong>'+
     (right?'<b>✓</b>':'')+'</button>';
  }).join('')+'</div>';
  let result='';
  if(q.revealed){
    result='<div class="qps-quiz-reveal"><strong>✨ Answer: '+['A','B','C','D'][correct]+'</strong><p>'+
-     esc(q.question?.explanation||'')+'</p>'+
+     math(q.question?.explanation||'')+'</p>'+
      (s.submitted?'<small>'+((q.myCorrect===true)?'🎉 You earned a point!':'Keep practicing—you’re improving!')+'</small>':'')+'</div>';
  }else if(s.submitted)result='<div class="qps-success">✓ Answer locked in! Watch for the reveal.</div>';
  else if(remaining===0)result='<div class="qps-quiz-timeup">⏰ Time is up. Watch for the answer reveal.</div>';
  const progress= '<div class="qps-quiz-head"><span>QUESTION '+(q.index+1)+'/'+q.total+'</span>'+
    '<span class="qps-quiz-clock" data-qps-quiz-deadline="'+esc(q.deadlineAt)+'">⏱ <strong>'+remaining+'s</strong></span></div>';
- return progress+'<p class="qps-game-prompt">'+esc(q.question?.prompt||'')+'</p>'+
+ return progress+'<p class="qps-game-prompt">'+math(q.question?.prompt||'')+'</p>'+studentVisual(q.question?.visual)+
   '<p class="qps-description">Your team: '+team+' · Correct answers earn 1 point.</p>'+
   buttons+result+scoreBoard;
 }
@@ -220,6 +228,11 @@ banner.addEventListener('click',ev=>{
   opened=game.id;feedback='';warning='';if(!dialog.open)dialog.showModal();renderDialog();
 });
 dialog.addEventListener('click',ev=>{
+  const enlarge=ev.target.closest('[data-qps-image-expand]');
+  if(enlarge){const frame=enlarge.closest('.qps-visual-source');
+    frame?.classList.toggle('qps-visual-expanded');
+    enlarge.textContent=frame?.classList.contains('qps-visual-expanded')?'⤡ Reduce':'⤢ Enlarge';
+    return;}
   if(ev.target.closest('[data-qps-close]')){dialog.close();return;}
   const choice=ev.target.closest('[data-qps-choice]');
   if(choice){void submit(String(choice.dataset.qpsChoice));return;}
