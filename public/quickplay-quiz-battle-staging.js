@@ -434,7 +434,7 @@ function starterBoard(){
    '<button type="button" class="qp-btn qp-btn-accent" data-qp="quiz-approve" '+(validQuestions()&&state.reviewedOnce&&!state.generating&&!state.cropBusy&&state.cropping<0&&state.editing<0?'':'disabled')+'>'+
    (state.approved?'✓ Approved':'✓ Approve reviewed questions')+'</button>':'')+'</div>':'';
  const classReady=!!window.AttendigoClassroomToolkit?.getSelectedClass?.();
- const canLaunch=classReady&&state.approved&&validQuestions()&&!state.generating&&!state.cropBusy&&state.cropping<0&&state.editing<0;
+ const canLaunch=classReady&&state.approved&&validQuestions()&&!state.libraryBusy&&!state.generating&&!state.cropBusy&&state.cropping<0&&state.editing<0;
  const classPicker=window.AttendigoQuickPlayLiveStaging?.classSelector({game:'quiz'})||
    '<p class="qb-error">Class selection is currently unavailable.</p>';
  const status=state.generating?'Generating questions':state.approved&&validQuestions()?'Ready to launch':state.questions.length===state.count&&state.count>0?'Review required':'Draft in progress';

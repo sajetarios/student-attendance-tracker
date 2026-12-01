@@ -193,3 +193,41 @@ test('fast text and topic share the existing safety window',async t=>{
  for(let n=0;n<5;n++)await visual.generateTextPdf(lesson,1,'text-quota-school','text-quota-teacher',true,mock);
  await assert.rejects(()=>visual.generateTopic('Slope',1,'text-quota-school','text-quota-teacher',mock),e=>e.status===429&&e.retryAfterMs>0);
 });
+
+test('adaptive local document recognition preserves graphics, scans and uncertain pages',()=>{
+ const vm=require('node:vm'),context={window:{}};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../public/quickplay-visual-pdf-staging.js'),'utf8'),context);
+ const engine=context.window.AttendigoVisualPdfStaging,ops={constructPath:91,paintImageXObject:85};
+ const prose='A lesson describes the causes of a natural event. '.repeat(4);
+ assert.equal(engine.classifyPage(prose,[],ops).kind,'text');
+ assert.equal(engine.classifyPage(prose,[91],ops).kind,'visual');
+ assert.equal(engine.classifyPage(prose,[85],ops).kind,'visual');
+ assert.equal(engine.classifyPage('Short scanned page',[],ops).kind,'visual');
+ assert.equal(engine.classifyPage(prose+' Refer to the graph below.',[],ops).kind,'visual');
+ assert.equal(engine.classifyPage(prose,null,ops).kind,'visual');
+ const analyzed=[{pageNumber:1,kind:'text'},{pageNumber:2,kind:'visual'},{pageNumber:3,kind:'text'},{pageNumber:4,kind:'visual'}];
+ const groups=JSON.parse(JSON.stringify(engine.smartGroups(analyzed)));
+ assert.deepEqual(groups,[{kind:'text',pages:[1,3]},{kind:'visual',pages:[2,4]}]);
+ assert.ok(engine.smartGroups(analyzed,'visual').every(x=>x.kind==='visual'));
+});
+test('direct import uses explicit complete answer keys, never guesses or imports graphics',()=>{
+ const vm=require('node:vm'),context={window:{}};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../public/quickplay-visual-pdf-staging.js'),'utf8'),context);
+ const engine=context.window.AttendigoVisualPdfStaging;
+ const page={pageNumber:1,hasGraphics:false,lines:['1. What is the primary source of energy for photosynthesis?','A. Water','B. Sunlight','C. Soil','D. Oxygen','2. What gas do plants release during photosynthesis?','A. Nitrogen','B. Hydrogen','C. Oxygen','D. Helium','Answer Key','1. B 2. C']};
+ const imported=engine.importKeyedQuiz([page]);
+ assert.equal(imported.length,2);assert.equal(imported[0].correctIndex,1);assert.equal(imported[1].correctIndex,2);
+ assert.equal(engine.importKeyedQuiz([{...page,hasGraphics:true}]).length,0);
+ assert.equal(engine.importKeyedQuiz([{...page,lines:page.lines.slice(0,-2)}]).length,0);
+ assert.equal(engine.importKeyedQuiz([{...page,lines:[...page.lines.slice(0,-1),'1. B']}]).length,0);
+});
+test('helpful structured illustration may enrich a text lesson without an image upload',async t=>{
+ setup(t);
+ const lesson=[{pageNumber:1,text:'The water cycle includes evaporation, condensation, precipitation and collection.'}];
+ const q={prompt:'Which change occurs during evaporation?',choices:['Liquid becomes vapor','Vapor becomes liquid','Ice becomes liquid','Water becomes ice'],correctIndex:0,explanation:'Evaporation converts liquid water into vapor.',sourcePage:1,visualKind:'helpful',design:{kind:'process',title:'Water cycle',steps:['Evaporation','Condensation','Precipitation','Collection']}};
+ const mock=async(url,options)=>{assert.ok(!options.body.includes('image_url'));return {ok:true,json:async()=>({success:true,result:{choices:[{finish_reason:'stop',message:{content:JSON.stringify({questions:[q]})}}]}})};};
+ const out=await visual.generateTextPdf(lesson,1,'helpful-school','helpful-teacher',true,mock,[],{style:'auto',difficulty:'application'});
+ assert.equal(out[0].visualKind,'helpful');assert.equal(out[0].design.kind,'process');assert.equal(out[0].crop,undefined);
+ const fast=await visual.generateTextPdf(lesson,1,'helpful-school','helpful-teacher',true,mock,[],{style:'text'});
+ assert.equal(fast[0].visualKind,'text');assert.equal(fast[0].design,undefined);
+});

@@ -190,6 +190,19 @@ async function main(){
     await expectCode(studentA,'POST','/api/teacher/quickplay/quiz/from-pdf',pdfPayload,401);
     await expectCode(teacher,'POST','/api/teacher/quickplay/quiz/from-pdf',pdfPayload,410);
     check(aiRequests.length===0&&cloudflareRequests.length===0,'legacy raw PDF route is retired without invoking any provider');
+    const libraryPath='/api/teacher/quickplay/quiz/library';
+    await expectCode(studentA,'GET',libraryPath,undefined,403);
+    await expectCode(teacher,'POST',libraryPath,{title:'Unreviewed',questions:quiz,durationSeconds:20},400);
+    const saved=await expectCode(teacher,'POST',libraryPath,{title:'Private synthetic quiz',reviewed:true,questions:quiz,durationSeconds:20},200);
+    const savedPath=libraryPath+'/'+saved.id;
+    const own=await expectCode(teacher,'GET',savedPath,undefined,200);
+    check(own.questions.length===3,'saved quiz preserves the complete assessment');
+    const otherList=await expectCode(fixture.unassigned.token,'GET',libraryPath,undefined,200);
+    check(otherList.quizzes.every(q=>q.id!==saved.id),'other teacher cannot list private quiz');
+    await expectCode(fixture.unassigned.token,'GET',savedPath,undefined,404);
+    await expectCode(fixture.unassigned.token,'DELETE',savedPath,undefined,404);
+    await expectCode(teacher,'DELETE',savedPath,undefined,200);
+    await expectCode(teacher,'GET',savedPath,undefined,404);
     const topicDraft=await expectCode(teacher,'POST','/api/teacher/quickplay/quiz/generate',
       {topic:'Ecosystems',count:3},200);
     check(topicDraft.questions.length===3,'teacher can also generate questions by lesson topic');
@@ -298,6 +311,15 @@ async function main(){
     check(await teacherPage.locator('.qb-review .qb-answer-private').count()===12,'AI answers are shown only in private review');
     check(await teacherPage.locator('.qb-private-option').count()===48,'private review shows all answer options');
     check(aiRequests.every(x=>x.response_format.type==='json_object'),'all topic requests use Cloudflare structured responses');
+    await teacherPage.locator('[data-qb-library-title]').fill('Reusable classroom assessment');
+    await teacherPage.locator('[data-qp="quiz-library-save"]').click();
+    await teacherPage.locator('[data-qp="quiz-library-open"]').waitFor({timeout:15000});
+    await teacherPage.locator('[data-qp="quiz-library-open"]').first().click();
+    await teacherPage.locator('[data-qp="quiz-library-open-confirm"]').click();
+    await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().mode==='saved');
+    check(await teacherPage.locator('.qb-preview-item').count()===12,'saved assessment opens without generating again');
+    check(aiRequests.length===3,'reopening saved quiz makes no additional AI requests');
+    check(await teacherPage.locator('[data-qp="quiz-launch"]').isDisabled(),'reopened quiz requires teacher review');
     await teacherPage.locator('[data-qp="quiz-mode"][data-value="packs"]').click();
     await teacherPage.locator('[data-qp="quiz-count"][data-value="3"]').click();
     await teacherPage.locator('.qb-class-step [data-qp-class]').selectOption(classKey);
@@ -409,7 +431,8 @@ async function main(){
     check(await teacherPage.locator('[data-qp="quiz-pdf-toggle"][data-value="1"]').getAttribute('aria-pressed')==='true','teacher selected page');
     check((await teacherPage.locator('.qb-gallery-thumb img').first().getAttribute('src')).startsWith('data:image/jpeg;base64,'),'PDF page rendered locally');
     await teacherPage.locator('[data-qp="quiz-pdf-configure"]').click();
-    check(await teacherPage.locator('[data-qb-pdf-generation-mode]').inputValue()==='text','fast text mode is the default');
+    check(await teacherPage.locator('[data-qb-pdf-generation-mode]').inputValue()==='auto','Smart balanced is the default');
+    await teacherPage.locator('[data-qb-pdf-generation-mode]').selectOption('text');
     await teacherPage.locator('[data-qb-count]').fill('10');
     await teacherPage.locator('[data-qb-count]').press('Tab');
     await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().count===10);
@@ -423,7 +446,7 @@ async function main(){
     await teacherPage.locator('[data-qp="quiz-clear-draft"]').click();
     await teacherPage.locator('[data-qp="quiz-clear-confirm"]').click();
     await teacherPage.locator('[data-qp="quiz-pdf-more"]').click();
-    await teacherPage.locator('[data-qb-pdf-generation-mode]').selectOption('visual');
+    await teacherPage.locator('[data-qb-pdf-generation-mode]').selectOption('auto');
     await teacherPage.locator('[data-qb-count]').fill('6');
     await teacherPage.locator('[data-qb-count]').press('Tab');
     await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().count===6);
@@ -431,7 +454,7 @@ async function main(){
     await teacherPage.locator('[data-qb-pdf-consent]').check();
     await teacherPage.locator('[data-qp="quiz-generate-pdf"]').click();
     await teacherPage.waitForFunction(()=>{const s=window.AttendigoQuizBattleStaging?.getPrep?.();return s&&!s.generating&&s.questions.length===6;},null,{timeout:25000});
-    check(cloudflareRequests.length===2,'one click completes two private Cloudflare visual batches');
+    check(cloudflareRequests.length===2,'Smart balanced automatically routes illustrated pages to visual batches');
     check(cloudflareRequests[0].messages[1].content.some(c=>c.type==='image_url'&&c.image_url.url.startsWith('data:image/jpeg;base64,')),
       'Cloudflare receives selected PDF page image');
     check(!JSON.stringify(cloudflareRequests[0]).includes('%PDF-'),'raw PDF is never forwarded to Cloudflare');

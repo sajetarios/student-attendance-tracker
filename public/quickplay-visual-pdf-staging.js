@@ -59,10 +59,10 @@ function importKeyedQuiz(pages){
    if('ABCD'.indexOf(choice[1].toUpperCase())!==item.choices.length){invalid=true;continue;}
    item.choices.push(choice[2].trim());continue;
   }
-  if(item){if(item.choices.length)item.choices[item.choices.length-1]+=' '+line;else item.prompt+=' '+line;}
+  if(item){if(item.choices.length===4)invalid=true;else if(item.choices.length)item.choices[item.choices.length-1]+=' '+line;else item.prompt+=' '+line;}
  }
  commit();
- if(invalid||!inKey||!items.length||items.length>100||new Set(items.map(i=>i.number)).size!==items.length||keys.size!==items.length||items.some(i=>!keys.has(i.number)))return [];
+ if(invalid||!inKey||!items.length||items.length>100||new Set(items.map(i=>i.number)).size!==items.length||keys.size!==items.length||new Set(items.map(i=>i.prompt.toLowerCase())).size!==items.length||items.some(i=>!keys.has(i.number)))return [];
  if(items.some(i=>/\b\d{12}\b|\b09\d{9}\b|[a-z0-9.+_-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test([i.prompt,...i.choices].join(' '))))return [];
  return items.map(({number,prompt,choices,sourcePage})=>({prompt,choices,sourcePage,correctIndex:keys.get(number),explanation:'Answer supplied by the original lesson answer key. Verify before use.',visualKind:'text'}));
 }
