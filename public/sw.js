@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v519-classroom-activity-confirmation-focus-gesture";
+const CACHE = "attendigo-v520-shared-responsive-layout-contract";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -53,7 +53,7 @@ const SHELL = [
   "/attendigo-install-walkthrough.js?v=2",
   "/attendigo-install.css?v=6",
   "/typography.css?v=1",
-  "/attendigo-form-overlap-guard.css?v=2",
+  "/attendigo-form-overlap-guard.css?v=3",
   "/attendigo-workspace-density-theme.css?v=1",
   "/attendigo-unified-workspace.css?v=1",
   "/attendigo-unified-navigation.js?v=1",
