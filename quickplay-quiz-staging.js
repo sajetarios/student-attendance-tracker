@@ -48,8 +48,8 @@ function validate(questions){
 }
 // Cloudflare-only. Never invoke a second provider or forward a raw PDF.
 const hasAi=()=>require('./quickplay-cloudflare-visual-staging').available();
-async function generate(topic,count,schoolId,userId,priorPrompts=[]){
- return require('./quickplay-cloudflare-visual-staging').generateTopic(topic,count,schoolId,userId,fetch,priorPrompts);
+async function generate(topic,count,schoolId,userId,priorPrompts=[],options={}){
+ return require('./quickplay-cloudflare-visual-staging').generateTopic(topic,count,schoolId,userId,fetch,priorPrompts,options);
 }
 // Local diagnostic tooling retains bounded PDF validation, not provider upload.
 const MAX_PDF_BYTES=3*1024*1024;

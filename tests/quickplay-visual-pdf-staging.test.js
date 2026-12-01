@@ -17,9 +17,9 @@ const pages=[{pageNumber:1,imageData:url,text:'Grade 8 Linear Graphs. P(0,1) and
 const region={left:140,top:140,right:800,bottom:720};
 const design={kind:'coordinate',title:'Linear graph',xMin:-4,xMax:5,yMin:-4,yMax:6,xStep:1,yStep:1,xLabel:'x',yLabel:'y',points:[{x:0,y:1,label:'P'},{x:2,y:5,label:'Q'}],connect:true,closed:false};
 const questions=[
- {prompt:'What are the coordinates of point $P$?',choices:['$(0,1)$','$(1,0)$','$(2,5)$','$(2,1)$'],correctIndex:0,explanation:'The graph shows $P$ at $(0,1)$.',sourcePage:1,crop:region,design},
- {prompt:'Which statement identifies the coordinates of $Q$?',choices:['$(1,5)$','$(2,5)$','$(5,2)$','$(0,2)$'],correctIndex:1,explanation:'The graph shows Q at (2,5).',sourcePage:1,crop:region,design},
- {prompt:'What is the gradient of the line through P and Q?',choices:['4','1','2','5'],correctIndex:2,explanation:'$m=\\frac{5-1}{2-0}=2$.',sourcePage:1,crop:region,design}
+ {prompt:'What are the coordinates of point $P$?',choices:['$(0,1)$','$(1,0)$','$(2,5)$','$(2,1)$'],correctIndex:0,explanation:'The graph shows $P$ at $(0,1)$.',sourcePage:1,visualKind:'diagram',crop:region,design},
+ {prompt:'Which statement identifies the coordinates of $Q$?',choices:['$(1,5)$','$(2,5)$','$(5,2)$','$(0,2)$'],correctIndex:1,explanation:'The graph shows Q at (2,5).',sourcePage:1,visualKind:'diagram',crop:region,design},
+ {prompt:'What is the gradient of the line through P and Q?',choices:['4','1','2','5'],correctIndex:2,explanation:'$m=\\frac{5-1}{2-0}=2$.',sourcePage:1,visualKind:'diagram',crop:region,design}
 ];
 function setup(t){
  const saved=Object.fromEntries(['ATTENDIGO_QUIZ_VISUAL_PROVIDER','ATTENDIGO_VISUAL_UNIT_TEST','ATTENDIGO_CLOUDFLARE_ACCOUNT_ID',
@@ -144,4 +144,90 @@ test('visual PDF upload allows 25 MiB locally without raising the provider image
  const route=fs.readFileSync(path.join(__dirname,'../quickplay-staging-routes.js'),'utf8');
  assert.match(client,/MAX_FILE=25\*1024\*1024,MAX_PAGE_BYTES=160\*1024/);
  assert.match(route,/maxPdfBytes:25\*1024\*1024/);
+});
+
+test('plain PDF quiz questions ignore model-supplied crops and diagrams, including clipped answer lists',()=>{
+ const textQuestion={prompt:'Who founded the nationalistic newspaper in 1882?',choices:['Person A','Person B','Person C','Person D'],correctIndex:0,explanation:'Synthetic lesson fact.',sourcePage:1,visualKind:'text',crop:region,design};
+ const implicit={...textQuestion,prompt:'What type of article presents facts and events?',visualKind:undefined};
+ const graphQuestion={...questions[0],prompt:'According to the graph shown, what is the coordinate of point P?',visualKind:'text',crop:region,design};
+ const parsed=visual.parseQuiz(JSON.stringify({questions:[textQuestion,implicit,graphQuestion]}),pages,3,validate);
+ for(const q of parsed.slice(0,2)){assert.equal(q.visualKind,'text');assert.equal(q.crop,null);assert.equal(q.design,null);assert.equal(q.visual,undefined);}
+ assert.equal(parsed[2].visualKind,'diagram');assert.deepEqual(parsed[2].design,design);
+});
+test('PDF client attaches reconstructed visuals only and requires explicit crop verification',()=>{
+ const script=fs.readFileSync(path.join(__dirname,'../public/quickplay-quiz-battle-staging.js'),'utf8');
+ const block=script.slice(script.indexOf('async function prepareVisualDraft'),script.indexOf('const math='));
+ assert.match(block,/visualRequired:visualKind==='diagram'/);
+ assert.match(block,/if\(src\.redesign\)q\.visual=src\.redesign/);
+ assert.doesNotMatch(block,/cropImage\(/);
+ assert.match(script,/draftSources\[i\]\?\.visualRequired&&!safeVisual/);
+ assert.match(script,/data-qb-crop-confirm/);
+ assert.match(script,/quiz-visual-remove/);
+ assert.match(script,/cropVersion:2/);
+ const route=fs.readFileSync(path.join(__dirname,'../quickplay-staging-routes.js'),'utf8');
+ assert.match(route,/cropVersion!==2/);
+});
+
+test('fast text PDF validates up to six pages and rejects image, missing text and personal identifiers',()=>{
+ const lesson=Array.from({length:6},(_,i)=>({pageNumber:i+1,text:'The slope of a straight line is the rise divided by the run.'}));
+ assert.equal(visual.validateTextPages(lesson).length,6);
+ assert.throws(()=>visual.validateTextPages([...lesson,{...lesson[0],pageNumber:7}]),/one to six/);
+ assert.throws(()=>visual.validateTextPages([{...lesson[0],imageData:'data:image/jpeg;base64,abc'}]),/extracted text only/);
+ assert.throws(()=>visual.validateTextPages([{pageNumber:1,text:'Scanned'}]),/insufficient selectable text/);
+ assert.throws(()=>visual.validateTextPages([{pageNumber:1,text:'Confidential student identifier 123456789012'}]),/personal identifiers/);
+});
+test('one fast text request generates ten validated native questions without image input',async t=>{
+ setup(t);
+ const lesson=[{pageNumber:1,text:'The slope of a straight line measures the rate of change. It is rise divided by run.'}];
+ const fixture=Array.from({length:10},(_,i)=>({prompt:'Which definition describes slope? Item '+(i+1),choices:['Rate of change','Area','Volume','Perimeter'],correctIndex:0,explanation:'Slope is rise divided by run.',sourcePage:1,visualKind:'text',crop:region,design}));
+ let calls=0;
+ const mock=async(url,options)=>{calls++;assert.match(url,/api.cloudflare.com/);const body=JSON.parse(options.body);const input=JSON.parse(body.messages[1].content);assert.deepEqual(input.pages,lesson);assert.equal(body.chat_template_kwargs.enable_thinking,false);assert.ok(!options.body.includes('image_url'));return {ok:true,json:async()=>({success:true,result:{choices:[{finish_reason:'stop',message:{content:JSON.stringify({questions:fixture})}}]}})};};
+ await assert.rejects(()=>visual.generateTextPdf(lesson,10,'text-school','text-teacher',false,mock),/Confirm/);
+ const out=await visual.generateTextPdf(lesson,10,'text-school','text-teacher',true,mock);
+ assert.equal(calls,1);assert.equal(out.length,10);
+ assert.ok(out.every(q=>q.visualKind==='text'&&q.sourcePage===1&&!q.visual&&!q.crop&&!q.design));
+});
+test('fast text and topic share the existing safety window',async t=>{
+ setup(t);const lesson=[{pageNumber:1,text:'A straight line has a constant slope measured as rise over run.'}];const fixture={prompt:'What measures the rate of change of a line?',choices:['Slope','Area','Volume','Length'],correctIndex:0,explanation:'Slope measures rate of change.',sourcePage:1};
+ const mock=async()=>({ok:true,json:async()=>({success:true,result:{choices:[{finish_reason:'stop',message:{content:JSON.stringify({questions:[fixture]})}}]}})});
+ for(let n=0;n<5;n++)await visual.generateTextPdf(lesson,1,'text-quota-school','text-quota-teacher',true,mock);
+ await assert.rejects(()=>visual.generateTopic('Slope',1,'text-quota-school','text-quota-teacher',mock),e=>e.status===429&&e.retryAfterMs>0);
+});
+
+test('adaptive local document recognition preserves graphics, scans and uncertain pages',()=>{
+ const vm=require('node:vm'),context={window:{}};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../public/quickplay-visual-pdf-staging.js'),'utf8'),context);
+ const engine=context.window.AttendigoVisualPdfStaging,ops={constructPath:91,paintImageXObject:85};
+ const prose='A lesson describes the causes of a natural event. '.repeat(4);
+ assert.equal(engine.classifyPage(prose,[],ops).kind,'text');
+ assert.equal(engine.classifyPage(prose,[91],ops).kind,'visual');
+ assert.equal(engine.classifyPage(prose,[85],ops).kind,'visual');
+ assert.equal(engine.classifyPage('Short scanned page',[],ops).kind,'visual');
+ assert.equal(engine.classifyPage(prose+' Refer to the graph below.',[],ops).kind,'visual');
+ assert.equal(engine.classifyPage(prose,null,ops).kind,'visual');
+ const analyzed=[{pageNumber:1,kind:'text'},{pageNumber:2,kind:'visual'},{pageNumber:3,kind:'text'},{pageNumber:4,kind:'visual'}];
+ const groups=JSON.parse(JSON.stringify(engine.smartGroups(analyzed)));
+ assert.deepEqual(groups,[{kind:'text',pages:[1,3]},{kind:'visual',pages:[2,4]}]);
+ assert.ok(engine.smartGroups(analyzed,'visual').every(x=>x.kind==='visual'));
+});
+test('direct import uses explicit complete answer keys, never guesses or imports graphics',()=>{
+ const vm=require('node:vm'),context={window:{}};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../public/quickplay-visual-pdf-staging.js'),'utf8'),context);
+ const engine=context.window.AttendigoVisualPdfStaging;
+ const page={pageNumber:1,hasGraphics:false,lines:['1. What is the primary source of energy for photosynthesis?','A. Water','B. Sunlight','C. Soil','D. Oxygen','2. What gas do plants release during photosynthesis?','A. Nitrogen','B. Hydrogen','C. Oxygen','D. Helium','Answer Key','1. B 2. C']};
+ const imported=engine.importKeyedQuiz([page]);
+ assert.equal(imported.length,2);assert.equal(imported[0].correctIndex,1);assert.equal(imported[1].correctIndex,2);
+ assert.equal(engine.importKeyedQuiz([{...page,hasGraphics:true}]).length,0);
+ assert.equal(engine.importKeyedQuiz([{...page,lines:page.lines.slice(0,-2)}]).length,0);
+ assert.equal(engine.importKeyedQuiz([{...page,lines:[...page.lines.slice(0,-1),'1. B']}]).length,0);
+});
+test('helpful structured illustration may enrich a text lesson without an image upload',async t=>{
+ setup(t);
+ const lesson=[{pageNumber:1,text:'The water cycle includes evaporation, condensation, precipitation and collection.'}];
+ const q={prompt:'Which change occurs during evaporation?',choices:['Liquid becomes vapor','Vapor becomes liquid','Ice becomes liquid','Water becomes ice'],correctIndex:0,explanation:'Evaporation converts liquid water into vapor.',sourcePage:1,visualKind:'helpful',design:{kind:'process',title:'Water cycle',steps:['Evaporation','Condensation','Precipitation','Collection']}};
+ const mock=async(url,options)=>{assert.ok(!options.body.includes('image_url'));return {ok:true,json:async()=>({success:true,result:{choices:[{finish_reason:'stop',message:{content:JSON.stringify({questions:[q]})}}]}})};};
+ const out=await visual.generateTextPdf(lesson,1,'helpful-school','helpful-teacher',true,mock,[],{style:'auto',difficulty:'application'});
+ assert.equal(out[0].visualKind,'helpful');assert.equal(out[0].design.kind,'process');assert.equal(out[0].crop,undefined);
+ const fast=await visual.generateTextPdf(lesson,1,'helpful-school','helpful-teacher',true,mock,[],{style:'text'});
+ assert.equal(fast[0].visualKind,'text');assert.equal(fast[0].design,undefined);
 });

@@ -1,5 +1,5 @@
 'use strict';
-const {createHash}=require('node:crypto');
+const {createHash,randomUUID}=require('node:crypto');
 const path=require('node:path');
 const quizSource=require('./quickplay-quiz-staging');
 const visualSource=require('./quickplay-cloudflare-visual-staging');
@@ -192,7 +192,7 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
       res.set('Cache-Control','no-store, private');
       try{return res.json(await fn(req));}
       catch(e){if(!e.status)console.error('QuickPlay staging API:',e.message);
-        return res.status(e.status||500).json({error:e.status?e.message:'QuickPlay is currently unavailable.',...(Number.isFinite(e.retryAfterMs)?{retryAfterMs:Math.max(1000,Math.min(300000,e.retryAfterMs))}:{})});}
+        return res.status(e.status||500).json({error:e.status?e.message:'QuickPlay is currently unavailable.',...(e.requiresVisual===true?{requiresVisual:true}:{}),...(Number.isFinite(e.retryAfterMs)?{retryAfterMs:Math.max(1000,Math.min(300000,e.retryAfterMs))}:{})});}
     });
   }
   const teacherView=async(db,row)=>publicSession(row,await aggregate(db,row),true);
@@ -208,20 +208,58 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
   route('get','/api/teacher/quickplay/quiz/packs',teacher,async()=>{
     return {packs:quizSource.packs,aiEnabled:quizSource.hasAi(),pdfSupported:visualSource.available(),provider:'cloudflare',
       maxPdfBytes:25*1024*1024,visualEnabled:visualSource.available(),
-      visualMaxPages:visualSource.MAX_PAGES,maxVisualPageBytes:visualSource.MAX_IMAGE_BYTES,maxQuizQuestions:100};
+      visualMaxPages:visualSource.MAX_PAGES,textMaxPages:visualSource.MAX_TEXT_PAGES,textMaxQuestions:visualSource.MAX_TEXT_QUESTIONS,maxVisualPageBytes:visualSource.MAX_IMAGE_BYTES,maxQuizQuestions:100};
+  });
+  // Saved quizzes are private to the authenticated teacher and school.
+  // No original PDFs, thumbnails, unreviewed drafts, or student records are stored.
+  const library='/api/teacher/quickplay/quiz/library';
+  route('get',library,teacher,async(req)=>{
+    const {rows}=await pool.query(
+      "SELECT quiz_id AS id,title,jsonb_array_length(settings->'questions') AS count,created_at FROM quickplay_saved_quizzes WHERE school_id=$1 AND teacher_user_id=$2 ORDER BY created_at DESC LIMIT 30",
+      [req.auth.schoolId,req.auth.userId]);
+    return {quizzes:rows};
+  });
+  route('post',library,teacher,async(req)=>{
+    const title=clean(req.body?.title,120);
+    if(!title||req.body?.reviewed!==true)throw fail(400,'Name and review your assessment before saving.');
+    const settings=settingsFor('quiz',req.body),encoded=JSON.stringify(settings);
+    const id=randomUUID(),school=req.auth.schoolId,user=req.auth.userId;
+    return transaction(pool,async db=>{
+      await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['quickplay-library:'+school+':'+user]);
+      const {rows:[quota]}=await db.query('SELECT count(*)::int AS count,COALESCE(sum(octet_length(settings::text)),0)::bigint AS bytes FROM quickplay_saved_quizzes WHERE school_id=$1 AND teacher_user_id=$2',[school,user]);
+      if(quota.count>=30||Number(quota.bytes)+Buffer.byteLength(encoded)>30000000)throw fail(409,'Your private quiz library is full. Delete an unused assessment before saving.');
+      await db.query('INSERT INTO quickplay_saved_quizzes(quiz_id,school_id,teacher_user_id,title,settings) VALUES($1,$2,$3,$4,$5::jsonb)',[id,school,user,title,encoded]);
+      return {id,title,count:settings.questions.length};
+    });
+  });
+  route('get',library+'/:id',teacher,async(req)=>{
+    if(!UUID.test(req.params.id||''))throw fail(404,'Quiz not found.');
+    const {rows:[row]}=await pool.query('SELECT quiz_id AS id,title,settings FROM quickplay_saved_quizzes WHERE quiz_id=$1 AND school_id=$2 AND teacher_user_id=$3',[req.params.id,req.auth.schoolId,req.auth.userId]);
+    if(!row)throw fail(404,'Quiz not found.');
+    return {id:row.id,title:row.title,...settingsFor('quiz',row.settings)};
+  });
+  route('delete',library+'/:id',teacher,async(req)=>{
+    if(!UUID.test(req.params.id||''))throw fail(404,'Quiz not found.');
+    const result=await pool.query('DELETE FROM quickplay_saved_quizzes WHERE quiz_id=$1 AND school_id=$2 AND teacher_user_id=$3',[req.params.id,req.auth.schoolId,req.auth.userId]);
+    if(!result.rowCount)throw fail(404,'Quiz not found.');
+    return {deleted:true};
   });
   route('post','/api/teacher/quickplay/quiz/generate',teacher,async(req)=>{
-    const questions=await quizSource.generate(req.body?.topic,req.body?.count,req.auth.schoolId,req.auth.userId,req.body?.priorPrompts);
+    const questions=await quizSource.generate(req.body?.topic,req.body?.count,req.auth.schoolId,req.auth.userId,req.body?.priorPrompts,{difficulty:req.body?.difficulty});
     return {questions,source:'topic',notice:'AI questions are drafts. Check answers before launching.'};
   });
   route('post','/api/teacher/quickplay/quiz/from-pdf',teacher,async()=>{
     throw fail(410,'Raw PDF upload has been retired. Reload Quiz Studio and select local PDF pages.');
   });
+  route('post','/api/teacher/quickplay/quiz/text-from-pdf',teacher,async(req)=>{
+    const questions=await visualSource.generateTextPdf(req.body?.pages,req.body?.count,req.auth.schoolId,req.auth.userId,req.body?.teacherConsent,fetch,req.body?.priorPrompts,{style:req.body?.style,difficulty:req.body?.difficulty});
+    return {questions,source:'cloudflare-text-pdf',notice:'Only selected lesson text was sent. Review every question and answer.'};
+  });
   // Only sanitized PDF-page renderings are sent to Cloudflare. Never use a paid fallback.
   route('post','/api/teacher/quickplay/quiz/visual-from-pdf',teacher,async(req)=>{
-    if(req.body?.cropVersion!==1)throw fail(409,'Reload AttendiGo to use the redesigned visual quiz maker.');
+    if(req.body?.cropVersion!==2)throw fail(409,'Reload AttendiGo to use the updated Smart Quiz with selective illustrations.');
     const questions=await visualSource.generateVisual(
-      req.body?.pages,req.body?.count,req.auth.schoolId,req.auth.userId,req.body?.teacherConsent,fetch,req.body?.priorPrompts
+      req.body?.pages,req.body?.count,req.auth.schoolId,req.auth.userId,req.body?.teacherConsent,fetch,req.body?.priorPrompts,{style:req.body?.style,difficulty:req.body?.difficulty}
     );
     return {questions,source:'cloudflare-visual-pdf',
       notice:'Only selected lesson-page images and text were sent. Review each graph and answer key before playing.'};

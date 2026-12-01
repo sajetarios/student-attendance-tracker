@@ -361,3 +361,25 @@ html .qp-dialog .qb-studio-overview .qb-launch .qp-btn-primary:not(:disabled),ht
 
 .qp-dialog .qb-studio-shell .qb-hero-tag{white-space:normal;max-width:100%;line-height:1.35;text-align:left}
 .qp-dialog .qb-pdf-maker>.qb-compact-settings{margin:0 0 4px}
+
+/* Native assessment cards: never use source-text images as the question layout. */
+.qp-dialog .qb-question-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 9px;margin:0 0 8px;font-size:11px;font-weight:750;color:var(--qb-muted);letter-spacing:.02em}
+.qp-dialog .qb-question-meta span:first-child{background:#e9f3f1;color:var(--qb-ink);border-radius:6px;padding:3px 7px}
+.qp-dialog .qb-question-meta span+span{font-weight:600}
+.qp-dialog .qb-option-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:13px}
+.qp-dialog .qb-neutral-option{display:flex;align-items:flex-start;gap:9px;min-width:0;min-height:42px;padding:10px 11px;border:1px solid var(--qb-line);border-radius:10px;background:#f7fafb;font-size:14px;line-height:1.45;color:var(--qb-ink)}
+.qp-dialog .qb-neutral-option b{display:grid;place-items:center;flex:0 0 25px;height:25px;border-radius:7px;background:#e4edf2;color:var(--qb-ink);font-size:12px}
+.qp-dialog .qb-neutral-option span{min-width:0;flex:1;overflow-wrap:anywhere}
+.qp-dialog .qb-studio-shell .qb-private-option{font-size:14px;line-height:1.45;min-height:42px}
+.qp-dialog .qb-answer-detail{border-left:3px solid var(--qb-brand);padding:2px 10px;margin-top:12px;background:#f5faf7;border-radius:0 8px 8px 0}
+.qp-dialog .qb-rationale{font-size:13px;line-height:1.45;color:var(--qb-muted);margin:6px 0}
+.qp-dialog .qb-crop-verification{display:flex;gap:10px;align-items:flex-start;padding:12px;background:#f4f8fa;border:1px solid var(--qb-line);border-radius:10px;font-size:13px;line-height:1.45}
+.qp-dialog .qb-crop-verification input{flex:0 0 auto;margin-top:3px;accent-color:var(--qb-brand)}
+@media(max-width:570px){.qp-dialog .qb-option-preview{grid-template-columns:1fr}.qp-dialog .qb-neutral-option,.qp-dialog .qb-studio-shell .qb-private-option{font-size:13px}}
+
+.qp-dialog .qb-pdf-generation-choice{display:grid;gap:8px;padding:12px;border:1px solid var(--qb-line);border-radius:12px;background:#fff;color:var(--qb-ink)}
+.qp-dialog .qb-pdf-generation-choice>span{display:grid;gap:4px}.qp-dialog .qb-pdf-generation-choice small{font-size:12px;line-height:1.45;color:var(--qb-muted)}.qp-dialog .qb-pdf-generation-choice .qp-input{width:100%;min-height:44px;font-size:13px;font-weight:700}
+
+.qp-dialog .qb-analysis-summary{padding:10px 12px;border-radius:10px;background:#e8f5ef;color:#225b4c;font-size:12px;line-height:1.45;margin:0}
+.qp-dialog .qb-saved-library{display:grid;gap:12px;padding:14px;border:1px solid var(--qb-line);border-radius:14px;background:#fff;color:var(--qb-ink)}
+.qp-dialog .qb-saved-heading,.qp-dialog .qb-saved-item{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.qp-dialog .qb-saved-heading>div,.qp-dialog .qb-saved-item>div:first-child{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}.qp-dialog .qb-saved-library small{font-size:12px;color:var(--qb-muted);line-height:1.4}.qp-dialog .qb-saved-list{display:grid;gap:8px;max-height:320px;overflow:auto}.qp-dialog .qb-saved-item{border-top:1px solid var(--qb-line);padding:9px 0}.qp-dialog .qb-library-save{display:flex;flex-wrap:wrap;gap:8px}.qp-dialog .qb-library-save input{flex:1;min-width:160px}.qp-dialog .qb-saved-library button{min-height:40px;font-size:12px}.qp-dialog .qb-saved-item .qp-actions{margin:0}

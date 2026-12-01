@@ -83,7 +83,7 @@ async function main(){
   const oldVisualEnv=Object.fromEntries(['ATTENDIGO_QUIZ_VISUAL_PROVIDER','ATTENDIGO_VISUAL_UNIT_TEST','ATTENDIGO_CLOUDFLARE_ACCOUNT_ID','ATTENDIGO_CLOUDFLARE_AI_TOKEN'].map(k=>[k,process.env[k]]));
   const cloudflareRequests=[];
   const nativeFetch=global.fetch;
-  const aiRequests=[];
+  const aiRequests=[],textPdfRequests=[];
   Object.assign(process.env,{ATTENDIGO_QUIZ_VISUAL_PROVIDER:'cloudflare',ATTENDIGO_VISUAL_UNIT_TEST:'1',ATTENDIGO_CLOUDFLARE_ACCOUNT_ID:'0123456789abcdef0123456789abcdef',ATTENDIGO_CLOUDFLARE_AI_TOKEN:'synthetic-visual-test-key'});
   // Synthetic provider response: genuine browser→API flow, zero paid external calls.
   global.fetch=(url,options)=> {
@@ -91,21 +91,22 @@ async function main(){
     if(String(url).includes('https://api.cloudflare.com/client/v4/accounts/')){
       const payload=JSON.parse(options.body);
       if(typeof payload.messages[1].content==='string'){
-        aiRequests.push(payload);
-        const count=Number(/You draft (\d+)/.exec(payload.messages[0].content)?.[1]||3);
-        const prior=JSON.parse(payload.messages[1].content).priorPrompts||[];
-        const questions=Array.from({length:count},(_,i)=>({...packs[0].questions[i%5],prompt:packs[0].questions[i%5].prompt+' (item '+(prior.length+i+1)+')'}));
+        const input=JSON.parse(payload.messages[1].content),isPdf=Array.isArray(input.pages);
+        (isPdf?textPdfRequests:aiRequests).push(payload);
+        const count=Number(/(?:You draft |Draft exactly )(\d+)/.exec(payload.messages[0].content)?.[1]||3);
+        const prior=input.priorPrompts||[];
+        const questions=Array.from({length:count},(_,i)=>({...packs[0].questions[i%5],prompt:packs[0].questions[i%5].prompt+' (item '+(prior.length+i+1)+')',...(isPdf?{sourcePage:input.pages[0].pageNumber}:{})}));
         return Promise.resolve({ok:true,json:async()=>({success:true,result:{choices:[{finish_reason:'stop',message:{content:JSON.stringify({questions})}}]}})});
       }
       cloudflareRequests.push(payload);
       const questions=[
-        {prompt:'What are the coordinates of point $P$?',choices:['$(0,1)$','$(1,0)$','$(2,5)$','$(1,2)$'],correctIndex:0,explanation:'Point P is at (0,1).',sourcePage:1,crop:{left:140,top:140,right:800,bottom:720},design:{kind:'coordinate',title:'Linear graph',xMin:-4,xMax:5,yMin:-4,yMax:6,xStep:1,yStep:1,xLabel:'x',yLabel:'y',points:[{x:-2.5,y:-4,label:''},{x:0,y:1,label:'P'},{x:2,y:5,label:'Q'},{x:2.5,y:6,label:''}],connect:true}},
-        {prompt:'Which ordered pair identifies point $Q$?',choices:['$(5,2)$','$(2,5)$','$(1,5)$','$(0,2)$'],correctIndex:1,explanation:'The graph labels Q at (2,5).',sourcePage:1,crop:{left:140,top:140,right:800,bottom:720}},
-        {prompt:'Calculate the slope of the line from P to Q.',choices:['$m=4$','$m=1$','$m=2$','$m=5$'],correctIndex:2,explanation:'$m=\\frac{5-1}{2-0}=2$',sourcePage:1,crop:null}
+        {prompt:'What are the coordinates of point $P$?',choices:['$(0,1)$','$(1,0)$','$(2,5)$','$(1,2)$'],correctIndex:0,explanation:'Point P is at (0,1).',sourcePage:1,visualKind:'diagram',crop:{left:140,top:140,right:800,bottom:720},design:{kind:'coordinate',title:'Linear graph',xMin:-4,xMax:5,yMin:-4,yMax:6,xStep:1,yStep:1,xLabel:'x',yLabel:'y',points:[{x:-2.5,y:-4,label:''},{x:0,y:1,label:'P'},{x:2,y:5,label:'Q'},{x:2.5,y:6,label:''}],connect:true}},
+        {prompt:'What does the slope of a straight line describe?',choices:['Rate of change','Area','Perimeter','Volume'],correctIndex:0,explanation:'Slope describes the rate of change.',sourcePage:1,visualKind:'text',crop:{left:140,top:140,right:800,bottom:720}},
+        {prompt:'Calculate the slope of the line from P to Q.',choices:['$m=4$','$m=1$','$m=2$','$m=5$'],correctIndex:2,explanation:'$m=\\frac{5-1}{2-0}=2$',sourcePage:1,visualKind:'diagram',crop:null}
       ];
       const count=Number(/Create exactly (\d+)/.exec(payload.messages[1].content[0].text)?.[1]||3);
       const offset=(cloudflareRequests.length-1)*5;
-      const items=Array.from({length:count},(_,i)=>{const index=offset+i;const q=questions[index%3];return index<3?q:{...questions[index%2],prompt:questions[index%2].prompt+' (item '+(index+1)+')'};});
+      const items=Array.from({length:count},(_,i)=>{const index=offset+i;const q=questions[index%3];return index<3?q:{...questions[1],prompt:questions[1].prompt+' (item '+(index+1)+')'};});
       const answer={success:true,result:{choices:[{finish_reason:'stop',message:{content:JSON.stringify({questions:items})}}]}};
       return Promise.resolve({ok:true,json:async()=>answer});
     }
@@ -189,6 +190,19 @@ async function main(){
     await expectCode(studentA,'POST','/api/teacher/quickplay/quiz/from-pdf',pdfPayload,401);
     await expectCode(teacher,'POST','/api/teacher/quickplay/quiz/from-pdf',pdfPayload,410);
     check(aiRequests.length===0&&cloudflareRequests.length===0,'legacy raw PDF route is retired without invoking any provider');
+    const libraryPath='/api/teacher/quickplay/quiz/library';
+    await expectCode(studentA,'GET',libraryPath,undefined,401);
+    await expectCode(teacher,'POST',libraryPath,{title:'Unreviewed',questions:quiz,durationSeconds:20},400);
+    const saved=await expectCode(teacher,'POST',libraryPath,{title:'Private synthetic quiz',reviewed:true,questions:quiz,durationSeconds:20},200);
+    const savedPath=libraryPath+'/'+saved.id;
+    const own=await expectCode(teacher,'GET',savedPath,undefined,200);
+    check(own.questions.length===3,'saved quiz preserves the complete assessment');
+    const otherList=await expectCode(fixture.unassigned.token,'GET',libraryPath,undefined,200);
+    check(otherList.quizzes.every(q=>q.id!==saved.id),'other teacher cannot list private quiz');
+    await expectCode(fixture.unassigned.token,'GET',savedPath,undefined,404);
+    await expectCode(fixture.unassigned.token,'DELETE',savedPath,undefined,404);
+    await expectCode(teacher,'DELETE',savedPath,undefined,200);
+    await expectCode(teacher,'GET',savedPath,undefined,404);
     const topicDraft=await expectCode(teacher,'POST','/api/teacher/quickplay/quiz/generate',
       {topic:'Ecosystems',count:3},200);
     check(topicDraft.questions.length===3,'teacher can also generate questions by lesson topic');
@@ -297,6 +311,15 @@ async function main(){
     check(await teacherPage.locator('.qb-review .qb-answer-private').count()===12,'AI answers are shown only in private review');
     check(await teacherPage.locator('.qb-private-option').count()===48,'private review shows all answer options');
     check(aiRequests.every(x=>x.response_format.type==='json_object'),'all topic requests use Cloudflare structured responses');
+    await teacherPage.locator('[data-qb-library-title]').fill('Reusable classroom assessment');
+    await teacherPage.locator('[data-qp="quiz-library-save"]').click();
+    await teacherPage.locator('[data-qp="quiz-library-open"]').waitFor({timeout:15000});
+    await teacherPage.locator('[data-qp="quiz-library-open"]').first().click();
+    await teacherPage.locator('[data-qp="quiz-library-open-confirm"]').click();
+    await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().mode==='saved');
+    check(await teacherPage.locator('.qb-preview-item').count()===12,'saved assessment opens without generating again');
+    check(aiRequests.length===3,'reopening saved quiz makes no additional AI requests');
+    check(await teacherPage.locator('[data-qp="quiz-launch"]').isDisabled(),'reopened quiz requires teacher review');
     await teacherPage.locator('[data-qp="quiz-mode"][data-value="packs"]').click();
     await teacherPage.locator('[data-qp="quiz-count"][data-value="3"]').click();
     await teacherPage.locator('.qb-class-step [data-qp-class]').selectOption(classKey);
@@ -408,6 +431,22 @@ async function main(){
     check(await teacherPage.locator('[data-qp="quiz-pdf-toggle"][data-value="1"]').getAttribute('aria-pressed')==='true','teacher selected page');
     check((await teacherPage.locator('.qb-gallery-thumb img').first().getAttribute('src')).startsWith('data:image/jpeg;base64,'),'PDF page rendered locally');
     await teacherPage.locator('[data-qp="quiz-pdf-configure"]').click();
+    check(await teacherPage.locator('[data-qb-pdf-generation-mode]').inputValue()==='auto','Smart balanced is the default');
+    await teacherPage.locator('[data-qb-pdf-generation-mode]').selectOption('text');
+    await teacherPage.locator('[data-qb-count]').fill('10');
+    await teacherPage.locator('[data-qb-count]').press('Tab');
+    await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().count===10);
+    await teacherPage.locator('[data-qb-pdf-consent]').check();
+    await teacherPage.locator('[data-qp="quiz-generate-pdf"]').click();
+    await teacherPage.waitForFunction(()=>{const s=window.AttendigoQuizBattleStaging?.getPrep?.();return s&&!s.generating&&s.questions.length===10;},null,{timeout:20000});
+    check(textPdfRequests.length===1,'ten text questions use a single Cloudflare call');
+    check(JSON.parse(textPdfRequests[0].messages[1].content).pages.every(p=>typeof p.text==='string'&&!p.imageData),'fast PDF mode sends only text');
+    check(cloudflareRequests.length===0,'fast PDF mode never invokes multimodal provider');
+    check(await teacherPage.locator('.qb-preview-item .qb-question-visual img').count()===0,'fast questions have no screenshot attachments');
+    await teacherPage.locator('[data-qp="quiz-clear-draft"]').click();
+    await teacherPage.locator('[data-qp="quiz-clear-confirm"]').click();
+    await teacherPage.locator('[data-qp="quiz-pdf-more"]').click();
+    await teacherPage.locator('[data-qb-pdf-generation-mode]').selectOption('auto');
     await teacherPage.locator('[data-qb-count]').fill('6');
     await teacherPage.locator('[data-qb-count]').press('Tab');
     await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().count===6);
@@ -415,11 +454,14 @@ async function main(){
     await teacherPage.locator('[data-qb-pdf-consent]').check();
     await teacherPage.locator('[data-qp="quiz-generate-pdf"]').click();
     await teacherPage.waitForFunction(()=>{const s=window.AttendigoQuizBattleStaging?.getPrep?.();return s&&!s.generating&&s.questions.length===6;},null,{timeout:25000});
-    check(cloudflareRequests.length===2,'one click completes two private Cloudflare visual batches');
+    check(cloudflareRequests.length===2,'Smart balanced automatically routes illustrated pages to visual batches');
     check(cloudflareRequests[0].messages[1].content.some(c=>c.type==='image_url'&&c.image_url.url.startsWith('data:image/jpeg;base64,')),
       'Cloudflare receives selected PDF page image');
     check(!JSON.stringify(cloudflareRequests[0]).includes('%PDF-'),'raw PDF is never forwarded to Cloudflare');
-    check(await teacherPage.locator('.qb-preview-item .qb-question-visual img').count()===5,'suggested visuals appear; missing crop requires teacher selection');
+    check(await teacherPage.locator('.qb-preview-item .qb-question-visual img').count()===1,'only the reconstructed graph is attached automatically');
+    check(await teacherPage.locator('#qb-question-1 .qb-question-visual img').count()===0,'text question must ignore the AI crop');
+    check(await teacherPage.locator('#qb-question-1 .qb-neutral-option').count()===4,'text question has four native answer choices');
+    check(await teacherPage.locator('.qb-preview-item [data-correct]').count()===0,'neutral answer preview does not disclose the answer key');
     const original=cloudflareRequests[0].messages[1].content.find(c=>c.type==='image_url').image_url.url;
     const firstVisual=await teacherPage.locator('.qb-preview-item .qb-question-visual img').first().getAttribute('src');
     check(firstVisual!==original,'original full page is not shown as the quiz visual');
@@ -429,14 +471,16 @@ async function main(){
       'visual AI draft must be privately approved');
     await teacherPage.locator('[data-qp="quiz-review"]').click();
     check(await teacherPage.locator('[data-qp="quiz-approve"]').isDisabled(),'missing illustration blocks approval');
+    check(await teacherPage.locator('[data-qp="quiz-crop"][data-value="1"]').count()===0,'ordinary text does not require visual review');
     await teacherPage.locator('[data-qp="quiz-crop"][data-value="2"]').click();
     await teacherPage.locator('[data-qb-crop-edge="left"]').fill('14');
     await teacherPage.locator('[data-qb-crop-edge="top"]').fill('14');
     await teacherPage.locator('[data-qb-crop-edge="right"]').fill('80');
     await teacherPage.locator('[data-qb-crop-edge="bottom"]').fill('72');
+    await teacherPage.locator('[data-qb-crop-confirm]').check();
     await teacherPage.locator('[data-qp="quiz-crop-save"]').click();
     await teacherPage.locator('.qb-crop-form').waitFor({state:'hidden',timeout:10000});
-    check(await teacherPage.locator('.qb-preview-item .qb-question-visual img').count()===6,'manual crop creates missing graph');
+    check(await teacherPage.locator('.qb-preview-item .qb-question-visual img').count()===2,'only a teacher-verified crop creates the missing graph');
     check(cloudflareRequests.length===2,'manual crop requires no additional AI request');
     await teacherPage.locator('[data-qp="quiz-approve"]').click();
     await teacherPage.locator('.qb-class-step [data-qp-class]').selectOption(classKey);

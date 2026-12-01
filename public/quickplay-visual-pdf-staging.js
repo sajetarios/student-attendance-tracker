@@ -13,6 +13,73 @@ function loadPdfjs(){
 }
 const MAX_FILE=25*1024*1024,MAX_PAGE_BYTES=160*1024,MAX_PAGES_IN_DOCUMENT=80;
 function isJpeg(s){return /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(s);}
+// Preserve line structure for conservative, fully local import of keyed quizzes.
+function lessonLines(items){
+ const lines=[];let line='',lastY=null;
+ for(const item of items){
+  if(typeof item.str!=='string')continue;
+  const y=Number(item.transform?.[5]);
+  if(line&&Number.isFinite(y)&&lastY!==null&&Math.abs(y-lastY)>3){lines.push(line.trim());line='';}
+  line+=(line?' ':'')+item.str;
+  if(Number.isFinite(y))lastY=y;
+  if(item.hasEOL){if(line.trim())lines.push(line.trim());line='';lastY=null;}
+ }
+ if(line.trim())lines.push(line.trim());
+ return lines.filter(Boolean);
+}
+const figureReference=/\b(?:graph|chart|diagram|figure|map|illustration)\s+(?:below|above|shown|provided)|\b(?:refer to|look at|according to|from|shown in)\s+(?:the|this)\s+(?:graph|chart|diagram|figure|map|illustration)\b/i;
+function classifyPage(text,ops,OPS){
+ if(!ops||typeof ops.some!=='function'||!OPS)return {kind:'visual',hasGraphics:true};
+ const graphics=new Set(['constructPath','paintImageXObject','paintInlineImageXObject','paintImageMaskXObject','paintImageMaskXObjectGroup','paintImageXObjectRepeat','paintImageMaskXObjectRepeat','paintInlineImageXObjectGroup','paintSolidColorImageMask','paintFormXObjectBegin','shadingFill','stroke','fill','fillStroke'].map(k=>OPS[k]).filter(Number.isInteger));
+ const hasGraphics=ops.some(n=>graphics.has(n));
+ return {kind:hasGraphics||text.trim().length<80||figureReference.test(text)?'visual':'text',hasGraphics};
+}
+// Never infer answers. Only a complete, unambiguous A-D keyed test qualifies.
+function importKeyedQuiz(pages){
+ if(!Array.isArray(pages)||!pages.length||pages.some(p=>p.hasGraphics||!Array.isArray(p.lines)))return [];
+ const items=[],keys=new Map();let item=null,inKey=false,invalid=false;
+ function commit(){
+  if(!item)return;
+  if(item.prompt.length<12||item.prompt.length>240||figureReference.test(item.prompt)||item.choices.length!==4||item.choices.some(c=>!c||c.length>110)||new Set(item.choices.map(c=>c.toLowerCase())).size!==4)invalid=true;
+  items.push(item);item=null;
+ }
+ for(const page of pages)for(const raw of page.lines){
+  const line=raw.trim();
+  if(!line)continue;
+  if(/^(?:answer\s*key|key\s*to\s*correction|answers)\s*:?\s*$/i.test(line)){commit();inKey=true;continue;}
+  if(inKey){
+   const pairs=[...line.matchAll(/(?:^|[\s,;])(\d{1,3})\s*[.):-]?\s*([A-D])(?=$|[\s,;])/gi)];
+   if(!pairs.length||line.replace(/(?:^|[\s,;])\d{1,3}\s*[.):-]?\s*[A-D](?=$|[\s,;])/gi,'').replace(/[\s,;]/g,'')){invalid=true;continue;}
+   for(const m of pairs){const n=Number(m[1]),a='ABCD'.indexOf(m[2].toUpperCase());if(keys.has(n))invalid=true;keys.set(n,a);}
+   continue;
+  }
+  const stem=/^(\d{1,3})[.)]\s+(.+)$/.exec(line),choice=/^([A-D])[.)]\s+(.+)$/i.exec(line);
+  if(stem){commit();item={number:Number(stem[1]),prompt:stem[2].trim(),choices:[],sourcePage:page.pageNumber};continue;}
+  if(choice&&item){
+   if('ABCD'.indexOf(choice[1].toUpperCase())!==item.choices.length){invalid=true;continue;}
+   item.choices.push(choice[2].trim());continue;
+  }
+  if(item){if(item.choices.length===4)invalid=true;else if(item.choices.length)item.choices[item.choices.length-1]+=' '+line;else item.prompt+=' '+line;}
+ }
+ commit();
+ if(invalid||!inKey||!items.length||items.length>100||new Set(items.map(i=>i.number)).size!==items.length||keys.size!==items.length||new Set(items.map(i=>i.prompt.toLowerCase())).size!==items.length||items.some(i=>!keys.has(i.number)))return [];
+ if(items.some(i=>/\b\d{12}\b|\b09\d{9}\b|[a-z0-9.+_-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test([i.prompt,...i.choices].join(' '))))return [];
+ return items.map(({number,prompt,choices,sourcePage})=>({prompt,choices,sourcePage,correctIndex:keys.get(number),explanation:'Answer supplied by the original lesson answer key. Verify before use.',visualKind:'text'}));
+}
+function smartGroups(pages,mode='auto'){
+ const groups=[];
+ if(mode==='text'||mode==='visual'){
+  const limit=mode==='text'?6:2;
+  for(let i=0;i<pages.length;i+=limit)groups.push({kind:mode,pages:pages.slice(i,i+limit).map(p=>p.pageNumber)});
+ }else{
+  // Text groups arrive first; graphic and uncertain pages always use the visual path.
+  for(const kind of ['text','visual']){
+   const selected=pages.filter(p=>p.kind===kind),limit=kind==='text'?6:2;
+   for(let i=0;i<selected.length;i+=limit)groups.push({kind,pages:selected.slice(i,i+limit).map(p=>p.pageNumber)});
+  }
+ }
+ return groups;
+}
 async function renderPage(pdf,pageNumber){
  if(!Number.isInteger(pageNumber)||pageNumber<1||pageNumber>pdf.numPages)
   throw new Error('Choose a page from the uploaded lesson.');
@@ -56,18 +123,40 @@ async function load(file){
   await pdf.destroy();
   throw new Error('Use a PDF containing 1 to 80 pages for this visual quiz.');
  }
- const cache=new Map();
+ const cache=new Map(),textCache=new Map(),analysisCache=new Map();
  let destroyed=false;
+ async function getAnalysis(pageNumber){
+  if(destroyed||!Number.isInteger(pageNumber)||pageNumber<1||pageNumber>pdf.numPages)throw Error('Choose a valid lesson page.');
+  if(analysisCache.has(pageNumber))return analysisCache.get(pageNumber);
+  const promise=(async()=>{
+   const page=await pdf.getPage(pageNumber);
+   const items=(await page.getTextContent({includeMarkedContent:false})).items||[];
+   const lines=lessonLines(items),full=lines.join(' ').replace(/\s+/g,' ').trim();
+   let ops;try{ops=(await page.getOperatorList()).fnArray;}catch{}
+   const value={pageNumber,text:full.slice(0,2600),lines:lines.join('\n').slice(0,24000).split('\n'),...classifyPage(full,ops,lib.OPS)};
+   if(full.length>2600)value.kind='visual';
+   if(destroyed)throw Error('Select a PDF again.');
+   textCache.set(pageNumber,{pageNumber,text:value.text});return value;
+  })();
+  analysisCache.set(pageNumber,promise);
+  try{return await promise;}catch(e){analysisCache.delete(pageNumber);throw e;}
+ }
+ async function getText(pageNumber){
+  if(destroyed)throw Error('Select a PDF again.');
+  if(textCache.has(pageNumber))return textCache.get(pageNumber);
+  const value=await getAnalysis(pageNumber);return {pageNumber,text:value.text};
+ }
  async function getPage(pageNumber){
   if(destroyed)throw new Error('Select a PDF again.');
   if(cache.has(pageNumber))return cache.get(pageNumber);
   const value=await renderPage(pdf,pageNumber);
-  if(cache.size>=4)cache.delete(cache.keys().next().value);
+  if(!textCache.has(pageNumber))textCache.set(pageNumber,{pageNumber,text:value.text});
+  if(cache.size>=12)cache.delete(cache.keys().next().value);
   cache.set(pageNumber,value);
   return value;
  }
- return {pageCount:pdf.numPages,getPage,destroy:async()=>{
-  destroyed=true;cache.clear();await pdf.destroy();
+ return {pageCount:pdf.numPages,getPage,getText,getAnalysis,destroy:async()=>{
+  destroyed=true;cache.clear();textCache.clear();analysisCache.clear();await pdf.destroy();
  }};
 }
 function normalizeCrop(crop){
@@ -184,5 +273,5 @@ function renderDesign(raw){
  try{for(const quality of [.88,.75,.62]){const data=canvas.toDataURL('image/jpeg',quality);if(isJpeg(data)&&Math.ceil((data.length-23)*3/4)<=MAX_PAGE_BYTES)return data;}return null;}
  finally{canvas.width=0;canvas.height=0;}
 }
-window.AttendigoVisualPdfStaging={load,cropImage,normalizeCrop,normalizeDesign,renderDesign};
+window.AttendigoVisualPdfStaging={load,cropImage,normalizeCrop,normalizeDesign,renderDesign,classifyPage,smartGroups,importKeyedQuiz,lessonLines};
 })();
