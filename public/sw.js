@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v524-ob-class-coverage-gate-evidence";
+const CACHE = "attendigo-v525-quickplay-game-arena";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -126,7 +126,7 @@ const SHELL = [
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
   "/portal.js?v=259",
-  "/classroom-toolkit.js?v=7",
+  "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",
   "/classroom-live-activities.js?v=6",
@@ -590,6 +590,24 @@ self.addEventListener("fetch", event => {
         return fresh;
       } catch {
         return (await caches.match(request)) || (await caches.match(request, { ignoreSearch: true })) || Response.error();
+      }
+    })());
+    return;
+  }
+
+  // QuickPlay is live-only; cache only versioned public assets, never game responses.
+  if (/^\/quickplay-[a-z-]+-staging\.(?:js|css)$/.test(url.pathname)) {
+    event.respondWith((async () => {
+      try {
+        const fresh = await fetch(request, { cache: "no-store" });
+        if (fresh.ok && !fresh.redirected) {
+          try { const cache = await caches.open(CACHE); await cache.put(request, fresh.clone()); } catch {}
+          return fresh;
+        }
+        if (fresh.status < 500) return fresh;
+        throw Error("QuickPlay assets temporarily unavailable");
+      } catch {
+        return (await caches.match(request)) || Response.error();
       }
     })());
     return;

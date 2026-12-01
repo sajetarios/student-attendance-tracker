@@ -261,4 +261,17 @@ function registerPlatformAiRoutes(app,pool,{authenticatePlatform,requirePlatform
     finally{client.release();}
   }));
 }
-module.exports={PROVIDERS,seal,unseal,normalizeSettings,publicSlot,requestFor,callProvider,run,status,registerPlatformAiRoutes};
+// QuickPlay uses its validated multimodal model and Cloudflare credentials only.
+// Respect the platform AI switch and monthly allowance, never another provider.
+async function quickPlayCloudflare(pool,model){
+  const {settings}=await read(pool);
+  if(!settings.enabled)throw fault(503,'Platform AI is disabled.');
+  const configured=[settings.primary,settings.fallback].find(s=>s?.provider==='cloudflare');
+  const accountId=String(configured?.accountId||process.env.ATTENDIGO_CLOUDFLARE_ACCOUNT_ID||'').toLowerCase();
+  if(!/^[a-f0-9]{32}$/.test(accountId))throw fault(503,'Configure Cloudflare Workers AI in Platform AI settings.');
+  const slot={provider:'cloudflare',accountId,model,encryptedKey:configured?.encryptedKey||null};
+  const token=keyFor(slot);
+  return {accountId,token,reserve:()=>reserve(pool,settings.monthlyLimit),
+    finish:ok=>event(pool,'generation',slot,ok?'success':'failure',null,null).catch(()=>{})};
+}
+module.exports={quickPlayCloudflare,PROVIDERS,seal,unseal,normalizeSettings,publicSlot,requestFor,callProvider,run,status,registerPlatformAiRoutes};

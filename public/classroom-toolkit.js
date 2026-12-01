@@ -365,6 +365,21 @@
       return current ? current.label : 'Choose a class';
     }
 
+    // QuickPlay uses the same assigned class and attendance-aware live activity state.
+    setActiveClass(key) {
+      if (this.destroyed || this.state.offline) return false;
+      const s = this.state, next = String(key || '');
+      if (next && !s.classes.some(item => item.key === next)) return false;
+      if (next === s.selectedClass) return true;
+      s.selectedClass = next;
+      this.liveActivities?.syncClass();
+      s.keepApart = []; s.apartDraft = {}; s.apartOpen = false; s.includeUnrecorded = false;
+      s.exclusions.clear(); s.groups.results = []; s.groups.generated = false;
+      s.notice = ''; this.resetPicker(); this.render();
+      this.announce(next ? this.selectedClassLabel() + '. ' + this.eligibleStudents().length + ' students included.' : 'Choose a class to begin.');
+      return true;
+    }
+
     activeSurface() {
       return this.overlay || this.content;
     }
@@ -1643,6 +1658,7 @@
     destroy() {
       if (this.destroyed) return;
       this.destroyed = true;
+      window.AttendigoQuickPlayStaging?.resetPrivate?.();
       this.liveActivities?.resetPrivateReview();
       this.visible = false;
       this.closePresentation();
@@ -1710,6 +1726,16 @@
       instance.updateContext(context);
       return true;
     },
+    getSelectedClass() {
+      if (!instance || instance.destroyed || !instance.state?.selectedClass || instance.state.offline) return null;
+      const [grade, section] = JSON.parse(instance.state.selectedClass);
+      return grade && section ? { grade, section, label: instance.selectedClassLabel() } : null;
+    },
+    getAvailableClasses() {
+      if (!instance || instance.destroyed || instance.state.offline) return [];
+      return instance.state.classes.map(({key,label,count}) => ({key,label,count}));
+    },
+    selectClass(key) { return Boolean(instance && !instance.destroyed && instance.setActiveClass(key)); },
     setVisible(visible) { if (instance) instance.setVisible(visible); },
     destroy() { if (instance) { instance.destroy(); instance = null; } }
   });

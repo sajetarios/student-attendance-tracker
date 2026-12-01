@@ -204,6 +204,8 @@ registerParentSubjectRoutes(app, pool, { authenticateSchoolClient, requireSchool
 registerParentPushRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerGuardianRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerStudentRoutes(app, pool, { authenticateSchoolClient, requireSchoolAdmin });
+// QuickPlay Arena: authenticated teacher and student routes, isolated from attendance.
+require('./quickplay-staging-routes').registerQuickPlayStagingRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 require('./subject-management-routes').registerSubjectManagementRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerStudentPortalAccountRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerAcademicRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
