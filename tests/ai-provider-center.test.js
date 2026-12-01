@@ -82,3 +82,40 @@ test('unconfirmed PDF is rejected before any AI request',async()=>{
  await routes['/api/teacher/question-maker/from-pdf']({body:{confirmedPublic:false}},res);
  assert.equal(code,400);assert.match(response.error,/Confirm/);
 });
+
+test('Cloudflare setup defaults the blank model, retains saved token, and rejects invalid explicit models',()=>{
+ const old=process.env.ATTENDIGO_AI_CONFIG_ENCRYPTION_KEY;
+ process.env.ATTENDIGO_AI_CONFIG_ENCRYPTION_KEY='34'.repeat(32);
+ try{
+  const primary={provider:'cloudflare',accountId:'a'.repeat(32),apiKey:'test-only-token',model:''};
+  const first=center.normalizeSettings({enabled:true,primary,monthlyLimit:500},prior());
+  assert.equal(first.primary.model,'@cf/google/gemma-4-26b-a4b-it');
+  const next=center.normalizeSettings({enabled:true,primary:{...primary,apiKey:'',model:'@cf/meta/llama-4-scout-17b-16e-instruct'},monthlyLimit:500},first);
+  assert.equal(next.primary.encryptedKey,first.primary.encryptedKey);
+  assert.equal(next.primary.model,'@cf/meta/llama-4-scout-17b-16e-instruct');
+  assert.throws(()=>center.normalizeSettings({enabled:true,primary:{...primary,model:'invalid'},monthlyLimit:500},prior()),/model identifier/);
+  assert.equal(center.normalizeSettings({enabled:false,monthlyLimit:500},first).primary.encryptedKey,first.primary.encryptedKey);
+ }finally{if(old===undefined)delete process.env.ATTENDIGO_AI_CONFIG_ENCRYPTION_KEY;else process.env.ATTENDIGO_AI_CONFIG_ENCRYPTION_KEY=old;}
+});
+test('Cloudflare connection diagnostics distinguish permission, model and quota failures without exposing tokens',async()=>{
+ const old=process.env.ATTENDIGO_AI_CONFIG_ENCRYPTION_KEY;
+ process.env.ATTENDIGO_AI_CONFIG_ENCRYPTION_KEY='56'.repeat(32);
+ try{
+  const slot=center.normalizeSettings({enabled:true,primary:{provider:'cloudflare',accountId:'b'.repeat(32),apiKey:'test-only-token',model:''},monthlyLimit:500},prior()).primary;
+  for(const [status,expected] of [[403,/permissions/],[404,/account or model/],[429,/quota/],[503,/temporarily unavailable/]]){
+   await assert.rejects(()=>center.callProvider(slot,[{role:'user',content:'Test'}],'Return JSON',{},'topic',async()=>({ok:false,status})),e=>expected.test(e.message)&&!e.message.includes('test-only-token'));
+  }
+ }finally{if(old===undefined)delete process.env.ATTENDIGO_AI_CONFIG_ENCRYPTION_KEY;else process.env.ATTENDIGO_AI_CONFIG_ENCRYPTION_KEY=old;}
+});
+test('smart AI setup exposes all controls and matching versioned offline assets',()=>{
+ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+ const read=name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8');
+ const html=read('public/portal.html'),ui=read('public/platform-ai-ui.js'),sw=read('public/sw.js');
+ assert.doesNotThrow(()=>new vm.Script(ui));
+ const ids=['platformAiConnection','platformAiAdvanced','platformAiForm','platformAiSave','platformAiReload','platformAiHistory','platformAiFeedback','platformAiEnabled','platformAiMonthlyLimit','platformAiActive','platformAiUsage','platformAiVault','platformAiTestPrimary','platformAiTestFallback'];
+ for(const p of ['Primary','Fallback'])for(const suffix of ['Provider','Fields','ModelPresetWrap','ModelPreset','ModelWrap','Model','AccountWrap','Account','Key','Note','Capability'])ids.push('platformAi'+p+suffix);
+ for(const id of ids)assert.equal(html.split('id="'+id+'"').length-1,1,id);
+ assert.match(html,/\/platform-ai-ui\.js\?v=2/);
+ assert.match(sw,/\/platform-ai-ui\.js\?v=2/);
+ assert.match(html,/#platformAiCenter \[hidden\]\{display:none!important\}/);
+});
