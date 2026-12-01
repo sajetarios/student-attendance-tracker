@@ -59,7 +59,7 @@ async function run(env=process.env) {
     if(before.body)await before.body.cancel();
     assert.equal(before.status,404,'Object must not already exist and the read URL must permit a 404 on a new key');
     const source=path.join(temp,'uploaded.attbk'),download=path.join(temp,'readback.attbk');
-    await script(['backup',source],env);
+    await script(['backup',source],{...env,ATTENDIGO_BACKUP_REQUIRE_NEW_OBJECT:'1'});
     const expected=await digest(source);
     const response=await fetch(readUrl,{redirect:'error',signal:AbortSignal.timeout(180000)});
     assert.ok(response.ok&&response.body,'Independent archive readback failed');
@@ -69,6 +69,8 @@ async function run(env=process.env) {
     await script(['restore-test',download],restoreEnv);
     const verified=await pool.query("SELECT (SELECT count(*)::int FROM schema_migrations) AS migrations, (SELECT count(*)::int FROM schools) AS schools, (SELECT count(*)::int FROM school_users) AS staff, (SELECT count(*)::int FROM students) AS students, (SELECT count(*)::int FROM staff_attendance_events) AS dtr, (SELECT count(*)::int FROM sf2_submissions) AS sf2");
     assert.ok(verified.rows[0].migrations>=107,'Production migration history incomplete in restored archive');
+    const history=await pool.query("SELECT migration_name FROM schema_migrations WHERE migration_name IN ('106_classroom_live_activities.sql','107_presenter_self_gps_verification.sql')");
+    assert.equal(history.rowCount,2,'Required deployed production migrations missing in restored archive');
     // Evidence contains only hash, aggregate counts and UTC timestamp, never names, keys or signed URLs.
     console.log(JSON.stringify({status:'OFFSITE_READBACK_AND_ISOLATED_RESTORE_PASSED',sha256:expected,verifiedAt:new Date().toISOString(),restoredCounts:verified.rows[0],operatorReviewRequired:true}));
   } finally {await pool.end();await fs.rm(temp,{recursive:true,force:true});}

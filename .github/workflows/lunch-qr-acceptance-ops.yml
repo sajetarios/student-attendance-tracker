@@ -1,0 +1,87 @@
+name: Isolated Lunch QR release operations
+on:
+  pull_request:
+    branches: [feat/offline-lunch-qr-attendance]
+    paths:
+      - 'compose.acceptance.yml'
+      - 'scripts/lunch-qr-acceptance.js'
+      - 'scripts/production-backup-recovery-gate.js'
+      - 'scripts/verified-database-backup.js'
+      - 'tests/acceptance-release-guards.test.js'
+      - '.github/workflows/lunch-qr-acceptance-ops.yml'
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Test production-target refusal and acceptance guards
+        run: node --test tests/acceptance-release-guards.test.js tests/backup-restore-crypto.test.js
+      - name: Start private synthetic acceptance application (no real credentials)
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          {
+            echo "ACCEPTANCE_DB_PASSWORD=$(openssl rand -hex 24)"
+            echo "ACCEPTANCE_TEST_PASSWORD=SyntheticAcceptance-Only-$(openssl rand -hex 12)"
+            echo "ACCEPTANCE_LATITUDE=6.9551"
+            echo "ACCEPTANCE_LONGITUDE=126.2166"
+            echo "ACCEPTANCE_AM_IN=07:00"
+            echo "ACCEPTANCE_AM_OUT=12:00"
+            echo "ACCEPTANCE_PM_IN=13:00"
+            echo "ACCEPTANCE_PM_OUT=16:00"
+            echo "ACCEPTANCE_SIGNING_KEY=$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:prime256v1 | openssl pkcs8 -topk8 -nocrypt -outform DER | openssl base64 -A)"
+          } > .env.acceptance
+          docker compose --env-file .env.acceptance -f compose.acceptance.yml config --quiet
+          docker compose --env-file .env.acceptance -f compose.acceptance.yml up --build -d
+          for i in $(seq 1 90); do
+            if curl -fsS --max-time 5 http://127.0.0.1:3300/health >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Disposable acceptance app failed readiness"
+          exit 1
+      - name: Verify synthetic school and two presenter slots without personal data
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose --env-file .env.acceptance -f compose.acceptance.yml exec -T acceptance-db psql -v ON_ERROR_STOP=1 -U acceptance -d attendigo_lunch_acceptance <<'SQL'
+          DO $$
+          BEGIN
+            IF (SELECT count(*) FROM schools) <> 1 OR
+               (SELECT count(*) FROM schools WHERE school_code='LUNCH_ACCEPTANCE') <> 1 OR
+               (SELECT count(*) FROM school_users WHERE username IN ('test_presenter','test_scanner','test_head','test_principal','test_admin')) <> 5 OR
+               (SELECT count(*) FROM staff_lunch_presenter_assignments) <> 2 OR
+               NOT EXISTS (SELECT 1 FROM schema_migrations WHERE migration_name='109_offline_lunch_qr_attendance.sql')
+            THEN RAISE EXCEPTION 'Unexpected disposable acceptance seed'; END IF;
+          END $$;
+          SQL
+          curl -fsS http://127.0.0.1:3300/api/offline/reachability | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const j=JSON.parse(s);if(j.offlineSigningConfigured!==true||j.dbAvailable!==true)process.exit(1);});'
+      - name: Verify app restart preserves existing synthetic records
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose --env-file .env.acceptance -f compose.acceptance.yml restart app
+          for i in $(seq 1 45); do
+            if curl -fsS --max-time 5 http://127.0.0.1:3300/health >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS --max-time 5 http://127.0.0.1:3300/health >/dev/null
+          test "$(docker compose --env-file .env.acceptance -f compose.acceptance.yml exec -T acceptance-db psql -U acceptance -d attendigo_lunch_acceptance -Atc 'SELECT count(*) FROM staff_lunch_presenter_assignments')" = "2"
+      - name: Destroy CI-only synthetic acceptance volume
+        if: always()
+        shell: bash
+        run: |
+          if [ -f .env.acceptance ]; then
+            docker compose --env-file .env.acceptance -f compose.acceptance.yml down -v
+            rm -f .env.acceptance
+          fi

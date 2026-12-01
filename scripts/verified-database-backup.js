@@ -108,8 +108,10 @@ async function main(){
    if(remote){
     const u=new URL(remote);
     if(u.protocol!=='https:')throw Error('Offsite backup URL must use HTTPS.');
-    const response=await fetch(u.toString(),{method:'PUT',body:await fs.readFile(destination),
-      headers:{'Content-Type':'application/octet-stream'},signal:AbortSignal.timeout(120000)});
+    const headers={'Content-Type':'application/octet-stream'};
+    if(process.env.ATTENDIGO_BACKUP_REQUIRE_NEW_OBJECT==='1')headers['If-None-Match']='*';
+    const response=await fetch(u.toString(),{method:'PUT',redirect:'error',body:await fs.readFile(destination),
+      headers,signal:AbortSignal.timeout(120000)});
     if(!response.ok)throw Error('Encrypted offsite upload failed; status '+response.status);
    }
    console.log(JSON.stringify({status:remote?'OFFSITE_UPLOADED':'LOCAL_ENCRYPTED_TEST_ONLY',bytes:encryptedSize,
