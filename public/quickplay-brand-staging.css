@@ -235,3 +235,206 @@ html .qp-dialog .qp-top-actions {flex-shrink:0}
 @media(prefers-reduced-motion:reduce){
   html .qp-dialog .qb-trophy,html .qps-dialog .qps-quiz-lobby>span {animation:none}
 }
+
+
+/* Arena refresh: responsive teacher workspace, game-specific visual surfaces.
+   All state, private setup, projection and live actions keep their existing handlers. */
+html .qp-dialog {
+  --arena-gap:clamp(12px,1.6vw,20px);
+  --arena-pad:clamp(14px,2vw,26px);
+  --arena-accent:var(--q-brand);
+  --arena-card:var(--q-surface);
+  width:min(1320px,calc(100vw - 24px));
+  height:min(920px,calc(100dvh - 24px));
+  border-radius:22px;
+}
+html .qp-dialog[data-stage="wheel"] {--arena-accent:#16858b}
+html .qp-dialog[data-stage="sprint"] {--arena-accent:#3874be}
+html .qp-dialog[data-stage="vote"] {--arena-accent:#8059b2}
+html .qp-dialog[data-stage="detective"] {--arena-accent:#24765f}
+html .qp-dialog[data-project="true"],html .qp-dialog[data-quiz-studio="true"] {
+  width:100vw;height:100dvh;max-width:none;max-height:none;inset:0;margin:0;border:0;border-radius:0;
+}
+html .qp-dialog .qp-topbar {min-height:64px;padding:10px var(--arena-pad)}
+html .qp-dialog .qp-title {font-size:clamp(19px,2.2vw,26px)}
+html .qp-dialog .qp-mark {width:40px;height:40px;flex-basis:40px}
+html .qp-dialog .qp-top-actions button {min-height:44px}
+html .qp-dialog .qp-page {
+  padding:var(--arena-pad);overscroll-behavior:contain;
+  background:var(--q-soft);
+  background:radial-gradient(ellipse at 5% 0%,color-mix(in srgb,var(--arena-accent) 10%,transparent),transparent 45%),var(--q-soft);
+}
+html .qp-dialog .qp-stage-header {
+  display:grid;grid-template-columns:1fr minmax(0,2fr) 1fr;
+  align-items:center;gap:10px;margin:0 0 var(--arena-gap);
+  padding:10px 12px;background:var(--q-surface);border:1px solid var(--q-line);
+  border-radius:16px;box-shadow:var(--q-shadow);
+}
+html .qp-dialog .qp-stage-header .qp-stage-back {justify-self:start}
+html .qp-dialog .qp-stage-header .qp-stage-name {justify-self:center;justify-content:center;text-align:center;font-size:clamp(18px,2.4vw,28px)}
+html .qp-dialog .qp-stage-header :is(.qp-timer,.qp-chip) {justify-self:end;min-width:0}
+html .qp-dialog .qp-stage-name svg {
+  width:34px;height:34px;padding:6px;border-radius:10px;background:var(--arena-accent);color:#fff;
+}
+html .qp-dialog .qp-stage-header .qp-timer {
+  font-variant-numeric:tabular-nums;padding:9px 12px;min-height:44px;
+}
+html .qp-dialog .qp-gameplay {grid-template-columns:minmax(0,1fr) minmax(235px,300px);gap:var(--arena-gap)}
+html .qp-dialog .qp-playboard {
+  min-height:0;padding:var(--arena-pad);border:1px solid var(--q-line);border-radius:20px;
+  border-top:4px solid var(--arena-accent);box-shadow:0 12px 35px rgb(20 38 65 / .09);
+  background:var(--q-surface);
+}
+html .qp-dialog .qp-playboard:not([data-mode="quiz"]) {
+  background:linear-gradient(160deg,color-mix(in srgb,var(--arena-accent) 6%,var(--q-surface)) 0%,var(--q-surface) 35%);
+}
+html .qp-dialog .qp-playboard .qp-playtitle {
+  width:fit-content;max-width:100%;padding:6px 10px;border-radius:7px;
+  background:var(--q-soft);color:var(--q-text);font-size:11px;font-weight:750;letter-spacing:.075em;
+}
+html .qp-dialog .qp-board-heading {font-size:clamp(25px,3vw,38px);line-height:1.12;margin:12px 0 16px}
+html .qp-dialog .qp-playboard .qp-small {font-size:15px;line-height:1.55;max-width:65ch}
+html .qp-dialog .qp-playboard .qp-input {min-height:54px;font-size:17px;font-weight:650;border-radius:13px}
+html .qp-dialog .qp-playboard .qp-input:focus {border-color:var(--q-brand)}
+html .qp-dialog .qp-playboard .qp-actions {gap:9px}
+html .qp-dialog .qp-playboard .qp-btn-primary:not(:disabled) {box-shadow:0 4px 0 color-mix(in srgb,var(--q-brand) 75%,#17243c)}
+html .qp-dialog .qp-playboard .qp-btn-primary:active:not(:disabled) {transform:translateY(2px);box-shadow:none}
+html .qp-dialog .qp-sidebar {gap:10px;min-width:0}
+html .qp-dialog .qp-info {padding:14px;border-radius:16px;box-shadow:none;min-width:0}
+html .qp-dialog .qp-info h3 {font-size:17px;line-height:1.25;margin:0 0 7px}
+html .qp-dialog .qp-info p {font-size:13px;line-height:1.4;margin:0 0 9px}
+html .qp-dialog .qp-live-panel {border-top:3px solid var(--q-brand)}
+html .qp-dialog .qp-live-eyebrow {font-size:10px;font-weight:750;letter-spacing:.09em}
+html .qp-dialog .qp-class-field.qp-class-compact {gap:5px;margin:8px 0}
+html .qp-dialog .qp-class-field.qp-class-compact .qp-class-label {font-size:13px}
+html .qp-dialog .qp-class-field.qp-class-compact small {font-size:11px;line-height:1.3}
+html .qp-dialog .qp-class-field.qp-class-compact .qp-class-select {min-height:44px;padding:8px 10px}
+html .qp-dialog .qp-info .qp-btn {min-height:44px;padding:8px 12px;font-size:13px}
+html .qp-dialog .qp-duration {gap:6px;margin:8px 0}
+html .qp-dialog .qp-duration button {min-height:44px;font-size:13px}
+html .qp-dialog .qp-timer-panel .qp-actions {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;margin-top:8px}
+html .qp-dialog .qp-instructions summary {cursor:pointer;font-weight:750;font-size:14px;min-height:30px;display:list-item}
+html .qp-dialog .qp-instructions[open] summary {margin-bottom:6px}
+html .qp-dialog .qp-instructions .qp-how {font-size:13px;line-height:1.5;margin:6px 0}
+html .qp-dialog .qp-classroom-panel .qp-btn {width:100%}
+
+/* Mystery Wheel: proportional labels and a clear reveal stage at any wheel size. */
+html .qp-dialog .qp-wheel-wrap {
+  width:min(330px,100%);max-width:100%;margin:10px auto 16px;container-type:inline-size;
+}
+html .qp-dialog .qp-wheel {
+  background:conic-gradient(from -30deg,#147c84 0deg 60deg,#bc791e 60deg 120deg,#345aa7 120deg 180deg,#c45335 180deg 240deg,#7152a8 240deg 300deg,#278157 300deg 360deg);
+  border-width:7px;
+}
+html .qp-dialog .qp-wheel-label {font-size:clamp(9px,3.6cqi,13px);width:88px;margin:-15px -44px;--qp-wheel-label-radius:clamp(-118px,-32cqi,-64px)}
+html .qp-dialog .qp-wheel-center {border-width:5px}
+html .qp-dialog .qp-pointer {border-top-color:var(--q-text);filter:drop-shadow(0 3px 3px #15233a55)}
+html .qp-dialog .qp-playboard[data-mode="wheel"] .qp-result {
+  min-height:68px;padding:14px;border:1px solid var(--q-line);border-left:4px solid var(--arena-accent);
+  background:var(--q-surface);font-size:clamp(17px,2vw,23px);box-shadow:none;
+}
+html .qp-dialog .qp-playboard[data-mode="wheel"] .qp-actions {justify-content:center}
+html .qp-dialog .qp-playboard[data-mode="wheel"] .qp-actions .qp-btn {min-width:min(220px,100%)}
+@media(min-width:1180px) {
+  html .qp-dialog:not([data-project="true"]) .qp-playboard[data-mode="wheel"] {
+    display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:14px;align-items:center;
+  }
+  html .qp-dialog:not([data-project="true"]) .qp-playboard[data-mode="wheel"] :is(.qp-playtitle,.qp-board-heading){grid-column:1/-1;margin-bottom:0}
+  html .qp-dialog:not([data-project="true"]) .qp-playboard[data-mode="wheel"] .qp-wheel-wrap{grid-column:1;grid-row:3/5}
+  html .qp-dialog:not([data-project="true"]) .qp-playboard[data-mode="wheel"] .qp-result{grid-column:2;grid-row:3;align-self:end}
+  html .qp-dialog:not([data-project="true"]) .qp-playboard[data-mode="wheel"] .qp-actions{grid-column:2;grid-row:4;align-self:start;margin:0}
+  html .qp-dialog:not([data-project="true"]) .qp-playboard[data-mode="wheel"] .qp-actions .qp-btn{width:100%;min-width:0}
+}
+
+/* Team Sprint: two compact scoreboard lanes, with fixed controls and moving vector racers. */
+html .qp-dialog .qp-lanes {gap:13px;margin:18px 0}
+html .qp-dialog .qp-lane {
+  --team-accent:#3974bd;display:grid;grid-template-columns:minmax(0,1fr) auto;
+  grid-template-areas:"heading award" "track track";align-items:center;gap:10px;
+  border:1px solid var(--q-line);border-left:4px solid var(--team-accent);padding:13px;
+  background:var(--q-surface);border-radius:15px;box-shadow:none;
+}
+html .qp-dialog .qp-lane:nth-child(2){--team-accent:#b96725}
+html .qp-dialog .qp-lane-top {grid-area:heading;gap:8px;flex-wrap:wrap}
+html .qp-dialog .qp-lane-name {font-size:clamp(13px,1.6vw,17px);font-weight:800}
+html .qp-dialog .qp-lane-name::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--team-accent);margin-right:7px}
+html .qp-dialog .qp-lane-top strong {font-size:clamp(18px,2.5vw,30px);font-variant-numeric:tabular-nums}
+html .qp-dialog .qp-lane .qp-actions {grid-area:award;margin:0}
+html .qp-dialog .qp-lane .qp-btn {min-height:44px;font-size:13px;white-space:nowrap;padding:8px 12px}
+html .qp-dialog .qp-track {grid-area:track;height:62px;border:1px solid var(--q-line);background:repeating-linear-gradient(90deg,var(--q-soft) 0 27px,var(--q-surface) 27px 54px)}
+html .qp-dialog .qp-track-progress {background:var(--team-accent);opacity:.24}
+html .qp-dialog .qp-lane:nth-child(2) .qp-track-progress {background:var(--team-accent)}
+html .qp-dialog .qp-racer {font-size:40px;color:var(--team-accent);filter:drop-shadow(0 2px 2px #182a3b33)}
+html .qp-dialog .qp-racer svg {width:1em;height:1em;display:block}
+
+/* This or That: distinctly coloured choice panels, with large accessible live results. */
+html .qp-dialog[data-stage="vote"][data-phase="setup"] .qp-playboard .qp-field {
+  --choice-accent:var(--q-a);padding:15px;border-radius:15px;border:1px solid var(--q-line);
+  background:color-mix(in srgb,var(--choice-accent) 18%,var(--q-surface));border-top:4px solid var(--choice-accent);
+}
+html .qp-dialog[data-stage="vote"][data-phase="setup"] .qp-playboard .qp-field:nth-child(2) {--choice-accent:var(--q-b)}
+html .qp-dialog .qp-vote-card {min-height:clamp(150px,23vh,230px);border:2px solid transparent;box-shadow:0 4px 0 rgb(19 35 62 / .13)}
+html .qp-dialog .qp-vote-card .qp-vote-count {font-variant-numeric:tabular-nums}
+html .qp-dialog .qp-vote-card small {font-size:12px;line-height:1.3;text-align:center}
+html .qp-dialog .qp-vote-chart {height:20px}
+
+/* Word Detective: private setup panel, then a spacious high-contrast tile puzzle. */
+html .qp-dialog[data-stage="detective"][data-phase="setup"] .qp-playboard .qp-field {
+  padding:16px;background:var(--q-soft);border:1px solid var(--q-line);border-radius:16px;
+}
+html .qp-dialog .qp-screen-notice {font-size:13px;line-height:1.5}
+html .qp-dialog .qp-board-word {gap:9px;margin:24px 0;padding:22px 10px;background:var(--q-soft);border-radius:18px}
+html .qp-dialog .qp-tile {width:clamp(31px,4.2vw,55px);height:clamp(43px,5.4vw,70px);font-size:clamp(20px,3.1vw,34px);border-radius:10px;box-shadow:0 3px 0 rgb(20 30 45 / .15)}
+html .qp-dialog .qp-word-counter {font-variant-numeric:tabular-nums;font-size:14px}
+
+/* Quiz Studio stays an assessment workspace; live quiz uses full-width coloured answer cards. */
+html .qp-dialog[data-quiz-studio="true"] .qp-gameplay,
+html .qp-dialog[data-project="true"] .qp-gameplay {grid-template-columns:minmax(0,1fr)}
+html .qp-dialog[data-quiz-studio="true"] .qp-playboard {max-width:1320px;width:100%;justify-self:center;padding:0;background:transparent;border:0;box-shadow:none}
+html .qp-dialog[data-quiz-studio="true"] .qp-stage-header {max-width:1320px;margin-inline:auto}
+html .qp-dialog .qb-studio-hero {border-radius:18px;padding:clamp(18px,3vw,32px)}
+html .qp-dialog .qb-studio-shell .qb-three-ways button {min-height:72px}
+html .qp-dialog .qb-studio-shell .qb-three-ways button[aria-pressed="true"] {border-color:var(--q-brand);box-shadow:inset 0 -3px 0 var(--q-brand)}
+html .qp-dialog .qb-answer-card:not(.qb-correct) {
+  background:var(--q-surface);
+  background:color-mix(in srgb,var(--choice-fill) 40%,var(--q-surface));border:2px solid var(--choice-fill);
+}
+html .qp-dialog .qb-answer-card .qb-letter {width:48px;height:48px;flex-basis:48px}
+html .qp-dialog .qb-answer-card .qb-choice-bar {height:8px}
+html .qp-dialog .qb-lobby {padding:clamp(18px,4vw,45px) 10px}
+html .qp-dialog .qb-team {box-shadow:none}
+
+/* Preserve full classroom presentation and mobile touch targets without nested scroll traps. */
+html .qp-dialog[data-project="true"] .qp-page {padding:clamp(12px,2vw,24px)}
+html .qp-dialog[data-project="true"] .qp-playboard {min-height:min(62dvh,640px)}
+html .qp-dialog[data-project="true"] .qp-sidebar {display:none!important}
+html .qp-dialog[data-project="true"] .qp-wheel-wrap {width:min(420px,100%)}
+@media(max-width:850px) {
+  html .qp-dialog .qp-gameplay {grid-template-columns:minmax(0,1fr)}
+  html .qp-dialog .qp-sidebar {grid-template-columns:repeat(2,minmax(0,1fr))}
+  html .qp-dialog .qp-live-panel {grid-row:span 2}
+}
+@media(max-width:590px) {
+  html .qp-dialog {width:100vw;height:100dvh;border-radius:0;border:0}
+  html .qp-dialog .qp-topbar {padding:9px 12px;min-height:58px}
+  html .qp-dialog .qp-page {padding:12px}
+  html .qp-dialog .qp-stage-header {grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:9px}
+  html .qp-dialog .qp-stage-header .qp-stage-name {grid-row:1;grid-column:1/-1;justify-self:start;font-size:21px}
+  html .qp-dialog .qp-stage-header .qp-stage-back {grid-row:2;grid-column:1;padding:7px 10px}
+  html .qp-dialog .qp-stage-header :is(.qp-timer,.qp-chip) {grid-row:2;grid-column:2}
+  html .qp-dialog .qp-sidebar {grid-template-columns:minmax(0,1fr)}
+  html .qp-dialog .qp-live-panel {grid-row:auto}
+  html .qp-dialog .qp-playboard {padding:14px;border-radius:16px}
+  html .qp-dialog[data-stage="vote"][data-phase="setup"] .qp-playboard .qp-actions {grid-template-columns:minmax(0,1fr)!important}
+  html .qp-dialog .qp-playboard[data-mode="vote"] .qp-field {min-width:0}
+  html .qp-dialog .qp-lane {padding:10px;gap:8px}
+  html .qp-dialog .qp-track {height:54px}
+  html .qp-dialog .qp-racer {font-size:34px}
+  html .qp-dialog .qp-wheel-wrap {width:min(290px,100%)}
+  html .qp-dialog .qp-board-word {padding:14px 6px;gap:5px}
+  html .qp-dialog[data-project="true"] .qp-playboard {min-height:0}
+}
+@media(prefers-reduced-motion:reduce) {
+  html .qp-dialog .qp-playboard .qp-btn-primary {transition:none}
+  html .qp-dialog .qp-playboard .qp-btn-primary:active:not(:disabled) {transform:none}
+}

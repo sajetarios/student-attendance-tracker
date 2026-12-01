@@ -7,7 +7,7 @@
   style.href = '/quickplay-staging.css?v=4';
   document.head.appendChild(style);
   const brandStyle = document.createElement('link');
-  brandStyle.rel = 'stylesheet'; brandStyle.href = '/quickplay-brand-staging.css?v=1';
+  brandStyle.rel = 'stylesheet'; brandStyle.href = '/quickplay-brand-staging.css?v=2';
   document.head.appendChild(brandStyle);
   const games = [
     { id:'quiz',title:'Quiz Battle',icon:'<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 21h8m-4-4v4M7 4h10v7a5 5 0 0 1-10 0V4ZM7 6H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4"/></svg>',note:'Real A–D quiz battles with live team scores.',short:'Questions ready. Classmates compete.',how:['Pick a ready-to-play quiz or review AI-generated questions.','Start live, then begin the first question after students join.','Reveal the answer and advance until a winning team is announced.'] },
@@ -72,7 +72,7 @@
   }
   function wheelBoard() {
     const labels = challenges.map((item,i) =>
-      '<span class="qp-wheel-label" style="transform:rotate('+(i*60)+'deg) translateY(-118px) rotate('+(-i*60)+'deg)">'+html(item.short)+'</span>').join('');
+      '<span class="qp-wheel-label" style="transform:rotate('+(i*60)+'deg) translateY(var(--qp-wheel-label-radius,-118px)) rotate('+(-i*60)+'deg)">'+html(item.short)+'</span>').join('');
     const chosen = state.wheel.selected >= 0 ? challenges[state.wheel.selected] : null;
     return '<span class="qp-playtitle">THE SURPRISE ROUND</span>'+
       '<div class="qp-board-heading">What will the wheel choose?</div>'+
@@ -81,7 +81,7 @@
       labels+'<span class="qp-wheel-center">✦</span></div></div>'+
       '<div class="qp-result" role="status" data-wheel-result data-new="'+Boolean(chosen)+'">'+
       (state.wheel.spinning ? 'Spinning… ✨' : chosen ? chosen.icon+' '+html(chosen.prompt) : 'Ready for a surprise?')+
-      '</div><div class="qp-actions">'+button(state.wheel.spinning?'Spinning…':'🎡 Spin the wheel','spin',
+      '</div><div class="qp-actions">'+button(state.wheel.spinning?'Spinning…':'Spin the wheel','spin',
         state.wheel.spinning?' disabled':'',true)+'</div>';
   }
   const pct = n => 8+Math.min(5,n)/5*83;
@@ -89,14 +89,14 @@
     const scores = state.sprint.scores;
     const winner = scores.findIndex(n => n>=5);
     return '<span class="qp-playtitle">TEAM CHALLENGE · ROUND '+state.sprint.round+'</span>'+
-      '<div class="qp-board-heading">Race to the finish! 🏁</div>'+
+      '<div class="qp-board-heading">Race to the finish!</div>'+
       '<div class="qp-lanes">'+scores.map((count,i)=>{
         const progress=pct(count);
-        return '<div class="qp-lane"><div class="qp-lane-top"><span class="qp-lane-name">'+(i?'🟠 Team Sunset':'🔵 Team Ocean')+
+        return '<div class="qp-lane"><div class="qp-lane-top"><span class="qp-lane-name">'+(i?'Team Sunset':'Team Ocean')+
           '</span><strong>'+count+' / 5</strong></div>'+
           '<div class="qp-track"><div class="qp-track-progress" data-progress="'+i+'" style="width:'+progress+'%"></div>'+
-          '<span class="qp-racer" data-racer="'+i+'" style="left:'+progress+'%" aria-hidden="true">'+(i?'🚗':'🚀')+'</span></div>'+
-          '<div class="qp-actions">'+button('🏅 Award point','point',' data-value="'+i+'"'+(winner>=0?' disabled':''),true)+'</div></div>';
+          '<span class="qp-racer" data-racer="'+i+'" style="left:'+progress+'%" aria-hidden="true">'+(i?'<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 26l4-10a5 5 0 0 1 5-3h18a5 5 0 0 1 5 3l5 10v10H5z" fill="currentColor" fill-opacity=".18"/><path d="M9 26h30M12 32h3m18 0h3M10 36v4m28-4v4M15 18h17"/><circle cx="12" cy="36" r="2" fill="currentColor"/><circle cx="36" cy="36" r="2" fill="currentColor"/></svg>':'<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 29C13 15 25 7 41 7c0 16-8 28-22 28z" fill="currentColor" fill-opacity=".18"/><circle cx="30" cy="18" r="5"/><path d="M13 25H8l-5 10 13-2m6 3v5l-10 5 2-11M8 40l-4 4"/></svg>')+'</span></div>'+
+          '<div class="qp-actions">'+button('Award point','point',' data-value="'+i+'"'+(winner>=0?' disabled':''),true)+'</div></div>';
       }).join('')+'</div>'+
       (winner>=0?'<div class="qp-win" role="status">🎉 '+(winner?'Team Sunset':'Team Ocean')+' wins the race! 🎉</div>':'')+
       '<div class="qp-actions">'+button('Next challenge →','round','')+button('↺ New race','reset-sprint','')+'</div>';
@@ -107,7 +107,7 @@
       '<div class="qp-actions" style="display:grid;grid-template-columns:1fr 1fr;margin:18px 0">'+
       [0,1].map(i=>'<label class="qp-field">'+(i?'Choice B':'Choice A')+
         '<input class="qp-input" data-qp-label="'+i+'" maxlength="45" value="'+html(state.vote.labels[i])+'"></label>').join('')+
-      '</div>'+button('⚡ Start the showdown','start-vote','',true);
+      '</div>'+button('Start the showdown','start-vote','',true);
   }
   function voteBoard() {
     if(!state.vote.started) return votePrep();
@@ -125,18 +125,18 @@
        (state.vote.revealed?a:50)+'%"></span><span style="width:'+(state.vote.revealed?b:50)+'%"></span></div>'+
       '<p class="qp-vote-hint">'+(state.vote.revealed? total+' votes counted. Ask: Why did you choose that side?':
           liveVote?'Live votes arrive automatically from the Student Portal.':'Students raise their hands. The teacher taps each side to tally votes.')+'</p>'+
-      '<div class="qp-actions">'+(state.vote.revealed?'':button('✨ Reveal results','reveal-votes','',true))+
+      '<div class="qp-actions">'+(state.vote.revealed?'':button('Reveal results','reveal-votes','',true))+
       button('↺ New showdown','reset-votes','')+'</div>';
   }
   function detectiveBoard() {
     const word=state.detective;
     if(!word.started) return '<span class="qp-playtitle">TEACHER SETUP</span>'+
-      '<div class="qp-board-heading">Set a secret word 🕵️</div>'+
+      '<div class="qp-board-heading">Set a secret word</div>'+
       '<p class="qp-small">Enter one lesson keyword or phrase. When you start, the word is hidden from the classroom display.</p>'+
       '<label class="qp-field" style="margin:25px 0">Mystery word or phrase'+
       '<input type="text" class="qp-input" data-qp-secret maxlength="40" autocomplete="off" spellcheck="false"'+
       ' value="'+html(word.secret)+'" placeholder="e.g. Photosynthesis"></label>'+
-      '<div class="qp-actions">'+button('🔒 Hide word & start','start-detective','',true)+'</div>'+
+      '<div class="qp-actions">'+button('Hide word & start','start-detective','',true)+'</div>'+
       '<p class="qp-screen-notice" style="margin-top:19px">If your computer is already being projected, students can see what you type. Prepare the word before showing the screen.</p>';
     const chars=Array.from(word.secret.toUpperCase());
     let index=0;
@@ -151,7 +151,7 @@
       '<div class="qp-board-word" aria-live="polite">'+tiles+'</div>'+
       '<p class="qp-word-counter">'+word.revealed+' of '+index+' letters uncovered</p>'+
       (done?'<div class="qp-win" role="status" style="margin-top:19px">🔓 Mystery solved! Great teamwork! 🎉</div>':'')+
-      '<div class="qp-actions">'+button('🔎 Reveal next letter','reveal-letter',done?' disabled':'',true)+
+      '<div class="qp-actions">'+button('Reveal next letter','reveal-letter',done?' disabled':'',true)+
       button('↺ Start over','reset-letters','')+button('Change word','change-word','')+'</div>';
   }
   function stage() {
@@ -159,11 +159,11 @@
     if(!game) return gameLauncher();
     const board = {wheel:wheelBoard,sprint:sprintBoard,vote:voteBoard,detective:detectiveBoard,quiz:()=>window.AttendigoQuizBattleStaging?.board()||'<p>Quiz module unavailable.</p>'}[game.id]();
     const livePanel=window.AttendigoQuickPlayLiveStaging?.panel(state,game)||'';
-    const timerActions='<div class="qp-info"><h3>⏱ Keep it quick</h3><p>Set a short activity timer.</p>'+
+    const timerActions='<div class="qp-info qp-timer-panel"><h3>Round timer</h3><p>Choose a duration or pause the round.</p>'+
       durationButtons()+'<div class="qp-actions">'+
       button(state.running?'Pause timer':state.done?'Restart timer':state.remaining<state.duration?'Resume timer':'Start timer',
         'timer-toggle','',true)+button('↺','timer-reset',' aria-label="Reset timer"')+'</div></div>';
-    const how='<div class="qp-info"><h3>How to play</h3><ol class="qp-how">'+game.how.map(s=>'<li>'+html(s)+'</li>').join('')+'</ol></div>';
+    const how='<details class="qp-info qp-instructions"><summary>How to play</summary><ol class="qp-how">'+game.how.map(s=>'<li>'+html(s)+'</li>').join('')+'</ol></details>';
     const canPresent=!(game.id==='detective'&&!state.detective.started)&&
       !(game.id==='quiz'&&!window.AttendigoQuickPlayLiveStaging?.active(state));
     return '<div class="qp-stage-header">'+
@@ -171,16 +171,18 @@
       '<span class="qp-stage-name">'+game.icon+' '+html(game.title)+'</span>'+
       (game.id==='quiz'?'<span class="qp-chip">⚡ Quick Battle</span>':timerView())+'</div>'+
       '<div class="qp-gameplay"><section class="qp-playboard" data-mode="'+game.id+'">'+board+'</section>'+
-      '<aside class="qp-sidebar">'+livePanel+(game.id==='quiz'?'':timerActions)+how+'<div class="qp-info">'+
-      '<h3>🖥️ Classroom screen</h3><p>Show only this game, enlarged for your class.</p>'+
+      '<aside class="qp-sidebar">'+livePanel+(game.id==='quiz'?'':timerActions)+'<div class="qp-info qp-classroom-panel">'+
+      '<h3>Classroom display</h3><p>Present the game without the teacher sidebar.</p>'+
       button(state.project?'Exit Classroom View':'▶ Classroom View', 'present',
         (canPresent?'':' disabled')+' data-variant="accent" data-full="true"')+
       (canPresent?'':'<p class="qp-progress-note">'+(game.id==='quiz'?
     'Launch the quiz to unlock Classroom View.':'Set the secret word first.')+'</p>')+
-      '</div></aside></div>';
+      '</div>'+how+'</aside></div>';
   }
   function render() {
     dialog.dataset.project = state.project?'true':'false';
+    dialog.dataset.stage = state.game || 'home';
+    dialog.dataset.phase = (state.game==='detective'&&!state.detective.started)||(state.game==='vote'&&!state.vote.started)?'setup':'play';
     dialog.dataset.quizStudio=String(state.game==='quiz'&&!window.AttendigoQuickPlayLiveStaging?.active(state));
     const game=view();
     dialog.innerHTML='<div class="qp-shell"><header class="qp-topbar"><div class="qp-brand">'+
