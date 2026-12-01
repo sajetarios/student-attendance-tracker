@@ -55,5 +55,6 @@
     "staff-gate-dtr-routes.js": "f9e74dd4b0b5ca402600a59041cb09dd2880f08b",
     "staff-lunch-presenter-self.js": "814bb17377b12a575654900d4849eade88ea4318",
     "staff-lunch-routes.js": "8bce9e4f89a67f05bf96bcb837aa0f17702dadc2"
-  }
+  },
+  "portalAssetVersionIndependentHash": "ed93d5a1f417e051e1cbc708045a08d71ecc47d8"
 }

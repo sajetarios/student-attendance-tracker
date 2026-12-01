@@ -116,10 +116,18 @@ function anchorsValid(topic){
  }
  return true;
 }
+// A numeric version-only cache refresh does not change an instruction or UI anchor.
+function normalizePortalAssetVersions(html){return (html=>html.replace(/<(?:script|link)\b[^>]*>/gi,tag=>tag.replace(/(\b(?:src|href)="\/[^"?#]+\.(?:js|css)\?v=)\d+(?=")/gi,"$1CACHE")))(html);}
+function portalDigest(data,reviewed=baseline){
+ const exact=blobHash(data);
+ if(!data||!reviewed.portalAssetVersionIndependentHash)return exact;
+ const normalized=blobHash(Buffer.from(normalizePortalAssetVersions(String(data)),'utf8'));
+ return normalized===reviewed.portalAssetVersionIndependentHash?reviewed.files['public/portal.html']:exact;
+}
 function describeTopic(topic){
  const deps=DEPENDENCIES[topic.id];
  const files=[...new Set([...COMMON,...(deps||[])])].sort();
- const digests=files.map(file=>[file,blobHash(sources.get(file))]);
+ const digests=files.map(file=>[file,file==='public/portal.html'?portalDigest(sources.get(file)):blobHash(sources.get(file))]);
  const valid=Boolean(deps&&digests.every(([,sha])=>sha)&&anchorsValid(topic));
  const fingerprint=hash(JSON.stringify([topic,digests]));
  const changed=digests.filter(([file,sha])=>!sha||baseline.files[file]!==sha).map(([file])=>file);
@@ -210,4 +218,4 @@ function createHelpGovernance(pool){
  }
  return {read,reserve,staff,register};
 }
-module.exports={createHelpGovernance,defaultPolicy,statusFor,snapshot,applyChange,inventory,validateSettings};
+module.exports={createHelpGovernance,defaultPolicy,statusFor,snapshot,applyChange,inventory,validateSettings,normalizePortalAssetVersions,portalDigest};

@@ -36,3 +36,16 @@ test('provider settings are constrained and governance routes use both platform 
  assert.ok(staff.activeIds.includes('dtr'));
  assert.match(fs.readFileSync('migrations/108_help_governance.sql','utf8'),/ENABLE ROW LEVEL SECURITY/);
 });
+
+test('cache-only asset updates do not quarantine unchanged guides, but markup changes do',()=>{
+ const {portalDigest,normalizePortalAssetVersions}=require('../help-governance');
+ const baseline=require('../help-reviewed-manifest.json');
+ const markup=fs.readFileSync('public/portal.html','utf8');
+ assert.equal(portalDigest(Buffer.from(markup)),baseline.files['public/portal.html']);
+ const bumped=markup.replace(/(\/attendigo-help-guide\.js\?v=)\d+/,'$19999');
+ assert.notEqual(bumped,markup);
+ assert.equal(portalDigest(Buffer.from(bumped)),baseline.files['public/portal.html']);
+ const changed=markup.replace('id="myGateFrom"','id="myGateFromRenamed"');
+ assert.notEqual(portalDigest(Buffer.from(changed)),baseline.files['public/portal.html']);
+ assert.equal(normalizePortalAssetVersions('<a href="/portal.html?v=4">link</a>'),'<a href="/portal.html?v=4">link</a>');
+});

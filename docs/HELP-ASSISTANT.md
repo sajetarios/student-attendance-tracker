@@ -138,3 +138,5 @@ page. It explains unavailable policy instead of hiding the entry point.
 Super Admins can use the matching action inside Help Intelligence Center to tour
 their own governance controls without impersonating school staff. The staff
 picker and platform tour do not require Cloudflare AI credentials.
+
+Numeric cache-busting version changes on local JS/CSS tags no longer invalidate every guide. Changes to real markup or reviewed dependencies still require validation.
