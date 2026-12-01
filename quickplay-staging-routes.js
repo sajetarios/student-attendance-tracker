@@ -192,7 +192,7 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
       res.set('Cache-Control','no-store, private');
       try{return res.json(await fn(req));}
       catch(e){if(!e.status)console.error('QuickPlay staging API:',e.message);
-        return res.status(e.status||500).json({error:e.status?e.message:'QuickPlay is currently unavailable.',...(e.requiresVisual===true?{requiresVisual:true}:{}),...(Number.isFinite(e.retryAfterMs)?{retryAfterMs:Math.max(1000,Math.min(300000,e.retryAfterMs))}:{})});}
+        return res.status(e.status||500).json({error:e.status?e.message:'QuickPlay is currently unavailable.',...(e.requiresVisual===true?{requiresVisual:true}:{}),...(e.limitType==='provider'||e.limitType==='local-rate'?{limitType:e.limitType}:{}),...(e.limitType==='local-rate'&&Number.isFinite(e.retryAfterMs)?{retryAfterMs:Math.max(1000,Math.min(60000,e.retryAfterMs))}:{})});}
     });
   }
   const teacherView=async(db,row)=>publicSession(row,await aggregate(db,row),true);

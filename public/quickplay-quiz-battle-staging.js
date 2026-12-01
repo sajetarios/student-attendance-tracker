@@ -151,7 +151,7 @@ function waitForQuota(ms,job){
 async function requestDraft(path,body,job){
  const response=await fetch(BASE+path,{method:'POST',credentials:'same-origin',cache:'no-store',signal:job.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  const data=await response.json().catch(()=>({}));
- if(!response.ok)throw Object.assign(Error(data.error||'Cloudflare generation was unavailable.'),{requiresVisual:data.requiresVisual===true,retryAfterMs:response.status===429&&Number.isFinite(data.retryAfterMs)?Math.max(1000,Math.min(300000,data.retryAfterMs)):0});
+ if(!response.ok)throw Object.assign(Error(data.error||'Cloudflare generation was unavailable.'),{requiresVisual:data.requiresVisual===true,retryAfterMs:response.status===429&&data.limitType==='local-rate'&&Number.isFinite(data.retryAfterMs)?Math.max(1000,Math.min(60000,data.retryAfterMs)):0});
  return data;
 }
 async function autoGenerate(mode,nextBatch){
@@ -166,7 +166,7 @@ async function autoGenerate(mode,nextBatch){
    try{added=await nextBatch(job);}
    catch(e){
     if(!activeGeneration(job))return;
-    if(e.retryAfterMs&&retries<8){retries++;state.generationPhase='Waiting for the safe AI usage window';state.retryUntil=Date.now()+e.retryAfterMs+250;redraw();await waitForQuota(e.retryAfterMs+250,job);continue;}
+    if(e.retryAfterMs&&retries<8){retries++;state.generationPhase='Brief request-rate pause';state.retryUntil=Date.now()+e.retryAfterMs+250;redraw();await waitForQuota(e.retryAfterMs+250,job);continue;}
     throw e;
    }
    if(!activeGeneration(job))return;
@@ -407,7 +407,7 @@ function starterBoard(){
  const configure=
   '<label class="qb-pdf-generation-choice" for="qb-pdf-generation-mode"><span><strong>Generation style</strong><small>Smart mode keeps essential visuals and adds useful illustrations.</small></span><select id="qb-pdf-generation-mode" data-qb-pdf-generation-mode class="qp-input" '+(state.generating?'disabled':'')+'><option value="auto" '+(state.pdfGenerationMode==='auto'?'selected':'')+'>Smart balanced (recommended)</option><option value="visual" '+(state.pdfGenerationMode==='visual'?'selected':'')+'>Illustration-rich · all selected pages</option><option value="text" '+(state.pdfGenerationMode==='text'?'selected':'')+'>Fast text only</option></select><small>'+(state.pdfGenerationMode==='auto'?'Recognizes existing keyed questionnaires, text lessons, charts and scanned pages. Preserves necessary diagrams.':state.pdfGenerationMode==='text'?'Up to 10 questions per request. Choose only when illustrations are not needed.':'Reconstruct relevant diagrams and enrich understanding with additional supported visuals.')+'</small></label>'+difficultyPicker+
   (state.pdfAnalysisSummary?'<p class="qb-analysis-summary" role="status">'+esc(state.pdfAnalysisSummary)+'</p>':'')+
-  '<div class="qb-batch-summary"><strong>Automatic generation</strong><span>'+state.count+' questions · '+selected.length+' selected pages</span><small>AttendiGo processes pages in safe batches and resumes automatically after local usage limits reset.</small></div>'+
+  '<div class="qb-batch-summary"><strong>Automatic generation</strong><span>'+state.count+' questions · '+selected.length+' selected pages</span><small>AttendiGo processes all selected pages in bounded batches, with no routine five-minute pause. Real provider limits can still stop generation.</small></div>'+
   (state.visualEnabled?'<button type="button" class="qp-btn" data-qp="quiz-pdf-back" '+(state.generating?'disabled':'')+'>← Change selected pages ('+selected.join(', ')+')</button>':'')+
   '<label class="qb-pdf-consent"><input type="checkbox" data-qb-pdf-consent '+(state.pdfConsent?'checked':'')+' '+(state.generating?'disabled':'')+'><span>I confirm this lesson contains no student names, grades, LRNs, identifiable photos or confidential information. '+'Cloudflare processes only selected pages.'+'</span></label>'+
   visualConfig+'<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-generate-pdf" '+(!state.visualEnabled||!state.pdfFile||!state.pdfConsent||state.generating||!batchSize(5)||state.pdfLoading||!selected.length?'disabled':'')+'>'+(state.generating?'Generating…':state.questions.length?'Resume generation · '+(state.count-state.questions.length)+' remaining':'Generate '+state.count+' questions')+'</button>'+generationProgress+'<p class="qp-small">Review the source values, illustrations and answer keys privately before launch.</p>';

@@ -45,8 +45,8 @@ test('same-teacher concurrency, bounded quota and retry metadata prevent excess 
  await assert.rejects(()=>generate('Fractions',3,'concurrency','teacher'),e=>e.status===429);
  done();assert.equal((await first).length,3);
  global.fetch=async()=>response(packs[0].questions.slice(0,3));
- for(let i=0;i<4;i++)await generate('Fractions',3,'concurrency','teacher');
- await assert.rejects(()=>generate('Fractions',3,'concurrency','teacher'),e=>e.status===429&&e.retryAfterMs>0&&e.retryAfterMs<=300000);
+ for(let i=0;i<9;i++)await generate('Fractions',3,'concurrency','teacher');
+ await assert.rejects(()=>generate('Fractions',3,'concurrency','teacher'),e=>e.status===429&&e.retryAfterMs>0&&e.retryAfterMs<=60000&&e.limitType==='local-rate');
 });
 test('Cloudflare upstream quota fails closed with no paid fallback or secret disclosure',async t=>{
  setup(t);let calls=0;global.fetch=async()=>{calls++;return {ok:false,status:429,json:async()=>({errors:[{code:1234,message:'PRIVATE SECRET'}]})};};
