@@ -1,0 +1,213 @@
+'use strict';
+// Release-bound, read-only help catalog. Source changes are review candidates,
+// not AI-generated instructions. No school, learner, or attendance data is read.
+const fs=require('node:fs');
+const path=require('node:path');
+const crypto=require('node:crypto');
+const catalog=require('./public/attendigo-help-topics');
+const baseline=require('./help-reviewed-manifest.json');
+const COMMON=["public/attendigo-help-topics.js","public/portal.html","public/portal.js","role-permissions.js","auth-middleware.js","public/attendigo-unified-navigation.js"];
+const DEPENDENCIES={
+  "class-attendance": [
+    "public/manual-folio.js"
+  ],
+  "gate-scan": [
+    "staff-gate-dtr-routes.js"
+  ],
+  "gatekeeper-scan": [
+    "staff-gate-dtr-routes.js"
+  ],
+  "dtr": [
+    "staff-gate-dtr-routes.js",
+    "public/form48-report.js"
+  ],
+  "form48-admin": [
+    "staff-gate-dtr-routes.js",
+    "public/form48-bulk-ui.js",
+    "public/form48-report.js"
+  ],
+  "official-business": [
+    "public/staff-ob-ui.js"
+  ],
+  "leave": [
+    "public/staff-leave-ui.js"
+  ],
+  "leave-approvals": [
+    "public/staff-leave-ui.js",
+    "public/leave-approval-inbox.js"
+  ],
+  "leave-credits": [
+    "public/staff-leave-ui.js"
+  ],
+  "sf1-import": [
+    "sf1-import-routes.js"
+  ],
+  "section": [
+    "sf1-import-routes.js"
+  ],
+  "sf2": [
+    "sf2-routes.js"
+  ],
+  "schedule": [
+    "public/schedule-workspace-ui.js"
+  ],
+  "schedule-create": [
+    "public/schedule-workspace-ui.js"
+  ],
+  "teacher-assignment": [
+    "public/schedule-workspace-ui.js"
+  ],
+  "student-account": [
+    "public/student-portal-accounts.js"
+  ],
+  "guardian": [
+    "public/guardian-ui.js"
+  ],
+  "password": [
+    "public/session-guard.js"
+  ],
+  "navigation": [],
+  "technical": [
+    "public/offline-lifecycle.js"
+  ],
+  "school-settings": [
+    "public/schedule-workspace-ui.js"
+  ],
+  "classroom-toolkit": [
+    "public/classroom-toolkit.js",
+    "public/classroom-live-activities.js"
+  ],
+  "classroom-timer": [
+    "public/classroom-toolkit.js"
+  ],
+  "classroom-groups": [
+    "public/classroom-toolkit.js",
+    "public/classroom-live-activities.js"
+  ],
+  "classroom-picker": [
+    "public/classroom-toolkit.js",
+    "public/classroom-live-activities.js"
+  ],
+  "lunch-qr-presenter": [
+    "public/staff-lunch-ui.js",
+    "staff-lunch-routes.js"
+  ],
+  "lunch-self": [
+    "public/staff-lunch-ui.js",
+    "staff-lunch-routes.js",
+    "staff-lunch-presenter-self.js"
+  ]
+};
+const hash=data=>crypto.createHash('sha256').update(data).digest('hex');
+function readSource(file){try{return fs.readFileSync(path.join(__dirname,file));}catch{return null;}}
+function blobHash(data){return data?crypto.createHash('sha1').update('blob '+data.length+'\0').update(data).digest('hex'):null;}
+const sources=new Map([...new Set([...COMMON,...Object.values(DEPENDENCIES).flat()])].map(file=>[file,readSource(file)]));
+const html=String(sources.get('public/portal.html')||'');
+const leave=String(sources.get('public/staff-leave-ui.js')||'');
+const toolkit=String(sources.get('public/classroom-toolkit.js')||'');
+function anchorsValid(topic){
+ if(topic.nav&&!html.includes('id="'+topic.nav+'"')&&!leave.includes("id='"+topic.nav+"'"))return false;
+ for(const role of topic.roles)for(const step of catalog.tourPlan(topic.id,role)){
+  if(!step.selector)continue;
+  const simple=/^#([a-zA-Z0-9_-]+)$/.exec(step.selector);
+  if(simple){if(!html.includes('id="'+simple[1]+'"'))return false;continue;}
+  const card=/^#classroomToolkit \.ctk-card-main\[data-tool="([a-z-]+)"\]$/.exec(step.selector);
+  if(!card||!toolkit.includes("id: '"+card[1]+"'")||!toolkit.includes('ctk-card-main'))return false;
+ }
+ return true;
+}
+function describeTopic(topic){
+ const deps=DEPENDENCIES[topic.id];
+ const files=[...new Set([...COMMON,...(deps||[])])].sort();
+ const digests=files.map(file=>[file,blobHash(sources.get(file))]);
+ const valid=Boolean(deps&&digests.every(([,sha])=>sha)&&anchorsValid(topic));
+ const fingerprint=hash(JSON.stringify([topic,digests]));
+ const changed=digests.filter(([file,sha])=>!sha||baseline.files[file]!==sha).map(([file])=>file);
+ return {id:topic.id,title:topic.title,roles:topic.roles,nav:topic.nav,steps:topic.steps,note:topic.note,fingerprint,valid,changed,reviewed:valid&&baseline.topics.includes(topic.id)&&changed.length===0};
+}
+const inventory=catalog.topics.map(describeTopic);
+const knownNav=new Set(inventory.map(t=>t.nav).filter(Boolean));
+const candidateMenus=[...html.matchAll(/<a\b[^>]*\bid="([a-zA-Z0-9_-]+Nav)"[^>]*\bdata-view="([^"]+)"[^>]*>/g)]
+ .filter(m=>!knownNav.has(m[1])).map(m=>({id:m[1],view:m[2]}));
+const defaultPolicy=()=>({mode:'hybrid',aiEnabled:true,provider:'cloudflare',model:'',dailyLimit:100,retired:{},approved:{}});
+function statusFor(topic,policy){
+ if(policy.retired[topic.id])return 'retired';
+ if(!topic.valid)return 'invalid';
+ if(policy.approved[topic.id]===topic.fingerprint)return 'active';
+ if(policy.mode==='manual')return 'review';
+ return topic.reviewed?'active':'review';
+}
+function snapshot(policy){
+ const topics=inventory.map(t=>({...t,status:statusFor(t,policy)}));
+ return {revision:catalog.revision,topics,candidateMenus,archived:baseline.topics.filter(id=>!inventory.some(t=>t.id===id))};
+}
+function validateSettings(body){
+ if(!['hybrid','manual','automatic'].includes(body?.mode)||typeof body.aiEnabled!=='boolean'||!['cloudflare','openai','none'].includes(body.provider)||!Number.isSafeInteger(body.dailyLimit)||body.dailyLimit<1||body.dailyLimit>500)return null;
+ const model=String(body.model||'').trim();
+ if(model&&body.provider==='cloudflare'&&!['@cf/meta/llama-3.1-8b-instruct-fp8-fast','@cf/meta/llama-3.2-3b-instruct'].includes(model))return null;
+ if(model&&body.provider==='openai'&&!/^gpt-[a-zA-Z0-9._-]{1,80}$/.test(model))return null;
+ if(body.provider==='none'&&model)return null;
+ return {mode:body.mode,aiEnabled:body.aiEnabled,provider:body.provider,model,dailyLimit:body.dailyLimit};
+}
+function applyChange(policy,body){
+ if(body?.action==='settings'){const settings=validateSettings(body);return settings?{...policy,...settings}:null;}
+ const topic=inventory.find(t=>t.id===body?.topicId);
+ if(!topic||body.fingerprint!==topic.fingerprint)return null;
+ const next={...policy,retired:{...policy.retired},approved:{...policy.approved}};
+ if(body.action==='retire'){next.retired[topic.id]=true;delete next.approved[topic.id];}
+ else if(body.action==='approve'&&topic.valid&&body.reviewed===true){delete next.retired[topic.id];next.approved[topic.id]=topic.fingerprint;}
+ else if(body.action==='restore'){delete next.retired[topic.id];delete next.approved[topic.id];}
+ else return null;
+ return next;
+}
+function createHelpGovernance(pool){
+ async function read(){
+  const row=(await pool.query('SELECT version,policy FROM platform_help_governance WHERE singleton=TRUE')).rows[0];
+  if(!row)throw Error('Help policy unavailable');
+  return {version:Number(row.version),policy:{...defaultPolicy(),...row.policy}};
+ }
+ async function reserve(limit){
+  const q=await pool.query("INSERT INTO platform_help_ai_daily(day,attempts) VALUES((NOW() AT TIME ZONE 'UTC')::date,1) ON CONFLICT(day) DO UPDATE SET attempts=platform_help_ai_daily.attempts+1 WHERE platform_help_ai_daily.attempts<$1 RETURNING attempts",[limit]);
+  return q.rowCount===1;
+ }
+ async function usage(){
+  const q=await pool.query("SELECT attempts FROM platform_help_ai_daily WHERE day=(NOW() AT TIME ZONE 'UTC')::date");
+  return Number(q.rows[0]?.attempts||0);
+ }
+ async function staff(role){
+  const {version,policy}=await read();
+  return {version,policy,revision:catalog.revision,activeIds:inventory.filter(t=>t.roles.includes(role)&&statusFor(t,policy)==='active').map(t=>t.id)};
+ }
+ function register(app,{authenticatePlatform,requirePlatformAdmin},providerConfig){
+  const guard=[authenticatePlatform,requirePlatformAdmin];
+  app.get('/api/platform/help-center',...guard,async(req,res)=>{
+   res.set('Cache-Control','no-store, private');
+   try{
+    const {version,policy}=await read();
+    const history=await pool.query('SELECT action,topic_id,actor_id,created_at FROM platform_help_audit ORDER BY id DESC LIMIT 30');
+    const config=policy.aiEnabled?providerConfig(process.env,policy):null;
+    return res.json({version,policy:{mode:policy.mode,aiEnabled:policy.aiEnabled,provider:policy.provider,model:policy.model,dailyLimit:policy.dailyLimit},...snapshot(policy),usage:await usage(),providerConfigured:Boolean(config),history:history.rows});
+   }catch{return res.status(503).json({error:'Help governance is unavailable.'});}
+  });
+  app.put('/api/platform/help-center',...guard,async(req,res)=>{
+   res.set('Cache-Control','no-store, private');
+   try{
+    const {version,policy}=await read();
+    if(req.body?.version!==version)return res.status(409).json({error:'Settings changed. Refresh and review again.'});
+    const next=applyChange(policy,req.body);
+    if(!next)return res.status(400).json({error:'Invalid or unverified help change. Refresh and review current guide.'});
+    const updated=await pool.query(`WITH changed AS (
+       UPDATE platform_help_governance SET policy=$1::jsonb,version=version+1,updated_at=NOW()
+       WHERE singleton=TRUE AND version=$2 RETURNING version
+     ), audit AS (
+       INSERT INTO platform_help_audit(action,topic_id,actor_id,policy_version)
+       SELECT $3,$4,$5,version FROM changed RETURNING id
+     ) SELECT version FROM changed`,[JSON.stringify(next),version,req.body.action,req.body.topicId||null,String(req.auth.userId)]);
+    if(!updated.rowCount)return res.status(409).json({error:'Settings changed. Refresh and review again.'});
+    return res.json({ok:true,version:Number(updated.rows[0].version)});
+   }catch{return res.status(503).json({error:'Could not save help governance settings.'});}
+  });
+ }
+ return {read,reserve,staff,register};
+}
+module.exports={createHelpGovernance,defaultPolicy,statusFor,snapshot,applyChange,inventory,validateSettings};

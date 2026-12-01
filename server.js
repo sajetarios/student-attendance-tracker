@@ -63,7 +63,8 @@ const { registerSardoRoutes } = require('./sardo-routes');
 const { registerPlannerRoutes } = require('./planner-routes');
 const { registerPhotoRoutes, registerPlatformPhotoRoutes, readOfficialPhoto } = require('./profile-photo-routes');
 const { registerNotificationRoutes } = require('./notification-routes');
-const { registerHelpAiRoutes } = require('./help-ai-routes');
+const { registerHelpAiRoutes, providerConfig:helpProviderConfig } = require('./help-ai-routes');
+const {createHelpGovernance}=require('./help-governance');
 const { registerStartupReadinessRoute } = require('./startup-readiness-route');
 
 const app = express();
@@ -167,7 +168,9 @@ app.use(systemReliability.middleware);
 registerAuthRoutes(app, pool);
 const { authenticateSchoolClient, requireSchoolRoles, requireSchoolPermission, requireTeacherDesignations, requireSchoolClient, authenticatePlatform, requirePlatformAdmin } = createAuthMiddleware(pool);
 const { requireSchoolFeature } = require('./school-feature-guard');
-registerHelpAiRoutes(app, authenticateSchoolClient);
+const helpGovernance=createHelpGovernance(pool);
+registerHelpAiRoutes(app, authenticateSchoolClient, helpGovernance);
+helpGovernance.register(app,{authenticatePlatform,requirePlatformAdmin},helpProviderConfig);
 // Feature checks are additive and preserve access for schools not yet assigned a plan.
 // Only selected feature endpoints are gated; attendance history and essential records remain accessible.
 // School-facing effective entitlements; the Super Admin endpoint is not accessible to school users.

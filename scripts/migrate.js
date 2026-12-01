@@ -113,6 +113,7 @@ const REQUIRED_MIGRATIONS = [
   '105_system_reliability.sql',
   '106_classroom_live_activities.sql',
   '107_presenter_self_gps_verification.sql',
+  '108_help_governance.sql',
   '109_platform_ai_configuration.sql'
 ];
 
