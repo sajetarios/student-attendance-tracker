@@ -196,7 +196,7 @@ function starterBoard(){
    '<button type="button" data-qp="quiz-mode" data-value="packs" aria-pressed="'+(state.mode==='packs')+'">📚 Ready Questions</button>'+
    '<button type="button" data-qp="quiz-mode" data-value="ai" aria-pressed="'+(state.mode==='ai')+'">✨ AI by Topic</button>'+
    '<button type="button" data-qp="quiz-mode" data-value="pdf" aria-pressed="'+(state.mode==='pdf')+'">📄 AI from PDF</button></div>';
- const aiConfig=state.aiEnabled?'':'<p class="qb-ai-unavailable" role="status"><strong>AI setup required</strong> · Your school administrator must set ATTENDIGO_QUIZ_AI_API_KEY in the Render staging environment. No key is entered in this page.</p>';
+ const aiConfig=state.aiEnabled?'':'<p class="qb-ai-unavailable" role="status"><strong>AI setup required</strong> · Topic AI needs OpenAI credits and may incur charges. Visual PDF uses Cloudflare separately.</p>';
  const settings='<div class="qb-setup-options"><div><span>Questions</span><div class="qb-segments">'+[3,5].map(n=>
   '<button type="button" data-qp="quiz-count" data-value="'+n+'" aria-pressed="'+(state.count===n)+'">'+n+'</button>').join('')+'</div></div>'+
   '<div><span>Time / question</span><div class="qb-segments">'+[15,20,30].map(n=>
@@ -211,19 +211,39 @@ function starterBoard(){
   '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-generate"'+(!state.aiEnabled||state.generating?' disabled':'')+'>'+
   (state.generating?'Creating quiz…':'✨ Create '+state.count+' questions')+'</button>'+
   '<p class="qp-small">Preview, edit, and approve the questions before students can see them. No student details should be included.</p></div>';
- const pdf='<div class="qb-topic-box qb-pdf-maker"><div class="qb-create-heading"><span>📄</span><div><strong>PDF Question Maker</strong><small>Upload lesson notes or a handout. No questionnaire needed.</small></div></div>'+
-  (state.pdfName?'<div class="qb-pdf-selected"><span>✓ '+esc(state.pdfName)+' · Ready for generation</span>'+
+ const visualConfig=state.visualEnabled?
+  '<p class="qb-visual-status" role="status"><strong>🌱 Cloudflare Visual PDF</strong> · Free-tier test mode. Only selected page images and brief lesson text are sent. No paid fallback. Check all answer keys.</p>':
+  aiConfig;
+ const pagePicker=state.visualEnabled&&state.pdfFile?
+  '<div class="qb-visual-picker"><div class="qb-visual-picker-heading">'+
+  '<strong>Choose pages containing graphs or diagrams</strong><small>Select up to two pages. Your original PDF stays in this browser.</small></div>'+
+  (state.pdfLoading?'<p class="qb-loading" role="status">Preparing local lesson preview…</p>':'')+
+  (state.pdfPageCount?
+    '<div class="qb-visual-nav"><button type="button" class="qp-btn" data-qp="quiz-pdf-prev"'+(state.pdfLoading||state.pdfCurrentPage<=1?' disabled':'')+'>← Previous</button>'+
+    '<strong>Page '+state.pdfCurrentPage+' / '+state.pdfPageCount+'</strong>'+
+    '<button type="button" class="qp-btn" data-qp="quiz-pdf-next"'+(state.pdfLoading||state.pdfCurrentPage>=state.pdfPageCount?' disabled':'')+'>Next →</button></div>'+
+    (state.pdfPagePreview?'<div class="qb-visual-selected-preview"><img src="'+esc(state.pdfPagePreview.imageData)+'" alt="PDF page '+state.pdfCurrentPage+' local preview"></div>':'')+
+    '<button type="button" class="qp-btn qb-visual-select" data-qp="quiz-pdf-select"'+(state.pdfLoading?' disabled':'')+
+    ' aria-pressed="'+state.pdfSelectedPages.includes(state.pdfCurrentPage)+'">'+
+    (state.pdfSelectedPages.includes(state.pdfCurrentPage)?'✓ Selected (tap to remove)':'＋ Use this page')+'</button>'+
+    '<p class="qp-small">Selected: '+(state.pdfSelectedPages.length?state.pdfSelectedPages.slice().sort((a,b)=>a-b).join(', '):'No page selected')+'</p>':
+    '')+'</div>':'';
+ const pdf='<div class="qb-topic-box qb-pdf-maker"><div class="qb-create-heading"><span>📄</span><div>'+
+  '<strong>Visual PDF Question Maker</strong><small>Turn lesson pages, graphs and diagrams into a teacher-reviewed quiz.</small></div></div>'+
+  (state.pdfName?'<div class="qb-pdf-selected"><span>✓ '+esc(state.pdfName)+' · '+(state.pdfLoading?'Preparing…':'Ready for page selection')+'</span>'+
     '<button type="button" class="qp-btn qb-pdf-change" data-qp="quiz-pdf-clear">Change PDF</button></div>':
-    '<label for="qb-pdf-file">Choose your lesson PDF <small>(maximum 3 MB)</small></label>'+
+    '<label for="qb-pdf-file">Choose lesson PDF <small>(maximum 3 MB)</small></label>'+
     '<input id="qb-pdf-file" class="qb-pdf-file" type="file" accept=".pdf,application/pdf" data-qb-pdf-file aria-label="Upload a lesson PDF">'+
-    '<p class="qb-pdf-hint">PDF pages are sent securely to the AI service only when you select Create. They are not saved to AttendiGo storage.</p>')+
+    '<p class="qb-pdf-hint">The PDF is previewed locally. Only selected images and short extracted text are sent for AI drafting.</p>')+
+  (state.visualEnabled?pagePicker:'')+
   '<label class="qb-pdf-consent"><input type="checkbox" data-qb-pdf-consent '+(state.pdfConsent?'checked':'')+'>'+
-  '<span>I confirm this PDF contains lesson material—not student names, grades, LRNs, or other personal records.</span></label>'+
-  aiConfig+
+  '<span>I confirm these pages contain only non-confidential lesson material. No student names, grades, LRNs, identifiable photos or personal records. Cloudflare will process the chosen page images.</span></label>'+
+  visualConfig+
   '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-generate-pdf"'+
-   (!state.aiEnabled||!state.pdfFile||!state.pdfConsent||state.generating?' disabled':'')+'>'+
-  (state.generating?'Reading and creating…':'📄 Create '+state.count+' questions from PDF')+'</button>'+
-  '<p class="qp-small">Scanned PDFs may be supported by the model. Always verify answers against the source. No PDF is permanently stored.</p></div>';
+   (!(state.visualEnabled||state.aiEnabled)||!state.pdfFile||!state.pdfConsent||state.generating||
+     (state.visualEnabled&&(state.pdfLoading||!state.pdfDocument||!state.pdfSelectedPages.length))?' disabled':'')+'>'+
+  (state.generating?'Analyzing selected pages…':state.visualEnabled?'✨ Generate '+state.count+' visual questions':'📄 Create '+state.count+' questions from PDF')+'</button>'+
+  '<p class="qp-small">AI questions are drafts. The source page image stays with each question in the temporary live game until it expires. Review and approve every graph, equation and answer.</p></div>';
  const reviews=state.questions.length?
   '<div class="qb-review"><div class="qb-review-head"><h3>Question preview</h3>'+
   '<button type="button" class="qp-btn" data-qp="quiz-review">'+(state.review?'Hide answer review':'🔒 Review privately')+'</button></div>'+
