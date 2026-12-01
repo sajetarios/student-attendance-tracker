@@ -27,6 +27,7 @@ function buildHandler(source,pool) {
       id.includes('gate-attendance-boundary')?boundary:
       id.includes('staff-gate-dtr-auto')?{autoRecordVerifiedGateDtr:async()=>({status:'REVIEW_REQUIRED',reason:'SCHEDULE_UNAVAILABLE'})}:
       id==='node:crypto'?crypto:require(id),
+    ...require('../gate-record-classification'),
     Date,Intl,console
   });
   assert.equal(typeof handler,'function');
@@ -94,6 +95,10 @@ async function automatic(opts={}){
      if(sql.includes(') gate_history ORDER BY'))return {rows:o.history.map((eventType,i)=>({eventType,occurredAt:o.timestamps[i]||'2026-11-23T07:00:00+08:00'}))};
      if(sql.includes('INSERT INTO staff_attendance_events'))return {rows:[{eventId:key,gateDirection:params[3],occurredAt:o.now}]};
      if(sql.includes('INSERT INTO audit_logs'))return {rowCount:1};
+     if(sql.includes("COALESCE(leave_session,'FULL') AS session")&&sql.includes('staff_form48_approved_leaves'))
+      return {rows:o.approvedLeave?[{session:o.approvedLeave}]:[]};
+     if(sql.includes("INSERT INTO staff_attendance_audit")&&sql.includes("'GATE_RECORD_CLASSIFIED'"))return {rowCount:1,rows:[]};
+     if(sql.includes('SELECT details FROM staff_attendance_audit'))return {rows:o.priorClassification?[{details:o.priorClassification}]:[]};
      throw new Error('Unmocked automatic recording query');
    }
  })};
@@ -111,6 +116,7 @@ test('automatic recording alternates gate movements with required audit writes',
    const {status,result,calls}=await automatic({history,expected:type});
    assert.equal(status,201);
    assert.equal(result.event.eventType,type);
+   assert.equal(result.gateClassification.kind,'REVIEW_REQUIRED');
    assert.equal(calls.filter(x=>x.sql.includes('INSERT INTO staff_attendance_events')).length,1);
    assert.equal(calls.filter(x=>x.sql.includes('INSERT INTO audit_logs')).length,1);
    assert.equal(calls.some(x=>/INSERT INTO (dtr|ob_|official_business)/i.test(x.sql)),false);
@@ -122,6 +128,7 @@ test('network retry returns the original audited DTR outcome without duplicate w
  assert.equal(recorded.result.alreadyRecorded,true);
  assert.equal(recorded.result.autoDtr.status,'AUTO_RECORDED');
  assert.equal(recorded.result.autoDtr.slot,'AM_IN');
+ assert.equal(recorded.result.gateClassification.kind,'DTR_VERIFIED');
  assert.equal(recorded.calls.some(x=>x.sql.includes('INSERT INTO')),false);
  const review=await automatic({duplicate:'IN'});
  assert.equal(review.status,200);
@@ -162,4 +169,15 @@ test('observed final exit after missed return requires explicit guard confirmati
  assert.equal(JSON.parse(audit.params[3]).confirmedMissingReturnExit,true);
  assert.equal((await automatic({history:['TIME_IN'],expected:'TIME_OUT',confirmed:true})).status,409);
  assert.equal((await automatic({history:['TIME_IN','TIME_OUT'],expected:'TIME_IN',confirmed:true,verified:false})).status,400);
+});
+
+test('an approved leave gate event remains a physical remark and retry preserves classification',async()=>{
+ const scanned=await automatic({approvedLeave:'FULL'});
+ assert.equal(scanned.status,201);
+ assert.equal(scanned.result.gateClassification.kind,'LEAVE_REMARK');
+ assert.equal(scanned.result.gateClassification.dtrStatus,'NOT_RECORDED');
+ const retry=await automatic({duplicate:'IN',priorClassification:scanned.result.gateClassification});
+ assert.equal(retry.status,200);
+ assert.equal(retry.result.gateClassification.kind,'LEAVE_REMARK');
+ assert.equal(retry.calls.some(x=>x.sql.includes('INSERT INTO')),false);
 });
