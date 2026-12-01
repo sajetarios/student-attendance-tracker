@@ -79,23 +79,37 @@ while another activity runs. Teachers approve questions before projecting them. 
 display words as students respond. Focus Mode shows results without student names.
 
 For Word Cloud, teachers choose a per-student limit of 1, 3 (the default), 5,
-or unlimited responses. New activities default to auto-display, with a Review first
-option to require teacher approval before words are projected. Existing activities
-retain their review-first behavior. Classroom View includes in-place auto-display
-and moderation controls; the moderation panel warns it is visible on a projector.
-Multiple-Choice Pulse and Confidence Poll now support live anonymous result charts
+or unlimited responses. New Word Clouds default to **Review first**. Auto-display
+is an explicit opt-in that publishes unreviewed new submissions immediately.
+Existing activities retain their selected mode. Question Parking Lot always
+requires teacher approval. Focus Mode never opens a moderation panel: it shows
+approved submissions, a pending count, and instructions to review on another
+device. It can pause auto-display but cannot enable it.
+
+**Private review while projecting:** on a separate phone or non-mirrored screen,
+sign in to the same Teacher Portal, select the same assigned class and active
+Word Cloud or Question Parking Lot, and choose **Open private review**. Approve &
+publish a submission to display it; leave inappropriate submissions unpublished.
+Use Hide on previously published submissions to remove them. The projected view
+updates on its next polling cycle (approximately two seconds). If the entire
+device screen is mirrored, stop sharing before opening private review. Opening
+Focus Mode, changing tool/class, closing review or leaving the toolkit clears
+the local private queue. Private review is an authenticated teacher-only request
+scoped to the selected activity; ordinary activity polling excludes pending
+free text. Responses are served with Cache-Control: no-store.
+
+Multiple-Choice Pulse and Confidence Poll support live anonymous result charts
 while voting is open, and teacher controls to hide/reveal them without ending
-the activity. Results refresh approximately every two seconds. The Student Portal shows responses submitted and remaining;
+the activity. The Student Portal shows responses submitted and remaining;
 the API enforces each limit and rejects duplicate words from the same student.
 Unlimited mode has a two-second pause between submissions to reduce spam.
 Existing activities created before this setting retain their original limit of one.
-Words are still moderated before they appear in Focus Mode. No schema change is
-required because settings use the existing activity JSON column.
+No schema change is required because settings use the existing activity JSON column.
 
 Live activities and private tally saves use migration
 `106_classroom_live_activities.sql`. Run the normal migration process before
 serving the updated portals. Portal assets are cached under
-`attendigo-v510-live-classroom-results`.
+`attendigo-v512-private-classroom-review`.
 
 ## Verification
 

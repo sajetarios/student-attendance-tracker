@@ -76,7 +76,7 @@ function activitySettings(kind, body) {
     if (![1, 3, 5, 'unlimited'].includes(responseLimit)) {
       throw problem(400, 'Choose 1, 3, 5, or unlimited Word Cloud responses.');
     }
-    const displayMode = body.displayMode === undefined ? 'live' : body.displayMode;
+    const displayMode = body.displayMode === undefined ? 'review' : body.displayMode;
     if (!['live', 'review'].includes(displayMode)) {
       throw problem(400, 'Choose automatic display or teacher review for Word Cloud.');
     }
@@ -109,6 +109,19 @@ function safeActivity(row, { teacher = false, submitted = false, responseCount =
     prompt: item?.prompt || settings.prompt, choices,
     answer: revealed ? item?.answer : undefined,
     hasNext: teacher && Boolean(settings.items?.[round + 1])
+  };
+}
+
+// Standard teacher/classroom polling must not deliver unpublished free text.
+function teacherActivityView(row, responseRows, reviewActivity) {
+  const activity = safeActivity(row, { teacher: true });
+  const responses = responseRows.filter((response) => response.activity_id === activity.id && response.round === activity.round);
+  const counts = activity.choices?.map((_, index) => responses.filter((response) => response.answer === String(index)).length);
+  const moderated = ['cloud', 'parking'].includes(activity.kind);
+  const visible = moderated && reviewActivity !== activity.id ? responses.filter((response) => response.approved) : responses;
+  return { ...activity, counts, total: responses.length,
+    pendingCount: moderated ? responses.filter((response) => !response.approved).length : undefined,
+    responses: counts ? undefined : visible.map(({ response_id: id, answer, approved, answered }) => ({ id, answer, approved, answered }))
   };
 }
 
@@ -147,6 +160,8 @@ function registerClassroomActivityRoutes(app, pool, { authenticateSchoolClient, 
 
   function route(method, path, role, run) {
     app[method](path, authenticateSchoolClient, role, async (req, res) => {
+      // Classroom responses and teacher review queues must not be cached.
+      res.set('Cache-Control', 'no-store');
       try {
         const result = await run(req);
         return res.json(result);
@@ -265,14 +280,9 @@ function registerClassroomActivityRoutes(app, pool, { authenticateSchoolClient, 
       SELECT response_id,activity_id,round,answer,approved,answered
       FROM classroom_activity_responses WHERE activity_id=ANY($1::uuid[])
       ORDER BY created_at,response_id`, [rows.map((row) => row.activity_id)]);
-    return { activities: rows.map((row) => {
-      const activity = safeActivity(row, { teacher: true });
-      const responses = result.rows.filter((response) => response.activity_id === activity.id && response.round === activity.round);
-      const counts = activity.choices?.map((_, index) => responses.filter((response) => response.answer === String(index)).length);
-      return { ...activity, counts, total: responses.length,
-        responses: counts ? undefined : responses.map(({ response_id: id, answer, approved, answered }) => ({ id, answer, approved, answered }))
-      };
-    }) };
+    const reviewActivity = typeof req.query.reviewActivity === 'string' && UUID.test(req.query.reviewActivity)
+      ? req.query.reviewActivity : '';
+    return { activities: rows.map((row) => teacherActivityView(row, result.rows, reviewActivity)) };
   });
 
   route('post', teach + '/activities', teacher, (req) => transaction(pool, async (db) => {
@@ -403,4 +413,4 @@ function registerClassroomActivityRoutes(app, pool, { authenticateSchoolClient, 
   }));
 }
 
-module.exports = { registerClassroomActivityRoutes, activitySettings, safeActivity };
+module.exports = { registerClassroomActivityRoutes, activitySettings, safeActivity, teacherActivityView };

@@ -11,7 +11,7 @@
     parking: 'Collect anonymous questions to revisit with the class.',
     flash: 'Run a two-minute round of true/false or short-answer questions.',
     brain: 'Give the class a short stretch, breathing exercise, or screen break.',
-    cloud: 'Show student ideas live with an optional review-first setting.',
+    cloud: 'Share student ideas safely after private teacher review, or opt into live display.',
     confidence: 'Find out who needs more help before moving on.'
   };
   const teacherPath = '/api/teacher/classroom-toolkit';
@@ -77,8 +77,8 @@
   }
 
   function responseRows(activity, projected) {
-    const responses = activity.responses || [];
-    if (activity.kind === 'parking') return questionBoard(projected ? responses.filter(q => q.approved) : responses, !projected);
+    const responses = (activity.responses || []).filter(response => response.approved);
+    if (activity.kind === 'parking') return questionBoard(responses, !projected);
     if (projected && activity.kind === 'cloud') return cloud(responses, activity.displayMode === 'live');
     const visible = projected ? responses.filter((response) => response.approved) : responses;
     if (!visible.length) return '<p class="ctk-muted">No questions or words to display yet.</p>';
@@ -122,6 +122,7 @@
       this.error = '';
       this.reviewOpen = false;
       this.reviewActivityId = '';
+      this.privateResponses = null;
     }
 
     get tool() { return this.host.presentationTool || this.host.state.view; }
@@ -143,6 +144,7 @@
       this.error = '';
       this.reviewOpen = false;
       this.reviewActivityId = '';
+      this.privateResponses = null;
       this.tallyIntent = null;
       this.nextRosterRefresh = 0;
       this.nextActivityRefresh = 0;
@@ -150,6 +152,22 @@
     }
 
     current(kind) { return this.activities.find((activity) => activity.kind === kind); }
+
+    reviewTarget() {
+      if (!this.reviewOpen || this.host.overlay || this.host.presentationTool || this.host.state.offline) return '';
+      const current = this.current(this.host.state.view);
+      return current && ['cloud', 'parking'].includes(current.kind) && current.id === this.reviewActivityId ? current.id : '';
+    }
+
+    resetPrivateReview() {
+      if (this.reviewOpen || this.privateResponses !== null) {
+        this.reviewOpen = false;
+        this.reviewActivityId = '';
+        this.privateResponses = null;
+        // Discard any in-flight private response after changing class, tool or presentation.
+        delete this.requests.activities;
+      }
+    }
 
     hydrate(path, data) {
       return this.api(teacherPath + path, data ? { method: 'POST', body: JSON.stringify(data) } : undefined);
@@ -160,6 +178,7 @@
       this.host.activeSurface().querySelectorAll('[data-cla-clock]').forEach((node) => {
         node.textContent = secondsLeft(node.dataset.claClock) + ' s';
       });
+      if (this.reviewOpen && !this.reviewTarget()) this.resetPrivateReview();
       if (this.host.state.offline || document.hidden || !this.classKey || !this.api) return;
       if (Object.hasOwn(titles, this.tool) && Date.now() >= this.nextActivityRefresh) {
         this.nextActivityRefresh = Date.now() + 2000;
@@ -175,11 +194,13 @@
       if (!this.classKey || !this.api || this.host.state.offline || this.requests[resource]) return;
       const key = this.classKey;
       const meeting = this.meeting;
+      const reviewActivity = resource === 'activities' ? this.reviewTarget() : '';
       const marker = {};
       this.requests[resource] = marker;
       let changed = false;
       try {
-        const query = new URLSearchParams({ ...this.keys, ...(resource === 'roster' ? { meeting } : {}) });
+        const query = new URLSearchParams({ ...this.keys, ...(resource === 'roster' ? { meeting } : {}),
+          ...(reviewActivity ? { reviewActivity } : {}) });
         const data = await this.hydrate('/' + resource + '?' + query);
         if (this.host.destroyed || this.classKey !== key || this.requests[resource] !== marker) return;
         if (resource === 'roster') {
@@ -192,8 +213,17 @@
           this.attendance = new Map(data.rows.map((row) => [row.studentId, row.attendance]));
           if (old !== next) this.host.attendanceChanged();
         } else {
-          changed = JSON.stringify(data.activities) !== JSON.stringify(this.activities);
-          this.activities = data.activities;
+          const next = data.activities.map(activity => ['cloud', 'parking'].includes(activity.kind)
+            ? { ...activity, responses: (activity.responses || []).filter(response => response.approved) }
+            : activity);
+          const privateActivity = reviewActivity && reviewActivity === this.reviewTarget()
+            ? data.activities.find(activity => activity.id === reviewActivity) : null;
+          const privateResponses = privateActivity ? (privateActivity.responses || []).filter(response => !response.approved) : null;
+          changed = JSON.stringify(next) !== JSON.stringify(this.activities) ||
+            JSON.stringify(privateResponses) !== JSON.stringify(this.privateResponses);
+          this.activities = next;
+          this.privateResponses = privateResponses;
+          if (this.reviewOpen && !this.reviewTarget()) this.resetPrivateReview();
         }
         if (this.error && this.error === this.loadError) {
           changed = true;
@@ -238,7 +268,7 @@
     }
 
     draft(kind) {
-      return this.drafts[kind] ||= { prompt: defaults[kind] || '', responseLimit: '3', displayMode: 'live', liveResultsMode: 'live', exercise: 'stretch', seconds: '60', items: [{ mode: 'boolean', prompt: '', answer: 'True' }] };
+      return this.drafts[kind] ||= { prompt: defaults[kind] || '', responseLimit: '3', displayMode: 'review', liveResultsMode: 'live', exercise: 'stretch', seconds: '60', items: [{ mode: 'boolean', prompt: '', answer: 'True' }] };
     }
 
     edit(field, value) {
@@ -277,9 +307,9 @@
           </select><small class="ctk-muted">One word or short phrase per submission. Repeated words from the same student are blocked.</small></label>
           <label class="ctk-field"><span class="ctk-label">How words appear in Classroom View</span>
           <select class="ctk-select" data-cla-field="displayMode" data-focus="cla:displayMode">
-            <option value="live"${draft.displayMode === 'live' ? ' selected' : ''}>Auto-display (live)</option>
-            <option value="review"${draft.displayMode === 'review' ? ' selected' : ''}>Review before displaying</option>
-          </select><small class="ctk-muted">Auto-display publishes student words immediately. Choose Review first when screening submissions is important.</small></label>` : '')
+            <option value="review"${draft.displayMode === 'review' ? ' selected' : ''}>Review first (recommended)</option>
+            <option value="live"${draft.displayMode === 'live' ? ' selected' : ''}>Auto-display (unreviewed)</option>
+          </select><small class="ctk-muted">Review privately on a separate device while projecting. Auto-display publishes new words without screening.</small></label>` : '')
         + (['pulse', 'confidence'].includes(kind) ? `<label class="ctk-field"><span class="ctk-label">Classroom View results</span>
           <select class="ctk-select" data-cla-field="liveResultsMode" data-focus="cla:liveResultsMode">
             <option value="live"${draft.liveResultsMode === 'live' ? ' selected' : ''}>Show live responses</option>
@@ -295,8 +325,7 @@
       if (activity.open && kind === 'cloud') {
         const auto = activity.displayMode === 'live';
         tools.push(`<span class="cla-presentation-status">${auto ? '● Live words' : '◉ Review first'}</span>`);
-        tools.push(controls(auto ? 'Pause auto-display' : 'Auto-display new words',
-          'display-mode', attrs + ` data-mode="${auto ? 'review' : 'live'}"`));
+        if (auto) tools.push(controls('Pause auto-display', 'display-mode', attrs + ' data-mode="review"'));
       }
       if (activity.open && ['pulse', 'confidence'].includes(kind)) {
         const live = activity.liveResults;
@@ -304,27 +333,32 @@
         tools.push(controls(live ? 'Hide live results' : 'Show live results',
           'results-mode', attrs + ` data-mode="${live ? 'hidden' : 'live'}"`));
       }
-      const responses = activity.responses || [];
-      const reviewable = kind === 'cloud' || kind === 'parking';
-      const pending = responses.filter((item) => !item.approved).length;
-      const expanded = reviewable && this.reviewOpen && this.reviewActivityId === activity.id;
-      if (reviewable) tools.push(controls(
-        expanded ? 'Close moderation' : `Review submissions${pending ? ` (${pending})` : ''}`,
-        expanded ? 'review-close' : 'review-open', attrs));
+      if (kind === 'cloud' || kind === 'parking') {
+        const pending = Number(activity.pendingCount) || 0;
+        tools.push(`<span class="cla-presentation-status">${pending} awaiting review</span>`);
+        tools.push('<small class="ctk-muted">Review privately in the Teacher Portal on another device. Only published responses appear here.</small>');
+      }
       if (!tools.length) return '';
-      const reviewList = expanded ? `<aside class="cla-moderation" aria-label="Teacher moderation panel">
-        <strong>Teacher moderation</strong>
-        <p>Visible to everyone watching this screen while open. Unpublished words and questions are hidden from the normal Classroom View.</p>
-        <ul class="cla-moderation-list" data-cla-review-list>${responses.slice(-80).reverse().map(({ id: responseId, answer, approved }) =>
-          `<li><span>${esc(answer)}</span><div class="ctk-inline"><small>${approved ? 'Displayed' : 'Not displayed'}</small>
-          ${controls(approved ? 'Hide' : 'Show', approved ? 'hide' : 'approve',
-            attrs + ` data-response="${esc(responseId)}"`)}</div></li>`).join('') || '<li>No responses submitted yet.</li>'}</ul>
-      </aside>` : '';
-      return `<div class="cla-presenter-controls" aria-label="Live activity teacher controls">
-        <div class="cla-live-actions">${tools.join('')}</div>${reviewList}</div>`;
+      return `<div class="cla-presenter-controls" aria-label="Live activity display controls"><div class="cla-live-actions">${tools.join('')}</div></div>`;
+    }
+
+    privateReviewMarkup(kind, activity) {
+      if (this.host.overlay || this.host.presentationTool || !['cloud', 'parking'].includes(kind)) return '';
+      const attrs = `data-kind="${kind}"${this.waiting || this.host.state.offline ? ' disabled' : ''}`;
+      const pending = Number(activity.pendingCount) || 0;
+      const expanded = this.reviewTarget() === activity.id;
+      const queue = this.privateResponses;
+      const mode = kind === 'cloud' && activity.open ? `<div class="ctk-inline"><span class="cla-presentation-status">${activity.displayMode === 'live' ? 'Auto-display · unreviewed' : 'Review first'}</span>${controls(activity.displayMode === 'live' ? 'Pause auto-display' : 'Enable unreviewed auto-display', 'display-mode', attrs + ` data-mode="${activity.displayMode === 'live' ? 'review' : 'live'}"`)}</div>` : '';
+      return `<aside class="cla-moderation" aria-label="Private teacher moderation">
+        <div class="ctk-inline"><strong>Private moderation · ${pending} pending</strong>${controls(expanded ? 'Close private review' : 'Open private review', expanded ? 'review-close' : 'review-open', attrs)}</div>
+        <p>Use a phone or a screen students cannot see. If you mirror this device, stop sharing before opening the queue.</p>${mode}
+        ${expanded ? `<ul class="cla-moderation-list" data-cla-review-list>${queue === null ? '<li>Loading private submissions…</li>' : queue.map(({ id: responseId, answer }) =>
+          `<li><span>${esc(answer)}</span><div class="ctk-inline"><small>Not displayed</small>${controls('Approve & publish', 'approve', attrs + ` data-response="${esc(responseId)}"`, true)}</div></li>`).join('') || '<li>No pending submissions.</li>'}</ul>` : ''}
+        </aside>`;
     }
 
     markup(kind, projected = false) {
+      if (this.reviewOpen && !this.reviewTarget()) this.resetPrivateReview();
       const activity = this.current(kind);
       if (!activity && projected) return '<p class="ctk-muted">Open this activity from Edit tool to display it here.</p>';
       if (!this.classKey) return '<p class="ctk-notice">Choose a class to open a Live Activity.</p>';
@@ -347,7 +381,7 @@
         <div class="ctk-inline"><span class="ctk-badge">${activity.open ? 'Live' : 'Closed'}</span>
         ${kind === 'flash' ? `<span>Question ${activity.round + 1}</span>${activity.open ? timer(activity.endsAt) : ''}` : ''}
         ${kind === 'brain' ? '' : `<span>${activity.total} ${kind === 'parking' ? 'question' : 'response'}${activity.total === 1 ? '' : 's'}</span>`}</div>
-        <h3>${esc(activity.prompt)}</h3>${projected ? this.presentationControls(kind, activity) : ''}${choiceList}${resultMarkup(activity, projected)}${teacherQuestion}${action}
+        <h3>${esc(activity.prompt)}</h3>${projected ? this.presentationControls(kind, activity) : this.privateReviewMarkup(kind, activity)}${choiceList}${resultMarkup(activity, projected)}${teacherQuestion}${action}
         ${feedback ? `<p class="ctk-notice" role="status">${esc(feedback)}</p>` : ''}</section>${setup}`;
     }
 
@@ -368,11 +402,17 @@
 
     async act(action, dataset) {
       if (action === 'review-open' || action === 'review-close') {
+        if (this.host.overlay || this.host.presentationTool) return;
         const selected = this.current(dataset.kind);
-        if (!selected || !['cloud', 'parking'].includes(selected.kind)) return;
-        this.reviewOpen = action === 'review-open';
-        this.reviewActivityId = this.reviewOpen ? selected.id : '';
+        if (!selected || this.host.state.view !== selected.kind || !['cloud', 'parking'].includes(selected.kind)) return;
+        this.resetPrivateReview();
+        if (action === 'review-open' && !this.host.state.offline) {
+          this.reviewOpen = true;
+          this.reviewActivityId = selected.id;
+          delete this.requests.activities;
+        }
         this.host.render();
+        await this.refresh('activities');
         return;
       }
       if (action === 'draft-add' || action === 'draft-remove') {
@@ -386,6 +426,9 @@
       const key = this.classKey;
       const { kind, response, student, operation, mode } = dataset;
       const activity = this.current(kind);
+      if ((this.host.overlay || this.host.presentationTool) &&
+          (['approve', 'hide'].includes(action) || (action === 'display-mode' && mode === 'live'))) return;
+      if (action === 'approve' && this.reviewTarget() !== activity?.id) return;
       if (action === 'discuss') {
         this.discussion = response;
         this.host.openPresentation();
