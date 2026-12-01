@@ -285,6 +285,7 @@ async function main(){
     check(await teacherPage.locator('.qb-class-step [data-qp-class]').count()===1,'teacher can choose class in modal');
     check(await teacherPage.locator('button[data-qp="quiz-launch"]').isDisabled(),'quiz cannot launch without class');
     check(await teacherPage.locator('[data-qp="quiz-mode"]').count()===3,'teacher visibly sees ready questions, AI topic and PDF');
+    check(await teacherPage.locator('.qb-studio-overview').count()===1,'teacher has dedicated assessment summary');
     await teacherPage.locator('[data-qp="quiz-mode"][data-value="ai"]').click();
     await teacherPage.locator('[data-qb-topic]').fill('Ecosystems');
     await teacherPage.locator('[data-qp="quiz-generate"]').click();
@@ -293,7 +294,10 @@ async function main(){
     await teacherPage.locator('[data-qp="quiz-review"]').click();
     await teacherPage.locator('[data-qp="quiz-approve"]').click();
     check(await teacherPage.locator('.qb-review .qb-answer-private').count()===3,'AI answers are shown only in private review');
+    check(await teacherPage.locator('.qb-private-option').count()===12,'private review shows all answer options');
     await teacherPage.locator('[data-qp="quiz-mode"][data-value="pdf"]').click();
+    await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().loaded===true,null,{timeout:15000});
+    check(await teacherPage.locator('[data-qp="quiz-mode"][data-value="pdf"]').getAttribute('aria-pressed')==='true','asynchronous starter-pack loading must not reset the selected PDF mode');
     await teacherPage.locator('[data-qb-pdf-file]').setInputFiles({
       name:'lesson.pdf',mimeType:'application/pdf',buffer:pdfBytes
     });
@@ -312,11 +316,14 @@ async function main(){
     await teacherPage.locator('[data-qp="quiz-mode"][data-value="packs"]').click();
     await teacherPage.locator('.qb-class-step [data-qp-class]').selectOption(classKey);
     check(await teacherPage.locator('button[data-qp="quiz-launch"]').isEnabled(),'class selection enables launch');
-    await teacherPage.waitForFunction(()=>{
-      const el=document.querySelector('button[data-qp="quiz-launch"]');
-      return el&&getComputedStyle(el).backgroundColor==='rgb(53, 37, 117)';
-    },null,{timeout:7000});
-    check(await teacherPage.locator('button[data-qp="quiz-launch"]').evaluate(el=>getComputedStyle(el).backgroundColor==='rgb(53, 37, 117)'),'teacher launch follows adaptive primary');
+    // Live polling can replace the controls between independent browser evaluations.
+    // Assert the actual enabled control's rendered brand color in a single retryable read.
+    const teacherPageBrand=await teacherPage.waitForFunction(selector=>{
+      const el=document.querySelector(selector);
+      return !!(el&&!el.disabled&&getComputedStyle(el).backgroundColor==='rgb(53, 37, 117)');
+    },'button[data-qp="quiz-launch"]',{timeout:10000});
+    check(await teacherPageBrand.jsonValue()===true,'teacher launch follows adaptive primary');
+    await teacherPageBrand.dispose();
     await teacherPage.locator('button[data-qp="quiz-launch"]').click({timeout:10000});
     await teacherPage.locator('.qb-lobby [data-qp="quiz-start"]').waitFor({timeout:15000});
     await studentPage.goto(origin+'/test/quiz-student.html');
@@ -324,11 +331,14 @@ async function main(){
     await studentPage.waitForFunction(()=>Array.from(document.styleSheets).some(s=>s.href?.includes('/quickplay-brand-staging.css')));
     await studentPage.evaluate(()=>document.documentElement.style.setProperty('--ap-primary','#352575'));
     check(await studentPage.locator('.qps-banner-icon svg').count()===1,'student banner uses matching outline icon');
-    await studentPage.waitForFunction(()=>{
-      const el=document.querySelector('[data-qps-open]');
-      return el&&getComputedStyle(el).backgroundColor==='rgb(53, 37, 117)';
-    },null,{timeout:7000});
-    check(await studentPage.locator('[data-qps-open]').evaluate(el=>getComputedStyle(el).backgroundColor==='rgb(53, 37, 117)'),'student join follows adaptive primary');
+    // Live polling can replace the controls between independent browser evaluations.
+    // Assert the actual enabled control's rendered brand color in a single retryable read.
+    const studentPageBrand=await studentPage.waitForFunction(selector=>{
+      const el=document.querySelector(selector);
+      return !!(el&&!el.disabled&&getComputedStyle(el).backgroundColor==='rgb(53, 37, 117)');
+    },'[data-qps-open]',{timeout:10000});
+    check(await studentPageBrand.jsonValue()===true,'student join follows adaptive primary');
+    await studentPageBrand.dispose();
     await studentPage.locator('[data-qps-open]').click();
     await studentPage.locator('.qps-quiz-lobby').waitFor({timeout:5000});
     await teacherPage.locator('[data-qp="quiz-start"]').click();
@@ -366,6 +376,8 @@ async function main(){
     await teacherPage.locator('.qp-card button').click({timeout:10000});
     await teacherPage.locator('button[data-qp="game"][data-game="quiz"]').click({timeout:10000});
     await teacherPage.locator('[data-qp="quiz-mode"][data-value="pdf"]').click();
+    await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().loaded===true,null,{timeout:15000});
+    check(await teacherPage.locator('[data-qp="quiz-mode"][data-value="pdf"]').getAttribute('aria-pressed')==='true','asynchronous starter-pack loading must not reset the selected PDF mode');
     await teacherPage.locator('[data-qb-pdf-file]').setInputFiles({
       name:'synthetic-grade8-graph.pdf',mimeType:'application/pdf',buffer:mathLessonPdf()
     });
@@ -379,6 +391,9 @@ async function main(){
       console.error('VISUAL PDF DIAGNOSTIC (no lesson material):',JSON.stringify(state),'pageErrors:',errors.join(' | '));
       throw e;
     });
+    await teacherPage.locator('[data-qp="quiz-pdf-all"]').click();
+    check(await teacherPage.locator('[data-qp="quiz-pdf-toggle"][data-value="1"]').getAttribute('aria-pressed')==='true','select-all includes the lesson page');
+    await teacherPage.locator('[data-qp="quiz-pdf-none"]').click();
     await teacherPage.locator('[data-qp="quiz-pdf-toggle"][data-value="1"]').click();
     check(await teacherPage.locator('[data-qp="quiz-pdf-toggle"][data-value="1"]').getAttribute('aria-pressed')==='true','teacher selected page');
     check((await teacherPage.locator('.qb-gallery-thumb img').first().getAttribute('src')).startsWith('data:image/jpeg;base64,'),'PDF page rendered locally');

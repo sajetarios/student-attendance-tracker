@@ -111,3 +111,14 @@ test('long assessments accept 100 items, reject 101 and retain expanded question
  assert.throws(()=>validate([...items,items[0]]),/1 to 100/);
  assert.equal(settingsFor('quiz',{questions:items,durationSeconds:120}).durationSeconds,120);
 });
+
+test('Quiz Studio has an adaptive workspace, private answer cards, and multi-page batching controls',()=>{
+ const script=fs.readFileSync(path.join(__dirname,'../public/quickplay-quiz-battle-staging.js'),'utf8');
+ const css=fs.readFileSync(path.join(__dirname,'../public/quickplay-quiz-battle-staging.css'),'utf8');
+ assert.match(script,/qb-studio-layout/);
+ assert.match(script,/qb-studio-overview/);
+ assert.match(script,/quiz-pdf-all/);
+ assert.match(script,/selected\.slice\(cursor\*2,cursor\*2\+2\)/);
+ assert.match(script,/state\.review\?'<div class="qb-private-choices"/);
+ assert.match(css,/grid-template-areas:"workspace summary" "review summary"/);
+});
