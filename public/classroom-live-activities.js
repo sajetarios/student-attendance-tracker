@@ -288,6 +288,42 @@
         + (kind === 'pulse' ? choices.map((choice) => input('Choice ' + choice, choice, draft[choice], 120)).join('') : '');
     }
 
+    presentationControls(kind, activity) {
+      if (!activity || !['cloud', 'parking', 'pulse', 'confidence'].includes(kind)) return '';
+      const attrs = `data-kind="${kind}"${this.waiting || this.host.state.offline ? ' disabled' : ''}`;
+      const tools = [];
+      if (activity.open && kind === 'cloud') {
+        const auto = activity.displayMode === 'live';
+        tools.push(`<span class="cla-presentation-status">${auto ? '● Live words' : '◉ Review first'}</span>`);
+        tools.push(controls(auto ? 'Pause auto-display' : 'Auto-display new words',
+          'display-mode', attrs + ` data-mode="${auto ? 'review' : 'live'}"`));
+      }
+      if (activity.open && ['pulse', 'confidence'].includes(kind)) {
+        const live = activity.liveResults;
+        tools.push(`<span class="cla-presentation-status">${live ? '● Live results' : '◉ Results hidden'}</span>`);
+        tools.push(controls(live ? 'Hide live results' : 'Show live results',
+          'results-mode', attrs + ` data-mode="${live ? 'hidden' : 'live'}"`));
+      }
+      const responses = activity.responses || [];
+      const reviewable = kind === 'cloud' || kind === 'parking';
+      const pending = responses.filter((item) => !item.approved).length;
+      const expanded = reviewable && this.reviewOpen && this.reviewActivityId === activity.id;
+      if (reviewable) tools.push(controls(
+        expanded ? 'Close moderation' : `Review submissions${pending ? ` (${pending})` : ''}`,
+        expanded ? 'review-close' : 'review-open', attrs));
+      if (!tools.length) return '';
+      const reviewList = expanded ? `<aside class="cla-moderation" aria-label="Teacher moderation panel">
+        <strong>Teacher moderation</strong>
+        <p>Visible to everyone watching this screen while open. Unpublished words and questions are hidden from the normal Classroom View.</p>
+        <ul class="cla-moderation-list" data-cla-review-list>${responses.slice(-80).reverse().map(({ id: responseId, answer, approved }) =>
+          `<li><span>${esc(answer)}</span><div class="ctk-inline"><small>${approved ? 'Displayed' : 'Not displayed'}</small>
+          ${controls(approved ? 'Hide' : 'Show', approved ? 'hide' : 'approve',
+            attrs + ` data-response="${esc(responseId)}"`)}</div></li>`).join('') || '<li>No responses submitted yet.</li>'}</ul>
+      </aside>` : '';
+      return `<div class="cla-presenter-controls" aria-label="Live activity teacher controls">
+        <div class="cla-live-actions">${tools.join('')}</div>${reviewList}</div>`;
+    }
+
     markup(kind, projected = false) {
       const activity = this.current(kind);
       if (!activity && projected) return '<p class="ctk-muted">Open this activity from Edit tool to display it here.</p>';
@@ -311,7 +347,7 @@
         <div class="ctk-inline"><span class="ctk-badge">${activity.open ? 'Live' : 'Closed'}</span>
         ${kind === 'flash' ? `<span>Question ${activity.round + 1}</span>${activity.open ? timer(activity.endsAt) : ''}` : ''}
         ${kind === 'brain' ? '' : `<span>${activity.total} ${kind === 'parking' ? 'question' : 'response'}${activity.total === 1 ? '' : 's'}</span>`}</div>
-        <h3>${esc(activity.prompt)}</h3>${choiceList}${resultMarkup(activity, projected)}${teacherQuestion}${action}
+        <h3>${esc(activity.prompt)}</h3>${projected ? this.presentationControls(kind, activity) : ''}${choiceList}${resultMarkup(activity, projected)}${teacherQuestion}${action}
         ${feedback ? `<p class="ctk-notice" role="status">${esc(feedback)}</p>` : ''}</section>${setup}`;
     }
 
@@ -331,6 +367,14 @@
     }
 
     async act(action, dataset) {
+      if (action === 'review-open' || action === 'review-close') {
+        const selected = this.current(dataset.kind);
+        if (!selected || !['cloud', 'parking'].includes(selected.kind)) return;
+        this.reviewOpen = action === 'review-open';
+        this.reviewActivityId = this.reviewOpen ? selected.id : '';
+        this.host.render();
+        return;
+      }
       if (action === 'draft-add' || action === 'draft-remove') {
         const items = this.draft('flash').items;
         if (action === 'draft-add' && items.length < 10) items.push({ mode: 'boolean', prompt: '', answer: 'True' });
@@ -340,7 +384,7 @@
       }
       if (this.waiting || !this.api || !this.classKey || this.host.state.offline) return;
       const key = this.classKey;
-      const { kind, response, student, operation } = dataset;
+      const { kind, response, student, operation, mode } = dataset;
       const activity = this.current(kind);
       if (action === 'discuss') {
         this.discussion = response;
@@ -378,7 +422,7 @@
             draft.questionIntent = answer; draft.questionId = id();
           }
           await this.hydrate('/activities/' + activity.id + '/action', {
-            action, round: activity.round, responseId: response || draft.questionId, answer
+            action, round: activity.round, responseId: response || draft.questionId, answer, mode
           });
           if (action === 'add') { draft.question = ''; delete draft.questionIntent; }
         }
