@@ -93,15 +93,19 @@ function starterBoard(){
   (state.aiDraft?'<p class="qb-ai-review">AI draft — check every answer key and explanation before approving.</p>'+
    '<button type="button" class="qp-btn qp-btn-accent" data-qp="quiz-approve" '+(validQuestions()&&state.reviewedOnce?'':'disabled')+'>'+
    (state.approved?'✓ Approved':'✓ Approve reviewed questions')+'</button>':'')+'</div>':'';
- const canLaunch=state.approved&&validQuestions();
+ const classReady=!!window.AttendigoClassroomToolkit?.getSelectedClass?.();
+ const canLaunch=classReady&&state.approved&&validQuestions();
+ const classPicker=window.AttendigoQuickPlayLiveStaging?.classSelector({game:'quiz'})||
+   '<p class="qb-error">Class selection is currently unavailable.</p>';
  return '<span class="qp-playtitle">READY IN UNDER A MINUTE</span>'+
   '<div class="qp-board-heading">🏆 Build your battle</div>'+
   '<p class="qp-small">Start with trusted questions—no questionnaire to prepare. Keep answer review private if you are projecting this screen.</p>'+
+  '<div class="qb-class-step">'+classPicker+'</div>'+
   menu+settings+(state.loading?'<p class="qb-loading">Loading questions…</p>':state.mode==='packs'?library:ai)+
   reviews+(state.error?'<p class="qb-error" role="status">'+esc(state.error)+'</p>':'')+
   '<div class="qp-actions qb-launch">'+
   '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-launch"'+(!canLaunch?' disabled':'')+
-  '>🚀 Launch live Quiz Battle</button></div>';
+  '>'+(classReady?'🚀 Launch live Quiz Battle':'Choose a class to launch')+'</button></div>';
 }
 function editForm(index){
  const q=state.questions[index];
