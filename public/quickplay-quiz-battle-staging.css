@@ -144,3 +144,38 @@
 .qp-dialog .qb-pdf-selected span{flex:1;min-width:170px;overflow-wrap:anywhere}
 .qp-dialog .qb-pdf-change{flex:0 0 auto;min-height:40px;border:1px solid #6fafa1;background:#fff;color:#145e57;font-size:13px;font-weight:900}
 .qp-dialog .qb-pdf-change:focus-visible{outline:3px solid #eab64f;outline-offset:2px}
+
+/* Visual PDF maker: consistent AttendiGo teal/navy, compact iPad-friendly page selector. */
+.qp-dialog .qb-visual-status{background:#e8f7f1;border:1px solid #a2d9c4;border-radius:14px;
+  padding:13px 15px;color:#185e52;font-size:14px;line-height:1.55;margin:12px 0}
+.qp-dialog .qb-visual-picker{border:1px solid #cbdde6;background:#f4f9fc;border-radius:16px;
+ padding:14px;display:grid;gap:12px;margin:12px 0}
+.qp-dialog .qb-visual-picker-heading{display:grid;gap:5px;color:#1a4763}
+.qp-dialog .qb-visual-picker-heading strong{font-size:15px;font-weight:950}
+.qp-dialog .qb-visual-picker-heading small{font-size:13px;line-height:1.4;color:#54748a}
+.qp-dialog .qb-visual-nav{display:flex;align-items:center;justify-content:space-between;gap:9px}
+.qp-dialog .qb-visual-nav .qp-btn{min-height:44px;font-size:13px}
+.qp-dialog .qb-visual-nav strong{color:#245170;font-size:14px;white-space:nowrap}
+.qp-dialog .qb-visual-selected-preview{border:1px solid #bed3df;background:#fff;
+ border-radius:12px;display:flex;justify-content:center;padding:8px;max-height:305px;overflow:auto}
+.qp-dialog .qb-visual-selected-preview img{max-width:100%;max-height:280px;width:auto;height:auto;object-fit:contain}
+.qp-dialog .qb-visual-select{min-height:44px;border:2px solid #4eaf91;color:#115e51;background:#e3f8ef}
+.qp-dialog .qb-visual-select[aria-pressed="true"]{background:#1b806c;color:white}
+.qp-dialog .qb-question-visual{max-width:610px;background:white;margin:12px auto 20px;
+ border:1px solid #cee2ec;border-radius:17px;padding:10px;box-shadow:0 8px 20px rgba(15,57,81,.08)}
+.qp-dialog .qb-question-visual img{max-width:100%;width:auto;max-height:300px;object-fit:contain;
+ display:block;margin:auto;border-radius:10px}
+.qp-dialog .qb-question-visual.qb-visual-expanded{max-width:100%}
+.qp-dialog .qb-question-visual.qb-visual-expanded img{max-height:70vh}
+.qp-dialog .qb-question-visual figcaption{display:flex;align-items:center;justify-content:space-between;
+ gap:10px;font-size:12px;color:#4b7085;margin-top:8px}
+.qp-dialog .qb-question-visual button{border:0;border-radius:8px;min-height:38px;
+ background:#e9f4f9;color:#1e5a76;font-weight:900;cursor:pointer}
+.qp-dialog .qb-preview-item .qb-question-visual{margin:9px 0}
+.qp-dialog .qb-preview-item .qb-question-visual img{max-height:165px}
+.qp-dialog .qb-question math,.qp-dialog .qb-choice-text math,.qp-dialog .qb-preview-item math{font-size:1.05em}
+.qp-dialog .qb-question-visual button:focus-visible,.qp-dialog .qb-visual-select:focus-visible{
+ outline:3px solid #f3b65b;outline-offset:2px}
+@media(max-width:530px){.qp-dialog .qb-visual-nav{flex-wrap:wrap}
+ .qp-dialog .qb-visual-nav .qp-btn{padding:8px 11px}
+ .qp-dialog .qb-question-visual{padding:7px}}
