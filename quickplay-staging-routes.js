@@ -146,6 +146,11 @@ async function transaction(pool,task){
   finally{db.release();}
 }
 function registerQuickPlayStagingRoutes(app,pool,auth){
+  // Bounded cleanup: quiz answers and correct keys are transient classroom data.
+  const cleanup=()=>pool.query("DELETE FROM quickplay_live_sessions WHERE session_id IN (SELECT session_id FROM quickplay_live_sessions WHERE expires_at<now()-interval '1 day' ORDER BY expires_at LIMIT 250)")
+    .catch(err=>console.warn('QuickPlay cleanup skipped:',err.message));
+  const cleanupTimer=setInterval(cleanup,60*60*1000);
+  cleanupTimer.unref?.();
   const teacher=auth.requireSchoolRoles('TEACHER');
   const student=(req,res,next)=>req.auth?.type==='STUDENT'?next():res.status(403).json({error:'Student Portal session required.'});
   function route(method,url,role,fn){
