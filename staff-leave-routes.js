@@ -43,7 +43,7 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
   leaveType:r.leave_type,creditAccount:r.credit_account,startDate:r.start_date,
   endDate:r.end_date,leaveSession:r.leave_session||'FULL',reason:r.reason,details:r.details,commutation:r.commutation,
   status:r.status,statusLabel:statusLabelFor(r),filingBasis:r.filing_basis||'STANDARD',submittedAt:r.submitted_at,headNote:r.head_note||'',
-  adminNote:r.admin_note||'',certifiedWorkingDays:r.certified_working_days,
+  adminNote:r.admin_note||'',disapprovalReason:r.status==='REJECTED'&&!r.external_reference?r.admin_note||'':'',certifiedWorkingDays:r.certified_working_days,
   externalReference:r.external_reference||'',externalApprover:r.external_approver||'',
   externalApproverPosition:r.external_approver_position||'',externalApprovedOn:r.external_approved_on,
   headReviewedAt:r.head_decided_at,adminReviewedAt:r.admin_reviewed_at,
@@ -316,21 +316,25 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
  app.post('/api/staff-leave/requests/:id/admin-review',...auth,(req,res)=>stagedDecision(req,res,'ADMIN'));
  app.post('/api/staff-leave/requests/:id/external-decision',...auth,async(req,res)=>{
   const decision=String(req.body?.decision||'').toUpperCase(),
+   directReject=decision==='REJECT'&&req.body?.recordPrincipalDisapproval===true,
    reference=String(req.body?.approvalReference||'').trim(),
    approver=String(req.body?.approverName||'').trim(),
    position=String(req.body?.approverPosition||'').trim(),
    approvedOn=String(req.body?.approvedOn||''),
    days=positiveDays(req.body?.certifiedWorkingDays),
    note=String(req.body?.note||'').trim();
-  if(!UUID.test(req.params.id)||!['APPROVE','REJECT'].includes(decision)||
-    reference.length<3||reference.length>120||approver.length<3||approver.length>120||
-    position.length<3||position.length>120||!dateOk(approvedOn)||note.length>1000||
-    (decision==='APPROVE'&&!days))
-   return res.status(400).json({error:'Official decision, date, document reference, approving official/position, and certified working days are required.'});
+  if(!UUID.test(req.params.id)||!['APPROVE','REJECT'].includes(decision)||note.length>1000)
+   return res.status(400).json({error:'Valid leave request, decision and short note required.'});
+  if(directReject){
+   if(req.auth.role!=='PRINCIPAL')return res.status(403).json({error:'Only the authorized Principal may record their own staff leave disapproval.'});
+   if(note.length<3)return res.status(400).json({error:'Enter the reason for disapproval.'});
+  }else if(reference.length<3||reference.length>120||approver.length<3||approver.length>120||
+    position.length<3||position.length>120||!dateOk(approvedOn)||(decision==='APPROVE'&&!days))
+   return res.status(400).json({error:decision==='APPROVE'?'Official decision, date, document reference, approving official/position, and certified working days are required.':'Official decision date, document reference and authorized official/position are required.'});
   const c=await pool.connect();
   try{
    await c.query('BEGIN');
-   if(decision==='APPROVE')await coverage.lockCoverage(c,req.auth.schoolId);
+   if(decision==='APPROVE'||directReject)await coverage.lockCoverage(c,req.auth.schoolId);
    const row=await getStaff(req,res,req.params.id,true,c);
    if(!row){await c.query('ROLLBACK');return;}
    if(!allowReviewer(req.auth.role,req.auth.userId,req.auth.departmentId,row,'EXTERNAL')){
@@ -345,13 +349,27 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
     if(!signed.rowCount){await c.query('ROLLBACK');return res.status(409).json({error:'The principal requires a signed official approval or disapproval document before the decision can be recorded.'});}
    }
    if(decision==='REJECT'){
-    await c.query('UPDATE staff_leave_requests SET status=\'REJECTED\',external_reference=$3,external_approver=$4,external_approver_position=$5,external_approved_on=$6,verified_by_user_id=$7,verified_at=now(),revision=revision+1 WHERE school_id=$1 AND request_id=$2',
-     [req.auth.schoolId,row.request_id,reference,approver,position,approvedOn,req.auth.userId]);
-    await audit(c,req,'LEAVE_EXTERNAL_DISAPPROVED',row.request_id,{approvalReference:reference});
+    if(directReject){
+     // Use the authenticated, active Principal's identity, never supplied official details.
+     // Null reference means no separate document reference was encoded; no signature is created.
+     const officer=await c.query("SELECT display_name,teacher_position FROM school_users WHERE school_id=$1 AND user_id=$2 AND role='PRINCIPAL' AND active=TRUE",[req.auth.schoolId,req.auth.userId]);
+     const official=officer.rows[0];
+     if(!official?.display_name?.trim()){await c.query('ROLLBACK');return res.status(403).json({error:'The authorized Principal account is unavailable.'});}
+     const date=manilaToday(),officialName=official.display_name.trim(),officialPosition=String(official.teacher_position||'').trim()||'School Principal';
+     await c.query("UPDATE staff_leave_requests SET status='REJECTED',external_reference=NULL,external_approver=$3,external_approver_position=$4,external_approved_on=$5,verified_by_user_id=$6,verified_at=now(),admin_note=$7,revision=revision+1 WHERE school_id=$1 AND request_id=$2",
+      [req.auth.schoolId,row.request_id,officialName,officialPosition,date,req.auth.userId,note]);
+     // The department's provisional plan remains historical audit evidence and cannot activate.
+     const cancelledOffers=await cancelPendingOffers(c,req.auth.schoolId,{source:'LEAVE',requestId:row.request_id});
+     await audit(c,req,'LEAVE_EXTERNAL_DISAPPROVED',row.request_id,{decisionMode:'PRINCIPAL_RECORDED',reason:note,recordedOn:date,priorSchoolReviewNote:row.admin_note||null,cancelledOffers});
+    }else{
+     await c.query('UPDATE staff_leave_requests SET status=\'REJECTED\',external_reference=$3,external_approver=$4,external_approver_position=$5,external_approved_on=$6,verified_by_user_id=$7,verified_at=now(),revision=revision+1 WHERE school_id=$1 AND request_id=$2',
+      [req.auth.schoolId,row.request_id,reference,approver,position,approvedOn,req.auth.userId]);
+     await audit(c,req,'LEAVE_EXTERNAL_DISAPPROVED',row.request_id,{approvalReference:reference,...(note?{reason:note}:{})});
+    }
     await notifyLeaveTransition(c,{schoolId:req.auth.schoolId,requestId:row.request_id,
-     staffUserId:row.staff_user_id,departmentId:row.department_id,requesterRole:row.requester_role,status:'REJECTED'});
+     staffUserId:row.staff_user_id,departmentId:row.department_id,requesterRole:row.requester_role,status:'REJECTED',decisionReasonAvailable:directReject});
     await c.query('COMMIT');
-    return res.json({status:'REJECTED',notice:'External disapproval recorded. Attendance remains unchanged.'});
+    return res.json({status:'REJECTED',notice:directReject?'Leave disapproved. The teacher has been notified; attendance and timetable remain unchanged.':'External disapproval recorded. Attendance remains unchanged.'});
    }
    const maxSpan=dateSpan(row.start_date,row.end_date);
    if(maxSpan&&days>maxSpan){

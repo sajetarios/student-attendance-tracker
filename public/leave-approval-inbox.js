@@ -125,9 +125,9 @@
  }
  function officialForm(request,ctx){
   const form=make('form','leave-inbox-review-form');
-  form.append(make('h4',null,'Record authorized official decision'));
-  form.append(make('p','leave-help',
-   'This records a decision already signed by the authorized DepEd official. It does not digitally approve, sign, or grant approval authority.'));
+  const title=make('h4',null,'Record authorized official decision');
+  const help=make('p','leave-help');
+  form.append(title,help);
   const selectLabel=make('label','leave-inbox-field');
   selectLabel.append(make('span',null,'Official decision'));
   const select=make('select');select.name='decision';
@@ -135,26 +135,51 @@
    const o=make('option',null,label);o.value=value;select.append(o);
   });
   selectLabel.append(select);form.append(selectLabel);
-  form.append(createInput('Official approval / decision reference','text','approvalReference',true,{maxLength:120}));
-  form.append(createInput('Name of authorized official','text','approverName',true,{maxLength:120}));
-  form.append(createInput('Official position','text','approverPosition',true,{maxLength:120}));
-  form.append(createInput('Date of official decision','date','approvedOn'));
-  const working=createInput('Verified working days (for approved leave)','number','certifiedWorkingDays',true,{step:'0.001',min:'0.001'});
+  const reference=createInput('Official approval / decision reference','text','approvalReference',true,{maxLength:120});
+  const name=createInput('Name of authorized official','text','approverName',true,{maxLength:120});
+  const position=createInput('Official position','text','approverPosition',true,{maxLength:120});
+  const decisionDate=createInput('Date of official decision','date','approvedOn');
+  const working=createInput('Verified working days','number','certifiedWorkingDays',true,{step:'0.001',min:'0.001'});
   if(request.leaveSession&&request.leaveSession!=='FULL'){working.querySelector('input').value='0.5';working.querySelector('input').readOnly=true;}
-  form.append(working);
   const proof=createInput('Signed official decision (PDF, JPG, PNG; 4 MB max)','file','file',false,{accept:'.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png'});
-  form.append(proof);
-  form.append(createInput('Notes (optional)','textarea','note',false,{maxLength:1000}));
-  const sync=()=>{working.querySelector('input').required=select.value==='APPROVE';};
-  select.addEventListener('change',sync);sync();
+  const note=createInput('Notes (optional)','textarea','note',false,{maxLength:1000});
+  form.append(reference,name,position,decisionDate,working,proof,note);
   const submit=make('button','leave-primary','Verify and record official decision');
   submit.type='submit';form.append(submit);
+  const principalDisapproval=()=>ctx.user.role==='PRINCIPAL'&&select.value==='REJECT';
+  function showField(wrap,show,required){
+   wrap.hidden=!show;wrap.style.display=show?'':'none';
+   const input=wrap.querySelector('input');input.disabled=!show;input.required=show&&required;
+  }
+  const sync=()=>{
+   const approving=select.value==='APPROVE',direct=principalDisapproval();
+   for(const field of [reference,name,position,decisionDate])showField(field,!direct,true);
+   showField(working,approving,true);
+   showField(proof,!direct,false);
+   note.querySelector('span').textContent=direct?'Reason for disapproval (required)':'Notes (optional)';
+   const remarks=note.querySelector('textarea');remarks.required=direct;remarks.minLength=direct?3:0;
+   remarks.placeholder=direct?'Enter the reason for disapproving this leave request.':'';
+   title.textContent=direct?'Disapprove leave':'Record authorized official decision';
+   help.textContent=direct
+    ?'Only confirm a disapproval you have made and signed as the authorized official. Your name, position and recording date are captured automatically. AttendiGo does not create a signature or grant approval authority.'
+    :'This records a decision already signed by the authorized DepEd official. It does not digitally approve, sign, or grant approval authority.';
+   submit.textContent=direct?'Confirm disapproval':approving?'Verify and record approval':'Verify and record official disapproval';
+   form.onDecisionChange?.(select.value);
+  };
+  select.addEventListener('change',sync);sync();
   form.addEventListener('submit',event=>{
    event.preventDefault();
    if(!form.reportValidity())return;
    const data=new FormData(form);
-   const officialDecision=safeText(data.get('decision'));
-   const days=Number(data.get('certifiedWorkingDays'));
+   const officialDecision=safeText(data.get('decision')),reason=safeText(data.get('note')).trim();
+   if(principalDisapproval()){
+    if(reason.length<3){notify(ctx.message,'Enter a reason for disapproval.',true);return;}
+    void ctx.action('Recording disapproval',()=>ctx.call('/requests/'+request.requestId+'/external-decision','POST',{
+     decision:'REJECT',recordPrincipalDisapproval:true,note:reason
+    }));
+    return;
+   }
+   const days=officialDecision==='APPROVE'?Number(data.get('certifiedWorkingDays')):null;
    const file=data.get('file');
    if(officialDecision==='APPROVE'&&(!(file instanceof File)||!file.size)){
     notify(ctx.message,'Attach the signed official approval before finalizing.',true);
@@ -167,8 +192,7 @@
      decision:officialDecision,approvalReference:safeText(data.get('approvalReference')).trim(),
      approverName:safeText(data.get('approverName')).trim(),
      approverPosition:safeText(data.get('approverPosition')).trim(),
-     approvedOn:safeText(data.get('approvedOn')),certifiedWorkingDays:days,
-     note:safeText(data.get('note')).trim()
+     approvedOn:safeText(data.get('approvedOn')),certifiedWorkingDays:days,note:reason
     });
    });
   });
@@ -265,6 +289,8 @@
   if(record.status==='DECLINED_HEAD'){
    article.append(make('p','leave-help','Department Head declined this application. Internal review is closed; no official leave disapproval has been recorded.'));
   }
+  if(record.disapprovalReason)article.append(make('p','leave-help','Reason for disapproval: '+record.disapprovalReason));
+  let decisionForm=null;
   if(record.actions?.recommend||record.actions?.schoolReview||record.actions?.recordOfficialDecision){
    const details=make('details','leave-approval leave-inbox-action');
    const summary=make('summary',null,record.actions.recommend?'Review department recommendation':
@@ -272,7 +298,7 @@
    details.append(summary);
    if(record.actions.recommend){const form=reviewForm(record,'HEAD',ctx);details.append(form);details.addEventListener('toggle',()=>{if(details.open)void form.loadClassCoverage?.();});}
    else if(record.actions.schoolReview)details.append(reviewForm(record,'ADMIN',ctx));
-   else details.append(officialForm(record,ctx));
+   else {decisionForm=officialForm(record,ctx);details.append(decisionForm);}
    article.append(details);
   }else if(record.status==='PENDING_EXTERNAL' && !record.own){
    article.append(make('p','leave-help','Awaiting an officially signed decision. No final approval has been recorded.'));
@@ -280,6 +306,7 @@
   if(!record.actions?.recommend&&['APPROVED','PENDING_HEAD','PENDING_ADMIN','PENDING_EXTERNAL'].includes(record.status)){
    const classCoverage=coveragePanel(record,ctx,{assign:ctx.user.role==='DEPARTMENT_HEAD'&&record.status==='APPROVED'&&!record.own});
    article.append(classCoverage.panel);
+   if(decisionForm)decisionForm.onDecisionChange=decision=>{if(decision==='REJECT')classCoverage.panel.open=false;};
   }
   if(record.actions?.revise){const details=make('details','leave-approval leave-inbox-action');details.append(make('summary',null,'Record authorized cancellation / amendment'),revisionForm(record,ctx));article.append(details);}
   return article;

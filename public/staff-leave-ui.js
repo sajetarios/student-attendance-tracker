@@ -495,7 +495,8 @@
         r.filingBasis==='ADVANCE'?'Submitted in advance':r.filingBasis==='DURING_ABSENCE'?
         'Submitted during absence':'Submission date not classified')+
        ' · Leave credits are maintained in the school\'s external HR system.</p>':'')+
-     (r.externalReference?'<p>Approval reference: '+esc(r.externalReference)+'</p>':'')+
+     (r.status==='REJECTED'&&r.disapprovalReason?'<p class="leave-help">Reason for disapproval: '+esc(r.disapprovalReason)+'</p>':'')+
+     (r.externalReference?'<p>Decision reference: '+esc(r.externalReference)+'</p>':'')+
      '<div class="leave-actions"></div>';
     const buttons=card.querySelector('.leave-actions');
     const classCoverage=['APPROVED','PENDING_HEAD','PENDING_ADMIN','PENDING_EXTERNAL'].includes(r.status)

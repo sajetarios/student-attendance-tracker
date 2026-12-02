@@ -66,6 +66,7 @@ function publicInboxRecord(r,auth){
   schoolReviewedAt:r.admin_reviewed_at||null,
   officialDecisionAt:r.external_approved_on||null,
   officialReference:own||['SCHOOL_ADMIN','PRINCIPAL'].includes(auth.role)?r.external_reference||null:null,
+  disapprovalReason:(own||['SCHOOL_ADMIN','PRINCIPAL'].includes(auth.role))&&r.status==='REJECTED'&&!r.external_reference?r.admin_note||'':'',
   own,actions
  };
 }
@@ -83,7 +84,7 @@ const statusMessage=status=>({
  * Notifications contain no illness, medical reason, leave subtype, salary, or attachment data.
  * They do not give the named recipient approval authority.
  */
-async function notifyLeaveTransition(client,{schoolId,requestId,staffUserId,departmentId,requesterRole,status}){
+async function notifyLeaveTransition(client,{schoolId,requestId,staffUserId,departmentId,requesterRole,status,decisionReasonAvailable=false}){
  if(!STATUS_LABELS[status])return;
  const baseKey='leave:'+requestId+':'+status;
  const url=requesterRole==='PRINCIPAL'?'/principal.html':'/portal.html#leaveManagement';
@@ -95,7 +96,7 @@ async function notifyLeaveTransition(client,{schoolId,requestId,staffUserId,depa
   status==='DECLINED_HEAD'?'Leave request not endorsed by department':'Leave request updated';
  await client.query(
   "SELECT attendigo_notify($1,'SCHOOL_USER',$2,$3,'REQUEST',$4,$5,'Leave',$6,$7,$8,TRUE)",
-  [schoolId,staffUserId,baseKey+':requester',title,statusMessage(status),requestId,status,url]
+  [schoolId,staffUserId,baseKey+':requester',title,decisionReasonAvailable&&status==='REJECTED'?'Your leave request was disapproved. Open your application to view the reason.':statusMessage(status),requestId,status,url]
  );
  if(!status.startsWith('PENDING_'))return;
  let filter;
