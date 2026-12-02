@@ -63,7 +63,7 @@ function registerMissingScanRoutes(app,pool,{authenticateSchoolClient,requireSch
   'JOIN school_departments d ON d.school_id=r.school_id AND d.department_id=r.department_id';
  async function getRow(c,req,id,lock=false){
   if(!UUID.test(id))return null;
-  const q=await c.query('SELECT r.*,u.role AS requester_role FROM staff_missing_scan_requests r JOIN school_users u ON u.school_id=r.school_id AND u.user_id=r.staff_user_id WHERE r.school_id=$1 AND r.request_id=$2'+(lock?' FOR UPDATE OF r':''),
+  const q=await c.query('SELECT r.*,r.school_date::text AS "schoolDate",u.role AS requester_role FROM staff_missing_scan_requests r JOIN school_users u ON u.school_id=r.school_id AND u.user_id=r.staff_user_id WHERE r.school_id=$1 AND r.request_id=$2'+(lock?' FOR UPDATE OF r':''),
    [req.auth.schoolId,id]);
   return q.rows[0]||null;
  }
@@ -234,14 +234,14 @@ function registerMissingScanRoutes(app,pool,{authenticateSchoolClient,requireSch
    if(decision==='VERIFY' && (!row.evidence_bytes || row.evidence_uploaded_by!==req.auth.userId)){
     await c.query('ROLLBACK');return res.status(409).json({error:'Upload your department logbook evidence before verification.'});
    }
-   if(decision==='VERIFY' && (typeof row.school_date==='string'?row.school_date:row.school_date.toISOString().slice(0,10))===manilaDate() && minutes(verifiedTime)>minutes(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Manila',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()))){
+   const schoolDate=row.schoolDate;
+   if(decision==='VERIFY' && schoolDate===manilaDate() && minutes(verifiedTime)>minutes(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Manila',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()))){
     await c.query('ROLLBACK');return res.status(409).json({error:'The verified departure/arrival time cannot be in the future.'});
    }
    if(decision==='VERIFY' && await verifiedSlot(c,req.auth.schoolId,row.staff_user_id,
-     typeof row.school_date==='string'?row.school_date:row.school_date.toISOString().slice(0,10),row.slot)){
+     schoolDate,row.slot)){
     await c.query('ROLLBACK');return res.status(409).json({error:'An official DTR time is already recorded. A second correction is not allowed.'});
    }
-   const schoolDate=typeof row.school_date==='string'?row.school_date:row.school_date.toISOString().slice(0,10);
    await c.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',[String(req.auth.schoolId),String(row.staff_user_id)]);
    await c.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',
     [String(req.auth.schoolId),String(row.staff_user_id)+':'+schoolDate+':'+row.slot]);
