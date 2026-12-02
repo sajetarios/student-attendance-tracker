@@ -28,7 +28,7 @@ async function affectedPeriods(db,schoolId,row,session){
   WITH effective AS (
    SELECT p.period_id,p.period_name,p.grade_level,p.section,p.department_id,days.class_date::date AS class_date,
     COALESCE(a.start_time,p.start_time) AS starts,COALESCE(a.end_time,p.end_time) AS ends,
-    a.adjustment_id,a.reason_type,a.notes,
+    a.adjustment_id,a.reason_type,a.notes,a.coverage_ack_status,
     COALESCE(a.teacher_user_id,sub.substitute_teacher_user_id,reg.teacher_user_id) AS effective_teacher,
     reg.teacher_user_id AS original_teacher
    FROM class_periods p
@@ -54,7 +54,7 @@ async function affectedPeriods(db,schoolId,row,session){
     e.period_name AS "periodName",e.grade_level AS "gradeLevel",e.section,e.department_id AS "departmentId",
     to_char(e.starts,'HH24:MI') AS "startTime",to_char(e.ends,'HH24:MI') AS "endTime",
     e.effective_teacher AS "effectiveTeacherId",e.original_teacher AS "originalTeacherId",
-    u.display_name AS "effectiveTeacherName",
+    u.display_name AS "effectiveTeacherName",e.coverage_ack_status AS "coverageAckStatus",
     (e.effective_teacher=$2 AND e.adjustment_id IS NULL AND e.department_id=$7
       AND (e.class_date+e.starts) AT TIME ZONE 'Asia/Manila'>clock_timestamp()) AS "canAssign",
     (e.reason_type='LEAVE' AND e.notes=$8 AND e.effective_teacher<>$2) AS "assignedByRequest"

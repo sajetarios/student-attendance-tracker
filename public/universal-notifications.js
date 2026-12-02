@@ -98,6 +98,7 @@
     return status.replace(/_/g,' ');
   }
   function destination(item){
+    if(item.requestType==='CLASS_COVERAGE'&&item.status==='AWAITING_ACCEPTANCE')return null;
     if(isSchoolMemo(item))return 'memo';
     if(['STAFF_OB','OFFICIAL_BUSINESS'].includes(item.requestType)&&user.role==='PRINCIPAL')return 'staffObPrincipal';
     if(['STAFF_OB','OFFICIAL_BUSINESS'].includes(item.requestType)&&['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN'].includes(user.role))return 'staffObOwn';
@@ -182,7 +183,23 @@
     closeButton.type = 'button';
     closeButton.addEventListener('click', () => { detail.hidden = true; bell.focus(); });
     actions.append(closeButton);
-    if (destination(item)) {
+    const awaitingCoverage=user.role==='TEACHER'&&item.requestType==='CLASS_COVERAGE'&&item.status==='AWAITING_ACCEPTANCE';
+    if(awaitingCoverage){
+      const feedback=text('p','universal-route-warning','');feedback.setAttribute('role','status');card.append(feedback);
+      const controls=[];
+      for(const [decision,label] of [['ACCEPT','Accept cover'],['DECLINE','Decline cover']]){
+        const control=text('button',decision==='ACCEPT'?'primary':null,label);control.type='button';controls.push(control);
+        control.addEventListener('click',async()=>{
+          if(control.disabled)return;
+          if(decision==='DECLINE'&&!await window.AppDialog.confirm('Decline this class coverage? Your Department Head will need to assign another teacher.',{title:'Decline coverage',confirmText:'Decline'}))return;
+          controls.forEach(b=>b.disabled=true);
+          try{const result=await api('/'+encodeURIComponent(item.notificationId)+'/coverage-response',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({decision})});
+            showDetails({...item,status:result.status});document.dispatchEvent(new Event('attendigo:requests-changed'));await refresh(false);
+          }catch(error){feedback.textContent=error.message;controls.forEach(b=>b.disabled=false);}
+        });actions.append(control);
+      }
+    }
+    if (destination(item) && !awaitingCoverage) {
       const goto = text('button', 'primary', isSchoolMemo(item)?'Read memorandum':'Open related module');
       goto.type = 'button';
       goto.addEventListener('click', async () => {
@@ -199,7 +216,7 @@
     removeButton.addEventListener('click', async () => {
       if (await deleteOne(item, removeButton)) { detail.hidden = true; bell.focus(); }
     });
-    actions.append(removeButton);
+    if(!awaitingCoverage)actions.append(removeButton);
     card.append(actions);
     detail.replaceChildren(card);
     detail.hidden = false;

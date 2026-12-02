@@ -1598,6 +1598,18 @@ app.post('/api/teachers/:userId/substitutions', authenticateSchoolClient, requir
         return res.status(409).json({ error: avail.message, code: avail.reason });
       }
     }
+    const linked = await client.query(`
+      SELECT 1 FROM generate_series($4::date,$5::date,interval '1 day') d(day)
+      WHERE EXISTS(SELECT 1 FROM schedule_day_adjustments a WHERE a.school_id=$1 AND a.period_id=$3 AND a.school_date=d.day::date)
+        OR EXISTS(SELECT 1 FROM staff_form48_approved_leaves l WHERE l.school_id=$1 AND l.staff_user_id=$2 AND l.revoked_at IS NULL
+          AND d.day::date BETWEEN l.start_date AND l.end_date AND (COALESCE(l.leave_session,'FULL')='FULL' OR l.session_start IS NULL OR l.session_end IS NULL OR ($6::time<l.session_end AND $7::time>l.session_start)))
+        OR EXISTS(SELECT 1 FROM staff_leave_requests r WHERE r.school_id=$1 AND r.staff_user_id=$2 AND r.status IN ('PENDING_HEAD','PENDING_ADMIN','PENDING_EXTERNAL')
+          AND d.day::date BETWEEN r.start_date AND r.end_date)
+        OR EXISTS(SELECT 1 FROM staff_official_business_requests o WHERE o.school_id=$1 AND o.staff_user_id=$2 AND o.status IN ('APPROVED','PENDING_HEAD','PENDING_ADMIN')
+          AND o.starts_at < ((d.day::date+$7::time) AT TIME ZONE 'Asia/Manila')
+          AND (CASE WHEN o.completion_status='VERIFIED' THEN GREATEST(o.ends_at,o.completion_at) ELSE o.ends_at END) > ((d.day::date+$6::time) AT TIME ZONE 'Asia/Manila'))
+      LIMIT 1`,[req.auth.schoolId,req.params.userId,periodId,startDate,endDate,period.rows[0].start_time,period.rows[0].end_time]);
+    if(linked.rowCount){await client.query('ROLLBACK');return res.status(409).json({code:'COVERAGE_REQUEST_OWNED',error:'This class has an existing adjustment or OB/Leave request. Open the related request or timetable to manage coverage.'});}
     const overlap = await client.query(
       `SELECT 1 FROM (
          SELECT 1
@@ -1660,6 +1672,25 @@ app.post('/api/teachers/:userId/substitutions', authenticateSchoolClient, requir
     if (overlap.rowCount) {
       await client.query('ROLLBACK');
       return res.status(409).json({ error: 'The selected teacher already has an overlapping teaching or coverage assignment for this time period.' });
+    }
+    // Same-day emergency coverage shares the canonical date-specific schedule record.
+    if(req.body?.source==='coverage-monitor'){
+      if(startDate!==schoolToday||endDate!==schoolToday){await client.query('ROLLBACK');return res.status(400).json({error:'Emergency coverage is limited to today.'});}
+      const dated=await client.query(`INSERT INTO schedule_day_adjustments(school_id,period_id,school_date,adjustment_type,teacher_user_id,reason_type,notes,created_by_user_id)
+        SELECT $1,$2,$3::date,'SUBSTITUTE',$4,'OTHER','Emergency coverage',$5 FROM class_periods p
+        WHERE p.school_id=$1 AND p.period_id=$2 AND p.active AND ($3::date+p.end_time) AT TIME ZONE 'Asia/Manila'>NOW()
+          AND (NOT EXISTS(SELECT 1 FROM class_period_days w WHERE w.school_id=$1 AND w.period_id=$2)
+            OR EXISTS(SELECT 1 FROM class_period_days w WHERE w.school_id=$1 AND w.period_id=$2 AND w.weekday=EXTRACT(DOW FROM $3::date)::int)
+            OR EXISTS(SELECT 1 FROM school_calendar_exceptions ce JOIN school_calendar_exception_periods cep ON cep.school_id=ce.school_id AND cep.exception_id=ce.exception_id WHERE ce.school_id=$1 AND ce.calendar_date=$3::date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS') AND cep.period_id=$2))
+          AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=$1 AND ce.calendar_date=$3::date AND (ce.exception_type='CLOSED' OR (ce.exception_type='CLASS_SUSPENSION' AND (ce.suspension_time IS NULL OR p.end_time>ce.suspension_time)) OR (ce.exception_type='SHORTENED_DAY' AND ce.dismissal_time IS NOT NULL AND p.start_time>=ce.dismissal_time)))
+          AND NOT EXISTS(SELECT 1 FROM attendance_events e WHERE e.school_id=$1 AND e.period_id=$2 AND e.school_date=$3::date)
+          AND NOT EXISTS(SELECT 1 FROM manual_attendance_marks m WHERE m.school_id=$1 AND m.period_id=$2 AND m.school_date=$3::date)
+          AND NOT EXISTS(SELECT 1 FROM class_qr_sessions q WHERE q.school_id=$1 AND q.period_id=$2 AND q.school_date=$3::date)
+          AND NOT EXISTS(SELECT 1 FROM class_attendance_finalizations f WHERE f.school_id=$1 AND f.period_id=$2 AND f.school_date=$3::date AND f.finalized=TRUE)
+        ON CONFLICT(school_id,period_id,school_date) DO NOTHING RETURNING adjustment_id`,[req.auth.schoolId,periodId,schoolToday,substituteTeacherUserId,req.auth.userId]);
+      if(!dated.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Class ended, changed, or already has attendance. Review the existing record instead.'});}
+      await client.query(`INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details) VALUES($1,'SCHOOL',$2,'EMERGENCY_COVERAGE_ASSIGNED','schedule_day_adjustment',$3,$4::jsonb)`,[req.auth.schoolId,req.auth.userId,dated.rows[0].adjustment_id,JSON.stringify({periodId,schoolDate:schoolToday,substituteTeacherUserId})]);
+      await client.query('COMMIT');return res.status(201).json({ok:true,adjustmentId:dated.rows[0].adjustment_id,status:'AWAITING_ACCEPTANCE'});
     }
     const inserted = await client.query(
       `INSERT INTO teacher_period_substitutions

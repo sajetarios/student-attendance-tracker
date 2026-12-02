@@ -55,7 +55,7 @@
    filter==='pending_completion'&&!pendingComp||filter==='coverage_required'&&!coverageReq||
    filter==='needs_resolution'&&!needsRes)return false;
   const words=String(query||'').trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const haystack=[ob.staffName,ob.departmentName,ob.purpose,ob.destination,ob.status,ob.primaryStatus,shortDate(ob.startsAt),shortDate(ob.endsAt),dateKey(ob.startsAt),dateKey(ob.endsAt)].join(' ').toLowerCase();
+  const haystack=[ob.requestId,ob.staffName,ob.departmentName,ob.purpose,ob.destination,ob.status,ob.primaryStatus,shortDate(ob.startsAt),shortDate(ob.endsAt),dateKey(ob.startsAt),dateKey(ob.endsAt)].join(' ').toLowerCase();
   return words.every(word=>haystack.includes(word));
  };
  const pageSlice=(entries,page)=>{const pageCount=Math.max(1,Math.ceil(entries.length/OB_PAGE_SIZE));
@@ -85,7 +85,7 @@
   :'No verified gate scans recorded on OB date(s)';
  const coverageCategoryCopy=cat=>({
   UPCOMING_NEEDS_COVERAGE:['Upcoming · Needs coverage','Assign an eligible department substitute before class starts.'],
-  SUBSTITUTE_ASSIGNED:['Substitute confirmed','Substitute assignment is active in the schedule.'],
+  SUBSTITUTE_ASSIGNED:['Substitute assigned','Substitute assignment is active in the schedule.'],
   ELAPSED_REQUIRES_DOCUMENTATION:['Elapsed · Needs documentation','Class period already elapsed — document actual coverage without creating a retroactive substitute assignment.'],
   ELAPSED_DOCUMENTED:['Elapsed · Documented','Actual coverage for this elapsed class period is documented.'],
   NO_COVERAGE_REQUIRED:['No coverage needed','Documented as requiring no class substitute.'],
@@ -286,7 +286,7 @@
       chip.append(strong,document.createTextNode(text));stageHost.append(chip);
      };
      addChip('Authorization',ob.status==='APPROVED'?'Approved':ob.status==='PENDING_ADMIN'||(ob.status==='PENDING_HEAD'&&ob.staffRole==='DEPARTMENT_HEAD')?'Awaiting Principal':ob.status==='PENDING_HEAD'?'Awaiting Dept. Head':String(ob.status||'').replaceAll('_',' '),ob.status==='APPROVED'?'is-done':ob.status==='REJECTED'||ob.status==='CANCELLED'?'is-danger':'');
-     addChip('Class coverage',ob.status!=='APPROVED'?'After authorization':!cov.total?'No scheduled classes affected':cov.unresolvedCount>0?(cov.upcomingUncovered?cov.upcomingUncovered+' upcoming classes need coverage':'')+(cov.upcomingUncovered&&cov.elapsedUncovered?' · ':'')+(cov.elapsedUncovered?cov.elapsedUncovered+' past classes to record':''):cov.assigned?'Substitute confirmed':cov.documented?'Past classes recorded':'Resolved',cov.unresolvedCount>0?'is-warn':ob.status==='APPROVED'?'is-done':'');
+     addChip('Class coverage',ob.status!=='APPROVED'?'After authorization':!cov.total?'No scheduled classes affected':cov.unresolvedCount>0?(cov.upcomingUncovered?cov.upcomingUncovered+' upcoming classes need coverage':'')+(cov.upcomingUncovered&&cov.elapsedUncovered?' · ':'')+(cov.elapsedUncovered?cov.elapsedUncovered+' past classes to record':''):cov.assigned?'Substitute assigned':cov.documented?'Past classes recorded':'Resolved',cov.unresolvedCount>0?'is-warn':ob.status==='APPROVED'?'is-done':'');
      addChip('Completion',ob.status!=='APPROVED'?'After authorization':ob.completionStatus==='VERIFIED'?'Verified':ob.completionStatus==='PENDING_PRINCIPAL'?'Awaiting Principal verification':ob.completionStatus==='PENDING_HEAD'?'Awaiting Dept. Head review':ob.completionStatus==='REJECTED'?'Returned for correction':'Not yet reported',ob.completionStatus==='VERIFIED'?'is-done':conflicts.length||ob.completionStatus==='REJECTED'?'is-danger':ob.completionStatus?'is-warn':'');
 
      const metaHost=item.querySelector('[data-meta]');
@@ -501,12 +501,12 @@
         const summary=document.createElement('strong');
         const unresolved=rows.filter(c=>c.status==='NEEDS_COVERAGE').length;
         const confirmed=rows.filter(c=>c.status==='SUBSTITUTE_ASSIGNED').length;
-        summary.textContent=rows.length+' affected class(es) · '+confirmed+' substitute(s) confirmed'+(unresolved?' · '+unresolved+' needing action':' · All resolved');
+        summary.textContent=rows.length+' affected class(es) · '+confirmed+' substitute(s) assigned'+(unresolved?' · '+unresolved+' needing action':' · All resolved');
         head.append(summary);target.append(head);
         rows.forEach(coverage=>{
          const line=document.createElement('div');line.className='staff-ob-coverage-row ob-coverage-item';
          const info=document.createElement('div');info.className='ob-coverage-item-info';
-         const [badgeLabel,badgeHelp]=coverageCategoryCopy(coverage.coverageCategory);
+         const [badgeLabel,badgeHelp]=coverage.coverageAckStatus==='PENDING'?['Awaiting acceptance','The assigned teacher must accept or decline.']:coverage.coverageAckStatus==='ACCEPTED'?['Coverage accepted','Teacher acknowledged the assignment.']:coverageCategoryCopy(coverage.coverageCategory);
          info.innerHTML=`<span><strong>${esc(classDate(coverage.classDate))} · ${esc(coverage.gradeLevel)} ${esc(coverage.section)} · ${esc(coverage.periodName||'Class')} (${esc(displayClock(coverage.startTime))}–${esc(displayClock(coverage.endTime))})</strong></span>
           <span class="ob-coverage-badge" data-cat="${esc(coverage.coverageCategory||'')}">${esc(badgeLabel)}</span>
           <span class="staff-ob-subtitle">${esc(coverage.substituteName?(coverage.status==='ELAPSED_DOCUMENTED'?'Documented cover: ':'Assigned substitute: ')+coverage.substituteName:coverage.documentationNote?'Documented: '+coverage.documentationNote:badgeHelp)}</span>`;
@@ -622,6 +622,7 @@
    const detail=event?.detail||{};
    if(user.role==='DEPARTMENT_HEAD'&&detail.scope)selectedScope=detail.scope;
    if(detail.filter){filter.value=detail.filter;pendingAutoExpandFilter=detail.filter;}
+   if(detail.requestId){search.value=String(detail.requestId);pendingAutoExpandFilter='all';}
    for(const [id,active] of [['obMineTab',selectedScope==='mine'],['obDepartmentTab',selectedScope==='department']]){
     const tab=$(id);if(!tab)continue;
     tab.classList.toggle('is-active',active);tab.setAttribute('aria-selected',String(active));

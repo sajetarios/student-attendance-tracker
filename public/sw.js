@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v542-notification-leave-routing";
+const CACHE = "attendigo-v543-unified-class-coverage";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -125,7 +125,7 @@ const SHELL = [
   "/class-qr-monitor-embedded.css?v=1",
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
-  "/portal.js?v=261",
+  "/portal.js?v=262",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",
@@ -136,7 +136,7 @@ const SHELL = [
   "/platform-help-center.js?v=2",
   "/attendigo-help.css?v=7",
   "/staff-leave-ui.js?v=17",
-  "/leave-approval-inbox.js?v=6",
+  "/leave-approval-inbox.js?v=7",
   "/leave-approval-inbox.css?v=3",
   "/attendigo-presenter-nav.js?v=1",
   "/staff-leave-ui.css?v=9",
@@ -165,7 +165,7 @@ const SHELL = [
   "/staff-precise-location.js?v=1",
   "/staff-department-location.js?v=8",
   "/staff-ob-ui.js?v=17",
-  "/staff-ob-ui.js?v=18",
+  "/staff-ob-ui.js?v=19",
   "/locator-slip-ui.js?v=5",
   "/staff-ob.css?v=4",
   "/staff-ob.css?v=5",
@@ -198,7 +198,7 @@ const SHELL = [
   "/admin-request-notifications.js?v=7",
   "/admin-request-notifications.css?v=2",
   "/admin-approval-navigation.css?v=1",
-  "/universal-notifications.js?v=13",
+  "/universal-notifications.js?v=14",
   "/universal-notifications.css?v=4",
   "/guardian-ui.js?v=7",
   "/guardian-ui.css?v=4",

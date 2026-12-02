@@ -63,7 +63,7 @@
      row.append(make('strong',null,p.classDate+' · '+p.startTime+'–'+p.endTime),
       make('span',null,(p.gradeLevel||'')+' '+(p.section||'')+' · '+(p.periodName||'Class')));
      const provisional=(data.plannedCoverage||[]).find(c=>c.periodId===p.periodId&&c.classDate===p.classDate);
-     if(p.status==='COVERED')row.append(make('span','leave-help','Covered by '+(p.effectiveTeacherName||'assigned teacher')));
+     if(p.status==='COVERED')row.append(make('span','leave-help',(p.coverageAckStatus==='PENDING'?'Awaiting acceptance from ':p.coverageAckStatus==='ACCEPTED'?'Accepted by ':'Covered by ')+(p.effectiveTeacherName||'assigned teacher')));
      else if(provisional)row.append(make('span','leave-help','Proposed: '+(provisional.substituteName||'selected teacher')+' — awaiting official approval'));
      else if((propose||assign)&&data.canPlan&&p.canAssign){
       const select=make('select');
