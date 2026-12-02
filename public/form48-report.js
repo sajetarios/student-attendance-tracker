@@ -112,7 +112,7 @@
    '<div class="form48-signature form48-approval"><strong>'+esc(approvedName)+'</strong>'+
    '<span class="form48-signer-position">'+esc(approvedPosition)+'</span>'+
    '<span>Approved by (authorized signatory)</span></div>'+
-   '<div class="form48-draft-mark">'+esc(reviewNote)+'</div>'+
+   '<div class="form48-draft-mark">'+esc(reviewNote)+(data.evidenceRevision&&analysis.calculationRevision?' · Revision '+esc(data.evidenceRevision)+'/'+esc(analysis.calculationRevision):'')+'</div>'+
    '</article>';
  };
  // Shared renderer is read-only; batch reports reuse the exact official copy formatter.

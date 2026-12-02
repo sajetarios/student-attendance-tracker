@@ -140,9 +140,9 @@ function registerGateOfflineRoutes(app,pool,{authenticateSchoolClient,requireSch
    await client.query('BEGIN');
    const result=await client.query('UPDATE offline_gate_observations '+
      'SET status=$3,review_note=$4,reviewed_by_user_id=$5,reviewed_at=NOW() '+
-     "WHERE school_id=$1 AND event_id=$2 AND status IN ('REVIEW_REQUIRED','INVALID_BADGE') RETURNING event_id",
+     "WHERE school_id=$1 AND event_id=$2 AND gatekeeper_user_id<>$5 AND (subject_kind<>'STAFF' OR subject_reference IS DISTINCT FROM ($5::uuid)::text) AND status IN ('REVIEW_REQUIRED','INVALID_BADGE') RETURNING event_id",
      [req.auth.schoolId,id,status,note,req.auth.userId]);
-   if(!result.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Observation not found or already reviewed.'});}
+   if(!result.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Only another authorized reviewer can close an open observation.'});}
    await client.query("INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details) "+
       "VALUES($1,'SCHOOL',$2,'GATE_OFFLINE_OBSERVATION_REVIEWED','offline_gate_observation',$3,$4::jsonb)",
       [req.auth.schoolId,req.auth.userId,id,JSON.stringify({status,note,officialAttendance:false})]);

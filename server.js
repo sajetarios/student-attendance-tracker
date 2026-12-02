@@ -2569,16 +2569,19 @@ app.post('/api/gate/teacher-event-preview', authenticateSchoolClient, requireSch
   const qrToken=String(req.body?.teacherQrToken||'').trim();
   if(!isUuid(qrToken))return res.status(400).json({error:'Valid staff QR badge required.'});
   try {
-    const teacher=await pool.query(`SELECT user_id FROM school_users
+    const teacher=await pool.query(`SELECT user_id,
+        (SELECT department_name FROM school_departments d WHERE d.school_id=school_users.school_id
+          AND d.department_id=school_users.department_id) AS department
+      FROM school_users
       WHERE school_id=$1 AND teacher_qr_token=$2 AND role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL')
       AND active=TRUE AND (teacher_photo_path IS NOT NULL OR EXISTS (
         SELECT 1 FROM official_profile_photos p WHERE p.school_id=school_users.school_id
         AND p.subject_kind='STAFF' AND p.subject_id=school_users.user_id::text))`,
       [req.auth.schoolId,qrToken]);
     if(!teacher.rowCount)return res.status(404).json({error:'Active staff badge and registered photo required.'});
-    const clock=await pool.query(`SELECT clock_timestamp() AS "now",
-      to_char(clock_timestamp() AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS "schoolDate",
-      to_char(clock_timestamp() AT TIME ZONE 'Asia/Manila','HH24:MI') AS "localTime"`);
+    const clock=await pool.query(`SELECT instant AS "now",
+      to_char(instant AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS "schoolDate",
+      to_char(instant AT TIME ZONE 'Asia/Manila','HH24:MI') AS "localTime" FROM (SELECT clock_timestamp() AS instant) capture`);
     const {now,schoolDate,localTime}=clock.rows[0];
     const calendar=await pool.query(`SELECT exception_type FROM school_calendar_exceptions
       WHERE school_id=$1 AND calendar_date=$2::date`,[req.auth.schoolId,schoolDate]);
@@ -2611,11 +2614,25 @@ app.post('/api/gate/teacher-event-preview', authenticateSchoolClient, requireSch
       obContext=authorization.context;
       obDisplay=authorization.requests;
     }catch(error){console.error('Gate OB preview:',error.code||error.name||'unknown');}
+    let dtrProposal={status:'REVIEW_REQUIRED'},existingEntries=[];
+    try{
+      const entries=await pool.query(`SELECT dtr_slot AS slot,
+        to_char(occurred_at AT TIME ZONE 'Asia/Manila','HH24:MI') AS time
+        FROM staff_attendance_events WHERE school_id=$1 AND staff_user_id=$2 AND school_date=$3::date
+        AND event_kind='DTR_SLOT' AND verification_status='VERIFIED' ORDER BY occurred_at`,
+        [req.auth.schoolId,teacher.rows[0].user_id,schoolDate]);
+      existingEntries=entries.rows;
+      const proposal={eventId:'preview',eventType:decision.eventType,time:localTime};
+      dtrProposal=await require('./staff-gate-dtr-auto').autoRecordVerifiedGateDtr(pool,{
+        schoolId:req.auth.schoolId,staffUserId:teacher.rows[0].user_id,schoolDate,
+        gateEventId:proposal.eventId,occurredAt:now
+      },proposal);
+    }catch(error){console.error('Gate DTR preview:',error.code||error.name);}
     // AM/PM is a descriptive gate-time label, NOT a DTR slot assignment.
     const half=Number(localTime.slice(0,2))<12?'AM':'PM';
     return res.json({status:'READY',eventType:decision.eventType,
       label:half+' '+(decision.eventType==='TIME_IN'?'Time-In':'Time-Out'),
-      localTime,schoolDate,recordingTarget:'PHYSICAL_GATE',obContext,obDisplay,
+      localTime,schoolDate,dtrProposal,existingEntries,department:teacher.rows[0].department,recordingTarget:'PHYSICAL_GATE',obContext,obDisplay,
       canConfirmMissingReturnExit:decision.eventType==='TIME_IN'&&
         require('./ob-dtr-remarks').canConfirmMissingReturnExit(history.rows,obDisplay),
       note:'Gate movement only. Official DTR slots and approved OB are evaluated separately.'});
@@ -2707,8 +2724,8 @@ app.post('/api/gate/teacher-auto-event', authenticateSchoolClient, requireSchool
         teacherName:teacher.rows[0].display_name,recordingTarget:'PHYSICAL_GATE',
         autoDtr,gateClassification,alreadyRecorded:true});
     }
-    const clock=await client.query(`SELECT clock_timestamp() AS occurred_at,
-      to_char(clock_timestamp() AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS school_date`);
+    const clock=await client.query(`SELECT occurred_at,to_char(occurred_at AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS school_date
+      FROM (SELECT clock_timestamp() AS occurred_at) capture`);
     const occurredAt=clock.rows[0].occurred_at,schoolDate=clock.rows[0].school_date;
     const calendar=await client.query(`SELECT exception_type,dismissal_time FROM school_calendar_exceptions
       WHERE school_id=$1 AND calendar_date=$2::date`,[req.auth.schoolId,schoolDate]);
@@ -4150,8 +4167,8 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
         // direction and occurrence time. Never derive from browser state.
         await client.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',
           [String(req.auth.schoolId),'STUDENT_GATE:'+String(event.studentId)]);
-        const clock=await client.query(`SELECT clock_timestamp() AS occurred_at,
-          to_char(clock_timestamp() AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS school_date`);
+        const clock=await client.query(`SELECT occurred_at,to_char(occurred_at AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS school_date
+      FROM (SELECT clock_timestamp() AS occurred_at) capture`);
         event.occurredAt=clock.rows[0].occurred_at.toISOString();
         event.schoolDate=clock.rows[0].school_date;
         const prior=await client.query(`SELECT event_type AS "eventType",

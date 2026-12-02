@@ -1,4 +1,5 @@
 'use strict';
+const {overlapsDuty}=require('./attendance-reconciliation');
 function minute(value){return typeof value==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(value)?Number(value.slice(0,2))*60+Number(value.slice(3)):null;}
 function assessPartialLeave({leaves,slots,hours,obCoverage,scheduled,past,date,today,legacyLeave,review}){
  const sessions=new Set(),verifiedSlots=Object.keys(slots).filter(k=>minute(slots[k])!==null);
@@ -27,7 +28,7 @@ function assessPartialLeave({leaves,slots,hours,obCoverage,scheduled,past,date,t
   if(sessions.has(session))continue;
   const start=minute(hours[session+'_IN']),end=minute(hours[session+'_OUT']);
   const arrival=minute(slots[session+'_IN']),departure=minute(slots[session+'_OUT']);
-  if(arrival===null||departure===null||arrival>=departure||arrival>end||departure<start){
+  if(!overlapsDuty(arrival,departure,start,end)){
    if(past||verifiedSlots.length)result.needsReview=true;
    continue;
   }

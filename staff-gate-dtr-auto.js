@@ -36,7 +36,7 @@ function chooseSafeAutoSlot({movements=[],existingSlots={},hours={},gateEventId,
   return {status:'MATCHED',slot};
 }
 
-async function autoRecordVerifiedGateDtr(client,{schoolId,staffUserId,gateEventId,occurredAt,schoolDate,actorUserId}){
+async function autoRecordVerifiedGateDtr(client,{schoolId,staffUserId,gateEventId,occurredAt,schoolDate,actorUserId},previewMovement=null){
   const date=new Date(schoolDate+'T12:00:00Z');
   if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==schoolDate)
     return {status:'REVIEW_REQUIRED',reason:'INVALID_DATE'};
@@ -51,7 +51,7 @@ async function autoRecordVerifiedGateDtr(client,{schoolId,staffUserId,gateEventI
   const weekday=date.getUTCDay();
 
   // Serialize automatic DTR capture against concurrent leave/OB approvals.
-  await lockStaffAuthorization(client,schoolId,staffUserId);
+  if(!previewMovement)await lockStaffAuthorization(client,schoolId,staffUserId);
 
   // Never silently reinterpret an already reviewed absence/excusal.
   const month=await client.query(
@@ -69,15 +69,17 @@ async function autoRecordVerifiedGateDtr(client,{schoolId,staffUserId,gateEventI
   const schedule=monthly&&isConfiguredSchedule(monthly)?monthly:inherited.schedule;
   const source=monthly&&isConfiguredSchedule(monthly)?'MONTHLY_REVIEW':inherited.source;
   if(!schedule)return {status:'REVIEW_REQUIRED',reason:'SCHEDULE_UNAVAILABLE'};
-  if(!schedule.workdays.includes(weekday))
-    return {status:'REVIEW_REQUIRED',reason:'NOT_SCHEDULED_WORKDAY'};
 
   // Only full school closure (CLOSED) halts staff DTR auto-capture.
   // Student class suspensions or shortened student classes do NOT excuse staff.
   const calendar=await client.query(
-    "SELECT 1 FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date=$2::date AND exception_type='CLOSED' LIMIT 1",
+    "SELECT exception_type FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date=$2::date",
     [schoolId,schoolDate]);
-  if(calendar.rowCount)return {status:'REVIEW_REQUIRED',reason:'CALENDAR_EXCEPTION'};
+  const exception=calendar.rows[0]?.exception_type;
+  if(exception==='CLOSED')return {status:'REVIEW_REQUIRED',reason:'CALENDAR_EXCEPTION'};
+
+  if(exception!=='OPEN'&&!schedule.workdays.includes(weekday))
+    return {status:'REVIEW_REQUIRED',reason:'NOT_SCHEDULED_WORKDAY'};
 
   // Overlay any active Principal temporary prescribed DTR hours memorandum.
   const dtrMemos=await client.query(
@@ -88,6 +90,9 @@ async function autoRecordVerifiedGateDtr(client,{schoolId,staffUserId,gateEventI
     [schoolId,schoolDate]);
   if(dtrMemos.rowCount>1)return {status:'REVIEW_REQUIRED',reason:'CONFLICTING_DTR_MEMORANDA'};
   const memoHours=dtrMemos.rows[0]?.hours&&validHours(dtrMemos.rows[0].hours)?dtrMemos.rows[0].hours:null;
+
+  if((dtrMemos.rowCount||exception==='SHORTENED_DAY')&&!memoHours)
+    return {status:'REVIEW_REQUIRED',reason:'SCHEDULE_UNAVAILABLE'};
 
   const ob=await client.query(APPROVED_OB_DTR_INTERVALS_SQL,[schoolId,staffUserId,schoolDate]);
 
@@ -135,13 +140,15 @@ async function autoRecordVerifiedGateDtr(client,{schoolId,staffUserId,gateEventI
   const existingSlots=Object.fromEntries(dtr.rows.map(x=>[x.slot,x.time]));
   const hours=memoHours||(weekday===6?schedule.saturdayHours:schedule.regularHours);
   const decision=chooseSafeAutoSlot({
-    movements:gate.rows,existingSlots,hours,gateEventId,halfDayLeaveSession,approvedOb:ob.rows
+    movements:previewMovement?[...gate.rows,previewMovement]:gate.rows,existingSlots,hours,gateEventId,halfDayLeaveSession,approvedOb:ob.rows
   });
   if(decision.status!=='MATCHED')return decision;
   if(halfDayLeaveSession){
     const allowed=await partialDutySlotAllowed(client,schoolId,staffUserId,schoolDate,decision.slot,occurredAt);
     if(!allowed)return {status:'REVIEW_REQUIRED',reason:'LEAVE_REQUIRES_REVIEW'};
   }
+
+  if(previewMovement)return decision;
 
   const eventId=randomUUID();
   const recorded=await client.query(

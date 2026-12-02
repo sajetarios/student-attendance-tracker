@@ -161,6 +161,11 @@ async function main(){
   const outcome={status:'CLOSED_REVIEWED',note:'Synthetic logbook comparison; no new official punch'};
   expect(await call(keeper,review+'/'+eventId,'POST',outcome),403);
   expect(await call(otherAdmin,review+'/'+eventId,'POST',outcome),409);
+  const adminBadge=crypto.randomUUID();
+  await pool.query('UPDATE school_users SET teacher_qr_token=$3 WHERE school_id=$1 AND user_id=$2',[a.id,admin.id,adminBadge]);
+  const ownEvent={...event,eventId:crypto.randomUUID(),qr:'TCH:'+adminBadge};
+  expect(await call(keeper,reconcile,'POST',{events:[ownEvent]}),200);
+  expect(await call(admin,review+'/'+ownEvent.eventId,'POST',outcome),409);
   expect(await call(admin,review+'/'+eventId,'POST',outcome),200);
   expect(await call(admin,review+'/'+eventId,'POST',outcome),409);
   const closed=expect(await call(admin,analysisPath),200);

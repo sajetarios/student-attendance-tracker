@@ -46,7 +46,7 @@ test('no noon-first auto-record, ambiguous directions, out-of-window time or sta
   ev('one','TIME_IN','07:00'),ev('two','TIME_OUT','16:00')],
   existingSlots:{},hours,gateEventId:'one'}).status,'REVIEW_REQUIRED');
 });
-function fakeClient({ob=false,closed=false,leave=false,defaults=true,monthlyReviewed=false}={}){
+function fakeClient({ob=false,closed=false,exception=null,workdays=[1,2,3,4,5],leave=false,defaults=true,monthlyReviewed=false}={}){
  const calls=[];
  const client={calls,async query(sql,params){
   calls.push({sql,params});
@@ -56,9 +56,9 @@ function fakeClient({ob=false,closed=false,leave=false,defaults=true,monthlyRevi
    return rows(monthlyReviewed?[{dayReviews:{[day]:'ABSENT'}}]:[]);
   if(sql.includes('FROM staff_form48_employee_schedules'))return rows([]);
   if(sql.includes('FROM staff_form48_school_defaults'))
-   return rows(defaults?[{workdays:[1,2,3,4,5],regularHours:hours,saturdayHours:{}}]:[]);
+   return rows(defaults?[{workdays,regularHours:hours,saturdayHours:{}}]:[]);
   if(sql.includes('FROM school_memoranda'))return rows([]);
-  if(sql.includes('FROM school_calendar_exceptions'))return rows(closed?[{one:1}]:[]);
+  if(sql.includes('FROM school_calendar_exceptions'))return rows(closed||exception?[{exception_type:closed?'CLOSED':exception}]:[]);
   if(sql.includes('FROM staff_official_business_requests'))return rows(Array.isArray(ob)?ob:ob?[{one:1}]:[]);
   if(sql.includes('AS blocked'))return rows([{blocked:leave}]);
   if(sql.includes('leave_session')&&sql.includes('FROM staff_form48_approved_leaves'))return rows([]);
@@ -141,4 +141,22 @@ test('active OB and a prescribed boundary covered by OB cannot auto-create a DTR
   assert.equal(result.status,'REVIEW_REQUIRED');
   assert.equal(client.calls.some(x=>x.sql.startsWith('INSERT INTO staff_attendance_events')),false);
  }
+});
+
+test('an explicitly opened workday uses prescribed hours',async()=>{
+ const result=await run(fakeClient({workdays:[1],exception:'OPEN'}));
+ assert.equal(result.status,'AUTO_RECORDED');
+});
+test('a shortened day with unknown staff hours preserves the scan for review',async()=>{
+ const client=fakeClient({exception:'SHORTENED_DAY'});
+ assert.equal((await run(client)).reason,'SCHEDULE_UNAVAILABLE');
+ assert.equal(client.calls.some(c=>c.sql.startsWith('INSERT')),false);
+});
+
+test('Gatekeeper preview evaluates the proposed scan without writing or locking',async()=>{
+ const client=fakeClient(),proposal=ev('preview','TIME_OUT','12:00');
+ const result=await autoRecordVerifiedGateDtr(client,{schoolId,staffUserId,gateEventId:'preview',schoolDate:day,
+  occurredAt:day+'T12:00:00+08:00'},proposal);
+ assert.deepEqual(result,{status:'MATCHED',slot:'AM_OUT'});
+ assert.ok(client.calls.every(c=>!c.sql.startsWith('INSERT')&&!c.sql.includes('pg_advisory')));
 });
