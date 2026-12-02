@@ -29,7 +29,7 @@ async function affectedPeriods(db,schoolId,row,session){
   WITH effective AS (
    SELECT p.period_id,p.period_name,p.grade_level,p.section,p.department_id,days.class_date::date AS class_date,
     COALESCE(a.start_time,p.start_time) AS starts,COALESCE(a.end_time,p.end_time) AS ends,
-    a.adjustment_id,a.reason_type,a.notes,
+    a.adjustment_id,a.reason_type,a.notes,a.coverage_ack_status,
     COALESCE(a.teacher_user_id,sub.substitute_teacher_user_id,reg.teacher_user_id) AS effective_teacher,
     reg.teacher_user_id AS original_teacher
    FROM class_periods p
@@ -55,7 +55,7 @@ async function affectedPeriods(db,schoolId,row,session){
     e.period_name AS "periodName",e.grade_level AS "gradeLevel",e.section,e.department_id AS "departmentId",
     to_char(e.starts,'HH24:MI') AS "startTime",to_char(e.ends,'HH24:MI') AS "endTime",
     e.effective_teacher AS "effectiveTeacherId",e.original_teacher AS "originalTeacherId",
-    u.display_name AS "effectiveTeacherName",
+    u.display_name AS "effectiveTeacherName",e.coverage_ack_status AS "coverageAckStatus",
     (e.effective_teacher=$2 AND e.adjustment_id IS NULL AND e.department_id=$7
       AND (e.class_date+e.starts) AT TIME ZONE 'Asia/Manila'>clock_timestamp()) AS "canAssign",
     (e.reason_type='LEAVE' AND e.notes=$8 AND e.effective_teacher<>$2) AS "assignedByRequest"
@@ -123,10 +123,11 @@ async function preview(db,schoolId,row,reviewerId,includeCandidates){
   const available=other?await checkTeacherAvailability(db,schoolId,p.effectiveTeacherId,p.classDate,p.startTime,p.endTime):null;
   const covered=!!available?.available;
   const pending=offer?.status==='PENDING'&&!covered;
-  const acknowledged=Boolean(covered&&offer?.status==='ACCEPTED'&&offer.substituteUserId===p.effectiveTeacherId);
-  coverage.push({...p,status:covered?'COVERED':pending?'AWAITING_ACKNOWLEDGMENT':p.canAssign?'NEEDS_COVERAGE':'REVIEW_REQUIRED',
-    acknowledged,offerStatus:offer?.status||null,offeredSubstituteName:offer?.substituteName||null,
-    canAssign:!!p.canAssign&&!pending,substitutes:includeCandidates&&p.canAssign&&!pending?await availableTeachers(db,schoolId,row,p,reviewerId):[]});
+  const pendingLegacy=covered&&p.coverageAckStatus==='PENDING';
+  const acknowledged=Boolean(covered&&((offer?.status==='ACCEPTED'&&offer.substituteUserId===p.effectiveTeacherId)||p.coverageAckStatus==='ACCEPTED'));
+  coverage.push({...p,status:pendingLegacy?'AWAITING_ACKNOWLEDGMENT':covered?'COVERED':pending?'AWAITING_ACKNOWLEDGMENT':p.canAssign?'NEEDS_COVERAGE':'REVIEW_REQUIRED',
+    acknowledged,offerStatus:offer?.status||(pendingLegacy?'PENDING':null),offeredSubstituteName:offer?.substituteName||(pendingLegacy?p.effectiveTeacherName:null),
+    canAssign:!!p.canAssign&&!pending&&!pendingLegacy,substitutes:includeCandidates&&p.canAssign&&!pending&&!pendingLegacy?await availableTeachers(db,schoolId,row,p,reviewerId):[]});
  }
  return {coverage,limited,offers};
 }
@@ -161,8 +162,8 @@ async function applyPlan(db,schoolId,row,reviewerId,plan,session,accepted=false,
   }
   const id=randomUUID();
   const result=await db.query(`INSERT INTO schedule_day_adjustments
-    (adjustment_id,school_id,period_id,school_date,adjustment_type,teacher_user_id,reason_type,notes,created_by_user_id)
-   SELECT $1,$2,$3,$4::date,'SUBSTITUTE',$5,'LEAVE',$6,$7
+    (adjustment_id,school_id,period_id,school_date,adjustment_type,teacher_user_id,reason_type,notes,created_by_user_id,coverage_ack_status,coverage_responded_at)
+   SELECT $1,$2,$3,$4::date,'SUBSTITUTE',$5,'LEAVE',$6,$7,'ACCEPTED',NOW()
    WHERE NOT EXISTS(SELECT 1 FROM attendance_events e WHERE e.school_id=$2 AND e.period_id=$3 AND e.school_date=$4::date)
    AND NOT EXISTS(SELECT 1 FROM manual_attendance_marks m WHERE m.school_id=$2 AND m.period_id=$3 AND m.school_date=$4::date)
    AND NOT EXISTS(SELECT 1 FROM class_qr_sessions q WHERE q.school_id=$2 AND q.period_id=$3 AND q.school_date=$4::date)

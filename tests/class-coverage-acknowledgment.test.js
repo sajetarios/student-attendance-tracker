@@ -107,7 +107,7 @@ test('response route blocks unauthorized roles/users and notifies Department Hea
 test('OB and Leave routes use valid schedule_day_adjustments schema, preserve legacy unacknowledged visibility, and wire UI/dark mode/navigation',()=>{
  const obRoutes=fs.readFileSync('staff-ob-routes.js','utf8');
  const leaveCoverage=fs.readFileSync('staff-leave-coverage.js','utf8');
- const migration114=fs.readFileSync('migrations/114_class_coverage_offers.sql','utf8');
+ const migration115=fs.readFileSync('migrations/115_class_coverage_offers.sql','utf8');
  const coverJs=fs.readFileSync('public/class-coverage-requests.js','utf8');
  const coverCss=fs.readFileSync('public/class-coverage-requests.css','utf8');
  const notifJs=fs.readFileSync('public/universal-notifications.js','utf8');
@@ -119,9 +119,12 @@ test('OB and Leave routes use valid schedule_day_adjustments schema, preserve le
 
  // Guard against invalid column regression on schedule_day_adjustments.
  assert.doesNotMatch(obRoutes,/reason_note/);
- assert.match(obRoutes,/INSERT INTO schedule_day_adjustments\s*\([^)]*\bnotes\b/);
- // Migration never backfills historical assignments as accepted.
- assert.doesNotMatch(migration114,/INSERT\s+INTO\s+class_coverage_offers/i);
+ assert.match(obRoutes,/INSERT INTO schedule_day_adjustments\s*\([^)]*\bnotes\b[^)]*\bcoverage_ack_status\b/);
+ assert.match(leaveCoverage,/INSERT INTO schedule_day_adjustments\s*\([^)]*\bcoverage_ack_status\b/);
+ // Migration never backfills historical assignments as accepted and coordinates trigger 114 for accepted OB/Leave offers.
+ assert.doesNotMatch(migration115,/INSERT\s+INTO\s+class_coverage_offers/i);
+ assert.match(migration115,/attendigo_prepare_coverage_ack/);
+ assert.match(migration115,/NEW\.coverage_ack_status='ACCEPTED'/);
  // Existing unacknowledged assignments are distinguished in both OB and Leave.
  assert.match(obRoutes,/LEGACY_ASSIGNED/);
  assert.match(leaveCoverage,/acknowledged/);
@@ -137,10 +140,10 @@ test('OB and Leave routes use valid schedule_day_adjustments schema, preserve le
  assert.match(coverCss,/html\[data-ui-theme="dark"\]/);
  assert.match(coverCss,/body\.dark-mode/);
  assert.match(notifCss,/is-coverage-pending/);
- assertCachedAsset(portal,sw,'class-coverage-requests.js',{minimumVersion:2});
+ assertCachedAsset(portal,sw,'class-coverage-requests.js',{minimumVersion:3});
  assertCachedAsset(portal,sw,'class-coverage-requests.css',{minimumVersion:2});
- assertCachedAsset(portal,sw,'universal-notifications.js',{minimumVersion:14});
+ assertCachedAsset(portal,sw,'universal-notifications.js',{minimumVersion:16});
  assertCachedAsset(portal,sw,'universal-notifications.css',{minimumVersion:4});
- assertCachedAsset(principal,sw,'universal-notifications.js',{minimumVersion:14});
+ assertCachedAsset(principal,sw,'universal-notifications.js',{minimumVersion:16});
  assertCachedAsset(principal,sw,'universal-notifications.css',{minimumVersion:4});
 });

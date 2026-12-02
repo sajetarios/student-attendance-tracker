@@ -1514,6 +1514,9 @@ function coverageStatusLabel(status) {
     const labels = {
       NO_TEACHER: 'No Teacher Assigned',
       ON_LEAVE_UNCOVERED: 'On Leave',
+      AWAITING_ACCEPTANCE: 'Awaiting acceptance',
+      AUTHORIZATION_PENDING: 'Awaiting approval',
+      COVERAGE_DOCUMENTED: 'Coverage documented',
       CHECK_IN_NOT_RECORDED: 'Check-in Not Recorded',
       COVERAGE_CHECK_IN_NOT_RECORDED: 'Check-in Not Recorded',
       TEACHER_INACTIVE: 'Uncovered Period',
@@ -1526,16 +1529,20 @@ function coverageStatusLabel(status) {
   }
 
   function coverageStatusClass(status) {
-    if (['NO_TEACHER','ON_LEAVE_UNCOVERED','CHECK_IN_NOT_RECORDED','COVERAGE_CHECK_IN_NOT_RECORDED','TEACHER_INACTIVE'].includes(status)) return 'coverage-alert';
+    if (['NO_TEACHER','ON_LEAVE_UNCOVERED','CHECK_IN_NOT_RECORDED','COVERAGE_CHECK_IN_NOT_RECORDED','TEACHER_INACTIVE','AWAITING_ACCEPTANCE'].includes(status)) return 'coverage-alert';
     if (status === 'COVERED') return 'coverage-covered';
     return 'coverage-normal';
   }
 
   function coverageNeedsAction(row) {
-    return ['NO_TEACHER','ON_LEAVE_UNCOVERED','CHECK_IN_NOT_RECORDED','COVERAGE_CHECK_IN_NOT_RECORDED','TEACHER_INACTIVE'].includes(row.coverageStatus);
+    return ['NO_TEACHER','ON_LEAVE_UNCOVERED','CHECK_IN_NOT_RECORDED','COVERAGE_CHECK_IN_NOT_RECORDED','TEACHER_INACTIVE','AWAITING_ACCEPTANCE'].includes(row.coverageStatus);
   }
 
   function coverageDisplayLabel(row) {
+    if (row.coverageStatus==='AWAITING_ACCEPTANCE') return 'Awaiting acceptance';
+    if (row.coverageStatus==='ON_LEAVE_UNCOVERED' && row.coverageSource==='OB') return 'Official Business · Needs coverage';
+    if (row.coverageStatus==='ON_LEAVE_UNCOVERED' && row.coverageSource==='LEAVE') return 'Leave · Needs coverage';
+    if (row.coverageStatus==='COVERED' && row.coverageAckStatus==='ACCEPTED') return 'Coverage accepted';
     if (row.checkInRecorded && ['ASSIGNED','COVERED'].includes(row.coverageStatus)) return 'Teacher Present';
     if (row.coverageStatus === 'COVERED') return 'Substitute Assigned';
     return coverageStatusLabel(row.coverageStatus);
@@ -1561,6 +1568,7 @@ function coverageStatusLabel(status) {
     setMetric('coverageNoTeacher', schoolSummary.noTeacher ?? teacherCoverage.filter(row => row.coverageStatus === 'NO_TEACHER').length);
     setMetric('coverageUncoveredLeave', schoolSummary.onLeaveUncovered ?? teacherCoverage.filter(row => row.coverageStatus === 'ON_LEAVE_UNCOVERED').length);
     setMetric('coverageMissingCheckins', schoolSummary.checkInNotRecorded ?? teacherCoverage.filter(row => ['CHECK_IN_NOT_RECORDED','COVERAGE_CHECK_IN_NOT_RECORDED'].includes(row.coverageStatus)).length);
+    setMetric('coverageAwaitingAcceptance',schoolSummary.awaitingAcceptance??teacherCoverage.filter(row=>row.coverageStatus==='AWAITING_ACCEPTANCE').length);
     setMetric('coverageActiveAlerts', schoolAlerts);
 
     const myTab = $('coverageMyDepartmentTab');
@@ -1606,7 +1614,14 @@ function coverageStatusLabel(status) {
           String(teacher.userId) !== String(row.teacherUserId) && !alreadyBooked;
       }) : [];
       let action = '';
-      if (canManageRow && row.coverageStatus === 'COVERAGE_CHECK_IN_NOT_RECORDED') {
+      if(canManageRow && row.coverageRequestId){
+        const verb=row.coverageStatus==='AWAITING_ACCEPTANCE'?'View assignment':row.coverageStatus==='ON_LEAVE_UNCOVERED'?(row.isElapsed?'Review elapsed class':'Manage coverage'):'View request';
+        action='<button type="button" class="outline-button compact-button" data-coverage-request="'+esc(row.coverageRequestId)+'" data-coverage-source="'+esc(row.coverageSource)+'">'+verb+' · '+(row.coverageSource==='OB'?'OB':'Leave')+'</button>';
+      }else if(canManageRow&&row.coverageStatus==='AWAITING_ACCEPTANCE'){
+        action='<span class="coverage-action-hint">Waiting for the substitute to accept or decline.</span>';
+      }else if(canManageRow&&row.isElapsed&&row.coverageStatus!=='NO_TEACHER'&&coverageNeedsAction(row)){
+        action='<span class="coverage-action-hint">Class ended. Review actual coverage; no retroactive assignment.</span>';
+      }else if (canManageRow && row.coverageStatus === 'COVERAGE_CHECK_IN_NOT_RECORDED') {
         action = '<span class="coverage-action-hint">Follow up with substitute</span>';
       } else if (canManageRow && coverageNeedsAction(row) && options.length) {
         action = `<div class="coverage-action-controls">
@@ -1683,17 +1698,12 @@ function coverageStatusLabel(status) {
         });
         showToast('Teacher assigned to the class schedule.');
       } else {
-        let startDate = row.leaveStartDate && row.teacherStatus === 'ON_LEAVE' ? row.leaveStartDate : dataSchoolDate();
-        let endDate = row.expectedReturnDate && row.teacherStatus === 'ON_LEAVE' ? row.expectedReturnDate : dataSchoolDate();
-        if (row.leaveAutoReactivate && row.expectedReturnDate) {
-          const previous = new Date(`${row.expectedReturnDate}T00:00:00Z`);
-          previous.setUTCDate(previous.getUTCDate() - 1);
-          endDate = previous.toISOString().slice(0,10);
-        }
+        if(row.coverageRequestId||row.isElapsed)throw Error('Open the related request or review the elapsed class instead.');
+        const startDate=dataSchoolDate(),endDate=startDate;
         await api(`/api/teachers/${encodeURIComponent(row.teacherUserId)}/substitutions`, {
-          method: 'POST', body: JSON.stringify({ periodId: row.periodId, substituteTeacherUserId: teacherUserId, startDate, endDate })
+          method: 'POST', body: JSON.stringify({ periodId: row.periodId, substituteTeacherUserId: teacherUserId, startDate, endDate, source:'coverage-monitor' })
         });
-        showToast('Temporary teacher cover assigned.');
+        showToast('Coverage assigned. Waiting for the teacher to accept or decline.');
       }
       await loadSchoolData();
     } catch (error) {
@@ -9591,6 +9601,20 @@ $('teacherCoverageCard')?.addEventListener('click', event => {
   });
 
   $('teacherCoverageRows')?.addEventListener('click', async event => {
+    const request=event.target.closest('[data-coverage-request]');
+    if(request){
+      const row=teacherCoverage.find(r=>r.coverageRequestId===request.dataset.coverageRequest&&r.departmentScope==='MY_DEPARTMENT');
+      if(!row)return;
+      if(row.coverageSource==='OB'){
+        const nav=$('obDepartmentReviewNav');if(!nav){showToast('Open OB Reviews from Requests & Approvals.',true);return;}
+        nav.click();document.dispatchEvent(new CustomEvent('official-business:focus',{detail:{scope:'department',filter:'all',requestId:row.coverageRequestId}}));
+      }else{
+        if(window.AttendigoStaffLeave?.openRequest){window.AttendigoStaffLeave.openRequest(row.coverageRequestId,true);return;}
+        const nav=$('staffLeaveReviewNav');if(!nav||!window.AttendigoLeaveInbox?.focusRequest){showToast('Open Leave Approvals from Requests & Approvals.',true);return;}
+        window.AttendigoLeaveInbox.focusRequest(row.coverageRequestId);nav.click();
+      }
+      return;
+    }
     const button = event.target.closest('[data-coverage-action]');
     if (!button) return;
     await handleCoverageAction(button.dataset.coverageAction, button);

@@ -31,3 +31,31 @@ DO $$ BEGIN
  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='anon') THEN REVOKE ALL ON class_coverage_offers FROM anon; END IF;
  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN REVOKE ALL ON class_coverage_offers FROM authenticated; END IF;
 END $$;
+-- Allow already-accepted OB and Leave offers to activate schedule_day_adjustments as ACCEPTED
+-- without re-emitting a duplicate CLASS_COVERAGE pending notification from migration 114.
+CREATE OR REPLACE FUNCTION attendigo_prepare_coverage_ack() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF NEW.adjustment_type='SUBSTITUTE' AND NEW.teacher_user_id IS NOT NULL
+   AND (NEW.reason_type IN ('LEAVE','OFFICIAL_BUSINESS') OR (NEW.reason_type='OTHER' AND NEW.notes LIKE 'Emergency coverage%')) THEN
+   IF TG_OP='INSERT' THEN
+     IF NEW.reason_type IN ('LEAVE','OFFICIAL_BUSINESS') AND NEW.coverage_ack_status='ACCEPTED' THEN
+       NEW.coverage_ack_status:='ACCEPTED';
+       NEW.coverage_responded_at:=COALESCE(NEW.coverage_responded_at,NOW());
+     ELSE
+       NEW.coverage_ack_status:='PENDING';
+       NEW.coverage_responded_at:=NULL;
+     END IF;
+   ELSIF OLD.teacher_user_id IS DISTINCT FROM NEW.teacher_user_id OR OLD.adjustment_type IS DISTINCT FROM NEW.adjustment_type OR OLD.reason_type IS DISTINCT FROM NEW.reason_type THEN
+     IF NEW.reason_type IN ('LEAVE','OFFICIAL_BUSINESS') AND NEW.coverage_ack_status='ACCEPTED' THEN
+       NEW.coverage_ack_status:='ACCEPTED';
+       NEW.coverage_responded_at:=COALESCE(NEW.coverage_responded_at,NOW());
+     ELSE
+       NEW.coverage_ack_status:='PENDING';
+       NEW.coverage_responded_at:=NULL;
+     END IF;
+   END IF;
+ ELSE
+   NEW.coverage_ack_status:=NULL; NEW.coverage_responded_at:=NULL;
+ END IF;
+ RETURN NEW;
+END $$;

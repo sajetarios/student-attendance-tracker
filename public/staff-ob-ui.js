@@ -55,7 +55,7 @@
    filter==='pending_completion'&&!pendingComp||filter==='coverage_required'&&!coverageReq||
    filter==='needs_resolution'&&!needsRes)return false;
   const words=String(query||'').trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const haystack=[ob.staffName,ob.departmentName,ob.purpose,ob.destination,ob.status,ob.primaryStatus,shortDate(ob.startsAt),shortDate(ob.endsAt),dateKey(ob.startsAt),dateKey(ob.endsAt)].join(' ').toLowerCase();
+  const haystack=[ob.requestId,ob.staffName,ob.departmentName,ob.purpose,ob.destination,ob.status,ob.primaryStatus,shortDate(ob.startsAt),shortDate(ob.endsAt),dateKey(ob.startsAt),dateKey(ob.endsAt)].join(' ').toLowerCase();
   return words.every(word=>haystack.includes(word));
  };
  const pageSlice=(entries,page)=>{const pageCount=Math.max(1,Math.ceil(entries.length/OB_PAGE_SIZE));
@@ -508,7 +508,9 @@
         rows.forEach(coverage=>{
          const line=document.createElement('div');line.className='staff-ob-coverage-row ob-coverage-item';
          const info=document.createElement('div');info.className='ob-coverage-item-info';
-         const [badgeLabel,badgeHelp]=coverageCategoryCopy(coverage.coverageCategory);
+         const [badgeLabel,badgeHelp]=coverage.coverageAckStatus==='PENDING'&&coverage.coverageCategory!=='AWAITING_ACKNOWLEDGMENT'
+          ?['Awaiting acceptance','The assigned teacher must accept or decline.']
+          :coverageCategoryCopy(coverage.coverageCategory);
          const priorOffer=coverage.offeredSubstituteName&&['DECLINED','EXPIRED','UNAVAILABLE'].includes(coverage.offerStatus)
           ?'Previous request to '+coverage.offeredSubstituteName+' was '+(coverage.offerStatus==='DECLINED'?'declined':coverage.offerStatus==='EXPIRED'?'expired without response':'unavailable')+' · '+badgeHelp:null;
          info.innerHTML=`<span><strong>${esc(classDate(coverage.classDate))} · ${esc(coverage.gradeLevel)} ${esc(coverage.section)} · ${esc(coverage.periodName||'Class')} (${esc(displayClock(coverage.startTime))}–${esc(displayClock(coverage.endTime))})</strong></span>
@@ -626,6 +628,7 @@
    const detail=event?.detail||{};
    if(user.role==='DEPARTMENT_HEAD'&&detail.scope)selectedScope=detail.scope;
    if(detail.filter){filter.value=detail.filter;pendingAutoExpandFilter=detail.filter;}
+   if(detail.requestId){search.value=String(detail.requestId);pendingAutoExpandFilter='all';}
    for(const [id,active] of [['obMineTab',selectedScope==='mine'],['obDepartmentTab',selectedScope==='department']]){
     const tab=$(id);if(!tab)continue;
     tab.classList.toggle('is-active',active);tab.setAttribute('aria-selected',String(active));

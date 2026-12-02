@@ -2,14 +2,22 @@
 const {allowReviewer}=require('./staff-leave-policy');
 const FILTERS=Object.freeze(['ACTION','ALL','PENDING','RECOMMENDATION','SCHOOL_REVIEW','EXTERNAL','APPROVED','DISAPPROVED','DECLINED','CANCELLED','CLOSED_DECLINED']);
 const STATUS_LABELS=Object.freeze({
- PENDING_HEAD:'For Department Recommendation',
- PENDING_ADMIN:'Awaiting Principal decision',
+ PENDING_HEAD:'Awaiting Department Head Recommendation',
+ PENDING_ADMIN:'Awaiting Principal Approval',
  PENDING_EXTERNAL:'Awaiting Official Approval',
  APPROVED:'Approved',
  REJECTED:'Disapproved',
  DECLINED_HEAD:'Declined by Department Head',
  CANCELLED:'Cancelled'
 });
+// Old pending-final records may still lack the mandatory teacher recommendation.
+function statusLabelFor(row){
+ const status=row.status;
+ if(row.requester_role==='TEACHER'&&['PENDING_ADMIN','PENDING_EXTERNAL'].includes(status)&&!(row.head_user_id&&row.head_decided_at))
+  return STATUS_LABELS.PENDING_HEAD;
+ if(status==='PENDING_EXTERNAL'&&row.requester_role!=='PRINCIPAL')return STATUS_LABELS.PENDING_ADMIN;
+ return STATUS_LABELS[status]||'Under review';
+}
 function canUseInbox(role){return ['PRINCIPAL','SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(role);}
 function scopeFor(auth){
  const args=[auth.schoolId];
@@ -52,7 +60,7 @@ function publicInboxRecord(r,auth){
   leaveType:own||['SCHOOL_ADMIN','PRINCIPAL'].includes(auth.role)?r.leave_type:null,
   creditAccount:own||auth.role==='SCHOOL_ADMIN'?r.credit_account:null,
   status:r.status,
-  statusLabel:STATUS_LABELS[r.status]||'Under review',
+  statusLabel:statusLabelFor(r),
   submittedAt:r.submitted_at,
   headReviewedAt:r.head_decided_at||null,
   schoolReviewedAt:r.admin_reviewed_at||null,
@@ -109,4 +117,4 @@ async function notifyLeaveTransition(client,{schoolId,requestId,staffUserId,depa
    :[schoolId,baseKey+':reviewer',reviewTitle,'A school leave application needs review in your authorized scope.',requestId,status,reviewerUrl,staffUserId]
  );
 }
-module.exports={FILTERS,STATUS_LABELS,canUseInbox,scopeFor,actionExpression,publicInboxRecord,notifyLeaveTransition};
+module.exports={FILTERS,STATUS_LABELS,statusLabelFor,canUseInbox,scopeFor,actionExpression,publicInboxRecord,notifyLeaveTransition};

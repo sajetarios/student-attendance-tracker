@@ -133,7 +133,7 @@
   const reviewer=user.role==='SCHOOL_ADMIN'||user.role==='DEPARTMENT_HEAD';
   dialog.querySelector('[data-leave-tab="inbox"]').hidden=!reviewer;
   window.AttendigoLeaveInbox?.attachNav(reviewerNav,user,call);
-  let tab=isHrAdmin?'inbox':'requests',busy=false,reviewOnly=false,officialRecordsOpen=false,gateVerificationOpen=false,loadSequence=0;
+  let tab=isHrAdmin?'inbox':'requests',busy=false,reviewOnly=false,officialRecordsOpen=false,gateVerificationOpen=false,loadSequence=0,focusedRequestId=null;
   const say=(value,error=false)=>{message.textContent=value;message.classList.toggle('is-error',error);};
   const buttonFor=(label,cb)=>{
    const b=document.createElement('button');b.type='button';b.className='leave-btn';
@@ -162,7 +162,7 @@
    const inboxLoad=window.AttendigoLeaveInbox.render(inboxContext);
    void inboxLoad.catch(()=>{});
    if(sequence!==loadSequence)return;
-   if(!isHrAdmin){await inboxLoad;return;}
+   if(!isHrAdmin){return inboxLoad;}
    const records=document.createElement('details');
    records.className='leave-card leave-official-records';
    records.innerHTML='<summary>Official leave-record verification</summary>'+
@@ -182,7 +182,7 @@
     if(records.open)void fill();
    });
    if(officialRecordsOpen)await fill();
-   await inboxLoad;
+   return inboxLoad;
   }
   const selectTab=next=>{
    if(next!=='requests'&&next!=='inbox')return;
@@ -194,15 +194,22 @@
     b.classList.toggle('is-active',active);b.setAttribute('aria-selected',String(active));
    });
    say('');
-   load().catch(e=>say(e.message,true));
+   return load().catch(e=>{say(e.message,true);});
   };
   dialog.querySelectorAll('[data-leave-tab]').forEach(b=>b.addEventListener('click',()=>selectTab(b.dataset.leaveTab)));
   $('leaveClose').addEventListener('click',()=>dialog.close());
-  function openLeave(reviewQueue=false){
+  function openLeave(reviewQueue=false,requestId=null){
    reviewOnly=reviewQueue;
-   selectTab(reviewQueue?'inbox':'requests');
+   focusedRequestId=reviewQueue?null:requestId;
+   if(reviewQueue&&requestId)window.AttendigoLeaveInbox?.focusRequest(requestId);
    if(!dialog.open)dialog.showModal();
+   return selectTab(reviewQueue?'inbox':'requests');
   }
+  window.AttendigoStaffLeave={openRequest(requestId,reviewQueue=false){
+   if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(requestId||'')))return false;
+   if(reviewQueue&&!mayReviewCredits)return false;
+   return Promise.resolve(openLeave(reviewQueue,requestId)).then(()=>true);
+  }};
   button.addEventListener('click',()=>openLeave(isHrAdmin));
   reviewerNav?.addEventListener('click',()=>openLeave(true));
   document.addEventListener('attendigo:open-leave-inbox',()=>openLeave(true));
@@ -476,8 +483,10 @@
    }
    visibleRequests.forEach(r=>{
     const card=document.createElement('article');card.className='leave-card';
+    card.dataset.leaveRequestId=r.requestId;
+    const statusLabel=r.statusLabel||({PENDING_HEAD:'Awaiting Department Head Recommendation',PENDING_ADMIN:r.staffRole==='TEACHER'&&!r.headReviewedAt?'Awaiting Department Head Recommendation':'Awaiting Principal Approval',PENDING_EXTERNAL:r.staffRole==='TEACHER'&&!r.headReviewedAt?'Awaiting Department Head Recommendation':'Awaiting Official Approval',DECLINED_HEAD:'Declined by Department Head',REJECTED:'Disapproved',CANCELLED:'Withdrawn'}[r.status]||classify(r.status));
     card.innerHTML='<div class="leave-card-top"><strong>'+esc(r.staffName)+'</strong>'+
-     '<span class="leave-status">'+esc(r.status==='DECLINED_HEAD'?'Declined by Department Head':classify(r.status))+'</span></div>'+
+     '<span class="leave-status">'+esc(statusLabel)+'</span></div>'+
      '<p>'+esc(classify(r.leaveType))+' · '+esc(safeDate(r.startDate))+' to '+esc(safeDate(r.endDate))+(r.leaveSession&&r.leaveSession!=='FULL'?' · '+esc(r.leaveSession)+' half-day':'')+'</p>'+
      '<p>'+esc(r.reason)+'</p>'+ 
      (r.status==='DECLINED_HEAD'?'<p class="leave-help">Not endorsed by Department Head. No school review or official approval was recorded.'+(r.staffUserId===user.userId&&r.headNote?' Department reason: '+esc(r.headNote):'')+'</p>':'')+
@@ -564,6 +573,17 @@
     }
     list.append(card);
    });
+   if(focusedRequestId){
+    const target=Array.from(list.children).find(el=>el.dataset.leaveRequestId===focusedRequestId);
+    if(target){
+     target.tabIndex=-1;
+     target.style.outline='2px solid #2563eb';
+     target.style.outlineOffset='2px';
+     target.focus({preventScroll:true});
+     target.scrollIntoView({block:'nearest'});
+    }else say('This leave request is no longer available in your current application list.');
+    focusedRequestId=null;
+   }
   }
   async function renderScheme(target){
    if(!isHrAdmin||!target)return;

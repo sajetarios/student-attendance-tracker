@@ -692,7 +692,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
      p.grade_level AS "gradeLevel",p.section,
      p.start_time AS "startTime",p.end_time AS "endTime",
      c.status,c.substitute_user_id AS "substituteUserId",
-     su.display_name AS "substituteName",c.assigned_at AS "assignedAt",
+     su.display_name AS "substituteName",c.assigned_at AS "assignedAt",ca.coverage_ack_status AS "coverageAckStatus",
      c.documentation_note AS "documentationNote",c.documented_at AS "documentedAt",
      du.display_name AS "documentedByName",
      (((c.class_date+p.end_time) AT TIME ZONE 'Asia/Manila')<=NOW()) AS "isElapsed",
@@ -704,6 +704,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     JOIN class_periods p ON p.school_id=c.school_id AND p.period_id=c.period_id
     LEFT JOIN school_users su ON su.school_id=c.school_id AND su.user_id=c.substitute_user_id
     LEFT JOIN school_users du ON du.school_id=c.school_id AND du.user_id=c.documented_by_user_id
+    LEFT JOIN schedule_day_adjustments ca ON ca.school_id=c.school_id AND ca.period_id=c.period_id AND ca.school_date=c.class_date AND ca.teacher_user_id=c.substitute_user_id
     WHERE c.school_id=$1 AND c.request_id=$2
       AND ($3='PRINCIPAL' OR ($3='SCHOOL_ADMIN' AND o.staff_user_id=$5) OR ($3='DEPARTMENT_HEAD' AND o.department_id=$4)
         OR ($3='TEACHER' AND o.staff_user_id=$5))
@@ -714,7 +715,10 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
    const coverage=result.rows.map(row=>{
     const offer=offers.find(o=>o.coverageId===row.coverageId);
     let coverageCategory='UPCOMING_NEEDS_COVERAGE';
-    if(row.status==='SUBSTITUTE_ASSIGNED')coverageCategory=offer?.status==='ACCEPTED'&&offer.substituteUserId===row.substituteUserId?'SUBSTITUTE_ASSIGNED':'LEGACY_ASSIGNED';
+    if(row.status==='SUBSTITUTE_ASSIGNED'){
+     if(row.coverageAckStatus==='PENDING')coverageCategory='AWAITING_ACKNOWLEDGMENT';
+     else coverageCategory=(offer?.status==='ACCEPTED'&&offer.substituteUserId===row.substituteUserId)||row.coverageAckStatus==='ACCEPTED'?'SUBSTITUTE_ASSIGNED':'LEGACY_ASSIGNED';
+    }
     else if(row.status==='ELAPSED_DOCUMENTED')coverageCategory='ELAPSED_DOCUMENTED';
     else if(row.status==='NO_COVERAGE_REQUIRED')coverageCategory='NO_COVERAGE_REQUIRED';
     else if(row.status==='RESCHEDULED')coverageCategory='RESCHEDULED';
@@ -754,12 +758,13 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
   // Never overwrite a previously established schedule adjustment or attendance.
   const adjustment=await client.query(`
    INSERT INTO schedule_day_adjustments
-    (adjustment_id,school_id,period_id,school_date,adjustment_type,teacher_user_id,reason_type,notes,created_by_user_id)
-   SELECT $1,$2,$3,$4::date,'SUBSTITUTE',$5,'OFFICIAL_BUSINESS',$6,$7
-   WHERE NOT EXISTS(SELECT 1 FROM attendance_events e WHERE e.school_id=$2 AND e.period_id=$3 AND e.school_date=$4::date)
+    (adjustment_id,school_id,period_id,school_date,adjustment_type,teacher_user_id,reason_type,notes,created_by_user_id,coverage_ack_status,coverage_responded_at)
+   SELECT $1,$2,$3,$4::date,'SUBSTITUTE',$5,'OFFICIAL_BUSINESS',$6,$7,'ACCEPTED',NOW()
+   WHERE NOT EXISTS(SELECT 1 FROM teacher_period_substitutions s WHERE s.school_id=$2 AND s.period_id=$3 AND s.status='ACTIVE' AND $4::date BETWEEN s.start_date AND s.end_date)
+    AND NOT EXISTS(SELECT 1 FROM attendance_events e WHERE e.school_id=$2 AND e.period_id=$3 AND e.school_date=$4::date)
+    AND NOT EXISTS(SELECT 1 FROM manual_attendance_marks m WHERE m.school_id=$2 AND m.period_id=$3 AND m.school_date=$4::date)
+    AND NOT EXISTS(SELECT 1 FROM class_qr_sessions q WHERE q.school_id=$2 AND q.period_id=$3 AND q.school_date=$4::date)
     AND NOT EXISTS(SELECT 1 FROM class_attendance_finalizations f WHERE f.school_id=$2 AND f.period_id=$3 AND f.school_date=$4::date AND f.finalized=TRUE)
-   AND NOT EXISTS(SELECT 1 FROM manual_attendance_marks m WHERE m.school_id=$2 AND m.period_id=$3 AND m.school_date=$4::date)
-   AND NOT EXISTS(SELECT 1 FROM class_qr_sessions q WHERE q.school_id=$2 AND q.period_id=$3 AND q.school_date=$4::date)
    ON CONFLICT (school_id,period_id,school_date) DO NOTHING
    RETURNING adjustment_id`,[randomUUID(),req.auth.schoolId,target.period_id,target.class_date,substituteId,
     'OB coverage '+req.params.id,assignedBy]);

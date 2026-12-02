@@ -5,7 +5,7 @@ const {dateKey,certifiedSession}=require('./staff-leave-sessions');
 const {parseRevision,planRevision}=require('./staff-leave-revisions');
 const {lockStaffAuthorization,approvedObOverlapsLeave}=require('./attendance-authorization-conflicts');
 const {parseRequest,positiveDays,dateOk,dateSpan,canView,nextStatus,allowReviewer}=require('./staff-leave-policy');
-const {notifyLeaveTransition}=require('./staff-leave-inbox');
+const {notifyLeaveTransition,statusLabelFor}=require('./staff-leave-inbox');
 const {reopenAffectedSubstituteCoverages}=require('./teacher-availability');
 const {closeStale,cancelPendingOffers,flushExpiredIfNeeded}=require('./coverage-acknowledgment');
 const coverage=require('./staff-leave-coverage');
@@ -42,7 +42,7 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
   staffPosition:r.staff_position||'',departmentName:r.department_name||'',schoolName:r.school_name,
   leaveType:r.leave_type,creditAccount:r.credit_account,startDate:r.start_date,
   endDate:r.end_date,leaveSession:r.leave_session||'FULL',reason:r.reason,details:r.details,commutation:r.commutation,
-  status:r.status,filingBasis:r.filing_basis||'STANDARD',submittedAt:r.submitted_at,headNote:r.head_note||'',
+  status:r.status,statusLabel:statusLabelFor(r),filingBasis:r.filing_basis||'STANDARD',submittedAt:r.submitted_at,headNote:r.head_note||'',
   adminNote:r.admin_note||'',certifiedWorkingDays:r.certified_working_days,
   externalReference:r.external_reference||'',externalApprover:r.external_approver||'',
   externalApproverPosition:r.external_approver_position||'',externalApprovedOn:r.external_approved_on,

@@ -1,5 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const {assertCachedAsset,assertCacheRevisionAtLeast}=require('./support/asset-contract');
 const ui=fs.readFileSync('public/staff-ob-ui.js','utf8');
 const portal=fs.readFileSync('public/portal.html','utf8');
 const sw=fs.readFileSync('public/sw.js','utf8');
@@ -118,8 +119,7 @@ test('compact OB inbox pages matching requests and keeps coverage lazy',()=>{
  assert.match(ui,/if\(previewMode&&kind==='recommend'&&decision==='RECOMMEND'&&!previewReady\)/);
 });
 
-test('OB Management Center, conflict resolution UI, clickable DH KPIs, and current assets stay synchronized',()=>{
- const {assertCachedAsset,assertCacheRevisionAtLeast}=require('./support/asset-contract');
+test('OB Management Center, conflict resolution UI, clickable DH KPIs, and current release assets stay synchronized',()=>{
  const principalHtml=fs.readFileSync('public/principal.html','utf8');
  const principalJs=fs.readFileSync('public/principal-dashboard.js','utf8');
  const dhJs=fs.readFileSync('public/department-workspace.js','utf8');
@@ -155,19 +155,14 @@ test('OB Management Center, conflict resolution UI, clickable DH KPIs, and curre
  assert.match(obCss,/\.ob-summary-grid/);
  assert.match(obCss,/\.ob-conflict-card/);
  assert.match(obCss,/html\[data-ui-theme="dark"\]/);
- // Service worker >= v542 and versioned assets across portal.html and principal.html stay synchronized
- assertCacheRevisionAtLeast(sw,542);
- assertCachedAsset(portal,sw,'staff-ob.css',{minimumVersion:6});
- assertCachedAsset(portal,sw,'staff-ob-ui.js',{minimumVersion:20});
- assertCachedAsset(portal,sw,'department-workspace.js',{minimumVersion:7});
- assertCachedAsset(portal,sw,'app-dialog.css',{minimumVersion:6});
- assertCachedAsset(portal,sw,'app-dialog.js',{minimumVersion:5});
- assertCachedAsset(portal,sw,'class-coverage-requests.js',{minimumVersion:2});
- assertCachedAsset(portal,sw,'class-coverage-requests.css',{minimumVersion:2});
- assertCachedAsset(principalHtml,sw,'staff-ob.css',{minimumVersion:6});
- assertCachedAsset(principalHtml,sw,'principal-dashboard.js',{minimumVersion:34});
- assertCachedAsset(principalHtml,sw,'app-dialog.css',{minimumVersion:6});
- assertCachedAsset(principalHtml,sw,'app-dialog.js',{minimumVersion:5});
+ // Keep the minimum release baseline and require the exact current version of each loaded asset.
+ assertCacheRevisionAtLeast(sw,545);
+ for(const [asset,minimumVersion] of [['staff-ob.css',6],['staff-ob-ui.js',21],['department-workspace.js',7],['app-dialog.css',7],['app-dialog.js',5],['class-coverage-requests.js',3],['class-coverage-requests.css',2]]){
+  assertCachedAsset(portal,sw,asset,{minimumVersion});
+ }
+ for(const [asset,minimumVersion] of [['staff-ob.css',6],['principal-dashboard.js',34],['app-dialog.css',7],['app-dialog.js',5]]){
+  assertCachedAsset(principalHtml,sw,asset,{minimumVersion});
+ }
  assert.ok(sw.includes("'/staff-ob.css'"));
  assert.ok(sw.includes("'/department-workspace.js'"));
  assert.ok(sw.includes("'/class-coverage-requests.js'"));

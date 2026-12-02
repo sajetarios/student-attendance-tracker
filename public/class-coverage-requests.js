@@ -79,9 +79,15 @@
      const actions=make('div',null,'class-cover-actions');
      actions.append(button('Review coverage','outline-button',()=>{
       if(o.source==='OB'){
-       document.querySelector('.nav-item[data-view="officialBusiness"]')?.click();
-       if(o.requestId)document.dispatchEvent(new CustomEvent('official-business:focus',{detail:{requestId:o.requestId,filter:'coverage_required'}}));
-      }else document.getElementById('staffLeaveReviewNav')?.click();
+       const nav=document.getElementById('obDepartmentReviewNav')||document.querySelector('.nav-item[data-view="officialBusiness"]');
+       nav?.click();
+       if(o.requestId)document.dispatchEvent(new CustomEvent('official-business:focus',{detail:{scope:'department',filter:'all',requestId:o.requestId}}));
+      }else if(window.AttendigoStaffLeave?.openRequest&&o.requestId){
+       window.AttendigoStaffLeave.openRequest(o.requestId,true);
+      }else{
+       if(o.requestId)window.AttendigoLeaveInbox?.focusRequest?.(o.requestId);
+       document.getElementById('staffLeaveReviewNav')?.click();
+      }
      }));row.append(actions);
     }
     list.append(row);

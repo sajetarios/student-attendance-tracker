@@ -12,7 +12,8 @@
   ['DECLINED','Declined by department','declined'],['CANCELLED','Cancelled','cancelled'],
   ['ALL','All requests','total']
  ];
- let filter='ACTION',query='',offset=0,badge=null,badgeButton=null,badgeApi=null;
+ let filter='ACTION',query='',offset=0,badge=null,badgeButton=null,badgeApi=null,requestedFocus=null;
+ function focusRequest(id){if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(id||'')))return false;requestedFocus=id;return true;}
  const safeText=value=>String(value??'');
  const date=value=>safeText(value).slice(0,10)||'—';
  const make=(tag,cls,text)=>{
@@ -67,7 +68,7 @@
      if(p.status==='COVERED')row.append(make('span','leave-help',p.acknowledged
       ?'Coverage accepted by '+(p.effectiveTeacherName||'assigned teacher')
       :'Assigned to '+(p.effectiveTeacherName||'assigned teacher')+' · teacher response not recorded (existing assignment)'));
-     else if(p.status==='AWAITING_ACKNOWLEDGMENT')row.append(make('span','leave-help','Awaiting response from '+(p.offeredSubstituteName||'selected teacher')+' (timetable unchanged until accepted)'));
+     else if(p.status==='AWAITING_ACKNOWLEDGMENT')row.append(make('span','leave-help','Awaiting response from '+(p.offeredSubstituteName||p.effectiveTeacherName||'selected teacher')+' (timetable unchanged until accepted)'));
      else if(provisional)row.append(make('span','leave-help','Proposed: '+(provisional.substituteName||'selected teacher')+' — awaiting official approval'));
      else if((propose||assign)&&data.canPlan&&p.canAssign){
       if(priorOfferNote)row.append(make('span','leave-help',priorOfferNote));
@@ -209,6 +210,7 @@
  }
  function card(record,ctx){
   const article=make('article','leave-inbox-card');
+   article.dataset.leaveRequestId=record.requestId;
   const head=make('div','leave-card-top');
   const info=make('div');
   info.append(make('strong',null,record.staffName||'Staff'));
@@ -288,6 +290,8 @@
   const isAdmin=ctx.user.role==='SCHOOL_ADMIN';
   const requestVersion=(ctx.renderVersion||0)+1;ctx.renderVersion=requestVersion;
   if(isAdmin&&!ctx.adminRecordsOpened){filter='ALL';query='';offset=0;ctx.adminRecordsOpened=true;}
+  const targetId=requestedFocus;requestedFocus=null;
+  if(targetId){filter='ALL';query=targetId;offset=0;}
   parent.replaceChildren();
   const heading=make('div','leave-inbox-heading');
   heading.append(make('h3',null,ctx.user.role==='SCHOOL_ADMIN'?'School leave records':'Leave Approval Inbox'));
@@ -354,6 +358,15 @@
     filter==='ACTION'?'No leave applications currently require your review.':
      'No leave applications match this filter.'));
    else records.forEach(r=>list.append(card(r,ctx)));
+   if(targetId){
+    const target=Array.from(list.children).find(el=>el.dataset.leaveRequestId===targetId);
+    if(target){
+     target.tabIndex=-1;target.style.outline='2px solid #2563eb';target.style.outlineOffset='2px';
+     target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'});
+    }
+    const clear=makeButton('Show all requests','leave-btn',()=>{filter='ALL';query='';offset=0;void render(ctx).catch(e=>notify(ctx.message,e.message,true));});
+    status.after(clear);
+   }
    paging.replaceChildren();
    if(offset>0)paging.append(makeButton('Previous','leave-btn',()=>{
     offset=Math.max(0,offset-25);void render(ctx).catch(e=>notify(ctx.message,e.message,true));
@@ -388,5 +401,5 @@
   document.addEventListener('attendigo:requests-changed',()=>{void refreshBadge();});
   window.setInterval(()=>{void refreshBadge();},75000);
  }
- window.AttendigoLeaveInbox={render,attachNav,refreshBadge,coveragePanel};
+ window.AttendigoLeaveInbox={render,attachNav,refreshBadge,coveragePanel,focusRequest};
 })();
