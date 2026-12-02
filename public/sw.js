@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v540-ob-management-center";
+const CACHE = "attendigo-v541-ob-responsive-ui";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -165,8 +165,10 @@ const SHELL = [
   "/staff-precise-location.js?v=1",
   "/staff-department-location.js?v=8",
   "/staff-ob-ui.js?v=17",
+  "/staff-ob-ui.js?v=18",
   "/locator-slip-ui.js?v=5",
   "/staff-ob.css?v=4",
+  "/staff-ob.css?v=5",
   "/staff-lunch.css?v=8",
   "/staff-lunch-checkin.js?v=5",
   "/sardo-monitor.js?v=2",
@@ -211,10 +213,12 @@ const SHELL = [
   "/app-dialog.css?v=3",
   "/app-dialog.css?v=4",
   "/app-dialog.css?v=5",
+  "/app-dialog.css?v=6",
   "/app-dialog.js?v=1",
   "/app-dialog.js?v=2",
   "/app-dialog.js?v=3",
   "/app-dialog.js?v=4",
+  "/app-dialog.js?v=5",
   "/sw-refresh.js?v=3",
   "/smart-mobile-header.js?v=4",
   "/form-system.css?v=1",
@@ -224,6 +228,7 @@ const SHELL = [
   "/portal-login.js?v=20",
   "/login-routing.js",
   "/principal-dashboard.js?v=31",
+  "/principal-dashboard.js?v=32",
   "/principal-trusted-campus.js?v=4",
   "/campus-location-ui.css?v=1",
   "/principal-dashboard.css?v=18",

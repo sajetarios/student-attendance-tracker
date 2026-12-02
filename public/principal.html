@@ -16,9 +16,9 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <link rel="stylesheet" href="/attendance-sync-center.css?v=5">
 <script src="/locator-slip-ui.js?v=5" defer></script>
 <link rel="stylesheet" href="/leave-approval-inbox.css?v=3">
-<link rel="stylesheet" href="/staff-ob.css?v=4">
+<link rel="stylesheet" href="/staff-ob.css?v=5">
 <script src="/leave-approval-inbox.js?v=5" defer></script>
-<script src="/principal-dashboard.js?v=31" defer></script>
+<script src="/principal-dashboard.js?v=32" defer></script>
 <script src="/staff-precise-location.js?v=1" defer></script>
 <script src="/principal-trusted-campus.js?v=4" defer></script>
 <link rel="stylesheet" href="/campus-location-ui.css?v=1">
@@ -26,8 +26,8 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
   <link rel="stylesheet" href="/attendigo-form-overlap-guard.css?v=3">
 <link rel="stylesheet" href="/universal-notifications.css?v=4"><script src="/universal-notifications.js?v=12" defer></script><link rel="stylesheet" href="/missing-scan-ui.css?v=4"><script src="/missing-scan-ui.js?v=8" defer></script><link rel="stylesheet" href="/typography.css?v=1">
 <link rel="stylesheet" href="/attendigo-layout-density.css?v=1">
-<link rel="stylesheet" href="/app-dialog.css?v=5">
-<script src="/app-dialog.js?v=4" defer></script>
+<link rel="stylesheet" href="/app-dialog.css?v=6">
+<script src="/app-dialog.js?v=5" defer></script>
 <link rel="stylesheet" href="/attendigo-install.css?v=6">
 <link rel="stylesheet" href="/attendigo-experience.css?v=4">
 <link rel="stylesheet" href="/attendigo-signature.css?v=15">
@@ -346,14 +346,14 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
    <section class="surface ob-management-center" id="principalObCenter" aria-labelledby="principalObApprovalsTitle">
     <div class="card-heading"><div><p class="eyebrow">OFFICIAL BUSINESS WORKFLOW</p>
      <h2 id="principalObApprovalsTitle">OB Management Center</h2>
-     <p>Authorize requests, verify OB completions, resolve overlaps, and review affected class coverage in one workspace.</p></div></div>
+     <p>Review OB requests, confirm when they ended, fix schedule conflicts, and record what happened to affected classes.</p></div></div>
     <div id="principalObSummaryGrid" class="ob-summary-grid" role="group" aria-label="Official Business status indicators">
-     <button type="button" class="ob-summary-card" data-ob-filter="pending_authorization" data-tone="auth" aria-pressed="false"><span>Pending authorization</span><strong id="principalObCountAuth">—</strong></button>
-     <button type="button" class="ob-summary-card" data-ob-filter="pending_recommendation" data-tone="rec" aria-pressed="false"><span>Pending recommendation</span><strong id="principalObCountRec">—</strong></button>
-     <button type="button" class="ob-summary-card" data-ob-filter="pending_completion" data-tone="comp" aria-pressed="false"><span>Pending completion verification</span><strong id="principalObCountComp">—</strong></button>
-     <button type="button" class="ob-summary-card" data-ob-filter="coverage_required" data-tone="coverage" aria-pressed="false"><span>Class coverage required</span><strong id="principalObCountCoverage">—</strong></button>
-     <button type="button" class="ob-summary-card" data-ob-filter="needs_resolution" data-tone="conflict" aria-pressed="false"><span>Needs resolution</span><strong id="principalObCountConflict">—</strong></button>
-     <button type="button" class="ob-summary-card" data-ob-filter="completed" data-tone="done" aria-pressed="false"><span>Completed requests</span><strong id="principalObCountDone">—</strong></button>
+     <button type="button" class="ob-summary-card" data-ob-filter="pending_authorization" data-tone="auth" aria-pressed="false"><span>Needs approval</span><strong id="principalObCountAuth">—</strong></button>
+     <button type="button" class="ob-summary-card" data-ob-filter="pending_recommendation" data-tone="rec" aria-pressed="false"><span>Awaiting recommendation</span><strong id="principalObCountRec">—</strong></button>
+     <button type="button" class="ob-summary-card" data-ob-filter="pending_completion" data-tone="comp" aria-pressed="false"><span>End time to verify</span><strong id="principalObCountComp">—</strong></button>
+     <button type="button" class="ob-summary-card" data-ob-filter="coverage_required" data-tone="coverage" aria-pressed="false"><span>Classes to review</span><strong id="principalObCountCoverage">—</strong></button>
+     <button type="button" class="ob-summary-card" data-ob-filter="needs_resolution" data-tone="conflict" aria-pressed="false"><span>Schedule conflicts</span><strong id="principalObCountConflict">—</strong></button>
+     <button type="button" class="ob-summary-card" data-ob-filter="completed" data-tone="done" aria-pressed="false"><span>Completed</span><strong id="principalObCountDone">—</strong></button>
     </div>
     <div class="ob-toolbar">
      <input type="search" id="principalObSearch" placeholder="Search employee, purpose, destination, department, or date…" aria-label="Search Official Business requests" autocomplete="off">

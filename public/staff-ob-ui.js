@@ -88,7 +88,7 @@
   SUBSTITUTE_ASSIGNED:['Substitute confirmed','Substitute assignment is active in the schedule.'],
   ELAPSED_REQUIRES_DOCUMENTATION:['Elapsed · Needs documentation','Class period already elapsed — document actual coverage without creating a retroactive substitute assignment.'],
   ELAPSED_DOCUMENTED:['Elapsed · Documented','Actual coverage for this elapsed class period is documented.'],
-  NO_COVERAGE_REQUIRED:['No coverage required','Documented as requiring no class substitute.'],
+  NO_COVERAGE_REQUIRED:['No coverage needed','Documented as requiring no class substitute.'],
   RESCHEDULED:['Rescheduled','Class period was rescheduled.'],
   CANCELLED:['Cancelled','Coverage requirement cancelled.']
  }[cat]||[String(cat||'Coverage').replaceAll('_',' '),'']);
@@ -111,7 +111,7 @@
       <button type="button" class="ob-summary-card" data-ob-filter="pending_recommendation" data-tone="rec" aria-pressed="false"><span>Pending recommendation</span><strong id="obCountRec">0</strong></button>
       <button type="button" class="ob-summary-card" data-ob-filter="pending_completion" data-tone="comp" aria-pressed="false"><span>Pending completion verification</span><strong id="obCountComp">0</strong></button>
       <button type="button" class="ob-summary-card" data-ob-filter="coverage_required" data-tone="coverage" aria-pressed="false"><span>Class coverage required</span><strong id="obCountCoverage">0</strong></button>
-      <button type="button" class="ob-summary-card" data-ob-filter="needs_resolution" data-tone="conflict" aria-pressed="false"><span>Needs resolution</span><strong id="obCountConflict">0</strong></button>
+      <button type="button" class="ob-summary-card" data-ob-filter="needs_resolution" data-tone="conflict" aria-pressed="false"><span>Schedule conflict</span><strong id="obCountConflict">0</strong></button>
       <button type="button" class="ob-summary-card" data-ob-filter="completed" data-tone="done" aria-pressed="false"><span>Completed requests</span><strong id="obCountDone">0</strong></button>
     </div>
     <details id="obNew"><summary>Submit My Official Business request</summary>
@@ -127,7 +127,7 @@
     </details>
     <div class="staff-ob-filters">
       <label>Search requests<input id="obSearch" type="search" placeholder="Name, purpose, destination or date" autocomplete="off"></label>
-      <label>Status<select id="obFilter"><option value="all">All requests</option><option value="pending">All pending</option><option value="pending_recommendation">Pending recommendation</option><option value="pending_authorization">Pending authorization</option><option value="pending_completion">Pending completion verification</option><option value="coverage_required">Class coverage required</option><option value="needs_resolution">Needs resolution</option><option value="approved">Approved</option><option value="completed">Completed</option><option value="closed">Disapproved / cancelled</option></select></label>
+      <label>Status<select id="obFilter"><option value="all">All requests</option><option value="pending">All pending</option><option value="pending_recommendation">Pending recommendation</option><option value="pending_authorization">Pending authorization</option><option value="pending_completion">Pending completion verification</option><option value="coverage_required">Class coverage required</option><option value="needs_resolution">Schedule conflict</option><option value="approved">Approved</option><option value="completed">Completed</option><option value="closed">Disapproved / cancelled</option></select></label>
     </div>
     <p id="obStatus" role="status" aria-live="polite" class="staff-lunch-status">Loading requests…</p>
     <div id="obBannerHost"></div>
@@ -286,7 +286,7 @@
       chip.append(strong,document.createTextNode(text));stageHost.append(chip);
      };
      addChip('Authorization',ob.status==='APPROVED'?'Approved':ob.status==='PENDING_ADMIN'||(ob.status==='PENDING_HEAD'&&ob.staffRole==='DEPARTMENT_HEAD')?'Awaiting Principal':ob.status==='PENDING_HEAD'?'Awaiting Dept. Head':String(ob.status||'').replaceAll('_',' '),ob.status==='APPROVED'?'is-done':ob.status==='REJECTED'||ob.status==='CANCELLED'?'is-danger':'');
-     addChip('Class coverage',ob.status!=='APPROVED'?'After authorization':!cov.total?'No scheduled classes affected':cov.unresolvedCount>0?(cov.upcomingUncovered?cov.upcomingUncovered+' upcoming need coverage':'')+(cov.upcomingUncovered&&cov.elapsedUncovered?' · ':'')+(cov.elapsedUncovered?cov.elapsedUncovered+' elapsed need documentation':''):cov.assigned?'Substitute confirmed':cov.documented?'Elapsed documented':'Resolved',cov.unresolvedCount>0?'is-warn':ob.status==='APPROVED'?'is-done':'');
+     addChip('Class coverage',ob.status!=='APPROVED'?'After authorization':!cov.total?'No scheduled classes affected':cov.unresolvedCount>0?(cov.upcomingUncovered?cov.upcomingUncovered+' upcoming classes need coverage':'')+(cov.upcomingUncovered&&cov.elapsedUncovered?' · ':'')+(cov.elapsedUncovered?cov.elapsedUncovered+' past classes to record':''):cov.assigned?'Substitute confirmed':cov.documented?'Past classes recorded':'Resolved',cov.unresolvedCount>0?'is-warn':ob.status==='APPROVED'?'is-done':'');
      addChip('Completion',ob.status!=='APPROVED'?'After authorization':ob.completionStatus==='VERIFIED'?'Verified':ob.completionStatus==='PENDING_PRINCIPAL'?'Awaiting Principal verification':ob.completionStatus==='PENDING_HEAD'?'Awaiting Dept. Head review':ob.completionStatus==='REJECTED'?'Returned for correction':'Not yet reported',ob.completionStatus==='VERIFIED'?'is-done':conflicts.length||ob.completionStatus==='REJECTED'?'is-danger':ob.completionStatus?'is-warn':'');
 
      const metaHost=item.querySelector('[data-meta]');
@@ -548,30 +548,30 @@
            btnGroup.append(button);
           }
           const docBtn=document.createElement('button');docBtn.type='button';docBtn.className=coverage.isElapsed?'ob-btn-primary':'outline-button';
-          docBtn.textContent=coverage.isElapsed?'Document actual coverage':'No coverage required';
+          docBtn.textContent=coverage.isElapsed?'Record class outcome':'No coverage needed';
           docBtn.addEventListener('click',async()=>{
            if(busy||!window.AppDialog)return;
            busy=true;let saved=false;
            try{
             const outcomes=coverage.isElapsed
-             ?[{value:'ELAPSED_DOCUMENTED',label:'Document actual coverage that occurred (elapsed period)'},{value:'NO_COVERAGE_REQUIRED',label:'No class coverage was required'},{value:'RESCHEDULED',label:'Class was rescheduled'}]
-             :[{value:'NO_COVERAGE_REQUIRED',label:'No class coverage required'},{value:'RESCHEDULED',label:'Class was rescheduled'}];
-            const form=await window.AppDialog.form('Document class coverage clearly without creating a misleading retroactive schedule assignment.',[
-             {name:'outcome',label:'Coverage outcome',fullWidth:true,required:true,selectOptions:outcomes,defaultValue:outcomes[0].value,validate:v=>outcomes.some(o=>o.value===v)||'Choose an outcome.'},
-             {name:'note',label:'Documentation details (who covered, activity/module, or reason)',inputType:'textarea',fullWidth:true,required:true,rows:3,maxLength:500,validate:v=>(v.trim().length>=3&&v.trim().length<=500)||'Enter 3–500 characters.'}
+             ?[{value:'ELAPSED_DOCUMENTED',label:'Class was covered'},{value:'NO_COVERAGE_REQUIRED',label:'No coverage was needed'},{value:'RESCHEDULED',label:'Class was rescheduled'}]
+             :[{value:'NO_COVERAGE_REQUIRED',label:'No coverage needed'},{value:'RESCHEDULED',label:'Class was rescheduled'}];
+            const form=await window.AppDialog.form('Select what happened and add a short explanation. This records what happened without changing the past class schedule.',[
+             {name:'outcome',label:'What happened to the class?',fullWidth:true,required:true,selectOptions:outcomes,defaultValue:outcomes[0].value,validate:v=>outcomes.some(o=>o.value===v)||'Choose an outcome.'},
+             {name:'note',label:'What happened? (required)',placeholder:'Example: Students completed a module, or another teacher covered the class.',helpText:'Name the teacher or activity, or explain why coverage was not needed.',inputType:'textarea',fullWidth:true,required:true,rows:3,maxLength:500,validate:v=>(v.trim().length>=3&&v.trim().length<=500)||'Enter 3–500 characters.'}
             ],{
-             title:coverage.isElapsed?'Document elapsed class coverage':'Document class coverage',
-             eyebrow:'CLASS COVERAGE DOCUMENTATION',layout:'ob-completion',
+             title:coverage.isElapsed?'Record what happened in class':'Document class coverage',
+             eyebrow:'CLASS COVERAGE',layout:'ob-completion',
              summaryItems:[
               {label:'Teacher',value:ob.staffName||'Staff'},
               {label:'Class',value:coverage.gradeLevel+' '+coverage.section+' · '+(coverage.periodName||'Class')},
               {label:'Schedule',value:classDate(coverage.classDate)+' · '+displayClock(coverage.startTime)+'–'+displayClock(coverage.endTime),fullWidth:true}
              ],
-             confirmText:'Save documentation'
+             confirmText:'Save class record'
             });
             if(!form)return;
             await call(basePath+'/document','POST',{outcome:form.outcome,note:form.note.trim()});
-            saved=true;setRowFeedback('Class coverage documentation saved and audited.',false);document.dispatchEvent(new Event('attendigo:requests-changed'));
+            saved=true;setRowFeedback('Class coverage recorded.',false);document.dispatchEvent(new Event('attendigo:requests-changed'));
            }catch(e){setRowFeedback(e.message,true);}
            finally{busy=false;}
            if(saved){coverageLoaded=false;await showApprovedCoverage(true);await refresh();}

@@ -492,3 +492,54 @@ body.app-dialog-open { overflow: hidden; }
     .app-dialog-summary { grid-template-columns:minmax(0,1fr); padding:10px 11px; gap:7px; }
   }
 }
+
+/* OB review: a single scroll region and a persistent action footer, including
+   the visual viewport reduced by iOS/iPadOS keyboards. */
+@media screen {
+  .app-dialog-ob-completion.app-dialog-overlay {
+    inset:var(--dialog-top,0px) 0 auto!important;
+    height:var(--dialog-vh,100dvh)!important;
+    max-height:var(--dialog-vh,100dvh)!important;
+    padding:clamp(8px,2vw,20px)!important;
+    box-sizing:border-box;
+    overflow:hidden;
+  }
+  .app-dialog-ob-completion .app-dialog-card {
+    width:min(100%,740px)!important;
+    max-height:min(860px,calc(var(--dialog-vh,100dvh) - clamp(16px,4vw,40px)))!important;
+    padding:clamp(12px,2vw,22px);
+    overflow:hidden!important;
+  }
+  .app-dialog-ob-completion .app-dialog-header {flex:0 0 auto;padding-bottom:8px;border-bottom:1px solid var(--dialog-line);}
+  .app-dialog-ob-completion .app-dialog-eyebrow {font-size:12px;}
+  .app-dialog-ob-completion .app-dialog-heading h2 {font-size:clamp(18px,2vw,22px);}
+  .app-dialog-ob-completion .app-dialog-ob-content {
+    flex:1 1 auto;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;
+    overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+    padding:0 5px 12px 0;scroll-padding-block:12px;
+  }
+  .app-dialog-ob-completion .app-dialog-card .app-dialog-fields {
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    display:grid!important;overflow:visible!important;flex:none;
+    margin:14px 0 0!important;padding:4px 2px!important;
+  }
+  .app-dialog-ob-completion .app-dialog-card .app-dialog-field {grid-column:auto!important;}
+  .app-dialog-ob-completion .app-dialog-card .app-dialog-field-wide {grid-column:1/-1!important;}
+  .app-dialog-ob-completion .app-dialog-message {margin:12px 0 0;}
+  .app-dialog-ob-completion .app-dialog-summary {margin:12px 0;gap:10px 16px;}
+  .app-dialog-ob-completion .app-dialog-summary-item dt {font-size:12px;text-transform:none;letter-spacing:0;}
+  .app-dialog-ob-completion .app-dialog-summary-item dd {font-size:15px;line-height:1.5;}
+  .app-dialog-ob-completion .app-dialog-conflict p {font-size:15px;}
+  .app-dialog-ob-completion .app-dialog-conflict small {font-size:13px;line-height:1.5;}
+  .app-dialog-ob-completion .app-dialog-card .app-dialog-actions {margin:0!important;padding:10px 0 0;flex-wrap:wrap;}
+  .app-dialog-ob-completion .app-dialog-actions .app-dialog-button {min-height:44px;}
+}
+@media screen and (max-width:560px) {
+  .app-dialog-ob-completion .app-dialog-card .app-dialog-fields {grid-template-columns:minmax(0,1fr)!important;}
+  .app-dialog-ob-completion .app-dialog-summary {grid-template-columns:minmax(0,1fr);}
+  .app-dialog-ob-completion .app-dialog-actions .app-dialog-button {flex:1 1 130px;}
+}
+@media screen and (max-height:480px) {
+  .app-dialog-ob-completion .app-dialog-card {padding:10px;}
+  .app-dialog-ob-completion .app-dialog-header {padding-bottom:4px;}
+}

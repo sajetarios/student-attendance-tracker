@@ -379,20 +379,33 @@
       });
 
       panel.append(header);
-      if (message.textContent) panel.append(message);
-      if (conflictBlock) panel.append(conflictBlock);
-      if (summaryBlock) panel.append(summaryBlock);
+      if (obCompletion && isForm) {
+        const scrollBody = document.createElement('div');
+        scrollBody.className = 'app-dialog-ob-content';
+        if (message.textContent) scrollBody.append(message);
+        if (conflictBlock) scrollBody.append(conflictBlock);
+        if (summaryBlock) scrollBody.append(summaryBlock);
+        const fields = form.querySelector('.app-dialog-fields');
+        if (fields) scrollBody.append(fields);
+        form.prepend(scrollBody);
+      } else {
+        if (message.textContent) panel.append(message);
+        if (conflictBlock) panel.append(conflictBlock);
+        if (summaryBlock) panel.append(summaryBlock);
+      }
       panel.append(form);
       overlay.append(panel);
       document.body.append(overlay);
       const syncVisualViewport = () => {
         if (!window.visualViewport) return;
         const h = Math.round(window.visualViewport.height);
-        if (h > 200) overlay.style.setProperty('--dialog-vh', h + 'px');
+        if (h > 0) overlay.style.setProperty('--dialog-vh', h + 'px');
+        if (obCompletion) overlay.style.setProperty('--dialog-top', Math.round(window.visualViewport.offsetTop) + 'px');
       };
       if (window.visualViewport) {
         syncVisualViewport();
         window.visualViewport.addEventListener('resize', syncVisualViewport);
+        if (obCompletion) window.visualViewport.addEventListener('scroll', syncVisualViewport);
       }
       if (useTopLayer) {
         overlay.addEventListener('cancel', event => { event.preventDefault(); requestDismiss(); });
@@ -405,7 +418,10 @@
         if (finished) return;
         finished = true;
         submitButton.disabled = true;
-        if (window.visualViewport) window.visualViewport.removeEventListener('resize', syncVisualViewport);
+        if (window.visualViewport) {
+          window.visualViewport.removeEventListener('resize', syncVisualViewport);
+          if (obCompletion) window.visualViewport.removeEventListener('scroll', syncVisualViewport);
+        }
         document.removeEventListener('keydown', onDocumentKeydown, true);
         if (useTopLayer && overlay.open) overlay.close();
         overlay.remove();
@@ -453,7 +469,8 @@
           field.focus();
           if (typeof field.select === 'function' && !Array.isArray(config.selectOptions)) field.select();
         } else if (fieldControls.length) {
-          fieldControls[0].field.focus();
+          if (obCompletion) panel.focus({ preventScroll: true });
+          else fieldControls[0].field.focus();
         } else {
           (isConfirm ? cancelButton : submitButton).focus();
         }

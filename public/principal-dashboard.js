@@ -310,11 +310,11 @@
   return movements.map(g=>(g.eventType==='TIME_OUT'?'Gate Out':'Gate In')+' '+obApprovalDate(g.occurredAt)).join(' · ');
  };
  const obCoverageMeta=cat=>({
-  UPCOMING_NEEDS_COVERAGE:['Upcoming · Needs coverage','Requires substitute assignment before class starts.'],
+  UPCOMING_NEEDS_COVERAGE:['Upcoming class · Needs coverage','A substitute is needed before this class starts.'],
   SUBSTITUTE_ASSIGNED:['Substitute confirmed','Substitute assignment is active in the schedule.'],
-  ELAPSED_REQUIRES_DOCUMENTATION:['Elapsed · Needs documentation','Class period already elapsed — document actual coverage without retroactive assignment.'],
-  ELAPSED_DOCUMENTED:['Elapsed · Documented','Actual coverage for this elapsed class period is documented.'],
-  NO_COVERAGE_REQUIRED:['No coverage required','Documented as requiring no class substitute.'],
+  ELAPSED_REQUIRES_DOCUMENTATION:['Past class · Needs a record','This class has ended. Record what actually happened; do not assign a substitute retroactively.'],
+  ELAPSED_DOCUMENTED:['Past class · Recorded','The class outcome has been recorded.'],
+  NO_COVERAGE_REQUIRED:['No coverage needed','No substitute was needed.'],
   RESCHEDULED:['Rescheduled','Class period was rescheduled.'],
   CANCELLED:['Cancelled','Coverage requirement cancelled.']
  }[cat]||[String(cat||'Coverage').replaceAll('_',' '),'']);
@@ -382,21 +382,21 @@
    {label:'Destination',value:request.destination||'Not supplied'},
    {label:'Purpose',value:request.purpose||'Official Business',fullWidth:true},
    {label:'Authorized OB period',value:obRangeText(request.startsAt,request.endsAt),fullWidth:true},
-   {label:'Actual OB completion',value:obApprovalDate(request.completionAt),tone:(request.conflicts||request.completionConflicts||[]).length?'warn':undefined},
+   {label:'Reported OB end time',value:obApprovalDate(request.completionAt),tone:(request.conflicts||request.completionConflicts||[]).length?'warn':undefined},
    {label:'Completion submitted',value:obApprovalDate(request.completionSubmittedAt)},
    {label:'Return status',value:ret.disposition+(ret.remarks?' — '+ret.remarks:'')},
    {label:'Evidence reference',value:ev.status+(ev.reference?' · Ref: '+ev.reference:'')}
   ];
   if(request.completionHeadDecidedAt)items.push({label:'Dept. Head completion review',value:obApprovalDate(request.completionHeadDecidedAt)+(request.completionHeadNote?' · '+request.completionHeadNote:''),fullWidth:true});
-  items.push({label:'Actual gate scans (read-only)',value:obGateSummary(request.gateMovements),fullWidth:true});
+  items.push({label:'Recorded gate scans (read-only)',value:obGateSummary(request.gateMovements),fullWidth:true});
   return items;
  }
  function buildObConflictBanner(conflicts){
   if(!Array.isArray(conflicts)||!conflicts.length)return null;
   return {
-   title:'Authorization overlap detected — reconciliation required',
+   title:'Approved schedules overlap',
    items:conflicts.map(c=>(c.kind==='OB'?'Approved OB: ':'Approved leave: ')+(c.label||'Authorization')+' ('+obRangeText(c.startsAt,c.endsAt)+') overlaps by '+(c.durationText||Math.round(c.overlapMinutes||0)+'m')+'. '+(c.reason||'')),
-   note:'Responsible officer: '+(conflicts[0].responsibleOfficer||'Principal')+'. Original timestamps and gate scans are preserved in audit history.'
+   note:'Who can resolve this: '+(conflicts[0].responsibleOfficer||'Principal')+'. Original timestamps and gate scans are preserved in audit history.'
   };
  }
  async function loadObApprovals(){
@@ -436,8 +436,8 @@
    }
    const scopeLabels={
     pending:'action queue',pending_authorization:'pending authorization',pending_recommendation:'pending recommendation',
-    pending_completion:'pending completion verification',coverage_required:'class coverage required',
-    needs_resolution:'needs resolution',completed:'completed requests',history:'decision history'
+    pending_completion:'completion reports to review',coverage_required:'classes to record or cover',
+    needs_resolution:'schedule conflicts',completed:'completed requests',history:'decision history'
    };
    const scopeText=scopeLabels[obApprovalScope]||'Official Business view';
    label.textContent=requests.length
@@ -445,7 +445,7 @@
     :'No Official Business requests in '+scopeText+(obSearchQuery?' matching "'+obSearchQuery+'"':'')+'.';
    $('principalObPrevious').disabled=obApprovalOffset===0;$('principalObNext').disabled=!data.hasMore;
    if(!requests.length){
-    host.append(make('div','ob-empty-state',obSearchQuery?'No Official Business requests match your current search. Clear the search filter or choose another status indicator above.':'No requests currently require action in this category.'));
+    host.append(make('div','ob-empty-state',obSearchQuery?'No Official Business requests match your current search. Clear the search filter or choose another status indicator above.':'Nothing to review in this category.'));
     return;
    }
    for(const request of requests){
@@ -487,7 +487,7 @@
     const authChip=make('span','ob-stage-chip'+(request.status==='APPROVED'?' is-done':request.status==='REJECTED'||request.status==='CANCELLED'?' is-danger':''));
     authChip.append(make('strong',null,'Authorization: '),document.createTextNode(request.status==='APPROVED'?'Approved':request.status==='PENDING_ADMIN'||(request.status==='PENDING_HEAD'&&request.staffRole==='DEPARTMENT_HEAD')?'Awaiting Principal':request.status==='PENDING_HEAD'?'Awaiting Dept. Head':String(request.status||'').replaceAll('_',' ')));
     const covChip=make('span','ob-stage-chip'+(cov.unresolvedCount>0?' is-warn':request.status==='APPROVED'?' is-done':''));
-    const covLabel=request.status!=='APPROVED'?'After authorization':!cov.total?'No scheduled classes affected':cov.unresolvedCount>0?(cov.upcomingUncovered>0?cov.upcomingUncovered+' upcoming need coverage':'')+(cov.upcomingUncovered>0&&cov.elapsedUncovered>0?' · ':'')+(cov.elapsedUncovered>0?cov.elapsedUncovered+' elapsed need documentation':''):cov.assigned>0?cov.assigned+' substitute confirmed':cov.documented>0?'Elapsed documented':'Resolved';
+    const covLabel=request.status!=='APPROVED'?'After authorization':!cov.total?'No scheduled classes affected':cov.unresolvedCount>0?(cov.upcomingUncovered>0?cov.upcomingUncovered+' upcoming classes need coverage':'')+(cov.upcomingUncovered>0&&cov.elapsedUncovered>0?' · ':'')+(cov.elapsedUncovered>0?cov.elapsedUncovered+' past classes to record':''):cov.assigned>0?cov.assigned+' substitute confirmed':cov.documented>0?'Past classes recorded':'Resolved';
     covChip.append(make('strong',null,'Class coverage: '),document.createTextNode(covLabel));
     const compChip=make('span','ob-stage-chip'+(request.completionStatus==='VERIFIED'?' is-done':conflicts.length||request.completionStatus==='REJECTED'?' is-danger':request.completionStatus?' is-warn':''));
     const compLabel=request.status!=='APPROVED'?'After authorization':request.completionStatus==='VERIFIED'?'Verified':request.completionStatus==='PENDING_PRINCIPAL'?'Awaiting Principal verification':request.completionStatus==='PENDING_HEAD'?'Awaiting Dept. Head review':request.completionStatus==='REJECTED'?'Returned for correction':'Not yet reported';
@@ -509,14 +509,14 @@
     if(request.decidedAt)addMeta('Principal authorization',obApprovalDate(request.decidedAt));
     if(request.completionStatus){
      const ret=obParseReturn(request.completionReason),ev=obParseEvidence(request.completionReference);
-     addMeta('Actual OB completion',obApprovalDate(request.completionAt));
+     addMeta('Reported OB end time',obApprovalDate(request.completionAt));
      addMeta('Completion submitted',obApprovalDate(request.completionSubmittedAt));
      if(request.completionHeadDecidedAt)addMeta('Dept. Head completion review',obApprovalDate(request.completionHeadDecidedAt));
      if(request.completionDecidedAt)addMeta('Principal verification',obApprovalDate(request.completionDecidedAt));
-     addMeta('Return arrangement',ret.disposition+(ret.remarks?' · '+ret.remarks:''),true);
-     addMeta('Supporting evidence',ev.status+(ev.reference?' · Ref: '+ev.reference:''),true);
+     addMeta('Return to school',ret.disposition+(ret.remarks?' · '+ret.remarks:''),true);
+     addMeta('Evidence provided',ev.status+(ev.reference?' · Ref: '+ev.reference:''),true);
     }
-    addMeta('Actual gate attendance (read-only)',obGateSummary(request.gateMovements),true);
+    addMeta('Recorded gate scans (read-only)',obGateSummary(request.gateMovements),true);
     if(request.decisionNote)addMeta('Authorization note',request.decisionNote,true);
     if(request.completionHeadNote)addMeta('Department Head completion note',request.completionHeadNote,true);
     if(request.completionDecisionNote)addMeta('Principal completion note',request.completionDecisionNote,true);
@@ -534,31 +534,31 @@
     // Actionable Conflict Resolution Card
     if(conflicts.length){
      const card=make('div','ob-conflict-card');card.setAttribute('role','status');
-     card.append(make('h4',null,'Review and Resolve Conflict ('+conflicts.length+' overlap'+(conflicts.length===1?'':'s')+' detected)'));
+     card.append(make('h4',null,'Schedule conflict: '+conflicts.length+' overlapping record'+(conflicts.length===1?'':'s')));
      for(const c of conflicts){
       const row=make('div','ob-conflict-item');
       row.append(
        make('strong',null,(c.kind==='OB'?'Conflicting Approved OB: ':'Conflicting Approved Leave: ')+(c.label||'Authorization')+(c.destination?' · '+c.destination:'')),
-       make('span',null,'Affected OB interval: '+obRangeText(c.affectedStartsAt||request.startsAt,c.affectedEndsAt||request.completionAt||request.endsAt)),
-       make('span',null,'Conflicting record interval: '+obRangeText(c.startsAt,c.endsAt)),
+       make('span',null,'This OB period: '+obRangeText(c.affectedStartsAt||request.startsAt,c.affectedEndsAt||request.completionAt||request.endsAt)),
+       make('span',null,'Other approved period: '+obRangeText(c.startsAt,c.endsAt)),
        make('span',null,'Exact overlap: '+(c.durationText||Math.round(c.overlapMinutes||0)+'m')+' ('+Number(c.overlapMinutes||0).toLocaleString('en-PH',{maximumFractionDigits:2})+' min)'+(c.overlapStartsAt&&c.overlapEndsAt?' · '+obRangeText(c.overlapStartsAt,c.overlapEndsAt):'')),
-       make('span','ob-conflict-meta','Why approval cannot proceed: '+(c.reason||'Intervals overlap.')),
-       make('span','ob-conflict-meta','Responsible officer: '+(c.responsibleOfficer||'Principal'))
+       make('span','ob-conflict-meta','Why this needs review: '+(c.reason||'Intervals overlap.')),
+       make('span','ob-conflict-meta','Who can resolve this: '+(c.responsibleOfficer||'Principal'))
       );
       card.append(row);
      }
      const conflictActions=make('div','ob-conflict-actions');
      if(completionReview){
-      const fixComp=make('button','ob-btn-primary','Review & correct completion time');fixComp.type='button';
+      const fixComp=make('button','ob-btn-primary','Correct completion time');fixComp.type='button';
       fixComp.addEventListener('click',()=>void decideObApproval(request,'APPROVE',{correct:true,setRowFeedback}));
-      const retComp=make('button','quiet-button','Return completion to employee');retComp.type='button';
+      const retComp=make('button','quiet-button','Ask employee to correct');retComp.type='button';
       retComp.addEventListener('click',()=>void decideObApproval(request,'REJECT',{setRowFeedback}));
       conflictActions.append(fixComp,retComp);
      }
      if(['PENDING_HEAD','PENDING_ADMIN','APPROVED'].includes(request.status)){
-      const amendBtn=make('button','quiet-button','Amend authorized schedule');amendBtn.type='button';
+      const amendBtn=make('button','quiet-button','Change approved OB schedule');amendBtn.type='button';
       amendBtn.addEventListener('click',()=>void amendObAuthorization(request,setRowFeedback));
-      const cancelBtn=make('button','ob-btn-danger','Cancel this OB authorization');cancelBtn.type='button';
+      const cancelBtn=make('button','ob-btn-danger','Cancel OB authorization');cancelBtn.type='button';
       cancelBtn.addEventListener('click',()=>void cancelObAuthorization(request,setRowFeedback));
       conflictActions.append(amendBtn,cancelBtn);
      }
@@ -606,7 +606,7 @@
        line.append(info);
        if(c.status==='NEEDS_COVERAGE'){
         const cActions=make('div','ob-coverage-item-actions');
-        const docBtn=make('button','quiet-button',c.isElapsed?'Document elapsed coverage':'Mark no coverage required');
+        const docBtn=make('button','quiet-button',c.isElapsed?'Record class outcome':'Record class outcome');
         docBtn.type='button';docBtn.style.minHeight='34px';
         docBtn.addEventListener('click',()=>void documentPrincipalCoverage(request,c,async()=>{covLoaded=false;await loadPrincipalObCoverage(true);void load();},setRowFeedback));
         cActions.append(docBtn);line.append(cActions);
@@ -625,15 +625,15 @@
 
     // Contextual action bar
     const actions=make('div','ob-action-bar');
-    if(completionReview){
+    if(completionReview&&!conflicts.length){
      if(!conflicts.length){
       const verify=make('button','ob-btn-primary','Verify OB completion');verify.type='button';
       verify.addEventListener('click',()=>void decideObApproval(request,'APPROVE',{setRowFeedback}));
       actions.append(verify);
      }
-     const correct=make('button',conflicts.length?'ob-btn-primary':'quiet-button',conflicts.length?'Review and Resolve Conflict':'Correct & verify completion');correct.type='button';
+     const correct=make('button',conflicts.length?'ob-btn-primary':'quiet-button',conflicts.length?'Resolve schedule conflict':'Correct completion time');correct.type='button';
      correct.addEventListener('click',()=>void decideObApproval(request,'APPROVE',{correct:true,setRowFeedback}));
-     const ret=make('button','quiet-button','Return for correction');ret.type='button';
+     const ret=make('button','quiet-button','Ask employee to correct');ret.type='button';
      ret.addEventListener('click',()=>void decideObApproval(request,'REJECT',{setRowFeedback}));
      actions.append(correct,ret);
     }else if(authReview){
@@ -647,7 +647,7 @@
      const reject=make('button','ob-btn-danger','Disapprove');reject.type='button';
      reject.addEventListener('click',()=>void decideObApproval(request,'REJECT',{setRowFeedback}));
      actions.append(amend,reject);
-    }else if(request.status==='APPROVED'&&request.completionStatus!=='VERIFIED'){
+    }else if(request.status==='APPROVED'&&request.completionStatus!=='VERIFIED'&&!conflicts.length){
      const amend=make('button','quiet-button','Amend schedule');amend.type='button';
      amend.addEventListener('click',()=>void amendObAuthorization(request,setRowFeedback));
      const cancel=make('button','ob-btn-danger','Cancel OB');cancel.type='button';
@@ -655,7 +655,7 @@
      actions.append(amend,cancel);
     }
     if(request.status==='APPROVED'){
-     const covToggle=make('button','quiet-button',cov.unresolvedCount>0?'Class coverage ('+cov.unresolvedCount+' unresolved)':'Affected classes ('+cov.total+')');
+     const covToggle=make('button','quiet-button',cov.unresolvedCount>0?'Class coverage ('+cov.unresolvedCount+' to review)':'Affected classes ('+cov.total+')');
      covToggle.type='button';
      covToggle.addEventListener('click',()=>void loadPrincipalObCoverage());
      actions.append(covToggle);
@@ -698,20 +698,20 @@
   let saved=false;
   try{
    const outcomes=coverage.isElapsed
-    ?[{value:'ELAPSED_DOCUMENTED',label:'Document actual coverage that occurred (elapsed period)'},{value:'NO_COVERAGE_REQUIRED',label:'No class coverage was required'},{value:'RESCHEDULED',label:'Class was rescheduled'}]
-    :[{value:'NO_COVERAGE_REQUIRED',label:'No class coverage required'},{value:'RESCHEDULED',label:'Class was rescheduled'}];
-   const form=await window.AppDialog.form('Document class coverage without creating a misleading retroactive schedule assignment.',[
-    {name:'outcome',label:'Coverage outcome',fullWidth:true,required:true,selectOptions:outcomes,defaultValue:outcomes[0].value,validate:v=>outcomes.some(o=>o.value===v)||'Select a valid outcome.'},
-    {name:'note',label:'Documentation details (who covered, module/activity, or reason)',inputType:'textarea',fullWidth:true,required:true,rows:3,maxLength:500,validate:v=>(v.trim().length>=3&&v.trim().length<=500)||'Enter 3–500 characters.'}
+    ?[{value:'ELAPSED_DOCUMENTED',label:'Class was covered'},{value:'NO_COVERAGE_REQUIRED',label:'No coverage was needed'},{value:'RESCHEDULED',label:'Class was rescheduled'}]
+    :[{value:'NO_COVERAGE_REQUIRED',label:'No coverage needed'},{value:'RESCHEDULED',label:'Class was rescheduled'}];
+   const form=await window.AppDialog.form('Select what happened and add a short explanation. This records what happened without changing the past class schedule.',[
+    {name:'outcome',label:'What happened to the class?',fullWidth:true,required:true,selectOptions:outcomes,defaultValue:outcomes[0].value,validate:v=>outcomes.some(o=>o.value===v)||'Select a valid outcome.'},
+    {name:'note',label:'What happened? (required)',placeholder:'Example: Students completed a module, or another teacher covered the class.',helpText:'Name the teacher or activity, or explain why coverage was not needed.',inputType:'textarea',fullWidth:true,required:true,rows:3,maxLength:500,validate:v=>(v.trim().length>=3&&v.trim().length<=500)||'Enter 3–500 characters.'}
    ],{
-    title:coverage.isElapsed?'Document elapsed class coverage':'Document class coverage',
-    eyebrow:'CLASS COVERAGE DOCUMENTATION',layout:'ob-completion',
+    title:coverage.isElapsed?'Record what happened in class':'Document class coverage',
+    eyebrow:'CLASS COVERAGE',layout:'ob-completion',
     summaryItems:[
      {label:'Employee',value:request.staffName||'Staff'},
      {label:'Class',value:coverage.gradeLevel+' '+coverage.section+' · '+(coverage.periodName||'Class')},
      {label:'Date & time',value:obShortDate(coverage.classDate)+' · '+obClock(coverage.startTime)+'–'+obClock(coverage.endTime),fullWidth:true}
     ],
-    confirmText:'Save coverage documentation'
+    confirmText:'Save class record'
    });
    if(!form)return;
    const res=await fetch('/api/staff-attendance/official-business/'+encodeURIComponent(request.requestId)+'/coverage/'+encodeURIComponent(coverage.coverageId)+'/document',{
@@ -721,7 +721,7 @@
    const data=await res.json().catch(()=>({}));
    if(!res.ok)throw Error(data.error||'Could not save class coverage documentation.');
    saved=true;
-   setRowFeedback?.('Class coverage documentation saved and audited.','success');
+   setRowFeedback?.('Class coverage recorded.','success');
    document.dispatchEvent(new Event('attendigo:requests-changed'));
   }catch(err){setRowFeedback?.(errorText(err),'error');}
   finally{obDecisionBusy=false;}
@@ -733,7 +733,7 @@
   try{
    const sp=obManilaParts(request.startsAt),ep=obManilaParts(request.endsAt);
    const conflicts=Array.isArray(request.conflicts)&&request.conflicts.length?request.conflicts:(request.completionConflicts||[]);
-   const form=await window.AppDialog.form('Amend the authorized OB interval using verified official travel documentation. Original timestamps remain preserved in the audit log.',[
+   const form=await window.AppDialog.form('Change the approved OB dates and times using verified travel documents. The original schedule stays on record.',[
     {name:'startDate',label:'Authorized start date (Philippine time)',inputType:'date',defaultValue:sp.date,required:true},
     {name:'startTime',label:'Authorized start time',inputType:'time',defaultValue:sp.time,required:true},
     {name:'endDate',label:'Authorized end date (Philippine time)',inputType:'date',defaultValue:ep.date,required:true},
@@ -741,7 +741,7 @@
      const s=Date.parse(vals.startDate+'T'+vals.startTime+':00+08:00'),e=Date.parse(vals.endDate+'T'+vals.endTime+':00+08:00');
      return (Number.isFinite(s)&&Number.isFinite(e)&&e>s&&e-s<=14*86400000)||'End date/time must be after start date/time (max 14 days).';
     }},
-    {name:'reason',label:'Amendment justification (10–1000 characters)',inputType:'textarea',fullWidth:true,required:true,rows:3,maxLength:1000,validate:v=>(v.trim().length>=10&&v.trim().length<=1000)||'Provide a documented reason (10–1000 characters).'},
+    {name:'reason',label:'Reason for changing the schedule (10–1000 characters)',inputType:'textarea',fullWidth:true,required:true,rows:3,maxLength:1000,validate:v=>(v.trim().length>=10&&v.trim().length<=1000)||'Provide a documented reason (10–1000 characters).'},
     {name:'confirmed',inputType:'checkbox',fullWidth:true,required:true,checkboxLabel:'I confirm this schedule amendment is supported by verified authorization records.',requiredMessage:'Confirm the amendment before saving.'}
    ],{
     title:'Amend authorized OB schedule',eyebrow:'AUTHORIZATION AMENDMENT',layout:'ob-completion',
@@ -751,7 +751,7 @@
      {label:'Current authorized window',value:obRangeText(request.startsAt,request.endsAt),fullWidth:true}
     ],
     conflictBanner:buildObConflictBanner(conflicts),
-    confirmText:'Save audited amendment'
+    confirmText:'Save schedule change'
    });
    if(!form)return;
    const startsAt=form.startDate+'T'+form.startTime+':00+08:00',endsAt=form.endDate+'T'+form.endTime+':00+08:00';
@@ -811,28 +811,28 @@
    let note='',correction={};
    if(completion&&correct&&approving){
     const authEndParts=obManilaParts(request.endsAt);
-    const form=await window.AppDialog.form('Correct the actual OB completion date/time using verified physical or certified evidence. The original employee submission is preserved in the audit trail.',[
-     {name:'date',label:'Verified actual completion date (Philippine time)',inputType:'date',defaultValue:authEndParts.date,required:true},
-     {name:'time',label:'Verified actual completion time',inputType:'time',defaultValue:authEndParts.time,required:true,helpText:'Pre-filled with authorized end time; adjust if verified evidence shows another actual end time.',validate:(v,vals)=>{
+    const form=await window.AppDialog.form('Enter the date and time the OB actually ended, based on verified physical or certified evidence. The original submission stays on record.',[
+     {name:'date',label:'Actual end date (Philippine time)',inputType:'date',defaultValue:authEndParts.date,required:true},
+     {name:'time',label:'Actual end time',inputType:'time',defaultValue:authEndParts.time,required:true,helpText:'The approved end time is shown. Change it only if the verified evidence shows a different time.',validate:(v,vals)=>{
       const stamp=vals.date+'T'+v+':00+08:00',ms=Date.parse(stamp),start=Date.parse(request.startsAt);
       if(!Number.isFinite(ms)||ms<start||ms>Date.now()||ms>start+14*86400000)return 'Select a valid time between OB start and now (max 14 days).';
       if(ms===Date.parse(request.completionAt))return 'Enter a different time than the currently recorded completion.';
       return true;
      }},
-     {name:'reason',label:'Evidence-based correction reason (required)',inputType:'textarea',fullWidth:true,required:true,rows:2,maxLength:1000,validate:v=>!!v.trim()||'Explain the verified evidence supporting this correction.'},
-     {name:'evidenceVerified',inputType:'checkbox',fullWidth:true,required:true,checkboxLabel:'I have verified the supporting physical/certified OB evidence and confirm this actual completion time.',requiredMessage:'Confirm evidence verification before approving.'}
+     {name:'reason',label:'Why are you correcting the end time? (required)',placeholder:'Explain what the verified evidence shows.',inputType:'textarea',fullWidth:true,required:true,rows:2,maxLength:1000,validate:v=>!!v.trim()||'Explain the verified evidence supporting this correction.'},
+     {name:'evidenceVerified',inputType:'checkbox',fullWidth:true,required:true,checkboxLabel:'I checked the physical or certified evidence and confirm this is the actual OB end time.',requiredMessage:'Confirm evidence verification before approving.'}
     ],{
-     title:'Review and resolve OB completion',eyebrow:'COMPLETION VERIFICATION & CORRECTION',layout:'ob-completion',
+     title:'Correct OB completion',eyebrow:'OB COMPLETION REVIEW',layout:'ob-completion',
      summaryItems:buildObVerificationSummary(request),
      conflictBanner:buildObConflictBanner(conflicts),
-     confirmText:'Verify & save corrected completion'
+     confirmText:'Verify and save'
     });
     if(!form)return;
     correction={correctedCompletedAt:form.date+'T'+form.time+':00+08:00',expectedCompletionAt:new Date(request.completionAt).toISOString(),correctionReason:form.reason.trim()};
    }else if(completion&&approving){
-    const form=await window.AppDialog.form('Review the submitted completion details below and confirm supporting evidence verification. No gate clock punch will be fabricated.',[
+    const form=await window.AppDialog.form('Check the reported end time and supporting evidence before confirming. Existing gate scans will not be changed.',[
      {name:'evidenceVerified',inputType:'checkbox',fullWidth:true,required:true,checkboxLabel:'I have verified the supporting OB completion evidence and actual completion date/time.',requiredMessage:'Confirm evidence verification before approving.'},
-     {name:'note',label:'Verification remarks (optional)',inputType:'textarea',fullWidth:true,rows:2,maxLength:1000,placeholder:'Optional note for the audit trail'}
+     {name:'note',label:'Notes (optional)',inputType:'textarea',fullWidth:true,rows:2,maxLength:1000,placeholder:'Optional note for the audit trail'}
     ],{
      title:'Verify OB completion',eyebrow:'OB COMPLETION VERIFICATION',layout:'ob-completion',
      summaryItems:buildObVerificationSummary(request),
@@ -848,7 +848,7 @@
      title:'Return OB completion for correction',eyebrow:'OB COMPLETION REVIEW',layout:'ob-completion',variant:'danger',
      summaryItems:buildObVerificationSummary(request),
      conflictBanner:buildObConflictBanner(conflicts),
-     confirmText:'Return for correction'
+     confirmText:'Ask employee to correct'
     });
     if(!form)return;
     note=String(form.note||'').trim();
