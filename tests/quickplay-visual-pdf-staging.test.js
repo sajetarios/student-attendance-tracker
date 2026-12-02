@@ -73,7 +73,7 @@ test('Cloudflare gets only selected pages and generates grounded source-linked v
  assert.equal(output.length,3);
  assert.equal(output[0].visual,undefined,'original page never travels as the quiz image');
  assert.deepEqual(output[0].crop,region);
- assert.deepEqual(output[0].design,design);
+ assert.equal(output[0].design,null,'essential figure cannot be reconstructed');
  assert.equal(output[2].correctIndex,2);
  assert.equal(output[2].explanation,questions[2].explanation);
  assert.ok(!JSON.stringify(output).includes(url));
@@ -152,15 +152,15 @@ test('plain PDF quiz questions ignore model-supplied crops and diagrams, includi
  const graphQuestion={...questions[0],prompt:'According to the graph shown, what is the coordinate of point P?',visualKind:'text',crop:region,design};
  const parsed=visual.parseQuiz(JSON.stringify({questions:[textQuestion,implicit,graphQuestion]}),pages,3,validate);
  for(const q of parsed.slice(0,2)){assert.equal(q.visualKind,'text');assert.equal(q.crop,null);assert.equal(q.design,null);assert.equal(q.visual,undefined);}
- assert.equal(parsed[2].visualKind,'diagram');assert.deepEqual(parsed[2].design,design);
+ assert.equal(parsed[2].visualKind,'diagram');assert.equal(parsed[2].design,null);
 });
-test('PDF client attaches reconstructed visuals only and requires explicit crop verification',()=>{
+test('PDF client attaches optional illustrations only and requires source verification for essential figures',()=>{
  const script=fs.readFileSync(path.join(__dirname,'../public/quickplay-quiz-battle-staging.js'),'utf8');
  const block=script.slice(script.indexOf('async function prepareVisualDraft'),script.indexOf('const math='));
  assert.match(block,/visualRequired:visualKind==='diagram'/);
- assert.match(block,/if\(src\.redesign\)q\.visual=src\.redesign/);
+ assert.match(block,/if\(src\.visualHelpful&&src\.redesign\)q\.visual=src\.redesign/);
  assert.doesNotMatch(block,/cropImage\(/);
- assert.match(script,/draftSources\[i\]\?\.visualRequired&&!safeVisual/);
+ assert.match(script,/src\?\.visualRequired&&\(!src\.visualVerified\|\|!safeVisual\(q\.visual\)\|\|q\.visual!==src\.original\)/);
  assert.match(script,/data-qb-crop-confirm/);
  assert.match(script,/quiz-visual-remove/);
  assert.match(script,/cropVersion:2/);
@@ -244,7 +244,34 @@ test('ten illustrated pages complete five sequential visual requests without an 
    return {ok:true,json:async()=>({success:true,result:{choices:[{finish_reason:'stop',message:{content:JSON.stringify({questions:output})}}]}})};
   };
   const out=await visual.generateVisual(selected,2,'ten-page-school','ten-page-teacher',true,mock);
-  assert.equal(out.length,2);assert.ok(out.every(q=>q.design&&q.visualKind==='diagram'));
+  assert.equal(out.length,2);assert.ok(out.every(q=>q.design===null&&q.visualKind==='diagram'));
  }
  assert.deepEqual(used,[1,2,3,4,5,6,7,8,9,10]);
+});
+
+test('essential source references override the model label across subjects and discard lossy design',()=>{
+ const stems=[
+  "According to the 'Origin of Insurance Securities' pie chart, what is the US percentage?",
+  "Which sector has the highest stocks in the grouped bar chart?",
+  "Based on the table above, which value is greatest?",
+  "Which region is marked on the map?",
+  "Which figure completes the sequence?",
+  "Observe the circuit diagram. Which component is missing?",
+  "What is the value shown on the number line?",
+  "Which label is indicated in the anatomical cross-section?"
+ ];
+ for(const prompt of stems){
+  const item={...questions[0],prompt,visualKind:'text',design,crop:region};
+  const q=visual.parseQuiz(JSON.stringify({questions:[item]}),pages,1,validate)[0];
+  assert.equal(q.visualKind,'diagram',prompt);
+  assert.equal(q.design,null,prompt);
+  assert.deepEqual(q.crop,region,prompt);
+ }
+ for(const prompt of ['What type of graph displays proportions?','Which definition describes a circuit?','Which fraction is equivalent to one half?']){
+  const item={...questions[0],prompt,visualKind:'text',design,crop:region};
+  const q=visual.parseQuiz(JSON.stringify({questions:[item]}),pages,1,validate)[0];
+  assert.equal(q.visualKind,'text',prompt);
+  assert.equal(q.design,null,prompt);
+ }
+ assert.equal(visual.normalizeDesign({kind:'bar',title:'Securities',values:[{label:'Audit',value:33},{label:'IT',value:15}],series:[{name:'Stocks'},{name:'Bonds'}]}),null);
 });

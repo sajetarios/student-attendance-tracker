@@ -27,7 +27,7 @@ function lessonLines(items){
  if(line.trim())lines.push(line.trim());
  return lines.filter(Boolean);
 }
-const figureReference=/\b(?:graph|chart|diagram|figure|map|illustration)\s+(?:below|above|shown|provided)|\b(?:refer to|look at|according to|from|shown in)\s+(?:the|this)\s+(?:graph|chart|diagram|figure|map|illustration)\b/i;
+const figureReference=/\b(?:shown|illustrated|plotted|depicted|marked|labelled|labeled|indicated)\s+(?:in|on|by)\s+(?:the|this|a|an)\s+(?:[^.!?\n]{0,80}?\b)?(?:graph|chart|diagram|figure|map|illustration|table|image|picture|drawing|photograph|photo|pattern|matrix|circuit|timeline|number line|histogram|scatterplot|plot|cross[- ]section)\b|\b(?:graph|chart|diagram|figure|map|illustration|table|image|picture|drawing|photograph|photo|pattern|matrix|circuit|timeline|number line|histogram|scatterplot|plot|cross[- ]section)\s+(?:below|above|shown|provided|displayed|pictured|on the (?:left|right))\b|\b(?:refer to|look at|study|according to|based on|using|from|in|observe|examine)\s+(?:the|this|following|above|below)\s+(?:[^.!?\n]{0,80}?\b)?(?:graph|chart|diagram|figure|map|illustration|table|image|picture|drawing|photograph|photo|pattern|matrix|circuit|timeline|number line|histogram|scatterplot|plot|cross[- ]section)\b|\b(?:which|what)\s+(?:of the following\s+)?(?:figure|shape|pattern|image|picture|diagram)\s+(?:comes|fits|completes|belongs|is missing|should come|is shown)\b/i;
 function classifyPage(text,ops,OPS){
  if(!ops||typeof ops.some!=='function'||!OPS)return {kind:'visual',hasGraphics:true};
  const graphics=new Set(['constructPath','paintImageXObject','paintInlineImageXObject','paintImageMaskXObject','paintImageMaskXObjectGroup','paintImageXObjectRepeat','paintImageMaskXObjectRepeat','paintInlineImageXObjectGroup','paintSolidColorImageMask','paintFormXObjectBegin','shadingFill','stroke','fill','fillStroke'].map(k=>OPS[k]).filter(Number.isInteger));
@@ -172,6 +172,7 @@ function normalizeDesign(d){
  const num=x=>typeof x==='number'&&Number.isFinite(x)&&Math.abs(x)<=1e6;
  const title=str(d.title,72);
  if(['bar','line','pie'].includes(d.kind)){
+   if(['series','datasets','legend','stacked','secondaryAxis','y2Axis'].some(k=>Object.prototype.hasOwnProperty.call(d,k)))return null;
   if(!Array.isArray(d.values)||d.values.length<2||d.values.length>12)return null;
   const values=d.values.map(p=>({label:str(p?.label,24),value:p?.value}));
   if(values.some(p=>!p.label||!num(p.value))||new Set(values.map(p=>p.label)).size!==values.length)return null;
@@ -273,5 +274,5 @@ function renderDesign(raw){
  try{for(const quality of [.88,.75,.62]){const data=canvas.toDataURL('image/jpeg',quality);if(isJpeg(data)&&Math.ceil((data.length-23)*3/4)<=MAX_PAGE_BYTES)return data;}return null;}
  finally{canvas.width=0;canvas.height=0;}
 }
-window.AttendigoVisualPdfStaging={load,cropImage,normalizeCrop,normalizeDesign,renderDesign,classifyPage,smartGroups,importKeyedQuiz,lessonLines};
+window.AttendigoVisualPdfStaging={load,cropImage,normalizeCrop,normalizeDesign,renderDesign,classifyPage,smartGroups,importKeyedQuiz,lessonLines,requiresSourceVisual:text=>figureReference.test(String(text||''))};
 })();
