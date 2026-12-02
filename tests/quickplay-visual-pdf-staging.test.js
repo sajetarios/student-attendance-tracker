@@ -154,12 +154,19 @@ test('plain PDF quiz questions ignore model-supplied crops and diagrams, includi
  for(const q of parsed.slice(0,2)){assert.equal(q.visualKind,'text');assert.equal(q.crop,null);assert.equal(q.design,null);assert.equal(q.visual,undefined);}
  assert.equal(parsed[2].visualKind,'diagram');assert.equal(parsed[2].design,null);
 });
-test('PDF client attaches optional illustrations only and requires source verification for essential figures',()=>{
+test('PDF client automatically prepares source figures privately and requires explicit verification before launch',()=>{
  const script=fs.readFileSync(path.join(__dirname,'../public/quickplay-quiz-battle-staging.js'),'utf8');
  const block=script.slice(script.indexOf('async function prepareVisualDraft'),script.indexOf('const math='));
  assert.match(block,/visualRequired:visualKind==='diagram'/);
  assert.match(block,/if\(src\.visualHelpful&&src\.redesign\)q\.visual=src\.redesign/);
- assert.doesNotMatch(block,/cropImage\(/);
+ assert.match(block,/prepareSourceIllustration\(src,src\.crop,doc\)/);
+ assert.match(block,/src\.prepared=prepared\.visual/);
+ assert.doesNotMatch(block,/q\.visual=src\.prepared/);
+ assert.match(script,/q\.visual=src\.original=src\.prepared;src\.visualVerified=true/);
+ assert.match(script,/sameCrop\(region,src\.crop\)/);
+ assert.match(script,/quiz-crop-preview/);
+ assert.match(script,/doc\.getFigure\(src\.pageNumber,region\)/);
+ assert.match(script,/engine\.cropImage\(src\.imageData,region\)/);
  assert.match(script,/src\?\.visualRequired&&\(!src\.visualVerified\|\|!safeVisual\(q\.visual\)\|\|q\.visual!==src\.original\)/);
  assert.match(script,/data-qb-crop-confirm/);
  assert.match(script,/quiz-visual-remove/);
@@ -322,4 +329,30 @@ test('visual generation retries unusable model output once with a smaller batch'
  };
  const out=await visual.generateVisual(pages,3,'retry-visual-school','retry-visual-teacher',true,mock);
  assert.equal(calls,2);assert.equal(out.length,1);assert.equal(out[0].correctIndex,0);
+});
+
+
+test('native figure rendering clips the original PDF at higher resolution within protected canvas and image limits',async()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../public/quickplay-visual-pdf-staging.js'),'utf8');
+ const rendered=[];
+ const pdf={numPages:1,destroy:async()=>{},getPage:async()=>({
+  getViewport:({scale})=>({width:600*scale,height:800*scale}),
+  render:({canvas,viewport,transform})=>{rendered.push({width:canvas.width,height:canvas.height,viewport,transform});return {promise:Promise.resolve()};},
+  cleanup(){}
+ })};
+ const context={window:{fakePdfjs:{GlobalWorkerOptions:{},getDocument:()=>({promise:Promise.resolve(pdf)})}},Uint8Array,
+  document:{createElement:()=>({width:0,height:0,getContext:()=>({fillRect(){},drawImage(){}}),toDataURL:()=>url})}};
+ vm.runInNewContext(source.replace("import('/vendor/attendigo/pdfjs/pdf.mjs')","Promise.resolve(window.fakePdfjs)"),context);
+ const bytes=new Uint8Array(100);bytes.set([37,80,68,70,45]);
+ const doc=await context.window.AttendigoVisualPdfStaging.load({name:'lesson.pdf',size:100,arrayBuffer:async()=>bytes.buffer});
+ const crop={left:200,top:250,right:600,bottom:750};
+ assert.equal(await doc.getFigure(1,crop),url);
+ assert.equal(rendered.length,1);
+ const frame=rendered[0];assert.ok(frame.width>600*.4&&frame.height>800*.5,'native PDF region is rendered at a higher scale');
+ assert.ok(frame.width*frame.height<=1700000);
+ assert.deepEqual(Array.from(frame.transform),[1,0,0,1,-Math.floor(frame.viewport.width*.2),-Math.floor(frame.viewport.height*.25)]);
+ assert.ok(Math.abs(frame.width/frame.height-.6)<.01,'aspect ratio is preserved');
+ await assert.rejects(()=>doc.getFigure(1,{left:0,top:0,right:1000,bottom:1000}),/valid illustration region/);
+ await doc.destroy();
+ await assert.rejects(()=>doc.getFigure(1,crop),/valid lesson page/);
 });

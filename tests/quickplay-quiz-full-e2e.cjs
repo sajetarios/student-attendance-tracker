@@ -519,10 +519,18 @@ async function main(){
     for(const i of [0,2]){
       await teacherPage.locator('[data-qp="quiz-crop"][data-value="'+i+'"]').click();
       check(await teacherPage.locator('[data-qp="quiz-design-save"]').count()===0,'no unsafe redesign override');
-      await teacherPage.locator('[data-qb-crop-edge="left"]').fill('14');
-      await teacherPage.locator('[data-qb-crop-edge="top"]').fill('14');
-      await teacherPage.locator('[data-qb-crop-edge="right"]').fill('80');
-      await teacherPage.locator('[data-qb-crop-edge="bottom"]').fill('72');
+      if(i===0){
+        check(await teacherPage.locator('.qb-auto-preview img').count()===1,'AI-selected source figure is automatically prepared');
+        check(await teacherPage.locator('.qb-crop-adjust').evaluate(el=>!el.open),'manual crop adjustment is optional');
+      }else{
+        check(await teacherPage.locator('[data-qp="quiz-crop-save"]').isDisabled(),'missing source region cannot be confirmed');
+        await teacherPage.locator('[data-qb-crop-edge="left"]').fill('14');
+        await teacherPage.locator('[data-qb-crop-edge="top"]').fill('14');
+        await teacherPage.locator('[data-qb-crop-edge="right"]').fill('80');
+        await teacherPage.locator('[data-qb-crop-edge="bottom"]').fill('72');
+        await teacherPage.locator('[data-qp="quiz-crop-preview"]').click();
+        await teacherPage.locator('.qb-auto-preview img').waitFor({timeout:15000});
+      }
       await teacherPage.locator('[data-qb-crop-confirm]').check();
       await teacherPage.locator('[data-qp="quiz-crop-save"]').click();
       await teacherPage.locator('.qb-crop-form').waitFor({state:'hidden',timeout:10000});
