@@ -277,7 +277,7 @@
           {name:'evidenceStatus',label:'Supporting document',fullWidth:true,required:true,selectOptions:completionOptions(evidenceOptions),placeholder:'Choose document status',helpText:'The Department Head and Principal still need to verify the original evidence.',validate:v=>validOption(evidenceOptions,v)||'Choose the document status.'},
           {name:'reference',label:'Document reference (optional)',fullWidth:true,maxLength:200,placeholder:'Reference number, if available'},
           {name:'reason',label:'Reason or additional remarks',fullWidth:true,inputType:'textarea',rows:2,maxLength:900,helpText:'Required if actual completion differs from the approved end.',validate:(v,values)=>!completionChanged(completionTimestamp(values.date,values.time),ob.endsAt)||!!v.trim()||'Explain why completion differs from the approved end.'}
-         ],{title:'Complete Official Business',eyebrow:'OB COMPLETION',confirmText:'Submit for verification'});
+         ],{title:'Complete Official Business',eyebrow:'OB COMPLETION',layout:'ob-completion',confirmText:'Submit for verification'});
          if(!form)return;
          await call(api+'/'+encodeURIComponent(ob.requestId)+'/complete','POST',completionPayload(form));
          saved=true;say('Completion submitted for verification. No gate or DTR record was changed.');document.dispatchEvent(new Event('attendigo:requests-changed'));

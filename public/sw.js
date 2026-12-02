@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v533-form48-premium-layout";
+const CACHE = "attendigo-v534-ob-completion-native-layout";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -164,7 +164,7 @@ const SHELL = [
   "/staff-lunch-ui.js?v=11",
   "/staff-precise-location.js?v=1",
   "/staff-department-location.js?v=8",
-  "/staff-ob-ui.js?v=14",
+  "/staff-ob-ui.js?v=15",
   "/locator-slip-ui.js?v=5",
   "/staff-ob.css?v=2",
   "/staff-lunch.css?v=8",
@@ -209,8 +209,10 @@ const SHELL = [
   "/special-program-ui.css?v=5",
   "/app-dialog.css?v=2",
   "/app-dialog.css?v=3",
+  "/app-dialog.css?v=4",
   "/app-dialog.js?v=1",
   "/app-dialog.js?v=2",
+  "/app-dialog.js?v=3",
   "/sw-refresh.js?v=3",
   "/smart-mobile-header.js?v=4",
   "/form-system.css?v=1",

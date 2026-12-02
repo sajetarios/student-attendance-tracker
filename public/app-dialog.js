@@ -45,6 +45,8 @@
       const useTopLayer = typeof nativeOverlay.showModal === 'function';
       const overlay = useTopLayer ? nativeOverlay : document.createElement('div');
       overlay.className = 'app-dialog-overlay';
+      const obCompletion = config.layout === 'ob-completion';
+      if (obCompletion) overlay.classList.add('app-dialog-ob-completion');
       overlay.dataset.dialogId = String(id);
 
       const panel = document.createElement('section');
@@ -178,7 +180,25 @@
           fieldError.className = 'app-dialog-error';
           fieldError.setAttribute('role', 'alert');
           fieldError.setAttribute('aria-live', 'polite');
-          fieldWrap.append(label, control);
+          fieldWrap.append(label);
+          if (obCompletion && control.type === 'time') {
+            // Keep the genuine native picker; iOS draws an empty time control
+            // without a visible placeholder. The cue never handles clicks.
+            const picker = document.createElement('div');
+            picker.className = 'app-dialog-time-control';
+            const cue = document.createElement('span');
+            cue.className = 'app-dialog-time-cue';
+            cue.textContent = 'Select time';
+            cue.setAttribute('aria-hidden', 'true');
+            const syncCue = () => { picker.dataset.empty = String(control.value === ''); };
+            control.addEventListener('input', syncCue);
+            control.addEventListener('change', syncCue);
+            syncCue();
+            picker.append(control, cue);
+            fieldWrap.append(picker);
+          } else {
+            fieldWrap.append(control);
+          }
           if (fieldConfig.helpText) fieldWrap.append(help);
           fieldWrap.append(fieldError);
           fieldsWrap.append(fieldWrap);

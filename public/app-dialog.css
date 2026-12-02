@@ -298,3 +298,115 @@ body.app-dialog-open { overflow: hidden; }
     .app-dialog-fields {grid-template-columns:minmax(0,1fr)}
   }
 }
+
+
+/* OB completion: isolate the longer, native-picker form from generic portal
+   dialog/grid rules, including older WebKit two-column geometry overrides. */
+@media screen {
+  dialog.app-dialog-overlay.app-dialog-ob-completion {
+    background:transparent!important;
+    -webkit-backdrop-filter:none!important;
+    backdrop-filter:none!important;
+    border-radius:0!important;
+  }
+  .app-dialog-ob-completion .app-dialog-card {
+    display:flex!important;
+    flex-direction:column;
+    box-sizing:border-box!important;
+    width:min(100%,620px)!important;
+    min-width:0!important;
+    max-width:100%!important;
+    max-height:min(90dvh,800px)!important;
+    overflow:auto;
+  }
+  .app-dialog-ob-completion .app-dialog-header,
+  .app-dialog-ob-completion .app-dialog-message {flex:0 0 auto;}
+  .app-dialog-ob-completion .app-dialog-form {
+    display:flex!important;
+    flex-direction:column;
+    flex:1 1 auto;
+    min-height:0;
+    min-width:0;
+    max-width:100%;
+  }
+  .app-dialog-ob-completion .app-dialog-card .app-dialog-fields {
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr)!important;
+    align-content:start;
+    align-items:start;
+    flex:1 1 auto;
+    min-height:0;
+    min-width:0;
+    max-height:none;
+    max-width:100%;
+    overflow:auto;
+    overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;
+    padding:4px 4px 8px!important;
+    gap:13px!important;
+    margin:12px -4px 0!important;
+  }
+  .app-dialog-ob-completion .app-dialog-card .app-dialog-field {
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr)!important;
+    grid-column:1/-1!important;
+    align-content:start;
+    width:100%!important;
+    min-width:0!important;
+    max-width:100%!important;
+    margin:0!important;
+    gap:5px!important;
+  }
+  .app-dialog-ob-completion .app-dialog-card .app-dialog-label {
+    min-block-size:0!important;
+    margin:0;
+  }
+  html body .app-dialog-ob-completion .app-dialog-card .app-dialog-input {
+    display:block!important;
+    width:100%!important;
+    inline-size:100%!important;
+    min-width:0!important;
+    min-inline-size:0!important;
+    max-width:100%!important;
+    max-inline-size:100%!important;
+    box-sizing:border-box!important;
+    min-height:46px;
+    margin:0!important;
+  }
+  .app-dialog-ob-completion .app-dialog-card input:is([type="date"],[type="time"])::-webkit-date-and-time-value {
+    min-inline-size:0;
+    text-align:start;
+  }
+  .app-dialog-ob-completion .app-dialog-time-control {
+    position:relative;
+    width:100%;
+    min-width:0;
+    max-width:100%;
+  }
+  .app-dialog-ob-completion .app-dialog-time-cue {
+    display:none;
+    position:absolute;
+    inset:0 42px 0 13px;
+    align-items:center;
+    color:var(--dialog-muted,#52647b);
+    font-size:16px;
+    pointer-events:none;
+  }
+  .app-dialog-ob-completion .app-dialog-time-control[data-empty="true"]:not(:focus-within) .app-dialog-time-cue {display:flex;}
+  html body .app-dialog-ob-completion .app-dialog-time-control[data-empty="true"]:not(:focus-within) input[type="time"] {color:transparent!important;}
+  .app-dialog-ob-completion .app-dialog-time-control[data-empty="true"]:not(:focus-within) input[type="time"]::-webkit-datetime-edit {color:transparent;}
+  .app-dialog-ob-completion .app-dialog-time-control[data-empty="true"]:not(:focus-within) input[type="time"]::-webkit-date-and-time-value {color:transparent;}
+  .app-dialog-ob-completion .app-dialog-card .app-dialog-actions {
+    position:static!important;
+    flex:0 0 auto;
+    margin:10px 0 0!important;
+    padding:10px 0 0;
+    z-index:auto;
+  }
+  .app-dialog-ob-completion .app-dialog-discard {flex:0 0 auto;}
+}
+@media screen and (max-width:560px) {
+  .app-dialog-ob-completion .app-dialog-card {
+    max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important;
+  }
+}

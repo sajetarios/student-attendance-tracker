@@ -360,7 +360,65 @@ async function checkDashboardMetricIcons(engine,engineName){
  }finally{await browser.close();}
 }
 
+
+async function checkObCompletionDialog(engine,engineName){
+ const browser=await engine.launch({headless:true});
+ try{
+  for(const [width,height,touch] of [[390,650,true],[1024,620,true],[1366,768,false]]){
+   const page=await browser.newPage({viewport:{width,height},hasTouch:touch,isMobile:touch});
+   try{
+    await setup(page,'portal.html','<button id="origin">Complete OB</button>');
+    await page.addScriptTag({content:read('app-dialog.js')});
+    await page.evaluate(()=>{
+     window.obResult=null;
+     window.AppDialog.form('Report when your official transaction actually ended. This is not a gate logout. Supporting evidence must still be verified before approval.',[
+      {name:'date',label:'Actual completion date',inputType:'date',defaultValue:'2026-12-02',required:true},
+      {name:'time',label:'Actual completion time',inputType:'time',required:true,helpText:'Select the actual time in Philippine time.'},
+      {name:'returnDisposition',label:'After completing official business',fullWidth:true,required:true,selectOptions:[{value:'HOME',label:'Returned home'}]},
+      {name:'evidenceStatus',label:'Supporting document',fullWidth:true,required:true,selectOptions:[{value:'AVAILABLE',label:'Available'}],helpText:'The Department Head and Principal still need to verify the original evidence.'},
+      {name:'reference',label:'Document reference (optional)',fullWidth:true},
+      {name:'reason',label:'Reason or additional remarks',fullWidth:true,inputType:'textarea',rows:2}
+     ],{title:'Complete Official Business',eyebrow:'OB COMPLETION',layout:'ob-completion',confirmText:'Submit for verification'}).then(value=>{window.obResult=value;});
+    });
+    await page.locator('.app-dialog-ob-completion .app-dialog-card').waitFor();
+    await page.locator('input[name="date"]').focus();
+    const time=page.locator('input[name="time"]');
+    assert.equal(await time.getAttribute('type'),'time');
+    assert.equal(await time.inputValue(),'');
+    assert.ok(await page.locator('.app-dialog-time-cue').isVisible(),'empty native time must have a visible cue');
+    await contained(page,'input[name="date"]','.app-dialog-card');
+    await contained(page,'input[name="time"]','.app-dialog-card');
+    const dateBox=await box(page,'input[name="date"]'),timeBox=await box(page,'input[name="time"]');
+    assert.ok(dateBox.y+dateBox.height<=timeBox.y+1,'native controls must not overlap');
+    await time.fill('09:29');
+    assert.equal(await time.inputValue(),'09:29');
+    assert.equal(await page.locator('.app-dialog-time-control').getAttribute('data-empty'),'false');
+    assert.equal(await page.locator('.app-dialog-time-cue').isVisible(),false);
+    await page.locator('select[name="returnDisposition"]').selectOption('HOME');
+    await page.locator('select[name="evidenceStatus"]').selectOption('AVAILABLE');
+    const reason=page.locator('textarea[name="reason"]');
+    await reason.fill('Verified synthetic completion');
+    await reason.scrollIntoViewIfNeeded();
+    const remarksBox=await box(page,'textarea[name="reason"]'),footerBox=await box(page,'.app-dialog-actions');
+    assert.ok(!overlap(remarksBox,footerBox),'footer must not obscure the remarks field');
+    assert.equal(await page.locator('.app-dialog-actions').evaluate(el=>getComputedStyle(el).position),'static');
+    await page.getByRole('button',{name:'Submit for verification',exact:true}).click();
+    await page.waitForFunction(()=>window.obResult!==null);
+    const result=await page.evaluate(()=>window.obResult);
+    assert.equal(result.time,'09:29');
+    assert.equal(result.date,'2026-12-02');
+    assert.equal(result.returnDisposition,'HOME');
+    assert.equal(result.evidenceStatus,'AVAILABLE');
+    assert.equal(result.reason,'Verified synthetic completion');
+    console.log('OB native time and dialog layout: '+engineName+' '+width+'x'+height+' passed');
+   }finally{await page.close();}
+  }
+ }finally{await browser.close();}
+}
+
 (async()=>{
+ await checkObCompletionDialog(chromium,'Chromium');
+ await checkObCompletionDialog(webkit,'WebKit');
  await checkDashboardMetricIcons(chromium,'Chromium');
  await checkDashboardMetricIcons(webkit,'WebKit');
  await checkSchoolIdentity(chromium,'Chromium');
