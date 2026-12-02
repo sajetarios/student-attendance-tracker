@@ -486,6 +486,7 @@ function starterBoard(){
   '<button type="button" class="qp-btn" data-qp="quiz-review">'+(state.review?'Hide answer review':icon('lock')+' Review privately')+'</button></div>'+
   '<div class="qb-preview-list">'+state.questions.map((q,i)=>
   '<article class="qb-preview-item" id="qb-question-'+i+'"><div class="qb-preview-main"><span class="qb-index">'+String(i+1).padStart(2,'0')+'</span><div class="qb-preview-content"><div class="qb-question-meta"><span>'+(draftSources[i]?.visualRequired?'Essential visual':draftSources[i]?.visualHelpful?'Learning illustration':'Multiple choice')+'</span>'+(draftSources[i]?'<span>Lesson page '+draftSources[i].pageNumber+'</span>':'')+'</div><strong class="qb-preview-prompt">'+math(q.prompt||'New question')+'</strong>'+visualImage(q.visual)+
+  (state.review&&state.cropping!==i&&draftSources[i]?.visualRequired&&!draftSources[i].visualVerified&&draftSources[i].prepared?'<div class="qb-prepared-preview">'+visualImage(draftSources[i].prepared)+'<p class="qp-small">Private automatic preview · Confirm the source before sharing.</p></div>':'')+
   (draftSources[i]?.visualRequired?'<p class="qb-crop-pending" role="status">'+(draftSources[i].visualVerified?'✓ Source illustration verified':draftSources[i].prepared?'Illustration automatically prepared · Review and confirm the source.':'Figure requires manual selection · Review the source.')+'</p>':'')+
   '<div class="'+(state.review?'qb-private-choices':'qb-option-preview')+'">'+q.choices.map((choice,j)=>'<div class="'+(state.review?'qb-private-option':'qb-neutral-option')+'"'+(state.review?' data-correct="'+(j===q.correctIndex)+'"':'')+'><b>'+choices[j]+'</b><span>'+math(choice||'Enter answer choice')+'</span>'+(state.review&&j===q.correctIndex?icon('check'):'')+'</div>').join('')+'</div>'+
   (state.review?'<div class="qb-answer-detail"><p class="qb-answer-private">'+icon('check')+' Answer: '+choices[q.correctIndex]+' · '+math(q.choices[q.correctIndex])+'</p>'+(q.explanation?'<p class="qb-rationale">'+math(q.explanation)+'</p>':'')+'</div>':'')+'</div></div>'+
@@ -543,6 +544,7 @@ function updateOutline(form){
  const confirm=form.querySelector('[data-qb-crop-confirm]'),save=form.querySelector('[data-qp="quiz-crop-save"]');
  if(confirm){confirm.checked=false;confirm.disabled=!ready;}if(save)save.disabled=!ready;
  const preview=form.querySelector('.qb-auto-preview');if(preview)preview.hidden=!ready;
+ if(!ready){const adjust=form.querySelector('.qb-crop-adjust');if(adjust)adjust.open=true;}
 }
 let drag=null;
 function point(el,e){
