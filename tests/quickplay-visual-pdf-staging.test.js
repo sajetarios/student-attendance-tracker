@@ -305,3 +305,21 @@ test('PDF thumbnails avoid text extraction, oversized snapshots render once, and
  await doc.destroy();
  assert.throws(()=>doc.getPage(1),/valid lesson page/);
 });
+
+// Regression: valid questions survive a sibling rejected by the strict quiz validator.
+test('visual generation keeps valid drafts when one generated item is invalid',async t=>{
+ setup(t);let calls=0;
+ const mock=async()=>{calls++;return {ok:true,json:async()=>({success:true,result:{choices:[{message:{content:JSON.stringify({questions:[questions[0],{...questions[1],choices:['same','same','third','fourth']},questions[2]]})},finish_reason:'stop'}]}})};};
+ const out=await visual.generateVisual(pages,3,'partial-visual-school','partial-visual-teacher',true,mock);
+ assert.equal(calls,1);assert.equal(out.length,2);assert.deepEqual(out.map(q=>q.prompt),[questions[0].prompt,questions[2].prompt]);
+ assert.ok(out.every(q=>q.sourcePage===1&&q.crop&&q.design===null));
+});
+test('visual generation retries unusable model output once with a smaller batch',async t=>{
+ setup(t);let calls=0;
+ const mock=async(_,request)=>{
+  calls++;const body=JSON.parse(request.body);assert.match(body.messages[1].content[0].text,calls===1?/Create exactly 3 grounded/:/Create exactly 1 grounded/);
+  return {ok:true,json:async()=>({success:true,result:{choices:[{message:{content:JSON.stringify({questions:calls===1?questions.map(q=>({...q,correctIndex:4})):[questions[0]]})},finish_reason:'stop'}]}})};
+ };
+ const out=await visual.generateVisual(pages,3,'retry-visual-school','retry-visual-teacher',true,mock);
+ assert.equal(calls,2);assert.equal(out.length,1);assert.equal(out[0].correctIndex,0);
+});
