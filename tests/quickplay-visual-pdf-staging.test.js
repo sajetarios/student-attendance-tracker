@@ -356,3 +356,157 @@ test('native figure rendering clips the original PDF at higher resolution within
  await doc.destroy();
  await assert.rejects(()=>doc.getFigure(1,crop),/valid lesson page/);
 });
+
+test('visual, text-PDF, and topic batches recover valid items from prose-wrapped, over-count, or partially invalid AI outputs',async t=>{
+ setup(t);
+ // Over-count visual batch wrapped in prose keeps first count valid items in 1 call (no wasted retry).
+ let visualCalls=0;
+ const overCount=[questions[0],questions[1],questions[2],{...questions[0],prompt:'What is the y-intercept shown in the coordinate graph?'}];
+ const visualMock=async()=>{visualCalls++;return {ok:true,json:async()=>({success:true,result:{choices:[{finish_reason:'stop',message:{content:'Here are the questions:\n'+JSON.stringify({questions:overCount})+'\nDone.'}}]}})};};
+ const vOut=await visual.generateVisual(pages,3,'overcount-school','overcount-teacher',true,visualMock);
+ assert.equal(visualCalls,1);assert.equal(vOut.length,3);
+ // Text-PDF batch with 1 malformed sibling + 1 accidental diagram item still preserves valid text questions.
+ const lesson=[{pageNumber:1,text:'Photosynthesis converts sunlight, water, and carbon dioxide into glucose and oxygen.'}];
+ let textCalls=0;
+ const textItems=[
+  {prompt:'Which gas do green plants release during photosynthesis?',choices:['Oxygen','Nitrogen','Argon','Helium'],correctIndex:0,explanation:'Oxygen is released.',sourcePage:1,visualKind:'text'},
+  {prompt:'Bad',choices:['A','A','B','C'],correctIndex:0,explanation:'',sourcePage:1,visualKind:'text'},
+  {prompt:'Based on the diagram shown, which layer is thickest?',choices:['A','B','C','D'],correctIndex:1,explanation:'Diagram item.',sourcePage:1,visualKind:'diagram'},
+  {prompt:'Which energy source drives photosynthesis in green leaves?',choices:['Sunlight','Wind','Gravity','Sound'],correctIndex:0,explanation:'Sunlight powers photosynthesis.',sourcePage:1,visualKind:'text'}
+ ];
+ const textMock=async()=>{textCalls++;return {ok:true,json:async()=>({success:true,result:{choices:[{finish_reason:'stop',message:{content:JSON.stringify({questions:textItems})}}]}})};};
+ const tOut=await visual.generateTextPdf(lesson,3,'partial-text-school','partial-text-teacher',true,textMock);
+ assert.equal(textCalls,1);assert.equal(tOut.length,2);assert.ok(tOut.every(q=>q.visualKind==='text'));
+ // Topic batch preserves valid questions when one item is invalid.
+ let topicCalls=0;
+ const topicMock=async()=>{topicCalls++;return {ok:true,json:async()=>({success:true,result:{choices:[{finish_reason:'stop',message:{content:JSON.stringify({questions:[textItems[0],textItems[1],textItems[3]]})}}]}})};};
+ const topicOut=await visual.generateTopic('Photosynthesis',3,'partial-topic-school','partial-topic-teacher',topicMock);
+ assert.equal(topicCalls,1);assert.equal(topicOut.length,2);
+});
+
+test('essential figures preserve accuracy classification while generic supporting visuals allow decorative polish',()=>{
+ const essentialItem={...questions[0],prompt:'According to the bar chart shown, which month had the highest rainfall?',visualKind:'diagram',visualRole:'decorative',figureTitle:'Monthly Rainfall (mm)',crop:region,design};
+ const parsedEssential=visual.parseQuiz(JSON.stringify({questions:[essentialItem]}),pages,1,validate)[0];
+ assert.equal(parsedEssential.visualKind,'diagram');
+ assert.equal(parsedEssential.visualRole,'essential','essential data prompts must never downgrade to decorative');
+ assert.equal(parsedEssential.design,null,'essential figures must never be reconstructed');
+ assert.equal(parsedEssential.figureTitle,'Monthly Rainfall (mm)');
+
+ const decorativeItem={...questions[0],prompt:'Which historical movement inspired the 1896 Philippine Revolution?',visualKind:'diagram',visualRole:'decorative',figureTitle:'Historical Scene <script>',crop:region,design:null};
+ const parsedDecorative=visual.parseQuiz(JSON.stringify({questions:[decorativeItem]}),pages,1,validate)[0];
+ assert.equal(parsedDecorative.visualRole,'decorative');
+ assert.equal(parsedDecorative.figureTitle,'Historical Scene script');
+});
+
+test('multi-tier enhancement produces AttendiGo-framed visual with untouched original, caches figure renders, and degrades safely on failures',async()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../public/quickplay-visual-pdf-staging.js'),'utf8');
+ const enhancedJpeg=Buffer.concat([Buffer.from('ffd8ffe000104a46494600010100000100010000','hex'),Buffer.alloc(320,0x44),Buffer.from('ffd9','hex')]);
+ const enhancedUrl='data:image/jpeg;base64,'+enhancedJpeg.toString('base64');
+ const rendered=[];
+ const pixelOps=[];
+ function makeMockCanvas(){
+  const c={width:0,height:0,pixels:null};
+  c.getContext=()=>({
+   fillStyle:'',strokeStyle:'',lineWidth:1,font:'',textAlign:'',textBaseline:'',shadowColor:'',shadowBlur:0,shadowOffsetX:0,shadowOffsetY:0,
+   fillRect(x,y,w,h){if(!c.pixels&&c.width>0&&c.height>0)c.pixels=new Uint8ClampedArray(c.width*c.height*4).fill(232);},
+   drawImage(src){
+    if(!c.pixels&&c.width>0&&c.height>0){
+     // Simulate dingy gray paper (230) with dark chart ink block in center (40,60,180).
+     c.pixels=new Uint8ClampedArray(c.width*c.height*4);
+     for(let y=0;y<c.height;y++){
+      for(let x=0;x<c.width;x++){
+       const idx=(y*c.width+x)*4;
+       const inChart=x>=Math.floor(c.width*0.2)&&x<Math.floor(c.width*0.8)&&y>=Math.floor(c.height*0.2)&&y<Math.floor(c.height*0.8);
+       c.pixels[idx]=inChart?40:230;c.pixels[idx+1]=inChart?60:230;c.pixels[idx+2]=inChart?180:230;c.pixels[idx+3]=255;
+      }
+     }
+    }
+   },
+   getImageData(_x,_y,w,h){
+    const buf=c.pixels&&c.pixels.length===w*h*4?new Uint8ClampedArray(c.pixels):new Uint8ClampedArray(w*h*4).fill(230);
+    return {width:w,height:h,data:buf};
+   },
+   putImageData(img){c.pixels=new Uint8ClampedArray(img.data);pixelOps.push({w:img.width,h:img.height,sampleCorner:img.data[0]});},
+   beginPath(){},moveTo(){},lineTo(){},quadraticCurveTo(){},closePath(){},fill(){},stroke(){},clip(){},save(){},restore(){},arc(){},fillText(){},
+   createLinearGradient(){return {addColorStop(){}};}
+  });
+  c.toDataURL=()=>c.width>140?enhancedUrl:url;
+  return c;
+ }
+ class MockImage{
+  set src(v){this._src=v;this.naturalWidth=240;this.naturalHeight=180;Promise.resolve().then(()=>this.onload?.());}
+ }
+ const pdf={numPages:1,destroy:async()=>{},getPage:async()=>({
+  getViewport:({scale})=>({width:600*scale,height:800*scale}),
+  render:({canvas})=>{rendered.push({w:canvas.width,h:canvas.height});return {promise:Promise.resolve()};},
+  cleanup(){}
+ })};
+ const context={
+  window:{fakePdfjs:{GlobalWorkerOptions:{},getDocument:()=>({promise:Promise.resolve(pdf)})}},
+  Uint8Array,Uint32Array,Uint8ClampedArray,Image:MockImage,setTimeout,clearTimeout,
+  getComputedStyle:()=>({getPropertyValue:()=>'#146b64'}),
+  document:{documentElement:{},createElement:makeMockCanvas}
+ };
+ vm.runInNewContext(source.replace("import('/vendor/attendigo/pdfjs/pdf.mjs')","Promise.resolve(window.fakePdfjs)"),context);
+ const engine=context.window.AttendigoVisualPdfStaging;
+ const bytes=new Uint8Array(100);bytes.set([37,80,68,70,45]);
+ const doc=await engine.load({name:'lesson.pdf',size:100,arrayBuffer:async()=>bytes.buffer});
+ const crop={left:200,top:250,right:600,bottom:750};
+
+ // 1. Success path: Tier 1 high-res + cleanup + AttendiGo framing, and untouched original retained.
+ const [first,second]=await Promise.all([
+  doc.getEnhancedFigure(1,crop,{imageData:url,visualRole:'essential',figureTitle:'Velocity Graph'}),
+  doc.getEnhancedFigure(1,crop,{imageData:url,visualRole:'essential',figureTitle:'Velocity Graph'})
+ ]);
+ assert.equal(first,second,'repeated requests for the same figure share cached result');
+ assert.equal(rendered.length,1,'figure rendered once and cached');
+ assert.equal(first.status,'auto-enhanced');
+ assert.equal(first.tier,1);
+ assert.equal(first.highResolution,true);
+ assert.equal(first.original.dataUrl,enhancedUrl);
+ assert.ok(first.improvements.includes('high-res-pdf')&&first.improvements.includes('brand-frame'));
+ assert.ok(pixelOps.length>=1&&pixelOps[0].sampleCorner>=245,'dingy scanned paper background is cleaned toward crisp white');
+
+ // 2. High-res failure / timeout falls back gracefully to raster crop without throwing.
+ const failingDoc={getFigure:async()=>{throw Error('PDF render stalled');}};
+ const rasterFallback=await engine.enhanceSourceVisual({doc:failingDoc,imageData:url,pageNumber:1,region:crop,visualRole:'decorative'});
+ assert.equal(rasterFallback.status,'cleaned-original');
+ assert.equal(rasterFallback.highResolution,false);
+ assert.ok(rasterFallback.enhanced&&rasterFallback.original);
+
+ // 3. Missing region or total failure degrades to needs-review safely without failing the quiz.
+ const missing=await engine.enhanceSourceVisual({doc:failingDoc,imageData:null,pageNumber:1,region:crop});
+ assert.equal(missing.status,'needs-review');
+ assert.equal(missing.enhanced,null);
+ const noCrop=await engine.enhanceSourceVisual({doc,imageData:url,pageNumber:1,region:null});
+ assert.equal(noCrop.status,'needs-review');
+
+ // 4. Tier 2 confidence gating + portable AttendiGo branded diagram rendering (no ctx.roundRect needed).
+ assert.equal(engine.evaluateDesignConfidence(design).ok,true);
+ assert.equal(engine.evaluateDesignConfidence({kind:'bar',title:'Empty',unit:'',values:[{label:'A',value:0},{label:'B',value:0}]}).ok,false);
+ assert.equal(engine.evaluateDesignConfidence({...design,xMin:-20,xMax:20,xStep:1}).ok,false,'overly dense grid rejected by confidence gate');
+ const renderedChart=engine.renderDesign({kind:'bar',title:'Monthly Sales',unit:'units',values:[{label:'Jan',value:12},{label:'Feb',value:20}]});
+ assert.ok(renderedChart&&renderedChart.startsWith('data:image/jpeg;base64,'));
+ const renderedPie=engine.renderDesign({kind:'pie',title:'Energy Mix',unit:'%',values:[{label:'Solar',value:40},{label:'Wind',value:60}]});
+ assert.ok(renderedPie&&renderedPie.startsWith('data:image/jpeg;base64,'));
+ const renderedProcess=engine.renderDesign({kind:'process',title:'Water Cycle',steps:['Evaporation','Condensation','Precipitation']});
+ assert.ok(renderedProcess&&renderedProcess.startsWith('data:image/jpeg;base64,'));
+ await doc.destroy();
+});
+
+test('progressive visual preparation queue isolates single bad illustrations and preserves non-blocking teacher controls',()=>{
+ const script=fs.readFileSync(path.join(__dirname,'../public/quickplay-quiz-battle-staging.js'),'utf8');
+ assert.match(script,/enqueueVisualPreparation\(draft\.pendingVisuals\)/);
+ assert.match(script,/waitForVisualQueue\(400\)/);
+ assert.match(script,/quiz-visual-accept-enhanced/);
+ assert.match(script,/quiz-visual-use-original/);
+ assert.match(script,/quiz-crop-save-original/);
+ assert.match(script,/Auto-enhanced/);
+ assert.match(script,/Using cleaned original/);
+ assert.match(script,/Needs manual review/);
+ assert.match(script,/warmSelectedAnalysis/);
+ assert.doesNotMatch(script,/\.roundRect\(/,'avoid non-portable canvas roundRect for Safari/WebKit compatibility');
+ const visualClient=fs.readFileSync(path.join(__dirname,'../public/quickplay-visual-pdf-staging.js'),'utf8');
+ assert.doesNotMatch(visualClient,/\.roundRect\(/,'avoid non-portable canvas roundRect for Safari/WebKit compatibility');
+});
+

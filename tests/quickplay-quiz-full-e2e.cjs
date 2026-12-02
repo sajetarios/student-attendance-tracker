@@ -514,8 +514,12 @@ async function main(){
     check(await teacherPage.locator('[data-qp="quiz-launch"]').isDisabled(),
       'visual AI draft must be privately approved');
     await teacherPage.locator('[data-qp="quiz-review"]').click();
+    await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().enhancingCount===0,null,{timeout:15000});
     check(await teacherPage.locator('[data-qp="quiz-approve"]').isDisabled(),'missing illustration blocks approval');
     check(await teacherPage.locator('[data-qp="quiz-crop"][data-value="1"]').count()===0,'ordinary text does not require visual review');
+    check((await teacherPage.locator('#qb-question-0 .qb-visual-badge').innerText()).includes('Auto-enhanced'),'prepared source figure shows Auto-enhanced status');
+    check((await teacherPage.locator('#qb-question-2 .qb-visual-badge').innerText()).includes('Needs manual review'),'missing crop shows Needs manual review status');
+    check(await teacherPage.locator('#qb-question-0 .qb-visual-compare-card .qb-compare-figure img').count()===2,'private review compares original source and enhanced classroom-ready version');
     for(const i of [0,2]){
       await teacherPage.locator('[data-qp="quiz-crop"][data-value="'+i+'"]').click();
       check(await teacherPage.locator('[data-qp="quiz-design-save"]').count()===0,'no unsafe redesign override');
@@ -537,7 +541,14 @@ async function main(){
       if(i===0)check(await teacherPage.locator('[data-qp="quiz-approve"]').isDisabled(),'every essential figure needs verification');
     }
     check(await teacherPage.locator('.qb-preview-item .qb-question-visual img').count()===2,'only teacher-verified originals are attached');
+    const enhancedSrc=await teacherPage.locator('#qb-question-0 .qb-question-visual img').getAttribute('src');
+    // Verify teacher can switch to the untouched original version and back to enhanced in one click.
+    await teacherPage.locator('#qb-question-0 [data-qp="quiz-visual-use-original"]').click();
+    const originalCropSrc=await teacherPage.locator('#qb-question-0 .qb-question-visual img').getAttribute('src');
+    check(originalCropSrc!==enhancedSrc&&originalCropSrc!==original,'teacher can select the untouched original crop version');
+    await teacherPage.locator('#qb-question-0 [data-qp="quiz-visual-accept-enhanced"]').click();
     firstVisual=await teacherPage.locator('#qb-question-0 .qb-question-visual img').getAttribute('src');
+    check(firstVisual===enhancedSrc,'teacher can restore the enhanced classroom-ready version');
     check(firstVisual!==original,'original full page is not shown as the quiz visual');
     check(cloudflareRequests.length===5,'manual crop requires no additional AI request');
     await teacherPage.locator('[data-qp="quiz-approve"]').click();

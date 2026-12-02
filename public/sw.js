@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v537-ob-review-resolution";
+const CACHE = "attendigo-v538-quickplay-visual-enhancement";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
