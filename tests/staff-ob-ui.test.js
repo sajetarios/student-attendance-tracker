@@ -1,5 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
+const {assertCachedAsset,assertCacheRevisionAtLeast}=require('./support/asset-contract');
 const ui=fs.readFileSync('public/staff-ob-ui.js','utf8');
 const portal=fs.readFileSync('public/portal.html','utf8');
 const sw=fs.readFileSync('public/sw.js','utf8');
@@ -118,7 +119,7 @@ test('compact OB inbox pages matching requests and keeps coverage lazy',()=>{
  assert.match(ui,/if\(previewMode&&kind==='recommend'&&decision==='RECOMMEND'&&!previewReady\)/);
 });
 
-test('OB Management Center, conflict resolution UI, clickable DH KPIs, and v540 assets stay synchronized',()=>{
+test('OB Management Center, conflict resolution UI, clickable DH KPIs, and current release assets stay synchronized',()=>{
  const principalHtml=fs.readFileSync('public/principal.html','utf8');
  const principalJs=fs.readFileSync('public/principal-dashboard.js','utf8');
  const dhJs=fs.readFileSync('public/department-workspace.js','utf8');
@@ -132,7 +133,7 @@ test('OB Management Center, conflict resolution UI, clickable DH KPIs, and v540 
   assert.ok(ui.includes('data-ob-filter="'+key+'"'),key);
  }
  // Conflict resolution actions and completion evidence checkbox
- assert.match(principalJs,/Review and Resolve Conflict/);
+ assert.match(principalJs,/Resolve schedule conflict/);
  assert.match(principalJs,/amendObAuthorization/);
  assert.match(principalJs,/documentPrincipalCoverage/);
  assert.match(principalJs,/evidenceVerified/);
@@ -140,7 +141,7 @@ test('OB Management Center, conflict resolution UI, clickable DH KPIs, and v540 
  // Staff OB UI conflict card, deep-link listener, elapsed coverage documentation, non-destructive errors
  assert.match(ui,/official-business:focus/);
  assert.match(ui,/ob-conflict-card/);
- assert.match(ui,/Document actual coverage/);
+ assert.match(ui,/Record class outcome/);
  assert.match(ui,/Previously loaded records remain visible below/);
  // Clickable Department Head KPI cards
  assert.match(dhJs,/id="dhPendingObCard"/);
@@ -154,16 +155,13 @@ test('OB Management Center, conflict resolution UI, clickable DH KPIs, and v540 
  assert.match(obCss,/\.ob-summary-grid/);
  assert.match(obCss,/\.ob-conflict-card/);
  assert.match(obCss,/html\[data-ui-theme="dark"\]/);
- // Service worker v540 and versioned assets across portal.html and principal.html
- assert.match(sw,/const CACHE = "attendigo-v540-ob-management-center"/);
- for(const uri of ['/staff-ob.css?v=4','/staff-ob-ui.js?v=17','/principal-dashboard.js?v=31','/department-workspace.js?v=7','/app-dialog.css?v=5','/app-dialog.js?v=4']){
-  assert.ok(sw.includes(JSON.stringify(uri)),'sw SHELL missing '+uri);
+ // Keep the minimum release baseline and require the exact current version of each loaded asset.
+ assertCacheRevisionAtLeast(sw,540);
+ for(const [asset,minimumVersion] of [['staff-ob.css',4],['staff-ob-ui.js',17],['department-workspace.js',7],['app-dialog.css',5],['app-dialog.js',4]]){
+  assertCachedAsset(portal,sw,asset,{minimumVersion});
  }
- for(const uri of ['/staff-ob.css?v=4','/staff-ob-ui.js?v=17','/department-workspace.js?v=7','/app-dialog.css?v=5','/app-dialog.js?v=4']){
-  assert.ok(portal.includes(uri),'portal.html missing '+uri);
- }
- for(const uri of ['/staff-ob.css?v=4','/principal-dashboard.js?v=31','/app-dialog.css?v=5','/app-dialog.js?v=4']){
-  assert.ok(principalHtml.includes(uri),'principal.html missing '+uri);
+ for(const [asset,minimumVersion] of [['staff-ob.css',4],['principal-dashboard.js',31],['app-dialog.css',5],['app-dialog.js',4]]){
+  assertCachedAsset(principalHtml,sw,asset,{minimumVersion});
  }
  assert.ok(sw.includes("'/staff-ob.css'"));
  assert.ok(sw.includes("'/department-workspace.js'"));
