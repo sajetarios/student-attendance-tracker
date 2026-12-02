@@ -117,6 +117,40 @@ async function renderPage(pdf,pageNumber,thumbnail=false){
   page.cleanup?.();
  }
 }
+// Render only the selected figure from the original local PDF at a higher native
+// resolution. Keep all source geometry, text and colors; never infer chart data.
+async function renderFigure(pdf,pageNumber,region){
+ const crop=normalizeCrop(region);
+ if(!crop)throw Error('Select a valid illustration region.');
+ const page=await pdf.getPage(pageNumber),canvas=document.createElement('canvas');
+ let reduced=null;
+ try{
+  const v=page.getViewport({scale:1});
+  if(!Number.isFinite(v.width)||!Number.isFinite(v.height)||v.width<=0||v.height<=0||v.width>6000||v.height>6000)throw Error('Unsupported PDF dimensions.');
+  const w=v.width*(crop.right-crop.left)/1000,h=v.height*(crop.bottom-crop.top)/1000;
+  if(w<3||h<3)throw Error('Illustration region is too small.');
+  const scale=Math.min(4,1550/Math.max(w,h),Math.sqrt(1600000/(w*h)));
+  const viewport=page.getViewport({scale});
+  const x=Math.floor(viewport.width*crop.left/1000),y=Math.floor(viewport.height*crop.top/1000);
+  canvas.width=Math.ceil(viewport.width*crop.right/1000)-x;canvas.height=Math.ceil(viewport.height*crop.bottom/1000)-y;
+  if(canvas.width<12||canvas.height<12||canvas.width*canvas.height>1700000)throw Error('Unsupported illustration size.');
+  const ctx=canvas.getContext('2d',{alpha:false});
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+  await page.render({canvasContext:ctx,viewport,transform:[1,0,0,1,-x,-y],canvas,background:'#ffffff'}).promise;
+  for(let attempt=0;attempt<6;attempt++){
+   let target=canvas;
+   if(attempt>=2){
+    if(!reduced)reduced=document.createElement('canvas');
+    const ratio=Math.pow(.82,attempt-1);
+    reduced.width=Math.max(1,Math.round(canvas.width*ratio));reduced.height=Math.max(1,Math.round(canvas.height*ratio));
+    const ctx=reduced.getContext('2d',{alpha:false});ctx.drawImage(canvas,0,0,reduced.width,reduced.height);target=reduced;
+   }
+   const data=target.toDataURL('image/jpeg',attempt===0?.92:attempt<4?.84:.72);
+   if(isJpeg(data)&&Math.ceil((data.length-23)*3/4)<=MAX_PAGE_BYTES)return data;
+  }
+  throw Error('Illustration exceeds protected image limit.');
+ }finally{canvas.width=0;canvas.height=0;if(reduced){reduced.width=0;reduced.height=0;}page.cleanup?.();}
+}
 async function load(file){
  if(!file||!file.name?.toLowerCase().endsWith('.pdf')||file.size<90||file.size>MAX_FILE)
   throw new Error('Choose a lesson PDF smaller than 25 MB.');
@@ -183,7 +217,13 @@ async function load(file){
    return value;
   });
  }
- return {pageCount:pdf.numPages,getPage,getThumbnail,getText,getAnalysis,destroy:async()=>{
+ async function getFigure(pageNumber,region){
+  checkPage(pageNumber);
+  const data=await renderFigure(pdf,pageNumber,region);
+  if(destroyed)throw Error('Select a PDF again.');
+  return data;
+ }
+ return {pageCount:pdf.numPages,getPage,getThumbnail,getText,getAnalysis,getFigure,destroy:async()=>{
   destroyed=true;cache.clear();thumbCache.clear();textCache.clear();analysisCache.clear();await pdf.destroy();
  }};
 }
