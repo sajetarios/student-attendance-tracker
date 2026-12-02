@@ -244,3 +244,30 @@ test('principal OB approval and completion both roll back on authorization overl
   assert.ok(!f.queries.some(q=>q.sql==='COMMIT'||q.sql.includes('INSERT INTO staff_ob_class_coverage')));
  }
 });
+
+test('OB coverage uses production teacher designations, not obsolete teacher_type',()=>{
+ assert.doesNotMatch(code,/\bteacher_type\b/);
+ assert.equal((code.match(/'SUBJECT_TEACHER'=ANY\(COALESCE\((?:u\.)?teacher_designations,ARRAY\[\]::text\[\]\)\)/g)||[]).length,2);
+});
+test('Principal correction requires evidence and reason, guards previous time and audits it',async()=>{
+ const id='11111111-1111-4111-8111-111111111111',path='/api/staff-attendance/official-business/:id/completion-decide';
+ const expectedCompletionAt=new Date(Date.now()-60000).toISOString(),correctedCompletedAt=new Date(Date.now()-120000).toISOString();
+ const payload={decision:'APPROVE',evidenceVerified:true,expectedCompletionAt,correctedCompletedAt,correctionReason:'Verified actual end on signed evidence'};
+ for(const body of [{...payload,evidenceVerified:false},{...payload,correctionReason:''},{...payload,expectedCompletionAt:''},{...payload,correctedCompletedAt:expectedCompletionAt}]){
+  assert.equal((await fixture('PRINCIPAL').call('POST',path,body,{id})).code,400);
+ }
+ assert.equal((await fixture('TEACHER').call('POST',path,payload,{id})).code,403);
+ const f=fixture('PRINCIPAL',null);
+ assert.equal((await f.call('POST',path,payload,{id})).code,200);
+ const update=f.queries.find(q=>q.sql.includes('SET completion_status'));
+ assert.match(update.sql,/o.completion_at=\$7::timestamptz/);
+ assert.equal(update.params[5].toISOString(),correctedCompletedAt);
+ assert.equal(update.params[6].toISOString(),expectedCompletionAt);
+ const audit=f.queries.find(q=>q.params?.includes('STAFF_OB_COMPLETION_VERIFIED'));
+ assert.equal(JSON.parse(audit.params[4]).previousCompletedAt,expectedCompletionAt);
+ assert.equal(JSON.parse(audit.params[4]).correctionReason,payload.correctionReason);
+ const conflict=fixture('PRINCIPAL',null,true);
+ const r=await conflict.call('POST',path,payload,{id});
+ assert.equal(r.code,409);assert.equal(r.body.code,'OB_COMPLETION_CONFLICT');
+ assert.equal(conflict.queries.some(q=>q.sql==='COMMIT'),false);
+});

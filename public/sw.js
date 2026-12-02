@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v538-quickplay-visual-enhancement";
+const CACHE = "attendigo-v539-quickplay-ob-resolution";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -164,7 +164,7 @@ const SHELL = [
   "/staff-lunch-ui.js?v=11",
   "/staff-precise-location.js?v=1",
   "/staff-department-location.js?v=8",
-  "/staff-ob-ui.js?v=15",
+  "/staff-ob-ui.js?v=16",
   "/locator-slip-ui.js?v=5",
   "/staff-ob.css?v=3",
   "/staff-lunch.css?v=8",
@@ -221,7 +221,7 @@ const SHELL = [
   "/portal-login.js?v=19",
   "/portal-login.js?v=20",
   "/login-routing.js",
-  "/principal-dashboard.js?v=29",
+  "/principal-dashboard.js?v=30",
   "/principal-trusted-campus.js?v=4",
   "/campus-location-ui.css?v=1",
   "/principal-dashboard.css?v=18",

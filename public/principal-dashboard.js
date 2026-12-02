@@ -259,6 +259,7 @@
  }
  let obApprovalScope='pending',obApprovalOffset=0,obApprovalSequence=0,obDecisionBusy=false;
  const obApprovalDate=value=>{
+  if(!value)return 'Not recorded';
   const d=new Date(value);
   return Number.isNaN(d.getTime())?'Date unavailable':new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'}).format(d);
  };
@@ -306,13 +307,22 @@
    if(!requests.length&&obApprovalOffset>0){obApprovalOffset=Math.max(0,obApprovalOffset-20);return void loadObApprovals();}
    label.textContent=requests.length?'Showing '+(obApprovalOffset+1)+'–'+(obApprovalOffset+requests.length)+' requests.':obApprovalScope==='history'?'No recorded decisions.':'No OB requests awaiting your authorization.';
    $('principalObPrevious').disabled=obApprovalOffset===0;$('principalObNext').disabled=!data.hasMore;
+   const flagged=requests.filter(r=>r.completionConflicts?.length);
+   if(flagged.length){
+    const jump=make('button','quiet-button',flagged.length+' need resolution on this page');jump.type='button';
+    jump.addEventListener('click',()=>{const row=[...host.querySelectorAll('[data-ob-request-id]')].find(el=>el.dataset.obRequestId===flagged[0].requestId);if(row){row.open=true;row.scrollIntoView({block:'start',behavior:'smooth'});row.querySelector('summary')?.focus();}});
+    host.append(jump);
+   }
    for(const request of requests){
-    const item=make('article','surface');
-    const title=make('h3',null,request.staffName||'Staff member');
+    const item=make('details','surface');item.dataset.obRequestId=request.requestId;
+    const title=make('strong',null,request.staffName||'Staff member');
     const role=String(request.staffRole||'').replaceAll('_',' ');
     const completionReview=request.status==='APPROVED'&&request.completionStatus==='PENDING_PRINCIPAL';
-    const state=completionReview?'Awaiting OB completion verification':obApprovalScope==='pending'?'Awaiting Principal authorization':String(request.status||'').replaceAll('_',' ');
-    item.append(title,make('p','source-note',role+' · '+state),make('p',null,'Purpose: '+(request.purpose||'Not supplied')),make('p',null,'Destination: '+(request.destination||'Not supplied')),make('p',null,obApprovalDate(request.startsAt)+' – '+obApprovalDate(request.endsAt)));
+    const conflicts=Array.isArray(request.completionConflicts)?request.completionConflicts:[];
+    const state=completionReview?(conflicts.length?'Needs resolution':'Awaiting OB completion verification'):obApprovalScope==='pending'?'Awaiting Principal authorization':request.completionStatus==='VERIFIED'?'Completed':request.completionStatus==='REJECTED'?'Completion returned for correction':String(request.status||'').replaceAll('_',' ');
+    const summary=make('summary',null);summary.style.cssText='cursor:pointer;padding:4px 0;line-height:1.5';summary.append(title,document.createTextNode(' · '+(request.purpose||'Official Business')+' · '+state),make('span','source-note',' '+obApprovalDate(request.startsAt)+' – '+obApprovalDate(request.endsAt)));
+    item.append(summary);item.open=Boolean(conflicts.length);
+    item.append(make('p','source-note',role+' · '+state),make('p',null,'Destination: '+(request.destination||'Not supplied')),make('p',null,'Authorized: '+obApprovalDate(request.startsAt)+' – '+obApprovalDate(request.endsAt)));
     if(request.headDecidedAt)item.append(make('p','source-note','Department recommendation recorded '+obApprovalDate(request.headDecidedAt)));
     if(request.status==='PENDING_ADMIN'&&Array.isArray(request.coveragePlan)){
      const plan=request.coveragePlan;
@@ -323,7 +333,14 @@
     }
     if(request.decidedAt)item.append(make('p','source-note','Decision recorded '+obApprovalDate(request.decidedAt)));
     if(request.decisionNote)item.append(make('p','source-note','Recorded note: '+request.decisionNote));
-    if(request.completionStatus)item.append(make('p',null,'OB completion: '+String(request.completionStatus).replaceAll('_',' ')+' · '+obApprovalDate(request.completionAt)),make('p',null,'Evidence reference: '+(request.completionReference||'Not supplied')),make('p',null,'Reason: '+(request.completionReason||'Completed as scheduled')));
+    if(request.completionStatus)item.append(make('p',null,'Actual completion: '+obApprovalDate(request.completionAt)),make('p','source-note','Completion submitted: '+obApprovalDate(request.completionSubmittedAt)),make('p',null,'Evidence reference: '+(request.completionReference||'Not supplied')),make('p',null,'Reported reason / return arrangement: '+(request.completionReason||'Not supplied')));
+    if(conflicts.length){
+     const warning=make('div','surface');warning.setAttribute('role','status');
+     warning.append(make('strong',null,'Conflicting authorization — review and resolve'));
+     for(const x of conflicts)warning.append(make('p',null,(x.kind==='OB'?'Official Business: ':'Approved leave: ')+(x.label||'Authorization')+' · '+obApprovalDate(x.startsAt)+' – '+obApprovalDate(x.endsAt)+' · '+Number(x.overlapMinutes).toLocaleString('en-PH',{maximumFractionDigits:2})+' minutes overlapping'));
+     warning.append(make('p','source-note','Verify the actual completion using certified evidence, or return the completion to the employee for correction. Authorization and gate punches are unchanged.'));
+     item.append(warning);
+    }else if(request.completionConflictCheckUnavailable)item.append(make('p','source-note','Conflict preview unavailable. Refresh to retry; the server will still check for conflicts before approving.'));
     if(request.completionHeadNote)item.append(make('p','source-note','Department note: '+request.completionHeadNote));
     if(request.completionDecisionNote)item.append(make('p','source-note','Completion decision: '+request.completionDecisionNote));
     if(obApprovalScope==='pending'||request.status==='APPROVED'){
@@ -333,17 +350,22 @@
     if(obApprovalScope==='pending'){
      const actions=make('div','principal-workspace-actions');actions.style.cssText='display:flex;flex-wrap:wrap;gap:8px';
      const approve=make('button','quiet-button',completionReview?'Verify OB completion':'Confirm signed authorization');
-     const reject=make('button','quiet-button','Disapprove');
+     const reject=make('button','quiet-button',completionReview?'Return completion for correction':'Disapprove');
      for(const button of [approve,reject])button.type='button';
      approve.addEventListener('click',()=>void decideObApproval(request,'APPROVE'));
      reject.addEventListener('click',()=>void decideObApproval(request,'REJECT'));
-     actions.append(approve,reject);item.append(actions);
+     if(completionReview){
+      const correct=make('button','quiet-button','Correct and verify completion');correct.type='button';
+      correct.addEventListener('click',()=>void decideObApproval(request,'APPROVE',true));
+      if(conflicts.length){approve.hidden=true;actions.append(correct,reject);}else actions.append(approve,correct,reject);
+     }else actions.append(approve,reject);
+     item.append(actions);
     }
     host.append(item);
    }
   }catch(error){if(seq===obApprovalSequence){host.replaceChildren();label.textContent=errorText(error);}}
  }
- async function decideObApproval(request,decision){
+ async function decideObApproval(request,decision,correct=false){
   if(obDecisionBusy||!window.AppDialog)return;
   obDecisionBusy=true;
   const label=$('principalObApprovalStatus'),controls=[...$('principalObApprovalList').querySelectorAll('button'),$('principalObPending'),$('principalObHistory'),$('principalObRefresh'),$('principalObPrevious'),$('principalObNext')];
@@ -353,13 +375,28 @@
    const approving=decision==='APPROVE';
    const completion=request.status==='APPROVED'&&request.completionStatus==='PENDING_PRINCIPAL';
    const dialogTitle=completion
-    ?(approving?'Verify OB completion':'Reject OB completion')
+    ?(approving?'Verify OB completion':'Return OB completion for correction')
     :(approving?'Confirm handwritten signature':'Disapprove official business');
-   const note=await window.AppDialog.prompt(completion?(approving?'Verify the certified evidence and actual OB completion time for '+request.staffName+'. This does not create a clock punch.':'Reject the reported OB completion for '+request.staffName+'?'):approving?'Confirm that you personally signed the required physical travel authorization for '+request.staffName+'. Do not confirm if it has not been signed.':'Disapprove this official business request for '+request.staffName+'?','',{title:dialogTitle,label:approving?'Optional note':'Reason for disapproval',inputType:'textarea',maxLength:1000,validate:value=>value.length<=1000&&(approving||value.trim().length>0)||'Enter a valid note (maximum 1000 characters).',confirmText:approving?(completion?'Evidence verified — approve':'I have signed — authorize'):'Disapprove',variant:approving?undefined:'danger'});
-   if(note===null)return;
-   const response=await fetch('/api/staff-attendance/official-business/'+encodeURIComponent(request.requestId)+(completion?'/completion-decide':'/decide'),{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(completion?{decision,note,evidenceVerified:approving}:{decision,note,signedAuthorization:approving})});
+   let note='',correction={};
+   const details='Authorized: '+obApprovalDate(request.startsAt)+' – '+obApprovalDate(request.endsAt)+'. Reported actual completion: '+obApprovalDate(request.completionAt)+'. Submitted: '+obApprovalDate(request.completionSubmittedAt)+'. Evidence: '+(request.completionReference||'Not supplied')+'. Return arrangement / reported reason: '+(request.completionReason||'Not supplied')+'.';
+   if(completion&&correct&&approving){
+    const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(request.completionAt)).map(x=>[x.type,x.value]));
+    const form=await window.AppDialog.form(details+' Enter the actual corrected time only if certified evidence establishes it. The original submission is retained in the audit trail.',[
+     {name:'date',label:'Corrected actual completion date (Philippine time)',inputType:'date',defaultValue:parts.year+'-'+parts.month+'-'+parts.day,required:true},
+     {name:'time',label:'Corrected actual completion time',inputType:'time',required:true},
+     {name:'reason',label:'Evidence-based correction reason',inputType:'textarea',fullWidth:true,required:true,maxLength:1000,validate:v=>!!v.trim()||'Explain the correction and supporting evidence.'}
+    ],{title:'Correct and verify OB completion',layout:'ob-completion',confirmText:'Evidence verified — approve correction'});
+    if(!form)return;
+    correction={correctedCompletedAt:form.date+'T'+form.time+':00+08:00',expectedCompletionAt:new Date(request.completionAt).toISOString(),correctionReason:form.reason.trim()};
+   }else if(completion&&approving){
+    if(!await window.AppDialog.confirm(details+' Verify the certified evidence and actual OB completion time. This does not create a clock punch.',{title:dialogTitle,confirmText:'Evidence verified — approve'}))return;
+   }else{
+    note=await window.AppDialog.prompt(completion?details+' Explain what the employee must correct. The signed authorization is retained.':approving?'Confirm that you personally signed the required physical travel authorization for '+request.staffName+'. Do not confirm if it has not been signed.':'Disapprove this official business request for '+request.staffName+'?','',{title:dialogTitle,label:approving?'Optional note':completion?'Required correction instructions':'Reason for disapproval',inputType:'textarea',maxLength:1000,validate:value=>value.length<=1000&&(approving||value.trim().length>0)||'Enter a valid note (maximum 1000 characters).',confirmText:approving?'I have signed — authorize':completion?'Return for correction':'Disapprove',variant:approving?undefined:'danger'});
+    if(note===null)return;
+   }
+   const response=await fetch('/api/staff-attendance/official-business/'+encodeURIComponent(request.requestId)+(completion?'/completion-decide':'/decide'),{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(completion?{decision,note,evidenceVerified:approving,...correction}:{decision,note,signedAuthorization:approving})});
    const data=await response.json().catch(()=>({}));
-   if(!response.ok)throw Error(data.error||'Decision could not be saved.');
+   if(!response.ok){if(data.code==='OB_COMPLETION_CONFLICT'&&Array.isArray(data.conflicts)){const info=data.conflicts.map(x=>(x.label||x.kind)+' · '+obApprovalDate(x.startsAt)+' – '+obApprovalDate(x.endsAt)+' ('+Number(x.overlapMinutes).toLocaleString('en-PH',{maximumFractionDigits:2})+' min overlap)').join('; ');await window.AppDialog.alert((data.error||'Authorization conflict')+(info?' '+info:''),{title:'OB completion needs resolution'});}throw Error(data.error||'Decision could not be saved.');}
    saved=true;document.dispatchEvent(new Event('attendigo:requests-changed'));
   }catch(error){label.textContent=errorText(error);}
   finally{obDecisionBusy=false;controls.forEach(b=>b.disabled=false);$('principalObPrevious').disabled=obApprovalOffset===0;if(!saved)$('principalObNext').disabled=true;}
