@@ -55,6 +55,7 @@ async function main(){
 
   const app=express();app.use(express.json());
   const auth=createAuthMiddleware(pool);
+  require('../notification-routes').registerNotificationRoutes(app,pool,auth);
   registerStaffLeaveRoutes(app,pool,auth);registerStaffObRoutes(app,pool,auth);registerSchoolMemoRoutes(app,pool,auth);
   server=await new Promise((resolve,reject)=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));s.on('error',reject);});
   const root='http://127.0.0.1:'+server.address().port;
@@ -67,10 +68,10 @@ async function main(){
   const expect=(r,code)=>{assert.equal(r.code,code,JSON.stringify(r.body));return r.body;};
   const leave='/api/staff-leave/requests',ob='/api/staff-attendance/official-business';
   const D=n=>manilaDate(n);
-  async function gateIn(user,date,time){
+  async function gateMovement(user,date,time,direction='IN'){
    return (await pool.query(`INSERT INTO staff_attendance_events(school_id,staff_user_id,event_kind,gate_direction,school_date,occurred_at,source,verification_status,verification_method,actor_user_id,client_event_key)
-    VALUES($1,$2,'GATE_MOVEMENT','IN',$3::date,$4,'GATEKEEPER','VERIFIED','GUARD_PHOTO',$5,$6) RETURNING event_id`,
-    [A.id,user.id,date,at(date,time),gate.id,crypto.randomUUID()])).rows[0].event_id;
+    VALUES($1,$2,'GATE_MOVEMENT',$7,$3::date,$4,'GATEKEEPER','VERIFIED','GUARD_PHOTO',$5,$6) RETURNING event_id`,
+    [A.id,user.id,date,at(date,time),gate.id,crypto.randomUUID(),direction])).rows[0].event_id;
   }
   async function autoDtr(user,eventId,date,occurredAt){
    const c=await pool.connect();
@@ -86,6 +87,23 @@ async function main(){
   }
   const approval=(days)=>({decision:'APPROVE',approvalReference:'SIM-SIGNED-'+suffix,approverName:'Fictional Principal',
    approverPosition:'School Principal',approvedOn:D(0),certifiedWorkingDays:days});
+
+  await step('Coverage: assigned teachers can accept or decline once and notify their Department Head',async()=>{
+   const period=(await pool.query("INSERT INTO class_periods(school_id,department_id,period_name,subject_name,grade_level,section,start_time,end_time,active) VALUES($1,$2,'Math','Math',8,'Synthetic','08:00','09:00',true) RETURNING period_id",[A.id,A.dep])).rows[0].period_id;
+  for(const [i,decision,status] of [[1,'ACCEPT','ACCEPTED'],[2,'DECLINE','DECLINED']]){
+    const id=(await pool.query("INSERT INTO schedule_day_adjustments(school_id,period_id,school_date,adjustment_type,teacher_user_id,reason_type,notes,created_by_user_id) VALUES($1,$2,$3::date,'SUBSTITUTE',$4,'LEAVE','Synthetic coverage',$5) RETURNING adjustment_id",[A.id,period,manilaDate(i),teacher.id,head.id])).rows[0].adjustment_id;
+    const items=expect(await call(teacher,'/api/notifications'),200);
+    const n=(await pool.query("SELECT notification_id FROM user_notifications WHERE request_id=$1 AND recipient_id=$2 AND status='AWAITING_ACCEPTANCE'",[id,teacher.id])).rows[0];
+    assert.ok(JSON.stringify(items).includes(n.notification_id));
+    const url='/api/notifications/'+n.notification_id+'/coverage-response';
+    expect(await call(teacher2,url,'POST',{decision}),409);
+    expect(await call(head,url,'POST',{decision}),403);
+    const result=await Promise.all([call(teacher,url,'POST',{decision}),call(teacher,url,'POST',{decision})]);
+    assert.deepEqual(result.map(x=>x.code).sort(),[200,409],JSON.stringify(result));
+    const notice=(await pool.query("SELECT recipient_id,status FROM user_notifications WHERE request_id=$1 AND request_type='COVERAGE'",[id])).rows;
+    assert.deepEqual(notice,[{recipient_id:head.id,status}]);
+  }
+  });
 
   // ------------------------------------------------------------ Security
   await step('Security: unauthenticated, cross-role and retired HRMS credit writes are refused',async()=>{
@@ -142,7 +160,7 @@ async function main(){
   });
 
   await step('Cross-module: a gate arrival during approved leave is captured physically but never auto-filled into DTR',async()=>{
-   const ev=await gateIn(teacher,leaveDay,'07:20');
+   const ev=await gateMovement(teacher,leaveDay,'07:20');
    const r=await autoDtr(teacher,ev,leaveDay,at(leaveDay,'07:20'));
    assert.equal(r.status,'REVIEW_REQUIRED');assert.equal(r.reason,'LEAVE_REQUIRES_REVIEW');
   });
@@ -173,10 +191,15 @@ async function main(){
    assert.equal(expect(await call(head,ob+'/'+created.requestId+'/cancel','POST',{}),200).status,'CANCELLED');
   });
 
-  await step('Cross-module: approved OB blocks automatic DTR capture on that date (authorized review instead)',async()=>{
-   const ev=await gateIn(teacher,obDay,'07:25');
+  await step('Cross-module: a morning arrival is independent of afternoon OB and an exit during OB needs review',async()=>{
+   const ev=await gateMovement(teacher,obDay,'07:25');
    const r=await autoDtr(teacher,ev,obDay,at(obDay,'07:25'));
-   assert.equal(r.status,'REVIEW_REQUIRED');assert.equal(r.reason,'APPROVED_OB_REQUIRES_REVIEW');
+   assert.equal(r.status,'AUTO_RECORDED');assert.equal(r.slot,'AM_IN');
+   const exit=await gateMovement(teacher,obDay,'13:15','OUT');
+   const during=await autoDtr(teacher,exit,obDay,at(obDay,'13:15'));
+   assert.equal(during.status,'REVIEW_REQUIRED');assert.equal(during.reason,'OB_BOUNDARY_GATE_MOVEMENT');
+   const slots=await pool.query("SELECT dtr_slot FROM staff_attendance_events WHERE school_id=$1 AND staff_user_id=$2 AND school_date=$3::date AND event_kind='DTR_SLOT'",[A.id,teacher.id,obDay]);
+   assert.deepEqual(slots.rows,[{dtr_slot:'AM_IN'}]);
   });
 
   // ------------------------------------------------------------ Memoranda vs personnel DTR
@@ -196,7 +219,7 @@ async function main(){
    const ex=(await pool.query("SELECT exception_type,to_char(suspension_time,'HH24:MI') AS cutoff FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date=$2::date",[A.id,suspendDay])).rows[0];
    assert.equal(ex.exception_type,'CLASS_SUSPENSION');assert.equal(ex.cutoff,'14:00');
    assert.equal((await pool.query('SELECT dtr_hours FROM school_memoranda WHERE memo_id=$1',[m.memoId])).rows[0].dtr_hours,null);
-   const ev=await gateIn(teacher2,suspendDay,'07:20');
+   const ev=await gateMovement(teacher2,suspendDay,'07:20');
    const r=await autoDtr(teacher2,ev,suspendDay,at(suspendDay,'07:20'));
    assert.equal(r.status,'AUTO_RECORDED',JSON.stringify(r));assert.equal(r.slot,'AM_IN');
    const audit=(await pool.query("SELECT details FROM staff_attendance_audit WHERE school_id=$1 AND target_id=$2",[A.id,r.eventId])).rows[0].details;
@@ -205,7 +228,7 @@ async function main(){
 
   await step('DTR: next-day Time In can never fill the previous school date; full closure halts auto-capture',async()=>{
    const nextDay=D(5);
-   const ev=await gateIn(teacher2,nextDay,'07:15');
+   const ev=await gateMovement(teacher2,nextDay,'07:15');
    const mismatch=await autoDtr(teacher2,ev,suspendDay,at(nextDay,'07:15'));
    assert.equal(mismatch.reason,'GATE_DATE_MISMATCH');
    assert.equal(Number((await pool.query("SELECT count(*) AS n FROM staff_attendance_events WHERE school_id=$1 AND staff_user_id=$2 AND event_kind='DTR_SLOT' AND school_date=$3::date",[A.id,teacher2.id,suspendDay])).rows[0].n),1);
@@ -221,7 +244,7 @@ async function main(){
     'x-memo-dtr-hours':JSON.stringify({AM_IN:'08:00',AM_OUT:'11:30',PM_IN:'12:30',PM_OUT:'16:00'})};
    const m=expect(await call(principal,'/api/school-memos','POST',null,headers),201);
    expect(await call(principal,'/api/school-memos','POST',null,{...headers,'x-memo-title':'Fictional competing hours'}),409);
-   const ev=await gateIn(teacher2,day,'07:55');
+   const ev=await gateMovement(teacher2,day,'07:55');
    const r=await autoDtr(teacher2,ev,day,at(day,'07:55'));
    assert.equal(r.status,'AUTO_RECORDED',JSON.stringify(r));
    const audit=(await pool.query("SELECT details FROM staff_attendance_audit WHERE school_id=$1 AND target_id=$2",[A.id,r.eventId])).rows[0].details;
