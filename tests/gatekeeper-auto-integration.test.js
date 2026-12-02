@@ -32,9 +32,15 @@ test('staff Gatekeeper records append-only verified physical movements with retr
 });
 test('OB remarks annotate 6 PM return, do not create DTR slots',()=>{
  const ob={requestId:'1',startsAt:'2026-11-19T09:00:00+08:00',endsAt:'2026-11-19T17:00:00+08:00'};
- const gate=[{schoolDate:'2026-11-19',eventType:'TIME_IN',occurredAt:'2026-11-19T18:00:00+08:00'}];
- const a=buildObDtrRemarks('2026-11-19',[ob],gate);
+ const arrival={schoolDate:'2026-11-19',eventType:'TIME_IN',occurredAt:'2026-11-19T18:00:00+08:00'};
+ const departure={schoolDate:'2026-11-19',eventType:'TIME_OUT',occurredAt:'2026-11-19T09:00:00+08:00'};
+ const a=buildObDtrRemarks('2026-11-19',[ob],[departure,arrival]);
  assert.equal(a[0].exception,'RETURN_AFTER_APPROVED_END_REVIEW');
+ assert.equal(a[0].actualGateExit,departure.occurredAt);
+ assert.equal(a[0].actualGateReturn,arrival.occurredAt);
+ const unpaired=buildObDtrRemarks('2026-11-19',[ob],[arrival]);
+ assert.notEqual(unpaired[0].exception,'RETURN_AFTER_APPROVED_END_REVIEW');
+ assert.equal(unpaired[0].actualGateReturn,undefined);
  assert.deepEqual(decideNextGateEvent(['TIME_IN','TIME_OUT','TIME_IN']),{status:'READY',eventType:'TIME_OUT'});
  assert.match(form48,/obMarkup/);
  assert.match(dtr,/obRemarks/);

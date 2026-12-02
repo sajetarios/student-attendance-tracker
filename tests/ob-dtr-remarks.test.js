@@ -11,7 +11,7 @@ test('approved OB produces DTR remark without generating a slot',()=>{
  assert.equal(result[0].slot,undefined);
 });
 test('6 PM return is a review exception, not automatic overtime or departure',()=>{
- const result=buildObDtrRemarks(date,[ob],[{schoolDate:date,eventType:'TIME_IN',occurredAt:'2026-11-19T18:00:00+08:00'}]);
+ const result=buildObDtrRemarks(date,[ob],[{schoolDate:date,eventType:'TIME_OUT',occurredAt:ob.startsAt},{schoolDate:date,eventType:'TIME_IN',occurredAt:'2026-11-19T18:00:00+08:00'}]);
  assert.equal(result[0].exception,'RETURN_AFTER_APPROVED_END_REVIEW');
  assert.equal(result[0].exceptionRemark,'Gate re-entry 18:00 (1h 00m after OB end).');
  assert.equal(result[0].slot,undefined);
@@ -27,17 +27,17 @@ test('unapproved OB is never supplied to the formatter by report query',()=>{
 
 test('very late OB gate re-entry has a short, exact delay without suggesting overtime',()=>{
  const sample={requestId:'ob2',startsAt:'2026-11-18T00:39:00+08:00',endsAt:'2026-11-18T02:39:00+08:00'};
- const result=buildObDtrRemarks('2026-11-18',[sample],[{
+ const result=buildObDtrRemarks('2026-11-18',[sample],[{schoolDate:'2026-11-18',eventType:'TIME_OUT',occurredAt:sample.startsAt},{
   schoolDate:'2026-11-18',eventType:'TIME_IN',occurredAt:'2026-11-18T15:46:00+08:00'
  }]);
- assert.equal(result[0].remark,'Approved OB 00:39–02:39');
+ assert.match(result[0].remark,/^Approved OB 00:39–02:39.*OB exit 00:39.*OB return 15:46/);
  assert.equal(result[0].exceptionRemark,'Gate re-entry 15:46 (13h 07m after OB end).');
  assert.equal(result[0].exception,'RETURN_AFTER_APPROVED_END_REVIEW');
  assert.equal(result[0].slot,undefined);
  assert.doesNotMatch(result[0].exceptionRemark,/overtime|undertime|completed business/i);
 });
 test('sub-hour delayed return states minutes only',()=>{
- const result=buildObDtrRemarks(date,[ob],[{
+ const result=buildObDtrRemarks(date,[ob],[{schoolDate:date,eventType:'TIME_OUT',occurredAt:ob.startsAt},{
   schoolDate:date,eventType:'TIME_IN',occurredAt:'2026-11-19T17:25:00+08:00'
  }]);
  assert.equal(result[0].exceptionRemark,'Gate re-entry 17:25 (25m after OB end).');
@@ -116,4 +116,22 @@ test('gate scan distinguishes authorized OB exit and its matching return from re
  assert.equal(describeObGateMovement([ob],[move('TIME_OUT','09:05')],move('TIME_IN','10:15')).movement,'OB_RETURN');
  assert.equal(describeObGateMovement([ob],[move('TIME_OUT','09:05')],move('TIME_IN','18:00')).reviewRequired,true);
  assert.equal(describeObGateMovement([{...ob,status:'PENDING_HEAD'}],[],move('TIME_OUT','09:05')),null);
+});
+
+test('an unmatched morning entry is not evidence of a late OB return',()=>{
+ const d='2026-12-02';
+ const overnight={requestId:'overnight',startsAt:'2026-12-01T22:02:00+08:00',endsAt:d+'T00:02:00+08:00'};
+ const entry={schoolDate:d,eventType:'TIME_IN',occurredAt:d+'T07:02:00+08:00'};
+ const r=buildObDtrRemarks(d,[overnight],[entry],Date.parse(d+'T07:14:00+08:00'))[0];
+ assert.equal(r.actualGateReturn,undefined);assert.equal(r.exception,undefined);
+ const priorExit={schoolDate:'2026-12-01',eventType:'TIME_OUT',occurredAt:overnight.startsAt};
+ const paired=buildObDtrRemarks(d,[overnight],[priorExit,entry],Date.parse(d+'T07:14:00+08:00'))[0];
+ assert.equal(paired.actualGateReturn,undefined);
+ assert.notEqual(paired.exception,'RETURN_AFTER_APPROVED_END_REVIEW');
+});
+test('a verified cross-midnight return during approved hours remains an OB movement',()=>{
+ const overnight={requestId:'overnight',startsAt:'2026-12-01T22:00:00+08:00',endsAt:'2026-12-02T01:00:00+08:00'};
+ const gate=[{schoolDate:'2026-12-01',eventType:'TIME_OUT',occurredAt:overnight.startsAt},{schoolDate:'2026-12-02',eventType:'TIME_IN',occurredAt:'2026-12-02T00:30:00+08:00'}];
+ const r=buildObDtrRemarks('2026-12-02',[overnight],gate)[0];
+ assert.equal(r.actualGateReturn,gate[1].occurredAt);
 });

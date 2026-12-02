@@ -5,19 +5,19 @@ const {randomUUID}=require('node:crypto');
 const {effectiveStaffSchedule,isConfiguredSchedule}=require('./staff-attendance-schedule');
 const {getEmployeeForm48Schedule}=require('./form48-employee-schedules');
 const {getSchoolForm48Defaults}=require('./form48-bulk-routes');
-const {reconcileGateDay}=require('./gate-dtr-reconciliation');
+const {reconcileGateVerification,APPROVED_OB_DTR_INTERVALS_SQL}=require('./gate-dtr-reconciliation');
 const {lockStaffAuthorization}=require('./attendance-authorization-conflicts');
 const {partialDutySlotAllowed}=require('./staff-leave-sessions');
 const {validHours}=require('./form48-calculations');
 const SLOT_KIND={AM_IN:'TIME_IN',AM_OUT:'TIME_OUT',PM_IN:'TIME_IN',PM_OUT:'TIME_OUT'};
 
-function chooseSafeAutoSlot({movements=[],existingSlots={},hours={},gateEventId,halfDayLeaveSession=null}={}){
+function chooseSafeAutoSlot({movements=[],existingSlots={},hours={},gateEventId,halfDayLeaveSession=null,approvedOb=[]}={}){
   if(!movements.length||movements.length>4||movements[0].eventType!=='TIME_IN')
     return {status:'REVIEW_REQUIRED',reason:'UNUSUAL_GATE_SEQUENCE'};
   const latest=movements[movements.length-1];
   if(String(latest.eventId)!==String(gateEventId))
     return {status:'REVIEW_REQUIRED',reason:'GATE_EVENT_NOT_LATEST'};
-  const result=reconcileGateDay({movements,existingSlots,hours,approvedOb:[]});
+  const result=reconcileGateVerification({movements,existingSlots,hours,approvedOb});
   const blockers=(result.review||[]).filter(reason=>reason!=='SLOT_ALREADY_VERIFIED');
   if(blockers.length)return {status:'REVIEW_REQUIRED',reason:blockers[0]};
   const choices=Object.entries(result.suggestions||{}).filter(([slot,proposal])=>
@@ -89,12 +89,7 @@ async function autoRecordVerifiedGateDtr(client,{schoolId,staffUserId,gateEventI
   if(dtrMemos.rowCount>1)return {status:'REVIEW_REQUIRED',reason:'CONFLICTING_DTR_MEMORANDA'};
   const memoHours=dtrMemos.rows[0]?.hours&&validHours(dtrMemos.rows[0].hours)?dtrMemos.rows[0].hours:null;
 
-  const ob=await client.query(
-    'SELECT 1 FROM staff_official_business_requests WHERE school_id=$1 AND staff_user_id=$2 '+
-    'AND status=\'APPROVED\' AND starts_at < (($3::date + INTERVAL \'1 day\') AT TIME ZONE \'Asia/Manila\') '+
-    "AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) > ($3::date::timestamp AT TIME ZONE 'Asia/Manila') LIMIT 1",
-    [schoolId,staffUserId,schoolDate]);
-  if(ob.rowCount)return {status:'REVIEW_REQUIRED',reason:'APPROVED_OB_REQUIRES_REVIEW'};
+  const ob=await client.query(APPROVED_OB_DTR_INTERVALS_SQL,[schoolId,staffUserId,schoolDate]);
 
   const leave=await client.query(
     'SELECT (EXISTS(SELECT 1 FROM staff_form48_approved_leaves WHERE school_id=$1 '+
@@ -113,6 +108,8 @@ async function autoRecordVerifiedGateDtr(client,{schoolId,staffUserId,gateEventI
   if(leave.rows[0]?.blocked||Number(leave.rows[0]?.halfDayCount||0)>1)
     return {status:'REVIEW_REQUIRED',reason:'LEAVE_REQUIRES_REVIEW'};
   const halfDayLeaveSession=Number(leave.rows[0]?.halfDayCount||0)===1?leave.rows[0]?.halfDaySession:null;
+
+  if(halfDayLeaveSession&&ob.rowCount)return {status:'REVIEW_REQUIRED',reason:'LEAVE_REQUIRES_REVIEW'};
 
   const gate=await client.query(
     'SELECT "eventId","eventType",time,"confirmedMissingReturnExit" FROM ('+
@@ -138,7 +135,7 @@ async function autoRecordVerifiedGateDtr(client,{schoolId,staffUserId,gateEventI
   const existingSlots=Object.fromEntries(dtr.rows.map(x=>[x.slot,x.time]));
   const hours=memoHours||(weekday===6?schedule.saturdayHours:schedule.regularHours);
   const decision=chooseSafeAutoSlot({
-    movements:gate.rows,existingSlots,hours,gateEventId,halfDayLeaveSession
+    movements:gate.rows,existingSlots,hours,gateEventId,halfDayLeaveSession,approvedOb:ob.rows
   });
   if(decision.status!=='MATCHED')return decision;
   if(halfDayLeaveSession){

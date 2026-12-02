@@ -32,7 +32,6 @@ const os = require('node:os');
 const { Pool } = require('pg');
 const { hashPassword } = require('../auth-security');
 const { manilaDate } = require('../offline-sync-routes');
-const { issueOfflineLease, offlineAuthorizationContext } = require('../offline-authorization-lease');
 
 let playwright;
 try { playwright = require('playwright'); }
@@ -730,31 +729,79 @@ async function main() {
     assert.equal(savedBeforeExpiry.length, 1, 'The new gate review observation must be committed to the outbox');
     assert.ok(savedBeforeExpiry[0].encrypted?.ciphertext?.length, 'New gate observation must be encrypted at rest');
 
-    // Issue a real server-signed ECDSA P-256 short-lived lease (2.5s) bound to this exact Gatekeeper account
-    const shortNow = Date.now();
-    const shortLeaseInput = {
-      user: { role: 'GATE_KEEPER', schoolId: String(schoolId), userId: String(gatekeeper.userId), departmentId: String(deptId) },
-      sessionId: 'sess-short-' + tag,
-      expiresAt: new Date(shortNow + 2500).toISOString(),
-      privateKey: signingKeyB64,
-      now: shortNow
-    };
-    const shortAuthCtx = offlineAuthorizationContext(shortLeaseInput);
-    const { generation: shortGen, devicePublicKey: shortDevPub } = await gateRun.page.evaluate(
-      ctx => window.AttendigoOfflineAuthorizationStore.begin('GATE_KEEPER', ctx),
-      shortAuthCtx
-    );
-    const shortLease = issueOfflineLease({ ...shortLeaseInput, devicePublicKey: shortDevPub });
-    const shortCompleted = await gateRun.page.evaluate(
-      async ({ gen, l, ctx }) => {
-        const ok = await window.AttendigoOfflineAuthorizationStore.complete('GATE_KEEPER', gen, l, ctx);
-        if (!ok) return false;
-        const reval = await window.AttendigoInlineOffline.revalidateAuthorization({ trigger: 'e2e-short-lease', forceLockIfUnauthorized: true });
-        return Boolean(reval?.authorized);
-      },
-      { gen: shortGen, l: shortLease, ctx: shortAuthCtx }
-    );
-    assert.equal(shortCompleted, true, 'Short-lived signed lease must validate and preserve already-open native dashboard while unexpired');
+    // Shorten an already-authorized lease using the real disposable server signer.
+    // Provisioning (begin/complete) is an authenticated ONLINE operation and deliberately
+    // creates a fail-closed PROVISIONING state. Calling it while offline races the
+    // dashboard's focus/connectivity revalidation and can lock before the expiry test.
+    // Install a signed, shorter fixture atomically, retaining the existing device key,
+    // account, epoch, trusted issuer and clock observations. No production code or
+    // verification policy is bypassed; the browser must verify the new signature.
+    const previousGrant = await gateRun.page.evaluate(async () => {
+      const store = window.AttendigoOfflineAuthorizationStore;
+      const verified = await window.AttendigoInlineOffline.revalidateAuthorization({
+        trigger: 'e2e-before-short-lease', forceLockIfUnauthorized: true
+      });
+      const claims = await store.authorize('GATE_KEEPER');
+      return { authorized: Boolean(verified?.authorized), claims, generation: await store.checkpoint('GATE_KEEPER') };
+    });
+    assert.equal(previousGrant.authorized, true, 'Native dashboard must be authorized before shortening its lease');
+    assert.equal(previousGrant.claims?.role, 'GATE_KEEPER');
+    assert.equal(previousGrant.claims?.accountId, String(gatekeeper.userId));
+    assert.equal(previousGrant.claims?.schoolId, String(schoolId));
+    assert.ok(previousGrant.generation);
+    const originalClaims = previousGrant.claims;
+    const shortExpiry = Date.now() + 6000;
+    assert.ok(shortExpiry > originalClaims.issuedAt && shortExpiry < originalClaims.expiresAt,
+      'Expiry fixture must shorten, never extend, the existing authorization');
+    const originalPayload = Buffer.from(JSON.stringify(originalClaims)).toString('base64url');
+    const shortPayload = Buffer.from(JSON.stringify({ ...originalClaims, expiresAt: shortExpiry })).toString('base64url');
+    const shortSignature = crypto.sign('sha256', Buffer.from(shortPayload), {
+      key: signer.privateKey, dsaEncoding: 'ieee-p1363'
+    }).toString('base64url');
+    const shortCompleted = await gateRun.page.evaluate(async ({ generation, originalPayload, shortPayload, shortSignature, shortExpiry }) => {
+      // Test-only fixture: compare and replace the signed lease in one transaction.
+      // The existing grant must not have been revoked or superseded.
+      await new Promise((resolve, reject) => {
+        const open = indexedDB.open('attendigo-offline-authorization-v1', 1);
+        open.onerror = () => reject(open.error);
+        open.onblocked = () => reject(Error('Authorization fixture database blocked'));
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction('roles', 'readwrite');
+          const roles = tx.objectStore('roles');
+          let installed = false;
+          const request = roles.get('GATE_KEEPER');
+          request.onsuccess = () => {
+            const row = request.result;
+            if (row?.state !== 'AUTHORIZED' || row.generation !== generation || row.lease?.payload !== originalPayload) {
+              tx.abort();
+              return;
+            }
+            roles.put({ ...row, lease: { ...row.lease, payload: shortPayload, signature: shortSignature } });
+            installed = true;
+          };
+          tx.oncomplete = () => { db.close(); installed ? resolve() : reject(Error('Signed lease fixture not installed')); };
+          tx.onabort = tx.onerror = () => { db.close(); reject(tx.error || Error('Authorization fixture superseded')); };
+        };
+      });
+      const store = window.AttendigoOfflineAuthorizationStore;
+      const signedClaims = await store.authorize('GATE_KEEPER');
+      if (signedClaims?.expiresAt !== shortExpiry) return { authorized: false, reason: 'SIGNED_LEASE_REJECTED' };
+      // A focus-triggered revalidation may already be in flight for the original
+      // still-valid grant. Recheck once after it settles to schedule the shorter lease.
+      let reval = await window.AttendigoInlineOffline.revalidateAuthorization({
+        trigger: 'e2e-short-lease', forceLockIfUnauthorized: true
+      });
+      if (reval?.authorized && reval.claims?.expiresAt !== shortExpiry) {
+        reval = await window.AttendigoInlineOffline.revalidateAuthorization({
+          trigger: 'e2e-short-lease-current', forceLockIfUnauthorized: true
+        });
+      }
+      return { authorized: Boolean(reval?.authorized), expiry: reval?.claims?.expiresAt, reason: reval?.reason || null };
+    }, { generation: previousGrant.generation, originalPayload, shortPayload, shortSignature, shortExpiry });
+    assert.equal(shortCompleted.authorized, true,
+      'Short-lived signed lease must validate and preserve already-open native dashboard while unexpired: ' + JSON.stringify(shortCompleted));
+    assert.equal(shortCompleted.expiry, shortExpiry, 'Native enforcement must track the NEW signed expiry, not the original lease');
     assert.equal(await gateRun.page.locator('#attendigoOfflineLockNotice').count(), 0, 'Must NOT lock before lease expires');
 
     // Extended offline operation past lease expiry -> MUST auto-lock without reload or user action!

@@ -1,0 +1,187 @@
+'use strict';
+// Leave and OB use date-specific schedule adjustments, never the recurring timetable.
+// Only the final signed leave decision activates a proposed coverage plan.
+const {randomUUID}=require('node:crypto');
+const {certifiedSession}=require('./staff-leave-sessions');
+const {checkTeacherAvailability}=require('./teacher-availability');
+const {lockStaffAuthorization}=require('./attendance-authorization-conflicts');
+const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const DATE=/^\d{4}-\d{2}-\d{2}$/;
+const MAX=300;
+function parseCoveragePlan(value){
+ if(value===undefined)return [];
+ if(!Array.isArray(value)||value.length>MAX)throw Error('Invalid coverage plan.');
+ const seen=new Set();
+ return value.map(v=>{
+  const periodId=String(v?.periodId||''),classDate=String(v?.classDate||''),substituteUserId=String(v?.substituteUserId||'');
+  if(!UUID.test(periodId)||!DATE.test(classDate)||!UUID.test(substituteUserId))throw Error('Invalid coverage choice.');
+  const key=periodId+':'+classDate;
+  if(seen.has(key))throw Error('Duplicate coverage choice.');
+  seen.add(key);return {periodId,classDate,substituteUserId};
+ });
+}
+async function lockCoverage(db,schoolId){
+ await db.query('SELECT pg_advisory_xact_lock(hashtext($1::text),16016)',[schoolId]);
+}
+async function affectedPeriods(db,schoolId,row,session){
+ const r=await db.query(`
+  WITH effective AS (
+   SELECT p.period_id,p.period_name,p.grade_level,p.section,p.department_id,days.class_date::date AS class_date,
+    COALESCE(a.start_time,p.start_time) AS starts,COALESCE(a.end_time,p.end_time) AS ends,
+    a.adjustment_id,a.reason_type,a.notes,
+    COALESCE(a.teacher_user_id,sub.substitute_teacher_user_id,reg.teacher_user_id) AS effective_teacher,
+    reg.teacher_user_id AS original_teacher
+   FROM class_periods p
+   CROSS JOIN LATERAL generate_series($3::date,$4::date,interval '1 day') days(class_date)
+   LEFT JOIN LATERAL (SELECT teacher_user_id FROM teacher_period_assignments ta WHERE ta.school_id=p.school_id AND ta.period_id=p.period_id ORDER BY assignment_id LIMIT 1) reg ON TRUE
+   LEFT JOIN LATERAL (SELECT substitute_teacher_user_id FROM teacher_period_substitutions s
+    WHERE s.school_id=p.school_id AND s.period_id=p.period_id AND s.original_teacher_user_id=reg.teacher_user_id
+    AND s.status='ACTIVE' AND days.class_date::date BETWEEN s.start_date AND s.end_date ORDER BY s.created_at DESC LIMIT 1) sub ON TRUE
+   LEFT JOIN schedule_day_adjustments a ON a.school_id=p.school_id AND a.period_id=p.period_id AND a.school_date=days.class_date::date
+   WHERE p.school_id=$1 AND p.active=TRUE AND (p.effective_from IS NULL OR p.effective_from<=days.class_date)
+    AND (p.effective_to IS NULL OR p.effective_to>=days.class_date)
+    AND COALESCE(a.adjustment_type,'')<>'CANCEL'
+    AND (EXISTS(SELECT 1 FROM class_period_days w WHERE w.school_id=p.school_id AND w.period_id=p.period_id AND w.weekday=EXTRACT(DOW FROM days.class_date)::int)
+      OR EXISTS(SELECT 1 FROM school_calendar_exceptions ce JOIN school_calendar_exception_periods cep ON cep.school_id=ce.school_id AND cep.exception_id=ce.exception_id
+       WHERE ce.school_id=p.school_id AND ce.calendar_date=days.class_date::date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS') AND cep.period_id=p.period_id))
+    AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=p.school_id AND ce.calendar_date=days.class_date::date
+       AND (ce.exception_type='CLOSED' OR (ce.exception_type='CLASS_SUSPENSION' AND (ce.suspension_time IS NULL OR COALESCE(a.end_time,p.end_time)>ce.suspension_time))
+        OR (ce.exception_type='SHORTENED_DAY' AND ce.dismissal_time IS NOT NULL AND COALESCE(a.start_time,p.start_time)>=ce.dismissal_time)))
+    AND (NOT EXISTS(SELECT 1 FROM school_operating_days op WHERE op.school_id=p.school_id AND op.weekday=EXTRACT(DOW FROM days.class_date)::int AND op.is_operating_day=FALSE)
+      OR EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=p.school_id AND ce.calendar_date=days.class_date::date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS','SHORTENED_DAY')))
+  )
+  SELECT e.period_id AS "periodId",to_char(e.class_date,'YYYY-MM-DD') AS "classDate",
+    e.period_name AS "periodName",e.grade_level AS "gradeLevel",e.section,e.department_id AS "departmentId",
+    to_char(e.starts,'HH24:MI') AS "startTime",to_char(e.ends,'HH24:MI') AS "endTime",
+    e.effective_teacher AS "effectiveTeacherId",e.original_teacher AS "originalTeacherId",
+    u.display_name AS "effectiveTeacherName",
+    (e.effective_teacher=$2 AND e.adjustment_id IS NULL AND e.department_id=$7
+      AND (e.class_date+e.starts) AT TIME ZONE 'Asia/Manila'>clock_timestamp()) AS "canAssign",
+    (e.reason_type='LEAVE' AND e.notes=$8 AND e.effective_teacher<>$2) AS "assignedByRequest"
+  FROM effective e LEFT JOIN school_users u ON u.school_id=$1 AND u.user_id=e.effective_teacher
+  WHERE (e.original_teacher=$2 OR e.effective_teacher=$2)
+   AND ($5::time IS NULL OR (e.starts<$6::time AND e.ends>$5::time))
+  ORDER BY e.class_date,e.starts,e.period_id LIMIT ${MAX+1}`,
+  [schoolId,row.staff_user_id,row.start_date,row.end_date,session?.start||null,session?.end||null,row.department_id,'Leave coverage '+row.request_id]);
+ return {periods:r.rows.slice(0,MAX),limited:r.rows.length>MAX};
+}
+async function availableTeachers(db,schoolId,row,p,reviewerId){
+ if(!p.canAssign)return [];
+ // Effective times and assignments, including date-specific changes and active substitutes.
+ const q=await db.query(`
+ SELECT u.user_id AS "userId",u.display_name AS "displayName"
+ FROM school_users u
+ WHERE u.school_id=$1 AND u.department_id=$2 AND u.active=TRUE AND u.role='TEACHER'
+ AND 'SUBJECT_TEACHER'=ANY(u.teacher_designations) AND COALESCE(u.teacher_status,'ACTIVE')='ACTIVE'
+ AND u.user_id<>$3 AND u.user_id<>$4
+ AND NOT EXISTS(SELECT 1 FROM staff_form48_approved_leaves l WHERE l.school_id=u.school_id AND l.staff_user_id=u.user_id
+  AND l.revoked_at IS NULL AND $5::date BETWEEN l.start_date AND l.end_date
+  AND (COALESCE(l.leave_session,'FULL')='FULL' OR l.session_start IS NULL OR l.session_end IS NULL OR ($6::time<l.session_end AND $7::time>l.session_start)))
+ AND NOT EXISTS(SELECT 1 FROM staff_official_business_requests o WHERE o.school_id=u.school_id AND o.staff_user_id=u.user_id AND o.status='APPROVED'
+  AND o.starts_at<(($5::date+$7::time) AT TIME ZONE 'Asia/Manila')
+  AND (CASE WHEN o.completion_status='VERIFIED' THEN GREATEST(o.ends_at,o.completion_at) ELSE o.ends_at END)>(($5::date+$6::time) AT TIME ZONE 'Asia/Manila'))
+ AND NOT EXISTS(
+  SELECT 1 FROM class_periods p
+  LEFT JOIN schedule_day_adjustments a ON a.school_id=p.school_id AND a.period_id=p.period_id AND a.school_date=$5::date
+  WHERE p.school_id=u.school_id AND p.active=TRUE AND COALESCE(a.adjustment_type,'')<>'CANCEL'
+   AND (p.effective_from IS NULL OR p.effective_from<=$5::date) AND (p.effective_to IS NULL OR p.effective_to>=$5::date)
+   AND COALESCE(a.start_time,p.start_time)<$7::time AND COALESCE(a.end_time,p.end_time)>$6::time
+   AND (a.teacher_user_id=u.user_id OR (a.teacher_user_id IS NULL AND
+    (EXISTS(SELECT 1 FROM class_period_days w WHERE w.school_id=p.school_id AND w.period_id=p.period_id AND w.weekday=EXTRACT(DOW FROM $5::date)::int)
+      OR EXISTS(SELECT 1 FROM school_calendar_exceptions ce JOIN school_calendar_exception_periods cep ON cep.school_id=ce.school_id AND cep.exception_id=ce.exception_id
+       WHERE ce.school_id=p.school_id AND ce.calendar_date=$5::date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS') AND cep.period_id=p.period_id))
+    AND (EXISTS(SELECT 1 FROM teacher_period_assignments ta WHERE ta.school_id=p.school_id AND ta.period_id=p.period_id AND ta.teacher_user_id=u.user_id)
+     OR EXISTS(SELECT 1 FROM teacher_period_substitutions ts WHERE ts.school_id=p.school_id AND ts.period_id=p.period_id AND ts.substitute_teacher_user_id=u.user_id AND ts.status='ACTIVE' AND $5::date BETWEEN ts.start_date AND ts.end_date))))
+ )
+ ORDER BY u.display_name,u.user_id LIMIT 150`,[schoolId,row.department_id,row.staff_user_id,reviewerId||row.staff_user_id,p.classDate,p.startTime,p.endTime]);
+ return q.rows;
+}
+async function sessionFor(db,schoolId,row){
+ if(!row.leave_session||row.leave_session==='FULL')return null;
+ if(row.status==='APPROVED'){
+  const q=await db.query(`SELECT left(session_start::text,5) AS start,left(session_end::text,5) AS "end" FROM staff_form48_approved_leaves
+   WHERE school_id=$1 AND leave_id=$2 AND staff_user_id=$3 AND revoked_at IS NULL`,[schoolId,row.form48_leave_id,row.staff_user_id]);
+  if(!q.rows[0]?.start||!q.rows[0]?.end)throw Error('Certified half-day leave hours unavailable.');
+  return q.rows[0];
+ }
+ const s=await certifiedSession(db,schoolId,row.staff_user_id,row.start_date,row.leave_session);
+ if(!s)throw Error('Prescribed half-day working hours unavailable.');
+ return s;
+}
+async function preview(db,schoolId,row,reviewerId,includeCandidates){
+ const session=await sessionFor(db,schoolId,row);
+ const {periods,limited}=await affectedPeriods(db,schoolId,row,session);
+ const coverage=[];
+ for(const p of periods){
+  const other=p.effectiveTeacherId&&p.effectiveTeacherId!==row.staff_user_id;
+  const available=other?await checkTeacherAvailability(db,schoolId,p.effectiveTeacherId,p.classDate,p.startTime,p.endTime):null;
+  const covered=!!available?.available;
+  coverage.push({...p,status:covered?'COVERED':p.canAssign?'NEEDS_COVERAGE':'REVIEW_REQUIRED',
+    canAssign:!!p.canAssign,substitutes:includeCandidates&&p.canAssign?await availableTeachers(db,schoolId,row,p,reviewerId):[]});
+ }
+ return {coverage,limited};
+}
+async function validatePlan(db,schoolId,row,reviewerId,choices){
+ if(!choices.length)return [];
+ const session=await sessionFor(db,schoolId,row);
+ const {periods}=await affectedPeriods(db,schoolId,row,session);
+ const checked=[];
+ for(const choice of choices){
+  const p=periods.find(p=>p.periodId===choice.periodId&&p.classDate===choice.classDate&&p.canAssign);
+  if(!p)throw Error('Class changed or cannot safely be reassigned. Refresh coverage.');
+  const t=(await availableTeachers(db,schoolId,row,p,reviewerId)).find(t=>t.userId===choice.substituteUserId);
+  if(!t)throw Error('Substitute no longer available. Refresh coverage.');
+  if(checked.some(c=>c.classDate===p.classDate&&c.substituteUserId===choice.substituteUserId&&c.startTime<p.endTime&&c.endTime>p.startTime))throw Error('Substitute has overlapping coverage choices.');
+  checked.push({...choice,startTime:p.startTime,endTime:p.endTime,substituteName:t.displayName});
+ }
+ return checked;
+}
+async function applyPlan(db,schoolId,row,reviewerId,plan,session){
+ if(!plan.length)return {assigned:0,unavailable:0};
+ const {periods}=await affectedPeriods(db,schoolId,row,session);
+ let assigned=0,unavailable=0;
+ for(const c of plan){
+  const p=periods.find(p=>p.periodId===c.periodId&&p.classDate===c.classDate&&p.canAssign&&p.startTime===c.startTime&&p.endTime===c.endTime);
+  if(!p){unavailable++;continue;}
+  await lockStaffAuthorization(db,schoolId,c.substituteUserId);
+  if(!(await availableTeachers(db,schoolId,row,p,reviewerId)).some(t=>t.userId===c.substituteUserId)){unavailable++;continue;}
+  const id=randomUUID();
+  const result=await db.query(`INSERT INTO schedule_day_adjustments
+    (adjustment_id,school_id,period_id,school_date,adjustment_type,teacher_user_id,reason_type,notes,created_by_user_id)
+   SELECT $1,$2,$3,$4::date,'SUBSTITUTE',$5,'LEAVE',$6,$7
+   WHERE NOT EXISTS(SELECT 1 FROM attendance_events e WHERE e.school_id=$2 AND e.period_id=$3 AND e.school_date=$4::date)
+   AND NOT EXISTS(SELECT 1 FROM manual_attendance_marks m WHERE m.school_id=$2 AND m.period_id=$3 AND m.school_date=$4::date)
+   AND NOT EXISTS(SELECT 1 FROM class_qr_sessions q WHERE q.school_id=$2 AND q.period_id=$3 AND q.school_date=$4::date)
+   AND NOT EXISTS(SELECT 1 FROM class_attendance_finalizations f WHERE f.school_id=$2 AND f.period_id=$3 AND f.school_date=$4::date AND f.finalized=TRUE)
+   ON CONFLICT(school_id,period_id,school_date) DO NOTHING RETURNING adjustment_id`,
+   [id,schoolId,p.periodId,p.classDate,c.substituteUserId,'Leave coverage '+row.request_id,reviewerId]);
+  if(!result.rowCount){unavailable++;continue;}
+  await db.query(`INSERT INTO user_notifications
+    (school_id,recipient_kind,recipient_id,event_key,category,title,body,request_type,status,action_url)
+   SELECT $1,'SCHOOL_USER',u.user_id,'leave-coverage:'||$2::text||':'||u.user_id::text,'SYSTEM',
+    CASE WHEN u.user_id=$3 THEN 'New class coverage assignment' ELSE 'Your leave class coverage assigned' END,
+    CASE WHEN u.user_id=$3 THEN 'Your Department Head assigned you a class on '||$5::text||' at '||$6::text||'–'||$7::text||'. Check your timetable.'
+     ELSE 'Your Department Head assigned '||sub.display_name||' to cover your class on '||$5::text||' at '||$6::text||'–'||$7::text||'.' END,
+    'COVERAGE','SUBSTITUTE_ASSIGNED','/portal.html'
+   FROM school_users u JOIN school_users sub ON sub.school_id=u.school_id AND sub.user_id=$3
+   WHERE u.school_id=$1 AND u.user_id IN ($3,$4)
+   ON CONFLICT(recipient_kind,recipient_id,event_key) DO NOTHING`,
+   [schoolId,id,c.substituteUserId,row.staff_user_id,p.classDate,p.startTime,p.endTime]);
+  assigned++;
+ }
+ return {assigned,unavailable};
+}
+async function removeUnusedCoverage(db,schoolId,row,endDate){
+ // Only linked, untouched future assignments are released; existing attendance is immutable.
+ return db.query(`DELETE FROM schedule_day_adjustments a USING class_periods p
+ WHERE a.school_id=$1 AND a.reason_type='LEAVE' AND a.notes=$2 AND a.adjustment_type='SUBSTITUTE'
+  AND p.school_id=a.school_id AND p.period_id=a.period_id
+  AND (a.school_date+COALESCE(a.start_time,p.start_time)) AT TIME ZONE 'Asia/Manila'>clock_timestamp()
+  AND ($3::date IS NULL OR a.school_date>$3::date)
+  AND NOT EXISTS(SELECT 1 FROM attendance_events e WHERE e.school_id=a.school_id AND e.period_id=a.period_id AND e.school_date=a.school_date)
+  AND NOT EXISTS(SELECT 1 FROM manual_attendance_marks m WHERE m.school_id=a.school_id AND m.period_id=a.period_id AND m.school_date=a.school_date)
+  AND NOT EXISTS(SELECT 1 FROM class_qr_sessions q WHERE q.school_id=a.school_id AND q.period_id=a.period_id AND q.school_date=a.school_date)
+  AND NOT EXISTS(SELECT 1 FROM class_attendance_finalizations f WHERE f.school_id=a.school_id AND f.period_id=a.period_id AND f.school_date=a.school_date AND f.finalized=TRUE)
+ RETURNING a.adjustment_id,a.teacher_user_id`,[schoolId,'Leave coverage '+row.request_id,endDate||null]);
+}
+module.exports={parseCoveragePlan,lockCoverage,sessionFor,preview,validatePlan,applyPlan,removeUnusedCoverage};
