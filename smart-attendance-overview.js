@@ -45,7 +45,9 @@ function buildSmartOverview({date,staff=[],schedules=[],defaults=null,gate=[],dt
    result.review=['SCHEDULE_UNAVAILABLE'];
    scheduleNotSet.add(id);
   }else if(!schedule.workdays.includes(weekday))result.review=['NOT_SCHEDULED_WORKDAY'];
-  else if(obRows.some(x=>x.crossDay))result.review=['OB_INTERVAL_AMBIGUOUS'];
+  // Crossing midnight is valid authorization coverage, not an attendance error.
+  // Reconcile the clipped interval normally; malformed intervals and genuine
+  // conflicting scans still require review. Never create or approve a punch here.
   else result=reconcileGateDay({movements:matchingGateRows.map(x=>({eventType:x.eventType,time:x.time,confirmedMissingReturnExit:x.confirmedMissingReturnExit})),
    existingSlots:verified,hours:weekday===6?schedule.saturdayHours:schedule.regularHours,
    approvedOb:obRows.map(x=>({start:x.start,end:x.end}))});
@@ -64,7 +66,7 @@ function buildSmartOverview({date,staff=[],schedules=[],defaults=null,gate=[],dt
   }else if(gateRows.length&&unresolvedSlots.length){
    status='pending';message='Some official DTR slots still need verification: '+unresolvedSlots.map(x=>x.replace('_',' ')).join(', ')+'.';
   }else if(obRows.length){
-   status='pending';message='Approved OB is recorded; verify the official DTR separately.';
+   status='info';message='Approved OB is recorded. Follow up on completion separately when required.';
   }else if(documentedSlots.size&&count<4){
    status='info';message='Missing scan reviewed and documented; official DTR stays blank for the documented slot under school policy.';
   }
@@ -72,7 +74,11 @@ function buildSmartOverview({date,staff=[],schedules=[],defaults=null,gate=[],dt
   health[status]++;
   items.push({staffUserId:id,name:String(person.displayName||'Staff member'),role:person.role,
    status,message,gateCount:gateRows.length,dtrCount:count,documentedCount:[...documentedSlots].filter(slot=>!verified[slot]).length,approvedObCount:obRows.length,
-   review:reasons,crossDayObIntervals:obRows.filter(x=>x.crossDay).map(x=>({startLocal:x.startLocal,endLocal:x.endLocal,start:x.start,end:x.end})),suggestions:Object.keys(result.suggestions||{}).length});
+   review:reasons,
+   crossDayObIntervals:obRows.filter(x=>x.crossDay).map(x=>({startLocal:x.startLocal,endLocal:x.endLocal,start:x.start,end:x.end,completionStatus:x.completionStatus||null})),
+   obFollowUp:obRows.filter(x=>x.crossDay||['PENDING_HEAD','PENDING_PRINCIPAL','REJECTED'].includes(x.completionStatus))
+    .map(x=>({startLocal:x.startLocal,endLocal:x.endLocal,crossDay:Boolean(x.crossDay),completionStatus:x.completionStatus||null})),
+   suggestions:Object.keys(result.suggestions||{}).length});
  }
  const order={review:0,pending:1,info:2};
  items.sort((a,b)=>order[a.status]-order[b.status]||a.name.localeCompare(b.name));

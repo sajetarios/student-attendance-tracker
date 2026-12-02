@@ -35,6 +35,7 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
       FROM staff_attendance_events WHERE school_id=$1 AND staff_user_id=$2 AND school_date=$3::date
        AND event_kind='DTR_SLOT' AND verification_status='VERIFIED'`,[schoolId,staffUserId,date]),
     pool.query(`SELECT
+       completion_status AS "completionStatus",
        to_char(starts_at AT TIME ZONE 'Asia/Manila','YYYY-MM-DD HH24:MI') AS "startLocal",
        to_char((CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) AT TIME ZONE 'Asia/Manila','YYYY-MM-DD HH24:MI') AS "endLocal",
        ((starts_at AT TIME ZONE 'Asia/Manila')::date<>$3::date OR ((CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) AT TIME ZONE 'Asia/Manila')::date<>$3::date) AS "crossDay",
@@ -67,7 +68,9 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
      movements:gate.rows,existingSlots,
      hours:memoHours||(weekday===6?schedule.saturdayHours:schedule.regularHours),approvedOb:ob.rows});
    return res.json({staffUserId,date,existingSlots,gateEventCount:gate.rowCount,
-    approvedObCount:ob.rowCount,crossDayObIntervals:ob.rows.filter(x=>x.crossDay).map(x=>({startLocal:x.startLocal,endLocal:x.endLocal})),scheduleSource:memoHours?'PRINCIPAL_MEMORANDUM':source,
+    approvedObCount:ob.rowCount,crossDayObIntervals:ob.rows.filter(x=>x.crossDay).map(x=>({startLocal:x.startLocal,endLocal:x.endLocal,completionStatus:x.completionStatus||null})),
+    obFollowUp:ob.rows.filter(x=>x.crossDay||['PENDING_HEAD','PENDING_PRINCIPAL','REJECTED'].includes(x.completionStatus))
+     .map(x=>({startLocal:x.startLocal,endLocal:x.endLocal,crossDay:Boolean(x.crossDay),completionStatus:x.completionStatus||null})),scheduleSource:memoHours?'PRINCIPAL_MEMORANDUM':source,
     ...result,notice:'Review only. No DTR punch was created.'});
   }catch(err){console.error('DTR preview:',err.message);
    return res.status(503).json({error:'Unable to preview DTR reconciliation.'});}
@@ -120,6 +123,7 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
       FROM staff_attendance_events WHERE school_id=$1 AND school_date=$2::date
        AND event_kind='DTR_SLOT' AND verification_status='VERIFIED'`,[schoolId,date]),
      pool.query(`SELECT staff_user_id AS "staffUserId",
+       completion_status AS "completionStatus",
        to_char(starts_at AT TIME ZONE 'Asia/Manila','YYYY-MM-DD HH24:MI') AS "startLocal",
        to_char((CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) AT TIME ZONE 'Asia/Manila','YYYY-MM-DD HH24:MI') AS "endLocal",
        CASE WHEN starts_at <= ($2::date::timestamp AT TIME ZONE 'Asia/Manila') THEN '00:00'

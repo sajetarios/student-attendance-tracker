@@ -872,3 +872,16 @@
  #form48SettingsNav button{min-height:44px}
 }
 @media print{#form48SettingsNav,#form48SettingsHint{display:none!important}}
+
+@media screen {
+ #form48ReportCard .smart-ob-followup{margin:8px 0;padding:9px 11px;border:1px solid var(--f48-line);border-radius:8px;background:var(--f48-panel)}
+ #form48ReportCard .smart-ob-followup summary{cursor:pointer;font-weight:650;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+ #form48ReportCard .smart-ob-followup-item{padding:9px 0;border-bottom:1px solid var(--f48-line)}
+ #form48ReportCard .smart-ob-followup-item strong{overflow-wrap:anywhere}
+ #form48ReportCard .smart-ob-followup button{margin:8px 6px 0 0;min-height:40px;white-space:normal}
+ #form48ReportCard .smart-ob-followup textarea{width:100%;box-sizing:border-box;min-height:100px;margin-top:6px}
+ #form48ReportCard .smart-ob-followup textarea[hidden]{display:none!important}
+ #form48ReportCard .form48-ob-context{padding:10px 12px;border:1px solid var(--f48-line);border-radius:8px;background:var(--f48-soft);margin:10px 0;overflow-wrap:anywhere}
+ #form48ReportCard .form48-ob-context h5{margin:0 0 6px}
+ #form48ReportCard .form48-ob-context li{margin-bottom:6px}
+}
