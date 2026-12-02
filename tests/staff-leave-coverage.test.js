@@ -13,6 +13,7 @@ function fakeDb({available=true,write=true,periods=[period]}={}){
   seen.push({sql,args});
   if(sql.includes('WITH effective AS'))return {rows:periods,rowCount:periods.length};
   if(sql.includes('SELECT u.user_id AS "userId"'))return {rows:available?candidates:[],rowCount:available?1:0};
+  if(sql.includes('INSERT INTO class_coverage_offers'))return {rows:write?[{offer_id:a}]:[],rowCount:write?1:0};
   if(sql.includes('INSERT INTO schedule_day_adjustments'))return {rows:write?[{adjustment_id:a}]:[],rowCount:write?1:0};
   return {rows:[],rowCount:0};
  }};
@@ -36,17 +37,21 @@ test('a stale or unavailable substitute never changes the timetable',async()=>{
  const db=fakeDb({available:false});
  await assert.rejects(validatePlan(db,'school',row,c,[choice]),/no longer available/);
  const result=await applyPlan(db,'school',row,c,[{...choice,startTime:'08:00',endTime:'09:00'}],null);
- assert.deepEqual(result,{assigned:0,unavailable:1});
+ assert.deepEqual(result,{assigned:0,pending:0,unavailable:1});
  assert.equal(db.seen.some(q=>q.sql.includes('INSERT INTO schedule_day_adjustments')),false);
 });
-test('approval activates only an unrecorded, conflict-free class and notifies both teachers',async()=>{
+test('approval sends an offer, and explicit acceptance activates only an unrecorded conflict-free class',async()=>{
  const db=fakeDb();const plan=await validatePlan(db,'school',row,c,[choice]);
- assert.deepEqual(await applyPlan(db,'school',row,c,plan,null),{assigned:1,unavailable:0});
+ assert.deepEqual(await applyPlan(db,'school',row,c,plan,null),{assigned:0,pending:1,unavailable:0});
+ assert.ok(db.seen.some(q=>q.sql.includes('INSERT INTO class_coverage_offers')));
+ assert.ok(db.seen.some(q=>q.sql.includes('attendigo_notify')));
+ assert.equal(db.seen.some(q=>q.sql.includes('INSERT INTO schedule_day_adjustments')),false);
+ assert.deepEqual(await applyPlan(db,'school',row,c,plan,null,true),{assigned:1,pending:0,unavailable:0});
  const insert=db.seen.find(q=>q.sql.includes('INSERT INTO schedule_day_adjustments'));
  assert.match(insert.sql,/ON CONFLICT\(school_id,period_id,school_date\) DO NOTHING/);
  for(const table of ['attendance_events','manual_attendance_marks','class_qr_sessions','class_attendance_finalizations'])assert.ok(insert.sql.includes(table));
  assert.equal(insert.args[5],'Leave coverage '+row.request_id);
- assert.ok(db.seen.some(q=>q.sql.includes('INSERT INTO user_notifications')));
+
 });
 test('leave revision releases only linked future coverage without existing attendance evidence',async()=>{
  const db=fakeDb();await removeUnusedCoverage(db,'school',row,'2027-01-04');

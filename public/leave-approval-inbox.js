@@ -56,16 +56,22 @@
     const covered=periods.filter(p=>p.status==='COVERED').length;
     body.append(make('h4',null,periods.length+' affected class period(s) · '+covered+' covered'));
     if(data.limited)body.append(make('p','leave-help','First 300 affected periods shown. Review additional dates in the department timetable.'));
-    if(data.provisional)body.append(make('p','leave-help','Choices are provisional; the timetable changes only after official leave approval. Uncovered classes do not prevent necessary leave.'));
+    if(data.provisional)body.append(make('p','leave-help','Choices are provisional. After official leave approval, the substitute must accept before the timetable changes. Uncovered classes do not prevent necessary leave.'));
     if(!periods.length)body.append(make('p','leave-help','No affected classes found for the recorded dates and session.'));
     for(const p of periods){
      const row=make('div','leave-inbox-field');
      row.append(make('strong',null,p.classDate+' · '+p.startTime+'–'+p.endTime),
       make('span',null,(p.gradeLevel||'')+' '+(p.section||'')+' · '+(p.periodName||'Class')));
      const provisional=(data.plannedCoverage||[]).find(c=>c.periodId===p.periodId&&c.classDate===p.classDate);
-     if(p.status==='COVERED')row.append(make('span','leave-help',(p.coverageAckStatus==='PENDING'?'Awaiting acceptance from ':p.coverageAckStatus==='ACCEPTED'?'Accepted by ':'Covered by ')+(p.effectiveTeacherName||'assigned teacher')));
+     const priorOfferNote=p.offeredSubstituteName&&['DECLINED','EXPIRED','UNAVAILABLE'].includes(p.offerStatus)
+      ?'Previous request to '+p.offeredSubstituteName+' was '+(p.offerStatus==='DECLINED'?'declined':p.offerStatus==='EXPIRED'?'not answered before class':'unavailable')+' — select another teacher.':null;
+     if(p.status==='COVERED')row.append(make('span','leave-help',p.acknowledged
+      ?'Coverage accepted by '+(p.effectiveTeacherName||'assigned teacher')
+      :'Assigned to '+(p.effectiveTeacherName||'assigned teacher')+' · teacher response not recorded (existing assignment)'));
+     else if(p.status==='AWAITING_ACKNOWLEDGMENT')row.append(make('span','leave-help','Awaiting response from '+(p.offeredSubstituteName||p.effectiveTeacherName||'selected teacher')+' (timetable unchanged until accepted)'));
      else if(provisional)row.append(make('span','leave-help','Proposed: '+(provisional.substituteName||'selected teacher')+' — awaiting official approval'));
      else if((propose||assign)&&data.canPlan&&p.canAssign){
+      if(priorOfferNote)row.append(make('span','leave-help',priorOfferNote));
       const select=make('select');
       select.dataset.periodId=p.periodId;select.dataset.classDate=p.classDate;
       select.setAttribute('aria-label','Substitute for '+p.periodName+' on '+p.classDate);
@@ -76,12 +82,12 @@
       if(select.options.length===1)select.disabled=true;
       row.append(select);
       if(select.disabled)row.append(make('span','leave-help','No available substitute in your department.'));
-     }else row.append(make('span','leave-help',p.status==='REVIEW_REQUIRED'?'Review existing schedule or historical class':'Coverage not assigned'));
+     }else row.append(make('span','leave-help',priorOfferNote||(p.status==='REVIEW_REQUIRED'?'Review existing schedule or historical class':'Coverage not assigned')));
      body.append(row);
     }
-    if(assign&&data.canPlan)body.append(makeButton('Confirm available substitutes','leave-primary',()=>{
+    if(assign&&data.canPlan)body.append(makeButton('Send coverage requests','leave-primary',()=>{
      const choices=plan();if(!choices.length){notify(ctx.message,'Select at least one available teacher.',true);return;}
-     void ctx.action('Assigning leave coverage',()=>ctx.call('/requests/'+request.requestId+'/coverage','POST',{coveragePlan:choices}));
+     void ctx.action('Sending leave coverage requests',()=>ctx.call('/requests/'+request.requestId+'/coverage','POST',{coveragePlan:choices}));
     }));
    }catch(error){
     body.replaceChildren(make('p','leave-help','Coverage could not be verified: '+(error.message||'Unavailable')));

@@ -138,7 +138,7 @@ function registerNotificationRoutes(app, pool, auth) {
         return res.status(400).json({ error: 'Invalid notification ID.' });
       try {
         const result = await pool.query(
-          'DELETE FROM user_notifications WHERE ' + where + " AND notification_id=$4 AND NOT (request_type IS NOT DISTINCT FROM 'CLASS_COVERAGE' AND status IS NOT DISTINCT FROM 'AWAITING_ACCEPTANCE') RETURNING notification_id",
+          'DELETE FROM user_notifications WHERE ' + where + " AND notification_id=$4 AND NOT (request_type IS NOT DISTINCT FROM 'CLASS_COVERAGE' AND status IS NOT DISTINCT FROM 'AWAITING_ACCEPTANCE') AND NOT (request_type IS NOT DISTINCT FROM 'COVERAGE_ACK' AND status IS NOT DISTINCT FROM 'PENDING') RETURNING notification_id",
           [...scope(req.notificationOwner), req.params.id]
         );
         res.setHeader('Cache-Control', 'private, no-store');
@@ -156,7 +156,7 @@ function registerNotificationRoutes(app, pool, auth) {
     app.post(base + '/delete-read', authentication, own, async (req, res) => {
       try {
         const result = await pool.query(
-          'DELETE FROM user_notifications WHERE ' + where + " AND read_at IS NOT NULL AND NOT (request_type IS NOT DISTINCT FROM 'CLASS_COVERAGE' AND status IS NOT DISTINCT FROM 'AWAITING_ACCEPTANCE')",
+          'DELETE FROM user_notifications WHERE ' + where + " AND read_at IS NOT NULL AND NOT (request_type IS NOT DISTINCT FROM 'CLASS_COVERAGE' AND status IS NOT DISTINCT FROM 'AWAITING_ACCEPTANCE') AND NOT (request_type IS NOT DISTINCT FROM 'COVERAGE_ACK' AND status IS NOT DISTINCT FROM 'PENDING')",
           scope(req.notificationOwner)
         );
         res.setHeader('Cache-Control', 'private, no-store');

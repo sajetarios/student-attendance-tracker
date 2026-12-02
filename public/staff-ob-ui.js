@@ -85,7 +85,9 @@
   :'No verified gate scans recorded on OB date(s)';
  const coverageCategoryCopy=cat=>({
   UPCOMING_NEEDS_COVERAGE:['Upcoming · Needs coverage','Assign an eligible department substitute before class starts.'],
-  SUBSTITUTE_ASSIGNED:['Substitute assigned','Substitute assignment is active in the schedule.'],
+  SUBSTITUTE_ASSIGNED:['Coverage accepted','Teacher accepted and the assignment is active.'],
+  AWAITING_ACKNOWLEDGMENT:['Awaiting teacher response','The request was sent. The timetable is unchanged until accepted.'],
+  LEGACY_ASSIGNED:['Assigned · response not recorded','Existing assignment; no teacher acknowledgment was recorded.'],
   ELAPSED_REQUIRES_DOCUMENTATION:['Elapsed · Needs documentation','Class period already elapsed — document actual coverage without creating a retroactive substitute assignment.'],
   ELAPSED_DOCUMENTED:['Elapsed · Documented','Actual coverage for this elapsed class period is documented.'],
   NO_COVERAGE_REQUIRED:['No coverage needed','Documented as requiring no class substitute.'],
@@ -348,7 +350,7 @@
        update();panel.append(summary);
        if(!previewRows.length){const p=document.createElement('p');p.textContent='No scheduled classes affected.';panel.append(p);}
        else {
-        const info=document.createElement('p');info.textContent='Select provisional substitutes before recommending. Assignments activate only after Principal authorization and availability revalidation.';panel.append(info);
+        const info=document.createElement('p');info.textContent='Select provisional substitutes before recommending. Requests are sent after Principal authorization. Teachers must accept before the timetable changes.';panel.append(info);
         previewRows.forEach(period=>{
          const line=document.createElement('div');line.className='staff-ob-coverage-row';
          const description=document.createElement('span');description.textContent=classDate(period.classDate)+' · '+period.gradeLevel+' '+period.section+' · '+(period.periodName||'Class')+' ('+displayClock(period.startTime)+'–'+displayClock(period.endTime)+')';
@@ -506,15 +508,19 @@
         rows.forEach(coverage=>{
          const line=document.createElement('div');line.className='staff-ob-coverage-row ob-coverage-item';
          const info=document.createElement('div');info.className='ob-coverage-item-info';
-         const [badgeLabel,badgeHelp]=coverage.coverageAckStatus==='PENDING'?['Awaiting acceptance','The assigned teacher must accept or decline.']:coverage.coverageAckStatus==='ACCEPTED'?['Coverage accepted','Teacher acknowledged the assignment.']:coverageCategoryCopy(coverage.coverageCategory);
+         const [badgeLabel,badgeHelp]=coverage.coverageAckStatus==='PENDING'&&coverage.coverageCategory!=='AWAITING_ACKNOWLEDGMENT'
+          ?['Awaiting acceptance','The assigned teacher must accept or decline.']
+          :coverageCategoryCopy(coverage.coverageCategory);
+         const priorOffer=coverage.offeredSubstituteName&&['DECLINED','EXPIRED','UNAVAILABLE'].includes(coverage.offerStatus)
+          ?'Previous request to '+coverage.offeredSubstituteName+' was '+(coverage.offerStatus==='DECLINED'?'declined':coverage.offerStatus==='EXPIRED'?'expired without response':'unavailable')+' · '+badgeHelp:null;
          info.innerHTML=`<span><strong>${esc(classDate(coverage.classDate))} · ${esc(coverage.gradeLevel)} ${esc(coverage.section)} · ${esc(coverage.periodName||'Class')} (${esc(displayClock(coverage.startTime))}–${esc(displayClock(coverage.endTime))})</strong></span>
           <span class="ob-coverage-badge" data-cat="${esc(coverage.coverageCategory||'')}">${esc(badgeLabel)}</span>
-          <span class="staff-ob-subtitle">${esc(coverage.substituteName?(coverage.status==='ELAPSED_DOCUMENTED'?'Documented cover: ':'Assigned substitute: ')+coverage.substituteName:coverage.documentationNote?'Documented: '+coverage.documentationNote:badgeHelp)}</span>`;
+          <span class="staff-ob-subtitle">${esc(coverage.substituteName?(coverage.status==='ELAPSED_DOCUMENTED'?'Documented cover: ':'Assigned substitute: ')+coverage.substituteName:coverage.documentationNote?'Documented: '+coverage.documentationNote:coverage.offeredSubstituteName&&coverage.offerStatus==='PENDING'?'Requested teacher: '+coverage.offeredSubstituteName+' · '+badgeHelp:priorOffer||badgeHelp)}</span>`;
          line.append(info);
          if(user.role==='DEPARTMENT_HEAD'&&coverage.status==='NEEDS_COVERAGE'){
           const btnGroup=document.createElement('div');btnGroup.className='ob-coverage-item-actions';
           const basePath=api+'/'+encodeURIComponent(ob.requestId)+'/coverage/'+encodeURIComponent(coverage.coverageId);
-          if(!coverage.isElapsed){
+          if(!coverage.isElapsed&&coverage.coverageCategory!=='AWAITING_ACKNOWLEDGMENT'){
            const button=document.createElement('button');button.type='button';button.className='outline-button';
            button.textContent='Assign substitute';
            button.addEventListener('click',async()=>{
@@ -532,14 +538,14 @@
               select.append(option);
              });
              const confirm=document.createElement('button');confirm.type='button';confirm.className='primary-button';
-             confirm.textContent='Confirm substitute';confirm.disabled=true;
+             confirm.textContent='Send coverage request';confirm.disabled=true;
              select.addEventListener('change',()=>{confirm.disabled=!select.value;});
              confirm.addEventListener('click',async()=>{
               if(!select.value)return;
               confirm.disabled=true;select.disabled=true;
               try{
                await call(basePath+'/substitute','POST',{substituteUserId:select.value});
-               setRowFeedback('Substitute assigned and audited.',false);document.dispatchEvent(new Event('attendigo:requests-changed'));coverageLoaded=false;await showApprovedCoverage(true);
+               setRowFeedback('Coverage request sent. Awaiting teacher response.',false);document.dispatchEvent(new Event('attendigo:requests-changed'));coverageLoaded=false;await showApprovedCoverage(true);
               }catch(e){setRowFeedback(e.message,true);confirm.disabled=false;select.disabled=false;}
              });
              picker.append(select,confirm);line.append(picker);

@@ -311,7 +311,9 @@
  };
  const obCoverageMeta=cat=>({
   UPCOMING_NEEDS_COVERAGE:['Upcoming class · Needs coverage','A substitute is needed before this class starts.'],
-  SUBSTITUTE_ASSIGNED:['Substitute confirmed','Substitute assignment is active in the schedule.'],
+  SUBSTITUTE_ASSIGNED:['Coverage accepted','Teacher accepted and the assignment is active.'],
+  AWAITING_ACKNOWLEDGMENT:['Awaiting teacher response','The request was sent. The timetable is unchanged until accepted.'],
+  LEGACY_ASSIGNED:['Assigned · response not recorded','Existing assignment; no teacher acknowledgment was recorded.'],
   ELAPSED_REQUIRES_DOCUMENTATION:['Past class · Needs a record','This class has ended. Record what actually happened; do not assign a substitute retroactively.'],
   ELAPSED_DOCUMENTED:['Past class · Recorded','The class outcome has been recorded.'],
   NO_COVERAGE_REQUIRED:['No coverage needed','No substitute was needed.'],
@@ -487,7 +489,7 @@
     const authChip=make('span','ob-stage-chip'+(request.status==='APPROVED'?' is-done':request.status==='REJECTED'||request.status==='CANCELLED'?' is-danger':''));
     authChip.append(make('strong',null,'Authorization: '),document.createTextNode(request.status==='APPROVED'?'Approved':request.status==='PENDING_ADMIN'||(request.status==='PENDING_HEAD'&&request.staffRole==='DEPARTMENT_HEAD')?'Awaiting Principal':request.status==='PENDING_HEAD'?'Awaiting Dept. Head':String(request.status||'').replaceAll('_',' ')));
     const covChip=make('span','ob-stage-chip'+(cov.unresolvedCount>0?' is-warn':request.status==='APPROVED'?' is-done':''));
-    const covLabel=request.status!=='APPROVED'?'After authorization':!cov.total?'No scheduled classes affected':cov.unresolvedCount>0?(cov.upcomingUncovered>0?cov.upcomingUncovered+' upcoming classes need coverage':'')+(cov.upcomingUncovered>0&&cov.elapsedUncovered>0?' · ':'')+(cov.elapsedUncovered>0?cov.elapsedUncovered+' past classes to record':''):cov.assigned>0?cov.assigned+' substitute confirmed':cov.documented>0?'Past classes recorded':'Resolved';
+    const covLabel=request.status!=='APPROVED'?'After authorization':!cov.total?'No scheduled classes affected':cov.unresolvedCount>0?(cov.upcomingUncovered>0?cov.upcomingUncovered+' upcoming classes need coverage':'')+(cov.upcomingUncovered>0&&cov.elapsedUncovered>0?' · ':'')+(cov.elapsedUncovered>0?cov.elapsedUncovered+' past classes to record':''):cov.assigned>0?cov.assigned+' substitute assigned':cov.documented>0?'Past classes recorded':'Resolved';
     covChip.append(make('strong',null,'Class coverage: '),document.createTextNode(covLabel));
     const compChip=make('span','ob-stage-chip'+(request.completionStatus==='VERIFIED'?' is-done':conflicts.length||request.completionStatus==='REJECTED'?' is-danger':request.completionStatus?' is-warn':''));
     const compLabel=request.status!=='APPROVED'?'After authorization':request.completionStatus==='VERIFIED'?'Verified':request.completionStatus==='PENDING_PRINCIPAL'?'Awaiting Principal verification':request.completionStatus==='PENDING_HEAD'?'Awaiting Dept. Head review':request.completionStatus==='REJECTED'?'Returned for correction':'Not yet reported';
@@ -601,6 +603,8 @@
         badge
        );
        if(c.substituteName)info.append(make('span','source-note',(c.status==='ELAPSED_DOCUMENTED'?'Documented cover: ':'Assigned substitute: ')+c.substituteName));
+       if(c.offeredSubstituteName&&c.offerStatus==='PENDING')info.append(make('span','source-note','Requested teacher: '+c.offeredSubstituteName));
+       else if(c.offeredSubstituteName&&['DECLINED','EXPIRED','UNAVAILABLE'].includes(c.offerStatus))info.append(make('span','source-note','Previous request to '+c.offeredSubstituteName+' was '+(c.offerStatus==='DECLINED'?'declined':c.offerStatus==='EXPIRED'?'expired without response':'unavailable')));
        if(c.documentationNote)info.append(make('span','source-note','Documentation: '+c.documentationNote+(c.documentedByName?' — '+c.documentedByName:'')));
        else if(helpText)info.append(make('span','source-note',helpText));
        line.append(info);

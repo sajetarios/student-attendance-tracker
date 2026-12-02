@@ -119,7 +119,8 @@ const REQUIRED_MIGRATIONS = [
   '111_quickplay_quiz_battle.sql',
   '112_quickplay_saved_quizzes.sql',
   '113_ob_class_coverage_documentation.sql',
-  '114_unified_class_coverage.sql'
+  '114_unified_class_coverage.sql',
+  '115_class_coverage_offers.sql'
 ];
 
 function checksum(content) {

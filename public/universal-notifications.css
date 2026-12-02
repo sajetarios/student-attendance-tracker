@@ -133,3 +133,42 @@ body.dark-mode .universal-detail-actions button.universal-detail-delete,body[dat
   .universal-panel-actions button{min-height:40px}
   .universal-notice-row .universal-notice{padding-block:9px}
 }
+/* Actionable pending class coverage offer inside universal notifications. */
+.universal-notice-row.is-coverage-pending{
+  flex-wrap:wrap;margin:4px 0;padding:4px 4px 8px;border:1px solid #e6bf7c;
+  border-left:4px solid #c87a19;border-radius:10px;background:#fffaf0;
+}
+.universal-coverage-inline-actions{
+  flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px;padding:6px 6px 2px 38px;box-sizing:border-box;
+}
+.universal-coverage-inline-actions button{
+  flex:1 1 115px;min-height:36px;padding:7px 11px;border-radius:8px;
+  font-size:12px;font-weight:700;cursor:pointer;border:1px solid var(--line,#cddae8);
+  background:var(--card,#fff);color:var(--ink,#24374b);
+}
+.universal-coverage-inline-actions button.universal-coverage-accept,
+.universal-detail-actions button.universal-coverage-accept{
+  background:#0b6488;color:#fff;border-color:#0b6488;
+}
+.universal-coverage-inline-actions button.universal-coverage-accept:hover,
+.universal-detail-actions button.universal-coverage-accept:hover{background:#095270}
+.universal-coverage-inline-actions button.universal-coverage-decline:hover,
+.universal-detail-actions button.universal-coverage-decline:hover{background:var(--surface-muted,#edf3f9)}
+.universal-coverage-inline-actions button:disabled,
+.universal-detail-actions button:disabled{opacity:.55;cursor:progress}
+body.dark-mode .universal-notice-row.is-coverage-pending,
+body[data-theme=dark] .universal-notice-row.is-coverage-pending,
+html[data-ui-theme=dark] .universal-notice-row.is-coverage-pending,
+:root[data-theme=dark] .universal-notice-row.is-coverage-pending{
+  background:#2c2519;border-color:#9c7435;border-left-color:#e0a03a;
+}
+body.dark-mode .universal-coverage-inline-actions button.universal-coverage-decline,
+body[data-theme=dark] .universal-coverage-inline-actions button.universal-coverage-decline,
+html[data-ui-theme=dark] .universal-coverage-inline-actions button.universal-coverage-decline,
+:root[data-theme=dark] .universal-coverage-inline-actions button.universal-coverage-decline{
+  background:#1d2e42;color:#ecf4ff;border-color:#48607a;
+}
+@media(max-width:700px){
+  .universal-coverage-inline-actions{padding-left:8px}
+  .universal-coverage-inline-actions button{min-height:42px;font-size:13px}
+}

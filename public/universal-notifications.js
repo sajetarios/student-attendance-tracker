@@ -88,6 +88,48 @@
     const time = date.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'});
     return day + ' · ' + time;
   };
+  const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  function isPendingCoverageOffer(item) {
+    return item?.requestType === 'COVERAGE_ACK' && item.status === 'PENDING' &&
+      user.role === 'TEACHER' && UUID_RE.test(String(item.requestId || ''));
+  }
+  async function respondCoverageOffer(item, decision, buttons, statusTarget) {
+    const controls = Array.from(buttons || []);
+    controls.forEach(b => { b.disabled = true; });
+    try {
+      const headers = new Headers({ 'Content-Type': 'application/json' });
+      if (useBearer) {
+        const key = sessionStorage.getItem(tokenKey);
+        if (!key) throw Error('Your session has ended. Sign in again to respond.');
+        headers.set('Authorization', 'Bearer ' + key);
+      }
+      const res = await fetch('/api/class-coverage/requests/' + encodeURIComponent(item.requestId) + '/respond', {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store', headers,
+        body: JSON.stringify({ decision })
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw Error(res.status === 401 ? 'Session expired. Sign in again.' : out.error || 'Could not save coverage response.');
+      const message = out.status === 'ACCEPTED'
+        ? 'Coverage accepted. Your teaching schedule has been updated.'
+        : out.status === 'DECLINED'
+          ? 'Coverage declined. Your Department Head has been notified.'
+          : out.status === 'EXPIRED'
+            ? 'This coverage request expired before class started.'
+            : out.status === 'UNAVAILABLE'
+              ? 'This coverage slot is no longer available. Your Department Head has been notified.'
+              : 'Coverage response recorded.';
+      if (statusTarget) statusTarget.textContent = message;
+      else actionStatus(message);
+      document.dispatchEvent(new Event('attendigo:requests-changed'));
+      await refresh(false);
+      return out;
+    } catch (error) {
+      if (statusTarget) statusTarget.textContent = error.message;
+      else actionStatus(error.message);
+      controls.forEach(b => { b.disabled = false; });
+      return null;
+    }
+  }
   function isSchoolMemo(item) {
     return item?.requestType==='MEMORANDUM'&&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(item.requestId||''));
@@ -101,6 +143,13 @@
     if(item.requestType==='CLASS_COVERAGE'&&item.status==='AWAITING_ACCEPTANCE')return null;
     if(item.requestType==='COVERAGE' && user.role==='DEPARTMENT_HEAD' && ['ACCEPTED','DECLINED','NEEDS_COVERAGE'].includes(item.status))return 'coverageMonitor';
     if(isSchoolMemo(item))return 'memo';
+    if(item.requestType==='COVERAGE_ACK'&&['TEACHER','DEPARTMENT_HEAD'].includes(user.role))return 'coverageAck';
+    if(item.requestType==='COVERAGE'&&user.role==='DEPARTMENT_HEAD'){
+      const link=String(item.actionUrl||'');
+      if(link.includes('leaveManagement')||/\bleave\b/i.test(String(item.title||'')+' '+String(item.body||'')))return 'coverageLeaveHead';
+      if(link.includes('officialBusiness')||/\bofficial business\b|\bob\b/i.test(String(item.title||'')+' '+String(item.body||'')))return 'staffObOwn';
+      return 'coverageAck';
+    }
     if(['STAFF_OB','OFFICIAL_BUSINESS'].includes(item.requestType)&&user.role==='PRINCIPAL')return 'staffObPrincipal';
     if(['STAFF_OB','OFFICIAL_BUSINESS'].includes(item.requestType)&&['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN'].includes(user.role))return 'staffObOwn';
     if(item.requestType==='MISSING_SCAN'&&['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL'].includes(user.role))return 'missingScan';
@@ -129,6 +178,7 @@
     if(dest?.hash==='#leaveApprovals'&&user.role==='PRINCIPAL'){const tab=document.querySelector('[data-section="priorities"]');if(!tab)return false;window.AttendigoLeaveInbox?.focusRequest?.(item.requestId);tab.click();document.getElementById('leaveApprovals')?.scrollIntoView({block:'start'});return true;}
     if(dest==='staffObPrincipal'){const tab=document.querySelector('[data-section="priorities"]');if(!tab)return false;tab.click();document.getElementById(['PENDING','PENDING_ADMIN'].includes(item.status)?'principalObPending':'principalObHistory')?.click();document.getElementById('principalObApprovalList')?.scrollIntoView({block:'start'});return true;}
     if(dest==='staffObOwn')return go(user.role==='SCHOOL_ADMIN'?'myGateAttendance':'officialBusiness');
+    if(dest==='coverageLeaveHead')return click('staffLeaveReviewNav');
     if(dest==='lunchReviewHead'){if(!go('lunchQrAdmin'))return false;document.getElementById('staffLunchPendingList')?.scrollIntoView({block:'center'});document.getElementById('staffLunchPendingRefresh')?.click();return true;}
     if(dest==='lunchReviewPrincipal'){const tab=document.querySelector('[data-section="priorities"]'),panel=document.getElementById('principalLunchReview');if(!tab||!panel)return false;tab.click();panel.open=true;panel.scrollIntoView({block:'center'});return true;}
     if(dest==='lunchReviewOwn')return go('myGateAttendance');
@@ -153,6 +203,7 @@
       return Promise.resolve(window.AttendigoMissingScans||window.AttendigoMissingScansReady)
         .then(module=>module?.open?module.open(null,item.requestId):false);
     }
+    if(dest==='coverageAck'){if(!window.AttendigoCoverageRequests?.open)return false;window.AttendigoCoverageRequests.open();return true;}
     if(dest==='memo'){if(!window.AttendigoSchoolMemos?.open)return false;window.AttendigoSchoolMemos?.open?.(item.requestId);return true;}
     const view=dest.searchParams.get('view')||dest.hash.slice(1);
     if(dest.pathname!==location.pathname){location.assign(dest.pathname+dest.search+dest.hash);return true;}
@@ -190,7 +241,30 @@
     }
     if (item.requestId) card.append(text('p', 'universal-detail-ref', 'Request reference: ' + item.requestId));
     card.append(when);
+    const feedbackNote = text('p', 'universal-route-warning', '');
+    feedbackNote.setAttribute('role', 'status');
+    feedbackNote.setAttribute('aria-live', 'polite');
+    feedbackNote.hidden = true;
+    card.append(feedbackNote);
     const actions = text('div', 'universal-detail-actions', '');
+    if (isPendingCoverageOffer(item)) {
+      const acceptBtn = text('button', 'primary universal-coverage-accept', 'Accept Coverage');
+      acceptBtn.type = 'button';
+      const declineBtn = text('button', 'universal-coverage-decline', 'Decline');
+      declineBtn.type = 'button';
+      const handleDecision = async decision => {
+        feedbackNote.hidden = false;
+        const out = await respondCoverageOffer(item, decision, [acceptBtn, declineBtn], feedbackNote);
+        if (out) {
+          item.status = out.status || item.status;
+          acceptBtn.remove();
+          declineBtn.remove();
+        }
+      };
+      acceptBtn.addEventListener('click', () => void handleDecision('ACCEPT'));
+      declineBtn.addEventListener('click', () => void handleDecision('DECLINE'));
+      actions.append(acceptBtn, declineBtn);
+    }
     const closeButton = text('button', null, 'Close');
     closeButton.type = 'button';
     closeButton.addEventListener('click', () => { detail.hidden = true; bell.focus(); });
@@ -212,13 +286,13 @@
       }
     }
     if (destination(item) && !awaitingCoverage) {
-      const goto = text('button', 'primary', isSchoolMemo(item)?'Read memorandum':'Open related module');
+      const goto = text('button', isPendingCoverageOffer(item) ? '' : 'primary', isSchoolMemo(item)?'Read memorandum':item.requestType==='COVERAGE_ACK'?'Open coverage requests':'Open related module');
       goto.type = 'button';
       goto.addEventListener('click', async () => {
         if(goto.disabled)return;goto.disabled=true;
         try{if(await navigate(item)){detail.hidden=true;return;}
           throw Error('This module is unavailable for your current account.');
-        }catch(e){let warning=card.querySelector('.universal-route-warning');if(!warning){warning=text('p','universal-route-warning','');warning.setAttribute('role','status');actions.before(warning);}warning.textContent=e.message||'Unable to open the request.';}
+        }catch(e){feedbackNote.hidden=false;feedbackNote.textContent=e.message||'Unable to open the request.';}
         finally{goto.disabled=false;}
       });
       actions.append(goto);
@@ -228,11 +302,13 @@
     removeButton.addEventListener('click', async () => {
       if (await deleteOne(item, removeButton)) { detail.hidden = true; bell.focus(); }
     });
-    if(!awaitingCoverage)actions.append(removeButton);
+    if(!awaitingCoverage && !isPendingCoverageOffer(item))actions.append(removeButton);
     card.append(actions);
     detail.replaceChildren(card);
     detail.hidden = false;
-    closeButton.focus();
+    const primaryCoverageAction = actions.querySelector('.universal-coverage-accept');
+    if (primaryCoverageAction) primaryCoverageAction.focus();
+    else closeButton.focus();
   }
   let openingItem=false;
   async function openItem(item) {
@@ -288,12 +364,13 @@
     } finally { removing = false; }
   }
   function makeItem(item) {
+    const actionableCoverage = isPendingCoverageOffer(item);
     const row = document.createElement('div');
-    row.className = 'universal-notice-row';
+    row.className = 'universal-notice-row' + (actionableCoverage ? ' is-coverage-pending' : '');
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'universal-notice' + (!item.readAt ? ' is-unread' : '');
-    const glyph = item.status === 'APPROVED' ? '✓' : item.status === 'REJECTED' ? '!' :
+    const glyph = item.status === 'APPROVED' || item.status === 'ACCEPTED' ? '✓' : item.status === 'REJECTED' || item.status === 'DECLINED' ? '!' :
       item.category === 'SYSTEM' ? '⚙' : item.category === 'APPROVAL' ? '⌛' : '●';
     button.append(text('span', 'universal-notice-icon', glyph));
     const content = text('span', 'universal-notice-content', '');
@@ -319,7 +396,21 @@
     removeButton.title = 'Delete notification';
     removeButton.setAttribute('aria-label', 'Delete notification: ' + item.title);
     removeButton.addEventListener('click', () => deleteOne(item, removeButton));
-    row.append(button, removeButton);
+    const awaitingClassCoverage = user.role === 'TEACHER' && item.requestType === 'CLASS_COVERAGE' && item.status === 'AWAITING_ACCEPTANCE';
+    row.append(button);
+    if (!actionableCoverage && !awaitingClassCoverage) row.append(removeButton);
+    if (actionableCoverage) {
+      const inlineActions = document.createElement('div');
+      inlineActions.className = 'universal-coverage-inline-actions';
+      const acceptBtn = text('button', 'universal-coverage-accept', 'Accept Coverage');
+      acceptBtn.type = 'button';
+      const declineBtn = text('button', 'universal-coverage-decline', 'Decline');
+      declineBtn.type = 'button';
+      acceptBtn.addEventListener('click', () => void respondCoverageOffer(item, 'ACCEPT', [acceptBtn, declineBtn]));
+      declineBtn.addEventListener('click', () => void respondCoverageOffer(item, 'DECLINE', [acceptBtn, declineBtn]));
+      inlineActions.append(acceptBtn, declineBtn);
+      row.append(inlineActions);
+    }
     return row;
   }
   function fillList(root, items, emptyText) {

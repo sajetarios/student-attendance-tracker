@@ -2,6 +2,7 @@
 const {randomUUID}=require('node:crypto');
 const express=require('express');
 const {approvedObConflicts}=require('./attendance-authorization-conflicts');
+const {queueCoverageOffer,getOffers,closeStale,cancelPendingOffers,flushExpiredIfNeeded,registerCoverageResponses}=require('./coverage-acknowledgment');
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const roles=['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN'];
 const validIsoStamp=value=>{
@@ -555,7 +556,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
 
  // Read-only candidate assessment. The existing transactional assignment route
  // still revalidates eligibility and conflicts before changing a schedule.
- async function eligibleCoverageTeachers(client,{schoolId,departmentId,staffUserId,reviewerId,classDate,periodId,startTime,endTime}){
+ async function eligibleCoverageTeachers(client,{schoolId,departmentId,staffUserId,reviewerId,classDate,periodId,startTime,endTime,excludeOfferId=null}){
   const candidates=await client.query(`
    SELECT u.user_id AS "userId",u.display_name AS "displayName"
    FROM school_users u
@@ -572,6 +573,12 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
       AND ob.starts_at < (($5::date+$8::time) AT TIME ZONE 'Asia/Manila')
       AND (CASE WHEN ob.completion_status='VERIFIED' THEN GREATEST(ob.ends_at,ob.completion_at) ELSE ob.ends_at END)
        > (($5::date+$7::time) AT TIME ZONE 'Asia/Manila'))
+    AND NOT EXISTS(SELECT 1 FROM class_coverage_offers q
+     WHERE q.school_id=u.school_id AND q.substitute_user_id=u.user_id
+      AND q.class_date=$5::date AND q.status='PENDING'
+      AND (q.class_date+q.start_time) AT TIME ZONE 'Asia/Manila'>clock_timestamp()
+      AND q.start_time<$8::time AND q.end_time>$7::time
+      AND ($9::uuid IS NULL OR q.offer_id<>$9::uuid))
     AND NOT EXISTS(SELECT 1 FROM class_periods p
      WHERE p.school_id=u.school_id AND p.active=TRUE
       AND (p.effective_from IS NULL OR p.effective_from<=$5::date)
@@ -590,7 +597,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
      ON p.school_id=c.school_id AND p.period_id=c.period_id
      WHERE c.school_id=u.school_id AND c.class_date=$5::date AND c.status='SUBSTITUTE_ASSIGNED'
       AND c.substitute_user_id=u.user_id AND p.start_time<$8::time AND p.end_time>$7::time)
-   ORDER BY u.display_name,u.user_id LIMIT 150`,[schoolId,departmentId,staffUserId,reviewerId,classDate,periodId,startTime,endTime]);
+   ORDER BY u.display_name,u.user_id LIMIT 150`,[schoolId,departmentId,staffUserId,reviewerId,classDate,periodId,startTime,endTime,excludeOfferId||null]);
   return candidates.rows;
  }
  async function affectedPendingPeriods(client,schoolId,requestId,departmentId,reviewerId){
@@ -703,15 +710,22 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
         OR ($3='TEACHER' AND o.staff_user_id=$5))
     ORDER BY c.class_date,p.start_time LIMIT 300`,
     [req.auth.schoolId,req.params.id,req.auth.role,req.auth.departmentId||null,req.auth.userId]);
+   const offers=await getOffers(pool,req.auth.schoolId,'OB',req.params.id);
+   await flushExpiredIfNeeded(pool,req.auth.schoolId,offers);
    const coverage=result.rows.map(row=>{
+    const offer=offers.find(o=>o.coverageId===row.coverageId);
     let coverageCategory='UPCOMING_NEEDS_COVERAGE';
-    if(row.status==='SUBSTITUTE_ASSIGNED')coverageCategory='SUBSTITUTE_ASSIGNED';
+    if(row.status==='SUBSTITUTE_ASSIGNED'){
+     if(row.coverageAckStatus==='PENDING')coverageCategory='AWAITING_ACKNOWLEDGMENT';
+     else coverageCategory=(offer?.status==='ACCEPTED'&&offer.substituteUserId===row.substituteUserId)||row.coverageAckStatus==='ACCEPTED'?'SUBSTITUTE_ASSIGNED':'LEGACY_ASSIGNED';
+    }
     else if(row.status==='ELAPSED_DOCUMENTED')coverageCategory='ELAPSED_DOCUMENTED';
     else if(row.status==='NO_COVERAGE_REQUIRED')coverageCategory='NO_COVERAGE_REQUIRED';
     else if(row.status==='RESCHEDULED')coverageCategory='RESCHEDULED';
     else if(row.status==='CANCELLED')coverageCategory='CANCELLED';
     else if(row.isElapsed)coverageCategory='ELAPSED_REQUIRES_DOCUMENTATION';
-    return {...row,coverageCategory};
+    else if(offer?.status==='PENDING')coverageCategory='AWAITING_ACKNOWLEDGMENT';
+    return {...row,coverageCategory,offerStatus:offer?.status||null,offeredSubstituteName:offer?.substituteName||null};
    });
    return res.json({coverage});
   }catch(e){return respondError(res,e);}
@@ -739,12 +753,13 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     return res.json({substitutes});
    }catch(e){return respondError(res,e);}
   });
- async function assignApprovedCoverage(client,req,coverageId,target,substituteId,assignedBy){
+ async function assignApprovedCoverage(client,req,coverageId,target,substituteId,assignedBy,accepted=false){
+  if(!accepted)return queueCoverageOffer(client,{schoolId:req.auth.schoolId,source:'OB',requestId:req.params.id,coverageId,periodId:target.period_id,classDate:target.class_date,startTime:target.start_time,endTime:target.end_time,originalId:target.staff_user_id,substituteId,assignedBy});
   // Never overwrite a previously established schedule adjustment or attendance.
   const adjustment=await client.query(`
    INSERT INTO schedule_day_adjustments
-    (adjustment_id,school_id,period_id,school_date,adjustment_type,teacher_user_id,reason_type,notes,created_by_user_id)
-   SELECT $1,$2,$3,$4::date,'SUBSTITUTE',$5,'OFFICIAL_BUSINESS',$6,$7
+    (adjustment_id,school_id,period_id,school_date,adjustment_type,teacher_user_id,reason_type,notes,created_by_user_id,coverage_ack_status,coverage_responded_at)
+   SELECT $1,$2,$3,$4::date,'SUBSTITUTE',$5,'OFFICIAL_BUSINESS',$6,$7,'ACCEPTED',NOW()
    WHERE NOT EXISTS(SELECT 1 FROM teacher_period_substitutions s WHERE s.school_id=$2 AND s.period_id=$3 AND s.status='ACTIVE' AND $4::date BETWEEN s.start_date AND s.end_date)
     AND NOT EXISTS(SELECT 1 FROM attendance_events e WHERE e.school_id=$2 AND e.period_id=$3 AND e.school_date=$4::date)
     AND NOT EXISTS(SELECT 1 FROM manual_attendance_marks m WHERE m.school_id=$2 AND m.period_id=$3 AND m.school_date=$4::date)
@@ -758,22 +773,49 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     assigned_by_user_id=$5,assigned_at=NOW()
     WHERE school_id=$1 AND request_id=$2 AND coverage_id=$3 AND status='NEEDS_COVERAGE'`,
    [req.auth.schoolId,req.params.id,coverageId,substituteId,assignedBy]);
-    await client.query(`
-      INSERT INTO user_notifications
-       (school_id,recipient_kind,recipient_id,event_key,category,title,body,request_type,status,action_url)
-      SELECT $1,'SCHOOL_USER',u.user_id,'ob-coverage:'||$2::text||':'||u.user_id::text,
-       'SYSTEM',CASE WHEN u.user_id=$3 THEN 'New class coverage assignment' ELSE 'Your OB class coverage assigned' END,
-       CASE WHEN u.user_id=$3 THEN 'Your Department Head assigned you a class on '||$5::text||' at '||$6::text||'–'||$7::text||'. Check your schedule.'
-        ELSE 'Your Department Head assigned '||sub.display_name||' to cover your class on '||$5::text||' at '||$6::text||'–'||$7::text||'. Check your OB request.' END,
-       'COVERAGE','SUBSTITUTE_ASSIGNED',CASE WHEN u.user_id=$3 THEN '/portal.html' ELSE '/portal.html?view=officialBusiness' END
-      FROM school_users u JOIN school_users sub ON sub.school_id=u.school_id AND sub.user_id=$3
-      WHERE u.school_id=$1 AND u.user_id IN ($3,$4)
-      ON CONFLICT (recipient_kind,recipient_id,event_key) DO NOTHING`,
-      [req.auth.schoolId,coverageId,substituteId,target.staff_user_id,target.class_date,target.start_time,target.end_time]);
   await audit(client,req,'STAFF_OB_SUBSTITUTE_ASSIGNED',req.params.id,{coverageId,substituteUserId:substituteId,
    periodId:target.period_id,classDate:target.class_date,assignedBy});
   return true;
  }
+
+ registerCoverageResponses(app,pool,{authenticateSchoolClient,requireSchoolRoles},async(client,req,o)=>{
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[String(o.school_id)+':OB_COVERAGE']);
+  const r=await client.query(`SELECT c.period_id,to_char(c.class_date,'YYYY-MM-DD') AS class_date,
+  to_char(p.start_time,'HH24:MI') AS start_time,to_char(p.end_time,'HH24:MI') AS end_time,
+  ob.staff_user_id,ob.department_id
+  FROM staff_ob_class_coverage c JOIN staff_official_business_requests ob ON ob.school_id=c.school_id AND ob.request_id=c.request_id
+  JOIN class_periods p ON p.school_id=c.school_id AND p.period_id=c.period_id
+  WHERE c.school_id=$1 AND c.coverage_id=$2 AND c.request_id=$3 AND c.status='NEEDS_COVERAGE'
+  AND ob.status='APPROVED' AND ob.staff_user_id=$4 AND c.period_id=$5 AND c.class_date=$6::date
+  AND p.active=TRUE AND (p.effective_from IS NULL OR p.effective_from<=c.class_date) AND (p.effective_to IS NULL OR p.effective_to>=c.class_date)
+  AND (c.class_date+p.start_time) AT TIME ZONE 'Asia/Manila'>clock_timestamp()
+  AND (c.class_date+p.start_time) AT TIME ZONE 'Asia/Manila'<GREATEST(ob.ends_at,COALESCE(CASE WHEN ob.completion_status='VERIFIED' THEN ob.completion_at END,ob.ends_at))
+  AND (c.class_date+p.end_time) AT TIME ZONE 'Asia/Manila'>ob.starts_at
+  AND (EXISTS(SELECT 1 FROM class_period_days w WHERE w.school_id=p.school_id AND w.period_id=p.period_id AND w.weekday=EXTRACT(DOW FROM c.class_date)::int)
+    OR EXISTS(SELECT 1 FROM school_calendar_exceptions ce JOIN school_calendar_exception_periods cep ON cep.school_id=ce.school_id AND cep.exception_id=ce.exception_id
+     WHERE ce.school_id=p.school_id AND ce.calendar_date=c.class_date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS') AND cep.period_id=p.period_id))
+  AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions e WHERE e.school_id=p.school_id AND e.calendar_date=c.class_date
+   AND (e.exception_type='CLOSED' OR (e.exception_type='CLASS_SUSPENSION' AND (e.suspension_time IS NULL OR p.end_time>e.suspension_time))
+   OR (e.exception_type='SHORTENED_DAY' AND e.dismissal_time IS NOT NULL AND p.end_time>e.dismissal_time)))
+  AND (NOT EXISTS(SELECT 1 FROM school_operating_days d WHERE d.school_id=p.school_id AND d.weekday=EXTRACT(DOW FROM c.class_date)::int AND d.is_operating_day=FALSE)
+    OR EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=p.school_id AND ce.calendar_date=c.class_date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS','SHORTENED_DAY')))
+  AND (EXISTS(SELECT 1 FROM teacher_period_assignments a WHERE a.school_id=p.school_id AND a.period_id=p.period_id AND a.teacher_user_id=ob.staff_user_id)
+    OR EXISTS(SELECT 1 FROM teacher_period_substitutions s WHERE s.school_id=p.school_id AND s.period_id=p.period_id AND s.substitute_teacher_user_id=ob.staff_user_id AND s.status='ACTIVE' AND c.class_date BETWEEN s.start_date AND s.end_date))
+  AND NOT EXISTS(SELECT 1 FROM teacher_period_substitutions s WHERE s.school_id=p.school_id AND s.period_id=p.period_id AND s.substitute_teacher_user_id<>ob.staff_user_id AND s.status='ACTIVE' AND c.class_date BETWEEN s.start_date AND s.end_date)
+  FOR UPDATE OF c,ob`,[o.school_id,o.coverage_id,o.request_id,o.original_user_id,o.period_id,o.class_date]);
+  const target=r.rows[0];if(!target||target.start_time!==o.start_time||target.end_time!==o.end_time)return false;
+  const candidates=await eligibleCoverageTeachers(client,{schoolId:o.school_id,departmentId:target.department_id,staffUserId:o.original_user_id,
+    reviewerId:o.assigned_by_user_id,classDate:o.class_date,periodId:o.period_id,startTime:o.start_time,endTime:o.end_time,excludeOfferId:o.offer_id});
+  if(!candidates.some(t=>t.userId===o.substitute_user_id))return false;
+  const available=await require('./teacher-availability').checkTeacherAvailability(client,o.school_id,o.substitute_user_id,o.class_date,o.start_time,o.end_time);
+  if(!available.available)return false;
+  const conflict=await client.query(`SELECT 1 FROM class_periods p JOIN schedule_day_adjustments a ON a.school_id=p.school_id AND a.period_id=p.period_id
+    WHERE p.school_id=$1 AND a.school_date=$3::date AND a.teacher_user_id=$2 AND a.adjustment_type<>'CANCEL'
+    AND COALESCE(a.start_time,p.start_time)<$5::time AND COALESCE(a.end_time,p.end_time)>$4::time LIMIT 1`,
+    [o.school_id,o.substitute_user_id,o.class_date,o.start_time,o.end_time]);
+  if(conflict.rowCount)return false;
+  return assignApprovedCoverage(client,{...req,params:{id:o.request_id}},o.coverage_id,target,o.substitute_user_id,o.assigned_by_user_id,true);
+ });
  app.post('/api/staff-attendance/official-business/:id/coverage/:coverageId/substitute',
   authenticateSchoolClient,requireSchoolRoles('DEPARTMENT_HEAD'),async(req,res)=>{
    res.set('Cache-Control','no-store, private');
@@ -790,7 +832,8 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
       SELECT c.coverage_id,c.period_id,to_char(c.class_date,'YYYY-MM-DD') AS class_date,
        to_char(p.start_time,'HH24:MI') AS start_time,to_char(p.end_time,'HH24:MI') AS end_time,
        o.staff_user_id,o.department_id,
-       (((c.class_date+p.end_time) AT TIME ZONE 'Asia/Manila')<=NOW()) AS is_elapsed
+       (((c.class_date+p.end_time) AT TIME ZONE 'Asia/Manila')<=NOW()) AS is_elapsed,
+       (((c.class_date+p.start_time) AT TIME ZONE 'Asia/Manila')<=clock_timestamp()) AS has_started
       FROM staff_ob_class_coverage c
       JOIN staff_official_business_requests o ON o.school_id=c.school_id AND o.request_id=c.request_id
       JOIN class_periods p ON p.school_id=c.school_id AND p.period_id=c.period_id
@@ -802,6 +845,10 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     if(target.is_elapsed===true){
      await client.query('ROLLBACK');
      return res.status(409).json({code:'COVERAGE_PERIOD_ELAPSED',error:'This class period has already elapsed. Document actual coverage instead of creating a misleading retroactive substitute assignment.'});
+    }
+    if(target.has_started===true){
+     await client.query('ROLLBACK');
+     return res.status(409).json({code:'COVERAGE_PERIOD_STARTED',error:'This class period has already started. Record the actual outcome instead of sending a new substitute request.'});
     }
     if(substituteId===target.staff_user_id||substituteId===req.auth.userId){
      await client.query('ROLLBACK');return res.status(409).json({error:'Choose another eligible teacher, not yourself or the absent teacher.'});
@@ -820,7 +867,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
       return res.status(409).json({error:availability.message||'Selected substitute teacher is unavailable during this class period.'});
     }
     // Reject overlapping recurring teaching assignments, current substitutions,
-    // date-specific teacher changes, and already allocated OB coverage.
+    // date-specific teacher changes, pending coverage requests, and already allocated OB coverage.
     const conflict=await client.query(`
       SELECT 1 FROM class_periods p
       WHERE p.school_id=$1 AND p.period_id<>$4 AND p.active=TRUE
@@ -845,15 +892,20 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
        AND c.status='SUBSTITUTE_ASSIGNED' AND c.substitute_user_id=$2
        AND EXISTS(SELECT 1 FROM class_periods p WHERE p.school_id=c.school_id
         AND p.period_id=c.period_id AND p.start_time<$6::time AND p.end_time>$5::time)
+      UNION ALL
+      SELECT 1 FROM class_coverage_offers q
+      WHERE q.school_id=$1 AND q.class_date=$3::date AND q.status='PENDING'
+       AND (q.class_date+q.start_time) AT TIME ZONE 'Asia/Manila'>clock_timestamp()
+       AND (q.period_id=$4 OR (q.substitute_user_id=$2 AND q.start_time<$6::time AND q.end_time>$5::time))
       LIMIT 1`,
       [req.auth.schoolId,substituteId,target.class_date,target.period_id,
        target.start_time,target.end_time]);
-    if(conflict.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Substitute has a conflicting class or coverage assignment at this time.'});}
+    if(conflict.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Substitute has a conflicting class or pending coverage request, or this class already has an active request awaiting response.'});}
     if(!await assignApprovedCoverage(client,req,req.params.coverageId,target,substituteId,req.auth.userId)){
-     await client.query('ROLLBACK');return res.status(409).json({error:'This class already has a schedule adjustment or attendance. Review it before assigning coverage.'});
+     await client.query('ROLLBACK');return res.status(409).json({error:'This class already has a pending request, schedule adjustment, or attendance record. Review it before assigning coverage.'});
     }
     await client.query('COMMIT');
-    return res.json({coverageId:req.params.coverageId,status:'SUBSTITUTE_ASSIGNED'});
+    return res.json({coverageId:req.params.coverageId,status:'AWAITING_ACKNOWLEDGMENT'});
    }catch(e){await client.query('ROLLBACK').catch(()=>{});return respondError(res,e);}
    finally{client.release();}
   });
@@ -874,6 +926,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
    const client=await pool.connect();
    try{
     await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1),16016)',[String(req.auth.schoolId)]);
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[String(req.auth.schoolId)+':OB_COVERAGE']);
     const found=await client.query(`
       SELECT c.coverage_id,c.period_id,to_char(c.class_date,'YYYY-MM-DD') AS class_date,
@@ -909,6 +962,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
       RETURNING coverage_id AS "coverageId",status,documentation_note AS "documentationNote",documented_at AS "documentedAt"`,
       [req.auth.schoolId,req.params.id,req.params.coverageId,outcome,note,req.auth.userId,validSubId]);
     if(!updated.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Class coverage status changed before saving. Refresh and try again.'});}
+    await cancelPendingOffers(client,req.auth.schoolId,{source:'OB',requestId:req.params.id,coverageId:req.params.coverageId});
     await audit(client,req,'STAFF_OB_COVERAGE_DOCUMENTED',req.params.id,{
      coverageId:req.params.coverageId,periodId:target.period_id,classDate:target.class_date,
      outcome,note,actualSubstituteUserId:validSubId,elapsed:Boolean(target.is_elapsed)
@@ -1045,9 +1099,12 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
        WHERE a.school_id=$1 AND a.period_id=$2 AND a.school_date=$3::date
          AND a.adjustment_type='SUBSTITUTE' AND a.reason_type='OFFICIAL_BUSINESS'
          AND NOT EXISTS(SELECT 1 FROM attendance_events ae WHERE ae.school_id=a.school_id AND ae.period_id=a.period_id AND ae.school_date=a.school_date)
+         AND NOT EXISTS(SELECT 1 FROM manual_attendance_marks m WHERE m.school_id=a.school_id AND m.period_id=a.period_id AND m.school_date=a.school_date)
+         AND NOT EXISTS(SELECT 1 FROM class_qr_sessions q WHERE q.school_id=a.school_id AND q.period_id=a.period_id AND q.school_date=a.school_date)
          AND NOT EXISTS(SELECT 1 FROM class_attendance_finalizations f WHERE f.school_id=a.school_id AND f.period_id=a.period_id AND f.school_date=a.school_date AND f.finalized=TRUE)`,
        [req.auth.schoolId,item.period_id,item.class_date]);
      }
+     await cancelPendingOffers(client,req.auth.schoolId,{source:'OB',requestId:row.request_id});
     }
     await audit(client,req,'STAFF_OB_CANCELLED',row.request_id,{
      previousStatus:row.status,reason:reason||'Withdrawn by applicant',clearedCoverage
@@ -1194,6 +1251,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
       schoolId:req.auth.schoolId,teacherUserId:row.staff_user_id,fromDate:startDate,toDate:endDate,
       obStartsAt:row.starts_at,obEndsAt:row.completion_at,causeLabel:'Verified Official Business extension'
      });
+     await closeStale(client,req.auth.schoolId);
     }
    }
    await audit(client,req,decision==='APPROVE'?'STAFF_OB_COMPLETION_VERIFIED':'STAFF_OB_COMPLETION_PRINCIPAL_REJECTED',req.params.id,
@@ -1250,7 +1308,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
      await client.query('SELECT pg_advisory_xact_lock(hashtext($1),16016)',[String(req.auth.schoolId)]);
      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[String(req.auth.schoolId)+':OB_COVERAGE']);
     }
-    let confirmedCoverage=0,unavailableCoverage=0;
+    let confirmedCoverage=0,pendingCoverage=0,unavailableCoverage=0;
     const result=await client.query(`UPDATE staff_official_business_requests
       SET status=$4,admin_user_id=$3,admin_decided_at=NOW(),decision_note=$5
       WHERE school_id=$1 AND request_id=$2 AND staff_user_id<>$3
@@ -1317,16 +1375,16 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
         staffUserId:approved.staff_user_id,reviewerId:approved.head_user_id,classDate:target.class_date,periodId:target.period_id,
         startTime:target.start_time,endTime:target.end_time});
        if(!candidates.some(t=>t.userId===choice.substituteUserId)){unavailableCoverage++;continue;}
-       if(await assignApprovedCoverage(client,req,target.coverage_id,target,choice.substituteUserId,approved.head_user_id))confirmedCoverage++;
+       if(await assignApprovedCoverage(client,req,target.coverage_id,target,choice.substituteUserId,approved.head_user_id))pendingCoverage++;
        else unavailableCoverage++;
       }
       if(unavailableCoverage){
-       await client.query(`SELECT attendigo_notify($1,'SCHOOL_USER',$2,'ob-coverage-review:'||$3::text,'SYSTEM',
+       await client.query(`SELECT attendigo_notify($1,'SCHOOL_USER',$2,'ob-coverage-review:'||$3::text,'APPROVAL',
         'OB coverage requires review',$4,'OFFICIAL_BUSINESS',$3,'NEEDS_COVERAGE','/portal.html?view=officialBusiness')`,
-        [req.auth.schoolId,approved.head_user_id,req.params.id,unavailableCoverage+' proposed coverage assignment(s) could not be activated. Review the affected classes.']);
+        [req.auth.schoolId,approved.head_user_id,req.params.id,unavailableCoverage+' proposed coverage request(s) could not be sent. Review the affected classes.']);
       }
       await audit(client,req,'STAFF_OB_AFFECTED_CLASSES_FLAGGED',req.params.id,
-        {affectedClasses:affected.rowCount,confirmedCoverage,unavailableCoverage});
+        {affectedClasses:affected.rowCount,confirmedCoverage,pendingCoverage,unavailableCoverage});
       if(result.rows[0].starts_at&&result.rows[0].ends_at){
        const startDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date(result.rows[0].starts_at));
        const endDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date(result.rows[0].ends_at));
@@ -1335,12 +1393,13 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
         fromDate:startDate,toDate:endDate,obStartsAt:result.rows[0].starts_at,
         obEndsAt:result.rows[0].ends_at,causeLabel:'Approved Official Business'
        });
+       await closeStale(client,req.auth.schoolId);
       }
     }
     await audit(client,req,decision==='APPROVE'?'STAFF_OB_APPROVED':'STAFF_OB_PRINCIPAL_REJECTED',req.params.id,{note,authority:'PRINCIPAL',signedAuthorization:decision==='APPROVE',...(decision==='APPROVE'?{locatorIdentity:require('./mati-locator-slip').documentIdentity(result.rows[0].documentBranding,result.rows[0])}:{})});
 
     await client.query('COMMIT');
-    return res.json({requestId:req.params.id,status:result.rows[0].status,confirmedCoverage,unavailableCoverage});
+    return res.json({requestId:req.params.id,status:result.rows[0].status,confirmedCoverage,pendingCoverage,unavailableCoverage});
    }catch(e){await client.query('ROLLBACK').catch(()=>{});return respondError(res,e);}
    finally{client.release();}
   });
@@ -1416,6 +1475,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
          AND (ex.exception_type='CLOSED' OR (ex.exception_type='CLASS_SUSPENSION' AND (ex.suspension_time IS NULL OR p.end_time>ex.suspension_time))))
        AND NOT EXISTS(SELECT 1 FROM schedule_day_adjustments a WHERE a.school_id=ob.school_id AND a.period_id=p.period_id AND a.school_date=days.class_date AND a.adjustment_type='CANCEL')
       ON CONFLICT(school_id,request_id,period_id,class_date) DO NOTHING`,[req.auth.schoolId,req.params.id]);
+     await closeStale(client,req.auth.schoolId);
     }
     await audit(client,req,'STAFF_OB_AUTHORIZATION_AMENDED',req.params.id,{
      previousStartsAt:prevStart.toISOString(),previousEndsAt:prevEnd.toISOString(),

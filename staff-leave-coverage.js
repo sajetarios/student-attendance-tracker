@@ -5,6 +5,7 @@ const {randomUUID}=require('node:crypto');
 const {certifiedSession}=require('./staff-leave-sessions');
 const {checkTeacherAvailability}=require('./teacher-availability');
 const {lockStaffAuthorization}=require('./attendance-authorization-conflicts');
+const {queueCoverageOffer,getOffers}=require('./coverage-acknowledgment');
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const DATE=/^\d{4}-\d{2}-\d{2}$/;
 const MAX=300;
@@ -65,7 +66,7 @@ async function affectedPeriods(db,schoolId,row,session){
   [schoolId,row.staff_user_id,row.start_date,row.end_date,session?.start||null,session?.end||null,row.department_id,'Leave coverage '+row.request_id]);
  return {periods:r.rows.slice(0,MAX),limited:r.rows.length>MAX};
 }
-async function availableTeachers(db,schoolId,row,p,reviewerId){
+async function availableTeachers(db,schoolId,row,p,reviewerId,excludeOfferId=null){
  if(!p.canAssign)return [];
  // Effective times and assignments, including date-specific changes and active substitutes.
  const q=await db.query(`
@@ -80,6 +81,9 @@ async function availableTeachers(db,schoolId,row,p,reviewerId){
  AND NOT EXISTS(SELECT 1 FROM staff_official_business_requests o WHERE o.school_id=u.school_id AND o.staff_user_id=u.user_id AND o.status='APPROVED'
   AND o.starts_at<(($5::date+$7::time) AT TIME ZONE 'Asia/Manila')
   AND (CASE WHEN o.completion_status='VERIFIED' THEN GREATEST(o.ends_at,o.completion_at) ELSE o.ends_at END)>(($5::date+$6::time) AT TIME ZONE 'Asia/Manila'))
+ AND NOT EXISTS(SELECT 1 FROM class_coverage_offers q WHERE q.school_id=u.school_id AND q.substitute_user_id=u.user_id
+  AND q.class_date=$5::date AND q.status='PENDING' AND (q.class_date+q.start_time) AT TIME ZONE 'Asia/Manila'>clock_timestamp()
+  AND q.start_time<$7::time AND q.end_time>$6::time AND ($8::uuid IS NULL OR q.offer_id<>$8::uuid))
  AND NOT EXISTS(
   SELECT 1 FROM class_periods p
   LEFT JOIN schedule_day_adjustments a ON a.school_id=p.school_id AND a.period_id=p.period_id AND a.school_date=$5::date
@@ -93,7 +97,7 @@ async function availableTeachers(db,schoolId,row,p,reviewerId){
     AND (EXISTS(SELECT 1 FROM teacher_period_assignments ta WHERE ta.school_id=p.school_id AND ta.period_id=p.period_id AND ta.teacher_user_id=u.user_id)
      OR EXISTS(SELECT 1 FROM teacher_period_substitutions ts WHERE ts.school_id=p.school_id AND ts.period_id=p.period_id AND ts.substitute_teacher_user_id=u.user_id AND ts.status='ACTIVE' AND $5::date BETWEEN ts.start_date AND ts.end_date))))
  )
- ORDER BY u.display_name,u.user_id LIMIT 150`,[schoolId,row.department_id,row.staff_user_id,reviewerId||row.staff_user_id,p.classDate,p.startTime,p.endTime]);
+ ORDER BY u.display_name,u.user_id LIMIT 150`,[schoolId,row.department_id,row.staff_user_id,reviewerId||row.staff_user_id,p.classDate,p.startTime,p.endTime,excludeOfferId||null]);
  return q.rows;
 }
 async function sessionFor(db,schoolId,row){
@@ -112,16 +116,22 @@ async function preview(db,schoolId,row,reviewerId,includeCandidates){
  const session=await sessionFor(db,schoolId,row);
  const {periods,limited}=await affectedPeriods(db,schoolId,row,session);
  const coverage=[];
+ const offers=row.status==='APPROVED'?await getOffers(db,schoolId,'LEAVE',row.request_id):[];
  for(const p of periods){
+  const offer=offers.find(o=>o.periodId===p.periodId&&o.classDate===p.classDate);
   const other=p.effectiveTeacherId&&p.effectiveTeacherId!==row.staff_user_id;
   const available=other?await checkTeacherAvailability(db,schoolId,p.effectiveTeacherId,p.classDate,p.startTime,p.endTime):null;
   const covered=!!available?.available;
-  coverage.push({...p,status:covered?'COVERED':p.canAssign?'NEEDS_COVERAGE':'REVIEW_REQUIRED',
-    canAssign:!!p.canAssign,substitutes:includeCandidates&&p.canAssign?await availableTeachers(db,schoolId,row,p,reviewerId):[]});
+  const pending=offer?.status==='PENDING'&&!covered;
+  const pendingLegacy=covered&&p.coverageAckStatus==='PENDING';
+  const acknowledged=Boolean(covered&&((offer?.status==='ACCEPTED'&&offer.substituteUserId===p.effectiveTeacherId)||p.coverageAckStatus==='ACCEPTED'));
+  coverage.push({...p,status:pendingLegacy?'AWAITING_ACKNOWLEDGMENT':covered?'COVERED':pending?'AWAITING_ACKNOWLEDGMENT':p.canAssign?'NEEDS_COVERAGE':'REVIEW_REQUIRED',
+    acknowledged,offerStatus:offer?.status||(pendingLegacy?'PENDING':null),offeredSubstituteName:offer?.substituteName||(pendingLegacy?p.effectiveTeacherName:null),
+    canAssign:!!p.canAssign&&!pending&&!pendingLegacy,substitutes:includeCandidates&&p.canAssign&&!pending&&!pendingLegacy?await availableTeachers(db,schoolId,row,p,reviewerId):[]});
  }
- return {coverage,limited};
+ return {coverage,limited,offers};
 }
-async function validatePlan(db,schoolId,row,reviewerId,choices){
+async function validatePlan(db,schoolId,row,reviewerId,choices,excludeOfferId=null){
  if(!choices.length)return [];
  const session=await sessionFor(db,schoolId,row);
  const {periods}=await affectedPeriods(db,schoolId,row,session);
@@ -129,26 +139,31 @@ async function validatePlan(db,schoolId,row,reviewerId,choices){
  for(const choice of choices){
   const p=periods.find(p=>p.periodId===choice.periodId&&p.classDate===choice.classDate&&p.canAssign);
   if(!p)throw Error('Class changed or cannot safely be reassigned. Refresh coverage.');
-  const t=(await availableTeachers(db,schoolId,row,p,reviewerId)).find(t=>t.userId===choice.substituteUserId);
+  const t=(await availableTeachers(db,schoolId,row,p,reviewerId,excludeOfferId)).find(t=>t.userId===choice.substituteUserId);
   if(!t)throw Error('Substitute no longer available. Refresh coverage.');
   if(checked.some(c=>c.classDate===p.classDate&&c.substituteUserId===choice.substituteUserId&&c.startTime<p.endTime&&c.endTime>p.startTime))throw Error('Substitute has overlapping coverage choices.');
   checked.push({...choice,startTime:p.startTime,endTime:p.endTime,substituteName:t.displayName});
  }
  return checked;
 }
-async function applyPlan(db,schoolId,row,reviewerId,plan,session){
- if(!plan.length)return {assigned:0,unavailable:0};
+async function applyPlan(db,schoolId,row,reviewerId,plan,session,accepted=false,excludeOfferId=null){
+ if(!plan.length)return {assigned:0,pending:0,unavailable:0};
  const {periods}=await affectedPeriods(db,schoolId,row,session);
- let assigned=0,unavailable=0;
+ let assigned=0,pending=0,unavailable=0;
  for(const c of plan){
   const p=periods.find(p=>p.periodId===c.periodId&&p.classDate===c.classDate&&p.canAssign&&p.startTime===c.startTime&&p.endTime===c.endTime);
   if(!p){unavailable++;continue;}
   await lockStaffAuthorization(db,schoolId,c.substituteUserId);
-  if(!(await availableTeachers(db,schoolId,row,p,reviewerId)).some(t=>t.userId===c.substituteUserId)){unavailable++;continue;}
+  if(!(await availableTeachers(db,schoolId,row,p,reviewerId,excludeOfferId)).some(t=>t.userId===c.substituteUserId)){unavailable++;continue;}
+  if(!accepted){
+   const queued=await queueCoverageOffer(db,{schoolId,source:'LEAVE',requestId:row.request_id,periodId:p.periodId,classDate:p.classDate,startTime:p.startTime,endTime:p.endTime,originalId:row.staff_user_id,substituteId:c.substituteUserId,assignedBy:reviewerId});
+   if(queued)pending++;else unavailable++;
+   continue;
+  }
   const id=randomUUID();
   const result=await db.query(`INSERT INTO schedule_day_adjustments
-    (adjustment_id,school_id,period_id,school_date,adjustment_type,teacher_user_id,reason_type,notes,created_by_user_id)
-   SELECT $1,$2,$3,$4::date,'SUBSTITUTE',$5,'LEAVE',$6,$7
+    (adjustment_id,school_id,period_id,school_date,adjustment_type,teacher_user_id,reason_type,notes,created_by_user_id,coverage_ack_status,coverage_responded_at)
+   SELECT $1,$2,$3,$4::date,'SUBSTITUTE',$5,'LEAVE',$6,$7,'ACCEPTED',NOW()
    WHERE NOT EXISTS(SELECT 1 FROM attendance_events e WHERE e.school_id=$2 AND e.period_id=$3 AND e.school_date=$4::date)
    AND NOT EXISTS(SELECT 1 FROM manual_attendance_marks m WHERE m.school_id=$2 AND m.period_id=$3 AND m.school_date=$4::date)
    AND NOT EXISTS(SELECT 1 FROM class_qr_sessions q WHERE q.school_id=$2 AND q.period_id=$3 AND q.school_date=$4::date)
@@ -156,20 +171,9 @@ async function applyPlan(db,schoolId,row,reviewerId,plan,session){
    ON CONFLICT(school_id,period_id,school_date) DO NOTHING RETURNING adjustment_id`,
    [id,schoolId,p.periodId,p.classDate,c.substituteUserId,'Leave coverage '+row.request_id,reviewerId]);
   if(!result.rowCount){unavailable++;continue;}
-  await db.query(`INSERT INTO user_notifications
-    (school_id,recipient_kind,recipient_id,event_key,category,title,body,request_type,status,action_url)
-   SELECT $1,'SCHOOL_USER',u.user_id,'leave-coverage:'||$2::text||':'||u.user_id::text,'SYSTEM',
-    CASE WHEN u.user_id=$3 THEN 'New class coverage assignment' ELSE 'Your leave class coverage assigned' END,
-    CASE WHEN u.user_id=$3 THEN 'Your Department Head assigned you a class on '||$5::text||' at '||$6::text||'–'||$7::text||'. Check your timetable.'
-     ELSE 'Your Department Head assigned '||sub.display_name||' to cover your class on '||$5::text||' at '||$6::text||'–'||$7::text||'.' END,
-    'COVERAGE','SUBSTITUTE_ASSIGNED','/portal.html'
-   FROM school_users u JOIN school_users sub ON sub.school_id=u.school_id AND sub.user_id=$3
-   WHERE u.school_id=$1 AND u.user_id IN ($3,$4)
-   ON CONFLICT(recipient_kind,recipient_id,event_key) DO NOTHING`,
-   [schoolId,id,c.substituteUserId,row.staff_user_id,p.classDate,p.startTime,p.endTime]);
   assigned++;
  }
- return {assigned,unavailable};
+ return {assigned,pending,unavailable};
 }
 async function removeUnusedCoverage(db,schoolId,row,endDate){
  // Only linked, untouched future assignments are released; existing attendance is immutable.

@@ -28,7 +28,7 @@ test('staff OB portal view initializes only for authorized roles and uses same-o
 test('substitute picker uses department-filtered names instead of manual user IDs',()=>{
  assert.ok(ui.includes("basePath+'/substitutes'"));
  assert.match(ui,/Select a department teacher/);
- assert.match(ui,/Confirm substitute/);
+ assert.match(ui,/Send coverage request/);
  assert.doesNotMatch(ui,/Enter the active teacher user ID/);
 });
 test('OB UI escapes API-provided fields and does not store private data in browser storage',()=>{
@@ -156,14 +156,16 @@ test('OB Management Center, conflict resolution UI, clickable DH KPIs, and curre
  assert.match(obCss,/\.ob-conflict-card/);
  assert.match(obCss,/html\[data-ui-theme="dark"\]/);
  // Keep the minimum release baseline and require the exact current version of each loaded asset.
- assertCacheRevisionAtLeast(sw,540);
- for(const [asset,minimumVersion] of [['staff-ob.css',4],['staff-ob-ui.js',17],['department-workspace.js',7],['app-dialog.css',5],['app-dialog.js',4]]){
+ assertCacheRevisionAtLeast(sw,545);
+ for(const [asset,minimumVersion] of [['staff-ob.css',6],['staff-ob-ui.js',21],['department-workspace.js',7],['app-dialog.css',7],['app-dialog.js',5],['class-coverage-requests.js',3],['class-coverage-requests.css',2]]){
   assertCachedAsset(portal,sw,asset,{minimumVersion});
  }
- for(const [asset,minimumVersion] of [['staff-ob.css',4],['principal-dashboard.js',31],['app-dialog.css',5],['app-dialog.js',4]]){
+ for(const [asset,minimumVersion] of [['staff-ob.css',6],['principal-dashboard.js',34],['app-dialog.css',7],['app-dialog.js',5]]){
   assertCachedAsset(principalHtml,sw,asset,{minimumVersion});
  }
  assert.ok(sw.includes("'/staff-ob.css'"));
  assert.ok(sw.includes("'/department-workspace.js'"));
+ assert.ok(sw.includes("'/class-coverage-requests.js'"));
+ assert.ok(sw.includes("'/class-coverage-requests.css'"));
 });
 
