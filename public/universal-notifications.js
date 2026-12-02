@@ -94,6 +94,7 @@
   }
   function destination(item){
     if(isSchoolMemo(item))return 'memo';
+    if(item.requestType==='COVERAGE_ACK'&&['TEACHER','DEPARTMENT_HEAD'].includes(user.role))return 'coverageAck';
     if(['STAFF_OB','OFFICIAL_BUSINESS'].includes(item.requestType)&&user.role==='PRINCIPAL')return 'staffObPrincipal';
     if(['STAFF_OB','OFFICIAL_BUSINESS'].includes(item.requestType)&&['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN'].includes(user.role))return 'staffObOwn';
     if(item.requestType==='MISSING_SCAN'&&['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL'].includes(user.role))return 'missingScan';
@@ -135,6 +136,7 @@
       return Promise.resolve(window.AttendigoMissingScans||window.AttendigoMissingScansReady)
         .then(module=>module?.open?module.open(null,item.requestId):false);
     }
+    if(dest==='coverageAck'){if(!window.AttendigoCoverageRequests?.open)return false;window.AttendigoCoverageRequests.open();return true;}
     if(dest==='memo'){if(!window.AttendigoSchoolMemos?.open)return false;window.AttendigoSchoolMemos?.open?.(item.requestId);return true;}
     const view=dest.searchParams.get('view')||dest.hash.slice(1);
     if(dest.pathname!==location.pathname){location.assign(dest.pathname+dest.search+dest.hash);return true;}

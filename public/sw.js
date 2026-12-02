@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v541-ob-responsive-ui";
+const CACHE = "attendigo-v542-coverage-acknowledgment";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -166,6 +166,11 @@ const SHELL = [
   "/staff-department-location.js?v=8",
   "/staff-ob-ui.js?v=17",
   "/staff-ob-ui.js?v=18",
+  "/staff-ob-ui.js?v=19",
+  "/class-coverage-requests.js?v=1",
+  "/class-coverage-requests.css?v=1",
+  "/universal-notifications.js?v=13",
+  "/leave-approval-inbox.js?v=6",
   "/locator-slip-ui.js?v=5",
   "/staff-ob.css?v=4",
   "/staff-ob.css?v=5",

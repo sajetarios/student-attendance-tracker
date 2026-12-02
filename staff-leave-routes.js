@@ -249,7 +249,7 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
    const session=await coverage.sessionFor(c,req.auth.schoolId,row);
    const result=await coverage.applyPlan(c,req.auth.schoolId,row,req.auth.userId,plan,session);
    await audit(c,req,'LEAVE_COVERAGE_ASSIGNED',row.request_id,result);
-   await c.query('COMMIT');return res.json({...result,notice:result.assigned+' coverage assignment(s) confirmed; '+result.unavailable+' need review.'});
+   await c.query('COMMIT');return res.json({...result,notice:result.pending+' coverage request(s) sent; '+result.unavailable+' need review.'});
   }catch(e){await c.query('ROLLBACK').catch(()=>{});return sqlErr(res,e);}finally{c.release();}
  });
  async function stagedDecision(req,res,step){
@@ -439,7 +439,7 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
    if(row.head_user_id&&(coverageResult.reviewRequired||coverageResult.unavailable>0)){
     await c.query(`INSERT INTO user_notifications(school_id,recipient_kind,recipient_id,event_key,category,title,body,request_type,status,action_url)
      VALUES($1,'SCHOOL_USER',$2,'leave-coverage-review:'||$3::text,'SYSTEM','Leave class coverage requires review',
-     'Approved leave coverage could not all be activated. Review the affected classes.','COVERAGE','NEEDS_COVERAGE','/portal.html')
+     'Some approved leave coverage requests could not be sent. Review the affected classes.','COVERAGE','NEEDS_COVERAGE','/portal.html')
      ON CONFLICT(recipient_kind,recipient_id,event_key) DO NOTHING`,[req.auth.schoolId,row.head_user_id,row.request_id]);
    }
    await audit(c,req,'LEAVE_EXTERNAL_APPROVED',row.request_id,{approvalReference:reference,certifiedWorkingDays:days,creditManagement:'EXTERNAL_HR',creditAccount:chargeAccount,filingBasis:row.filing_basis,form48LeaveId:form48id});

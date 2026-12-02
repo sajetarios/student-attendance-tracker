@@ -85,7 +85,9 @@
   :'No verified gate scans recorded on OB date(s)';
  const coverageCategoryCopy=cat=>({
   UPCOMING_NEEDS_COVERAGE:['Upcoming · Needs coverage','Assign an eligible department substitute before class starts.'],
-  SUBSTITUTE_ASSIGNED:['Substitute confirmed','Substitute assignment is active in the schedule.'],
+  SUBSTITUTE_ASSIGNED:['Coverage accepted','Teacher accepted and the assignment is active.'],
+  AWAITING_ACKNOWLEDGMENT:['Awaiting teacher response','The request was sent. The timetable is unchanged until accepted.'],
+  LEGACY_ASSIGNED:['Assigned · response not recorded','Existing assignment; no teacher acknowledgment was recorded.'],
   ELAPSED_REQUIRES_DOCUMENTATION:['Elapsed · Needs documentation','Class period already elapsed — document actual coverage without creating a retroactive substitute assignment.'],
   ELAPSED_DOCUMENTED:['Elapsed · Documented','Actual coverage for this elapsed class period is documented.'],
   NO_COVERAGE_REQUIRED:['No coverage needed','Documented as requiring no class substitute.'],
@@ -286,7 +288,7 @@
       chip.append(strong,document.createTextNode(text));stageHost.append(chip);
      };
      addChip('Authorization',ob.status==='APPROVED'?'Approved':ob.status==='PENDING_ADMIN'||(ob.status==='PENDING_HEAD'&&ob.staffRole==='DEPARTMENT_HEAD')?'Awaiting Principal':ob.status==='PENDING_HEAD'?'Awaiting Dept. Head':String(ob.status||'').replaceAll('_',' '),ob.status==='APPROVED'?'is-done':ob.status==='REJECTED'||ob.status==='CANCELLED'?'is-danger':'');
-     addChip('Class coverage',ob.status!=='APPROVED'?'After authorization':!cov.total?'No scheduled classes affected':cov.unresolvedCount>0?(cov.upcomingUncovered?cov.upcomingUncovered+' upcoming classes need coverage':'')+(cov.upcomingUncovered&&cov.elapsedUncovered?' · ':'')+(cov.elapsedUncovered?cov.elapsedUncovered+' past classes to record':''):cov.assigned?'Substitute confirmed':cov.documented?'Past classes recorded':'Resolved',cov.unresolvedCount>0?'is-warn':ob.status==='APPROVED'?'is-done':'');
+     addChip('Class coverage',ob.status!=='APPROVED'?'After authorization':!cov.total?'No scheduled classes affected':cov.unresolvedCount>0?(cov.upcomingUncovered?cov.upcomingUncovered+' upcoming classes need coverage':'')+(cov.upcomingUncovered&&cov.elapsedUncovered?' · ':'')+(cov.elapsedUncovered?cov.elapsedUncovered+' past classes to record':''):cov.assigned?'Substitute assigned':cov.documented?'Past classes recorded':'Resolved',cov.unresolvedCount>0?'is-warn':ob.status==='APPROVED'?'is-done':'');
      addChip('Completion',ob.status!=='APPROVED'?'After authorization':ob.completionStatus==='VERIFIED'?'Verified':ob.completionStatus==='PENDING_PRINCIPAL'?'Awaiting Principal verification':ob.completionStatus==='PENDING_HEAD'?'Awaiting Dept. Head review':ob.completionStatus==='REJECTED'?'Returned for correction':'Not yet reported',ob.completionStatus==='VERIFIED'?'is-done':conflicts.length||ob.completionStatus==='REJECTED'?'is-danger':ob.completionStatus?'is-warn':'');
 
      const metaHost=item.querySelector('[data-meta]');
@@ -348,7 +350,7 @@
        update();panel.append(summary);
        if(!previewRows.length){const p=document.createElement('p');p.textContent='No scheduled classes affected.';panel.append(p);}
        else {
-        const info=document.createElement('p');info.textContent='Select provisional substitutes before recommending. Assignments activate only after Principal authorization and availability revalidation.';panel.append(info);
+        const info=document.createElement('p');info.textContent='Select provisional substitutes before recommending. Requests are sent after Principal authorization. Teachers must accept before the timetable changes.';panel.append(info);
         previewRows.forEach(period=>{
          const line=document.createElement('div');line.className='staff-ob-coverage-row';
          const description=document.createElement('span');description.textContent=classDate(period.classDate)+' · '+period.gradeLevel+' '+period.section+' · '+(period.periodName||'Class')+' ('+displayClock(period.startTime)+'–'+displayClock(period.endTime)+')';
@@ -501,7 +503,7 @@
         const summary=document.createElement('strong');
         const unresolved=rows.filter(c=>c.status==='NEEDS_COVERAGE').length;
         const confirmed=rows.filter(c=>c.status==='SUBSTITUTE_ASSIGNED').length;
-        summary.textContent=rows.length+' affected class(es) · '+confirmed+' substitute(s) confirmed'+(unresolved?' · '+unresolved+' needing action':' · All resolved');
+        summary.textContent=rows.length+' affected class(es) · '+confirmed+' substitute(s) assigned'+(unresolved?' · '+unresolved+' needing action':' · All resolved');
         head.append(summary);target.append(head);
         rows.forEach(coverage=>{
          const line=document.createElement('div');line.className='staff-ob-coverage-row ob-coverage-item';
@@ -509,12 +511,12 @@
          const [badgeLabel,badgeHelp]=coverageCategoryCopy(coverage.coverageCategory);
          info.innerHTML=`<span><strong>${esc(classDate(coverage.classDate))} · ${esc(coverage.gradeLevel)} ${esc(coverage.section)} · ${esc(coverage.periodName||'Class')} (${esc(displayClock(coverage.startTime))}–${esc(displayClock(coverage.endTime))})</strong></span>
           <span class="ob-coverage-badge" data-cat="${esc(coverage.coverageCategory||'')}">${esc(badgeLabel)}</span>
-          <span class="staff-ob-subtitle">${esc(coverage.substituteName?(coverage.status==='ELAPSED_DOCUMENTED'?'Documented cover: ':'Assigned substitute: ')+coverage.substituteName:coverage.documentationNote?'Documented: '+coverage.documentationNote:badgeHelp)}</span>`;
+          <span class="staff-ob-subtitle">${esc(coverage.substituteName?(coverage.status==='ELAPSED_DOCUMENTED'?'Documented cover: ':'Assigned substitute: ')+coverage.substituteName:coverage.documentationNote?'Documented: '+coverage.documentationNote:coverage.offeredSubstituteName&&coverage.offerStatus==='PENDING'?'Requested teacher: '+coverage.offeredSubstituteName+' · '+badgeHelp:badgeHelp)}</span>`;
          line.append(info);
          if(user.role==='DEPARTMENT_HEAD'&&coverage.status==='NEEDS_COVERAGE'){
           const btnGroup=document.createElement('div');btnGroup.className='ob-coverage-item-actions';
           const basePath=api+'/'+encodeURIComponent(ob.requestId)+'/coverage/'+encodeURIComponent(coverage.coverageId);
-          if(!coverage.isElapsed){
+          if(!coverage.isElapsed&&coverage.coverageCategory!=='AWAITING_ACKNOWLEDGMENT'){
            const button=document.createElement('button');button.type='button';button.className='outline-button';
            button.textContent='Assign substitute';
            button.addEventListener('click',async()=>{
@@ -532,14 +534,14 @@
               select.append(option);
              });
              const confirm=document.createElement('button');confirm.type='button';confirm.className='primary-button';
-             confirm.textContent='Confirm substitute';confirm.disabled=true;
+             confirm.textContent='Send coverage request';confirm.disabled=true;
              select.addEventListener('change',()=>{confirm.disabled=!select.value;});
              confirm.addEventListener('click',async()=>{
               if(!select.value)return;
               confirm.disabled=true;select.disabled=true;
               try{
                await call(basePath+'/substitute','POST',{substituteUserId:select.value});
-               setRowFeedback('Substitute assigned and audited.',false);document.dispatchEvent(new Event('attendigo:requests-changed'));coverageLoaded=false;await showApprovedCoverage(true);
+               setRowFeedback('Coverage request sent. Awaiting teacher response.',false);document.dispatchEvent(new Event('attendigo:requests-changed'));coverageLoaded=false;await showApprovedCoverage(true);
               }catch(e){setRowFeedback(e.message,true);confirm.disabled=false;select.disabled=false;}
              });
              picker.append(select,confirm);line.append(picker);

@@ -5,6 +5,7 @@ const {randomUUID}=require('node:crypto');
 const {certifiedSession}=require('./staff-leave-sessions');
 const {checkTeacherAvailability}=require('./teacher-availability');
 const {lockStaffAuthorization}=require('./attendance-authorization-conflicts');
+const {queueCoverageOffer,getOffers}=require('./coverage-acknowledgment');
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const DATE=/^\d{4}-\d{2}-\d{2}$/;
 const MAX=300;
@@ -112,12 +113,16 @@ async function preview(db,schoolId,row,reviewerId,includeCandidates){
  const session=await sessionFor(db,schoolId,row);
  const {periods,limited}=await affectedPeriods(db,schoolId,row,session);
  const coverage=[];
+ const offers=row.status==='APPROVED'?await getOffers(db,schoolId,'LEAVE',row.request_id):[];
  for(const p of periods){
+  const offer=offers.find(o=>o.periodId===p.periodId&&o.classDate===p.classDate);
   const other=p.effectiveTeacherId&&p.effectiveTeacherId!==row.staff_user_id;
   const available=other?await checkTeacherAvailability(db,schoolId,p.effectiveTeacherId,p.classDate,p.startTime,p.endTime):null;
   const covered=!!available?.available;
-  coverage.push({...p,status:covered?'COVERED':p.canAssign?'NEEDS_COVERAGE':'REVIEW_REQUIRED',
-    canAssign:!!p.canAssign,substitutes:includeCandidates&&p.canAssign?await availableTeachers(db,schoolId,row,p,reviewerId):[]});
+  const pending=offer?.status==='PENDING'&&!covered;
+  coverage.push({...p,status:covered?'COVERED':pending?'AWAITING_ACKNOWLEDGMENT':p.canAssign?'NEEDS_COVERAGE':'REVIEW_REQUIRED',
+    offerStatus:offer?.status||null,offeredSubstituteName:offer?.substituteName||null,
+    canAssign:!!p.canAssign&&!pending,substitutes:includeCandidates&&p.canAssign&&!pending?await availableTeachers(db,schoolId,row,p,reviewerId):[]});
  }
  return {coverage,limited};
 }
@@ -136,15 +141,20 @@ async function validatePlan(db,schoolId,row,reviewerId,choices){
  }
  return checked;
 }
-async function applyPlan(db,schoolId,row,reviewerId,plan,session){
- if(!plan.length)return {assigned:0,unavailable:0};
+async function applyPlan(db,schoolId,row,reviewerId,plan,session,accepted=false){
+ if(!plan.length)return {assigned:0,pending:0,unavailable:0};
  const {periods}=await affectedPeriods(db,schoolId,row,session);
- let assigned=0,unavailable=0;
+ let assigned=0,pending=0,unavailable=0;
  for(const c of plan){
   const p=periods.find(p=>p.periodId===c.periodId&&p.classDate===c.classDate&&p.canAssign&&p.startTime===c.startTime&&p.endTime===c.endTime);
   if(!p){unavailable++;continue;}
   await lockStaffAuthorization(db,schoolId,c.substituteUserId);
   if(!(await availableTeachers(db,schoolId,row,p,reviewerId)).some(t=>t.userId===c.substituteUserId)){unavailable++;continue;}
+  if(!accepted){
+   const queued=await queueCoverageOffer(db,{schoolId,source:'LEAVE',requestId:row.request_id,periodId:p.periodId,classDate:p.classDate,startTime:p.startTime,endTime:p.endTime,originalId:row.staff_user_id,substituteId:c.substituteUserId,assignedBy:reviewerId});
+   if(queued)pending++;else unavailable++;
+   continue;
+  }
   const id=randomUUID();
   const result=await db.query(`INSERT INTO schedule_day_adjustments
     (adjustment_id,school_id,period_id,school_date,adjustment_type,teacher_user_id,reason_type,notes,created_by_user_id)
@@ -156,20 +166,9 @@ async function applyPlan(db,schoolId,row,reviewerId,plan,session){
    ON CONFLICT(school_id,period_id,school_date) DO NOTHING RETURNING adjustment_id`,
    [id,schoolId,p.periodId,p.classDate,c.substituteUserId,'Leave coverage '+row.request_id,reviewerId]);
   if(!result.rowCount){unavailable++;continue;}
-  await db.query(`INSERT INTO user_notifications
-    (school_id,recipient_kind,recipient_id,event_key,category,title,body,request_type,status,action_url)
-   SELECT $1,'SCHOOL_USER',u.user_id,'leave-coverage:'||$2::text||':'||u.user_id::text,'SYSTEM',
-    CASE WHEN u.user_id=$3 THEN 'New class coverage assignment' ELSE 'Your leave class coverage assigned' END,
-    CASE WHEN u.user_id=$3 THEN 'Your Department Head assigned you a class on '||$5::text||' at '||$6::text||'–'||$7::text||'. Check your timetable.'
-     ELSE 'Your Department Head assigned '||sub.display_name||' to cover your class on '||$5::text||' at '||$6::text||'–'||$7::text||'.' END,
-    'COVERAGE','SUBSTITUTE_ASSIGNED','/portal.html'
-   FROM school_users u JOIN school_users sub ON sub.school_id=u.school_id AND sub.user_id=$3
-   WHERE u.school_id=$1 AND u.user_id IN ($3,$4)
-   ON CONFLICT(recipient_kind,recipient_id,event_key) DO NOTHING`,
-   [schoolId,id,c.substituteUserId,row.staff_user_id,p.classDate,p.startTime,p.endTime]);
   assigned++;
  }
- return {assigned,unavailable};
+ return {assigned,pending,unavailable};
 }
 async function removeUnusedCoverage(db,schoolId,row,endDate){
  // Only linked, untouched future assignments are released; existing attendance is immutable.

@@ -2,6 +2,7 @@
 const {randomUUID}=require('node:crypto');
 const express=require('express');
 const {approvedObConflicts}=require('./attendance-authorization-conflicts');
+const {queueCoverageOffer,getOffers,registerCoverageResponses}=require('./coverage-acknowledgment');
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const roles=['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN'];
 const validIsoStamp=value=>{
@@ -702,15 +703,18 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
         OR ($3='TEACHER' AND o.staff_user_id=$5))
     ORDER BY c.class_date,p.start_time LIMIT 300`,
     [req.auth.schoolId,req.params.id,req.auth.role,req.auth.departmentId||null,req.auth.userId]);
+   const offers=await getOffers(pool,req.auth.schoolId,'OB',req.params.id);
    const coverage=result.rows.map(row=>{
+    const offer=offers.find(o=>o.coverageId===row.coverageId);
     let coverageCategory='UPCOMING_NEEDS_COVERAGE';
-    if(row.status==='SUBSTITUTE_ASSIGNED')coverageCategory='SUBSTITUTE_ASSIGNED';
+    if(row.status==='SUBSTITUTE_ASSIGNED')coverageCategory=offer?.status==='ACCEPTED'&&offer.substituteUserId===row.substituteUserId?'SUBSTITUTE_ASSIGNED':'LEGACY_ASSIGNED';
     else if(row.status==='ELAPSED_DOCUMENTED')coverageCategory='ELAPSED_DOCUMENTED';
     else if(row.status==='NO_COVERAGE_REQUIRED')coverageCategory='NO_COVERAGE_REQUIRED';
     else if(row.status==='RESCHEDULED')coverageCategory='RESCHEDULED';
     else if(row.status==='CANCELLED')coverageCategory='CANCELLED';
     else if(row.isElapsed)coverageCategory='ELAPSED_REQUIRES_DOCUMENTATION';
-    return {...row,coverageCategory};
+    else if(offer?.status==='PENDING')coverageCategory='AWAITING_ACKNOWLEDGMENT';
+    return {...row,coverageCategory,offerStatus:offer?.status||null,offeredSubstituteName:offer?.substituteName||null};
    });
    return res.json({coverage});
   }catch(e){return respondError(res,e);}
@@ -738,7 +742,8 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     return res.json({substitutes});
    }catch(e){return respondError(res,e);}
   });
- async function assignApprovedCoverage(client,req,coverageId,target,substituteId,assignedBy){
+ async function assignApprovedCoverage(client,req,coverageId,target,substituteId,assignedBy,accepted=false){
+  if(!accepted)return queueCoverageOffer(client,{schoolId:req.auth.schoolId,source:'OB',requestId:req.params.id,coverageId,periodId:target.period_id,classDate:target.class_date,startTime:target.start_time,endTime:target.end_time,originalId:target.staff_user_id,substituteId,assignedBy});
   // Never overwrite a previously established schedule adjustment or attendance.
   const adjustment=await client.query(`
    INSERT INTO schedule_day_adjustments
@@ -746,6 +751,8 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
    SELECT $1,$2,$3,$4::date,'SUBSTITUTE',$5,'OFFICIAL_BUSINESS',$6,$7
    WHERE NOT EXISTS(SELECT 1 FROM attendance_events e WHERE e.school_id=$2 AND e.period_id=$3 AND e.school_date=$4::date)
     AND NOT EXISTS(SELECT 1 FROM class_attendance_finalizations f WHERE f.school_id=$2 AND f.period_id=$3 AND f.school_date=$4::date AND f.finalized=TRUE)
+   AND NOT EXISTS(SELECT 1 FROM manual_attendance_marks m WHERE m.school_id=$2 AND m.period_id=$3 AND m.school_date=$4::date)
+   AND NOT EXISTS(SELECT 1 FROM class_qr_sessions q WHERE q.school_id=$2 AND q.period_id=$3 AND q.school_date=$4::date)
    ON CONFLICT (school_id,period_id,school_date) DO NOTHING
    RETURNING adjustment_id`,[randomUUID(),req.auth.schoolId,target.period_id,target.class_date,substituteId,
     'OB coverage '+req.params.id,assignedBy]);
@@ -754,22 +761,46 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     assigned_by_user_id=$5,assigned_at=NOW()
     WHERE school_id=$1 AND request_id=$2 AND coverage_id=$3 AND status='NEEDS_COVERAGE'`,
    [req.auth.schoolId,req.params.id,coverageId,substituteId,assignedBy]);
-    await client.query(`
-      INSERT INTO user_notifications
-       (school_id,recipient_kind,recipient_id,event_key,category,title,body,request_type,status,action_url)
-      SELECT $1,'SCHOOL_USER',u.user_id,'ob-coverage:'||$2::text||':'||u.user_id::text,
-       'SYSTEM',CASE WHEN u.user_id=$3 THEN 'New class coverage assignment' ELSE 'Your OB class coverage assigned' END,
-       CASE WHEN u.user_id=$3 THEN 'Your Department Head assigned you a class on '||$5::text||' at '||$6::text||'–'||$7::text||'. Check your schedule.'
-        ELSE 'Your Department Head assigned '||sub.display_name||' to cover your class on '||$5::text||' at '||$6::text||'–'||$7::text||'. Check your OB request.' END,
-       'COVERAGE','SUBSTITUTE_ASSIGNED',CASE WHEN u.user_id=$3 THEN '/portal.html' ELSE '/portal.html?view=officialBusiness' END
-      FROM school_users u JOIN school_users sub ON sub.school_id=u.school_id AND sub.user_id=$3
-      WHERE u.school_id=$1 AND u.user_id IN ($3,$4)
-      ON CONFLICT (recipient_kind,recipient_id,event_key) DO NOTHING`,
-      [req.auth.schoolId,coverageId,substituteId,target.staff_user_id,target.class_date,target.start_time,target.end_time]);
   await audit(client,req,'STAFF_OB_SUBSTITUTE_ASSIGNED',req.params.id,{coverageId,substituteUserId:substituteId,
    periodId:target.period_id,classDate:target.class_date,assignedBy});
   return true;
  }
+
+ registerCoverageResponses(app,pool,{authenticateSchoolClient,requireSchoolRoles},async(client,req,o)=>{
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[String(o.school_id)+':OB_COVERAGE']);
+  const r=await client.query(`SELECT c.period_id,to_char(c.class_date,'YYYY-MM-DD') AS class_date,
+  to_char(p.start_time,'HH24:MI') AS start_time,to_char(p.end_time,'HH24:MI') AS end_time,
+  ob.staff_user_id,ob.department_id
+  FROM staff_ob_class_coverage c JOIN staff_official_business_requests ob ON ob.school_id=c.school_id AND ob.request_id=c.request_id
+  JOIN class_periods p ON p.school_id=c.school_id AND p.period_id=c.period_id
+  WHERE c.school_id=$1 AND c.coverage_id=$2 AND c.request_id=$3 AND c.status='NEEDS_COVERAGE'
+  AND ob.status='APPROVED' AND ob.staff_user_id=$4 AND c.period_id=$5 AND c.class_date=$6::date
+  AND p.active=TRUE AND (p.effective_from IS NULL OR p.effective_from<=c.class_date) AND (p.effective_to IS NULL OR p.effective_to>=c.class_date)
+  AND (c.class_date+p.start_time) AT TIME ZONE 'Asia/Manila'>clock_timestamp()
+  AND (c.class_date+p.start_time) AT TIME ZONE 'Asia/Manila'<ob.ends_at
+  AND (c.class_date+p.end_time) AT TIME ZONE 'Asia/Manila'>ob.starts_at
+  AND EXISTS(SELECT 1 FROM class_period_days w WHERE w.school_id=p.school_id AND w.period_id=p.period_id AND w.weekday=EXTRACT(DOW FROM c.class_date)::int)
+  AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions e WHERE e.school_id=p.school_id AND e.calendar_date=c.class_date
+   AND (e.exception_type='CLOSED' OR (e.exception_type='CLASS_SUSPENSION' AND (e.suspension_time IS NULL OR p.end_time>e.suspension_time))
+   OR (e.exception_type='SHORTENED_DAY' AND e.dismissal_time IS NOT NULL AND p.end_time>e.dismissal_time)))
+  AND NOT EXISTS(SELECT 1 FROM school_operating_days d WHERE d.school_id=p.school_id AND d.weekday=EXTRACT(DOW FROM c.class_date)::int AND d.is_operating_day=FALSE)
+  AND (EXISTS(SELECT 1 FROM teacher_period_assignments a WHERE a.school_id=p.school_id AND a.period_id=p.period_id AND a.teacher_user_id=ob.staff_user_id)
+    OR EXISTS(SELECT 1 FROM teacher_period_substitutions s WHERE s.school_id=p.school_id AND s.period_id=p.period_id AND s.substitute_teacher_user_id=ob.staff_user_id AND s.status='ACTIVE' AND c.class_date BETWEEN s.start_date AND s.end_date))
+  AND NOT EXISTS(SELECT 1 FROM teacher_period_substitutions s WHERE s.school_id=p.school_id AND s.period_id=p.period_id AND s.substitute_teacher_user_id<>ob.staff_user_id AND s.status='ACTIVE' AND c.class_date BETWEEN s.start_date AND s.end_date)
+  FOR UPDATE OF c,ob`,[o.school_id,o.coverage_id,o.request_id,o.original_user_id,o.period_id,o.class_date]);
+  const target=r.rows[0];if(!target||target.start_time!==o.start_time||target.end_time!==o.end_time)return false;
+  const candidates=await eligibleCoverageTeachers(client,{schoolId:o.school_id,departmentId:target.department_id,staffUserId:o.original_user_id,
+    reviewerId:o.assigned_by_user_id,classDate:o.class_date,periodId:o.period_id,startTime:o.start_time,endTime:o.end_time});
+  if(!candidates.some(t=>t.userId===o.substitute_user_id))return false;
+  const available=await require('./teacher-availability').checkTeacherAvailability(client,o.school_id,o.substitute_user_id,o.class_date,o.start_time,o.end_time);
+  if(!available.available)return false;
+  const conflict=await client.query(`SELECT 1 FROM class_periods p JOIN schedule_day_adjustments a ON a.school_id=p.school_id AND a.period_id=p.period_id
+    WHERE p.school_id=$1 AND a.school_date=$3::date AND a.teacher_user_id=$2 AND a.adjustment_type<>'CANCEL'
+    AND COALESCE(a.start_time,p.start_time)<$5::time AND COALESCE(a.end_time,p.end_time)>$4::time LIMIT 1`,
+    [o.school_id,o.substitute_user_id,o.class_date,o.start_time,o.end_time]);
+  if(conflict.rowCount)return false;
+  return assignApprovedCoverage(client,{...req,params:{id:o.request_id}},o.coverage_id,target,o.substitute_user_id,o.assigned_by_user_id,true);
+ });
  app.post('/api/staff-attendance/official-business/:id/coverage/:coverageId/substitute',
   authenticateSchoolClient,requireSchoolRoles('DEPARTMENT_HEAD'),async(req,res)=>{
    res.set('Cache-Control','no-store, private');
@@ -849,7 +880,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
      await client.query('ROLLBACK');return res.status(409).json({error:'This class already has a schedule adjustment or attendance. Review it before assigning coverage.'});
     }
     await client.query('COMMIT');
-    return res.json({coverageId:req.params.coverageId,status:'SUBSTITUTE_ASSIGNED'});
+    return res.json({coverageId:req.params.coverageId,status:'AWAITING_ACKNOWLEDGMENT'});
    }catch(e){await client.query('ROLLBACK').catch(()=>{});return respondError(res,e);}
    finally{client.release();}
   });
@@ -1246,7 +1277,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
      await client.query('SELECT pg_advisory_xact_lock(hashtext($1),16016)',[String(req.auth.schoolId)]);
      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[String(req.auth.schoolId)+':OB_COVERAGE']);
     }
-    let confirmedCoverage=0,unavailableCoverage=0;
+    let confirmedCoverage=0,pendingCoverage=0,unavailableCoverage=0;
     const result=await client.query(`UPDATE staff_official_business_requests
       SET status=$4,admin_user_id=$3,admin_decided_at=NOW(),decision_note=$5
       WHERE school_id=$1 AND request_id=$2 AND staff_user_id<>$3
@@ -1313,7 +1344,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
         staffUserId:approved.staff_user_id,reviewerId:approved.head_user_id,classDate:target.class_date,periodId:target.period_id,
         startTime:target.start_time,endTime:target.end_time});
        if(!candidates.some(t=>t.userId===choice.substituteUserId)){unavailableCoverage++;continue;}
-       if(await assignApprovedCoverage(client,req,target.coverage_id,target,choice.substituteUserId,approved.head_user_id))confirmedCoverage++;
+       if(await assignApprovedCoverage(client,req,target.coverage_id,target,choice.substituteUserId,approved.head_user_id))pendingCoverage++;
        else unavailableCoverage++;
       }
       if(unavailableCoverage){
@@ -1322,7 +1353,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
         [req.auth.schoolId,approved.head_user_id,req.params.id,unavailableCoverage+' proposed coverage assignment(s) could not be activated. Review the affected classes.']);
       }
       await audit(client,req,'STAFF_OB_AFFECTED_CLASSES_FLAGGED',req.params.id,
-        {affectedClasses:affected.rowCount,confirmedCoverage,unavailableCoverage});
+        {affectedClasses:affected.rowCount,confirmedCoverage,pendingCoverage,unavailableCoverage});
       if(result.rows[0].starts_at&&result.rows[0].ends_at){
        const startDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date(result.rows[0].starts_at));
        const endDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date(result.rows[0].ends_at));
@@ -1336,7 +1367,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     await audit(client,req,decision==='APPROVE'?'STAFF_OB_APPROVED':'STAFF_OB_PRINCIPAL_REJECTED',req.params.id,{note,authority:'PRINCIPAL',signedAuthorization:decision==='APPROVE',...(decision==='APPROVE'?{locatorIdentity:require('./mati-locator-slip').documentIdentity(result.rows[0].documentBranding,result.rows[0])}:{})});
 
     await client.query('COMMIT');
-    return res.json({requestId:req.params.id,status:result.rows[0].status,confirmedCoverage,unavailableCoverage});
+    return res.json({requestId:req.params.id,status:result.rows[0].status,confirmedCoverage,pendingCoverage,unavailableCoverage});
    }catch(e){await client.query('ROLLBACK').catch(()=>{});return respondError(res,e);}
    finally{client.release();}
   });
