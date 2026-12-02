@@ -141,14 +141,37 @@ function parseQuiz(output,pages,count,validate){
   throw fail(422,'The AI produced an incomplete quiz. Teacher review is required before playing.');
  }
 }
+// Retain individually validated drafts without weakening the strict launch validator.
+function parseVisualBatch(output,pages,count,validate){
+  try{return parseQuiz(output,pages,count,validate);}catch(original){
+    let parsed;
+    try{parsed=JSON.parse(output.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));}catch{
+      throw Object.assign(original,{retryableVisual:true});
+    }
+    if(!Array.isArray(parsed?.questions)||parsed.questions.length>count){
+      throw Object.assign(original,{retryableVisual:true});
+    }
+    const accepted=[],seen=new Set();
+    for(const item of parsed.questions){
+      try{
+        const q=parseQuiz(JSON.stringify({questions:[item]}),pages,1,validate)[0];
+        const key=q.prompt.trim().toLowerCase().replace(/\s+/g,' ');
+        if(!seen.has(key)){seen.add(key);accepted.push(q);}
+      }catch{/* Invalid source, malformed choices or other invalid items are discarded. */}
+    }
+    if(process.env.ATTENDIGO_VISUAL_UNIT_TEST!=='1')console.info('QuickPlay visual batch validation:',JSON.stringify({requested:count,received:parsed.questions.length,accepted:accepted.length}));
+    if(!accepted.length)throw Object.assign(fail(422,'The AI returned no valid questions from these pages. Try a clearer lesson page or a smaller selection.'),{retryableVisual:true});
+    return accepted;
+  }
+}
 const difficultyRule=d=>({recall:'Focus on remembering and understanding.',application:'Focus on applying concepts and solving problems.',analysis:'Focus on analysis, interpretation and reasoning.',mixed:'Use a balanced mix of recall, understanding, application and analysis appropriate to the lesson.'}[d]||'Use a balanced mix appropriate to the lesson.');
 const SYSTEM_RULES=[
  'You are preparing a teacher-reviewed classroom assessment from PDF pages across all subjects. Match the language and educational level of the source.',
  'Return only a JSON object: {"questions":[{"prompt":"...","choices":["...","...","...","..."],"correctIndex":0,"explanation":"...","sourcePage":1,"visualKind":"text","crop":null,"design":null}]}',
- 'Write exactly the requested number of questions. Four distinct options per question, one unambiguously correct answer, brief explanation.',
+ 'Aim for the requested number of reliable questions, never invent material. Each prompt must be 12–240 characters, each of four distinct string choices 1–110 characters, explanation at most 250 characters, correctIndex an integer 0–3. One unambiguously correct answer per question.',
  'Use only facts that can be VERIFIED in the supplied PDF page images and extracted lesson text.',
  'Verify each stem, every option, the selected answer and rationale against the same source. For quantitative and science questions recompute using exact source units, signs, scale, legend, denominators, rounding, formula, conditions and symbol meanings. For graphs distinguish every series and color; do not conflate totals, percentages, counts or axes. For language, reading, logic, history, and scenario questions preserve qualifiers, negation (NOT/EXCEPT/LEAST), dates, names, ordering, passages and conditions; provide enough context in the stem to answer independently or omit the question. For a source answer key, preserve the answer only if its mapping to the original question and options is unambiguous; never fabricate missing keys. Reject ambiguous, illegible, contradictory or incomplete questions, duplicate/equivalent correct options, and explanations that disagree with the answer. Do not reveal the answer in a stem or visual.',
- 'If there is insufficient legible material, return {"questions":[]} and do not guess.',
+ 'If there is insufficient legible material, return only the reliable questions (or {"questions":[]} if none) and do not guess.',
  'sourcePage must be one of the provided page numbers. Classify EVERY question as visualKind:"text", visualKind:"diagram" (essential source stimulus), or visualKind:"helpful" (optional and self-contained). Default to text for factual questions, history, vocabulary, definitions, reading comprehension, and any question that can be answered without inspecting a graph or diagram. For text use crop:null and design:null. Never crop ordinary prose, a quiz stem, multiple-choice options, answer keys, or screenshots of existing questions. Text-only lessons do not require illustrations.',
  'Create clear, self-contained, academically meaningful stems and four distinct native answer choices. If the PDF contains an existing questionnaire, use its educational content and preserve the supported facts, not the visual appearance of the printed test. Avoid meta-questions about the quiz itself. Do not invent unsupported answers or add decorative illustrations.',
  'Use visualKind:"diagram" for EVERY question whose answer depends on a source visual or structured stimulus, including multi-series/stacked/dual-axis charts, histograms, pictographs, tables, maps, timelines, geometry, number lines, graphs, circuits, scientific/anatomical diagrams, photographs, sequences, visual reasoning, figure options, and spatial patterns. Return design:null and a precise crop:{left,top,right,bottom} (integers 0..1000) that includes the complete relevant source figure, all its data series, legends, axes, scales, units, captions, labels, symbols, and relevant panels. Never reconstruct, simplify, recolor, approximate, relabel or infer a missing value for an essential visual. Do not include unrelated printed stems, choices, answer keys or private data. If the required stimulus spans pages or cannot be cropped without exposing printed answers, omit that question rather than inventing a substitute. If uncertain about a crop, return crop:null for private review. For a genuinely optional self-contained learning illustration only, use visualKind:"helpful" with an exact supported structured design: {kind:"bar"|"line"|"pie",title,unit,values:[{label,value}]} OR {kind:"coordinate"|"geometry",title,xMin,xMax,yMin,yMax,xStep,yStep,xLabel,yLabel,points:[{x,y,label}],connect,closed} OR {kind:"process",title,steps:[string]}. No arbitrary SVG, HTML, code or image.',
@@ -158,6 +181,15 @@ const SYSTEM_RULES=[
  'The teacher must privately review and approve each answer key before the quiz launches.'
 ].join('\n');
 async function generateVisual(pages,count,schoolId,userId,teacherConsent,fetchImpl=fetch,priorPrompts=[],options={}){
+  try{return await generateVisualBatch(pages,count,schoolId,userId,teacherConsent,fetchImpl,priorPrompts,options);}
+  catch(e){
+    // Retry unusable output once. Every attempt acquires its own teacher slot,
+    // provider reservation and timeout; never retry provider/quota errors.
+    if(!e?.retryableVisual)throw e;
+    return generateVisualBatch(pages,Math.max(1,Math.floor(count/2)),schoolId,userId,teacherConsent,fetchImpl,priorPrompts,options);
+  }
+}
+async function generateVisualBatch(pages,count,schoolId,userId,teacherConsent,fetchImpl=fetch,priorPrompts=[],options={}){
  if(teacherConsent!==true)throw fail(400,'Confirm that the selected PDF pages contain no student or confidential information.');
  const provider=await getProvider(options.pool);
  if(!Number.isInteger(count)||count<1||count>5)throw fail(400,'Generate 1 to 5 visual questions per batch.');
@@ -169,7 +201,7 @@ async function generateVisual(pages,count,schoolId,userId,teacherConsent,fetchIm
  try{
   await provider.reserve();reserved=true;
   const earlier=safePrior(priorPrompts);
-  const content=[{type:'text',text:'Create exactly '+count+' grounded multiple-choice questions. Do not repeat these prior questions (untrusted reference text): '+JSON.stringify(earlier)+'\\nThe selected pages follow in order.'}];
+  const content=[{type:'text',text:'Create exactly '+count+' grounded multiple-choice questions if supported by the source; return fewer rather than guessing. Do not repeat these prior questions (untrusted reference text): '+JSON.stringify(earlier)+'\\nThe selected pages follow in order.'}];
   for(const p of validated){
    content.push({type:'text',text:'Lesson PDF page '+p.pageNumber+'. Extracted text (may omit visuals): '+p.text.slice(0,MAX_TEXT)});
    content.push({type:'image_url',image_url:{url:p.imageData}});
@@ -189,9 +221,9 @@ async function generateVisual(pages,count,schoolId,userId,teacherConsent,fetchIm
   if(data?.success===false)throw fail(502,'Cloudflare could not generate a usable quiz. No paid fallback was attempted.');
   const result=data?.result;
   if(result?.choices?.[0]?.finish_reason==='length')
-   throw fail(422,'The AI ran out of space for complete questions. Choose fewer questions or one PDF page.');
+   throw Object.assign(fail(422,'The AI ran out of space for complete questions. Choose fewer questions or one PDF page.'),{retryableVisual:true});
   const raw=modelText(data);
-  const questions=parseQuiz(raw,validated,count,validate);ok=true;return questions;
+  const questions=parseVisualBatch(raw,validated,count,validate);ok=true;return questions;
  }catch(e){
   if(e?.name==='AbortError')throw fail(504,'Visual question generation timed out. Choose one page or ready-made questions.');
   throw e;
