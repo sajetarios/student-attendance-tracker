@@ -16,7 +16,7 @@
  }
  const reasonCopy={
   GATE_HISTORY_AMBIGUOUS:['Gate sequence needs verification','Check the original entry and exit sequence; never invent a missing scan.'],
-  OB_INTERVAL_AMBIGUOUS:['Approved OB crosses the reporting date or needs time review','Check the OB dates and completion in the official request workflow. This warning does not establish a gate error.'],
+  OB_INTERVAL_AMBIGUOUS:['Approved OB interval needs time review','Check the approved start and end dates with the authorizing officer. Crossing midnight alone is not an error.'],
   OB_RETURN_AFTER_APPROVED_END_REVIEW:['Return after the approved OB end','Check the actual return and the approved OB schedule; no overtime is inferred.'],
   POST_OB_RETURN_MOVEMENT_REVIEW:['Movements after a late OB return','Review the later scans against the authorized work schedule.'],
   DUPLICATE_SLOT_CANDIDATES:['More than one scan matches a DTR slot','Review the original scans before verifying a time.'],
@@ -58,6 +58,13 @@
    Number.isFinite(Date.parse(value+'T00:00:00Z'))&&
    new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
   date.value=todayManila();date.max=todayManila();
+  const completionSteps={
+   PENDING_HEAD:['Awaiting Department Head recommendation','Department Head → OB Reviews → recommend or return the submitted completion.'],
+   PENDING_PRINCIPAL:['Awaiting Principal verification','Principal → OB approvals → verify or return the submitted completion.'],
+   VERIFIED:['Completion verified','No further OB completion approval is needed.'],
+   REJECTED:['Completion returned / rejected','Employee → Official Business → correct and resubmit the completion with supporting evidence.']
+  };
+  const obStep=status=>completionSteps[status]||['Completion not submitted','Employee → Official Business → submit actual completion when the authorized duty has ended.'];
   function row(item,selectedDate){
    const el=document.createElement('div'),main=document.createElement('div');
    const name=document.createElement('strong'),description=document.createElement('p');
@@ -69,7 +76,8 @@
    description.textContent=item.message;
    count.textContent=String(item.gateCount)+' gate scans · '+String(item.dtrCount)+'/4 official times'+(item.documentedCount?' · '+item.documentedCount+' documented':'');
    main.append(name,description);side.append(count);
-   const reasons=Array.isArray(item.review)?item.review.filter(code=>code!=='SLOT_ALREADY_VERIFIED'):[]; 
+   const informational=new Set(['SLOT_ALREADY_VERIFIED','OB_BOUNDARY_GATE_MOVEMENT','OB_COVERAGE_REQUIRES_REVIEW']);
+   const reasons=Array.isArray(item.review)?item.review.filter(code=>!informational.has(code)):[];
    if(reasons.length){
     const detail=document.createElement('div');detail.className='smart-attendance-reasons';
     for(const code of reasons){
@@ -90,9 +98,47 @@
     }
     main.append(detail);
    }
+   const followUps=Array.isArray(item.obFollowUp)?item.obFollowUp:[];
+   if(followUps.length){
+    const panel=document.createElement('details'),summary=document.createElement('summary');
+    panel.className='smart-ob-followup';
+    summary.textContent='OB follow-up ('+followUps.length+') · Review completion status';
+    panel.append(summary);
+    for(const ob of followUps){
+     const entry=document.createElement('div'),period=document.createElement('strong'),state=document.createElement('p'),next=document.createElement('p');
+     entry.className='smart-ob-followup-item';
+     period.textContent=(ob.startLocal||'Approved start')+' → '+(ob.endLocal||'Approved end');
+     const step=obStep(ob.completionStatus);
+     state.textContent=step[0]+(ob.crossDay?' · Cross-date authorization':'');
+     next.textContent=step[1];
+     entry.append(period,state,next);
+     panel.append(entry);
+    }
+    const note=document.createElement('p');
+    note.textContent='Valid overnight coverage is not a gate conflict. Completion decisions remain with the authorized reviewer.';
+    panel.append(note);
+    if(String(item.staffUserId)===String(user.userId)){
+     const own=document.createElement('button');own.type='button';own.className='outline-button';own.textContent='Open my OB requests';
+     own.addEventListener('click',()=>{$('myGateAttendanceNav')?.click();document.querySelector?.('.staff-ob-panel')?.scrollIntoView?.({block:'start'});});
+     panel.append(own);
+    }else if(followUps.some(x=>x.completionStatus!=='VERIFIED')){
+     const referral=document.createElement('button');referral.type='button';referral.className='outline-button';referral.textContent='Copy OB review referral';
+     const text=document.createElement('textarea');text.readOnly=true;text.hidden=true;
+     text.setAttribute?.('aria-label','OB review referral');
+     text.value='OB follow-up: '+item.name+' · '+selectedDate+'\n'+followUps.filter(x=>x.completionStatus!=='VERIFIED').map(x=>(x.startLocal||'')+' → '+(x.endLocal||'')+'\n'+obStep(x.completionStatus).join(' — ')).join('\n\n');
+     referral.addEventListener('click',async()=>{
+      try{if(!navigator.clipboard?.writeText)throw Error('Clipboard unavailable');await navigator.clipboard.writeText(text.value);referral.textContent='Referral copied';}
+      catch{ text.hidden=false;text.focus?.();text.select?.();referral.textContent='Select and copy referral';}
+     });
+     panel.append(referral,text);
+    }
+    const recheck=document.createElement('button');recheck.type='button';recheck.className='outline-button';recheck.textContent='Recheck after review';
+    recheck.addEventListener('click',()=>{if(selectedDate===date.value)void load();else say('Select the original date and refresh.');});
+    panel.append(recheck);main.append(panel);
+   }
    if(item.status==='review'||item.status==='pending'){
     const open=document.createElement('button');
-    open.type='button';open.className='outline-button';open.textContent='View scan evidence';
+    open.type='button';open.className='outline-button';open.textContent=item.status==='review'?'Review scan evidence':'View DTR verification options';
     open.addEventListener('click',()=>{
      if(selectedDate!==date.value){say('The selected date changed. Refresh the attendance overview first.',true);return;}
      const person=$('form48Employee'),month=$('form48Month'),search=$('form48EmployeeSearch');
