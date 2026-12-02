@@ -16,6 +16,6 @@ test('mobile dialogs reserve safe areas without changing confirmation logic',()=
  assert.match(css, /\.app-dialog-actions\s*\{[^}]*display: flex/s);
 });
 test('all staff dashboards and offline shell reference the same refreshed dialog CSS',()=>{
- assert.equal(assertCachedAsset(page,sw,'app-dialog.css',{minimumVersion:2}),'/app-dialog.css?v=2');
+ assertCachedAsset(page,sw,'app-dialog.css',{minimumVersion:3});
  assertCacheRevisionAtLeast(sw,269);
 });

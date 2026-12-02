@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v528-parent-push-recovery";
+const CACHE = "attendigo-v529-ob-completion-native-time";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -23,7 +23,9 @@ const OFFLINE_REQUIRED = [
   "/school-weather-widget.js?v=4",
   "/attendigo-layout-density.css?v=1",
   "/app-dialog.css?v=2",
+  "/app-dialog.css?v=3",
   "/app-dialog.js?v=1",
+  "/app-dialog.js?v=2",
   "/typography.css?v=1",
   "/offline-account-guard.js?v=2",
   "/offline-attendance.js?v=6",
@@ -164,7 +166,7 @@ const SHELL = [
   "/staff-lunch-ui.js?v=11",
   "/staff-precise-location.js?v=1",
   "/staff-department-location.js?v=8",
-  "/staff-ob-ui.js?v=13",
+  "/staff-ob-ui.js?v=14",
   "/locator-slip-ui.js?v=5",
   "/staff-ob.css?v=2",
   "/staff-lunch.css?v=8",
@@ -208,7 +210,9 @@ const SHELL = [
   "/special-program-batch-ui.js?v=3",
   "/special-program-ui.css?v=5",
   "/app-dialog.css?v=2",
+  "/app-dialog.css?v=3",
   "/app-dialog.js?v=1",
+  "/app-dialog.js?v=2",
   "/sw-refresh.js?v=3",
   "/smart-mobile-header.js?v=4",
   "/form-system.css?v=1",

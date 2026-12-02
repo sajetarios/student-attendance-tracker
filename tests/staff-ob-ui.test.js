@@ -58,14 +58,38 @@ test('Principal approvals use server authority and explicit physical-signature c
 });
 
 
-test('OB time input requires AM or PM and preserves canonical 24-hour values',()=>{
- const vm=require('node:vm');const source=ui.match(/ const displayClock=.*\n const parseClock=.*\n/)[0];
- const {displayClock,parseClock}=vm.runInNewContext(source+';({displayClock,parseClock})');
- for(const [input,stored] of [['12:00 AM','00:00'],['12:00 PM','12:00'],['5:45 PM','17:45'],['8:05 AM','08:05']]){
-  assert.equal(parseClock(input),stored);assert.equal(displayClock(stored),input);
+test('OB completion uses native time input and preserves canonical Philippine time',()=>{
+ const vm=require('node:vm');
+ const source=ui.slice(ui.indexOf(' const displayClock='),ui.indexOf(' const call='));
+ const {displayClock,parseClock,completionTimestamp,completionChanged,completionPayload}=vm.runInNewContext(source+';({displayClock,parseClock,completionTimestamp,completionChanged,completionPayload})');
+ for(const [stored,display] of [['00:00','12:00 AM'],['12:00','12:00 PM'],['17:45','5:45 PM'],['08:05','8:05 AM']]){
+  assert.equal(parseClock(stored),stored);assert.equal(displayClock(stored),display);
+  assert.equal(completionTimestamp('2026-12-02',stored),'2026-12-02T'+stored+':00+08:00');
  }
- for(const invalid of ['17:45','0:00 AM','13:00 PM','5:60 PM','5:00'])assert.equal(parseClock(invalid),null);
- assert.match(ui,/Actual completion time \(AM\/PM\)/);assert.match(ui,/parseClock\(form.time\)/);
+ for(const invalid of ['5:45 PM','24:00','08:60','8:05',''])assert.equal(parseClock(invalid),null);
+ assert.equal(completionTimestamp('2026-02-30','08:05'),null);
+ assert.equal(completionChanged('2026-12-02T17:45:00+08:00','2026-12-02T09:45:00Z'),false);
+ assert.equal(completionChanged('2026-12-02T17:44:00+08:00','2026-12-02T09:45:00Z'),true);
+ const base={date:'2026-12-02',time:'17:45',returnDisposition:'HOME',reason:'',reference:''};
+ for(const evidenceStatus of ['AVAILABLE','SUBMITTED','PENDING']){
+  const payload=completionPayload({...base,evidenceStatus});
+  assert.equal(payload.completedAt,'2026-12-02T17:45:00+08:00');
+  assert.equal(payload.reason,'After OB: Returned directly home');
+  assert.match(payload.reference,/^Evidence reported: /);
+  assert.doesNotMatch(payload.reference,/Document reference:/);
+ }
+ assert.match(completionPayload({...base,evidenceStatus:'SUBMITTED',reference:'COA-123'}).reference,/Document reference: COA-123/);
+ assert.match(ui,/name:'time',label:'Actual completion time',inputType:'time',required:true/);
+ assert.match(ui,/completionChanged\(completionTimestamp\(values.date,values.time\),ob.endsAt\)/);
+ assert.match(ui,/Document reference \(optional\)/);
+ const dialog=fs.readFileSync('public/app-dialog.js','utf8');
+ assert.match(dialog,/\['text','number','email','tel','date','time','password'\]/);
+ assert.match(dialog,/inputType === 'time'\) control.step = '60'/);
+ assert.match(dialog,/fieldConfig.fullWidth/);
+ for(const asset of ['app-dialog.js','app-dialog.css','staff-ob-ui.js']){
+  const uri=portal.match(new RegExp('/'+asset.replace('.','\\.')+'\\?v=\\d+'))[0];
+  assert.ok(sw.includes(JSON.stringify(uri)),uri);
+ }
 });
 
 test('compact OB inbox pages matching requests and keeps coverage lazy',()=>{

@@ -122,8 +122,9 @@
         } else {
           control = document.createElement('input');
           const inputType = fieldConfig.inputType || fieldConfig.type || 'text';
-          control.type = ['text','number','email','tel','date','password'].includes(inputType) ? inputType : 'text';
+          control.type = ['text','number','email','tel','date','time','password'].includes(inputType) ? inputType : 'text';
           control.className = 'app-dialog-input';
+          if (inputType === 'time') control.step = '60';
         }
         control.id = fieldId;
         control.name = fieldConfig.name;
@@ -163,7 +164,7 @@
         (Array.isArray(config.fields) ? config.fields : []).forEach((fieldConfig, index) => {
           if (!fieldConfig || typeof fieldConfig.name !== 'string' || !fieldConfig.name.trim()) return;
           const fieldWrap = document.createElement('div');
-          fieldWrap.className = 'app-dialog-field';
+          fieldWrap.className = 'app-dialog-field' + (fieldConfig.fullWidth ? ' app-dialog-field-wide' : '');
           const label = document.createElement('label');
           label.className = 'app-dialog-label';
           label.textContent = fieldConfig.label || fieldConfig.name;
