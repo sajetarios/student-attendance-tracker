@@ -4,7 +4,24 @@
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const date=s=>s?new Date(s).toLocaleString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short',hour12:true}):'—';
  const displayClock=value=>{const m=/^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(String(value??''));if(!m)return '—';const h=Number(m[1]);return (h%12||12)+':'+m[2]+(h>=12?' PM':' AM');};
- const parseClock=value=>{const m=/^(0?[1-9]|1[0-2]):([0-5]\d)\s*(AM|PM)$/i.exec(String(value??'').trim());if(!m)return null;return String(Number(m[1])%12+(m[3].toUpperCase()==='PM'?12:0)).padStart(2,'0')+':'+m[2];};
+ const parseClock=value=>/^([01]\d|2[0-3]):[0-5]\d$/.test(String(value??''))?String(value):null;
+ const completionTimestamp=(day,time)=>{
+  const clock=parseClock(time),d=String(day??'');
+  if(!clock||!/^\d{4}-\d{2}-\d{2}$/.test(d))return null;
+  const date=new Date(d+'T00:00:00Z');
+  if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==d)return null;
+  return d+'T'+clock+':00+08:00';
+ };
+ const completionChanged=(stamp,approvedEnd)=>Math.floor(Date.parse(stamp)/60000)!==Math.floor(Date.parse(approvedEnd)/60000);
+ const returnOptions={HOME:'Returned directly home',SCHOOL:'Returned to school',OTHER:'Other arrangement'};
+ const evidenceOptions={AVAILABLE:'Physical document available for verification',SUBMITTED:'Already submitted to the office',PENDING:'To be submitted'};
+ const completionOptions=options=>Object.entries(options).map(([value,label])=>({value,label}));
+ const validOption=(options,value)=>Object.prototype.hasOwnProperty.call(options,value);
+ const completionPayload=form=>({
+  completedAt:completionTimestamp(form.date,form.time),
+  reason:String(form.reason||'').trim(),reference:String(form.reference||'').trim(),
+  returnDisposition:form.returnDisposition,evidenceStatus:form.evidenceStatus
+ });
  const call=async(path,method='GET',body)=>{
   const response=await fetch(path,{method,credentials:'same-origin',cache:'no-store',
    headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
@@ -250,15 +267,19 @@
         busy=true;let saved=false;
         try{
          const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(Math.min(Date.now(),Date.parse(ob.endsAt)))).map(p=>[p.type,p.value]));
-         const form=await window.AppDialog.form('Report the actual end of your official transaction. You do not need to record a historical gate logout.',[
+         const form=await window.AppDialog.form('Report when your official transaction actually ended. This is not a gate logout. Supporting evidence must still be verified before approval.',[
           {name:'date',label:'Actual completion date',inputType:'date',defaultValue:parts.year+'-'+parts.month+'-'+parts.day,required:true},
-          {name:'time',label:'Actual completion time (AM/PM)',defaultValue:displayClock(parts.hour+':'+parts.minute),required:true,placeholder:'5:45 PM',maxLength:9,validate:v=>!!parseClock(v)||'Enter a time with AM or PM, e.g. 5:45 PM.'},
-          {name:'reason',label:'Reason if completion differs from approved end',inputType:'textarea',maxLength:1000},
-          {name:'reference',label:'Certified locator slip / certificate reference',required:true,maxLength:300,helpText:'Keep the original evidence for the Department Head and Principal.'}
-         ],{title:'Complete Official Business',confirmText:'Submit for verification'});
+          {name:'time',label:'Actual completion time',inputType:'time',required:true,helpText:'Select the actual time in Philippine time.',validate:(v,values)=>{
+           const stamp=completionTimestamp(values.date,v),ms=Date.parse(stamp),start=Date.parse(ob.startsAt);
+           return (stamp&&ms>=start&&ms<=Date.now()&&ms<=start+14*86400000)||'Select a valid completion time between the OB start and now (maximum 14 days).';
+          }},
+          {name:'returnDisposition',label:'After completing official business',fullWidth:true,required:true,selectOptions:completionOptions(returnOptions),placeholder:'Choose what happened next',validate:v=>validOption(returnOptions,v)||'Choose an option.'},
+          {name:'evidenceStatus',label:'Supporting document',fullWidth:true,required:true,selectOptions:completionOptions(evidenceOptions),placeholder:'Choose document status',helpText:'The Department Head and Principal still need to verify the original evidence.',validate:v=>validOption(evidenceOptions,v)||'Choose the document status.'},
+          {name:'reference',label:'Document reference (optional)',fullWidth:true,maxLength:200,placeholder:'Reference number, if available'},
+          {name:'reason',label:'Reason or additional remarks',fullWidth:true,inputType:'textarea',rows:2,maxLength:900,helpText:'Required if actual completion differs from the approved end.',validate:(v,values)=>!completionChanged(completionTimestamp(values.date,values.time),ob.endsAt)||!!v.trim()||'Explain why completion differs from the approved end.'}
+         ],{title:'Complete Official Business',eyebrow:'OB COMPLETION',confirmText:'Submit for verification'});
          if(!form)return;
-         const completedAt=form.date+'T'+parseClock(form.time)+':00+08:00';
-         await call(api+'/'+encodeURIComponent(ob.requestId)+'/complete','POST',{completedAt,reason:form.reason,reference:form.reference});
+         await call(api+'/'+encodeURIComponent(ob.requestId)+'/complete','POST',completionPayload(form));
          saved=true;say('Completion submitted for verification. No gate or DTR record was changed.');document.dispatchEvent(new Event('attendigo:requests-changed'));
         }catch(e){say(e.message,true);}finally{busy=false;}
         if(saved)await refresh();

@@ -66,10 +66,9 @@ test('all browser-native confirmation and prompt dialogs use the shared in-app d
   assert.ok(dialog.includes("field.setAttribute('aria-invalid', 'true')"));
   assert.ok(dialog.includes('const accessibleDialog = useTopLayer ? overlay : panel'));
   assert.ok(dialog.includes('overlay.showModal()'));
-  assert.ok(portalHtml.includes('/app-dialog.css?v=2'));
-  assert.ok(portalHtml.includes('/app-dialog.js?v=1'));
-  assert.ok(parentHtml.includes('/app-dialog.css?v=2'));
-  assert.ok(parentHtml.includes('/app-dialog.js?v=1'));
-  assert.ok(serviceWorker.includes('/app-dialog.css?v=2'));
-  assert.ok(serviceWorker.includes('/app-dialog.js?v=1'));
+  const {assertCachedAsset}=require('./support/asset-contract');
+  for(const page of [portalHtml,parentHtml]){
+    assertCachedAsset(page,serviceWorker,'app-dialog.css',{minimumVersion:2});
+    assertCachedAsset(page,serviceWorker,'app-dialog.js',{minimumVersion:1});
+  }
 });

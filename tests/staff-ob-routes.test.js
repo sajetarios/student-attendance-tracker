@@ -211,6 +211,30 @@ test('completion submission, department recommendation, and principal verificati
  for(const actor of [teacher,head,principal])assert.equal(actor.queries.some(x=>/INSERT INTO staff_attendance_events|DELETE FROM|SET ends_at/.test(x.sql)),false);
 });
 
+test('OB completion accepts evidence status without a document number but preserves the server-side changed-end reason check',async()=>{
+ const id='11111111-1111-4111-8111-111111111111',route='/api/staff-attendance/official-business/:id/complete';
+ const base={completedAt:new Date(Date.now()-60000).toISOString(),reference:'',reason:'',returnDisposition:'HOME',evidenceStatus:'AVAILABLE'};
+ const teacher=fixture('TEACHER');
+ assert.equal((await teacher.call('POST',route,base,{id})).code,201);
+ const submission=teacher.queries.find(x=>x.sql.includes('SET\n     completion_at'));
+ assert.ok(submission);
+ assert.equal(submission.params[5],'After OB: Returned directly home');
+ assert.equal(submission.params[6],'Evidence reported: Physical document available for verification');
+ assert.equal(submission.params[7],false);
+ assert.match(submission.sql,/date_trunc\('minute',o.ends_at\) OR \$8::boolean/);
+ const withReason=fixture('TEACHER');
+ assert.equal((await withReason.call('POST',route,{...base,reason:'Transaction ended early',reference:'COA-123'},{id})).code,201);
+ const recorded=withReason.queries.find(x=>x.sql.includes('SET\n     completion_at'));
+ assert.equal(recorded.params[7],true);
+ assert.match(recorded.params[6],/Document reference: COA-123/);
+ for(const invalid of [{...base,evidenceStatus:'UNKNOWN'},{...base,returnDisposition:'__proto__'},{...base,evidenceStatus:undefined}]){
+  const f=fixture('TEACHER');
+  assert.equal((await f.call('POST',route,invalid,{id})).code,400);
+ }
+ const legacy=fixture('TEACHER');
+ assert.equal((await legacy.call('POST',route,{completedAt:base.completedAt,reason:'',reference:''},{id})).code,400);
+});
+
 test('principal OB approval and completion both roll back on authorization overlap',async()=>{
  const id='a6831ee2-24db-42b2-9d27-39d130eb11f1';
  for(const [suffix,body] of [['decide',{decision:'APPROVE',signedAuthorization:true}],['completion-decide',{decision:'APPROVE',evidenceVerified:true}]]){
