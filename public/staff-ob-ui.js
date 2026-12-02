@@ -151,7 +151,7 @@
      const item=document.createElement('details');item.className='staff-ob-item';
      const statusLabel=ob.status==='PENDING_ADMIN'||(ob.status==='PENDING_HEAD'&&ob.staffRole==='DEPARTMENT_HEAD')?'Awaiting Principal authorization':ob.status==='PENDING_HEAD'?'Awaiting Department Head recommendation':String(ob.status||'').replaceAll('_',' ');
      const own=ob.staffUserId===user.userId;
-     const compactStatus=ob.status==='PENDING_ADMIN'||(ob.status==='PENDING_HEAD'&&ob.staffRole==='DEPARTMENT_HEAD')?'Principal review':ob.status==='PENDING_HEAD'?'Head review':ob.status==='APPROVED'&&ob.completionStatus==='VERIFIED'?'Completed':statusLabel;
+     const compactStatus=ob.status==='PENDING_ADMIN'||(ob.status==='PENDING_HEAD'&&ob.staffRole==='DEPARTMENT_HEAD')?'Principal review':ob.status==='PENDING_HEAD'?'Head review':ob.status==='APPROVED'&&ob.completionStatus==='VERIFIED'?'Completed':ob.status==='APPROVED'&&ob.completionStatus==='REJECTED'?'Completion correction needed':statusLabel;
      const completionPending=ob.status==='APPROVED'&&['PENDING_HEAD','PENDING_PRINCIPAL'].includes(ob.completionStatus);
      item.innerHTML=`<summary class="staff-ob-summary">
        <span class="staff-ob-primary"><strong title="${esc(ob.purpose)}">${esc(ob.purpose||'Official Business')}</strong>
@@ -212,7 +212,7 @@
       finally{previewLoading=false;}
      }
      if(ob.completionStatus){
-      const detail=document.createElement('p');detail.textContent='OB completion: '+String(ob.completionStatus).replaceAll('_',' ')+' · '+date(ob.completionAt)+(ob.completionReference?' · Evidence: '+ob.completionReference:'')+(ob.completionReason?' · Reason: '+ob.completionReason:'')+(ob.completionHeadNote?' · Department note: '+ob.completionHeadNote:'')+(ob.completionDecisionNote?' · Decision: '+ob.completionDecisionNote:'');
+      const detail=document.createElement('p');detail.textContent='Actual completion: '+date(ob.completionAt)+' · Completion submitted: '+date(ob.completionSubmittedAt)+' · '+String(ob.completionStatus).replaceAll('_',' ')+(ob.completionReference?' · Evidence: '+ob.completionReference:'')+(ob.completionReason?' · Reason: '+ob.completionReason:'')+(ob.completionHeadNote?' · Department note: '+ob.completionHeadNote:'')+(ob.completionDecisionNote?' · Decision: '+ob.completionDecisionNote:'');
       item.querySelector('.section-toolbar > div').append(detail);
      }
      function action(label,handler){
@@ -262,12 +262,12 @@
      }
      if(ob.status==='APPROVED'){
       if(ob.staffUserId===user.userId&&(!ob.completionStatus||ob.completionStatus==='REJECTED')&&Date.parse(ob.startsAt)<=Date.now()){
-       action('Complete Official Business',async()=>{
+       action(ob.completionStatus==='REJECTED'?'Correct and resubmit completion':'Complete Official Business',async()=>{
         if(busy||!window.AppDialog)return;
         busy=true;let saved=false;
         try{
          const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(Math.min(Date.now(),Date.parse(ob.endsAt)))).map(p=>[p.type,p.value]));
-         const form=await window.AppDialog.form('Report when your official transaction actually ended. This is not a gate logout. Supporting evidence must still be verified before approval.',[
+         const form=await window.AppDialog.form('Authorized: '+dateRange(ob.startsAt,ob.endsAt)+'. '+(ob.completionStatus==='REJECTED'?'Previous actual completion: '+date(ob.completionAt)+'. Correction instructions: '+(ob.completionDecisionNote||ob.completionHeadNote||'Verify the actual end time')+'. ':'')+'Report the actual end of official business, NOT the current submission time or gate logout. Supporting evidence must still be verified before approval.',[
           {name:'date',label:'Actual completion date',inputType:'date',defaultValue:parts.year+'-'+parts.month+'-'+parts.day,required:true},
           {name:'time',label:'Actual completion time',inputType:'time',required:true,helpText:'Select the actual time in Philippine time.',validate:(v,values)=>{
            const stamp=completionTimestamp(values.date,v),ms=Date.parse(stamp),start=Date.parse(ob.startsAt);
@@ -315,7 +315,7 @@
            try{
             const data=await call(basePath+'/substitutes');
             const candidates=Array.isArray(data.substitutes)?data.substitutes:[];
-            if(!candidates.length){say('No active department teachers available for selection.',true);return;}
+            if(!candidates.length){line.querySelector('.staff-ob-local-error')?.remove();const msg=document.createElement('p');msg.className='staff-ob-local-error';msg.textContent='No eligible department teachers available for this class. Review the actual coverage arrangement.';line.append(msg);return;}
             line.querySelector('.staff-ob-picker')?.remove();
             const picker=document.createElement('div');picker.className='staff-ob-picker';
             const select=document.createElement('select');select.setAttribute('aria-label','Select substitute teacher');
@@ -336,7 +336,7 @@
              }catch(e){say(e.message,true);confirm.disabled=false;select.disabled=false;}
             });
             picker.append(select,confirm);line.append(picker);
-           }catch(e){say(e.message,true);}finally{button.disabled=false;}
+           }catch(e){line.querySelector('.staff-ob-local-error')?.remove();const msg=document.createElement('p');msg.className='staff-ob-local-error';msg.setAttribute('role','status');msg.textContent='Class coverage lookup failed: '+e.message+' Select the action again to retry.';line.append(msg);}finally{button.disabled=false;}
           });
           line.append(button);
          }

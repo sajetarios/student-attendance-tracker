@@ -25,7 +25,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     o.completion_status AS "completionStatus",o.completion_at AS "completionAt",
     o.completion_reason AS "completionReason",o.completion_reference AS "completionReference",
     o.completion_head_note AS "completionHeadNote",o.completion_decision_note AS "completionDecisionNote",
-    o.completion_decided_at AS "completionDecidedAt",
+    o.completion_decided_at AS "completionDecidedAt",o.completion_submitted_at AS "completionSubmittedAt",
     o.head_decided_at AS "headDecidedAt",o.admin_decided_at AS "adminDecidedAt"
     FROM staff_official_business_requests o
     JOIN school_users u ON u.school_id=o.school_id AND u.user_id=o.staff_user_id
@@ -124,6 +124,44 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     return res.send(pdf);
    }catch(e){return respondError(res,e);}
   });
+ // Preview the same half-open intervals used by the transactional authorization guard.
+ async function completionConflictDetails(db,schoolId,requestIds,principalId){
+  const result=await db.query(`
+   WITH current_ob AS (
+    SELECT o.*,GREATEST(o.ends_at,o.completion_at) AS proposed_end
+    FROM staff_official_business_requests o JOIN school_users u ON u.school_id=o.school_id AND u.user_id=o.staff_user_id
+    WHERE o.school_id=$1 AND o.request_id=ANY($2::uuid[]) AND o.staff_user_id<>$3
+     AND u.role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN') AND o.status='APPROVED'
+     AND o.completion_status IN ('PENDING_PRINCIPAL','VERIFIED')
+   ), candidates AS (
+    SELECT c.request_id AS "requestId",'OB'::text AS kind,other.request_id::text AS "conflictId",
+     other.purpose AS label,other.starts_at AS "startsAt",
+     CASE WHEN other.completion_status='VERIFIED' THEN GREATEST(other.ends_at,other.completion_at) ELSE other.ends_at END AS "endsAt",
+     c.starts_at AS current_start,c.proposed_end AS current_end
+    FROM current_ob c JOIN staff_official_business_requests other
+     ON other.school_id=c.school_id AND other.staff_user_id=c.staff_user_id
+      AND other.request_id<>c.request_id AND other.status='APPROVED'
+    UNION ALL
+    SELECT c.request_id,'LEAVE',l.leave_id::text,l.leave_type,
+     (CASE WHEN l.leave_session='FULL' THEN l.start_date::timestamp ELSE l.start_date+l.session_start END) AT TIME ZONE 'Asia/Manila',
+     (CASE WHEN l.leave_session='FULL' THEN (l.end_date+1)::timestamp ELSE l.end_date+l.session_end END) AT TIME ZONE 'Asia/Manila',
+     c.starts_at,c.proposed_end
+    FROM current_ob c JOIN staff_form48_approved_leaves l
+     ON l.school_id=c.school_id AND l.staff_user_id=c.staff_user_id AND l.revoked_at IS NULL
+    UNION ALL
+    SELECT c.request_id,'LEAVE',NULL::text,'Recorded leave status',
+     u.leave_start_date::timestamp AT TIME ZONE 'Asia/Manila',
+     (u.expected_return_date+1)::timestamp AT TIME ZONE 'Asia/Manila',
+     c.starts_at,c.proposed_end
+    FROM current_ob c JOIN school_users u ON u.school_id=c.school_id AND u.user_id=c.staff_user_id
+     AND u.teacher_status='ON_LEAVE' AND u.leave_start_date IS NOT NULL AND u.expected_return_date IS NOT NULL
+   )
+   SELECT "requestId",kind,"conflictId",label,"startsAt","endsAt",
+    EXTRACT(EPOCH FROM LEAST("endsAt",current_end)-GREATEST("startsAt",current_start))/60 AS "overlapMinutes"
+   FROM candidates WHERE "startsAt"<current_end AND "endsAt">current_start
+   ORDER BY "requestId","startsAt",kind`,[schoolId,requestIds,principalId]);
+  return result.rows;
+ }
  app.get('/api/principal/ob-approvals',authenticateSchoolClient,requireSchoolRoles('PRINCIPAL'),async(req,res)=>{
   res.set('Cache-Control','no-store, private');
   const history=req.query?.scope==='history';
@@ -136,7 +174,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     o.completion_status AS "completionStatus",o.completion_at AS "completionAt",
     o.completion_reason AS "completionReason",o.completion_reference AS "completionReference",
     o.completion_head_note AS "completionHeadNote",o.completion_decision_note AS "completionDecisionNote",
-    o.completion_decided_at AS "completionDecidedAt",
+    o.completion_decided_at AS "completionDecidedAt",o.completion_submitted_at AS "completionSubmittedAt",
      o.head_decided_at AS "headDecidedAt",o.admin_decided_at AS "decidedAt",
      CASE WHEN o.status='PENDING_ADMIN' THEN COALESCE((
       SELECT a.details->'coveragePlan' FROM staff_attendance_audit a WHERE a.school_id=o.school_id
@@ -145,11 +183,22 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     FROM staff_official_business_requests o
     JOIN school_users u ON u.school_id=o.school_id AND u.user_id=o.staff_user_id
     WHERE o.school_id=$1 AND o.staff_user_id<>$2 AND u.role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN')
-      AND (${history?"o.status IN ('APPROVED','REJECTED','CANCELLED')":
+      AND (${history?"o.status IN ('APPROVED','REJECTED','CANCELLED') AND NOT (o.status='APPROVED' AND COALESCE(o.completion_status,'')='PENDING_PRINCIPAL')":
       "(o.status='PENDING_ADMIN' OR (o.status='PENDING_HEAD' AND u.role='DEPARTMENT_HEAD') OR (o.status='APPROVED' AND o.completion_status='PENDING_PRINCIPAL'))"})
     ORDER BY o.submitted_at DESC,o.request_id DESC LIMIT 21 OFFSET $3`,
     [req.auth.schoolId,req.auth.userId,offset]);
-   return res.json({requests:result.rows.slice(0,20),hasMore:result.rows.length>20,offset});
+   const requests=result.rows.slice(0,20);
+   const pending=requests.filter(r=>r.status==='APPROVED'&&r.completionStatus==='PENDING_PRINCIPAL');
+   if(pending.length){
+    try{
+     const conflicts=await completionConflictDetails(pool,req.auth.schoolId,pending.map(r=>r.requestId),req.auth.userId);
+     for(const r of pending)r.completionConflicts=conflicts.filter(c=>c.requestId===r.requestId);
+    }catch(e){
+     console.error('OB completion conflict preview:',e.message);
+     for(const r of pending)r.completionConflictCheckUnavailable=true;
+    }
+   }
+   return res.json({requests,hasMore:result.rows.length>20,offset});
   }catch(e){return respondError(res,e);}
  });
 
@@ -161,7 +210,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
    FROM school_users u
    WHERE u.school_id=$1 AND u.department_id=$2 AND u.user_id<>$3 AND u.user_id<>$4
     AND $6::uuid IS NOT NULL AND u.role='TEACHER' AND u.active=TRUE AND COALESCE(u.teacher_status,'ACTIVE')='ACTIVE'
-    AND COALESCE(u.teacher_type,'SUBJECT_TEACHER')='SUBJECT_TEACHER'
+    AND 'SUBJECT_TEACHER'=ANY(COALESCE(u.teacher_designations,ARRAY[]::text[]))
     AND NOT EXISTS(SELECT 1 FROM staff_form48_approved_leaves l
      WHERE l.school_id=u.school_id AND l.staff_user_id=u.user_id AND l.revoked_at IS NULL
       AND $5::date BETWEEN l.start_date AND l.end_date
@@ -382,7 +431,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     const eligible=await client.query(`SELECT user_id FROM school_users
       WHERE school_id=$1 AND user_id=$2 AND department_id=$3
        AND role='TEACHER' AND active=TRUE AND COALESCE(teacher_status,'ACTIVE')='ACTIVE'
-       AND COALESCE(teacher_type,'SUBJECT_TEACHER')='SUBJECT_TEACHER'`,
+       AND 'SUBJECT_TEACHER'=ANY(COALESCE(teacher_designations,ARRAY[]::text[]))`,
       [req.auth.schoolId,substituteId,req.auth.departmentId]);
     if(!eligible.rowCount){await client.query('ROLLBACK');return res.status(403).json({error:'Substitute must be an active subject teacher in your department.'});}
     const {checkTeacherAvailability}=require('./teacher-availability');
@@ -615,20 +664,39 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
   if(!uuid.test(req.params.id)||!['APPROVE','REJECT'].includes(decision)||note.length>1000||
      (decision==='APPROVE'&&req.body?.evidenceVerified!==true)||(decision==='REJECT'&&!note))
    return res.status(400).json({error:'Verify supporting evidence before approval or provide a reason for rejection.'});
+  const wantsCorrection=req.body?.correctedCompletedAt!==undefined;
+  const correctionReason=String(req.body?.correctionReason||'').trim();
+  let correctedAt=null,expectedAt=null;
+  if(wantsCorrection){
+   const input=String(req.body.correctedCompletedAt||''),expected=String(req.body.expectedCompletionAt||'');
+   const validStamp=value=>{
+    if(!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{3})?(?:Z|\+08:00)$/.test(value))return false;
+    const day=new Date(value.slice(0,10)+'T00:00:00Z');
+    return Number.isFinite(day.getTime())&&day.toISOString().slice(0,10)===value.slice(0,10)&&Number.isFinite(Date.parse(value));
+   };
+   if(decision!=='APPROVE'||!correctionReason||correctionReason.length>1000||!validStamp(input)||!validStamp(expected)||
+    Date.parse(input)>Date.now()||Date.parse(input)===Date.parse(expected))
+    return res.status(400).json({error:'Enter a different, valid actual completion time and a reason supported by verified evidence.'});
+   correctedAt=new Date(input);expectedAt=new Date(expected);
+  }
   const client=await pool.connect();
   try{
    await client.query('BEGIN');
    const result=await client.query(`UPDATE staff_official_business_requests o
-     SET completion_status=$4,completion_decision_note=$5,completion_decided_at=NOW()
+     SET completion_status=$4,completion_decision_note=$5,completion_decided_at=NOW(),
+     completion_at=COALESCE($6::timestamptz,o.completion_at)
      WHERE o.school_id=$1 AND o.request_id=$2 AND o.staff_user_id<>$3
       AND o.status='APPROVED' AND o.completion_status='PENDING_PRINCIPAL'
+      AND ($6::timestamptz IS NULL OR (o.completion_at=$7::timestamptz AND $6::timestamptz>=o.starts_at
+       AND $6::timestamptz<=o.starts_at+INTERVAL '14 days' AND $6::timestamptz<=NOW()))
       AND EXISTS(SELECT 1 FROM school_users u WHERE u.school_id=o.school_id AND u.user_id=o.staff_user_id AND u.role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN'))
      RETURNING completion_status,completion_at,staff_user_id,starts_at,ends_at`,[req.auth.schoolId,req.params.id,req.auth.userId,
-      decision==='APPROVE'?'VERIFIED':'REJECTED',note||null]);
-   if(!result.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Completion not awaiting Principal verification, already decided, or self-approval prohibited.'});}
+      decision==='APPROVE'?'VERIFIED':'REJECTED',wantsCorrection?('Evidence-based correction: '+correctionReason).slice(0,1000):note||null,correctedAt,expectedAt]);
+   if(!result.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:wantsCorrection?'Completion changed, is outside the valid interval, or is no longer awaiting review. Refresh before correcting.':'Completion not awaiting Principal verification, already decided, or self-approval prohibited.'});}
    if(decision==='APPROVE'){
     if(await approvedObConflicts(client,req.auth.schoolId,result.rows[0].staff_user_id,req.params.id)){
-     await client.query('ROLLBACK');return res.status(409).json({error:'Verified completion would overlap approved leave or another OB. Reconcile the authorizations first.'});}
+     const conflicts=await completionConflictDetails(client,req.auth.schoolId,[req.params.id],req.auth.userId);
+     await client.query('ROLLBACK');return res.status(409).json({code:'OB_COMPLETION_CONFLICT',conflicts,error:'Verified completion would overlap approved leave or another OB. Review the conflicting authorization, correct the completion using evidence, or return it for correction.'});}
     // If verified OB completion extended past original ends_at, flag any newly overlapped classes.
     const row=result.rows[0];
     if(row.completion_at&&new Date(row.completion_at)>new Date(row.ends_at)){
@@ -669,7 +737,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     }
    }
    await audit(client,req,decision==='APPROVE'?'STAFF_OB_COMPLETION_VERIFIED':'STAFF_OB_COMPLETION_PRINCIPAL_REJECTED',req.params.id,
-    {note,evidenceVerified:decision==='APPROVE',completedAt:result.rows[0].completion_at});
+    {note,evidenceVerified:decision==='APPROVE',completedAt:result.rows[0].completion_at,...(wantsCorrection?{previousCompletedAt:expectedAt.toISOString(),correctionReason}:{} )});
    await client.query('COMMIT');return res.json({requestId:req.params.id,completionStatus:result.rows[0].completion_status});
   }catch(e){await client.query('ROLLBACK').catch(()=>{});return respondError(res,e);}
   finally{client.release();}
