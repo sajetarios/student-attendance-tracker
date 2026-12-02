@@ -134,7 +134,8 @@ test('PDF question count is visible from upload onward and fresh online assets b
  assert.match(portal,/quickplay-visual-pdf-staging\.js\?v=9/);
  assert.match(portal,/quickplay-quiz-battle-staging\.js\?v=23/);
  assert.match(script,/quickplay-quiz-battle-staging\.css\?v=17/);
- assert.match(sw,/const CACHE = "attendigo-v538-/);
+ const cacheRelease=sw.match(/const CACHE = "attendigo-v(\d+)-[a-z0-9-]+";/);
+ assert.ok(cacheRelease&&Number(cacheRelease[1])>=538,"QuickPlay requires a versioned cache at release 538 or newer");
  const gate=sw.indexOf('if (/^\\/quickplay-');
  const fallback=sw.indexOf('caches.match(request).then(cached');
  assert.ok(gate>=0&&fallback>gate,'QuickPlay refresh must run before generic cache-first handler');
