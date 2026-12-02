@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v531-ob-completion-native-time";
+const CACHE = "attendigo-v532-form48-ob-completion";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -151,12 +151,12 @@ const SHELL = [
   "/teacher-shortcuts-compact.css?v=1",
   "/teacher-teaching-overview.css?v=3",
   "/teacher-teaching-overview.js?v=4",
-  "/form48-report.js?v=25",
+  "/form48-report.js?v=26",
   "/missing-scan-ui.js?v=8",
   "/missing-scan-ui.css?v=4",
   "/form48-intelligence.js?v=4",
-  "/form48-bulk-ui.js?v=4",
-  "/form48-report.css?v=19",
+  "/form48-bulk-ui.js?v=5",
+  "/form48-report.css?v=20",
   "/smart-attendance-overview.css?v=5",
   "/role-controls-responsive.css?v=2",
   "/smart-attendance-overview.js?v=5",

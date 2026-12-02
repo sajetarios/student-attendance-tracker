@@ -628,3 +628,85 @@
 #schoolHeadSignatoryCard .form48-schedule-actions{margin-top:14px;flex-wrap:wrap}
 #schoolHeadSignatoryCard input{width:100%;min-width:0;box-sizing:border-box}
 @media print{#schoolHeadSignatoryCard,#form48SignatoryShortcut{display:none!important}}
+
+
+/* Compact DTR workspace. Screen-only presentation; original Form 48 print sizing is untouched. */
+@media screen {
+ body.portal-page #form48ReportCard[data-form48-tab]{--f48-accent:#111e79;gap:8px;padding:clamp(10px,1.5vw,18px);min-width:0}
+ body.portal-page #form48ReportCard[data-form48-tab]>.form48-heading{order:0;background:var(--f48-accent);color:#fff;border:0;border-radius:10px;padding:11px 14px;margin:0;box-sizing:border-box}
+ body.portal-page #form48ReportCard[data-form48-tab]>.form48-heading h3{color:#fff;font-size:19px;font-weight:720;letter-spacing:-.025em}
+ body.portal-page #form48ReportCard[data-form48-tab]>.form48-heading p{color:#dce3ff;font-size:12px;margin:3px 0 0}
+ body.portal-page #form48ReportCard[data-form48-tab] #form48OpenHours{background:transparent;color:#fff;border-color:#ffffff65}
+ #form48WorkspaceNav[hidden]{display:none!important}
+ body.portal-page #form48WorkspaceNav{order:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;border:1px solid var(--border-color,#d6e0ec);border-radius:9px;background:var(--surface-secondary,#f1f4f9)}
+ #form48WorkspaceNav button{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:42px;padding:6px 5px;font:inherit;font-size:12px;font-weight:650;line-height:1.2;color:var(--text-primary,#18243e);background:transparent;border:0;border-radius:6px;cursor:pointer;transition:background .16s,color .16s}
+ #form48WorkspaceNav button[aria-pressed=true]{background:var(--surface,#fff);color:var(--text-primary,#14247e);box-shadow:0 1px 4px #14247e20}
+ #form48WorkspaceNav button:focus-visible{outline:2px solid #6388ec;outline-offset:1px}
+ .form48-nav-icon{width:18px;height:18px;flex:none;display:grid;place-items:center}
+ .form48-nav-icon svg{width:100%;height:100%}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48FilterForm{order:2;margin:0;gap:8px;padding:8px 0 0}
+ body.portal-page #form48ReportCard[data-form48-tab]>.form48-tools{order:3;margin:0 0 2px;gap:8px}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48BatchPanel{order:4;margin:0;padding:10px;border-radius:9px}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48BatchStatus{order:5;margin:0 0 2px;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48Feedback{order:6;margin:0}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48SummaryStrip{order:7;margin:0;gap:6px}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48PreviewToolbar{order:8;margin:0}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48PrintArea{order:9;margin:0;padding:10px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-kpi{padding:9px;gap:2px;border-radius:8px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-kpi strong{font-size:21px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-heading h4{font-size:14px;margin:0}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-heading p{font-size:12px;margin:3px 0 8px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-pick{gap:6px;margin:6px 0}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-staff{gap:0 8px;padding:2px 5px;max-height:224px;border-radius:7px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-staff label{min-height:44px;padding:5px 7px;border-bottom:1px solid var(--border-color,#dce5f0);border-radius:0;box-sizing:border-box;cursor:pointer}
+ .form48-person-label{display:flex;flex-direction:column;gap:1px;min-width:0}
+ .form48-person-label strong{font-size:12px;font-weight:650;line-height:1.25}
+ .form48-person-label small{font-size:10px;font-weight:500;color:var(--text-muted,#64748b);line-height:1.25}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-staff label:has(input:checked){background:var(--surface-secondary,#eef3fb)}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-actions{gap:7px;margin:8px 0 0;position:sticky;bottom:0;padding:5px 0;background:var(--surface,#fff);z-index:1}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-actions button{min-height:42px;font-size:12px;flex:1 1 auto;white-space:normal}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-fields{margin:10px 0;gap:8px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-leave-records{margin-top:10px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-extra-heading{order:10;margin:0;padding:6px 0 0;font-size:12px}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48DailyInsights{order:11;margin:0}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48GateIntelligence{order:12;margin:0}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48AdvancedSettings{order:13;margin:0}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48SignatoryHome{order:14}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48SignatoryShortcut{order:15;margin:0}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48SchoolSignatories{order:16;margin:0}
+ body.portal-page #form48ReportCard[data-form48-tab] :is(.form48-gate-intelligence,.form48-advanced-wrapper,.form48-daily-insights)>summary{padding:9px 12px;min-height:42px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-settings-panel{padding:10px;margin:0;gap:8px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-schedule-actions{gap:7px;margin:9px 0 0}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-review-list{gap:7px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-intelligence-body{padding:10px}
+ body.portal-page #form48ReportCard[data-form48-tab="reports"] :is(.form48-batch-fields,.form48-batch-attest,#form48BatchRecordLeave,.form48-leave-records),
+ body.portal-page #form48ReportCard[data-form48-tab="reports"]>:is(.form48-extra-heading,#form48DailyInsights,#form48GateIntelligence,#form48AdvancedSettings,#form48SignatoryHome,#form48SignatoryShortcut,#form48SchoolSignatories){display:none!important}
+ body.portal-page #form48ReportCard[data-form48-tab="leave"]>:is(.form48-tools,#form48Feedback,#form48SummaryStrip,#form48PreviewToolbar,#form48PrintArea,.form48-extra-heading,#form48DailyInsights,#form48GateIntelligence,#form48AdvancedSettings,#form48SignatoryHome,#form48SignatoryShortcut,#form48SchoolSignatories),
+ body.portal-page #form48ReportCard[data-form48-tab="leave"] :is(#form48BatchPrint,#form48BatchPrintPrepared,#form48FilterForm>label:first-child,#form48FilterForm>button){display:none!important}
+ body.portal-page #form48ReportCard[data-form48-tab="leave"]>#form48FilterForm{grid-template-columns:minmax(0,240px)!important}
+ body.portal-page #form48ReportCard[data-form48-tab="review"]>:is(#form48BatchPanel,#form48PreviewToolbar,#form48PrintArea,#form48SignatoryHome,#form48SignatoryShortcut,#form48SchoolSignatories),
+ body.portal-page #form48ReportCard[data-form48-tab="review"] :is(#form48BatchToggle,#form48Print,#smartAttendanceHours,#form48ScheduleDetails,.form48-school-default-actions,#form48ReviewOpen){display:none!important}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>:is(#form48BatchPanel,#form48Feedback,#form48SummaryStrip,#form48PreviewToolbar,#form48PrintArea,.form48-extra-heading,#form48GateIntelligence),
+ body.portal-page #form48ReportCard[data-form48-tab="config"] :is(#form48BatchToggle,#form48FilterForm>button,#form48ReviewDays,.form48-monthly-review-note,.form48-monthly-review-actions),
+ body.portal-page #form48ReportCard[data-form48-tab="config"] #smartAttendanceOverview>:not(#smartAttendanceHours){display:none!important}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48DailyInsights{order:6}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48SchoolSignatories{order:7}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48SignatoryShortcut{order:8}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48AdvancedSettings{order:9}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48FilterForm{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)!important}
+ body.portal-page #form48ReportCard[data-form48-tab="review"]>#form48FilterForm{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) auto}
+}
+@media screen and (max-width:760px){
+ #form48WorkspaceNav button{flex-direction:column;gap:4px;font-size:11px;min-height:48px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-staff{grid-template-columns:minmax(0,1fr)}
+ body.portal-page #form48ReportCard[data-form48-tab="review"]>#form48FilterForm{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body.portal-page #form48ReportCard[data-form48-tab="review"]>#form48FilterForm>button[type=submit]{grid-column:1/-1}
+}
+@media screen and (max-width:580px){
+ body.portal-page #form48ReportCard[data-form48-tab]>.form48-heading{padding:10px;gap:5px!important}
+ body.portal-page #form48ReportCard[data-form48-tab] #form48OpenHours{min-height:40px!important;min-block-size:40px!important}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48FilterForm{grid-template-columns:minmax(0,1fr)!important}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-actions button{flex:1 1 135px;width:auto}
+}
+@media(prefers-reduced-motion:reduce){#form48WorkspaceNav button{transition:none}}
+@media print{#form48WorkspaceNav,#form48BatchStatus{display:none!important}}

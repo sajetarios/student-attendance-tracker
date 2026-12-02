@@ -30,6 +30,9 @@
   };
   const selected=new Set();
   let staff=[],defaults=null,busy=false;
+  const card=$('form48ReportCard'),nav=$('form48WorkspaceNav');
+  const output=$('form48PrintArea'),printButton=$('form48Print'),prepared=$('form48BatchPrintPrepared');
+  const refreshPreparedPrint=()=>{if(prepared)prepared.disabled=printButton.disabled||output.hidden||!output.querySelector('.form48-batch-sheet');};
   const say=(message,error=false)=>{feedback.textContent=message;feedback.classList.toggle('is-error',error);};
   async function refreshLeaves(){
    const month=$('form48Month').value,records=$('form48LeaveRecords');
@@ -68,7 +71,7 @@
    }catch(err){records.textContent='Unable to load approved leave records: '+err.message;}
   }
   $('form48RefreshLeaves').addEventListener('click',refreshLeaves);
-  $('form48Month').addEventListener('change',()=>{if(!panel.hidden)refreshLeaves();});
+  $('form48Month').addEventListener('change',()=>{if(!panel.hidden&&(!nav||card.dataset.form48Tab==='leave'))refreshLeaves();});
   const visible=()=>staff.filter(s=>String(s.displayName+' '+s.role).toLowerCase().includes(filter.value.trim().toLowerCase()));
   const draw=()=>{
    const rows=visible();
@@ -81,7 +84,9 @@
      if(check.checked)selected.add(employee.userId);else selected.delete(employee.userId);
      badge.textContent=selected.size+' selected';
     });
-    name.textContent=employee.displayName+' · '+employee.role.replaceAll('_',' ');
+    const title=document.createElement('strong'),role=document.createElement('small');
+    title.textContent=employee.displayName;role.textContent=employee.role.replaceAll('_',' ');
+    name.className='form48-person-label';name.append(title,role);
     label.append(check,name);chunk.append(label);
    }
    host.append(chunk);badge.textContent=selected.size+' selected';
@@ -103,11 +108,55 @@
   if(Array.isArray(window.attendigoForm48Staff))onStaff(window.attendigoForm48Staff);
   search.addEventListener('input',filterEmployeeOptions);
   filter.addEventListener('input',draw);
+  const setBatchOpen=open=>{
+   panel.hidden=!open;
+   toggle.setAttribute('aria-expanded',String(open));
+   toggle.textContent=open?'Hide bulk selection':'Bulk DTR reports';
+  };
   toggle.addEventListener('click',()=>{
-   panel.hidden=!panel.hidden;
-   toggle.setAttribute('aria-expanded',String(!panel.hidden));
-   if(!panel.hidden){filter.focus();refreshLeaves();}
+   setBatchOpen(panel.hidden);
+   if(!panel.hidden)filter.focus();
   });
+  // Presentation only: retain the original forms, API calls and authorization.
+  let selectionMode='';
+  const switchTab=tab=>{
+   if(!nav||busy||!['reports','review','leave','config'].includes(tab))return;
+   if(tab==='reports'||tab==='leave'){
+    if(selectionMode&&selectionMode!==tab){
+     selected.clear();$('form48LeaveCertified').checked=false;draw();
+    }
+    selectionMode=tab;
+    setBatchOpen(true);
+    panel.querySelector('.form48-batch-heading h4').textContent=tab==='leave'?'Record approved leave':'Bulk DTR reports';
+    panel.querySelector('.form48-batch-heading p').textContent=tab==='leave'?'Document previously authorized leave periods.':'Choose personnel for one consolidated report preview.';
+    panel.setAttribute('aria-label',tab==='leave'?'Approved leave documentation':'Bulk DTR reports');
+   }
+   card.dataset.form48Tab=tab;
+   nav.querySelectorAll('[data-form48-tab]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.form48Tab===tab)));
+   if(tab==='leave'){say('Select personnel and enter the approved leave dates.');refreshLeaves();}
+   else if(tab==='reports'){say('Select up to 25 employees for each report preview.');}
+   else {
+    const advanced=$('form48AdvancedSettings'),daily=$('form48DailyInsights'),schoolHours=$('smartAttendanceHours');
+    advanced.open=true;daily.open=true;
+    if(schoolHours)schoolHours.open=tab==='config';
+    if(tab==='config')$('form48ScheduleDetails').open=true;
+    $('form48AdvancedTitle').textContent=tab==='config'?'Employee work schedule':'Monthly attendance review';
+    $('form48AdvancedHint').textContent=tab==='config'?'Prescribed hours and school defaults':'Select employee and month; preview to load review items';
+    say(tab==='config'?'Configure authorized work hours and the DTR verifier.':'Choose an employee to inspect monthly attendance and daily evidence.');
+   }
+  };
+  if(nav){
+   nav.hidden=false;
+   nav.addEventListener('click',event=>{const button=event.target.closest('button[data-form48-tab]');if(button)switchTab(button.dataset.form48Tab);});
+   $('form48OpenHours')?.addEventListener('click',()=>switchTab('config'),true);
+   $('form48ReviewOpen')?.addEventListener('click',()=>switchTab('review'),true);
+   prepared?.addEventListener('click',()=>{refreshPreparedPrint();if(!prepared.disabled)printButton.click();});
+   const printObserver=new MutationObserver(refreshPreparedPrint);
+   printObserver.observe(output,{childList:true,attributes:true,attributeFilter:['hidden']});
+   printObserver.observe(printButton,{attributes:true,attributeFilter:['disabled']});
+   switchTab('reports');
+   refreshPreparedPrint();
+  }
   $('form48BatchSelectVisible').addEventListener('click',()=>{
    const rows=visible();
    if(rows.length+selected.size>50){say('Filter the directory to select up to 50 employees per leave batch.',true);return;}
@@ -230,9 +279,13 @@
     }
     const area=$('form48PrintArea');
     area.innerHTML=pages.join('')+'<p class="form48-preview-note">Batch prepared from verified DTR punches. Draft reports require verification and authorized signatures.</p>';
-    area.hidden=false;$('form48Print').disabled=false;
+    area.dataset.copyView='both';
+    $('form48SummaryStrip').hidden=true;
+    const toolbar=$('form48PreviewToolbar');
+    if(toolbar){toolbar.hidden=false;toolbar.querySelectorAll('button[data-form48-copy]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.form48Copy==='both')));}
+    area.hidden=false;$('form48Print').disabled=false;refreshPreparedPrint();
     say('Prepared '+pages.length+' employee DTRs (office + employee copies). '+
-     problems.length+' need schedule or attendance review. Use Print / Save PDF after checking the preview.');
+     problems.length+' need schedule or attendance review. Use Print prepared DTRs / Save PDF after checking the preview.');
    }catch(err){say('Batch preview not completed: '+err.message,true);}
    finally{busy=false;$('form48BatchPrint').disabled=false;}
   });
