@@ -139,3 +139,18 @@ test('reviewed historical departure and documented lunch return are not open exc
  assert.equal(review(early).reviewCount,1,'An unrelated morning boundary anomaly remains open');
  assert.equal(result.verifiedGateEvents,3,'Resolved physical scan remains in the scan count');
 });
+
+test('overnight authorization exposes the exact reason and reporting period without changing gate or DTR data',()=>{
+ const result=review({gate:[gate('teacher1','TIME_IN','07:02'),gate('teacher1','TIME_OUT','09:01'),gate('teacher1','TIME_IN','09:29')],
+  dtr:[dtr('teacher1','AM_IN','07:02')],
+  ob:[{staffUserId:'teacher1',start:'00:00',end:'00:02',crossDay:true,startLocal:'2026-11-19 23:30',endLocal:'2026-11-20 00:02'},
+      {staffUserId:'teacher1',start:'08:28',end:'10:28',crossDay:false}]});
+ assert.equal(result.reviewCount,1);
+ assert.deepEqual(result.items[0].review,['OB_INTERVAL_AMBIGUOUS']);
+ assert.equal(result.items[0].crossDayObIntervals.length,1);
+ assert.equal(result.items[0].crossDayObIntervals[0].startLocal,'2026-11-19 23:30');
+ assert.equal(result.items[0].crossDayObIntervals[0].endLocal,'2026-11-20 00:02');
+ assert.equal(result.items[0].gateCount,3);
+ assert.equal(result.items[0].dtrCount,1);
+ assert.equal(result.safeToApply,false);
+});

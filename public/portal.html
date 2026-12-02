@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="/staff-lunch.css?v=8">
   <link rel="stylesheet" href="/staff-ob.css?v=2">
   <link rel="stylesheet" href="/department-workspace.css?v=1">
-  <link rel="stylesheet" href="/form48-report.css?v=21">
+  <link rel="stylesheet" href="/form48-report.css?v=22">
   <link rel="stylesheet" href="/smart-attendance-overview.css?v=5">
   <link rel="stylesheet" href="/my-gate-insights.css?v=4">
   <link rel="stylesheet" href="/portal.css?v=0.9.121"><link rel="stylesheet" href="/attendigo-brand-polish.css?v=2"><link rel="stylesheet" href="/parent-admin.css?v=8">
@@ -2124,6 +2124,12 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 <button type="button" data-form48-tab="leave" aria-pressed="false"><span class="form48-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18m-13 5 3 3 5-5"/></svg></span>Approved leave</button>
                 <button type="button" data-form48-tab="config" aria-pressed="false"><span class="form48-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h5m4 0h7M4 17h9m4 0h3"/><circle cx="11" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg></span>Configuration</button>
               </nav>
+              <nav id="form48SettingsNav" class="form48-settings-nav" aria-label="Configuration sections" hidden>
+                <button type="button" data-form48-setting="school" aria-pressed="true"><strong>School defaults</strong><small>Set once for all staff</small></button>
+                <button type="button" data-form48-setting="employee" aria-pressed="false"><strong>Employee overrides</strong><small>Only for different hours</small></button>
+                <button type="button" data-form48-setting="verifier" aria-pressed="false"><strong>Report verifier</strong><small>School-wide certification</small></button>
+              </nav>
+              <p id="form48SettingsHint" class="form48-settings-hint" hidden></p>
               <details id="form48DailyInsights" class="form48-daily-insights"><summary><span>Daily attendance</span><small>School-wide exceptions</small></summary>
               <section id="smartAttendanceOverview" class="smart-attendance-overview" aria-label="Smart attendance daily overview">
                 <div class="smart-attendance-head">
@@ -2140,7 +2146,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 </div>
                 <div id="smartAttendanceCounts" class="smart-attendance-counts" aria-live="polite">
                   <div><span>Verified gate scans</span><strong id="smartAttendanceScans">—</strong></div>
-                  <div><span>Needs checking</span><strong id="smartAttendanceReviewCount">—</strong></div>
+                  <button type="button" id="smartAttendanceReviewJump" class="smart-attendance-review-jump" aria-controls="smartAttendanceItems" disabled><span>Needs checking</span><strong id="smartAttendanceReviewCount">—</strong><small>View reasons ↓</small></button>
                   <div><span>Staff with missing times</span><strong id="smartAttendancePendingCount">—</strong></div>
                 </div>
                 <p id="smartAttendanceStatus" role="status" aria-live="polite">Loading today's verified attendance…</p>
@@ -2153,8 +2159,9 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 <details id="smartAttendanceHours" class="smart-attendance-hours">
                   <summary>School working hours <small id="smartAttendanceHoursSummary">Checking school setup…</small></summary>
                   <div class="smart-attendance-hours-body">
-                    <p>Default hours for staff without an individual schedule.</p>
-                    <label class="smart-hours-preset" id="smartHoursWorkdaysLabel" hidden>Approved working days<select id="smartHoursWorkdays"><option value="">Choose approved workdays</option><option value="weekdays">Monday–Friday</option></select><small>For custom days, use the detailed work schedule settings.</small></label>
+                    <p>Set the school schedule once. Employees inherit it unless they have a saved individual override.</p>
+                    <label class="smart-hours-preset" id="smartHoursWorkdaysLabel">Approved working days<select id="smartHoursWorkdays"><option value="">Choose approved workdays</option><option value="weekdays">Monday–Friday</option><option value="custom">Custom working days</option></select></label>
+                    <fieldset id="smartHoursCustomDays" class="smart-hours-day-picker" hidden><legend>Choose authorized workdays</legend><label><input type="checkbox" id="smartHoursDay1"> Mon</label><label><input type="checkbox" id="smartHoursDay2"> Tue</label><label><input type="checkbox" id="smartHoursDay3"> Wed</label><label><input type="checkbox" id="smartHoursDay4"> Thu</label><label><input type="checkbox" id="smartHoursDay5"> Fri</label><label><input type="checkbox" id="smartHoursDay6"> Sat</label><label><input type="checkbox" id="smartHoursDay0"> Sun</label></fieldset>
                     <label class="smart-hours-preset" for="smartHoursPreset">Approved hours
                       <select id="smartHoursPreset">
                         <option value="">Select an approved schedule</option>
@@ -2171,11 +2178,15 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                       <label>PM In <input id="smartHoursPmIn" type="time"></label>
                       <label>PM Out <input id="smartHoursPmOut" type="time"></label>
                     </div>
+                    <fieldset id="smartHoursSaturday" class="smart-hours-saturday" hidden><legend>Saturday hours</legend><div class="smart-attendance-hours-grid">
+                      <label>AM In <input id="smartHoursSatAmIn" type="time"></label><label>AM Out <input id="smartHoursSatAmOut" type="time"></label>
+                      <label>PM In <input id="smartHoursSatPmIn" type="time"></label><label>PM Out <input id="smartHoursSatPmOut" type="time"></label>
+                    </div></fieldset>
                     <div class="smart-attendance-hours-actions">
                       <button type="button" class="primary-button" id="smartHoursSave" disabled>Save school working hours</button>
                       <span id="smartHoursFeedback" role="status" aria-live="polite">Loading school settings…</span>
                     </div>
-                    <p>Individual schedules override defaults. Existing punches are unchanged.</p>
+                    <p>Saving changes only the school defaults. Existing attendance punches are unchanged.</p>
                   </div>
                 </details>
               </section>
@@ -2228,7 +2239,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
               </section>
               <div class="form48-extra-heading"><strong>Attendance review</strong><small>Verified evidence and exceptions</small><button id="form48MissingScanAudit" type="button" class="outline-button" hidden>Missing scan audit</button></div>
               <details id="form48GateIntelligence" class="form48-gate-intelligence">
-                <summary><span>Scan evidence</span><small>Gate scans, OB and time-slot matches</small></summary>
+                <summary><span>Scan evidence</span><small>Exact reasons, gate timeline and official DTR</small></summary>
                 <div class="form48-intelligence-body">
                   <p>Only authorized verification changes the official DTR.</p>
                   <div class="form48-intelligence-controls">
@@ -2317,7 +2328,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 <div id="form48ReviewDays" class="form48-review-days" hidden></div>
                 <p class="form48-draft-notice form48-monthly-review-note">Save monthly absence and excusal reviews here. Verified punches remain unchanged.</p>
                 <div class="form48-schedule-actions form48-monthly-review-actions"><button id="form48SaveDraft" type="button" class="primary-button">Save monthly reviews</button></div>
-                <div class="form48-schedule-actions form48-school-default-actions">
+                <div class="form48-schedule-actions form48-school-default-actions" hidden>
                   <button id="form48SaveSchoolDefaults" type="button" class="outline-button" disabled>Use these hours as school defaults</button>
                 </div>
                 </div>
@@ -2848,9 +2859,9 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/teacher-dashboard.js?v=1" defer></script>
   <script src="/teacher-teaching-overview.js?v=4" defer></script>
   <script src="/form48-report.js?v=26" defer></script>
-  <script src="/form48-intelligence.js?v=4" defer></script>
-  <script src="/smart-attendance-overview.js?v=5" defer></script>
-  <script src="/form48-bulk-ui.js?v=6" defer></script>
+  <script src="/form48-intelligence.js?v=5" defer></script>
+  <script src="/smart-attendance-overview.js?v=6" defer></script>
+  <script src="/form48-bulk-ui.js?v=7" defer></script>
   <script src="/teacher-roster-popover.js?v=2" defer></script>
   <script src="/sardo-monitor.js?v=2" defer></script><script src="/parent-dashboard.js?v=4" defer></script>
   <script src="/platform-ai-ui.js?v=2" defer></script>

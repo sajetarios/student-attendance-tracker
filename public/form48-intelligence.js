@@ -88,10 +88,14 @@
     '<li>'+esc(reasons[reason]||'Unrecognized review reason. Ask the School Administrator to verify the source.')+'</li>'
    ).join('')+'</ul>':
     '<p class="form48-intelligence-empty">No unresolved gate exceptions in the available evidence.'+(options?.documentedReturn&&!verified.PM_IN?' PM Time-In is documented, not an official punch.':'')+'</p>';
+   const crossDay=Array.isArray(data.crossDayObIntervals)?data.crossDayObIntervals:[];
+   const context=crossDay.length?'<section class="form48-review-context"><h5>Why Smart Attendance needs checking</h5>'+
+    '<p>Approved OB crosses a reporting date. Review the authorization and completion separately; this does not mean a gate entry or exit is incorrect.</p>'+
+    '<ul>'+crossDay.map(x=>'<li>'+esc(x.startLocal||'Unknown start')+' → '+esc(x.endLocal||'Unknown end')+'</li>').join('')+'</ul></section>':'';
    const count=Number(data.gateEventCount)||0,obCount=Number(data.approvedObCount)||0;
    const allowed=(options?.status==='ELIGIBLE'&&Array.isArray(options.candidates))
     ?options.candidates.filter(c=>slotNames[c.slot]&&/^[0-9a-f-]{36}$/i.test(c.eventId||'')):[];
-   const evidence=Array.isArray(options?.gateEvents)&&options.gateEvents.length?'<h5>Original gate movements</h5><ul class="form48-intelligence-flags">'+options.gateEvents.map(e=>'<li>'+esc(e.time)+' · '+esc(e.eventType==='TIME_IN'?'Recorded entry':'Recorded exit')+'</li>').join('')+'</ul>':'';
+   const evidence=Array.isArray(options?.gateEvents)&&options.gateEvents.length?'<h5>Original gate movements</h5><ol class="form48-gate-timeline">'+options.gateEvents.map(e=>'<li><strong>'+esc(e.time)+'</strong><span>'+esc(e.eventType==='TIME_IN'?'Recorded entry':'Recorded exit')+'</span></li>').join('')+'</ol>':'';
    const approval=allowed.length?
     '<section class="form48-approval-panel" aria-label="Verify verified gate times for DTR">'+
     '<h5>Verify &amp; Apply to DTR</h5>'+
@@ -106,10 +110,10 @@
      ?'<p class="form48-intelligence-disclaimer">One-click DTR verification unavailable: '+esc(reasons[options.reason]||'Further attendance review is required.')+'</p>':'');
    host.innerHTML='<div class="form48-intelligence-counts">'+esc(count)+' verified gate movement(s) · '+
     esc(obCount)+' approved OB interval(s) · '+esc(data.date||day.value)+'</div>'+
-    '<div class="form48-intelligence-slots">'+slotMarkup+'</div>'+
+    context+'<h5>'+(reviews.length?'Evidence requiring attention':'Review status')+'</h5>'+flags+
+    '<h5>Official DTR slots</h5><div class="form48-intelligence-slots">'+slotMarkup+'</div>'+
     evidence+(options?.resolvedDirection?'<p>Historical gate direction reviewed; original scan preserved and official departure verified.</p>':'')+
     (allowed.some(c=>c.requiresDirectionConfirmation)?'<p>The last scan was recorded as entry. Confirm independent evidence of departure before applying the original time; the clock alone does not establish direction.</p>':'')+
-    '<h5>'+(reviews.length?'Evidence requiring attention':'Review status')+'</h5>'+flags+
     (count===0?'<p class="form48-intelligence-empty">No gate evidence was found for this date. This is not proof of absence.</p>':'')+
     approval+
     '<p class="form48-intelligence-disclaimer">Read-only evidence preview. Suggestions alone are not official Form 48 punches or proof of completed OB. No record was changed by this preview.</p>';

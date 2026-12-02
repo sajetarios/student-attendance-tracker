@@ -161,6 +161,21 @@
   });
   // Presentation only: retain the original forms, API calls and authorization.
   let selectionMode='';
+  const settingsNav=$('form48SettingsNav'),settingsHint=$('form48SettingsHint');
+  const settingsCopy={
+   school:'School-wide schedule. Set approved hours once; personnel inherit these defaults.',
+   employee:'Choose an employee only when their authorized work schedule differs from the school defaults. Changes apply across months.',
+   verifier:'Set the DTR verifying officer once. The school head is managed in School Identity.'
+  };
+  const switchSettings=section=>{
+   if(!settingsNav||!Object.hasOwn(settingsCopy,section))return;
+   card.dataset.form48Setting=section;
+   settingsNav.querySelectorAll('[data-form48-setting]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.form48Setting===section)));
+   if(settingsHint)settingsHint.textContent=settingsCopy[section];
+   if(section==='school'){$('form48DailyInsights').open=true;$('smartAttendanceHours').open=true;}
+   if(section==='employee'){$('form48AdvancedSettings').open=true;$('form48ScheduleDetails').open=true;}
+   if(section==='verifier'&&schoolSigners)schoolSigners.open=true;
+  };
   const switchTab=tab=>{
    if(!nav||busy||!['reports','review','leave','config'].includes(tab))return;
    if(tab==='reports'||tab==='leave'){
@@ -176,6 +191,9 @@
     panel.setAttribute('aria-label',tab==='leave'?'Approved leave documentation':'Bulk DTR reports');
    }
    card.dataset.form48Tab=tab;
+   if(settingsNav)settingsNav.hidden=tab!=='config';
+   if(settingsHint)settingsHint.hidden=tab!=='config';
+   if(tab==='config')switchSettings('school');
    $('form48FilterForm').querySelector('button[type=submit]').textContent=tab==='review'?'Load monthly review':'Preview individual';
    if(tab==='reports'||tab==='leave')draw();
    nav.querySelectorAll('[data-form48-tab]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.form48Tab===tab)));
@@ -183,19 +201,18 @@
    else if(tab==='reports'){say(output.hidden?'Select up to 25 personnel per batch.':'Preview ready. Review draft reports before printing.');}
    else {
     const advanced=$('form48AdvancedSettings'),daily=$('form48DailyInsights'),schoolHours=$('smartAttendanceHours');
-    advanced.open=true;daily.open=true;
-    if(tab==='config'&&schoolSigners)schoolSigners.open=true;
+    advanced.open=tab==='review';daily.open=true;
     if(schoolHours)schoolHours.open=tab==='config';
-    if(tab==='config')$('form48ScheduleDetails').open=true;
     $('form48AdvancedTitle').textContent=tab==='config'?'Employee work schedule':'Monthly attendance review';
-    $('form48AdvancedHint').textContent=tab==='config'?'Prescribed hours and school defaults':'Select employee and month; preview to load review items';
+    $('form48AdvancedHint').textContent=tab==='config'?'Individual exception to school defaults':'Select employee and month; preview to load review items';
     say('');
    }
   };
   if(nav){
    nav.hidden=false;
    nav.addEventListener('click',event=>{const button=event.target.closest('button[data-form48-tab]');if(button)switchTab(button.dataset.form48Tab);});
-   $('form48OpenHours')?.addEventListener('click',()=>switchTab('config'),true);
+   settingsNav?.addEventListener('click',event=>{const button=event.target.closest('button[data-form48-setting]');if(button&&!busy)switchSettings(button.dataset.form48Setting);});
+   $('form48OpenHours')?.addEventListener('click',()=>{switchTab('config');switchSettings('school');},true);
    $('form48ReviewOpen')?.addEventListener('click',()=>switchTab('review'),true);
    prepared?.addEventListener('click',()=>{refreshPreparedPrint();if(!prepared.disabled)printButton.click();});
    leaveToggle?.addEventListener('click',()=>{setLeaveEntry(entry.hidden);if(!entry.hidden)filter.focus();});
@@ -232,6 +249,7 @@
    }
   }
   fetchDefaults();
+  document.addEventListener('attendigo:form48-defaults-saved',()=>{if(!busy)void fetchDefaults();});
   schoolSigners?.addEventListener('input',event=>{
    if(Object.values(signatoryFields).includes(event.target))
     saySignatories('Unsaved changes. Save to apply to all staff and months.');

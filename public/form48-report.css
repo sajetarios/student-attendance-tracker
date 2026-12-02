@@ -823,3 +823,52 @@
 }
 @media(prefers-reduced-motion:reduce){#form48WorkspaceNav button{transition:none}}
 @media print{#form48WorkspaceNav,#form48BatchStatus,#form48PreviewPages{display:none!important}}
+
+/* Actionable review and single-purpose configuration panels. */
+@media screen {
+ #form48SettingsNav[hidden],#form48SettingsHint[hidden],#smartHoursCustomDays[hidden],#smartHoursSaturday[hidden],
+ #form48ReportCard .form48-school-default-actions[hidden]{display:none!important}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48SettingsNav{order:2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48SettingsHint{order:3;margin:0;font-size:13px;color:var(--f48-muted);line-height:1.5}
+ #form48SettingsNav button{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;gap:3px;padding:10px;min-height:56px;min-width:0;width:100%;box-sizing:border-box;border:1px solid var(--f48-line);border-radius:9px;background:var(--f48-panel);color:inherit;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+ #form48SettingsNav button[aria-pressed=true]{border-color:var(--f48-accent);box-shadow:inset 0 0 0 1px var(--f48-accent)}
+ #form48SettingsNav button small{font-weight:400;font-size:11px;color:var(--f48-muted)}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48DailyInsights{order:4}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48FilterForm{order:4;grid-template-columns:minmax(0,1fr)!important}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>.form48-tools{order:5}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48Feedback{order:6}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48AdvancedSettings{order:7}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48SchoolSignatories{order:4}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48SignatoryShortcut{order:5}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48BatchStatus,
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48FilterForm>label:nth-child(2),
+ body.portal-page #form48ReportCard[data-form48-tab="config"]:not([data-form48-setting="school"])>#form48DailyInsights,
+ body.portal-page #form48ReportCard[data-form48-tab="config"]:not([data-form48-setting="employee"])>:is(#form48FilterForm,.form48-tools,#form48Feedback,#form48AdvancedSettings),
+ body.portal-page #form48ReportCard[data-form48-tab="config"]:not([data-form48-setting="verifier"])>:is(#form48SchoolSignatories,#form48SignatoryHome,#form48SignatoryShortcut){display:none!important}
+ #form48ReportCard :is(.smart-hours-day-picker,.smart-hours-saturday){min-width:0;max-width:100%;box-sizing:border-box;border:1px solid var(--f48-line);padding:10px;margin:12px 0;border-radius:9px}
+ #form48ReportCard .smart-hours-day-picker{display:flex;flex-wrap:wrap;gap:8px}
+ #form48ReportCard .smart-hours-day-picker label{display:flex;align-items:center;gap:5px;padding:6px 10px;border:1px solid var(--f48-line);border-radius:8px;min-height:40px}
+ #form48ReportCard :is(.smart-attendance-hours-grid,.form48-hour-inputs)>label{min-width:0!important;max-width:100%;box-sizing:border-box}
+ #form48ReportCard :is(.smart-attendance-hours-grid,.form48-hour-inputs) input[type=time]{display:block;box-sizing:border-box!important;inline-size:100%!important;min-inline-size:0!important;max-inline-size:100%!important;width:100%!important;min-width:0!important;max-width:100%!important;font-size:16px!important;min-height:44px}
+ #form48ReportCard .smart-attendance-review-jump{display:grid;align-content:start;justify-items:start;gap:5px;padding:9px;border:1px solid var(--f48-line);border-radius:8px;background:var(--f48-soft);color:inherit;text-align:left;min-width:0;width:100%;box-sizing:border-box;white-space:normal;cursor:pointer}
+ #form48ReportCard .smart-attendance-review-jump:not(:disabled){border-color:#bf8a26}
+ #form48ReportCard .smart-attendance-review-jump small{font-size:11px;color:var(--f48-muted)}
+ #form48ReportCard .smart-attendance-review-jump:disabled small{visibility:hidden}
+ #form48ReportCard .smart-attendance-person[data-review-status="review"]{border:1px solid var(--f48-line);border-inline-start:3px solid #bf8a26;border-radius:9px;padding:10px}
+ #form48ReportCard .smart-attendance-person:focus-visible{outline:2px solid var(--f48-accent);outline-offset:2px}
+ #form48ReportCard .smart-attendance-reasons{margin:8px 0 2px;padding:8px 10px;background:var(--f48-soft);border-radius:7px;border-inline-start:2px solid #bf8a26}
+ #form48ReportCard .smart-attendance-reasons strong{font-size:13px;line-height:1.4}
+ #form48ReportCard .smart-attendance-reasons strong:not(:first-child){margin-top:8px}
+ #form48ReportCard .smart-attendance-reasons .smart-attendance-period{font-weight:700;color:inherit;overflow-wrap:anywhere}
+ #form48ReportCard .form48-review-context{padding:10px 12px;border-inline-start:3px solid #bf8a26;border-radius:8px;background:var(--f48-soft);margin:10px 0}
+ #form48ReportCard .form48-review-context h5{margin:0 0 6px}
+ #form48ReportCard .form48-gate-timeline{padding:0 0 0 16px;list-style:none;border-inline-start:2px solid var(--f48-line);margin:8px 0 16px}
+ #form48ReportCard .form48-gate-timeline li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 0;position:relative}
+ #form48ReportCard .form48-gate-timeline li:before{content:"";width:9px;height:9px;position:absolute;inset-inline-start:-22px;border-radius:50%;background:var(--f48-accent)}
+ #form48ReportCard .form48-gate-timeline li strong{font-variant-numeric:tabular-nums;min-width:48px}
+}
+@container form48 (max-width:520px){
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48SettingsNav{grid-template-columns:minmax(0,1fr)}
+ #form48SettingsNav button{min-height:44px}
+}
+@media print{#form48SettingsNav,#form48SettingsHint{display:none!important}}

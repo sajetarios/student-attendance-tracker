@@ -72,7 +72,7 @@ function buildSmartOverview({date,staff=[],schedules=[],defaults=null,gate=[],dt
   health[status]++;
   items.push({staffUserId:id,name:String(person.displayName||'Staff member'),role:person.role,
    status,message,gateCount:gateRows.length,dtrCount:count,documentedCount:[...documentedSlots].filter(slot=>!verified[slot]).length,approvedObCount:obRows.length,
-   review:reasons,suggestions:Object.keys(result.suggestions||{}).length});
+   review:reasons,crossDayObIntervals:obRows.filter(x=>x.crossDay).map(x=>({startLocal:x.startLocal,endLocal:x.endLocal,start:x.start,end:x.end})),suggestions:Object.keys(result.suggestions||{}).length});
  }
  const order={review:0,pending:1,info:2};
  items.sort((a,b)=>order[a.status]-order[b.status]||a.name.localeCompare(b.name));
