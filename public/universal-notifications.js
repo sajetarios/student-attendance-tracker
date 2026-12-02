@@ -92,6 +92,11 @@
     return item?.requestType==='MEMORANDUM'&&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(item.requestId||''));
   }
+  function statusText(item){
+    const status=String(item.status||'');
+    if(String(item.requestType||'').toUpperCase()==='LEAVE')return ({PENDING_HEAD:'Awaiting Department Head Recommendation',PENDING_ADMIN:'Awaiting Principal Approval',PENDING_EXTERNAL:'Awaiting Official Approval',REJECTED:'Disapproved',DECLINED_HEAD:'Declined by Department Head',CANCELLED:'Withdrawn'}[status]||status.replace(/_/g,' '));
+    return status.replace(/_/g,' ');
+  }
   function destination(item){
     if(isSchoolMemo(item))return 'memo';
     if(['STAFF_OB','OFFICIAL_BUSINESS'].includes(item.requestType)&&user.role==='PRINCIPAL')return 'staffObPrincipal';
@@ -119,7 +124,7 @@
     const dest=destination(item);if(!dest)return false;
     const click=id=>{const el=document.getElementById(id);if(!el||el.hidden)return false;el.click();return true;};
     const go=view=>{const nav=document.querySelector('.nav-item[data-view="'+view+'"]');if(nav&&!nav.hidden){nav.click();return true;}return false;};
-    if(dest?.hash==='#leaveApprovals'&&user.role==='PRINCIPAL'){const tab=document.querySelector('[data-section="priorities"]');if(!tab)return false;tab.click();document.getElementById('leaveApprovals')?.scrollIntoView({block:'start'});return true;}
+    if(dest?.hash==='#leaveApprovals'&&user.role==='PRINCIPAL'){const tab=document.querySelector('[data-section="priorities"]');if(!tab)return false;window.AttendigoLeaveInbox?.focusRequest?.(item.requestId);tab.click();document.getElementById('leaveApprovals')?.scrollIntoView({block:'start'});return true;}
     if(dest==='staffObPrincipal'){const tab=document.querySelector('[data-section="priorities"]');if(!tab)return false;tab.click();document.getElementById(['PENDING','PENDING_ADMIN'].includes(item.status)?'principalObPending':'principalObHistory')?.click();document.getElementById('principalObApprovalList')?.scrollIntoView({block:'start'});return true;}
     if(dest==='staffObOwn')return go(user.role==='SCHOOL_ADMIN'?'myGateAttendance':'officialBusiness');
     if(dest==='lunchReviewHead'){if(!go('lunchQrAdmin'))return false;document.getElementById('staffLunchPendingList')?.scrollIntoView({block:'center'});document.getElementById('staffLunchPendingRefresh')?.click();return true;}
@@ -138,10 +143,15 @@
     if(dest==='memo'){if(!window.AttendigoSchoolMemos?.open)return false;window.AttendigoSchoolMemos?.open?.(item.requestId);return true;}
     const view=dest.searchParams.get('view')||dest.hash.slice(1);
     if(dest.pathname!==location.pathname){location.assign(dest.pathname+dest.search+dest.hash);return true;}
-    if(!view)return true;
+    if(!view)return false;
     if(view==='studentAccounts')return click('studentAccountsTab')||go('studentAccounts');
     if(view==='guardians'){if(window.AttendigoGuardian?.openApprovals&&user.role==='SCHOOL_ADMIN'){window.AttendigoGuardian.openApprovals();return true;}return go('students');}
-    if(view==='leaveManagement'){if(item.category==='APPROVAL'&&(user.role==='SCHOOL_ADMIN'||user.role==='DEPARTMENT_HEAD'))return click('staffLeaveReviewNav');return click('staffLeaveNav');}
+    if(view==='leaveManagement'){
+      const review=item.category==='APPROVAL'&&['SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user.role);
+      if(window.AttendigoStaffLeave?.openRequest&&item.requestId)return window.AttendigoStaffLeave.openRequest(item.requestId,review);
+      if(review)return click(user.role==='SCHOOL_ADMIN'?'staffLeaveNav':'staffLeaveReviewNav');
+      return click('staffLeaveNav');
+    }
     if(view==='specialPrograms')return user.role==='SCHOOL_ADMIN'?click('academicAdminNav'):go('students');
     return go(view);
   }
@@ -162,8 +172,8 @@
     const when = text('small', 'universal-detail-when', fmt(item.updatedAt || item.createdAt));
     card.append(heading, message);
     if (item.status) {
-      const status = String(item.status).replace(/_/g, ' ').toLowerCase();
-      card.append(text('p', 'universal-detail-status', 'Status: ' + status.charAt(0).toUpperCase() + status.slice(1)));
+      const status = statusText(item);
+      card.append(text('p', 'universal-detail-status', 'Status: ' + status));
     }
     if (item.requestId) card.append(text('p', 'universal-detail-ref', 'Request reference: ' + item.requestId));
     card.append(when);
@@ -195,15 +205,24 @@
     detail.hidden = false;
     closeButton.focus();
   }
+  let openingItem=false;
   async function openItem(item) {
-    if (!item.readAt) {
-      try { await api('/' + encodeURIComponent(item.notificationId) + '/read', {method: 'PATCH'}); }
-      catch { /* Preserve notification content during a temporary outage. */ }
-    }
+    if(openingItem)return;
+    openingItem=true;
     closePanel();
     if (modal) modal.hidden = true;
-    showDetails(item);
-    await refresh(false).catch(() => {});
+    try {
+      if (!item.readAt) {
+        try { await api('/' + encodeURIComponent(item.notificationId) + '/read', {method: 'PATCH'}); }
+        catch { /* Preserve notification content during a temporary outage. */ }
+      }
+      // Direct navigation for recognized, role-scoped destinations. Keep informational
+      // messages and unavailable or removed destinations readable as a safe fallback.
+      let opened=false;
+      try { opened=Boolean(await navigate(item)); } catch {}
+      if(!opened)showDetails(item);
+      await refresh(false).catch(() => {});
+    }finally{openingItem=false;}
   }
   function actionStatus(message) {
     const dest = modal && !modal.hidden ? modalStatus : panelStatus;
@@ -256,7 +275,7 @@
     const meta = text('span', 'universal-notice-meta', '');
     // System events already state their action in the title; avoid repeating CREATED, etc.
     if (item.status && String(item.category || '').toUpperCase() !== 'SYSTEM')
-      meta.append(text('span', 'universal-notice-tag', item.status.replace(/_/g, ' ')));
+      meta.append(text('span', 'universal-notice-tag', statusText(item)));
     const stamp = text('time', 'universal-notice-time', fmtShort(item.updatedAt || item.createdAt));
     stamp.dateTime = item.updatedAt || item.createdAt || '';
     stamp.title = fmt(item.updatedAt || item.createdAt);
@@ -264,7 +283,7 @@
     content.append(meta);
     button.append(content);
     button.setAttribute('aria-label', 'View notification: ' + item.title);
-    button.title = 'Open full notification';
+    button.title = destination(item) ? 'Open related record' : 'Open notification';
     button.addEventListener('click', () => openItem(item));
     const removeButton = text('button', 'universal-delete', '✕');
     removeButton.type = 'button';
