@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v535-form48-actionable-review-settings";
+const CACHE = "attendigo-v536-ob-request-layout";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -166,7 +166,7 @@ const SHELL = [
   "/staff-department-location.js?v=8",
   "/staff-ob-ui.js?v=15",
   "/locator-slip-ui.js?v=5",
-  "/staff-ob.css?v=2",
+  "/staff-ob.css?v=3",
   "/staff-lunch.css?v=8",
   "/staff-lunch-checkin.js?v=5",
   "/sardo-monitor.js?v=2",
