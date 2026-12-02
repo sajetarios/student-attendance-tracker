@@ -48,30 +48,58 @@
 @media(max-width:430px){.staff-ob-panel .staff-ob-filters{grid-template-columns:minmax(0,1fr)}.staff-ob-summary{padding:8px!important}.staff-ob-state{max-width:92px}}
 @media(prefers-reduced-motion:reduce){.staff-ob-chevron{transition:none}}
 
-/* OB request form: paired date/time rows and bounded native iPad controls. */
-.staff-ob-panel #obNew{min-width:0;max-width:100%;box-sizing:border-box}
-.staff-ob-panel #obForm{
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:12px 16px;min-width:0;max-width:100%;box-sizing:border-box;align-items:start
+/* OB request form: contain native date/time controls even on iPad WebKit. */
+html body .staff-ob-panel #obNew {
+  min-width:0;max-width:100%;box-sizing:border-box;container-type:inline-size;
 }
-.staff-ob-panel #obForm>label{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0;max-width:100%;margin:0}
-.staff-ob-panel #obForm>label:nth-child(-n+2){grid-column:1/-1}
-.staff-ob-panel #obForm>label>input,.staff-ob-panel #obForm>label>textarea{
-  display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;
-  margin:0;padding:10px 12px;font-size:16px;line-height:1.4;border-radius:10px
+html body .staff-ob-panel #obNew #obForm {
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:12px 16px!important;align-items:start;
+  width:100%!important;min-width:0!important;max-width:100%!important;
+  box-sizing:border-box!important;
 }
-.staff-ob-panel #obForm>label>input{height:46px;min-height:46px}
-.staff-ob-panel #obForm>label>textarea{min-height:64px;resize:vertical}
-.staff-ob-panel #obForm input[type=date],.staff-ob-panel #obForm input[type=time]{
-  -webkit-appearance:auto;appearance:auto;min-inline-size:0;max-inline-size:100%;
-  text-align:start;font-variant-numeric:tabular-nums
+html body .staff-ob-panel #obNew #obForm>label {
+  display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+  gap:6px;align-content:start;box-sizing:border-box!important;
+  width:100%!important;min-width:0!important;max-width:100%!important;
+  min-inline-size:0!important;max-inline-size:100%!important;
+  margin:0!important;padding:0!important;overflow-wrap:anywhere;
 }
-.staff-ob-panel #obForm input[type=date]::-webkit-date-and-time-value,
-.staff-ob-panel #obForm input[type=time]::-webkit-date-and-time-value{min-width:0;min-height:1.4em;text-align:start}
-.staff-ob-panel #obForm>button{grid-column:1/-1;min-height:44px;margin-top:2px}
-@media(max-width:650px){
-  .staff-ob-panel #obForm{grid-template-columns:minmax(0,1fr);gap:10px}
-  .staff-ob-panel #obForm>button{width:100%;justify-self:stretch}
+html body .staff-ob-panel #obNew #obForm>label:nth-child(-n+2) {grid-column:1/-1}
+html body .staff-ob-panel #obNew #obForm>label>:is(input,textarea) {
+  display:block!important;box-sizing:border-box!important;
+  width:100%!important;min-width:0!important;max-width:100%!important;
+  inline-size:100%!important;min-inline-size:0!important;max-inline-size:100%!important;
+  margin:0!important;padding:10px 12px!important;font-size:16px!important;
+  line-height:1.4!important;border-radius:10px;
+}
+html body .staff-ob-panel #obNew #obForm>label>input {
+  height:46px!important;min-height:46px!important;max-height:none;
+}
+html body .staff-ob-panel #obNew #obForm>label>textarea {
+  min-height:64px!important;resize:vertical;
+}
+html body .staff-ob-panel #obNew #obForm input:is([type=date],[type=time]) {
+  text-align:start;font-variant-numeric:tabular-nums;
+}
+@supports (-webkit-touch-callout:none) {
+  /* iOS native appearance can impose an intrinsic control width beyond its grid track.
+     The input types and native pickers remain unchanged. */
+  html body .staff-ob-panel #obNew #obForm input:is([type=date],[type=time]) {
+    -webkit-appearance:none!important;appearance:none!important;
+  }
+  html body .staff-ob-panel #obNew #obForm input:is([type=date],[type=time])::-webkit-date-and-time-value {
+    margin:0;min-width:0;min-inline-size:0;text-align:start;
+  }
+}
+html body .staff-ob-panel #obNew #obForm>button {grid-column:1/-1;min-height:44px;margin-top:2px}
+@media(max-width:650px) {
+  html body .staff-ob-panel #obNew #obForm {grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
+  html body .staff-ob-panel #obNew #obForm>button {width:100%;justify-self:stretch}
+}
+@container (max-width:560px) {
+  html body .staff-ob-panel #obNew #obForm {grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
+  html body .staff-ob-panel #obNew #obForm>button {width:100%;justify-self:stretch}
 }
 
 /* OB Management Center: shared across Principal, Department Head, Teacher and School Admin portals. */
