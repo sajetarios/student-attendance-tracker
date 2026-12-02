@@ -2585,7 +2585,8 @@ app.post('/api/gate/teacher-event-preview', authenticateSchoolClient, requireSch
     return res.json({status:'READY',eventType:decision.eventType,
       label:half+' '+(decision.eventType==='TIME_IN'?'Time-In':'Time-Out'),
       localTime,schoolDate,recordingTarget:'PHYSICAL_GATE',obContext,obDisplay,
-      canConfirmMissingReturnExit:history.rows.length===2&&decision.eventType==='TIME_IN',
+      canConfirmMissingReturnExit:decision.eventType==='TIME_IN'&&
+        require('./ob-dtr-remarks').canConfirmMissingReturnExit(history.rows,obDisplay),
       note:'Gate movement only. Official DTR slots and approved OB are evaluated separately.'});
   }catch(err){
     console.error('Gate event preview failed:',err.message);
@@ -2712,6 +2713,20 @@ app.post('/api/gate/teacher-auto-event', authenticateSchoolClient, requireSchool
     if(confirmedMissingReturnExit&&(history.rows.length!==2||decision.eventType!=='TIME_IN'||expectedGateEventType!=='TIME_IN')){
       await client.query('ROLLBACK');return res.status(409).json({error:'Exit confirmation no longer matches the gate history. Rescan the badge.',status:'PREVIEW_CHANGED'});
     }
+    if(confirmedMissingReturnExit){
+      // Recheck OB authorization in the write transaction; a stale or modified
+      // browser must not convert an expected OB return into a second exit.
+      await require('./attendance-authorization-conflicts').lockStaffAuthorization(client,req.auth.schoolId,teacherId);
+      const {loadGateObDisplay,canConfirmMissingReturnExit}=require('./ob-dtr-remarks');
+      const authorization=await loadGateObDisplay(client,{
+        schoolId:req.auth.schoolId,staffUserId:teacherId,schoolDate,history:history.rows,
+        movement:{eventType:decision.eventType,occurredAt}
+      });
+      if(!canConfirmMissingReturnExit(history.rows,authorization.requests)){
+        await client.query('ROLLBACK');
+        return res.status(409).json({error:'An approved OB departure may be awaiting a return. Rescan and record the OB return, or request authorized gate review.',status:'OB_RETURN_REQUIRED'});
+      }
+    }
     const recordedEventType=confirmedMissingReturnExit?'TIME_OUT':decision.eventType;
     // A double scan must never be mistaken for an actual return or departure.
     // Deliberate movements within this conservative interval require review.
@@ -2757,10 +2772,11 @@ app.post('/api/gate/teacher-auto-event', authenticateSchoolClient, requireSchool
     }
     try {
       await client.query('SAVEPOINT auto_gate_dtr');
-      autoDtr=await require('./staff-gate-dtr-auto').autoRecordVerifiedGateDtr(client,{
-        schoolId:req.auth.schoolId,staffUserId:teacherId,gateEventId:eventId,
-        occurredAt:savedEvent.occurredAt,schoolDate,actorUserId:req.auth.userId
-      });
+      autoDtr=obContext?{status:'REVIEW_REQUIRED',reason:'OB_GATE_MOVEMENT'}:
+        await require('./staff-gate-dtr-auto').autoRecordVerifiedGateDtr(client,{
+          schoolId:req.auth.schoolId,staffUserId:teacherId,gateEventId:eventId,
+          occurredAt:savedEvent.occurredAt,schoolDate,actorUserId:req.auth.userId
+        });
       await client.query('RELEASE SAVEPOINT auto_gate_dtr');
     } catch (autoError) {
       await client.query('ROLLBACK TO SAVEPOINT auto_gate_dtr');

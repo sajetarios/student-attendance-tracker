@@ -135,3 +135,53 @@ test('a verified cross-midnight return during approved hours remains an OB movem
  const r=buildObDtrRemarks('2026-12-02',[overnight],gate)[0];
  assert.equal(r.actualGateReturn,gate[1].occurredAt);
 });
+
+test('December 2 delayed OB departure and early return are correctly paired, never DTR slots',()=>{
+ const {describeObGateMovement,canConfirmMissingReturnExit}=require('../ob-dtr-remarks');
+ const d='2026-12-02';
+ const request={requestId:'morning-ob',startsAt:d+'T08:28:00+08:00',endsAt:d+'T10:28:00+08:00',status:'APPROVED'};
+ const move=(eventType,time)=>({schoolDate:d,eventType,occurredAt:d+'T'+time+':00+08:00'});
+ const history=[move('TIME_IN','07:02'),move('TIME_OUT','09:01')];
+ const back=move('TIME_IN','09:29');
+ assert.equal(canConfirmMissingReturnExit(history,[request]),false);
+ assert.equal(canConfirmMissingReturnExit(history,[request,{...request,requestId:'overlap'}]),false);
+ assert.equal(canConfirmMissingReturnExit(history,null),false);
+ assert.equal(canConfirmMissingReturnExit(history,[]),true);
+ assert.equal(canConfirmMissingReturnExit(history,[{...request,status:'PENDING_HEAD'}]),true);
+ assert.equal(canConfirmMissingReturnExit(history,[{...request,startsAt:d+'T20:05:00+08:00',endsAt:d+'T22:21:00+08:00'}]),true);
+ assert.equal(describeObGateMovement([request],history,back).movement,'OB_RETURN');
+ const result=buildObDtrRemarks(d,[request],[...history,back],Date.parse(back.occurredAt))[0];
+ assert.match(result.remark,/OB exit 09:01.*OB return 09:29/);
+ assert.equal(result.actualGateReturn,back.occurredAt);
+ assert.equal(result.exception,undefined);
+ assert.equal(result.slot,undefined);
+ const later=move('TIME_IN','11:30');
+ assert.equal(describeObGateMovement([request],history,later).movement,'OB_RETURN');
+ assert.equal(canConfirmMissingReturnExit(history,[request]),false);
+});
+test('consecutive OB exits retain raw evidence as a sequence anomaly, not a second trip or invented return',()=>{
+ const {describeObGateMovement,pairObGateMovements}=require('../ob-dtr-remarks');
+ const d='2026-12-02';
+ const request={requestId:'morning-ob',startsAt:d+'T08:28:00+08:00',endsAt:d+'T10:28:00+08:00',status:'APPROVED'};
+ const move=(eventType,time)=>({schoolDate:d,eventType,occurredAt:d+'T'+time+':00+08:00'});
+ const history=[move('TIME_IN','07:02'),move('TIME_OUT','09:01')];
+ const additional=move('TIME_OUT','09:29');
+ const events=[...history,additional,move('TIME_IN','09:45')];
+ const result=buildObDtrRemarks(d,[request],events,Date.parse(d+'T10:00:00+08:00'))[0];
+ assert.equal(pairObGateMovements([request],events).get(request.requestId).length,1);
+ assert.equal(result.exception,'OB_GATE_SEQUENCE_REVIEW');
+ assert.match(result.exceptionRemark,/Additional exit 09:29/);
+ assert.doesNotMatch(result.remark,/OB exit 09:29|OB return/);
+ assert.equal(result.actualGateReturn,undefined);
+ assert.equal(describeObGateMovement([request],history,additional),null);
+ assert.equal(events[2].eventType,'TIME_OUT');
+});
+test('multiple correctly paired trips on one authorization remain supported',()=>{
+ const d='2026-12-02';
+ const request={requestId:'morning-ob',startsAt:d+'T08:28:00+08:00',endsAt:d+'T10:28:00+08:00'};
+ const events=['09:01','09:29','09:45','10:05'].map((time,i)=>({schoolDate:d,eventType:i%2?'TIME_IN':'TIME_OUT',occurredAt:d+'T'+time+':00+08:00'}));
+ const result=buildObDtrRemarks(d,[request],events,Date.parse(d+'T10:10:00+08:00'))[0];
+ assert.equal(result.gateMovements.length,2);
+ assert.match(result.remark,/OB exit 09:01.*OB return 09:29.*OB exit 09:45.*OB return 10:05/);
+ assert.equal(result.exception,undefined);
+});
