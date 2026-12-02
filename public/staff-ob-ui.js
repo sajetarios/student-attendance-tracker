@@ -26,7 +26,11 @@
   const response=await fetch(path,{method,credentials:'same-origin',cache:'no-store',
    headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined});
   const json=await response.json().catch(()=>({}));
-  if(!response.ok)throw Error(json.error||('Request failed ('+response.status+')'));
+  if(!response.ok){
+   const err=Error(json.error||('Request failed ('+response.status+')'));
+   err.status=response.status;err.code=json.code||null;err.conflicts=Array.isArray(json.conflicts)?json.conflicts:null;
+   throw err;
+  }
   return json;
  };
  const api='/api/staff-attendance/official-business';
@@ -40,28 +44,75 @@
  const matchesOb=(ob,filter,query)=>{
   const completed=ob.status==='APPROVED'&&ob.completionStatus==='VERIFIED';
   const pending=['PENDING_HEAD','PENDING_ADMIN'].includes(ob.status)||['PENDING_HEAD','PENDING_PRINCIPAL'].includes(ob.completionStatus);
+  const pendingAuth=ob.status==='PENDING_ADMIN'||(ob.status==='PENDING_HEAD'&&ob.staffRole==='DEPARTMENT_HEAD');
+  const pendingRec=(ob.status==='PENDING_HEAD'&&ob.staffRole!=='DEPARTMENT_HEAD')||(ob.status==='APPROVED'&&ob.completionStatus==='PENDING_HEAD');
+  const pendingComp=ob.status==='APPROVED'&&ob.completionStatus==='PENDING_PRINCIPAL';
+  const coverageReq=ob.status==='APPROVED'&&(ob.coverageSummary?.unresolvedCount||0)>0;
+  const needsRes=Boolean(ob.hasConflict||(Array.isArray(ob.conflicts)&&ob.conflicts.length))||(ob.status==='APPROVED'&&ob.completionStatus==='REJECTED');
   if(filter==='pending'&&!pending||filter==='approved'&&ob.status!=='APPROVED'||filter==='completed'&&!completed||
-   filter==='closed'&&!['REJECTED','CANCELLED'].includes(ob.status))return false;
+   filter==='closed'&&!['REJECTED','CANCELLED'].includes(ob.status)||
+   filter==='pending_authorization'&&!pendingAuth||filter==='pending_recommendation'&&!pendingRec||
+   filter==='pending_completion'&&!pendingComp||filter==='coverage_required'&&!coverageReq||
+   filter==='needs_resolution'&&!needsRes)return false;
   const words=String(query||'').trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const haystack=[ob.staffName,ob.purpose,ob.destination,ob.status,shortDate(ob.startsAt),shortDate(ob.endsAt),dateKey(ob.startsAt),dateKey(ob.endsAt)].join(' ').toLowerCase();
+  const haystack=[ob.staffName,ob.departmentName,ob.purpose,ob.destination,ob.status,ob.primaryStatus,shortDate(ob.startsAt),shortDate(ob.endsAt),dateKey(ob.startsAt),dateKey(ob.endsAt)].join(' ').toLowerCase();
   return words.every(word=>haystack.includes(word));
  };
  const pageSlice=(entries,page)=>{const pageCount=Math.max(1,Math.ceil(entries.length/OB_PAGE_SIZE));
   const current=Math.min(pageCount-1,Math.max(0,page));const start=current*OB_PAGE_SIZE;
   return {current,pageCount,start,rows:entries.slice(start,start+OB_PAGE_SIZE)};};
+ const primaryTone=code=>({
+  NEEDS_RESOLUTION:'conflict',COMPLETION_CORRECTION_NEEDED:'conflict',
+  COVERAGE_REQUIRED:'coverage',
+  PENDING_COMPLETION_VERIFICATION:'comp',PENDING_COMPLETION_RECOMMENDATION:'comp',
+  PENDING_AUTHORIZATION:'auth',PENDING_RECOMMENDATION:'rec',
+  COMPLETED:'done',DISAPPROVED:'closed',CANCELLED:'closed'
+ }[code]||'auth');
+ const parseReturn=reason=>{
+  const raw=String(reason||'').trim();
+  if(!raw)return {disposition:'Not supplied',remarks:''};
+  const m=/^After OB:\s*([^|]+?)(?:\s*\|\s*(.*))?$/i.exec(raw);
+  return m?{disposition:m[1].trim(),remarks:(m[2]||'').trim()}:{disposition:'Not specified',remarks:raw};
+ };
+ const parseEvidence=ref=>{
+  const raw=String(ref||'').trim();
+  if(!raw)return {status:'Not supplied',reference:''};
+  const m=/^Evidence reported:\s*([^|]+?)(?:\s*\|\s*Document reference:\s*(.*))?$/i.exec(raw);
+  return m?{status:m[1].trim(),reference:(m[2]||'').trim()}:{status:'Reference provided',reference:raw};
+ };
+ const gateSummary=movements=>Array.isArray(movements)&&movements.length
+  ?movements.map(g=>(g.eventType==='TIME_OUT'?'Gate Out':'Gate In')+' '+date(g.occurredAt)).join(' · ')
+  :'No verified gate scans recorded on OB date(s)';
+ const coverageCategoryCopy=cat=>({
+  UPCOMING_NEEDS_COVERAGE:['Upcoming · Needs coverage','Assign an eligible department substitute before class starts.'],
+  SUBSTITUTE_ASSIGNED:['Substitute confirmed','Substitute assignment is active in the schedule.'],
+  ELAPSED_REQUIRES_DOCUMENTATION:['Elapsed · Needs documentation','Class period already elapsed — document actual coverage without creating a retroactive substitute assignment.'],
+  ELAPSED_DOCUMENTED:['Elapsed · Documented','Actual coverage for this elapsed class period is documented.'],
+  NO_COVERAGE_REQUIRED:['No coverage required','Documented as requiring no class substitute.'],
+  RESCHEDULED:['Rescheduled','Class period was rescheduled.'],
+  CANCELLED:['Cancelled','Coverage requirement cancelled.']
+ }[cat]||[String(cat||'Coverage').replaceAll('_',' '),'']);
  async function init(user){
   if(!['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN'].includes(user?.role))return;
   const personalAdmin=user.role==='SCHOOL_ADMIN';
   const dash=$(personalAdmin?'myGateAttendanceView':'officialBusinessView');if(!dash)return;
   const root=document.createElement('section');
   root.className='staff-lunch-panel staff-ob-panel';
-  root.setAttribute('aria-label','Official Business requests');
-  root.innerHTML=`<div class="section-toolbar"><div><h3>${personalAdmin?'My Official Business requests':'Official Business requests'}</h3>
-    <p>Department Heads recommend teacher requests; the Principal authorizes official business after signing the physical Locator Slip. Approved requests retain existing DTR and class coverage rules.</p></div>
+  root.setAttribute('aria-label','Official Business Management Center');
+  root.innerHTML=`<div class="section-toolbar"><div><h3>${personalAdmin?'My Official Business':'OB Management Center'}</h3>
+    <p>Department Heads recommend teacher requests; the Principal authorizes official business, affected class coverage is managed separately, and verified completions reconcile DTR records.</p></div>
     <button type="button" class="outline-button" id="obRefresh">Refresh</button></div>
     <div id="obScopeTabs" class="coverage-tabs" role="tablist" aria-label="Official Business request scope" hidden>
       <button type="button" class="coverage-tab" id="obMineTab" role="tab" aria-selected="false" aria-controls="obList">My OB Requests</button>
       <button type="button" class="coverage-tab is-active" id="obDepartmentTab" role="tab" aria-selected="true" aria-controls="obList">Department OB Requests</button>
+    </div>
+    <div id="obSummaryGrid" class="ob-summary-grid" role="group" aria-label="Official Business status indicators">
+      <button type="button" class="ob-summary-card" data-ob-filter="pending_authorization" data-tone="auth" aria-pressed="false"><span>Pending authorization</span><strong id="obCountAuth">0</strong></button>
+      <button type="button" class="ob-summary-card" data-ob-filter="pending_recommendation" data-tone="rec" aria-pressed="false"><span>Pending recommendation</span><strong id="obCountRec">0</strong></button>
+      <button type="button" class="ob-summary-card" data-ob-filter="pending_completion" data-tone="comp" aria-pressed="false"><span>Pending completion verification</span><strong id="obCountComp">0</strong></button>
+      <button type="button" class="ob-summary-card" data-ob-filter="coverage_required" data-tone="coverage" aria-pressed="false"><span>Class coverage required</span><strong id="obCountCoverage">0</strong></button>
+      <button type="button" class="ob-summary-card" data-ob-filter="needs_resolution" data-tone="conflict" aria-pressed="false"><span>Needs resolution</span><strong id="obCountConflict">0</strong></button>
+      <button type="button" class="ob-summary-card" data-ob-filter="completed" data-tone="done" aria-pressed="false"><span>Completed requests</span><strong id="obCountDone">0</strong></button>
     </div>
     <details id="obNew"><summary>Submit My Official Business request</summary>
       <form id="obForm" class="staff-ob-form">
@@ -76,18 +127,48 @@
     </details>
     <div class="staff-ob-filters">
       <label>Search requests<input id="obSearch" type="search" placeholder="Name, purpose, destination or date" autocomplete="off"></label>
-      <label>Status<select id="obFilter"><option value="all">All statuses</option><option value="pending">Pending review</option><option value="approved">Approved</option><option value="completed">Completion verified</option><option value="closed">Rejected / cancelled</option></select></label>
+      <label>Status<select id="obFilter"><option value="all">All requests</option><option value="pending">All pending</option><option value="pending_recommendation">Pending recommendation</option><option value="pending_authorization">Pending authorization</option><option value="pending_completion">Pending completion verification</option><option value="coverage_required">Class coverage required</option><option value="needs_resolution">Needs resolution</option><option value="approved">Approved</option><option value="completed">Completed</option><option value="closed">Disapproved / cancelled</option></select></label>
     </div>
     <p id="obStatus" role="status" aria-live="polite" class="staff-lunch-status">Loading requests…</p>
+    <div id="obBannerHost"></div>
     <div class="staff-ob-list" id="obList"></div>
     <div class="staff-ob-pager" id="obPager" hidden><span id="obPageInfo" aria-live="polite"></span><div><button type="button" class="outline-button" id="obPrev">Previous</button><button type="button" class="outline-button" id="obNext">Next</button></div></div>`;
   dash.append(root);
-  const status=$('obStatus'),list=$('obList');
+  const status=$('obStatus'),list=$('obList'),bannerHost=$('obBannerHost');
   const say=(s,error=false)=>{status.textContent=s;status.classList.toggle('is-error',error);};
   let busy=false;
   let refreshSequence=0;
   let entries=[],page=0;
+  let pendingAutoExpandFilter=null;
   const search=$('obSearch'),filter=$('obFilter'),pager=$('obPager');
+  function syncSummaryCards(summary){
+   const counts=summary||{
+    pendingAuthorization:entries.filter(({ob})=>matchesOb(ob,'pending_authorization','')).length,
+    pendingRecommendation:entries.filter(({ob})=>matchesOb(ob,'pending_recommendation','')).length,
+    pendingCompletion:entries.filter(({ob})=>matchesOb(ob,'pending_completion','')).length,
+    coverageRequired:entries.filter(({ob})=>matchesOb(ob,'coverage_required','')).length,
+    needsResolution:entries.filter(({ob})=>matchesOb(ob,'needs_resolution','')).length,
+    completed:entries.filter(({ob})=>matchesOb(ob,'completed','')).length
+   };
+   const map={
+    pending_authorization:['obCountAuth',counts.pendingAuthorization],
+    pending_recommendation:['obCountRec',counts.pendingRecommendation],
+    pending_completion:['obCountComp',counts.pendingCompletion],
+    coverage_required:['obCountCoverage',counts.coverageRequired],
+    needs_resolution:['obCountConflict',counts.needsResolution],
+    completed:['obCountDone',counts.completed]
+   };
+   for(const [key,[id,val]] of Object.entries(map)){
+    const el=$(id);if(el)el.textContent=String(Number(val||0));
+    const btn=root.querySelector('#obSummaryGrid [data-ob-filter="'+key+'"]');
+    if(btn){
+     const active=filter.value===key;
+     btn.classList.toggle('is-active',active);
+     btn.setAttribute('aria-pressed',String(active));
+     btn.classList.toggle('has-items',Number(val||0)>0);
+    }
+   }
+  }
   function renderPage(){
    const matched=entries.filter(({ob})=>matchesOb(ob,filter.value,search.value));
    const result=pageSlice(matched,page);page=result.current;
@@ -97,17 +178,33 @@
    pager.hidden=entries.length===0;
    $('obPrev').disabled=page===0;
    $('obNext').disabled=page>=result.pageCount-1;
+   syncSummaryCards();
+   if(pendingAutoExpandFilter&&result.rows.length){
+    const target=result.rows[0].item;
+    target.open=true;
+    target.scrollIntoView?.({behavior:'smooth',block:'nearest'});
+    pendingAutoExpandFilter=null;
+   }
   }
   search.addEventListener('input',()=>{page=0;renderPage();});
   filter.addEventListener('change',()=>{page=0;renderPage();});
+  for(const btn of root.querySelectorAll('#obSummaryGrid [data-ob-filter]')){
+   btn.addEventListener('click',()=>{
+    const key=btn.dataset.obFilter;
+    filter.value=filter.value===key?'all':key;
+    page=0;
+    pendingAutoExpandFilter=filter.value==='coverage_required'||filter.value==='needs_resolution'?filter.value:null;
+    renderPage();
+   });
+  }
   $('obPrev').addEventListener('click',()=>{if(page>0){page--;renderPage();}});
   $('obNext').addEventListener('click',()=>{page++;renderPage();});
   let selectedScope=user.role==='DEPARTMENT_HEAD'?'department':personalAdmin?'mine':null;
   const scopeTabs=$('obScopeTabs');
   if(scopeTabs)scopeTabs.hidden=user.role!=='DEPARTMENT_HEAD';
-  const setScope=scope=>{
+  const setScope=(scope,nextFilter='all')=>{
    if(busy)return;
-   selectedScope=scope;page=0;search.value='';filter.value='all';
+   selectedScope=scope;page=0;search.value='';filter.value=nextFilter;
    for(const [id,active] of [['obMineTab',scope==='mine'],['obDepartmentTab',scope==='department']]){
     const tab=$(id);if(!tab)continue;
     tab.classList.toggle('is-active',active);tab.setAttribute('aria-selected',String(active));
@@ -138,35 +235,101 @@
   async function refresh(){
    if(busy)return;
    const sequence=++refreshSequence;
+   const hadRows=entries.length>0;
    say('Loading Official Business requests…');
+   bannerHost.replaceChildren();
    try{
     const scopeQuery=selectedScope?'?scope='+encodeURIComponent(selectedScope):'';
     const result=await call(api+scopeQuery);
     if(sequence!==refreshSequence)return;
     list.replaceChildren();entries=[];
     const requests=result.requests||[];
-    if(!requests.length){page=0;renderPage();say('No Official Business requests to display.');return;}
-    say(requests.length+' request(s) in '+(selectedScope==='mine'?'your personal OB history':selectedScope==='department'?'your department queue':'your authorized view')+'.');
+    if(!requests.length){
+     page=0;syncSummaryCards(result.summary);renderPage();
+     say('No Official Business requests in '+(selectedScope==='mine'?'your personal OB history':selectedScope==='department'?'your department queue':'your authorized view')+'.');
+     return;
+    }
+    say(requests.length+' request(s) loaded in '+(selectedScope==='mine'?'your personal OB history':selectedScope==='department'?'your department queue':'your authorized view')+'.');
     requests.forEach(ob=>{
-     const item=document.createElement('details');item.className='staff-ob-item';
-     const statusLabel=ob.status==='PENDING_ADMIN'||(ob.status==='PENDING_HEAD'&&ob.staffRole==='DEPARTMENT_HEAD')?'Awaiting Principal authorization':ob.status==='PENDING_HEAD'?'Awaiting Department Head recommendation':String(ob.status||'').replaceAll('_',' ');
+     const conflicts=Array.isArray(ob.conflicts)&&ob.conflicts.length?ob.conflicts:(Array.isArray(ob.completionConflicts)?ob.completionConflicts:[]);
+     const cov=ob.coverageSummary||{total:0,upcomingUncovered:0,elapsedUncovered:0,assigned:0,documented:0,noCoverageRequired:0,unresolvedCount:0,status:'NOT_APPLICABLE'};
+     const item=document.createElement('details');item.className='staff-ob-item'+(conflicts.length?' has-conflict':'');
+     const statusLabel=ob.primaryStatus||(ob.status==='PENDING_ADMIN'||(ob.status==='PENDING_HEAD'&&ob.staffRole==='DEPARTMENT_HEAD')?'Pending Principal authorization':ob.status==='PENDING_HEAD'?'Pending Department Head':ob.status==='APPROVED'&&ob.completionStatus==='VERIFIED'?'Completed':ob.status==='APPROVED'&&ob.completionStatus==='REJECTED'?'Completion correction needed':String(ob.status||'').replaceAll('_',' '));
      const own=ob.staffUserId===user.userId;
-     const compactStatus=ob.status==='PENDING_ADMIN'||(ob.status==='PENDING_HEAD'&&ob.staffRole==='DEPARTMENT_HEAD')?'Principal review':ob.status==='PENDING_HEAD'?'Head review':ob.status==='APPROVED'&&ob.completionStatus==='VERIFIED'?'Completed':statusLabel;
-     const completionPending=ob.status==='APPROVED'&&['PENDING_HEAD','PENDING_PRINCIPAL'].includes(ob.completionStatus);
+     const tone=primaryTone(ob.primaryStatusCode||(conflicts.length?'NEEDS_RESOLUTION':ob.status==='APPROVED'&&ob.completionStatus==='VERIFIED'?'COMPLETED':ob.status==='APPROVED'&&['PENDING_HEAD','PENDING_PRINCIPAL'].includes(ob.completionStatus)?'PENDING_COMPLETION_VERIFICATION':''));
      item.innerHTML=`<summary class="staff-ob-summary">
        <span class="staff-ob-primary"><strong title="${esc(ob.purpose)}">${esc(ob.purpose||'Official Business')}</strong>
-       <span class="staff-ob-subtitle">${esc(own?'':(ob.staffName||'Staff')+' · ')}${esc(ob.destination||'—')}</span></span>
+       <span class="staff-ob-subtitle">${own?'':esc(ob.staffName||'Staff')+' · '}${esc(ob.destination||'—')}</span></span>
        <span class="staff-ob-when">${esc(dateRange(ob.startsAt,ob.endsAt))}</span>
-       <span class="staff-ob-state" data-state="${esc(ob.status||'')}" title="${esc(statusLabel)}">${esc(completionPending?'Completion review':compactStatus)}</span>
+       <span class="ob-status-pill" data-tone="${esc(tone)}" title="${esc(ob.stageExplanation||statusLabel)}">${esc(statusLabel)}</span>
        <span class="staff-ob-chevron" aria-hidden="true"></span>
       </summary>
-      <div class="staff-ob-body"><div class="section-toolbar"><div>
-       <strong>${esc(ob.staffName||'Staff')} · ${esc(statusLabel)}</strong>
-       <p>Purpose: ${esc(ob.purpose)} · Destination: ${esc(ob.destination)}</p>
-       <p>Authorized period: ${esc(date(ob.startsAt))} – ${esc(date(ob.endsAt))}</p>
-       ${ob.decisionNote?`<p>Decision note: ${esc(ob.decisionNote)}</p>`:''}
-      </div><div class="staff-lunch-controls" data-actions></div></div>
-      <div class="staff-ob-coverage" hidden></div></div>`;
+      <div class="staff-ob-body">
+       <div class="ob-row-feedback" data-row-feedback hidden></div>
+       <div class="ob-stage-strip" data-stages></div>
+       <dl class="ob-meta-grid" data-meta></dl>
+       <div data-conflict-host></div>
+       <div class="section-toolbar"><div></div><div class="staff-lunch-controls ob-action-bar" data-actions></div></div>
+       <div class="staff-ob-coverage ob-coverage-box" hidden></div>
+      </div>`;
+     const feedbackBox=item.querySelector('[data-row-feedback]');
+     const setRowFeedback=(text,isError=false,retryFn=null)=>{
+      feedbackBox.hidden=false;feedbackBox.className='ob-row-feedback '+(isError?'is-error':'is-success');
+      feedbackBox.setAttribute('role','status');feedbackBox.replaceChildren();
+      const span=document.createElement('span');span.textContent=text;feedbackBox.append(span);
+      if(retryFn){const b=document.createElement('button');b.type='button';b.className='outline-button';b.textContent='Retry';b.addEventListener('click',retryFn);feedbackBox.append(b);}
+     };
+     const stageHost=item.querySelector('[data-stages]');
+     const addChip=(title,text,cls='')=>{
+      const chip=document.createElement('span');chip.className='ob-stage-chip'+(cls?' '+cls:'');
+      const strong=document.createElement('strong');strong.textContent=title+': ';
+      chip.append(strong,document.createTextNode(text));stageHost.append(chip);
+     };
+     addChip('Authorization',ob.status==='APPROVED'?'Approved':ob.status==='PENDING_ADMIN'||(ob.status==='PENDING_HEAD'&&ob.staffRole==='DEPARTMENT_HEAD')?'Awaiting Principal':ob.status==='PENDING_HEAD'?'Awaiting Dept. Head':String(ob.status||'').replaceAll('_',' '),ob.status==='APPROVED'?'is-done':ob.status==='REJECTED'||ob.status==='CANCELLED'?'is-danger':'');
+     addChip('Class coverage',ob.status!=='APPROVED'?'After authorization':!cov.total?'No scheduled classes affected':cov.unresolvedCount>0?(cov.upcomingUncovered?cov.upcomingUncovered+' upcoming need coverage':'')+(cov.upcomingUncovered&&cov.elapsedUncovered?' · ':'')+(cov.elapsedUncovered?cov.elapsedUncovered+' elapsed need documentation':''):cov.assigned?'Substitute confirmed':cov.documented?'Elapsed documented':'Resolved',cov.unresolvedCount>0?'is-warn':ob.status==='APPROVED'?'is-done':'');
+     addChip('Completion',ob.status!=='APPROVED'?'After authorization':ob.completionStatus==='VERIFIED'?'Verified':ob.completionStatus==='PENDING_PRINCIPAL'?'Awaiting Principal verification':ob.completionStatus==='PENDING_HEAD'?'Awaiting Dept. Head review':ob.completionStatus==='REJECTED'?'Returned for correction':'Not yet reported',ob.completionStatus==='VERIFIED'?'is-done':conflicts.length||ob.completionStatus==='REJECTED'?'is-danger':ob.completionStatus?'is-warn':'');
+
+     const metaHost=item.querySelector('[data-meta]');
+     const addMeta=(label,val,wide=false)=>{
+      const cell=document.createElement('div');cell.className='ob-meta-cell'+(wide?' is-wide':'');
+      const dt=document.createElement('dt');dt.textContent=label;
+      const dd=document.createElement('dd');dd.textContent=val||'—';
+      cell.append(dt,dd);metaHost.append(cell);
+     };
+     addMeta('Employee',(ob.staffName||'Staff')+(ob.departmentName?' · '+ob.departmentName:''));
+     addMeta('Destination',ob.destination||'—');
+     addMeta('Authorized start & end',date(ob.startsAt)+' – '+date(ob.endsAt),true);
+     if(ob.headDecidedAt)addMeta('Dept. Head recommendation',date(ob.headDecidedAt));
+     if(ob.decidedAt||ob.adminDecidedAt)addMeta('Principal authorization',date(ob.decidedAt||ob.adminDecidedAt));
+     if(ob.completionStatus){
+      const ret=parseReturn(ob.completionReason),ev=parseEvidence(ob.completionReference);
+      addMeta('Actual OB completion',date(ob.completionAt));
+      addMeta('Completion submitted',date(ob.completionSubmittedAt));
+      if(ob.completionHeadDecidedAt)addMeta('Dept. Head completion review',date(ob.completionHeadDecidedAt));
+      if(ob.completionDecidedAt)addMeta('Principal verification',date(ob.completionDecidedAt));
+      addMeta('Return arrangement',ret.disposition+(ret.remarks?' · '+ret.remarks:''),true);
+      addMeta('Supporting evidence',ev.status+(ev.reference?' · Ref: '+ev.reference:''),true);
+     }
+     addMeta('Actual gate attendance (read-only)',gateSummary(ob.gateMovements),true);
+     if(ob.decisionNote)addMeta('Decision note',ob.decisionNote,true);
+     if(ob.completionHeadNote)addMeta('Department Head completion note',ob.completionHeadNote,true);
+     if(ob.completionDecisionNote)addMeta('Principal completion note',ob.completionDecisionNote,true);
+
+     if(conflicts.length){
+      const host=item.querySelector('[data-conflict-host]');
+      const card=document.createElement('div');card.className='ob-conflict-card';card.setAttribute('role','status');
+      const h4=document.createElement('h4');h4.textContent='Authorization Conflict — Review and Resolve';card.append(h4);
+      conflicts.forEach(c=>{
+       const box=document.createElement('div');box.className='ob-conflict-item';
+       const strong=document.createElement('strong');strong.textContent=(c.kind==='OB'?'Conflicting Approved OB: ':'Conflicting Approved Leave: ')+(c.label||'Authorization')+(c.destination?' · '+c.destination:'');
+       const l1=document.createElement('span');l1.textContent='Affected OB interval: '+dateRange(c.affectedStartsAt||ob.startsAt,c.affectedEndsAt||ob.completionAt||ob.endsAt);
+       const l2=document.createElement('span');l2.textContent='Conflicting record: '+dateRange(c.startsAt,c.endsAt)+' · Overlap: '+(c.durationText||Math.round(c.overlapMinutes||0)+'m');
+       const l3=document.createElement('span');l3.className='ob-conflict-meta';l3.textContent=(c.reason||'')+' Responsible officer: '+(c.responsibleOfficer||'Principal');
+       box.append(strong,l1,l2,l3);card.append(box);
+      });
+      host.append(card);
+     }
+
      const actions=item.querySelector('[data-actions]');
      const previewMode=user.role==='DEPARTMENT_HEAD'&&ob.status==='PENDING_HEAD'&&ob.staffUserId!==user.userId&&['TEACHER','SCHOOL_ADMIN'].includes(ob.staffRole);
      let previewReady=false,previewLoading=false,previewRows=[],coverageLoaded=false,coverageLoading=false;
@@ -199,7 +362,7 @@
          select.addEventListener('change',()=>{
           const value=select.value;
           if(value&&[...selected.values()].some(p=>p.key!==key&&p.substituteUserId===value&&p.classDate===period.classDate&&p.startTime<period.endTime&&p.endTime>period.startTime)){
-           select.value=selected.get(key)?.substituteUserId||'';say('This teacher already has overlapping proposed coverage.',true);return;
+           select.value=selected.get(key)?.substituteUserId||'';setRowFeedback('This teacher already has overlapping proposed coverage.',true);return;
           }
           if(value)selected.set(key,{key,periodId:period.periodId,classDate:period.classDate,startTime:period.startTime,endTime:period.endTime,substituteUserId:value});
           else selected.delete(key);update();
@@ -208,15 +371,17 @@
         });
        }
        previewReady=true;
-      }catch(e){panel.textContent='Class assessment unavailable: '+e.message+' Use Review affected classes to retry.';}
+      }catch(e){
+       panel.replaceChildren();
+       const err=document.createElement('div');err.className='ob-row-feedback is-error';
+       const msg=document.createElement('span');msg.textContent='Class assessment unavailable: '+e.message;
+       const retry=document.createElement('button');retry.type='button';retry.className='outline-button';retry.textContent='Retry';retry.addEventListener('click',()=>void previewCoverage());
+       err.append(msg,retry);panel.append(err);
+      }
       finally{previewLoading=false;}
      }
-     if(ob.completionStatus){
-      const detail=document.createElement('p');detail.textContent='OB completion: '+String(ob.completionStatus).replaceAll('_',' ')+' · '+date(ob.completionAt)+(ob.completionReference?' · Evidence: '+ob.completionReference:'')+(ob.completionReason?' · Reason: '+ob.completionReason:'')+(ob.completionHeadNote?' · Department note: '+ob.completionHeadNote:'')+(ob.completionDecisionNote?' · Decision: '+ob.completionDecisionNote:'');
-      item.querySelector('.section-toolbar > div').append(detail);
-     }
-     function action(label,handler){
-      const b=document.createElement('button');b.type='button';b.className='outline-button';
+     function action(label,handler,primary=false){
+      const b=document.createElement('button');b.type='button';b.className=primary?'ob-btn-primary':'outline-button';
       b.textContent=label;b.addEventListener('click',handler);actions.append(b);
      }
      async function decide(kind,decision){
@@ -249,8 +414,22 @@
      if(user.role==='DEPARTMENT_HEAD'&&ob.status==='PENDING_HEAD'&&ob.staffUserId!==user.userId&&['TEACHER','SCHOOL_ADMIN'].includes(ob.staffRole)){
       action('Review affected classes',()=>{panel.hidden=false;if(!previewReady&&!previewLoading)void previewCoverage();});
       action('Refresh class availability',()=>previewCoverage());
-      action('Recommend',()=>decide('recommend','RECOMMEND'));
+      action('Recommend',()=>decide('recommend','RECOMMEND'),true);
       action('Reject',()=>decide('recommend','REJECT'));
+     }
+     if(own&&['PENDING_HEAD','PENDING_ADMIN'].includes(ob.status)){
+      action('Withdraw request',async()=>{
+       if(busy||!window.AppDialog)return;
+       const ok=await window.AppDialog.confirm('Withdraw this pending Official Business request? You can submit a revised request afterward.',{title:'Withdraw OB request',confirmText:'Withdraw request',variant:'danger'});
+       if(!ok)return;
+       busy=true;let saved=false;
+       try{
+        await call(api+'/'+encodeURIComponent(ob.requestId)+'/cancel','POST',{reason:'Withdrawn by applicant'});
+        saved=true;say('Official Business request withdrawn.');document.dispatchEvent(new Event('attendigo:requests-changed'));
+       }catch(e){setRowFeedback(e.message,true);}
+       finally{busy=false;}
+       if(saved)await refresh();
+      });
      }
      if(personalAdmin&&(ob.status==='PENDING_ADMIN'||(ob.status==='PENDING_HEAD'&&ob.staffRole==='DEPARTMENT_HEAD'))){
       actions.append(document.createTextNode('Awaiting Principal authorization'));
@@ -258,36 +437,53 @@
      if(ob.staffUserId===user.userId&&(ob.status==='PENDING_ADMIN'||ob.status==='APPROVED'||(ob.status==='PENDING_HEAD'&&ob.staffRole==='DEPARTMENT_HEAD'))){
       if(window.AttendigoLocatorSlip)window.AttendigoLocatorSlip.attach(actions,ob.requestId);
       else actions.append(document.createTextNode('Refresh Attendigo to prepare the Locator Slip.'));
-      actions.append(document.createTextNode('Attach supporting documents and secure handwritten signatures.'));
      }
      if(ob.status==='APPROVED'){
       if(ob.staffUserId===user.userId&&(!ob.completionStatus||ob.completionStatus==='REJECTED')&&Date.parse(ob.startsAt)<=Date.now()){
-       action('Complete Official Business',async()=>{
+       action(ob.completionStatus==='REJECTED'?'Correct and resubmit completion':'Complete Official Business',async()=>{
         if(busy||!window.AppDialog)return;
         busy=true;let saved=false;
         try{
          const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(Math.min(Date.now(),Date.parse(ob.endsAt)))).map(p=>[p.type,p.value]));
-         const form=await window.AppDialog.form('Report when your official transaction actually ended. This is not a gate logout. Supporting evidence must still be verified before approval.',[
+         const otherApproved=entries.map(e=>e.ob).filter(o=>o.requestId!==ob.requestId&&o.staffUserId===user.userId&&o.status==='APPROVED');
+         const form=await window.AppDialog.form('Report when your official business actually ended, NOT the current submission time or gate logout. Supporting evidence must still be verified before approval.',[
           {name:'date',label:'Actual completion date',inputType:'date',defaultValue:parts.year+'-'+parts.month+'-'+parts.day,required:true},
-          {name:'time',label:'Actual completion time',inputType:'time',required:true,helpText:'Select the actual time in Philippine time.',validate:(v,values)=>{
+          {name:'time',label:'Actual completion time',inputType:'time',required:true,helpText:'Select the actual end time in Philippine time (authorized end: '+localClock(ob.endsAt)+').',validate:(v,values)=>{
            const stamp=completionTimestamp(values.date,v),ms=Date.parse(stamp),start=Date.parse(ob.startsAt);
-           return (stamp&&ms>=start&&ms<=Date.now()&&ms<=start+14*86400000)||'Select a valid completion time between the OB start and now (maximum 14 days).';
+           if(!stamp||ms<start||ms>Date.now()||ms>start+14*86400000)return 'Select a valid completion time between the OB start and now (maximum 14 days).';
+           const effEnd=Math.max(Date.parse(ob.endsAt),ms);
+           const hit=otherApproved.find(o=>{
+            const oStart=Date.parse(o.startsAt),oEnd=o.completionStatus==='VERIFIED'?Math.max(Date.parse(o.endsAt),Date.parse(o.completionAt||o.endsAt)):Date.parse(o.endsAt);
+            return oStart<effEnd&&oEnd>start;
+           });
+           if(hit)return 'Selected completion time extends into your approved OB "'+hit.purpose+'" ('+dateRange(hit.startsAt,hit.endsAt)+'). Verify you entered the actual end time, not the current submission time.';
+           return true;
           }},
           {name:'returnDisposition',label:'After completing official business',fullWidth:true,required:true,selectOptions:completionOptions(returnOptions),placeholder:'Choose what happened next',validate:v=>validOption(returnOptions,v)||'Choose an option.'},
           {name:'evidenceStatus',label:'Supporting document',fullWidth:true,required:true,selectOptions:completionOptions(evidenceOptions),placeholder:'Choose document status',helpText:'The Department Head and Principal still need to verify the original evidence.',validate:v=>validOption(evidenceOptions,v)||'Choose the document status.'},
           {name:'reference',label:'Document reference (optional)',fullWidth:true,maxLength:200,placeholder:'Reference number, if available'},
           {name:'reason',label:'Reason or additional remarks',fullWidth:true,inputType:'textarea',rows:2,maxLength:900,helpText:'Required if actual completion differs from the approved end.',validate:(v,values)=>!completionChanged(completionTimestamp(values.date,values.time),ob.endsAt)||!!v.trim()||'Explain why completion differs from the approved end.'}
-         ],{title:'Complete Official Business',eyebrow:'OB COMPLETION',layout:'ob-completion',confirmText:'Submit for verification'});
+         ],{
+          title:ob.completionStatus==='REJECTED'?'Correct and resubmit OB completion':'Complete Official Business',
+          eyebrow:'OB COMPLETION',layout:'ob-completion',
+          summaryItems:[
+           {label:'Purpose',value:ob.purpose||'Official Business',fullWidth:true},
+           {label:'Authorized period',value:dateRange(ob.startsAt,ob.endsAt),fullWidth:true},
+           ...(ob.completionStatus==='REJECTED'?[{label:'Previous submitted completion',value:date(ob.completionAt),tone:'warn'},{label:'Correction instructions',value:ob.completionDecisionNote||ob.completionHeadNote||'Verify the actual end time',fullWidth:true}]:[]),
+           {label:'Actual gate scans (read-only)',value:gateSummary(ob.gateMovements),fullWidth:true}
+          ],
+          confirmText:'Submit for verification'
+         });
          if(!form)return;
          await call(api+'/'+encodeURIComponent(ob.requestId)+'/complete','POST',completionPayload(form));
          saved=true;say('Completion submitted for verification. No gate or DTR record was changed.');document.dispatchEvent(new Event('attendigo:requests-changed'));
-        }catch(e){say(e.message,true);}finally{busy=false;}
+        }catch(e){setRowFeedback(e.message,true);}finally{busy=false;}
         if(saved)await refresh();
-       });
+       },true);
       }
       if(user.role==='DEPARTMENT_HEAD'&&ob.staffUserId!==user.userId&&ob.completionStatus==='PENDING_HEAD'&&['TEACHER','SCHOOL_ADMIN'].includes(ob.staffRole)){
-       action('Recommend OB completion',()=>decide('completion-recommend','RECOMMEND'));
-       action('Reject OB completion',()=>decide('completion-recommend','REJECT'));
+       action('Recommend OB completion',()=>decide('completion-recommend','RECOMMEND'),!conflicts.length);
+       action('Return OB completion',()=>decide('completion-recommend','REJECT'));
       }
       async function showApprovedCoverage(force=false){
        const target=item.querySelector('.staff-ob-coverage');
@@ -299,53 +495,102 @@
         const data=await call(api+'/'+encodeURIComponent(ob.requestId)+'/coverage');
         target.replaceChildren();
         coverageLoaded=true;
-        if(!data.coverage?.length){target.textContent='No scheduled classes affected.';return;}
-        const summary=document.createElement('strong');summary.textContent=data.coverage.length+' affected class(es) · '+data.coverage.filter(c=>c.status==='SUBSTITUTE_ASSIGNED').length+' substitute(s) confirmed';target.append(summary);
-        data.coverage.forEach(coverage=>{
-         const line=document.createElement('div');line.className='staff-ob-coverage-row';
-         line.innerHTML=`<span>${esc(classDate(coverage.classDate))} · ${esc(coverage.gradeLevel)} ${esc(coverage.section)} ·
-           ${esc(coverage.periodName||'Class')} (${esc(displayClock(coverage.startTime))}–${esc(displayClock(coverage.endTime))}) ·
-           ${esc(coverage.status==='SUBSTITUTE_ASSIGNED'?'Assigned substitute: '+(coverage.substituteName||'Teacher'):String(coverage.status||'').replaceAll('_',' '))}</span>`;
+        const rows=Array.isArray(data.coverage)?data.coverage:[];
+        if(!rows.length){target.textContent='No scheduled classes affected.';return;}
+        const head=document.createElement('div');head.className='ob-coverage-head';
+        const summary=document.createElement('strong');
+        const unresolved=rows.filter(c=>c.status==='NEEDS_COVERAGE').length;
+        const confirmed=rows.filter(c=>c.status==='SUBSTITUTE_ASSIGNED').length;
+        summary.textContent=rows.length+' affected class(es) · '+confirmed+' substitute(s) confirmed'+(unresolved?' · '+unresolved+' needing action':' · All resolved');
+        head.append(summary);target.append(head);
+        rows.forEach(coverage=>{
+         const line=document.createElement('div');line.className='staff-ob-coverage-row ob-coverage-item';
+         const info=document.createElement('div');info.className='ob-coverage-item-info';
+         const [badgeLabel,badgeHelp]=coverageCategoryCopy(coverage.coverageCategory);
+         info.innerHTML=`<span><strong>${esc(classDate(coverage.classDate))} · ${esc(coverage.gradeLevel)} ${esc(coverage.section)} · ${esc(coverage.periodName||'Class')} (${esc(displayClock(coverage.startTime))}–${esc(displayClock(coverage.endTime))})</strong></span>
+          <span class="ob-coverage-badge" data-cat="${esc(coverage.coverageCategory||'')}">${esc(badgeLabel)}</span>
+          <span class="staff-ob-subtitle">${esc(coverage.substituteName?(coverage.status==='ELAPSED_DOCUMENTED'?'Documented cover: ':'Assigned substitute: ')+coverage.substituteName:coverage.documentationNote?'Documented: '+coverage.documentationNote:badgeHelp)}</span>`;
+         line.append(info);
          if(user.role==='DEPARTMENT_HEAD'&&coverage.status==='NEEDS_COVERAGE'){
-          const button=document.createElement('button');button.type='button';button.className='outline-button';
-          button.textContent='Assign substitute';
-          button.addEventListener('click',async()=>{
-           const basePath=api+'/'+encodeURIComponent(ob.requestId)+'/coverage/'+encodeURIComponent(coverage.coverageId);
-           button.disabled=true;
+          const btnGroup=document.createElement('div');btnGroup.className='ob-coverage-item-actions';
+          const basePath=api+'/'+encodeURIComponent(ob.requestId)+'/coverage/'+encodeURIComponent(coverage.coverageId);
+          if(!coverage.isElapsed){
+           const button=document.createElement('button');button.type='button';button.className='outline-button';
+           button.textContent='Assign substitute';
+           button.addEventListener('click',async()=>{
+            button.disabled=true;
+            try{
+             const data=await call(basePath+'/substitutes');
+             const candidates=Array.isArray(data.substitutes)?data.substitutes:[];
+             if(!candidates.length){line.querySelector('.staff-ob-local-error')?.remove();const msg=document.createElement('p');msg.className='staff-ob-local-error';msg.textContent='No eligible department teachers available for this class. Document an alternative arrangement if no substitute is required.';line.append(msg);return;}
+             line.querySelector('.staff-ob-picker')?.remove();
+             const picker=document.createElement('div');picker.className='staff-ob-picker';
+             const select=document.createElement('select');select.setAttribute('aria-label','Select substitute teacher');
+             const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Select a department teacher';select.append(placeholder);
+             candidates.forEach(person=>{
+              const option=document.createElement('option');option.value=person.userId;option.textContent=person.displayName||'Teacher';
+              select.append(option);
+             });
+             const confirm=document.createElement('button');confirm.type='button';confirm.className='primary-button';
+             confirm.textContent='Confirm substitute';confirm.disabled=true;
+             select.addEventListener('change',()=>{confirm.disabled=!select.value;});
+             confirm.addEventListener('click',async()=>{
+              if(!select.value)return;
+              confirm.disabled=true;select.disabled=true;
+              try{
+               await call(basePath+'/substitute','POST',{substituteUserId:select.value});
+               setRowFeedback('Substitute assigned and audited.',false);document.dispatchEvent(new Event('attendigo:requests-changed'));coverageLoaded=false;await showApprovedCoverage(true);
+              }catch(e){setRowFeedback(e.message,true);confirm.disabled=false;select.disabled=false;}
+             });
+             picker.append(select,confirm);line.append(picker);
+            }catch(e){line.querySelector('.staff-ob-local-error')?.remove();const msg=document.createElement('p');msg.className='staff-ob-local-error';msg.setAttribute('role','status');msg.textContent='Class coverage lookup failed: '+e.message+' Select the action again to retry.';line.append(msg);}finally{button.disabled=false;}
+           });
+           btnGroup.append(button);
+          }
+          const docBtn=document.createElement('button');docBtn.type='button';docBtn.className=coverage.isElapsed?'ob-btn-primary':'outline-button';
+          docBtn.textContent=coverage.isElapsed?'Document actual coverage':'No coverage required';
+          docBtn.addEventListener('click',async()=>{
+           if(busy||!window.AppDialog)return;
+           busy=true;let saved=false;
            try{
-            const data=await call(basePath+'/substitutes');
-            const candidates=Array.isArray(data.substitutes)?data.substitutes:[];
-            if(!candidates.length){say('No active department teachers available for selection.',true);return;}
-            line.querySelector('.staff-ob-picker')?.remove();
-            const picker=document.createElement('div');picker.className='staff-ob-picker';
-            const select=document.createElement('select');select.setAttribute('aria-label','Select substitute teacher');
-            const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Select a department teacher';select.append(placeholder);
-            candidates.forEach(person=>{
-             const option=document.createElement('option');option.value=person.userId;option.textContent=person.displayName||'Teacher';
-             select.append(option);
+            const outcomes=coverage.isElapsed
+             ?[{value:'ELAPSED_DOCUMENTED',label:'Document actual coverage that occurred (elapsed period)'},{value:'NO_COVERAGE_REQUIRED',label:'No class coverage was required'},{value:'RESCHEDULED',label:'Class was rescheduled'}]
+             :[{value:'NO_COVERAGE_REQUIRED',label:'No class coverage required'},{value:'RESCHEDULED',label:'Class was rescheduled'}];
+            const form=await window.AppDialog.form('Document class coverage clearly without creating a misleading retroactive schedule assignment.',[
+             {name:'outcome',label:'Coverage outcome',fullWidth:true,required:true,selectOptions:outcomes,defaultValue:outcomes[0].value,validate:v=>outcomes.some(o=>o.value===v)||'Choose an outcome.'},
+             {name:'note',label:'Documentation details (who covered, activity/module, or reason)',inputType:'textarea',fullWidth:true,required:true,rows:3,maxLength:500,validate:v=>(v.trim().length>=3&&v.trim().length<=500)||'Enter 3–500 characters.'}
+            ],{
+             title:coverage.isElapsed?'Document elapsed class coverage':'Document class coverage',
+             eyebrow:'CLASS COVERAGE DOCUMENTATION',layout:'ob-completion',
+             summaryItems:[
+              {label:'Teacher',value:ob.staffName||'Staff'},
+              {label:'Class',value:coverage.gradeLevel+' '+coverage.section+' · '+(coverage.periodName||'Class')},
+              {label:'Schedule',value:classDate(coverage.classDate)+' · '+displayClock(coverage.startTime)+'–'+displayClock(coverage.endTime),fullWidth:true}
+             ],
+             confirmText:'Save documentation'
             });
-            const confirm=document.createElement('button');confirm.type='button';confirm.className='primary-button';
-            confirm.textContent='Confirm substitute';confirm.disabled=true;
-            select.addEventListener('change',()=>{confirm.disabled=!select.value;});
-            confirm.addEventListener('click',async()=>{
-             if(!select.value)return;
-             confirm.disabled=true;select.disabled=true;
-             try{
-              await call(basePath+'/substitute','POST',{substituteUserId:select.value});
-              say('Substitute assigned and audited.');document.dispatchEvent(new Event('attendigo:requests-changed'));coverageLoaded=false;await showApprovedCoverage(true);
-             }catch(e){say(e.message,true);confirm.disabled=false;select.disabled=false;}
-            });
-            picker.append(select,confirm);line.append(picker);
-           }catch(e){say(e.message,true);}finally{button.disabled=false;}
+            if(!form)return;
+            await call(basePath+'/document','POST',{outcome:form.outcome,note:form.note.trim()});
+            saved=true;setRowFeedback('Class coverage documentation saved and audited.',false);document.dispatchEvent(new Event('attendigo:requests-changed'));
+           }catch(e){setRowFeedback(e.message,true);}
+           finally{busy=false;}
+           if(saved){coverageLoaded=false;await showApprovedCoverage(true);await refresh();}
           });
-          line.append(button);
+          btnGroup.append(docBtn);
+          line.append(btnGroup);
          }
          target.append(line);
         });
-       }catch(e){target.textContent=e.message;}
+       }catch(e){
+        target.replaceChildren();
+        const err=document.createElement('div');err.className='ob-row-feedback is-error';
+        const span=document.createElement('span');span.textContent='Could not load affected classes: '+e.message;
+        const retry=document.createElement('button');retry.type='button';retry.className='outline-button';retry.textContent='Retry';retry.addEventListener('click',()=>void showApprovedCoverage(true));
+        err.append(span,retry);target.append(err);
+       }
        finally{coverageLoading=false;}
       }
-      action('Affected classes',()=>showApprovedCoverage());
+      action(cov.unresolvedCount>0?'Affected classes ('+cov.unresolvedCount+' unresolved)':'Affected classes',()=>showApprovedCoverage());
       openCoverage=()=>{if(!coverageLoaded&&!coverageLoading)void showApprovedCoverage(true);};
      }
      // Native keyboard-accessible accordion. Only the expanded request loads coverage.
@@ -357,11 +602,33 @@
      });
      list.append(item);entries.push({ob,item});
     });
+    syncSummaryCards(result.summary);
     renderPage();
-   }catch(e){if(sequence===refreshSequence)say(e.message,true);}
+   }catch(e){
+    if(sequence===refreshSequence){
+     const msg=hadRows?'Could not refresh Official Business requests ('+e.message+'). Previously loaded records remain visible below.':'Could not load Official Business requests: '+e.message;
+     say(msg,true);
+     bannerHost.replaceChildren();
+     const alert=document.createElement('div');alert.className='ob-row-feedback is-error';alert.setAttribute('role','status');
+     const span=document.createElement('span');span.textContent=msg;
+     const retry=document.createElement('button');retry.type='button';retry.className='outline-button';retry.textContent='Retry';retry.addEventListener('click',()=>void refresh());
+     alert.append(span,retry);bannerHost.append(alert);
+    }
+   }
   }
-  // Refresh the OB list when users navigate to this standalone view.
+  // Refresh the OB list when users navigate to this standalone view, or deep-link from dashboard cards.
   dash.addEventListener('official-business:open',()=>refresh().catch(()=>{}));
+  document.addEventListener('official-business:focus',event=>{
+   const detail=event?.detail||{};
+   if(user.role==='DEPARTMENT_HEAD'&&detail.scope)selectedScope=detail.scope;
+   if(detail.filter){filter.value=detail.filter;pendingAutoExpandFilter=detail.filter;}
+   for(const [id,active] of [['obMineTab',selectedScope==='mine'],['obDepartmentTab',selectedScope==='department']]){
+    const tab=$(id);if(!tab)continue;
+    tab.classList.toggle('is-active',active);tab.setAttribute('aria-selected',String(active));
+   }
+   page=0;
+   refresh().catch(()=>{});
+  });
   $('obRefresh').addEventListener('click',refresh);
   $('obForm').addEventListener('submit',async(event)=>{
    event.preventDefault();
@@ -378,7 +645,19 @@
    catch{say('Enter valid Philippine dates and times.',true);return;}
    busy=true;say('Submitting OB request…');
    try{await call(api,'POST',body);document.dispatchEvent(new Event('attendigo:requests-changed'));form.reset();$('obNew').open=false;busy=false;if(user.role==='DEPARTMENT_HEAD'){selectedScope='mine';for(const [id,active] of [['obMineTab',true],['obDepartmentTab',false]]){$(id)?.classList.toggle('is-active',active);$(id)?.setAttribute('aria-selected',String(active));}}await refresh();}
-   catch(e){busy=false;say(e.message,true);}
+   catch(e){
+    busy=false;say(e.message,true);
+    if(e.code==='OB_AUTHORIZATION_CONFLICT'&&Array.isArray(e.conflicts)&&window.AppDialog){
+     await window.AppDialog.alert(e.message,{
+      title:'Official Business schedule conflict',eyebrow:'OVERLAP DETECTED',
+      conflictBanner:{
+       title:'Conflicting authorization found',
+       items:e.conflicts.map(c=>(c.kind==='OB'?'Official Business: ':'Approved leave: ')+(c.label||'Authorization')+' ('+dateRange(c.startsAt,c.endsAt)+') overlaps by '+(c.durationText||Math.round(c.overlapMinutes||0)+'m')+'.'),
+       note:'Adjust your requested start/end time or reconcile the conflicting authorization first.'
+      }
+     });
+    }
+   }
   });
   await refresh();
  }

@@ -117,7 +117,8 @@ const REQUIRED_MIGRATIONS = [
   '109_platform_ai_configuration.sql',
   '110_quickplay_live_games.sql',
   '111_quickplay_quiz_battle.sql',
-  '112_quickplay_saved_quizzes.sql'
+  '112_quickplay_saved_quizzes.sql',
+  '113_ob_class_coverage_documentation.sql'
 ];
 
 function checksum(content) {

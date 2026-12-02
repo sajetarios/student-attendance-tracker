@@ -6,8 +6,10 @@ const mins=t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t||'')?Number(t.slice(0,2))*60+Nu
 // Only verified completion may extend the approved authorization.
 const APPROVED_OB_DTR_INTERVALS_SQL=`SELECT
  CASE WHEN starts_at <= ($3::date::timestamp AT TIME ZONE 'Asia/Manila') THEN '00:00'
+  WHEN (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) >= (($3::date+INTERVAL '1 day') AT TIME ZONE 'Asia/Manila') AND to_char(starts_at AT TIME ZONE 'Asia/Manila','HH24:MI')='23:59' THEN '23:58'
   ELSE to_char(starts_at AT TIME ZONE 'Asia/Manila','HH24:MI') END AS start,
  CASE WHEN (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) >= (($3::date+INTERVAL '1 day') AT TIME ZONE 'Asia/Manila') THEN '23:59'
+  WHEN starts_at <= ($3::date::timestamp AT TIME ZONE 'Asia/Manila') AND to_char((CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) AT TIME ZONE 'Asia/Manila','HH24:MI')='00:00' THEN '00:01'
   ELSE to_char((CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) AT TIME ZONE 'Asia/Manila','HH24:MI') END AS "end"
  FROM staff_official_business_requests WHERE school_id=$1 AND staff_user_id=$2 AND status='APPROVED'
  AND starts_at < (($3::date+INTERVAL '1 day') AT TIME ZONE 'Asia/Manila')

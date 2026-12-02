@@ -126,3 +126,13 @@ test('after-hours OB does not block four ordinary physical scans',()=>{
  const r=reconcileGateVerification({hours,movements:[{eventType:'TIME_IN',time:'07:25'},{eventType:'TIME_OUT',time:'12:00'},{eventType:'TIME_IN',time:'13:05'},{eventType:'TIME_OUT',time:'17:05'}],approvedOb:[{start:'20:05',end:'22:21'}]});
  assert.deepEqual(Object.keys(r.suggestions),['AM_IN','AM_OUT','PM_IN','PM_OUT']);assert.deepEqual(r.review,[]);
 });
+test('cross-midnight OB sub-minute boundary clipping avoids false OB_INTERVAL_AMBIGUOUS',()=>{
+ const {APPROVED_OB_DTR_INTERVALS_SQL,reconcileGateVerification}=require('../gate-dtr-reconciliation');
+ assert.match(APPROVED_OB_DTR_INTERVALS_SQL,/THEN '00:01'/);
+ assert.match(APPROVED_OB_DTR_INTERVALS_SQL,/THEN '23:58'/);
+ const r=reconcileGateVerification({hours,movements:[{eventType:'TIME_IN',time:'07:15'}],
+  approvedOb:[{start:'00:00',end:'00:01'},{start:'23:58',end:'23:59'}]});
+ assert.equal(r.suggestions.AM_IN?.time,'07:15');
+ assert.ok(!r.review.includes('OB_INTERVAL_AMBIGUOUS'));
+});
+
