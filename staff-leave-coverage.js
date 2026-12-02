@@ -66,7 +66,7 @@ async function affectedPeriods(db,schoolId,row,session){
   [schoolId,row.staff_user_id,row.start_date,row.end_date,session?.start||null,session?.end||null,row.department_id,'Leave coverage '+row.request_id]);
  return {periods:r.rows.slice(0,MAX),limited:r.rows.length>MAX};
 }
-async function availableTeachers(db,schoolId,row,p,reviewerId){
+async function availableTeachers(db,schoolId,row,p,reviewerId,excludeOfferId=null){
  if(!p.canAssign)return [];
  // Effective times and assignments, including date-specific changes and active substitutes.
  const q=await db.query(`
@@ -81,6 +81,9 @@ async function availableTeachers(db,schoolId,row,p,reviewerId){
  AND NOT EXISTS(SELECT 1 FROM staff_official_business_requests o WHERE o.school_id=u.school_id AND o.staff_user_id=u.user_id AND o.status='APPROVED'
   AND o.starts_at<(($5::date+$7::time) AT TIME ZONE 'Asia/Manila')
   AND (CASE WHEN o.completion_status='VERIFIED' THEN GREATEST(o.ends_at,o.completion_at) ELSE o.ends_at END)>(($5::date+$6::time) AT TIME ZONE 'Asia/Manila'))
+ AND NOT EXISTS(SELECT 1 FROM class_coverage_offers q WHERE q.school_id=u.school_id AND q.substitute_user_id=u.user_id
+  AND q.class_date=$5::date AND q.status='PENDING' AND (q.class_date+q.start_time) AT TIME ZONE 'Asia/Manila'>clock_timestamp()
+  AND q.start_time<$7::time AND q.end_time>$6::time AND ($8::uuid IS NULL OR q.offer_id<>$8::uuid))
  AND NOT EXISTS(
   SELECT 1 FROM class_periods p
   LEFT JOIN schedule_day_adjustments a ON a.school_id=p.school_id AND a.period_id=p.period_id AND a.school_date=$5::date
@@ -94,7 +97,7 @@ async function availableTeachers(db,schoolId,row,p,reviewerId){
     AND (EXISTS(SELECT 1 FROM teacher_period_assignments ta WHERE ta.school_id=p.school_id AND ta.period_id=p.period_id AND ta.teacher_user_id=u.user_id)
      OR EXISTS(SELECT 1 FROM teacher_period_substitutions ts WHERE ts.school_id=p.school_id AND ts.period_id=p.period_id AND ts.substitute_teacher_user_id=u.user_id AND ts.status='ACTIVE' AND $5::date BETWEEN ts.start_date AND ts.end_date))))
  )
- ORDER BY u.display_name,u.user_id LIMIT 150`,[schoolId,row.department_id,row.staff_user_id,reviewerId||row.staff_user_id,p.classDate,p.startTime,p.endTime]);
+ ORDER BY u.display_name,u.user_id LIMIT 150`,[schoolId,row.department_id,row.staff_user_id,reviewerId||row.staff_user_id,p.classDate,p.startTime,p.endTime,excludeOfferId||null]);
  return q.rows;
 }
 async function sessionFor(db,schoolId,row){
@@ -120,13 +123,14 @@ async function preview(db,schoolId,row,reviewerId,includeCandidates){
   const available=other?await checkTeacherAvailability(db,schoolId,p.effectiveTeacherId,p.classDate,p.startTime,p.endTime):null;
   const covered=!!available?.available;
   const pending=offer?.status==='PENDING'&&!covered;
+  const acknowledged=Boolean(covered&&offer?.status==='ACCEPTED'&&offer.substituteUserId===p.effectiveTeacherId);
   coverage.push({...p,status:covered?'COVERED':pending?'AWAITING_ACKNOWLEDGMENT':p.canAssign?'NEEDS_COVERAGE':'REVIEW_REQUIRED',
-    offerStatus:offer?.status||null,offeredSubstituteName:offer?.substituteName||null,
+    acknowledged,offerStatus:offer?.status||null,offeredSubstituteName:offer?.substituteName||null,
     canAssign:!!p.canAssign&&!pending,substitutes:includeCandidates&&p.canAssign&&!pending?await availableTeachers(db,schoolId,row,p,reviewerId):[]});
  }
- return {coverage,limited};
+ return {coverage,limited,offers};
 }
-async function validatePlan(db,schoolId,row,reviewerId,choices){
+async function validatePlan(db,schoolId,row,reviewerId,choices,excludeOfferId=null){
  if(!choices.length)return [];
  const session=await sessionFor(db,schoolId,row);
  const {periods}=await affectedPeriods(db,schoolId,row,session);
@@ -134,14 +138,14 @@ async function validatePlan(db,schoolId,row,reviewerId,choices){
  for(const choice of choices){
   const p=periods.find(p=>p.periodId===choice.periodId&&p.classDate===choice.classDate&&p.canAssign);
   if(!p)throw Error('Class changed or cannot safely be reassigned. Refresh coverage.');
-  const t=(await availableTeachers(db,schoolId,row,p,reviewerId)).find(t=>t.userId===choice.substituteUserId);
+  const t=(await availableTeachers(db,schoolId,row,p,reviewerId,excludeOfferId)).find(t=>t.userId===choice.substituteUserId);
   if(!t)throw Error('Substitute no longer available. Refresh coverage.');
   if(checked.some(c=>c.classDate===p.classDate&&c.substituteUserId===choice.substituteUserId&&c.startTime<p.endTime&&c.endTime>p.startTime))throw Error('Substitute has overlapping coverage choices.');
   checked.push({...choice,startTime:p.startTime,endTime:p.endTime,substituteName:t.displayName});
  }
  return checked;
 }
-async function applyPlan(db,schoolId,row,reviewerId,plan,session,accepted=false){
+async function applyPlan(db,schoolId,row,reviewerId,plan,session,accepted=false,excludeOfferId=null){
  if(!plan.length)return {assigned:0,pending:0,unavailable:0};
  const {periods}=await affectedPeriods(db,schoolId,row,session);
  let assigned=0,pending=0,unavailable=0;
@@ -149,7 +153,7 @@ async function applyPlan(db,schoolId,row,reviewerId,plan,session,accepted=false)
   const p=periods.find(p=>p.periodId===c.periodId&&p.classDate===c.classDate&&p.canAssign&&p.startTime===c.startTime&&p.endTime===c.endTime);
   if(!p){unavailable++;continue;}
   await lockStaffAuthorization(db,schoolId,c.substituteUserId);
-  if(!(await availableTeachers(db,schoolId,row,p,reviewerId)).some(t=>t.userId===c.substituteUserId)){unavailable++;continue;}
+  if(!(await availableTeachers(db,schoolId,row,p,reviewerId,excludeOfferId)).some(t=>t.userId===c.substituteUserId)){unavailable++;continue;}
   if(!accepted){
    const queued=await queueCoverageOffer(db,{schoolId,source:'LEAVE',requestId:row.request_id,periodId:p.periodId,classDate:p.classDate,startTime:p.startTime,endTime:p.endTime,originalId:row.staff_user_id,substituteId:c.substituteUserId,assignedBy:reviewerId});
    if(queued)pending++;else unavailable++;

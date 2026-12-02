@@ -389,7 +389,11 @@ async function checkObCompletionDialog(engine,engineName){
     await contained(page,'input[name="date"]','.app-dialog-card');
     await contained(page,'input[name="time"]','.app-dialog-card');
     const dateBox=await box(page,'input[name="date"]'),timeBox=await box(page,'input[name="time"]');
-    assert.ok(dateBox.y+dateBox.height<=timeBox.y+1,'native controls must not overlap');
+    if(width<=560){
+     assert.ok(dateBox.y+dateBox.height<=timeBox.y+1,'native controls must stack without overlap on narrow viewports');
+    }else{
+     assert.ok(!overlap(dateBox,timeBox),'native controls must not overlap');
+    }
     await time.fill('09:29');
     assert.equal(await time.inputValue(),'09:29');
     assert.equal(await page.locator('.app-dialog-time-control').getAttribute('data-empty'),'false');

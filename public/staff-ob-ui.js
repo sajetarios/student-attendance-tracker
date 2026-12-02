@@ -509,9 +509,11 @@
          const line=document.createElement('div');line.className='staff-ob-coverage-row ob-coverage-item';
          const info=document.createElement('div');info.className='ob-coverage-item-info';
          const [badgeLabel,badgeHelp]=coverageCategoryCopy(coverage.coverageCategory);
+         const priorOffer=coverage.offeredSubstituteName&&['DECLINED','EXPIRED','UNAVAILABLE'].includes(coverage.offerStatus)
+          ?'Previous request to '+coverage.offeredSubstituteName+' was '+(coverage.offerStatus==='DECLINED'?'declined':coverage.offerStatus==='EXPIRED'?'expired without response':'unavailable')+' · '+badgeHelp:null;
          info.innerHTML=`<span><strong>${esc(classDate(coverage.classDate))} · ${esc(coverage.gradeLevel)} ${esc(coverage.section)} · ${esc(coverage.periodName||'Class')} (${esc(displayClock(coverage.startTime))}–${esc(displayClock(coverage.endTime))})</strong></span>
           <span class="ob-coverage-badge" data-cat="${esc(coverage.coverageCategory||'')}">${esc(badgeLabel)}</span>
-          <span class="staff-ob-subtitle">${esc(coverage.substituteName?(coverage.status==='ELAPSED_DOCUMENTED'?'Documented cover: ':'Assigned substitute: ')+coverage.substituteName:coverage.documentationNote?'Documented: '+coverage.documentationNote:coverage.offeredSubstituteName&&coverage.offerStatus==='PENDING'?'Requested teacher: '+coverage.offeredSubstituteName+' · '+badgeHelp:badgeHelp)}</span>`;
+          <span class="staff-ob-subtitle">${esc(coverage.substituteName?(coverage.status==='ELAPSED_DOCUMENTED'?'Documented cover: ':'Assigned substitute: ')+coverage.substituteName:coverage.documentationNote?'Documented: '+coverage.documentationNote:coverage.offeredSubstituteName&&coverage.offerStatus==='PENDING'?'Requested teacher: '+coverage.offeredSubstituteName+' · '+badgeHelp:priorOffer||badgeHelp)}</span>`;
          line.append(info);
          if(user.role==='DEPARTMENT_HEAD'&&coverage.status==='NEEDS_COVERAGE'){
           const btnGroup=document.createElement('div');btnGroup.className='ob-coverage-item-actions';

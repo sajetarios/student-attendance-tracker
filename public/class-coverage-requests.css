@@ -1,14 +1,157 @@
-
+/* Class Coverage Requests: prominent, responsive, light & dark accessible response panel. */
 .class-coverage-requests[hidden]{display:none!important}
-.class-coverage-requests{padding:clamp(14px,2vw,22px);margin-block:0 16px;min-width:0;scroll-margin-top:100px}
+.class-coverage-requests{
+ padding:clamp(14px,2vw,22px);margin-block:0 16px;min-width:0;max-width:100%;box-sizing:border-box;
+ scroll-margin-top:100px;border:1px solid var(--border-color,#d2dfec);border-radius:14px;
+ background:var(--surface-color,var(--card,#ffffff));color:var(--ink,#1d3247);
+}
+.class-coverage-requests.has-pending{
+ border-color:#c98a2e;border-left:5px solid #c87a19;
+ background:linear-gradient(180deg,#fffaf0 0%,#ffffff 100%);
+ box-shadow:0 8px 22px rgba(140,82,9,.1);
+}
 .class-cover-heading,.class-cover-row{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
-.class-cover-heading h3,.class-cover-heading p{margin:0 0 6px}
+.class-cover-heading h3{margin:0 0 4px;font-size:clamp(16px,1.8vw,19px);line-height:1.3;outline:none}
+.class-cover-heading p{margin:0;font-size:13.5px;line-height:1.45;color:var(--text-muted,var(--muted,#52677c))}
+.class-cover-eyebrow{
+ display:inline-flex;align-items:center;gap:6px;margin-bottom:6px;padding:3px 9px;border-radius:999px;
+ font-size:11.5px;font-weight:750;letter-spacing:.02em;text-transform:uppercase;
+ background:#fff1d6;border:1px solid #e6bf7c;color:#8a4f07;
+}
 .class-cover-list{display:grid;gap:10px;margin-top:12px}
-.class-cover-row{padding:14px;border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:12px}
+.class-cover-row{
+ padding:14px;border:1px solid var(--border-color,#d8e3ee);border-radius:12px;
+ background:var(--surface-color,var(--card,#fff));min-width:0;box-sizing:border-box;
+}
+.class-cover-row.is-pending{border-color:#e6bf7c;background:#fffdf7}
 .class-cover-copy{min-width:0;display:grid;gap:5px;flex:1 1 220px;overflow-wrap:anywhere}
-.class-cover-copy span{font-size:14px}
-.class-cover-status{width:fit-content;padding:4px 8px;border-radius:6px;background:color-mix(in srgb,currentColor 9%,transparent);font-weight:650}
+.class-cover-copy strong{font-size:14.5px;line-height:1.35}
+.class-cover-copy span{font-size:13.5px;line-height:1.4}
+.class-cover-meta-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:2px}
+.class-cover-source{
+ display:inline-flex;align-items:center;padding:3px 8px;border-radius:6px;font-size:11.5px;font-weight:700;
+ background:#e8f3fc;border:1px solid #a8cde8;color:#14527e;
+}
+.class-cover-status{
+ display:inline-flex;align-items:center;width:fit-content;padding:3px 9px;border-radius:6px;
+ font-size:12px;font-weight:700;border:1px solid #cbd9e6;background:#eef5fa;color:#1c4d6e;
+}
+.class-cover-status[data-status="PENDING"]{background:#fff5df;border-color:#e6bf7c;color:#8a4f07}
+.class-cover-status[data-status="ACCEPTED"]{background:#e9f8ef;border-color:#9dd6b8;color:#145e3b}
+.class-cover-status[data-status="DECLINED"],.class-cover-status[data-status="EXPIRED"],.class-cover-status[data-status="UNAVAILABLE"]{background:#fff0ef;border-color:#e5aba6;color:#9d2420}
+.class-cover-status[data-status="CANCELLED"]{background:#f1f4f8;border-color:#d2dbe5;color:#526478}
 .class-cover-actions{display:flex;flex-wrap:wrap;gap:8px;align-self:center}
-.class-cover-actions button,.class-cover-heading button{min-height:44px}
+.class-cover-actions button,.class-cover-heading button{min-height:44px;font-weight:650}
+.class-cover-feedback{
+ margin:10px 0 0;padding:9px 12px;border-radius:9px;font-size:13px;font-weight:600;
+ background:#eef7fc;border:1px solid #c5dbe8;color:#164a68;
+}
+.class-cover-feedback.is-error{background:#fff2f1;border-color:#e5aba6;color:#9d2420}
+.class-cover-feedback.is-success{background:#ebfaf2;border-color:#9dd6b8;color:#145e3b}
 .class-cover-feedback:empty{display:none}
-@media(max-width:560px){.class-cover-actions{width:100%}.class-cover-actions button{flex:1 1 120px}.class-cover-heading>div{flex:1 1 180px}}
+
+:root[data-theme="dark"] .class-coverage-requests,
+html[data-ui-theme="dark"] .class-coverage-requests,
+body.dark-mode .class-coverage-requests,
+body[data-theme="dark"] .class-coverage-requests{
+ background:#172536;border-color:#3a4f66;color:#ecf4ff;
+}
+:root[data-theme="dark"] .class-coverage-requests.has-pending,
+html[data-ui-theme="dark"] .class-coverage-requests.has-pending,
+body.dark-mode .class-coverage-requests.has-pending,
+body[data-theme="dark"] .class-coverage-requests.has-pending{
+ border-color:#9c7435;border-left-color:#e0a03a;
+ background:linear-gradient(180deg,#2c2519 0%,#172536 100%);
+ box-shadow:0 10px 26px rgba(0,0,0,.35);
+}
+:root[data-theme="dark"] .class-cover-heading p,
+html[data-ui-theme="dark"] .class-cover-heading p,
+body.dark-mode .class-cover-heading p,
+body[data-theme="dark"] .class-cover-heading p{color:#b6c8dc}
+:root[data-theme="dark"] .class-cover-eyebrow,
+html[data-ui-theme="dark"] .class-cover-eyebrow,
+body.dark-mode .class-cover-eyebrow,
+body[data-theme="dark"] .class-cover-eyebrow{background:#4a3519;border-color:#9c7435;color:#fde0a5}
+:root[data-theme="dark"] .class-cover-row,
+html[data-ui-theme="dark"] .class-cover-row,
+body.dark-mode .class-cover-row,
+body[data-theme="dark"] .class-cover-row{background:#1d2e42;border-color:#3a4f66}
+:root[data-theme="dark"] .class-cover-row.is-pending,
+html[data-ui-theme="dark"] .class-cover-row.is-pending,
+body.dark-mode .class-cover-row.is-pending,
+body[data-theme="dark"] .class-cover-row.is-pending{background:#242e3b;border-color:#9c7435}
+:root[data-theme="dark"] .class-cover-source,
+html[data-ui-theme="dark"] .class-cover-source,
+body.dark-mode .class-cover-source,
+body[data-theme="dark"] .class-cover-source{background:#193d57;border-color:#3f7da8;color:#b8e1ff}
+:root[data-theme="dark"] .class-cover-status[data-status="PENDING"],
+html[data-ui-theme="dark"] .class-cover-status[data-status="PENDING"],
+body.dark-mode .class-cover-status[data-status="PENDING"],
+body[data-theme="dark"] .class-cover-status[data-status="PENDING"]{background:#4a3519;border-color:#9c7435;color:#fde0a5}
+:root[data-theme="dark"] .class-cover-status[data-status="ACCEPTED"],
+html[data-ui-theme="dark"] .class-cover-status[data-status="ACCEPTED"],
+body.dark-mode .class-cover-status[data-status="ACCEPTED"],
+body[data-theme="dark"] .class-cover-status[data-status="ACCEPTED"]{background:#18422d;border-color:#3f8a63;color:#b4f0cd}
+:root[data-theme="dark"] .class-cover-status[data-status="DECLINED"],
+:root[data-theme="dark"] .class-cover-status[data-status="EXPIRED"],
+:root[data-theme="dark"] .class-cover-status[data-status="UNAVAILABLE"],
+html[data-ui-theme="dark"] .class-cover-status[data-status="DECLINED"],
+html[data-ui-theme="dark"] .class-cover-status[data-status="EXPIRED"],
+html[data-ui-theme="dark"] .class-cover-status[data-status="UNAVAILABLE"],
+body.dark-mode .class-cover-status[data-status="DECLINED"],
+body.dark-mode .class-cover-status[data-status="EXPIRED"],
+body.dark-mode .class-cover-status[data-status="UNAVAILABLE"],
+body[data-theme="dark"] .class-cover-status[data-status="DECLINED"],
+body[data-theme="dark"] .class-cover-status[data-status="EXPIRED"],
+body[data-theme="dark"] .class-cover-status[data-status="UNAVAILABLE"]{background:#4a1f23;border-color:#9e474b;color:#ffc9cc}
+:root[data-theme="dark"] .class-cover-status[data-status="CANCELLED"],
+html[data-ui-theme="dark"] .class-cover-status[data-status="CANCELLED"],
+body.dark-mode .class-cover-status[data-status="CANCELLED"],
+body[data-theme="dark"] .class-cover-status[data-status="CANCELLED"]{background:#293848;border-color:#495c70;color:#c3d2e1}
+:root[data-theme="dark"] .class-cover-feedback,
+html[data-ui-theme="dark"] .class-cover-feedback,
+body.dark-mode .class-cover-feedback,
+body[data-theme="dark"] .class-cover-feedback{background:#193a50;border-color:#3f789a;color:#cbe8fb}
+:root[data-theme="dark"] .class-cover-feedback.is-error,
+html[data-ui-theme="dark"] .class-cover-feedback.is-error,
+body.dark-mode .class-cover-feedback.is-error,
+body[data-theme="dark"] .class-cover-feedback.is-error{background:#441e22;border-color:#964348;color:#ffd1d4}
+:root[data-theme="dark"] .class-cover-feedback.is-success,
+html[data-ui-theme="dark"] .class-cover-feedback.is-success,
+body.dark-mode .class-cover-feedback.is-success,
+body[data-theme="dark"] .class-cover-feedback.is-success{background:#183e2b;border-color:#3b7d5b;color:#b4f0cd}
+
+@media(max-width:560px){
+ .class-cover-actions{width:100%}
+ .class-cover-actions button{flex:1 1 130px}
+ .class-cover-heading>div{flex:1 1 180px}
+}
+/* Ensure bell notification coverage actions stay styled immediately on cache-busted portal loads. */
+.universal-notice-row.is-coverage-pending{
+ flex-wrap:wrap;margin:4px 0;padding:4px 4px 8px;border:1px solid #e6bf7c;
+ border-left:4px solid #c87a19;border-radius:10px;background:#fffaf0;
+}
+.universal-coverage-inline-actions{
+ flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px;padding:6px 6px 2px 38px;box-sizing:border-box;
+}
+.universal-coverage-inline-actions button{
+ flex:1 1 115px;min-height:36px;padding:7px 11px;border-radius:8px;
+ font-size:12px;font-weight:700;cursor:pointer;border:1px solid var(--line,#cddae8);
+ background:var(--card,#fff);color:var(--ink,#24374b);
+}
+.universal-coverage-inline-actions button.universal-coverage-accept,
+.universal-detail-actions button.universal-coverage-accept{
+ background:#0b6488;color:#fff;border-color:#0b6488;
+}
+body.dark-mode .universal-notice-row.is-coverage-pending,
+body[data-theme="dark"] .universal-notice-row.is-coverage-pending,
+html[data-ui-theme="dark"] .universal-notice-row.is-coverage-pending,
+:root[data-theme="dark"] .universal-notice-row.is-coverage-pending{
+ background:#2c2519;border-color:#9c7435;border-left-color:#e0a03a;
+}
+body.dark-mode .universal-coverage-inline-actions button.universal-coverage-decline,
+body[data-theme="dark"] .universal-coverage-inline-actions button.universal-coverage-decline,
+html[data-ui-theme="dark"] .universal-coverage-inline-actions button.universal-coverage-decline,
+:root[data-theme="dark"] .universal-coverage-inline-actions button.universal-coverage-decline{
+ background:#1d2e42;color:#ecf4ff;border-color:#48607a;
+}

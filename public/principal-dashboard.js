@@ -604,6 +604,7 @@
        );
        if(c.substituteName)info.append(make('span','source-note',(c.status==='ELAPSED_DOCUMENTED'?'Documented cover: ':'Assigned substitute: ')+c.substituteName));
        if(c.offeredSubstituteName&&c.offerStatus==='PENDING')info.append(make('span','source-note','Requested teacher: '+c.offeredSubstituteName));
+       else if(c.offeredSubstituteName&&['DECLINED','EXPIRED','UNAVAILABLE'].includes(c.offerStatus))info.append(make('span','source-note','Previous request to '+c.offeredSubstituteName+' was '+(c.offerStatus==='DECLINED'?'declined':c.offerStatus==='EXPIRED'?'expired without response':'unavailable')));
        if(c.documentationNote)info.append(make('span','source-note','Documentation: '+c.documentationNote+(c.documentedByName?' — '+c.documentedByName:'')));
        else if(helpText)info.append(make('span','source-note',helpText));
        line.append(info);

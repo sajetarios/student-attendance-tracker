@@ -62,10 +62,15 @@
      row.append(make('strong',null,p.classDate+' · '+p.startTime+'–'+p.endTime),
       make('span',null,(p.gradeLevel||'')+' '+(p.section||'')+' · '+(p.periodName||'Class')));
      const provisional=(data.plannedCoverage||[]).find(c=>c.periodId===p.periodId&&c.classDate===p.classDate);
-     if(p.status==='COVERED')row.append(make('span','leave-help','Covered by '+(p.effectiveTeacherName||'assigned teacher')));
-     else if(p.status==='AWAITING_ACKNOWLEDGMENT')row.append(make('span','leave-help','Awaiting response from '+(p.offeredSubstituteName||'selected teacher')));
+     const priorOfferNote=p.offeredSubstituteName&&['DECLINED','EXPIRED','UNAVAILABLE'].includes(p.offerStatus)
+      ?'Previous request to '+p.offeredSubstituteName+' was '+(p.offerStatus==='DECLINED'?'declined':p.offerStatus==='EXPIRED'?'not answered before class':'unavailable')+' — select another teacher.':null;
+     if(p.status==='COVERED')row.append(make('span','leave-help',p.acknowledged
+      ?'Coverage accepted by '+(p.effectiveTeacherName||'assigned teacher')
+      :'Assigned to '+(p.effectiveTeacherName||'assigned teacher')+' · teacher response not recorded (existing assignment)'));
+     else if(p.status==='AWAITING_ACKNOWLEDGMENT')row.append(make('span','leave-help','Awaiting response from '+(p.offeredSubstituteName||'selected teacher')+' (timetable unchanged until accepted)'));
      else if(provisional)row.append(make('span','leave-help','Proposed: '+(provisional.substituteName||'selected teacher')+' — awaiting official approval'));
      else if((propose||assign)&&data.canPlan&&p.canAssign){
+      if(priorOfferNote)row.append(make('span','leave-help',priorOfferNote));
       const select=make('select');
       select.dataset.periodId=p.periodId;select.dataset.classDate=p.classDate;
       select.setAttribute('aria-label','Substitute for '+p.periodName+' on '+p.classDate);
@@ -76,7 +81,7 @@
       if(select.options.length===1)select.disabled=true;
       row.append(select);
       if(select.disabled)row.append(make('span','leave-help','No available substitute in your department.'));
-     }else row.append(make('span','leave-help',p.status==='REVIEW_REQUIRED'?'Review existing schedule or historical class':'Coverage not assigned'));
+     }else row.append(make('span','leave-help',priorOfferNote||(p.status==='REVIEW_REQUIRED'?'Review existing schedule or historical class':'Coverage not assigned')));
      body.append(row);
     }
     if(assign&&data.canPlan)body.append(makeButton('Send coverage requests','leave-primary',()=>{

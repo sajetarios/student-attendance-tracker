@@ -27,7 +27,7 @@ test('staff OB portal view initializes only for authorized roles and uses same-o
 test('substitute picker uses department-filtered names instead of manual user IDs',()=>{
  assert.ok(ui.includes("basePath+'/substitutes'"));
  assert.match(ui,/Select a department teacher/);
- assert.match(ui,/Confirm substitute/);
+ assert.match(ui,/Send coverage request/);
  assert.doesNotMatch(ui,/Enter the active teacher user ID/);
 });
 test('OB UI escapes API-provided fields and does not store private data in browser storage',()=>{
@@ -118,7 +118,8 @@ test('compact OB inbox pages matching requests and keeps coverage lazy',()=>{
  assert.match(ui,/if\(previewMode&&kind==='recommend'&&decision==='RECOMMEND'&&!previewReady\)/);
 });
 
-test('OB Management Center, conflict resolution UI, clickable DH KPIs, and v540 assets stay synchronized',()=>{
+test('OB Management Center, conflict resolution UI, clickable DH KPIs, and current assets stay synchronized',()=>{
+ const {assertCachedAsset,assertCacheRevisionAtLeast}=require('./support/asset-contract');
  const principalHtml=fs.readFileSync('public/principal.html','utf8');
  const principalJs=fs.readFileSync('public/principal-dashboard.js','utf8');
  const dhJs=fs.readFileSync('public/department-workspace.js','utf8');
@@ -132,7 +133,7 @@ test('OB Management Center, conflict resolution UI, clickable DH KPIs, and v540 
   assert.ok(ui.includes('data-ob-filter="'+key+'"'),key);
  }
  // Conflict resolution actions and completion evidence checkbox
- assert.match(principalJs,/Review and Resolve Conflict/);
+ assert.match(principalJs,/Resolve schedule conflict/);
  assert.match(principalJs,/amendObAuthorization/);
  assert.match(principalJs,/documentPrincipalCoverage/);
  assert.match(principalJs,/evidenceVerified/);
@@ -140,7 +141,7 @@ test('OB Management Center, conflict resolution UI, clickable DH KPIs, and v540 
  // Staff OB UI conflict card, deep-link listener, elapsed coverage documentation, non-destructive errors
  assert.match(ui,/official-business:focus/);
  assert.match(ui,/ob-conflict-card/);
- assert.match(ui,/Document actual coverage/);
+ assert.match(ui,/Record class outcome/);
  assert.match(ui,/Previously loaded records remain visible below/);
  // Clickable Department Head KPI cards
  assert.match(dhJs,/id="dhPendingObCard"/);
@@ -154,18 +155,22 @@ test('OB Management Center, conflict resolution UI, clickable DH KPIs, and v540 
  assert.match(obCss,/\.ob-summary-grid/);
  assert.match(obCss,/\.ob-conflict-card/);
  assert.match(obCss,/html\[data-ui-theme="dark"\]/);
- // Service worker v540 and versioned assets across portal.html and principal.html
- assert.match(sw,/const CACHE = "attendigo-v540-ob-management-center"/);
- for(const uri of ['/staff-ob.css?v=4','/staff-ob-ui.js?v=17','/principal-dashboard.js?v=31','/department-workspace.js?v=7','/app-dialog.css?v=5','/app-dialog.js?v=4']){
-  assert.ok(sw.includes(JSON.stringify(uri)),'sw SHELL missing '+uri);
- }
- for(const uri of ['/staff-ob.css?v=4','/staff-ob-ui.js?v=17','/department-workspace.js?v=7','/app-dialog.css?v=5','/app-dialog.js?v=4']){
-  assert.ok(portal.includes(uri),'portal.html missing '+uri);
- }
- for(const uri of ['/staff-ob.css?v=4','/principal-dashboard.js?v=31','/app-dialog.css?v=5','/app-dialog.js?v=4']){
-  assert.ok(principalHtml.includes(uri),'principal.html missing '+uri);
- }
+ // Service worker >= v542 and versioned assets across portal.html and principal.html stay synchronized
+ assertCacheRevisionAtLeast(sw,542);
+ assertCachedAsset(portal,sw,'staff-ob.css',{minimumVersion:6});
+ assertCachedAsset(portal,sw,'staff-ob-ui.js',{minimumVersion:20});
+ assertCachedAsset(portal,sw,'department-workspace.js',{minimumVersion:7});
+ assertCachedAsset(portal,sw,'app-dialog.css',{minimumVersion:6});
+ assertCachedAsset(portal,sw,'app-dialog.js',{minimumVersion:5});
+ assertCachedAsset(portal,sw,'class-coverage-requests.js',{minimumVersion:2});
+ assertCachedAsset(portal,sw,'class-coverage-requests.css',{minimumVersion:2});
+ assertCachedAsset(principalHtml,sw,'staff-ob.css',{minimumVersion:6});
+ assertCachedAsset(principalHtml,sw,'principal-dashboard.js',{minimumVersion:34});
+ assertCachedAsset(principalHtml,sw,'app-dialog.css',{minimumVersion:6});
+ assertCachedAsset(principalHtml,sw,'app-dialog.js',{minimumVersion:5});
  assert.ok(sw.includes("'/staff-ob.css'"));
  assert.ok(sw.includes("'/department-workspace.js'"));
+ assert.ok(sw.includes("'/class-coverage-requests.js'"));
+ assert.ok(sw.includes("'/class-coverage-requests.css'"));
 });
 
