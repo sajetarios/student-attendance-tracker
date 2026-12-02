@@ -22,7 +22,7 @@
    if(!user||!allowed.includes(user.role)){host.hidden=true;return;}
    const data=await request('/api/class-coverage/requests');active=true;
    const offers=(data.offers||[]),pending=offers.filter(o=>o.status==='PENDING');
-   const show=expanded?offers:offers.filter(o=>o.status==='PENDING'||(!o.canRespond&&['DECLINED','EXPIRED','UNAVAILABLE'].includes(o.status)));
+   const show=expanded?offers:offers.filter(o=>o.status==='PENDING'||(o.canManage&&['DECLINED','EXPIRED','UNAVAILABLE'].includes(o.status)));
    host.hidden=!show.length&&!expanded;
    const signature=JSON.stringify([show,expanded]);if(signature===lastSignature&&!force)return;lastSignature=signature;
    list.replaceChildren();
@@ -44,7 +44,7 @@
       }catch(e){feedback.textContent=e.message;for(const b of actions.querySelectorAll('button'))b.disabled=false;}
      };
      actions.append(button('Accept coverage','primary-button',()=>void respond('ACCEPT')),button('Decline','outline-button',()=>void respond('DECLINE')));row.append(actions);
-    }else if(!o.canRespond&&['DECLINED','EXPIRED','UNAVAILABLE'].includes(o.status)){
+    }else if(o.canManage&&['DECLINED','EXPIRED','UNAVAILABLE'].includes(o.status)){
      const actions=make('div',null,'class-cover-actions');
      actions.append(button('Review coverage','outline-button',()=>{
       if(o.source==='OB')document.querySelector('.nav-item[data-view="officialBusiness"]')?.click();

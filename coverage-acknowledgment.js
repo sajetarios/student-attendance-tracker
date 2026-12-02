@@ -74,12 +74,12 @@ function registerCoverageResponses(app,pool,{authenticateSchoolClient,requireSch
    to_char(q.start_time,'HH24:MI') AS "startTime",to_char(q.end_time,'HH24:MI') AS "endTime",q.created_at AS "createdAt",
    p.period_name AS "periodName",p.grade_level AS "gradeLevel",p.section,
    original.display_name AS "originalName",sub.display_name AS "substituteName",head.display_name AS "headName",
-   (q.substitute_user_id=$2) AS "canRespond"
+   (q.substitute_user_id=$2) AS "canRespond", ($3='DEPARTMENT_HEAD' AND q.assigned_by_user_id=$2 AND p.department_id=$4) AS "canManage"
    FROM class_coverage_offers q JOIN class_periods p ON p.school_id=q.school_id AND p.period_id=q.period_id
    JOIN school_users original ON original.school_id=q.school_id AND original.user_id=q.original_user_id
    JOIN school_users sub ON sub.school_id=q.school_id AND sub.user_id=q.substitute_user_id
    JOIN school_users head ON head.school_id=q.school_id AND head.user_id=q.assigned_by_user_id
-   WHERE q.school_id=$1 AND (q.substitute_user_id=$2 OR ($3='DEPARTMENT_HEAD' AND q.assigned_by_user_id=$2 AND p.department_id=$4))
+   WHERE q.school_id=$1 AND (q.substitute_user_id=$2 OR q.original_user_id=$2 OR ($3='DEPARTMENT_HEAD' AND q.assigned_by_user_id=$2 AND p.department_id=$4))
    AND (q.status='PENDING' OR q.responded_at>NOW()-interval '7 days')
    ORDER BY (q.status='PENDING') DESC,q.class_date,q.start_time LIMIT 100`,[req.auth.schoolId,req.auth.userId,req.auth.role,req.auth.departmentId||null]);
    await db.query('COMMIT');return res.json({offers:r.rows});

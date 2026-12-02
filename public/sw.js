@@ -234,6 +234,7 @@ const SHELL = [
   "/login-routing.js",
   "/principal-dashboard.js?v=31",
   "/principal-dashboard.js?v=32",
+  "/principal-dashboard.js?v=33",
   "/principal-trusted-campus.js?v=4",
   "/campus-location-ui.css?v=1",
   "/principal-dashboard.css?v=18",
