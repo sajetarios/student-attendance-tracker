@@ -322,10 +322,7 @@ function registerFlexibleScheduleRoutes(app,pool,auth) {
      subject_name:subject?.subject_name||null,start_time:start,end_time:end,classroom:room
     });
     if(teacherId&&(type==='SUBSTITUTE'||type==='REPLACE')){
-     const avail=await checkTeacherAvailability(c,{
-      schoolId:req.auth.schoolId,teacherUserId:teacherId,
-      schoolDate:date,startTime:proposed.startTime,endTime:proposed.endTime
-     });
+     const avail=await checkTeacherAvailability(c,req.auth.schoolId,teacherId,date,proposed.startTime,proposed.endTime);
      if(!avail.available){
       await c.query('ROLLBACK');
       return res.status(409).json({error:'Selected teacher is unavailable on '+date+': '+(avail.message||avail.reason)});

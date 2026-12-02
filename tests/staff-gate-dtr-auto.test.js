@@ -59,7 +59,7 @@ function fakeClient({ob=false,closed=false,leave=false,defaults=true,monthlyRevi
    return rows(defaults?[{workdays:[1,2,3,4,5],regularHours:hours,saturdayHours:{}}]:[]);
   if(sql.includes('FROM school_memoranda'))return rows([]);
   if(sql.includes('FROM school_calendar_exceptions'))return rows(closed?[{one:1}]:[]);
-  if(sql.includes('FROM staff_official_business_requests'))return rows(ob?[{one:1}]:[]);
+  if(sql.includes('FROM staff_official_business_requests'))return rows(Array.isArray(ob)?ob:ob?[{one:1}]:[]);
   if(sql.includes('AS blocked'))return rows([{blocked:leave}]);
   if(sql.includes('leave_session')&&sql.includes('FROM staff_form48_approved_leaves'))return rows([]);
   if(sql.includes('all_gate ORDER BY'))
@@ -126,4 +126,19 @@ test('next-day gate timestamp cannot be recorded as prior-day DTR',async()=>{
 });
 test('next morning starts fresh and supplies only its own AM_IN',()=>{
  assert.deepEqual(chooseSafeAutoSlot({movements:[ev(gateEventId,'TIME_IN','07:45')],existingSlots:{},hours,gateEventId}),{status:'MATCHED',slot:'AM_IN'});
+});
+
+// The reported morning scan is independent of expired overnight and future OB.
+test('approved OB outside the morning slot permits actual verified AM_IN only',async()=>{
+ const client=fakeClient({ob:[{start:'00:00',end:'00:02'},{start:'08:28',end:'10:28'},{start:'20:05',end:'22:21'}]});
+ const result=await run(client);
+ assert.equal(result.status,'AUTO_RECORDED');assert.equal(result.slot,'AM_IN');
+ assert.equal(client.calls.filter(x=>x.sql.startsWith('INSERT INTO staff_attendance_events')).length,1);
+});
+test('active OB and a prescribed boundary covered by OB cannot auto-create a DTR punch',async()=>{
+ for(const ob of [[{start:'06:40',end:'08:00'}],[{start:'07:00',end:'07:30'}]]){
+  const client=fakeClient({ob}),result=await run(client);
+  assert.equal(result.status,'REVIEW_REQUIRED');
+  assert.equal(client.calls.some(x=>x.sql.startsWith('INSERT INTO staff_attendance_events')),false);
+ }
 });

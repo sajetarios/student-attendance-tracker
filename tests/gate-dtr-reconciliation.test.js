@@ -109,3 +109,20 @@ test('unsupported or remote gate times never become official DTR suggestions',()
  assert.ok(r.review.includes('OUTSIDE_SCHEDULE_WINDOW'));
  assert.equal(r.safeToApply,false);
 });
+
+test('OB remarks do not prevent independently eligible DTR evidence',()=>{
+ const {reconcileGateVerification}=require('../gate-dtr-reconciliation');
+ const r=reconcileGateVerification({hours,movements:[{eventType:'TIME_IN',time:'07:02'}],
+  approvedOb:[{start:'00:00',end:'00:02'},{start:'08:28',end:'10:28'},{start:'20:05',end:'22:21'}]});
+ assert.equal(r.suggestions.AM_IN.time,'07:02');assert.deepEqual(r.review,[]);
+});
+test('independent first arrival remains reviewable while OB movements cannot become lunch punches',()=>{
+ const {reconcileGateVerification}=require('../gate-dtr-reconciliation');
+ const r=reconcileGateVerification({hours,movements:[{eventType:'TIME_IN',time:'07:02'},{eventType:'TIME_OUT',time:'09:00'},{eventType:'TIME_IN',time:'15:00'}],approvedOb:[{start:'09:00',end:'14:00'}]});
+ assert.deepEqual(Object.keys(r.suggestions),['AM_IN']);assert.deepEqual(r.review,[]);
+});
+test('after-hours OB does not block four ordinary physical scans',()=>{
+ const {reconcileGateVerification}=require('../gate-dtr-reconciliation');
+ const r=reconcileGateVerification({hours,movements:[{eventType:'TIME_IN',time:'07:25'},{eventType:'TIME_OUT',time:'12:00'},{eventType:'TIME_IN',time:'13:05'},{eventType:'TIME_OUT',time:'17:05'}],approvedOb:[{start:'20:05',end:'22:21'}]});
+ assert.deepEqual(Object.keys(r.suggestions),['AM_IN','AM_OUT','PM_IN','PM_OUT']);assert.deepEqual(r.review,[]);
+});

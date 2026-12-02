@@ -39,18 +39,74 @@
  const makeButton=(title,cls,fn)=>{
   const b=make('button',cls,title);b.type='button';b.addEventListener('click',fn);return b;
  };
+ function coveragePanel(request,ctx,{propose=false,assign=false,auto=false}={}){
+  const panel=make('details','leave-approval leave-inbox-action');
+  panel.append(make('summary',null,'Class impact & substitute coverage'));
+  const body=make('div','leave-inbox-review-form');
+  panel.append(body);
+  let loaded=false,loading=false;
+  const load=async()=>{
+   if(loading||loaded)return;
+   loading=true;body.replaceChildren(make('p','leave-help','Checking timetable and teacher availability…'));
+   try{
+    const data=await ctx.call('/requests/'+encodeURIComponent(request.requestId)+'/coverage');
+    const periods=Array.isArray(data.coverage)?data.coverage:[];
+    loaded=true;body.replaceChildren();
+    const covered=periods.filter(p=>p.status==='COVERED').length;
+    body.append(make('h4',null,periods.length+' affected class period(s) · '+covered+' covered'));
+    if(data.limited)body.append(make('p','leave-help','First 300 affected periods shown. Review additional dates in the department timetable.'));
+    if(data.provisional)body.append(make('p','leave-help','Choices are provisional; the timetable changes only after official leave approval. Uncovered classes do not prevent necessary leave.'));
+    if(!periods.length)body.append(make('p','leave-help','No affected classes found for the recorded dates and session.'));
+    for(const p of periods){
+     const row=make('div','leave-inbox-field');
+     row.append(make('strong',null,p.classDate+' · '+p.startTime+'–'+p.endTime),
+      make('span',null,(p.gradeLevel||'')+' '+(p.section||'')+' · '+(p.periodName||'Class')));
+     const provisional=(data.plannedCoverage||[]).find(c=>c.periodId===p.periodId&&c.classDate===p.classDate);
+     if(p.status==='COVERED')row.append(make('span','leave-help','Covered by '+(p.effectiveTeacherName||'assigned teacher')));
+     else if(provisional)row.append(make('span','leave-help','Proposed: '+(provisional.substituteName||'selected teacher')+' — awaiting official approval'));
+     else if((propose||assign)&&data.canPlan&&p.canAssign){
+      const select=make('select');
+      select.dataset.periodId=p.periodId;select.dataset.classDate=p.classDate;
+      select.setAttribute('aria-label','Substitute for '+p.periodName+' on '+p.classDate);
+      const empty=make('option',null,'Not assigned');empty.value='';select.append(empty);
+      for(const candidate of p.substitutes||[]){
+       const option=make('option',null,candidate.displayName);option.value=candidate.userId;select.append(option);
+      }
+      if(select.options.length===1)select.disabled=true;
+      row.append(select);
+      if(select.disabled)row.append(make('span','leave-help','No available substitute in your department.'));
+     }else row.append(make('span','leave-help',p.status==='REVIEW_REQUIRED'?'Review existing schedule or historical class':'Coverage not assigned'));
+     body.append(row);
+    }
+    if(assign&&data.canPlan)body.append(makeButton('Confirm available substitutes','leave-primary',()=>{
+     const choices=plan();if(!choices.length){notify(ctx.message,'Select at least one available teacher.',true);return;}
+     void ctx.action('Assigning leave coverage',()=>ctx.call('/requests/'+request.requestId+'/coverage','POST',{coveragePlan:choices}));
+    }));
+   }catch(error){
+    body.replaceChildren(make('p','leave-help','Coverage could not be verified: '+(error.message||'Unavailable')));
+    body.append(makeButton('Retry coverage check','leave-btn',()=>{void load();}));
+   }finally{loading=false;}
+  };
+  const plan=()=>Array.from(body.querySelectorAll('select[data-period-id]')).filter(x=>x.value).map(x=>({
+   periodId:x.dataset.periodId,classDate:x.dataset.classDate,substituteUserId:x.value}));
+  panel.addEventListener('toggle',()=>{if(panel.open)void load();});
+  if(auto){panel.open=true;}
+  return {panel,load,plan};
+ }
  function reviewForm(request,kind,ctx){
   const form=make('form','leave-inbox-review-form');
   const title=kind==='HEAD'?'Department recommendation':'School review';
   form.append(make('h4',null,title));
   const note=createInput('Review note (required for a negative recommendation)','textarea','note',false,{maxLength:1000});
   form.append(note);
+  const classCoverage=kind==='HEAD'?coveragePanel(request,ctx,{propose:true,auto:true}):null;
+  if(classCoverage){form.append(classCoverage.panel);form.loadClassCoverage=classCoverage.load;}
   const choices=make('div','leave-inbox-form-actions');
   const submit=decision=>{
    const value=note.querySelector('textarea').value.trim();
    if(decision==='REJECT'&&value.length<3){notify(ctx.message,kind==='HEAD'?'Explain why the department is declining the application.':'Explain the reason for recommending disapproval.',true);return;}
    const path=kind==='HEAD'?'recommend':'admin-review';
-   void ctx.action('Recording '+title.toLowerCase(),()=>ctx.call('/requests/'+request.requestId+'/'+path,'POST',{decision,note:value}));
+   void ctx.action('Recording '+title.toLowerCase(),()=>ctx.call('/requests/'+request.requestId+'/'+path,'POST',{decision,note:value,...(decision==='FORWARD'&&classCoverage?{coveragePlan:classCoverage.plan()}:{})}));
   };
   choices.append(
    makeButton(kind==='HEAD'?'Recommend approval':'Forward for official decision','leave-primary',()=>submit('FORWARD')),
@@ -206,12 +262,16 @@
    const summary=make('summary',null,record.actions.recommend?'Review department recommendation':
     record.actions.schoolReview?'Review school forwarding':ctx.user.role==='PRINCIPAL'?'Approve or disapprove leave':'Verify official decision');
    details.append(summary);
-   if(record.actions.recommend)details.append(reviewForm(record,'HEAD',ctx));
+   if(record.actions.recommend){const form=reviewForm(record,'HEAD',ctx);details.append(form);details.addEventListener('toggle',()=>{if(details.open)void form.loadClassCoverage?.();});}
    else if(record.actions.schoolReview)details.append(reviewForm(record,'ADMIN',ctx));
    else details.append(officialForm(record,ctx));
    article.append(details);
   }else if(record.status==='PENDING_EXTERNAL' && !record.own){
    article.append(make('p','leave-help','Awaiting an officially signed decision. No final approval has been recorded.'));
+  }
+  if(!record.actions?.recommend&&['APPROVED','PENDING_HEAD','PENDING_ADMIN','PENDING_EXTERNAL'].includes(record.status)){
+   const classCoverage=coveragePanel(record,ctx,{assign:ctx.user.role==='DEPARTMENT_HEAD'&&record.status==='APPROVED'&&!record.own});
+   article.append(classCoverage.panel);
   }
   if(record.actions?.revise){const details=make('details','leave-approval leave-inbox-action');details.append(make('summary',null,'Record authorized cancellation / amendment'),revisionForm(record,ctx));article.append(details);}
   return article;
@@ -322,5 +382,5 @@
   document.addEventListener('attendigo:requests-changed',()=>{void refreshBadge();});
   window.setInterval(()=>{void refreshBadge();},75000);
  }
- window.AttendigoLeaveInbox={render,attachNav,refreshBadge};
+ window.AttendigoLeaveInbox={render,attachNav,refreshBadge,coveragePanel};
 })();

@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v529-ob-completion-native-time";
+const CACHE = "attendigo-v531-ob-completion-native-time";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -125,7 +125,7 @@ const SHELL = [
   "/class-qr-monitor-embedded.css?v=1",
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
-  "/portal.js?v=259",
+  "/portal.js?v=261",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",
@@ -135,8 +135,8 @@ const SHELL = [
   "/attendigo-help-guide.js?v=7",
   "/platform-help-center.js?v=2",
   "/attendigo-help.css?v=7",
-  "/staff-leave-ui.js?v=15",
-  "/leave-approval-inbox.js?v=4",
+  "/staff-leave-ui.js?v=16",
+  "/leave-approval-inbox.js?v=5",
   "/leave-approval-inbox.css?v=3",
   "/attendigo-presenter-nav.js?v=1",
   "/staff-leave-ui.css?v=9",

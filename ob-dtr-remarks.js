@@ -32,7 +32,9 @@ function pairObGateMovements(approvedOb=[],physicalGate=[]){
   const next=events[i+1];
   // Do not call a next-day ordinary arrival an OB return for a same-day trip.
   const returnEvent=next?.eventType==='TIME_IN'&&Date.parse(next.occurredAt)>at&&
-   dateInManila(next.occurredAt)<=dateInManila(request.ob.endsAt)?next:null;
+   dateInManila(next.occurredAt)<=dateInManila(request.ob.endsAt)&&
+   // A later calendar day's arrival after OB ended cannot establish its return.
+   (dateInManila(next.occurredAt)===dateInManila(exit.occurredAt)||Date.parse(next.occurredAt)<=request.end)?next:null;
   const entry={exit:exit.occurredAt,return:returnEvent?.occurredAt||null,
    earlyExit:at<request.start,lateReturn:!!returnEvent&&Date.parse(returnEvent.occurredAt)>request.end};
   if(!byRequest.has(request.ob.requestId))byRequest.set(request.ob.requestId,[]);
@@ -54,14 +56,12 @@ function buildObDtrRemarks(date,approvedOb=[],physicalGate=[],now=Date.now()){
   const startDate=dateInManila(ob.startsAt),endDate=dateInManila(ob.endsAt);
   const sameDay=startDate===date&&endDate===date;
   const isFinalDay=endDate===date;
-  const arrivals=physicalGate.filter(g=>g.schoolDate===date&&g.eventType==='TIME_IN'&&Date.parse(g.occurredAt)>end)
-    .sort((a,b)=>Date.parse(a.occurredAt)-Date.parse(b.occurredAt));
   // A later gate arrival is a verified movement, not proof of OB completion.
   const trips=(paired.get(ob.requestId)||[]).filter(t=>dateInManila(t.exit)===date||
    (t.return&&dateInManila(t.return)===date));
   // A matched in-window return is meaningful; a later unrelated gate entry is not.
   const matched=trips.find(t=>t.return&&dateInManila(t.return)===date);
-  const returnEvent=matched?{occurredAt:matched.return}:trips.length?null:arrivals[0];
+  const returnEvent=matched?{occurredAt:matched.return}:null;
   // A next-date arrival is independent attendance, not a historical logout.
   // Require a verified departure near the authorized start and no later
   // arrival through the OB end date before suggesting a completion review.
@@ -103,9 +103,7 @@ function buildObDtrRemarks(date,approvedOb=[],physicalGate=[],now=Date.now()){
      exceptionRemark:'Verified gate departure before authorized OB start; review the uncovered interval.'}:late?{
      exception:'RETURN_AFTER_APPROVED_END_REVIEW',
      exceptionRemark:'Gate re-entry '+localTime(late.return)+' ('+lateBy(end,late.return)+' after OB end).'
-   }:returnEvent&&Date.parse(returnEvent.occurredAt)>end?{actualGateReturn:returnEvent.occurredAt,
-     exception:'RETURN_AFTER_APPROVED_END_REVIEW',
-     exceptionRemark:`Gate re-entry ${localTime(returnEvent.occurredAt)} (${lateBy(end,returnEvent.occurredAt)} after OB end).`}:noReturnReview?{
+   }:noReturnReview?{
      exception:'OB_NO_SAME_DAY_RETURN_REVIEW',
      exceptionRemark:nextArrival?`No same-day gate return. ${nextDate} ${localTime(nextArrival.occurredAt)} is a separate gate entry; verify OB completion for ${date}.`:'No same-day gate return recorded; verify OB completion. Do not infer a PM Out.',
      ...(nextArrival?{nextDayGateEntry:nextArrival.occurredAt}:{})
@@ -139,4 +137,27 @@ async function loadObGateContext(client,{schoolId,staffUserId,schoolDate,history
    AND ends_at > ($3::date::timestamp AT TIME ZONE 'Asia/Manila')`,[schoolId,staffUserId,schoolDate]);
  return describeObGateMovement(result.rows,history,{...movement,schoolDate});
 }
-module.exports={buildObDtrRemarks,pairObGateMovements,describeObGateMovement,loadObGateContext};
+// Gatekeeper-only, read-only context for the compact identity dialog.
+ // Keep display separate from attendance writes; a schedule alone never proves a departure.
+async function loadGateObDisplay(client,{schoolId,staffUserId,schoolDate,history,movement}){
+ const result=await client.query(`SELECT request_id AS "requestId",starts_at AS "startsAt",ends_at AS "endsAt",status,purpose,destination
+  FROM staff_official_business_requests WHERE school_id=$1 AND staff_user_id=$2 AND status='APPROVED'
+   AND starts_at < (($3::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Manila')
+   AND ends_at > ($3::date::timestamp AT TIME ZONE 'Asia/Manila')
+  ORDER BY starts_at,request_id`,[schoolId,staffUserId,schoolDate]);
+ const requests=result.rows.filter(o=>o.status==='APPROVED');
+ const context=describeObGateMovement(requests,history,{...movement,schoolDate});
+ const at=Date.parse(movement.occurredAt);
+ // A return context requires the verified departure/return pairing, not merely an approved schedule.
+ const display=requests.map(o=>({
+   requestId:o.requestId,startsAt:o.startsAt,endsAt:o.endsAt,purpose:o.purpose,destination:o.destination,
+   status:'APPROVED',
+   movement:context?.requestId===o.requestId?context.movement:null,
+   reviewRequired:context?.requestId===o.requestId&&context.reviewRequired===true,
+   lateReturn:context?.requestId===o.requestId&&context.lateReturn===true
+ }));
+ const rank=o=>o.movement?0:Date.parse(o.startsAt)<=at&&at<Date.parse(o.endsAt)?1:at<Date.parse(o.startsAt)?2:3;
+ display.sort((a,b)=>rank(a)-rank(b)||Date.parse(a.startsAt)-Date.parse(b.startsAt));
+ return {context,requests:display};
+}
+module.exports={buildObDtrRemarks,pairObGateMovements,describeObGateMovement,loadObGateContext,loadGateObDisplay};

@@ -50,6 +50,7 @@ const { registerStaffLeaveInboxRoutes } = require('./staff-leave-inbox-routes');
 const { registerPrincipalRoutes } = require('./principal-overview-routes');
 const { registerPrincipalClassImpactRoutes } = require('./principal-class-impact-routes');
 const { getStaffLeaveStatus, gateVisibleLeave } = require('./staff-approved-leave-status');
+const { classifyGateRecord, loadLeaveGateContext, saveGateClassification, loadSavedGateClassification } = require('./gate-record-classification');
 const { registerDepartmentWorkspaceRoutes } = require('./department-workspace-routes');
 const { registerStaffGateDtrRoutes } = require('./staff-gate-dtr-routes');
 const { registerGateDtrReviewRoutes } = require('./staff-gate-dtr-review-routes');
@@ -2570,16 +2571,20 @@ app.post('/api/gate/teacher-event-preview', authenticateSchoolClient, requireSch
     if(last && Date.parse(now)-Date.parse(last.occurredAt)<90000)
       return res.json({status:'RECENT_SCAN',reason:'A gate scan was recorded less than 90 seconds ago.',schoolDate});
     // OB context is a read-only hint; gate history and authorization remain distinct.
-    let obContext=null;
-    try{obContext=await require('./ob-dtr-remarks').loadObGateContext(pool,{
-      schoolId:req.auth.schoolId,staffUserId:teacher.rows[0].user_id,schoolDate,history:history.rows,
-      movement:{eventType:decision.eventType,occurredAt:now}
-    });}catch(error){console.error('Gate OB preview:',error.code||error.name||'unknown');}
+    let obContext=null,obDisplay=null;
+    try{
+      const authorization=await require('./ob-dtr-remarks').loadGateObDisplay(pool,{
+        schoolId:req.auth.schoolId,staffUserId:teacher.rows[0].user_id,schoolDate,history:history.rows,
+        movement:{eventType:decision.eventType,occurredAt:now}
+      });
+      obContext=authorization.context;
+      obDisplay=authorization.requests;
+    }catch(error){console.error('Gate OB preview:',error.code||error.name||'unknown');}
     // AM/PM is a descriptive gate-time label, NOT a DTR slot assignment.
     const half=Number(localTime.slice(0,2))<12?'AM':'PM';
     return res.json({status:'READY',eventType:decision.eventType,
       label:half+' '+(decision.eventType==='TIME_IN'?'Time-In':'Time-Out'),
-      localTime,schoolDate,recordingTarget:'PHYSICAL_GATE',obContext,
+      localTime,schoolDate,recordingTarget:'PHYSICAL_GATE',obContext,obDisplay,
       canConfirmMissingReturnExit:history.rows.length===2&&decision.eventType==='TIME_IN',
       note:'Gate movement only. Official DTR slots and approved OB are evaluated separately.'});
   }catch(err){
@@ -2653,11 +2658,22 @@ app.post('/api/gate/teacher-auto-event', authenticateSchoolClient, requireSchool
       } catch (lookupError) {
         console.error('Gate-to-DTR retry lookup:',lookupError.code||lookupError.name||'unknown');
       }
+      let gateClassification=classifyGateRecord({autoDtr});
+      try {
+        await client.query('SAVEPOINT retry_gate_classification');
+        const stored=await loadSavedGateClassification(client,{schoolId:req.auth.schoolId,gateEventId:prior.eventId});
+        if(stored&&stored.dtrStatus===gateClassification.dtrStatus)gateClassification=stored;
+        await client.query('RELEASE SAVEPOINT retry_gate_classification');
+      }catch(error){
+        await client.query('ROLLBACK TO SAVEPOINT retry_gate_classification');
+        await client.query('RELEASE SAVEPOINT retry_gate_classification');
+        console.error('Gate classification retry:',error.code||error.name||'unknown');
+      }
       await client.query('COMMIT');
       return res.status(200).json({event:{eventId:prior.eventId,
         eventType:prior.gateDirection==='IN'?'TIME_IN':'TIME_OUT',occurredAt:prior.occurredAt},
         teacherName:teacher.rows[0].display_name,recordingTarget:'PHYSICAL_GATE',
-        autoDtr,alreadyRecorded:true});
+        autoDtr,gateClassification,alreadyRecorded:true});
     }
     const clock=await client.query(`SELECT clock_timestamp() AS occurred_at,
       to_char(clock_timestamp() AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS school_date`);
@@ -2729,6 +2745,7 @@ app.post('/api/gate/teacher-auto-event', authenticateSchoolClient, requireSchool
     let obContext=null;
     try {
       await client.query('SAVEPOINT gate_ob_context');
+      await require('./attendance-authorization-conflicts').lockStaffAuthorization(client,req.auth.schoolId,teacherId);
       obContext=await require('./ob-dtr-remarks').loadObGateContext(client,{
        schoolId:req.auth.schoolId,staffUserId:teacherId,schoolDate,history:history.rows,movement:savedEvent
       });
@@ -2750,9 +2767,25 @@ app.post('/api/gate/teacher-auto-event', authenticateSchoolClient, requireSchool
       await client.query('RELEASE SAVEPOINT auto_gate_dtr');
       console.error('Gate-to-DTR review fallback:',autoError.code||autoError.name||'unknown');
     }
+    let gateClassification=classifyGateRecord({autoDtr,obContext});
+    try {
+      await client.query('SAVEPOINT gate_record_classification');
+      await require('./attendance-authorization-conflicts').lockStaffAuthorization(client,req.auth.schoolId,teacherId);
+      const leaveContext=await loadLeaveGateContext(client,{schoolId:req.auth.schoolId,
+        staffUserId:teacherId,schoolDate,occurredAt:savedEvent.occurredAt});
+      gateClassification=classifyGateRecord({autoDtr,obContext,leaveContext});
+      await saveGateClassification(client,{schoolId:req.auth.schoolId,actorUserId:req.auth.userId,
+        gateEventId:eventId,classification:gateClassification});
+      await client.query('RELEASE SAVEPOINT gate_record_classification');
+    }catch(error){
+      await client.query('ROLLBACK TO SAVEPOINT gate_record_classification');
+      await client.query('RELEASE SAVEPOINT gate_record_classification');
+      gateClassification=classifyGateRecord({autoDtr});
+      console.error('Gate classification fallback:',error.code||error.name||'unknown');
+    }
     await client.query('COMMIT');
     return res.status(201).json({event:savedEvent,teacherName:teacher.rows[0].display_name,
-      schoolDate,recordingTarget:'PHYSICAL_GATE',autoDtr,obContext});
+      schoolDate,recordingTarget:'PHYSICAL_GATE',autoDtr,obContext,gateClassification});
   }catch(err){
     await client.query('ROLLBACK').catch(()=>{});
     console.error('Automatic staff gate event:',err.message);

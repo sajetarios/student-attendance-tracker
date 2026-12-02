@@ -65,6 +65,26 @@
   .student-scan-notice-dialog #studentScanNoticeClear,
   .student-scan-notice-dialog #studentScanNoticeRecord { flex:1 1 160px; width:auto; min-width:0; }
   .student-scan-notice-dialog #studentScanNoticeDtr { text-align:left; margin-top:12px; }
+  /* Keep the existing large registered photo; only the authorization and prediction compress. */
+  .student-scan-notice-dialog .gate-ob-strip[hidden] { display:none !important; }
+  .student-scan-notice-dialog .gate-ob-strip { text-align:left; margin:6px 0; min-width:0; }
+  .student-scan-notice-dialog .gate-ob-strip details { border:1px solid var(--ui-line,#d7e1eb); border-inline-start:3px solid #15803d; border-radius:9px; padding:0 9px; background:var(--ui-panel,transparent); color:inherit; }
+  .student-scan-notice-dialog .gate-ob-strip[data-review="true"] details { border-inline-start-color:#b7791f; }
+  .student-scan-notice-dialog .gate-ob-strip summary { cursor:pointer; list-style:none; display:block; padding:5px 0; min-height:44px; box-sizing:border-box; }
+  .student-scan-notice-dialog .gate-ob-strip summary::-webkit-details-marker { display:none; }
+  .student-scan-notice-dialog .gate-ob-top { display:flex; align-items:center; gap:6px; min-width:0; font-size:12px; line-height:1.35; }
+  .student-scan-notice-dialog .gate-ob-title { min-width:0; flex:1 1 auto; font-weight:750; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .student-scan-notice-dialog .gate-ob-time { flex:0 1 auto; min-width:0; font-variant-numeric:tabular-nums; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .student-scan-notice-dialog .gate-ob-chevron { flex:none; font-size:14px; }
+  .student-scan-notice-dialog .gate-ob-strip details[open] .gate-ob-chevron { transform:rotate(180deg); }
+  .student-scan-notice-dialog .gate-ob-line { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:12px; line-height:1.35; opacity:.85; }
+  .student-scan-notice-dialog .gate-ob-expanded { font-size:12px; line-height:1.45; border-top:1px solid var(--ui-line,#d7e1eb); padding:6px 0; overflow-wrap:anywhere; }
+  .student-scan-notice-dialog .gate-ob-expanded p { margin:4px 0; }
+  .student-scan-notice-dialog .gate-ob-unavailable { font-size:12px; line-height:1.4; margin:5px 0; }
+  .student-scan-notice-dialog .gate-compact-prediction { text-align:left; min-width:0; }
+  .student-scan-notice-dialog .gate-compact-prediction:empty { display:none; }
+  .student-scan-notice-dialog .gate-compact-prediction #teacherGateEventPreview { font-size:12px; line-height:1.4; margin:6px 0; padding:6px 9px; overflow-wrap:anywhere; }
+
   @media(max-width:390px) { .student-scan-notice-dialog .student-scan-buttons { flex-direction:column-reverse; } }
 
   .scanner-feedback.is-success { padding:13px 15px; border:2px solid #15965c; border-left-width:7px; border-radius:10px; background:#e8fff2; color:#075c38; font-weight:750; }
@@ -1586,6 +1606,8 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                       <strong id="studentScanNoticeName" class="student-scan-notice-name"></strong>
                       <span id="studentScanNoticeMeta" class="student-scan-notice-meta"></span>
                       <div id="studentScanNoticeLeave" class="attendigo-leave-indicator" role="status" aria-live="polite" hidden></div>
+                      <div id="studentScanNoticeOb" class="gate-ob-strip" hidden></div>
+                      <div id="studentScanNoticePrediction" class="gate-compact-prediction"></div>
                       <p id="studentScanNoticeConfirmation" class="student-scan-notice-copy" hidden>By selecting Verify &amp; Record, you confirm the registered photo matches the person at the gate.</p>
                       <p id="studentScanNoticePhotoWarning" class="gate-photo-warning" hidden>Registered photo unavailable. Attendance cannot be recorded until the School Administrator uploads a valid photo.</p>
                       <input type="checkbox" id="studentPhotoVerified" hidden aria-hidden="true" tabindex="-1">
@@ -2802,7 +2824,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/gate-offline-review.js?v=2" defer></script>
   <script src="/classroom-live-activities.js?v=6" defer></script>
   <script src="/classroom-toolkit.js?v=8" defer></script>
-  <script src="/portal.js?v=259" defer></script>
+  <script src="/portal.js?v=261" defer></script>
   <script src="/schedule-list-filters.js?v=1" defer></script>
   <script src="/staff-lunch-ui.js?v=11" defer></script>
   <script src="/staff-precise-location.js?v=1" defer></script>
@@ -2845,8 +2867,8 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <link rel="stylesheet" href="/staff-leave-ui.css?v=9">
 <link rel="stylesheet" href="/leave-approval-inbox.css?v=3">
 <link rel="stylesheet" href="/leave-status-indicator.css?v=1">
-  <script src="/leave-approval-inbox.js?v=4" defer></script>
-  <script src="/staff-leave-ui.js?v=15" defer></script>
+  <script src="/leave-approval-inbox.js?v=5" defer></script>
+  <script src="/staff-leave-ui.js?v=16" defer></script>
   <link rel="stylesheet" href="/missing-scan-ui.css?v=4">
   <script src="/missing-scan-ui.js?v=8" defer></script>
   <script src="/attendigo-presenter-nav.js?v=1" defer></script>
