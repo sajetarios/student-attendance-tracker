@@ -2807,6 +2807,17 @@ function coverageStatusLabel(status) {
             previewElement.textContent=(ob.movement==='OB_EXIT'?'OB departure':'OB return')+' · '+preview.localTime+' · Gate evidence / OB remarks'+(ob.reviewRequired?' · Review timing':'');
           }
         }
+        if(preview.status==='READY'&&previewElement){
+          const facts=[];
+          if(preview.department)facts.push(preview.department);
+          if(!preview.obContext){
+            facts.push(preview.dtrProposal?.status==='MATCHED'
+              ? 'Proposed DTR entry: '+preview.dtrProposal.slot.replace('_',' ')
+              : 'Gate movement only. DTR needs review.');
+          }
+          if(preview.existingEntries?.length)facts.push('Already recorded: '+preview.existingEntries.map(e=>e.slot.replace('_',' ')+' '+e.time).join(', '));
+          if(facts.length)previewElement.append(document.createTextNode(' · '+facts.join(' · ')));
+        }
         if (preview.status === 'READY' && preview.canConfirmMissingReturnExit && previewElement) {
           const option = document.createElement('label');
           option.style.cssText = 'display:flex;align-items:flex-start;gap:8px;line-height:1.4;margin:8px 0;';

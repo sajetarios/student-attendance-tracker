@@ -182,7 +182,7 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
   const client=await pool.connect();
   try{
    await client.query('BEGIN');
-   const nowRow=await client.query("SELECT clock_timestamp() AS now,to_char(clock_timestamp() AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS school_date");
+   const nowRow=await client.query("SELECT now,to_char(now AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS school_date FROM (SELECT clock_timestamp() AS now) capture");
    const occurredAt=nowRow.rows[0].now;
    const schoolDate=nowRow.rows[0].school_date;
    const forbidden=await client.query(
@@ -508,7 +508,9 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
       return {day,date,slots,verifiedCount:Object.values(slots).filter(Boolean).length,
         gateEvidence:gateByDate.get(date)||[],obRemarks,missingScanRemarks:missingByDate.get(date)||[]};
     });
-    return res.json({month,staffUserId,displayName:staff.rows[0].displayName,role:staff.rows[0].role,
+    const evidenceRevision=require('node:crypto').createHash('sha256')
+      .update(JSON.stringify([req.auth.schoolId,staffUserId,month,records])).digest('hex').slice(0,12);
+    return res.json({month,staffUserId,evidenceRevision,displayName:staff.rows[0].displayName,role:staff.rows[0].role,
       timezone:'Asia/Manila',records,verifiedEntries:events.rows.length,
       notice:'Verified DTR slots only. Missing or pending times are not inferred. Hours, absences, and undertime require authorized review.'});
    }catch(err){console.error('Form48 monthly report:',err.message);return res.status(503).json({error:'Monthly DTR unavailable.'});}

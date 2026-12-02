@@ -1,7 +1,7 @@
 'use strict';
 // Draft monthly Form 48 calculation from verified staff punches.
 // Missing punches are evidence gaps, never automatic approved absences.
-const {obCoverageForDate,calculateObBoundaryGaps}=require('./attendance-reconciliation');
+const {overlapsDuty,obCoverageForDate,calculateObBoundaryGaps}=require('./attendance-reconciliation');
 const {assessPartialLeave}=require('./attendance-partial-leave');
 const SLOTS=['AM_IN','AM_OUT','PM_IN','PM_OUT'];
 const isTime=value=>typeof value==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(value);
@@ -19,6 +19,10 @@ function implausibleSlot(slots,hours){
  if(['AM','PM'].some(session=>isTime(slots[session+'_IN'])&&slots[session+'_IN']===slots[session+'_OUT']))return true;
  if(!validHours(hours))return false;
  const h=Object.fromEntries(SLOTS.map(s=>[s,minuteOf(hours[s])]));
+ if(['AM','PM'].some(session=>{
+  const arrival=minuteOf(slots[session+'_IN']),departure=minuteOf(slots[session+'_OUT']);
+  return arrival!==null&&departure!==null&&!overlapsDuty(arrival,departure,h[session+'_IN'],h[session+'_OUT']);
+ }))return true;
  return SLOTS.some(slot=>{
   const at=minuteOf(slots[slot]);
   if(at===null)return false;
@@ -86,6 +90,7 @@ function summarizeForm48({records=[],month,today,settings=null,calendar=[],offic
   if(dayLeaves.length&&dayLeaves.some(l=>['AM','PM'].includes(l.leaveSession))){
    const partial=assessPartialLeave({leaves:dayLeaves,slots,hours,obCoverage,scheduled,past,date,today,legacyLeave:leaveDay,review});
    if(exception==='SHORTENED_DAY'&&!adjustment){partial.needsReview=true;partial.status='PARTIAL_LEAVE_REVIEW';partial.lateMinutes=0;partial.undertimeMinutes=0;partial.presentDays=0;partial.leaveDays=0;}
+   summary.verifiedPartialDutyDays+=partial.presentDays;
    summary.daysPresent+=partial.presentDays;summary.approvedLeaveDays+=partial.leaveDays;summary.excusedDays+=partial.leaveDays;
    if(summary.tardyMinutes!==null)summary.tardyMinutes+=partial.lateMinutes;
    if(summary.undertimeMinutes!==null)summary.undertimeMinutes+=partial.undertimeMinutes;

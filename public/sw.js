@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v544-coverage-response";
+const CACHE = "attendigo-v545-gate-dtr-review";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -125,7 +125,7 @@ const SHELL = [
   "/class-qr-monitor-embedded.css?v=1",
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
-  "/portal.js?v=262",
+  "/portal.js?v=263",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",
@@ -151,7 +151,7 @@ const SHELL = [
   "/teacher-shortcuts-compact.css?v=1",
   "/teacher-teaching-overview.css?v=3",
   "/teacher-teaching-overview.js?v=4",
-  "/form48-report.js?v=26",
+  "/form48-report.js?v=27",
   "/missing-scan-ui.js?v=8",
   "/missing-scan-ui.css?v=4",
   "/form48-intelligence.js?v=6",

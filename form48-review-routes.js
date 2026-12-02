@@ -209,7 +209,10 @@ function registerForm48ReviewRoutes(app,pool,{authenticateSchoolClient,requireSc
     scheduleAdjustments:memoAdjustments.rows,offlineObservations:offlineObservations.rows
    });
    const approvedLeaveRemarks=buildForm48LeaveRemarks(params.month,approvedLeaves.rows,analysis.assessments);
-   return res.json({...analysis,approvedLeaveRemarks,
+   const calculationRevision=require('node:crypto').createHash('sha256')
+    .update(JSON.stringify([req.auth.schoolId,params.staffUserId,params.month,settings,analysis,approvedLeaveRemarks]))
+    .digest('hex').slice(0,12);
+   return res.json({...analysis,approvedLeaveRemarks,calculationRevision,
     temporarySchedules:memoAdjustments.rows.filter(item=>!item.archivedDate||item.archivedDate>item.from),
     asOfDate:manilaDate(),reportMonth:params.month,staffUserId:params.staffUserId,
     pendingSickLeaveCount:pendingSickLeaves.rows.length,pendingOtherLeaveCount:pendingOtherLeaves.rows.length,
