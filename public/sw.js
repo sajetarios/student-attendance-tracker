@@ -214,6 +214,7 @@ const SHELL = [
   "/app-dialog.css?v=4",
   "/app-dialog.css?v=5",
   "/app-dialog.css?v=6",
+  "/app-dialog.css?v=7",
   "/app-dialog.js?v=1",
   "/app-dialog.js?v=2",
   "/app-dialog.js?v=3",

@@ -519,11 +519,11 @@ body.app-dialog-open { overflow: hidden; }
     padding:0 5px 12px 0;scroll-padding-block:12px;
   }
   .app-dialog-ob-completion .app-dialog-card .app-dialog-fields {
-    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    grid-template-columns:minmax(0,1fr)!important;
     display:grid!important;overflow:visible!important;flex:none;
     margin:14px 0 0!important;padding:4px 2px!important;
   }
-  .app-dialog-ob-completion .app-dialog-card .app-dialog-field {grid-column:auto!important;}
+  .app-dialog-ob-completion .app-dialog-card .app-dialog-field {grid-column:1/-1!important;}
   .app-dialog-ob-completion .app-dialog-card .app-dialog-field-wide {grid-column:1/-1!important;}
   .app-dialog-ob-completion .app-dialog-message {margin:12px 0 0;}
   .app-dialog-ob-completion .app-dialog-summary {margin:12px 0;gap:10px 16px;}
