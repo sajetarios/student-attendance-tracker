@@ -19,8 +19,8 @@
  const validOption=(options,value)=>Object.prototype.hasOwnProperty.call(options,value);
  const completionPayload=form=>({
   completedAt:completionTimestamp(form.date,form.time),
-  reason:'After OB: '+returnOptions[form.returnDisposition]+(String(form.reason||'').trim()?' | '+String(form.reason).trim():''),
-  reference:'Evidence reported: '+evidenceOptions[form.evidenceStatus]+(String(form.reference||'').trim()?' | Document reference: '+String(form.reference).trim():'')
+  reason:String(form.reason||'').trim(),reference:String(form.reference||'').trim(),
+  returnDisposition:form.returnDisposition,evidenceStatus:form.evidenceStatus
  });
  const call=async(path,method='GET',body)=>{
   const response=await fetch(path,{method,credentials:'same-origin',cache:'no-store',

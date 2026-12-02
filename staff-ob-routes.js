@@ -547,12 +547,20 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
  app.post('/api/staff-attendance/official-business/:id/complete',...auth,async(req,res)=>{
   res.set('Cache-Control','no-store, private');
   const input=String(req.body?.completedAt||''),reason=String(req.body?.reason||'').trim(),reference=String(req.body?.reference||'').trim();
+  const returnOptions={HOME:'Returned directly home',SCHOOL:'Returned to school',OTHER:'Other arrangement'};
+  const evidenceOptions={AVAILABLE:'Physical document available for verification',SUBMITTED:'Already submitted to the office',PENDING:'To be submitted'};
+  const returnDisposition=req.body?.returnDisposition,evidenceStatus=req.body?.evidenceStatus;
+  const structured=returnDisposition!==undefined||evidenceStatus!==undefined;
+  if(structured&&(!Object.hasOwn(returnOptions,returnDisposition)||!Object.hasOwn(evidenceOptions,evidenceStatus)||reference.length>200||reason.length>900))
+   return res.status(400).json({error:'Choose a valid return arrangement and supporting document status.'});
+  const recordedReason=structured?'After OB: '+returnOptions[returnDisposition]+(reason?' | '+reason:''):reason;
+  const recordedReference=structured?'Evidence reported: '+evidenceOptions[evidenceStatus]+(reference?' | Document reference: '+reference:''):reference;
   const completedAt=new Date(input);
   const calendarDate=new Date(input.slice(0,10)+'T00:00:00Z');
   if(!uuid.test(req.params.id)||!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{3})?(?:Z|\+08:00)$/.test(input)||
     !Number.isFinite(calendarDate.getTime())||calendarDate.toISOString().slice(0,10)!==input.slice(0,10)||
     !Number.isFinite(completedAt.getTime())||completedAt.getTime()>Date.now()||
-    !reference||reference.length>300||reason.length>1000)
+    !recordedReference||recordedReference.length>300||recordedReason.length>1000)
    return res.status(400).json({error:'Enter a valid actual completion date/time, evidence reference and reason when the approved time changed.'});
   const client=await pool.connect();
   try{
@@ -571,11 +579,11 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
        AND (o.completion_status IS NULL OR o.completion_status='REJECTED')
        AND $4::timestamptz>=o.starts_at AND $4::timestamptz<=o.starts_at+INTERVAL '14 days'
        AND $4::timestamptz<=NOW()
-       AND (date_trunc('minute',$4::timestamptz)=date_trunc('minute',o.ends_at) OR length($6)>0)
+       AND (date_trunc('minute',$4::timestamptz)=date_trunc('minute',o.ends_at) OR $8::boolean)
      RETURNING request_id,completion_status`,[req.auth.schoolId,req.params.id,req.auth.userId,completedAt,
-      nextCompletionStatus,reason,reference]);
+      nextCompletionStatus,recordedReason,recordedReference,Boolean(reason)]);
    if(!result.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'OB unavailable, already under review, or invalid actual completion. A changed end time requires a reason.'});}
-   await audit(client,req,'STAFF_OB_COMPLETION_SUBMITTED',req.params.id,{completedAt:completedAt.toISOString(),reason,reference,status:result.rows[0].completion_status});
+   await audit(client,req,'STAFF_OB_COMPLETION_SUBMITTED',req.params.id,{completedAt:completedAt.toISOString(),reason,reference,...(structured?{returnDisposition,evidenceStatus}:{}),status:result.rows[0].completion_status});
    await client.query('COMMIT');return res.status(201).json({requestId:req.params.id,completionStatus:result.rows[0].completion_status});
   }catch(e){await client.query('ROLLBACK').catch(()=>{});return respondError(res,e);}
   finally{client.release();}

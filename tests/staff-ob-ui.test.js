@@ -74,11 +74,12 @@ test('OB completion uses native time input and preserves canonical Philippine ti
  for(const evidenceStatus of ['AVAILABLE','SUBMITTED','PENDING']){
   const payload=completionPayload({...base,evidenceStatus});
   assert.equal(payload.completedAt,'2026-12-02T17:45:00+08:00');
-  assert.equal(payload.reason,'After OB: Returned directly home');
-  assert.match(payload.reference,/^Evidence reported: /);
-  assert.doesNotMatch(payload.reference,/Document reference:/);
+  assert.equal(payload.reason,'');
+  assert.equal(payload.reference,'');
+  assert.equal(payload.returnDisposition,'HOME');
+  assert.equal(payload.evidenceStatus,evidenceStatus);
  }
- assert.match(completionPayload({...base,evidenceStatus:'SUBMITTED',reference:'COA-123'}).reference,/Document reference: COA-123/);
+ assert.equal(completionPayload({...base,evidenceStatus:'SUBMITTED',reference:'COA-123'}).reference,'COA-123');
  assert.match(ui,/name:'time',label:'Actual completion time',inputType:'time',required:true/);
  assert.match(ui,/completionChanged\(completionTimestamp\(values.date,values.time\),ob.endsAt\)/);
  assert.match(ui,/Document reference \(optional\)/);
