@@ -104,7 +104,7 @@ test('principal can record a reason-only disapproval; no leave or timetable acti
  assert.equal(result.body.status,'REJECTED');
  const update=log.find(x=>x.sql.startsWith("UPDATE staff_leave_requests SET status='REJECTED'"));
  assert.deepEqual(update.args.slice(2,4),['Verified Principal','Principal II']);
- assert.match(update.args[4],/^\\d{4}-\\d{2}-\\d{2}$/);
+ assert.match(update.args[4],/^\d{4}-\d{2}-\d{2}$/);
  assert.equal(update.args[6],'Insufficient supporting basis');
  assert.ok(log.some(x=>x.sql.includes('UPDATE class_coverage_offers')));
  assert.ok(log.some(x=>x.sql.includes('attendigo_notify')));

@@ -23,6 +23,7 @@
   AMBIGUOUS_SCHEDULE_SLOT:['AM/PM slot is ambiguous','Check the prescribed hours and scan evidence.'],
   OUTSIDE_SCHEDULE_WINDOW:['Scan outside the normal schedule window','Compare the gate time with the employee’s authorized schedule.'],
   CALENDAR_EXCEPTION_REQUIRES_REVIEW:['School calendar exception','Check the authorized duty schedule.'],
+  CONFLICTING_DTR_MEMORANDA:['Conflicting staff schedules','School Admin should verify which principal memorandum applies on this date.'],
   SCHEDULE_UNAVAILABLE:['Working hours not configured','Open Configuration → School defaults or Employee overrides.'],
   NOT_SCHEDULED_WORKDAY:['Outside regular workdays','Check special-duty authorization if applicable.'],
   OB_BOUNDARY_GATE_MOVEMENT:['Gate scan overlaps approved OB','Keep OB movements separate from ordinary DTR punches.'],
@@ -76,6 +77,13 @@
    description.textContent=item.message;
    count.textContent=String(item.gateCount)+' gate scans · '+String(item.dtrCount)+'/4 official times'+(item.documentedCount?' · '+item.documentedCount+' documented':'');
    main.append(name,description);side.append(count);
+   for(const observation of item.offlineObservations||[]){
+    const link=document.createElement('a');
+    link.href='/portal.html?view=offlineScanReviews&observation='+encodeURIComponent(observation.eventId);
+    link.className='outline-button';link.textContent='Review offline capture';
+    const reason=document.createElement('p');reason.textContent=observation.reason;
+    main.append(reason,link);
+   }
    const informational=new Set(['SLOT_ALREADY_VERIFIED','OB_BOUNDARY_GATE_MOVEMENT','OB_COVERAGE_REQUIRES_REVIEW']);
    const reasons=Array.isArray(item.review)?item.review.filter(code=>!informational.has(code)):[];
    if(reasons.length){

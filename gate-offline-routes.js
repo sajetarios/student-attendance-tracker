@@ -117,6 +117,8 @@ function registerGateOfflineRoutes(app,pool,{authenticateSchoolClient,requireSch
  app.get('/api/gate/offline/review',authenticateSchoolClient,admin,async(req,res)=>{
   res.set('Cache-Control','no-store, private');
   try{
+   const observation=req.query?.observation||null;
+   if(observation&&!UUID.test(observation))return res.status(400).json({error:'Invalid observation reference.'});
    const result=await pool.query('SELECT o.event_id AS "eventId",o.subject_kind AS "subjectKind",'+
        'o.subject_reference AS "subjectReference",o.captured_at_device AS "deviceTime",'+
        'o.received_at_server AS "serverReceivedAt",to_char((o.captured_at_device AT TIME ZONE \'Asia/Manila\')::date,\'YYYY-MM-DD\') AS "deviceSchoolDate",o.status,o.reason,'+
@@ -126,8 +128,8 @@ function registerGateOfflineRoutes(app,pool,{authenticateSchoolClient,requireSch
        'keeper.display_name AS "gatekeeper",o.review_note AS "reviewNote" '+
      'FROM offline_gate_observations o '+
      'JOIN school_users keeper ON keeper.school_id=o.school_id AND keeper.user_id=o.gatekeeper_user_id '+
-     "WHERE o.school_id=$1 ORDER BY (o.status IN ('REVIEW_REQUIRED','INVALID_BADGE')) DESC,"+
-     'o.received_at_server DESC LIMIT 250',[req.auth.schoolId]);
+     "WHERE o.school_id=$1 AND ($2::uuid IS NULL OR o.event_id=$2) ORDER BY (o.status IN ('REVIEW_REQUIRED','INVALID_BADGE')) DESC,"+
+     'o.received_at_server DESC LIMIT 250',[req.auth.schoolId,observation]);
    return res.json({items:result.rows.map(row=>({...row,clockWarning:clockWarning(row.deviceTime,row.serverReceivedAt),direction:'UNKNOWN'})),notice:'Offline observations are not official gate or DTR attendance.'});
   }catch(error){console.error('Offline gate review list:',error.code||error.message);return res.status(503).json({error:'Could not load offline gate review.'});}
  });

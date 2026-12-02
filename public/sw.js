@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v546-class-coverage-acknowledgment";
+const CACHE = "attendigo-v547-attendance-review";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -160,7 +160,7 @@ const SHELL = [
   "/form48-report.css?v=23",
   "/smart-attendance-overview.css?v=5",
   "/role-controls-responsive.css?v=2",
-  "/smart-attendance-overview.js?v=7",
+  "/smart-attendance-overview.js?v=8",
   "/my-gate-insights.css?v=4",
   "/staff-lunch-ui.js?v=11",
   "/staff-precise-location.js?v=1",
@@ -193,7 +193,7 @@ const SHELL = [
   "/gate-offline.js?v=10",
   "/gate-offline-review.html",
   "/gate-offline-review.css?v=1",
-  "/gate-offline-review.js?v=2",
+  "/gate-offline-review.js?v=3",
   "/offline-sheet.js?v=8",
   "/manual-folio.css?v=13",
   "/class-attendance-mobile.css?v=1",

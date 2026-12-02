@@ -174,7 +174,9 @@ test('Memoranda: only staff-audience SCHEDULE_NOTICE memos with explicit dtr_hou
   assert.match(src,/category='SCHEDULE_NOTICE'/,f);
  }
  // Conflicting personnel memos fail closed rather than choosing one silently.
- assert.match(read('staff-gate-dtr-auto.js'),/CONFLICTING_DTR_MEMORANDA/);
+ assert.match(read('staff-gate-dtr-auto.js'),/evaluateGateSchedule\(schedule,weekday,calendar.rows,dtrMemos.rows\)/);
+ const decision=require('../staff-attendance-schedule').evaluateGateSchedule({workdays:[1]},1,[],[{hours:{}},{hours:{}}]);
+ assert.equal(decision.reason,'CONFLICTING_DTR_MEMORANDA');
 });
 
 // ---------------------------------------------------------------- Offline / migrations

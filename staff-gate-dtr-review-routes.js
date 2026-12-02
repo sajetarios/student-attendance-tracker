@@ -7,7 +7,7 @@ const {getSchoolForm48Defaults}=require('./form48-bulk-routes');
 const {effectiveStaffSchedule,isConfiguredSchedule}=require('./staff-attendance-schedule');
 const {reconcileGateVerification,APPROVED_OB_DTR_INTERVALS_SQL}=require('./gate-dtr-reconciliation');
 const {lockStaffAuthorization}=require('./attendance-authorization-conflicts');
-const {validHours}=require('./form48-calculations');
+const {evaluateGateSchedule}=require('./staff-attendance-schedule');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SLOTS=['AM_IN','AM_OUT','PM_IN','PM_OUT'];
 const sql=(...parts)=>parts.join(' ');
@@ -80,7 +80,7 @@ async function reviewEvidence(db,schoolId,staffUserId,date){
    "AND report_month=date_trunc('month',$3::date)::date"),[schoolId,staffUserId,date]),
   getEmployeeForm48Schedule(serial,schoolId,staffUserId),
   getSchoolForm48Defaults(serial,schoolId),
-  serial.query("SELECT 1 FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date=$2::date AND exception_type='CLOSED' LIMIT 1",
+  serial.query("SELECT exception_type FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date=$2::date",
    [schoolId,date]),
   serial.query(sql('SELECT dtr_hours AS hours FROM school_memoranda',
    "WHERE school_id=$1 AND dtr_hours IS NOT NULL AND audience IN ('ALL_USERS','SCHOOL_STAFF')",
@@ -138,20 +138,17 @@ async function reviewEvidence(db,schoolId,staffUserId,date){
  const review=monthly.rows[0]||null;
  const inherited=effectiveStaffSchedule(employee,defaults);
  const schedule=review&&isConfiguredSchedule(review)?review:inherited.schedule;
- const memoHours=dtrMemos.rowCount===1&&validHours(dtrMemos.rows[0]?.hours)?dtrMemos.rows[0].hours:null;
- const scheduleSource=memoHours?'PRINCIPAL_MEMORANDUM':(review&&isConfiguredSchedule(review)?'MONTHLY_REVIEW':inherited.source);
  const weekday=new Date(date+'T12:00:00Z').getUTCDay();
+ const policy=evaluateGateSchedule(schedule,weekday,calendar.rows,dtrMemos.rows);
+ const scheduleSource=policy.memoApplied?'PRINCIPAL_MEMORANDUM':(review&&isConfiguredSchedule(review)?'MONTHLY_REVIEW':inherited.source);
  const halfDayCount=Number(leave.rows[0]?.halfDayCount||0);
  const halfDayLeaveSession=halfDayCount===1?leave.rows[0]?.halfDaySession:null;
  let blocker=null;
  if(['ABSENT','EXCUSED'].includes(review?.dayReviews?.[date]))blocker='DAY_ALREADY_REVIEWED';
- else if(!schedule)blocker='SCHEDULE_UNAVAILABLE';
- else if(!schedule.workdays.includes(weekday))blocker='NOT_SCHEDULED_WORKDAY';
- else if(calendar.rowCount)blocker='CALENDAR_EXCEPTION';
- else if(dtrMemos.rowCount>1)blocker='CONFLICTING_DTR_MEMORANDA';
+ else if(policy.reason)blocker=policy.reason;
  else if(leave.rows[0]?.blocked||halfDayCount>1||(halfDayLeaveSession&&ob.rowCount))blocker='LEAVE_REQUIRES_REVIEW';
  const existingSlots=Object.fromEntries(dtr.rows.map(row=>[row.slot,row.time]));
- const hours=memoHours||(schedule?(weekday===6?schedule.saturdayHours:schedule.regularHours):{});
+ const hours=policy.hours||{};
  const documented=await serial.query(sql(
   "SELECT to_char(verified_time,'HH24:MI') AS time FROM staff_missing_scan_requests",
   "WHERE school_id=$1 AND staff_user_id=$2 AND school_date=$3::date AND slot='PM_IN'",

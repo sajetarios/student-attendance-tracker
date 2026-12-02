@@ -171,3 +171,11 @@ test('fully recorded DTR and valid overnight authorization are informational, no
  assert.equal(result.reviewCount,0);assert.equal(result.pendingCount,0);
  assert.equal(result.infoCount,1);assert.equal(result.items[0].obFollowUp[0].completionStatus,'VERIFIED');
 });
+
+test('an offline-only employee appears with the exact observation until reviewed',()=>{
+ const result=review({offline:[{staffUserId:'teacher1',eventId:'observation',reason:'Clock requires review'}]});
+ assert.equal(result.reviewCount,1);
+ assert.equal(result.items[0].offlineObservations[0].eventId,'observation');
+ assert.equal(result.items[0].dtrCount,0);
+ assert.equal(review({offline:[]}).reviewCount,0);
+});

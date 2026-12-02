@@ -49,7 +49,7 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
        AND starts_at<(($3::date+INTERVAL '1 day') AT TIME ZONE 'Asia/Manila')
        AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END)>($3::date::timestamp AT TIME ZONE 'Asia/Manila')`,[schoolId,staffUserId,date]),
     pool.query(`SELECT exception_type FROM school_calendar_exceptions WHERE school_id=$1
-       AND calendar_date=$2::date AND exception_type='CLOSED'`,[schoolId,date]),
+       AND calendar_date=$2::date`,[schoolId,date]),
     pool.query(`SELECT dtr_hours AS hours FROM school_memoranda WHERE school_id=$1 AND dtr_hours IS NOT NULL
        AND audience IN ('ALL_USERS','SCHOOL_STAFF') AND category='SCHEDULE_NOTICE'
        AND effective_date<=$2::date AND end_date>=$2::date
@@ -59,20 +59,16 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
    const weekday=new Date(date+'T12:00:00Z').getUTCDay();
    const existingSlots=Object.fromEntries(dtr.rows.map(x=>[x.slot,x.time]));
    const {effectiveStaffSchedule}=require('./staff-attendance-schedule');
-   const {validHours}=require('./form48-calculations');
    const {schedule,source}=effectiveStaffSchedule(employeeSchedule,schoolDefaults);
-   const memoHours=dtrMemos.rowCount===1&&validHours(dtrMemos.rows[0]?.hours)?dtrMemos.rows[0].hours:null;
-   const result=calendar.rowCount?{suggestions:{},review:['CALENDAR_EXCEPTION_REQUIRES_REVIEW'],safeToApply:false}:
-    dtrMemos.rowCount>1?{suggestions:{},review:['CONFLICTING_DTR_MEMORANDA'],safeToApply:false}:
-    !schedule?{suggestions:{},review:['SCHEDULE_UNAVAILABLE'],safeToApply:false}:
-    !schedule.workdays.includes(weekday)?{suggestions:{},review:['NOT_SCHEDULED_WORKDAY'],safeToApply:false}:
+   const policy=require('./staff-attendance-schedule').evaluateGateSchedule(schedule,weekday,calendar.rows,dtrMemos.rows);
+   const result=policy.reason?{suggestions:{},review:[policy.reason],safeToApply:false}:
     require('./gate-dtr-reconciliation').reconcileGateDay({
      movements:gate.rows,existingSlots,
-     hours:memoHours||(weekday===6?schedule.saturdayHours:schedule.regularHours),approvedOb:ob.rows});
+     hours:policy.hours,approvedOb:ob.rows});
    return res.json({staffUserId,date,existingSlots,gateEventCount:gate.rowCount,
     approvedObCount:ob.rowCount,crossDayObIntervals:ob.rows.filter(x=>x.crossDay).map(x=>({startLocal:x.startLocal,endLocal:x.endLocal,completionStatus:x.completionStatus||null})),
     obFollowUp:ob.rows.filter(x=>x.crossDay||['PENDING_HEAD','PENDING_PRINCIPAL','REJECTED'].includes(x.completionStatus))
-     .map(x=>({startLocal:x.startLocal,endLocal:x.endLocal,crossDay:Boolean(x.crossDay),completionStatus:x.completionStatus||null})),scheduleSource:memoHours?'PRINCIPAL_MEMORANDUM':source,
+     .map(x=>({startLocal:x.startLocal,endLocal:x.endLocal,crossDay:Boolean(x.crossDay),completionStatus:x.completionStatus||null})),scheduleSource:policy.memoApplied?'PRINCIPAL_MEMORANDUM':source,
     ...result,notice:'Review only. No DTR punch was created.'});
   }catch(err){console.error('DTR preview:',err.message);
    return res.status(503).json({error:'Unable to preview DTR reconciliation.'});}
@@ -89,7 +85,7 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
     return res.status(400).json({error:'Choose a valid school date, not in the future.'});
    const schoolId=req.auth.schoolId;
    try{
-    const [staff,schedules,defaults,gate,dtr,ob,calendar,documented,dtrMemos]=await Promise.all([
+    const [staff,schedules,defaults,gate,dtr,ob,calendar,documented,dtrMemos,offline]=await Promise.all([
      pool.query(`SELECT user_id AS "userId",display_name AS "displayName",role
       FROM school_users WHERE school_id=$1 AND active=TRUE
        AND role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL')
@@ -141,8 +137,7 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
        AND starts_at<(($2::date+INTERVAL '1 day') AT TIME ZONE 'Asia/Manila')
        AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END)>($2::date::timestamp AT TIME ZONE 'Asia/Manila')`,[schoolId,date]),
      pool.query(`SELECT exception_type FROM school_calendar_exceptions
-      WHERE school_id=$1 AND calendar_date=$2::date
-       AND exception_type='CLOSED'`,[schoolId,date]),
+      WHERE school_id=$1 AND calendar_date=$2::date`,[schoolId,date]),
      pool.query(`SELECT staff_user_id AS "staffUserId",slot,to_char(verified_time,'HH24:MI') AS time
       FROM staff_missing_scan_requests WHERE school_id=$1 AND school_date=$2::date
       AND status='DOCUMENTED' AND head_reviewed_at IS NOT NULL AND head_user_id IS NOT NULL
@@ -151,13 +146,15 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
       AND audience IN ('ALL_USERS','SCHOOL_STAFF') AND category='SCHEDULE_NOTICE'
       AND effective_date<=$2::date AND end_date>=$2::date
       AND (archived_at IS NULL OR (archived_at AT TIME ZONE 'Asia/Manila')::date>$2::date)`,[schoolId,date])
+     ,pool.query(`SELECT event_id AS "eventId",subject_reference AS "staffUserId",reason
+       FROM offline_gate_observations WHERE school_id=$1 AND subject_kind='STAFF'
+       AND subject_reference IS NOT NULL AND status IN ('REVIEW_REQUIRED','INVALID_BADGE')
+       AND captured_at_device >= ($2::date::timestamp AT TIME ZONE 'Asia/Manila')
+       AND captured_at_device < (($2::date+1)::timestamp AT TIME ZONE 'Asia/Manila')
+       ORDER BY captured_at_device,event_id`,[schoolId,date])
     ]);
-    const {validHours}=require('./form48-calculations');
-    const memoHours=dtrMemos.rowCount===1&&validHours(dtrMemos.rows[0]?.hours)?dtrMemos.rows[0].hours:null;
-    const effectiveDefaults=memoHours&&defaults?{...defaults,regularHours:memoHours,saturdayHours:memoHours}:defaults;
-    const effectiveSchedules=memoHours?schedules.rows.map(s=>({...s,regularHours:memoHours,saturdayHours:memoHours})):schedules.rows;
     const overview=require('./smart-attendance-overview').buildSmartOverview({
-     date,staff:staff.rows,schedules:effectiveSchedules,defaults:effectiveDefaults,
+     date,staff:staff.rows,schedules:schedules.rows,defaults,memoranda:dtrMemos.rows,offline:offline.rows,
      gate:gate.rows,dtr:dtr.rows,ob:ob.rows,calendarExceptions:calendar.rows,documentedExceptions:documented.rows
     });
     return res.json(overview);
