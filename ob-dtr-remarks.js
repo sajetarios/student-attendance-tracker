@@ -11,6 +11,22 @@ function lateBy(endAt,gateAt){
  const hours=Math.floor(minutes/60),mins=minutes%60;
  return hours?hours+'h '+String(mins).padStart(2,'0')+'m':minutes+'m';
 }
+// A missing-return exit override must not replace a possible OB return.
+ // Unknown authorization data or overlapping approved requests fail closed for
+ // the override, but do not prevent the ordinary verified return.
+function canConfirmMissingReturnExit(history,approvedOb){
+ if(!Array.isArray(history)||history.length!==2||
+    history[0]?.eventType!=='TIME_IN'||history[1]?.eventType!=='TIME_OUT'||
+    !Array.isArray(approvedOb))return false;
+ const at=Date.parse(history[1].occurredAt);
+ if(!Number.isFinite(at))return false;
+ return !approvedOb.some(o=>{
+  if(o.status!=null&&o.status!=='APPROVED')return false;
+  const start=Date.parse(o.startsAt),end=Date.parse(o.endsAt);
+  if(!Number.isFinite(start)||!Number.isFinite(end)||start>=end)return true;
+  return at>=start-15*60000&&at<end;
+ });
+}
 // Pair only observed departures with their immediate observed re-entry. A gate
 // arrival alone is not proof of a completed OB trip. One pair belongs to one
 // request; ambiguous intervals or competing early departures remain unpaired.
@@ -22,8 +38,18 @@ function pairObGateMovements(approvedOb=[],physicalGate=[]){
   Number.isFinite(Date.parse(g.occurredAt))&&g.schoolDate===dateInManila(g.occurredAt))
   .sort((a,b)=>Date.parse(a.occurredAt)-Date.parse(b.occurredAt));
  const byRequest=new Map();
+ let previousTrip=null;
  for(let i=0;i<events.length;i++){
-  const exit=events[i];if(exit.eventType!=='TIME_OUT')continue;
+  const exit=events[i];
+  if(exit.eventType!=='TIME_OUT'){previousTrip=null;continue;}
+  const previous=events[i-1];
+  if(previous?.eventType==='TIME_OUT'&&previous.schoolDate===exit.schoolDate){
+   // Consecutive exits cannot establish two OB trips without a verified return.
+   // Keep the raw scan as an anomaly, never infer that it was actually an entry.
+   if(previousTrip)(previousTrip.unmatchedExits??=[]).push(exit.occurredAt);
+   continue;
+  }
+  previousTrip=null;
   const at=Date.parse(exit.occurredAt);
   const exact=requests.filter(x=>x.start<=at&&at<x.end);
   const options=exact.length?exact:requests.filter(x=>at<x.start&&x.start-at<=15*60000);
@@ -39,6 +65,7 @@ function pairObGateMovements(approvedOb=[],physicalGate=[]){
    earlyExit:at<request.start,lateReturn:!!returnEvent&&Date.parse(returnEvent.occurredAt)>request.end};
   if(!byRequest.has(request.ob.requestId))byRequest.set(request.ob.requestId,[]);
   byRequest.get(request.ob.requestId).push(entry);
+  previousTrip=entry;
  }
  return byRequest;
 }
@@ -88,6 +115,7 @@ function buildObDtrRemarks(date,approvedOb=[],physicalGate=[],now=Date.now()){
    const back=t.return&&dateInManila(t.return)===date?' · OB return '+localTime(t.return):'';
    return out+back;
   }).join('');
+  const unmatchedExits=trips.flatMap(t=>t.unmatchedExits||[]).filter(at=>dateInManila(at)===date);
   const early=trips.some(t=>t.earlyExit&&dateInManila(t.exit)===date);
   const late=trips.find(t=>t.lateReturn&&dateInManila(t.return)===date);
   const pairedExit=trips.find(t=>dateInManila(t.exit)===date);
@@ -99,7 +127,8 @@ function buildObDtrRemarks(date,approvedOb=[],physicalGate=[],now=Date.now()){
    ...(trips.length?{gateMovements:trips}:{}),
    ...(pairedExit?{actualGateExit:pairedExit.exit}:{}),
    ...(matched?{actualGateReturn:matched.return}:{}),
-   ...(completionVerified?{completionAt:ob.completionAt,completionStatus:'VERIFIED'}:ob.completionStatus?{completionStatus:ob.completionStatus,exception:'OB_COMPLETION_REVIEW',exceptionRemark:'OB completion '+String(ob.completionStatus).replaceAll('_',' ').toLowerCase()+'; reported completion is not an official DTR punch.'}:early?{exception:'EARLY_OB_DEPARTURE_REVIEW',
+   ...(completionVerified?{completionAt:ob.completionAt,completionStatus:'VERIFIED'}:{}),
+   ...(unmatchedExits.length?{exception:'OB_GATE_SEQUENCE_REVIEW',exceptionRemark:'Additional exit '+unmatchedExits.map(localTime).join(', ')+' without an intervening verified return. Request an authorized gate correction; original scans are retained.'}:completionVerified?{}:ob.completionStatus?{completionStatus:ob.completionStatus,exception:'OB_COMPLETION_REVIEW',exceptionRemark:'OB completion '+String(ob.completionStatus).replaceAll('_',' ').toLowerCase()+'; reported completion is not an official DTR punch.'}:early?{exception:'EARLY_OB_DEPARTURE_REVIEW',
      exceptionRemark:'Verified gate departure before authorized OB start; review the uncovered interval.'}:late?{
      exception:'RETURN_AFTER_APPROVED_END_REVIEW',
      exceptionRemark:'Gate re-entry '+localTime(late.return)+' ('+lateBy(end,late.return)+' after OB end).'
@@ -160,4 +189,4 @@ async function loadGateObDisplay(client,{schoolId,staffUserId,schoolDate,history
  display.sort((a,b)=>rank(a)-rank(b)||Date.parse(a.startsAt)-Date.parse(b.startsAt));
  return {context,requests:display};
 }
-module.exports={buildObDtrRemarks,pairObGateMovements,describeObGateMovement,loadObGateContext,loadGateObDisplay};
+module.exports={buildObDtrRemarks,pairObGateMovements,describeObGateMovement,loadObGateContext,loadGateObDisplay,canConfirmMissingReturnExit};
