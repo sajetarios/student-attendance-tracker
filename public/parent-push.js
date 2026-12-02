@@ -9,14 +9,14 @@
   const settings=$('pushSettings'),toggle=$('pushSettingsToggle'),summary=$('pushSummary');
   const OPT_IN='attendigo.parentPush.consent.v1';
   const CONSENT_SCOPE=OPT_IN+'.scope';
-  const SYNC_INTERVAL=120000;
+  const SYNC_INTERVAL=300000;
   const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const installed=()=>window.matchMedia?.('(display-mode: standalone)')?.matches||navigator.standalone===true;
   const supported=()=>('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window);
   let config=null,working=false,opted=false,consentScope='',syncedEndpoint=null,lastSync=0;
   let controlState={allow:false,active:false,install:false};
-  let activeLayout=false,settingsOpen=false;
+  let activeLayout=false,settingsOpen=false,healthy=false;
   function renderSettings(){
     if(!settings||!toggle||!summary)return;
     settings.hidden=activeLayout&&!settingsOpen;
@@ -24,7 +24,7 @@
     toggle.setAttribute('aria-expanded',String(activeLayout&&settingsOpen));
     toggle.textContent=settingsOpen?'Close settings':'Notification settings';
     panel.dataset.compact=String(activeLayout&&!settingsOpen);
-    summary.textContent=activeLayout?'Enabled on this device. Confirmed subject attendance alerts can arrive automatically.':'Receive a private alert on your phone after a teacher finalizes a subject attendance record. In-app notifications will continue to work.';
+    summary.textContent=activeLayout?(healthy?'Connected on this device. Confirmed subject attendance alerts can arrive automatically when enabled by your school.':'Phone alerts need attention. Open notification settings to reconnect or turn them off.'):'Receive a private alert on your phone after a teacher finalizes a subject attendance record. In-app notifications will continue to work.';
   }
   function setActiveLayout(active){
     if(active!==activeLayout){settingsOpen=false;activeLayout=active;}
@@ -120,9 +120,9 @@
     return old.length!==expected.length||old.some((byte,i)=>byte!==expected[i]);
   }
   function consentMatches(current){
-    // Legacy consent can restore an existing subscription, but cannot silently
-    // enroll an entirely new device or switch to a different parent account.
-    return opted&&(consentScope?consentScope===config?.consentScope:!!current);
+    // Legacy consent is only recoverable when the account already has a
+    // registration; otherwise ask for explicit activation on this origin.
+    return opted&&(consentScope?consentScope===config?.consentScope:!!current&&config?.subscribedDevices>0);
   }
   async function reconcile(sw,current,{force=false}={}){
     if(!config?.publicKey)throw Error('School notification configuration is unavailable.');
@@ -150,16 +150,16 @@
     return current;
   }
   function connected(){
-    state('Connected');stage(3);controls({active:true});
+    healthy=true;state('Connected');stage(3);controls({active:true});
     message(config?.subjectAlertsEnabled===false?'Phone connected. Your school has not enabled confirmed subject attendance alerts. You can still send a test.':'Phone connected. Send a test to confirm alerts appear in your phone notification center.');
   }
   function needsAttention(error,prefix='Phone alerts need attention: '){
-    syncedEndpoint=null;lastSync=0;
+    syncedEndpoint=null;lastSync=0;healthy=false;
     state('Needs attention');stage(2);controls({allow:true,active:opted&&Notification.permission==='granted'&&!!consentScope&&consentScope===config?.consentScope});
     message(prefix+error.message,{error:true});
   }
   async function refresh(){
-    if(working)return;
+    if(working||navigator.onLine===false)return;
     busy(true);
     try{
       config=await api('/api/parent/push/config');
@@ -212,7 +212,7 @@
         message('Tap “Activate phone alerts” once. Attendigo will set up this phone and send a test automatically.');
       }
     }catch(error){
-      state('Needs attention');stage(2);controls({allow:true});
+      healthy=false;state('Needs attention');stage(2);controls({allow:true});
       message('Setup check failed: '+error.message,{error:true});
     }finally{busy(false);}
   }
@@ -232,7 +232,7 @@
     }
   }
   function testAccepted(){
-    state('Test accepted');stage(4);controls({active:true});
+    healthy=true;state('Test accepted');stage(4);controls({active:true});
     message('The push service accepted your test. Check the Lock Screen or Notification Center. If it does not appear, check your device notification settings, Focus mode and connectivity.',{error:false});
   }
   enable.addEventListener('click',async()=>{
@@ -261,20 +261,24 @@
     if(working)return;
     busy(true);
     // Explicit opt-out must stop automatic reconnection even if the network fails.
-    setOptIn(false);syncedEndpoint=null;lastSync=0;
+    setOptIn(false);syncedEndpoint=null;lastSync=0;healthy=false;
     try{
       const current=await subscription();
       if(current){
-        await api('/api/parent/push/unsubscribe',{
-          method:'POST',body:JSON.stringify({endpoint:current.endpoint})
-        });
-        await current.unsubscribe();
+        try{
+          await api('/api/parent/push/unsubscribe',{
+            method:'POST',body:JSON.stringify({endpoint:current.endpoint})
+          });
+        }finally{
+          // Stop local delivery even if the server is temporarily unreachable.
+          await current.unsubscribe();
+        }
       }
       state('Disabled');stage(2);controls({allow:true});
       message('Phone notifications are off for this device. In-app alerts still work.');
     }catch(error){
       state('Needs attention');controls({allow:true,active:true});
-      message('Could not fully disable phone notifications: '+error.message,{error:true});
+      message('Could not confirm server-side opt-out: '+error.message+'. You can also turn off Attendigo notifications in your phone settings.',{error:true});
     }finally{busy(false);}
   });
   test.addEventListener('click',async()=>{
