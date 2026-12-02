@@ -27,6 +27,8 @@ function registerPrincipalClassImpactRoutes(app,pool,{authenticateSchoolClient,r
     const [ob,leave]=await Promise.all([
      pool.query(`
       SELECT DISTINCT 'OB'::text AS "kind",
+        c.request_id AS "requestId",
+        c.coverage_id AS "coverageId",
         to_char(c.class_date,'YYYY-MM-DD') AS "date",
         p.period_id AS "periodId",
         p.period_name AS "periodName",p.grade_level AS "gradeLevel",p.section,

@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs');
-const {registerStaffObRoutes}=require('../staff-ob-routes');
+const {registerStaffObRoutes,buildConflictDetail,classifyObWorkflow,summarizeObRequests}=require('../staff-ob-routes');
 const code=fs.readFileSync('staff-ob-routes.js','utf8');
 const schema=fs.readFileSync('migrations/051_staff_smart_attendance_foundation.sql','utf8');
 function fixture(role='TEACHER',departmentId='d1',conflict=false){
@@ -271,3 +271,176 @@ test('Principal correction requires evidence and reason, guards previous time an
  assert.equal(r.code,409);assert.equal(r.body.code,'OB_COMPLETION_CONFLICT');
  assert.equal(conflict.queries.some(q=>q.sql==='COMMIT'),false);
 });
+
+test('recorded Dec 1-2 cross-midnight overtime vs morning seminar conflict diagnosis and resolution',()=>{
+ const overtimeStart=Date.parse('2026-12-01T23:30:00+08:00');
+ const overtimeAuthEnd=Date.parse('2026-12-02T00:02:00+08:00');
+ const overtimeErroneousCompletion=Date.parse('2026-12-02T11:10:00+08:00');
+ const overtimeActualCompletion=Date.parse('2026-12-02T00:02:00+08:00');
+ const seminarStart=Date.parse('2026-12-02T08:28:00+08:00');
+ const seminarEnd=Date.parse('2026-12-02T10:28:00+08:00');
+ const overlapMinutes=(aStart,aEnd,bStart,bEnd)=>Math.max(0,(Math.min(aEnd,bEnd)-Math.max(aStart,bStart))/60000);
+ // Authorized intervals alone (Dec 1 23:30–Dec 2 00:02 vs Dec 2 08:28–10:28) do NOT overlap.
+ assert.equal(overlapMinutes(overtimeStart,overtimeAuthEnd,seminarStart,seminarEnd),0);
+ // Erroneous Dec 2 11:10 AM completion timestamp extends GREATEST(ends_at, completion_at) across the 8:28–10:28 AM seminar (exact 120-min overlap).
+ const effectiveErroneousEnd=Math.max(overtimeAuthEnd,overtimeErroneousCompletion);
+ const mins=overlapMinutes(overtimeStart,effectiveErroneousEnd,seminarStart,seminarEnd);
+ assert.equal(mins,120);
+ const detail=buildConflictDetail({
+  requestId:'ob-overtime',conflictMode:'COMPLETION',kind:'OB',conflictId:'ob-seminar',
+  label:'District Seminar',destination:'Division Office',
+  startsAt:'2026-12-02T08:28:00+08:00',endsAt:'2026-12-02T10:28:00+08:00',
+  affectedStartsAt:'2026-12-01T23:30:00+08:00',affectedEndsAt:'2026-12-02T11:10:00+08:00',
+  authorizedEndsAt:'2026-12-02T00:02:00+08:00',
+  overlapStartsAt:'2026-12-02T00:28:00.000Z',overlapEndsAt:'2026-12-02T02:28:00.000Z',
+  overlapMinutes:mins
+ });
+ assert.equal(detail.overlapMinutes,120);
+ assert.equal(detail.durationText,'2h');
+ assert.equal(detail.overlapStartsAt,'2026-12-02T00:28:00.000Z');
+ assert.equal(detail.overlapEndsAt,'2026-12-02T02:28:00.000Z');
+ assert.match(detail.responsibleOfficer,/Principal/);
+ assert.match(detail.reason,/2h/);
+ assert.deepEqual(detail.resolutionActions,['CORRECT_COMPLETION','RETURN_FOR_CORRECTION','AMEND_AUTHORIZATION','CANCEL_AUTHORIZATION']);
+ // Correcting completion time to verified actual duty end (Dec 2 12:02 AM) eliminates the overlap cleanly.
+ const effectiveCorrectedEnd=Math.max(overtimeAuthEnd,overtimeActualCompletion);
+ assert.equal(overlapMinutes(overtimeStart,effectiveCorrectedEnd,seminarStart,seminarEnd),0);
+});
+
+test('workflow classification presents one clear primary status and accurate 6-KPI summary counts',()=>{
+ const pendingHead=classifyObWorkflow({status:'PENDING_HEAD',staffRole:'TEACHER',completionStatus:'NONE'});
+ assert.equal(pendingHead.primaryStatusCode,'PENDING_RECOMMENDATION');
+ assert.equal(pendingHead.stageStep,2);
+ const pendingPrincipal=classifyObWorkflow({status:'PENDING_ADMIN',staffRole:'TEACHER',completionStatus:'NONE'});
+ assert.equal(pendingPrincipal.primaryStatusCode,'PENDING_AUTHORIZATION');
+ assert.equal(pendingPrincipal.stageStep,3);
+ const pendingCompletion=classifyObWorkflow({status:'APPROVED',staffRole:'TEACHER',completionStatus:'PENDING_PRINCIPAL'});
+ assert.equal(pendingCompletion.primaryStatusCode,'PENDING_COMPLETION_VERIFICATION');
+ assert.equal(pendingCompletion.primaryStatus,'Pending completion verification');
+ assert.equal(pendingCompletion.stageStep,6);
+ const withConflict=classifyObWorkflow({status:'APPROVED',staffRole:'TEACHER',completionStatus:'PENDING_PRINCIPAL',completionConflicts:[{overlapMinutes:120}]});
+ assert.equal(withConflict.primaryStatusCode,'NEEDS_RESOLUTION');
+ assert.equal(withConflict.hasConflict,true);
+ const needsCoverage=classifyObWorkflow({status:'APPROVED',staffRole:'TEACHER',completionStatus:'NONE',coverageSummary:{total:2,unresolvedCount:1,upcomingUncovered:1,elapsedUncovered:0,status:'NEEDS_COVERAGE'}});
+ assert.equal(needsCoverage.primaryStatusCode,'COVERAGE_REQUIRED');
+ const completed=classifyObWorkflow({status:'APPROVED',staffRole:'TEACHER',completionStatus:'VERIFIED'});
+ assert.equal(completed.primaryStatusCode,'COMPLETED');
+ assert.equal(completed.stageStep,8);
+ const summary=summarizeObRequests([
+  {status:'PENDING_HEAD',staffRole:'TEACHER',completionStatus:'NONE',...pendingHead},
+  {status:'PENDING_ADMIN',staffRole:'TEACHER',completionStatus:'NONE',...pendingPrincipal},
+  {status:'APPROVED',staffRole:'TEACHER',completionStatus:'PENDING_PRINCIPAL',...pendingCompletion},
+  {status:'APPROVED',staffRole:'TEACHER',completionStatus:'PENDING_PRINCIPAL',completionConflicts:[{overlapMinutes:120}],...withConflict},
+  {status:'APPROVED',staffRole:'TEACHER',completionStatus:'NONE',coverageSummary:{total:2,unresolvedCount:1},...needsCoverage},
+  {status:'APPROVED',staffRole:'TEACHER',completionStatus:'VERIFIED',...completed}
+ ]);
+ assert.equal(summary.pendingRecommendation,1);
+ assert.equal(summary.pendingAuthorization,1);
+ assert.equal(summary.pendingCompletion,2);
+ assert.equal(summary.coverageRequired,1);
+ assert.equal(summary.needsResolution,1);
+ assert.equal(summary.completed,1);
+ assert.equal(summary.allPending,4);
+});
+
+test('elapsed class periods block retroactive substitute assignment and support audited documentation without schedule_day_adjustments',async()=>{
+ const reqId='a6831ee2-24db-42b2-9d27-39d130eb11f1';
+ const covId='b6831ee2-24db-42b2-9d27-39d130eb11f2';
+ const subId='c6831ee2-24db-42b2-9d27-39d130eb11f3';
+ const makeFixture=(role,elapsed=true)=>{
+  const handlers=new Map(),queries=[],auth={type:'SCHOOL_USER',schoolId:'s1',userId:'u1',role,departmentId:'d1'};
+  const db={query:async(sql,params)=>{queries.push({sql,params});
+   if(sql.includes('FROM staff_ob_class_coverage c')&&sql.includes('JOIN staff_official_business_requests o')){
+    return {rowCount:1,rows:[{coverage_id:covId,request_id:reqId,period_id:'p1',class_date:'2026-12-01',department_id:'d1',staff_user_id:'t1',status:'NEEDS_COVERAGE',ob_status:'APPROVED',period_name:'Math 10',grade_level:'Grade 10',section:'Rizal',start_time:'07:00',end_time:'08:00',is_elapsed:elapsed}]};
+   }
+   return {rowCount:1,rows:[{coverage_id:covId,status:'ELAPSED_DOCUMENTED',documentation_note:'Handled by department chair',documented_at:'2026-12-02T03:00:00.000Z'}]};
+  },release(){}};
+  const pool={query:db.query,connect:async()=>db};
+  registerStaffObRoutes({get:(p,...h)=>handlers.set('GET '+p,h),post:(p,...h)=>handlers.set('POST '+p,h)},pool,
+   {authenticateSchoolClient:(req,res,next)=>next(),
+    requireSchoolRoles:(...roles)=>(req,res,next)=>roles.includes(req.auth.role)?next():res.status(403).json({error:'Denied'})});
+  async function call(method,path,body={},params={}){
+   const req={auth,body,params,query:{}};
+   const res={code:200,headers:{},set(k,v){this.headers[k]=v;return this;},status(n){this.code=n;return this;},json(v){this.body=v;return this;}};
+   for(const fn of handlers.get(method+' '+path)){if(res.body)break;await new Promise((ok,err)=>{let n=false;Promise.resolve(fn(req,res,()=>{n=true;ok();})).then(()=>{if(!n)ok();},err);});}
+   return res;
+  }
+  return {call,queries};
+ };
+ // Retroactive substitute assignment on an elapsed class must be blocked.
+ const dhSub=makeFixture('DEPARTMENT_HEAD',true);
+ const subRes=await dhSub.call('POST','/api/staff-attendance/official-business/:id/coverage/:coverageId/substitute',{substituteUserId:subId},{id:reqId,coverageId:covId});
+ assert.equal(subRes.code,409);
+ assert.equal(subRes.body.code,'COVERAGE_PERIOD_ELAPSED');
+ assert.equal(dhSub.queries.some(q=>q.sql.includes('schedule_day_adjustments')),false);
+ // Teacher cannot document elapsed coverage.
+ assert.equal((await makeFixture('TEACHER',true).call('POST','/api/staff-attendance/official-business/:id/coverage/:coverageId/document',{outcome:'ELAPSED_DOCUMENTED',note:'Covered by peer'},{id:reqId,coverageId:covId})).code,403);
+ // Note is required.
+ assert.equal((await makeFixture('DEPARTMENT_HEAD',true).call('POST','/api/staff-attendance/official-business/:id/coverage/:coverageId/document',{outcome:'ELAPSED_DOCUMENTED',note:''},{id:reqId,coverageId:covId})).code,400);
+ // Authorized Department Head/Principal can document elapsed period with audit and zero schedule_day_adjustments writes.
+ const dhDoc=makeFixture('DEPARTMENT_HEAD',true);
+ const docRes=await dhDoc.call('POST','/api/staff-attendance/official-business/:id/coverage/:coverageId/document',{outcome:'ELAPSED_DOCUMENTED',note:'Supervised by Science Dept Chair'},{id:reqId,coverageId:covId});
+ assert.equal(docRes.code,200);
+ assert.ok(dhDoc.queries.some(q=>q.params?.includes('STAFF_OB_COVERAGE_DOCUMENTED')));
+ assert.equal(dhDoc.queries.some(q=>q.sql.includes('schedule_day_adjustments')),false);
+ assert.ok(dhDoc.queries.some(q=>q.sql==='COMMIT'));
+});
+
+test('Principal schedule amendment enforces role, stale-value guards, overlap rollback, and audit trail',async()=>{
+ const id='a6831ee2-24db-42b2-9d27-39d130eb11f1';
+ const path='/api/staff-attendance/official-business/:id/amend';
+ const body={
+  expectedStartsAt:'2026-12-01T23:30:00+08:00',expectedEndsAt:'2026-12-02T00:02:00+08:00',
+  startsAt:'2026-12-01T23:30:00+08:00',endsAt:'2026-12-02T00:30:00+08:00',
+  amendmentReason:'Aligned with signed DepEd travel order',confirmAmendment:true
+ };
+ const makeAmendFixture=(role,conflict=false,existingStarts=body.expectedStartsAt,existingEnds=body.expectedEndsAt)=>{
+  const handlers=new Map(),queries=[],auth={type:'SCHOOL_USER',schoolId:'s1',userId:'u1',role,departmentId:role==='PRINCIPAL'?null:'d1'};
+  const db={query:async(sql,params)=>{queries.push({sql,params});
+   if(sql.includes('SELECT 1 FROM staff_official_business_requests current_ob'))return {rowCount:conflict?1:0,rows:conflict?[{}]:[]};
+   if(sql.includes('FROM staff_official_business_requests o')&&sql.includes('FOR UPDATE OF o')){
+    return {rowCount:1,rows:[{request_id:id,staff_user_id:'employee1',status:'APPROVED',starts_at:existingStarts,ends_at:existingEnds,completion_status:null,completion_at:null}]};
+   }
+   if(sql.includes('UPDATE staff_official_business_requests')){
+    return {rowCount:1,rows:[{request_id:id,status:'APPROVED',starts_at:body.startsAt,ends_at:body.endsAt}]};
+   }
+   return {rowCount:0,rows:[]};
+  },release(){}};
+  const pool={query:db.query,connect:async()=>db};
+  registerStaffObRoutes({get:(p,...h)=>handlers.set('GET '+p,h),post:(p,...h)=>handlers.set('POST '+p,h)},pool,
+   {authenticateSchoolClient:(req,res,next)=>next(),
+    requireSchoolRoles:(...roles)=>(req,res,next)=>roles.includes(req.auth.role)?next():res.status(403).json({error:'Denied'})});
+  async function call(method,route,reqBody={},params={}){
+   const req={auth,body:reqBody,params,query:{}};
+   const res={code:200,headers:{},set(k,v){this.headers[k]=v;return this;},status(n){this.code=n;return this;},json(v){this.body=v;return this;}};
+   for(const fn of handlers.get(method+' '+route)){if(res.body)break;await new Promise((ok,err)=>{let n=false;Promise.resolve(fn(req,res,()=>{n=true;ok();})).then(()=>{if(!n)ok();},err);});}
+   return res;
+  }
+  return {call,queries};
+ };
+ assert.equal((await makeAmendFixture('DEPARTMENT_HEAD').call('POST',path,body,{id})).code,403);
+ assert.equal((await makeAmendFixture('TEACHER').call('POST',path,body,{id})).code,403);
+ for(const bad of [{...body,confirmAmendment:false},{...body,amendmentReason:'short'},{...body,endsAt:body.expectedEndsAt}]){
+  assert.equal((await makeAmendFixture('PRINCIPAL').call('POST',path,bad,{id})).code,400);
+ }
+ // Stale expected timestamps must be rejected with 409.
+ assert.equal((await makeAmendFixture('PRINCIPAL',false,'2026-12-01T22:00:00+08:00',body.expectedEndsAt).call('POST',path,body,{id})).code,409);
+ // Valid amendment succeeds and audits previous + new schedule.
+ const ok=makeAmendFixture('PRINCIPAL',false);
+ const res=await ok.call('POST',path,body,{id});
+ assert.equal(res.code,200);
+ const audit=ok.queries.find(q=>q.params?.includes('STAFF_OB_AUTHORIZATION_AMENDED'));
+ assert.ok(audit);
+ const detail=JSON.parse(audit.params[4]);
+ assert.equal(detail.previousStartsAt,new Date(body.expectedStartsAt).toISOString());
+ assert.equal(detail.previousEndsAt,new Date(body.expectedEndsAt).toISOString());
+ assert.equal(detail.amendmentReason,body.amendmentReason);
+ // Overlapping amended schedule rolls back cleanly with structured 409.
+ const blocked=makeAmendFixture('PRINCIPAL',true);
+ const conflictRes=await blocked.call('POST',path,body,{id});
+ assert.equal(conflictRes.code,409);
+ assert.equal(conflictRes.body.code,'OB_AUTHORIZATION_CONFLICT');
+ assert.equal(blocked.queries.some(q=>q.sql==='COMMIT'),false);
+ assert.ok(blocked.queries.some(q=>q.sql==='ROLLBACK'));
+});
+

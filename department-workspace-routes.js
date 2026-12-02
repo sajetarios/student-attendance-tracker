@@ -51,8 +51,12 @@ function registerDepartmentWorkspaceRoutes(app, pool, { authenticateSchoolClient
              AND e.verification_status='VERIFIED'`,
           args),
         pool.query(
-          `SELECT count(*)::int AS count FROM staff_official_business_requests
-           WHERE school_id=$1 AND department_id=$2 AND status='PENDING_HEAD'`,
+          `SELECT count(*)::int AS count
+           FROM staff_official_business_requests o
+           JOIN school_users u ON u.school_id=o.school_id AND u.user_id=o.staff_user_id
+           WHERE o.school_id=$1 AND o.department_id=$2
+             AND u.role IN ('TEACHER','SCHOOL_ADMIN')
+             AND (o.status='PENDING_HEAD' OR (o.status='APPROVED' AND o.completion_status='PENDING_HEAD'))`,
           args),
         pool.query(
           `SELECT count(*)::int AS count

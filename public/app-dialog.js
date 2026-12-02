@@ -94,6 +94,43 @@
       message.id = 'app-dialog-message-' + id;
       message.textContent = String(config.message ?? '');
 
+      let summaryBlock = null;
+      if (Array.isArray(config.summaryItems) && config.summaryItems.length) {
+        summaryBlock = document.createElement('dl');
+        summaryBlock.className = 'app-dialog-summary';
+        for (const entry of config.summaryItems) {
+          if (!entry || !entry.label) continue;
+          const cell = document.createElement('div');
+          cell.className = 'app-dialog-summary-item' + (entry.fullWidth ? ' is-wide' : '') + (entry.tone ? ' is-' + String(entry.tone) : '');
+          const dt = document.createElement('dt');
+          dt.textContent = String(entry.label);
+          const dd = document.createElement('dd');
+          dd.textContent = String(entry.value ?? '—');
+          cell.append(dt, dd);
+          summaryBlock.append(cell);
+        }
+      }
+
+      let conflictBlock = null;
+      if (config.conflictBanner && Array.isArray(config.conflictBanner.items) && config.conflictBanner.items.length) {
+        conflictBlock = document.createElement('div');
+        conflictBlock.className = 'app-dialog-conflict';
+        conflictBlock.setAttribute('role', 'status');
+        const headingEl = document.createElement('strong');
+        headingEl.textContent = String(config.conflictBanner.title || 'Authorization conflict detected');
+        conflictBlock.append(headingEl);
+        for (const line of config.conflictBanner.items) {
+          const p = document.createElement('p');
+          p.textContent = String(line);
+          conflictBlock.append(p);
+        }
+        if (config.conflictBanner.note) {
+          const noteEl = document.createElement('small');
+          noteEl.textContent = String(config.conflictBanner.note);
+          conflictBlock.append(noteEl);
+        }
+      }
+
       const form = document.createElement('form');
       form.className = 'app-dialog-form';
       form.noValidate = true;
@@ -117,6 +154,11 @@
             option.textContent = typeof optionItem === 'string' ? optionItem : String(optionItem.label ?? optionItem.value ?? '');
             control.append(option);
           }
+        } else if ((fieldConfig.inputType || fieldConfig.type) === 'checkbox') {
+          control = document.createElement('input');
+          control.type = 'checkbox';
+          control.className = 'app-dialog-checkbox-input';
+          control.checked = Boolean(fieldConfig.defaultChecked);
         } else if ((fieldConfig.inputType || fieldConfig.type) === 'textarea') {
           control = document.createElement('textarea');
           control.rows = fieldConfig.rows || 3;
@@ -132,8 +174,8 @@
         control.name = fieldConfig.name;
         control.autocomplete = 'off';
         control.spellcheck = false;
-        control.value = String(fieldConfig.defaultValue ?? '');
-        if (fieldConfig.placeholder && !Array.isArray(fieldConfig.selectOptions)) control.placeholder = fieldConfig.placeholder;
+        if (control.type !== 'checkbox') control.value = String(fieldConfig.defaultValue ?? '');
+        if (fieldConfig.placeholder && !Array.isArray(fieldConfig.selectOptions) && control.type !== 'checkbox') control.placeholder = fieldConfig.placeholder;
         if (Number.isInteger(fieldConfig.maxLength)) control.maxLength = fieldConfig.maxLength;
         if (fieldConfig.inputMode) control.inputMode = fieldConfig.inputMode;
         if (fieldConfig.required) control.setAttribute('aria-required', 'true');
@@ -167,11 +209,7 @@
           if (!fieldConfig || typeof fieldConfig.name !== 'string' || !fieldConfig.name.trim()) return;
           const fieldWrap = document.createElement('div');
           fieldWrap.className = 'app-dialog-field' + (fieldConfig.fullWidth ? ' app-dialog-field-wide' : '');
-          const label = document.createElement('label');
-          label.className = 'app-dialog-label';
-          label.textContent = fieldConfig.label || fieldConfig.name;
           const fieldId = 'app-dialog-input-' + id + '-' + index;
-          label.htmlFor = fieldId;
           const control = buildControl(fieldConfig, fieldId);
           const help = document.createElement('span');
           help.className = 'app-dialog-help';
@@ -180,24 +218,38 @@
           fieldError.className = 'app-dialog-error';
           fieldError.setAttribute('role', 'alert');
           fieldError.setAttribute('aria-live', 'polite');
-          fieldWrap.append(label);
-          if (obCompletion && control.type === 'time') {
-            // Keep the genuine native picker; iOS draws an empty time control
-            // without a visible placeholder. The cue never handles clicks.
-            const picker = document.createElement('div');
-            picker.className = 'app-dialog-time-control';
-            const cue = document.createElement('span');
-            cue.className = 'app-dialog-time-cue';
-            cue.textContent = 'Select time';
-            cue.setAttribute('aria-hidden', 'true');
-            const syncCue = () => { picker.dataset.empty = String(control.value === ''); };
-            control.addEventListener('input', syncCue);
-            control.addEventListener('change', syncCue);
-            syncCue();
-            picker.append(control, cue);
-            fieldWrap.append(picker);
+          if (control.type === 'checkbox') {
+            const checkLabel = document.createElement('label');
+            checkLabel.className = 'app-dialog-checkbox';
+            checkLabel.htmlFor = fieldId;
+            const text = document.createElement('span');
+            text.textContent = fieldConfig.checkboxLabel || fieldConfig.label || fieldConfig.name;
+            checkLabel.append(control, text);
+            fieldWrap.append(checkLabel);
           } else {
-            fieldWrap.append(control);
+            const label = document.createElement('label');
+            label.className = 'app-dialog-label';
+            label.textContent = fieldConfig.label || fieldConfig.name;
+            label.htmlFor = fieldId;
+            fieldWrap.append(label);
+            if (obCompletion && control.type === 'time') {
+              // Keep the genuine native picker; iOS draws an empty time control
+              // without a visible placeholder. The cue never handles clicks.
+              const picker = document.createElement('div');
+              picker.className = 'app-dialog-time-control';
+              const cue = document.createElement('span');
+              cue.className = 'app-dialog-time-cue';
+              cue.textContent = 'Select time';
+              cue.setAttribute('aria-hidden', 'true');
+              const syncCue = () => { picker.dataset.empty = String(control.value === ''); };
+              control.addEventListener('input', syncCue);
+              control.addEventListener('change', syncCue);
+              syncCue();
+              picker.append(control, cue);
+              fieldWrap.append(picker);
+            } else {
+              fieldWrap.append(control);
+            }
           }
           if (fieldConfig.helpText) fieldWrap.append(help);
           fieldWrap.append(fieldError);
@@ -246,15 +298,20 @@
       discard.addEventListener('click', () => finish(cancelValue));
       discardNotice.append(discardCopy, keep, discard);
       form.append(discardNotice, footer);
-      const initialValues = [field, ...fieldControls.map(item => item.field)].filter(Boolean).map(control => [control, control.value]);
-      for (const [control] of initialValues) control.addEventListener('input', () => {
-        control.removeAttribute('aria-invalid');
-        if (control === field && errorText) errorText.textContent = '';
-        const item = fieldControls.find(entry => entry.field === control);
-        if (item) item.error.textContent = '';
-      });
+      const readControlValue = control => control.type === 'checkbox' ? control.checked : control.value;
+      const initialValues = [field, ...fieldControls.map(item => item.field)].filter(Boolean).map(control => [control, readControlValue(control)]);
+      for (const [control] of initialValues) {
+        const clearInvalid = () => {
+          control.removeAttribute('aria-invalid');
+          if (control === field && errorText) errorText.textContent = '';
+          const item = fieldControls.find(entry => entry.field === control);
+          if (item) item.error.textContent = '';
+        };
+        control.addEventListener('input', clearInvalid);
+        control.addEventListener('change', clearInvalid);
+      }
       function requestDismiss() {
-        if (initialValues.some(([control, value]) => control.value !== value)) {
+        if (initialValues.some(([control, value]) => readControlValue(control) !== value)) {
           discardNotice.hidden = false;
           keep.focus();
           return;
@@ -285,9 +342,10 @@
         } else if (isForm) {
           const values = {};
           for (const item of fieldControls) {
-            const value = item.field.value;
-            if (item.config.required && !String(value).trim()) {
-              item.error.textContent = item.config.requiredMessage || 'This field is required.';
+            const isCheck = item.field.type === 'checkbox';
+            const value = isCheck ? item.field.checked : item.field.value;
+            if (item.config.required && (isCheck ? !value : !String(value).trim())) {
+              item.error.textContent = item.config.requiredMessage || (isCheck ? 'Please confirm this verification item.' : 'This field is required.');
               item.field.setAttribute('aria-invalid', 'true');
               item.field.focus();
               return;
@@ -320,9 +378,22 @@
         }
       });
 
-      panel.append(header, message, form);
+      panel.append(header);
+      if (message.textContent) panel.append(message);
+      if (conflictBlock) panel.append(conflictBlock);
+      if (summaryBlock) panel.append(summaryBlock);
+      panel.append(form);
       overlay.append(panel);
       document.body.append(overlay);
+      const syncVisualViewport = () => {
+        if (!window.visualViewport) return;
+        const h = Math.round(window.visualViewport.height);
+        if (h > 200) overlay.style.setProperty('--dialog-vh', h + 'px');
+      };
+      if (window.visualViewport) {
+        syncVisualViewport();
+        window.visualViewport.addEventListener('resize', syncVisualViewport);
+      }
       if (useTopLayer) {
         overlay.addEventListener('cancel', event => { event.preventDefault(); requestDismiss(); });
         overlay.showModal();
@@ -333,6 +404,8 @@
       function finish(value) {
         if (finished) return;
         finished = true;
+        submitButton.disabled = true;
+        if (window.visualViewport) window.visualViewport.removeEventListener('resize', syncVisualViewport);
         document.removeEventListener('keydown', onDocumentKeydown, true);
         if (useTopLayer && overlay.open) overlay.close();
         overlay.remove();

@@ -407,6 +407,88 @@ body.app-dialog-open { overflow: hidden; }
 }
 @media screen and (max-width:560px) {
   .app-dialog-ob-completion .app-dialog-card {
-    max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important;
+    max-height:min(calc(var(--dialog-vh, 100dvh) - 20px), calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)))!important;
+  }
+}
+
+@media screen {
+  .app-dialog-summary {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px 12px;
+    margin:12px 0 4px;
+    padding:12px 13px;
+    border:1px solid var(--dialog-line,#cbd5e1);
+    border-radius:12px;
+    background:var(--dialog-soft,#f8fafc);
+    flex:0 0 auto;
+  }
+  .app-dialog-summary-item {
+    display:grid;
+    gap:2px;
+    min-width:0;
+  }
+  .app-dialog-summary-item.is-wide { grid-column:1/-1; }
+  .app-dialog-summary-item dt {
+    margin:0;
+    font-size:11px;
+    font-weight:750;
+    text-transform:uppercase;
+    letter-spacing:.04em;
+    color:var(--dialog-muted,#52647b);
+  }
+  .app-dialog-summary-item dd {
+    margin:0;
+    font-size:13.5px;
+    line-height:1.4;
+    font-weight:600;
+    color:var(--dialog-text,#19304a);
+    overflow-wrap:anywhere;
+  }
+  .app-dialog-summary-item.is-warn dd { color:#9a4d09; }
+  html:is([data-ui-theme="dark"],[data-theme="dark"]) .app-dialog-summary-item.is-warn dd,
+  body:is(.dark-mode,[data-theme="dark"]) .app-dialog-summary-item.is-warn dd { color:#fcd34d; }
+  .app-dialog-conflict {
+    margin:12px 0 0;
+    padding:11px 13px;
+    border:1px solid #e09f9b;
+    border-left:4px solid #c63e3e;
+    border-radius:11px;
+    background:#fff4f3;
+    color:#7c1f1c;
+    flex:0 0 auto;
+  }
+  .app-dialog-conflict strong { display:block; font-size:14px; margin-bottom:4px; }
+  .app-dialog-conflict p { margin:4px 0 0; font-size:13px; line-height:1.45; overflow-wrap:anywhere; }
+  .app-dialog-conflict small { display:block; margin-top:6px; font-size:12px; opacity:.88; }
+  html:is([data-ui-theme="dark"],[data-theme="dark"]) .app-dialog-conflict,
+  body:is(.dark-mode,[data-theme="dark"]) .app-dialog-conflict {
+    background:#361b1e; border-color:#8c3c40; color:#ffd6d8;
+  }
+  .app-dialog-checkbox {
+    display:flex;
+    align-items:flex-start;
+    gap:10px;
+    padding:11px 12px;
+    border:1px solid var(--dialog-line,#cbd5e1);
+    border-radius:11px;
+    background:var(--dialog-soft,#f8fafc);
+    color:var(--dialog-text,#19304a);
+    font-size:14px;
+    line-height:1.45;
+    font-weight:650;
+    cursor:pointer;
+  }
+  .app-dialog-checkbox-input {
+    width:20px;
+    height:20px;
+    min-width:20px;
+    min-height:20px;
+    margin:2px 0 0;
+    accent-color:var(--dialog-primary,#0b6488);
+    cursor:pointer;
+  }
+  @media (max-width:560px) {
+    .app-dialog-summary { grid-template-columns:minmax(0,1fr); padding:10px 11px; gap:7px; }
   }
 }

@@ -117,3 +117,55 @@ test('compact OB inbox pages matching requests and keeps coverage lazy',()=>{
  assert.doesNotMatch(ui,/requests.indexOf\(ob\)<10|indexOf\(ob\)<8/);
  assert.match(ui,/if\(previewMode&&kind==='recommend'&&decision==='RECOMMEND'&&!previewReady\)/);
 });
+
+test('OB Management Center, conflict resolution UI, clickable DH KPIs, and v540 assets stay synchronized',()=>{
+ const principalHtml=fs.readFileSync('public/principal.html','utf8');
+ const principalJs=fs.readFileSync('public/principal-dashboard.js','utf8');
+ const dhJs=fs.readFileSync('public/department-workspace.js','utf8');
+ const dialogJs=fs.readFileSync('public/app-dialog.js','utf8');
+ const obCss=fs.readFileSync('public/staff-ob.css','utf8');
+ // 6 clickable KPI summary cards in Principal & Staff OB Management Center
+ assert.match(principalHtml,/id="principalObSummaryGrid"/);
+ assert.match(principalHtml,/id="principalObSearch"/);
+ for(const key of ['pending_authorization','pending_recommendation','pending_completion','coverage_required','needs_resolution','completed']){
+  assert.ok(principalHtml.includes('data-ob-filter="'+key+'"'),key);
+  assert.ok(ui.includes('data-ob-filter="'+key+'"'),key);
+ }
+ // Conflict resolution actions and completion evidence checkbox
+ assert.match(principalJs,/Review and Resolve Conflict/);
+ assert.match(principalJs,/amendObAuthorization/);
+ assert.match(principalJs,/documentPrincipalCoverage/);
+ assert.match(principalJs,/evidenceVerified/);
+ assert.match(principalJs,/Review OB & coverage/);
+ // Staff OB UI conflict card, deep-link listener, elapsed coverage documentation, non-destructive errors
+ assert.match(ui,/official-business:focus/);
+ assert.match(ui,/ob-conflict-card/);
+ assert.match(ui,/Document actual coverage/);
+ assert.match(ui,/Previously loaded records remain visible below/);
+ // Clickable Department Head KPI cards
+ assert.match(dhJs,/id="dhPendingObCard"/);
+ assert.match(dhJs,/id="dhUncoveredClassesCard"/);
+ assert.match(dhJs,/official-business:focus/);
+ // Shared dialog supports summary items, conflict banners, checkbox, and mobile visualViewport sizing
+ assert.match(dialogJs,/summaryItems/);
+ assert.match(dialogJs,/conflictBanner/);
+ assert.match(dialogJs,/visualViewport/);
+ // Responsive OB CSS + light/dark support
+ assert.match(obCss,/\.ob-summary-grid/);
+ assert.match(obCss,/\.ob-conflict-card/);
+ assert.match(obCss,/html\[data-ui-theme="dark"\]/);
+ // Service worker v540 and versioned assets across portal.html and principal.html
+ assert.match(sw,/const CACHE = "attendigo-v540-ob-management-center"/);
+ for(const uri of ['/staff-ob.css?v=4','/staff-ob-ui.js?v=17','/principal-dashboard.js?v=31','/department-workspace.js?v=7','/app-dialog.css?v=5','/app-dialog.js?v=4']){
+  assert.ok(sw.includes(JSON.stringify(uri)),'sw SHELL missing '+uri);
+ }
+ for(const uri of ['/staff-ob.css?v=4','/staff-ob-ui.js?v=17','/department-workspace.js?v=7','/app-dialog.css?v=5','/app-dialog.js?v=4']){
+  assert.ok(portal.includes(uri),'portal.html missing '+uri);
+ }
+ for(const uri of ['/staff-ob.css?v=4','/principal-dashboard.js?v=31','/app-dialog.css?v=5','/app-dialog.js?v=4']){
+  assert.ok(principalHtml.includes(uri),'principal.html missing '+uri);
+ }
+ assert.ok(sw.includes("'/staff-ob.css'"));
+ assert.ok(sw.includes("'/department-workspace.js'"));
+});
+
