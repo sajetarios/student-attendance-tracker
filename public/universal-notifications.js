@@ -99,6 +99,7 @@
   }
   function destination(item){
     if(item.requestType==='CLASS_COVERAGE'&&item.status==='AWAITING_ACCEPTANCE')return null;
+    if(item.requestType==='COVERAGE' && user.role==='DEPARTMENT_HEAD' && ['ACCEPTED','DECLINED','NEEDS_COVERAGE'].includes(item.status))return 'coverageMonitor';
     if(isSchoolMemo(item))return 'memo';
     if(['STAFF_OB','OFFICIAL_BUSINESS'].includes(item.requestType)&&user.role==='PRINCIPAL')return 'staffObPrincipal';
     if(['STAFF_OB','OFFICIAL_BUSINESS'].includes(item.requestType)&&['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN'].includes(user.role))return 'staffObOwn';
@@ -132,6 +133,17 @@
     if(dest==='lunchReviewPrincipal'){const tab=document.querySelector('[data-section="priorities"]'),panel=document.getElementById('principalLunchReview');if(!tab||!panel)return false;tab.click();panel.open=true;panel.scrollIntoView({block:'center'});return true;}
     if(dest==='lunchReviewOwn')return go('myGateAttendance');
     if(dest==='locationHead'){if(!go('lunchQrAdmin'))return false;document.getElementById('staffLunchHeadLocationCard')?.scrollIntoView({block:'center'});return true;}
+    if(dest==='coverageMonitor'){
+      if(!go('dashboard'))return false;
+      const card=document.getElementById('teacherCoverageCard');
+      const toggle=document.querySelector('#departmentHeadOverview [data-dh-coverage]');
+      if(!card || card.hidden || !toggle)return false;
+      if(!card.classList.contains('dh-coverage-expanded'))toggle.click();
+      document.getElementById('coverageMyDepartmentTab')?.click();
+      document.getElementById('refreshTeacherCoverage')?.click();
+      card.scrollIntoView({block:'start'});
+      return true;
+    }
     if(dest==='parents')return go('parents');
     if(dest==='specialAdmin'){const shortcut=document.getElementById('adminProgramRequestsShortcut');if(shortcut){shortcut.click();return true;}return click('academicAdminNav');}
     if(dest==='specialTeacher'){if(!go('students'))return false;document.getElementById('mySpecialRequestsRefresh')?.scrollIntoView({block:'center'});return true;}

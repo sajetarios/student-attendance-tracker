@@ -111,8 +111,8 @@ function registerNotificationRoutes(app, pool, auth) {
         const status=decision==='ACCEPT'?'ACCEPTED':'DECLINED';
         await client.query(`INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details) VALUES($1,'SCHOOL',$2,$3,'schedule_day_adjustment',$4,$5::jsonb)`,[a.school_id,req.auth.userId,'CLASS_COVERAGE_'+status,a.adjustment_id,JSON.stringify({periodId:a.period_id,classDate:a.class_date})]);
         await client.query(`INSERT INTO user_notifications(school_id,recipient_kind,recipient_id,event_key,category,title,body,request_type,request_id,status,action_url)
-          SELECT $1,'SCHOOL_USER',u.user_id,'cover-response:'||$2::text||':'||$3,'SYSTEM',CASE WHEN $3='ACCEPTED' THEN 'Class coverage accepted' ELSE 'Class coverage declined — reassignment needed' END,
-          t.display_name||' '||lower($3)||' coverage for '||$5||' on '||$6||'.','COVERAGE',$2,$3,'/portal.html?view=dashboard'
+          SELECT $1,'SCHOOL_USER',u.user_id,'cover-response:'||$2::uuid::text||':'||$3,'SYSTEM',CASE WHEN $3='ACCEPTED' THEN 'Class coverage accepted' ELSE 'Class coverage declined — reassignment needed' END,
+          t.display_name||' '||lower($3)||' coverage for '||$5||' on '||$6||'.','COVERAGE',$2::uuid,$3,'/portal.html?view=dashboard'
           FROM school_users u JOIN school_users t ON t.school_id=u.school_id AND t.user_id=$4 WHERE u.school_id=$1 AND u.role='DEPARTMENT_HEAD' AND u.active=TRUE AND u.department_id=$7
           ON CONFLICT(recipient_kind,recipient_id,event_key) DO NOTHING`,[a.school_id,a.adjustment_id,status,a.teacher_user_id,[a.grade_level,a.section,a.period_name].filter(Boolean).join(' · '),a.class_date,a.department_id]);
         await client.query('COMMIT');res.setHeader('Cache-Control','private, no-store');return res.json({status});

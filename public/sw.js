@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v543-unified-class-coverage";
+const CACHE = "attendigo-v544-coverage-response";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -198,7 +198,7 @@ const SHELL = [
   "/admin-request-notifications.js?v=7",
   "/admin-request-notifications.css?v=2",
   "/admin-approval-navigation.css?v=1",
-  "/universal-notifications.js?v=14",
+  "/universal-notifications.js?v=15",
   "/universal-notifications.css?v=4",
   "/guardian-ui.js?v=7",
   "/guardian-ui.css?v=4",
