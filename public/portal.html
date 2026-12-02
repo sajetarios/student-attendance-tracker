@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="/staff-lunch.css?v=8">
   <link rel="stylesheet" href="/staff-ob.css?v=2">
   <link rel="stylesheet" href="/department-workspace.css?v=1">
-  <link rel="stylesheet" href="/form48-report.css?v=19">
+  <link rel="stylesheet" href="/form48-report.css?v=20">
   <link rel="stylesheet" href="/smart-attendance-overview.css?v=5">
   <link rel="stylesheet" href="/my-gate-insights.css?v=4">
   <link rel="stylesheet" href="/portal.css?v=0.9.121"><link rel="stylesheet" href="/attendigo-brand-polish.css?v=2"><link rel="stylesheet" href="/parent-admin.css?v=8">
@@ -2117,7 +2117,13 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
           </section>
           <section id="form48ReportsView" class="view-panel" hidden>
             <div class="surface-card section-card" id="form48ReportCard">
-              <div class="section-toolbar form48-heading"><div><h3>Form 48 DTR</h3><p>Choose an employee and month, review attendance, then preview and print.</p></div><button id="form48OpenHours" class="outline-button" type="button">School hours</button></div>
+              <div class="section-toolbar form48-heading"><div><h3>Form 48 DTR</h3><p>Monthly personnel attendance and reports</p></div><button id="form48OpenHours" class="outline-button" type="button">School hours</button></div>
+              <nav id="form48WorkspaceNav" class="form48-workspace-nav" aria-label="DTR workspace" hidden>
+                <button type="button" data-form48-tab="reports" aria-pressed="true"><span class="form48-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></svg></span>Reports</button>
+                <button type="button" data-form48-tab="review" aria-pressed="false"><span class="form48-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m8 14 3 3 5-6"/></svg></span>Review</button>
+                <button type="button" data-form48-tab="leave" aria-pressed="false"><span class="form48-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18m-13 5 3 3 5-5"/></svg></span>Approved leave</button>
+                <button type="button" data-form48-tab="config" aria-pressed="false"><span class="form48-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h5m4 0h7M4 17h9m4 0h3"/><circle cx="11" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg></span>Configuration</button>
+              </nav>
               <details id="form48DailyInsights" class="form48-daily-insights"><summary>Daily attendance &amp; school hours <small>Exceptions and settings</small></summary>
               <section id="smartAttendanceOverview" class="smart-attendance-overview" aria-label="Smart attendance daily overview">
                 <div class="smart-attendance-head">
@@ -2203,14 +2209,14 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
               <form id="form48FilterForm" class="form48-filter" method="post">
                 <label>Employee<select id="form48Employee" required><option value="">Select a staff member</option></select></label>
                 <label>Month<input id="form48Month" type="month" required></label>
-                <button type="submit" class="primary-button">Generate preview</button>
+                <button type="submit" class="primary-button">Preview employee</button>
                 <button type="button" id="form48Print" class="outline-button" disabled>Print / Save PDF</button>
               </form>
               <div class="form48-tools">
                 <label for="form48EmployeeSearch">Find employee
                   <input id="form48EmployeeSearch" type="search" autocomplete="off" placeholder="Search staff by name or role">
                 </label>
-                <button id="form48BatchToggle" type="button" class="outline-button" aria-expanded="false" aria-controls="form48BatchPanel">Bulk actions &amp; reports</button>
+                <button id="form48BatchToggle" type="button" class="outline-button" aria-expanded="false" aria-controls="form48BatchPanel">Bulk DTR reports</button>
 
               </div>
               <section id="form48SummaryStrip" class="form48-kpi-strip" hidden aria-label="Monthly DTR summary">
@@ -2220,7 +2226,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 <div class="form48-kpi"><span>Undertime</span><strong id="form48Undertime">—</strong><small>Verified times only</small></div>
                 <button id="form48ReviewOpen" type="button" class="outline-button form48-review-open">Review attendance &amp; work schedule</button>
               </section>
-              <div class="form48-extra-heading"><strong>Additional tools</strong><small>Open only when needed</small><button id="form48MissingScanAudit" type="button" class="outline-button" hidden>Missing scan audit</button></div>
+              <div class="form48-extra-heading"><strong>Attendance review</strong><small>Verified evidence and exceptions</small><button id="form48MissingScanAudit" type="button" class="outline-button" hidden>Missing scan audit</button></div>
               <details id="form48GateIntelligence" class="form48-gate-intelligence">
                 <summary>Detailed scan review (optional) <small>Inspect one employee’s gate scans, OB exceptions, and possible AM/PM matches</small></summary>
                 <div class="form48-intelligence-body">
@@ -2236,9 +2242,9 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 </div>
               </details>
               <section id="form48BatchPanel" class="form48-batch-panel" hidden aria-label="Batch staff attendance actions">
-                <div class="form48-batch-heading"><h4>Bulk actions</h4><p>Select employees once. Approved leave is recorded by date range, not day by day.</p></div>
+                <div class="form48-batch-heading"><h4>Bulk DTR reports</h4><p>Choose personnel for one consolidated report preview.</p></div>
                 <div class="form48-batch-chooser">
-                  <label for="form48BatchSearch">Search selected group<input id="form48BatchSearch" type="search" autocomplete="off" placeholder="Filter staff names"></label>
+                  <label for="form48BatchSearch">Personnel<input id="form48BatchSearch" type="search" autocomplete="off" placeholder="Search name or role"></label>
                   <div class="form48-batch-pick">
                     <button type="button" id="form48BatchSelectVisible" class="outline-button">Select visible</button>
                     <button type="button" id="form48BatchClear" class="outline-button">Clear selection</button>
@@ -2257,16 +2263,17 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 <label class="form48-batch-attest"><input type="checkbox" id="form48LeaveCertified"> I confirm these leave dates are already approved and documented; this action does not approve a leave application.</label>
                 <div class="form48-batch-actions">
                   <button type="button" class="primary-button" id="form48BatchRecordLeave">Record approved leave for selected staff</button>
-                  <button type="button" class="outline-button" id="form48BatchPrint">Generate selected DTR previews</button>
+                  <button type="button" class="primary-button" id="form48BatchPrint">Preview selected DTRs</button>
+                  <button type="button" class="outline-button" id="form48BatchPrintPrepared" disabled>Print prepared DTRs / Save PDF</button>
                 </div>
-                <p class="field-hint" id="form48BatchStatus" role="status" aria-live="polite">Select employees to begin. Reports never invent missing punches or signatures.</p>
                 <div class="form48-leave-records">
                   <div class="form48-batch-pick"><strong>Previously recorded approved leave</strong><button type="button" class="outline-button" id="form48RefreshLeaves">Refresh list</button></div>
                   <div id="form48LeaveRecords" class="form48-leave-record-list" aria-live="polite">Choose a month to view current records.</div>
                 </div>
               </section>
+              <p class="field-hint" id="form48BatchStatus" role="status" aria-live="polite">Select employees to begin. Reports never invent missing punches or signatures.</p>
               <details id="form48AdvancedSettings" class="form48-advanced-wrapper">
-                <summary class="form48-advanced-summary">Attendance review &amp; employee schedules <small>Open when needed</small></summary>
+                <summary class="form48-advanced-summary"><span id="form48AdvancedTitle">Attendance review &amp; employee schedules</span><small id="form48AdvancedHint">Select an employee and month</small></summary>
                 <div id="form48ReportSettings" class="form48-settings-panel" hidden>
                 <details id="form48ScheduleDetails" class="form48-schedule-details">
                   <summary><span>Work schedule &amp; prescribed hours</span><small id="form48ScheduleSummary" aria-live="polite">Select an employee to load hours</small></summary>
@@ -2306,9 +2313,9 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                   </div>
                 </details>
                 <div id="form48ReviewDays" class="form48-review-days" hidden></div>
-                <p class="form48-draft-notice">Report preview is read-only. Save monthly absence and excusal reviews here. School-wide signatories are managed above. Employee schedules save separately.</p>
-                <div class="form48-schedule-actions"><button id="form48SaveDraft" type="button" class="primary-button">Save monthly reviews</button></div>
-                <div class="form48-schedule-actions">
+                <p class="form48-draft-notice form48-monthly-review-note">Save monthly absence and excusal reviews here. Verified punches remain unchanged.</p>
+                <div class="form48-schedule-actions form48-monthly-review-actions"><button id="form48SaveDraft" type="button" class="primary-button">Save monthly reviews</button></div>
+                <div class="form48-schedule-actions form48-school-default-actions">
                   <button id="form48SaveSchoolDefaults" type="button" class="outline-button" disabled>Save work hours as school defaults (advanced)</button>
                 </div>
                 </div>
@@ -2837,10 +2844,10 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/department-dashboard-v2.js?v=2" defer></script>
   <script src="/teacher-dashboard.js?v=1" defer></script>
   <script src="/teacher-teaching-overview.js?v=4" defer></script>
-  <script src="/form48-report.js?v=25" defer></script>
+  <script src="/form48-report.js?v=26" defer></script>
   <script src="/form48-intelligence.js?v=4" defer></script>
   <script src="/smart-attendance-overview.js?v=5" defer></script>
-  <script src="/form48-bulk-ui.js?v=4" defer></script>
+  <script src="/form48-bulk-ui.js?v=5" defer></script>
   <script src="/teacher-roster-popover.js?v=2" defer></script>
   <script src="/sardo-monitor.js?v=2" defer></script><script src="/parent-dashboard.js?v=4" defer></script>
   <script src="/platform-ai-ui.js?v=2" defer></script>
