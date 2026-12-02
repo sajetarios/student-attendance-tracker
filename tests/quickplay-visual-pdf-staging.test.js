@@ -73,7 +73,7 @@ test('Cloudflare gets only selected pages and generates grounded source-linked v
  assert.equal(output.length,3);
  assert.equal(output[0].visual,undefined,'original page never travels as the quiz image');
  assert.deepEqual(output[0].crop,region);
- assert.deepEqual(output[0].design,design);
+ assert.equal(output[0].design,null,'essential figure cannot be reconstructed');
  assert.equal(output[2].correctIndex,2);
  assert.equal(output[2].explanation,questions[2].explanation);
  assert.ok(!JSON.stringify(output).includes(url));
@@ -152,15 +152,15 @@ test('plain PDF quiz questions ignore model-supplied crops and diagrams, includi
  const graphQuestion={...questions[0],prompt:'According to the graph shown, what is the coordinate of point P?',visualKind:'text',crop:region,design};
  const parsed=visual.parseQuiz(JSON.stringify({questions:[textQuestion,implicit,graphQuestion]}),pages,3,validate);
  for(const q of parsed.slice(0,2)){assert.equal(q.visualKind,'text');assert.equal(q.crop,null);assert.equal(q.design,null);assert.equal(q.visual,undefined);}
- assert.equal(parsed[2].visualKind,'diagram');assert.deepEqual(parsed[2].design,design);
+ assert.equal(parsed[2].visualKind,'diagram');assert.equal(parsed[2].design,null);
 });
-test('PDF client attaches reconstructed visuals only and requires explicit crop verification',()=>{
+test('PDF client attaches optional illustrations only and requires source verification for essential figures',()=>{
  const script=fs.readFileSync(path.join(__dirname,'../public/quickplay-quiz-battle-staging.js'),'utf8');
  const block=script.slice(script.indexOf('async function prepareVisualDraft'),script.indexOf('const math='));
  assert.match(block,/visualRequired:visualKind==='diagram'/);
- assert.match(block,/if\(src\.redesign\)q\.visual=src\.redesign/);
+ assert.match(block,/if\(src\.visualHelpful&&src\.redesign\)q\.visual=src\.redesign/);
  assert.doesNotMatch(block,/cropImage\(/);
- assert.match(script,/draftSources\[i\]\?\.visualRequired&&!safeVisual/);
+ assert.match(script,/src\?\.visualRequired&&\(!src\.visualVerified\|\|!safeVisual\(q\.visual\)\|\|q\.visual!==src\.original\)/);
  assert.match(script,/data-qb-crop-confirm/);
  assert.match(script,/quiz-visual-remove/);
  assert.match(script,/cropVersion:2/);
@@ -244,7 +244,64 @@ test('ten illustrated pages complete five sequential visual requests without an 
    return {ok:true,json:async()=>({success:true,result:{choices:[{finish_reason:'stop',message:{content:JSON.stringify({questions:output})}}]}})};
   };
   const out=await visual.generateVisual(selected,2,'ten-page-school','ten-page-teacher',true,mock);
-  assert.equal(out.length,2);assert.ok(out.every(q=>q.design&&q.visualKind==='diagram'));
+  assert.equal(out.length,2);assert.ok(out.every(q=>q.design===null&&q.visualKind==='diagram'));
  }
  assert.deepEqual(used,[1,2,3,4,5,6,7,8,9,10]);
+});
+
+test('essential source references override the model label across subjects and discard lossy design',()=>{
+ const stems=[
+  "According to the 'Origin of Insurance Securities' pie chart, what is the US percentage?",
+  "Which sector has the highest stocks in the grouped bar chart?",
+  "Based on the table above, which value is greatest?",
+  "Which region is marked on the map?",
+  "Which figure completes the sequence?",
+  "Observe the circuit diagram. Which component is missing?",
+  "What is the value shown on the number line?",
+  "Which label is indicated in the anatomical cross-section?"
+ ];
+ for(const prompt of stems){
+  const item={...questions[0],prompt,visualKind:'text',design,crop:region};
+  const q=visual.parseQuiz(JSON.stringify({questions:[item]}),pages,1,validate)[0];
+  assert.equal(q.visualKind,'diagram',prompt);
+  assert.equal(q.design,null,prompt);
+  assert.deepEqual(q.crop,region,prompt);
+ }
+ for(const prompt of ['What type of graph displays proportions?','Which definition describes a circuit?','Which fraction is equivalent to one half?']){
+  const item={...questions[0],prompt,visualKind:'text',design,crop:region};
+  const q=visual.parseQuiz(JSON.stringify({questions:[item]}),pages,1,validate)[0];
+  assert.equal(q.visualKind,'text',prompt);
+  assert.equal(q.design,null,prompt);
+ }
+ assert.equal(visual.normalizeDesign({kind:'bar',title:'Securities',values:[{label:'Audit',value:33},{label:'IT',value:15}],series:[{name:'Stocks'},{name:'Bonds'}]}),null);
+});
+
+test('PDF thumbnails avoid text extraction, oversized snapshots render once, and concurrent page reads coalesce',async()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../public/quickplay-visual-pdf-staging.js'),'utf8');
+ const rendered=[],encoded=[],extracted=[];
+ const pdf={numPages:2,destroy:async()=>{},getPage:async n=>({
+  getViewport:({scale})=>({width:600*scale,height:800*scale}),
+  getTextContent:async()=>{extracted.push(n);return {items:[{str:'Complete source lesson text'}]};},
+  render:({canvas})=>{rendered.push({n,width:canvas.width});return {promise:Promise.resolve()};},
+  cleanup(){}
+ })};
+ const context={window:{fakePdfjs:{GlobalWorkerOptions:{},getDocument:()=>({promise:Promise.resolve(pdf)})}},Uint8Array,
+  document:{createElement:()=>({width:0,height:0,getContext:()=>({fillRect(){},drawImage(){}}),
+   toDataURL(){encoded.push(this.width);return this.width>800?'data:image/jpeg;base64,'+'A'.repeat(240000):url;}})}};
+ vm.runInNewContext(source.replace("import('/vendor/attendigo/pdfjs/pdf.mjs')","Promise.resolve(window.fakePdfjs)"),context);
+ const engine=context.window.AttendigoVisualPdfStaging;
+ const bytes=new Uint8Array(100);bytes.set([37,80,68,70,45]);
+ const doc=await engine.load({name:'lesson.pdf',size:100,arrayBuffer:async()=>bytes.buffer});
+ await Promise.all([doc.getThumbnail(1),doc.getThumbnail(1)]);
+ assert.equal(rendered.length,1);assert.ok(rendered[0].width<=340);
+ assert.equal(extracted.length,0,'gallery must not parse full source text');
+ const [a,b]=await Promise.all([doc.getPage(1),doc.getPage(1)]);
+ assert.equal(a,b,'in-flight requests share one result');
+ assert.equal(rendered.length,2,'one PDF render for full-size source, even after JPEG limit retry');
+ assert.ok(encoded.length>=3,'oversized snapshot is encoded again from the existing bitmap');
+ assert.equal(extracted.length,1);
+ assert.equal(a.text,'Complete source lesson text');
+ await doc.getText(1);assert.equal(extracted.length,1);
+ await doc.destroy();
+ assert.throws(()=>doc.getPage(1),/valid lesson page/);
 });

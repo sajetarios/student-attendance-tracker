@@ -17,7 +17,7 @@ test('parental notification setup is a readable sequence with clear controls',()
  assert.match(ui,/Open as Web App/);
  assert.match(ui,/Activate phone alerts/);
  assert.match(ui,/Send another test/);
- assert.match(ui,/\/parent-push\.js\?v=3/);
+ require('./support/asset-contract').assertCachedAsset(ui,sw,'parent-push.js',{minimumVersion:4});
  assert.match(ui,/\/parent-push\.css\?v=3/);
 });
 test('iPhones show required Home Screen instructions before requesting permission',()=>{
@@ -40,7 +40,9 @@ test('permission prompts require a user action and are never called automaticall
 test('re-establishing phone registration is constrained to existing parental opt-in',()=>{
  assert.match(script,/const OPT_IN=/);
  assert.match(script,/localStorage\.getItem\(OPT_IN\)==='yes'/);
- assert.match(script,/current&&Notification\.permission==='granted'&&opted/);
+ assert.match(script,/Notification\.permission==='granted'&&consentMatches\(current\)/);
+ assert.match(script,/return opted&&\(consentScope\?consentScope===config\?\.consentScope:/);
+ assert.match(script,/config\?\.subscribedDevices>0/);
  assert.match(script,/await registerExisting\(current\)/);
  assert.match(script,/setOptIn\(false\)/);
  assert.doesNotMatch(script,/Notification\.permission='granted'/);
@@ -51,7 +53,7 @@ test('guided setup stays responsive and remains compatible with the light and da
  assert.match(css,/@media\(max-width:700px\)/);
  assert.match(css,/var\(--card/);
  require('./support/asset-contract').assertCacheRevisionAtLeast(sw,365);
- require('./support/asset-contract').assertCachedAsset(ui,sw,'parent-push.js',{minimumVersion:3});
+ require('./support/asset-contract').assertCachedAsset(ui,sw,'parent-push.js',{minimumVersion:4});
  require('./support/asset-contract').assertCachedAsset(ui,sw,'parent-push.css',{minimumVersion:3});
  assert.match(sw,/\/parent-push\.js/);
 });

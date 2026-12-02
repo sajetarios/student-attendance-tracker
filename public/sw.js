@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v529-compact-gate-ob";
+const CACHE = "attendigo-v530-ob-leave-parent-push";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -102,7 +102,7 @@ const SHELL = [
   "/parent-portal.js?v=7",
   "/parent-subject.js?v=1",
   "/parent-subject.css?v=1",
-  "/parent-push.js?v=3",
+  "/parent-push.js?v=4",
   "/parent-push.css?v=3",
   "/parent-portal-refinement.css?v=2",
   "/dashboard-appearance.js?v=3",

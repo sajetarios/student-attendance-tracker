@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 if(window.AttendigoQuizBattleStaging)return;
-const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href='/quickplay-quiz-battle-staging.css?v=15';document.head.append(stylesheet);
+const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href='/quickplay-quiz-battle-staging.css?v=16';document.head.append(stylesheet);
 const BASE='/api/teacher/quickplay/quiz';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const choices=['A','B','C','D'];
@@ -41,13 +41,14 @@ async function prepareVisualDraft(data,pages){
  for(const raw of data.questions){
   const page=byPage.get(raw.sourcePage);if(!page)throw Error('Question source page is invalid.');
   const {crop,design,sourcePage,visual,visualKind,...q}=raw;
-  const src={pageNumber:sourcePage,generatedPrompt:q.prompt,visualRequired:visualKind==='diagram',visualHelpful:visualKind==='helpful'};
+  const src={pageNumber:sourcePage,generatedPrompt:q.prompt,visualRequired:visualKind==='diagram'||engine.requiresSourceVisual(q.prompt),visualHelpful:visualKind==='helpful',visualVerified:false};
+  if(src.visualRequired)src.visualHelpful=false;
   if(src.visualRequired||src.visualHelpful){
-   Object.assign(src,{imageData:page.imageData||null,crop:src.visualRequired?engine.normalizeCrop(crop):null,design:engine.normalizeDesign(design),original:null,redesign:null});
-   if(src.design)try{const rendered=engine.renderDesign(src.design);if(rendered)src.redesign=makeVisual(rendered,'AttendiGo redesigned lesson illustration');}catch{}
-   if(src.redesign)q.visual=src.redesign;
+   Object.assign(src,{imageData:page.imageData||null,crop:src.visualRequired?engine.normalizeCrop(crop):null,design:src.visualHelpful?engine.normalizeDesign(design):null,original:null,redesign:null});
+   if(src.visualHelpful&&src.design)try{const rendered=engine.renderDesign(src.design);if(rendered)src.redesign=makeVisual(rendered,'Optional learning illustration');}catch{}
+   if(src.visualHelpful&&src.redesign)q.visual=src.redesign;
    if(src.visualHelpful&&!src.redesign)src.visualHelpful=false;
-   // Raw page regions are never attached automatically.
+   // Essential figures never use AI reconstructions or unverified page crops.
   }
   questions.push(q);sources.push(src);
  }
@@ -60,7 +61,7 @@ const safeVisual=v=>v?.mime==='image/jpeg'&&typeof v.dataUrl==='string'&&
 function visualImage(v,student=false){
  if(!safeVisual(v))return '';
  return '<figure class="qb-question-visual'+(student?' qb-student-visual':'')+'">'+
-  '<img loading="lazy" alt="'+esc(v.alt||'Source lesson illustration')+'" src="'+esc(v.dataUrl)+'">'+
+  '<img loading="lazy" decoding="async" alt="'+esc(v.alt||'Source lesson illustration')+'" src="'+esc(v.dataUrl)+'">'+
   '<figcaption><span>'+esc(v.alt||'Lesson illustration')+'</span>'+
   '<button type="button" data-qp-zoom="'+(student?'student':'teacher')+'" aria-label="Expand or reduce lesson illustration">⤢ Enlarge</button></figcaption></figure>';
 }
@@ -93,10 +94,20 @@ async function loadGallery(start,render,sequence=pdfSequence){
  const doc=state.pdfDocument;if(!doc||start<1||start>state.pdfPageCount)return;
  state.pdfGalleryStart=start;state.pdfThumbs={};state.pdfLoading=true;state.pdfPreviewOpen=false;render();
  try{
-  for(let n=start;n<Math.min(start+6,state.pdfPageCount+1);n++){
-   let page;try{page=await doc.getPage(n);}catch{page=null;}
+  const end=Math.min(start+6,state.pdfPageCount+1);
+  // Two small local thumbnails at a time, with bounded iPad memory.
+  for(let n=start;n<end;n+=2){
+   const nums=Array.from({length:Math.min(2,end-n)},(_,i)=>n+i);
+   const thumbs=await Promise.all(nums.map(p=>doc.getThumbnail(p).catch(()=>null)));
    if(sequence!==pdfSequence||doc!==state.pdfDocument)return;
-   state.pdfThumbs[n]=page?.imageData||null;
+   nums.forEach((p,i)=>{
+    const data=thumbs[i]?.imageData||null;state.pdfThumbs[p]=data;
+    const button=document.querySelector('dialog.qp-dialog[open] [data-qp="quiz-pdf-toggle"][data-value="'+p+'"]');
+    const placeholder=button?.querySelector('.qb-thumb-empty');
+    if(data&&placeholder){
+     const img=document.createElement('img');img.alt='Thumbnail of page '+p;img.decoding='async';img.src=data;placeholder.replaceWith(img);
+    }
+   });
   }
  }finally{if(sequence===pdfSequence&&doc===state.pdfDocument){state.pdfLoading=false;render();}}
 }
@@ -163,7 +174,9 @@ async function autoGenerate(mode,nextBatch){
  try{
   while(activeGeneration(job)&&state.questions.length<state.count){
    if(calls>=25)throw Error('This run reached its safe request limit. Resume with your completed draft when ready.');
-   state.generationPhase='Generating questions and checking the result';state.retryUntil=0;redraw();
+   const wasWaiting=!!state.retryUntil;state.retryUntil=0;
+    if(calls===0||wasWaiting){state.generationPhase='Generating questions and checking the result';redraw();}
+    else setGenerationPhase('Generating questions and checking the result');
    let added;
    try{added=await nextBatch(job);}
    catch(e){
@@ -191,11 +204,16 @@ async function generateVisualPdf(){
  let groups=null,imported=null;
  await autoGenerate('pdf',async job=>{
   if(!groups){
-   state.generationPhase='Understanding selected lesson pages';redraw();
+   setGenerationPhase('Understanding selected lesson pages');
    const analysis=[];
-   for(let i=0;i<selected.length;i+=4){
-    analysis.push(...await Promise.all(selected.slice(i,i+4).map(n=>doc.getAnalysis(n))));
-    if(!activeGeneration(job))return 0;
+   if(mode==='auto'){
+    for(let i=0;i<selected.length;i+=4){
+     analysis.push(...await Promise.all(selected.slice(i,i+4).map(n=>doc.getAnalysis(n))));
+     if(!activeGeneration(job))return 0;
+    }
+   }else{
+    // Explicit modes do not require automatic classification up front.
+    analysis.push(...selected.map(pageNumber=>({pageNumber,kind:mode})));
    }
    if(mode==='auto'&&state.difficulty==='mixed'&&(!state.questions.length||draftSources.every(src=>src?.imported))){
     imported=engine.importKeyedQuiz(analysis);
@@ -213,13 +231,20 @@ async function generateVisualPdf(){
    state.pdfAnalysisSummary=mode==='auto'?(n?n+' visual/scanned page'+(n===1?'':'s')+' · '+(analysis.length-n)+' text page'+(analysis.length-n===1?'':'s'):'Text-based lesson · diagrams added only when educationally helpful'):mode==='visual'?'Illustration-rich processing · all selected pages analyzed visually':'Fast text processing · no page images sent';
   }
   const plan=visualBatchPlan(groups),fast=plan.kind==='text';
-  state.generationPhase=(fast?'Reading lesson text from pages ':'Analyzing illustrations on pages ')+plan.pages.join(', ');redraw();
+  setGenerationPhase((fast?'Reading lesson text from pages ':'Analyzing illustrations on pages ')+plan.pages.join(', '));
   const pages=await Promise.all(plan.pages.map(n=>fast?doc.getText(n):doc.getPage(n)));
   if(!activeGeneration(job))return 0;
-  state.generationPhase=fast?'Creating questions':'Creating questions and enhanced illustrations';redraw();
+  setGenerationPhase(fast?'Creating questions':'Creating questions and identifying original source figures');
   let data;
   try{
-   data=await requestDraft(fast?'/text-from-pdf':'/visual-from-pdf',{pages,count:plan.count,teacherConsent:true,style:mode==='visual'?'rich':mode,difficulty:state.difficulty,...(!fast?{cropVersion:2}:{}),priorPrompts:draftSources.filter(src=>src?.generatedPrompt).map(src=>src.generatedPrompt)},job);
+   const pending=requestDraft(fast?'/text-from-pdf':'/visual-from-pdf',{pages,count:plan.count,teacherConsent:true,style:mode==='visual'?'rich':mode,difficulty:state.difficulty,...(!fast?{cropVersion:2}:{}),priorPrompts:draftSources.filter(src=>src?.generatedPrompt).map(src=>src.generatedPrompt)},job);
+   // Prepare at most the next visual group locally while the active model runs.
+   // Do not increase concurrent AI requests or bypass quota/consent.
+   if(state.count-state.questions.length>plan.count&&groups.length>1&&activeGeneration(job)){
+    const next=groups[(plan.cursor+1)%groups.length];
+    if(next.kind==='visual')for(const n of next.pages)void doc.getPage(n).catch(()=>{});
+   }
+   data=await pending;
   }catch(e){
    if(!activeGeneration(job))return 0;
    if(mode==='auto'&&fast&&e.requiresVisual){
@@ -227,7 +252,7 @@ async function generateVisualPdf(){
     if(replacements.length>state.count-state.questions.length)throw Error('The lesson needs more illustrated questions to cover the remaining pages. Increase the question count.');
     groups.splice(plan.cursor,1,...replacements);
     state.pdfAnalysisSummary='Visual interpretation detected · automatically switched the relevant pages to diagrams';
-    state.generationPhase='Preparing essential illustrations';redraw();
+    setGenerationPhase('Preparing essential illustrations');
     return 0;
    }
    throw e;
@@ -241,6 +266,12 @@ async function generateVisualPdf(){
 }
 
 let redraw=()=>{};
+// Phase-only updates keep completed question cards mounted.
+function setGenerationPhase(phase){
+ state.generationPhase=phase;
+ const heading=document.querySelector('dialog.qp-dialog[open] .qb-generation-heading strong');
+ if(heading)heading.textContent=phase;else redraw();
+}
 async function getPacks(){
  if(state.loaded||state.loading)return;
  const epoch=privateEpoch;
@@ -272,7 +303,7 @@ function choosePack(id,notify=true){
 function validQuestions(){
  if(!Array.isArray(state.questions)||state.questions.length!==state.count||state.questions.length<1)return false;
  if(state.questions.reduce((n,q)=>n+(q.visual?.dataUrl?.length||0),0)>7000000)return false;
- if(state.questions.some((q,i)=>draftSources[i]?.visualRequired&&!safeVisual(q.visual)))return false;
+ if(state.questions.some((q,i)=>{const src=draftSources[i];return (src?.visualRequired&&(!src.visualVerified||!safeVisual(q.visual)||q.visual!==src.original))||(src?.requiresRewrite&&q.prompt===src.generatedPrompt)||(!safeVisual(q.visual)&&window.AttendigoVisualPdfStaging?.requiresSourceVisual(q.prompt));}))return false;
  return state.questions.every(q=>q.prompt?.trim().length>=12&&q.prompt.length<=240&&
   Array.isArray(q.choices)&&q.choices.length===4&&q.choices.every(c=>c?.trim().length>0&&c.length<=110)&&
   new Set(q.choices.map(x=>x.trim().toLowerCase())).size===4&&
@@ -417,7 +448,7 @@ function starterBoard(){
   '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-pdf-configure" '+(!selected.length||state.pdfLoading?'disabled':'')+'>Continue to configuration →</button></div>';
  const upload='<div class="qb-upload-zone"><span class="qb-upload-icon">'+icon('upload')+'</span><strong>Upload your lesson</strong><p class="qp-small">PDF document · up to '+Math.floor(state.maxPdfBytes/1048576)+' MB</p><label class="qb-upload-label" for="qb-pdf-file">Choose PDF</label><input id="qb-pdf-file" class="qb-pdf-file" type="file" accept=".pdf,application/pdf" data-qb-pdf-file aria-label="Upload a lesson PDF"></div><p class="qb-pdf-hint">'+'Your PDF stays on this device. Smart balanced sends selected text and only necessary page images; Illustration-rich analyzes all selected pages visually.'+'</p>';
  const configure=
-  '<label class="qb-pdf-generation-choice" for="qb-pdf-generation-mode"><span><strong>Generation style</strong><small>Smart mode keeps essential visuals and adds useful illustrations.</small></span><select id="qb-pdf-generation-mode" data-qb-pdf-generation-mode class="qp-input" '+(state.generating?'disabled':'')+'><option value="auto" '+(state.pdfGenerationMode==='auto'?'selected':'')+'>Smart balanced (recommended)</option><option value="visual" '+(state.pdfGenerationMode==='visual'?'selected':'')+'>Illustration-rich · all selected pages</option><option value="text" '+(state.pdfGenerationMode==='text'?'selected':'')+'>Fast text only</option></select><small>'+(state.pdfGenerationMode==='auto'?'Recognizes existing keyed questionnaires, text lessons, charts and scanned pages. Preserves necessary diagrams.':state.pdfGenerationMode==='text'?'Up to 10 questions per request. Choose only when illustrations are not needed.':'Reconstruct relevant diagrams and enrich understanding with additional supported visuals.')+'</small></label>'+difficultyPicker+
+  '<label class="qb-pdf-generation-choice" for="qb-pdf-generation-mode"><span><strong>Generation style</strong><small>Smart mode keeps essential visuals and adds useful illustrations.</small></span><select id="qb-pdf-generation-mode" data-qb-pdf-generation-mode class="qp-input" '+(state.generating?'disabled':'')+'><option value="auto" '+(state.pdfGenerationMode==='auto'?'selected':'')+'>Smart balanced (recommended)</option><option value="visual" '+(state.pdfGenerationMode==='visual'?'selected':'')+'>Illustration-rich · all selected pages</option><option value="text" '+(state.pdfGenerationMode==='text'?'selected':'')+'>Fast text only</option></select><small>'+(state.pdfGenerationMode==='auto'?'Recognizes existing keyed questionnaires, text lessons, charts and scanned pages. Preserves necessary diagrams.':state.pdfGenerationMode==='text'?'Up to 10 questions per request. Choose only when illustrations are not needed.':'Preserve essential source figures and add optional, supported learning illustrations.')+'</small></label>'+difficultyPicker+
   (state.pdfAnalysisSummary?'<p class="qb-analysis-summary" role="status">'+esc(state.pdfAnalysisSummary)+'</p>':'')+
   '<div class="qb-batch-summary"><strong>Automatic generation</strong><span>'+state.count+' questions · '+selected.length+' selected pages</span><small>AttendiGo processes all selected pages in bounded batches, with no routine five-minute pause. Real provider limits can still stop generation.</small></div>'+
   (state.visualEnabled?'<button type="button" class="qp-btn" data-qp="quiz-pdf-back" '+(state.generating?'disabled':'')+'>← Change selected pages ('+selected.join(', ')+')</button>':'')+
@@ -434,11 +465,11 @@ function starterBoard(){
   '<button type="button" class="qp-btn" data-qp="quiz-review">'+(state.review?'Hide answer review':icon('lock')+' Review privately')+'</button></div>'+
   '<div class="qb-preview-list">'+state.questions.map((q,i)=>
   '<article class="qb-preview-item" id="qb-question-'+i+'"><div class="qb-preview-main"><span class="qb-index">'+String(i+1).padStart(2,'0')+'</span><div class="qb-preview-content"><div class="qb-question-meta"><span>'+(draftSources[i]?.visualRequired?'Essential visual':draftSources[i]?.visualHelpful?'Learning illustration':'Multiple choice')+'</span>'+(draftSources[i]?'<span>Lesson page '+draftSources[i].pageNumber+'</span>':'')+'</div><strong class="qb-preview-prompt">'+math(q.prompt||'New question')+'</strong>'+visualImage(q.visual)+
-  (draftSources[i]?.visualRequired&&!safeVisual(q.visual)?'<p class="qb-crop-pending">Illustration requires teacher review. No PDF screenshot has been attached.</p>':'')+
+  (draftSources[i]?.visualRequired?'<p class="qb-crop-pending" role="status">'+(draftSources[i].visualVerified?'✓ Original source checked by teacher':'Source verification required · Select the complete original figure before approval.')+'</p>':'')+
   '<div class="'+(state.review?'qb-private-choices':'qb-option-preview')+'">'+q.choices.map((choice,j)=>'<div class="'+(state.review?'qb-private-option':'qb-neutral-option')+'"'+(state.review?' data-correct="'+(j===q.correctIndex)+'"':'')+'><b>'+choices[j]+'</b><span>'+math(choice||'Enter answer choice')+'</span>'+(state.review&&j===q.correctIndex?icon('check'):'')+'</div>').join('')+'</div>'+
   (state.review?'<div class="qb-answer-detail"><p class="qb-answer-private">'+icon('check')+' Answer: '+choices[q.correctIndex]+' · '+math(q.choices[q.correctIndex])+'</p>'+(q.explanation?'<p class="qb-rationale">'+math(q.explanation)+'</p>':'')+'</div>':'')+'</div></div>'+
   (state.review?'<div class="qb-review-tools"><button type="button" class="qp-btn" data-qp="quiz-edit" data-value="'+i+'">Edit</button>'+
-   (draftSources[i]?.visualRequired?'<button type="button" class="qp-btn" data-qp="quiz-crop" data-value="'+i+'">Review illustration</button>':draftSources[i]?.visualHelpful?'<button type="button" class="qp-btn" data-qp="quiz-optional-visual-remove" data-value="'+i+'">Remove optional illustration</button>':'')+
+   (draftSources[i]?.visualRequired?'<button type="button" class="qp-btn" data-qp="quiz-crop" data-value="'+i+'">'+(draftSources[i].visualVerified?'Review original figure':'Verify original figure')+'</button>':draftSources[i]?.visualHelpful?'<button type="button" class="qp-btn" data-qp="quiz-optional-visual-remove" data-value="'+i+'">Remove optional illustration</button>':'')+
    (state.mode!=='packs'?'<button type="button" class="qp-btn" data-qp="quiz-remove" data-value="'+i+'">Remove</button>'+
    (i>0?'<button type="button" class="qp-btn" data-qp="quiz-move-up" data-value="'+i+'">Move up</button>':''):'')+'</div>':'')+
   (state.editing===i&&state.review?editForm(i):'')+(state.cropping===i&&state.review?cropForm(i):'')+'</article>').join('')+'</div>'+
@@ -450,7 +481,7 @@ function starterBoard(){
  const classPicker=window.AttendigoQuickPlayLiveStaging?.classSelector({game:'quiz'})||
    '<p class="qb-error">Class selection is currently unavailable.</p>';
  const status=state.generating?'Generating questions':state.approved&&validQuestions()?'Ready to launch':state.questions.length===state.count&&state.count>0?'Review required':'Draft in progress';
- return '<div class="qb-studio-shell"><header class="qb-studio-hero"><div><span class="qb-section-kicker">ATTENDIGO / SMART QUIZ</span><h2>Quiz Studio</h2><p>Smart lesson recognition, clear questions and professionally reconstructed illustrations.</p></div><span class="qb-hero-tag">'+icon('spark')+' Cloudflare · One-click generation</span></header>'+
+ return '<div class="qb-studio-shell"><header class="qb-studio-hero"><div><span class="qb-section-kicker">ATTENDIGO / SMART QUIZ</span><h2>Quiz Studio</h2><p>Smart lesson recognition, clear questions and source-faithful illustrations and private accuracy review.</p></div><span class="qb-hero-tag">'+icon('spark')+' Cloudflare · One-click generation</span></header>'+
   menu+libraryBoard()+'<div class="qb-studio-layout"><section class="qb-studio-workspace" aria-label="Create questions">'+(state.mode==='packs'?settings:'')+(state.loading?'<p class="qb-loading">Loading questions…</p>':state.mode==='packs'?library:state.mode==='ai'?ai:state.mode==='saved'?'<div class="qb-topic-box"><strong>Saved assessment</strong><p class="qp-small">Review the questions below before launching. You can edit or save a new copy.</p>'+settings+'</div>':pdf)+
   (state.error?'<p class="qb-error" role="alert">'+esc(state.error)+'</p>':'')+(state.notice?'<p class="qb-notice" role="status">'+icon('check')+esc(state.notice)+'</p>':'')+'</section>'+
   '<aside class="qb-studio-overview"><span class="qb-section-kicker">QUIZ SUMMARY</span><h3>'+status+'</h3><div class="qb-summary-metrics"><div><strong>'+state.questions.length+'<small>/'+state.count+'</small></strong><span>Questions</span></div><div><strong>'+state.durationSeconds+'<small>s</small></strong><span>Per question</span></div></div>'+
@@ -462,13 +493,13 @@ function cropForm(i){
  const src=draftSources[i];if(!src?.visualRequired||!src.imageData)return '';
  const r=src.crop||{left:100,top:100,right:900,bottom:900};
  return '<div class="qb-edit-form qb-crop-form"><h4>Private visual review · Question '+(i+1)+'</h4>'+
-  '<p class="qp-small">Compare the reconstructed diagram with the private source. Check every label, value and shape. Use a source crop only for a real illustration, never printed questions or choices. If this question does not need a visual, use the text-only option and review its wording.</p>'+
+  '<p class="qp-small">Select the complete original source figure. Keep every series, legend, axis, unit, label, symbol, panel and relevant detail. Compare the question, four choices, correct answer and explanation with the source. Never crop printed choices, keys or private data. If a figure is not needed, rewrite the question to be self-contained.</p>'+
   '<div class="qb-compare-grid"><div><strong>Original source (private)</strong><div class="qb-crop-source" data-qb-crop-source><img draggable="false" alt="Private PDF page" src="'+esc(src.imageData)+'"><div class="qb-crop-outline" style="left:'+r.left/10+'%;top:'+r.top/10+'%;width:'+(r.right-r.left)/10+'%;height:'+(r.bottom-r.top)/10+'%"></div></div></div>'+
-  '<div><strong>AttendiGo redesigned visual</strong>'+(src.redesign?visualImage(src.redesign):'<p class="qp-small">No reliable reconstruction suggested. Select the original graph.</p>')+'</div></div>'+
+  '<div><strong>Accuracy checklist</strong><p class="qp-small">Question: '+math(state.questions[i].prompt)+'</p><p class="qp-small">Correct answer: '+math(state.questions[i].choices[state.questions[i].correctIndex])+'</p><p class="qp-small">Explanation: '+math(state.questions[i].explanation||'No explanation supplied; verify the answer against the source.')+'</p>'+(src.original?visualImage(src.original):'<p class="qp-small">The original figure will be attached only after you confirm the selected region.</p>')+'</div></div>'+
   '<div class="qb-crop-fields">'+['left','top','right','bottom'].map(edge=>'<label class="qb-label">'+edge+' (%)<input class="qp-input" type="number" min="0" max="100" step="0.1" data-qb-crop-edge="'+edge+'" value="'+r[edge]/10+'"></label>').join('')+'</div>'+
-  '<label class="qb-crop-verification"><input type="checkbox" data-qb-crop-confirm> <span>I verified this crop contains a genuine illustration and no printed question, answer choices, answer key or confidential information.</span></label>'+
-  '<div class="qp-actions">'+(src.redesign?'<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-design-save">Use redesigned visual</button>':'')+
-  '<button type="button" class="qp-btn" data-qp="quiz-crop-save"'+(state.cropBusy?' disabled':'')+'>Use verified illustration</button>'+
+  '<label class="qb-crop-verification"><input type="checkbox" data-qb-crop-confirm> <span>I verified the complete source figure, including all labels, values, scales, units, legends and panels; the question, answer and explanation agree with it; and the region contains no printed question, answer choices, answer key or confidential information.</span></label>'+
+  '<div class="qp-actions">'+
+  '<button type="button" class="qp-btn" data-qp="quiz-crop-save"'+(state.cropBusy?' disabled':'')+'>Use verified original figure</button>'+
   '<button type="button" class="qp-btn" data-qp="quiz-visual-remove">Use text only</button><button type="button" class="qp-btn" data-qp="quiz-crop-cancel">Cancel</button></div></div>';
 }
 function readCrop(form){
@@ -511,7 +542,7 @@ async function saveCrop(form,i,render){
  try{
   const data=await window.AttendigoVisualPdfStaging.cropImage(src.imageData,region);
   if(draftSources[i]!==src||state.questions[i]!==q)return;
-  q.visual=src.original=makeVisual(data,'Original lesson illustration');src.crop=region;state.cropping=-1;state.reviewedOnce=true;
+  q.visual=src.original=makeVisual(data,'Original lesson illustration');src.visualVerified=true;src.crop=region;state.cropping=-1;state.reviewedOnce=true;
  }catch(e){state.error=e.message||'Unable to crop.';}
  finally{state.cropBusy=false;render();}
 }
@@ -665,10 +696,6 @@ function handle(action,event,stage,render){
   const i=Number(val);if(!state.review||!draftSources[i]?.visualRequired)return;
   state.cropping=i;state.editing=-1;state.approved=false;state.error='';render();scrollToReview('.qb-crop-form');return;
  }
- if(action==='quiz-design-save'){
-  const i=state.cropping,src=draftSources[i];if(!state.review||!src?.redesign)return;
-  state.questions[i].visual=src.redesign;state.cropping=-1;state.approved=false;state.reviewedOnce=true;render();return;
- }
  if(action==='quiz-crop-save'){
   const form=event.target.closest('.qb-crop-form');if(form&&state.review&&state.cropping>=0)void saveCrop(form,state.cropping,render);return;
  }
@@ -679,7 +706,7 @@ function handle(action,event,stage,render){
  if(action==='quiz-visual-remove'){
   const i=state.cropping,src=draftSources[i],q=state.questions[i];
   if(!state.review||!src?.visualRequired||!q)return;
-  delete q.visual;draftSources[i]={pageNumber:src.pageNumber,generatedPrompt:src.generatedPrompt,visualRequired:false};
+  delete q.visual;draftSources[i]={pageNumber:src.pageNumber,generatedPrompt:q.prompt,visualRequired:false,requiresRewrite:true};
   state.cropping=-1;state.approved=false;state.reviewedOnce=false;state.editing=i;state.error='';state.notice='Illustration removed. Make the question self-contained before approving.';render();scrollToReview('.qb-edit-form');return;
  }
  if(action==='quiz-crop-cancel'){state.cropping=-1;state.error='';render();return;}
@@ -709,7 +736,9 @@ function handle(action,event,stage,render){
    if(prompt.length<12||options.some(x=>!x)||new Set(options.map(x=>x.toLowerCase())).size<4){
      state.error='Enter a clear question and four distinct answers.';render();return;
    }
-   q.prompt=prompt;q.choices=options;q.correctIndex=Number(entry('correctIndex'));q.explanation=entry('explanation').trim();
+   const src=draftSources[state.editing];
+    if(src?.visualRequired&&(q.prompt!==prompt||JSON.stringify(q.choices)!==JSON.stringify(options)||q.correctIndex!==Number(entry('correctIndex'))||q.explanation!==entry('explanation').trim()))src.visualVerified=false;
+    q.prompt=prompt;q.choices=options;q.correctIndex=Number(entry('correctIndex'));q.explanation=entry('explanation').trim();
    state.editing=-1;state.approved=false;state.aiDraft=true;state.reviewedOnce=true;state.error='';
    render();return;
  }
