@@ -61,7 +61,7 @@ const safeVisual=v=>v?.mime==='image/jpeg'&&typeof v.dataUrl==='string'&&
 function visualImage(v,student=false){
  if(!safeVisual(v))return '';
  return '<figure class="qb-question-visual'+(student?' qb-student-visual':'')+'">'+
-  '<img loading="lazy" alt="'+esc(v.alt||'Source lesson illustration')+'" src="'+esc(v.dataUrl)+'">'+
+  '<img loading="lazy" decoding="async" alt="'+esc(v.alt||'Source lesson illustration')+'" src="'+esc(v.dataUrl)+'">'+
   '<figcaption><span>'+esc(v.alt||'Lesson illustration')+'</span>'+
   '<button type="button" data-qp-zoom="'+(student?'student':'teacher')+'" aria-label="Expand or reduce lesson illustration">⤢ Enlarge</button></figcaption></figure>';
 }
@@ -94,10 +94,20 @@ async function loadGallery(start,render,sequence=pdfSequence){
  const doc=state.pdfDocument;if(!doc||start<1||start>state.pdfPageCount)return;
  state.pdfGalleryStart=start;state.pdfThumbs={};state.pdfLoading=true;state.pdfPreviewOpen=false;render();
  try{
-  for(let n=start;n<Math.min(start+6,state.pdfPageCount+1);n++){
-   let page;try{page=await doc.getPage(n);}catch{page=null;}
+  const end=Math.min(start+6,state.pdfPageCount+1);
+  // Two small local thumbnails at a time, with bounded iPad memory.
+  for(let n=start;n<end;n+=2){
+   const nums=Array.from({length:Math.min(2,end-n)},(_,i)=>n+i);
+   const thumbs=await Promise.all(nums.map(p=>doc.getThumbnail(p).catch(()=>null)));
    if(sequence!==pdfSequence||doc!==state.pdfDocument)return;
-   state.pdfThumbs[n]=page?.imageData||null;
+   nums.forEach((p,i)=>{
+    const data=thumbs[i]?.imageData||null;state.pdfThumbs[p]=data;
+    const button=document.querySelector('dialog.qp-dialog[open] [data-qp="quiz-pdf-toggle"][data-value="'+p+'"]');
+    const placeholder=button?.querySelector('.qb-thumb-empty');
+    if(data&&placeholder){
+     const img=document.createElement('img');img.alt='Thumbnail of page '+p;img.decoding='async';img.src=data;placeholder.replaceWith(img);
+    }
+   });
   }
  }finally{if(sequence===pdfSequence&&doc===state.pdfDocument){state.pdfLoading=false;render();}}
 }
@@ -164,7 +174,9 @@ async function autoGenerate(mode,nextBatch){
  try{
   while(activeGeneration(job)&&state.questions.length<state.count){
    if(calls>=25)throw Error('This run reached its safe request limit. Resume with your completed draft when ready.');
-   state.generationPhase='Generating questions and checking the result';state.retryUntil=0;redraw();
+   const wasWaiting=!!state.retryUntil;state.retryUntil=0;
+    if(calls===0||wasWaiting){state.generationPhase='Generating questions and checking the result';redraw();}
+    else setGenerationPhase('Generating questions and checking the result');
    let added;
    try{added=await nextBatch(job);}
    catch(e){
@@ -192,11 +204,16 @@ async function generateVisualPdf(){
  let groups=null,imported=null;
  await autoGenerate('pdf',async job=>{
   if(!groups){
-   state.generationPhase='Understanding selected lesson pages';redraw();
+   setGenerationPhase('Understanding selected lesson pages');
    const analysis=[];
-   for(let i=0;i<selected.length;i+=4){
-    analysis.push(...await Promise.all(selected.slice(i,i+4).map(n=>doc.getAnalysis(n))));
-    if(!activeGeneration(job))return 0;
+   if(mode==='auto'){
+    for(let i=0;i<selected.length;i+=4){
+     analysis.push(...await Promise.all(selected.slice(i,i+4).map(n=>doc.getAnalysis(n))));
+     if(!activeGeneration(job))return 0;
+    }
+   }else{
+    // Explicit modes do not require automatic classification up front.
+    analysis.push(...selected.map(pageNumber=>({pageNumber,kind:mode})));
    }
    if(mode==='auto'&&state.difficulty==='mixed'&&(!state.questions.length||draftSources.every(src=>src?.imported))){
     imported=engine.importKeyedQuiz(analysis);
@@ -214,13 +231,20 @@ async function generateVisualPdf(){
    state.pdfAnalysisSummary=mode==='auto'?(n?n+' visual/scanned page'+(n===1?'':'s')+' · '+(analysis.length-n)+' text page'+(analysis.length-n===1?'':'s'):'Text-based lesson · diagrams added only when educationally helpful'):mode==='visual'?'Illustration-rich processing · all selected pages analyzed visually':'Fast text processing · no page images sent';
   }
   const plan=visualBatchPlan(groups),fast=plan.kind==='text';
-  state.generationPhase=(fast?'Reading lesson text from pages ':'Analyzing illustrations on pages ')+plan.pages.join(', ');redraw();
+  setGenerationPhase((fast?'Reading lesson text from pages ':'Analyzing illustrations on pages ')+plan.pages.join(', '));
   const pages=await Promise.all(plan.pages.map(n=>fast?doc.getText(n):doc.getPage(n)));
   if(!activeGeneration(job))return 0;
-  state.generationPhase=fast?'Creating questions':'Creating questions and identifying original source figures';redraw();
+  setGenerationPhase(fast?'Creating questions':'Creating questions and identifying original source figures');
   let data;
   try{
-   data=await requestDraft(fast?'/text-from-pdf':'/visual-from-pdf',{pages,count:plan.count,teacherConsent:true,style:mode==='visual'?'rich':mode,difficulty:state.difficulty,...(!fast?{cropVersion:2}:{}),priorPrompts:draftSources.filter(src=>src?.generatedPrompt).map(src=>src.generatedPrompt)},job);
+   const pending=requestDraft(fast?'/text-from-pdf':'/visual-from-pdf',{pages,count:plan.count,teacherConsent:true,style:mode==='visual'?'rich':mode,difficulty:state.difficulty,...(!fast?{cropVersion:2}:{}),priorPrompts:draftSources.filter(src=>src?.generatedPrompt).map(src=>src.generatedPrompt)},job);
+   // Prepare at most the next visual group locally while the active model runs.
+   // Do not increase concurrent AI requests or bypass quota/consent.
+   if(state.count-state.questions.length>plan.count&&groups.length>1&&activeGeneration(job)){
+    const next=groups[(plan.cursor+1)%groups.length];
+    if(next.kind==='visual')for(const n of next.pages)void doc.getPage(n).catch(()=>{});
+   }
+   data=await pending;
   }catch(e){
    if(!activeGeneration(job))return 0;
    if(mode==='auto'&&fast&&e.requiresVisual){
@@ -228,7 +252,7 @@ async function generateVisualPdf(){
     if(replacements.length>state.count-state.questions.length)throw Error('The lesson needs more illustrated questions to cover the remaining pages. Increase the question count.');
     groups.splice(plan.cursor,1,...replacements);
     state.pdfAnalysisSummary='Visual interpretation detected · automatically switched the relevant pages to diagrams';
-    state.generationPhase='Preparing essential illustrations';redraw();
+    setGenerationPhase('Preparing essential illustrations');
     return 0;
    }
    throw e;
@@ -242,6 +266,12 @@ async function generateVisualPdf(){
 }
 
 let redraw=()=>{};
+// Phase-only updates keep completed question cards mounted.
+function setGenerationPhase(phase){
+ state.generationPhase=phase;
+ const heading=document.querySelector('dialog.qp-dialog[open] .qb-generation-heading strong');
+ if(heading)heading.textContent=phase;else redraw();
+}
 async function getPacks(){
  if(state.loaded||state.loading)return;
  const epoch=privateEpoch;

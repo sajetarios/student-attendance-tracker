@@ -275,3 +275,33 @@ test('essential source references override the model label across subjects and d
  }
  assert.equal(visual.normalizeDesign({kind:'bar',title:'Securities',values:[{label:'Audit',value:33},{label:'IT',value:15}],series:[{name:'Stocks'},{name:'Bonds'}]}),null);
 });
+
+test('PDF thumbnails avoid text extraction, oversized snapshots render once, and concurrent page reads coalesce',async()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../public/quickplay-visual-pdf-staging.js'),'utf8');
+ const rendered=[],encoded=[],extracted=[];
+ const pdf={numPages:2,destroy:async()=>{},getPage:async n=>({
+  getViewport:({scale})=>({width:600*scale,height:800*scale}),
+  getTextContent:async()=>{extracted.push(n);return {items:[{str:'Complete source lesson text'}]};},
+  render:({canvas})=>{rendered.push({n,width:canvas.width});return {promise:Promise.resolve()};},
+  cleanup(){}
+ })};
+ const context={window:{fakePdfjs:{GlobalWorkerOptions:{},getDocument:()=>({promise:Promise.resolve(pdf)})}},Uint8Array,
+  document:{createElement:()=>({width:0,height:0,getContext:()=>({fillRect(){},drawImage(){}}),
+   toDataURL(){encoded.push(this.width);return this.width>800?'data:image/jpeg;base64,'+'A'.repeat(240000):url;}})}};
+ vm.runInNewContext(source.replace("import('/vendor/attendigo/pdfjs/pdf.mjs')","Promise.resolve(window.fakePdfjs)"),context);
+ const engine=context.window.AttendigoVisualPdfStaging;
+ const bytes=new Uint8Array(100);bytes.set([37,80,68,70,45]);
+ const doc=await engine.load({name:'lesson.pdf',size:100,arrayBuffer:async()=>bytes.buffer});
+ await Promise.all([doc.getThumbnail(1),doc.getThumbnail(1)]);
+ assert.equal(rendered.length,1);assert.ok(rendered[0].width<=340);
+ assert.equal(extracted.length,0,'gallery must not parse full source text');
+ const [a,b]=await Promise.all([doc.getPage(1),doc.getPage(1)]);
+ assert.equal(a,b,'in-flight requests share one result');
+ assert.equal(rendered.length,2,'one PDF render for full-size source, even after JPEG limit retry');
+ assert.ok(encoded.length>=3,'oversized snapshot is encoded again from the existing bitmap');
+ assert.equal(extracted.length,1);
+ assert.equal(a.text,'Complete source lesson text');
+ await doc.getText(1);assert.equal(extracted.length,1);
+ await doc.destroy();
+ assert.throws(()=>doc.getPage(1),/valid lesson page/);
+});

@@ -131,7 +131,7 @@ test('PDF question count is visible from upload onward and fresh online assets b
  assert.match(script,/steps\+\(step<4\?settings:''\)/);
  assert.match(script,/Cloudflare · One-click generation/);
  assert.match(script,/data-qb-count/);
- assert.match(portal,/quickplay-quiz-battle-staging\.js\?v=20/);
+ assert.match(portal,/quickplay-quiz-battle-staging\.js\?v=21/);
  const gate=sw.indexOf('if (/^\\/quickplay-');
  const fallback=sw.indexOf('caches.match(request).then(cached');
  assert.ok(gate>=0&&fallback>gate,'QuickPlay refresh must run before generic cache-first handler');

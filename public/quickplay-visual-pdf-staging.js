@@ -80,33 +80,40 @@ function smartGroups(pages,mode='auto'){
  }
  return groups;
 }
-async function renderPage(pdf,pageNumber){
+async function renderPage(pdf,pageNumber,thumbnail=false){
  if(!Number.isInteger(pageNumber)||pageNumber<1||pageNumber>pdf.numPages)
   throw new Error('Choose a page from the uploaded lesson.');
  const page=await pdf.getPage(pageNumber);
- const lines=(await page.getTextContent({includeMarkedContent:false})).items||[];
- const text=lines.map(item=>typeof item.str==='string'?item.str:'').join(' ').slice(0,2600);
- let canvas=document.createElement('canvas');
+ const canvas=document.createElement('canvas');let reduced=null;
  try{
   const viewport=page.getViewport({scale:1});
   if(viewport.width<=0||viewport.height<=0||viewport.height>6000||viewport.width>6000)
    throw new Error('That PDF page has unusual dimensions. Choose another lesson.');
-  let width=Math.min(900,Math.round(viewport.width*1.4));
+  const width=thumbnail?Math.max(1,Math.min(340,Math.round(viewport.width),Math.floor(Math.sqrt(2000000*viewport.width/viewport.height)))):Math.min(900,Math.round(viewport.width*1.4));
+  const scaled=page.getViewport({scale:width/viewport.width});
+  canvas.width=Math.ceil(scaled.width);canvas.height=Math.ceil(scaled.height);
+  if(canvas.width*canvas.height>2100000)throw new Error('The PDF page is too complex to preview.');
+  const context=canvas.getContext('2d',{alpha:false,willReadFrequently:false});
+  context.fillStyle='#ffffff';context.fillRect(0,0,canvas.width,canvas.height);
+  await page.render({canvasContext:context,viewport:scaled,canvas,background:'#ffffff'}).promise;
+  const budget=thumbnail?36*1024:MAX_PAGE_BYTES;
+  // Decode PDF vectors once. Compression retries use the existing bitmap.
   for(let attempt=0;attempt<6;attempt++){
-   const ratio=width/viewport.width,scaled=page.getViewport({scale:ratio});
-   canvas.width=Math.ceil(scaled.width);canvas.height=Math.ceil(scaled.height);
-   if(canvas.width*canvas.height>2100000)throw new Error('The PDF page is too complex to preview.');
-   const context=canvas.getContext('2d',{alpha:false,willReadFrequently:false});
-   context.fillStyle='#ffffff';context.fillRect(0,0,canvas.width,canvas.height);
-   await page.render({canvasContext:context,viewport:scaled,canvas,background:'#ffffff'}).promise;
-   const data=canvas.toDataURL('image/jpeg',attempt<3?0.76:0.64);
-   if(isJpeg(data)&&Math.ceil((data.length-23)*3/4)<=MAX_PAGE_BYTES)
-    return {pageNumber,imageData:data,text};
-   width=Math.max(360,Math.round(width*0.78));
+   let target=canvas;
+   if(attempt){
+    if(!reduced)reduced=document.createElement('canvas');
+    const ratio=Math.pow(0.78,attempt);
+    reduced.width=Math.min(canvas.width,Math.max(thumbnail?120:360,Math.round(canvas.width*ratio)));
+    reduced.height=Math.max(1,Math.round(canvas.height*reduced.width/canvas.width));
+    reduced.getContext('2d',{alpha:false}).drawImage(canvas,0,0,reduced.width,reduced.height);
+    target=reduced;
+   }
+   const data=target.toDataURL('image/jpeg',thumbnail?0.66:attempt<3?0.76:0.64);
+   if(isJpeg(data)&&Math.ceil((data.length-23)*3/4)<=budget)return {pageNumber,imageData:data};
   }
   throw new Error('This PDF page has too much detail for the protected image limit. Choose a simpler page.');
  }finally{
-  canvas.width=0;canvas.height=0;
+  canvas.width=0;canvas.height=0;if(reduced){reduced.width=0;reduced.height=0;}
   page.cleanup?.();
  }
 }
@@ -123,40 +130,61 @@ async function load(file){
   await pdf.destroy();
   throw new Error('Use a PDF containing 1 to 80 pages for this visual quiz.');
  }
- const cache=new Map(),textCache=new Map(),analysisCache=new Map();
+ const cache=new Map(),thumbCache=new Map(),textCache=new Map(),analysisCache=new Map();
  let destroyed=false;
- async function getAnalysis(pageNumber){
+ function checkPage(pageNumber){
   if(destroyed||!Number.isInteger(pageNumber)||pageNumber<1||pageNumber>pdf.numPages)throw Error('Choose a valid lesson page.');
-  if(analysisCache.has(pageNumber))return analysisCache.get(pageNumber);
-  const promise=(async()=>{
+ }
+ // In-flight promise caching prevents duplicate parsing and rasterization.
+ function cached(map,pageNumber,limit,work){
+  checkPage(pageNumber);
+  if(map.has(pageNumber)){const hit=map.get(pageNumber);map.delete(pageNumber);map.set(pageNumber,hit);return hit;}
+  const promise=Promise.resolve().then(work);
+  map.set(pageNumber,promise);
+  if(map.size>limit)map.delete(map.keys().next().value);
+  promise.catch(()=>{if(map.get(pageNumber)===promise)map.delete(pageNumber);});
+  return promise;
+ }
+ function getExtracted(pageNumber){
+  return cached(textCache,pageNumber,MAX_PAGES_IN_DOCUMENT,async()=>{
    const page=await pdf.getPage(pageNumber);
    const items=(await page.getTextContent({includeMarkedContent:false})).items||[];
    const lines=lessonLines(items),full=lines.join(' ').replace(/\s+/g,' ').trim();
-   let ops;try{ops=(await page.getOperatorList()).fnArray;}catch{}
-   const value={pageNumber,text:full.slice(0,2600),lines:lines.join('\n').slice(0,24000).split('\n'),...classifyPage(full,ops,lib.OPS)};
-   if(full.length>2600)value.kind='visual';
    if(destroyed)throw Error('Select a PDF again.');
-   textCache.set(pageNumber,{pageNumber,text:value.text});return value;
-  })();
-  analysisCache.set(pageNumber,promise);
-  try{return await promise;}catch(e){analysisCache.delete(pageNumber);throw e;}
+   return {pageNumber,text:full.slice(0,2600),lines:lines.join('\n').slice(0,24000).split('\n'),full};
+  });
+ }
+ function getAnalysis(pageNumber){
+  return cached(analysisCache,pageNumber,MAX_PAGES_IN_DOCUMENT,async()=>{
+   const {full,...value}=await getExtracted(pageNumber);
+   if(full.length<80||figureReference.test(full))return {...value,kind:'visual',hasGraphics:true};
+   const page=await pdf.getPage(pageNumber);
+   let ops;try{ops=(await page.getOperatorList()).fnArray;}catch{}
+   if(destroyed)throw Error('Select a PDF again.');
+   const classified=classifyPage(full,ops,lib.OPS);
+   if(full.length>2600)classified.kind='visual';
+   return {...value,...classified};
+  });
  }
  async function getText(pageNumber){
-  if(destroyed)throw Error('Select a PDF again.');
-  if(textCache.has(pageNumber))return textCache.get(pageNumber);
-  const value=await getAnalysis(pageNumber);return {pageNumber,text:value.text};
+  const value=await getExtracted(pageNumber);return {pageNumber,text:value.text};
  }
- async function getPage(pageNumber){
-  if(destroyed)throw new Error('Select a PDF again.');
-  if(cache.has(pageNumber))return cache.get(pageNumber);
-  const value=await renderPage(pdf,pageNumber);
-  if(!textCache.has(pageNumber))textCache.set(pageNumber,{pageNumber,text:value.text});
-  if(cache.size>=12)cache.delete(cache.keys().next().value);
-  cache.set(pageNumber,value);
-  return value;
+ function getPage(pageNumber){
+  return cached(cache,pageNumber,12,async()=>{
+   const [image,text]=await Promise.all([renderPage(pdf,pageNumber),getText(pageNumber)]);
+   if(destroyed)throw Error('Select a PDF again.');
+   return {...image,text:text.text};
+  });
  }
- return {pageCount:pdf.numPages,getPage,getText,getAnalysis,destroy:async()=>{
-  destroyed=true;cache.clear();textCache.clear();analysisCache.clear();await pdf.destroy();
+ function getThumbnail(pageNumber){
+  return cached(thumbCache,pageNumber,24,async()=>{
+   const value=await renderPage(pdf,pageNumber,true);
+   if(destroyed)throw Error('Select a PDF again.');
+   return value;
+  });
+ }
+ return {pageCount:pdf.numPages,getPage,getThumbnail,getText,getAnalysis,destroy:async()=>{
+  destroyed=true;cache.clear();thumbCache.clear();textCache.clear();analysisCache.clear();await pdf.destroy();
  }};
 }
 function normalizeCrop(crop){
