@@ -109,3 +109,30 @@ test('migration keeps API-only subscriptions and explicit school opt-in',()=>{
  assert.match(sw,/addEventListener\('push'/);
  assert.match(sw,/addEventListener\('notificationclick'/);
 });
+
+
+test('provider credential errors retain the status for safe diagnostics',async()=>{
+ const s=sample(),subscription={endpoint:s.endpoint,p256dh:s.keys.p256dh,authSecret:s.keys.auth};
+ const r=await sendWebPush(subscription,{title:'Attendigo'},{env:vapid(),fetchImpl:async()=>({status:403})});
+ assert.equal(r.kind,'failed');assert.equal(r.providerStatus,403);
+});
+test('ineligible queued notification does not deactivate the parent device',async()=>{
+ const {startParentPushWorker}=require('../parent-web-push');
+ const queries=[];
+ let complete;
+ const completed=new Promise(resolve=>{complete=resolve;});
+ const pool={async query(sql,params){
+   queries.push({sql,params});
+   if(sql.includes('WITH locked AS'))return {rows:[{delivery_id:'delivery',subscription_id:'device',attempts:1}]};
+   if(sql.includes('SELECT sub.endpoint'))return {rows:[]};
+   if(sql.includes('UPDATE parent_push_deliveries SET state=$2'))complete(params);
+   return {rows:[]};
+ }};
+ const worker=startParentPushWorker(pool,{env:vapid(),pollMs:60000});
+ try{
+   const args=await completed;
+   await new Promise(resolve=>setImmediate(resolve));
+   assert.equal(args[1],'EXPIRED');
+   assert.ok(!queries.some(q=>q.sql.includes('UPDATE parent_push_subscriptions SET active=FALSE')));
+ }finally{worker.stop();}
+});
