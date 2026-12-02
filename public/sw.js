@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v534-ob-completion-native-layout";
+const CACHE = "attendigo-v535-form48-actionable-review-settings";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -154,12 +154,12 @@ const SHELL = [
   "/form48-report.js?v=26",
   "/missing-scan-ui.js?v=8",
   "/missing-scan-ui.css?v=4",
-  "/form48-intelligence.js?v=4",
-  "/form48-bulk-ui.js?v=6",
-  "/form48-report.css?v=21",
+  "/form48-intelligence.js?v=5",
+  "/form48-bulk-ui.js?v=7",
+  "/form48-report.css?v=22",
   "/smart-attendance-overview.css?v=5",
   "/role-controls-responsive.css?v=2",
-  "/smart-attendance-overview.js?v=5",
+  "/smart-attendance-overview.js?v=6",
   "/my-gate-insights.css?v=4",
   "/staff-lunch-ui.js?v=11",
   "/staff-precise-location.js?v=1",

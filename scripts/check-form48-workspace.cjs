@@ -48,7 +48,20 @@ async function run(engine,name){
        await page.locator('#form48LeaveEntryToggle').click();
       }
       if(tab==='review')await page.evaluate(()=>{document.getElementById('form48GateIntelligence').open=true;});
-      if(tab==='config')await page.evaluate(()=>{document.getElementById('form48SaturdayHours').hidden=false;});
+      if(tab==='config'){
+       assert.equal(await page.locator('#smartAttendanceHours').isVisible(),true);
+       assert.equal(await page.locator('#form48FilterForm').isVisible(),false);
+       assert.equal(await page.locator('#form48SchoolSignatories').isVisible(),false);
+       await page.locator('#form48SettingsNav button[data-form48-setting="employee"]').click();
+       assert.equal(await page.locator('#form48FilterForm').isVisible(),true);
+       assert.equal(await page.locator('#smartAttendanceHours').isVisible(),false);
+       assert.equal(await page.locator('#form48Month').isVisible(),false);
+       assert.equal(await page.locator('#form48SaveSchoolDefaults').isVisible(),false);
+       await page.locator('#form48SettingsNav button[data-form48-setting="verifier"]').click();
+       assert.equal(await page.locator('#form48SchoolSignatories').isVisible(),true);
+       assert.equal(await page.locator('#form48FilterForm').isVisible(),false);
+       await page.locator('#form48SettingsNav button[data-form48-setting="school"]').click();
+      }
       const result=await page.evaluate(()=>{
        const root=document.getElementById('form48ReportCard'),r=root.getBoundingClientRect();
        const shown=x=>x.getClientRects().length&&getComputedStyle(x).visibility!=='hidden'&&x.getBoundingClientRect().width>0&&x.getBoundingClientRect().height>0;
