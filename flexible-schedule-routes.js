@@ -219,7 +219,8 @@ function registerFlexibleScheduleRoutes(app,pool,auth) {
     'ORDER BY a.school_date,p.start_time,p.section'
    ].join(' ');
    const found=await pool.query(sql,[req.auth.schoolId,from,to,req.auth.role==='TEACHER',req.auth.userId]);
-   res.json({adjustments:found.rows});
+   const calendar=await pool.query(`SELECT to_char(calendar_date,'YYYY-MM-DD') AS date, exception_type AS type,title,to_char(suspension_time,'HH24:MI') AS "suspensionTime",to_char(dismissal_time,'HH24:MI') AS "dismissalTime" FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date BETWEEN $2::date AND $3::date AND exception_type IN ('CLASS_SUSPENSION','CLOSED','SHORTENED_DAY')`,[req.auth.schoolId,from,to]);
+   res.json({adjustments:found.rows,calendarExceptions:calendar.rows});
   } catch(err){console.error('Schedule adjustment read:',err.message);res.status(500).json({error:'Unable to load schedule adjustments.'});}
  });
 
