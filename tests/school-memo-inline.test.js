@@ -8,7 +8,7 @@ test('all four active dashboard families embed the same memo UI assets',()=>{
  const pages=['principal.html','portal.html','student-portal.html','parent-portal.html'];
  for(const p of pages){
   const s=read(p);
-  assert.match(s,/\/school-memo-banner\.js\?v=9/,'shared memo JS in '+p);
+  assert.match(s,/\/school-memo-banner\.js\?v=10/,'shared memo JS in '+p);
   assert.match(s,/\/school-memo-banner\.css\?v=9/,'shared memo styling in '+p);
   assert.doesNotMatch(s,/href="\/school-memos\.html/,'no standalone memo link in '+p);
  }
@@ -49,7 +49,7 @@ test('old memoranda URLs redirect to role-specific dashboards',()=>{
 });
 test('PWA caches new memo UI and always fetches authenticated portal pages online',()=>{
  const s=read('sw.js');
- for(const file of ['/school-memo-banner.js?v=9','/school-memo-banner.css?v=9',
+ for(const file of ['/school-memo-banner.js?v=10','/school-memo-banner.css?v=9',
     '/school-memos-redirect.js?v=1'])assert.ok(s.includes(file),file);
  assert.match(s,/const NATIVE_PORTAL_ROUTES = \["\/portal\.html", "\/principal\.html"/);
  assert.match(s,/"\/class-qr-monitor\.html", "\/school-memos\.html"/);

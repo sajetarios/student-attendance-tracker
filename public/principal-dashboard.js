@@ -1560,6 +1560,57 @@
   }catch(error){status.textContent=errorText(error);}
   finally{button.disabled=false;}
  }
+ // Keep the hidden native select as the canonical form value. Only Confirm
+ // selection commits edits, so canceling never changes personnel exemptions.
+ const essentialPickers=new WeakMap();
+ function essentialPicker(select){
+  if(essentialPickers.has(select))return essentialPickers.get(select);
+  const label=select.parentElement,caption=label.textContent.trim();
+  const wrap=make('div','essential-picker-field');wrap.hidden=label.hidden;
+  const title=make('span','essential-picker-title',caption);
+  const trigger=make('button','quiet-button essential-picker-trigger','Select essential personnel');trigger.type='button';trigger.setAttribute('aria-expanded','false');
+  const summary=make('p','source-note essential-picker-summary');summary.setAttribute('aria-live','polite');
+  const panel=make('div','essential-picker-panel');panel.hidden=true;
+  const search=make('input');search.type='search';search.placeholder='Search personnel';search.setAttribute('aria-label','Search essential personnel');
+  const list=make('div','essential-picker-list');list.setAttribute('role','group');list.setAttribute('aria-label','Essential personnel options');
+  const count=make('p','source-note');count.setAttribute('aria-live','polite');
+  const footer=make('div','essential-picker-footer');
+  const clear=make('button','quiet-button','Clear all'),cancel=make('button','quiet-button','Cancel'),confirm=make('button','refresh-button','Confirm selection');
+  for(const button of [clear,cancel,confirm])button.type='button';
+  footer.append(clear,cancel,confirm);panel.append(search,list,count,footer);
+  label.replaceWith(wrap);select.hidden=true;select.tabIndex=-1;select.setAttribute('aria-hidden','true');wrap.append(title,select,trigger,summary,panel);
+  let draft=new Set(),ready=false;
+  const committed=()=>Array.from(select.selectedOptions);
+  function refresh(){
+   const picked=committed();
+   trigger.textContent=picked.length?picked.length+' selected · Change selection':'Select essential personnel';
+   summary.textContent=picked.length?picked.map(o=>o.textContent).join(', '):ready?'No essential personnel selected.':'Loading personnel…';
+   trigger.disabled=!ready;
+  }
+  function draw(){
+   const term=search.value.trim().toLowerCase();list.replaceChildren();
+   for(const option of select.options){
+    if(term&&!option.textContent.toLowerCase().includes(term))continue;
+    const row=make('label','essential-picker-option'),box=make('input');
+    box.type='checkbox';box.checked=draft.has(option.value);
+    box.addEventListener('change',()=>{if(box.checked)draft.add(option.value);else draft.delete(option.value);count.textContent=draft.size+' selected';});
+    row.append(box,make('span',null,option.textContent));list.append(row);
+   }
+   if(!list.children.length)list.append(make('p','source-note','No matching personnel.'));
+   count.textContent=draft.size+' selected';
+  }
+  function close(focus=true){panel.hidden=true;trigger.setAttribute('aria-expanded','false');if(focus&&!wrap.hidden)trigger.focus();refresh();}
+  trigger.addEventListener('click',()=>{if(!panel.hidden){close();return;}draft=new Set(committed().map(o=>o.value));search.value='';draw();panel.hidden=false;trigger.setAttribute('aria-expanded','true');});
+  search.addEventListener('input',draw);
+  search.addEventListener('keydown',event=>{if(event.key==='Enter')event.preventDefault();});
+  clear.addEventListener('click',()=>{draft.clear();draw();});
+  cancel.addEventListener('click',()=>close());
+  confirm.addEventListener('click',()=>{for(const option of select.options)option.selected=draft.has(option.value);close();select.dispatchEvent(new Event('change',{bubbles:true}));});
+  select.addEventListener('change',refresh);
+  select.form?.addEventListener('reset',()=>{close(false);queueMicrotask(refresh);});
+  const picker={refresh,ready(){ready=true;refresh();},isReady:()=>ready,isOpen:()=>!panel.hidden,close:()=>close(false),focus:()=>trigger.focus()};
+  essentialPickers.set(select,picker);refresh();return picker;
+ }
  function appendCorrectionAction(actions,memo){
   if(memo.archivedAt||memo.resumedOn||memo.category!=='CLASS_SUSPENSION')return;
   const panel=make('details','principal-record-item'),heading=make('summary',null,'Correct published suspension');
@@ -1578,13 +1629,14 @@
   const cutoff=field('Start time (blank for full-day suspension)',input('time',memo.policyStart||memo.suspensionTime));
   const arrangement=field('Personnel work arrangement',select([['SUSPENDED','Work suspended'],['REMOTE','Remote work — on-site attendance waived']],memo.workArrangement||'SUSPENDED'));
   const essential=field('Essential personnel still reporting on-site',make('select'));essential.multiple=true;essential.size=5;
+  const picker=essentialPicker(essential);
   const reason=field('Official reason for correction',make('textarea'));reason.required=true;reason.maxLength=500;reason.rows=3;
   const feedback=make('p','source-note');feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
   const save=make('button','refresh-button','Review and save correction');save.type='submit';
   let loaded=false,loading=false;
   function sync(){
    const personnel=scope.value==='PERSONNEL'||scope.value==='COMBINED';
-   arrangement.parentElement.hidden=!personnel;essential.parentElement.hidden=!personnel;
+   arrangement.parentElement.hidden=!personnel;essential.parentElement.hidden=!personnel;if(!personnel)picker.close();
    end.disabled=indefinite.checked;end.required=!indefinite.checked;end.min=start.value;
    save.disabled=personnel&&!loaded;
   }
@@ -1596,7 +1648,7 @@
     const data=await r.json();if(!r.ok)throw Error(data.error||'Unable to load personnel.');
     essential.replaceChildren();
     for(const person of data.personnel||[]){const option=new Option(person.name,person.id);option.selected=(memo.essentialIds||[]).includes(person.id);essential.add(option);}
-    loaded=true;feedback.textContent='Confirm any essential personnel who must still report.';
+    loaded=true;picker.ready();feedback.textContent='Choose and confirm any essential personnel who must still report.';
    }catch(e){feedback.textContent=errorText(e)+' Close and reopen this panel to retry.';}
    finally{loading=false;sync();}
   }
@@ -1607,6 +1659,7 @@
   form.addEventListener('submit',async event=>{
    event.preventDefault();if(save.disabled||!form.reportValidity())return;
    const staffAffected=scope.value!=='LEARNERS';
+   if(staffAffected&&picker.isOpen()){feedback.textContent='Confirm or cancel the personnel selection first.';picker.focus();return;}
    const payload={scope:scope.value,date:start.value,endDate:indefinite.checked?null:end.value,cutoff:cutoff.value||null,
     arrangement:staffAffected?arrangement.value:'SUSPENDED',essential:staffAffected?Array.from(essential.selectedOptions,o=>o.value):[],
     reason:reason.value.trim(),expectedRevision:memo.correctionRevision||null,confirmed:true};
@@ -1636,6 +1689,7 @@
       f.title.value=memo.title;f.summary.value=memo.summary;f.endDate.value=memo.endDate||'';
       f.policyTime.value=memo.policyStart||'';await syncPrincipalMemoOptions();
       for(const option of f.essential.options)option.selected=(memo.essentialIds||[]).includes(option.value);
+      essentialPicker(f.essential).refresh();
       $('revisionNotice').textContent='Choose when the revised directive takes effect. Earlier dates keep their original terms.';
       form.scrollIntoView();f.effectiveDate.focus();
      };
@@ -1743,7 +1797,8 @@
   if(policy){to.required=f.duration.value==='MULTIPLE';to.disabled=!to.required;to.parentElement.hidden=to.disabled;}
   else to.parentElement.hidden=false;
   f.policyTime.parentElement.hidden=!policy||f.duration.value==='FULL';f.policyTime.required=policy&&f.duration.value==='PARTIAL';
-  f.arrangement.parentElement.hidden=f.essential.parentElement.hidden=!personnel;
+  const picker=essentialPicker(f.essential);
+  f.arrangement.parentElement.hidden=f.essential.parentElement.hidden=!personnel;if(!personnel)picker.close();
   to.min=from.value||'';
   for(const [name,initial] of [['originalMinutes','55'],['adjustedMinutes','45']])
    syncField(form.elements.namedItem(name),teaching,initial);
@@ -1755,9 +1810,9 @@
   if(personnel&&f.scope.value==='PERSONNEL')audienceControl.value='SCHOOL_STAFF';
   else if(allUsers)audienceControl.value='ALL_USERS';
   audienceControl.querySelector('option[value="SCHOOL_STAFF"]').disabled=allUsers&&!(personnel&&f.scope.value==='PERSONNEL');
-  if(personnel&&!f.essential.options.length){
+  if(personnel&&!picker.isReady()){
    try{personnelOptions||=fetch('/api/suspension-personnel').then(async r=>{if(!r.ok)throw Error('Unable to load personnel');return (await r.json()).personnel;});
-    const list=await personnelOptions;if(!f.essential.options.length)for(const person of list)f.essential.add(new Option(person.name,person.id));
+    const list=await personnelOptions;if(!f.essential.options.length)for(const person of list)f.essential.add(new Option(person.name,person.id));picker.ready();
    }catch(e){personnelOptions=null;status(errorText(e),'error');}
   }
 
@@ -1777,6 +1832,10 @@
      AM_IN:String(data.get('dtrAmIn')||''),AM_OUT:String(data.get('dtrAmOut')||''),
      PM_IN:String(data.get('dtrPmIn')||''),PM_OUT:String(data.get('dtrPmOut')||'')
     };
+  if(kind==='CLASS_SUSPENSION'&&data.get('scope')!=='LEARNERS'){
+   const picker=essentialPicker(form.elements.essential);
+   if(!picker.isReady()||picker.isOpen()){feedback.textContent=picker.isOpen()?'Confirm or cancel the personnel selection first.':'Personnel list is unavailable. Refresh before publishing.';picker.focus();return;}
+  }
   const hasFile=file instanceof File&&file.size>0;
   if(hasFile&&(file.size>4194304||!['application/pdf','image/jpeg','image/png'].includes(file.type))){
     feedback.textContent='Attach a PDF, JPG or PNG document up to 4 MB.';return;

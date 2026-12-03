@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v550-suspension-correction";
+const CACHE = "attendigo-v551-essential-personnel-picker";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -252,9 +252,11 @@ const SHELL = [
   "/principal-dashboard.js?v=34",
   "/principal-dashboard.js?v=35",
   "/principal-dashboard.js?v=36",
+  "/principal-dashboard.js?v=37",
   "/principal-trusted-campus.js?v=4",
   "/campus-location-ui.css?v=1",
   "/principal-dashboard.css?v=18",
+  "/principal-dashboard.css?v=19",
   "/school-memos.css?v=1",
   "/school-memo-banner.js?v=9",
   "/school-memo-banner.js?v=10",
