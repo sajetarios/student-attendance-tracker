@@ -3125,17 +3125,17 @@ function coverageStatusLabel(status) {
     return scheduleAdjustments.find(a=>String(a.periodId)===String(periodId)&&a.date===date)||null;
   }
   let weeklyCalendarExceptions=[];
-  function scheduleOnDay(period,date) {
+  function scheduleOnDay(period,date,viewer) {
     if(period.effectiveFrom&&String(period.effectiveFrom).slice(0,10)>date)return null;
     if(period.effectiveTo&&String(period.effectiveTo).slice(0,10)<date)return null;
     if(!Array.isArray(period.weekdays)||!period.weekdays.map(Number).includes(new Date(date+'T00:00:00Z').getUTCDay()))return null;
     const a=scheduleDateOverride(period.periodId,date);
-    if (user.role === 'TEACHER') {
+    if (viewer?.role === 'TEACHER') {
       const cover = period.weeklyCovers?.find(row => row.start <= date && date <= row.end);
       const datedTeacher = a?.teacherUserId;
       const regular = period.regularTeacherUserId ?? period.assignedTeacherUserId;
       const owner = datedTeacher || cover?.teacherId || regular;
-      if (String(owner) !== String(user.userId)) return null;
+      if (String(owner) !== String(viewer.userId)) return null;
       period = {...period, assignedTeacherUserId: owner,
         assignedTeacherName: a?.teacherName || cover?.name || period.regularTeacherName || period.assignedTeacherName,
         temporaryCover: String(owner) !== String(regular)};
@@ -3262,7 +3262,7 @@ function coverageStatusLabel(status) {
       (user.departmentCode !== 'UNASSIGNED' && String(period.scheduleDepartmentId || period.departmentId || '') === String(user.departmentId || '')));
     const cardsForDay = day => {
       const date = weekDates.find(value => new Date(value + 'T00:00:00Z').getUTCDay() === day);
-      return filtered.map(period => scheduleOnDay(period, date)).filter(Boolean)
+      return filtered.map(period => scheduleOnDay(period, date, user)).filter(Boolean)
         .sort((a,b) => String(a.startTime || '').localeCompare(String(b.startTime || '')) ||
           String(a.periodName || '').localeCompare(String(b.periodName || '')));
     };

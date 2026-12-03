@@ -122,8 +122,9 @@
       // advisory section. Never let the period type override either role.
       const labels=Array.isArray(entry.relationshipLabels)?entry.relationshipLabels
         .filter(value=>value!=='Advisory / Homeroom activity'):[];
+      if(entry.temporaryCover) labels.unshift('Temporary cover');
       items.splice(2,0,
-        ['Your role',entry.temporaryCover?'Temporary cover':labels.join(' + ')||'Assigned teaching timetable'],
+        ['Your role',labels.join(' + ')||'Assigned teaching timetable'],
         ['Period type',entry.isAdvisoryActivity?'Advisory / Homeroom':'Regular subject period']);
     }
     const detailIcons={Teacher:'user',Class:'users','Your role':'book','Period type':'calendar',Time:'clock','Adjusted time':'clock','Regular time':'clock',Room:'pin',Weekdays:'calendar','Schedule block':'book',Date:'calendar'};
