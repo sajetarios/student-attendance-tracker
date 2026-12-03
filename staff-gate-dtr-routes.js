@@ -402,7 +402,7 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
    if(req.auth?.type!=='SCHOOL_USER'||req.auth.role!=='SCHOOL_ADMIN')return res.status(403).json({error:'School Administrator required.'});
    try{
     const staff=await pool.query(
-     `SELECT user_id AS "userId",display_name AS "displayName",role,(SELECT COALESCE(to_char(cutoff,'HH24:MI'),'00:00') FROM personnel_suspension($1,user_id,$2)) AS "waivedFrom",(SELECT to_char(resumption,'HH24:MI') FROM personnel_suspension($1,user_id,$2)) AS "resumption"
+     `SELECT user_id AS "userId",display_name AS "displayName",role
        FROM school_users WHERE school_id=$1
        AND role IN ('SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER','PRINCIPAL')
        ORDER BY display_name ASC`,[req.auth.schoolId]);
