@@ -220,7 +220,7 @@
    const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
    const today=parts.year+'-'+parts.month+'-'+parts.day;
    const period=memo.endDate?memo.effectiveDate+' to '+memo.endDate:memo.effectiveDate+' (no end date recorded)';
-   const stateText=memo.archivedAt?'Archived':today<memo.effectiveDate?'Upcoming':memo.endDate&&today>memo.endDate?'Ended':'Active';
+   const stateText=memo.archivedAt?'Archived':memo.resumedOn&&today>memo.resumedOn?'Resumed':today<memo.effectiveDate?'Upcoming':memo.endDate&&today>memo.endDate?'Ended':'Active';
    details.append(make('span',null,'Effective '+period+' · '+stateText));
   }
   const calType=String(memo.calendarExceptionType||'').toUpperCase();
@@ -230,6 +230,7 @@
     h.AM_IN+'–'+h.AM_OUT+' / '+h.PM_IN+'–'+h.PM_OUT+
     ' (prescribed hours only; recorded punches unchanged)'));
   }else if(memo.classPeriodMinutes)details.append(make('span',null,'Teaching periods: '+memo.classPeriodMinutes.original+' → '+memo.classPeriodMinutes.adjusted+' minutes · No DTR changes'));
+  else if(memo.suspensionScope)details.append(make('span',null,memo.suspensionScope.toLowerCase()+' suspension'+(memo.policyStart?' from '+memo.policyStart:' · full day')+(memo.essentialPersonnel?' · You are assigned essential on-site duty':memo.workArrangement==='REMOTE'?' · remote work':'')+(memo.resumedOn?' · Resumes '+memo.resumedOn+(memo.resumedTime?' '+memo.resumedTime:''):!memo.endDate?' · Until lifted':'')));
   else if(calType==='CLASS_SUSPENSION')details.append(make('span',null,'Student class suspension'+(memo.suspensionTime?' from '+memo.suspensionTime:'')+' · Personnel DTR unchanged'));
   else if(calType==='SHORTENED_DAY')details.append(make('span',null,'Early dismissal'+(memo.dismissalTime?' at '+memo.dismissalTime:'')+' · Personnel DTR unchanged'));
   else if(calType==='CLOSED')details.append(make('span',null,'School closure / holiday directive'));
@@ -260,9 +261,11 @@
    const report=make('p','attendigo-memo-receipts');
    show.addEventListener('click',()=>void receipts(memo,show,report));
    actions.append(show);
-   if(!memo.archivedAt){
+   if(memo.suspensionScope&&!memo.archivedAt&&!memo.resumedOn){
+    window.AttendigoPrincipalSuspension?.appendActions(actions,memo,()=>panel.querySelector('.attendigo-memo-create')?.click());
+   }else if(!memo.archivedAt){
     const isOperational=Boolean(memo.dtrHours||memo.classPeriodMinutes||calType);
-    if(isOperational){
+    if(isOperational&&!memo.suspensionScope){
      const rev=make('button','attendigo-memo-secondary','Revoke');rev.type='button';
      rev.addEventListener('click',()=>void revoke(memo,rev));actions.append(rev);
     }
@@ -291,7 +294,7 @@
   publisher.classList.add('attendigo-memo-embedded-publisher');
   manager.append(publisher);
   toolbar.after(manager);
-  create.addEventListener('click',()=>{view='create';render();publisher.querySelector('input[name="title"]')?.focus();});
+  create.addEventListener('click',()=>{const form=publisher.querySelector('form');if(form?.dataset.replaces){delete form.dataset.replaces;form.reset();form.elements.category.dispatchEvent(new Event('change'));}view='create';render();publisher.querySelector('input[name="title"]')?.focus();});
   actions.append(create,toolbar.querySelector('.attendigo-memo-refresh'));
   toolbar.append(actions);
   ensureArchiveFilter();
@@ -312,7 +315,7 @@
   if(!memo.effectiveDate)return 'Published';
   const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
   const today=parts.year+'-'+parts.month+'-'+parts.day;
-  return today<memo.effectiveDate?'Upcoming':memo.endDate&&today>memo.endDate?'Past':'Active';
+  return memo.resumedOn&&today>memo.resumedOn?'Resumed':today<memo.effectiveDate?'Upcoming':memo.endDate&&today>memo.endDate?'Past':'Active';
  }
  function ensureArchiveFilter(){
   if(state.role==='PRINCIPAL'&&!statusFilter?.querySelector('option[value="archived"]')){

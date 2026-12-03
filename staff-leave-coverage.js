@@ -46,7 +46,7 @@ async function affectedPeriods(db,schoolId,row,session){
       OR EXISTS(SELECT 1 FROM school_calendar_exceptions ce JOIN school_calendar_exception_periods cep ON cep.school_id=ce.school_id AND cep.exception_id=ce.exception_id
        WHERE ce.school_id=p.school_id AND ce.calendar_date=days.class_date::date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS') AND cep.period_id=p.period_id))
     AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=p.school_id AND ce.calendar_date=days.class_date::date
-       AND (ce.exception_type='CLOSED' OR (ce.exception_type='CLASS_SUSPENSION' AND (ce.suspension_time IS NULL OR COALESCE(a.end_time,p.end_time)>ce.suspension_time))
+       AND (ce.exception_type='CLOSED' OR (ce.exception_type='CLASS_SUSPENSION' AND suspension_overlaps(ce.suspension_time,ce.resumption_time,COALESCE(a.start_time,p.start_time),COALESCE(a.end_time,p.end_time)))
         OR (ce.exception_type='SHORTENED_DAY' AND ce.dismissal_time IS NOT NULL AND COALESCE(a.start_time,p.start_time)>=ce.dismissal_time)))
     AND (NOT EXISTS(SELECT 1 FROM school_operating_days op WHERE op.school_id=p.school_id AND op.weekday=EXTRACT(DOW FROM days.class_date)::int AND op.is_operating_day=FALSE)
       OR EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=p.school_id AND ce.calendar_date=days.class_date::date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS','SHORTENED_DAY')))

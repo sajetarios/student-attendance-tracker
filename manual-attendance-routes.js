@@ -58,7 +58,7 @@ function registerManualAttendanceRoutes(app,pool,{authenticateSchoolClient,requi
        LEFT JOIN schedule_day_adjustments a ON a.school_id=p.school_id AND a.period_id=p.period_id AND a.school_date=e.calendar_date
        WHERE e.school_id=$1 AND e.calendar_date=$2::date
          AND (e.exception_type='CLOSED' OR (e.exception_type='CLASS_SUSPENSION'
-          AND (e.suspension_time IS NULL OR COALESCE(a.end_time,p.end_time)>e.suspension_time)))`,
+          AND suspension_overlaps(e.suspension_time,e.resumption_time,COALESCE(a.start_time,p.start_time),COALESCE(a.end_time,p.end_time))))`,
        [req.auth.schoolId,date,periodId]);
      if(suspended.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'This class is suspended. Recorded learner attendance is preserved; do not enter new absences for the cancelled period.',code:'CLASS_SUSPENDED'});}
      const signed=await client.query('SELECT 1 FROM class_attendance_finalizations WHERE school_id=$1 AND period_id=$2 AND school_date=$3 AND finalized=TRUE',[req.auth.schoolId,periodId,date]);

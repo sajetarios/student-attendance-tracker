@@ -52,6 +52,7 @@ function fakeClient({ob=false,closed=false,exception=null,workdays=[1,2,3,4,5],l
   calls.push({sql,params});
   const rows=(records)=>({rows:records,rowCount:records.length});
   if(sql.includes('pg_advisory_xact_lock'))return rows([]);
+  if(sql.includes('FROM personnel_suspension'))return rows([]);
   if(sql.includes('FROM staff_form48_monthly_reviews'))
    return rows(monthlyReviewed?[{dayReviews:{[day]:'ABSENT'}}]:[]);
   if(sql.includes('FROM staff_form48_employee_schedules'))return rows([]);

@@ -88,7 +88,7 @@ function registerFlexibleScheduleRoutes(app,pool,auth) {
     pool.query([
      'SELECT e.exception_type AS type,e.title,',
      "to_char(e.dismissal_time,'HH24:MI') AS \"dismissalTime\",",
-     "to_char(e.suspension_time,'HH24:MI') AS \"suspensionTime\",",
+     "to_char(e.resumption_time,'HH24:MI') AS \"resumptionTime\", to_char(e.suspension_time,'HH24:MI') AS \"suspensionTime\",",
      "COALESCE(array_agg(ep.period_id) FILTER(WHERE ep.period_id IS NOT NULL),'{}') AS \"periodIds\"",
      'FROM school_calendar_exceptions e',
      'LEFT JOIN school_calendar_exception_periods ep ON ep.school_id=e.school_id AND ep.exception_id=e.exception_id',
@@ -142,7 +142,7 @@ function registerFlexibleScheduleRoutes(app,pool,auth) {
     }
     if(!affects(p.periodId))return true;
     if(exception.type==='CLASS_SUSPENSION')
-     return !exception.suspensionTime || p.endTime>exception.suspensionTime ? false : true;
+     return Boolean(exception.resumptionTime&&p.startTime>=exception.resumptionTime || exception.suspensionTime&&p.endTime<=exception.suspensionTime);
     if(exception.type==='SHORTENED_DAY')
      return !exception.dismissalTime || p.endTime>exception.dismissalTime ? false : true;
     return true;
@@ -163,7 +163,7 @@ function registerFlexibleScheduleRoutes(app,pool,auth) {
    if(exception?.type==='CLOSED'&&permitted.some(p=>affects(p.periodId)))
     scheduleMessage='School calendar closure today. Review the official timetable.';
    else if(exception?.type==='CLASS_SUSPENSION'&&permitted.some(p=>affects(p.periodId)))
-    scheduleMessage=exception.suspensionTime
+    scheduleMessage=exception.resumptionTime?'Classes resume at '+exception.resumptionTime+'.':exception.suspensionTime
      ? 'Class suspension applies from '+exception.suspensionTime+'. Check the school calendar.'
      : 'Full-day class suspension. Review the school calendar.';
    else if(exception?.type==='SPECIAL_CLASS'&&permitted.some(p=>affects(p.periodId)))
@@ -219,7 +219,7 @@ function registerFlexibleScheduleRoutes(app,pool,auth) {
     'ORDER BY a.school_date,p.start_time,p.section'
    ].join(' ');
    const found=await pool.query(sql,[req.auth.schoolId,from,to,req.auth.role==='TEACHER',req.auth.userId]);
-   const calendar=await pool.query(`SELECT to_char(calendar_date,'YYYY-MM-DD') AS date, exception_type AS type,title,to_char(suspension_time,'HH24:MI') AS "suspensionTime",to_char(dismissal_time,'HH24:MI') AS "dismissalTime" FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date BETWEEN $2::date AND $3::date AND exception_type IN ('CLASS_SUSPENSION','CLOSED','SHORTENED_DAY')`,[req.auth.schoolId,from,to]);
+   const calendar=await pool.query(`SELECT to_char(calendar_date,'YYYY-MM-DD') AS date, exception_type AS type,title,to_char(resumption_time,'HH24:MI') AS "resumptionTime", to_char(suspension_time,'HH24:MI') AS "suspensionTime",to_char(dismissal_time,'HH24:MI') AS "dismissalTime" FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date BETWEEN $2::date AND $3::date AND exception_type IN ('CLASS_SUSPENSION','CLOSED','SHORTENED_DAY') UNION ALL SELECT calendar_date::text,'CLASS_SUSPENSION',title,to_char(resumption_time,'HH24:MI'),to_char(suspension_time,'HH24:MI'),NULL FROM learner_suspension_days($1,$2,$3)`,[req.auth.schoolId,from,to]);
    res.json({adjustments:found.rows,calendarExceptions:calendar.rows});
   } catch(err){console.error('Schedule adjustment read:',err.message);res.status(500).json({error:'Unable to load schedule adjustments.'});}
  });
@@ -298,9 +298,9 @@ function registerFlexibleScheduleRoutes(app,pool,auth) {
     if(base.effective_from&&iso(base.effective_from)>date||base.effective_to&&iso(base.effective_to)<date){
      continue; // Days outside the class's effective range are not altered.
     }
-    const cal=await c.query("SELECT exception_type,to_char(suspension_time,'HH24:MI') AS suspension_time FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date=$2::date",[req.auth.schoolId,date]);
+    const cal=await c.query("SELECT exception_type,to_char(resumption_time,'HH24:MI') AS resumption_time,to_char(suspension_time,'HH24:MI') AS suspension_time FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date=$2::date",[req.auth.schoolId,date]);
     if(cal.rows[0]?.exception_type==='CLOSED'||(cal.rows[0]?.exception_type==='CLASS_SUSPENSION'&&
-       (!cal.rows[0].suspension_time||String(base.start_time).slice(0,5)>=cal.rows[0].suspension_time)))continue; // Already suspended or closed; do not create duplicate cancellations.
+       (!cal.rows[0].resumption_time||String(base.start_time).slice(0,5)<cal.rows[0].resumption_time)&&(!cal.rows[0].suspension_time||String(base.start_time).slice(0,5)>=cal.rows[0].suspension_time)))continue; // Already suspended or closed; do not create duplicate cancellations.
     if(memoId){
      const memo=await c.query(`SELECT 1 FROM school_memoranda WHERE school_id=$1 AND memo_id=$2
        AND archived_at IS NULL AND effective_date<=$3::date AND (end_date IS NULL OR end_date>=$3::date)`,

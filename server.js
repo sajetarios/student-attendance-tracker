@@ -1684,7 +1684,7 @@ app.post('/api/teachers/:userId/substitutions', authenticateSchoolClient, requir
           AND (NOT EXISTS(SELECT 1 FROM class_period_days w WHERE w.school_id=$1 AND w.period_id=$2)
             OR EXISTS(SELECT 1 FROM class_period_days w WHERE w.school_id=$1 AND w.period_id=$2 AND w.weekday=EXTRACT(DOW FROM $3::date)::int)
             OR EXISTS(SELECT 1 FROM school_calendar_exceptions ce JOIN school_calendar_exception_periods cep ON cep.school_id=ce.school_id AND cep.exception_id=ce.exception_id WHERE ce.school_id=$1 AND ce.calendar_date=$3::date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS') AND cep.period_id=$2))
-          AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=$1 AND ce.calendar_date=$3::date AND (ce.exception_type='CLOSED' OR (ce.exception_type='CLASS_SUSPENSION' AND (ce.suspension_time IS NULL OR p.end_time>ce.suspension_time)) OR (ce.exception_type='SHORTENED_DAY' AND ce.dismissal_time IS NOT NULL AND p.start_time>=ce.dismissal_time)))
+          AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=$1 AND ce.calendar_date=$3::date AND (ce.exception_type='CLOSED' OR (ce.exception_type='CLASS_SUSPENSION' AND suspension_overlaps(ce.suspension_time,ce.resumption_time,p.start_time,p.end_time)) OR (ce.exception_type='SHORTENED_DAY' AND ce.dismissal_time IS NOT NULL AND p.start_time>=ce.dismissal_time)))
           AND NOT EXISTS(SELECT 1 FROM attendance_events e WHERE e.school_id=$1 AND e.period_id=$2 AND e.school_date=$3::date)
           AND NOT EXISTS(SELECT 1 FROM manual_attendance_marks m WHERE m.school_id=$1 AND m.period_id=$2 AND m.school_date=$3::date)
           AND NOT EXISTS(SELECT 1 FROM class_qr_sessions q WHERE q.school_id=$1 AND q.period_id=$2 AND q.school_date=$3::date)
@@ -4217,7 +4217,7 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
       }
       const calendarResult = await client.query(
         `SELECT exception_id AS "exceptionId",exception_type AS type,dismissal_time AS "dismissalTime",
-                suspension_time AS "suspensionTime",updated_at AS "appliedAt"
+                resumption_time AS "resumptionTime",suspension_time AS "suspensionTime",updated_at AS "appliedAt"
          FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date=$2::date`,
         [req.auth.schoolId,event.schoolDate]);
       const calendarException = calendarResult.rows[0];
@@ -4230,7 +4230,7 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
       if (exceptionAppliedBeforeEvent && calendarException?.type === 'CLASS_SUSPENSION' && ['CLASS','ADVISORY'].includes(event.attendanceScope)) {
         const suspTime = calendarException.suspensionTime ? String(calendarException.suspensionTime).slice(0,5) : null;
         const eventClock = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Manila',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(event.occurredAt));
-        if (!suspTime || eventClock >= suspTime) {
+        if ((!suspTime || eventClock >= suspTime)&&(!calendarException.resumptionTime||eventClock<String(calendarException.resumptionTime).slice(0,5))) {
           results.push({eventId:event.eventId,status:'REJECTED',reason:'Classes are suspended on this date.'});
           continue;
         }
@@ -4714,6 +4714,9 @@ async function start() {
       console.log('Attendance API in secure read-only cutover maintenance mode'));
     return;
   }
+  const refreshSuspensions=singleFlight(()=>require('./suspension-policy').refreshIndefinite(pool));
+  await refreshSuspensions();
+  setInterval(()=>refreshSuspensions().catch(error=>console.error('Suspension calendar refresh:',error.code)),86400000).unref();
   // Safe read-only connectivity probe; never switches or writes to the target.
   void runSupabasePreflight().catch(() => console.warn('[Supabase preflight] probe_unavailable'));
 

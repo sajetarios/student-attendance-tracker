@@ -1560,6 +1560,34 @@
   }catch(error){status.textContent=errorText(error);}
   finally{button.disabled=false;}
  }
+ function appendSuspensionActions(actions,memo,openComposer){
+     const amend=make('button','quiet-button','Extend or amend');
+     amend.type='button';amend.onclick=async()=>{
+      openComposer?.();
+      const form=$('principalMemoForm'),f=form.elements;
+      form.reset();form.dataset.replaces=memo.memoId;f.category.value='CLASS_SUSPENSION';f.scope.value=memo.suspensionScope;
+      f.duration.value=memo.endDate?'MULTIPLE':'INDEFINITE';f.arrangement.value=memo.workArrangement||'SUSPENDED';
+      f.title.value=memo.title;f.summary.value=memo.summary;f.endDate.value=memo.endDate||'';
+      f.policyTime.value=memo.policyStart||'';await syncPrincipalMemoOptions();
+      for(const option of f.essential.options)option.selected=(memo.essentialIds||[]).includes(option.value);
+      $('revisionNotice').textContent='Choose when the revised directive takes effect. Earlier dates keep their original terms.';
+      form.scrollIntoView();f.effectiveDate.focus();
+     };
+     const lift=make('details'),label=make('summary',null,'Lift suspension');
+     const date=document.createElement('input');date.type='date';date.setAttribute('aria-label','First resumed date');
+     const time=document.createElement('input');time.type='time';time.setAttribute('aria-label','Optional resumption time');
+     const reason=document.createElement('input');reason.placeholder='Reason for resumption';reason.maxLength=500;
+     const save=make('button','quiet-button','Confirm resumption');save.type='button';
+     save.onclick=async()=>{
+      if(!date.value||!reason.value.trim()){status('Choose the first resumed date and give a reason.','error');return;}
+      if(!await window.AppDialog.confirm('Restore eligible schedules beginning '+date.value+(time.value?' at '+time.value:'')+' and notify recipients?',{title:'Lift suspension',confirmText:'Lift and notify'}))return;
+      save.disabled=true;
+      try{const r=await fetch('/api/school-memos/'+memo.memoId+'/resume',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({date:date.value,time:time.value,reason:reason.value})});
+       const data=await r.json();if(!r.ok)throw Error(data.error);await loadMemoAdmin();void loadWorkspace();void window.AttendigoSchoolMemos?.refresh?.();}
+      catch(e){status(errorText(e),'error');}finally{save.disabled=false;}
+     };lift.append(label,date,time,reason,save);actions.append(amend,lift);
+ }
+ window.AttendigoPrincipalSuspension={appendActions:appendSuspensionActions};
  async function loadMemoAdmin(){
   if(currentRole!=='PRINCIPAL')return;
   const host=$('principalMemoPublishedList');host.replaceChildren();
@@ -1577,7 +1605,7 @@
       make('span',null,String(memo.category||'GENERAL').replaceAll('_',' ')+' · '+
        (memo.audience==='ALL_USERS'?'All school users':'School personnel only')));
     const windowText=memo.effectiveDate?(memo.effectiveDate+(memo.endDate?' through '+memo.endDate:' · end not specified')):'No defined effective period';
-    const effectBadge=memo.dtrHours
+    const effectBadge=memo.suspensionScope?' · '+memo.suspensionScope.toLowerCase()+' suspension'+(memo.resumedOn?' · Resumes '+memo.resumedOn+(memo.resumedTime?' '+memo.resumedTime:''):''):memo.dtrHours
      ?' · Temporary prescribed DTR hours'
      :memo.classPeriodMinutes
       ?' · Shortened teaching periods'
@@ -1617,11 +1645,15 @@
       void loadMemoAdmin();void loadWorkspace();void window.AttendigoSchoolMemos?.refresh?.({published:true});
      }catch(e){status(errorText(e),'error');revoke.disabled=false;}
     });
-    actions.append(revoke);item.append(actions);host.append(item);
+    if(memo.suspensionScope&&!memo.resumedOn){
+     appendSuspensionActions(actions,memo);
+    }else if(!memo.suspensionScope)actions.append(revoke);
+    item.append(actions);host.append(item);
    }
   }catch(e){host.replaceChildren(make('p','source-note','Memoranda unavailable: '+errorText(e)));}
  }
- function syncPrincipalMemoOptions(){
+ let personnelOptions;
+ async function syncPrincipalMemoOptions(){
   const form=$('principalMemoForm');if(!form)return;
   const kind=form.elements.namedItem('category').value;
   const teaching=kind==='SHORTENED_PERIODS',dismissal=kind==='EARLY_DISMISSAL',dtr=kind==='TEMPORARY_DTR';
@@ -1638,6 +1670,13 @@
    if(!enabled)input.value=reset;
   }
   syncField(from,dated);syncField(to,dated);
+  const f=form.elements,policy=kind==='CLASS_SUSPENSION',personnel=policy&&f.scope.value!=='LEARNERS';
+  $('suspensionFields').hidden=!policy;
+  if(!policy){delete form.dataset.replaces;$('revisionNotice').textContent='';}
+  if(policy){to.required=f.duration.value==='MULTIPLE';to.disabled=!to.required;to.parentElement.hidden=to.disabled;}
+  else to.parentElement.hidden=false;
+  f.policyTime.parentElement.hidden=!policy||f.duration.value==='FULL';f.policyTime.required=policy&&f.duration.value==='PARTIAL';
+  f.arrangement.parentElement.hidden=f.essential.parentElement.hidden=!personnel;
   to.min=from.value||'';
   for(const [name,initial] of [['originalMinutes','55'],['adjustedMinutes','45']])
    syncField(form.elements.namedItem(name),teaching,initial);
@@ -1646,8 +1685,15 @@
   form.elements.namedItem('document').required=false;
   const audienceControl=form.elements.namedItem('audience');
   const allUsers=kind==='CLASS_SUSPENSION'||teaching||dismissal;
-  if(allUsers)audienceControl.value='ALL_USERS';
-  audienceControl.querySelector('option[value="SCHOOL_STAFF"]').disabled=allUsers;
+  if(personnel&&f.scope.value==='PERSONNEL')audienceControl.value='SCHOOL_STAFF';
+  else if(allUsers)audienceControl.value='ALL_USERS';
+  audienceControl.querySelector('option[value="SCHOOL_STAFF"]').disabled=allUsers&&!(personnel&&f.scope.value==='PERSONNEL');
+  if(personnel&&!f.essential.options.length){
+   try{personnelOptions||=fetch('/api/suspension-personnel').then(async r=>{if(!r.ok)throw Error('Unable to load personnel');return (await r.json()).personnel;});
+    const list=await personnelOptions;if(!f.essential.options.length)for(const person of list)f.essential.add(new Option(person.name,person.id));
+   }catch(e){personnelOptions=null;status(errorText(e),'error');}
+  }
+
  }
  async function publishPrincipalMemo(){
   if(currentRole!=='PRINCIPAL')return;
@@ -1657,7 +1703,7 @@
   const data=new FormData(form),file=data.get('document'),
     kind=String(data.get('category')),category=['SHORTENED_PERIODS','TEMPORARY_DTR'].includes(kind)?'SCHEDULE_NOTICE':kind==='EARLY_DISMISSAL'?'CLASS_SUSPENSION':kind,audience=String(data.get('audience')),
     effectiveDate=String(data.get('effectiveDate')||''),
-    endDate=String(data.get('endDate')||''),
+    endDate=kind==='CLASS_SUSPENSION'&&['FULL','PARTIAL'].includes(data.get('duration'))?effectiveDate:String(data.get('endDate')||''),
     teaching=kind==='SHORTENED_PERIODS',dismissal=kind==='EARLY_DISMISSAL',dismissalTime=String(data.get('dismissalTime')||''),original=Number(data.get('originalMinutes')),adjusted=Number(data.get('adjustedMinutes')),
     applyDtr=kind==='TEMPORARY_DTR',
     dtrHours={
@@ -1669,7 +1715,7 @@
     feedback.textContent='Attach a PDF, JPG or PNG document up to 4 MB.';return;
   }
   if((endDate&&(!effectiveDate||endDate<effectiveDate))||
-     (['CLASS_SUSPENSION','SCHEDULE_NOTICE'].includes(category)&&(!effectiveDate||!endDate))){
+     (['CLASS_SUSPENSION','SCHEDULE_NOTICE'].includes(category)&&(!effectiveDate||(!endDate&&!(kind==='CLASS_SUSPENSION'&&data.get('duration')==='INDEFINITE'))))){
    feedback.textContent='Choose a valid start and inclusive end date for the temporary memorandum.';return;
   }
   if(dismissal&&(!/^([01]\d|2[0-3]):[0-5]\d$/.test(dismissalTime)||!String(data.get('summary')||'').trim())){
@@ -1707,6 +1753,19 @@
       ...(applyDtr?{'x-memo-dtr-hours':encodeURIComponent(JSON.stringify(dtrHours))}:{}),
       ...(dismissal?{'x-memo-dismissal-time':dismissalTime}:{}),
       ...(teaching?{'x-memo-shortened-class':'true','x-memo-original-minutes':String(original),'x-memo-adjusted-minutes':String(adjusted)}:{})};
+   if(kind==='CLASS_SUSPENSION'){
+    const scope=data.get('scope'),time=data.get('duration')==='FULL'?'':data.get('policyTime');
+    Object.assign(headers,{'x-suspension-scope':scope,'x-suspension-indefinite':String(data.get('duration')==='INDEFINITE'),
+     'x-memo-dismissal-time':time||'','x-work-arrangement':scope==='LEARNERS'?'SUSPENDED':data.get('arrangement'),
+     'x-essential-personnel':scope==='LEARNERS'?'':data.getAll('essential').join(',')});
+    if(form.dataset.replaces)headers['x-replaces-memo']=form.dataset.replaces;
+    const response=await fetch('/api/school-memos',{method:'POST',headers:{...headers,'x-memo-preview':'true'},body:hasFile?file:undefined});
+    const impact=await response.json();if(!response.ok)throw Error(impact.error);
+    publishMessage=(form.dataset.replaces?'Publish revised suspension':'Publish suspension')+' for '+scope.toLowerCase()+' from '+effectiveDate+
+     (endDate?' through '+endDate:' until lifted')+(time?' starting at '+time+' each day':' (full days)')+
+     '? '+impact.periods+' distinct scheduled classes affected'+(endDate?' during this period. ':' in the first seven days. ')+impact.personnel+' personnel covered after exemptions. '+
+     (scope!=='LEARNERS'?'On-site attendance waived. Work arrangement: '+data.get('arrangement')+'. ':'')+'Notify '+notice+'.';
+   }
    if(teaching){
     feedback.textContent='Validating shortened timetable…';
     const check=await fetch('/api/school-memos',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{...headers,'x-memo-preview':'true'}});
@@ -1721,7 +1780,7 @@
    if(!response.ok)throw Error(result.error||'Could not publish memorandum.');
    feedback.textContent='Published successfully. '+fmt(result.notifiedAccounts)+
     ' in-app inbox records created. Recipients must open and explicitly acknowledge the memo.';
-   form.reset();syncPrincipalMemoOptions();
+   delete form.dataset.replaces;form.reset();syncPrincipalMemoOptions();
    void loadMemoAdmin();void window.AttendigoSchoolMemos?.refresh?.({published:true});
   }catch(e){feedback.textContent='Not published: '+errorText(e);}
   finally{button.disabled=false;}
@@ -1730,7 +1789,7 @@
  async function init(){
   $('principalRefreshNotifications').addEventListener('click',()=>void loadNotifications());
   $('principalMemoForm').addEventListener('submit',e=>{e.preventDefault();void publishPrincipalMemo();});
-  for(const name of ['category','audience','effectiveDate','endDate']){
+  for(const name of ['category','audience','effectiveDate','endDate','scope','duration']){
    $('principalMemoForm').elements.namedItem(name).addEventListener('change',syncPrincipalMemoOptions);
   }
   $('principalMemoForm').elements.namedItem('effectiveDate').addEventListener('input',syncPrincipalMemoOptions);

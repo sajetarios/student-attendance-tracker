@@ -135,7 +135,7 @@ async function checkMemoGeometry(engine,engineName){
      // Run the production field synchronizer against the actual form, rather than
      // forcing all mutually exclusive controls to appear simultaneously.
      const dashboard=read('principal-dashboard.js');
-     const sync=dashboard.slice(dashboard.indexOf(' function syncPrincipalMemoOptions(){'),dashboard.indexOf(' async function publishPrincipalMemo(){'));
+     const sync=dashboard.slice(dashboard.indexOf(' let personnelOptions;'),dashboard.indexOf(' async function publishPrincipalMemo(){'));
      await page.evaluate(code=>{
       const form=document.getElementById('principalMemoForm');
       const apply=new Function('$',code+';return syncPrincipalMemoOptions;')(id=>document.getElementById(id));
@@ -144,7 +144,7 @@ async function checkMemoGeometry(engine,engineName){
      const timeFields=['dismissalTime','dtrAmIn','dtrAmOut','dtrPmIn','dtrPmOut'];
      for(const [kind,expected] of Object.entries({
       GENERAL:[],SCHOOL_ADVISORY:[],SCHEDULE_NOTICE:['effectiveDate','endDate'],
-      CLASS_SUSPENSION:['effectiveDate','endDate'],
+      CLASS_SUSPENSION:['effectiveDate'],
       SHORTENED_PERIODS:['effectiveDate','endDate','originalMinutes','adjustedMinutes'],
       EARLY_DISMISSAL:['effectiveDate','endDate','dismissalTime'],
       TEMPORARY_DTR:['effectiveDate','endDate',...timeFields.slice(1)]

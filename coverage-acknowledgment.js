@@ -131,7 +131,7 @@ async function closeStale(db,school){
    AND p.start_time=q.start_time AND p.end_time=q.end_time)`;
  const calendarCancelledSql=`(EXISTS(SELECT 1 FROM school_calendar_exceptions ex WHERE ex.school_id=q.school_id AND ex.calendar_date=q.class_date
    AND (ex.exception_type='CLOSED'
-    OR (ex.exception_type='CLASS_SUSPENSION' AND (ex.suspension_time IS NULL OR q.end_time>ex.suspension_time))
+    OR (ex.exception_type='CLASS_SUSPENSION' AND suspension_overlaps(ex.suspension_time,ex.resumption_time,q.start_time,q.end_time))
     OR (ex.exception_type='SHORTENED_DAY' AND ex.dismissal_time IS NOT NULL AND q.end_time>ex.dismissal_time)))
   OR EXISTS(SELECT 1 FROM schedule_day_adjustments a WHERE a.school_id=q.school_id AND a.period_id=q.period_id AND a.school_date=q.class_date AND a.adjustment_type='CANCEL'))`;
  const parentCancelledSql=`((q.source='OB' AND NOT ${obValidSql}) OR (q.source='LEAVE' AND NOT ${leaveValidSql}) OR ${periodInvalidSql} OR ${calendarCancelledSql})`;
@@ -257,7 +257,7 @@ async function checkProvisionalEligibility(db,o){
       WHERE ce.school_id=p.school_id AND ce.calendar_date=$4::date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS') AND cep.period_id=p.period_id))
    AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ex WHERE ex.school_id=p.school_id AND ex.calendar_date=$4::date
     AND (ex.exception_type='CLOSED'
-     OR (ex.exception_type='CLASS_SUSPENSION' AND (ex.suspension_time IS NULL OR p.end_time>ex.suspension_time))
+     OR (ex.exception_type='CLASS_SUSPENSION' AND suspension_overlaps(ex.suspension_time,ex.resumption_time,p.start_time,p.end_time))
      OR (ex.exception_type='SHORTENED_DAY' AND ex.dismissal_time IS NOT NULL AND p.end_time>ex.dismissal_time)))
    AND (NOT EXISTS(SELECT 1 FROM school_operating_days op WHERE op.school_id=p.school_id AND op.weekday=EXTRACT(DOW FROM $4::date)::int AND op.is_operating_day=FALSE)
      OR EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=p.school_id AND ce.calendar_date=$4::date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS','SHORTENED_DAY')))

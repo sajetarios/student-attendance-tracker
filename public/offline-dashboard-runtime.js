@@ -152,7 +152,7 @@
     }
     if (excType === 'CLASS_SUSPENSION') {
       const suspTime = hhmm(exc.suspensionTime);
-      if (!suspTime || !end || end > suspTime) {
+      if ((!exc.resumptionTime||!start||start<exc.resumptionTime)&&(!suspTime || !end || end > suspTime)) {
         const when = suspTime ? ` starting at ${suspTime}` : '';
         return {
           eligible: false, code: 'CLASS_SUSPENDED', statusLabel: 'Suspended',

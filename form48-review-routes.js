@@ -146,7 +146,7 @@ function registerForm48ReviewRoutes(app,pool,{authenticateSchoolClient,requireSc
    if(!await activeEmployee(req.auth.schoolId,params.staffUserId))
     return res.status(404).json({error:'Employee not found in this school.'});
    const {from,to}=monthBounds(params.month);
-   const [rawSettings,events,calendar,ob,leave,defaults,approvedLeaves,employeeSchedule,pendingSickLeaves,pendingOtherLeaves,memoAdjustments,offlineObservations]=await Promise.all([
+   const [rawSettings,events,calendar,ob,leave,defaults,approvedLeaves,employeeSchedule,pendingSickLeaves,pendingOtherLeaves,memoAdjustments,offlineObservations,staffSuspensions]=await Promise.all([
     lookup(pool,req.auth.schoolId,params.staffUserId,params.month),
     pool.query("SELECT to_char(school_date,'YYYY-MM-DD') AS date,dtr_slot AS slot,"+
      " to_char(occurred_at AT TIME ZONE 'Asia/Manila','HH24:MI') AS time"+
@@ -192,6 +192,9 @@ function registerForm48ReviewRoutes(app,pool,{authenticateSchoolClient,requireSc
      FROM offline_gate_observations WHERE school_id=$1 AND subject_kind='STAFF' AND subject_reference=$2::text AND status='REVIEW_REQUIRED'
       AND captured_at_device>=($3::date::timestamp AT TIME ZONE 'Asia/Manila')
       AND captured_at_device<($4::date::timestamp AT TIME ZONE 'Asia/Manila')`,[req.auth.schoolId,params.staffUserId,from,to])
+    ,pool.query(`SELECT d::date::text AS date,to_char(p.cutoff,'HH24:MI') AS cutoff,to_char(p.resumption,'HH24:MI') AS resumption,p.arrangement,p.title
+      FROM generate_series($3::date,$4::date-1,interval '1 day') d
+      CROSS JOIN LATERAL personnel_suspension($1,$2,d::date) p`,[req.auth.schoolId,params.staffUserId,from,to])
    ]);
    const settings=mergeSchoolForm48Defaults(rawSettings,defaults,employeeSchedule);
    const byDate=new Map();
@@ -204,7 +207,7 @@ function registerForm48ReviewRoutes(app,pool,{authenticateSchoolClient,requireSc
     ?{from:teacher.leave_start_date,to:teacher.expected_return_date}:null;
    const analysis=summarizeForm48({
     records:[...byDate.values()],month:params.month,today:manilaDate(),settings,
-    calendar:calendar.rows,officialBusiness:ob.rows,leave:approvedLeave,
+    staffSuspensions:staffSuspensions.rows,calendar:calendar.rows,officialBusiness:ob.rows,leave:approvedLeave,
     approvedLeaves:approvedLeaves.rows,pendingSickLeaves:pendingSickLeaves.rows,pendingOtherLeaves:pendingOtherLeaves.rows,
     scheduleAdjustments:memoAdjustments.rows,offlineObservations:offlineObservations.rows
    });

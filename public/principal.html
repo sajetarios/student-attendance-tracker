@@ -424,7 +424,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
         <option value="SHORTENED_PERIODS">Shortened teaching periods</option>
         <option value="EARLY_DISMISSAL">Shortened schedule / early dismissal</option>
         <option value="TEMPORARY_DTR">Temporary personnel working hours</option>
-        <option value="CLASS_SUSPENSION">Class suspension notice</option>
+        <option value="CLASS_SUSPENSION">Suspension of classes or work</option>
        </select></label>
       <label>Who can view and acknowledge?
        <select name="audience" required aria-describedby="principalMemoAudienceHelp">
@@ -438,6 +438,15 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
       <label>Effective end date (inclusive; required for temporary notices)
        <input type="date" name="endDate" min=""></label>
      </div>
+     <fieldset id="suspensionFields" hidden><legend>Suspension details</legend>
+      <div class="principal-memo-fields">
+       <label>Who is affected?<select name="scope"><option value="LEARNERS">Learners only</option><option value="PERSONNEL">Personnel only</option><option value="COMBINED">Learners and personnel</option></select></label>
+       <label>Duration<select name="duration"><option value="FULL">Full day</option><option value="PARTIAL">Partial day</option><option value="MULTIPLE">Multiple days</option><option value="INDEFINITE">Until lifted</option></select></label>
+       <label hidden>Suspension starts at<input type="time" name="policyTime"></label>
+       <label hidden>Work arrangement<select name="arrangement"><option value="SUSPENDED">Work suspended</option><option value="REMOTE">Work remotely · on-site attendance waived</option></select></label>
+       <label hidden>Essential personnel who continue on-site<select multiple size="5" name="essential"></select></label>
+      </div><p id="revisionNotice" role="status"></p>
+     </fieldset>
      <label id="principalShortenedToggle" hidden><input type="checkbox" name="shortenedClass" id="principalShortenedClass"> Shorten teaching periods only</label>
      <div id="principalDismissalFields" class="principal-memo-fields" hidden>
       <label>Adjusted class dismissal time<input type="time" name="dismissalTime" disabled></label>

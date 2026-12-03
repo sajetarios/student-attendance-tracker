@@ -71,6 +71,13 @@
     ' · '+esc(String(m.title||'School memorandum').slice(0,55))+' · '+esc(hoursText(m.hours))+'</div>').join('')+
    (memoRows.length>3?'<div>+'+(memoRows.length-3)+' more authorized schedule notices; see school memorandum register.</div>':'')+
    '</div>':'';
+  const suspended=new Map();
+  for(const row of analysis.assessments||[]){
+   if(!row.suspension)continue;
+   const label=(row.suspension.arrangement==='REMOTE'?'Remote work':'Work suspended')+(row.suspension.cutoff?' from '+row.suspension.cutoff:'')+(row.suspension.resumption?' until '+row.suspension.resumption:'')+' · '+row.suspension.title;
+   if(!suspended.has(label))suspended.set(label,[]);suspended.get(label).push(row.day);
+  }
+  const suspensionMarkup=[...suspended].map(([title,days])=>'<div>'+esc(title)+' · '+esc(days.join(', '))+'</div>').join('');
   const s=analysis.summary||{};
   const verifiedName=analysis.signatories?.verifiedBy||'',approvedName=analysis.signatories?.approvedBy||'';
   const verifiedPosition=analysis.signatories?.verifiedPosition||'',approvedPosition=analysis.signatories?.approvedPosition||'';
@@ -101,7 +108,7 @@
    '<span>Verified as to prescribed office hours — In Charge</span></div>'+
    '<div class="form48-remarks">REMARKS: '+leaveMarkup+
    (!leaveEntries.length&&s.approvedLeaveDays?esc(String(s.approvedLeaveDays)+' documented approved leave day(s).'):'')+
-   obMarkup+missingMarkup+memoMarkup+'</div>'+
+   obMarkup+missingMarkup+memoMarkup+suspensionMarkup+'</div>'+
    '<div class="form48-summary">'+
    '<span>Days present (complete verified sessions): '+esc(s.daysPresent)+'</span>'+
    '<span>Days absent (confirmed): '+esc(s.daysAbsent)+esc(gapText)+'</span>'+ 

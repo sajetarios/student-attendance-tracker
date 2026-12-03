@@ -59,6 +59,9 @@ async function autoRecordVerifiedGateDtr(client,{schoolId,staffUserId,gateEventI
     ' day_reviews AS "dayReviews" FROM staff_form48_monthly_reviews '+
     'WHERE school_id=$1 AND staff_user_id=$2 AND report_month=date_trunc(\'month\',$3::date)::date',
     [schoolId,staffUserId,schoolDate]);
+  const waived=await client.query(`SELECT arrangement FROM personnel_suspension($1,$2,$3)
+    WHERE (cutoff IS NULL OR cutoff<=($4::timestamptz AT TIME ZONE 'Asia/Manila')::time) AND (resumption IS NULL OR ($4::timestamptz AT TIME ZONE 'Asia/Manila')::time<resumption)`,[schoolId,staffUserId,schoolDate,occurredAt]);
+  if(waived.rowCount)return {status:'WAIVED',reason:'PERSONNEL_SUSPENSION'};
   const monthly=month.rows[0]||null;
   if(['ABSENT','EXCUSED'].includes(monthly?.dayReviews?.[schoolDate]))
     return {status:'REVIEW_REQUIRED',reason:'DAY_ALREADY_REVIEWED'};

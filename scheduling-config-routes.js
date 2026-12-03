@@ -157,7 +157,7 @@ function registerSchedulingConfigRoutes(app,pool,auth){
       const r=await pool.query(
         `SELECT e.exception_id AS "exceptionId",to_char(e.calendar_date,'YYYY-MM-DD') AS date,e.title,
           e.exception_type AS type,e.notes,to_char(e.dismissal_time,'HH24:MI') AS "dismissalTime",
-          to_char(e.suspension_time,'HH24:MI') AS "suspensionTime",e.memo_id AS "memoId",m.title AS "memoTitle",
+          to_char(e.resumption_time,'HH24:MI') AS "resumptionTime", to_char(e.suspension_time,'HH24:MI') AS "suspensionTime",e.memo_id AS "memoId",m.title AS "memoTitle",
           COALESCE(array_agg(ep.period_id) FILTER(WHERE ep.period_id IS NOT NULL),'{}') AS "periodIds",
           COALESCE(json_agg(json_build_object('periodId',p.period_id,'periodName',p.period_name,'gradeLevel',p.grade_level,'section',p.section)
             ORDER BY p.grade_level,p.section,p.start_time) FILTER(WHERE p.period_id IS NOT NULL),'[]'::json) AS schedules
@@ -187,6 +187,11 @@ function registerSchedulingConfigRoutes(app,pool,auth){
     try{
       await c.query('BEGIN');
       await c.query('SELECT pg_advisory_xact_lock(hashtext($1::text), 16016)',[req.auth.schoolId]);
+      const managed=await c.query(`SELECT 1 FROM school_memoranda m WHERE m.school_id=$1 AND m.suspension_scope IS NOT NULL AND (
+        m.memo_id=$4::uuid OR EXISTS(SELECT 1 FROM school_calendar_exceptions e WHERE e.school_id=m.school_id AND e.memo_id=m.memo_id AND e.exception_id=$3::uuid)
+        OR (m.suspension_scope IN ('LEARNERS','COMBINED') AND m.archived_at IS NULL AND $2::date BETWEEN m.effective_date AND LEAST(COALESCE(m.end_date,'infinity'::date),m.resumed_on-1))) LIMIT 1`,
+        [req.auth.schoolId,date,exceptionId,memoId||null]);
+      if(managed.rowCount){await c.query('ROLLBACK');return res.status(409).json({error:'The Principal manages this suspension through the original memorandum.'});}
       if(memoId){
         const memo=await c.query(`SELECT category,audience FROM school_memoranda
          WHERE school_id=$1 AND memo_id=$2 AND archived_at IS NULL
@@ -233,7 +238,7 @@ function registerSchedulingConfigRoutes(app,pool,auth){
     try{
       await c.query('BEGIN');
       await c.query('SELECT pg_advisory_xact_lock(hashtext($1::text), 16016)',[req.auth.schoolId]);
-      const r=await c.query('DELETE FROM school_calendar_exceptions WHERE school_id=$1 AND exception_id=$2 RETURNING exception_id,calendar_date,exception_type,memo_id',[req.auth.schoolId,req.params.exceptionId]);
+      const r=await c.query('DELETE FROM school_calendar_exceptions WHERE school_id=$1 AND exception_id=$2 AND NOT EXISTS(SELECT 1 FROM school_memoranda m WHERE m.school_id=$1 AND m.memo_id=school_calendar_exceptions.memo_id AND m.suspension_scope IS NOT NULL) RETURNING exception_id,calendar_date,exception_type,memo_id',[req.auth.schoolId,req.params.exceptionId]);
       if(!r.rowCount){await c.query('ROLLBACK');return res.status(404).json({error:'Calendar exception not found.'});}
       const row=r.rows[0];
       await c.query(`INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)

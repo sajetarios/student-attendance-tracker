@@ -51,7 +51,7 @@ async function isClassCalendarSuspended(db, schoolId, date) {
     `SELECT 1 FROM school_calendar_exceptions
      WHERE school_id=$1 AND calendar_date=$2::date
        AND (exception_type='CLOSED' OR (exception_type='CLASS_SUSPENSION'
-         AND (suspension_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila') >= (calendar_date + suspension_time))))
+         AND (resumption_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila') < calendar_date+resumption_time) AND (suspension_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila') >= (calendar_date + suspension_time))))
      LIMIT 1`,
     [schoolId, date]
   );
@@ -60,7 +60,7 @@ async function isClassCalendarSuspended(db, schoolId, date) {
 
 async function isHistoricalClassQrSuspended(db, schoolId, date, referenceEpochMs) {
   const found = await db.query(
-    `SELECT exception_type, to_char(suspension_time, 'HH24:MI') AS suspension_time
+    `SELECT exception_type, to_char(suspension_time, 'HH24:MI') AS suspension_time,to_char(resumption_time,'HH24:MI') AS resumption_time,updated_at
      FROM school_calendar_exceptions
      WHERE school_id=$1 AND calendar_date=$2::date
        AND exception_type IN ('CLOSED', 'CLASS_SUSPENSION')
@@ -69,7 +69,9 @@ async function isHistoricalClassQrSuspended(db, schoolId, date, referenceEpochMs
   );
   if (!found.rowCount) return false;
   const row = found.rows[0];
+  if (row.exception_type==='CLASS_SUSPENSION' && row.updated_at && referenceEpochMs < new Date(row.updated_at).getTime()) return false;
   if (row.exception_type === 'CLOSED') return true;
+  if(row.resumption_time && referenceEpochMs>=manilaTime(date,row.resumption_time).getTime())return false;
   if (!row.suspension_time) return true;
   const cutMs = manilaTime(date, row.suspension_time).getTime();
   const refMs = Number.isFinite(referenceEpochMs) ? referenceEpochMs : Date.now();
@@ -147,7 +149,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
       const calendar = await pool.query(
         `SELECT e.exception_type AS type, e.title,
                 to_char(e.dismissal_time, 'HH24:MI') AS "dismissalTime",
-                to_char(e.suspension_time, 'HH24:MI') AS "suspensionTime",
+                to_char(e.resumption_time,'HH24:MI') AS "resumptionTime", to_char(e.suspension_time, 'HH24:MI') AS "suspensionTime",
                 COALESCE(array_agg(ep.period_id) FILTER (WHERE ep.period_id IS NOT NULL), '{}') AS "periodIds"
          FROM school_calendar_exceptions e
          LEFT JOIN school_calendar_exception_periods ep

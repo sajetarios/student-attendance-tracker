@@ -71,3 +71,12 @@ test('manual marks, sign-off, SF2 and SARDO read the same school calendar author
  assert.match(sardo,/CLASS_SUSPENSION/);
  assert.match(memo,/category==='CLASS_SUSPENSION'&&audience!=='ALL_USERS'/);
 });
+
+test('Form 48 preserves punches and approval evidence while waiving only scheduled suspension boundaries',()=>{
+ const date='2026-11-23',settings={workdays:[1],regularHours:{AM_IN:'07:30',AM_OUT:'12:00',PM_IN:'13:00',PM_OUT:'16:30'},dayReviews:{[date]:'ABSENT'}};
+ const report=(cutoff,resumption,approvedLeaves=[])=>summarizeForm48({month:'2026-11',today:'2026-11-24',settings,approvedLeaves,
+  records:[{date,slots:{AM_IN:'07:40',AM_OUT:'12:00'}}],staffSuspensions:[{date,cutoff,resumption,arrangement:'REMOTE',title:'Staff directive'}]}).assessments.find(x=>x.date===date);
+ const partial=report('12:30',null);assert.equal(partial.verifiedCount,2);assert.deepEqual(partial.requiredSlots,['AM_IN','AM_OUT']);assert.equal(partial.lateMinutes,10);assert.equal(partial.undertimeMinutes,0);
+ const full=report(null,null,[{from:date,to:date}]);assert.equal(full.approvedLeave,true);assert.equal(full.status,'REMOTE_WORK');assert.equal(full.scheduled,false);assert.equal(full.lateMinutes,0);
+ assert.deepEqual(report(null,'13:00').requiredSlots,['PM_IN','PM_OUT']);
+});

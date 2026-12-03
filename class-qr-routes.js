@@ -20,7 +20,7 @@ async function classCalendarSuspended(db,schoolId,date){
  const found=await db.query(`SELECT 1 FROM school_calendar_exceptions
    WHERE school_id=$1 AND calendar_date=$2::date
      AND (exception_type='CLOSED' OR (exception_type='CLASS_SUSPENSION'
-       AND (suspension_time IS NULL OR
+       AND (resumption_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila') < calendar_date+resumption_time) AND (suspension_time IS NULL OR
         (NOW() AT TIME ZONE 'Asia/Manila') >= (calendar_date+suspension_time))))
    LIMIT 1`,[schoolId,date]);
  return found.rowCount>0;
@@ -143,7 +143,7 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
          JOIN school_calendar_exception_periods cep ON cep.school_id=ce.school_id AND cep.exception_id=ce.exception_id
          WHERE ce.school_id=p.school_id AND ce.calendar_date=$3::date
            AND ce.exception_type IN ('OPEN','SPECIAL_CLASS') AND cep.period_id=p.period_id))
-     AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=p.school_id AND ce.calendar_date=$3::date AND (ce.exception_type='CLOSED' OR (ce.exception_type='CLASS_SUSPENSION' AND (ce.suspension_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila')>=ce.calendar_date+ce.suspension_time))) )`,[schoolId,periodId,date,dayOfWeek(date)]);
+     AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=p.school_id AND ce.calendar_date=$3::date AND (ce.exception_type='CLOSED' OR (ce.exception_type='CLASS_SUSPENSION' AND (ce.resumption_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila')<ce.calendar_date+ce.resumption_time) AND (ce.suspension_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila')>=ce.calendar_date+ce.suspension_time))) )`,[schoolId,periodId,date,dayOfWeek(date)]);
   return r.rows[0];
  };
  app.post('/api/class-qr/sessions',authenticateSchoolClient,teacher,async(req,res)=>{
@@ -275,7 +275,7 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
           JOIN school_calendar_exception_periods cep ON cep.school_id=ce.school_id AND cep.exception_id=ce.exception_id
           WHERE ce.school_id=p.school_id AND ce.calendar_date=$2::date
             AND ce.exception_type IN ('OPEN','SPECIAL_CLASS') AND cep.period_id=p.period_id))
-      AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=p.school_id AND ce.calendar_date=$2::date AND (ce.exception_type='CLOSED' OR (ce.exception_type='CLASS_SUSPENSION' AND (ce.suspension_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila')>=ce.calendar_date+ce.suspension_time))) )
+      AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=p.school_id AND ce.calendar_date=$2::date AND (ce.exception_type='CLOSED' OR (ce.exception_type='CLASS_SUSPENSION' AND (ce.resumption_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila')<ce.calendar_date+ce.resumption_time) AND (ce.suspension_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila')>=ce.calendar_date+ce.suspension_time))) )
       AND ($4='SCHOOL_ADMIN' OR COALESCE(a.teacher_user_id,cover.substitute_teacher_user_id,regular.teacher_user_id)=$5)
     ORDER BY start_time`,[req.auth.schoolId,date,dayOfWeek(date),req.auth.role,req.auth.userId]);
    res.json({date,today,classes:result.rows.map(p=>({periodId:p.period_id,gradeLevel:p.grade_level,section:p.section,subjectName:p.subject_name,startTime:String(p.start_time).slice(0,5),endTime:String(p.end_time).slice(0,5)}))});

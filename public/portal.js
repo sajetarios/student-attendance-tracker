@@ -3139,7 +3139,7 @@ function coverageStatusLabel(status) {
       :{...period,dayDate:date,adjustment:null,cancelled:false};
     const exception=weeklyCalendarExceptions.find(e=>e.date===date);
     const cutoff=exception?.type==='CLASS_SUSPENSION'?exception.suspensionTime:exception?.dismissalTime;
-    if(exception&&(exception.type==='CLOSED'||(['CLASS_SUSPENSION','SHORTENED_DAY'].includes(exception.type)&&(!cutoff||!entry.endTime||entry.endTime.slice(0,5)>cutoff)))){
+    if(exception&&(exception.type==='CLOSED'||(['CLASS_SUSPENSION','SHORTENED_DAY'].includes(exception.type)&&(!exception.resumptionTime||entry.startTime.slice(0,5)<exception.resumptionTime)&&(!cutoff||!entry.endTime||entry.endTime.slice(0,5)>cutoff)))){
       return {...entry,cancelled:true,calendarCancelled:true,adjustment:{...entry.adjustment,type:'CANCEL',reason:exception.type==='CLASS_SUSPENSION'?'Class suspension':exception.type==='CLOSED'?'School closed':'Early dismissal',notes:exception.title}};
     }
     return entry;

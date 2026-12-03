@@ -24,7 +24,7 @@ function registerPrincipalWorkspaceRoutes(app,pool,{authenticateSchoolClient,req
     calendar:{
      sql:`SELECT to_char(calendar_date,'YYYY-MM-DD') AS date,exception_type AS type,
       title,to_char(dismissal_time,'HH24:MI') AS "dismissalTime",
-      to_char(suspension_time,'HH24:MI') AS "suspensionTime",memo_id AS "memoId"
+      to_char(resumption_time,'HH24:MI') AS "resumptionTime", to_char(suspension_time,'HH24:MI') AS "suspensionTime",memo_id AS "memoId"
       FROM school_calendar_exceptions WHERE school_id=$1
       AND calendar_date BETWEEN $2::date AND ($2::date+interval '45 days')
       ORDER BY calendar_date LIMIT 50`,params:[schoolId,day]},

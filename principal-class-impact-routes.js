@@ -56,7 +56,7 @@ function registerPrincipalClassImpactRoutes(app,pool,{authenticateSchoolClient,r
             WHERE ce.school_id=p.school_id AND ce.calendar_date=c.class_date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS') AND cep.period_id=p.period_id))
         AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=p.school_id
           AND ce.calendar_date=c.class_date AND (ce.exception_type='CLOSED'
-            OR (ce.exception_type='CLASS_SUSPENSION' AND (ce.suspension_time IS NULL OR COALESCE(adj.end_time,p.end_time)>ce.suspension_time))))
+            OR (ce.exception_type='CLASS_SUSPENSION' AND suspension_overlaps(ce.suspension_time,ce.resumption_time,COALESCE(adj.start_time,p.start_time),COALESCE(adj.end_time,p.end_time)))))
         AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=p.school_id
           AND ce.calendar_date=c.class_date AND ce.exception_type='SHORTENED_DAY'
           AND ce.dismissal_time IS NOT NULL AND COALESCE(adj.start_time,p.start_time)>=ce.dismissal_time)
@@ -121,7 +121,7 @@ function registerPrincipalClassImpactRoutes(app,pool,{authenticateSchoolClient,r
             WHERE ce.school_id=p.school_id AND ce.calendar_date=days.class_date::date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS') AND cep.period_id=p.period_id))
         AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=p.school_id
           AND ce.calendar_date=days.class_date::date AND (ce.exception_type='CLOSED'
-            OR (ce.exception_type='CLASS_SUSPENSION' AND (ce.suspension_time IS NULL OR COALESCE(adj.end_time,p.end_time)>ce.suspension_time))))
+            OR (ce.exception_type='CLASS_SUSPENSION' AND suspension_overlaps(ce.suspension_time,ce.resumption_time,COALESCE(adj.start_time,p.start_time),COALESCE(adj.end_time,p.end_time)))))
         AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=p.school_id
           AND ce.calendar_date=days.class_date::date AND ce.exception_type='SHORTENED_DAY'
           AND ce.dismissal_time IS NOT NULL AND COALESCE(adj.start_time,p.start_time)>=ce.dismissal_time)

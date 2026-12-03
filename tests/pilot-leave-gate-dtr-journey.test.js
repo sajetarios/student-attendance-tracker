@@ -126,6 +126,7 @@ function fixture(){
       legacyStatus:'ACTIVE',legacyStart:null,legacyEnd:null}]);
    }
    // Auto DTR projection reads actual approved leave before trying to insert.
+   if(s.includes('FROM personnel_suspension'))return rows([]);
    if(s.includes('FROM staff_form48_monthly_reviews'))return rows([]);
    if(s.includes('FROM staff_form48_employee_schedules'))return rows([]);
    if(s.includes('FROM staff_form48_school_defaults'))return rows([{

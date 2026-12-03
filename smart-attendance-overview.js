@@ -55,7 +55,7 @@ function buildSmartOverview({date,staff=[],schedules=[],defaults=null,gate=[],dt
    approvedOb:obRows.map(x=>({start:x.start,end:x.end}))});
   const reasons=(result.review||[]).filter(reason=>reason!=='SLOT_ALREADY_VERIFIED');
   const documentedSlots=new Set((documented.get(id)||[]).filter(r=>slots.has(r.slot)&&r.time).map(r=>r.slot));
-  const unresolvedSlots=[...slots].filter(slot=>!verified[slot]&&!documentedSlots.has(slot));
+  const unresolvedSlots=[...slots].filter(slot=>!verified[slot]&&!documentedSlots.has(slot)&&(!person.waivedFrom||policy.hours?.[slot]<person.waivedFrom||person.resumption&&policy.hours?.[slot]>=person.resumption));
   // An off-day scan does not prove a missed attendance duty or warrant an
   // automatic DTR entry. It remains visible for authorized special-duty review.
   let status='ok',message='Verified attendance evidence is available.';

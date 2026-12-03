@@ -74,7 +74,7 @@ function registerClassFinalizationRoutes(app,pool,{authenticateSchoolClient,requ
         LEFT JOIN schedule_day_adjustments da ON da.school_id=p.school_id AND da.period_id=p.period_id AND da.school_date=e.calendar_date
         WHERE e.school_id=$1 AND e.calendar_date=$2::date
           AND (e.exception_type='CLOSED' OR (e.exception_type='CLASS_SUSPENSION'
-           AND (e.suspension_time IS NULL OR COALESCE(da.end_time,p.end_time)>e.suspension_time)))`,
+           AND suspension_overlaps(e.suspension_time,e.resumption_time,COALESCE(da.start_time,p.start_time),COALESCE(da.end_time,p.end_time))))`,
         [req.auth.schoolId,date,periodId]);
       if(closed.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'This class was suspended on this date. Preserve earlier marks; review rather than finalizing new absences.',code:'CLASS_SUSPENDED'});}
       const period=assigned.rows[0];

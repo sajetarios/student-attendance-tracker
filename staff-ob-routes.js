@@ -351,7 +351,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
        AND NOT EXISTS(SELECT 1 FROM schedule_day_adjustments a WHERE a.school_id=p.school_id AND a.period_id=p.period_id
         AND a.school_date=days.class_date AND a.adjustment_type='SUBSTITUTE')))
      AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ex WHERE ex.school_id=ob.school_id AND ex.calendar_date=days.class_date
-      AND (ex.exception_type='CLOSED' OR (ex.exception_type='CLASS_SUSPENSION' AND (ex.suspension_time IS NULL OR p.end_time>ex.suspension_time))
+      AND (ex.exception_type='CLOSED' OR (ex.exception_type='CLASS_SUSPENSION' AND suspension_overlaps(ex.suspension_time,ex.resumption_time,p.start_time,p.end_time))
        OR (ex.exception_type='SHORTENED_DAY' AND ex.dismissal_time IS NOT NULL AND p.end_time>ex.dismissal_time)))
      AND (NOT EXISTS(SELECT 1 FROM school_operating_days op WHERE op.school_id=ob.school_id AND op.weekday=EXTRACT(DOW FROM days.class_date)::int AND op.is_operating_day=FALSE)
       OR EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=ob.school_id AND ce.calendar_date=days.class_date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS','SHORTENED_DAY')))
@@ -731,7 +731,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
        AND NOT EXISTS(SELECT 1 FROM schedule_day_adjustments a WHERE a.school_id=p.school_id AND a.period_id=p.period_id
         AND a.school_date=days.class_date AND a.adjustment_type='SUBSTITUTE')))
      AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ex WHERE ex.school_id=ob.school_id AND ex.calendar_date=days.class_date
-      AND (ex.exception_type='CLOSED' OR (ex.exception_type='CLASS_SUSPENSION' AND (ex.suspension_time IS NULL OR p.end_time>ex.suspension_time))
+      AND (ex.exception_type='CLOSED' OR (ex.exception_type='CLASS_SUSPENSION' AND suspension_overlaps(ex.suspension_time,ex.resumption_time,p.start_time,p.end_time))
        OR (ex.exception_type='SHORTENED_DAY' AND ex.dismissal_time IS NOT NULL AND p.end_time>ex.dismissal_time)))
      AND (NOT EXISTS(SELECT 1 FROM school_operating_days op WHERE op.school_id=ob.school_id AND op.weekday=EXTRACT(DOW FROM days.class_date)::int AND op.is_operating_day=FALSE)
       OR EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=ob.school_id AND ce.calendar_date=days.class_date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS','SHORTENED_DAY')))
@@ -969,7 +969,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     OR EXISTS(SELECT 1 FROM school_calendar_exceptions ce JOIN school_calendar_exception_periods cep ON cep.school_id=ce.school_id AND cep.exception_id=ce.exception_id
      WHERE ce.school_id=p.school_id AND ce.calendar_date=c.class_date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS') AND cep.period_id=p.period_id))
   AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions e WHERE e.school_id=p.school_id AND e.calendar_date=c.class_date
-   AND (e.exception_type='CLOSED' OR (e.exception_type='CLASS_SUSPENSION' AND (e.suspension_time IS NULL OR p.end_time>e.suspension_time))
+   AND (e.exception_type='CLOSED' OR (e.exception_type='CLASS_SUSPENSION' AND suspension_overlaps(e.suspension_time,e.resumption_time,p.start_time,p.end_time))
    OR (e.exception_type='SHORTENED_DAY' AND e.dismissal_time IS NOT NULL AND p.end_time>e.dismissal_time)))
   AND (NOT EXISTS(SELECT 1 FROM school_operating_days d WHERE d.school_id=p.school_id AND d.weekday=EXTRACT(DOW FROM c.class_date)::int AND d.is_operating_day=FALSE)
     OR EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=p.school_id AND ce.calendar_date=c.class_date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS','SHORTENED_DAY')))
@@ -1417,7 +1417,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
        AND (days.class_date::date+p.start_time) AT TIME ZONE 'Asia/Manila'<GREATEST(ob.ends_at,ob.completion_at)
        AND (days.class_date::date+p.end_time) AT TIME ZONE 'Asia/Manila'>ob.starts_at
        AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ex WHERE ex.school_id=ob.school_id AND ex.calendar_date=days.class_date
-         AND (ex.exception_type='CLOSED' OR (ex.exception_type='CLASS_SUSPENSION' AND (ex.suspension_time IS NULL OR p.end_time>ex.suspension_time))))
+         AND (ex.exception_type='CLOSED' OR (ex.exception_type='CLASS_SUSPENSION' AND suspension_overlaps(ex.suspension_time,ex.resumption_time,p.start_time,p.end_time))))
        AND NOT EXISTS(SELECT 1 FROM schedule_day_adjustments a WHERE a.school_id=ob.school_id AND a.period_id=p.period_id AND a.school_date=days.class_date AND a.adjustment_type='CANCEL')
       ON CONFLICT(school_id,request_id,period_id,class_date) DO NOTHING
       RETURNING coverage_id`,[req.auth.schoolId,req.params.id]);
@@ -1539,7 +1539,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
         AND (days.class_date::date+p.start_time) AT TIME ZONE 'Asia/Manila'<ob.ends_at
         AND (days.class_date::date+p.end_time) AT TIME ZONE 'Asia/Manila'>ob.starts_at
         AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ex WHERE ex.school_id=ob.school_id AND ex.calendar_date=days.class_date
-          AND (ex.exception_type='CLOSED' OR (ex.exception_type='CLASS_SUSPENSION' AND (ex.suspension_time IS NULL OR p.end_time>ex.suspension_time))))
+          AND (ex.exception_type='CLOSED' OR (ex.exception_type='CLASS_SUSPENSION' AND suspension_overlaps(ex.suspension_time,ex.resumption_time,p.start_time,p.end_time))))
         AND NOT EXISTS(SELECT 1 FROM schedule_day_adjustments a WHERE a.school_id=ob.school_id AND a.period_id=p.period_id AND a.school_date=days.class_date AND a.adjustment_type='CANCEL')
        ON CONFLICT(school_id,request_id,period_id,class_date) DO NOTHING
        RETURNING coverage_id`,[req.auth.schoolId,req.params.id]);
@@ -1691,7 +1691,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
        AND (days.class_date::date+p.start_time) AT TIME ZONE 'Asia/Manila'<GREATEST(ob.ends_at,COALESCE(CASE WHEN ob.completion_status='VERIFIED' THEN ob.completion_at END,ob.ends_at))
        AND (days.class_date::date+p.end_time) AT TIME ZONE 'Asia/Manila'>ob.starts_at
        AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ex WHERE ex.school_id=ob.school_id AND ex.calendar_date=days.class_date
-         AND (ex.exception_type='CLOSED' OR (ex.exception_type='CLASS_SUSPENSION' AND (ex.suspension_time IS NULL OR p.end_time>ex.suspension_time))))
+         AND (ex.exception_type='CLOSED' OR (ex.exception_type='CLASS_SUSPENSION' AND suspension_overlaps(ex.suspension_time,ex.resumption_time,p.start_time,p.end_time))))
        AND NOT EXISTS(SELECT 1 FROM schedule_day_adjustments a WHERE a.school_id=ob.school_id AND a.period_id=p.period_id AND a.school_date=days.class_date AND a.adjustment_type='CANCEL')
       ON CONFLICT(school_id,request_id,period_id,class_date) DO NOTHING`,[req.auth.schoolId,req.params.id]);
     }

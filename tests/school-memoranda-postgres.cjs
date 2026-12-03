@@ -313,6 +313,49 @@ async function main(){
    assert.deepEqual(row,{exception_type:'CLASS_SUSPENSION',cutoff:'15:00',dtr_hours:null});
    assert.equal((await call(p,'POST','/api/school-memos',headers)).code,409);
   });
+  await test('combined indefinite directive, named exemptions, prospective amendment and timed resumption',async()=>{
+   const day=offset=>new Date(Date.now()+offset*86400000).toISOString().slice(0,10);
+   const start=day(30),amended=day(31),lift=day(32);
+   const headers={'x-memo-title':'Fictional unified suspension','x-memo-summary':'Fictional typhoon directive','x-memo-category':'CLASS_SUSPENSION',
+    'x-memo-audience':'ALL_USERS','x-memo-effective-date':start,'x-suspension-indefinite':'true','x-suspension-scope':'COMBINED','x-work-arrangement':'REMOTE','x-essential-personnel':gate.id};
+   const plan=await call(p,'POST','/api/school-memos',{...headers,'x-memo-preview':'true'});
+   assert.equal(plan.code,200,JSON.stringify(plan.body));assert.ok(plan.body.personnel>0);
+   assert.equal((await call(p,'POST','/api/school-memos',{...headers,'x-essential-personnel':foreignTeacher.id})).code,400);
+   const first=await call(p,'POST','/api/school-memos',headers);assert.equal(first.code,201,JSON.stringify(first.body));
+   const policy=async(id,date)=>(await pool.query('SELECT arrangement,resumption::text FROM personnel_suspension($1,$2,$3)',[a,id,date])).rows;
+   assert.equal((await policy(teacher.id,start))[0].arrangement,'REMOTE');assert.equal((await policy(gate.id,start)).length,0);
+   const next=await call(p,'POST','/api/school-memos',{...headers,'x-memo-effective-date':amended,'x-work-arrangement':'SUSPENDED','x-replaces-memo':first.body.memoId});
+   assert.equal(next.code,201,JSON.stringify(next.body));
+   assert.equal((await policy(teacher.id,start))[0].arrangement,'REMOTE');assert.equal((await policy(teacher.id,amended))[0].arrangement,'SUSPENDED');
+   const body=JSON.stringify({date:lift,time:'11:00',reason:'Safe to resume'}),json={'Content-Type':'application/json'},path='/api/school-memos/'+next.body.memoId+'/resume';
+   assert.equal((await call(foreignPrincipal,'POST',path,json,body)).code,409);
+   const resumed=await call(p,'POST',path,json,body);assert.equal(resumed.code,200,JSON.stringify(resumed.body));
+   assert.equal((await call(p,'POST',path,json,body)).code,409);
+   assert.equal((await policy(teacher.id,lift))[0].resumption,'11:00:00');assert.equal((await policy(teacher.id,day(33))).length,0);
+   const calendar=await pool.query(`SELECT suspension_overlaps(suspension_time,resumption_time,'10:00','11:00') AS before,
+    suspension_overlaps(suspension_time,resumption_time,'11:00','12:00') AS after FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date=$2`,[a,lift]);
+   assert.deepEqual(calendar.rows,[{before:true,after:false}]);
+   assert.ok((await pool.query("SELECT 1 FROM user_notifications WHERE school_id=$1 AND recipient_id=$2 AND event_key='resume:'||$3::text",[a,teacher.id,next.body.memoId])).rowCount);
+  });
+  await test('personnel-only publication leaves learner timetables eligible',async()=>{
+   const date=new Date(Date.now()+45*86400000).toISOString().slice(0,10);
+   const r=await call(p,'POST','/api/school-memos',{'x-memo-title':'Personnel suspension only','x-memo-summary':'Fictional staff directive','x-memo-category':'CLASS_SUSPENSION',
+    'x-suspension-scope':'PERSONNEL','x-memo-audience':'SCHOOL_STAFF','x-memo-effective-date':date,'x-memo-end-date':date,'x-memo-dismissal-time':'12:00'});
+   assert.equal(r.code,201,JSON.stringify(r.body));
+   assert.equal((await pool.query('SELECT 1 FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date=$2',[a,date])).rowCount,0);
+   assert.equal((await pool.query('SELECT cutoff::text FROM personnel_suspension($1,$2,$3)',[a,teacher.id,date])).rows[0].cutoff,'12:00:00');
+  });
+  await test('historical repair fills missing dates once and preserves an independent closure',async()=>{
+   const id=(await pool.query(`INSERT INTO school_memoranda(school_id,published_by,title,summary,category,audience,effective_date,end_date)
+    VALUES($1,$2,'Historical fixture','Synthetic','CLASS_SUSPENSION','ALL_USERS','2020-08-03','2020-08-04') RETURNING memo_id`,[b,foreignPrincipal.id])).rows[0].memo_id;
+   await pool.query("INSERT INTO school_calendar_exceptions(school_id,calendar_date,title,exception_type) VALUES($1,'2020-08-04','Existing holiday','CLOSED')",[b]);
+   const migration=readFileSync(path.join(__dirname,'../migrations/117_suspension_policy.sql'),'utf8');
+   const repair=migration.slice(migration.indexOf('UPDATE school_memoranda m'),migration.indexOf('CREATE FUNCTION personnel_suspension'));
+   await pool.query(repair);await pool.query(repair);
+   const result=await pool.query("SELECT exception_type,memo_id FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date BETWEEN '2020-08-03' AND '2020-08-04' ORDER BY calendar_date",[b]);
+   assert.deepEqual(result.rows,[{exception_type:'CLASS_SUSPENSION',memo_id:id},{exception_type:'CLOSED',memo_id:null}]);
+   assert.equal((await pool.query("SELECT 1 FROM school_memo_audit WHERE school_id=$1 AND memo_id=$2 AND action='RECONCILED'",[b,id])).rowCount,1);
+  });
   console.log('MEMORANDA E2E PASS: '+assertions+' grouped assertions; fictional accounts; real HTTP, sessions, SQL, files and notifications; isolated DB.');
  }finally{
   if(srv)await new Promise(resolve=>srv.close(resolve));

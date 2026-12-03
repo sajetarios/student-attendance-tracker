@@ -86,10 +86,10 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
    const schoolId=req.auth.schoolId;
    try{
     const [staff,schedules,defaults,gate,dtr,ob,calendar,documented,dtrMemos,offline]=await Promise.all([
-     pool.query(`SELECT user_id AS "userId",display_name AS "displayName",role
+     pool.query(`SELECT user_id AS "userId",display_name AS "displayName",role,(SELECT COALESCE(to_char(cutoff,'HH24:MI'),'00:00') FROM personnel_suspension($1,user_id,$2)) AS "waivedFrom",(SELECT to_char(resumption,'HH24:MI') FROM personnel_suspension($1,user_id,$2)) AS "resumption"
       FROM school_users WHERE school_id=$1 AND active=TRUE
        AND role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL')
-      ORDER BY display_name`,[schoolId]),
+      ORDER BY display_name`,[schoolId,date]),
      pool.query(`SELECT staff_user_id AS "staffUserId",workdays,
        regular_hours AS "regularHours",saturday_hours AS "saturdayHours"
        FROM staff_form48_employee_schedules WHERE school_id=$1`,[schoolId]),
@@ -402,7 +402,7 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
    if(req.auth?.type!=='SCHOOL_USER'||req.auth.role!=='SCHOOL_ADMIN')return res.status(403).json({error:'School Administrator required.'});
    try{
     const staff=await pool.query(
-     `SELECT user_id AS "userId",display_name AS "displayName",role
+     `SELECT user_id AS "userId",display_name AS "displayName",role,(SELECT COALESCE(to_char(cutoff,'HH24:MI'),'00:00') FROM personnel_suspension($1,user_id,$2)) AS "waivedFrom",(SELECT to_char(resumption,'HH24:MI') FROM personnel_suspension($1,user_id,$2)) AS "resumption"
        FROM school_users WHERE school_id=$1
        AND role IN ('SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER','PRINCIPAL')
        ORDER BY display_name ASC`,[req.auth.schoolId]);

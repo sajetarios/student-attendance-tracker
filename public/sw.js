@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v548-provisional-class-coverage";
+const CACHE = "attendigo-v549-suspension-resumption";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.

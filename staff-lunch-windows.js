@@ -39,6 +39,8 @@ function scheduleDecision({date,slot,time,settings,calendar=[],adjustments=[]}){
 }
 async function officialScheduleDecision(client,{schoolId,staffUserId,date,slot,time}){
  const monthly=await client.query('SELECT workdays,regular_hours AS "regularHours",saturday_hours AS "saturdayHours",day_reviews AS "dayReviews" FROM staff_form48_monthly_reviews WHERE school_id=$1 AND staff_user_id=$2 AND report_month=date_trunc(\'month\',$3::date)::date',[schoolId,staffUserId,date]);
+ const waived=await client.query('SELECT arrangement FROM personnel_suspension($1,$2,$3) WHERE (cutoff IS NULL OR cutoff<=$4::time) AND (resumption IS NULL OR $4::time<resumption)',[schoolId,staffUserId,date,time]);
+ if(waived.rowCount)return 'PERSONNEL_SUSPENSION';
  const saved=monthly.rows[0]||null;
  const employee=await getEmployeeForm48Schedule(client,schoolId,staffUserId);
  const defaults=await getSchoolForm48Defaults(client,schoolId);

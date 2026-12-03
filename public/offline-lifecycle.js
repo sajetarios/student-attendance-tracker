@@ -776,7 +776,7 @@
       (snapshotData.teacher.finalizations || []).filter(f => f.finalized).map(f => String(f.periodId))
     );
     const suspended = snapshotData.calendarException &&
-      (snapshotData.calendarException.type === 'CLOSED' || snapshotData.calendarException.type === 'CLASS_SUSPENSION');
+      (snapshotData.calendarException.type === 'CLOSED' || (snapshotData.calendarException.type === 'CLASS_SUSPENSION'&&!snapshotData.calendarException.resumptionTime&&!snapshotData.calendarException.suspensionTime));
 
     const allPeriods = snapshotData.teacher.periods;
     const eligibleCandidates = [];
