@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v549-suspension-resumption";
+const CACHE = "attendigo-v550-suspension-correction";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -154,6 +154,7 @@ const SHELL = [
   "/teacher-teaching-overview.css?v=3",
   "/teacher-teaching-overview.js?v=4",
   "/form48-report.js?v=27",
+  "/form48-report.js?v=28",
   "/missing-scan-ui.js?v=8",
   "/missing-scan-ui.css?v=4",
   "/form48-intelligence.js?v=6",
@@ -250,11 +251,13 @@ const SHELL = [
   "/principal-dashboard.js?v=33",
   "/principal-dashboard.js?v=34",
   "/principal-dashboard.js?v=35",
+  "/principal-dashboard.js?v=36",
   "/principal-trusted-campus.js?v=4",
   "/campus-location-ui.css?v=1",
   "/principal-dashboard.css?v=18",
   "/school-memos.css?v=1",
   "/school-memo-banner.js?v=9",
+  "/school-memo-banner.js?v=10",
   "/school-memo-banner.css?v=9",
   "/school-memos-redirect.js?v=1",
   "/responsive.css?v=0.8.3",

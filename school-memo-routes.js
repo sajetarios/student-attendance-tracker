@@ -91,6 +91,10 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
      m.suspension_scope AS "suspensionScope",m.work_arrangement AS "workArrangement",($2='SCHOOL_USER' AND $3::uuid=ANY(m.essential_ids)) AS "essentialPersonnel",
      to_char(m.resumed_on,'YYYY-MM-DD') AS "resumedOn",to_char(m.resumed_at_time,'HH24:MI') AS "resumedTime",to_char(m.suspension_start,'HH24:MI') AS "policyStart",
      CASE WHEN EXISTS(SELECT 1 FROM school_users viewer WHERE viewer.school_id=m.school_id AND viewer.user_id=$3 AND viewer.role='PRINCIPAL' AND $2='SCHOOL_USER') THEN m.essential_ids ELSE NULL END AS "essentialIds",
+     (SELECT a.audit_id::text FROM school_memo_audit a WHERE a.school_id=m.school_id AND a.memo_id=m.memo_id
+      AND a.action='RECONCILED' AND a.detail->>'kind'='SUSPENSION_CORRECTION' ORDER BY a.created_at DESC,a.audit_id DESC LIMIT 1) AS "correctionRevision",
+     (SELECT a.detail->>'reason' FROM school_memo_audit a WHERE a.school_id=m.school_id AND a.memo_id=m.memo_id
+      AND a.action='RECONCILED' AND a.detail->>'kind'='SUSPENSION_CORRECTION' ORDER BY a.created_at DESC,a.audit_id DESC LIMIT 1) AS "correctionReason",
      m.dtr_hours AS "dtrHours",m.class_period_minutes AS "classPeriodMinutes",m.filename,
      m.published_at AS "publishedAt",m.archived_at AS "archivedAt",u.display_name AS "publisher",
      a.acknowledged_at AS "acknowledgedAt",
@@ -262,6 +266,37 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
  app.get('/api/suspension-personnel',...principal,async(req,res)=>{
   try{const result=await pool.query("SELECT user_id AS id,display_name AS name FROM school_users WHERE school_id=$1 AND active AND role<>'PARENT' ORDER BY display_name,user_id",[req.auth.schoolId]);
    return privateResponse(res).json({personnel:result.rows});}catch(e){return fail(res,e);}
+ });
+ app.post('/api/school-memos/:id/correct-suspension',...principal,async(req,res)=>{
+  privateResponse(res);
+  const b=req.body||{},reason=cleaned(b.reason,500),date=b.date,endDate=b.endDate||null,cutoff=b.cutoff||null;
+  if(!UUID.test(req.params.id)||!reason||reason.length>500||!validDate(date)||Number(date.slice(0,4))<2000||Number(date.slice(0,4))>2100||
+     (endDate&&(!validDate(endDate)||endDate<date||durationDays(date,endDate)>366))||
+     (cutoff&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(cutoff))||
+     !['LEARNERS','PERSONNEL','COMBINED'].includes(b.scope)||
+     !['SUSPENDED','REMOTE'].includes(b.arrangement)||
+     !Array.isArray(b.essential)||b.essential.some(id=>typeof id!=='string'||!UUID.test(id))||
+     (b.expectedRevision!==null&&!UUID.test(b.expectedRevision||''))||b.confirmed!==true)
+   return res.status(400).json({error:'Confirm the correct suspension scope, dates, work arrangement, and official reason.'});
+  let policy;
+  try{policy=suspension.readPolicy({'x-suspension-scope':b.scope,'x-work-arrangement':b.arrangement,'x-essential-personnel':b.essential.join(',')});}
+  catch(e){return res.status(400).json({error:e.message});}
+  const db=await pool.connect(),{schoolId,userId}=req.auth;
+  try{
+   await db.query('BEGIN');await suspension.lockSchool(db,schoolId);
+   const result=await suspension.correctPolicy(db,schoolId,userId,req.params.id,{...policy,date,endDate,cutoff,reason,expectedRevision:b.expectedRevision});
+   if(!result.alreadyCurrent){
+    const scopeText={LEARNERS:'Classes only; personnel attendance unchanged',PERSONNEL:'Personnel work only',COMBINED:'Classes and personnel work'}[result.after.scope];
+    const body=(scopeText+(result.after.arrangement==='REMOTE'?' · Remote work':result.after.arrangement==='SUSPENDED'?' · Work suspended':'')+
+     ' · '+date+(endDate?' to '+endDate:' until lifted')+(cutoff?' from '+cutoff:' · full day')+' · '+reason).slice(0,280);
+    await db.query(`INSERT INTO user_notifications(school_id,recipient_kind,recipient_id,event_key,category,title,body,request_type,request_id,status,action_url)
+     SELECT school_id,recipient_kind,recipient_id,'memo-correction:'||$3::text,'SYSTEM',$4,$5,'MEMORANDUM',request_id,'PUBLISHED',action_url
+     FROM user_notifications WHERE school_id=$1 AND request_id=$2 AND event_key='memo:'||request_id
+     ON CONFLICT(recipient_kind,recipient_id,event_key) DO NOTHING`,[schoolId,req.params.id,result.revision,'Suspension corrected: '+result.title,body]);
+   }
+   await db.query('COMMIT');
+   return res.json({corrected:!result.alreadyCurrent,alreadyCurrent:result.alreadyCurrent,notice:result.alreadyCurrent?'The suspension is already up to date.':'Suspension corrected. Regenerate reports to use the corrected policy. Actual attendance, approvals and original publication history are preserved.'});
+  }catch(e){await db.query('ROLLBACK').catch(()=>{});if(e.policyStatus)return res.status(e.policyStatus).json({error:e.message});return fail(res,e);}finally{db.release();}
  });
  app.post('/api/school-memos/:id/resume',...principal,async(req,res)=>{
   const time=req.body?.time||null;

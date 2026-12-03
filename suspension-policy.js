@@ -13,7 +13,7 @@ function readPolicy(headers){
 }
 const lockSchool=(db,school)=>db.query('SELECT pg_advisory_xact_lock(hashtext($1::text),16016)',[school]);
 async function project(db,school,id){
- await db.query(`INSERT INTO school_calendar_exceptions(school_id,calendar_date,title,exception_type,notes,created_by_user_id,suspension_time,memo_id,updated_at,resumption_time)
+ return db.query(`INSERT INTO school_calendar_exceptions(school_id,calendar_date,title,exception_type,notes,created_by_user_id,suspension_time,memo_id,updated_at,resumption_time)
  SELECT m.school_id,d::date,left(m.title,140),'CLASS_SUSPENSION',left(m.summary,500),m.published_by,m.suspension_start,m.memo_id,m.published_at,CASE WHEN d::date=m.resumed_on THEN m.resumed_at_time END
  FROM school_memoranda m CROSS JOIN LATERAL generate_series(m.effective_date,
  LEAST(COALESCE(m.end_date,GREATEST(m.effective_date,(NOW() AT TIME ZONE 'Asia/Manila')::date)+366),m.resumed_on-CASE WHEN m.resumed_at_time IS NULL THEN 1 ELSE 0 END),interval '1 day') d
@@ -50,10 +50,10 @@ async function planPolicy(db,school,date,end,cutoff,p){
   if(staff.rowCount!==p.essential.length)throw problem('Select active personnel from this school.');
  }
  const clash=await db.query(`SELECT 1 FROM school_memoranda WHERE school_id=$1 AND suspension_scope IS NOT NULL
- AND archived_at IS NULL AND effective_date<=COALESCE($3::date,'infinity'::date)
+ AND archived_at IS NULL AND ($5::uuid IS NULL OR memo_id<>$5::uuid) AND effective_date<=COALESCE($3::date,'infinity'::date)
  AND LEAST(COALESCE(end_date,'infinity'::date),resumed_on-CASE WHEN resumed_at_time IS NULL THEN 1 ELSE 0 END)>=$2::date AND (suspension_scope=$4 OR suspension_scope='COMBINED' OR $4='COMBINED')
  UNION ALL SELECT 1 FROM school_calendar_exceptions WHERE school_id=$1 AND $4<>'PERSONNEL'
- AND exception_type<>'CLOSED' AND calendar_date BETWEEN $2::date AND COALESCE($3::date,'infinity'::date) LIMIT 1`,[school,date,end||null,p.scope]);
+ AND exception_type<>'CLOSED' AND ($5::uuid IS NULL OR memo_id IS DISTINCT FROM $5::uuid) AND calendar_date BETWEEN $2::date AND COALESCE($3::date,'infinity'::date) LIMIT 1`,[school,date,end||null,p.scope,p.excludeMemo||null]);
  if(clash.rowCount)throw problem('Another directive or calendar exception covers this period. Amend the existing directive or adjust the dates.',409);
  const result=await db.query(`SELECT
  (SELECT count(*)::int FROM school_users WHERE school_id=$1 AND active AND role<>'PARENT' AND NOT(user_id=ANY($2::uuid[]))) AS personnel,
@@ -68,4 +68,48 @@ async function planPolicy(db,school,date,end,cutoff,p){
  [school,p.essential,date,end||null,cutoff||null]);
  return {personnel:p.scope==='LEARNERS'?0:result.rows[0].personnel,periods:p.scope==='PERSONNEL'?0:result.rows[0].periods};
 }
-module.exports={readPolicy,endPolicy,project,planPolicy,lockSchool,refreshIndefinite,problem};
+// A correction is a Principal-authorized repair of an incorrectly recorded directive,
+ // not a new publication or prospective resumption. Caller holds the school transaction lock.
+ async function correctPolicy(db,school,actor,id,input){
+  const found=await db.query(`SELECT m.title,m.audience,m.suspension_scope AS scope,m.work_arrangement AS arrangement,
+   to_char(m.effective_date,'YYYY-MM-DD') AS date,to_char(m.end_date,'YYYY-MM-DD') AS "endDate",
+   to_char(m.suspension_start,'HH24:MI') AS cutoff,m.essential_ids AS essential,
+   m.archived_at,m.resumed_on,
+   (SELECT a.audit_id::text FROM school_memo_audit a WHERE a.school_id=m.school_id AND a.memo_id=m.memo_id
+    AND a.action='RECONCILED' AND a.detail->>'kind'='SUSPENSION_CORRECTION'
+    ORDER BY a.created_at DESC,a.audit_id DESC LIMIT 1) AS revision
+   FROM school_memoranda m WHERE m.school_id=$1 AND m.memo_id=$2 AND m.category='CLASS_SUSPENSION' FOR UPDATE OF m`,[school,id]);
+  const old=found.rows[0];
+  if(!old||old.archived_at)throw problem('Published suspension not found in this school.',404);
+  if(old.resumed_on)throw problem('This suspension has already been lifted. Its recorded resumption must be preserved; use the existing review process.',409);
+  if((old.revision||null)!==input.expectedRevision)throw problem('The directive was corrected by another session. Refresh the memorandum and try again.',409);
+  if(input.scope!=='PERSONNEL'&&old.audience!=='ALL_USERS')throw problem('A learner suspension must be issued to all school users. Use an appropriately addressed directive.',409);
+  const before={scope:old.scope,arrangement:old.arrangement,date:old.date,endDate:old.endDate,cutoff:old.cutoff,essential:[...(old.essential||[])].sort()};
+  const after={scope:input.scope,arrangement:input.scope==='LEARNERS'?null:input.arrangement,date:input.date,endDate:input.endDate,cutoff:input.cutoff,essential:[...input.essential].sort()};
+  const classChanged=(before.scope==='PERSONNEL')!==(after.scope==='PERSONNEL')||
+   before.date!==after.date||before.endDate!==after.endDate||before.cutoff!==after.cutoff;
+  if(classChanged){
+   const linked=await db.query('SELECT 1 FROM schedule_day_adjustments WHERE school_id=$1 AND memo_id=$2 LIMIT 1',[school,id]);
+   if(linked.rowCount)throw problem('This memorandum has individual class schedule changes. Resolve those linked adjustments before correcting the learner schedule.',409);
+  }
+  await planPolicy(db,school,after.date,after.endDate,after.cutoff,{scope:after.scope,essential:after.essential,excludeMemo:id});
+  const previousCalendar=await db.query(`SELECT calendar_date::text AS date,to_char(suspension_time,'HH24:MI') AS cutoff
+    FROM school_calendar_exceptions WHERE school_id=$1 AND memo_id=$2 AND exception_type='CLASS_SUSPENSION' ORDER BY calendar_date`,[school,id]);
+  const changed=JSON.stringify(before)!==JSON.stringify(after);
+  if(changed)await db.query(`UPDATE school_memoranda SET suspension_scope=$3,work_arrangement=$4,
+    effective_date=$5::date,end_date=$6::date,suspension_start=$7::time,essential_ids=$8::uuid[]
+    WHERE school_id=$1 AND memo_id=$2`,[school,id,after.scope,after.arrangement,after.date,after.endDate,after.cutoff,after.essential]);
+  const removed=await db.query(`DELETE FROM school_calendar_exceptions WHERE school_id=$1 AND memo_id=$2
+    AND exception_type='CLASS_SUSPENSION' AND ($3='PERSONNEL' OR calendar_date<$4::date OR ($5::date IS NOT NULL AND calendar_date>$5::date))`,[school,id,after.scope,after.date,after.endDate]);
+  const updated=await db.query(`UPDATE school_calendar_exceptions SET suspension_time=$3::time,updated_at=NOW()
+    WHERE school_id=$1 AND memo_id=$2 AND exception_type='CLASS_SUSPENSION' AND suspension_time IS DISTINCT FROM $3::time`,[school,id,after.cutoff]);
+  const projected=await project(db,school,id);
+  if(!changed&&!removed.rowCount&&!updated.rowCount&&!projected.rowCount)return {alreadyCurrent:true,title:old.title};
+  const audit=await db.query(`INSERT INTO school_memo_audit(school_id,memo_id,actor_user_id,action,detail)
+   VALUES($1,$2,$3,'RECONCILED',$4::jsonb) RETURNING audit_id::text AS revision`,[school,id,actor,JSON.stringify({
+    kind:'SUSPENSION_CORRECTION',reason:input.reason,before,after,previousCalendar:previousCalendar.rows,
+    removedCalendar:removed.rowCount,updatedCalendar:updated.rowCount,addedCalendar:projected.rowCount
+   })]);
+  return {title:old.title,revision:audit.rows[0].revision,after,alreadyCurrent:false};
+ }
+ module.exports={readPolicy,endPolicy,project,planPolicy,lockSchool,refreshIndefinite,problem,correctPolicy};

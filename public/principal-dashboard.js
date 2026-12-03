@@ -1560,7 +1560,73 @@
   }catch(error){status.textContent=errorText(error);}
   finally{button.disabled=false;}
  }
+ function appendCorrectionAction(actions,memo){
+  if(memo.archivedAt||memo.resumedOn||memo.category!=='CLASS_SUSPENSION')return;
+  const panel=make('details','principal-record-item'),heading=make('summary',null,'Correct published suspension');
+  const form=make('form','principal-sdo-form');
+  const hint=make('p','source-note','Correct a mistake in this published directive, including earlier dates. Do not use this to announce a new suspension or resumption. Original memorandum, receipts, actual scans and approval history stay intact.');
+  const field=(label,control)=>{const wrap=make('label',null,label);wrap.append(control);form.append(wrap);return control;};
+  const select=(options,value)=>{const el=make('select');for(const [id,label] of options)el.add(new Option(label,id));el.value=value;return el;};
+  const input=(type,value)=>{const el=make('input');el.type=type;el.value=value||'';return el;};
+  form.append(hint);
+  const scope=field('Who was officially affected?',select([['','Choose the correct scope'],['LEARNERS','Learners only'],['PERSONNEL','Personnel work only'],['COMBINED','Learners and personnel']],memo.suspensionScope||''));
+  scope.required=true;
+  const start=field('Effective start date',input('date',memo.effectiveDate));start.required=true;
+  const indefinite=input('checkbox','');indefinite.checked=Boolean(memo.suspensionScope&&!memo.endDate);
+  field('Until lifted (no end date)',indefinite);
+  const end=field('Effective end date (inclusive)',input('date',memo.endDate));
+  const cutoff=field('Start time (blank for full-day suspension)',input('time',memo.policyStart||memo.suspensionTime));
+  const arrangement=field('Personnel work arrangement',select([['SUSPENDED','Work suspended'],['REMOTE','Remote work — on-site attendance waived']],memo.workArrangement||'SUSPENDED'));
+  const essential=field('Essential personnel still reporting on-site',make('select'));essential.multiple=true;essential.size=5;
+  const reason=field('Official reason for correction',make('textarea'));reason.required=true;reason.maxLength=500;reason.rows=3;
+  const feedback=make('p','source-note');feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
+  const save=make('button','refresh-button','Review and save correction');save.type='submit';
+  let loaded=false,loading=false;
+  function sync(){
+   const personnel=scope.value==='PERSONNEL'||scope.value==='COMBINED';
+   arrangement.parentElement.hidden=!personnel;essential.parentElement.hidden=!personnel;
+   end.disabled=indefinite.checked;end.required=!indefinite.checked;end.min=start.value;
+   save.disabled=personnel&&!loaded;
+  }
+  async function loadEssential(){
+   if(loaded||loading)return;
+   loading=true;feedback.textContent='Loading eligible personnel…';
+   try{
+    const r=await fetch('/api/suspension-personnel',{credentials:'same-origin',cache:'no-store'});
+    const data=await r.json();if(!r.ok)throw Error(data.error||'Unable to load personnel.');
+    essential.replaceChildren();
+    for(const person of data.personnel||[]){const option=new Option(person.name,person.id);option.selected=(memo.essentialIds||[]).includes(person.id);essential.add(option);}
+    loaded=true;feedback.textContent='Confirm any essential personnel who must still report.';
+   }catch(e){feedback.textContent=errorText(e)+' Close and reopen this panel to retry.';}
+   finally{loading=false;sync();}
+  }
+  panel.addEventListener('toggle',()=>{if(panel.open&&scope.value!=='LEARNERS')void loadEssential();});
+  scope.addEventListener('change',()=>{sync();if(scope.value!=='LEARNERS')void loadEssential();});
+  start.addEventListener('change',sync);indefinite.addEventListener('change',sync);
+  form.append(save,feedback);panel.append(heading,form);actions.append(panel);sync();
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();if(save.disabled||!form.reportValidity())return;
+   const staffAffected=scope.value!=='LEARNERS';
+   const payload={scope:scope.value,date:start.value,endDate:indefinite.checked?null:end.value,cutoff:cutoff.value||null,
+    arrangement:staffAffected?arrangement.value:'SUSPENDED',essential:staffAffected?Array.from(essential.selectedOptions,o=>o.value):[],
+    reason:reason.value.trim(),expectedRevision:memo.correctionRevision||null,confirmed:true};
+   if(!payload.reason){feedback.textContent='Enter the official reason for the correction.';return;}
+   const label=scope.selectedOptions[0].textContent;
+   const message='Correct this same published memorandum to '+label+' for '+payload.date+(payload.endDate?' through '+payload.endDate:' until lifted')+
+    (payload.cutoff?' starting '+payload.cutoff:' (full day)')+(staffAffected?' · '+arrangement.selectedOptions[0].textContent+' · '+payload.essential.length+' essential personnel':' · Normal personnel DTR requirements')+
+    '? This can change historical attendance requirements. Confirm only if the original official directive supports these details. Actual punches and approved requests will not be altered.';
+   if(!await window.AppDialog.confirm(message,{title:'Confirm suspension correction',confirmText:'Save authorized correction'}))return;
+   save.disabled=true;feedback.textContent='Saving correction…';
+   try{
+    const r=await fetch('/api/school-memos/'+encodeURIComponent(memo.memoId)+'/correct-suspension',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const data=await r.json();if(!r.ok)throw Error(data.error||'Correction failed.');
+    feedback.textContent=data.notice;status(data.notice);await loadMemoAdmin();void loadWorkspace();void window.AttendigoSchoolMemos?.refresh?.();
+   }catch(e){feedback.textContent=errorText(e);sync();}
+  });
+ }
  function appendSuspensionActions(actions,memo,openComposer){
+     appendCorrectionAction(actions,memo);
+     if(!memo.suspensionScope||memo.resumedOn)return;
      const amend=make('button','quiet-button','Extend or amend');
      amend.type='button';amend.onclick=async()=>{
       openComposer?.();
@@ -1645,7 +1711,8 @@
       void loadMemoAdmin();void loadWorkspace();void window.AttendigoSchoolMemos?.refresh?.({published:true});
      }catch(e){status(errorText(e),'error');revoke.disabled=false;}
     });
-    if(memo.suspensionScope&&!memo.resumedOn){
+    if(memo.correctionReason)item.append(make('p','source-note','Corrected directive: '+memo.correctionReason));
+    if(memo.category==='CLASS_SUSPENSION'&&!memo.resumedOn&&!memo.archivedAt){
      appendSuspensionActions(actions,memo);
     }else if(!memo.suspensionScope)actions.append(revoke);
     item.append(actions);host.append(item);

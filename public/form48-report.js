@@ -73,7 +73,13 @@
    '</div>':'';
   const suspended=new Map();
   for(const row of analysis.assessments||[]){
-   if(!row.suspension)continue;
+   if(!row.suspension){
+    if(row.calendarException==='CLASS_SUSPENSION'){
+     const label='Class suspension · Personnel attendance requirements unchanged';
+     if(!suspended.has(label))suspended.set(label,[]);suspended.get(label).push(row.day);
+    }
+    continue;
+   }
    const label=(row.suspension.arrangement==='REMOTE'?'Remote work':'Work suspended')+(row.suspension.cutoff?' from '+row.suspension.cutoff:'')+(row.suspension.resumption?' until '+row.suspension.resumption:'')+' · '+row.suspension.title;
    if(!suspended.has(label))suspended.set(label,[]);suspended.get(label).push(row.day);
   }

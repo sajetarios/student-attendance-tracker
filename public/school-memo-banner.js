@@ -235,6 +235,7 @@
   else if(calType==='SHORTENED_DAY')details.append(make('span',null,'Early dismissal'+(memo.dismissalTime?' at '+memo.dismissalTime:'')+' · Personnel DTR unchanged'));
   else if(calType==='CLOSED')details.append(make('span',null,'School closure / holiday directive'));
   else details.append(make('span',null,'Announcement only · No DTR changes'));
+  if(memo.correctionReason)details.append(make('span',null,'Corrected directive: '+memo.correctionReason+' · Original publication and acknowledgment history retained'));
   details.append(make('span',null,memo.filename?'Attachment: '+memo.filename:'No attachment'));
   record.append(details);
   const actions=make('div','attendigo-memo-actions');
@@ -261,7 +262,7 @@
    const report=make('p','attendigo-memo-receipts');
    show.addEventListener('click',()=>void receipts(memo,show,report));
    actions.append(show);
-   if(memo.suspensionScope&&!memo.archivedAt&&!memo.resumedOn){
+   if(memo.category==='CLASS_SUSPENSION'&&!memo.archivedAt&&!memo.resumedOn){
     window.AttendigoPrincipalSuspension?.appendActions(actions,memo,()=>panel.querySelector('.attendigo-memo-create')?.click());
    }else if(!memo.archivedAt){
     const isOperational=Boolean(memo.dtrHours||memo.classPeriodMinutes||calType);
