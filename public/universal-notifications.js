@@ -110,14 +110,16 @@
       const out = await res.json().catch(() => ({}));
       if (!res.ok) throw Error(res.status === 401 ? 'Session expired. Sign in again.' : out.error || 'Could not save coverage response.');
       const message = out.status === 'ACCEPTED'
-        ? 'Coverage accepted. Your teaching schedule has been updated.'
-        : out.status === 'DECLINED'
-          ? 'Coverage declined. Your Department Head has been notified.'
-          : out.status === 'EXPIRED'
-            ? 'This coverage request expired before class started.'
-            : out.status === 'UNAVAILABLE'
-              ? 'This coverage slot is no longer available. Your Department Head has been notified.'
-              : 'Coverage response recorded.';
+        ? 'Confirmed coverage. Your teaching schedule has been updated.'
+        : out.status === 'PROVISIONAL_ACCEPTED'
+          ? 'Accepted — awaiting official approval. Your teaching schedule will update automatically once official approval is recorded.'
+          : out.status === 'DECLINED'
+            ? 'Coverage declined. Your Department Head has been notified.'
+            : out.status === 'EXPIRED'
+              ? 'This coverage request expired before class started.'
+              : out.status === 'UNAVAILABLE'
+                ? 'This coverage slot is no longer available. Your Department Head has been notified.'
+                : 'Coverage response recorded.';
       if (statusTarget) statusTarget.textContent = message;
       else actionStatus(message);
       document.dispatchEvent(new Event('attendigo:requests-changed'));
@@ -137,6 +139,7 @@
   function statusText(item){
     const status=String(item.status||'');
     if(String(item.requestType||'').toUpperCase()==='LEAVE')return ({PENDING_HEAD:'Awaiting Department Head Recommendation',PENDING_ADMIN:'Awaiting Principal Approval',PENDING_EXTERNAL:'Awaiting Official Approval',REJECTED:'Disapproved',DECLINED_HEAD:'Declined by Department Head',CANCELLED:'Withdrawn'}[status]||status.replace(/_/g,' '));
+    if(String(item.requestType||'').toUpperCase()==='COVERAGE_ACK')return ({PENDING:'Awaiting teacher response',PROVISIONAL_ACCEPTED:'Accepted — awaiting official approval',ACCEPTED:'Confirmed coverage',DECLINED:'Declined — replacement needed',UNAVAILABLE:'Unavailable — replacement needed',EXPIRED:'Expired',CANCELLED:'Cancelled'}[status]||status.replace(/_/g,' '));
     return status.replace(/_/g,' ');
   }
   function destination(item){
@@ -370,7 +373,8 @@
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'universal-notice' + (!item.readAt ? ' is-unread' : '');
-    const glyph = item.status === 'APPROVED' || item.status === 'ACCEPTED' ? '✓' : item.status === 'REJECTED' || item.status === 'DECLINED' ? '!' :
+    const glyph = item.status === 'APPROVED' || item.status === 'ACCEPTED' || item.status === 'PROVISIONAL_ACCEPTED' ? '✓' :
+      item.status === 'REJECTED' || item.status === 'DECLINED' || item.status === 'UNAVAILABLE' || item.status === 'EXPIRED' ? '!' :
       item.category === 'SYSTEM' ? '⚙' : item.category === 'APPROVAL' ? '⌛' : '●';
     button.append(text('span', 'universal-notice-icon', glyph));
     const content = text('span', 'universal-notice-content', '');

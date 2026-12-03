@@ -1,7 +1,15 @@
 (()=>{'use strict';
  const allowed=['TEACHER','DEPARTMENT_HEAD'];let host,eyebrow,headingTitle,list,feedback,loading=false,active=false,expanded=false,lastSignature='';
  const make=(tag,text,cls)=>{const node=document.createElement(tag);if(text)node.textContent=text;if(cls)node.className=cls;return node;};
- const labels={PENDING:'Awaiting response',ACCEPTED:'Coverage accepted',DECLINED:'Declined — reassign',EXPIRED:'Expired — review class',CANCELLED:'Cancelled',UNAVAILABLE:'Unavailable — reassign'};
+ const labels={
+  PENDING:'Awaiting teacher response',
+  PROVISIONAL_ACCEPTED:'Accepted — awaiting official approval',
+  ACCEPTED:'Confirmed coverage',
+  DECLINED:'Declined — replacement needed',
+  EXPIRED:'Expired',
+  CANCELLED:'Cancelled',
+  UNAVAILABLE:'Unavailable — replacement needed'
+ };
  const clock=value=>{const [h,m]=String(value).split(':').map(Number);if(!Number.isFinite(h)||!Number.isFinite(m))return String(value||'');return (h%12||12)+':'+String(m).padStart(2,'0')+(h>=12?' PM':' AM');};
  async function request(url,options={}){const r=await fetch(url,{credentials:'same-origin',cache:'no-store',...options});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Coverage requests are unavailable.');return d;}
  function button(text,cls,action){const b=make('button',text,cls);b.type='button';b.addEventListener('click',action);return b;}
@@ -18,7 +26,7 @@
   const copy=make('div');
   eyebrow=make('span','Action required','class-cover-eyebrow');eyebrow.hidden=true;
   headingTitle=make('h3','Class coverage requests');headingTitle.tabIndex=-1;
-  copy.append(eyebrow,headingTitle,make('p','Confirm your availability before the class starts. Your teaching schedule updates only after you accept.'));
+  copy.append(eyebrow,headingTitle,make('p','Respond before the class starts. Accepted requests activate on your teaching schedule automatically once official approval is recorded.'));
   heading.append(copy,button('Refresh','outline-button',()=>void refresh(true)));
   list=make('div',null,'class-cover-list');feedback=make('p',null,'class-cover-feedback');feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
   host.append(heading,feedback,list);anchor.after(host);return true;
@@ -32,7 +40,7 @@
    const offers=(data.offers||[]);
    const actionablePending=offers.filter(o=>o.canRespond&&o.status==='PENDING');
    const pending=offers.filter(o=>o.status==='PENDING');
-   const show=expanded?offers:offers.filter(o=>o.status==='PENDING'||(o.canManage&&['DECLINED','EXPIRED','UNAVAILABLE'].includes(o.status)));
+   const show=expanded?offers:offers.filter(o=>o.status==='PENDING'||o.status==='PROVISIONAL_ACCEPTED'||(o.canManage&&['DECLINED','EXPIRED','UNAVAILABLE'].includes(o.status)));
    host.hidden=!show.length&&!expanded;
    const needsAttention=actionablePending.length>0||offers.some(o=>o.canManage&&['DECLINED','EXPIRED','UNAVAILABLE'].includes(o.status));
    host.classList.toggle('has-pending',needsAttention);
@@ -44,13 +52,18 @@
    list.replaceChildren();
    if(!show.length)list.append(make('p','No coverage requests to respond to.'));
    for(const o of show){
-    const row=make('article',null,'class-cover-row'+(o.status==='PENDING'?' is-pending':'')),copy=make('div',null,'class-cover-copy');
+    const row=make('article',null,'class-cover-row'+(o.status==='PENDING'?' is-pending':o.status==='PROVISIONAL_ACCEPTED'?' is-provisional':'')),copy=make('div',null,'class-cover-copy');
     const sourceLabel=o.source==='OB'?'Official Business':'Leave';
     copy.append(
      make('strong',[o.gradeLevel,o.section,o.periodName].filter(Boolean).join(' · ')||'Scheduled class'),
      make('span',o.classDate+' · '+clock(o.startTime)+'–'+clock(o.endTime)),
      make('span',o.canRespond?'Cover for '+o.originalName+' · Requested by '+o.headName:'Requested teacher: '+o.substituteName+' · Covering '+o.originalName)
     );
+    if(o.status==='PENDING'&&o.parentStatus&&o.parentStatus!=='APPROVED'){
+     copy.append(make('span','Official approval pending — accepting reserves this class provisionally until approved.','class-cover-hint'));
+    }else if(o.status==='PROVISIONAL_ACCEPTED'){
+     copy.append(make('span','Provisional acceptance recorded. Timetable updates automatically after official approval.','class-cover-hint'));
+    }
     const metaRow=make('div',null,'class-cover-meta-row');
     metaRow.append(make('span',sourceLabel,'class-cover-source'));
     const status=make('span',labels[o.status]||o.status,'class-cover-status');status.dataset.status=o.status;
@@ -65,11 +78,13 @@
        const d=await request('/api/class-coverage/requests/'+encodeURIComponent(o.offerId)+'/respond',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({decision})});
        setFeedback(
         d.status==='ACCEPTED'
-         ?'Coverage accepted. Your teaching schedule has been updated for this class.'
-         :d.status==='DECLINED'
-          ?'Coverage declined. Your Department Head has been notified to assign another teacher.'
-          :(labels[d.status]||'Response recorded.'),
-        d.status==='ACCEPTED'?'success':d.status==='UNAVAILABLE'||d.status==='EXPIRED'?'error':''
+         ?'Confirmed coverage. Your teaching schedule has been updated for this class.'
+         :d.status==='PROVISIONAL_ACCEPTED'
+          ?'Accepted — awaiting official approval. Your teaching schedule will update automatically once official approval is recorded.'
+          :d.status==='DECLINED'
+           ?'Coverage declined. Your Department Head has been notified to assign another teacher.'
+           :(labels[d.status]||'Response recorded.'),
+        d.status==='ACCEPTED'||d.status==='PROVISIONAL_ACCEPTED'?'success':d.status==='UNAVAILABLE'||d.status==='EXPIRED'?'error':''
        );
        expanded=true;document.dispatchEvent(new Event('attendigo:requests-changed'));await refresh(true);
       }catch(e){setFeedback(e.message,'error');for(const b of actions.querySelectorAll('button'))b.disabled=false;}

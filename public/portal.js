@@ -1540,6 +1540,7 @@ function coverageStatusLabel(status) {
 
   function coverageDisplayLabel(row) {
     if (row.coverageStatus==='AWAITING_ACCEPTANCE') return 'Awaiting acceptance';
+    if (row.coverageStatus==='AUTHORIZATION_PENDING' && row.coverageAckStatus==='PROVISIONAL_ACCEPTED') return 'Accepted — awaiting official approval';
     if (row.coverageStatus==='ON_LEAVE_UNCOVERED' && row.coverageSource==='OB') return 'Official Business · Needs coverage';
     if (row.coverageStatus==='ON_LEAVE_UNCOVERED' && row.coverageSource==='LEAVE') return 'Leave · Needs coverage';
     if (row.coverageStatus==='COVERED' && row.coverageAckStatus==='ACCEPTED') return 'Coverage accepted';

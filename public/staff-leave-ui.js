@@ -502,7 +502,7 @@
     const classCoverage=['APPROVED','PENDING_HEAD','PENDING_ADMIN','PENDING_EXTERNAL'].includes(r.status)
      ?window.AttendigoLeaveInbox?.coveragePanel(r,{user,call,action,message},{
       propose:user.role==='DEPARTMENT_HEAD'&&r.status==='PENDING_HEAD'&&r.staffUserId!==user.userId,
-      assign:user.role==='DEPARTMENT_HEAD'&&r.status==='APPROVED'&&r.staffUserId!==user.userId
+      assign:user.role==='DEPARTMENT_HEAD'&&['PENDING_ADMIN','PENDING_EXTERNAL','APPROVED'].includes(r.status)&&r.staffUserId!==user.userId
      }):null;
     if(classCoverage)card.append(classCoverage.panel);
     buttons.append(buttonFor('Print prefilled CSC Form No. 6',()=>{

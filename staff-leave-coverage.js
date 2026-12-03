@@ -58,6 +58,7 @@ async function affectedPeriods(db,schoolId,row,session){
     u.display_name AS "effectiveTeacherName",e.coverage_ack_status AS "coverageAckStatus",
     (e.effective_teacher=$2 AND e.adjustment_id IS NULL AND e.department_id=$7
       AND (e.class_date+e.starts) AT TIME ZONE 'Asia/Manila'>clock_timestamp()) AS "canAssign",
+    ((e.class_date+e.starts) AT TIME ZONE 'Asia/Manila'>clock_timestamp()) AS "isUpcoming",
     (e.reason_type='LEAVE' AND e.notes=$8 AND e.effective_teacher<>$2) AS "assignedByRequest"
   FROM effective e LEFT JOIN school_users u ON u.school_id=$1 AND u.user_id=e.effective_teacher
   WHERE (e.original_teacher=$2 OR e.effective_teacher=$2)
@@ -82,7 +83,7 @@ async function availableTeachers(db,schoolId,row,p,reviewerId,excludeOfferId=nul
   AND o.starts_at<(($5::date+$7::time) AT TIME ZONE 'Asia/Manila')
   AND (CASE WHEN o.completion_status='VERIFIED' THEN GREATEST(o.ends_at,o.completion_at) ELSE o.ends_at END)>(($5::date+$6::time) AT TIME ZONE 'Asia/Manila'))
  AND NOT EXISTS(SELECT 1 FROM class_coverage_offers q WHERE q.school_id=u.school_id AND q.substitute_user_id=u.user_id
-  AND q.class_date=$5::date AND q.status='PENDING' AND (q.class_date+q.start_time) AT TIME ZONE 'Asia/Manila'>clock_timestamp()
+  AND q.class_date=$5::date AND q.status IN ('PENDING','PROVISIONAL_ACCEPTED') AND (q.class_date+q.start_time) AT TIME ZONE 'Asia/Manila'>clock_timestamp()
   AND q.start_time<$7::time AND q.end_time>$6::time AND ($8::uuid IS NULL OR q.offer_id<>$8::uuid))
  AND NOT EXISTS(
   SELECT 1 FROM class_periods p
@@ -116,20 +117,49 @@ async function preview(db,schoolId,row,reviewerId,includeCandidates){
  const session=await sessionFor(db,schoolId,row);
  const {periods,limited}=await affectedPeriods(db,schoolId,row,session);
  const coverage=[];
- const offers=row.status==='APPROVED'?await getOffers(db,schoolId,'LEAVE',row.request_id):[];
+ const offers=['PENDING_ADMIN','PENDING_EXTERNAL','APPROVED','REJECTED','CANCELLED'].includes(row.status)
+  ?await getOffers(db,schoolId,'LEAVE',row.request_id):[];
  for(const p of periods){
   const offer=offers.find(o=>o.periodId===p.periodId&&o.classDate===p.classDate);
   const other=p.effectiveTeacherId&&p.effectiveTeacherId!==row.staff_user_id;
   const available=other?await checkTeacherAvailability(db,schoolId,p.effectiveTeacherId,p.classDate,p.startTime,p.endTime):null;
   const covered=!!available?.available;
+  const provisionalAccepted=offer?.status==='PROVISIONAL_ACCEPTED'&&!covered;
   const pending=offer?.status==='PENDING'&&!covered;
+  const hasActiveOffer=pending||provisionalAccepted;
   const pendingLegacy=covered&&p.coverageAckStatus==='PENDING';
   const acknowledged=Boolean(covered&&((offer?.status==='ACCEPTED'&&offer.substituteUserId===p.effectiveTeacherId)||p.coverageAckStatus==='ACCEPTED'));
-  coverage.push({...p,status:pendingLegacy?'AWAITING_ACKNOWLEDGMENT':covered?'COVERED':pending?'AWAITING_ACKNOWLEDGMENT':p.canAssign?'NEEDS_COVERAGE':'REVIEW_REQUIRED',
-    acknowledged,offerStatus:offer?.status||(pendingLegacy?'PENDING':null),offeredSubstituteName:offer?.substituteName||(pendingLegacy?p.effectiveTeacherName:null),
-    canAssign:!!p.canAssign&&!pending&&!pendingLegacy,substitutes:includeCandidates&&p.canAssign&&!pending&&!pendingLegacy?await availableTeachers(db,schoolId,row,p,reviewerId):[]});
+  const upcoming=p.isUpcoming!==false;
+  let status,coverageStatusLabel;
+  if(pendingLegacy){status='AWAITING_ACKNOWLEDGMENT';coverageStatusLabel='Awaiting teacher response';}
+  else if(covered){status='COVERED';coverageStatusLabel=acknowledged?'Confirmed coverage':'Assigned · teacher response not recorded';}
+  else if(provisionalAccepted){status='PROVISIONAL_ACCEPTED';coverageStatusLabel='Accepted — awaiting official approval';}
+  else if(pending){status='AWAITING_ACKNOWLEDGMENT';coverageStatusLabel='Awaiting teacher response';}
+  else if(offer?.status==='DECLINED'){status=p.canAssign?'NEEDS_COVERAGE':'REVIEW_REQUIRED';coverageStatusLabel='Declined — replacement needed';}
+  else if(offer?.status==='UNAVAILABLE'){status=p.canAssign?'NEEDS_COVERAGE':'REVIEW_REQUIRED';coverageStatusLabel='Unavailable — replacement needed';}
+  else if(offer?.status==='EXPIRED'||!upcoming){status='REVIEW_REQUIRED';coverageStatusLabel='Expired';}
+  else if(offer?.status==='CANCELLED'){status=p.canAssign?'NEEDS_COVERAGE':'REVIEW_REQUIRED';coverageStatusLabel='Cancelled';}
+  else {status=p.canAssign?'NEEDS_COVERAGE':'REVIEW_REQUIRED';coverageStatusLabel='Unassigned';}
+  coverage.push({...p,status,coverageStatusLabel,
+    acknowledged,offerId:offer?.offerId||null,offerStatus:offer?.status||(pendingLegacy?'PENDING':null),
+    offeredSubstituteName:offer?.substituteName||(pendingLegacy?p.effectiveTeacherName:null),
+    canAssign:!!p.canAssign&&!hasActiveOffer&&!pendingLegacy,
+    substitutes:includeCandidates&&p.canAssign&&!hasActiveOffer&&!pendingLegacy?await availableTeachers(db,schoolId,row,p,reviewerId):[]});
  }
- return {coverage,limited,offers};
+ const summary={
+  affected:coverage.length,
+  accepted:coverage.filter(c=>c.status==='COVERED'||c.status==='PROVISIONAL_ACCEPTED').length,
+  confirmed:coverage.filter(c=>c.status==='COVERED').length,
+  provisionalAccepted:coverage.filter(c=>c.status==='PROVISIONAL_ACCEPTED').length,
+  pending:coverage.filter(c=>c.status==='AWAITING_ACKNOWLEDGMENT').length,
+  uncovered:coverage.filter(c=>!['COVERED','PROVISIONAL_ACCEPTED','AWAITING_ACKNOWLEDGMENT'].includes(c.status)).length,
+  declined:coverage.filter(c=>c.offerStatus==='DECLINED'&&c.status!=='COVERED').length,
+  unavailable:coverage.filter(c=>c.offerStatus==='UNAVAILABLE'&&c.status!=='COVERED').length,
+  expired:coverage.filter(c=>c.coverageStatusLabel==='Expired').length,
+  cancelled:coverage.filter(c=>c.coverageStatusLabel==='Cancelled').length,
+  unassigned:coverage.filter(c=>c.coverageStatusLabel==='Unassigned').length
+ };
+ return {coverage,limited,offers,summary};
 }
 async function validatePlan(db,schoolId,row,reviewerId,choices,excludeOfferId=null){
  if(!choices.length)return [];
@@ -139,6 +169,10 @@ async function validatePlan(db,schoolId,row,reviewerId,choices,excludeOfferId=nu
  for(const choice of choices){
   const p=periods.find(p=>p.periodId===choice.periodId&&p.classDate===choice.classDate&&p.canAssign);
   if(!p)throw Error('Class changed or cannot safely be reassigned. Refresh coverage.');
+  const activeOffer=await db.query(`SELECT 1 FROM class_coverage_offers q WHERE q.school_id=$1 AND q.period_id=$2 AND q.class_date=$3::date
+   AND q.status IN ('PENDING','PROVISIONAL_ACCEPTED') AND (q.class_date+q.start_time) AT TIME ZONE 'Asia/Manila'>clock_timestamp()
+   AND ($4::uuid IS NULL OR q.offer_id<>$4::uuid) LIMIT 1`,[schoolId,p.periodId,p.classDate,excludeOfferId||null]);
+  if(activeOffer.rowCount)throw Error('This class already has an active coverage request or provisional acceptance. Refresh coverage.');
   const t=(await availableTeachers(db,schoolId,row,p,reviewerId,excludeOfferId)).find(t=>t.userId===choice.substituteUserId);
   if(!t)throw Error('Substitute no longer available. Refresh coverage.');
   if(checked.some(c=>c.classDate===p.classDate&&c.substituteUserId===choice.substituteUserId&&c.startTime<p.endTime&&c.endTime>p.startTime))throw Error('Substitute has overlapping coverage choices.');
@@ -146,7 +180,7 @@ async function validatePlan(db,schoolId,row,reviewerId,choices,excludeOfferId=nu
  }
  return checked;
 }
-async function applyPlan(db,schoolId,row,reviewerId,plan,session,accepted=false,excludeOfferId=null){
+async function applyPlan(db,schoolId,row,reviewerId,plan,session,accepted=false,excludeOfferId=null,opts={}){
  if(!plan.length)return {assigned:0,pending:0,unavailable:0};
  const {periods}=await affectedPeriods(db,schoolId,row,session);
  let assigned=0,pending=0,unavailable=0;
@@ -156,20 +190,20 @@ async function applyPlan(db,schoolId,row,reviewerId,plan,session,accepted=false,
   await lockStaffAuthorization(db,schoolId,c.substituteUserId);
   if(!(await availableTeachers(db,schoolId,row,p,reviewerId,excludeOfferId)).some(t=>t.userId===c.substituteUserId)){unavailable++;continue;}
   if(!accepted){
-   const queued=await queueCoverageOffer(db,{schoolId,source:'LEAVE',requestId:row.request_id,periodId:p.periodId,classDate:p.classDate,startTime:p.startTime,endTime:p.endTime,originalId:row.staff_user_id,substituteId:c.substituteUserId,assignedBy:reviewerId});
+   const queued=await queueCoverageOffer(db,{schoolId,source:'LEAVE',requestId:row.request_id,periodId:p.periodId,classDate:p.classDate,startTime:p.startTime,endTime:p.endTime,originalId:row.staff_user_id,substituteId:c.substituteUserId,assignedBy:reviewerId,provisional:Boolean(opts.provisional)});
    if(queued)pending++;else unavailable++;
    continue;
   }
   const id=randomUUID();
   const result=await db.query(`INSERT INTO schedule_day_adjustments
     (adjustment_id,school_id,period_id,school_date,adjustment_type,teacher_user_id,reason_type,notes,created_by_user_id,coverage_ack_status,coverage_responded_at)
-   SELECT $1,$2,$3,$4::date,'SUBSTITUTE',$5,'LEAVE',$6,$7,'ACCEPTED',NOW()
+   SELECT $1,$2,$3,$4::date,'SUBSTITUTE',$5,'LEAVE',$6,$7,'ACCEPTED',COALESCE($8::timestamptz,NOW())
    WHERE NOT EXISTS(SELECT 1 FROM attendance_events e WHERE e.school_id=$2 AND e.period_id=$3 AND e.school_date=$4::date)
    AND NOT EXISTS(SELECT 1 FROM manual_attendance_marks m WHERE m.school_id=$2 AND m.period_id=$3 AND m.school_date=$4::date)
    AND NOT EXISTS(SELECT 1 FROM class_qr_sessions q WHERE q.school_id=$2 AND q.period_id=$3 AND q.school_date=$4::date)
    AND NOT EXISTS(SELECT 1 FROM class_attendance_finalizations f WHERE f.school_id=$2 AND f.period_id=$3 AND f.school_date=$4::date AND f.finalized=TRUE)
    ON CONFLICT(school_id,period_id,school_date) DO NOTHING RETURNING adjustment_id`,
-   [id,schoolId,p.periodId,p.classDate,c.substituteUserId,'Leave coverage '+row.request_id,reviewerId]);
+   [id,schoolId,p.periodId,p.classDate,c.substituteUserId,'Leave coverage '+row.request_id,reviewerId,opts.respondedAt||null]);
   if(!result.rowCount){unavailable++;continue;}
   assigned++;
  }
@@ -188,4 +222,4 @@ async function removeUnusedCoverage(db,schoolId,row,endDate){
   AND NOT EXISTS(SELECT 1 FROM class_attendance_finalizations f WHERE f.school_id=a.school_id AND f.period_id=a.period_id AND f.school_date=a.school_date AND f.finalized=TRUE)
  RETURNING a.adjustment_id,a.teacher_user_id`,[schoolId,'Leave coverage '+row.request_id,endDate||null]);
 }
-module.exports={parseCoveragePlan,lockCoverage,sessionFor,preview,validatePlan,applyPlan,removeUnusedCoverage};
+module.exports={parseCoveragePlan,lockCoverage,affectedPeriods,availableTeachers,sessionFor,preview,validatePlan,applyPlan,removeUnusedCoverage};

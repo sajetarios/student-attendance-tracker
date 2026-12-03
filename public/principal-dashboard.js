@@ -310,11 +310,16 @@
   return movements.map(g=>(g.eventType==='TIME_OUT'?'Gate Out':'Gate In')+' '+obApprovalDate(g.occurredAt)).join(' · ');
  };
  const obCoverageMeta=cat=>({
-  UPCOMING_NEEDS_COVERAGE:['Upcoming class · Needs coverage','A substitute is needed before this class starts.'],
-  SUBSTITUTE_ASSIGNED:['Coverage accepted','Teacher accepted and the assignment is active.'],
-  AWAITING_ACKNOWLEDGMENT:['Awaiting teacher response','The request was sent. The timetable is unchanged until accepted.'],
+  UPCOMING_NEEDS_COVERAGE:['Unassigned','A substitute is needed before this class starts.'],
+  UNASSIGNED:['Unassigned','No substitute selected yet. Incomplete coverage does not block legitimate OB authorization.'],
+  SUBSTITUTE_ASSIGNED:['Confirmed coverage','Official authorization and teacher acceptance confirmed. Teaching schedule is active.'],
+  PROVISIONAL_ACCEPTED:['Accepted — awaiting official approval','Substitute accepted provisionally. Activates automatically upon Principal authorization.'],
+  AWAITING_ACKNOWLEDGMENT:['Awaiting teacher response','Coverage request sent. Timetable remains unchanged until accepted and authorized.'],
+  DECLINED:['Declined — replacement needed','Requested substitute declined. Department Head has been notified to select another teacher.'],
+  UNAVAILABLE:['Unavailable — replacement needed','Substitute or class slot is unavailable. Department Head has been notified.'],
+  EXPIRED:['Expired','Class start time passed without active substitute coverage.'],
   LEGACY_ASSIGNED:['Assigned · response not recorded','Existing assignment; no teacher acknowledgment was recorded.'],
-  ELAPSED_REQUIRES_DOCUMENTATION:['Past class · Needs a record','This class has ended. Record what actually happened; do not assign a substitute retroactively.'],
+  ELAPSED_REQUIRES_DOCUMENTATION:['Expired','This class has ended. Record what actually happened; do not assign a substitute retroactively.'],
   ELAPSED_DOCUMENTED:['Past class · Recorded','The class outcome has been recorded.'],
   NO_COVERAGE_REQUIRED:['No coverage needed','No substitute was needed.'],
   RESCHEDULED:['Rescheduled','Class period was rescheduled.'],
@@ -488,8 +493,11 @@
     const stages=make('div','ob-stage-strip');
     const authChip=make('span','ob-stage-chip'+(request.status==='APPROVED'?' is-done':request.status==='REJECTED'||request.status==='CANCELLED'?' is-danger':''));
     authChip.append(make('strong',null,'Authorization: '),document.createTextNode(request.status==='APPROVED'?'Approved':request.status==='PENDING_ADMIN'||(request.status==='PENDING_HEAD'&&request.staffRole==='DEPARTMENT_HEAD')?'Awaiting Principal':request.status==='PENDING_HEAD'?'Awaiting Dept. Head':String(request.status||'').replaceAll('_',' ')));
-    const covChip=make('span','ob-stage-chip'+(cov.unresolvedCount>0?' is-warn':request.status==='APPROVED'?' is-done':''));
-    const covLabel=request.status!=='APPROVED'?'After authorization':!cov.total?'No scheduled classes affected':cov.unresolvedCount>0?(cov.upcomingUncovered>0?cov.upcomingUncovered+' upcoming classes need coverage':'')+(cov.upcomingUncovered>0&&cov.elapsedUncovered>0?' · ':'')+(cov.elapsedUncovered>0?cov.elapsedUncovered+' past classes to record':''):cov.assigned>0?cov.assigned+' substitute assigned':cov.documented>0?'Past classes recorded':'Resolved';
+    const provSum=request.provisionalCoverageSummary||null;
+    const covChip=make('span','ob-stage-chip'+((request.status==='APPROVED'?cov.unresolvedCount>0:(provSum&&provSum.uncovered>0))?' is-warn':(request.status==='APPROVED'||(provSum&&provSum.total>0&&provSum.accepted===provSum.total))?' is-done':''));
+    const covLabel=request.status==='APPROVED'
+     ?(!cov.total?'No scheduled classes affected':cov.unresolvedCount>0?(cov.upcomingUncovered>0?cov.upcomingUncovered+' upcoming classes need coverage':'')+(cov.upcomingUncovered>0&&cov.elapsedUncovered>0?' · ':'')+(cov.elapsedUncovered>0?cov.elapsedUncovered+' past classes to record':''):cov.assigned>0?cov.assigned+' confirmed coverage':cov.documented>0?'Past classes recorded':'Resolved')
+     :(provSum?(!provSum.total?'No scheduled classes affected':provSum.total+' affected · '+provSum.accepted+' accepted · '+provSum.pending+' pending · '+provSum.uncovered+' uncovered'):request.status==='PENDING_HEAD'?'Pending Dept. Head review':'Not applicable');
     covChip.append(make('strong',null,'Class coverage: '),document.createTextNode(covLabel));
     const compChip=make('span','ob-stage-chip'+(request.completionStatus==='VERIFIED'?' is-done':conflicts.length||request.completionStatus==='REJECTED'?' is-danger':request.completionStatus?' is-warn':''));
     const compLabel=request.status!=='APPROVED'?'After authorization':request.completionStatus==='VERIFIED'?'Verified':request.completionStatus==='PENDING_PRINCIPAL'?'Awaiting Principal verification':request.completionStatus==='PENDING_HEAD'?'Awaiting Dept. Head review':request.completionStatus==='REJECTED'?'Returned for correction':'Not yet reported';
@@ -524,12 +532,35 @@
     if(request.completionDecisionNote)addMeta('Principal completion note',request.completionDecisionNote,true);
     body.append(meta);
 
-    if(request.status==='PENDING_ADMIN'&&Array.isArray(request.coveragePlan)){
-     const plan=request.coveragePlan;
+    if((request.status==='PENDING_ADMIN'||(request.status==='PENDING_HEAD'&&request.staffRole==='DEPARTMENT_HEAD'))&&(Array.isArray(request.provisionalCoverage)||Array.isArray(request.coveragePlan))){
+     const items=Array.isArray(request.provisionalCoverage)
+      ?request.provisionalCoverage
+      :(request.coveragePlan||[]).map(entry=>({...entry,coverageCategory:'AWAITING_ACKNOWLEDGMENT',coverageStatusLabel:'Awaiting teacher response'}));
+     const summary=provSum||{total:items.length,accepted:0,pending:items.length,uncovered:0};
      const planBox=make('div','ob-coverage-box');
-     planBox.append(make('strong',null,'Proposed class coverage · '+plan.length+' provisional substitute'+(plan.length===1?'':'s')));
-     if(!plan.length)planBox.append(make('p','source-note','No provisional substitutes selected. Check Department Head notes before authorizing.'));
-     for(const entry of plan)planBox.append(make('p',null,obShortDate(entry.classDate)+' · '+entry.gradeLevel+' '+entry.section+' · '+(entry.periodName||'Class')+' ('+obClock(entry.startTime)+'–'+obClock(entry.endTime)+') · '+entry.substituteName));
+     const head=make('div','ob-coverage-head');
+     head.append(make('strong',null,'Class coverage · '+summary.total+' affected class'+(summary.total===1?'':'es')+' · '+summary.accepted+' accepted substitute'+(summary.accepted===1?'':'s')+' · '+summary.pending+' pending response'+(summary.pending===1?'':'s')+' · '+summary.uncovered+' uncovered'));
+     planBox.append(head);
+     if(!items.length){
+      planBox.append(make('p','source-note','No scheduled classes overlap this Official Business request.'));
+     }else{
+      planBox.append(make('p','source-note','Provisionally accepted coverage activates automatically upon Principal authorization. Incomplete coverage does not block legitimate OB approval.'));
+      for(const entry of items){
+       const line=make('div','ob-coverage-item');
+       const info=make('div','ob-coverage-item-info');
+       const [fallbackLabel,helpText]=obCoverageMeta(entry.coverageCategory);
+       const badge=make('span','ob-coverage-badge',entry.coverageStatusLabel||fallbackLabel);
+       badge.dataset.cat=entry.coverageCategory||'UNASSIGNED';
+       info.append(
+        make('strong',null,obShortDate(entry.classDate)+' · '+(entry.gradeLevel||'')+' '+(entry.section||'')+' · '+(entry.periodName||'Class')+' ('+obClock(entry.startTime)+'–'+obClock(entry.endTime)+')'),
+        badge
+       );
+       if(entry.substituteName)info.append(make('span','source-note','Substitute: '+entry.substituteName));
+       if(helpText)info.append(make('span','source-note',helpText));
+       line.append(info);
+       planBox.append(line);
+      }
+     }
      body.append(planBox);
     }
 
@@ -584,8 +615,10 @@
       const rows=Array.isArray(d.coverage)?d.coverage:[];
       covPanel.replaceChildren();covLoaded=true;
       const head=make('div','ob-coverage-head');
-      const unresolved=rows.filter(x=>x.status==='NEEDS_COVERAGE').length;
-      head.append(make('strong',null,'Affected class coverage · '+rows.length+' period'+(rows.length===1?'':'s')+(unresolved?' · '+unresolved+' unresolved':' · All resolved')));
+      const acceptedCount=rows.filter(x=>x.coverageCategory==='SUBSTITUTE_ASSIGNED'||x.coverageCategory==='LEGACY_ASSIGNED'||x.coverageCategory==='PROVISIONAL_ACCEPTED').length;
+      const pendingCount=rows.filter(x=>x.coverageCategory==='AWAITING_ACKNOWLEDGMENT').length;
+      const uncoveredCount=rows.filter(x=>x.status==='NEEDS_COVERAGE'&&x.coverageCategory!=='AWAITING_ACKNOWLEDGMENT'&&x.coverageCategory!=='PROVISIONAL_ACCEPTED').length;
+      head.append(make('strong',null,'Class coverage · '+rows.length+' affected · '+acceptedCount+' accepted · '+pendingCount+' pending · '+uncoveredCount+' uncovered'));
       const refCov=make('button','quiet-button','Refresh classes');refCov.type='button';refCov.style.minHeight='32px';
       refCov.addEventListener('click',()=>void loadPrincipalObCoverage(true));
       head.append(refCov);covPanel.append(head);
@@ -597,20 +630,20 @@
        const line=make('div','ob-coverage-item');
        const info=make('div','ob-coverage-item-info');
        const [badgeText,helpText]=obCoverageMeta(c.coverageCategory);
-       const badge=make('span','ob-coverage-badge',badgeText);badge.dataset.cat=c.coverageCategory||'';
+       const badge=make('span','ob-coverage-badge',c.coverageStatusLabel||badgeText);badge.dataset.cat=c.coverageCategory||'';
        info.append(
         make('strong',null,obShortDate(c.classDate)+' · '+c.gradeLevel+' '+c.section+' · '+(c.periodName||'Class')+' ('+obClock(c.startTime)+'–'+obClock(c.endTime)+')'),
         badge
        );
        if(c.substituteName)info.append(make('span','source-note',(c.status==='ELAPSED_DOCUMENTED'?'Documented cover: ':'Assigned substitute: ')+c.substituteName));
-       if(c.offeredSubstituteName&&c.offerStatus==='PENDING')info.append(make('span','source-note','Requested teacher: '+c.offeredSubstituteName));
+       if(c.offeredSubstituteName&&['PENDING','PROVISIONAL_ACCEPTED'].includes(c.offerStatus))info.append(make('span','source-note','Proposed substitute: '+c.offeredSubstituteName));
        else if(c.offeredSubstituteName&&['DECLINED','EXPIRED','UNAVAILABLE'].includes(c.offerStatus))info.append(make('span','source-note','Previous request to '+c.offeredSubstituteName+' was '+(c.offerStatus==='DECLINED'?'declined':c.offerStatus==='EXPIRED'?'expired without response':'unavailable')));
        if(c.documentationNote)info.append(make('span','source-note','Documentation: '+c.documentationNote+(c.documentedByName?' — '+c.documentedByName:'')));
        else if(helpText)info.append(make('span','source-note',helpText));
        line.append(info);
        if(c.status==='NEEDS_COVERAGE'){
         const cActions=make('div','ob-coverage-item-actions');
-        const docBtn=make('button','quiet-button',c.isElapsed?'Record class outcome':'Record class outcome');
+        const docBtn=make('button','quiet-button','Record class outcome');
         docBtn.type='button';docBtn.style.minHeight='34px';
         docBtn.addEventListener('click',()=>void documentPrincipalCoverage(request,c,async()=>{covLoaded=false;await loadPrincipalObCoverage(true);void load();},setRowFeedback));
         cActions.append(docBtn);line.append(cActions);

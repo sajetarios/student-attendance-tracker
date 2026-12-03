@@ -53,24 +53,40 @@
     const data=await ctx.call('/requests/'+encodeURIComponent(request.requestId)+'/coverage');
     const periods=Array.isArray(data.coverage)?data.coverage:[];
     loaded=true;body.replaceChildren();
-    const covered=periods.filter(p=>p.status==='COVERED').length;
-    body.append(make('h4',null,periods.length+' affected class period(s) · '+covered+' covered'));
+    const sum=data.summary||{
+     affected:periods.length,
+     accepted:periods.filter(p=>p.status==='COVERED'||p.status==='PROVISIONAL_ACCEPTED').length,
+     pending:periods.filter(p=>p.status==='AWAITING_ACKNOWLEDGMENT').length,
+     uncovered:periods.filter(p=>!['COVERED','PROVISIONAL_ACCEPTED','AWAITING_ACKNOWLEDGMENT'].includes(p.status)).length
+    };
+    body.append(make('h4',null,sum.affected+' affected class'+(sum.affected===1?'':'es')+' · '+sum.accepted+' accepted substitute'+(sum.accepted===1?'':'s')+' · '+sum.pending+' pending response'+(sum.pending===1?'':'s')+' · '+sum.uncovered+' uncovered'));
     if(data.limited)body.append(make('p','leave-help','First 300 affected periods shown. Review additional dates in the department timetable.'));
-    if(data.provisional)body.append(make('p','leave-help','Choices are provisional. After official leave approval, the substitute must accept before the timetable changes. Uncovered classes do not prevent necessary leave.'));
+    if(data.provisional)body.append(make('p','leave-help','Coverage requests are sent to selected substitutes immediately upon Department Head recommendation. Accepted assignments remain provisional until official leave approval is recorded, then activate automatically. Uncovered classes do not prevent necessary leave.'));
     if(!periods.length)body.append(make('p','leave-help','No affected classes found for the recorded dates and session.'));
+    let hasAssignable=false;
     for(const p of periods){
      const row=make('div','leave-inbox-field');
      row.append(make('strong',null,p.classDate+' · '+p.startTime+'–'+p.endTime),
       make('span',null,(p.gradeLevel||'')+' '+(p.section||'')+' · '+(p.periodName||'Class')));
-     const provisional=(data.plannedCoverage||[]).find(c=>c.periodId===p.periodId&&c.classDate===p.classDate);
+     const badgeCat=p.status==='COVERED'?(p.acknowledged?'SUBSTITUTE_ASSIGNED':'LEGACY_ASSIGNED')
+      :p.status==='PROVISIONAL_ACCEPTED'?'PROVISIONAL_ACCEPTED'
+      :p.status==='AWAITING_ACKNOWLEDGMENT'?'AWAITING_ACKNOWLEDGMENT'
+      :p.offerStatus==='DECLINED'?'DECLINED'
+      :p.offerStatus==='UNAVAILABLE'?'UNAVAILABLE'
+      :p.coverageStatusLabel==='Expired'?'EXPIRED'
+      :p.offerStatus==='CANCELLED'?'CANCELLED':'UNASSIGNED';
+     const badgeText=p.coverageStatusLabel||(p.status==='COVERED'?(p.acknowledged?'Confirmed coverage':'Assigned · teacher response not recorded'):p.status==='PROVISIONAL_ACCEPTED'?'Accepted — awaiting official approval':p.status==='AWAITING_ACKNOWLEDGMENT'?'Awaiting teacher response':'Unassigned');
+     const badge=make('span','ob-coverage-badge',badgeText);badge.dataset.cat=badgeCat;
+     row.append(badge);
      const priorOfferNote=p.offeredSubstituteName&&['DECLINED','EXPIRED','UNAVAILABLE'].includes(p.offerStatus)
-      ?'Previous request to '+p.offeredSubstituteName+' was '+(p.offerStatus==='DECLINED'?'declined':p.offerStatus==='EXPIRED'?'not answered before class':'unavailable')+' — select another teacher.':null;
+      ?'Previous request to '+p.offeredSubstituteName+' was '+(p.offerStatus==='DECLINED'?'declined':p.offerStatus==='EXPIRED'?'expired without response':'unavailable')+' — select another eligible teacher.':null;
      if(p.status==='COVERED')row.append(make('span','leave-help',p.acknowledged
-      ?'Coverage accepted by '+(p.effectiveTeacherName||'assigned teacher')
+      ?'Confirmed coverage by '+(p.effectiveTeacherName||'assigned teacher')+' (active on timetable)'
       :'Assigned to '+(p.effectiveTeacherName||'assigned teacher')+' · teacher response not recorded (existing assignment)'));
-     else if(p.status==='AWAITING_ACKNOWLEDGMENT')row.append(make('span','leave-help','Awaiting response from '+(p.offeredSubstituteName||p.effectiveTeacherName||'selected teacher')+' (timetable unchanged until accepted)'));
-     else if(provisional)row.append(make('span','leave-help','Proposed: '+(provisional.substituteName||'selected teacher')+' — awaiting official approval'));
+     else if(p.status==='PROVISIONAL_ACCEPTED')row.append(make('span','leave-help','Substitute: '+(p.offeredSubstituteName||'selected teacher')+' — Accepted — awaiting official approval (timetable activates automatically upon approval)'));
+     else if(p.status==='AWAITING_ACKNOWLEDGMENT')row.append(make('span','leave-help','Requested teacher: '+(p.offeredSubstituteName||p.effectiveTeacherName||'selected teacher')+' — Awaiting teacher response (timetable unchanged until accepted and approved)'));
      else if((propose||assign)&&data.canPlan&&p.canAssign){
+      hasAssignable=true;
       if(priorOfferNote)row.append(make('span','leave-help',priorOfferNote));
       const select=make('select');
       select.dataset.periodId=p.periodId;select.dataset.classDate=p.classDate;
@@ -82,10 +98,13 @@
       if(select.options.length===1)select.disabled=true;
       row.append(select);
       if(select.disabled)row.append(make('span','leave-help','No available substitute in your department.'));
-     }else row.append(make('span','leave-help',priorOfferNote||(p.status==='REVIEW_REQUIRED'?'Review existing schedule or historical class':'Coverage not assigned')));
+     }else{
+      const provisional=(data.plannedCoverage||[]).find(c=>c.periodId===p.periodId&&c.classDate===p.classDate);
+      row.append(make('span','leave-help',priorOfferNote||(provisional&&!p.offerStatus?'Proposed: '+(provisional.substituteName||'selected teacher'):p.status==='REVIEW_REQUIRED'?'Review existing schedule or elapsed class':'Unassigned')));
+     }
      body.append(row);
     }
-    if(assign&&data.canPlan)body.append(makeButton('Send coverage requests','leave-primary',()=>{
+    if(assign&&data.canPlan&&hasAssignable)body.append(makeButton('Send coverage requests','leave-primary',()=>{
      const choices=plan();if(!choices.length){notify(ctx.message,'Select at least one available teacher.',true);return;}
      void ctx.action('Sending leave coverage requests',()=>ctx.call('/requests/'+request.requestId+'/coverage','POST',{coveragePlan:choices}));
     }));
@@ -304,8 +323,12 @@
    article.append(make('p','leave-help','Awaiting an officially signed decision. No final approval has been recorded.'));
   }
   if(!record.actions?.recommend&&['APPROVED','PENDING_HEAD','PENDING_ADMIN','PENDING_EXTERNAL'].includes(record.status)){
-   const classCoverage=coveragePanel(record,ctx,{assign:ctx.user.role==='DEPARTMENT_HEAD'&&record.status==='APPROVED'&&!record.own});
+   const classCoverage=coveragePanel(record,ctx,{
+    assign:ctx.user.role==='DEPARTMENT_HEAD'&&['PENDING_ADMIN','PENDING_EXTERNAL','APPROVED'].includes(record.status)&&!record.own,
+    auto:ctx.user.role==='PRINCIPAL'&&['PENDING_ADMIN','PENDING_EXTERNAL'].includes(record.status)
+   });
    article.append(classCoverage.panel);
+   if(ctx.user.role==='PRINCIPAL'&&['PENDING_ADMIN','PENDING_EXTERNAL'].includes(record.status))void classCoverage.load();
    if(decisionForm)decisionForm.onDecisionChange=decision=>{if(decision==='REJECT')classCoverage.panel.open=false;};
   }
   if(record.actions?.revise){const details=make('details','leave-approval leave-inbox-action');details.append(make('summary',null,'Record authorized cancellation / amendment'),revisionForm(record,ctx));article.append(details);}

@@ -391,10 +391,11 @@ html body .staff-ob-panel #obNew #obForm>button {grid-column:1/-1;min-height:44p
   background:#eef5fa;
   color:#1c4d6e;
 }
-.ob-coverage-badge[data-cat="UPCOMING_NEEDS_COVERAGE"]{background:#fff6e5;border-color:#e8c78d;color:#8c5209}
-.ob-coverage-badge[data-cat="AWAITING_ACKNOWLEDGMENT"]{background:#e8f3fc;border-color:#a8cde8;color:#14527e}
+.ob-coverage-badge[data-cat="UPCOMING_NEEDS_COVERAGE"],.ob-coverage-badge[data-cat="UNASSIGNED"]{background:#fff6e5;border-color:#e8c78d;color:#8c5209}
+.ob-coverage-badge[data-cat="AWAITING_ACKNOWLEDGMENT"]{background:#fff5df;border-color:#e6bf7c;color:#8a4f07}
+.ob-coverage-badge[data-cat="PROVISIONAL_ACCEPTED"]{background:#e6f4fc;border-color:#8ec0df;color:#114b73}
 .ob-coverage-badge[data-cat="LEGACY_ASSIGNED"]{background:#f4f0ff;border-color:#c9bce8;color:#4a3578}
-.ob-coverage-badge[data-cat="ELAPSED_REQUIRES_DOCUMENTATION"]{background:#fff0ef;border-color:#e5aba6;color:#9d2420}
+.ob-coverage-badge[data-cat="ELAPSED_REQUIRES_DOCUMENTATION"],.ob-coverage-badge[data-cat="DECLINED"],.ob-coverage-badge[data-cat="UNAVAILABLE"],.ob-coverage-badge[data-cat="EXPIRED"]{background:#fff0ef;border-color:#e5aba6;color:#9d2420}
 .ob-coverage-badge[data-cat="SUBSTITUTE_ASSIGNED"],.ob-coverage-badge[data-cat="ELAPSED_DOCUMENTED"]{background:#e9f8ef;border-color:#9dd6b8;color:#145e3b}
 .ob-coverage-badge[data-cat="NO_COVERAGE_REQUIRED"],.ob-coverage-badge[data-cat="RESCHEDULED"],.ob-coverage-badge[data-cat="CANCELLED"]{background:#f1f4f8;border-color:#d2dbe5;color:#526478}
 
@@ -506,17 +507,32 @@ html[data-ui-theme="dark"] .ob-row-feedback.is-success{background:#183e2b;border
 html[data-ui-theme="dark"] .ob-coverage-badge,
 body.dark-mode .ob-coverage-badge{background:#193d57;border-color:#3f7da8;color:#b8e1ff}
 :root[data-theme="dark"] .ob-coverage-badge[data-cat="UPCOMING_NEEDS_COVERAGE"],
+:root[data-theme="dark"] .ob-coverage-badge[data-cat="UNASSIGNED"],
 html[data-ui-theme="dark"] .ob-coverage-badge[data-cat="UPCOMING_NEEDS_COVERAGE"],
-body.dark-mode .ob-coverage-badge[data-cat="UPCOMING_NEEDS_COVERAGE"]{background:#4a3519;border-color:#9c7435;color:#fde0a5}
+html[data-ui-theme="dark"] .ob-coverage-badge[data-cat="UNASSIGNED"],
+body.dark-mode .ob-coverage-badge[data-cat="UPCOMING_NEEDS_COVERAGE"],
+body.dark-mode .ob-coverage-badge[data-cat="UNASSIGNED"]{background:#4a3519;border-color:#9c7435;color:#fde0a5}
 :root[data-theme="dark"] .ob-coverage-badge[data-cat="AWAITING_ACKNOWLEDGMENT"],
 html[data-ui-theme="dark"] .ob-coverage-badge[data-cat="AWAITING_ACKNOWLEDGMENT"],
-body.dark-mode .ob-coverage-badge[data-cat="AWAITING_ACKNOWLEDGMENT"]{background:#193d57;border-color:#4990c2;color:#c7e7ff}
+body.dark-mode .ob-coverage-badge[data-cat="AWAITING_ACKNOWLEDGMENT"]{background:#4a3519;border-color:#9c7435;color:#fde0a5}
+:root[data-theme="dark"] .ob-coverage-badge[data-cat="PROVISIONAL_ACCEPTED"],
+html[data-ui-theme="dark"] .ob-coverage-badge[data-cat="PROVISIONAL_ACCEPTED"],
+body.dark-mode .ob-coverage-badge[data-cat="PROVISIONAL_ACCEPTED"]{background:#193d57;border-color:#4990c2;color:#c7e7ff}
 :root[data-theme="dark"] .ob-coverage-badge[data-cat="LEGACY_ASSIGNED"],
 html[data-ui-theme="dark"] .ob-coverage-badge[data-cat="LEGACY_ASSIGNED"],
 body.dark-mode .ob-coverage-badge[data-cat="LEGACY_ASSIGNED"]{background:#30264c;border-color:#7d68b5;color:#e1d7ff}
 :root[data-theme="dark"] .ob-coverage-badge[data-cat="ELAPSED_REQUIRES_DOCUMENTATION"],
+:root[data-theme="dark"] .ob-coverage-badge[data-cat="DECLINED"],
+:root[data-theme="dark"] .ob-coverage-badge[data-cat="UNAVAILABLE"],
+:root[data-theme="dark"] .ob-coverage-badge[data-cat="EXPIRED"],
 html[data-ui-theme="dark"] .ob-coverage-badge[data-cat="ELAPSED_REQUIRES_DOCUMENTATION"],
-body.dark-mode .ob-coverage-badge[data-cat="ELAPSED_REQUIRES_DOCUMENTATION"]{background:#4a1f23;border-color:#9e474b;color:#ffc9cc}
+html[data-ui-theme="dark"] .ob-coverage-badge[data-cat="DECLINED"],
+html[data-ui-theme="dark"] .ob-coverage-badge[data-cat="UNAVAILABLE"],
+html[data-ui-theme="dark"] .ob-coverage-badge[data-cat="EXPIRED"],
+body.dark-mode .ob-coverage-badge[data-cat="ELAPSED_REQUIRES_DOCUMENTATION"],
+body.dark-mode .ob-coverage-badge[data-cat="DECLINED"],
+body.dark-mode .ob-coverage-badge[data-cat="UNAVAILABLE"],
+body.dark-mode .ob-coverage-badge[data-cat="EXPIRED"]{background:#4a1f23;border-color:#9e474b;color:#ffc9cc}
 :root[data-theme="dark"] .ob-coverage-badge[data-cat="SUBSTITUTE_ASSIGNED"],
 :root[data-theme="dark"] .ob-coverage-badge[data-cat="ELAPSED_DOCUMENTED"],
 html[data-ui-theme="dark"] .ob-coverage-badge[data-cat="SUBSTITUTE_ASSIGNED"],

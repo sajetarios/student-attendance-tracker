@@ -338,7 +338,7 @@ function registerDepartmentRoutes(app, pool, auth) {
                 to_char(teacher.expected_return_date,'YYYY-MM-DD') AS "expectedReturnDate",
                 teacher.leave_auto_reactivate AS "leaveAutoReactivate",
                 cover.substitution_id AS "substitutionId",
-                COALESCE(adj.coverage_ack_status, CASE WHEN pending_offer.offer_id IS NOT NULL THEN 'PENDING' END) AS "coverageAckStatus",
+                COALESCE(adj.coverage_ack_status, pending_offer.offer_status) AS "coverageAckStatus",
                 CASE WHEN ob_request.request_id IS NOT NULL THEN 'OB' WHEN leave_request.request_id IS NOT NULL THEN 'LEAVE' END AS "coverageSource",
                 COALESCE(ob_request.request_id,leave_request.request_id) AS "coverageRequestId",
                 COALESCE(ob_request.status,leave_request.status) AS "coverageRequestStatus",
@@ -349,7 +349,8 @@ function registerDepartmentRoutes(app, pool, auth) {
                 CASE
                   WHEN a.teacher_user_id IS NULL AND adj_teacher.user_id IS NULL THEN 'NO_TEACHER'
                   WHEN adj_teacher.user_id IS NOT NULL AND adj.coverage_ack_status='PENDING' AND (($2::date+COALESCE(adj.end_time,p.end_time)) AT TIME ZONE 'Asia/Manila')>NOW() THEN 'AWAITING_ACCEPTANCE'
-                  WHEN adj_teacher.user_id IS NULL AND cover.substitute_teacher_user_id IS NULL AND pending_offer.offer_id IS NOT NULL THEN 'AWAITING_ACCEPTANCE'
+                  WHEN adj_teacher.user_id IS NULL AND cover.substitute_teacher_user_id IS NULL AND pending_offer.offer_status='PENDING' THEN 'AWAITING_ACCEPTANCE'
+                  WHEN adj_teacher.user_id IS NULL AND cover.substitute_teacher_user_id IS NULL AND pending_offer.offer_status='PROVISIONAL_ACCEPTED' THEN 'AUTHORIZATION_PENDING'
                   WHEN COALESCE(adj_teacher.user_id, cover.substitute_teacher_user_id) IS NOT NULL
                        AND $2::date=(NOW() AT TIME ZONE 'Asia/Manila')::date
                        AND (NOW() AT TIME ZONE 'Asia/Manila')::time > COALESCE(adj.start_time, p.start_time) + make_interval(mins => p.grace_minutes)
@@ -394,11 +395,11 @@ function registerDepartmentRoutes(app, pool, auth) {
          ) cover ON TRUE
          LEFT JOIN school_users substitute ON substitute.school_id=p.school_id AND substitute.user_id=cover.substitute_teacher_user_id
          LEFT JOIN LATERAL (
-           SELECT q.offer_id, q.substitute_user_id, su.display_name AS substitute_name
+           SELECT q.offer_id, q.substitute_user_id, su.display_name AS substitute_name, q.status AS offer_status
            FROM class_coverage_offers q
            JOIN school_users su ON su.school_id=q.school_id AND su.user_id=q.substitute_user_id
            WHERE q.school_id=p.school_id AND q.period_id=p.period_id AND q.class_date=$2::date
-             AND q.status='PENDING' AND (q.class_date+q.start_time) AT TIME ZONE 'Asia/Manila'>NOW()
+             AND q.status IN ('PENDING','PROVISIONAL_ACCEPTED') AND (q.class_date+q.start_time) AT TIME ZONE 'Asia/Manila'>NOW()
            ORDER BY q.created_at DESC LIMIT 1
          ) pending_offer ON TRUE
          LEFT JOIN LATERAL (

@@ -1393,6 +1393,8 @@ app.post('/api/teachers/:userId/leave', authenticateSchoolClient, requireSchoolA
        WHERE principal_type='SCHOOL' AND school_id=$1 AND school_user_id=$2 AND revoked_at IS NULL`,
       [req.auth.schoolId, req.params.userId]
     );
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1::text),16016)', [String(req.auth.schoolId)]);
+    await require('./coverage-acknowledgment').closeStale(client, req.auth.schoolId);
     await client.query(
       `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
        VALUES($1,'SCHOOL',$2,'SCHOOL_ADMIN_PLACE_TEACHER_ON_LEAVE','school_user',$3,$4::jsonb)`,
@@ -4727,6 +4729,15 @@ async function start() {
   await checkTeacherReturns();
   const teacherReturnTimer = setInterval(() => { void checkTeacherReturns(); }, 60 * 1000);
   teacherReturnTimer.unref();
+  // Automatically reconcile eligible existing pending OB/Leave applications with missing substitute offers.
+  const { reconcilePendingProvisionalCoverage } = require('./coverage-acknowledgment');
+  await reconcilePendingProvisionalCoverage(pool)
+    .then(r => {
+      if (r && (r.offersQueued || r.staleClosed)) {
+        console.log(`Reconciled provisional class coverage: ${r.offersQueued} offer(s) queued, ${r.staleClosed} stale closed.`);
+      }
+    })
+    .catch(err => console.error('Provisional class coverage reconciliation failed:', err.code || err.name || 'UNKNOWN'));
   // Student QR credentials and photo columns are maintained by versioned migrations.
   await fsp.mkdir(STUDENT_PHOTO_ROOT, { recursive: true });
   app.listen(port, '0.0.0.0', () => console.log(`Attendance API listening on ${port} (roles-sf2-workflow-responsive-2026-11-11)`));
