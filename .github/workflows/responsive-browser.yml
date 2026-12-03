@@ -36,6 +36,8 @@ jobs:
           node-version: '22'
       - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
       - run: npx playwright install --with-deps chromium webkit
+      - name: Check Principal leave decisions on mobile, tablet and desktop
+        run: node scripts/check-principal-leave.cjs
       - name: Check Form 48 native controls and all four tabs
         run: node scripts/check-form48-workspace.cjs
       - name: Preserve Form 48 responsive screenshots

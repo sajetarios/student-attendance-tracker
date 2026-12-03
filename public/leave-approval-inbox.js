@@ -142,6 +142,19 @@
   form.append(make('p','leave-help',kind==='HEAD'?'A department decline closes internal routing and does not become an official DepEd disapproval. A positive recommendation goes directly to the Principal.':'A school recommendation is not a final approval or disapproval. The authorized official must issue the final decision.'));
   return form;
  }
+ function principalDecision(request,ctx){
+  const actions=make('div','leave-actions');
+  for(const [label,decision] of [['Approve','APPROVE'],['Disapprove','REJECT']]){
+   actions.append(makeButton(label,decision==='APPROVE'?'leave-primary':'leave-btn',async()=>{
+    if(!window.confirm(label+' this leave application?'))return;
+    for(const button of actions.children)button.disabled=true;
+    try{
+     await ctx.action('Recording leave decision',()=>ctx.call('/requests/'+request.requestId+'/external-decision','POST',{decision}));
+    }finally{for(const button of actions.children)button.disabled=false;}
+   }));
+  }
+  return actions;
+ }
  function officialForm(request,ctx){
   const form=make('form','leave-inbox-review-form');
   const title=make('h4',null,'Record authorized official decision');
@@ -165,24 +178,12 @@
   form.append(reference,name,position,decisionDate,working,proof,note);
   const submit=make('button','leave-primary','Verify and record official decision');
   submit.type='submit';form.append(submit);
-  const principalDisapproval=()=>ctx.user.role==='PRINCIPAL'&&select.value==='REJECT';
-  function showField(wrap,show,required){
-   wrap.hidden=!show;wrap.style.display=show?'':'none';
-   const input=wrap.querySelector('input');input.disabled=!show;input.required=show&&required;
-  }
+  help.textContent='Record the decision issued by the division office.';
   const sync=()=>{
-   const approving=select.value==='APPROVE',direct=principalDisapproval();
-   for(const field of [reference,name,position,decisionDate])showField(field,!direct,true);
-   showField(working,approving,true);
-   showField(proof,!direct,false);
-   note.querySelector('span').textContent=direct?'Reason for disapproval (required)':'Notes (optional)';
-   const remarks=note.querySelector('textarea');remarks.required=direct;remarks.minLength=direct?3:0;
-   remarks.placeholder=direct?'Enter the reason for disapproving this leave request.':'';
-   title.textContent=direct?'Disapprove leave':'Record authorized official decision';
-   help.textContent=direct
-    ?'Only confirm a disapproval you have made and signed as the authorized official. Your name, position and recording date are captured automatically. AttendiGo does not create a signature or grant approval authority.'
-    :'This records a decision already signed by the authorized DepEd official. It does not digitally approve, sign, or grant approval authority.';
-   submit.textContent=direct?'Confirm disapproval':approving?'Verify and record approval':'Verify and record official disapproval';
+   const approving=select.value==='APPROVE';
+   working.hidden=!approving;
+   working.querySelector('input').disabled=!approving;
+   working.querySelector('input').required=approving;
    form.onDecisionChange?.(select.value);
   };
   select.addEventListener('change',sync);sync();
@@ -191,13 +192,6 @@
    if(!form.reportValidity())return;
    const data=new FormData(form);
    const officialDecision=safeText(data.get('decision')),reason=safeText(data.get('note')).trim();
-   if(principalDisapproval()){
-    if(reason.length<3){notify(ctx.message,'Enter a reason for disapproval.',true);return;}
-    void ctx.action('Recording disapproval',()=>ctx.call('/requests/'+request.requestId+'/external-decision','POST',{
-     decision:'REJECT',recordPrincipalDisapproval:true,note:reason
-    }));
-    return;
-   }
    const days=officialDecision==='APPROVE'?Number(data.get('certifiedWorkingDays')):null;
    const file=data.get('file');
    if(officialDecision==='APPROVE'&&(!(file instanceof File)||!file.size)){
@@ -265,17 +259,26 @@
   article.append(make('p','leave-inbox-dates',
    date(record.startDate)+' – '+date(record.endDate)+(record.leaveSession&&record.leaveSession!=='FULL'?' · '+record.leaveSession+' half-day':'')+' · '+(record.leaveType?record.leaveType.replaceAll('_',' ').toLowerCase():'Leave application')));
   const track=make('div','leave-inbox-timeline');
-  const timeline=[
-   ['Application filed',Boolean(record.submittedAt)],
-   ['Department recommendation',Boolean(record.headReviewedAt)],
-   ['Official decision',Boolean(record.officialDecisionAt)]
-  ];
-  timeline.forEach(([label,done],i)=>{
-   const dot=make('span',done?'leave-inbox-stage is-done':'leave-inbox-stage',label);
-   dot.title=done?'Recorded':'Awaiting this step or step not applicable';
-   if(record.status==='REJECTED'&&i===2)dot.classList.add('is-done');
-   track.append(dot);
-  });
+  if(ctx.user.role==='PRINCIPAL'){
+   article.append(make('p','leave-help',[record.staffPosition||record.staffRole,
+    record.leaveSession==='FULL'?(record.calendarDays+' calendar day(s) · Full day'):('Half day · '+record.leaveSession)].join(' · ')));
+   if(record.reason)article.append(make('p',null,record.reason));
+   if(record.details)article.append(make('p','leave-help',record.details));
+  }
+  const timestamp=value=>value?new Date(value).toLocaleString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'}):'';
+  const stage=(title,parts,done)=>{
+   track.append(make('span',done?'leave-inbox-stage is-done':'leave-inbox-stage',
+    [title,...parts.filter(Boolean)].join(' · ')));
+  };
+  stage('Submitted',[record.staffName,timestamp(record.submittedAt)],record.submittedAt);
+  if(record.staffRole==='TEACHER'||record.headReviewedAt||record.status==='PENDING_HEAD'){
+   const recommendation=record.headRecommendation==='REJECT'||record.status==='DECLINED_HEAD'?'Declined':
+    record.headRecommendation==='FORWARD'?'Recommended':record.headReviewedAt?'Reviewed':'Pending';
+   stage('Department Head review',[record.headName,record.headPosition,recommendation,record.headNote,timestamp(record.headReviewedAt)],record.headReviewedAt);
+  }
+  if(!['DECLINED_HEAD','CANCELLED'].includes(record.status)||record.officialDecisionAt)
+   stage(record.staffRole==='PRINCIPAL'?'Division decision':'Principal decision',
+    [record.officialDecisionAt?record.statusLabel:'Pending',record.officialName,timestamp(record.decisionTimestamp)||record.officialDecisionAt],record.officialDecisionAt);
   article.append(track);
   const actions=make('div','leave-actions');
   actions.append(makeButton('CSC Form No. 6','leave-btn',()=>{
@@ -308,6 +311,7 @@
   if(record.status==='DECLINED_HEAD'){
    article.append(make('p','leave-help','Department Head declined this application. Internal review is closed; no official leave disapproval has been recorded.'));
   }
+  if(record.routingIssue)article.append(make('p','leave-help','Routing needs School Admin attention. Assign an active Department Head to the applicant’s department.'));
   if(record.disapprovalReason)article.append(make('p','leave-help','Reason for disapproval: '+record.disapprovalReason));
   let decisionForm=null;
   if(record.actions?.recommend||record.actions?.schoolReview||record.actions?.recordOfficialDecision){
@@ -317,6 +321,7 @@
    details.append(summary);
    if(record.actions.recommend){const form=reviewForm(record,'HEAD',ctx);details.append(form);details.addEventListener('toggle',()=>{if(details.open)void form.loadClassCoverage?.();});}
    else if(record.actions.schoolReview)details.append(reviewForm(record,'ADMIN',ctx));
+   else if(ctx.user.role==='PRINCIPAL'){details.open=true;details.append(principalDecision(record,ctx));}
    else {decisionForm=officialForm(record,ctx);details.append(decisionForm);}
    article.append(details);
   }else if(record.status==='PENDING_EXTERNAL' && !record.own){
@@ -348,7 +353,7 @@
   heading.append(makeButton('Refresh','leave-btn',()=>{void render(ctx).catch(e=>notify(ctx.message,e.message,true));}));
   parent.append(heading);
   parent.append(make('p','leave-help',
-   isAdmin?'Staff decisions are handled by the Principal. SDO coordination remains separate.':'Review recommendations, track outstanding official decisions and monitor completed requests. Final decisions require documentary verification by an authorized officer.'));
+   isAdmin?'Staff decisions are handled by the Principal. SDO coordination remains separate.':'Review the application and its approval history.'));
   const summary=make('div','leave-inbox-filters');
   summary.setAttribute('role','group');
   summary.setAttribute('aria-label','Filter leave approval requests');

@@ -62,8 +62,12 @@ function registerStaffLeaveInboxRoutes(app,pool,{authenticateSchoolClient,requir
    args.push(limit+1,offset);
    const rows=await pool.query(
     'SELECT r.*,u.role AS requester_role,u.display_name AS staff_name,'+
-    'd.department_name FROM staff_leave_requests r '+
+    'u.teacher_position AS staff_position,h.display_name AS head_name,h.teacher_position AS head_position,'+
+    "(SELECT a.details->>'decision' FROM staff_attendance_audit a WHERE a.school_id=r.school_id AND a.target_id=r.request_id AND a.action='LEAVE_HEAD_REVIEWED' AND a.actor_user_id=r.head_user_id ORDER BY a.created_at DESC,a.audit_id DESC LIMIT 1) AS head_decision,"+
+    "(u.role='TEACHER' AND r.head_decided_at IS NULL AND r.status IN ('PENDING_HEAD','PENDING_ADMIN','PENDING_EXTERNAL') AND NOT EXISTS(SELECT 1 FROM school_users reviewer WHERE reviewer.school_id=r.school_id AND reviewer.department_id=r.department_id AND reviewer.role='DEPARTMENT_HEAD' AND reviewer.active AND reviewer.user_id<>r.staff_user_id)) AS routing_issue,"+
+    '(r.end_date-r.start_date+1) AS calendar_days,d.department_name FROM staff_leave_requests r '+
     'JOIN school_users u ON u.school_id=r.school_id AND u.user_id=r.staff_user_id '+
+    'LEFT JOIN school_users h ON h.school_id=r.school_id AND h.user_id=r.head_user_id '+
     'LEFT JOIN school_departments d ON d.school_id=r.school_id AND d.department_id=r.department_id '+
     'WHERE '+where+' ORDER BY r.submitted_at DESC,r.request_id DESC LIMIT $'+(args.length-1)+
     ' OFFSET $'+args.length,args);

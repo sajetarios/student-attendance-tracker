@@ -65,16 +65,14 @@ async function main(){
    const result=expect(await call(teacher,leave,'POST',{...base,startDate,endDate,leaveSession}),201);
    assert.equal(result.status,'PENDING_HEAD');
    expect(await call(head,leave+'/'+result.requestId+'/recommend','POST',{decision:'FORWARD',note:'Synthetic recommendation'}),200);
-   await upload(principal,result.requestId,'APPROVAL');
    return result.requestId;
   }
   const date='2026-11-25',month=date.slice(0,7);
   const id=await submit(date,date,'AM');
   expect(await call(outsider,leave+'/'+id+'/external-decision','POST',{...approval,certifiedWorkingDays:0.5}),404);
   expect(await call(teacher,leave+'/'+id+'/external-decision','POST',{...approval,certifiedWorkingDays:0.5}),403);
-  expect(await call(principal,leave+'/'+id+'/external-decision','POST',{...approval,certifiedWorkingDays:1}),409);
   assert.equal(await balance(),10);
-  expect(await call(principal,leave+'/'+id+'/external-decision','POST',{...approval,certifiedWorkingDays:0.5}),200);
+  expect(await call(principal,leave+'/'+id+'/external-decision','POST',{decision:'APPROVE'}),200);
   assert.equal(await balance(),10);
   const original=await record(id);
   const saved=(await pool.query("SELECT leave_session,session_start::text,session_end::text FROM staff_form48_approved_leaves WHERE school_id=$1 AND leave_id=$2",[a.id,original.form48_leave_id])).rows[0];

@@ -60,6 +60,9 @@ function fixture(){
    if(s.includes("INSERT INTO staff_attendance_audit")&&s.includes("'GATE_RECORD_CLASSIFIED'")){
     state.audits.push({action:'GATE_RECORD_CLASSIFIED',details:args[3]});return rows([]);
    }
+   if(s.startsWith('SELECT display_name,teacher_position'))return rows([actors[args[1]]]);
+   if(s.includes('FROM staff_form48_school_defaults'))return rows([form48Settings]);
+   if(s.includes('FROM staff_form48_employee_schedules')||s.includes("to_char(report_month,'YYYY-MM')")||s.includes("to_char(calendar_date,'YYYY-MM-DD') AS day"))return rows([]);
    if(s.startsWith('SELECT department_id,role,active FROM school_users')){
     const u=actors[args[1]];return rows(u?[{department_id:u.department_id,role:u.role,active:true}]:[]);
    }
@@ -207,20 +210,13 @@ test('seven-step fictional leave, gate and DTR workflow uses real route function
   params:{id:requestId},body:{decision:'FORWARD',note:'Forward documented request'},userId:admin});
  assert.equal(adminResult.status,403);assert.equal(state.request.status,'PENDING_ADMIN');
  assert.equal(state.credit,5);
- // 3. Authenticated officer transcribes a decision already signed elsewhere.
- const approval={decision:'APPROVE',approvalReference:'SIM-DO-NOT-FILE-2026',
-  approverName:'Fictional Authorized Official',approverPosition:'Fictional Approving Officer',
-  approvedOn:'2026-11-23',certifiedWorkingDays:2};
- const noPaper=await run('POST','/api/staff-leave/requests/:id/external-decision',{
-  params:{id:requestId},body:approval,userId:principal});
- assert.equal(noPaper.status,409);assert.equal(state.request.status,'PENDING_ADMIN');
- state.signedApproval=true;state.credit=1;
- // A low legacy balance cannot block documentation of an already signed decision.
+ const approval={decision:'APPROVE'};
+ state.credit=1;
  const final=await run('POST','/api/staff-leave/requests/:id/external-decision',{
   params:{id:requestId},body:approval,userId:principal});
  assert.equal(final.status,200);assert.equal(state.request.status,'APPROVED');
  assert.equal(state.appliedLeaves.length,1);
- assert.equal(state.appliedLeaves[0].approval_reference,approval.approvalReference);
+ assert.equal(state.appliedLeaves[0].approval_reference,'AttendiGo leave '+requestId);
  assert.equal(state.appliedLeaves[0].credit_account,'VSC');
  assert.equal(state.credit,1);assert.equal(state.gate.length,0);assert.equal(state.dtr.length,0);
  // 4. Profile and QR Gatekeeper show the identical authorized date window.
@@ -229,7 +225,7 @@ test('seven-step fictional leave, gate and DTR workflow uses real route function
  assert.equal(status.startDate,'2026-11-23');assert.equal(status.endDate,'2026-11-24');
  assert.equal(requiresDtrReview(status),true);
  const publicBadge=gateVisibleLeave(status);
- assert.equal(publicBadge.approvalReference,approval.approvalReference);
+ assert.equal(publicBadge.approvalReference,'AttendiGo leave '+requestId);
  assert.equal('reason' in publicBadge,false);assert.equal('leaveType' in publicBadge,false);
  // 5. Exercise the actual teacher-auto-event Express handler: physical only.
  const server=fs.readFileSync(require.resolve('../server.js'),'utf8');
@@ -274,7 +270,7 @@ test('seven-step fictional leave, gate and DTR workflow uses real route function
  assert.equal(clean.assessments.find(a=>a.date==='2026-11-24').status,'APPROVED_LEAVE');
  assert.equal(clean.summary.approvedLeaveDays,2);
  const notes=buildForm48LeaveRemarks('2026-11',leaves,clean.assessments);
- assert.match(notes[0].text,/Nov 23–24 — Approved VSCA \(Vacation Service Credits Applied\) \(Ref\. SIM-DO-NOT-FILE-2026\)/);
+ assert.match(notes[0].text,/Nov 23–24 — Approved VSCA \(Vacation Service Credits Applied\) \(Ref\. AttendiGo leave /);
  assert.deepEqual(notes[0].conflictDates,[]);
  const conflict=summarizeForm48({...form48Args,records:[{
   date:'2026-11-24',slots:{AM_IN:'07:15'}}]});

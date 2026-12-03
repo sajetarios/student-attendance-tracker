@@ -143,11 +143,8 @@ async function main(){
    const filed=expect(await call(teacher,leave,'POST',leaveBody(leaveDay,leaveDay)),201);
    expect(await call(head,leave+'/'+filed.requestId+'/recommend','POST',{decision:'FORWARD',note:'Recommended'}),200);
    expect(await call(foreignPrincipal,leave+'/'+filed.requestId+'/external-decision','POST',approval(1)),404);
-   expect(await call(principal,leave+'/'+filed.requestId+'/external-decision','POST',approval(2)),400);
-   expect(await call(principal,leave+'/'+filed.requestId+'/external-decision','POST',approval(1)),409);
-   await uploadApproval(filed.requestId);
    // Simultaneous approval attempts: exactly one wins.
-   const race=await Promise.all([1,2].map(()=>call(principal,leave+'/'+filed.requestId+'/external-decision','POST',approval(1))));
+   const race=await Promise.all([1,2].map(()=>call(principal,leave+'/'+filed.requestId+'/external-decision','POST',{decision:'APPROVE'})));
    assert.equal(race.filter(r=>r.code===200).length,1,JSON.stringify(race));
    approvedLeaveId=filed.requestId;
    assert.equal(Number((await pool.query('SELECT count(*) AS n FROM staff_form48_approved_leaves WHERE school_id=$1 AND staff_user_id=$2 AND revoked_at IS NULL',[A.id,teacher.id])).rows[0].n),1);

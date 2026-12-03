@@ -1,7 +1,7 @@
 'use strict';
 const {randomUUID,createHash}=require('node:crypto');
 const express=require('express');
-const {dateKey,certifiedSession}=require('./staff-leave-sessions');
+const {dateKey,certifiedSession,prescribedLeaveDays}=require('./staff-leave-sessions');
 const {parseRevision,planRevision}=require('./staff-leave-revisions');
 const {lockStaffAuthorization,approvedObOverlapsLeave}=require('./attendance-authorization-conflicts');
 const {parseRequest,positiveDays,dateOk,dateSpan,canView,nextStatus,allowReviewer}=require('./staff-leave-policy');
@@ -177,6 +177,9 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
    if(overlaps.rowCount||old.rowCount){await c.query('ROLLBACK');return res.status(409).json({error:'An overlapping leave request or recorded approval already exists.'});}
    const heads=await c.query('SELECT 1 FROM school_users WHERE school_id=$1 AND department_id=$2 AND role=\'DEPARTMENT_HEAD\' AND user_id<>$3 AND active=TRUE LIMIT 1',
     [req.auth.schoolId,staff.rows[0].department_id,req.auth.userId]);
+   if(req.auth.role==='TEACHER'&&!heads.rowCount){
+    await c.query('ROLLBACK');return res.status(409).json({error:'Ask the School Admin to assign an active Department Head to your department before submitting leave.'});
+   }
    const scheme=await c.query('SELECT leave_scheme AS "leaveScheme" FROM staff_leave_credit_schemes WHERE school_id=$1 AND staff_user_id=$2',
      [req.auth.schoolId,req.auth.userId]);
    const filingBasis=sickFilingBasis(input.leaveType,input.startDate,input.endDate,manilaToday());
@@ -335,22 +338,21 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
  app.post('/api/staff-leave/requests/:id/recommend',...auth,(req,res)=>stagedDecision(req,res,'HEAD'));
  app.post('/api/staff-leave/requests/:id/admin-review',...auth,(req,res)=>stagedDecision(req,res,'ADMIN'));
  app.post('/api/staff-leave/requests/:id/external-decision',...auth,async(req,res)=>{
-  const decision=String(req.body?.decision||'').toUpperCase(),
-   directReject=decision==='REJECT'&&req.body?.recordPrincipalDisapproval===true,
-   reference=String(req.body?.approvalReference||'').trim(),
+  const decision=String(req.body?.decision||'').toUpperCase();
+  const principal=req.auth.role==='PRINCIPAL';
+  let reference=String(req.body?.approvalReference||'').trim(),
    approver=String(req.body?.approverName||'').trim(),
    position=String(req.body?.approverPosition||'').trim(),
    approvedOn=String(req.body?.approvedOn||''),
-   days=positiveDays(req.body?.certifiedWorkingDays),
-   note=String(req.body?.note||'').trim();
+   days=positiveDays(req.body?.certifiedWorkingDays);
+  const note=principal?'':String(req.body?.note||'').trim();
   if(!UUID.test(req.params.id)||!['APPROVE','REJECT'].includes(decision)||note.length>1000)
-   return res.status(400).json({error:'Valid leave request, decision and short note required.'});
-  if(directReject){
-   if(req.auth.role!=='PRINCIPAL')return res.status(403).json({error:'Only the authorized Principal may record their own staff leave disapproval.'});
-   if(note.length<3)return res.status(400).json({error:'Enter the reason for disapproval.'});
-  }else if(reference.length<3||reference.length>120||approver.length<3||approver.length>120||
-    position.length<3||position.length>120||!dateOk(approvedOn)||(decision==='APPROVE'&&!days))
-   return res.status(400).json({error:decision==='APPROVE'?'Official decision, date, document reference, approving official/position, and certified working days are required.':'Official decision date, document reference and authorized official/position are required.'});
+   return res.status(400).json({error:'Choose a valid leave request and decision.'});
+  if(!principal&&req.auth.role!=='SCHOOL_ADMIN')return res.status(403).json({error:'An authorized decision maker is required.'});
+  if(!principal&&req.body?.recordPrincipalDisapproval)return res.status(403).json({error:'A Principal account is required.'});
+  if(!principal&&(reference.length<3||reference.length>120||approver.length<3||approver.length>120||
+    position.length<3||position.length>120||!dateOk(approvedOn)||(decision==='APPROVE'&&!days)))
+   return res.status(400).json({error:'Complete the official division decision details.'});
   const c=await pool.connect();
   try{
    await c.query('BEGIN');
@@ -368,29 +370,29 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
     if(!sdo.rowCount){await c.query('ROLLBACK');return res.status(409).json({error:'Record the SDO submission and official receiving reference before the principal leave decision.'});}
     if(!signed.rowCount){await c.query('ROLLBACK');return res.status(409).json({error:'The principal requires a signed official approval or disapproval document before the decision can be recorded.'});}
    }
+   if(principal){
+    const officer=await c.query("SELECT display_name,teacher_position FROM school_users WHERE school_id=$1 AND user_id=$2 AND role='PRINCIPAL' AND active=TRUE",[req.auth.schoolId,req.auth.userId]);
+    if(!officer.rows[0]?.display_name||row.head_user_id===req.auth.userId){
+     await c.query('ROLLBACK');return res.status(403).json({error:'A different authorized Principal must decide this application.'});
+    }
+    approver=officer.rows[0].display_name;
+    position=officer.rows[0].teacher_position||'School Principal';
+    approvedOn=manilaToday();
+    reference='AttendiGo leave '+row.request_id;
+    if(decision==='APPROVE'){
+     days=row.leave_session&&row.leave_session!=='FULL'?0.5:await prescribedLeaveDays(c,req.auth.schoolId,row);
+     if(!days){await c.query('ROLLBACK');return res.status(409).json({error:'Ask the School Admin to verify the employee’s prescribed working days for these dates.'});}
+    }
+   }
    if(decision==='REJECT'){
-    if(directReject){
-     // Use the authenticated, active Principal's identity, never supplied official details.
-     // Null reference means no separate document reference was encoded; no signature is created.
-     const officer=await c.query("SELECT display_name,teacher_position FROM school_users WHERE school_id=$1 AND user_id=$2 AND role='PRINCIPAL' AND active=TRUE",[req.auth.schoolId,req.auth.userId]);
-     const official=officer.rows[0];
-     if(!official?.display_name?.trim()){await c.query('ROLLBACK');return res.status(403).json({error:'The authorized Principal account is unavailable.'});}
-     const date=manilaToday(),officialName=official.display_name.trim(),officialPosition=String(official.teacher_position||'').trim()||'School Principal';
-     await c.query("UPDATE staff_leave_requests SET status='REJECTED',external_reference=NULL,external_approver=$3,external_approver_position=$4,external_approved_on=$5,verified_by_user_id=$6,verified_at=now(),admin_note=$7,revision=revision+1 WHERE school_id=$1 AND request_id=$2",
-      [req.auth.schoolId,row.request_id,officialName,officialPosition,date,req.auth.userId,note]);
-     // The department's provisional plan remains historical audit evidence and cannot activate.
-     const cancelledOffers=await cancelPendingOffers(c,req.auth.schoolId,{source:'LEAVE',requestId:row.request_id});
-     await audit(c,req,'LEAVE_EXTERNAL_DISAPPROVED',row.request_id,{decisionMode:'PRINCIPAL_RECORDED',reason:note,recordedOn:date,priorSchoolReviewNote:row.admin_note||null,cancelledOffers});
-    }else{
      await c.query('UPDATE staff_leave_requests SET status=\'REJECTED\',external_reference=$3,external_approver=$4,external_approver_position=$5,external_approved_on=$6,verified_by_user_id=$7,verified_at=now(),revision=revision+1 WHERE school_id=$1 AND request_id=$2',
       [req.auth.schoolId,row.request_id,reference,approver,position,approvedOn,req.auth.userId]);
      const cancelledOffers=await cancelPendingOffers(c,req.auth.schoolId,{source:'LEAVE',requestId:row.request_id});
      await audit(c,req,'LEAVE_EXTERNAL_DISAPPROVED',row.request_id,{approvalReference:reference,cancelledOffers,...(note?{reason:note}:{})});
-    }
     await notifyLeaveTransition(c,{schoolId:req.auth.schoolId,requestId:row.request_id,
-     staffUserId:row.staff_user_id,departmentId:row.department_id,requesterRole:row.requester_role,status:'REJECTED',decisionReasonAvailable:directReject});
+     staffUserId:row.staff_user_id,departmentId:row.department_id,requesterRole:row.requester_role,status:'REJECTED'});
     await c.query('COMMIT');
-    return res.json({status:'REJECTED',notice:directReject?'Leave disapproved. The teacher has been notified; attendance and timetable remain unchanged.':'External disapproval recorded. Attendance remains unchanged.'});
+    return res.json({status:'REJECTED',notice:'Leave disapproved. The applicant has been notified.'});
    }
    const maxSpan=dateSpan(row.start_date,row.end_date);
    if(maxSpan&&days>maxSpan){
@@ -429,10 +431,12 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
       return res.status(409).json({error:'Advance-filed sick leave or illness exceeding five consecutive days requires a medical certificate, or an appropriate sworn affidavit where medical consultation was not obtained. The authorized school personnel must check the document.'});}
     }
    }
+   if(!principal){
    const attachment=await c.query(
     "SELECT 1 FROM staff_leave_documents WHERE school_id=$1 AND request_id=$2 AND document_kind='APPROVAL' AND uploaded_by_user_id<>$3 LIMIT 1",
     [req.auth.schoolId,row.request_id,row.staff_user_id]);
    if(!attachment.rowCount){await c.query('ROLLBACK');return res.status(409).json({error:'Attach the official signed approval (PDF/JPG/PNG) uploaded by an authorized officer before certifying leave.'});}
+   }
    await lockStaffAuthorization(c,req.auth.schoolId,row.staff_user_id);
    const leaveSession=row.leave_session||'FULL';
    let session=null;

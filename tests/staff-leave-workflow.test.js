@@ -78,7 +78,7 @@ test('Form 6 prefill keeps school-specific branding and cannot fabricate signatu
 });
 
 
-test('principal can record a reason-only disapproval; no leave or timetable activation occurs',async()=>{
+test('principal can record a decision-only disapproval; no leave or timetable activation occurs',async()=>{
  const {registerStaffLeaveRoutes}=require('../staff-leave-routes');
  const {publicInboxRecord}=require('../staff-leave-inbox');
  const id='11111111-1111-4111-8111-111111111111',school='22222222-2222-4222-8222-222222222222',actor='33333333-3333-4333-8333-333333333333',teacher='44444444-4444-4444-8444-444444444444';
@@ -89,7 +89,7 @@ test('principal can record a reason-only disapproval; no leave or timetable acti
   if(sql==='BEGIN'||sql==='COMMIT'||sql==='ROLLBACK'||sql.includes('pg_advisory_xact_lock'))return rows();
   if(sql.includes('FROM staff_leave_requests r JOIN school_users u'))return rows([row]);
   if(sql.includes("role='PRINCIPAL' AND active=TRUE"))return rows([{display_name:'Verified Principal',teacher_position:'Principal II'}]);
-  if(sql.startsWith("UPDATE staff_leave_requests SET status='REJECTED'")){row.status='REJECTED';row.external_reference=null;row.admin_note=args[6];return rows();}
+  if(sql.startsWith("UPDATE staff_leave_requests SET status='REJECTED'")){row.status='REJECTED';row.external_reference=args[2];return rows();}
   if(sql.includes('UPDATE class_coverage_offers')||sql.includes('INSERT INTO staff_attendance_audit')||sql.includes('attendigo_notify'))return rows();
   throw Error('Unexpected SQL '+sql);
  }};
@@ -98,26 +98,25 @@ test('principal can record a reason-only disapproval; no leave or timetable acti
  const invoke=async(role,userId,note)=>{const res={statusCode:200,status(n){this.statusCode=n;return this;},json(v){this.body=v;return this;}};
   await handlers.get('/api/staff-leave/requests/:id/external-decision')({auth:{role,userId,schoolId:school},params:{id},body:{decision:'REJECT',recordPrincipalDisapproval:true,note,approverName:'Untrusted name'}},res);return res;};
  assert.equal((await invoke('SCHOOL_ADMIN',actor,'Not approved')).statusCode,403);
- assert.equal((await invoke('PRINCIPAL',actor,' ')).statusCode,400);
  assert.equal((await invoke('PRINCIPAL',teacher,'Self approval forbidden')).statusCode,403);
- const result=await invoke('PRINCIPAL',actor,'Insufficient supporting basis');
+ const result=await invoke('PRINCIPAL',actor);
  assert.equal(result.body.status,'REJECTED');
  const update=log.find(x=>x.sql.startsWith("UPDATE staff_leave_requests SET status='REJECTED'"));
- assert.deepEqual(update.args.slice(2,4),['Verified Principal','Principal II']);
- assert.match(update.args[4],/^\d{4}-\d{2}-\d{2}$/);
- assert.equal(update.args[6],'Insufficient supporting basis');
+ assert.deepEqual(update.args.slice(3,5),['Verified Principal','Principal II']);
+ assert.match(update.args[5],/^\d{4}-\d{2}-\d{2}$/);
+ assert.equal(update.args[6],actor);
  assert.ok(log.some(x=>x.sql.includes('UPDATE class_coverage_offers')));
  assert.ok(log.some(x=>x.sql.includes('attendigo_notify')));
  assert.ok(!log.some(x=>/INSERT INTO staff_form48_approved_leaves|INSERT INTO schedule_day_adjustments|INSERT INTO staff_attendance_events/.test(x.sql)));
- assert.equal(publicInboxRecord(row,{role:'PRINCIPAL',userId:actor}).disapprovalReason,'Insufficient supporting basis');
+ assert.equal(publicInboxRecord(row,{role:'PRINCIPAL',userId:actor}).disapprovalReason,'');
  assert.equal(publicInboxRecord(row,{role:'DEPARTMENT_HEAD',userId:actor}).disapprovalReason,'');
  assert.equal((await invoke('PRINCIPAL',actor,'Duplicate')).statusCode,403);
 });
-test('principal rejection hides and disables approval fields without changing documented SDO workflow',()=>{
+test('Principal decisions use a confirmation and decision-only payload',()=>{
  const ui=read('public/leave-approval-inbox.js');
- assert.match(ui,/showField\(working,approving,true\)/);
- assert.match(ui,/showField\(field,!direct,true\)/);
- assert.match(ui,/recordPrincipalDisapproval:true,note:reason/);
- assert.match(ui,/if\(decision==='REJECT'\)classCoverage.panel.open=false/);
+ const principal=ui.slice(ui.indexOf('function principalDecision'),ui.indexOf('function officialForm'));
+ assert.match(principal,/window.confirm/);
+ assert.match(principal,/external-decision','POST',\{decision\}/);
+ assert.doesNotMatch(principal,/upload|createInput|textarea/);
  assert.match(read('staff-leave-routes.js'),/Record the SDO submission and official receiving reference/);
 });
