@@ -155,7 +155,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
          LEFT JOIN school_calendar_exception_periods ep
            ON ep.school_id=e.school_id AND ep.exception_id=e.exception_id
          WHERE e.school_id=$1 AND e.calendar_date=$2::date
-         GROUP BY e.exception_id, e.exception_type, e.title, e.dismissal_time, e.suspension_time
+         GROUP BY e.exception_id, e.exception_type, e.title, e.dismissal_time, e.suspension_time, e.resumption_time
          ORDER BY e.created_at DESC LIMIT 1`,
         [actor.schoolId, today]
       );

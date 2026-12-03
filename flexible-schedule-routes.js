@@ -93,7 +93,7 @@ function registerFlexibleScheduleRoutes(app,pool,auth) {
      'FROM school_calendar_exceptions e',
      'LEFT JOIN school_calendar_exception_periods ep ON ep.school_id=e.school_id AND ep.exception_id=e.exception_id',
      'WHERE e.school_id=$1 AND e.calendar_date=$2::date',
-     'GROUP BY e.exception_id,e.exception_type,e.title,e.dismissal_time,e.suspension_time'
+     'GROUP BY e.exception_id,e.exception_type,e.title,e.dismissal_time,e.suspension_time,e.resumption_time'
     ].join(' '),[schoolId,date]),
     pool.query('SELECT is_operating_day FROM school_operating_days WHERE school_id=$1 AND weekday=EXTRACT(DOW FROM $2::date)::int',[schoolId,date]),
     // Same accepted-QR/manual contradiction as the existing conflict review:
