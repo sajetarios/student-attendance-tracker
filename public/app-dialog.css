@@ -431,7 +431,7 @@ body.app-dialog-open { overflow: hidden; }
   .app-dialog-summary-item.is-wide { grid-column:1/-1; }
   .app-dialog-summary-item dt {
     margin:0;
-    font-size:11px;
+    font-size:16px;
     font-weight:750;
     text-transform:uppercase;
     letter-spacing:.04em;
@@ -439,7 +439,7 @@ body.app-dialog-open { overflow: hidden; }
   }
   .app-dialog-summary-item dd {
     margin:0;
-    font-size:13.5px;
+    font-size:16px;
     line-height:1.4;
     font-weight:600;
     color:var(--dialog-text,#19304a);
@@ -458,9 +458,9 @@ body.app-dialog-open { overflow: hidden; }
     color:#7c1f1c;
     flex:0 0 auto;
   }
-  .app-dialog-conflict strong { display:block; font-size:14px; margin-bottom:4px; }
-  .app-dialog-conflict p { margin:4px 0 0; font-size:13px; line-height:1.45; overflow-wrap:anywhere; }
-  .app-dialog-conflict small { display:block; margin-top:6px; font-size:12px; opacity:.88; }
+  .app-dialog-conflict strong { display:block; font-size:16px; margin-bottom:4px; }
+  .app-dialog-conflict p { margin:4px 0 0; font-size:16px; line-height:1.45; overflow-wrap:anywhere; }
+  .app-dialog-conflict small { display:block; margin-top:6px; font-size:16px; opacity:.88; }
   html:is([data-ui-theme="dark"],[data-theme="dark"]) .app-dialog-conflict,
   body:is(.dark-mode,[data-theme="dark"]) .app-dialog-conflict {
     background:#361b1e; border-color:#8c3c40; color:#ffd6d8;
@@ -474,7 +474,7 @@ body.app-dialog-open { overflow: hidden; }
     border-radius:11px;
     background:var(--dialog-soft,#f8fafc);
     color:var(--dialog-text,#19304a);
-    font-size:14px;
+    font-size:16px;
     line-height:1.45;
     font-weight:650;
     cursor:pointer;
@@ -511,7 +511,7 @@ body.app-dialog-open { overflow: hidden; }
     overflow:hidden!important;
   }
   .app-dialog-ob-completion .app-dialog-header {flex:0 0 auto;padding-bottom:8px;border-bottom:1px solid var(--dialog-line);}
-  .app-dialog-ob-completion .app-dialog-eyebrow {font-size:12px;}
+  .app-dialog-ob-completion .app-dialog-eyebrow {font-size:16px;}
   .app-dialog-ob-completion .app-dialog-heading h2 {font-size:clamp(18px,2vw,22px);}
   .app-dialog-ob-completion .app-dialog-ob-content {
     flex:1 1 auto;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;
@@ -527,10 +527,10 @@ body.app-dialog-open { overflow: hidden; }
   .app-dialog-ob-completion .app-dialog-card .app-dialog-field-wide {grid-column:1/-1!important;}
   .app-dialog-ob-completion .app-dialog-message {margin:12px 0 0;}
   .app-dialog-ob-completion .app-dialog-summary {margin:12px 0;gap:10px 16px;}
-  .app-dialog-ob-completion .app-dialog-summary-item dt {font-size:12px;text-transform:none;letter-spacing:0;}
-  .app-dialog-ob-completion .app-dialog-summary-item dd {font-size:15px;line-height:1.5;}
-  .app-dialog-ob-completion .app-dialog-conflict p {font-size:15px;}
-  .app-dialog-ob-completion .app-dialog-conflict small {font-size:13px;line-height:1.5;}
+  .app-dialog-ob-completion .app-dialog-summary-item dt {font-size:16px;text-transform:none;letter-spacing:0;}
+  .app-dialog-ob-completion .app-dialog-summary-item dd {font-size:16px;line-height:1.5;}
+  .app-dialog-ob-completion .app-dialog-conflict p {font-size:16px;}
+  .app-dialog-ob-completion .app-dialog-conflict small {font-size:16px;line-height:1.5;}
   .app-dialog-ob-completion .app-dialog-card .app-dialog-actions {margin:0!important;padding:10px 0 0;flex-wrap:wrap;}
   .app-dialog-ob-completion .app-dialog-actions .app-dialog-button {min-height:44px;}
 }

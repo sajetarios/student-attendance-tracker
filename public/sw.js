@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v551-essential-personnel-picker";
+const CACHE = "attendigo-v552-sync-and-dialog-readability";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.

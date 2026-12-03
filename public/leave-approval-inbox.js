@@ -145,10 +145,11 @@
  function principalDecision(request,ctx){
   const actions=make('div','leave-actions');
   for(const [label,decision] of [['Approve','APPROVE'],['Disapprove','REJECT']]){
-   actions.append(makeButton(label,decision==='APPROVE'?'leave-primary':'leave-btn',async()=>{
-    if(!await window.AppDialog.confirm(label+' this leave application?',{confirmText:label,variant:decision==='REJECT'?'danger':'primary'}))return;
+   actions.append(makeButton(label+' leave',decision==='APPROVE'?'leave-primary':'leave-btn',async()=>{
     for(const button of actions.children)button.disabled=true;
     try{
+     const applicant=request.staffName?' for '+request.staffName:'';
+     if(!await window.AppDialog.confirm(label+' the leave application'+applicant+'?',{confirmText:label+' leave',variant:decision==='REJECT'?'danger':'primary'}))return;
      await ctx.action('Recording leave decision',()=>ctx.call('/requests/'+request.requestId+'/external-decision','POST',{decision}));
     }finally{for(const button of actions.children)button.disabled=false;}
    }));

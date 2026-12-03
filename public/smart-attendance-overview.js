@@ -176,15 +176,24 @@
    $('smartAttendancePendingCount').textContent=String(data.pendingCount||0);
    items.replaceChildren();otherItems.replaceChildren();
    const rows=Array.isArray(data.items)?data.items:[];
-   const urgent=rows.filter(x=>x.status==='review'||x.status==='pending');
+   const urgent=rows.filter(x=>x.status==='review').concat(rows.filter(x=>x.status==='pending'));
    const notes=rows.filter(x=>x.status==='info');
    if(urgent.length){
-    urgent.slice(0,50).forEach(x=>items.append(row(x,data.date)));
-    if(urgent.length>50){
-     const foot=document.createElement('p');
-     foot.textContent='Showing 50 of '+urgent.length+' items. Check the records directly for more.';
-     items.append(foot);
+    let shown=0;
+    const more=document.createElement('button');
+    more.type='button';more.className='outline-button';
+    function showNext(){
+     if(more.parentNode)more.remove();
+     const batch=urgent.slice(shown,shown+50);
+     batch.forEach(x=>items.append(row(x,data.date)));
+     shown+=batch.length;
+     if(shown<urgent.length){
+      more.textContent='Show '+Math.min(50,urgent.length-shown)+' more records';
+      items.append(more);
+     }
     }
+    more.addEventListener('click',showNext);
+    showNext();
    }else{
     const empty=document.createElement('p');
     empty.className='smart-attendance-all-clear';

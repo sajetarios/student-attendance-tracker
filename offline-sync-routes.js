@@ -105,15 +105,29 @@ function actorIdentity(auth) {
 function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles }) {
   const teacherOnly = requireSchoolRoles('TEACHER');
 
+  let pendingProbe;
+  function checkDatabase() {
+    if (!pendingProbe) {
+      let timeout;
+      pendingProbe = Promise.race([
+        pool.query('SELECT 1'),
+        new Promise((_, reject) => {
+          timeout = setTimeout(() => reject(new Error('Database probe timed out')), 3500);
+        })
+      ]).finally(() => {
+        clearTimeout(timeout);
+        pendingProbe = null;
+      });
+    }
+    return pendingProbe;
+  }
+
   // Lightweight, public, uncached server + database reachability probe.
   app.get('/api/offline/reachability', async (_req, res) => {
     res.set('Cache-Control', 'no-store');
     const offlineSigningConfigured = Boolean(issuerPublicKeyJwk());
     try {
-      await Promise.race([
-        pool.query('SELECT 1'),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Database probe timed out')), 3500))
-      ]);
+      await checkDatabase();
       return res.json({
         ok: true,
         dbAvailable: true,
@@ -599,7 +613,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
       });
     } catch (error) {
       console.error('Offline snapshot error:', error.code || error.message);
-      return res.status(503).json({ error: 'Offline snapshot is temporarily unavailable.' });
+      return res.status(503).json({ error: 'The school server could not prepare your offline data. Reconnect and try again.' });
     }
   });
 

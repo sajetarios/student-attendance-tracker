@@ -65,6 +65,7 @@
   };
 
   let dialog, lastCloud = null, lastSummary = null, cloudError = null, refreshing = false;
+  let manualSyncPending = false;
   let statusMessage = '';
   let lastReadiness = window.AttendigoOfflineLifecycle?.getReadiness?.() || { status: 'NOT_STARTED' };
   let lastConnectivity = window.AttendigoConnectivity?.getState?.() || null;
@@ -182,15 +183,17 @@
     dialog.addEventListener('close', () => { statusMessage = ''; });
     dialog.querySelector('#ascClose').addEventListener('click', () => dialog.close());
     dialog.querySelector('#ascSyncNow').addEventListener('click', async event => {
+      if (manualSyncPending) return;
+      manualSyncPending = true;
       event.currentTarget.disabled = true;
       statusMessage = 'Checking records with the school server…';
-      await refresh(false);
+      $('ascFeedback').textContent = statusMessage;
       try {
         if (!connected()) throw Error('This device is offline. Its queued attendance has been preserved.');
         const result=await getQueue().sync({ manual: true });
-        statusMessage = result?.message || 'Synchronization attempt completed. Pending or conflicting records remain on this device.';
+        statusMessage = result?.message || 'Check the waiting and review counts below for records that still need attention.';
       } catch (error) { statusMessage = error.message; }
-      finally { await refresh(true); }
+      finally { manualSyncPending = false; await refresh(true); }
     });
     dialog.querySelector('#ascRefresh').addEventListener('click', () => {
       void window.AttendigoConnectivity?.probe?.({ trigger: 'sync-center-refresh' });
@@ -342,10 +345,10 @@
       return;
     }
     const items = [
-      ['Saved on device', summary.pending, 'local'],
+      ['Saved on this device', summary.pending, 'local'],
       ['Waiting to sync', summary.waiting, 'waiting'],
       ['Needs review', summary.needsReview, 'review'],
-      ['Last school acceptance', summary.lastConfirmedAt ? time(summary.lastConfirmedAt) : '—', 'confirmed']
+      ['Last synced with school', summary.lastConfirmedAt ? time(summary.lastConfirmedAt) : '—', 'confirmed']
     ];
     for (const [label, value, style] of items) {
       const tile = element('div', 'asc-metric asc-metric-' + style);
@@ -357,8 +360,8 @@
     $('ascLastConfirmed').textContent = summary.lastConfirmedAt
       ? 'Most recent school-server acceptance on this device: ' + time(summary.lastConfirmedAt) +
         (summary.confirmedCount ? ' (' + summary.confirmedCount + ' confirmed receipt' + (summary.confirmedCount === 1 ? '' : 's') + ')' : '')
-      : 'No school-server acceptance confirmed on this device yet.';
-    $('ascSyncNow').disabled = !onlineNow || serverReachable === false || !role().schoolId || !(role().userId || role().studentAccountId) || !summary.waiting || Boolean(summary.syncing);
+      : 'This device has no confirmed sync yet.';
+    $('ascSyncNow').disabled = manualSyncPending || !onlineNow || serverReachable === false || !role().schoolId || !(role().userId || role().studentAccountId) || !summary.waiting || Boolean(summary.syncing);
     $('ascFeedback').textContent = statusMessage || summary.syncMessage || '';
     const list = $('ascQueueList');
     list.replaceChildren();

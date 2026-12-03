@@ -544,6 +544,15 @@ async function main() {
     const latencies = [];
     const loadTasks = [];
     const cpuBefore = process.cpuUsage();
+    let probeQueries = 0;
+    let peakConnections = 0;
+    const query = pool.query.bind(pool);
+    pool.query = (...args) => {
+      if (args[0] === 'SELECT 1') probeQueries++;
+      peakConnections = Math.max(peakConnections, pool.totalCount);
+      return query(...args);
+    };
+    const loadStart = performance.now();
 
     // 100 concurrent ETag 304 snapshot revalidations across 5 roles
     for (let i = 0; i < 100; i++) {
@@ -604,7 +613,6 @@ async function main() {
       })());
     }
 
-    const loadStart = performance.now();
     await Promise.all(loadTasks);
     const loadElapsedMs = Math.round(performance.now() - loadStart);
     const cpuDelta = process.cpuUsage(cpuBefore);
@@ -628,6 +636,8 @@ async function main() {
       signingProbeVerified: true,
       loadRequests: loadTasks.length,
       loadElapsedMs,
+      probeQueries,
+      peakConnections,
       p50LatencyMs: pct(0.5),
       p95LatencyMs: pct(0.95),
       p99LatencyMs: pct(0.99),
