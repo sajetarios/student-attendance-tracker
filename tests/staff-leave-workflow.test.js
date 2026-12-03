@@ -115,7 +115,7 @@ test('principal can record a decision-only disapproval; no leave or timetable ac
 test('Principal decisions use a confirmation and decision-only payload',()=>{
  const ui=read('public/leave-approval-inbox.js');
  const principal=ui.slice(ui.indexOf('function principalDecision'),ui.indexOf('function officialForm'));
- assert.match(principal,/window.confirm/);
+ assert.match(principal,/window.AppDialog.confirm/);
  assert.match(principal,/external-decision','POST',\{decision\}/);
  assert.doesNotMatch(principal,/upload|createInput|textarea/);
  assert.match(read('staff-leave-routes.js'),/Record the SDO submission and official receiving reference/);

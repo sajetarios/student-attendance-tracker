@@ -235,11 +235,11 @@
     ],
     "steps": [
       "Open Leave Approvals under Requests & Approvals / Operations to see requests within your authorized scope.",
-      "Department Heads provide a department recommendation. School Admins perform the school review or forwarding stage.",
-      "The actual signed decision must be issued by the authorized official and verified before its status is recorded; Attendigo does not digitally grant signing authority.",
+      "Department Heads review applications routed to their department. The Principal can see the recorded recommendation and reviewer.",
+      "The Principal reviews staff leave, selects Approve or Disapprove and confirms. For a Principal’s own leave, the School Admin records the documented division decision.",
       "You cannot approve your own leave."
     ],
-    "note": "The approval inbox tracks documentary decisions. A pending request is not approved."
+    "note": "The approval history shows the stages that apply to each request."
   },
   {
     "id": "leave-credits",

@@ -146,7 +146,7 @@
   const actions=make('div','leave-actions');
   for(const [label,decision] of [['Approve','APPROVE'],['Disapprove','REJECT']]){
    actions.append(makeButton(label,decision==='APPROVE'?'leave-primary':'leave-btn',async()=>{
-    if(!window.confirm(label+' this leave application?'))return;
+    if(!await window.AppDialog.confirm(label+' this leave application?',{confirmText:label,variant:decision==='REJECT'?'danger':'primary'}))return;
     for(const button of actions.children)button.disabled=true;
     try{
      await ctx.action('Recording leave decision',()=>ctx.call('/requests/'+request.requestId+'/external-decision','POST',{decision}));
@@ -178,7 +178,7 @@
   form.append(reference,name,position,decisionDate,working,proof,note);
   const submit=make('button','leave-primary','Verify and record official decision');
   submit.type='submit';form.append(submit);
-  help.textContent='Record the decision issued by the division office.';
+  help.textContent='Record the division decision signed by the authorized DepEd official.';
   const sync=()=>{
    const approving=select.value==='APPROVE';
    working.hidden=!approving;
@@ -274,7 +274,7 @@
   if(record.staffRole==='TEACHER'||record.headReviewedAt||record.status==='PENDING_HEAD'){
    const recommendation=record.headRecommendation==='REJECT'||record.status==='DECLINED_HEAD'?'Declined':
     record.headRecommendation==='FORWARD'?'Recommended':record.headReviewedAt?'Reviewed':'Pending';
-   stage('Department Head review',[record.headName,record.headPosition,recommendation,record.headNote,timestamp(record.headReviewedAt)],record.headReviewedAt);
+   stage('Department recommendation',[record.headName,record.headPosition,recommendation,record.headNote,timestamp(record.headReviewedAt)],record.headReviewedAt);
   }
   if(!['DECLINED_HEAD','CANCELLED'].includes(record.status)||record.officialDecisionAt)
    stage(record.staffRole==='PRINCIPAL'?'Division decision':'Principal decision',
