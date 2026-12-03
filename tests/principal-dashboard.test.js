@@ -121,7 +121,9 @@ test('Teacher Recognition redesign keeps evidence source contracts and responsiv
  assert.match(js,/count\.dataset\.state=award\.entries\.length\?'active':'empty'/);
  assert.match(routes,/watchNominees/);
  assert.match(routes,/earlyArrivals/);
- assert.match(html,/principal-dashboard\.css\?v=18/);
+ const cssAsset=html.match(/principal-dashboard\.css\?v=(\d+)/);
+ assert.ok(cssAsset&&Number(cssAsset[1])>=19,'Principal stylesheet revision must not regress');
+ assert.ok(read('public/sw.js').includes('/'+cssAsset[0]),'Current Principal stylesheet is cached');
  const principalJsVersion=html.match(/principal-dashboard\.js\?v=(\d+)/);
  assert.ok(principalJsVersion && Number(principalJsVersion[1])>=13,'principal JS revision must not regress');
 });
