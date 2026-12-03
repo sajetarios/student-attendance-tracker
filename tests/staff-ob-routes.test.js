@@ -54,16 +54,16 @@ test('only staff roles may access OB routes and all reads are school scoped',asy
 });
 test('submission requires valid dates, purpose, destination and a department',async()=>{
  const f=fixture();
+ const futureDay=new Date(Date.now()+86400000).toISOString().slice(0,10);
+ const startsAt=`${futureDay}T08:00:00+08:00`,endsAt=`${futureDay}T17:00:00+08:00`;
  assert.equal((await f.call('POST','/api/staff-attendance/official-business',{purpose:'x',destination:'y'})).code,400);
  assert.equal((await f.call('POST','/api/staff-attendance/official-business',{
-  purpose:'Official seminar',destination:'District Office',startsAt:'2026-12-02T08:00:00+08:00',
-  endsAt:'2026-12-02T17:00:00+08:00'})).code,201);
+  purpose:'Official seminar',destination:'District Office',startsAt,endsAt})).code,201);
  assert.ok(f.queries.some(x=>x.params?.includes('STAFF_OB_SUBMITTED')));
  assert.ok(f.queries.some(x=>x.sql.includes('COMMIT')));
  const noDep=fixture('TEACHER',null);
  assert.equal((await noDep.call('POST','/api/staff-attendance/official-business',{
-  purpose:'Official seminar',destination:'District Office',startsAt:'2026-12-02T08:00:00+08:00',
-  endsAt:'2026-12-02T17:00:00+08:00'})).code,403);
+  purpose:'Official seminar',destination:'District Office',startsAt,endsAt})).code,403);
 });
 test('department head recommendation and Principal final authorization are distinct',async()=>{
  const path='/api/staff-attendance/official-business/:id/recommend';
