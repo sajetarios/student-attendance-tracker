@@ -3124,18 +3124,25 @@ function coverageStatusLabel(status) {
   function scheduleDateOverride(periodId,date) {
     return scheduleAdjustments.find(a=>String(a.periodId)===String(periodId)&&a.date===date)||null;
   }
+  let weeklyCalendarExceptions=[];
   function scheduleOnDay(period,date) {
     if(period.effectiveFrom&&String(period.effectiveFrom).slice(0,10)>date)return null;
     if(period.effectiveTo&&String(period.effectiveTo).slice(0,10)<date)return null;
     if(!Array.isArray(period.weekdays)||!period.weekdays.map(Number).includes(new Date(date+'T00:00:00Z').getUTCDay()))return null;
     const a=scheduleDateOverride(period.periodId,date);
-    return a?{...period,dayDate:date,adjustment:a,cancelled:a.type==='CANCEL',
+    const entry=a?{...period,dayDate:date,adjustment:a,cancelled:a.type==='CANCEL',
       regularStartTime:period.startTime,regularEndTime:period.endTime,
       startTime:a.startTime||period.startTime,endTime:a.endTime||period.endTime,
       subjectName:a.subjectName||period.subjectName,
       assignedTeacherName:a.teacherName||period.assignedTeacherName,
       classroom:a.classroom==null?period.classroom:a.classroom}
       :{...period,dayDate:date,adjustment:null,cancelled:false};
+    const exception=weeklyCalendarExceptions.find(e=>e.date===date);
+    const cutoff=exception?.type==='CLASS_SUSPENSION'?exception.suspensionTime:exception?.dismissalTime;
+    if(exception&&(exception.type==='CLOSED'||(['CLASS_SUSPENSION','SHORTENED_DAY'].includes(exception.type)&&(!cutoff||!entry.endTime||entry.endTime.slice(0,5)>cutoff)))){
+      return {...entry,cancelled:true,calendarCancelled:true,adjustment:{...entry.adjustment,type:'CANCEL',reason:exception.type==='CLASS_SUSPENSION'?'Class suspension':exception.type==='CLOSED'?'School closed':'Early dismissal',notes:exception.title}};
+    }
+    return entry;
   }
   async function loadScheduleAdjustments() {
     if(!['SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER'].includes(user?.role))return;
@@ -3143,9 +3150,11 @@ function coverageStatusLabel(status) {
     try {
       const result=await api('/api/schedule-adjustments?from='+encodeURIComponent(week[0])+'&to='+encodeURIComponent(week[6]));
       scheduleAdjustments=result.adjustments||[];
+      weeklyCalendarExceptions=result.calendarExceptions||[];
       renderAdjustmentList();
     }catch(error){
       scheduleAdjustments=[];
+      weeklyCalendarExceptions=[];
       if($('datedScheduleList'))$('datedScheduleList').textContent=error.message;
     }
     renderWeeklyTimetable();
@@ -3291,7 +3300,7 @@ function coverageStatusLabel(status) {
         '<th>Teacher</th><th>Room</th><th>Status</th>'+(user.role==='TEACHER'?'':'<th>Actions</th>')+'</tr></thead><tbody>'+
         (rows.length ? rows.map(({day,period}) => {
           const date = weekDates.find(value => new Date(value+'T00:00:00Z').getUTCDay() === day);
-          const status = period.cancelled ? 'Cancelled' : period.adjustment
+          const status = period.cancelled ? (period.calendarCancelled?'Cancelled · '+period.adjustment.reason:'Cancelled') : period.adjustment
             ? (period.adjustment.type === 'SUBSTITUTE' ? 'Teacher cover' :
                period.adjustment.type === 'REPLACE' ? 'Subject replacement' : (date < dataSchoolDate() ? 'Past' : date === dataSchoolDate() ? 'Active' : 'Upcoming') + ' temporary adjustment')
             : 'Regular';
@@ -3355,7 +3364,7 @@ function coverageStatusLabel(status) {
           relationshipLabels:user.role==='TEACHER'
             ? window.AttendigoScheduleRelationships.relationshipLabels(relationship) : [],
           teacherScheduleView:user.role==='TEACHER',
-          canEdit:canManagePeriod(period),
+          canEdit:canManagePeriod(period)&&!period.calendarCancelled,
           eligibleTeachers:canAssign && !period.assignedTeacherName
             ? teachers.filter(t=>t.active && (t.teacherDesignations||[]).includes('SUBJECT_TEACHER') &&
                 String(t.departmentId||'')===String(period.scheduleDepartmentId||period.departmentId||''))
