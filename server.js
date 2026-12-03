@@ -3613,13 +3613,19 @@ app.get('/api/periods', authenticateSchoolClient, requireSchoolRoles('SCHOOL_ADM
       "COALESCE(assignment.\"assignedDepartmentId\",p.department_id) AS \"departmentId\"," +
       "COALESCE(assigned_department.department_name,d.department_name,'Unassigned') AS \"departmentName\"," +
       "assignment.\"assignedTeacherUserId\",assignment.\"assignedTeacherName\"," +
+      "assignment.\"regularTeacherUserId\",assignment.\"regularTeacherName\",assignment.\"weeklyCovers\"," +
       "to_char(p.start_time,'HH24:MI') AS \"startTime\",to_char(p.end_time,'HH24:MI') AS \"endTime\",p.grace_minutes AS \"graceMinutes\"," +
       "COALESCE((SELECT array_agg(d.weekday ORDER BY d.weekday) FROM class_period_days d WHERE d.school_id=p.school_id AND d.period_id=p.period_id),'{}') AS weekdays," +
       "to_char(p.effective_from,'YYYY-MM-DD') AS \"effectiveFrom\",to_char(p.effective_to,'YYYY-MM-DD') AS \"effectiveTo\" " +
       "FROM class_periods p " +
       "LEFT JOIN school_departments d ON d.school_id=p.school_id AND d.department_id=p.department_id " +
       "LEFT JOIN LATERAL (" +
-      "SELECT COALESCE(ts.substitute_teacher_user_id,a.teacher_user_id) AS \"assignedTeacherUserId\"," +
+      "SELECT a.teacher_user_id AS \"regularTeacherUserId\",original.display_name AS \"regularTeacherName\"," +
+      "COALESCE((SELECT json_agg(json_build_object('teacherId',c.substitute_teacher_user_id,'name',u.display_name,'start',c.start_date,'end',c.end_date) ORDER BY c.created_at DESC) " +
+      "FROM teacher_period_substitutions c JOIN school_users u ON u.school_id=c.school_id AND u.user_id=c.substitute_teacher_user_id " +
+      "WHERE c.school_id=a.school_id AND c.period_id=a.period_id AND c.original_teacher_user_id=a.teacher_user_id AND c.status='ACTIVE' " +
+      "AND c.start_date <= date_trunc('week',$2::date)::date+6 AND c.end_date >= date_trunc('week',$2::date)::date),'[]'::json) AS \"weeklyCovers\"," +
+      "COALESCE(ts.substitute_teacher_user_id,a.teacher_user_id) AS \"assignedTeacherUserId\"," +
       "COALESCE(substitute.display_name,original.display_name) AS \"assignedTeacherName\"," +
       "COALESCE(substitute.department_id,original.department_id) AS \"assignedDepartmentId\" " +
       "FROM teacher_period_assignments a " +

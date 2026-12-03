@@ -123,7 +123,7 @@
       const labels=Array.isArray(entry.relationshipLabels)?entry.relationshipLabels
         .filter(value=>value!=='Advisory / Homeroom activity'):[];
       items.splice(2,0,
-        ['Your role',labels.join(' + ')||'Assigned teaching timetable'],
+        ['Your role',entry.temporaryCover?'Temporary cover':labels.join(' + ')||'Assigned teaching timetable'],
         ['Period type',entry.isAdvisoryActivity?'Advisory / Homeroom':'Regular subject period']);
     }
     const detailIcons={Teacher:'user',Class:'users','Your role':'book','Period type':'calendar',Time:'clock','Adjusted time':'clock','Regular time':'clock',Room:'pin',Weekdays:'calendar','Schedule block':'book',Date:'calendar'};
@@ -192,7 +192,7 @@
           ].filter(Boolean):[];
           // Keep the full independent roles in the accessible label and detail
           // popover, but only a single caption on each visual timetable card.
-          const caption=e.isMySubjectClass&&e.isMyAdvisorySection?'My advisory class':
+          const caption=e.temporaryCover?'Temporary cover':e.isMySubjectClass&&e.isMyAdvisorySection?'My advisory class':
             e.isMySubjectClass?'My subject class':
             e.isMyAdvisorySection?'My advisory section':'Assigned class';
           const roleMarkup=e.teacherScheduleView

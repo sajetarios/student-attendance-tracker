@@ -3130,6 +3130,16 @@ function coverageStatusLabel(status) {
     if(period.effectiveTo&&String(period.effectiveTo).slice(0,10)<date)return null;
     if(!Array.isArray(period.weekdays)||!period.weekdays.map(Number).includes(new Date(date+'T00:00:00Z').getUTCDay()))return null;
     const a=scheduleDateOverride(period.periodId,date);
+    if (user.role === 'TEACHER') {
+      const cover = period.weeklyCovers?.find(row => row.start <= date && date <= row.end);
+      const datedTeacher = a?.teacherUserId;
+      const regular = period.regularTeacherUserId ?? period.assignedTeacherUserId;
+      const owner = datedTeacher || cover?.teacherId || regular;
+      if (String(owner) !== String(user.userId)) return null;
+      period = {...period, assignedTeacherUserId: owner,
+        assignedTeacherName: a?.teacherName || cover?.name || period.regularTeacherName || period.assignedTeacherName,
+        temporaryCover: String(owner) !== String(regular)};
+    }
     const entry=a?{...period,dayDate:date,adjustment:a,cancelled:a.type==='CANCEL',
       regularStartTime:period.startTime,regularEndTime:period.endTime,
       startTime:a.startTime||period.startTime,endTime:a.endTime||period.endTime,
@@ -3204,7 +3214,9 @@ function coverageStatusLabel(status) {
           ['SUBSTITUTE', 'REPLACE'].includes(a.type) &&
           String(a.teacherUserId || '') === uid
         );
-        if (!isRegular && !isStandingSub && !hasDatedSub) return false;
+        const hasWeeklyAssignment = String(period.regularTeacherUserId || '') === uid ||
+          period.weeklyCovers?.some(cover => String(cover.teacherId) === uid);
+        if (!isRegular && !isStandingSub && !hasDatedSub && !hasWeeklyAssignment) return false;
       }
       return (!period.effectiveFrom || String(period.effectiveFrom).slice(0, 10) <= weekDates[6]) &&
         (!period.effectiveTo || String(period.effectiveTo).slice(0, 10) >= weekDates[0]);
