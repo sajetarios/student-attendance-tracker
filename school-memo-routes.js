@@ -139,6 +139,9 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
   const hasBody=Buffer.isBuffer(req.body)&&req.body.length>0;
   const noFile=!req.headers['x-filename']&&!hasBody&&(!type||type==='application/octet-stream')&&Number(req.headers['content-length']||0)===0;
   const dismissal=String(req.headers['x-memo-dismissal-time']||'').trim();
+  const learnerSuspension=category==='CLASS_SUSPENSION';
+  if(learnerSuspension&&(!summary||!validDate(date)||!validDate(endDate)||date<manilaDate()||endDate<date||durationDays(date,endDate)>30))
+   return res.status(400).json({error:'Class suspension requires a reason and valid effective dates covering up to 31 upcoming days.'});
   if(dismissal&&(!/^([01]\d|2[0-3]):[0-5]\d$/.test(dismissal)||category!=='CLASS_SUSPENSION'||audience!=='ALL_USERS'||!summary||dtrRequested||teachingRequested||!validDate(date)||!validDate(endDate)||date<manilaDate()||endDate<date||durationDays(date,endDate)>30))
    return res.status(400).json({error:'Early dismissal requires all school users, a reason, a valid time and up to 31 upcoming days. Personnel DTR must remain unchanged.'});
   if((teachingRequested&&(!validDurations(original,adjusted)||category!=='SCHEDULE_NOTICE'||audience!=='ALL_USERS'||dtrRequested||
@@ -178,7 +181,7 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
      return res.status(409).json({error:'Another active temporary DTR schedule already covers one or more of these dates. Archive or resolve that notice before publishing a conflicting adjustment.',code:'MEMO_DTR_DATE_CONFLICT'});
     }
    }
-   if(dismissal){
+   if(learnerSuspension){
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1::text), 16016)',[req.auth.schoolId]);
    }
    const q=await client.query(`
@@ -189,13 +192,13 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
      dtrHours?JSON.stringify(dtrHours):null,noFile?null:filename,noFile?null:type,noFile?null:req.body,sha,teachingRequested?JSON.stringify({original,adjusted}):null]);
    const id=q.rows[0].memoId;
    if(teachingRequested)await saveSchoolShortening(client,req.auth.schoolId,req.auth.userId,id,planned);
-   if(dismissal){
+   if(learnerSuspension){
     // Reuse the existing learner-only calendar cutoff; SHORTENED_DAY can affect DTR.
     const existing=await client.query(`SELECT 1 FROM schedule_day_adjustments WHERE school_id=$1 AND school_date BETWEEN $2::date AND $3::date LIMIT 1`,[req.auth.schoolId,date,endDate]);
     if(existing.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Resolve existing date-specific class adjustments before publishing early dismissal.'});}
     const saved=await client.query(`INSERT INTO school_calendar_exceptions(school_id,calendar_date,title,exception_type,notes,created_by_user_id,suspension_time,memo_id)
      SELECT $1,d::date,$4,'CLASS_SUSPENSION',$5,$6,$7::time,$8 FROM generate_series($2::date,$3::date,interval '1 day') d
-     ON CONFLICT(school_id,calendar_date) DO NOTHING RETURNING exception_id`,[req.auth.schoolId,date,endDate,title,summary.slice(0,500),req.auth.userId,dismissal,id]);
+     ON CONFLICT(school_id,calendar_date) DO NOTHING RETURNING exception_id`,[req.auth.schoolId,date,endDate,title,summary.slice(0,500),req.auth.userId,dismissal||null,id]);
     if(saved.rowCount!==durationDays(date,endDate)+1){await client.query('ROLLBACK');return res.status(409).json({error:'A school calendar exception already covers one or more dates. Resolve it before publishing early dismissal.'});}
    }
    // Send durable in-app notifications to active school accounts and, for the
@@ -234,7 +237,7 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
    await client.query('COMMIT');
    return res.status(201).json({memoId:id,publishedAt:q.rows[0].publishedAt,
     notifiedAccounts:staff.rowCount+learners.rowCount,
-    changedPeriods:planned.length,notice:dismissal?'Published a learner-only early dismissal; personnel DTR remains unchanged.':teachingRequested?'Published shortened teaching periods; personnel DTR hours remain unchanged.':dtrHours?'Published with date-bounded prescribed DTR hours for school personnel. Actual punches, class timetables, and manual reviews remain unchanged.':'Published as an announcement; no DTR or timetable changes. Delivery does not prove that recipients read the memo.'});
+    changedPeriods:planned.length,notice:learnerSuspension?'Published a learner-only class suspension; personnel DTR remains unchanged.':teachingRequested?'Published shortened teaching periods; personnel DTR hours remain unchanged.':dtrHours?'Published with date-bounded prescribed DTR hours for school personnel. Actual punches, class timetables, and manual reviews remain unchanged.':'Published as an announcement; no DTR or timetable changes. Delivery does not prove that recipients read the memo.'});
   }catch(e){await client.query('ROLLBACK').catch(()=>{});if(e.scheduleConflict)return res.status(409).json({error:e.message});return fail(res,e);}finally{client.release();}
  });
  app.get('/api/school-memos/:id/file',...read,async(req,res)=>{
