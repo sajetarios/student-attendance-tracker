@@ -129,9 +129,50 @@ async function mountEcr(){
    }
    appendTable(card,['Month','Elapsed report days','Confirmed present','Confirmed absent','Unresolved'],result);
    card.append(el('p','Attendance is a preparation summary, not a certified SF2. Future and current-day attendance are excluded. Unresolved attendance is never counted as absent. Verify the actual school calendar, enrollment dates and approved SF2 before issuance.'));
+   card.append(el('h3','Teacher’s comments / remarks'));
+   for(let t=1;t<=3;t++){
+    const comment=saved.get(JSON.stringify([learner.id,t]))?.remark;
+    if(comment)card.append(el('p','Term '+t+' · '+comment));
+   }
    card.append(el('p','Class adviser: ____________________'),el('p','School head: ____________________'),el('p','Parent / guardian: ____________________'));
   }
-  pick.onchange=render;
+  const editor=el('div');tools.after(editor);
+  const commentTerm=select(editor,'Comment for',['Term 1','Term 2','Term 3']);
+  const remark=field(editor,'Teacher’s comments / remarks',el('textarea'));remark.maxLength=400;remark.rows=3;
+  const saved=new Map();let loaded=false;
+  const learnerId=()=>roster[Number(pick.value)].id;
+  const commentKey=()=>JSON.stringify([learnerId(),Number(commentTerm.value)+1]);
+  function showRemark(){remark.value=saved.get(commentKey())?.remark||'';dirty=false;}
+  async function loadRemarks(){
+   render();loaded=false;remark.disabled=true;const student=learnerId();
+   try{
+    const data=await api('sf9/comments?'+new URLSearchParams({year:year.id,student}));
+    if(seq!==sequence||student!==learnerId())return;
+    for(let t=1;t<=3;t++)saved.delete(JSON.stringify([student,t]));
+    for(const c of data.comments)saved.set(JSON.stringify([student,c.term]),c);
+    loaded=true;remark.disabled=false;showRemark();render();
+   }catch(e){if(seq===sequence&&student===learnerId())notice.textContent=e.message;}
+  }
+  remark.oninput=()=>{dirty=true;};
+  guard(commentTerm,showRemark);guard(pick,loadRemarks);
+  button(editor,'Save comment',async()=>{
+   if(!loaded)throw Error('Wait for the learner’s comments to load.');
+   const student=learnerId(),term=Number(commentTerm.value)+1,id=commentKey(),text=remark.value;
+   const data=await api('sf9/comments',{year:year.id,student,term,revision:saved.get(id)?.revision||0,remark:text});
+   if(seq!==sequence||student!==learnerId())return;
+   for(const c of data.comments)saved.set(JSON.stringify([student,c.term]),c);
+   if(id===commentKey()&&remark.value===text)dirty=false;
+   notice.textContent='Comment saved for Term '+term+'.';render();
+  });
+  button(tools,'Generate SF9 Excel form',async()=>{
+   if(dirty)throw Error('Save your comment before generating the SF9.');
+   const student=learnerId();
+   const response=await fetch('/api/jhs-ecr/sf9/export?'+new URLSearchParams({year:year.id,student}),{cache:'no-store',headers:{Authorization:'Bearer '+token}});
+   if(!response.ok)throw Error('Could not generate the SF9. Check your adviser session.');
+   const url=URL.createObjectURL(await response.blob());
+   const link=el('a');link.href=url;link.download='SF9-'+student.replace(/[^a-zA-Z0-9_-]/g,'_')+'.xlsx';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  });
+  loadRemarks();
   const loadAttendance=button(tools,'Load SF2 attendance',async()=>{
    if(loading)return;loading=true;notice.textContent='Loading reconciled attendance…';
    try{

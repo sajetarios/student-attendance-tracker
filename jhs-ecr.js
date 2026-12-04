@@ -26,6 +26,7 @@ const catalog=`SELECT DISTINCT p.grade_level grade,p.section,trim(coalesce(nulli
  EXISTS(SELECT FROM class_adviser_assignments a WHERE a.school_id=p.school_id AND a.grade_level=p.grade_level AND a.section=p.section AND a.adviser_user_id=$2) advises
  FROM class_periods p WHERE p.school_id=$1 AND p.active AND p.grade_level ~* '^(Grade *|G)?(7|8|9|10)$'`;
 function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
+ require('./sf9-report').register(app,pool,{authenticateSchoolClient,requireSchoolRoles});
  const auth=[authenticateSchoolClient,requireSchoolRoles('TEACHER','DEPARTMENT_HEAD')];
  async function handler(req,res){
   const c=await pool.connect();

@@ -916,6 +916,12 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
          RETURNING submission_id AS "submissionId",revision,status,submitted_at AS "submittedAt"`,
         [req.auth.schoolId, `${month}-01`, gradeLevel, section, revision, filename, req.auth.userId, JSON.stringify(data.summary),buffer,fileSha256,buffer.length]
       );
+      const complete=data.students.filter(s=>s.days.length&&s.days.every(day=>day==='PRESENT'||day==='ABSENT'));
+      if(complete.length){
+        await client.query(`INSERT INTO sf9_attendance_months(submission_id,student_id,days,present,absent)
+          SELECT $1, id, days, present, days-present FROM jsonb_to_recordset($2) AS x(id text,days int,present int)`,
+          [inserted.rows[0].submissionId,JSON.stringify(complete.map(s=>({id:s.id,days:s.days.length,present:s.days.filter(day=>day==='PRESENT').length})))]);
+      }
       await client.query(
         `INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)
          VALUES($1,'SCHOOL',$2,'CLASS_ADVISER_SUBMIT_SF2','sf2_submission',$3,$4::jsonb)`,
