@@ -19,10 +19,10 @@ async function mountEcr(){
  const mode=select(controls,'Workspace',modes),area=el('span');controls.append(area);
  const term=select(controls,'Grading period',['Term 1','Term 2','Term 3']);
  let sequence=0,dirty=false;
- function discard(){return !dirty||confirm('Discard unsaved assessment changes?');}
+ function discard(){return !dirty||window.AppDialog.confirm('Discard unsaved assessment changes?');}
  function guard(control,action){
   let previous=control.value;
-  control.onchange=()=>{if(!discard()){control.value=previous;return;}dirty=false;previous=control.value;action();};
+  control.onchange=async()=>{if(!await discard()){control.value=previous;return;}dirty=false;previous=control.value;action();};
  }
  window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 
@@ -164,7 +164,7 @@ async function mountEcr(){
   button(sharing,'Share term with parents',async()=>{
    if(!loaded||dirty)throw Error('Finish loading and save any comment before sharing.');
    const student=learnerId(),term=Number(commentTerm.value)+1;
-   if(!confirm('Share submitted grades and the saved comment for Term '+term+' with the approved parents of '+roster[Number(pick.value)].name+'?'))return;
+   if(!await window.AppDialog.confirm('Share submitted grades and the saved comment for Term '+term+' with the approved parents of '+roster[Number(pick.value)].name+'?'))return;
    const result=await api('sf9/share',{year:year.id,student,term});
    if(seq===sequence&&learnerId()===student){reports=result.reports;showReceipt();}
   });
@@ -372,7 +372,7 @@ async function mountEcr(){
     for(const reason of reasons)termPane.append(el('p',reason));
     const t=table(['Learner','Saved term grade']);termPane.append(t.parentElement);
     for(const s of r.roster){const tr=t.insertRow();tr.insertCell().textContent=s.name;tr.insertCell().textContent=r.grades[s.id]??'Incomplete';}
-    const submit=button(termPane,'Submit term grades',async()=>{if(!confirm('Submit saved term grades to the class adviser and close this record for editing?'))return;await api('record',{...base,revision:r.revision,submit:true});await load();});
+    const submit=button(termPane,'Submit term grades',async()=>{if(!await window.AppDialog.confirm('Submit saved term grades to the class adviser and close this record for editing?'))return;await api('record',{...base,revision:r.revision,submit:true});await load();});
     submit.disabled=!!reasons.length||r.roster.some(s=>r.grades[s.id]==null);
     if(submit.disabled){submit.style.opacity='.48';submit.style.cursor='default';}
    }
@@ -414,7 +414,7 @@ async function mountEcr(){
      await api('record',{...base,revision:r.revision,activity:{id,followUp,title:title.value,kind:Number(category.value),max:Number(max.value),scores:Object.fromEntries([...scores].filter(([,n])=>n.value!=='').map(([id,n])=>[id,Number(n.value)]))}});
      dirty=false;await load();if(!msg.textContent)msg.textContent='Saved '+title.value+'.';
     });
-    button(form,'Back to assessments',()=>{if(discard())overview();});
+    button(form,'Back to assessments',async()=>{if(await discard())overview();});
     title.focus();
    }
    overview();
