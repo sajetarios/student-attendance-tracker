@@ -38,3 +38,6 @@
 - **Wider rollout gate:** supervised operational pilot with staff and real authorization + report reconciliations, evidence for backups/restore, issue monitoring and rollback plan.
 
 **Coverage note:** "90% confidence" requires an agreed checklist with pass/fail evidence, not a percentage of tests. Even 100% CI pass cannot guarantee the absence of security vulnerabilities or operational bugs.
+
+## Academic integration release addendum (2026-12-04)
+Apply AGENTS.md and docs/architecture-authorities.md. Keep the live service unchanged until academic identity preflight, backup/restore rehearsal, score and receipt reconciliation, approved grading/report policy, exact-SHA CI, and isolated real role/device tests pass. Consolidate related fixes into one candidate and merge only once. Document every unresolved legacy identity and grading-policy decision. No production data in test fixtures; no automatic ambiguous merges. Render auto-deploys after checks pass; never request a duplicate manual deployment.
