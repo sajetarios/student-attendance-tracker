@@ -33,3 +33,17 @@
 #ecrView .assessment-section>p{margin:.85rem 1rem;color:var(--ui-muted)}
 #ecrView .assessment-section:last-child{grid-column:1/-1}
 @media(max-width:760px){#ecrView .assessment-grid{grid-template-columns:minmax(0,1fr)}}
+
+#ecrView .sf9-toolbar,#ecrView .sf9-editor{display:grid;gap:1rem;align-items:end;padding:clamp(1rem,2vw,1.5rem);border:1px solid var(--ui-line);border-radius:14px}
+#ecrView .sf9-toolbar{grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));background:var(--ui-panel-soft)}
+#ecrView .sf9-actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+#ecrView .sf9-editor{margin-block:1rem;background:var(--ui-panel)}
+#ecrView .sf9-editor h3{margin:0;color:var(--ui-text)}
+#ecrView .sf9-editor label,#ecrView .sf9-toolbar label{display:grid;gap:.4rem;min-width:0;margin:0}
+#ecrView .sf9-editor textarea,#ecrView .sf9-toolbar select,#ecrView .sf9-editor select{width:100%;box-sizing:border-box;margin:0;font:inherit}
+#ecrView .sf9-editor textarea{min-height:6rem;resize:vertical}
+#ecrView .sf9-editor>button{justify-self:end}
+#ecrView .sf9-editor>label:first-of-type{width:min(100%,12rem)}
+#ecrView .sf9-actions button,#ecrView .sf9-editor button{margin:0;min-height:44px}
+#ecrView .sf9-actions button:first-child{background:#15593c;border-color:#15593c;color:white}
+@media(max-width:540px){#ecrView .sf9-actions{display:grid}#ecrView .sf9-editor>button{justify-self:stretch}}
