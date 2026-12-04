@@ -12,7 +12,7 @@ async function mountEcr(){
  function input(type,value){const n=el('input');n.type=type;n.value=value??'';return n;}
  function table(labels){const t=el('table'),h=t.createTHead().insertRow();for(const label of labels)h.append(el('th',label));work.append(t);return t.createTBody();}
  try{
- const {classes,year,components,head}=await api('classes');
+ const {classes,year,components,head,learningAreas=[]}=await api('classes');
  if(!year||!classes.length){msg.textContent='No active school year or assigned Junior High School classes.';return;}
  controls.append(el('strong',year.label),el('br'));
  const modes=head?['JHS grading rules']:[...(classes.some(c=>c.teaches)?['My Class Records']:[]),...(classes.some(c=>c.advises)?['My Advisory Class','SF9 Reports']:[])];
@@ -272,13 +272,28 @@ async function mountEcr(){
     ['Written / oral work','Performance tasks','Examinations'].forEach((name,i)=>{
      const item=el('div');item.append(el('span',name),el('strong',r.weights[i]+'%'));distribution.append(item);
     });work.append(distribution);
-   }else work.append(el('p','Grading weights await confirmation. Scores can be saved.'));
+   }else work.append(el('p','The Department Head must select the grading rule for this subject. Scores can be saved now.'));
    const labels=['Written or oral works','Product or performance tasks','Examinations'];
    if(head){
-    if(!r.weights&&year.start===2026){const fields=labels.map(l=>field(work,l,input('number','')));
-     work.append(el('p','For subjects using two summative tests and a term examination with a 30%, 30%, 40% examination split. Confirm against the subject’s grading guidance.'));
-     button(work,'Confirm subject weights',async()=>{await api('record',{...base,weights:fields.map(f=>Number(f.value))});await load();});
-    }return;
+    if(r.weights){work.append(el('p',[r.ruleName,r.guideline].filter(Boolean).join(' · ')));return;}
+    if(year.start!==2026)return;
+    const options=['Choose a rule',...learningAreas.map(area=>area.name),'Program guideline'];
+    const choice=select(work,'Which grading rule applies to '+rows[0].subject+'?',options);
+    const info=el('p'),custom=el('div');work.append(info,custom);
+    const reference=field(custom,'Program guideline or memorandum',input('text',''));reference.maxLength=250;
+    const fields=labels.map(l=>field(custom,l+' (%)',input('number','')));
+    const save=button(work,'Apply grading rule',async()=>{
+     const ruleName=options[choice.value];
+     const payload=ruleName==='Program guideline'?{guideline:reference.value,weights:fields.map(f=>Number(f.value))}:{};
+     await api('record',{...base,ruleName,...payload});await load();
+    });
+    function preview(){
+     const area=learningAreas[Number(choice.value)-1];
+     custom.hidden=options[choice.value]!=='Program guideline';save.disabled=choice.value==='0';
+     info.textContent=area?'Written / oral work '+area.weights[0]+'% · Performance tasks '+area.weights[1]+'% · Examinations '+area.weights[2]+'% · DepEd Order No. 015, s. 2026':
+      custom.hidden?'Choose the learning area used for this subject across the department’s sections for this grade and school year.':'Use the documented program weights for subjects with the same ST1, ST2 and term exam split (30%, 30%, 40%).';
+    }
+    choice.onchange=preview;preview();return;
    }
    function attachScoreTable(container,scroll){
     scroll.classList.add('ecr-table-scroll');

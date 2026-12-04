@@ -125,7 +125,8 @@ const REQUIRED_MIGRATIONS = [
   '117_suspension_policy.sql',
   '118_jhs_class_records.sql',
   '119_sf9_comments_and_months.sql',
-  '120_sf9_parent_review.sql'
+  '120_sf9_parent_review.sql',
+  '121_jhs_rule_reference.sql'
 ];
 
 function checksum(content) {

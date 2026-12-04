@@ -14,3 +14,12 @@ test('preserves precision below a cutoff and uses both unequal quiz maxima',()=>
  record.push({kind:0,max:15,scores:{learner:11}});
  assert.equal(calculate(record,'learner',[20,50,30]),85);
 });
+test('named subject rules derive weights on the server and keep local names unresolved',()=>{
+ const {selectedRule}=require('../jhs-ecr');
+ assert.deepEqual(standard('English 8'),[20,50,30]);
+ assert.deepEqual(standard('TLE Grade 8'),[20,60,20]);
+ assert.equal(standard('Advance English'),null);
+ assert.deepEqual(selectedRule({ruleName:'English',weights:[1,1,98]}).weights,[20,50,30]);
+ assert.equal(selectedRule({ruleName:'Program guideline',weights:[20,50,30]}),null);
+ assert.equal(selectedRule({ruleName:'Program guideline',guideline:'Program memo',weights:[20,60,20]}).source,'Program memo');
+});
