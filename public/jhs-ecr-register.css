@@ -47,3 +47,14 @@
 #ecrView .sf9-actions button,#ecrView .sf9-editor button{margin:0;min-height:44px}
 #ecrView .sf9-actions button:first-child{background:#15593c;border-color:#15593c;color:white}
 @media(max-width:540px){#ecrView .sf9-actions{display:grid}#ecrView .sf9-editor>button{justify-self:stretch}}
+
+#ecrView .sf9-masthead{padding:clamp(1rem,3vw,2rem);background:#124b36;color:#fff;border-radius:.65rem}
+#ecrView .sf9-masthead p{margin:0;color:#d9ede2;font-weight:600}
+#ecrView .sf9-masthead h2{margin:.4rem 0 .75rem;font-size:clamp(1.45rem,3vw,2rem);line-height:1.16;color:inherit}
+#ecrView .sf9-masthead small{color:#e2f2e9;font-size:1rem}
+#ecrView .sf9-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:1rem;margin:0;padding:1.2rem .35rem;border-bottom:1px solid var(--ui-line)}
+#ecrView .sf9-details dt{color:var(--ui-muted);font-size:1rem}
+#ecrView .sf9-details dd{margin:.3rem 0 0;font-weight:650;overflow-wrap:anywhere}
+#ecrView .sf9-preview h3{margin:1.6rem 0 .8rem;padding-inline-start:.65rem;border-inline-start:3px solid var(--brand,#226647);line-height:1.3}
+#ecrView .sf9-preview td{font-variant-numeric:tabular-nums}
+@media(max-width:540px){#ecrView .sf9-details{grid-template-columns:repeat(2,minmax(0,1fr))}}
