@@ -463,7 +463,7 @@ self.addEventListener("fetch", event => {
   // QuickPlay is a live, versioned tool. Never serve a stale provider/UI script
   // when the device is online; an offline fallback must match the exact version.
   if (/^\/quickplay-[a-z-]+-staging\.(?:js|css)$/.test(url.pathname) ||
-      ['/classroom-toolkit.js','/classroom-toolkit.css'].includes(url.pathname)) {
+      ['/classroom-toolkit.js','/classroom-toolkit.css','/jhs-ecr-ui.js','/jhs-ecr-link.js','/jhs-ecr.html'].includes(url.pathname)) {
     event.respondWith((async () => {
       try {
         const fresh = await fetch(request, { cache: "no-store" });
