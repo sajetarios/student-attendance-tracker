@@ -239,6 +239,7 @@ registerGateOfflineRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles}
 const { registerOfflineSyncRoutes } = require('./offline-sync-routes');
 registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerForm48ReviewRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
+require("./jhs-ecr").register(app,pool,{authenticateSchoolClient,requireSchoolRoles});
 registerManualAttendanceRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerClassFinalizationRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerSardoRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });

@@ -1,0 +1,86 @@
+'use strict';
+const components=['Written or oral work','Product or performance task','Summative test 1','Summative test 2','Term examination'];
+function standard(subject){
+ return /^(english|filipino|mathematics|math|science|araling panlipunan)(?:\s*(?:grade\s*)?(?:7|8|9|10))?$/i.test(subject.trim())?[20,50,30]:null;
+}
+function calculate(activities,id,w){
+ if(!w)return null;
+ const totals=components.map(()=>[0,0]);
+ for(const a of activities){
+  if(!Object.hasOwn(a.scores,id))return null;
+  totals[a.kind][0]+=a.scores[id];
+  totals[a.kind][1]+=a.max;
+ }
+ if(totals.some(t=>!t[1]))return null;
+ const [written,performance,s1,s2,exam]=totals.map(([n,d])=>n/d);
+ const initial=Math.round(100*(written*w[0]+performance*w[1]+(s1*.3+s2*.3+exam*.4)*w[2]));
+ const lower=[0,468,935,1401,1868,2335,2801,3268,3734,4201,4667,5134,5601,6067,6534];
+ return initial>=7000?Math.min(100,75+Math.floor((initial-7000)/118)):60+lower.filter(x=>initial>=x).length-1;
+}
+const catalog=`SELECT DISTINCT p.grade_level grade,p.section,trim(coalesce(nullif(trim(p.subject_name),''),p.period_name)) subject,p.department_id dept,
+ EXISTS(SELECT FROM teacher_period_assignments a WHERE a.school_id=p.school_id AND a.period_id=p.period_id AND a.teacher_user_id=$2) teaches,
+ EXISTS(SELECT FROM class_adviser_assignments a WHERE a.school_id=p.school_id AND a.grade_level=p.grade_level AND a.section=p.section AND a.adviser_user_id=$2) advises
+ FROM class_periods p WHERE p.school_id=$1 AND p.active AND p.grade_level ~* '^(Grade *|G)?(7|8|9|10)$'`;
+function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
+ const auth=[authenticateSchoolClient,requireSchoolRoles('TEACHER','DEPARTMENT_HEAD')];
+ async function handler(req,res){
+  const c=await pool.connect();
+  try{
+   await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+   const {schoolId,userId,departmentId,role}=req.auth;
+   const head=role==='DEPARTMENT_HEAD';
+   const years=await c.query("SELECT school_year_id id,school_year_label label,extract(year from start_date)::int start FROM school_years WHERE school_id=$1 AND status='ACTIVE'",[schoolId]);
+   const year=years.rows[0];
+   const rows=(await c.query(catalog,[schoolId,userId])).rows.filter(r=>head?r.dept===departmentId&&departmentId:r.teaches||r.advises);
+   const classes=[];
+   for(const r of rows){
+    const prev=classes.find(x=>x.grade===r.grade&&x.section===r.section&&x.subject===r.subject&&x.dept===r.dept);
+    if(prev){prev.teaches||=r.teaches;prev.advises||=r.advises;}else classes.push(r);
+   }
+   const done=async data=>{await c.query('COMMIT');res.set('Cache-Control','private, no-store').json(data);};
+   if(req.path.endsWith('/classes'))return await done({year,classes,components,head});
+   const q=req.method==='GET'?req.query:req.body;
+   const row=classes.find(r=>r.grade===q.grade&&r.section===q.section&&r.subject===q.subject&&r.dept===q.dept);
+   const term=Number(q.term);
+   const reject=(status,message)=>{throw Object.assign(new Error(message),{status});};
+   if(!year||year.id!==q.year||!row||![1,2,3].includes(term))reject(403,'Refresh and select an assigned class in the active school year.');
+   const key=[schoolId,year.id,row.grade,row.section,row.subject,row.dept,term];
+   const ruleKey=[schoolId,year.id,row.grade,row.subject,row.dept];
+   const rule=(await c.query('SELECT weights FROM jhs_grading_rules WHERE (school_id,year_id,grade,subject,department_id)=($1,$2,$3,$4,$5)',ruleKey)).rows[0];
+   const weights=year.start===2026?(standard(row.subject)||rule?.weights):null;
+   if(head){
+    if(req.method==='POST'){
+     if(weights||year.start!==2026||!Array.isArray(q.weights)||q.weights.length!==3||q.weights.some(x=>!Number.isInteger(x)||x<=0)||q.weights.reduce((a,b)=>a+b,0)!==100)reject(400,'Confirm three positive percentages totaling 100 for an unconfigured subject.');
+     await c.query('INSERT INTO jhs_grading_rules VALUES($1,$2,$3,$4,$5,$6,$7)',[...ruleKey,q.weights,userId]);
+    }
+    return await done({weights:req.method==='POST'?q.weights:weights});
+   }
+   const roster=(await c.query(`SELECT s.student_id id,s.full_name name FROM student_enrollments e JOIN students s USING(school_id,student_id) WHERE e.school_id=$1 AND e.school_year_id=$2 AND e.grade_level=$3 AND e.section=$4 AND e.enrollment_status='ENROLLED' AND s.active ORDER BY s.full_name,s.student_id`,key.slice(0,4))).rows;
+   const rec=(await c.query('SELECT * FROM jhs_class_records WHERE (school_id,year_id,grade,section,subject,department_id,term)=($1,$2,$3,$4,$5,$6,$7)',key)).rows[0]||{activities:[],revision:0,submitted:null};
+   if(req.method==='GET')return await done({roster,weights,revision:rec.revision,activities:row.teaches?rec.activities:[],submitted:rec.submitted,grades:row.teaches?Object.fromEntries(roster.map(s=>[s.id,calculate(rec.activities,s.id,weights)])):{}});
+   if(!row.teaches)reject(403,'Only the assigned subject teacher can save scores.');
+   if(rec.submitted||q.revision!==rec.revision)reject(409,'This record changed or was submitted. Reopen it to review.');
+   if(q.submit){
+    if(!roster.length||!weights)reject(400,'A confirmed grading rule and enrolled learners are required.');
+    rec.submitted=Object.fromEntries(roster.map(s=>[s.id,calculate(rec.activities,s.id,weights)]));
+    if(Object.values(rec.submitted).includes(null))reject(400,'Complete every component and learner score before submitting.');
+   }else{
+    const a=q.activity;
+    if(!a||typeof a.id!=='string'||!(/^[a-f0-9-]{36}$/i.test(a.id))||typeof a.title!=='string'||!a.title.trim()||a.title.length>100||!Number.isInteger(a.kind)||!components[a.kind]||!Number.isFinite(a.max)||a.max<=0||a.max>100000||!a.scores||typeof a.scores!=='object'||Array.isArray(a.scores))reject(400,'Enter the activity name, component and highest possible score.');
+    const ids=new Set(roster.map(s=>s.id));
+    if(Object.entries(a.scores).some(([id,n])=>!ids.has(id)||!Number.isFinite(n)||n<0||n>a.max))reject(400,'Check the learner and score range.');
+    if(a.kind>=2&&rec.activities.some(x=>x.id!==a.id&&x.kind===a.kind))reject(400,'This examination already exists. Open it to edit scores.');
+    const previous=rec.activities.find(x=>x.id===a.id);
+    const retained=Object.fromEntries(Object.entries(previous?.scores||{}).filter(([id])=>!ids.has(id)));
+    rec.activities=rec.activities.filter(x=>x.id!==a.id).concat({id:a.id,title:a.title.trim(),kind:a.kind,max:a.max,scores:{...retained,...a.scores}});
+   }
+   const saved=await c.query(`INSERT INTO jhs_class_records VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,$9) ON CONFLICT(school_id,year_id,grade,section,subject,department_id,term) DO UPDATE SET revision=jhs_class_records.revision+1,activities=excluded.activities,submitted=excluded.submitted WHERE jhs_class_records.revision=$10`,[...key,JSON.stringify(rec.activities),rec.submitted&&JSON.stringify(rec.submitted),rec.revision]);
+   if(!saved.rowCount)reject(409,'Another change was saved. Reopen the record.');
+   await done({saved:true});
+  }catch(e){await c.query('ROLLBACK');const conflict=['40001','23505'].includes(e.code);if(!e.status&&!conflict)console.error('JHS ECR',e.message);res.status(e.status||(conflict?409:500)).json({error:e.status?e.message:conflict?'Another change was saved. Reopen the record.':'Could not load or save this class record.'});}finally{c.release();}
+ }
+ app.get('/api/jhs-ecr/classes',...auth,handler);
+ app.get('/api/jhs-ecr/record',...auth,handler);
+ app.post('/api/jhs-ecr/record',...auth,handler);
+}
+module.exports={register,calculate,standard};
