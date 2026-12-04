@@ -79,41 +79,97 @@
 @container(max-width:58rem){#ecrView .sf9-toolbar{grid-template-columns:1fr}#ecrView .sf9-actions{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @container(max-width:39rem){#ecrView .sf9-desk{grid-template-columns:1fr}#ecrView .sf9-actions{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}#ecrView .sf9-actions button:first-child{grid-column:1/-1}}
 
-/* Keep the pinned learner cell inside its own column as grades scroll past. */
-#ecrView .grade-sheet > div {max-width:100%;min-width:0;isolation:isolate}
-#ecrView .grade-sheet tr > :first-child {
+#ecrView .ecr-roster-toolbar {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:.5rem 1rem;
+  padding:.65rem 0;
+  border-bottom:1px solid var(--ui-line);
+}
+#ecrView .ecr-roster-toolbar label {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:.5rem .75rem;
+  margin:0;
+}
+#ecrView .ecr-roster-total {color:var(--ui-muted);font-variant-numeric:tabular-nums}
+#ecrView .ecr-editor-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:.65rem;
+}
+#ecrView .ecr-editor-fields {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:end;
+  gap:.75rem;
+  margin:.85rem 0;
+}
+#ecrView .ecr-editor-fields label {margin:0}
+#ecrView .ecr-editor-actions {display:flex;justify-content:flex-end;margin-top:.85rem}
+#ecrView .ecr-editor-actions button {background:#15593c;border-color:#15593c;color:#fff}
+#ecrView .grade-sheet {margin-top:.9rem}
+#ecrView .ecr-column-controls {display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0}
+#ecrView .ecr-column-controls button {margin:0}
+#ecrView .ecr-table-scroll {
+  --ecr-learner-width:clamp(7rem,26vw,11rem);
+  width:100%;
+  max-height:65vh;
   box-sizing:border-box;
-  width:clamp(8rem,42vw,12rem);
-  min-width:clamp(8rem,42vw,12rem);
-  max-width:clamp(8rem,42vw,12rem);
+  contain:inline-size;
+  overflow:auto;
+  isolation:isolate;
+  border:1px solid var(--ui-line);
+  border-radius:.65rem;
+}
+#ecrView .ecr-table-scroll:focus-visible {outline:2px solid var(--ui-accent);outline-offset:2px}
+#ecrView .ecr-table-scroll table {
+  display:table;
+  width:max-content;
+  min-width:100%;
+  max-width:none;
+  border-collapse:separate;
+  border-spacing:0;
+}
+#ecrView .ecr-table-scroll th,#ecrView .ecr-table-scroll td {background:var(--ui-panel);font-variant-numeric:tabular-nums}
+#ecrView .ecr-table-scroll tbody tr:nth-child(even)>* {background:var(--ui-panel-soft)}
+#ecrView .ecr-table-scroll thead th {position:sticky;top:0;z-index:2;background:var(--ui-panel-soft)}
+#ecrView .ecr-table-scroll thead button {display:block;margin:.35rem 0 0}
+#ecrView .ecr-table-scroll tbody th[scope=row],#ecrView .ecr-table-scroll thead th:first-child {
+  position:sticky;
+  left:0;
+  box-sizing:border-box;
+  width:var(--ecr-learner-width);
+  min-width:var(--ecr-learner-width);
+  max-width:var(--ecr-learner-width);
   white-space:normal;
   overflow-wrap:anywhere;
-  overflow:hidden;
-  line-height:1.35;
-  vertical-align:middle;
+  border-inline-end:1px solid var(--ui-line);
   z-index:1;
-  background-color:var(--ui-panel,#fff);
 }
-
-#ecrView .ecr-score-scroll {max-width:100%;min-width:0;max-height:65vh;overflow:auto;isolation:isolate}
-#ecrView .ecr-score-scroll table {width:max-content;min-width:100%;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
-#ecrView .ecr-score-scroll tr > :first-child {box-sizing:border-box;position:sticky;left:0;width:clamp(7rem,26vw,12rem);min-width:clamp(7rem,26vw,12rem);max-width:clamp(7rem,26vw,12rem);white-space:normal;overflow-wrap:anywhere;background:var(--ui-panel,#fff);z-index:1}
-#ecrView .ecr-score-scroll tr > :nth-child(2) {position:sticky;left:clamp(7rem,26vw,12rem);background:var(--ui-panel-soft,#f2f6f4);z-index:1;min-width:5rem;max-width:7rem;white-space:normal;font-weight:650}
-#ecrView .ecr-score-scroll thead tr > th {position:sticky;top:0;background:var(--ui-panel,#fff);z-index:2}
-#ecrView .ecr-score-scroll thead tr > th:nth-child(-n+2) {z-index:3}
-
-/* Keep wide tables inside the available portal width. */
-#ecrView #ecrWork {display:block;min-width:0;max-width:100%;overflow-x:auto}
-#ecrView #ecrWork .ecr-table-scroll {
-  display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;
-  contain:inline-size;overflow:auto;touch-action:pan-x pan-y pinch-zoom;
+#ecrView .ecr-table-scroll thead th:first-child {z-index:3}
+#ecrView :is(.ecr-table-scroll,.term-pane) .ecr-group-row > th,#ecrView .ecr-group-heading {
+  background:var(--ui-hover);
+  color:var(--ui-accent);
+  font-weight:700;
 }
-#ecrView .ecr-column-controls {display:none}
-@media(max-width:800px){
-  #ecrView .ecr-column-controls {display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}
-  #ecrView .ecr-table-scroll table {display:table;max-width:none;width:max-content}
-}
-@media(max-width:540px){
-  #ecrView .ecr-score-scroll tr > :nth-child(2) {position:static}
-  #ecrView .ecr-score-scroll thead tr > :nth-child(2) {position:sticky;left:auto;top:0}
+#ecrView .ecr-group-heading {margin:0;padding:.55rem .65rem;border-radius:.4rem}
+#ecrView .ecr-group-row>th>span {position:sticky;left:.65rem}
+#ecrView .grade-sheet tr:not(.ecr-group-row)>:last-child {font-weight:700;color:var(--ui-accent)}
+#ecrView .ecr-score-scroll tbody tr:not(.ecr-group-row)>:nth-child(2) {font-weight:650}
+@media(min-width:681px){
+  #ecrView .ecr-score-scroll tr:not(.ecr-group-row)>:nth-child(2) {
+    position:sticky;
+    left:var(--ecr-learner-width);
+    min-width:6rem;
+    max-width:8rem;
+    white-space:normal;
+    z-index:1;
+  }
+  #ecrView .ecr-score-scroll thead tr>th:nth-child(2) {z-index:3}
 }

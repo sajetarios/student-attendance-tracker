@@ -2,7 +2,7 @@
 async function mountEcr(){
  const controls=document.querySelector('#ecrControls'),work=document.querySelector('#ecrWork'),msg=document.querySelector('#ecrMessage');
  const style=document.createElement('link');
- style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=7';document.head.append(style);
+ style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=8';document.head.append(style);
  const staff=await window.attendigoStaffIdentity;
  if(!staff?.schoolId||!staff?.userId){msg.textContent='Refresh the dashboard to open your class record.';return;}
  const owner=String(staff.schoolId)+':'+String(staff.userId);
@@ -17,7 +17,15 @@ async function mountEcr(){
  function button(parent,title,fn){const b=el('button',title);b.className='outline-button';parent.append(b);b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){msg.textContent=e.message;}finally{b.disabled=false;}};return b;}
  async function api(path,body){const r=await staffRequest('/api/jhs-ecr/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error||'Unable to open this record.');return j;}
  function input(type,value){const n=el('input');n.type=type;n.value=value??'';return n;}
- function table(labels){const t=el('table'),h=t.createTHead().insertRow();for(const label of labels)h.append(el('th',label));work.append(t);return t.createTBody();}
+ function table(labels){
+  const t=el('table'),row=t.createTHead().insertRow();
+  for(const label of labels){const th=el('th',label);th.scope='col';row.append(th);}
+  return t.createTBody();
+ }
+ function learnerRow(body,learner){
+  const row=body.insertRow(),name=el('th',learner.name);
+  name.scope='row';row.append(name);return row;
+ }
  try{
  const {classes,year,components,head,learningAreas=[]}=await api('classes');
  if(!year||!classes.length){msg.textContent='No active school year or assigned Junior High School classes.';return;}
@@ -25,7 +33,7 @@ async function mountEcr(){
  const modes=head?['JHS grading rules']:[...(classes.some(c=>c.teaches)?['My Class Records']:[]),...(classes.some(c=>c.advises)?['My Advisory Class','SF9 Reports']:[])];
  const mode=select(controls,'Workspace',modes),area=el('span');controls.append(area);
  const term=select(controls,'Grading period',['Term 1','Term 2','Term 3']);
- let sequence=0,dirty=false;
+ let sequence=0,dirty=false,grouped=false;
  function discard(){return !dirty||window.AppDialog.confirm('Discard unsaved assessment changes?');}
  function guard(control,action){
   let previous=control.value;
@@ -262,11 +270,62 @@ async function mountEcr(){
    if(seq!==sequence)return;
    work.hidden=false;msg.textContent='';
    const r=records[0],base=key(rows[0]);
+   const layouts=[];
+   function addRosterControl(){
+    const toolbar=el('div');toolbar.className='ecr-roster-toolbar';
+    const view=select(toolbar,'Learner view',['Whole class','Group by sex']);
+    view.value=grouped?'1':'0';
+    view.onchange=()=>{
+     grouped=view.value==='1';
+     for(const render of layouts)render();
+    };
+    const count=r.roster.length;
+    const total=el('span',count+' '+(count===1?'learner':'learners'));
+    total.className='ecr-roster-total';
+    toolbar.append(total);work.append(toolbar);
+   }
+   function bindRoster(createGroup,appendLearner,reset){
+    const {normalizeSex,sexLabels,counts}=window.AttendigoRoster;
+    const totals=counts(r.roster);
+    function render(){
+     reset();
+     if(!grouped||!r.roster.length){
+      const container=createGroup();
+      for(const learner of r.roster)appendLearner(container,learner);
+      return;
+     }
+     const groups=new Map();
+     for(const [sex,label] of Object.entries(sexLabels)){
+      if(totals[sex])groups.set(sex,createGroup(label+' · '+totals[sex]));
+     }
+     for(const learner of r.roster)appendLearner(groups.get(normalizeSex(learner.sex)),learner);
+    }
+    layouts.push(render);render();
+   }
+   function groupTable(body){
+    const grid=body.parentElement;
+    const rows=new Map(r.roster.map((learner,i)=>[learner.id,body.rows[i]]));
+    bindRoster(label=>{
+     const section=grid.createTBody();
+     if(label){
+      const header=el('th');header.append(el('span',label));
+      header.scope='rowgroup';header.colSpan=grid.tHead.rows[0].cells.length;
+      const row=section.insertRow();row.className='ecr-group-row';
+      row.append(header);
+     }
+     return section;
+    },(section,learner)=>section.append(rows.get(learner.id)),()=>{
+     for(const section of [...grid.tBodies])section.remove();
+    });
+    return grid;
+   }
    if(advisory){
     work.append(el('h2','Subject submissions'));
+    addRosterControl();
     for(const [i,c] of rows.entries())work.append(el('p',c.subject+' · '+(records[i].submitted?'Submitted':'Awaiting grades')));
     const body=table(['Learner',...rows.map(c=>c.subject)]);
-    for(const s of r.roster){const tr=body.insertRow();tr.insertCell().textContent=s.name;for(const record of records)tr.insertCell().textContent=record.submitted?.[s.id]??'—';}
+    for(const s of r.roster){const tr=learnerRow(body,s);for(const record of records)tr.insertCell().textContent=record.submitted?.[s.id]??'—';}
+    attachScoreTable(work,groupTable(body),'Submitted subject grades');
     return;
    }
    const heading=el('header');heading.className='ecr-subject';
@@ -302,39 +361,45 @@ async function mountEcr(){
     }
     choice.onchange=preview;preview();return;
    }
-   function attachScoreTable(container,scroll){
-    scroll.classList.add('ecr-table-scroll');
+   addRosterControl();
+   function attachScoreTable(container,grid,title,{editor=false,termJump=false}={}){
+    const scroll=el('div');scroll.className=editor?'ecr-table-scroll ecr-score-scroll':'ecr-table-scroll';
+    scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label',title);
+    scroll.append(grid);
     const controls=el('nav');controls.className='ecr-column-controls';
     controls.setAttribute('aria-label','Scroll table columns');
-    for(const [label,direction] of [['← Scroll left',-1],['Scroll right →',1]]){
+    for(const [label,direction] of [['← Previous columns',-1],['Next columns →',1]]){
      button(controls,label,()=>scroll.scrollBy({left:direction*Math.max(96,scroll.clientWidth/2)}));
     }
+    if(termJump)button(controls,'Jump to term grade',()=>{scroll.scrollLeft=scroll.scrollWidth;});
     container.append(controls,scroll);
    }
    function classSheet(container){
     const panel=el('div');panel.className='grade-sheet';panel.append(el('h3','Whole-class grade sheet'));
-    const scroll=el('div');scroll.style.overflowX='auto';scroll.tabIndex=0;
     const activities=r.activities.slice().sort((a,b)=>a.kind-b.kind);
     const body=table(['Learner',...activities.map(a=>a.title+' / '+a.max),'Written total','Performance total','Written points','Performance points','Exam points','Initial grade','Term grade']);
     if(!r.submitted){
      const headers=body.parentElement.tHead.rows[0].cells;
      activities.forEach((activity,index)=>button(headers[index+1],'Edit scores',()=>edit(activity.kind,activity)).setAttribute('aria-label','Edit scores for '+activity.title));
     }
-    scroll.append(body.parentElement);attachScoreTable(panel,scroll);container.append(panel);
     for(const learner of r.roster){
-     const tr=body.insertRow(),d=r.details?.[learner.id];
+     const tr=learnerRow(body,learner),d=r.details?.[learner.id];
      const totals=[0,1].map(kind=>{
       const items=activities.filter(a=>a.kind===kind);
       if(!items.length||items.some(a=>!Object.hasOwn(a.scores,learner.id)))return 'Pending';
       return items.reduce((n,a)=>n+a.scores[learner.id],0)+' / '+items.reduce((n,a)=>n+a.max,0);
      });
-     const values=[learner.name,...activities.map(a=>a.scores[learner.id]??'Pending'),...totals,...[0,1,2].map(i=>d?d.points[i].toFixed(2):'—'),d?d.initialGrade.toFixed(2):'—',r.submitted?.[learner.id]??d?.grade??'Incomplete'];
+     const values=[...activities.map(a=>a.scores[learner.id]??'Pending'),...totals,...[0,1,2].map(i=>d?d.points[i].toFixed(2):'—'),d?d.initialGrade.toFixed(2):'—',r.submitted?.[learner.id]??d?.grade??'Incomplete'];
      for(const v of values)tr.insertCell().textContent=v;
     }
+    attachScoreTable(panel,groupTable(body),'Whole-class grade sheet',{termJump:true});
+    container.append(panel);
    }
    if(r.submitted){
     const results=el('section');results.className='ecr-results';
     results.append(el('h3','Submitted grades'));
+    const rosterResults=el('div');results.append(rosterResults);
+    const entries=new Map();
     for(const learner of r.roster){
      const detail=el('details'),line=el('summary');
      const grade=r.submitted[learner.id];
@@ -344,8 +409,13 @@ async function mountEcr(){
      const body=table(['Assessment','Score']);
      detail.append(body.parentElement);
      for(const a of r.activities){const tr=body.insertRow();tr.insertCell().textContent=a.title;tr.insertCell().textContent=(a.scores[learner.id]??'—')+' / '+a.max;}
-     results.append(detail);
+     entries.set(learner.id,detail);
     }
+    bindRoster(label=>{
+     const section=el('div');
+     if(label){const heading=el('h4',label);heading.className='ecr-group-heading';section.append(heading);}
+     rosterResults.append(section);return section;
+    },(section,learner)=>section.append(entries.get(learner.id)),()=>rosterResults.replaceChildren());
     work.append(results);
     const all=el('details');all.className='ecr-comparison';all.append(el('summary','Compare assessments across the class'));work.append(all);
     classSheet(all);return;
@@ -402,8 +472,10 @@ async function mountEcr(){
     }
     learner.onchange=update;target.oninput=update;panel.ontoggle=()=>{if(panel.open)update();};
    }
+   let activeView=r.activities.length?1:0;
    function overview(){
-    form.replaceChildren();summary.replaceChildren();dirty=false;
+    layouts.length=0;
+    form.replaceChildren();form.oninput=null;summary.replaceChildren();dirty=false;
     const nav=el('nav');nav.className='record-nav';nav.setAttribute('aria-label','Class record views');
     const assessmentPane=el('div'),sheetPane=el('div'),termPane=el('div');
     assessmentPane.className='assessment-grid';termPane.className='term-pane';
@@ -411,10 +483,13 @@ async function mountEcr(){
     const views=['Assessments','Grade sheet','Term grades'];
     const switches=views.map((label,index)=>{
      const b=el('button',label);b.type='button';b.className='outline-button';
-     b.onclick=()=>panes.forEach((pane,i)=>{pane.hidden=i!==index;switches[i].setAttribute('aria-pressed',String(i===index));});
+     b.onclick=()=>{
+      activeView=index;
+      panes.forEach((pane,i)=>{pane.hidden=i!==index;switches[i].setAttribute('aria-pressed',String(i===index));});
+     };
      nav.append(b);return b;
     });
-    summary.append(nav,...panes);classSheet(sheetPane);gradePlanner(sheetPane);switches[r.activities.length?1:0].click();
+    summary.append(nav,...panes);classSheet(sheetPane);gradePlanner(sheetPane);switches[activeView].click();
     const groups=['Written or oral work','Performance tasks','Examinations'].map((name,i)=>{
      const group=el('section');group.className='assessment-section';
      const heading=el('div');heading.className='assessment-heading';
@@ -448,7 +523,8 @@ async function mountEcr(){
     termPane.append(el('h3','Term grades'));
     for(const reason of reasons)termPane.append(el('p',reason));
     const t=table(['Learner','Saved term grade']);termPane.append(t.parentElement);
-    for(const s of r.roster){const tr=t.insertRow();tr.insertCell().textContent=s.name;tr.insertCell().textContent=r.grades[s.id]??'Incomplete';}
+    for(const s of r.roster){const tr=learnerRow(t,s);tr.insertCell().textContent=r.grades[s.id]??'Incomplete';}
+    groupTable(t);
     const submit=button(termPane,'Submit term grades',async()=>{if(!await window.AppDialog.confirm('Submit saved term grades to the class adviser and close this record for editing?'))return;await api('record',{...base,revision:r.revision,submit:true});await load();});
     submit.disabled=!!reasons.length||r.roster.some(s=>r.grades[s.id]==null);
     if(submit.disabled){submit.style.opacity='.48';submit.style.cursor='default';}
@@ -472,23 +548,27 @@ async function mountEcr(){
 }
 
    function edit(kind,a){
+    layouts.length=0;
     summary.replaceChildren();form.replaceChildren();msg.textContent='';
-    form.append(el('h3',a?'Edit '+a.title:'New assessment'),el('p',components[kind]));
-    const title=field(form,'Assessment name',input('text',a?.title));title.placeholder=kind===0?'Example: Quiz 2 – Identifying Bias':'Enter a title';
-    const category=select(form,'Component',components);category.value=kind;
+    const editor=el('header');editor.className='ecr-editor-heading';
+    editor.append(el('h3',a?'Edit '+a.title:'New assessment'));
+    const back=button(editor,'Back to class record',async()=>{
+     if(await discard()){overview();summary.querySelector('[aria-pressed="true"]').focus();}
+    });
+    back.type='button';
+    const fields=el('div');fields.className='ecr-editor-fields';
+    form.append(editor,fields);
+    const title=field(fields,'Assessment name',input('text',a?.title));title.placeholder=kind===0?'Example: Quiz 2 – Identifying Bias':'Enter a title';
+    const category=select(fields,'Component',components);category.value=kind;
     for(const o of category.options)o.disabled=Number(o.value)>=2&&r.activities.some(x=>x.kind===Number(o.value)&&x.id!==a?.id);
-    const max=field(form,'Highest possible score',input('number',a?.max));
+    const max=field(fields,'Highest possible score',input('number',a?.max));
     const others=r.activities.filter(item=>item.id!==a?.id).sort((x,y)=>x.kind-y.kind);
-    const scroll=el('div');scroll.style.overflowX='auto';scroll.tabIndex=0;
-    scroll.className='ecr-score-scroll';
-    scroll.setAttribute('aria-label','Learner scores and draft term grades');scroll.setAttribute('role','region');
     const t=table(['Learner','Draft term grade',a?.title||'New score',...others.map(item=>item.title+' / '+item.max)]);
-    scroll.append(t.parentElement);attachScoreTable(form,scroll);
     const previews=new Map();
     const scores=new Map();
     const followUps=new Map();
     for(const s of r.roster){
-     const tr=t.insertRow();tr.insertCell().textContent=s.name;
+     const tr=learnerRow(t,s);
      previews.set(s.id,tr.insertCell());
      const cell=tr.insertCell();
      const n=input('number',a?.scores[s.id]);n.min=0;n.setAttribute('aria-label',s.name+' score');cell.append(n);scores.set(s.id,n);
@@ -505,6 +585,7 @@ async function mountEcr(){
      n.oninput=()=>{update();refreshGrade(s.id,n);};status.onchange=update;update();
      followUps.set(s.id,{status,date});
     }
+    attachScoreTable(form,groupTable(t),'Learner scores and draft term grades',{editor:true});
     function refreshGrade(id,score){
       const possible=Number(max.value);
       const value=Number(score.value);
@@ -521,7 +602,8 @@ async function mountEcr(){
     refreshGrades();
     form.oninput=event=>{dirty=true;if(event.target===max||event.target===category)refreshGrades();};
     const id=a?.id||crypto.randomUUID();
-    button(form,a?'Save changes':'Save new assessment',async()=>{
+    const actions=el('div');actions.className='ecr-editor-actions';form.append(actions);
+    button(actions,a?'Save changes':'Save new assessment',async()=>{
      const followUp=Object.create(null);
      for(const [learner,{status,date}] of followUps){
       if(scores.get(learner).value!==''||status.value==='0')continue;
@@ -531,8 +613,7 @@ async function mountEcr(){
      await api('record',{...base,revision:r.revision,activity:{id,followUp,title:title.value,kind:Number(category.value),max:Number(max.value),scores:Object.fromEntries([...scores].filter(([,n])=>n.value!=='').map(([id,n])=>[id,Number(n.value)]))}});
      dirty=false;await load();if(!msg.textContent)msg.textContent='Saved '+title.value+'.';
     });
-    button(form,'Back to class record',async()=>{if(await discard())overview();});
-    (a?scores.values().next().value||title:title).focus();
+    title.focus();
    }
    overview();
    }catch(e){if(seq===sequence)msg.textContent=e.message;}

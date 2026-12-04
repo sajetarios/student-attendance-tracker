@@ -84,7 +84,7 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
     return await done({weights,ruleName:rule?(rule.rule_name||'Previously confirmed rule'):standardArea(row.subject)?.name,
      guideline:rule?rule.guideline:'DepEd Order No. 015, s. 2026'});
    }
-   const roster=(await c.query(`SELECT s.student_id id,s.full_name name FROM student_enrollments e JOIN students s USING(school_id,student_id) WHERE e.school_id=$1 AND e.school_year_id=$2 AND e.grade_level=$3 AND e.section=$4 AND e.enrollment_status='ENROLLED' AND s.active ORDER BY s.full_name,s.student_id`,key.slice(0,4))).rows;
+   const roster=(await c.query(`SELECT s.student_id id,s.full_name name,s.sex FROM student_enrollments e JOIN students s USING(school_id,student_id) WHERE e.school_id=$1 AND e.school_year_id=$2 AND e.grade_level=$3 AND e.section=$4 AND e.enrollment_status='ENROLLED' AND s.active ORDER BY s.full_name,s.student_id`,key.slice(0,4))).rows;
    const rec=(await c.query('SELECT * FROM jhs_class_records WHERE (school_id,year_id,grade,section,subject,department_id,term)=($1,$2,$3,$4,$5,$6,$7)',key)).rows[0]||{activities:[],revision:0,submitted:null};
    if(req.method==='GET'){
     const details=row.teaches?Object.fromEntries(roster.map(s=>[s.id,breakdown(rec.activities,s.id,weights)])):{};
