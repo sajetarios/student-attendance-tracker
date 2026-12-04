@@ -114,7 +114,8 @@ const REQUIRED_MIGRATIONS = [
   '106_offline_lunch_qr_attendance.sql',
   '107_quickplay_live_games.sql',
   '108_quickplay_quiz_battle.sql',
-  '109_quickplay_saved_quizzes.sql'
+  '109_quickplay_saved_quizzes.sql',
+  '110_jhs_class_records.sql'
 ];
 
 function checksum(content) {
