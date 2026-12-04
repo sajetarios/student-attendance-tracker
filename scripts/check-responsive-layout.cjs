@@ -632,5 +632,31 @@ async function checkObCompletionDialog(engine,engineName){
    await page.emulateMedia({media:'screen'});
    console.log('Document identity and Form 6 screen/print geometry: '+width+'px passed');
   }
+
+  // Simulate the iPad software keyboard's visual-viewport-only resize.
+  {
+   await page.setViewportSize({width:1180,height:820});
+   const rows=Array.from({length:18},(_,i)=>'<tr><th scope="row">Learner '+i+'</th><td>85</td><td><input class="ecr-score-input" type="number" inputmode="decimal"></td></tr>').join('');
+   await page.setContent('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body class="portal-page"><div class="portal-layout"><main class="main-area" style="overflow:auto;height:100vh"><header class="topbar" style="position:sticky;top:0;height:55px;background:white">Header</header><section id="ecrView" hidden><div style="height:260px"></div><div class="ecr-table-scroll ecr-score-scroll" style="max-width:700px"><table><thead><tr><th>Learner</th><th>Grade</th><th>Score</th></tr></thead><tbody>'+rows+'</tbody></table></div></section></main></div></body></html>');
+   await page.addStyleTag({content:read('jhs-ecr-portal.css')+read('jhs-ecr-register.css')});
+   await page.evaluate(()=>{
+    const vv=new EventTarget();Object.assign(vv,{height:820,width:1180,scale:1,offsetTop:0});
+    Object.defineProperty(window,'visualViewport',{configurable:true,value:vv});
+   });
+   await page.addScriptTag({content:read('jhs-ecr-ui.js')});
+   await page.evaluate(()=>{const root=document.querySelector('#ecrView');root.hidden=false;installEcrKeyboardSupport(root);});
+   const fields=page.locator('.ecr-score-input');
+   await fields.nth(12).focus();
+   await page.evaluate(()=>{visualViewport.height=380;visualViewport.dispatchEvent(new Event('resize'));});
+   await page.waitForFunction(()=>document.body.classList.contains('ecr-keyboard-open'));
+   await page.waitForFunction(()=>{const r=document.activeElement.getBoundingClientRect();return r.top>=0&&r.bottom<=380;});
+   await fields.nth(12).press('Enter');
+   assert.equal(await fields.nth(13).evaluate(n=>n===document.activeElement),true,'Enter advances to next learner');
+   await fields.nth(13).press('Shift+Enter');
+   assert.equal(await fields.nth(12).evaluate(n=>n===document.activeElement),true,'Shift+Enter moves to previous learner');
+   await page.evaluate(()=>{document.activeElement.blur();visualViewport.height=820;visualViewport.dispatchEvent(new Event('resize'));});
+   await page.waitForFunction(()=>!document.body.classList.contains('ecr-keyboard-open')&&!document.body.style.getPropertyValue('--ecr-visible-height'));
+   console.log('ECR keyboard viewport and score navigation passed');
+  }
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

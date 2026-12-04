@@ -1,8 +1,83 @@
 'use strict';
+// iPadOS can shrink the visual viewport without resizing the layout viewport.
+function installEcrKeyboardSupport(root){
+ const viewport=window.visualViewport,body=document.body;
+ const pane=root.closest('.main-area');
+ let baseline=viewport?.height||window.innerHeight,width=viewport?.width||window.innerWidth;
+ let frame=0,revealFrame=0;
+ function activeInput(){
+  const input=document.activeElement;
+  return root.getClientRects().length&&root.contains(input)&&input.matches('input[type=text],input[type=number],textarea')&&!input.readOnly?input:null;
+ }
+ function reveal(input){
+  if(input!==activeInput())return;
+  const scroll=input.closest('.ecr-score-scroll');
+  if(scroll){
+   let bounds=scroll.getBoundingClientRect(),rect=input.getBoundingClientRect();
+   const row=input.closest('tr'),learner=row?.querySelector('th[scope=row]');
+   const grade=row?.cells[1];
+   const pinned=(learner?.getBoundingClientRect().width||0)+(grade&&getComputedStyle(grade).position==='sticky'?grade.getBoundingClientRect().width:0);
+   if(rect.left<bounds.left+pinned+6)scroll.scrollLeft+=rect.left-bounds.left-pinned-6;
+   else if(rect.right>bounds.right-6)scroll.scrollLeft+=rect.right-bounds.right+6;
+   const header=scroll.querySelector('thead')?.getBoundingClientRect().height||0;
+   rect=input.getBoundingClientRect();bounds=scroll.getBoundingClientRect();
+   if(rect.top<bounds.top+header+6)scroll.scrollTop+=rect.top-bounds.top-header-6;
+   else if(rect.bottom>bounds.bottom-6)scroll.scrollTop+=rect.bottom-bounds.bottom+6;
+  }
+  const rect=input.getBoundingClientRect();
+  const visibleTop=viewport?.offsetTop||0;
+  const visibleBottom=visibleTop+(viewport?.height||window.innerHeight);
+  const paneBounds=pane?.getBoundingClientRect();
+  const topbar=pane?.querySelector(':scope > .topbar');
+  const top=Math.max(visibleTop,paneBounds?.top||0,topbar?.getBoundingClientRect().bottom||0)+10;
+  const bottom=Math.min(visibleBottom,paneBounds?.bottom||visibleBottom)-10;
+  const delta=rect.bottom>bottom?rect.bottom-bottom:rect.top<top?rect.top-top:0;
+  if(delta){
+   if(pane&&pane.scrollHeight>pane.clientHeight+1)pane.scrollTop+=delta;
+   else window.scrollBy(0,delta);
+  }
+ }
+ function sync(){
+  frame=0;
+  const input=activeInput();
+  const height=viewport?.height||window.innerHeight,currentWidth=viewport?.width||window.innerWidth;
+  const normalScale=!viewport||Math.abs(viewport.scale-1)<.05;
+  if(normalScale){
+   if(Math.abs(currentWidth-width)>80){baseline=height;width=currentWidth;}
+   if(!input)baseline=Math.max(baseline,height);
+  }
+  const keyboard=Boolean(input&&normalScale&&Math.max(baseline,document.documentElement.clientHeight)-height>100);
+  body.classList.toggle('ecr-keyboard-open',keyboard);
+  if(keyboard){
+   body.style.setProperty('--ecr-visible-height',Math.round(height)+'px');
+   body.style.setProperty('--ecr-visible-bottom',Math.round(height+(viewport?.offsetTop||0))+'px');
+  }else{
+   body.style.removeProperty('--ecr-visible-height');
+   body.style.removeProperty('--ecr-visible-bottom');
+  }
+  cancelAnimationFrame(revealFrame);
+  if(input)revealFrame=requestAnimationFrame(()=>reveal(input));
+ }
+ function schedule(){if(!frame)frame=requestAnimationFrame(sync);}
+ root.addEventListener('focusin',schedule);
+ root.addEventListener('focusout',schedule);
+ viewport?.addEventListener('resize',schedule);
+ window.addEventListener('resize',schedule);
+ new MutationObserver(schedule).observe(root,{attributes:true,attributeFilter:['hidden','aria-hidden']});
+ root.addEventListener('keydown',event=>{
+  if(event.key!=='Enter'||event.isComposing||!event.target.matches('.ecr-score-input'))return;
+  event.preventDefault();
+  const inputs=[...event.target.closest('.ecr-score-scroll').querySelectorAll('.ecr-score-input:not(:disabled)')];
+  const next=inputs[inputs.indexOf(event.target)+(event.shiftKey?-1:1)];
+  if(next)next.focus({preventScroll:true});
+  else if(!event.shiftKey)event.target.blur();
+ });
+}
 async function mountEcr(){
  const controls=document.querySelector('#ecrControls'),work=document.querySelector('#ecrWork'),msg=document.querySelector('#ecrMessage');
  const style=document.createElement('link');
- style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=9';document.head.append(style);
+ style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=10';document.head.append(style);
+ installEcrKeyboardSupport(document.querySelector('#ecrView'));
  const staff=await window.attendigoStaffIdentity;
  if(!staff?.schoolId||!staff?.userId){msg.textContent='Refresh the dashboard to open your class record.';return;}
  const owner=String(staff.schoolId)+':'+String(staff.userId);
@@ -581,7 +656,7 @@ async function mountEcr(){
     const title=field(fields,'Assessment name',input('text',a?.title));title.placeholder=kind===0?'Example: Quiz 2 – Identifying Bias':'Enter a title';
     const category=select(fields,'Component',components);category.value=kind;
     for(const o of category.options)o.disabled=Number(o.value)>=2&&r.activities.some(x=>x.kind===Number(o.value)&&x.id!==a?.id);
-    const max=field(fields,'Highest possible score',input('number',a?.max));
+    const max=field(fields,'Highest possible score',input('number',a?.max));max.inputMode='decimal';max.step='any';
     const others=r.activities.filter(item=>item.id!==a?.id).sort((x,y)=>x.kind-y.kind);
     const t=table(['Learner','Draft term grade',a?.title||'New score',...others.map(item=>item.title+' / '+item.max)]);
     const previews=new Map();
@@ -591,7 +666,7 @@ async function mountEcr(){
      const tr=learnerRow(t,s);
      previews.set(s.id,tr.insertCell());
      const cell=tr.insertCell();
-     const n=input('number',a?.scores[s.id]);n.min=0;n.setAttribute('aria-label',s.name+' score');cell.append(n);scores.set(s.id,n);
+     const n=input('number',a?.scores[s.id]);n.min=0;n.step='any';n.inputMode='decimal';n.enterKeyHint='next';n.className='ecr-score-input';n.setAttribute('aria-label',s.name+' score');cell.append(n);scores.set(s.id,n);
      for(const item of others)tr.insertCell().textContent=item.scores[s.id]??'Pending';
      const note=a?.followUp?.[s.id];
      const box=el('div');cell.append(box);
@@ -633,7 +708,8 @@ async function mountEcr(){
      await api('record',{...base,revision:r.revision,activity:{id,followUp,title:title.value,kind:Number(category.value),max:Number(max.value),scores:Object.fromEntries([...scores].filter(([,n])=>n.value!=='').map(([id,n])=>[id,Number(n.value)]))}});
      dirty=false;await load();if(!msg.textContent)msg.textContent='Saved '+title.value+'.';
     });
-    title.focus();
+    // Opening an editor must not summon the large iPad keyboard before a field is tapped.
+    if(!navigator.maxTouchPoints&&!window.matchMedia('(pointer: coarse)').matches)title.focus();
    }
    overview();
    }catch(e){if(seq===sequence)msg.textContent=e.message;}

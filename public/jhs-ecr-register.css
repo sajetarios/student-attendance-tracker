@@ -234,3 +234,24 @@
   }
   #ecrView .ecr-score-scroll thead tr>th:nth-child(2) {z-index:3}
 }
+
+/* Scope the keyboard viewport correction to ECR text entry; leave all other portals unchanged. */
+@media screen and (min-width:861px){
+  html body.portal-page.ecr-keyboard-open,
+  html body.portal-page.ecr-keyboard-open > .portal-layout,
+  html body.portal-page.ecr-keyboard-open > .portal-layout > #sidebar.sidebar {
+    height:var(--ecr-visible-bottom)!important;
+    max-height:var(--ecr-visible-bottom)!important;
+  }
+}
+#ecrView .ecr-score-scroll {
+  scroll-padding-top:3.5rem;
+  scroll-padding-bottom:.65rem;
+}
+body.ecr-keyboard-open #ecrView .ecr-score-scroll {
+  max-height:clamp(9rem,calc(var(--ecr-visible-height) - 5rem),65vh);
+}
+#ecrView .ecr-score-scroll .ecr-score-input:focus {
+  outline:2px solid var(--ui-accent);
+  outline-offset:1px;
+}
