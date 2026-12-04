@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v553-sf9-grade-review";
+const CACHE = "attendigo-v554-dashboard-memoranda";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -259,7 +259,7 @@ const SHELL = [
   "/principal-dashboard.css?v=19",
   "/school-memos.css?v=1",
   "/school-memo-banner.js?v=9",
-  "/school-memo-banner.js?v=10",
+  "/school-memo-banner.js?v=11",
   "/school-memo-banner.css?v=9",
   "/school-memos-redirect.js?v=1",
   "/responsive.css?v=0.8.3",

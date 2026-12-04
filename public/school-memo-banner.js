@@ -25,7 +25,7 @@
   for(const url of previews.values())URL.revokeObjectURL(url);
   previews.clear();
  }
- let strip,panel,host,opener,manager,managerSearch;
+ let strip,panel,opener,manager,managerSearch;
  const find=(id)=>panel?.querySelector('[data-memo-id="'+id+'"]');
  const getHost=()=>document.querySelector('#schoolWorkspace')||document.querySelector('main');
  async function request(path,options={}){
@@ -96,7 +96,7 @@
   panel.querySelector('.attendigo-memo-list')?.replaceChildren();
   banner();
   if(opener?.isConnected&&!opener.closest('[hidden]'))opener.focus();
-  else strip?.querySelector('button')?.focus();
+  else if(!strip?.closest('[hidden]'))strip?.querySelector('button')?.focus();
  }
  function setActiveMemo(id){
   const card=find(id);
@@ -401,12 +401,12 @@
   finally{state.loading=false;}
  }
  function build(){
-  host=getHost();if(!host)return false;
+  const host=getHost();
+  const dashboard=document.querySelector('[data-school-memo-dashboard]');
+  if(!host||!dashboard)return false;
   if(strip&&panel){
-   if(!strip.isConnected||!panel.isConnected){
-    host.insertBefore(panel,host.firstChild);
-    host.insertBefore(strip,panel);
-   }
+   if(!panel.isConnected)host.prepend(panel);
+   if(!strip.isConnected)dashboard.prepend(strip);
    return true;
   }
   strip=make('aside','attendigo-memo-banner');strip.dataset.schoolMemoBanner='true';
@@ -457,9 +457,9 @@
   }
   allButton=make('button','attendigo-memo-view-all');allButton.type='button';allButton.append(make('strong',null,'View All Memoranda'),make('small',null,'Search publication history and available records'),make('span','attendigo-memo-row-arrow','›'));allButton.addEventListener('click',()=>openRepository(true));
   panel.append(heading,back,toolbar,status,repositoryTools,list,repositoryNav,allButton,footer);
-  // Inline adjacent to the school notice, inside each user's existing dashboard.
-  host.insertBefore(panel,host.firstChild);
-  host.insertBefore(strip,panel);
+  // The launcher follows dashboard visibility. Notifications can open the dialog from any view.
+  host.prepend(panel);
+  dashboard.prepend(strip);
   banner();return true;
  }
  async function open(id){
