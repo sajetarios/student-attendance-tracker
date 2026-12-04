@@ -78,3 +78,19 @@
 #ecrView .sf9-sharing>button{justify-self:start}
 @container(max-width:58rem){#ecrView .sf9-toolbar{grid-template-columns:1fr}#ecrView .sf9-actions{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @container(max-width:39rem){#ecrView .sf9-desk{grid-template-columns:1fr}#ecrView .sf9-actions{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}#ecrView .sf9-actions button:first-child{grid-column:1/-1}}
+
+/* Keep the pinned learner cell inside its own column as grades scroll past. */
+#ecrView .grade-sheet > div {max-width:100%;min-width:0;isolation:isolate}
+#ecrView .grade-sheet tr > :first-child {
+  box-sizing:border-box;
+  width:clamp(8rem,42vw,12rem);
+  min-width:clamp(8rem,42vw,12rem);
+  max-width:clamp(8rem,42vw,12rem);
+  white-space:normal;
+  overflow-wrap:anywhere;
+  overflow:hidden;
+  line-height:1.35;
+  vertical-align:middle;
+  z-index:1;
+  background-color:var(--ui-panel,#fff);
+}
