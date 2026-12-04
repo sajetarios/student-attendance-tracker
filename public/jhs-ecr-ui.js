@@ -2,7 +2,7 @@
 async function mountEcr(){
  const controls=document.querySelector('#ecrControls'),work=document.querySelector('#ecrWork'),msg=document.querySelector('#ecrMessage');
  const style=document.createElement('link');
- style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=1';document.head.append(style);
+ style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=2';document.head.append(style);
  const token=sessionStorage.getItem('schoolAttendance.accessToken');
  const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
  function field(parent,title,node){const label=el('label',title);label.append(node);parent.append(label);return node;}
@@ -123,20 +123,35 @@ async function mountEcr(){
      nav.append(b);return b;
     });
     summary.append(nav,...panes);classSheet(sheetPane);switches[0].click();
+    const groups=['Written or oral work','Performance tasks','Examinations'].map((name,i)=>{
+     const group=el('section');group.className='assessment-section';
+     const heading=el('div');heading.className='assessment-heading';
+     heading.append(el('h3',name));
+     if(i<2)button(heading,i===0?'＋ Add written work':'＋ Add task',()=>edit(i));
+     group.append(heading);assessmentPane.append(group);return group;
+    });
     components.forEach((name,kind)=>{
-     const group=el('div');group.className='assessment-group';assessmentPane.append(group);
-     group.append(el('h3',name));
+     const group=groups[Math.min(kind,2)];
      const saved=r.activities.filter(a=>a.kind===kind);
+     if(!saved.length){
+      if(kind<2){group.append(el('p','No assessments yet.'));return;}
+      const row=el('div');row.className='assessment-entry';row.append(el('strong',name));
+      button(row,'＋ Add',()=>edit(kind)).setAttribute('aria-label','Add '+name);
+      group.append(row);return;
+     }
      for(const a of saved){
       const pending=r.roster.filter(s=>!Object.hasOwn(a.scores,s.id));
-      button(group,'Edit '+a.title,()=>edit(kind,a));
-      group.append(el('small',pending.length?pending.length+' missing scores':'Scores saved'));
+      const row=el('div');row.className='assessment-entry';
+      const info=el('div');info.append(el('strong',a.title));
+      const count=pending.length;
+      info.append(el('small',(kind>=2?name+' · ':'')+a.max+' points · '+(count?count+' missing '+(count===1?'score':'scores'):'Scores saved')));
       for(const learner of pending){
        const note=a.followUp?.[learner.id];
-       if(note)group.append(el('p',learner.name+' · '+(note.status==='makeup'?'Make-up scheduled · '+note.date:'Awaiting submission')));
+       if(note)info.append(el('p',learner.name+' · '+(note.status==='makeup'?'Make-up scheduled · '+note.date:'Awaiting submission')));
       }
+      row.append(info);button(row,'Edit',()=>edit(kind,a)).setAttribute('aria-label','Edit '+a.title);
+      group.append(row);
      }
-     if(kind<2||!saved.length)button(group,['Add quiz or written work','Add performance task','Add summative test 1','Add summative test 2','Add term examination'][kind],()=>edit(kind));
     });
     termPane.append(el('h3','Term grades'));
     for(const reason of reasons)termPane.append(el('p',reason));

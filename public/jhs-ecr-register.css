@@ -20,3 +20,16 @@
 #ecrView .ecr-comparison>summary{padding:.65rem 0;font-weight:600;color:var(--ui-text);cursor:pointer}
 #ecrControls{border-top:2px solid var(--ui-line)}
 @media(max-width:800px){#ecrWork .ecr-weights>div{align-items:start;flex-direction:column;padding:.7rem}#ecrWork .ecr-weights span{line-height:1.25}#ecrWork>:not(.ecr-subject,.ecr-weights){margin:.85rem}#ecrWork>.ecr-subject{padding:1rem}}
+#ecrView .assessment-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:1rem}
+#ecrView .assessment-section{margin:0;padding:0;background:var(--ui-panel);border:1px solid var(--ui-line);border-radius:.9rem;overflow:hidden}
+#ecrView .assessment-heading{display:flex;align-items:center;justify-content:space-between;gap:.65rem;padding:.65rem 1rem;background:var(--ui-panel-soft);border-bottom:1px solid var(--ui-line)}
+#ecrView .assessment-heading h3{margin:0;font-size:1.05rem}
+#ecrView .assessment-heading button{color:var(--ui-text);background:var(--ui-hover);border-color:var(--ui-line);white-space:normal}
+#ecrView .assessment-entry{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.7rem 1rem;min-width:0}
+#ecrView .assessment-entry+.assessment-entry{border-top:1px solid var(--ui-line)}
+#ecrView .assessment-entry strong{display:block;overflow-wrap:anywhere;color:var(--ui-text)}
+#ecrView .assessment-entry small{display:block;margin-top:.15rem;font-size:1rem;color:var(--ui-muted)}
+#ecrView .assessment-entry button{flex:none;color:var(--ui-text);background:transparent}
+#ecrView .assessment-section>p{margin:.85rem 1rem;color:var(--ui-muted)}
+#ecrView .assessment-section:last-child{grid-column:1/-1}
+@media(max-width:760px){#ecrView .assessment-grid{grid-template-columns:minmax(0,1fr)}}
