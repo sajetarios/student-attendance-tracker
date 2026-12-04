@@ -94,3 +94,10 @@
   z-index:1;
   background-color:var(--ui-panel,#fff);
 }
+
+#ecrView .ecr-score-scroll {max-width:100%;min-width:0;max-height:65vh;overflow:auto;isolation:isolate}
+#ecrView .ecr-score-scroll table {width:max-content;min-width:100%;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+#ecrView .ecr-score-scroll tr > :first-child {box-sizing:border-box;position:sticky;left:0;width:clamp(7rem,26vw,12rem);min-width:clamp(7rem,26vw,12rem);max-width:clamp(7rem,26vw,12rem);white-space:normal;overflow-wrap:anywhere;background:var(--ui-panel,#fff);z-index:1}
+#ecrView .ecr-score-scroll tr > :nth-child(2) {position:sticky;left:clamp(7rem,26vw,12rem);background:var(--ui-panel-soft,#f2f6f4);z-index:1;min-width:5rem;max-width:7rem;white-space:normal;font-weight:650}
+#ecrView .ecr-score-scroll thead tr > th {position:sticky;top:0;background:var(--ui-panel,#fff);z-index:2}
+#ecrView .ecr-score-scroll thead tr > th:nth-child(-n+2) {z-index:3}
