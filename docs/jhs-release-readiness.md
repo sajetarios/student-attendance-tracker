@@ -41,3 +41,6 @@
 
 ## Academic integration release addendum (2026-12-04)
 Apply AGENTS.md and docs/architecture-authorities.md. Keep the live service unchanged until academic identity preflight, backup/restore rehearsal, score and receipt reconciliation, approved grading/report policy, exact-SHA CI, and isolated real role/device tests pass. Consolidate related fixes into one candidate and merge only once. Document every unresolved legacy identity and grading-policy decision. No production data in test fixtures; no automatic ambiguous merges. Render auto-deploys after checks pass; never request a duplicate manual deployment.
+
+### SF9 navigation acceptance
+SF9 lives in the existing Reports group, not the ECR workspace selector. Verify class-adviser-only menu/deep-link access and denied non-adviser roles, independent ECR and SF9 view state, report refresh after submitting grades, preservation of unsaved remarks, back/forward navigation, mobile overflow, unchanged SF9 export/parent acknowledgment endpoints, and versioned portal/service-worker assets. Include in the coordinated academic release; no separate production hotfix.

@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v553-sf9-grade-review";
+const CACHE = "attendigo-v554-sf9-reports-navigation";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -125,7 +125,7 @@ const SHELL = [
   "/class-qr-monitor-embedded.css?v=1",
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
-  "/portal.js?v=264",
+  "/portal.js?v=265",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",

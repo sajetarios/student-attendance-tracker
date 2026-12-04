@@ -783,7 +783,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   }
 }
 </style>
-<link rel="stylesheet" href="/jhs-ecr-portal.css?v=1">
+<link rel="stylesheet" href="/jhs-ecr-portal.css?v=2">
 </head>
 <body class="portal-page">
   <div class="portal-layout">
@@ -865,7 +865,9 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
         </div>
         <div class="nav-group" id="reportsNavGroup" hidden>
           <button class="nav-group-toggle" type="button" data-nav-group="reports" aria-expanded="true" aria-controls="reportsNavChildren"><span class="nav-icon">▦</span><span class="nav-label">Reports</span><span class="nav-chevron">⌄</span></button>
-          <div class="nav-submenu" id="reportsNavChildren" data-submenu="reports"></div>
+          <div class="nav-submenu" id="reportsNavChildren" data-submenu="reports">
+            <a class="nav-item" id="sf9Nav" data-view="sf9" href="/portal.html?view=sf9" title="SF9 Learner’s Progress Report" hidden><span class="nav-icon">▤</span><span class="nav-label">SF9 Learner’s Progress Report</span></a>
+          </div>
         </div>
         <div class="nav-group" id="settingsNavGroup" hidden>
           <button class="nav-group-toggle" type="button" data-nav-group="settings" aria-expanded="true" aria-controls="settingsNavChildren"><span class="nav-icon">⚙</span><span class="nav-label">School Settings</span><span class="nav-chevron">⌄</span></button>
@@ -1857,6 +1859,11 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
             <div id="ecrControls" class="surface-card"></div>
             <p id="ecrMessage" class="inline-feedback" role="status" aria-live="polite"></p>
             <div id="ecrWork" class="surface-card" hidden></div>
+          </section>
+          <section id="sf9View" class="view-panel" aria-label="SF9 Learner’s Progress Report" hidden>
+            <div id="sf9Controls" class="surface-card"></div>
+            <p id="sf9Message" class="inline-feedback" role="status" aria-live="polite"></p>
+            <div id="sf9Work" class="surface-card" hidden></div>
           </section>
           <section id="classroomToolkitView" class="view-panel" aria-label="Classroom Toolkit" hidden>
             <details class="surface-card section-card" id="teacherQuestionMaker" hidden>
@@ -2853,7 +2860,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/gate-offline-review.js?v=3" defer></script>
   <script src="/classroom-live-activities.js?v=6" defer></script>
   <script src="/classroom-toolkit.js?v=8" defer></script>
-  <script src="/portal.js?v=264" defer></script>
+  <script src="/portal.js?v=265" defer></script>
   <script src="/schedule-list-filters.js?v=1" defer></script>
   <script src="/staff-lunch-ui.js?v=11" defer></script>
   <script src="/staff-precise-location.js?v=1" defer></script>
@@ -2867,7 +2874,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/department-workspace.js?v=7" defer></script>
   <script src="/department-dashboard-v2.js?v=2" defer></script>
   <script src="/teacher-dashboard.js?v=1" defer></script>
-  <script src="/jhs-ecr-ui.js?v=portal-1-scroll2" defer></script>
+  <script src="/jhs-ecr-ui.js?v=sf9-reports-1" defer></script>
   <script src="/teacher-teaching-overview.js?v=4" defer></script>
   <script src="/form48-report.js?v=28" defer></script>
   <script src="/form48-intelligence.js?v=6" defer></script>

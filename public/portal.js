@@ -269,6 +269,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       }
       if (teacherHas('SUBJECT_TEACHER') || teacherHas('CLASS_ADVISER')) views.push('schedules');
       if (teacherHas('SUBJECT_TEACHER') || teacherHas('CLASS_ADVISER')) views.push('sf2');
+      if (teacherHas('CLASS_ADVISER')) views.push('sf9');
       return views;
     }
     if (role === 'GATE_KEEPER') return ['students']; // scanner-only workspace; roster panel is hidden.
@@ -361,11 +362,12 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         tab.tabIndex = active ? 0 : -1;
       });
     }
-    ['dashboard', 'students', 'studentAccounts', 'parents', 'schedules', 'teachers', 'sf2', 'offlineScanReviews', 'classAttendance', 'classQrMonitor', 'myGateAttendance', 'lunchQrAdmin', 'teacherLunchQr', 'form48Reports', 'officialBusiness', 'cloudSync', 'schoolBranding', 'planner', 'classroomToolkit', 'ecr'].forEach(name => {
+    ['dashboard', 'students', 'studentAccounts', 'parents', 'schedules', 'teachers', 'sf2', 'offlineScanReviews', 'classAttendance', 'classQrMonitor', 'myGateAttendance', 'lunchQrAdmin', 'teacherLunchQr', 'form48Reports', 'officialBusiness', 'cloudSync', 'schoolBranding', 'planner', 'classroomToolkit', 'ecr', 'sf9'].forEach(name => {
       const panel = $(`${name}View`);
       if (panel) panel.hidden = name !== view;
     });
     if (view === 'ecr') document.dispatchEvent(new Event('attendigo:open-ecr'));
+    if (view === 'sf9') document.dispatchEvent(new Event('attendigo:open-sf9'));
     window.AttendigoClassroomToolkit?.setVisible(view === 'classroomToolkit' && user?.role === 'TEACHER');
     document.querySelectorAll('.nav-item').forEach(button => {
       button.classList.toggle('active', button.dataset.view === view ||
@@ -412,6 +414,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         studentAccounts: ['My Students', 'Request student portal access for your assigned learners. School Admin approval is required.'],
         planner: ['My Planner', 'Plan lessons, tasks, personal meetings and reminders around assigned class schedules.'],
         ecr: ['Electronic Class Record', 'Record assessment scores and review term grades.'],
+        sf9: ['SF9 Learner’s Progress Report', 'Review submitted grades, prepare report cards and share term grades with verified parents for your assigned advisory sections.'],
         classroomToolkit: ['Classroom Toolkit', 'Set the pace, organize your class, and bring every activity to life.'],
         schedules: ['My teaching and advisory schedules', 'View your assigned teaching periods, active substitute assignments, and advisory class timetable.'],
         sf2: [classAdviser && subjectTeacher ? 'My SF2 reports' : classAdviser ? 'Official section SF2' : 'Personal SF2 copy', classAdviser ? 'Generate the official consolidated section SF2 only for sections assigned to you as Class Adviser.' : 'Generate a personal attendance copy from your own subject-period records.'],
@@ -585,6 +588,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       $('ecrNav').hidden = !(teacher || departmentHead);
       $('ecrNav').querySelector('.nav-label').textContent = departmentHead ? 'JHS grading rules' : 'Electronic Class Record';
     }
+    if ($('sf9Nav')) $('sf9Nav').hidden = !(teacher && teacherHas('CLASS_ADVISER'));
     if ($('classroomToolkitNav')) $('classroomToolkitNav').hidden = !teacher;
     if ($('plannerDashboardWidget')) $('plannerDashboardWidget').hidden = !['TEACHER', 'DEPARTMENT_HEAD'].includes(role) || schoolEntitlements?.features?.planner === false;
     if ($('smsNav')) {
@@ -915,6 +919,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if (teacher) {
       orderNavigation(navigation, ['dashboardNav','studentRecordsNavGroup','personalAttendanceNavGroup','assignedDutiesNavGroup','reportsNavGroup','academicNavigationGroup','operationsNavGroup','settingsNavGroup']);
       orderNavigation($('peopleNavChildren'), ['schedulesNav','classAttendanceNav','ecrNav','classroomToolkitNav','studentsNav','plannerNav','studentAccountsNav']);
+      orderNavigation($('reportsNavChildren'), ['sf2Nav','sf9Nav']);
       orderNavigation($('personalAttendanceNavChildren'), ['myGateAttendanceNav','officialBusinessNav']);
     } else if (departmentHead) {
       orderNavigation(navigation, ['dashboardNav','studentRecordsNavGroup','operationsNavGroup','personalAttendanceNavGroup','reportsNavGroup','academicNavigationGroup','settingsNavGroup']);

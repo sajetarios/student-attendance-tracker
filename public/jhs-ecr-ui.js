@@ -1,10 +1,15 @@
 'use strict';
-async function mountEcr(){
- const controls=document.querySelector('#ecrControls'),work=document.querySelector('#ecrWork'),msg=document.querySelector('#ecrMessage');
- const style=document.createElement('link');
- style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=7';document.head.append(style);
+async function mountEcr(reportOnly=false){
+ const prefix=reportOnly?'sf9':'ecr';
+ const controls=document.getElementById(prefix+'Controls'),work=document.getElementById(prefix+'Work'),msg=document.getElementById(prefix+'Message');
+ controls.replaceChildren();work.replaceChildren();work.hidden=true;
+ if(!document.querySelector('link[data-academic-register]')){
+  const style=document.createElement('link');style.dataset.academicRegister='true';
+  style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=8';document.head.append(style);
+ }
  const staff=await window.attendigoStaffIdentity;
- if(!staff?.schoolId||!staff?.userId){msg.textContent='Refresh the dashboard to open your class record.';return;}
+ if(!staff?.schoolId||!staff?.userId){msg.textContent='Refresh the dashboard to open this workspace.';return false;}
+ if(reportOnly&&staff.role!=='TEACHER'){msg.textContent='SF9 is available only to assigned class advisers.';return false;}
  const owner=String(staff.schoolId)+':'+String(staff.userId);
  async function staffRequest(url,options={}){
   const headers=new Headers(options.headers);
@@ -20,10 +25,13 @@ async function mountEcr(){
  function table(labels){const t=el('table'),h=t.createTHead().insertRow();for(const label of labels)h.append(el('th',label));work.append(t);return t.createTBody();}
  try{
  const {classes,year,components,head,learningAreas=[]}=await api('classes');
- if(!year||!classes.length){msg.textContent='No active school year or assigned Junior High School classes.';return;}
+ if(!year||!classes.length){msg.textContent='No active school year or assigned Junior High School classes.';return false;}
+ if(reportOnly&&(head||!classes.some(c=>c.advises))){msg.textContent='No assigned advisory classes are available for SF9.';return false;}
  controls.append(el('strong',year.label),el('br'));
- const modes=head?['JHS grading rules']:[...(classes.some(c=>c.teaches)?['My Class Records']:[]),...(classes.some(c=>c.advises)?['My Advisory Class','SF9 Reports']:[])];
+ const modes=reportOnly?['SF9 Reports']:head?['JHS grading rules']:[...(classes.some(c=>c.teaches)?['My Class Records']:[]),...(classes.some(c=>c.advises)?['My Advisory Class']:[])];
+ if(!modes.length){msg.textContent='No assigned class records are available.';return false;}
  const mode=select(controls,'Workspace',modes),area=el('span');controls.append(area);
+ if(reportOnly)mode.parentElement.hidden=true;
  const term=select(controls,'Grading period',['Term 1','Term 2','Term 3']);
  let sequence=0,dirty=false;
  function discard(){return !dirty||window.AppDialog.confirm('Discard unsaved assessment changes?');}
@@ -246,7 +254,7 @@ async function mountEcr(){
 
  function choose(){
   area.replaceChildren();
-  const sf9=modes[mode.value]==='SF9 Reports';
+  const sf9=reportOnly;
   const advisory=sf9||modes[mode.value]==='My Advisory Class';
   term.parentElement.hidden=sf9;
   const list=classes.filter(c=>head||(advisory?c.advises:c.teaches));
@@ -537,17 +545,25 @@ async function mountEcr(){
    overview();
    }catch(e){if(seq===sequence)msg.textContent=e.message;}
   }
-  guard(pick,load);guard(term,load);load();
+  guard(pick,load);guard(term,load);if(reportOnly)sf9Refresh=()=>{if(!dirty)load();};load();
  }
- guard(mode,choose);choose();
- }catch(e){msg.textContent=e.message;}
+ guard(mode,choose);choose();return true;
+ }catch(e){msg.textContent=e.message;return false;}
 }
-let ecrMounted=false;
+let ecrMounted=false,sf9Mounted=false,sf9Refresh=null;
 function openEcr(){
  if(ecrMounted)return;
  ecrMounted=true;
  document.querySelector('#ecrMessage').textContent='Loading class records…';
- mountEcr();
+ mountEcr().then(ok=>{if(!ok)ecrMounted=false;});
+}
+function openSf9(){
+ if(sf9Mounted){sf9Refresh?.();return;}
+ sf9Mounted=true;
+ document.getElementById('sf9Message').textContent='Loading SF9 reports…';
+ mountEcr(true).then(ok=>{if(!ok)sf9Mounted=false;});
 }
 document.addEventListener('attendigo:open-ecr',openEcr);
+document.addEventListener('attendigo:open-sf9',openSf9);
 if(document.getElementById('ecrView')?.hidden===false)openEcr();
+if(document.getElementById('sf9View')?.hidden===false)openSf9();
