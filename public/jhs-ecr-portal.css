@@ -1,33 +1,66 @@
-:is(#ecrView,#sf9View){min-width:0;color:var(--ui-text)}
+:is(#ecrView,#sf9View) {
+  --ecr-tint:color-mix(in srgb,var(--ui-accent) 9%,var(--ui-panel));
+  min-width:0;
+  color:var(--ui-text);
+}
 :is(#ecrView,#sf9View) [hidden]{display:none!important}
-:is(#ecrControls,#sf9Controls),:is(#ecrWork,#sf9Work){padding:clamp(1rem,2vw,1.5rem);min-width:0}
-:is(#ecrControls,#sf9Controls){display:flex;align-items:end;flex-wrap:wrap;gap:.75rem 1.25rem}
-:is(#ecrControls,#sf9Controls) strong{align-self:center;color:var(--ui-accent)}
-:is(#ecrControls,#sf9Controls) br,:is(#ecrMessage,#sf9Message):empty{display:none}
+:is(#ecrControls,#sf9Controls),:is(#ecrWork,#sf9Work){min-width:0}
+:is(#ecrControls,#sf9Controls) {
+  display:grid;
+  grid-template-columns:minmax(9rem,1fr) minmax(13rem,1.55fr) minmax(8rem,.75fr);
+  align-items:end;
+  gap:.65rem 1rem;
+  padding:clamp(.85rem,2vw,1.25rem);
+}
+:is(#ecrControls,#sf9Controls)>strong {
+  grid-column:1/-1;
+  color:var(--ui-text);
+  font-weight:700;
+}
+:is(#ecrControls,#sf9Controls) .ecr-class-field{min-width:0}
+:is(#ecrControls,#sf9Controls) label,:is(#ecrControls,#sf9Controls) select{width:100%;box-sizing:border-box}
+:is(#ecrMessage,#sf9Message):empty{display:none}
 :is(#ecrMessage,#sf9Message):not(:empty){margin:.75rem 0}
-:is(#ecrWork,#sf9Work){margin-top:1rem;overflow:auto}
-:is(#ecrView,#sf9View) label{display:inline-grid;gap:.3rem;max-width:100%;font-weight:600;color:var(--ui-muted)}
+:is(#ecrWork,#sf9Work){margin-top:1rem;overflow:hidden}
+:is(#ecrView,#sf9View) label{display:inline-grid;gap:.35rem;max-width:100%;font-weight:600;color:var(--ui-muted)}
 :is(#ecrView,#sf9View) select,:is(#ecrView,#sf9View) input{font:inherit;font-size:1rem;min-height:44px;min-width:0;max-width:100%;padding:.45rem .7rem;color:var(--ui-text);background:var(--ui-panel);border:1px solid var(--ui-line);border-radius:8px}
 :is(#ecrView,#sf9View) input[type=number]{width:6rem}
 :is(#ecrWork,#sf9Work) label{margin:0 .7rem .65rem 0}
-:is(#ecrView,#sf9View) .record-nav{display:flex;gap:.25rem;margin:1rem 0;padding:.25rem;background:var(--ui-panel-soft);border:1px solid var(--ui-line);border-radius:12px}
 :is(#ecrView,#sf9View) button{min-height:44px;font:inherit;font-weight:600;cursor:pointer}
-:is(#ecrView,#sf9View) .record-nav button{border:0;background:transparent;color:var(--ui-muted)}
-:is(#ecrView,#sf9View) .record-nav button[aria-pressed=true]{background:var(--ui-hover);color:var(--ui-accent)}
-:is(#ecrView,#sf9View) .assessment-grid{display:grid;gap:.85rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}
-:is(#ecrView,#sf9View) .assessment-group{padding:1rem;background:var(--ui-panel-soft);border:1px solid var(--ui-line);border-radius:12px}
-:is(#ecrView,#sf9View) .assessment-group button,:is(#ecrView,#sf9View) .assessment-group small{display:block;margin-top:.5rem}
-:is(#ecrView,#sf9View) h3{font-size:1.05rem;margin:.4rem 0}
-:is(#ecrView,#sf9View) table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-:is(#ecrView,#sf9View) th,:is(#ecrView,#sf9View) td{text-align:left;padding:.65rem;border-bottom:1px solid var(--ui-line)}
-:is(#ecrView,#sf9View) .grade-sheet table{width:max-content;min-width:100%}
-:is(#ecrView,#sf9View) .grade-sheet tr>:first-child{position:sticky;left:0;background:var(--ui-panel);border-right:1px solid var(--ui-line);max-width:12rem}
-:is(#ecrView,#sf9View) .term-pane p{border-left:3px solid var(--ui-accent);padding-left:.7rem}
-@media(max-width:680px){
- :is(#ecrControls,#sf9Controls){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
- :is(#ecrControls,#sf9Controls) strong,:is(#ecrControls,#sf9Controls)>span{grid-column:1/-1}
- :is(#ecrControls,#sf9Controls)>label:last-of-type{grid-column:2;grid-row:2}
- :is(#ecrControls,#sf9Controls) label,:is(#ecrControls,#sf9Controls) select{width:100%}
- :is(#ecrView,#sf9View) .record-nav button{flex:1;padding:.4rem .15rem}
- :is(#ecrView,#sf9View) .assessment-grid{grid-template-columns:1fr}
+:is(#ecrView,#sf9View) .record-nav {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:.3rem;
+  padding:.3rem;
+  margin:0 0 1rem;
+  max-width:36rem;
+  border:1px solid var(--ui-line);
+  border-radius:.8rem;
+  background:var(--ui-panel-soft);
 }
+:is(#ecrView,#sf9View) .record-nav button {
+  margin:0;
+  padding:.5rem .3rem;
+  border:1px solid transparent;
+  border-radius:.55rem;
+  background:transparent;
+  color:var(--ui-muted);
+  line-height:1.25;
+}
+:is(#ecrView,#sf9View) .record-nav button[aria-pressed=true] {
+  background:var(--ecr-tint);
+  border-color:color-mix(in srgb,var(--ui-accent) 24%,var(--ui-line));
+  color:var(--ui-text);
+}
+:is(#ecrView,#sf9View) .assessment-grid{display:grid;gap:.85rem}
+:is(#ecrView,#sf9View) h3{font-size:1.075rem;margin:.4rem 0;color:var(--ui-text)}
+:is(#ecrView,#sf9View) table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+:is(#ecrView,#sf9View) th,:is(#ecrView,#sf9View) td{text-align:left;padding:.65rem;border-bottom:1px solid var(--ui-line);color:var(--ui-text);letter-spacing:normal}
+:is(#ecrView,#sf9View) .term-pane p{border-left:3px solid var(--ui-accent);padding-left:.7rem}
+@media(max-width:1100px){
+  :is(#ecrControls,#sf9Controls){grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+  :is(#ecrControls,#sf9Controls)>.ecr-class-field{grid-column:1/-1;grid-row:3}
+}
+
+#sf9Controls{grid-template-columns:minmax(0,1fr)}
+#sf9Controls>.ecr-class-field{grid-column:1/-1;grid-row:auto}

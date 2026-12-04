@@ -1,5 +1,5 @@
 'use strict';
-const components=['Written or oral work','Product or performance task','Summative test 1','Summative test 2','Term examination'];
+const {components,breakdown}=require('./public/jhs-grade-policy');
 const englishGroup=[20,50,30],practicalGroup=[20,60,20];
 const learningAreas=[
  ['English',englishGroup],['Filipino',englishGroup],['Mathematics',englishGroup,['Math']],
@@ -21,23 +21,6 @@ function selectedRule(q){
    Array.isArray(weights)&&weights.length===3&&weights.every(x=>Number.isInteger(x)&&x>0)&&
    weights.reduce((a,b)=>a+b,0)===100)return {name:q.ruleName,source,weights};
  return null;
-}
-function breakdown(activities,id,w){
- if(!w)return null;
- const totals=components.map(()=>[0,0]);
- for(const a of activities){
-  if(!Object.hasOwn(a.scores,id))return null;
-  totals[a.kind][0]+=a.scores[id];
-  totals[a.kind][1]+=a.max;
- }
- if(totals.some(t=>!t[1]))return null;
- const [written,performance,s1,s2,exam]=totals.map(([n,d])=>n/d);
- const points=[written*w[0],performance*w[1],(s1*.3+s2*.3+exam*.4)*w[2]];
- const initialGrade=points.reduce((total,value)=>total+value,0);
- const initial=Math.floor(initialGrade*100+1e-9);
- const lower=[0,468,935,1401,1868,2335,2801,3268,3734,4201,4667,5134,5601,6067,6534];
- const grade=initial>=7000?Math.min(100,75+Math.floor((initial-7000)/118)):60+lower.filter(x=>initial>=x).length-1;
- return {totals,points,initialGrade,grade};
 }
 function calculate(activities,id,w){return breakdown(activities,id,w)?.grade??null;}
 const catalog=`SELECT DISTINCT p.grade_level grade,p.section,trim(coalesce(nullif(trim(p.subject_name),''),p.period_name)) subject,p.department_id dept,
@@ -84,7 +67,7 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
     return await done({weights,ruleName:rule?(rule.rule_name||'Previously confirmed rule'):standardArea(row.subject)?.name,
      guideline:rule?rule.guideline:'DepEd Order No. 015, s. 2026'});
    }
-   const roster=(await c.query(`SELECT s.student_id id,s.full_name name FROM student_enrollments e JOIN students s USING(school_id,student_id) WHERE e.school_id=$1 AND e.school_year_id=$2 AND e.grade_level=$3 AND e.section=$4 AND e.enrollment_status='ENROLLED' AND s.active ORDER BY s.full_name,s.student_id`,key.slice(0,4))).rows;
+   const roster=(await c.query(`SELECT s.student_id id,s.full_name name,s.sex FROM student_enrollments e JOIN students s USING(school_id,student_id) WHERE e.school_id=$1 AND e.school_year_id=$2 AND e.grade_level=$3 AND e.section=$4 AND e.enrollment_status='ENROLLED' AND s.active ORDER BY s.full_name,s.student_id`,key.slice(0,4))).rows;
    const rec=(await c.query('SELECT * FROM jhs_class_records WHERE (school_id,year_id,grade,section,subject,department_id,term)=($1,$2,$3,$4,$5,$6,$7)',key)).rows[0]||{activities:[],revision:0,submitted:null};
    if(req.method==='GET'){
     const details=row.teaches?Object.fromEntries(roster.map(s=>[s.id,breakdown(rec.activities,s.id,weights)])):{};
