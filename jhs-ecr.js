@@ -3,7 +3,7 @@ const components=['Written or oral work','Product or performance task','Summativ
 function standard(subject){
  return /^(english|filipino|mathematics|math|science|araling panlipunan)(?:\s*(?:grade\s*)?(?:7|8|9|10))?$/i.test(subject.trim())?[20,50,30]:null;
 }
-function calculate(activities,id,w){
+function breakdown(activities,id,w){
  if(!w)return null;
  const totals=components.map(()=>[0,0]);
  for(const a of activities){
@@ -13,10 +13,14 @@ function calculate(activities,id,w){
  }
  if(totals.some(t=>!t[1]))return null;
  const [written,performance,s1,s2,exam]=totals.map(([n,d])=>n/d);
- const initial=Math.round(100*(written*w[0]+performance*w[1]+(s1*.3+s2*.3+exam*.4)*w[2]));
+ const points=[written*w[0],performance*w[1],(s1*.3+s2*.3+exam*.4)*w[2]];
+ const initialGrade=points.reduce((total,value)=>total+value,0);
+ const initial=Math.floor(initialGrade*100+1e-9);
  const lower=[0,468,935,1401,1868,2335,2801,3268,3734,4201,4667,5134,5601,6067,6534];
- return initial>=7000?Math.min(100,75+Math.floor((initial-7000)/118)):60+lower.filter(x=>initial>=x).length-1;
+ const grade=initial>=7000?Math.min(100,75+Math.floor((initial-7000)/118)):60+lower.filter(x=>initial>=x).length-1;
+ return {totals,points,initialGrade,grade};
 }
+function calculate(activities,id,w){return breakdown(activities,id,w)?.grade??null;}
 const catalog=`SELECT DISTINCT p.grade_level grade,p.section,trim(coalesce(nullif(trim(p.subject_name),''),p.period_name)) subject,p.department_id dept,
  EXISTS(SELECT FROM teacher_period_assignments a WHERE a.school_id=p.school_id AND a.period_id=p.period_id AND a.teacher_user_id=$2) teaches,
  EXISTS(SELECT FROM class_adviser_assignments a WHERE a.school_id=p.school_id AND a.grade_level=p.grade_level AND a.section=p.section AND a.adviser_user_id=$2) advises
@@ -57,7 +61,11 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    }
    const roster=(await c.query(`SELECT s.student_id id,s.full_name name FROM student_enrollments e JOIN students s USING(school_id,student_id) WHERE e.school_id=$1 AND e.school_year_id=$2 AND e.grade_level=$3 AND e.section=$4 AND e.enrollment_status='ENROLLED' AND s.active ORDER BY s.full_name,s.student_id`,key.slice(0,4))).rows;
    const rec=(await c.query('SELECT * FROM jhs_class_records WHERE (school_id,year_id,grade,section,subject,department_id,term)=($1,$2,$3,$4,$5,$6,$7)',key)).rows[0]||{activities:[],revision:0,submitted:null};
-   if(req.method==='GET')return await done({roster,weights,revision:rec.revision,activities:row.teaches?rec.activities:[],submitted:rec.submitted,grades:row.teaches?Object.fromEntries(roster.map(s=>[s.id,calculate(rec.activities,s.id,weights)])):{}});
+   if(req.method==='GET'){
+    const details=row.teaches?Object.fromEntries(roster.map(s=>[s.id,breakdown(rec.activities,s.id,weights)])):{};
+    const grades=Object.fromEntries(Object.entries(details).map(([id,d])=>[id,d?.grade??null]));
+    return await done({roster,weights,revision:rec.revision,activities:row.teaches?rec.activities:[],submitted:rec.submitted,grades,details});
+   }
    if(!row.teaches)reject(403,'Only the assigned subject teacher can save scores.');
    if(rec.submitted||q.revision!==rec.revision)reject(409,'This record changed or was submitted. Reopen it to review.');
    if(q.submit){

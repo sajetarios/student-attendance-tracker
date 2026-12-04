@@ -54,7 +54,24 @@
      button(work,'Confirm subject weights',async()=>{await api('record',{...base,weights:fields.map(f=>Number(f.value))});await load();});
     }return;
    }
-   if(r.submitted){msg.textContent='Term grades submitted.';const b=table(['Learner','Submitted grade']);for(const s of r.roster){const tr=b.insertRow();tr.insertCell().textContent=s.name;tr.insertCell().textContent=r.submitted[s.id]??'—';}return;}
+   function classSheet(container){
+    const panel=el('details');panel.append(el('summary','View whole-class grade sheet'));
+    const scroll=el('div');scroll.style.overflowX='auto';scroll.tabIndex=0;
+    const activities=r.activities.slice().sort((a,b)=>a.kind-b.kind);
+    const body=table(['Learner',...activities.map(a=>a.title+' / '+a.max),'Written total','Performance total','Written points','Performance points','Exam points','Initial grade','Term grade']);
+    scroll.append(body.parentElement);panel.append(scroll);container.append(panel);
+    for(const learner of r.roster){
+     const tr=body.insertRow(),d=r.details?.[learner.id];
+     const totals=[0,1].map(kind=>{
+      const items=activities.filter(a=>a.kind===kind);
+      if(!items.length||items.some(a=>!Object.hasOwn(a.scores,learner.id)))return 'Pending';
+      return items.reduce((n,a)=>n+a.scores[learner.id],0)+' / '+items.reduce((n,a)=>n+a.max,0);
+     });
+     const values=[learner.name,...activities.map(a=>a.scores[learner.id]??'Pending'),...totals,...[0,1,2].map(i=>d?d.points[i].toFixed(2):'—'),d?d.initialGrade.toFixed(2):'—',r.submitted?.[learner.id]??d?.grade??'Incomplete'];
+     for(const v of values)tr.insertCell().textContent=v;
+    }
+   }
+   if(r.submitted){classSheet(work);msg.textContent='Term grades submitted.';const b=table(['Learner','Submitted grade']);for(const s of r.roster){const tr=b.insertRow();tr.insertCell().textContent=s.name;tr.insertCell().textContent=r.submitted[s.id]??'—';}return;}
    const form=el('div');
    const summary=el('div');
    work.append(form,summary);
@@ -67,6 +84,7 @@
    if(!r.weights)reasons.push('Grading weights await confirmation.');
    function overview(){
     form.replaceChildren();summary.replaceChildren();dirty=false;
+    classSheet(summary);
     components.forEach((name,kind)=>{
      const group=el('div');summary.append(group);
      group.append(el('h3',name));
