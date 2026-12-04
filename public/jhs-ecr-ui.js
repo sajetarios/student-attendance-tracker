@@ -2,7 +2,7 @@
 async function mountEcr(){
  const controls=document.querySelector('#ecrControls'),work=document.querySelector('#ecrWork'),msg=document.querySelector('#ecrMessage');
  const style=document.createElement('link');
- style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=4';document.head.append(style);
+ style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=5';document.head.append(style);
  const token=sessionStorage.getItem('schoolAttendance.accessToken');
  const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
  function field(parent,title,node){const label=el('label',title);label.append(node);parent.append(label);return node;}
@@ -145,19 +145,23 @@ async function mountEcr(){
    }
    card.append(el('p','Class adviser: ____________________'),el('p','School head: ____________________'),el('p','Parent / guardian: ____________________'));
   }
-  const editor=el('div');editor.className='sf9-editor';tools.after(editor);editor.append(el('h3','Adviser comment'));
+  const desk=el('div');desk.className='sf9-desk';tools.after(desk);
+  const editor=el('div');editor.className='sf9-editor';desk.append(editor);editor.append(el('h3','Adviser comment'));
   const commentTerm=select(editor,'Grading period',['Term 1','Term 2','Term 3']);
   const remark=field(editor,'Comment',el('textarea'));remark.maxLength=400;remark.rows=3;
-  const sharing=el('section');sharing.className='sf9-editor';editor.after(sharing);
+  const sharing=el('section');sharing.className='sf9-editor sf9-sharing';editor.after(sharing);
   sharing.append(el('h3','Parent grade review'));
   const receipt=el('p');receipt.setAttribute('role','status');sharing.append(receipt);
   let reports=[];
   function showReceipt(){
    const term=Number(commentTerm.value)+1;
    const report=reports.find(r=>r.term===term);
-   receipt.textContent='Term '+term+' · '+(!loaded?'Loading review status…':!report?'Not shared':report.parents.length?'Acknowledged by '+report.parents.join(', '):'Shared · Awaiting parent acknowledgement');
+   const acknowledged=loaded&&report&&report.parents.length>0;
+   sharing.dataset.state=acknowledged?'acknowledged':loaded&&report?'pending':'idle';
+   receipt.replaceChildren(el('small','Term '+term),el('strong',!loaded?'Loading…':acknowledged?'Acknowledged':report?'Awaiting acknowledgement':'Not shared'));
+   if(acknowledged)receipt.append(el('span',report.parents.join(', ')));
   }
-  button(sharing,'Share selected term with parents',async()=>{
+  button(sharing,'Share term with parents',async()=>{
    if(!loaded||dirty)throw Error('Finish loading and save any comment before sharing.');
    const student=learnerId(),term=Number(commentTerm.value)+1;
    if(!confirm('Share submitted grades and the saved comment for Term '+term+' with the approved parents of '+roster[Number(pick.value)].name+'?'))return;
