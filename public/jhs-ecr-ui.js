@@ -16,7 +16,13 @@
  const modes=head?['JHS grading rules']:[...(classes.some(c=>c.teaches)?['My Class Records']:[]),...(classes.some(c=>c.advises)?['My Advisory Class']:[])];
  const mode=select(controls,'Workspace',modes),area=el('span');controls.append(area);
  const term=select(controls,'Grading period',['Term 1','Term 2','Term 3']);
- let sequence=0;
+ let sequence=0,dirty=false;
+ function discard(){return !dirty||confirm('Discard unsaved assessment changes?');}
+ function guard(control,action){
+  let previous=control.value;
+  control.onchange=()=>{if(!discard()){control.value=previous;return;}dirty=false;previous=control.value;action();};
+ }
+ window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
  function choose(){
   area.replaceChildren();
   const advisory=modes[mode.value]==='My Advisory Class';
@@ -49,25 +55,61 @@
     }return;
    }
    if(r.submitted){msg.textContent='Term grades submitted.';const b=table(['Learner','Submitted grade']);for(const s of r.roster){const tr=b.insertRow();tr.insertCell().textContent=s.name;tr.insertCell().textContent=r.submitted[s.id]??'—';}return;}
-   const activity=select(work,'Assessment',['Add an assessment',...r.activities.map(a=>a.title)]);
-   const form=el('div');work.append(form);
-   function edit(){
-    form.replaceChildren();const a=r.activities[Number(activity.value)-1];
-    const title=field(form,'Assessment name',input('text',a?.title));
-    const kind=select(form,'Component',components);kind.value=a?.kind??0;
-    const max=field(form,'Highest possible score',input('number',a?.max));
-    const t=table(['Learner','Score','Saved term grade']);form.append(t.parentElement);
-    const scores=new Map();for(const s of r.roster){const tr=t.insertRow();tr.insertCell().textContent=s.name;const n=input('number',a?.scores[s.id]);n.min=0;n.setAttribute('aria-label',s.name+' score');tr.insertCell().append(n);scores.set(s.id,n);tr.insertCell().textContent=r.grades[s.id]??'Incomplete';}
-    button(form,'Save scores',async()=>{await api('record',{...base,revision:r.revision,activity:{id:a?.id||crypto.randomUUID(),title:title.value,kind:Number(kind.value),max:Number(max.value),scores:Object.fromEntries([...scores].filter(([,n])=>n.value!=='').map(([id,n])=>[id,Number(n.value)]))}});await load();msg.textContent='Scores saved.';});
-    const submit=button(form,'Submit saved term grades',async()=>{if(!confirm('Submit saved term grades to the class adviser and close this record for editing?'))return;await api('record',{...base,revision:r.revision,submit:true});await load();});
-    submit.disabled=!r.roster.length||r.roster.some(s=>r.grades[s.id]==null);
-    form.oninput=()=>{submit.disabled=true;};
+   const form=el('div');
+   const summary=el('div');
+   work.append(form,summary);
+   const missing=components.filter((_,i)=>!r.activities.some(a=>a.kind===i));
+   const gaps=r.activities.filter(a=>r.roster.some(s=>!Object.hasOwn(a.scores,s.id)));
+   const reasons=[];
+   if(missing.length)reasons.push('Add an assessment for '+missing.join(', ')+'.');
+   if(gaps.length)reasons.push('Enter missing learner scores in '+gaps.map(a=>a.title).join(', ')+'.');
+   if(!r.roster.length)reasons.push('No learners are enrolled in this class.');
+   if(!r.weights)reasons.push('Grading weights await confirmation.');
+   function overview(){
+    form.replaceChildren();summary.replaceChildren();dirty=false;
+    components.forEach((name,kind)=>{
+     const group=el('div');summary.append(group);
+     group.append(el('h3',name));
+     const saved=r.activities.filter(a=>a.kind===kind);
+     for(const a of saved){
+      const pending=r.roster.filter(s=>!Object.hasOwn(a.scores,s.id));
+      button(group,'Edit '+a.title,()=>edit(kind,a));
+      group.append(el('small',pending.length?pending.length+' missing scores':'Scores saved'));
+     }
+     if(kind<2||!saved.length)button(group,['Add quiz or written work','Add performance task','Add summative test 1','Add summative test 2','Add term examination'][kind],()=>edit(kind));
+    });
+    summary.append(el('h3','Term grades'));
+    for(const reason of reasons)summary.append(el('p',reason));
+    const t=table(['Learner','Saved term grade']);summary.append(t.parentElement);
+    for(const s of r.roster){const tr=t.insertRow();tr.insertCell().textContent=s.name;tr.insertCell().textContent=r.grades[s.id]??'Incomplete';}
+    const submit=button(summary,'Submit term grades',async()=>{if(!confirm('Submit saved term grades to the class adviser and close this record for editing?'))return;await api('record',{...base,revision:r.revision,submit:true});await load();});
+    submit.disabled=!!reasons.length||r.roster.some(s=>r.grades[s.id]==null);
+    if(submit.disabled){submit.style.opacity='.48';submit.style.cursor='default';}
    }
-   activity.onchange=edit;edit();
+   function edit(kind,a){
+    summary.replaceChildren();form.replaceChildren();msg.textContent='';
+    form.append(el('h3',a?'Edit '+a.title:'New assessment'),el('p',components[kind]));
+    const title=field(form,'Assessment name',input('text',a?.title));title.placeholder=kind===0?'Example: Quiz 2 – Identifying Bias':'Enter a title';
+    const category=select(form,'Component',components);category.value=kind;
+    for(const o of category.options)o.disabled=Number(o.value)>=2&&r.activities.some(x=>x.kind===Number(o.value)&&x.id!==a?.id);
+    const max=field(form,'Highest possible score',input('number',a?.max));
+    const t=table(['Learner','Score']);form.append(t.parentElement);
+    const scores=new Map();
+    for(const s of r.roster){const tr=t.insertRow();tr.insertCell().textContent=s.name;const n=input('number',a?.scores[s.id]);n.min=0;n.setAttribute('aria-label',s.name+' score');tr.insertCell().append(n);scores.set(s.id,n);}
+    form.oninput=()=>{dirty=true;};
+    const id=a?.id||crypto.randomUUID();
+    button(form,a?'Save changes':'Save new assessment',async()=>{
+     await api('record',{...base,revision:r.revision,activity:{id,title:title.value,kind:Number(category.value),max:Number(max.value),scores:Object.fromEntries([...scores].filter(([,n])=>n.value!=='').map(([id,n])=>[id,Number(n.value)]))}});
+     dirty=false;await load();if(!msg.textContent)msg.textContent='Saved '+title.value+'.';
+    });
+    button(form,'Back to assessments',()=>{if(discard())overview();});
+    title.focus();
+   }
+   overview();
    }catch(e){if(seq===sequence)msg.textContent=e.message;}
   }
-  pick.onchange=term.onchange=load;load();
+  guard(pick,load);guard(term,load);load();
  }
- mode.onchange=choose;choose();
+ guard(mode,choose);choose();
  }catch(e){msg.textContent=e.message;}
 })();
