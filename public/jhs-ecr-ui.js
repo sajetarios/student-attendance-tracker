@@ -2,7 +2,7 @@
 async function mountEcr(){
  const controls=document.querySelector('#ecrControls'),work=document.querySelector('#ecrWork'),msg=document.querySelector('#ecrMessage');
  const style=document.createElement('link');
- style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=2';document.head.append(style);
+ style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=3';document.head.append(style);
  const token=sessionStorage.getItem('schoolAttendance.accessToken');
  const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
  function field(parent,title,node){const label=el('label',title);label.append(node);parent.append(label);return node;}
@@ -46,8 +46,9 @@ async function mountEcr(){
   const shell=el('section');shell.style.minWidth='0';work.append(shell);
   shell.append(el('p','Review submitted term grades and reconciled daily attendance for the Learner’s Progress Report Card. Drafts are for school verification, not official issuance.'));
   if(!roster.length){shell.append(el('p','No enrolled learners. Check School Years & Enrollment.'));return;}
-  const tools=el('div');tools.style.display='flex';tools.style.flexWrap='wrap';tools.style.gap='.65rem';tools.style.alignItems='end';shell.append(tools);
+  const tools=el('div');tools.className='sf9-toolbar';shell.append(tools);
   const pick=select(tools,'Learner',roster.map(s=>s.name+' · '+s.id));
+  const actions=el('div');actions.className='sf9-actions';tools.append(actions);
   const attendance=new Map();let loading=false;
   const dateParts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).filter(p=>p.type!=='literal').map(p=>[p.type,p.value]));
   const today=dateParts.year+'-'+dateParts.month+'-'+dateParts.day;
@@ -136,9 +137,9 @@ async function mountEcr(){
    }
    card.append(el('p','Class adviser: ____________________'),el('p','School head: ____________________'),el('p','Parent / guardian: ____________________'));
   }
-  const editor=el('div');tools.after(editor);
-  const commentTerm=select(editor,'Comment for',['Term 1','Term 2','Term 3']);
-  const remark=field(editor,'Teacher’s comments / remarks',el('textarea'));remark.maxLength=400;remark.rows=3;
+  const editor=el('div');editor.className='sf9-editor';tools.after(editor);editor.append(el('h3','Adviser comment'));
+  const commentTerm=select(editor,'Grading period',['Term 1','Term 2','Term 3']);
+  const remark=field(editor,'Comment',el('textarea'));remark.maxLength=400;remark.rows=3;
   const saved=new Map();let loaded=false;
   const learnerId=()=>roster[Number(pick.value)].id;
   const commentKey=()=>JSON.stringify([learnerId(),Number(commentTerm.value)+1]);
@@ -164,7 +165,7 @@ async function mountEcr(){
    if(id===commentKey()&&remark.value===text)dirty=false;
    notice.textContent='Comment saved for Term '+term+'.';render();
   });
-  button(tools,'Generate SF9 Excel form',async()=>{
+  button(actions,'Download SF9 Excel',async()=>{
    if(dirty)throw Error('Save your comment before generating the SF9.');
    const student=learnerId();
    const response=await fetch('/api/jhs-ecr/sf9/export?'+new URLSearchParams({year:year.id,student}),{cache:'no-store',headers:{Authorization:'Bearer '+token}});
@@ -173,7 +174,7 @@ async function mountEcr(){
    const link=el('a');link.href=url;link.download='SF9-'+student.replace(/[^a-zA-Z0-9_-]/g,'_')+'.xlsx';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
   });
   loadRemarks();
-  const loadAttendance=button(tools,'Load SF2 attendance',async()=>{
+  const loadAttendance=button(actions,'Load SF2 attendance',async()=>{
    if(loading)return;loading=true;notice.textContent='Loading reconciled attendance…';
    try{
     let failed=0;
@@ -193,7 +194,7 @@ async function mountEcr(){
    }finally{loading=false;}
   });
   loadAttendance.type='button';
-  const print=button(tools,'Print draft / Save PDF',()=>{
+  const print=button(actions,'Print / Save PDF',()=>{
    const popup=window.open('','_blank');
    if(!popup)throw Error('Allow pop-ups to open the print preview.');
    popup.opener=null;
