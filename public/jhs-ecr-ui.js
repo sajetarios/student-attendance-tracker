@@ -502,7 +502,7 @@ async function mountEcr(){
     const panes=[assessmentPane,sheetPane,termPane];
     const views=['Assessments','Grade sheet','Term grades'];
     const switches=views.map((label,index)=>{
-     const b=el('button',label);b.type='button';b.className='outline-button';
+     const b=el('button',label);b.type='button';
      b.onclick=()=>{
       activeView=index;
       panes.forEach((pane,i)=>{pane.hidden=i!==index;switches[i].setAttribute('aria-pressed',String(i===index));});
