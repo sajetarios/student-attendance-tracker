@@ -243,7 +243,15 @@
     height:var(--ecr-visible-bottom)!important;
     max-height:var(--ecr-visible-bottom)!important;
   }
+  html body.portal-page.ecr-keyboard-open > .portal-layout > .main-area {
+    height:var(--ecr-visible-bottom)!important;
+    max-height:var(--ecr-visible-bottom)!important;
+    min-height:0!important;
+    box-sizing:border-box!important;
+    overflow-y:auto!important;
+  }
 }
+body.ecr-keyboard-open :is(#ecrView,#sf9View) {padding-bottom:1rem}
 :is(#ecrView,#sf9View) .ecr-score-scroll {
   scroll-padding-top:3.5rem;
   scroll-padding-bottom:.65rem;

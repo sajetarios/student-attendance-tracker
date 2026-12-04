@@ -649,11 +649,15 @@ async function checkObCompletionDialog(engine,engineName){
    await fields.nth(12).focus();
    await page.evaluate(()=>{visualViewport.height=380;visualViewport.dispatchEvent(new Event('resize'));});
    await page.waitForFunction(()=>document.body.classList.contains('ecr-keyboard-open'));
-   await page.waitForFunction(()=>{const r=document.activeElement.getBoundingClientRect();return r.top>=0&&r.bottom<=380;});
+   assert.ok((await page.locator('.main-area').boundingBox()).height<=380,'workspace shrinks to keyboard viewport');
+   const scoreVisible=()=>{const r=document.activeElement.getBoundingClientRect();const h=document.querySelector('.topbar').getBoundingClientRect();return r.top>=h.bottom&&r.bottom<=380;};
+   await page.waitForFunction(scoreVisible);
    await fields.nth(12).press('Enter');
    assert.equal(await fields.nth(13).evaluate(n=>n===document.activeElement),true,'Enter advances to next learner');
+   await page.waitForFunction(scoreVisible);
    await fields.nth(13).press('Shift+Enter');
    assert.equal(await fields.nth(12).evaluate(n=>n===document.activeElement),true,'Shift+Enter moves to previous learner');
+   await page.waitForFunction(scoreVisible);
    await page.evaluate(()=>{document.activeElement.blur();visualViewport.height=820;visualViewport.dispatchEvent(new Event('resize'));});
    await page.waitForFunction(()=>!document.body.classList.contains('ecr-keyboard-open')&&!document.body.style.getPropertyValue('--ecr-visible-height'));
    console.log('ECR keyboard viewport and score navigation passed');
