@@ -122,7 +122,10 @@ const REQUIRED_MIGRATIONS = [
   '114_unified_class_coverage.sql',
   '115_class_coverage_offers.sql',
   '116_provisional_class_coverage.sql',
-  '117_suspension_policy.sql'
+  '117_suspension_policy.sql',
+  '118_jhs_class_records.sql',
+  '119_sf9_comments_and_months.sql',
+  '120_sf9_parent_review.sql'
 ];
 
 function checksum(content) {

@@ -1,0 +1,436 @@
+'use strict';
+async function mountEcr(){
+ const controls=document.querySelector('#ecrControls'),work=document.querySelector('#ecrWork'),msg=document.querySelector('#ecrMessage');
+ const style=document.createElement('link');
+ style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=5';document.head.append(style);
+ const token=sessionStorage.getItem('schoolAttendance.accessToken');
+ const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
+ function field(parent,title,node){const label=el('label',title);label.append(node);parent.append(label);return node;}
+ function select(parent,title,options){const s=el('select');for(const [i,t] of options.entries()){const o=el('option',t);o.value=i;s.append(o);}return field(parent,title,s);}
+ function button(parent,title,fn){const b=el('button',title);b.className='outline-button';parent.append(b);b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){msg.textContent=e.message;}finally{b.disabled=false;}};return b;}
+ async function api(path,body){const r=await fetch('/api/jhs-ecr/'+path,{method:body?'POST':'GET',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body&&JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error||'Unable to open this record.');return j;}
+ function input(type,value){const n=el('input');n.type=type;n.value=value??'';return n;}
+ function table(labels){const t=el('table'),h=t.createTHead().insertRow();for(const label of labels)h.append(el('th',label));work.append(t);return t.createTBody();}
+ try{
+ const {classes,year,components,head}=await api('classes');
+ if(!year||!classes.length){msg.textContent='No active school year or assigned Junior High School classes.';return;}
+ controls.append(el('strong',year.label),el('br'));
+ const modes=head?['JHS grading rules']:[...(classes.some(c=>c.teaches)?['My Class Records']:[]),...(classes.some(c=>c.advises)?['My Advisory Class','SF9 Reports']:[])];
+ const mode=select(controls,'Workspace',modes),area=el('span');controls.append(area);
+ const term=select(controls,'Grading period',['Term 1','Term 2','Term 3']);
+ let sequence=0,dirty=false;
+ function discard(){return !dirty||confirm('Discard unsaved assessment changes?');}
+ function guard(control,action){
+  let previous=control.value;
+  control.onchange=()=>{if(!discard()){control.value=previous;return;}dirty=false;previous=control.value;action();};
+ }
+ window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
+
+ async function renderSf9(rows,key,seq){
+  const tasks=rows.flatMap(c=>[1,2,3].map(t=>({c,t})));
+  const records=new Map();let cursor=0;
+  await Promise.all(Array.from({length:Math.min(4,tasks.length)},async()=>{
+   while(cursor<tasks.length&&seq===sequence){
+    const {c,t}=tasks[cursor++];
+    const rec=await api('record?'+new URLSearchParams({...key(c),term:t}));
+    records.set(JSON.stringify([c.subject,c.dept,t]),rec);
+   }
+  }));
+  if(seq!==sequence)return;
+  const roster=records.values().next().value?.roster||[];
+  work.hidden=false;msg.textContent='';
+  const header=el('header');header.className='ecr-subject';
+  const identity=el('div');identity.append(el('p',rows[0].grade+' · '+rows[0].section+' · '+year.label),el('h2','SF9 Reports'));
+  const status=el('strong','Draft preview');status.className='ecr-state';
+  header.append(identity,status);work.append(header);
+  const shell=el('section');shell.style.minWidth='0';work.append(shell);
+  shell.append(el('p','Review submitted term grades and reconciled daily attendance for the Learner’s Progress Report Card. Drafts are for school verification, not official issuance.'));
+  if(!roster.length){shell.append(el('p','No enrolled learners. Check School Years & Enrollment.'));return;}
+  const tools=el('div');tools.className='sf9-toolbar';shell.append(tools);
+  const pick=select(tools,'Learner',roster.map(s=>s.name+' · '+s.id));
+  const actions=el('div');actions.className='sf9-actions';tools.append(actions);
+  const attendance=new Map();let loading=false;
+  const dateParts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).filter(p=>p.type!=='literal').map(p=>[p.type,p.value]));
+  const today=dateParts.year+'-'+dateParts.month+'-'+dateParts.day;
+  const months=Array.from({length:11},(_,i)=>{const d=new Date(Date.UTC(year.start,5+i,1));return {id:d.toISOString().slice(0,7),name:d.toLocaleDateString('en-PH',{month:'short',year:'numeric',timeZone:'UTC'})};}).filter(m=>m.id<=today.slice(0,7));
+  const card=el('article');card.className='sf9-preview';card.style.border='1px solid var(--ui-line)';card.style.borderRadius='12px';card.style.padding='clamp(.75rem,2vw,1.4rem)';card.style.marginTop='1rem';card.style.background='var(--ui-panel)';
+  const notice=el('p');notice.setAttribute('role','status');shell.append(notice,card);
+  const round=xs=>xs.every(Number.isInteger)?Math.round(xs.reduce((a,b)=>a+b,0)/xs.length):null;
+  const readGrade=(c,t,id)=>{
+   const g=records.get(JSON.stringify([c.subject,c.dept,t]))?.submitted?.[id];
+   return Number.isInteger(g)&&g>=60&&g<=100?g:null;
+  };
+  const classify=s=>{
+   const n=s.toLowerCase().replace(/[^a-z0-9]+/g,' ').replace(/\b(?:grade|g)?\s*(?:7|8|9|10)\b/g,'').trim().replace(/\s+/g,' ');
+   if(n==='english')return 'English';
+   if(n==='filipino')return 'Filipino';
+   if(['math','mathematics'].includes(n))return 'Mathematics';
+   if(n==='science')return 'Science';
+   if(['ap','araling panlipunan'].includes(n))return 'Araling Panlipunan';
+   if(['ve','values education','es p','esp','edukasyon sa pagpapakatao'].includes(n))return 'Values Education';
+   if(['tle','technology and livelihood education','technology livelihood education','epp tle'].includes(n))return 'TLE';
+   if(n==='mapeh')return 'MAPEH';
+   if(['music and arts','music arts'].includes(n))return 'Music and Arts';
+   if(['physical education and health','physical education health','pe and health','pe health'].includes(n))return 'Physical Education and Health';
+   return null;
+  };
+  const core=['Filipino','English','Mathematics','Science','Araling Panlipunan','Values Education','TLE','MAPEH'];
+  function appendTable(parent,labels,values){
+   const sc=el('div');sc.style.overflowX='auto';sc.tabIndex=0;
+   const t=el('table');const h=t.createTHead().insertRow();
+   for(const label of labels)h.append(el('th',label));
+   const body=t.createTBody();
+   for(const v of values){const tr=body.insertRow();for(const cell of v)tr.insertCell().textContent=cell??'—';}
+   sc.append(t);parent.append(sc);
+  }
+  function render(){
+   const learner=roster[Number(pick.value)];
+   if(!learner)return;
+   card.replaceChildren();
+   let user={};try{user=JSON.parse(sessionStorage.getItem('schoolAttendance.user')||'{}')||{};}catch{}
+   const masthead=el('header');
+   masthead.className='sf9-masthead';
+   masthead.append(el('p',user.schoolName||'School workspace'),el('h2','Learner’s Progress Report Card'),el('small','SF9 · Draft for school verification only'));
+   const details=el('dl');
+   details.className='sf9-details';
+   for(const [label,value] of [['Learner',learner.name],['Student ID',learner.id],['Grade and section',rows[0].grade+' · '+rows[0].section],['School year',year.label]]){
+    const item=el('div');item.append(el('dt',label),el('dd',value));details.append(item);
+   }
+   card.append(masthead,details);
+   const groups=new Map(),unknown=[];
+   for(const c of rows){const k=classify(c.subject);if(k){if(!groups.has(k))groups.set(k,[]);groups.get(k).push(c);}else unknown.push(c);}
+   const grades=k=>groups.get(k)?.length===1?[1,2,3].map(t=>readGrade(groups.get(k)[0],t,learner.id)):[null,null,null];
+   const ma=grades('Music and Arts'),ph=grades('Physical Education and Health');
+   const components=groups.has('Music and Arts')||groups.has('Physical Education and Health');
+   const mapeh=components?ma.map((g,i)=>round([g,ph[i]])):grades('MAPEH');
+   const coreGrades=core.map(k=>k==='MAPEH'?mapeh:grades(k));
+   const finals=coreGrades.map(round);
+   const ambiguous=unknown.length>0||[...groups.values()].some(x=>x.length!==1)||!components||groups.has('MAPEH');
+   const general=!ambiguous?round(finals):null;
+   const rowsOut=[];
+   for(const [i,k] of core.entries()){
+    const values=coreGrades[i],final=finals[i];
+    rowsOut.push([k,...values,final,final==null?'Pending':final>=75?'Passed':'Failed']);
+    if(k==='MAPEH'&&components){
+     for(const [name,values] of [['Music and Arts',ma],['Physical Education and Health',ph]])rowsOut.push(['  '+name,...values,round(values),'Component']);
+    }
+   }
+   card.append(el('h3','Report on learning progress and achievement'));
+   appendTable(card,['Learning area','Term 1','Term 2','Term 3','Final grade','Remarks'],rowsOut);
+   card.append(el('p','General average: '+(general??'Pending curriculum / grade review')));
+   if(ambiguous)card.append(el('p','Review learning-area mappings, MAPEH components and any special-program subjects before determining the official general average.'));
+   if(unknown.length||[...groups.values()].some(x=>x.length>1)||groups.has('MAPEH')&&components){
+    card.append(el('h3','Additional or ambiguous scheduled subjects'));
+    const additional=rows.filter(c=>!classify(c.subject)||groups.get(classify(c.subject))?.length>1||classify(c.subject)==='MAPEH'&&components);
+    appendTable(card,['Scheduled subject','Term 1','Term 2','Term 3'],additional.map(c=>[c.subject,...[1,2,3].map(t=>readGrade(c,t,learner.id))]));
+   }
+   card.append(el('p','A blank grade is not zero or a failing grade. Only submitted ECR grades appear. Final grades require all three terms; attendance-related exemptions and promotion decisions require school review.'));
+   card.append(el('h3','Attendance record · SF2 preparation'));
+   const result=[];
+   for(const m of months){
+    const data=attendance.get(m.id);
+    const s=data?.students?.find(x=>String(x.id)===String(learner.id));
+    if(!s||data.mode!=='OFFICIAL'){result.push([m.name,'—','—','—',data?'Unavailable':'Not loaded']);continue;}
+    const days=data.dates.map((d,i)=>({date:d,state:s.days[i]})).filter(x=>x.date<today&&x.date>=year.start+'-06-08');
+    const present=days.filter(x=>['PRESENT','LATE'].includes(x.state)).length;
+    const absent=days.filter(x=>x.state==='ABSENT').length;
+    result.push([m.name,days.length,present,absent,days.length-present-absent]);
+   }
+   appendTable(card,['Month','Elapsed report days','Confirmed present','Confirmed absent','Unresolved'],result);
+   card.append(el('p','Attendance is a preparation summary, not a certified SF2. Future and current-day attendance are excluded. Unresolved attendance is never counted as absent. Verify the actual school calendar, enrollment dates and approved SF2 before issuance.'));
+   card.append(el('h3','Teacher’s comments / remarks'));
+   for(let t=1;t<=3;t++){
+    const comment=saved.get(JSON.stringify([learner.id,t]))?.remark;
+    if(comment)card.append(el('p','Term '+t+' · '+comment));
+   }
+   card.append(el('p','Class adviser: ____________________'),el('p','School head: ____________________'),el('p','Parent / guardian: ____________________'));
+  }
+  const desk=el('div');desk.className='sf9-desk';tools.after(desk);
+  const editor=el('div');editor.className='sf9-editor';desk.append(editor);editor.append(el('h3','Adviser comment'));
+  const commentTerm=select(editor,'Grading period',['Term 1','Term 2','Term 3']);
+  const remark=field(editor,'Comment',el('textarea'));remark.maxLength=400;remark.rows=3;
+  const sharing=el('section');sharing.className='sf9-editor sf9-sharing';editor.after(sharing);
+  sharing.append(el('h3','Parent grade review'));
+  const receipt=el('p');receipt.setAttribute('role','status');sharing.append(receipt);
+  let reports=[];
+  function showReceipt(){
+   const term=Number(commentTerm.value)+1;
+   const report=reports.find(r=>r.term===term);
+   const acknowledged=loaded&&report&&report.parents.length>0;
+   sharing.dataset.state=acknowledged?'acknowledged':loaded&&report?'pending':'idle';
+   receipt.replaceChildren(el('small','Term '+term),el('strong',!loaded?'Loading…':acknowledged?'Acknowledged':report?'Awaiting acknowledgement':'Not shared'));
+   if(acknowledged)receipt.append(el('span',report.parents.join(', ')));
+  }
+  button(sharing,'Share term with parents',async()=>{
+   if(!loaded||dirty)throw Error('Finish loading and save any comment before sharing.');
+   const student=learnerId(),term=Number(commentTerm.value)+1;
+   if(!confirm('Share submitted grades and the saved comment for Term '+term+' with the approved parents of '+roster[Number(pick.value)].name+'?'))return;
+   const result=await api('sf9/share',{year:year.id,student,term});
+   if(seq===sequence&&learnerId()===student){reports=result.reports;showReceipt();}
+  });
+  const saved=new Map();let loaded=false;
+  const learnerId=()=>roster[Number(pick.value)].id;
+  const commentKey=()=>JSON.stringify([learnerId(),Number(commentTerm.value)+1]);
+  function showRemark(){remark.value=saved.get(commentKey())?.remark||'';dirty=false;showReceipt();}
+  async function loadRemarks(){
+   render();loaded=false;reports=[];showReceipt();remark.disabled=true;const student=learnerId();
+   try{
+    const data=await api('sf9/comments?'+new URLSearchParams({year:year.id,student}));
+    if(seq!==sequence||student!==learnerId())return;
+    for(let t=1;t<=3;t++)saved.delete(JSON.stringify([student,t]));
+    for(const c of data.comments)saved.set(JSON.stringify([student,c.term]),c);
+    reports=data.reports||[];loaded=true;remark.disabled=false;showRemark();render();
+   }catch(e){if(seq===sequence&&student===learnerId())notice.textContent=e.message;}
+  }
+  remark.oninput=()=>{dirty=true;};
+  guard(commentTerm,showRemark);guard(pick,loadRemarks);
+  button(editor,'Save comment',async()=>{
+   if(!loaded)throw Error('Wait for the learner’s comments to load.');
+   const student=learnerId(),term=Number(commentTerm.value)+1,id=commentKey(),text=remark.value;
+   const data=await api('sf9/comments',{year:year.id,student,term,revision:saved.get(id)?.revision||0,remark:text});
+   if(seq!==sequence||student!==learnerId())return;
+   for(const c of data.comments)saved.set(JSON.stringify([student,c.term]),c);
+   if(id===commentKey()&&remark.value===text)dirty=false;
+   notice.textContent='Comment saved for Term '+term+'.';render();
+  });
+  button(actions,'Download SF9 Excel',async()=>{
+   if(dirty)throw Error('Save your comment before generating the SF9.');
+   const student=learnerId();
+   const response=await fetch('/api/jhs-ecr/sf9/export?'+new URLSearchParams({year:year.id,student}),{cache:'no-store',headers:{Authorization:'Bearer '+token}});
+   if(!response.ok)throw Error('Could not generate the SF9. Check your adviser session.');
+   const url=URL.createObjectURL(await response.blob());
+   const link=el('a');link.href=url;link.download='SF9-'+student.replace(/[^a-zA-Z0-9_-]/g,'_')+'.xlsx';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  });
+  loadRemarks();
+  const loadAttendance=button(actions,'Load SF2 attendance',async()=>{
+   if(loading)return;loading=true;notice.textContent='Loading reconciled attendance…';
+   try{
+    let failed=0;
+    for(const m of months){
+     if(seq!==sequence)return;
+     try{
+      const q=new URLSearchParams({month:m.id,gradeLevel:rows[0].grade,section:rows[0].section,mode:'OFFICIAL'});
+      const r=await fetch('/api/sf2/preview?'+q,{cache:'no-store',headers:{Authorization:'Bearer '+token}});
+      if(!r.ok)throw Error('Attendance unavailable');
+      const data=await r.json();
+      if(data.mode!=='OFFICIAL'||!Array.isArray(data.dates)||!Array.isArray(data.students))throw Error('Attendance unavailable');
+      attendance.set(m.id,data);
+     }catch{attendance.delete(m.id);failed++;}
+     if(seq===sequence)render();
+    }
+    if(seq===sequence)notice.textContent=failed?failed+' month(s) could not be loaded. Retry or review SF2.':'Attendance preparation loaded. Check unresolved records.';
+   }finally{loading=false;}
+  });
+  loadAttendance.type='button';
+  const print=button(actions,'Print / Save PDF',()=>{
+   const popup=window.open('','_blank');
+   if(!popup)throw Error('Allow pop-ups to open the print preview.');
+   popup.opener=null;
+   const doc=popup.document;
+   doc.title='SF9 draft – AttendiGo';
+   const style=doc.createElement('style');
+   style.textContent='@page{size:A4;margin:12mm}body{font:12px Arial,sans-serif;color:#111;background:white;margin:16px}article{border:none!important;padding:0!important;background:white!important}h2{font-size:18px;margin:0 0 6px}h3{font-size:14px;margin:14px 0 5px}p{margin:6px 0}table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #777;padding:4px;text-align:left}tr{break-inside:avoid}button{padding:10px 15px;margin-bottom:12px}@media print{button{display:none}body{margin:0}article>div{overflow:visible!important}}';
+   doc.head.append(style);
+   const action=doc.createElement('button');action.textContent='Print / Save as PDF';action.onclick=()=>popup.print();
+   doc.body.append(action,doc.importNode(card,true));popup.focus();
+  });print.type='button';
+  render();
+ }
+
+ function choose(){
+  area.replaceChildren();
+  const sf9=modes[mode.value]==='SF9 Reports';
+  const advisory=sf9||modes[mode.value]==='My Advisory Class';
+  term.parentElement.hidden=sf9;
+  const list=classes.filter(c=>head||(advisory?c.advises:c.teaches));
+  const names=[...new Set(list.map(c=>[c.grade,c.section,...(advisory?[]:[c.subject])].join(' · ')))];
+  const pick=select(area,advisory?'Advisory section':'Assigned subject',names);
+  async function load(){
+   const seq=++sequence;work.hidden=true;work.replaceChildren();msg.textContent='Loading…';
+   const rows=list.filter(c=>[c.grade,c.section,...(advisory?[]:[c.subject])].join(' · ')===names[pick.value]);
+   const key=c=>({year:year.id,grade:c.grade,section:c.section,subject:c.subject,dept:c.dept,term:Number(term.value)+1});
+   try{
+   if(sf9){await renderSf9(rows,key,seq);return;}
+   const records=await Promise.all(rows.map(c=>api('record?'+new URLSearchParams(key(c)))));
+   if(seq!==sequence)return;
+   work.hidden=false;msg.textContent='';
+   const r=records[0],base=key(rows[0]);
+   if(advisory){
+    work.append(el('h2','Subject submissions'));
+    for(const [i,c] of rows.entries())work.append(el('p',c.subject+' · '+(records[i].submitted?'Submitted':'Awaiting grades')));
+    const body=table(['Learner',...rows.map(c=>c.subject)]);
+    for(const s of r.roster){const tr=body.insertRow();tr.insertCell().textContent=s.name;for(const record of records)tr.insertCell().textContent=record.submitted?.[s.id]??'—';}
+    return;
+   }
+   const heading=el('header');heading.className='ecr-subject';
+   const identity=el('div');identity.append(el('p',base.grade+' · '+base.section+' · Term '+base.term),el('h2',base.subject));
+   heading.append(identity);
+   if(r.submitted){const status=el('strong','✓ Submitted');status.className='ecr-state';heading.append(status);}
+   work.append(heading);
+   if(r.weights){
+    const distribution=el('div');distribution.className='ecr-weights';
+    ['Written / oral work','Performance tasks','Examinations'].forEach((name,i)=>{
+     const item=el('div');item.append(el('span',name),el('strong',r.weights[i]+'%'));distribution.append(item);
+    });work.append(distribution);
+   }else work.append(el('p','Grading weights await confirmation. Scores can be saved.'));
+   const labels=['Written or oral works','Product or performance tasks','Examinations'];
+   if(head){
+    if(!r.weights&&year.start===2026){const fields=labels.map(l=>field(work,l,input('number','')));
+     work.append(el('p','For subjects using two summative tests and a term examination with a 30%, 30%, 40% examination split. Confirm against the subject’s grading guidance.'));
+     button(work,'Confirm subject weights',async()=>{await api('record',{...base,weights:fields.map(f=>Number(f.value))});await load();});
+    }return;
+   }
+   function classSheet(container){
+    const panel=el('div');panel.className='grade-sheet';panel.append(el('h3','Whole-class grade sheet'));
+    const scroll=el('div');scroll.style.overflowX='auto';scroll.tabIndex=0;
+    const activities=r.activities.slice().sort((a,b)=>a.kind-b.kind);
+    const body=table(['Learner',...activities.map(a=>a.title+' / '+a.max),'Written total','Performance total','Written points','Performance points','Exam points','Initial grade','Term grade']);
+    scroll.append(body.parentElement);panel.append(scroll);container.append(panel);
+    for(const learner of r.roster){
+     const tr=body.insertRow(),d=r.details?.[learner.id];
+     const totals=[0,1].map(kind=>{
+      const items=activities.filter(a=>a.kind===kind);
+      if(!items.length||items.some(a=>!Object.hasOwn(a.scores,learner.id)))return 'Pending';
+      return items.reduce((n,a)=>n+a.scores[learner.id],0)+' / '+items.reduce((n,a)=>n+a.max,0);
+     });
+     const values=[learner.name,...activities.map(a=>a.scores[learner.id]??'Pending'),...totals,...[0,1,2].map(i=>d?d.points[i].toFixed(2):'—'),d?d.initialGrade.toFixed(2):'—',r.submitted?.[learner.id]??d?.grade??'Incomplete'];
+     for(const v of values)tr.insertCell().textContent=v;
+    }
+   }
+   if(r.submitted){
+    const results=el('section');results.className='ecr-results';
+    results.append(el('h3','Submitted grades'));
+    for(const learner of r.roster){
+     const detail=el('details'),line=el('summary');
+     const grade=r.submitted[learner.id];
+     line.append(el('strong',learner.name),el('b',grade??'—'));
+     const affordance=el('span','⌄');affordance.setAttribute('aria-hidden','true');line.append(affordance);
+     detail.append(line);
+     const body=table(['Assessment','Score']);
+     detail.append(body.parentElement);
+     for(const a of r.activities){const tr=body.insertRow();tr.insertCell().textContent=a.title;tr.insertCell().textContent=(a.scores[learner.id]??'—')+' / '+a.max;}
+     results.append(detail);
+    }
+    work.append(results);
+    const all=el('details');all.className='ecr-comparison';all.append(el('summary','Compare assessments across the class'));work.append(all);
+    classSheet(all);return;
+   }
+   const form=el('div');
+   const summary=el('div');
+   work.append(form,summary);
+   const missing=components.filter((_,i)=>!r.activities.some(a=>a.kind===i));
+   const gaps=r.activities.filter(a=>r.roster.some(s=>!Object.hasOwn(a.scores,s.id)));
+   const reasons=[];
+   if(missing.length)reasons.push('Add an assessment for '+missing.join(', ')+'.');
+   if(gaps.length)reasons.push('Enter missing learner scores in '+gaps.map(a=>a.title).join(', ')+'.');
+   if(!r.roster.length)reasons.push('No learners are enrolled in this class.');
+   if(!r.weights)reasons.push('Grading weights await confirmation.');
+   function overview(){
+    form.replaceChildren();summary.replaceChildren();dirty=false;
+    const nav=el('nav');nav.className='record-nav';nav.setAttribute('aria-label','Class record views');
+    const assessmentPane=el('div'),sheetPane=el('div'),termPane=el('div');
+    assessmentPane.className='assessment-grid';termPane.className='term-pane';
+    const panes=[assessmentPane,sheetPane,termPane];
+    const views=['Assessments','Grade sheet','Term grades'];
+    const switches=views.map((label,index)=>{
+     const b=el('button',label);b.type='button';b.className='outline-button';
+     b.onclick=()=>panes.forEach((pane,i)=>{pane.hidden=i!==index;switches[i].setAttribute('aria-pressed',String(i===index));});
+     nav.append(b);return b;
+    });
+    summary.append(nav,...panes);classSheet(sheetPane);switches[0].click();
+    const groups=['Written or oral work','Performance tasks','Examinations'].map((name,i)=>{
+     const group=el('section');group.className='assessment-section';
+     const heading=el('div');heading.className='assessment-heading';
+     heading.append(el('h3',name));
+     if(i<2)button(heading,i===0?'＋ Add written work':'＋ Add task',()=>edit(i));
+     group.append(heading);assessmentPane.append(group);return group;
+    });
+    components.forEach((name,kind)=>{
+     const group=groups[Math.min(kind,2)];
+     const saved=r.activities.filter(a=>a.kind===kind);
+     if(!saved.length){
+      if(kind<2){group.append(el('p','No assessments yet.'));return;}
+      const row=el('div');row.className='assessment-entry';row.append(el('strong',name));
+      button(row,'＋ Add',()=>edit(kind)).setAttribute('aria-label','Add '+name);
+      group.append(row);return;
+     }
+     for(const a of saved){
+      const pending=r.roster.filter(s=>!Object.hasOwn(a.scores,s.id));
+      const row=el('div');row.className='assessment-entry';
+      const info=el('div');info.append(el('strong',a.title));
+      const count=pending.length;
+      info.append(el('small',(kind>=2?name+' · ':'')+a.max+' points · '+(count?count+' missing '+(count===1?'score':'scores'):'Scores saved')));
+      for(const learner of pending){
+       const note=a.followUp?.[learner.id];
+       if(note)info.append(el('p',learner.name+' · '+(note.status==='makeup'?'Make-up scheduled · '+note.date:'Awaiting submission')));
+      }
+      row.append(info);button(row,'Edit',()=>edit(kind,a)).setAttribute('aria-label','Edit '+a.title);
+      group.append(row);
+     }
+    });
+    termPane.append(el('h3','Term grades'));
+    for(const reason of reasons)termPane.append(el('p',reason));
+    const t=table(['Learner','Saved term grade']);termPane.append(t.parentElement);
+    for(const s of r.roster){const tr=t.insertRow();tr.insertCell().textContent=s.name;tr.insertCell().textContent=r.grades[s.id]??'Incomplete';}
+    const submit=button(termPane,'Submit term grades',async()=>{if(!confirm('Submit saved term grades to the class adviser and close this record for editing?'))return;await api('record',{...base,revision:r.revision,submit:true});await load();});
+    submit.disabled=!!reasons.length||r.roster.some(s=>r.grades[s.id]==null);
+    if(submit.disabled){submit.style.opacity='.48';submit.style.cursor='default';}
+   }
+   function edit(kind,a){
+    summary.replaceChildren();form.replaceChildren();msg.textContent='';
+    form.append(el('h3',a?'Edit '+a.title:'New assessment'),el('p',components[kind]));
+    const title=field(form,'Assessment name',input('text',a?.title));title.placeholder=kind===0?'Example: Quiz 2 – Identifying Bias':'Enter a title';
+    const category=select(form,'Component',components);category.value=kind;
+    for(const o of category.options)o.disabled=Number(o.value)>=2&&r.activities.some(x=>x.kind===Number(o.value)&&x.id!==a?.id);
+    const max=field(form,'Highest possible score',input('number',a?.max));
+    const t=table(['Learner','Score']);form.append(t.parentElement);
+    const scores=new Map();
+    const followUps=new Map();
+    for(const s of r.roster){
+     const tr=t.insertRow();tr.insertCell().textContent=s.name;
+     const cell=tr.insertCell();
+     const n=input('number',a?.scores[s.id]);n.min=0;n.setAttribute('aria-label',s.name+' score');cell.append(n);scores.set(s.id,n);
+     const note=a?.followUp?.[s.id];
+     const box=el('div');cell.append(box);
+     const status=select(box,'Follow-up',['Choose if needed','Awaiting submission','Make-up scheduled']);
+     status.value=note?.status==='makeup'?2:note?.status==='awaiting'?1:0;
+     const date=field(box,'Make-up date',input('date',note?.date));
+     function update(){
+      box.hidden=n.value!=='';
+      date.parentElement.style.display=status.value==='2'?'inline-grid':'none';
+     }
+     n.oninput=status.onchange=update;update();
+     followUps.set(s.id,{status,date});
+    }
+    form.oninput=()=>{dirty=true;};
+    const id=a?.id||crypto.randomUUID();
+    button(form,a?'Save changes':'Save new assessment',async()=>{
+     const followUp=Object.create(null);
+     for(const [learner,{status,date}] of followUps){
+      if(scores.get(learner).value!==''||status.value==='0')continue;
+      if(status.value==='2'&&!date.value){date.focus();throw Error('Choose the make-up date before saving.');}
+      followUp[learner]=status.value==='2'?{status:'makeup',date:date.value}:{status:'awaiting'};
+     }
+     await api('record',{...base,revision:r.revision,activity:{id,followUp,title:title.value,kind:Number(category.value),max:Number(max.value),scores:Object.fromEntries([...scores].filter(([,n])=>n.value!=='').map(([id,n])=>[id,Number(n.value)]))}});
+     dirty=false;await load();if(!msg.textContent)msg.textContent='Saved '+title.value+'.';
+    });
+    button(form,'Back to assessments',()=>{if(discard())overview();});
+    title.focus();
+   }
+   overview();
+   }catch(e){if(seq===sequence)msg.textContent=e.message;}
+  }
+  guard(pick,load);guard(term,load);load();
+ }
+ guard(mode,choose);choose();
+ }catch(e){msg.textContent=e.message;}
+}
+let ecrMounted=false;
+function openEcr(){
+ if(ecrMounted)return;
+ ecrMounted=true;
+ document.querySelector('#ecrMessage').textContent='Loading class records…';
+ mountEcr();
+}
+document.addEventListener('attendigo:open-ecr',openEcr);
+if(document.getElementById('ecrView')?.hidden===false)openEcr();

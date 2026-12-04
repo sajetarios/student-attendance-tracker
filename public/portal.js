@@ -261,9 +261,9 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
   function allowedViewsForUser() {
     const role = user?.role;
     if (role === 'SCHOOL_ADMIN') return ['dashboard', 'students', 'studentAccounts', 'parents', 'teachers', 'schedules', 'myGateAttendance', 'form48Reports', 'classQrMonitor', 'offlineScanReviews', 'cloudSync', 'schoolBranding'];
-    if (role === 'DEPARTMENT_HEAD') return ['dashboard', 'planner', 'students', 'teachers', 'schedules', 'sf2', 'officialBusiness', 'myGateAttendance', 'lunchQrAdmin'];
+    if (role === 'DEPARTMENT_HEAD') return ['dashboard', 'planner', 'students', 'teachers', 'schedules', 'sf2', 'ecr', 'officialBusiness', 'myGateAttendance', 'lunchQrAdmin'];
     if (role === 'TEACHER') {
-      const views = ['dashboard', 'planner', 'classroomToolkit', 'myGateAttendance', 'teacherLunchQr', 'officialBusiness'];
+      const views = ['dashboard', 'planner', 'classroomToolkit', 'ecr', 'myGateAttendance', 'teacherLunchQr', 'officialBusiness'];
       if (teacherHas('SUBJECT_TEACHER') || teacherHas('CLASS_ADVISER')) {
         views.push('students', 'studentAccounts', 'classAttendance');
       }
@@ -361,10 +361,11 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         tab.tabIndex = active ? 0 : -1;
       });
     }
-    ['dashboard', 'students', 'studentAccounts', 'parents', 'schedules', 'teachers', 'sf2', 'offlineScanReviews', 'classAttendance', 'classQrMonitor', 'myGateAttendance', 'lunchQrAdmin', 'teacherLunchQr', 'form48Reports', 'officialBusiness', 'cloudSync', 'schoolBranding', 'planner', 'classroomToolkit'].forEach(name => {
+    ['dashboard', 'students', 'studentAccounts', 'parents', 'schedules', 'teachers', 'sf2', 'offlineScanReviews', 'classAttendance', 'classQrMonitor', 'myGateAttendance', 'lunchQrAdmin', 'teacherLunchQr', 'form48Reports', 'officialBusiness', 'cloudSync', 'schoolBranding', 'planner', 'classroomToolkit', 'ecr'].forEach(name => {
       const panel = $(`${name}View`);
       if (panel) panel.hidden = name !== view;
     });
+    if (view === 'ecr') document.dispatchEvent(new Event('attendigo:open-ecr'));
     window.AttendigoClassroomToolkit?.setVisible(view === 'classroomToolkit' && user?.role === 'TEACHER');
     document.querySelectorAll('.nav-item').forEach(button => {
       button.classList.toggle('active', button.dataset.view === view ||
@@ -391,6 +392,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     let titles;
     if (departmentHead) {
       titles = {
+        ecr: ['JHS grading rules', 'Review grading weights for department subjects.'],
         dashboard: ['Department Head Dashboard', 'Monitor learner attendance, teacher availability, class coverage, schedules, and section report progress.'],
         students: ['Student roster · Department scope', 'View learners school-wide and manage approved bulk changes only within your own scheduled sections. Individual identity details remain editable by authorized staff.'],
         teachers: ['Teachers & Staff', 'Review department teachers and staff, their designations, assigned sections, leave, schedules, and temporary coverage.'],
@@ -409,6 +411,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         students: ['My Students', 'View only the learners in your assigned sections and subject schedules.'],
         studentAccounts: ['My Students', 'Request student portal access for your assigned learners. School Admin approval is required.'],
         planner: ['My Planner', 'Plan lessons, tasks, personal meetings and reminders around assigned class schedules.'],
+        ecr: ['Electronic Class Record', 'Record assessment scores and review term grades.'],
         classroomToolkit: ['Classroom Toolkit', 'Set the pace, organize your class, and bring every activity to life.'],
         schedules: ['My teaching and advisory schedules', 'View your assigned teaching periods, active substitute assignments, and advisory class timetable.'],
         sf2: [classAdviser && subjectTeacher ? 'My SF2 reports' : classAdviser ? 'Official section SF2' : 'Personal SF2 copy', classAdviser ? 'Generate the official consolidated section SF2 only for sections assigned to you as Class Adviser.' : 'Generate a personal attendance copy from your own subject-period records.'],
@@ -561,6 +564,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     // Presentation state only; never used to grant permissions.
     document.querySelector('.portal-layout')?.setAttribute('data-attendigo-role', role || '');
     const admin = role === 'SCHOOL_ADMIN';
+    const departmentHead = role === 'DEPARTMENT_HEAD';
     const teacher = role === 'TEACHER';
     if ($('offlineScanReviewsNav')) $('offlineScanReviewsNav').hidden = !admin;
     if ($('classQrAdminMonitorNav')) $('classQrAdminMonitorNav').hidden = !admin;
@@ -577,6 +581,10 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     }
     if ($('form48SignatoryShortcut')) $('form48SignatoryShortcut').hidden = !useIdentitySignatories;
     if ($('plannerNav')) $('plannerNav').hidden = !['TEACHER', 'DEPARTMENT_HEAD'].includes(role) || schoolEntitlements?.features?.planner === false;
+    if ($('ecrNav')) {
+      $('ecrNav').hidden = !(teacher || departmentHead);
+      $('ecrNav').querySelector('.nav-label').textContent = departmentHead ? 'JHS grading rules' : 'Electronic Class Record';
+    }
     if ($('classroomToolkitNav')) $('classroomToolkitNav').hidden = !teacher;
     if ($('plannerDashboardWidget')) $('plannerDashboardWidget').hidden = !['TEACHER', 'DEPARTMENT_HEAD'].includes(role) || schoolEntitlements?.features?.planner === false;
     if ($('smsNav')) {
@@ -620,7 +628,6 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       enrollmentNav.setAttribute('aria-label', 'School Years and Enrollment');
     }
     if ($('staffBulkDepartmentToolbar')) $('staffBulkDepartmentToolbar').hidden = !admin;
-    const departmentHead = role === 'DEPARTMENT_HEAD';
     const gateKeeper = role === 'GATE_KEEPER';
     if ($('studentDepartmentScopeNote')) $('studentDepartmentScopeNote').hidden = !departmentHead;
     if ($('printBulkQr')) $('printBulkQr').hidden = departmentHead;
@@ -874,6 +881,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       relocate('schedulesNav', 'people');
       relocate('plannerNav', 'people');
       relocate('classroomToolkitNav', 'people');
+      relocate('ecrNav', 'people');
       relocate('myGateAttendanceNav', 'personalAttendance');
       relocate('officialBusinessNav', 'personalAttendance');
       relocate('teacherLunchQrNav', 'assignedDuties');
@@ -906,7 +914,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     const navigation = document.querySelector('#sidebar .side-nav');
     if (teacher) {
       orderNavigation(navigation, ['dashboardNav','studentRecordsNavGroup','personalAttendanceNavGroup','assignedDutiesNavGroup','reportsNavGroup','academicNavigationGroup','operationsNavGroup','settingsNavGroup']);
-      orderNavigation($('peopleNavChildren'), ['schedulesNav','classAttendanceNav','classroomToolkitNav','studentsNav','plannerNav','studentAccountsNav']);
+      orderNavigation($('peopleNavChildren'), ['schedulesNav','classAttendanceNav','ecrNav','classroomToolkitNav','studentsNav','plannerNav','studentAccountsNav']);
       orderNavigation($('personalAttendanceNavChildren'), ['myGateAttendanceNav','officialBusinessNav']);
     } else if (departmentHead) {
       orderNavigation(navigation, ['dashboardNav','studentRecordsNavGroup','operationsNavGroup','personalAttendanceNavGroup','reportsNavGroup','academicNavigationGroup','settingsNavGroup']);

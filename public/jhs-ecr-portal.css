@@ -1,0 +1,33 @@
+#ecrView{min-width:0;color:var(--ui-text)}
+#ecrView [hidden]{display:none!important}
+#ecrControls,#ecrWork{padding:clamp(1rem,2vw,1.5rem);min-width:0}
+#ecrControls{display:flex;align-items:end;flex-wrap:wrap;gap:.75rem 1.25rem}
+#ecrControls strong{align-self:center;color:var(--ui-accent)}
+#ecrControls br,#ecrMessage:empty{display:none}
+#ecrMessage:not(:empty){margin:.75rem 0}
+#ecrWork{margin-top:1rem;overflow:auto}
+#ecrView label{display:inline-grid;gap:.3rem;max-width:100%;font-weight:600;color:var(--ui-muted)}
+#ecrView select,#ecrView input{font:inherit;font-size:1rem;min-height:44px;min-width:0;max-width:100%;padding:.45rem .7rem;color:var(--ui-text);background:var(--ui-panel);border:1px solid var(--ui-line);border-radius:8px}
+#ecrView input[type=number]{width:6rem}
+#ecrWork label{margin:0 .7rem .65rem 0}
+#ecrView .record-nav{display:flex;gap:.25rem;margin:1rem 0;padding:.25rem;background:var(--ui-panel-soft);border:1px solid var(--ui-line);border-radius:12px}
+#ecrView button{min-height:44px;font:inherit;font-weight:600;cursor:pointer}
+#ecrView .record-nav button{border:0;background:transparent;color:var(--ui-muted)}
+#ecrView .record-nav button[aria-pressed=true]{background:var(--ui-hover);color:var(--ui-accent)}
+#ecrView .assessment-grid{display:grid;gap:.85rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))}
+#ecrView .assessment-group{padding:1rem;background:var(--ui-panel-soft);border:1px solid var(--ui-line);border-radius:12px}
+#ecrView .assessment-group button,#ecrView .assessment-group small{display:block;margin-top:.5rem}
+#ecrView h3{font-size:1.05rem;margin:.4rem 0}
+#ecrView table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+#ecrView th,#ecrView td{text-align:left;padding:.65rem;border-bottom:1px solid var(--ui-line)}
+#ecrView .grade-sheet table{width:max-content;min-width:100%}
+#ecrView .grade-sheet tr>:first-child{position:sticky;left:0;background:var(--ui-panel);border-right:1px solid var(--ui-line);max-width:12rem}
+#ecrView .term-pane p{border-left:3px solid var(--ui-accent);padding-left:.7rem}
+@media(max-width:680px){
+ #ecrControls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ #ecrControls strong,#ecrControls>span{grid-column:1/-1}
+ #ecrControls>label:last-of-type{grid-column:2;grid-row:2}
+ #ecrControls label,#ecrControls select{width:100%}
+ #ecrView .record-nav button{flex:1;padding:.4rem .15rem}
+ #ecrView .assessment-grid{grid-template-columns:1fr}
+}
