@@ -2,7 +2,7 @@
 async function mountEcr(){
  const controls=document.querySelector('#ecrControls'),work=document.querySelector('#ecrWork'),msg=document.querySelector('#ecrMessage');
  const style=document.createElement('link');
- style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=3';document.head.append(style);
+ style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=4';document.head.append(style);
  const token=sessionStorage.getItem('schoolAttendance.accessToken');
  const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
  function field(parent,title,node){const label=el('label',title);label.append(node);parent.append(label);return node;}
@@ -53,7 +53,7 @@ async function mountEcr(){
   const dateParts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).filter(p=>p.type!=='literal').map(p=>[p.type,p.value]));
   const today=dateParts.year+'-'+dateParts.month+'-'+dateParts.day;
   const months=Array.from({length:11},(_,i)=>{const d=new Date(Date.UTC(year.start,5+i,1));return {id:d.toISOString().slice(0,7),name:d.toLocaleDateString('en-PH',{month:'short',year:'numeric',timeZone:'UTC'})};}).filter(m=>m.id<=today.slice(0,7));
-  const card=el('article');card.style.border='1px solid var(--ui-line)';card.style.borderRadius='12px';card.style.padding='clamp(.75rem,2vw,1.4rem)';card.style.marginTop='1rem';card.style.background='var(--ui-panel)';
+  const card=el('article');card.className='sf9-preview';card.style.border='1px solid var(--ui-line)';card.style.borderRadius='12px';card.style.padding='clamp(.75rem,2vw,1.4rem)';card.style.marginTop='1rem';card.style.background='var(--ui-panel)';
   const notice=el('p');notice.setAttribute('role','status');shell.append(notice,card);
   const round=xs=>xs.every(Number.isInteger)?Math.round(xs.reduce((a,b)=>a+b,0)/xs.length):null;
   const readGrade=(c,t,id)=>{
@@ -88,7 +88,15 @@ async function mountEcr(){
    if(!learner)return;
    card.replaceChildren();
    let user={};try{user=JSON.parse(sessionStorage.getItem('schoolAttendance.user')||'{}')||{};}catch{}
-   card.append(el('h2','Learner’s Progress Report Card'),el('p','SF9 · DRAFT — NOT FOR OFFICIAL ISSUANCE'),el('p',user.schoolName||'School workspace'),el('p',learner.name+' · '+learner.id),el('p',rows[0].grade+' · '+rows[0].section+' · SY '+year.label));
+   const masthead=el('header');
+   masthead.className='sf9-masthead';
+   masthead.append(el('p',user.schoolName||'School workspace'),el('h2','Learner’s Progress Report Card'),el('small','SF9 · Draft for school verification only'));
+   const details=el('dl');
+   details.className='sf9-details';
+   for(const [label,value] of [['Learner',learner.name],['Student ID',learner.id],['Grade and section',rows[0].grade+' · '+rows[0].section],['School year',year.label]]){
+    const item=el('div');item.append(el('dt',label),el('dd',value));details.append(item);
+   }
+   card.append(masthead,details);
    const groups=new Map(),unknown=[];
    for(const c of rows){const k=classify(c.subject);if(k){if(!groups.has(k))groups.set(k,[]);groups.get(k).push(c);}else unknown.push(c);}
    const grades=k=>groups.get(k)?.length===1?[1,2,3].map(t=>readGrade(groups.get(k)[0],t,learner.id)):[null,null,null];
