@@ -23,7 +23,7 @@ let draftSources=[],topicPrompts=[],generationJob=null;
 const visualQueue=[];
 let visualWorkers=0;
 const visualIdleWaiters=[];
-function clearDraft(){visualEpoch++;visualQueue.length=0;state.enhancingCount=0;state.clearConfirm=false;state.notice='';state.questions=[];draftSources=[];topicPrompts=[];state.approved=false;state.reviewedOnce=false;state.editing=-1;state.cropping=-1;flushVisualWaiters();}
+function clearDraft(){window.AttendigoVisualPdfStaging?.clearSmartCropCache?.();visualEpoch++;visualQueue.length=0;state.enhancingCount=0;state.clearConfirm=false;state.notice='';state.questions=[];draftSources=[];topicPrompts=[];state.approved=false;state.reviewedOnce=false;state.editing=-1;state.cropping=-1;flushVisualWaiters();}
 const batchSize=max=>Math.min(max,Math.max(0,state.count-state.questions.length));
 const key=q=>q.prompt.trim().toLowerCase().replace(/\s+/g,' ');
 function appendDraft(questions,sources=[]){
@@ -149,8 +149,12 @@ function pumpVisualQueue(){
   (async()=>{
    const {src,doc,epoch,rev}=task;
    try{
-    const prepared=await prepareSourceIllustration(src,src.crop,doc);
+    const advice=await window.AttendigoVisualPdfStaging.suggestFigureCrops?.(src.imageData,src.crop);
     if(epoch!==visualEpoch||!draftSources.includes(src)||(src._rev||0)!==rev)return;
+    const region=advice?.recommended||src.crop;
+    const prepared=await prepareSourceIllustration(src,region,doc);
+    if(epoch!==visualEpoch||!draftSources.includes(src)||(src._rev||0)!==rev)return;
+    src.crop=region;src.cropOptions=advice?.options||[];src.cropAdjusted=!!advice?.adjusted;src.cropUncertain=!!advice?.uncertain;
     src.prepared=prepared.visual;
     src.rawOriginal=prepared.rawOriginal||prepared.visual;
     src.preparedHighResolution=prepared.highResolution;
@@ -206,6 +210,7 @@ function compareFigure(v,label,enhanced=false){
   '<button type="button" data-qp-zoom="teacher" aria-label="Expand or reduce '+esc(label)+'">⤢ Enlarge</button></figcaption></figure>';
 }
 function clearPdfDocument(){
+ window.AttendigoVisualPdfStaging?.clearSmartCropCache?.();
  const old=state.pdfDocument;
  state.pdfDocument=null;state.pdfPageCount=0;state.pdfCurrentPage=1;
  state.pdfPagePreview=null;state.pdfSelectedPages=[];state.pdfLoading=false;state.pdfGalleryStart=1;state.pdfThumbs={};state.pdfPreviewOpen=false;state.pdfBatchCursor=0;state.pdfAnalysisSummary='';
@@ -666,11 +671,15 @@ function cropForm(i){
  const r=src.crop||{left:100,top:100,right:900,bottom:900};
  const prepared=src.prepared,rawOriginal=src.rawOriginal,vmeta=visualStatusMeta(src);
  const hasDistinctOriginal=!!(rawOriginal&&prepared&&rawOriginal.dataUrl!==prepared.dataUrl);
+ const alternatives=Array.isArray(src.cropOptions)?src.cropOptions:[];
  return '<div class="qb-edit-form qb-crop-form"><div class="qb-crop-head"><h4>Private illustration review · Question '+(i+1)+'</h4>'+(vmeta?'<span class="qb-visual-badge" data-tone="'+vmeta.tone+'">'+esc(vmeta.label)+'</span>':'')+'</div>'+
   '<p class="qp-small">'+(prepared?(src.visualStatus==='auto-enhanced'?'Auto-enhanced from the original PDF with safe cleanup and AttendiGo classroom framing.':'Prepared using the cleaned original PDF image.'):src.visualStatus==='enhancing'?'Preparing classroom-ready illustration in the background…':'No reliable automatic figure region was found. Select the complete figure in the original page, then prepare a preview.')+' Confirm the original values, labels, units, legends and answer. Adjust only if necessary.</p>'+
   '<div class="qb-compare-grid"><div><strong>Original source page (private)</strong><div class="qb-crop-source" data-qb-crop-source><img draggable="false" alt="Private PDF page" src="'+esc(src.imageData)+'"><div class="qb-crop-outline" style="left:'+r.left/10+'%;top:'+r.top/10+'%;width:'+(r.right-r.left)/10+'%;height:'+(r.bottom-r.top)/10+'%"></div></div></div>'+
   '<div><strong>'+(prepared&&src.visualStatus==='auto-enhanced'?'Enhanced classroom-ready illustration':'Source illustration preview')+'</strong>'+(prepared?'<div class="qb-auto-preview">'+visualImage(prepared)+'</div>'+(hasDistinctOriginal?'<div class="qb-crop-original-ref"><small>Untouched original source crop</small>'+compareFigure(rawOriginal,'Original source',false)+'</div>':''):'<p class="qp-small">Prepare the selected region to see the exact figure before confirming.</p>')+'<p class="qp-small">Correct answer: '+math(state.questions[i].choices[state.questions[i].correctIndex])+'</p><p class="qp-small">Explanation: '+math(state.questions[i].explanation||'No explanation supplied; verify the answer against the source.')+'</p></div></div>'+
-  '<details class="qb-crop-adjust"'+(!prepared?' open':'')+'><summary>Adjust crop (optional)</summary><p class="qp-small">Drag on the original page or adjust the edges. Keep the complete figure, not printed questions or answer keys.</p>'+
+  (src.cropAdjusted?'<p class="qp-small">Smart crop expanded the figure to nearby clear boundaries. Confirm that the complete figure and no unrelated content are included.</p>':'')+
+  (src.cropUncertain?'<p class="qp-small">Some figure boundaries are uncertain. Choose a suggested region or adjust the source page if necessary.</p>':'')+
+  (alternatives.length?'<div class="qp-actions"><span class="qp-small">Suggested regions:</span>'+alternatives.map((option,j)=>'<button type="button" class="qp-btn" data-qp="quiz-crop-suggestion" data-value="'+j+'"'+(state.cropBusy?' disabled':'')+'>'+esc(option.label)+'</button>').join('')+'</div>':'')+
+  '<details class="qb-crop-adjust"'+(!prepared?' open':'')+'><summary>Adjust crop (optional)</summary><p class="qp-small">Draw around the complete figure to refresh its preview automatically, or edit the edges. Keep labels, legends and units; exclude printed questions and answer keys.</p>'+
   '<div class="qb-crop-fields">'+['left','top','right','bottom'].map(edge=>'<label class="qb-label">'+edge+' (%)<input class="qp-input" type="number" min="0" max="100" step="0.1" data-qb-crop-edge="'+edge+'" value="'+r[edge]/10+'"></label>').join('')+'</div>'+
   '<button type="button" class="qp-btn" data-qp="quiz-crop-preview"'+(state.cropBusy?' disabled':'')+'>Prepare updated preview</button></details>'+
   '<label class="qb-crop-verification"><input type="checkbox" data-qb-crop-confirm'+(!prepared||state.cropBusy?' disabled':'')+'> <span>I verified the complete figure, all labels, values, scales, units, legends and panels; the question, answer and explanation agree with it; and the region contains no printed question, answer choices, answer key or confidential information.</span></label>'+
@@ -715,7 +724,12 @@ document.addEventListener('pointermove',e=>{
  for(const edge of Object.keys(region))form.querySelector('[data-qb-crop-edge="'+edge+'"]').value=region[edge]/10;
  updateOutline(form);
 });
-for(const type of ['pointerup','pointercancel'])document.addEventListener(type,e=>{if(drag?.id===e.pointerId)drag=null;});
+document.addEventListener('pointerup',e=>{
+ if(drag?.id!==e.pointerId)return;
+ const form=drag.el.closest('.qb-crop-form'),start=drag.start,end=point(drag.el,e);drag=null;
+ if(form&&state.review&&!state.cropBusy&&state.cropping>=0&&Math.abs(end.x-start.x)>=30&&Math.abs(end.y-start.y)>=30&&readCrop(form))void prepareCropPreview(form,state.cropping,redraw);
+});
+document.addEventListener('pointercancel',e=>{if(drag?.id===e.pointerId)drag=null;});
 document.addEventListener('input',e=>{if(e.target.matches?.('[data-qb-crop-edge]'))updateOutline(e.target.closest('.qb-crop-form'));});
 async function prepareCropPreview(form,i,render){
  const src=draftSources[i],q=state.questions[i],region=readCrop(form);
@@ -728,7 +742,7 @@ async function prepareCropPreview(form,i,render){
   src.prepared=prepared.visual;src.rawOriginal=prepared.rawOriginal||prepared.visual;
   src.preparedHighResolution=prepared.highResolution;src.enhancementTier=prepared.tier;
   src.visualStatus=prepared.status;src.fallbackReason=prepared.fallbackReason||'';
-  src.crop=region;src.visualVerified=false;src.original=null;delete q.visual;
+  src.crop=region;src.cropAdjusted=false;src.cropUncertain=false;src.visualVerified=false;src.original=null;delete q.visual;
  }catch(e){state.error=e.message||'Unable to prepare the illustration.';}
  finally{state.cropBusy=false;render();scrollToReview('.qb-crop-form');}
 }
@@ -900,6 +914,13 @@ function handle(action,event,stage,render){
  if(action==='quiz-crop'){
   const i=Number(val);if(!state.review||!draftSources[i]?.visualRequired)return;
   state.cropping=i;state.editing=-1;state.approved=false;state.error='';render();scrollToReview('.qb-crop-form');return;
+ }
+ if(action==='quiz-crop-suggestion'){
+  const form=event.target.closest('.qb-crop-form'),src=draftSources[state.cropping],option=src?.cropOptions?.[Number(val)];
+  if(form&&state.review&&state.cropping>=0&&!state.cropBusy&&option?.region){
+   for(const edge of ['left','top','right','bottom'])form.querySelector('[data-qb-crop-edge="'+edge+'"]').value=option.region[edge]/10;
+   updateOutline(form);void prepareCropPreview(form,state.cropping,render);
+  }return;
  }
  if(action==='quiz-crop-preview'){
   const form=event.target.closest('.qb-crop-form');if(form&&state.review&&state.cropping>=0&&!state.cropBusy)void prepareCropPreview(form,state.cropping,render);return;

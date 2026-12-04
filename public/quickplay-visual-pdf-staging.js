@@ -629,6 +629,77 @@ function composeClassroomCard(sourceCanvas,options={}){
   return encodeBoundedJpeg(out,[.92,.86,.78,.68]);
  }finally{out.width=0;out.height=0;}
 }
+function smartFigureBounds(data,w,h,region){
+ const valid=region&&['left','top','right','bottom'].every(k=>Number.isInteger(region[k])&&region[k]>=0&&region[k]<=1000)&&region.right-region.left>=30&&region.bottom-region.top>=30&&(region.right-region.left)*(region.bottom-region.top)<=920000;
+ if(!valid||!data||!Number.isInteger(w)||!Number.isInteger(h)||w<100||h<100||w*h>2100000||data.length!==w*h*4)return null;
+ const bounds={left:Math.floor(region.left*w/1000),right:Math.ceil(region.right*w/1000),top:Math.floor(region.top*h/1000),bottom:Math.ceil(region.bottom*h/1000)};
+ // Integral image counts non-paper pixels. Faint but meaningful gray/color marks count as ink.
+ const stride=w+1,ink=new Uint32Array(stride*(h+1));
+ for(let y=0;y<h;y++){let run=0;for(let x=0;x<w;x++){const p=(y*w+x)*4,r=data[p],g=data[p+1],b=data[p+2];if(Math.min(r,g,b)<232&&(r+g+b<724||Math.max(r,g,b)-Math.min(r,g,b)>17))run++;ink[(y+1)*stride+x+1]=ink[y*stride+x+1]+run;}}
+ const count=(l,t,r,b)=>ink[b*stride+r]-ink[t*stride+r]-ink[b*stride+l]+ink[t*stride+l];
+ const asRegion=b=>{const r={left:Math.max(0,Math.floor(b.left*1000/w)),top:Math.max(0,Math.floor(b.top*1000/h)),right:Math.min(1000,Math.ceil(b.right*1000/w)),bottom:Math.min(1000,Math.ceil(b.bottom*1000/h))};return r.right-r.left>=30&&r.bottom-r.top>=30&&(r.right-r.left)*(r.bottom-r.top)<=920000?r:null;};
+ const initial={...bounds},adjusted={...bounds},uncertain=[];
+ // Examine all edges with a small perpendicular halo; stop before the next content block.
+ for(const edge of ['left','right','top','bottom']){
+  const vertical=edge==='left'||edge==='right',negative=edge==='left'||edge==='top',extent=vertical?w:h,other=vertical?h:w,at=adjusted[edge],step=negative?-1:1;
+  const a=Math.max(0,(vertical?adjusted.top:adjusted.left)-Math.round(other*.012)),b=Math.min(other,(vertical?adjusted.bottom:adjusted.right)+Math.round(other*.012));
+  const gap=Math.max(4,Math.round(extent*.009)),max=Math.max(gap,Math.round(extent*.10));
+  const density=p=>p<0||p>=extent?0:vertical?count(p,a,p+1,b):count(a,p,b,p+1);
+  const blank=p=>density(p)<=Math.max(1,Math.floor((b-a)*.003));
+  // If the edge is already in whitespace, leave it alone. Otherwise seek a blank separator.
+  let nearInk=false;for(let d=-gap;d<=gap;d++)if(!blank(at+d)){nearInk=true;break;}
+  if(!nearInk)continue;
+  let run=0,found=null;
+  for(let d=0;d<=max;d++){
+   const p=at+d*step;
+   if(p<=0||p>=extent){found=negative?0:extent;break;}
+   if(blank(p)){run++;if(run>=gap){found=negative?p:p+1;break;}}else run=0;
+  }
+  if(found===null){uncertain.push(edge);continue;}
+  adjusted[edge]=negative?Math.min(at,found):Math.max(at,found);
+ }
+ const recommended=asRegion(adjusted)||region;
+ const options=[];
+ const add=(label,b)=>{const r=asRegion(b);if(!r)return;const key=JSON.stringify(r);if(key===JSON.stringify(recommended)||options.some(o=>JSON.stringify(o.region)===key))return;options.push({label,region:r});};
+ // Large internal whitespace gutters can separate neighboring figures. Offer both sides,
+ // never silently choose one: the question may genuinely require multiple panels.
+ for(const vertical of [true,false]){
+  const a=vertical?adjusted.left:adjusted.top,b=vertical?adjusted.right:adjusted.bottom,span=b-a;
+  const crossA=vertical?adjusted.top:adjusted.left,crossB=vertical?adjusted.bottom:adjusted.right;
+  const minGap=Math.max(10,Math.round(span*.045)),minPart=Math.max(20,Math.round(span*.23));
+  let start=-1,best=null;
+  const density=p=>vertical?count(p,crossA,p+1,crossB):count(crossA,p,crossB,p+1);
+  for(let p=a+minPart;p<=b-minPart;p++){
+   const blank=p<b-minPart&&density(p)<=Math.max(1,Math.floor((crossB-crossA)*.002));
+   if(blank&&start<0)start=p;
+   if(!blank&&start>=0){if(p-start>=minGap&&(!best||p-start>best.end-best.start))best={start,end:p};start=-1;}
+  }
+  if(best){const mid=Math.floor((best.start+best.end)/2);const one={...adjusted},two={...adjusted};one[vertical?'right':'bottom']=mid;two[vertical?'left':'top']=mid;
+   const meaningful=q=>count(q.left,q.top,q.right,q.bottom)>Math.max(20,(q.right-q.left)*(q.bottom-q.top)*.008);
+   if(meaningful(one)&&meaningful(two)){add(vertical?'Left figure':'Upper figure',one);add(vertical?'Right figure':'Lower figure',two);}
+  }
+ }
+ if(JSON.stringify(recommended)!==JSON.stringify(region))add('Original suggested region',initial);
+ return {recommended,options,uncertain:uncertain.length>0,adjusted:JSON.stringify(recommended)!==JSON.stringify(region)};
+}
+const smartCropCache=new Map();
+async function suggestFigureCrops(imageData,region){
+ const crop=normalizeCrop(region);if(!crop||!isJpeg(imageData))return null;
+ // Cache page decoding and crop advice; no additional provider calls or uploads.
+ const key=imageData+'|'+cropKey(0,crop);
+ if(smartCropCache.has(key))return smartCropCache.get(key);
+ const work=(async()=>{
+  let canvas=null;
+  try{
+   canvas=await loadCanvasFromJpeg(imageData);
+   const ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
+   return smartFigureBounds(ctx.getImageData(0,0,canvas.width,canvas.height).data,canvas.width,canvas.height,crop);
+  }catch{return null;}finally{if(canvas){canvas.width=0;canvas.height=0;}}
+ })();
+ smartCropCache.set(key,work);if(smartCropCache.size>16)smartCropCache.delete(smartCropCache.keys().next().value);
+ return work;
+}
+function clearSmartCropCache(){smartCropCache.clear();}
 async function loadCanvasFromJpeg(dataUrl,timeoutMs=4000){
  if(!isJpeg(dataUrl)||typeof Image!=='function')throw Error('Cannot decode source image.');
  const img=new Image();
@@ -884,5 +955,5 @@ function renderDesign(raw){
  try{return encodeBoundedJpeg(canvas,[.90,.82,.72,.62]);}
  finally{canvas.width=0;canvas.height=0;}
 }
-window.AttendigoVisualPdfStaging={load,cropImage,enhanceSourceVisual,evaluateDesignConfidence,resolveBrandPalette,normalizeCrop,normalizeDesign,renderDesign,classifyPage,smartGroups,importKeyedQuiz,lessonLines,requiresSourceVisual:text=>figureReference.test(String(text||''))};
+window.AttendigoVisualPdfStaging={load,cropImage,suggestFigureCrops,smartFigureBounds,clearSmartCropCache,enhanceSourceVisual,evaluateDesignConfidence,resolveBrandPalette,normalizeCrop,normalizeDesign,renderDesign,classifyPage,smartGroups,importKeyedQuiz,lessonLines,requiresSourceVisual:text=>figureReference.test(String(text||''))};
 })();
