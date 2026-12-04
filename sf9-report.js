@@ -1,13 +1,18 @@
 'use strict';
 const path=require('node:path');
 const Excel=require('exceljs');
+const Zip=require('jszip');
 const labels=['Filipino','English','Mathematics','Science','Araling Panlipunan','Values Education','TLE','MAPEH','Music and Arts','Physical Education and Health'];
 const aliases=[['filipino'],['english'],['math','mathematics'],['science'],['ap','araling panlipunan'],['values education','gmrc ve','gmrc values education','ve','esp'],['tle','epp tle','technology and livelihood education'],['mapeh'],['music and arts','music arts'],['physical education and health','pe and health','pe health']];
 function key(subject){return subject.toLowerCase().replace(/[^a-z0-9]+/g,' ').replace(/\b(?:grade|g)?\s*(?:7|8|9|10)\b/g,'').trim().replace(/\s+/g,' ');}
 const mean=xs=>xs.every(Number.isInteger)?Math.round(xs.reduce((a,b)=>a+b,0)/xs.length):null;
 async function workbook(student,grades,remarks,months,adviser){
  const w=new Excel.Workbook();await w.xlsx.readFile(path.join(__dirname,'templates','SF9-G4-10.xlsx'));
- const s=w.worksheets[0],put=(cell,value)=>{s.getCell(cell).value=value??null;};
+ w.views=[{activeTab:0,firstSheet:0,visibility:'visible'}];
+ const s=w.worksheets[0];
+ // The template's print area ends at row 52. Later rows contain only formatting.
+ if(s._rows.length>52)s._rows.length=52;
+ const put=(cell,value)=>{s.getCell(cell).value=value??null;};
  for(const [cell,value] of Object.entries({B7:student.brand?.region,B8:student.brand?.division,B9:null,B10:student.brand?.address,B12:student.school,B15:'School Year '+student.year,B14:"LEARNER’S PERFORMANCE REPORT · DRAFT",C17:student.name,C18:student.lrn,I17:student.age,K17:student.sex,I18:student.grade,K18:student.section,H27:adviser,X40:adviser}))put(cell,value);
  const values=labels.map(()=>[null,null,null]);const seen=new Set(),extra=[];
  for(const g of grades){
@@ -24,7 +29,17 @@ async function workbook(student,grades,remarks,months,adviser){
  for(const m of months){const offset=(m.month+6)%12;if(offset>10||recorded.has(offset))continue;recorded.add(offset);[m.days,m.present,m.absent].forEach((v,i)=>{s.getCell([5,7,9][i],18+offset).value=v;totals[i]+=v;});}
  if(recorded.size===11)totals.forEach((v,i)=>put('AC'+[5,7,9][i],v));
  if(extra.length){const notes=w.addWorksheet('Subject review');notes.addRow(['Subject requiring review','Term','Submitted grade']);for(const g of grades)notes.addRow([g.subject,g.term,g.grade]);}
- return w.xlsx.writeBuffer();
+ // ExcelJS rewrites the template image anchor with an attribute that is
+ // invalid for oneCellAnchor. Keep the original drawing with its image link.
+ const template=await Zip.loadAsync(await require('node:fs/promises').readFile(path.join(__dirname,'templates','SF9-G4-10.xlsx')));
+ const output=await Zip.loadAsync(await w.xlsx.writeBuffer());
+ const drawing='xl/drawings/drawing1.xml';
+ output.file(drawing,await template.file(drawing).async('nodebuffer'));
+ const sheet='xl/worksheets/sheet1.xml';
+ const xml=await output.file(sheet).async('string');
+ // SpreadsheetML orders outlinePr before pageSetUpPr.
+ output.file(sheet,xml.replace(/(<pageSetUpPr[^>]*\/>)(<outlinePr[^>]*\/>)/,'$2$1'));
+ return output.generateAsync({type:'nodebuffer',compression:'DEFLATE'});
 }
 function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
  const auth=[authenticateSchoolClient,requireSchoolRoles('TEACHER')];
