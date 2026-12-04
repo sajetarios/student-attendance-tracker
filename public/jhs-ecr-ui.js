@@ -55,7 +55,7 @@
     }return;
    }
    function classSheet(container){
-    const panel=el('details');panel.append(el('summary','View whole-class grade sheet'));
+    const panel=el('div');panel.className='grade-sheet';panel.append(el('h3','Whole-class grade sheet'));
     const scroll=el('div');scroll.style.overflowX='auto';scroll.tabIndex=0;
     const activities=r.activities.slice().sort((a,b)=>a.kind-b.kind);
     const body=table(['Learner',...activities.map(a=>a.title+' / '+a.max),'Written total','Performance total','Written points','Performance points','Exam points','Initial grade','Term grade']);
@@ -84,9 +84,19 @@
    if(!r.weights)reasons.push('Grading weights await confirmation.');
    function overview(){
     form.replaceChildren();summary.replaceChildren();dirty=false;
-    classSheet(summary);
+    const nav=el('nav');nav.className='record-nav';nav.setAttribute('aria-label','Class record views');
+    const assessmentPane=el('div'),sheetPane=el('div'),termPane=el('div');
+    assessmentPane.className='assessment-grid';termPane.className='term-pane';
+    const panes=[assessmentPane,sheetPane,termPane];
+    const views=['Assessments','Grade sheet','Term grades'];
+    const switches=views.map((label,index)=>{
+     const b=el('button',label);b.type='button';
+     b.onclick=()=>panes.forEach((pane,i)=>{pane.hidden=i!==index;switches[i].setAttribute('aria-pressed',String(i===index));});
+     nav.append(b);return b;
+    });
+    summary.append(nav,...panes);classSheet(sheetPane);switches[0].click();
     components.forEach((name,kind)=>{
-     const group=el('div');summary.append(group);
+     const group=el('div');group.className='assessment-group';assessmentPane.append(group);
      group.append(el('h3',name));
      const saved=r.activities.filter(a=>a.kind===kind);
      for(const a of saved){
@@ -100,11 +110,11 @@
      }
      if(kind<2||!saved.length)button(group,['Add quiz or written work','Add performance task','Add summative test 1','Add summative test 2','Add term examination'][kind],()=>edit(kind));
     });
-    summary.append(el('h3','Term grades'));
-    for(const reason of reasons)summary.append(el('p',reason));
-    const t=table(['Learner','Saved term grade']);summary.append(t.parentElement);
+    termPane.append(el('h3','Term grades'));
+    for(const reason of reasons)termPane.append(el('p',reason));
+    const t=table(['Learner','Saved term grade']);termPane.append(t.parentElement);
     for(const s of r.roster){const tr=t.insertRow();tr.insertCell().textContent=s.name;tr.insertCell().textContent=r.grades[s.id]??'Incomplete';}
-    const submit=button(summary,'Submit term grades',async()=>{if(!confirm('Submit saved term grades to the class adviser and close this record for editing?'))return;await api('record',{...base,revision:r.revision,submit:true});await load();});
+    const submit=button(termPane,'Submit term grades',async()=>{if(!confirm('Submit saved term grades to the class adviser and close this record for editing?'))return;await api('record',{...base,revision:r.revision,submit:true});await load();});
     submit.disabled=!!reasons.length||r.roster.some(s=>r.grades[s.id]==null);
     if(submit.disabled){submit.style.opacity='.48';submit.style.cursor='default';}
    }
