@@ -2,7 +2,7 @@
 async function mountEcr(){
  const controls=document.querySelector('#ecrControls'),work=document.querySelector('#ecrWork'),msg=document.querySelector('#ecrMessage');
  const style=document.createElement('link');
- style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=5';document.head.append(style);
+ style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=6';document.head.append(style);
  const token=sessionStorage.getItem('schoolAttendance.accessToken');
  const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
  function field(parent,title,node){const label=el('label',title);label.append(node);parent.append(label);return node;}
@@ -407,16 +407,18 @@ async function mountEcr(){
     const max=field(form,'Highest possible score',input('number',a?.max));
     const others=r.activities.filter(item=>item.id!==a?.id).sort((x,y)=>x.kind-y.kind);
     const scroll=el('div');scroll.style.overflowX='auto';scroll.tabIndex=0;
-    const t=table(['Learner','Score being edited','Draft term grade',...others.map(item=>item.title+' / '+item.max)]);
+    scroll.className='ecr-score-scroll';
+    scroll.setAttribute('aria-label','Learner scores and draft term grades');scroll.setAttribute('role','region');
+    const t=table(['Learner','Draft term grade',a?.title||'New score',...others.map(item=>item.title+' / '+item.max)]);
     scroll.append(t.parentElement);form.append(scroll);
     const previews=new Map();
     const scores=new Map();
     const followUps=new Map();
     for(const s of r.roster){
      const tr=t.insertRow();tr.insertCell().textContent=s.name;
+     previews.set(s.id,tr.insertCell());
      const cell=tr.insertCell();
      const n=input('number',a?.scores[s.id]);n.min=0;n.setAttribute('aria-label',s.name+' score');cell.append(n);scores.set(s.id,n);
-     previews.set(s.id,tr.insertCell());
      for(const item of others)tr.insertCell().textContent=item.scores[s.id]??'Pending';
      const note=a?.followUp?.[s.id];
      const box=el('div');cell.append(box);
@@ -427,21 +429,24 @@ async function mountEcr(){
       box.hidden=n.value!=='';
       date.parentElement.style.display=status.value==='2'?'inline-grid':'none';
      }
-     n.oninput=status.onchange=update;update();
+     n.oninput=()=>{update();refreshGrade(s.id,n);};status.onchange=update;update();
      followUps.set(s.id,{status,date});
     }
-    function refreshGrades(){
-     const possible=Number(max.value);
-     for(const [id,score] of scores){
+    function refreshGrade(id,score){
+      const possible=Number(max.value);
       const value=Number(score.value);
       const valid=score.value!==''&&possible>0&&value>=0&&value<=possible;
       const draft={kind:Number(category.value),max:possible,scores:{[id]:value}};
       const detail=valid&&breakdown([...others,draft],id,r.weights);
-      previews.get(id).textContent=detail?String(detail.grade):'Incomplete';
-     }
+      const saved=r.grades?.[id];
+      let display=detail?String(detail.grade):'Incomplete';
+      if(score.value!==''&&possible>0&&!valid)display='Enter 0–'+possible;
+      else if(detail&&saved!=null&&saved!==detail.grade)display=detail.grade+' (was '+saved+')';
+      previews.get(id).textContent=display;
     }
+    function refreshGrades(){for(const [id,score] of scores)refreshGrade(id,score);}
     refreshGrades();
-    form.oninput=event=>{dirty=true;if(event.target===max||event.target===category||event.target.type==='number')refreshGrades();};
+    form.oninput=event=>{dirty=true;if(event.target===max||event.target===category)refreshGrades();};
     const id=a?.id||crypto.randomUUID();
     button(form,a?'Save changes':'Save new assessment',async()=>{
      const followUp=Object.create(null);
@@ -453,8 +458,8 @@ async function mountEcr(){
      await api('record',{...base,revision:r.revision,activity:{id,followUp,title:title.value,kind:Number(category.value),max:Number(max.value),scores:Object.fromEntries([...scores].filter(([,n])=>n.value!=='').map(([id,n])=>[id,Number(n.value)]))}});
      dirty=false;await load();if(!msg.textContent)msg.textContent='Saved '+title.value+'.';
     });
-    button(form,'Back to assessments',async()=>{if(await discard())overview();});
-    title.focus();
+    button(form,'Back to class record',async()=>{if(await discard())overview();});
+    (a?scores.values().next().value||title:title).focus();
    }
    overview();
    }catch(e){if(seq===sequence)msg.textContent=e.message;}
