@@ -338,6 +338,48 @@ async function mountEcr(){
    if(gaps.length)reasons.push('Enter missing learner scores in '+gaps.map(a=>a.title).join(', ')+'.');
    if(!r.roster.length)reasons.push('No learners are enrolled in this class.');
    if(!r.weights)reasons.push('Grading weights await confirmation.');
+   function gradePlanner(container){
+    if(!r.roster.length)return;
+    const panel=el('details');panel.className='assessment-section';
+    const toggle=el('summary','Check a target grade');toggle.className='assessment-heading';
+    const body=el('div');body.style.padding='1rem';
+    panel.append(toggle,body);container.prepend(panel);
+    const learner=select(body,'Learner',r.roster.map(s=>s.name));
+    const target=field(body,'Target term grade',input('number',85));target.min=60;target.max=100;target.step=1;
+    const result=el('div');result.setAttribute('aria-live','polite');body.append(result);
+    function update(){
+     const id=r.roster[Number(learner.value)].id,goal=target.valueAsNumber;
+     const current=breakdown(r.activities,id,r.weights);
+     result.replaceChildren(el('strong','Current draft grade · '+(current?.grade??'Incomplete')));
+     if(!Number.isInteger(goal)||goal<60||goal>100){result.append(el('p','Enter a whole target grade from 60 to 100.'));return;}
+     if(!r.weights){result.append(el('p','Grading weights must be confirmed first.'));return;}
+     const missingKinds=components.filter((_,i)=>!r.activities.some(a=>a.kind===i));
+     const pending=r.activities.filter(a=>!Object.hasOwn(a.scores,id));
+     if(missingKinds.length)result.append(el('p','Missing assessments: '+missingKinds.join(', ')));
+     if(pending.length)result.append(el('p','Awaiting scores: '+pending.map(a=>a.title).join(', ')));
+     if(missingKinds.length||pending.length>1)return;
+     if(current&&current.grade>=goal){result.append(el('p','Target reached.'));return;}
+     const options=[];
+     for(const a of (pending.length?pending:r.activities)){
+      const scenario={...a,scores:{[id]:a.max}};
+      const records=r.activities.map(item=>item===a?scenario:item);
+      function gradeAt(score){scenario.scores[id]=score;return breakdown(records,id,r.weights)?.grade;}
+      if(!(gradeAt(a.max)>=goal))continue;
+      let lo=0,hi=Math.ceil(a.max);
+      while(lo<hi){const mid=Math.floor((lo+hi)/2);if(gradeAt(mid)>=goal)hi=mid;else lo=mid+1;}
+      const needed=Math.min(lo,a.max);
+      options.push({a,needed,grade:gradeAt(needed)});
+     }
+     if(!options.length){result.append(el('p','No single assessment can reach this target with the other scores held fixed.'));return;}
+     result.append(el('p','Each example changes one assessment. Estimates use whole points or the assessment maximum.'));
+     const list=el('ul');result.append(list);
+     for(const {a,needed,grade} of options){
+      const before=a.scores[id]??'Pending';
+      list.append(el('li',a.title+' · '+before+' → '+needed+' / '+a.max+' · projected grade '+grade));
+     }
+    }
+    learner.onchange=update;target.oninput=update;panel.ontoggle=()=>{if(panel.open)update();};
+   }
    function overview(){
     form.replaceChildren();summary.replaceChildren();dirty=false;
     const nav=el('nav');nav.className='record-nav';nav.setAttribute('aria-label','Class record views');
@@ -350,7 +392,7 @@ async function mountEcr(){
      b.onclick=()=>panes.forEach((pane,i)=>{pane.hidden=i!==index;switches[i].setAttribute('aria-pressed',String(i===index));});
      nav.append(b);return b;
     });
-    summary.append(nav,...panes);classSheet(sheetPane);switches[r.activities.length?1:0].click();
+    summary.append(nav,...panes);classSheet(sheetPane);gradePlanner(sheetPane);switches[r.activities.length?1:0].click();
     const groups=['Written or oral work','Performance tasks','Examinations'].map((name,i)=>{
      const group=el('section');group.className='assessment-section';
      const heading=el('div');heading.className='assessment-heading';
