@@ -1,11 +1,11 @@
 'use strict';
-(async()=>{
- const controls=document.querySelector('#controls'),work=document.querySelector('#work'),msg=document.querySelector('#message');
+async function mountEcr(){
+ const controls=document.querySelector('#ecrControls'),work=document.querySelector('#ecrWork'),msg=document.querySelector('#ecrMessage');
  const token=sessionStorage.getItem('schoolAttendance.accessToken');
  const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
  function field(parent,title,node){const label=el('label',title);label.append(node);parent.append(label);return node;}
  function select(parent,title,options){const s=el('select');for(const [i,t] of options.entries()){const o=el('option',t);o.value=i;s.append(o);}return field(parent,title,s);}
- function button(parent,title,fn){const b=el('button',title);parent.append(b);b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){msg.textContent=e.message;}finally{b.disabled=false;}};return b;}
+ function button(parent,title,fn){const b=el('button',title);b.className='outline-button';parent.append(b);b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){msg.textContent=e.message;}finally{b.disabled=false;}};return b;}
  async function api(path,body){const r=await fetch('/api/jhs-ecr/'+path,{method:body?'POST':'GET',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body&&JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error||'Unable to open this record.');return j;}
  function input(type,value){const n=el('input');n.type=type;n.value=value??'';return n;}
  function table(labels){const t=el('table'),h=t.createTHead().insertRow();for(const label of labels)h.append(el('th',label));work.append(t);return t.createTBody();}
@@ -90,7 +90,7 @@
     const panes=[assessmentPane,sheetPane,termPane];
     const views=['Assessments','Grade sheet','Term grades'];
     const switches=views.map((label,index)=>{
-     const b=el('button',label);b.type='button';
+     const b=el('button',label);b.type='button';b.className='outline-button';
      b.onclick=()=>panes.forEach((pane,i)=>{pane.hidden=i!==index;switches[i].setAttribute('aria-pressed',String(i===index));});
      nav.append(b);return b;
     });
@@ -166,4 +166,13 @@
  }
  guard(mode,choose);choose();
  }catch(e){msg.textContent=e.message;}
-})();
+}
+let ecrMounted=false;
+function openEcr(){
+ if(ecrMounted)return;
+ ecrMounted=true;
+ document.querySelector('#ecrMessage').textContent='Loading class records…';
+ mountEcr();
+}
+document.addEventListener('attendigo:open-ecr',openEcr);
+if(document.getElementById('ecrView')?.hidden===false)openEcr();
