@@ -234,7 +234,7 @@ async function checkMemoRepository(engine,engineName){
    for(const theme of ['light','dark'])for(const width of [320,1280]){
     const page=await browser.newPage({viewport:{width,height:844},hasTouch:width<400,isMobile:width<400});
     try{
-     await page.setContent('<!doctype html><html data-theme="'+theme+'" data-ui-theme="'+theme+'"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main style="width:100%;min-width:0">'+(role==='PRINCIPAL'?'<section id="principalMemoPublishPanel"><form><input name="title"></form></section>':'')+'</main></body></html>');
+     await page.setContent('<!doctype html><html data-theme="'+theme+'" data-ui-theme="'+theme+'"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main style="width:100%;min-width:0"><section data-school-memo-dashboard></section>'+(role==='PRINCIPAL'?'<section id="principalMemoPublishPanel"><form><input name="title"></form></section>':'')+'</main></body></html>');
      await page.evaluate(sheets=>{for(const css of sheets){const node=document.createElement('style');node.textContent=css;document.head.append(node);}},styles(name).map(css=>css.replace(/@import\s+[^;]+;/g,'')));
      await page.evaluate(role=>{
       const rows=Array.from({length:18},(_,i)=>({memoId:'11111111-1111-4111-8111-'+String(i).padStart(12,'0'),title:'Notice '+i,category:'GENERAL',summary:'Fictional school memo',audience:'ALL_USERS',publishedAt:'2026-11-25T03:00:00Z',publisher:'School principal',acknowledgedAt:null}));
@@ -282,6 +282,19 @@ async function checkMemoRepository(engine,engineName){
      }
      await page.getByRole('button',{name:'Close School Memoranda'}).click();
      assert.equal(await panel.isVisible(),false);
+     if(role==='PRINCIPAL'||role==='TEACHER'){
+      const dashboard=page.locator('[data-school-memo-dashboard]');
+      const launcher=dashboard.locator('.attendigo-memo-launcher');
+      await launcher.waitFor();
+      await dashboard.evaluate(el=>{el.hidden=true;});
+      await launcher.waitFor({state:'hidden'});
+      await page.evaluate(()=>window.AttendigoSchoolMemos.open(window.memoFixture[17].memoId));
+      assert.equal(await panel.locator('.attendigo-memo-record h3').textContent(),'Notice 17');
+      await page.getByRole('button',{name:'Close School Memoranda'}).click();
+      await launcher.waitFor({state:'hidden'});
+      await dashboard.evaluate(el=>{el.hidden=false;});
+      await launcher.waitFor();
+     }
     }finally{await page.close();}
    }
   }
