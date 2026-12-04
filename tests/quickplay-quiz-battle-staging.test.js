@@ -131,8 +131,8 @@ test('PDF question count is visible from upload onward and fresh online assets b
  assert.match(script,/steps\+\(step<4\?settings:''\)/);
  assert.match(script,/Cloudflare · One-click generation/);
  assert.match(script,/data-qb-count/);
- assert.match(portal,/quickplay-visual-pdf-staging\.js\?v=9/);
- assert.match(portal,/quickplay-quiz-battle-staging\.js\?v=23/);
+ assert.ok(Number(portal.match(/quickplay-visual-pdf-staging\.js\?v=(\d+)/)?.[1])>=10,'load the smart-crop engine or newer');
+ assert.ok(Number(portal.match(/quickplay-quiz-battle-staging\.js\?v=(\d+)/)?.[1])>=24,'load the smart-crop review interface or newer');
  assert.match(script,/quickplay-quiz-battle-staging\.css\?v=17/);
  const cacheRelease=sw.match(/const CACHE = "attendigo-v(\d+)-[a-z0-9-]+";/);
  assert.ok(cacheRelease&&Number(cacheRelease[1])>=538,"QuickPlay requires a versioned cache at release 538 or newer");

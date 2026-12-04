@@ -159,7 +159,10 @@ test('PDF client automatically prepares source figures privately and requires ex
  const block=script.slice(script.indexOf('async function prepareVisualDraft'),script.indexOf('const math='));
  assert.match(block,/visualRequired:visualKind==='diagram'/);
  assert.match(block,/if\(src\.visualHelpful&&src\.redesign\)q\.visual=src\.redesign/);
- assert.match(block,/prepareSourceIllustration\(src,src\.crop,doc\)/);
+ assert.match(block,/suggestFigureCrops\?\.\(src\.imageData,src\.crop\)/);
+ assert.match(block,/const region=advice\?\.recommended\|\|src\.crop/);
+ assert.match(block,/prepareSourceIllustration\(src,region,doc\)/);
+ assert.match(block,/src\.crop=region;src\.cropOptions=advice\?\.options\|\|\[\]/);
  assert.match(block,/src\.prepared=prepared\.visual/);
  assert.doesNotMatch(block,/q\.visual=src\.prepared/);
  assert.match(script,/q\.visual=src\.original=src\.prepared;src\.visualVerified=true/);
