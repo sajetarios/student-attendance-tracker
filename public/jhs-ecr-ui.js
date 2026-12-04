@@ -2,7 +2,7 @@
 async function mountEcr(){
  const controls=document.querySelector('#ecrControls'),work=document.querySelector('#ecrWork'),msg=document.querySelector('#ecrMessage');
  const style=document.createElement('link');
- style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=6';document.head.append(style);
+ style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=7';document.head.append(style);
  const token=sessionStorage.getItem('schoolAttendance.accessToken');
  const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
  function field(parent,title,node){const label=el('label',title);label.append(node);parent.append(label);return node;}
@@ -280,6 +280,15 @@ async function mountEcr(){
      button(work,'Confirm subject weights',async()=>{await api('record',{...base,weights:fields.map(f=>Number(f.value))});await load();});
     }return;
    }
+   function attachScoreTable(container,scroll){
+    scroll.classList.add('ecr-table-scroll');
+    const controls=el('nav');controls.className='ecr-column-controls';
+    controls.setAttribute('aria-label','Scroll table columns');
+    for(const [label,direction] of [['← Scroll left',-1],['Scroll right →',1]]){
+     button(controls,label,()=>scroll.scrollBy({left:direction*Math.max(96,scroll.clientWidth/2)}));
+    }
+    container.append(controls,scroll);
+   }
    function classSheet(container){
     const panel=el('div');panel.className='grade-sheet';panel.append(el('h3','Whole-class grade sheet'));
     const scroll=el('div');scroll.style.overflowX='auto';scroll.tabIndex=0;
@@ -289,7 +298,7 @@ async function mountEcr(){
      const headers=body.parentElement.tHead.rows[0].cells;
      activities.forEach((activity,index)=>button(headers[index+1],'Edit scores',()=>edit(activity.kind,activity)).setAttribute('aria-label','Edit scores for '+activity.title));
     }
-    scroll.append(body.parentElement);panel.append(scroll);container.append(panel);
+    scroll.append(body.parentElement);attachScoreTable(panel,scroll);container.append(panel);
     for(const learner of r.roster){
      const tr=body.insertRow(),d=r.details?.[learner.id];
      const totals=[0,1].map(kind=>{
@@ -410,7 +419,7 @@ async function mountEcr(){
     scroll.className='ecr-score-scroll';
     scroll.setAttribute('aria-label','Learner scores and draft term grades');scroll.setAttribute('role','region');
     const t=table(['Learner','Draft term grade',a?.title||'New score',...others.map(item=>item.title+' / '+item.max)]);
-    scroll.append(t.parentElement);form.append(scroll);
+    scroll.append(t.parentElement);attachScoreTable(form,scroll);
     const previews=new Map();
     const scores=new Map();
     const followUps=new Map();

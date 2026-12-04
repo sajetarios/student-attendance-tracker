@@ -101,3 +101,19 @@
 #ecrView .ecr-score-scroll tr > :nth-child(2) {position:sticky;left:clamp(7rem,26vw,12rem);background:var(--ui-panel-soft,#f2f6f4);z-index:1;min-width:5rem;max-width:7rem;white-space:normal;font-weight:650}
 #ecrView .ecr-score-scroll thead tr > th {position:sticky;top:0;background:var(--ui-panel,#fff);z-index:2}
 #ecrView .ecr-score-scroll thead tr > th:nth-child(-n+2) {z-index:3}
+
+/* Keep wide tables inside the available portal width. */
+#ecrView #ecrWork {display:block;min-width:0;max-width:100%;overflow-x:auto}
+#ecrView #ecrWork .ecr-table-scroll {
+  display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;
+  contain:inline-size;overflow:auto;touch-action:pan-x pan-y pinch-zoom;
+}
+#ecrView .ecr-column-controls {display:none}
+@media(max-width:800px){
+  #ecrView .ecr-column-controls {display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}
+  #ecrView .ecr-table-scroll table {display:table;max-width:none;width:max-content}
+}
+@media(max-width:540px){
+  #ecrView .ecr-score-scroll tr > :nth-child(2) {position:static}
+  #ecrView .ecr-score-scroll thead tr > :nth-child(2) {position:sticky;left:auto;top:0}
+}
