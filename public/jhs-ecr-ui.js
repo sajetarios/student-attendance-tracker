@@ -1,6 +1,8 @@
 'use strict';
 async function mountEcr(){
  const controls=document.querySelector('#ecrControls'),work=document.querySelector('#ecrWork'),msg=document.querySelector('#ecrMessage');
+ const style=document.createElement('link');
+ style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=1';document.head.append(style);
  const token=sessionStorage.getItem('schoolAttendance.accessToken');
  const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
  function field(parent,title,node){const label=el('label',title);label.append(node);parent.append(label);return node;}
@@ -45,9 +47,18 @@ async function mountEcr(){
     for(const s of r.roster){const tr=body.insertRow();tr.insertCell().textContent=s.name;for(const record of records)tr.insertCell().textContent=record.submitted?.[s.id]??'—';}
     return;
    }
-   work.append(el('h2',rows[0].subject));
+   const heading=el('header');heading.className='ecr-subject';
+   const identity=el('div');identity.append(el('p',base.grade+' · '+base.section+' · Term '+base.term),el('h2',base.subject));
+   heading.append(identity);
+   if(r.submitted){const status=el('strong','✓ Submitted');status.className='ecr-state';heading.append(status);}
+   work.append(heading);
+   if(r.weights){
+    const distribution=el('div');distribution.className='ecr-weights';
+    ['Written / oral work','Performance tasks','Examinations'].forEach((name,i)=>{
+     const item=el('div');item.append(el('span',name),el('strong',r.weights[i]+'%'));distribution.append(item);
+    });work.append(distribution);
+   }else work.append(el('p','Grading weights await confirmation. Scores can be saved.'));
    const labels=['Written or oral works','Product or performance tasks','Examinations'];
-   work.append(el('p',r.weights?labels.map((l,i)=>l+' '+r.weights[i]+'%').join(' · '):'Grading weights await confirmation. Scores can be saved.'));
    if(head){
     if(!r.weights&&year.start===2026){const fields=labels.map(l=>field(work,l,input('number','')));
      work.append(el('p','For subjects using two summative tests and a term examination with a 30%, 30%, 40% examination split. Confirm against the subject’s grading guidance.'));
@@ -71,7 +82,24 @@ async function mountEcr(){
      for(const v of values)tr.insertCell().textContent=v;
     }
    }
-   if(r.submitted){classSheet(work);msg.textContent='Term grades submitted.';const b=table(['Learner','Submitted grade']);for(const s of r.roster){const tr=b.insertRow();tr.insertCell().textContent=s.name;tr.insertCell().textContent=r.submitted[s.id]??'—';}return;}
+   if(r.submitted){
+    const results=el('section');results.className='ecr-results';
+    results.append(el('h3','Submitted grades'));
+    for(const learner of r.roster){
+     const detail=el('details'),line=el('summary');
+     const grade=r.submitted[learner.id];
+     line.append(el('strong',learner.name),el('b',grade??'—'));
+     const affordance=el('span','⌄');affordance.setAttribute('aria-hidden','true');line.append(affordance);
+     detail.append(line);
+     const body=table(['Assessment','Score']);
+     detail.append(body.parentElement);
+     for(const a of r.activities){const tr=body.insertRow();tr.insertCell().textContent=a.title;tr.insertCell().textContent=(a.scores[learner.id]??'—')+' / '+a.max;}
+     results.append(detail);
+    }
+    work.append(results);
+    const all=el('details');all.className='ecr-comparison';all.append(el('summary','Compare assessments across the class'));work.append(all);
+    classSheet(all);return;
+   }
    const form=el('div');
    const summary=el('div');
    work.append(form,summary);

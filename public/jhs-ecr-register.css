@@ -1,0 +1,22 @@
+#ecrView #ecrWork{padding:0;overflow:hidden}
+#ecrWork>.ecr-subject{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1.2rem 1.4rem;border-bottom:1px solid var(--ui-line);background:linear-gradient(105deg,color-mix(in srgb,var(--brand,#226647) 12%,var(--ui-panel)),var(--ui-panel) 85%);border-inline-start:5px solid var(--brand,#226647)}
+#ecrWork>.ecr-subject p{margin:0 0 .2rem;color:var(--ui-muted);font-size:1rem;font-weight:600}
+#ecrWork>.ecr-subject h2{margin:0;line-height:1.2;font-size:clamp(1.45rem,3vw,2rem);letter-spacing:-.025em}
+#ecrView .ecr-state{padding:.3rem .7rem;border:1px solid var(--ui-line);border-radius:2rem;background:var(--ui-panel);color:var(--ui-text);font-size:.95rem}
+#ecrWork>.ecr-weights{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0;border-bottom:1px solid var(--ui-line)}
+#ecrWork .ecr-weights>div{display:flex;align-items:center;justify-content:space-between;gap:.45rem;padding:.85rem 1.35rem}
+#ecrWork .ecr-weights>div+div{border-left:1px solid var(--ui-line)}
+#ecrWork .ecr-weights span{color:var(--ui-muted)}
+#ecrWork .ecr-weights strong{font-variant-numeric:tabular-nums;color:var(--ui-text)}
+#ecrWork>:not(.ecr-subject,.ecr-weights){margin:1rem 1.35rem}
+#ecrWork>div:empty{display:none}
+#ecrView .ecr-results h3{margin:0 0 .65rem}
+#ecrView .ecr-results details{border-top:1px solid var(--ui-line)}
+#ecrView .ecr-results summary{display:grid;grid-template-columns:1fr auto 1.1rem;align-items:center;gap:.8rem;padding:.7rem .25rem;cursor:pointer}
+#ecrView .ecr-results summary::-webkit-details-marker{display:none}
+#ecrView .ecr-results summary b{padding:.2rem .7rem;border-radius:.45rem;background:var(--ui-panel-soft);font-size:1.15rem;font-variant-numeric:tabular-nums}
+#ecrView .ecr-results details[open] summary span{transform:rotate(180deg)}
+#ecrView .ecr-comparison{border-top:1px solid var(--ui-line);padding-top:.3rem}
+#ecrView .ecr-comparison>summary{padding:.65rem 0;font-weight:600;color:var(--ui-text);cursor:pointer}
+#ecrControls{border-top:2px solid var(--ui-line)}
+@media(max-width:800px){#ecrWork .ecr-weights>div{align-items:start;flex-direction:column;padding:.7rem}#ecrWork .ecr-weights span{line-height:1.25}#ecrWork>:not(.ecr-subject,.ecr-weights){margin:.85rem}#ecrWork>.ecr-subject{padding:1rem}}
