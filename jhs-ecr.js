@@ -71,8 +71,24 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
     if(Object.entries(a.scores).some(([id,n])=>!ids.has(id)||!Number.isFinite(n)||n<0||n>a.max))reject(400,'Check the learner and score range.');
     if(a.kind>=2&&rec.activities.some(x=>x.id!==a.id&&x.kind===a.kind))reject(400,'This examination already exists. Open it to edit scores.');
     const previous=rec.activities.find(x=>x.id===a.id);
+    const incoming=a.followUp;
+    if(incoming!==undefined&&(!incoming||Array.isArray(incoming)||typeof incoming!=='object'))reject(400,'Check the follow-up entries.');
+    const followUp=new Map(Object.entries(previous?.followUp||{}));
+    if(incoming!==undefined){
+     for(const id of ids)followUp.delete(id);
+     for(const [id,item] of Object.entries(incoming)){
+      if(!ids.has(id)||!item||!['awaiting','makeup'].includes(item.status))reject(400,'Choose a valid follow-up status for an enrolled learner.');
+      if(item.status==='makeup'){
+       const date=item.date;
+       const time=typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date)?Date.parse(date):NaN;
+       if(!Number.isFinite(time)||new Date(time).toISOString().slice(0,10)!==date)reject(400,'Choose a valid make-up date.');
+       followUp.set(id,{status:'makeup',date});
+      }else followUp.set(id,{status:'awaiting'});
+     }
+    }
+    for(const id of Object.keys(a.scores))followUp.delete(id);
     const retained=Object.fromEntries(Object.entries(previous?.scores||{}).filter(([id])=>!ids.has(id)));
-    rec.activities=rec.activities.filter(x=>x.id!==a.id).concat({id:a.id,title:a.title.trim(),kind:a.kind,max:a.max,scores:{...retained,...a.scores}});
+    rec.activities=rec.activities.filter(x=>x.id!==a.id).concat({id:a.id,title:a.title.trim(),kind:a.kind,max:a.max,followUp:Object.fromEntries(followUp),scores:{...retained,...a.scores}});
    }
    const saved=await c.query(`INSERT INTO jhs_class_records VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,$9) ON CONFLICT(school_id,year_id,grade,section,subject,department_id,term) DO UPDATE SET revision=jhs_class_records.revision+1,activities=excluded.activities,submitted=excluded.submitted WHERE jhs_class_records.revision=$10`,[...key,JSON.stringify(rec.activities),rec.submitted&&JSON.stringify(rec.submitted),rec.revision]);
    if(!saved.rowCount)reject(409,'Another change was saved. Reopen the record.');

@@ -75,6 +75,10 @@
       const pending=r.roster.filter(s=>!Object.hasOwn(a.scores,s.id));
       button(group,'Edit '+a.title,()=>edit(kind,a));
       group.append(el('small',pending.length?pending.length+' missing scores':'Scores saved'));
+      for(const learner of pending){
+       const note=a.followUp?.[learner.id];
+       if(note)group.append(el('p',learner.name+' · '+(note.status==='makeup'?'Make-up scheduled · '+note.date:'Awaiting submission')));
+      }
      }
      if(kind<2||!saved.length)button(group,['Add quiz or written work','Add performance task','Add summative test 1','Add summative test 2','Add term examination'][kind],()=>edit(kind));
     });
@@ -95,11 +99,33 @@
     const max=field(form,'Highest possible score',input('number',a?.max));
     const t=table(['Learner','Score']);form.append(t.parentElement);
     const scores=new Map();
-    for(const s of r.roster){const tr=t.insertRow();tr.insertCell().textContent=s.name;const n=input('number',a?.scores[s.id]);n.min=0;n.setAttribute('aria-label',s.name+' score');tr.insertCell().append(n);scores.set(s.id,n);}
+    const followUps=new Map();
+    for(const s of r.roster){
+     const tr=t.insertRow();tr.insertCell().textContent=s.name;
+     const cell=tr.insertCell();
+     const n=input('number',a?.scores[s.id]);n.min=0;n.setAttribute('aria-label',s.name+' score');cell.append(n);scores.set(s.id,n);
+     const note=a?.followUp?.[s.id];
+     const box=el('div');cell.append(box);
+     const status=select(box,'Follow-up',['Choose if needed','Awaiting submission','Make-up scheduled']);
+     status.value=note?.status==='makeup'?2:note?.status==='awaiting'?1:0;
+     const date=field(box,'Make-up date',input('date',note?.date));
+     function update(){
+      box.hidden=n.value!=='';
+      date.parentElement.style.display=status.value==='2'?'inline-grid':'none';
+     }
+     n.oninput=status.onchange=update;update();
+     followUps.set(s.id,{status,date});
+    }
     form.oninput=()=>{dirty=true;};
     const id=a?.id||crypto.randomUUID();
     button(form,a?'Save changes':'Save new assessment',async()=>{
-     await api('record',{...base,revision:r.revision,activity:{id,title:title.value,kind:Number(category.value),max:Number(max.value),scores:Object.fromEntries([...scores].filter(([,n])=>n.value!=='').map(([id,n])=>[id,Number(n.value)]))}});
+     const followUp=Object.create(null);
+     for(const [learner,{status,date}] of followUps){
+      if(scores.get(learner).value!==''||status.value==='0')continue;
+      if(status.value==='2'&&!date.value){date.focus();throw Error('Choose the make-up date before saving.');}
+      followUp[learner]=status.value==='2'?{status:'makeup',date:date.value}:{status:'awaiting'};
+     }
+     await api('record',{...base,revision:r.revision,activity:{id,followUp,title:title.value,kind:Number(category.value),max:Number(max.value),scores:Object.fromEntries([...scores].filter(([,n])=>n.value!=='').map(([id,n])=>[id,Number(n.value)]))}});
      dirty=false;await load();if(!msg.textContent)msg.textContent='Saved '+title.value+'.';
     });
     button(form,'Back to assessments',()=>{if(discard())overview();});
