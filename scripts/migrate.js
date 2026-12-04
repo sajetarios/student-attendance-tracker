@@ -116,7 +116,8 @@ const REQUIRED_MIGRATIONS = [
   '108_quickplay_quiz_battle.sql',
   '109_quickplay_saved_quizzes.sql',
   '110_jhs_class_records.sql',
-  '111_sf9_comments_and_months.sql'
+  '111_sf9_comments_and_months.sql',
+  '112_sf9_parent_review.sql'
 ];
 
 function checksum(content) {
