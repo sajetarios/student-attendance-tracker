@@ -148,18 +148,34 @@ async function mountEcr(){
   const editor=el('div');editor.className='sf9-editor';tools.after(editor);editor.append(el('h3','Adviser comment'));
   const commentTerm=select(editor,'Grading period',['Term 1','Term 2','Term 3']);
   const remark=field(editor,'Comment',el('textarea'));remark.maxLength=400;remark.rows=3;
+  const sharing=el('section');sharing.className='sf9-editor';editor.after(sharing);
+  sharing.append(el('h3','Parent grade review'));
+  const receipt=el('p');receipt.setAttribute('role','status');sharing.append(receipt);
+  let reports=[];
+  function showReceipt(){
+   const term=Number(commentTerm.value)+1;
+   const report=reports.find(r=>r.term===term);
+   receipt.textContent='Term '+term+' · '+(!loaded?'Loading review status…':!report?'Not shared':report.parents.length?'Acknowledged by '+report.parents.join(', '):'Shared · Awaiting parent acknowledgement');
+  }
+  button(sharing,'Share selected term with parents',async()=>{
+   if(!loaded||dirty)throw Error('Finish loading and save any comment before sharing.');
+   const student=learnerId(),term=Number(commentTerm.value)+1;
+   if(!confirm('Share submitted grades and the saved comment for Term '+term+' with the approved parents of '+roster[Number(pick.value)].name+'?'))return;
+   const result=await api('sf9/share',{year:year.id,student,term});
+   if(seq===sequence&&learnerId()===student){reports=result.reports;showReceipt();}
+  });
   const saved=new Map();let loaded=false;
   const learnerId=()=>roster[Number(pick.value)].id;
   const commentKey=()=>JSON.stringify([learnerId(),Number(commentTerm.value)+1]);
-  function showRemark(){remark.value=saved.get(commentKey())?.remark||'';dirty=false;}
+  function showRemark(){remark.value=saved.get(commentKey())?.remark||'';dirty=false;showReceipt();}
   async function loadRemarks(){
-   render();loaded=false;remark.disabled=true;const student=learnerId();
+   render();loaded=false;reports=[];showReceipt();remark.disabled=true;const student=learnerId();
    try{
     const data=await api('sf9/comments?'+new URLSearchParams({year:year.id,student}));
     if(seq!==sequence||student!==learnerId())return;
     for(let t=1;t<=3;t++)saved.delete(JSON.stringify([student,t]));
     for(const c of data.comments)saved.set(JSON.stringify([student,c.term]),c);
-    loaded=true;remark.disabled=false;showRemark();render();
+    reports=data.reports||[];loaded=true;remark.disabled=false;showRemark();render();
    }catch(e){if(seq===sequence&&student===learnerId())notice.textContent=e.message;}
   }
   remark.oninput=()=>{dirty=true;};

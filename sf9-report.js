@@ -1,4 +1,5 @@
 'use strict';
+const {shareTerm,adviserStatus,registerParentReview}=require('./sf9-parent-review');
 const path=require('node:path');
 const Excel=require('exceljs');
 const Zip=require('jszip');
@@ -57,7 +58,8 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
      AND EXISTS(SELECT FROM class_adviser_assignments a WHERE a.school_id=e.school_id AND a.adviser_user_id=$2 AND a.grade_level=e.grade_level AND a.section=e.section)`,args);
    const fail=(status,msg)=>{throw Object.assign(new Error(msg),{status});};
    const student=scope.rows[0];if(!student)fail(403,'This learner is outside your active advisory section.');
-   if(req.method==='POST'){
+   if(req.path.endsWith('/share'))await shareTerm(c,req,student);
+   else if(req.method==='POST'){
     if(![1,2,3].includes(q.term)||typeof q.remark!=='string'||q.remark.length>400||!Number.isInteger(q.revision)||q.revision<0)fail(400,'Choose a term and enter up to 400 characters.');
     const changed=await c.query(`INSERT INTO sf9_adviser_comments SELECT $1,$2,$3,$4,$5,1,$6 WHERE $7::integer=0 OR EXISTS
       (SELECT FROM sf9_adviser_comments WHERE school_id=$1 AND year_id=$2 AND student_id=$3 AND term=$4)
@@ -67,15 +69,17 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    }
    const comments=(await c.query('SELECT term,remark,revision FROM sf9_adviser_comments WHERE school_id=$1 AND year_id=$2 AND student_id=$3',[schoolId,q.year,q.student])).rows;
    res.set('Cache-Control','private, no-store');
-   if(!req.path.endsWith('/export')){await c.query('COMMIT');return res.json({comments});}
+   if(!req.path.endsWith('/export')){const reports=await adviserStatus(c,[schoolId,q.year,q.student]);await c.query('COMMIT');return res.json({comments,reports});}
    const grades=(await c.query(`SELECT subject,term,(submitted->>$5)::int grade FROM jhs_class_records WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND section=$4 AND submitted ? $5`,[schoolId,q.year,student.grade,student.section,q.student])).rows;
    const months=(await c.query(`SELECT extract(month from s.reporting_month)::int AS "month",m.days,m.absent,m.present FROM sf2_submissions s JOIN sf9_attendance_months m USING(submission_id)
      WHERE s.school_id=$1 AND s.grade_level=$2 AND s.section=$3 AND s.is_current AND m.student_id=$4 AND s.reporting_month BETWEEN date_trunc('month',$5::date) AND $6::date`,[schoolId,student.grade,student.section,q.student,student.start_date,student.end_date])).rows;
    await c.query('COMMIT');
    const bytes=await workbook(student,grades,comments,months,req.auth.displayName);
    res.set('Content-Disposition','attachment; filename="SF9-Grade-Report.xlsx"');res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(Buffer.from(bytes));
-  }catch(e){await c.query('ROLLBACK');res.status(e.status||(e.code==='40001'?409:500)).json({error:e.status?e.message:e.code==='40001'?'Another change was saved. Refresh the learner.':'Could not prepare this learner’s SF9.'});}finally{c.release();}
+  }catch(e){await c.query('ROLLBACK');res.status(e.status||(['23505','40001'].includes(e.code)?409:500)).json({error:e.status?e.message:['23505','40001'].includes(e.code)?'Another change was saved. Refresh the learner.':'Could not prepare this learner’s SF9.'});}finally{c.release();}
  }
+ registerParentReview(app,pool,[authenticateSchoolClient,requireSchoolRoles('PARENT')]);
+ app.post('/api/jhs-ecr/sf9/share',...auth,route);
  app.get('/api/jhs-ecr/sf9/comments',...auth,route);app.post('/api/jhs-ecr/sf9/comments',...auth,route);app.get('/api/jhs-ecr/sf9/export',...auth,route);
 }
 module.exports={register,workbook};
