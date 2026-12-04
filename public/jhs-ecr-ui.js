@@ -2,7 +2,7 @@
 async function mountEcr(){
  const controls=document.querySelector('#ecrControls'),work=document.querySelector('#ecrWork'),msg=document.querySelector('#ecrMessage');
  const style=document.createElement('link');
- style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=8';document.head.append(style);
+ style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=9';document.head.append(style);
  const staff=await window.attendigoStaffIdentity;
  if(!staff?.schoolId||!staff?.userId){msg.textContent='Refresh the dashboard to open your class record.';return;}
  const owner=String(staff.schoolId)+':'+String(staff.userId);
@@ -29,9 +29,9 @@ async function mountEcr(){
  try{
  const {classes,year,components,head,learningAreas=[]}=await api('classes');
  if(!year||!classes.length){msg.textContent='No active school year or assigned Junior High School classes.';return;}
- controls.append(el('strong',year.label),el('br'));
- const modes=head?['JHS grading rules']:[...(classes.some(c=>c.teaches)?['My Class Records']:[]),...(classes.some(c=>c.advises)?['My Advisory Class','SF9 Reports']:[])];
- const mode=select(controls,'Workspace',modes),area=el('span');controls.append(area);
+ controls.append(el('strong',year.label));
+ const modes=head?['JHS grading rules']:[...(classes.some(c=>c.teaches)?['Class records']:[]),...(classes.some(c=>c.advises)?['My Advisory Class','SF9 Reports']:[])];
+ const mode=select(controls,'Workspace',modes),area=el('span');area.className='ecr-class-field';controls.append(area);
  const term=select(controls,'Grading period',['Term 1','Term 2','Term 3']);
  let sequence=0,dirty=false,grouped=false;
  function discard(){return !dirty||window.AppDialog.confirm('Discard unsaved assessment changes?');}
@@ -273,16 +273,23 @@ async function mountEcr(){
    const layouts=[];
    function addRosterControl(){
     const toolbar=el('div');toolbar.className='ecr-roster-toolbar';
-    const view=select(toolbar,'Learner view',['Whole class','Group by sex']);
-    view.value=grouped?'1':'0';
-    view.onchange=()=>{
-     grouped=view.value==='1';
-     for(const render of layouts)render();
-    };
+    const view=el('div');view.className='ecr-learner-view';
+    view.setAttribute('role','group');view.setAttribute('aria-label','Learner view');
+    const choices=['Whole class','Group by sex'].map((label,index)=>{
+     const choice=el('button',label);choice.type='button';
+     choice.setAttribute('aria-pressed',String(grouped===Boolean(index)));
+     choice.onclick=()=>{
+      if(grouped===Boolean(index))return;
+      grouped=Boolean(index);
+      choices.forEach((item,i)=>item.setAttribute('aria-pressed',String(i===index)));
+      for(const render of layouts)render();
+     };
+     view.append(choice);return choice;
+    });
     const count=r.roster.length;
     const total=el('span',count+' '+(count===1?'learner':'learners'));
     total.className='ecr-roster-total';
-    toolbar.append(total);work.append(toolbar);
+    toolbar.append(total,view);work.append(toolbar);
    }
    function bindRoster(createGroup,appendLearner,reset){
     const {normalizeSex,sexLabels,counts}=window.AttendigoRoster;
@@ -296,19 +303,25 @@ async function mountEcr(){
      }
      const groups=new Map();
      for(const [sex,label] of Object.entries(sexLabels)){
-      if(totals[sex])groups.set(sex,createGroup(label+' · '+totals[sex]));
+      if(totals[sex])groups.set(sex,createGroup(label,totals[sex]));
      }
      for(const learner of r.roster)appendLearner(groups.get(normalizeSex(learner.sex)),learner);
     }
     layouts.push(render);render();
    }
+   function groupLabel(target,label,count){
+    const text=el('span');text.className='ecr-group-label';
+    const badge=el('span',count);badge.className='ecr-group-count';
+    badge.setAttribute('aria-label',count+' '+(count===1?'learner':'learners'));
+    text.append(el('strong',label),badge);target.append(text);
+   }
    function groupTable(body){
     const grid=body.parentElement;
     const rows=new Map(r.roster.map((learner,i)=>[learner.id,body.rows[i]]));
-    bindRoster(label=>{
+    bindRoster((label,count)=>{
      const section=grid.createTBody();
      if(label){
-      const header=el('th');header.append(el('span',label));
+      const header=el('th');groupLabel(header,label,count);
       header.scope='rowgroup';header.colSpan=grid.tHead.rows[0].cells.length;
       const row=section.insertRow();row.className='ecr-group-row';
       row.append(header);
@@ -368,20 +381,27 @@ async function mountEcr(){
     scroll.append(grid);
     const controls=el('nav');controls.className='ecr-column-controls';
     controls.setAttribute('aria-label','Scroll table columns');
-    for(const [label,direction] of [['← Previous columns',-1],['Next columns →',1]]){
-     button(controls,label,()=>scroll.scrollBy({left:direction*Math.max(96,scroll.clientWidth/2)}));
+    const toolbar=el('div');toolbar.className='ecr-table-toolbar';
+    if(termJump)toolbar.append(el('h3','Scores and grades'));
+    for(const [icon,label,direction] of [['←','Previous columns',-1],['→','Next columns',1]]){
+     const step=button(controls,icon,()=>scroll.scrollBy({left:direction*Math.max(96,scroll.clientWidth/2)}));
+     step.classList.add('ecr-column-step');
+     step.setAttribute('aria-label',label);step.title=label;
     }
-    if(termJump)button(controls,'Jump to term grade',()=>{scroll.scrollLeft=scroll.scrollWidth;});
-    container.append(controls,scroll);
+    if(termJump)button(controls,'Jump to term grade',()=>{scroll.scrollLeft=scroll.scrollWidth;}).classList.add('ecr-grade-jump');
+    toolbar.append(controls);
+    container.append(toolbar,scroll);
    }
    function classSheet(container){
-    const panel=el('div');panel.className='grade-sheet';panel.append(el('h3','Whole-class grade sheet'));
+    const panel=el('section');panel.className='grade-sheet';
     const activities=r.activities.slice().sort((a,b)=>a.kind-b.kind);
-    const body=table(['Learner',...activities.map(a=>a.title+' / '+a.max),'Written total','Performance total','Written points','Performance points','Exam points','Initial grade','Term grade']);
-    if(!r.submitted){
-     const headers=body.parentElement.tHead.rows[0].cells;
-     activities.forEach((activity,index)=>button(headers[index+1],'Edit scores',()=>edit(activity.kind,activity)).setAttribute('aria-label','Edit scores for '+activity.title));
-    }
+    const body=table(['Learner',...activities.map(a=>a.title),'Written total','Performance total','Written points','Performance points','Exam points','Initial grade','Term grade']);
+    const headers=body.parentElement.tHead.rows[0].cells;
+    activities.forEach((activity,index)=>{
+     const header=headers[index+1];header.classList.add('ecr-assessment-column');
+     const points=el('small','Out of '+activity.max);header.append(points);
+     if(!r.submitted)button(header,'Edit',()=>edit(activity.kind,activity)).setAttribute('aria-label','Edit scores for '+activity.title);
+    });
     for(const learner of r.roster){
      const tr=learnerRow(body,learner),d=r.details?.[learner.id];
      const totals=[0,1].map(kind=>{
@@ -411,9 +431,9 @@ async function mountEcr(){
      for(const a of r.activities){const tr=body.insertRow();tr.insertCell().textContent=a.title;tr.insertCell().textContent=(a.scores[learner.id]??'—')+' / '+a.max;}
      entries.set(learner.id,detail);
     }
-    bindRoster(label=>{
+    bindRoster((label,count)=>{
      const section=el('div');
-     if(label){const heading=el('h4',label);heading.className='ecr-group-heading';section.append(heading);}
+     if(label){const heading=el('h4');heading.className='ecr-group-heading';groupLabel(heading,label,count);section.append(heading);}
      rosterResults.append(section);return section;
     },(section,learner)=>section.append(entries.get(learner.id)),()=>rosterResults.replaceChildren());
     work.append(results);
@@ -432,10 +452,10 @@ async function mountEcr(){
    if(!r.weights)reasons.push('Grading weights await confirmation.');
    function gradePlanner(container){
     if(!r.roster.length)return;
-    const panel=el('details');panel.className='assessment-section';
+    const panel=el('details');panel.className='assessment-section ecr-grade-planner';
     const toggle=el('summary','Check a target grade');toggle.className='assessment-heading';
     const body=el('div');body.style.padding='1rem';
-    panel.append(toggle,body);container.prepend(panel);
+    panel.append(toggle,body);container.append(panel);
     const learner=select(body,'Learner',r.roster.map(s=>s.name));
     const target=field(body,'Target term grade',input('number',85));target.min=60;target.max=100;target.step=1;
     const result=el('div');result.setAttribute('aria-live','polite');body.append(result);

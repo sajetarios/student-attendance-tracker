@@ -1,13 +1,35 @@
 #ecrView #ecrWork{padding:0;overflow:hidden}
-#ecrWork>.ecr-subject{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1.2rem 1.4rem;border-bottom:1px solid var(--ui-line);background:linear-gradient(105deg,color-mix(in srgb,var(--brand,#226647) 12%,var(--ui-panel)),var(--ui-panel) 85%);border-inline-start:5px solid var(--brand,#226647)}
-#ecrWork>.ecr-subject p{margin:0 0 .2rem;color:var(--ui-muted);font-size:1rem;font-weight:600}
-#ecrWork>.ecr-subject h2{margin:0;line-height:1.2;font-size:clamp(1.45rem,3vw,2rem);letter-spacing:-.025em}
-#ecrView .ecr-state{padding:.3rem .7rem;border:1px solid var(--ui-line);border-radius:2rem;background:var(--ui-panel);color:var(--ui-text);font-size:.95rem}
-#ecrWork>.ecr-weights{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0;border-bottom:1px solid var(--ui-line)}
-#ecrWork .ecr-weights>div{display:flex;align-items:center;justify-content:space-between;gap:.45rem;padding:.85rem 1.35rem}
-#ecrWork .ecr-weights>div+div{border-left:1px solid var(--ui-line)}
-#ecrWork .ecr-weights span{color:var(--ui-muted)}
-#ecrWork .ecr-weights strong{font-variant-numeric:tabular-nums;color:var(--ui-text)}
+#ecrWork>.ecr-subject {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:.6rem 1rem;
+  padding:clamp(1rem,3vw,1.65rem);
+  background:linear-gradient(110deg,#103d34,#1b5645 75%,#246454);
+  color:#fff;
+}
+#ecrWork>.ecr-subject p {margin:0 0 .35rem;color:#e1efe8;font-weight:600}
+#ecrWork>.ecr-subject h2 {margin:0;line-height:1.15;font-size:clamp(1.45rem,3vw,2.15rem);letter-spacing:-.025em;color:inherit;overflow-wrap:anywhere}
+#ecrView .ecr-state {padding:.35rem .7rem;border:1px solid #b7d7c5;border-radius:2rem;background:#e9f5ee;color:#164537;font-size:1rem}
+#ecrWork>.ecr-weights {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:.5rem;
+  padding:clamp(.8rem,2vw,1.25rem) clamp(.8rem,2vw,1.35rem) 0;
+}
+#ecrWork .ecr-weights>div {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:.35rem .75rem;
+  padding:.65rem .8rem;
+  border:1px solid var(--ui-line);
+  border-radius:.65rem;
+  background:var(--ui-panel-soft);
+}
+#ecrWork .ecr-weights span {color:var(--ui-muted);line-height:1.2}
+#ecrWork .ecr-weights strong {font-size:clamp(1.15rem,2vw,1.45rem);font-variant-numeric:tabular-nums;color:var(--ui-text)}
 #ecrWork>:not(.ecr-subject,.ecr-weights){margin:1rem 1.35rem}
 #ecrWork>div:empty{display:none}
 #ecrView .ecr-results h3{margin:0 0 .65rem}
@@ -18,8 +40,7 @@
 #ecrView .ecr-results details[open] summary span{transform:rotate(180deg)}
 #ecrView .ecr-comparison{border-top:1px solid var(--ui-line);padding-top:.3rem}
 #ecrView .ecr-comparison>summary{padding:.65rem 0;font-weight:600;color:var(--ui-text);cursor:pointer}
-#ecrControls{border-top:2px solid var(--ui-line)}
-@media(max-width:800px){#ecrWork .ecr-weights>div{align-items:start;flex-direction:column;padding:.7rem}#ecrWork .ecr-weights span{line-height:1.25}#ecrWork>:not(.ecr-subject,.ecr-weights){margin:.85rem}#ecrWork>.ecr-subject{padding:1rem}}
+@media(max-width:800px){#ecrWork .ecr-weights>div{align-items:start;flex-direction:column;padding:.55rem}#ecrWork .ecr-weights span{line-height:1.2}#ecrWork>:not(.ecr-subject,.ecr-weights){margin:.85rem}#ecrWork>.ecr-subject{padding:1rem}}
 #ecrView .assessment-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:1rem}
 #ecrView .assessment-section{margin:0;padding:0;background:var(--ui-panel);border:1px solid var(--ui-line);border-radius:.9rem;overflow:hidden}
 #ecrView .assessment-heading{display:flex;align-items:center;justify-content:space-between;gap:.65rem;padding:.65rem 1rem;background:var(--ui-panel-soft);border-bottom:1px solid var(--ui-line)}
@@ -84,18 +105,26 @@
   align-items:center;
   justify-content:space-between;
   flex-wrap:wrap;
-  gap:.5rem 1rem;
-  padding:.65rem 0;
-  border-bottom:1px solid var(--ui-line);
+  gap:.35rem .55rem;
+  padding:.4rem .65rem;
+  border:1px solid var(--ui-line);
+  border-radius:.7rem;
+  background:var(--ui-panel-soft);
 }
-#ecrView .ecr-roster-toolbar label {
-  display:flex;
-  align-items:center;
-  flex-wrap:wrap;
-  gap:.5rem .75rem;
-  margin:0;
+#ecrView .ecr-learner-view {display:flex;flex-wrap:wrap;gap:.15rem}
+#ecrView .ecr-learner-view button {
+  padding:.4rem .5rem;
+  border:1px solid transparent;
+  border-radius:.45rem;
+  background:transparent;
+  color:var(--ui-muted);
 }
-#ecrView .ecr-roster-total {color:var(--ui-muted);font-variant-numeric:tabular-nums}
+#ecrView .ecr-learner-view button[aria-pressed=true] {
+  background:var(--ui-panel);
+  border-color:var(--ui-line);
+  color:var(--ui-text);
+}
+#ecrView .ecr-roster-total {font-weight:650;color:var(--ui-text);font-variant-numeric:tabular-nums}
 #ecrView .ecr-editor-heading {
   display:flex;
   align-items:center;
@@ -113,9 +142,21 @@
 #ecrView .ecr-editor-fields label {margin:0}
 #ecrView .ecr-editor-actions {display:flex;justify-content:flex-end;margin-top:.85rem}
 #ecrView .ecr-editor-actions button {background:#15593c;border-color:#15593c;color:#fff}
-#ecrView .grade-sheet {margin-top:.9rem}
-#ecrView .ecr-column-controls {display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0}
+#ecrView .ecr-table-toolbar {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:.55rem;
+  flex-wrap:wrap;
+  padding:0 0 .6rem;
+}
+#ecrView .ecr-table-toolbar h3 {margin:0}
+#ecrView .ecr-column-controls {display:flex;align-items:center;flex-wrap:wrap;gap:.35rem;margin-inline-start:auto}
 #ecrView .ecr-column-controls button {margin:0}
+#ecrView .ecr-column-step {width:44px;padding:0;font-size:1.2rem}
+#ecrView .ecr-grade-jump {background:var(--ecr-tint);border-color:var(--ui-line);color:var(--ui-text)}
+#ecrView .ecr-grade-planner {margin-top:.85rem}
+#ecrView .ecr-grade-planner summary {cursor:pointer}
 #ecrView .ecr-table-scroll {
   --ecr-learner-width:clamp(7rem,26vw,11rem);
   width:100%;
@@ -138,8 +179,15 @@
 }
 #ecrView .ecr-table-scroll th,#ecrView .ecr-table-scroll td {background:var(--ui-panel);font-variant-numeric:tabular-nums}
 #ecrView .ecr-table-scroll tbody tr:nth-child(even)>* {background:var(--ui-panel-soft)}
-#ecrView .ecr-table-scroll thead th {position:sticky;top:0;z-index:2;background:var(--ui-panel-soft)}
-#ecrView .ecr-table-scroll thead button {display:block;margin:.35rem 0 0}
+#ecrView .ecr-table-scroll thead th {position:sticky;top:0;z-index:2;background:var(--ui-panel-soft);vertical-align:top;text-align:center}
+#ecrView .ecr-table-scroll thead th:first-child {text-align:start}
+#ecrView .ecr-table-scroll thead .ecr-assessment-column {min-width:7.25rem;max-width:12rem;white-space:normal;overflow-wrap:anywhere}
+#ecrView .ecr-assessment-column small {display:block;margin-top:.22rem;color:var(--ui-muted);font:inherit;font-weight:500}
+#ecrView .ecr-table-scroll thead button {display:block;margin:.3rem auto 0;padding:.25rem .7rem;background:var(--ui-panel);border-color:var(--ui-line);color:var(--ui-text)}
+#ecrView .ecr-table-scroll tbody td {text-align:center}
+#ecrView .ecr-score-scroll tbody td:has(input) {text-align:start}
+#ecrView .ecr-table-scroll tbody tr:not(.ecr-group-row):is(:hover,:focus-within)>* {background:var(--ecr-tint)}
+
 #ecrView .ecr-table-scroll tbody th[scope=row],#ecrView .ecr-table-scroll thead th:first-child {
   position:sticky;
   left:0;
@@ -159,8 +207,21 @@
   font-weight:700;
 }
 #ecrView .ecr-group-heading {margin:0;padding:.55rem .65rem;border-radius:.4rem}
-#ecrView .ecr-group-row>th>span {position:sticky;left:.65rem}
-#ecrView .grade-sheet tr:not(.ecr-group-row)>:last-child {font-weight:700;color:var(--ui-accent)}
+#ecrView .ecr-group-row>th {padding:.4rem .65rem;border-top:2px solid var(--ui-panel)}
+#ecrView .ecr-group-label {display:inline-flex;align-items:center;gap:.5rem;color:var(--ui-text)}
+#ecrView .ecr-group-row .ecr-group-label {position:sticky;left:.65rem}
+#ecrView .ecr-group-count {
+  display:inline-grid;
+  min-width:1.8rem;
+  min-height:1.65rem;
+  padding:0 .35rem;
+  place-items:center;
+  background:var(--ui-panel);
+  border:1px solid var(--ui-line);
+  border-radius:1rem;
+  font-variant-numeric:tabular-nums;
+}
+#ecrView .grade-sheet tr:not(.ecr-group-row)>:last-child {font-weight:700;background:var(--ecr-tint);color:var(--ui-text);border-inline-start:1px solid var(--ui-line)}
 #ecrView .ecr-score-scroll tbody tr:not(.ecr-group-row)>:nth-child(2) {font-weight:650}
 @media(min-width:681px){
   #ecrView .ecr-score-scroll tr:not(.ecr-group-row)>:nth-child(2) {
