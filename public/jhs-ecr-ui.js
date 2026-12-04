@@ -3,12 +3,19 @@ async function mountEcr(){
  const controls=document.querySelector('#ecrControls'),work=document.querySelector('#ecrWork'),msg=document.querySelector('#ecrMessage');
  const style=document.createElement('link');
  style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=7';document.head.append(style);
- const token=sessionStorage.getItem('schoolAttendance.accessToken');
+ const staff=await window.attendigoStaffIdentity;
+ if(!staff?.schoolId||!staff?.userId){msg.textContent='Refresh the dashboard to open your class record.';return;}
+ const owner=String(staff.schoolId)+':'+String(staff.userId);
+ async function staffRequest(url,options={}){
+  const headers=new Headers(options.headers);
+  headers.set('X-Attendigo-Queue-Owner',owner);
+  return fetch(url,{...options,headers,credentials:'same-origin',cache:'no-store'});
+ }
  const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
  function field(parent,title,node){const label=el('label',title);label.append(node);parent.append(label);return node;}
  function select(parent,title,options){const s=el('select');for(const [i,t] of options.entries()){const o=el('option',t);o.value=i;s.append(o);}return field(parent,title,s);}
  function button(parent,title,fn){const b=el('button',title);b.className='outline-button';parent.append(b);b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){msg.textContent=e.message;}finally{b.disabled=false;}};return b;}
- async function api(path,body){const r=await fetch('/api/jhs-ecr/'+path,{method:body?'POST':'GET',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body&&JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error||'Unable to open this record.');return j;}
+ async function api(path,body){const r=await staffRequest('/api/jhs-ecr/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error||'Unable to open this record.');return j;}
  function input(type,value){const n=el('input');n.type=type;n.value=value??'';return n;}
  function table(labels){const t=el('table'),h=t.createTHead().insertRow();for(const label of labels)h.append(el('th',label));work.append(t);return t.createTBody();}
  try{
@@ -196,7 +203,7 @@ async function mountEcr(){
   button(actions,'Download SF9 Excel',async()=>{
    if(dirty)throw Error('Save your comment before generating the SF9.');
    const student=learnerId();
-   const response=await fetch('/api/jhs-ecr/sf9/export?'+new URLSearchParams({year:year.id,student}),{cache:'no-store',headers:{Authorization:'Bearer '+token}});
+   const response=await staffRequest('/api/jhs-ecr/sf9/export?'+new URLSearchParams({year:year.id,student}));
    if(!response.ok)throw Error('Could not generate the SF9. Check your adviser session.');
    const url=URL.createObjectURL(await response.blob());
    const link=el('a');link.href=url;link.download='SF9-'+student.replace(/[^a-zA-Z0-9_-]/g,'_')+'.xlsx';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
@@ -210,7 +217,7 @@ async function mountEcr(){
      if(seq!==sequence)return;
      try{
       const q=new URLSearchParams({month:m.id,gradeLevel:rows[0].grade,section:rows[0].section,mode:'OFFICIAL'});
-      const r=await fetch('/api/sf2/preview?'+q,{cache:'no-store',headers:{Authorization:'Bearer '+token}});
+      const r=await staffRequest('/api/sf2/preview?'+q);
       if(!r.ok)throw Error('Attendance unavailable');
       const data=await r.json();
       if(data.mode!=='OFFICIAL'||!Array.isArray(data.dates)||!Array.isArray(data.students))throw Error('Attendance unavailable');
