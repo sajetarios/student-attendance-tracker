@@ -31,18 +31,19 @@ test('academic routes return a clear 503 and never report a save when a database
 });
 
 test('ECR malformed request remains a validation error even if rollback fails',async()=>{
- let released=0;
+ let released=0,releaseError;
  const pool={connect:async()=>({
   async query(sql){
    if(sql==='ROLLBACK')throw Error('connection lost');
    if(sql.includes('FROM school_years'))return {rows:[{id:year,start:2026}]};
    return {rows:[]};
   },
-  release(){released++;}
+  release(error){released++;releaseError=error;}
  })};
  const routes=harness(pool),res=response();
  await routes.get('POST /api/jhs-ecr/record')({method:'POST',path:'/api/jhs-ecr/record',body:null,auth:{schoolId:school,userId:teacher,role:'TEACHER'}},res);
  assert.equal(res.code,400);
  assert.match(res.body.error,/Select a class/);
  assert.equal(released,1);
+ assert.match(releaseError.message,/connection lost/);
 });

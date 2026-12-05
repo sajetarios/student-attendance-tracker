@@ -1,4 +1,5 @@
 'use strict';
+const {rollbackTransaction}=require('./auth-security');
 const {shareTerm,adviserStatus,registerParentReview}=require('./sf9-parent-review');
 const {tuveraProgram,tuveraProgress}=require('./sf9-tuvera');
 const path=require('node:path');
@@ -154,7 +155,7 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    res.set('Content-Disposition','attachment; filename="SF9-Grade-Report.xlsx"');res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(Buffer.from(bytes));
   }catch(e){
    if(!c)return res.status(503).json({error:'SF9 is temporarily unavailable. Reconnect and reopen the learner before retrying.'});
-   await c.query('ROLLBACK').catch(()=>{});
+   c=await rollbackTransaction(c);
    res.status(e.status||(['23505','40001'].includes(e.code)?409:500)).json({error:e.status?e.message:['23505','40001'].includes(e.code)?'Another change was saved. Refresh the learner.':'Could not prepare this learner’s SF9.'});
   }finally{c?.release();}
  }

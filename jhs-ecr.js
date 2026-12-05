@@ -1,4 +1,5 @@
 'use strict';
+const {rollbackTransaction,logSecurityError}=require('./auth-security');
 const {components,breakdown}=require('./public/jhs-grade-policy');
 const englishGroup=[20,50,30],practicalGroup=[20,60,20];
 const learningAreas=[
@@ -114,8 +115,8 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    await done({saved:true});
   }catch(e){
    if(!c)return res.status(503).json({error:'Class records are temporarily unavailable. Reconnect and reopen this record before retrying.'});
-   await c.query('ROLLBACK').catch(()=>{});
-   const conflict=['40001','23505'].includes(e.code);if(!e.status&&!conflict)console.error('JHS ECR',e.message);res.status(e.status||(conflict?409:500)).json({error:e.status?e.message:conflict?'Another change was saved. Reopen the record.':'Could not load or save this class record.'});
+   c=await rollbackTransaction(c);
+   const conflict=['40001','23505'].includes(e.code);if(!e.status&&!conflict)logSecurityError('JHS ECR',e);res.status(e.status||(conflict?409:500)).json({error:e.status?e.message:conflict?'Another change was saved. Reopen the record.':'Could not load or save this class record.'});
   }finally{c?.release();}
  }
  app.get('/api/jhs-ecr/classes',...auth,handler);

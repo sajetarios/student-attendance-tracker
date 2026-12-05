@@ -52,3 +52,10 @@ Treat these as release gates, not as a claim that all are implemented or tested.
 - ECR records and rules still contain subject-name keys. Resolve them against stable existing catalog identifiers using tenant-scoped, read-only reconciliation first. Ambiguous mappings must remain reviewable; preserve historical names, prior submissions and revisions. No migration in this initial candidate.
 - Staging and production must run the exact intended code and their own databases before comparing authenticated behavior. A passing synthetic backup test does not prove restoration of a production backup.
 - Verify all eight roles, browser/device acceptance, existing attendance and DTR exception logic, offline sync and official academic reports on the candidate. Do not treat this inventory as completion of the requested comprehensive refinement.
+
+### Recovered integrity changes (candidate only)
+
+- Selectively reconcile #388 authentication and transaction safety, #379 legacy QR capture reservation, and #447 authorized parent report history on the current branch. Do not merge stale branches wholesale. Current traffic, session and synchronization controls remain in place.
+- Existing guardian links and immutable receipt rows remain authoritative; only the newest report may receive a new acknowledgement, while a linked parent can revisit their own acknowledged reports.
+- Legacy encrypted QR captures are inserted atomically and cannot be overwritten by duplicate scans or case variants. Existing queued IDs are retained. Revalidate on actual browsers, including iPadOS.
+- No schema or production data changes in this candidate. Broader subject-key migration, offline academic drafts, full role acceptance and production recovery evidence remain release gates.
