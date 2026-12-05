@@ -18,7 +18,7 @@
    if(!reports.length)panel.textContent='The adviser has not shared grades for this child yet.';
    for(const report of reports){
     const section=document.createElement('section');
-    section.append(element('h3',report.year+' · Term '+report.term),element('p','Submitted subject grades'));
+    section.append(element('h3',report.year+' · Term '+report.term+' · Version '+report.version),element('p',report.current===false?'Previously acknowledged grades':'Submitted subject grades shared by the adviser'));
     const list=document.createElement('ul');
     for(const row of report.grades)list.append(element('li',row.subject+' · '+row.grade));
     section.append(list);
