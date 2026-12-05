@@ -224,15 +224,16 @@
 #ecrView .grade-sheet tr:not(.ecr-group-row)>:last-child {font-weight:700;background:var(--ecr-tint);color:var(--ui-text);border-inline-start:1px solid var(--ui-line)}
 #ecrView .ecr-score-scroll tbody tr:not(.ecr-group-row)>:nth-child(2) {font-weight:650}
 @media(min-width:681px){
-  #ecrView .ecr-score-scroll tr:not(.ecr-group-row)>:nth-child(2) {
+  #ecrView .ecr-score-scroll thead th:nth-child(2),
+  #ecrView .ecr-score-scroll tbody td:nth-child(2) {
     position:sticky;
     left:var(--ecr-learner-width);
     min-width:6rem;
     max-width:8rem;
     white-space:normal;
-    z-index:1;
   }
-  #ecrView .ecr-score-scroll thead tr>th:nth-child(2) {z-index:3}
+  #ecrView .ecr-score-scroll tbody td:nth-child(2) {z-index:1}
+  #ecrView .ecr-score-scroll thead th:nth-child(2) {z-index:3}
 }
 
 /* Scope the keyboard viewport correction to ECR text entry; leave all other portals unchanged. */

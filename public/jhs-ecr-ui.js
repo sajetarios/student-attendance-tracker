@@ -76,7 +76,7 @@ function installEcrKeyboardSupport(root){
 async function mountEcr(){
  const controls=document.querySelector('#ecrControls'),work=document.querySelector('#ecrWork'),msg=document.querySelector('#ecrMessage');
  const style=document.createElement('link');
- style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=11';document.head.append(style);
+ style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=12';document.head.append(style);
  installEcrKeyboardSupport(document.querySelector('#ecrView'));
  const staff=await window.attendigoStaffIdentity;
  if(!staff?.schoolId||!staff?.userId){msg.textContent='Refresh the dashboard to open your class record.';return;}

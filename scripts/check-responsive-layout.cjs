@@ -660,7 +660,16 @@ async function checkObCompletionDialog(engine,engineName){
    await page.waitForFunction(scoreVisible);
    await page.evaluate(()=>{document.activeElement.blur();visualViewport.height=820;visualViewport.dispatchEvent(new Event('resize'));});
    await page.waitForFunction(()=>!document.body.classList.contains('ecr-keyboard-open')&&!document.body.style.getPropertyValue('--ecr-visible-height'));
-   console.log('ECR keyboard viewport and score navigation passed');
+   const scoreTable=page.locator('.ecr-score-scroll');
+   await scoreTable.scrollIntoViewIfNeeded();
+   const pinnedHeading=await scoreTable.evaluate(scroller=>{
+    scroller.scrollTop=120;
+    const heading=scroller.querySelector('thead th:nth-child(2)');
+    const rect=heading.getBoundingClientRect();
+    return {scrolled:scroller.scrollTop>0,heading:document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2)?.closest('th')===heading};
+   });
+   assert.deepEqual(pinnedHeading,{scrolled:true,heading:true},'Draft term grade heading stays above scrolling grades');
+   console.log('ECR keyboard viewport, score navigation and pinned grade heading passed');
   }
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
