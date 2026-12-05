@@ -1,5 +1,6 @@
 'use strict';
 const {shareTerm,adviserStatus,registerParentReview}=require('./sf9-parent-review');
+const {tuveraProgram,tuveraProgress}=require('./sf9-tuvera');
 const path=require('node:path');
 const Excel=require('exceljs');
 const Zip=require('jszip');
@@ -29,7 +30,7 @@ function learningProgress(entries){
  const average=components&&!review.length?mean(finals.slice(0,8)):null;
  return {areas:labels.map((label,i)=>({label,terms:values[i],final:finals[i]})),average,review};
 }
-async function reportProgress(client,args){
+async function reportProgress(client,args,program){
  const result=await client.query(`WITH expected AS (
    SELECT DISTINCT trim(coalesce(nullif(trim(subject_name),''),period_name)) subject,department_id
    FROM class_periods WHERE school_id=$1 AND grade_level=$3 AND section=$4 AND active
@@ -39,11 +40,21 @@ async function reportProgress(client,args){
  ), subjects AS (
    SELECT * FROM expected UNION SELECT subject,department_id FROM submitted
  )
- SELECT s.subject,array_agg(g.score ORDER BY t.term) terms FROM subjects s
+ SELECT s.subject,array_agg(g.score ORDER BY t.term) terms,
+ CASE WHEN $6::boolean THEN (SELECT CASE WHEN count(DISTINCT evidence.id)=1 THEN min(evidence.id) END
+   FROM (SELECT subject_id::text AS id FROM school_subjects
+         WHERE school_id=$1 AND department_id=s.department_id AND lower(trim(subject_name))=lower(trim(s.subject))
+         UNION ALL SELECT subject_id::text FROM class_periods
+         WHERE school_id=$1 AND department_id=s.department_id AND lower(trim(subject_name))=lower(trim(s.subject))
+         UNION ALL SELECT c.subject_id::text FROM audit_logs a JOIN school_subjects c
+         ON c.school_id=a.school_id AND c.subject_id::text=a.entity_id::text
+         WHERE a.school_id=$1 AND c.department_id=s.department_id AND a.action='SUBJECT_RENAMED'
+         AND a.entity_type='school_subject' AND lower(trim(a.details #>> '{before,subjectName}'))=lower(trim(s.subject))) evidence)
+ END AS catalog_id FROM subjects s
  CROSS JOIN generate_series(1,3) t(term) LEFT JOIN submitted g
  ON g.subject=s.subject AND g.department_id=s.department_id AND g.term=t.term
- GROUP BY s.subject,s.department_id ORDER BY s.subject,s.department_id`,args);
- return learningProgress(result.rows);
+ GROUP BY s.subject,s.department_id ORDER BY s.subject,s.department_id`,[...args,Boolean(program)]);
+ return program?tuveraProgress(result.rows,program,learningProgress):learningProgress(result.rows);
 }
 async function workbook(student,progress,remarks,months,adviser){
  const w=new Excel.Workbook();await w.xlsx.readFile(path.join(__dirname,'templates','SF9-G4-10.xlsx'));
@@ -53,20 +64,29 @@ async function workbook(student,progress,remarks,months,adviser){
  if(s._rows.length>52)s._rows.length=52;
  const put=(cell,value)=>{s.getCell(cell).value=value??null;};
  for(const [cell,value] of Object.entries({B7:student.brand?.region,B8:student.brand?.division,B9:null,B10:student.brand?.address,B12:student.school,B15:'School Year '+student.year,B14:"LEARNER’S PERFORMANCE REPORT · DRAFT",C17:student.name,C18:student.lrn,I17:student.age,K17:student.sex,I18:student.grade,K18:student.section,H27:adviser,X40:adviser}))put(cell,value);
- progress.areas.forEach(({terms,final},i)=>{
+ const averageRow=32+progress.areas.length;
+ if(averageRow===43){
+  for(const range of ['B42:H43','I42:I43','J42:K43'])s.unMergeCells(range);
+  for(let col=2;col<=11;col++)s.getCell(42,col).style={...s.getCell(41,col).style};
+  for(const range of ['B42:E42','J42:K42','B43:H43','J43:K43'])s.mergeCells(range);
+  put('B43','General Average');
+ }
+ progress.areas.forEach(({label,terms,final},i)=>{
   const row=32+i;
+  if(averageRow===43&&i>=6)put('B'+row,label);
   terms.forEach((grade,t)=>put('FGH'[t]+row,grade));
   put('I'+row,final);
   put('J'+row,final==null?null:final>=75?'Passed':'Failed');
  });
- put('I42',progress.average);
- put('J42',progress.average==null?null:progress.average>=75?'Passed':'Failed');
+ put('I'+averageRow,progress.average);
+ put('J'+averageRow,progress.average==null?null:progress.average>=75?'Passed':'Failed');
  for(let t=1;t<=3;t++){const c=s.getCell('Q'+(11+t*4));const text=remarks.find(x=>x.term===t)?.remark;c.value='Term '+t+(text?'\n'+text:'');c.alignment={...c.alignment,vertical:'top',wrapText:true,shrinkToFit:true};}
  const totals=[0,0,0];const recorded=new Set();
  for(const m of months){const offset=(m.month+6)%12;if(offset>10||recorded.has(offset))continue;recorded.add(offset);[m.days,m.present,m.absent].forEach((v,i)=>{s.getCell([5,7,9][i],18+offset).value=v;totals[i]+=v;});}
  if(recorded.size===11)totals.forEach((v,i)=>put('AC'+[5,7,9][i],v));
- if(progress.review.length){
+ if(progress.review.length||progress.notice){
   const notes=w.addWorksheet('Subject review');
+  if(progress.notice)notes.addRow([progress.notice]);
   notes.addRow(['Subject requiring review','Term 1','Term 2','Term 3']);
   for(const entry of progress.review)notes.addRow([entry.subject,...entry.terms]);
  }
@@ -98,7 +118,15 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
      AND EXISTS(SELECT FROM class_adviser_assignments a WHERE a.school_id=e.school_id AND a.adviser_user_id=$2 AND a.grade_level=e.grade_level AND a.section=e.section)`,args);
    const fail=(status,msg)=>{throw Object.assign(new Error(msg),{status});};
    const student=scope.rows[0];if(!student)fail(403,'This learner is outside your active advisory section.');
-   if(req.path.endsWith('/share'))await shareTerm(c,req,student);
+   const recordArgs=[schoolId,q.year,student.grade,student.section,q.student];
+   const program=await tuveraProgram(c,recordArgs);
+   const progress=await reportProgress(c,recordArgs,program);
+   if(req.path.endsWith('/share')){
+    if(program==='review'||(program&&progress.review.length))fail(409,'Review this learner’s program and subject mappings before sharing grades.');
+    const grades=program?progress.areas.filter(a=>Number.isInteger(a.terms[q.term-1]))
+      .map(a=>({subject:a.label,grade:a.terms[q.term-1]})):undefined;
+    await shareTerm(c,req,student,grades);
+   }
    else if(req.method==='POST'){
     if(![1,2,3].includes(q.term)||typeof q.remark!=='string'||q.remark.length>400||!Number.isInteger(q.revision)||q.revision<0)fail(400,'Choose a term and enter up to 400 characters.');
     const changed=await c.query(`INSERT INTO sf9_adviser_comments SELECT $1,$2,$3,$4,$5,1,$6 WHERE $7::integer=0 OR EXISTS
@@ -109,9 +137,8 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    }
    const comments=(await c.query('SELECT term,remark,revision FROM sf9_adviser_comments WHERE school_id=$1 AND year_id=$2 AND student_id=$3',[schoolId,q.year,q.student])).rows;
    res.set('Cache-Control','private, no-store');
-   const progress=await reportProgress(c,[schoolId,q.year,student.grade,student.section,q.student]);
    const months=(await c.query(`SELECT extract(month from s.reporting_month)::int AS "month",to_char(s.reporting_month,'YYYY-MM') AS period,s.revision,s.status,m.days,m.absent,m.present FROM sf2_submissions s JOIN sf9_attendance_months m USING(submission_id)
-     WHERE s.school_id=$1 AND s.grade_level=$2 AND s.section=$3 AND s.is_current AND m.student_id=$4 AND s.reporting_month BETWEEN date_trunc('month',$5::date) AND $6::date`,[schoolId,student.grade,student.section,q.student,student.start_date,student.end_date])).rows;
+     WHERE s.school_id=$1 AND s.grade_level=$2 AND s.section=$3 AND s.is_current AND s.reporting_month<=date_trunc('month',now() AT TIME ZONE 'Asia/Manila') AND m.student_id=$4 AND s.reporting_month BETWEEN date_trunc('month',$5::date) AND $6::date`,[schoolId,student.grade,student.section,q.student,student.start_date,student.end_date])).rows;
    if(!req.path.endsWith('/export')){const reports=await adviserStatus(c,[schoolId,q.year,q.student]);await c.query('COMMIT');return res.json({comments,reports,progress,months});}
    await c.query('COMMIT');
    const bytes=await workbook(student,progress,comments,months,req.auth.displayName);

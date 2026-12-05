@@ -179,6 +179,7 @@ async function mountEcr(reportOnly=false){
    appendTable(card,['Learning area','Term 1','Term 2','Term 3','Final grade','Remarks'],
     progress.areas.map(({label,terms,final})=>[label,...terms,final,final==null?'Pending':final>=75?'Passed':'Failed']));
    card.append(el('p','General average: '+(progress.average??'Pending grade or curriculum review')));
+   if(progress.notice)card.append(el('p',progress.notice));
    if(progress.review.length){
     card.append(el('h3','Subjects requiring curriculum review'));
     appendTable(card,['Subject','Term 1','Term 2','Term 3'],progress.review.map(entry=>[entry.subject,...entry.terms]));
