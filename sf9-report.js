@@ -4,10 +4,48 @@ const path=require('node:path');
 const Excel=require('exceljs');
 const Zip=require('jszip');
 const labels=['Filipino','English','Mathematics','Science','Araling Panlipunan','Values Education','TLE','MAPEH','Music and Arts','Physical Education and Health'];
-const aliases=[['filipino'],['english'],['math','mathematics'],['science'],['ap','araling panlipunan'],['values education','gmrc ve','gmrc values education','ve','esp'],['tle','epp tle','technology and livelihood education'],['mapeh'],['music and arts','music arts'],['physical education and health','pe and health','pe health']];
+const aliases=[['filipino'],['english'],['math','mathematics'],['science'],['ap','araling panlipunan'],['values education','gmrc ve','gmrc values education','ve','esp','es p','edukasyon sa pagpapakatao'],['tle','epp tle','technology and livelihood education','technology livelihood education'],['mapeh'],['music and arts','music arts'],['physical education and health','pe and health','pe health','physical education health']];
 function key(subject){return subject.toLowerCase().replace(/[^a-z0-9]+/g,' ').replace(/\b(?:grade|g)?\s*(?:7|8|9|10)\b/g,'').trim().replace(/\s+/g,' ');}
 const mean=xs=>xs.every(Number.isInteger)?Math.round(xs.reduce((a,b)=>a+b,0)/xs.length):null;
-async function workbook(student,grades,remarks,months,adviser){
+function learningProgress(entries){
+ const groups=labels.map(()=>[]);
+ const review=[];
+ for(const entry of entries){
+  const index=aliases.findIndex(names=>names.includes(key(entry.subject)));
+  if(index<0)review.push(entry);
+  else groups[index].push(entry);
+ }
+ const values=groups.map(group=>{
+  if(group.length===1)return group[0].terms.slice();
+  if(group.length>1)review.push(...group);
+  return [null,null,null];
+ });
+ const components=groups[8].length>0||groups[9].length>0;
+ if(components){
+  if(groups[7].length===1)review.push(groups[7][0]);
+  values[7]=values[8].map((grade,t)=>mean([grade,values[9][t]]));
+ }
+ const finals=values.map(mean);
+ const average=components&&!review.length?mean(finals.slice(0,8)):null;
+ return {areas:labels.map((label,i)=>({label,terms:values[i],final:finals[i]})),average,review};
+}
+async function reportProgress(client,args){
+ const result=await client.query(`WITH expected AS (
+   SELECT DISTINCT trim(coalesce(nullif(trim(subject_name),''),period_name)) subject,department_id
+   FROM class_periods WHERE school_id=$1 AND grade_level=$3 AND section=$4 AND active
+ ), submitted AS (
+   SELECT subject,department_id,term,(submitted->>$5)::int score FROM jhs_class_records
+   WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND section=$4 AND submitted ? $5
+ ), subjects AS (
+   SELECT * FROM expected UNION SELECT subject,department_id FROM submitted
+ )
+ SELECT s.subject,array_agg(g.score ORDER BY t.term) terms FROM subjects s
+ CROSS JOIN generate_series(1,3) t(term) LEFT JOIN submitted g
+ ON g.subject=s.subject AND g.department_id=s.department_id AND g.term=t.term
+ GROUP BY s.subject,s.department_id ORDER BY s.subject,s.department_id`,args);
+ return learningProgress(result.rows);
+}
+async function workbook(student,progress,remarks,months,adviser){
  const w=new Excel.Workbook();await w.xlsx.readFile(path.join(__dirname,'templates','SF9-G4-10.xlsx'));
  w.views=[{activeTab:0,firstSheet:0,visibility:'visible'}];
  const s=w.worksheets[0];
@@ -15,21 +53,23 @@ async function workbook(student,grades,remarks,months,adviser){
  if(s._rows.length>52)s._rows.length=52;
  const put=(cell,value)=>{s.getCell(cell).value=value??null;};
  for(const [cell,value] of Object.entries({B7:student.brand?.region,B8:student.brand?.division,B9:null,B10:student.brand?.address,B12:student.school,B15:'School Year '+student.year,B14:"LEARNER’S PERFORMANCE REPORT · DRAFT",C17:student.name,C18:student.lrn,I17:student.age,K17:student.sex,I18:student.grade,K18:student.section,H27:adviser,X40:adviser}))put(cell,value);
- const values=labels.map(()=>[null,null,null]);const seen=new Set(),extra=[];
- for(const g of grades){
-  const i=aliases.findIndex(a=>a.includes(key(g.subject))),slot=i+'-'+g.term;
-  if(i<0||seen.has(slot)){extra.push(g);if(i>=0)values[i][g.term-1]=null;continue;}
-  seen.add(slot);values[i][g.term-1]=g.grade;
- }
- for(let t=0;t<3;t++){if(values[8][t]!=null||values[9][t]!=null)values[7][t]=mean([values[8][t],values[9][t]]);}
- const finals=values.map(mean);
- values.forEach((v,i)=>{const r=32+i;v.forEach((n,t)=>put('FGH'[t]+r,n));put('I'+r,finals[i]);if(finals[i]!=null)put('J'+r,finals[i]>=75?'Passed':'Failed');});
- const average=extra.length?null:mean(finals.slice(0,8));put('I42',average);if(average!=null)put('J42',average>=75?'Passed':'Failed');
+ progress.areas.forEach(({terms,final},i)=>{
+  const row=32+i;
+  terms.forEach((grade,t)=>put('FGH'[t]+row,grade));
+  put('I'+row,final);
+  put('J'+row,final==null?null:final>=75?'Passed':'Failed');
+ });
+ put('I42',progress.average);
+ put('J42',progress.average==null?null:progress.average>=75?'Passed':'Failed');
  for(let t=1;t<=3;t++){const c=s.getCell('Q'+(11+t*4));const text=remarks.find(x=>x.term===t)?.remark;c.value='Term '+t+(text?'\n'+text:'');c.alignment={...c.alignment,vertical:'top',wrapText:true,shrinkToFit:true};}
  const totals=[0,0,0];const recorded=new Set();
  for(const m of months){const offset=(m.month+6)%12;if(offset>10||recorded.has(offset))continue;recorded.add(offset);[m.days,m.present,m.absent].forEach((v,i)=>{s.getCell([5,7,9][i],18+offset).value=v;totals[i]+=v;});}
  if(recorded.size===11)totals.forEach((v,i)=>put('AC'+[5,7,9][i],v));
- if(extra.length){const notes=w.addWorksheet('Subject review');notes.addRow(['Subject requiring review','Term','Submitted grade']);for(const g of grades)notes.addRow([g.subject,g.term,g.grade]);}
+ if(progress.review.length){
+  const notes=w.addWorksheet('Subject review');
+  notes.addRow(['Subject requiring review','Term 1','Term 2','Term 3']);
+  for(const entry of progress.review)notes.addRow([entry.subject,...entry.terms]);
+ }
  // ExcelJS rewrites the template image anchor with an attribute that is
  // invalid for oneCellAnchor. Keep the original drawing with its image link.
  const template=await Zip.loadAsync(await require('node:fs/promises').readFile(path.join(__dirname,'templates','SF9-G4-10.xlsx')));
@@ -69,12 +109,12 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    }
    const comments=(await c.query('SELECT term,remark,revision FROM sf9_adviser_comments WHERE school_id=$1 AND year_id=$2 AND student_id=$3',[schoolId,q.year,q.student])).rows;
    res.set('Cache-Control','private, no-store');
-   if(!req.path.endsWith('/export')){const reports=await adviserStatus(c,[schoolId,q.year,q.student]);await c.query('COMMIT');return res.json({comments,reports});}
-   const grades=(await c.query(`SELECT subject,term,(submitted->>$5)::int grade FROM jhs_class_records WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND section=$4 AND submitted ? $5`,[schoolId,q.year,student.grade,student.section,q.student])).rows;
+   const progress=await reportProgress(c,[schoolId,q.year,student.grade,student.section,q.student]);
+   if(!req.path.endsWith('/export')){const reports=await adviserStatus(c,[schoolId,q.year,q.student]);await c.query('COMMIT');return res.json({comments,reports,progress});}
    const months=(await c.query(`SELECT extract(month from s.reporting_month)::int AS "month",m.days,m.absent,m.present FROM sf2_submissions s JOIN sf9_attendance_months m USING(submission_id)
      WHERE s.school_id=$1 AND s.grade_level=$2 AND s.section=$3 AND s.is_current AND m.student_id=$4 AND s.reporting_month BETWEEN date_trunc('month',$5::date) AND $6::date`,[schoolId,student.grade,student.section,q.student,student.start_date,student.end_date])).rows;
    await c.query('COMMIT');
-   const bytes=await workbook(student,grades,comments,months,req.auth.displayName);
+   const bytes=await workbook(student,progress,comments,months,req.auth.displayName);
    res.set('Content-Disposition','attachment; filename="SF9-Grade-Report.xlsx"');res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(Buffer.from(bytes));
   }catch(e){await c.query('ROLLBACK');res.status(e.status||(['23505','40001'].includes(e.code)?409:500)).json({error:e.status?e.message:['23505','40001'].includes(e.code)?'Another change was saved. Refresh the learner.':'Could not prepare this learner’s SF9.'});}finally{c.release();}
  }
@@ -82,4 +122,4 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
  app.post('/api/jhs-ecr/sf9/share',...auth,route);
  app.get('/api/jhs-ecr/sf9/comments',...auth,route);app.post('/api/jhs-ecr/sf9/comments',...auth,route);app.get('/api/jhs-ecr/sf9/export',...auth,route);
 }
-module.exports={register,workbook};
+module.exports={register,workbook,learningProgress};
