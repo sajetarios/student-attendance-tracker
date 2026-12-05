@@ -1,5 +1,5 @@
 # AttendiGo authoritative architecture registry
-Baseline inspected: production commit 8712051f16a4fd750acb663c3bc8759b7f390d3c (2026-12-04). Reinspect current code before edits; update this registry when ownership changes.
+Baseline inspected: production commit de366f913085f5fbd954a3012595a4dd9815c4fd (2026-12-05). Reinspect current code before edits; update this registry when ownership changes. The following supplemental inventory is a source review, not a certification of all workflows.
 
 | Domain | Existing authoritative records / implementation |
 |---|---|
@@ -34,3 +34,21 @@ The ECR consumes existing subjects, enrolled learners and teacher assignments; S
 - Future/closed school years require versioned policies, not automatic reuse of a 2026 rule.
 
 Treat these as release gates, not as a claim that all are implemented or tested.
+
+## Academic and offline integration inventory
+
+| Capability | Current authority and dependency | Authorization boundary | Offline disposition / required evidence |
+|---|---|---|---|
+| ECR class list, activity scores and submission | jhs-ecr.js; active school year, enrollment, class_periods, teacher_period_assignments; jhs_class_records; public/jhs-grade-policy.js | Assigned teacher writes; department head confirms rule within department; adviser roster only when assigned | Online-only API currently. A disconnected write must not be treated as saved or queued. Future draft support requires scoped encrypted snapshots, rule version, revisions, outbox receipts and server revalidation. Submission remains online. |
+| Grade calculations and projection | public/jhs-grade-policy.js is shared with the server; confirmed weights and workbook rounding | Official results from saved scores and applicable rules; projections never submit | Pure calculation can run without network when supplied valid data; this is not offline grade encoding. Test missing vs zero, official vs what-if and rule staleness before enabling drafts. |
+| SF9 preview, print and workbook | sf9-report.js; submitted ECR records, current submitted SF2, school document branding; school_users for unique active Principal and authenticated adviser | Assigned adviser for active enrolled learner; tenant-scoped query | Online-only; preview and workbook should agree. Missing or ambiguous head stays unassigned, not guessed. Draft output does not imply approval or issuance. |
+| Parent grade review | sf9-parent-review.js; versioned parent reports and receipts | Approved linked guardian and server confirmation | Publication and acknowledgment require online authorization; test existing parent portal and receipt history. |
+| Gate, teacher/student attendance | offline authorization lease, scoped snapshots, offline sync, receipts and attendance reconciliation | Signed identity/device grants; server rechecks tenant, role, schedule and operation | Existing offline design; reverify native iOS/iPadOS cold reopen, replay, conflicts and revocation on exact candidate. |
+| Calendar, timetable and DTR | suspension-policy.js, scheduling and Form 48 reconciliation services | Existing principal/DH/teacher/gatekeeper scopes | Only provisioned, authorized offline data is eligible; verify current policy and last sync. No offline privileged approval. |
+| Other dashboards, toolkit and reports | Existing role shell, classroom activity routes, report generators | Existing role and feature grants | Offline behavior is unverified for individual new tools; do not advertise it until tested. Live activities, account and permission changes require server confirmation. |
+
+### Pending architecture reconciliation
+
+- ECR records and rules still contain subject-name keys. Resolve them against stable existing catalog identifiers using tenant-scoped, read-only reconciliation first. Ambiguous mappings must remain reviewable; preserve historical names, prior submissions and revisions. No migration in this initial candidate.
+- Staging and production must run the exact intended code and their own databases before comparing authenticated behavior. A passing synthetic backup test does not prove restoration of a production backup.
+- Verify all eight roles, browser/device acceptance, existing attendance and DTR exception logic, offline sync and official academic reports on the candidate. Do not treat this inventory as completion of the requested comprehensive refinement.

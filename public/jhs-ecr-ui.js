@@ -92,13 +92,22 @@ async function mountEcr(reportOnly=false){
  async function staffRequest(url,options={}){
   const headers=new Headers(options.headers);
   headers.set('X-Attendigo-Queue-Owner',owner);
-  return fetch(url,{...options,headers,credentials:'same-origin',cache:'no-store'});
+  try{return await fetch(url,{...options,headers,credentials:'same-origin',cache:'no-store'});}
+  catch{
+   if(options.method==='POST')throw Error('The save could not be confirmed. Reconnect and reopen the record to check it before retrying. Offline academic changes are not queued.');
+   throw Error('Could not reach AttendiGo. Connect to the internet and retry. Academic records currently require an online connection.');
+  }
  }
  const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
  function field(parent,title,node){const label=el('label',title);label.append(node);parent.append(label);return node;}
  function select(parent,title,options){const s=el('select');for(const [i,t] of options.entries()){const o=el('option',t);o.value=i;s.append(o);}return field(parent,title,s);}
  function button(parent,title,fn){const b=el('button',title);b.className='outline-button';parent.append(b);b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){msg.textContent=e.message;}finally{b.disabled=false;}};return b;}
- async function api(path,body){const r=await staffRequest('/api/jhs-ecr/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error||'Unable to open this record.');return j;}
+ async function api(path,body){
+  const r=await staffRequest('/api/jhs-ecr/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
+  let j;try{j=await r.json();}catch{throw Error(body?'The save could not be confirmed. Reopen the record before retrying.':'Academic records are temporarily unavailable. Reconnect and retry.');}
+  if(!r.ok)throw Error(j?.error||'Unable to open this record.');
+  return j;
+ }
  function input(type,value){const n=el('input');n.type=type;n.value=value??'';return n;}
  function table(labels){
   const t=el('table'),row=t.createTHead().insertRow();
@@ -147,7 +156,7 @@ async function mountEcr(reportOnly=false){
   const record=await api('record?'+new URLSearchParams({...key(rows[0]),term:1}));
   if(seq!==sequence)return;
   const roster=record.roster||[];
-  let progress=null;
+  let progress=null,signatories=null;
   let submittedMonths=[];
   work.hidden=false;msg.textContent='';
   const header=el('header');header.className='ecr-subject';
@@ -224,7 +233,13 @@ async function mountEcr(reportOnly=false){
     const comment=saved.get(JSON.stringify([learner.id,t]))?.remark;
     if(comment)card.append(el('p','Term '+t+' · '+comment));
    }
-   card.append(el('p','Class adviser: ____________________'),el('p','School head: ____________________'),el('p','Parent / guardian: ____________________'));
+   const signatures=el('dl');signatures.className='sf9-details sf9-signatories';
+   for(const [label,value] of [['Class adviser',signatories?.adviser||'Not available'],['School head',signatories?.schoolHead||'Not available'],['Parent / guardian','____________________']]){
+    const item=el('div');item.append(el('dt',label),el('dd',value));signatures.append(item);
+   }
+   card.append(signatures);
+   if(signatories?.schoolHeadStatus==='missing')card.append(el('p','School head not configured. Ask the School Admin to verify the active Principal account.'));
+   if(signatories?.schoolHeadStatus==='ambiguous')card.append(el('p','More than one active Principal account. Ask the School Admin to verify the school head.'));
   }
   const desk=el('div');desk.className='sf9-desk';tools.after(desk);
   const editor=el('div');editor.className='sf9-editor';desk.append(editor);editor.append(el('h3','Adviser comment'));
@@ -254,13 +269,13 @@ async function mountEcr(reportOnly=false){
   const commentKey=()=>JSON.stringify([learnerId(),Number(commentTerm.value)+1]);
   function showRemark(){remark.value=saved.get(commentKey())?.remark||'';dirty=false;showReceipt();}
   async function loadRemarks(){
-   progress=null;render();loaded=false;reports=[];showReceipt();remark.disabled=true;const student=learnerId();
+   progress=null;signatories=null;submittedMonths=[];render();loaded=false;reports=[];showReceipt();remark.disabled=true;const student=learnerId();
    try{
     const data=await api('sf9/comments?'+new URLSearchParams({year:year.id,student}));
     if(seq!==sequence||student!==learnerId())return;
     for(let t=1;t<=3;t++)saved.delete(JSON.stringify([student,t]));
     for(const c of data.comments)saved.set(JSON.stringify([student,c.term]),c);
-    progress=data.progress;submittedMonths=data.months||[];reports=data.reports||[];loaded=true;remark.disabled=false;showRemark();render();
+    progress=data.progress;signatories=data.signatories||null;submittedMonths=data.months||[];reports=data.reports||[];loaded=true;remark.disabled=false;showRemark();render();
    }catch(e){if(seq===sequence&&student===learnerId())notice.textContent=e.message;}
   }
   remark.oninput=()=>{dirty=true;};
@@ -272,6 +287,7 @@ async function mountEcr(reportOnly=false){
    if(seq!==sequence||student!==learnerId())return;
    for(const c of data.comments)saved.set(JSON.stringify([student,c.term]),c);
    if(id===commentKey()&&remark.value===text)dirty=false;
+   signatories=data.signatories||signatories;
    notice.textContent='Comment saved for Term '+term+'.';render();
   });
   button(actions,'Download SF9 Excel',async()=>{
