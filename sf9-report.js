@@ -110,9 +110,9 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    const comments=(await c.query('SELECT term,remark,revision FROM sf9_adviser_comments WHERE school_id=$1 AND year_id=$2 AND student_id=$3',[schoolId,q.year,q.student])).rows;
    res.set('Cache-Control','private, no-store');
    const progress=await reportProgress(c,[schoolId,q.year,student.grade,student.section,q.student]);
-   if(!req.path.endsWith('/export')){const reports=await adviserStatus(c,[schoolId,q.year,q.student]);await c.query('COMMIT');return res.json({comments,reports,progress});}
-   const months=(await c.query(`SELECT extract(month from s.reporting_month)::int AS "month",m.days,m.absent,m.present FROM sf2_submissions s JOIN sf9_attendance_months m USING(submission_id)
+   const months=(await c.query(`SELECT extract(month from s.reporting_month)::int AS "month",to_char(s.reporting_month,'YYYY-MM') AS period,s.revision,s.status,m.days,m.absent,m.present FROM sf2_submissions s JOIN sf9_attendance_months m USING(submission_id)
      WHERE s.school_id=$1 AND s.grade_level=$2 AND s.section=$3 AND s.is_current AND m.student_id=$4 AND s.reporting_month BETWEEN date_trunc('month',$5::date) AND $6::date`,[schoolId,student.grade,student.section,q.student,student.start_date,student.end_date])).rows;
+   if(!req.path.endsWith('/export')){const reports=await adviserStatus(c,[schoolId,q.year,q.student]);await c.query('COMMIT');return res.json({comments,reports,progress,months});}
    await c.query('COMMIT');
    const bytes=await workbook(student,progress,comments,months,req.auth.displayName);
    res.set('Content-Disposition','attachment; filename="SF9-Grade-Report.xlsx"');res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(Buffer.from(bytes));

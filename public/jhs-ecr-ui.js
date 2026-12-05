@@ -132,6 +132,7 @@ async function mountEcr(reportOnly=false){
   if(seq!==sequence)return;
   const roster=record.roster||[];
   let progress=null;
+  let submittedMonths=[];
   work.hidden=false;msg.textContent='';
   const header=el('header');header.className='ecr-subject';
   const identity=el('div');identity.append(el('p',rows[0].grade+' · '+rows[0].section+' · '+year.label),el('h2','SF9 Reports'));
@@ -157,7 +158,9 @@ async function mountEcr(reportOnly=false){
    for(const v of values){const tr=body.insertRow();for(const cell of v)tr.insertCell().textContent=cell??'—';}
    sc.append(t);parent.append(sc);
   }
+  const preparation=el('section');shell.append(preparation);
   function render(){
+   preparation.replaceChildren();
    const learner=roster[Number(pick.value)];
    if(!learner)return;
    card.replaceChildren();
@@ -181,7 +184,12 @@ async function mountEcr(reportOnly=false){
     appendTable(card,['Subject','Term 1','Term 2','Term 3'],progress.review.map(entry=>[entry.subject,...entry.terms]));
    }
    card.append(el('p','A blank grade is awaiting submission or review. Final grades require all three terms.'));
-   card.append(el('h3','Attendance record · SF2 preparation'));
+   card.append(el('h3','Attendance from submitted SF2 records'));
+   if(submittedMonths.length){
+    appendTable(card,['Month','School days','Present','Absent','SF2 submission'],
+     submittedMonths.map(m=>[m.period,m.days,m.present,m.absent,(m.status==='COLLECTED'?'Collected':'Submitted')+' · Revision '+m.revision]));
+   }else card.append(el('p','No submitted monthly attendance totals are available for this learner.'));
+   if(attendance.size)preparation.append(el('h3','SF2 preparation for adviser review'));
    const result=[];
    for(const m of months){
     const data=attendance.get(m.id);
@@ -192,8 +200,8 @@ async function mountEcr(reportOnly=false){
     const absent=days.filter(x=>x.state==='ABSENT').length;
     result.push([m.name,days.length,present,absent,days.length-present-absent]);
    }
-   appendTable(card,['Month','Elapsed report days','Confirmed present','Confirmed absent','Unresolved'],result);
-   card.append(el('p','Attendance is a preparation summary, not a certified SF2. Future and current-day attendance are excluded. Unresolved attendance is never counted as absent. Verify the actual school calendar, enrollment dates and approved SF2 before issuance.'));
+   if(attendance.size)appendTable(preparation,['Month','Elapsed report days','Confirmed present','Confirmed absent','Unresolved'],result);
+   if(attendance.size)preparation.append(el('p','Attendance is a preparation summary, not a certified SF2. Future and current-day attendance are excluded. Unresolved attendance is never counted as absent. Verify the actual school calendar, enrollment dates and approved SF2 before issuance.'));
    card.append(el('h3','Teacher’s comments / remarks'));
    for(let t=1;t<=3;t++){
     const comment=saved.get(JSON.stringify([learner.id,t]))?.remark;
@@ -235,7 +243,7 @@ async function mountEcr(reportOnly=false){
     if(seq!==sequence||student!==learnerId())return;
     for(let t=1;t<=3;t++)saved.delete(JSON.stringify([student,t]));
     for(const c of data.comments)saved.set(JSON.stringify([student,c.term]),c);
-    progress=data.progress;reports=data.reports||[];loaded=true;remark.disabled=false;showRemark();render();
+    progress=data.progress;submittedMonths=data.months||[];reports=data.reports||[];loaded=true;remark.disabled=false;showRemark();render();
    }catch(e){if(seq===sequence&&student===learnerId())notice.textContent=e.message;}
   }
   remark.oninput=()=>{dirty=true;};
@@ -258,7 +266,7 @@ async function mountEcr(reportOnly=false){
    const link=el('a');link.href=url;link.download='SF9-'+student.replace(/[^a-zA-Z0-9_-]/g,'_')+'.xlsx';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
   });
   loadRemarks();
-  const loadAttendance=button(actions,'Load SF2 attendance',async()=>{
+  const loadAttendance=button(actions,'Review attendance preparation',async()=>{
    if(loading)return;loading=true;notice.textContent='Loading reconciled attendance…';
    try{
     let failed=0;
