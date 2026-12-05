@@ -1,6 +1,6 @@
 'use strict';
 const {shareTerm,adviserStatus,registerParentReview}=require('./sf9-parent-review');
-const {tuveraProgram,tuveraProgress,isSpjSubject}=require('./sf9-tuvera');
+const {tuveraProgram,tuveraProgress,hasFixedReportArea}=require('./sf9-tuvera');
 const {readRules,registerTlePolicy}=require('./sf9-tle-policy');
 const path=require('node:path');
 const Excel=require('exceljs');
@@ -9,12 +9,12 @@ const labels=['Filipino','English','Mathematics','Science','Araling Panlipunan',
 const aliases=[['filipino'],['english'],['math','mathematics'],['science'],['ap','araling panlipunan'],['values education','gmrc ve','gmrc values education','ve','esp','es p','edukasyon sa pagpapakatao'],['tle','epp tle','technology and livelihood education','technology livelihood education'],['mapeh'],['music and arts','music arts'],['physical education and health','pe and health','pe health','physical education health']];
 function key(subject){return subject.toLowerCase().replace(/[^a-z0-9]+/g,' ').replace(/\b(?:grade|g)?\s*(?:7|8|9|10)\b/g,'').trim().replace(/\s+/g,' ');}
 const mean=xs=>xs.every(Number.isInteger)?Math.round(xs.reduce((a,b)=>a+b,0)/xs.length):null;
-function learningProgress(entries){
+function learningProgress(entries,acceptArea=()=>true){
  const groups=labels.map(()=>[]);
  const review=[];
  for(const entry of entries){
   const index=aliases.findIndex(names=>names.includes(key(entry.subject)));
-  if(index<0)review.push(entry);
+  if(index<0||!acceptArea(labels[index],entry))review.push(entry);
   else groups[index].push(entry);
  }
  const values=groups.map(group=>{
@@ -110,7 +110,7 @@ async function workbook(student,progress,remarks,months,adviser){
 function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
  registerTlePolicy(app,pool,[authenticateSchoolClient,requireSchoolRoles('SCHOOL_ADMIN')],subject=>{
   const area=aliases.findIndex(names=>names.includes(key(subject.name)));
-  return !isSpjSubject(subject.id)&&(area===6||area===-1);
+  return !hasFixedReportArea(subject.id)&&(area===6||area===-1);
  });
  const auth=[authenticateSchoolClient,requireSchoolRoles('TEACHER')];
  async function route(req,res){

@@ -5,7 +5,7 @@ const Excel=require('exceljs');
 const {learningProgress,workbook}=require('../sf9-report');
 
 const curriculum=['Filipino','English','Mathematics','Science','Araling Panlipunan','Values Education','TLE','Music and Arts','Physical Education and Health'];
-function complete(){return curriculum.map(subject=>({subject,terms:[86,88,90]}));}
+function complete(){return curriculum.map(subject=>({subject,catalog_id:subject==='English'?'6d528086-36cc-47ea-a977-8738730310c6':null,terms:[86,88,90]}));}
 
 test('export preserves every preview grade, MAPEH consolidation and general average',async()=>{
  const subjects=complete();
@@ -122,4 +122,15 @@ test('full-year average requires explicit approval, complete components and all 
  assert.equal(tuveraProgress(entries,'spj',learningProgress,[issued,issued,{...issued,allAreas:false}]).average,null);
  entries[0].terms[1]=null;
  assert.equal(tuveraProgress(entries,'spj',learningProgress,[issued,issued,issued]).average,null);
+});
+
+test('Tuvera maps the two pilot English courses by catalog identity after a rename',()=>{
+ const english={...complete()[1],subject:'Renamed regular course'};
+ const advanced={...programCourses[1],subject:'Renamed program course'};
+ const entries=[english,advanced,{subject:'English 8',catalog_id:null,terms:[99,null,null]}];
+ const report=tuveraProgress(entries,'spj',learningProgress);
+ assert.deepEqual(report.areas.find(area=>area.label==='English').terms,english.terms);
+ assert.deepEqual(report.areas.find(area=>area.label==='Advanced English').terms,advanced.terms);
+ assert.deepEqual(report.review,[entries[2]]);
+ assert.equal(report.average,null);
 });

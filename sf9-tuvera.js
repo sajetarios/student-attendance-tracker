@@ -2,6 +2,7 @@
 
 // Verified MNCHS catalog and enrollment identities for the reviewed 2026–27 report.
 const {scope}=require('./sf9-tle-policy');
+const englishId='6d528086-36cc-47ea-a977-8738730310c6';
 const subjects=new Map([
  ['5f1214e4-37ba-4778-a933-b922b3dadd4a','Journalism 8'],
  ['ac6023c4-93d4-4c9c-905f-bb5a0c4a27f3','Advanced English']
@@ -25,6 +26,10 @@ function tuveraProgress(entries,program,regularProgress,rules=[null,null,null]){
  const review=[];
  for(const entry of entries){
   const label=subjects.get(entry.catalog_id);
+  if(entry.catalog_id===englishId){
+   ordinary.push({...entry,subject:'English'});
+   continue;
+  }
   if(!label){ordinary.push(entry);continue;}
   if(program==='regular'){
    if(entry.terms.some(Number.isInteger))review.push(entry);
@@ -48,7 +53,8 @@ function tuveraProgress(entries,program,regularProgress,rules=[null,null,null]){
    if(outside.some(Number.isInteger))review.push({...entry,terms:outside});
   }
  }
- const report=regularProgress(ordinary.filter(entry=>!mapped.includes(entry)));
+ const report=regularProgress(ordinary.filter(entry=>!mapped.includes(entry)),
+  (label,entry)=>label!=='English'||entry.catalog_id===englishId);
  report.review.push(...review);
  if(program==='spj'){
   const areas=[];
@@ -78,4 +84,4 @@ function tuveraProgress(entries,program,regularProgress,rules=[null,null,null]){
  if(report.notice||report.review.length)report.average=null;
  return report;
 }
-module.exports={tuveraProgram,tuveraProgress,isSpjSubject:id=>subjects.has(id)};
+module.exports={tuveraProgram,tuveraProgress,hasFixedReportArea:id=>id===englishId||subjects.has(id)};
