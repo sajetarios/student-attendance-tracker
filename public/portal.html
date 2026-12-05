@@ -2546,6 +2546,20 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 
         <section id="academicAdminWorkspace" class="view-panel" hidden>
           <div class="page-heading"><div><span class="eyebrow muted">ACADEMIC ADMINISTRATION</span><h2>School Years & Special Programs</h2><p>Manage school-year setup, learner enrollment, and primary special-program assignments.</p></div></div>
+          <details id="sf9TlePolicy" class="surface-card academic-admin-card" hidden>
+            <summary>SPJ Tuvera SF9 · TLE reporting</summary>
+            <p>Grade 8 · SY 2026–2027. Confirm a rule when the school receives the issued memo.</p>
+            <p data-rules role="status"></p>
+            <form class="form-grid" method="post">
+              <label>TLE class record<select name="subjectId" required></select></label>
+              <label>First applicable term<select name="firstTerm"><option>1</option><option>2</option><option>3</option></select></label>
+              <label>Last applicable term<select name="lastTerm"><option>1</option><option>2</option><option selected>3</option></select></label>
+              <label>Issued memo reference<input name="memo" maxlength="250" required></label>
+              <label><input name="allAreas" type="checkbox"> The memo confirms that all listed learning areas count once in the annual average, with MAPEH counted once.</label>
+              <button type="submit" class="primary-button">Confirm TLE reporting rule</button>
+            </form>
+            <p data-feedback role="status"></p>
+          </details>
           <article class="surface-card academic-admin-card" id="specialProgramReviewPanel">
             <div class="section-toolbar"><div><h3>1 · Pending special-program approvals</h3><p>Review requests from Department Heads and Class Advisers first. If an assignment was already made directly, approving its matching request closes it without writing a duplicate.</p></div><button type="button" id="specialProgramReviewRefresh" class="outline-button">Refresh requests</button></div>
             <p id="specialProgramReviewFeedback" role="status" class="inline-feedback"></p>
@@ -2875,7 +2889,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/department-dashboard-v2.js?v=2" defer></script>
   <script src="/teacher-dashboard.js?v=1" defer></script>
   <script src="/jhs-grade-policy.js?v=1" defer></script>
-  <script src="/jhs-ecr-ui.js?v=sf9-reports-8" defer></script>
+  <script src="/jhs-ecr-ui.js?v=sf9-reports-9" defer></script>
   <script src="/teacher-teaching-overview.js?v=4" defer></script>
   <script src="/form48-report.js?v=28" defer></script>
   <script src="/form48-intelligence.js?v=6" defer></script>

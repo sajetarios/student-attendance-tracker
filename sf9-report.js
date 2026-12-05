@@ -1,6 +1,7 @@
 'use strict';
 const {shareTerm,adviserStatus,registerParentReview}=require('./sf9-parent-review');
-const {tuveraProgram,tuveraProgress}=require('./sf9-tuvera');
+const {tuveraProgram,tuveraProgress,isSpjSubject}=require('./sf9-tuvera');
+const {readRules,registerTlePolicy}=require('./sf9-tle-policy');
 const path=require('node:path');
 const Excel=require('exceljs');
 const Zip=require('jszip');
@@ -54,7 +55,7 @@ async function reportProgress(client,args,program){
  CROSS JOIN generate_series(1,3) t(term) LEFT JOIN submitted g
  ON g.subject=s.subject AND g.department_id=s.department_id AND g.term=t.term
  GROUP BY s.subject,s.department_id ORDER BY s.subject,s.department_id`,[...args,Boolean(program)]);
- return program?tuveraProgress(result.rows,program,learningProgress):learningProgress(result.rows);
+ return program?tuveraProgress(result.rows,program,learningProgress,program==='spj'?await readRules(client):undefined):learningProgress(result.rows);
 }
 async function workbook(student,progress,remarks,months,adviser){
  const w=new Excel.Workbook();await w.xlsx.readFile(path.join(__dirname,'templates','SF9-G4-10.xlsx'));
@@ -65,15 +66,18 @@ async function workbook(student,progress,remarks,months,adviser){
  const put=(cell,value)=>{s.getCell(cell).value=value??null;};
  for(const [cell,value] of Object.entries({B7:student.brand?.region,B8:student.brand?.division,B9:null,B10:student.brand?.address,B12:student.school,B15:'School Year '+student.year,B14:"LEARNER’S PERFORMANCE REPORT · DRAFT",C17:student.name,C18:student.lrn,I17:student.age,K17:student.sex,I18:student.grade,K18:student.section,H27:adviser,X40:adviser}))put(cell,value);
  const averageRow=32+progress.areas.length;
- if(averageRow===43){
+ if(averageRow>42){
   for(const range of ['B42:H43','I42:I43','J42:K43'])s.unMergeCells(range);
-  for(let col=2;col<=11;col++)s.getCell(42,col).style={...s.getCell(41,col).style};
-  for(const range of ['B42:E42','J42:K42','B43:H43','J43:K43'])s.mergeCells(range);
-  put('B43','General Average');
+  for(let row=42;row<averageRow;row++){
+   for(let col=2;col<=11;col++)s.getCell(row,col).style={...s.getCell(41,col).style};
+   s.mergeCells('B'+row+':E'+row);s.mergeCells('J'+row+':K'+row);
+  }
+  s.mergeCells('B'+averageRow+':H'+averageRow);s.mergeCells('J'+averageRow+':K'+averageRow);
+  put('B'+averageRow,'General Average');
  }
  progress.areas.forEach(({label,terms,final},i)=>{
   const row=32+i;
-  if(averageRow===43&&i>=6)put('B'+row,label);
+  if(averageRow>42&&i>=6)put('B'+row,label);
   terms.forEach((grade,t)=>put('FGH'[t]+row,grade));
   put('I'+row,final);
   put('J'+row,final==null?null:final>=75?'Passed':'Failed');
@@ -84,8 +88,9 @@ async function workbook(student,progress,remarks,months,adviser){
  const totals=[0,0,0];const recorded=new Set();
  for(const m of months){const offset=(m.month+6)%12;if(offset>10||recorded.has(offset))continue;recorded.add(offset);[m.days,m.present,m.absent].forEach((v,i)=>{s.getCell([5,7,9][i],18+offset).value=v;totals[i]+=v;});}
  if(recorded.size===11)totals.forEach((v,i)=>put('AC'+[5,7,9][i],v));
- if(progress.review.length||progress.notice){
+ if(progress.review.length||progress.notice||progress.policy){
   const notes=w.addWorksheet('Subject review');
+  if(progress.policy)notes.addRow([progress.policy]);
   if(progress.notice)notes.addRow([progress.notice]);
   notes.addRow(['Subject requiring review','Term 1','Term 2','Term 3']);
   for(const entry of progress.review)notes.addRow([entry.subject,...entry.terms]);
@@ -103,6 +108,10 @@ async function workbook(student,progress,remarks,months,adviser){
  return output.generateAsync({type:'nodebuffer',compression:'DEFLATE'});
 }
 function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
+ registerTlePolicy(app,pool,[authenticateSchoolClient,requireSchoolRoles('SCHOOL_ADMIN')],subject=>{
+  const area=aliases.findIndex(names=>names.includes(key(subject.name)));
+  return !isSpjSubject(subject.id)&&(area===6||area===-1);
+ });
  const auth=[authenticateSchoolClient,requireSchoolRoles('TEACHER')];
  async function route(req,res){
   const q=req.method==='POST'?req.body:req.query;

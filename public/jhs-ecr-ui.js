@@ -179,6 +179,7 @@ async function mountEcr(reportOnly=false){
    appendTable(card,['Learning area','Term 1','Term 2','Term 3','Final grade','Remarks'],
     progress.areas.map(({label,terms,final})=>[label,...terms,final,final==null?'Pending':final>=75?'Passed':'Failed']));
    card.append(el('p','General average: '+(progress.average??'Pending grade or curriculum review')));
+   if(progress.policy)card.append(el('p','TLE reporting memo: '+progress.policy));
    if(progress.notice)card.append(el('p',progress.notice));
    if(progress.review.length){
     card.append(el('h3','Subjects requiring curriculum review'));
@@ -742,3 +743,53 @@ document.addEventListener('attendigo:open-ecr',openEcr);
 document.addEventListener('attendigo:open-sf9',openSf9);
 if(document.getElementById('ecrView')?.hidden===false)openEcr();
 if(document.getElementById('sf9View')?.hidden===false)openSf9();
+
+async function mountSf9TleSettings(){
+ const panel=document.getElementById('sf9TlePolicy');
+ const workspace=document.getElementById('academicAdminWorkspace');
+ if(!panel||!workspace)return;
+ const staff=await window.attendigoStaffIdentity;
+ if(staff?.role!=='SCHOOL_ADMIN')return;
+ const form=panel.querySelector('form');
+ const feedback=panel.querySelector('[data-feedback]');
+ const path='/api/jhs-ecr/sf9/tle-policy';
+ async function refresh(){
+  const response=await fetch(path,{cache:'no-store'});
+  if(!response.ok)throw Error('Could not load the TLE reporting settings. Reopen School Years & Special Programs to retry.');
+  const data=await response.json();
+  panel.hidden=!data.available;
+  if(panel.hidden)return;
+  const subject=form.elements.subjectId;
+  subject.replaceChildren(new Option('Choose the contextualized TLE subject',''));
+  for(const row of data.subjects)subject.add(new Option(row.name+' · '+row.department,row.id));
+  panel.querySelector('[data-rules]').textContent=data.rules.map((rule,i)=>{
+   if(!rule)return 'Term '+(i+1)+' · Awaiting memo';
+   const name=data.subjects.find(row=>row.id===rule.subjectId)?.name||'Previously confirmed catalog subject';
+   return 'Term '+(i+1)+' · '+name+' · '+rule.memo;
+  }).join(' | ');
+  subject.disabled=!data.subjects.length;
+  form.querySelector('button').disabled=!data.subjects.length;
+  if(!data.subjects.length)feedback.textContent='First add or activate the contextualized TLE subject in the existing subject catalog.';
+ }
+ async function load(){
+  if(workspace.hidden)return;
+  try{await refresh();}catch(e){panel.hidden=false;feedback.textContent=e.message;}
+ }
+ new MutationObserver(load).observe(workspace,{attributes:true,attributeFilter:['hidden']});
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  const fields=form.elements;
+  const rule={subjectId:fields.subjectId.value,firstTerm:Number(fields.firstTerm.value),lastTerm:Number(fields.lastTerm.value),
+   memo:fields.memo.value.trim(),allAreas:fields.allAreas.checked};
+  if(rule.lastTerm<rule.firstTerm){feedback.textContent='Choose an ending term on or after the first term.';return;}
+  const button=form.querySelector('button');button.disabled=true;
+  try{
+   if(!await window.AppDialog.confirm('Apply '+fields.subjectId.selectedOptions[0].text+' to Terms '+rule.firstTerm+'–'+rule.lastTerm+' under '+rule.memo+'? Confirmed terms are locked.'))return;
+   const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(rule)});
+   const result=await response.json();if(!response.ok)throw Error(result.error||'Could not save the reporting rule.');
+   await refresh();feedback.textContent='TLE reporting rule saved.';
+  }catch(e){feedback.textContent=e.message;}finally{button.disabled=false;}
+ };
+ await load();
+}
+mountSf9TleSettings();

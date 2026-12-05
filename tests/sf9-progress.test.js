@@ -95,3 +95,31 @@ test('regular learners require TLE and scheduled SPJ subjects do not block their
  assert.equal(conflicting.average,null);
  assert.equal(conflicting.review.length,2);
 });
+
+test('contextualized TLE follows covered terms and never substitutes a projected annual grade',async()=>{
+ const entry={catalog_id:'school-tle',subject:'ICT for journalists',terms:[null,88,92]};
+ const records=[...complete().filter(c=>c.subject!=='TLE'),...programCourses,entry];
+ const issued={subjectId:'school-tle',memo:'Synthetic test memo',allAreas:true};
+ const report=tuveraProgress(records,'spj',learningProgress,[null,issued,issued]);
+ assert.deepEqual(report.areas.find(a=>a.label==='TLE'),{label:'TLE',terms:[null,88,92],final:null});
+ assert.equal(report.average,null);
+ const book=new Excel.Workbook();
+ await book.xlsx.load(await workbook({},report,[],[],'Adviser'));
+ const sheet=book.worksheets[0];
+ assert.equal(sheet.getCell('B40').value,'TLE');
+ assert.deepEqual(['F40','G40','H40','I40'].map(c=>sheet.getCell(c).value),[null,88,92,null]);
+ assert.equal(sheet.getCell('B44').value,'General Average');
+ assert.equal(sheet.getCell('I44').value,null);
+ assert.equal(sheet.getCell('B45').value,'PERFORMANCE DESCRIPTORS');
+});
+
+test('full-year average requires explicit approval, complete components and all course finals',()=>{
+ const issued={subjectId:'school-tle',memo:'Synthetic test memo',allAreas:true};
+ const base=complete().filter(c=>c.subject!=='TLE');
+ const entries=[...base,...programCourses.map(c=>({...c,terms:[98,98,98]})),{catalog_id:'school-tle',subject:'ICT for journalists',terms:[88,88,88]}];
+ const report=tuveraProgress(entries,'spj',learningProgress,[issued,issued,issued]);
+ assert.equal(report.average,90);
+ assert.equal(tuveraProgress(entries,'spj',learningProgress,[issued,issued,{...issued,allAreas:false}]).average,null);
+ entries[0].terms[1]=null;
+ assert.equal(tuveraProgress(entries,'spj',learningProgress,[issued,issued,issued]).average,null);
+});
