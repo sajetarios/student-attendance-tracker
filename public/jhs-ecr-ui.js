@@ -105,9 +105,25 @@ async function mountEcr(reportOnly=false){
   for(const label of labels){const th=el('th',label);th.scope='col';row.append(th);}
   return t.createTBody();
  }
+ // Keep the official name untouched; use the existing explicit surname parser for display only.
+ function readableNamePart(value){
+  if(value!==value.toLocaleUpperCase('en-PH'))return value;
+  return value.toLocaleLowerCase('en-PH').replace(/(^|[\s'’\-])(\p{L})/gu,(_,separator,letter)=>separator+letter.toLocaleUpperCase('en-PH'))
+   .replace(/\b(?:Ii|Iii|Iv|Vi|Vii|Viii|Ix)\b/g,suffix=>suffix.toUpperCase());
+ }
  function learnerRow(body,learner){
-  const row=body.insertRow(),name=el('th',learner.name);
-  name.scope='row';row.append(name);return row;
+  const row=body.insertRow(),name=el('th');
+  name.scope='row';name.title=learner.name;name.setAttribute('aria-label',learner.name);
+  Object.assign(name.style,{textAlign:'start',verticalAlign:'middle',whiteSpace:'normal',overflowWrap:'break-word',wordBreak:'normal',lineHeight:'1.35',padding:'.55rem .65rem',fontSize:'1rem',fontWeight:'600'});
+  const parts=window.AttendigoStudentName?.parse(learner.name);
+  if(parts?.verified){
+   const surname=el('span',readableNamePart(parts.surname)+', ');
+   surname.style.display='block';
+   const given=el('span',readableNamePart(parts.givenNames));
+   Object.assign(given.style,{display:'block',fontWeight:'500',color:'var(--ui-muted)'});
+   name.append(surname,given);
+  }else name.textContent=readableNamePart(String(learner.name??''));
+  row.append(name);return row;
  }
  try{
  const {classes,year,components,head,learningAreas=[]}=await api('classes');
@@ -429,6 +445,8 @@ async function mountEcr(reportOnly=false){
    addRosterControl();
    function attachScoreTable(container,grid,title,{editor=false,termJump=false}={}){
     const scroll=el('div');scroll.className=editor?'ecr-table-scroll ecr-score-scroll':'ecr-table-scroll';
+    // Reserve enough space for whole name words without sacrificing horizontal score scrolling.
+    scroll.style.setProperty('--ecr-learner-width','clamp(9.75rem,38vw,15rem)');
     scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label',title);
     scroll.append(grid);
     const controls=el('nav');controls.className='ecr-column-controls';
