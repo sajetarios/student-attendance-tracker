@@ -20,6 +20,14 @@ test('omitting an uncreated ST2 is a local scenario, never official submission',
 test('grade calculator is loaded before ECR and both are network-fresh',()=>{
  const html=fs.readFileSync(path.join(__dirname,'../public/portal.html'),'utf8');
  const sw=fs.readFileSync(path.join(__dirname,'../public/sw.js'),'utf8');
- assert.ok(html.indexOf('/jhs-grade-policy.js?v=1')>=0&&html.indexOf('/jhs-grade-policy.js?v=1')<html.indexOf('/jhs-ecr-ui.js?v='));
+ assert.ok(html.indexOf('/jhs-grade-policy.js?v=2')>=0&&html.indexOf('/jhs-grade-policy.js?v=2')<html.indexOf('/jhs-ecr-ui.js?v='));
  assert.match(sw,/'\/jhs-grade-policy.js'/);
+});
+
+test('workbook rounds percentages and weighted components before transmutation',()=>{
+ const rows=[[34,45],[52,60],[23,40],[34,40],[39,40]].map(([score,max],kind)=>activity(kind,score,max));
+ const result=breakdown(rows,'learner',[20,50,30]);
+ assert.deepEqual(result.points,[15.11,43.34,24.53]);
+ assert.equal(result.initialGrade,82.98);
+ assert.equal(result.grade,86);
 });
