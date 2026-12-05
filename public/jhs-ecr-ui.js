@@ -76,7 +76,7 @@ function installEcrKeyboardSupport(root){
 async function mountEcr(){
  const controls=document.querySelector('#ecrControls'),work=document.querySelector('#ecrWork'),msg=document.querySelector('#ecrMessage');
  const style=document.createElement('link');
- style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=12';document.head.append(style);
+ style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=13';document.head.append(style);
  installEcrKeyboardSupport(document.querySelector('#ecrView'));
  const staff=await window.attendigoStaffIdentity;
  if(!staff?.schoolId||!staff?.userId){msg.textContent='Refresh the dashboard to open your class record.';return;}
@@ -517,6 +517,7 @@ async function mountEcr(){
    }
    const form=el('div');
    const summary=el('div');
+   gradePlanner(work);
    work.append(form,summary);
    const missing=components.filter((_,i)=>!r.activities.some(a=>a.kind===i));
    const gaps=r.activities.filter(a=>r.roster.some(s=>!Object.hasOwn(a.scores,s.id)));
@@ -529,9 +530,11 @@ async function mountEcr(){
     if(!r.roster.length)return;
     const panel=el('details');panel.className='assessment-section ecr-grade-planner';
     const toggle=el('summary','Check a target grade');toggle.className='assessment-heading';
-    const body=el('div');body.style.padding='1rem';
+    const body=el('div');body.className='ecr-planner-fields';
+    body.append(el('p','Uses saved scores.'));
     panel.append(toggle,body);container.append(panel);
     const learner=select(body,'Learner',r.roster.map(s=>s.name));
+    learner.setAttribute('aria-label','Learner');
     const target=field(body,'Target term grade',input('number',85));target.min=60;target.max=100;target.step=1;
     const result=el('div');result.setAttribute('aria-live','polite');body.append(result);
     function update(){
@@ -584,7 +587,7 @@ async function mountEcr(){
      };
      nav.append(b);return b;
     });
-    summary.append(nav,...panes);classSheet(sheetPane);gradePlanner(sheetPane);switches[activeView].click();
+    summary.append(nav,...panes);classSheet(sheetPane);switches[activeView].click();
     const groups=['Written or oral work','Performance tasks','Examinations'].map((name,i)=>{
      const group=el('section');group.className='assessment-section';
      const heading=el('div');heading.className='assessment-heading';

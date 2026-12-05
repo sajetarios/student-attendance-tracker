@@ -155,8 +155,13 @@
 #ecrView .ecr-column-controls button {margin:0}
 #ecrView .ecr-column-step {width:44px;padding:0;font-size:1.2rem}
 #ecrView .ecr-grade-jump {background:var(--ecr-tint);border-color:var(--ui-line);color:var(--ui-text)}
-#ecrView .ecr-grade-planner {margin-top:.85rem}
-#ecrView .ecr-grade-planner summary {cursor:pointer}
+#ecrView #ecrWork>.ecr-grade-planner {padding:0}
+#ecrView .ecr-grade-planner summary {min-height:44px;cursor:pointer;font-weight:700}
+#ecrView .ecr-grade-planner summary::after {content:'';width:.5rem;height:.5rem;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin-right:.2rem}
+#ecrView .ecr-grade-planner[open] summary::after {transform:rotate(225deg)}
+#ecrView .ecr-grade-planner:not([open]) summary {border-bottom:0}
+#ecrView .ecr-planner-fields {padding:1rem}
+#ecrView .ecr-planner-fields>p {margin:0 0 .75rem;color:var(--ui-muted)}
 #ecrView .ecr-table-scroll {
   --ecr-learner-width:clamp(7rem,26vw,11rem);
   width:100%;
