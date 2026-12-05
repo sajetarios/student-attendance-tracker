@@ -128,17 +128,11 @@ async function mountEcr(reportOnly=false){
  window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 
  async function renderSf9(rows,key,seq){
-  const tasks=rows.flatMap(c=>[1,2,3].map(t=>({c,t})));
-  const records=new Map();let cursor=0;
-  await Promise.all(Array.from({length:Math.min(4,tasks.length)},async()=>{
-   while(cursor<tasks.length&&seq===sequence){
-    const {c,t}=tasks[cursor++];
-    const rec=await api('record?'+new URLSearchParams({...key(c),term:t}));
-    records.set(JSON.stringify([c.subject,c.dept,t]),rec);
-   }
-  }));
+  const record=await api('record?'+new URLSearchParams({...key(rows[0]),term:1}));
   if(seq!==sequence)return;
-  const roster=records.values().next().value?.roster||[];
+  const roster=record.roster||[];
+  let progress=null;
+  let submittedMonths=[];
   work.hidden=false;msg.textContent='';
   const header=el('header');header.className='ecr-subject';
   const identity=el('div');identity.append(el('p',rows[0].grade+' · '+rows[0].section+' · '+year.label),el('h2','SF9 Reports'));
@@ -156,26 +150,6 @@ async function mountEcr(reportOnly=false){
   const months=Array.from({length:11},(_,i)=>{const d=new Date(Date.UTC(year.start,5+i,1));return {id:d.toISOString().slice(0,7),name:d.toLocaleDateString('en-PH',{month:'short',year:'numeric',timeZone:'UTC'})};}).filter(m=>m.id<=today.slice(0,7));
   const card=el('article');card.className='sf9-preview';card.style.border='1px solid var(--ui-line)';card.style.borderRadius='12px';card.style.padding='clamp(.75rem,2vw,1.4rem)';card.style.marginTop='1rem';card.style.background='var(--ui-panel)';
   const notice=el('p');notice.setAttribute('role','status');shell.append(notice,card);
-  const round=xs=>xs.every(Number.isInteger)?Math.round(xs.reduce((a,b)=>a+b,0)/xs.length):null;
-  const readGrade=(c,t,id)=>{
-   const g=records.get(JSON.stringify([c.subject,c.dept,t]))?.submitted?.[id];
-   return Number.isInteger(g)&&g>=60&&g<=100?g:null;
-  };
-  const classify=s=>{
-   const n=s.toLowerCase().replace(/[^a-z0-9]+/g,' ').replace(/\b(?:grade|g)?\s*(?:7|8|9|10)\b/g,'').trim().replace(/\s+/g,' ');
-   if(n==='english')return 'English';
-   if(n==='filipino')return 'Filipino';
-   if(['math','mathematics'].includes(n))return 'Mathematics';
-   if(n==='science')return 'Science';
-   if(['ap','araling panlipunan'].includes(n))return 'Araling Panlipunan';
-   if(['ve','values education','es p','esp','edukasyon sa pagpapakatao'].includes(n))return 'Values Education';
-   if(['tle','technology and livelihood education','technology livelihood education','epp tle'].includes(n))return 'TLE';
-   if(n==='mapeh')return 'MAPEH';
-   if(['music and arts','music arts'].includes(n))return 'Music and Arts';
-   if(['physical education and health','physical education health','pe and health','pe health'].includes(n))return 'Physical Education and Health';
-   return null;
-  };
-  const core=['Filipino','English','Mathematics','Science','Araling Panlipunan','Values Education','TLE','MAPEH'];
   function appendTable(parent,labels,values){
    const sc=el('div');sc.style.overflowX='auto';sc.tabIndex=0;
    const t=el('table');const h=t.createTHead().insertRow();
@@ -184,7 +158,9 @@ async function mountEcr(reportOnly=false){
    for(const v of values){const tr=body.insertRow();for(const cell of v)tr.insertCell().textContent=cell??'—';}
    sc.append(t);parent.append(sc);
   }
+  const preparation=el('section');shell.append(preparation);
   function render(){
+   preparation.replaceChildren();
    const learner=roster[Number(pick.value)];
    if(!learner)return;
    card.replaceChildren();
@@ -198,35 +174,23 @@ async function mountEcr(reportOnly=false){
     const item=el('div');item.append(el('dt',label),el('dd',value));details.append(item);
    }
    card.append(masthead,details);
-   const groups=new Map(),unknown=[];
-   for(const c of rows){const k=classify(c.subject);if(k){if(!groups.has(k))groups.set(k,[]);groups.get(k).push(c);}else unknown.push(c);}
-   const grades=k=>groups.get(k)?.length===1?[1,2,3].map(t=>readGrade(groups.get(k)[0],t,learner.id)):[null,null,null];
-   const ma=grades('Music and Arts'),ph=grades('Physical Education and Health');
-   const components=groups.has('Music and Arts')||groups.has('Physical Education and Health');
-   const mapeh=components?ma.map((g,i)=>round([g,ph[i]])):grades('MAPEH');
-   const coreGrades=core.map(k=>k==='MAPEH'?mapeh:grades(k));
-   const finals=coreGrades.map(round);
-   const ambiguous=unknown.length>0||[...groups.values()].some(x=>x.length!==1)||!components||groups.has('MAPEH');
-   const general=!ambiguous?round(finals):null;
-   const rowsOut=[];
-   for(const [i,k] of core.entries()){
-    const values=coreGrades[i],final=finals[i];
-    rowsOut.push([k,...values,final,final==null?'Pending':final>=75?'Passed':'Failed']);
-    if(k==='MAPEH'&&components){
-     for(const [name,values] of [['Music and Arts',ma],['Physical Education and Health',ph]])rowsOut.push(['  '+name,...values,round(values),'Component']);
-    }
-   }
+   if(!progress){card.append(el('p','Loading submitted grades…'));return;}
    card.append(el('h3','Report on learning progress and achievement'));
-   appendTable(card,['Learning area','Term 1','Term 2','Term 3','Final grade','Remarks'],rowsOut);
-   card.append(el('p','General average: '+(general??'Pending curriculum / grade review')));
-   if(ambiguous)card.append(el('p','Review learning-area mappings, MAPEH components and any special-program subjects before determining the official general average.'));
-   if(unknown.length||[...groups.values()].some(x=>x.length>1)||groups.has('MAPEH')&&components){
-    card.append(el('h3','Additional or ambiguous scheduled subjects'));
-    const additional=rows.filter(c=>!classify(c.subject)||groups.get(classify(c.subject))?.length>1||classify(c.subject)==='MAPEH'&&components);
-    appendTable(card,['Scheduled subject','Term 1','Term 2','Term 3'],additional.map(c=>[c.subject,...[1,2,3].map(t=>readGrade(c,t,learner.id))]));
+   appendTable(card,['Learning area','Term 1','Term 2','Term 3','Final grade','Remarks'],
+    progress.areas.map(({label,terms,final})=>[label,...terms,final,final==null?'Pending':final>=75?'Passed':'Failed']));
+   card.append(el('p','General average: '+(progress.average??'Pending grade or curriculum review')));
+   if(progress.notice)card.append(el('p',progress.notice));
+   if(progress.review.length){
+    card.append(el('h3','Subjects requiring curriculum review'));
+    appendTable(card,['Subject','Term 1','Term 2','Term 3'],progress.review.map(entry=>[entry.subject,...entry.terms]));
    }
-   card.append(el('p','A blank grade is not zero or a failing grade. Only submitted ECR grades appear. Final grades require all three terms; attendance-related exemptions and promotion decisions require school review.'));
-   card.append(el('h3','Attendance record · SF2 preparation'));
+   card.append(el('p','A blank grade is awaiting submission or review. Final grades require all three terms.'));
+   card.append(el('h3','Attendance from submitted SF2 records'));
+   if(submittedMonths.length){
+    appendTable(card,['Month','School days','Present','Absent','SF2 submission'],
+     submittedMonths.map(m=>[m.period,m.days,m.present,m.absent,(m.status==='COLLECTED'?'Collected':'Submitted')+' · Revision '+m.revision]));
+   }else card.append(el('p','No submitted monthly attendance totals are available for this learner.'));
+   if(attendance.size)preparation.append(el('h3','SF2 preparation for adviser review'));
    const result=[];
    for(const m of months){
     const data=attendance.get(m.id);
@@ -237,8 +201,8 @@ async function mountEcr(reportOnly=false){
     const absent=days.filter(x=>x.state==='ABSENT').length;
     result.push([m.name,days.length,present,absent,days.length-present-absent]);
    }
-   appendTable(card,['Month','Elapsed report days','Confirmed present','Confirmed absent','Unresolved'],result);
-   card.append(el('p','Attendance is a preparation summary, not a certified SF2. Future and current-day attendance are excluded. Unresolved attendance is never counted as absent. Verify the actual school calendar, enrollment dates and approved SF2 before issuance.'));
+   if(attendance.size)appendTable(preparation,['Month','Elapsed report days','Confirmed present','Confirmed absent','Unresolved'],result);
+   if(attendance.size)preparation.append(el('p','Attendance is a preparation summary, not a certified SF2. Future and current-day attendance are excluded. Unresolved attendance is never counted as absent. Verify the actual school calendar, enrollment dates and approved SF2 before issuance.'));
    card.append(el('h3','Teacher’s comments / remarks'));
    for(let t=1;t<=3;t++){
     const comment=saved.get(JSON.stringify([learner.id,t]))?.remark;
@@ -274,13 +238,13 @@ async function mountEcr(reportOnly=false){
   const commentKey=()=>JSON.stringify([learnerId(),Number(commentTerm.value)+1]);
   function showRemark(){remark.value=saved.get(commentKey())?.remark||'';dirty=false;showReceipt();}
   async function loadRemarks(){
-   render();loaded=false;reports=[];showReceipt();remark.disabled=true;const student=learnerId();
+   progress=null;render();loaded=false;reports=[];showReceipt();remark.disabled=true;const student=learnerId();
    try{
     const data=await api('sf9/comments?'+new URLSearchParams({year:year.id,student}));
     if(seq!==sequence||student!==learnerId())return;
     for(let t=1;t<=3;t++)saved.delete(JSON.stringify([student,t]));
     for(const c of data.comments)saved.set(JSON.stringify([student,c.term]),c);
-    reports=data.reports||[];loaded=true;remark.disabled=false;showRemark();render();
+    progress=data.progress;submittedMonths=data.months||[];reports=data.reports||[];loaded=true;remark.disabled=false;showRemark();render();
    }catch(e){if(seq===sequence&&student===learnerId())notice.textContent=e.message;}
   }
   remark.oninput=()=>{dirty=true;};
@@ -303,7 +267,7 @@ async function mountEcr(reportOnly=false){
    const link=el('a');link.href=url;link.download='SF9-'+student.replace(/[^a-zA-Z0-9_-]/g,'_')+'.xlsx';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
   });
   loadRemarks();
-  const loadAttendance=button(actions,'Load SF2 attendance',async()=>{
+  const loadAttendance=button(actions,'Review attendance preparation',async()=>{
    if(loading)return;loading=true;notice.textContent='Loading reconciled attendance…';
    try{
     let failed=0;
@@ -324,6 +288,7 @@ async function mountEcr(reportOnly=false){
   });
   loadAttendance.type='button';
   const print=button(actions,'Print / Save PDF',()=>{
+   if(!progress)throw Error('Wait for the submitted grades before printing.');
    const popup=window.open('','_blank');
    if(!popup)throw Error('Allow pop-ups to open the print preview.');
    popup.opener=null;

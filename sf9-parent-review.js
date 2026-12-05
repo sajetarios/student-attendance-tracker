@@ -1,10 +1,10 @@
 'use strict';
 
-async function shareTerm(client, req, student) {
+async function shareTerm(client, req, student, reportGrades) {
  const {schoolId,userId}=req.auth;
  const {year,term,student:id}=req.body;
  if(!Number.isInteger(term)||term<1||term>3)throw Object.assign(Error('Choose a grading period.'),{status:400});
- const grades=(await client.query(`SELECT subject,(submitted->>$6)::int AS grade FROM jhs_class_records
+ const grades=reportGrades??(await client.query(`SELECT subject,(submitted->>$6)::int AS grade FROM jhs_class_records
    WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND section=$4 AND term=$5 AND submitted ? $6
    ORDER BY subject,department_id`,[schoolId,year,student.grade,student.section,term,id])).rows;
  if(!grades.length)throw Object.assign(Error('This learner has no submitted grades for this term.'),{status:409});
