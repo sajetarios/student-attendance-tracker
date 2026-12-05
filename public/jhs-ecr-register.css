@@ -269,3 +269,31 @@ body.ecr-keyboard-open #ecrView .ecr-score-scroll {
   outline:2px solid var(--ui-accent);
   outline-offset:1px;
 }
+
+#ecrView .ecr-grade-filters {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:.55rem 1rem;
+  margin-bottom:.85rem;
+  padding:.65rem .8rem;
+  border:1px solid var(--ui-line);
+  border-radius:.65rem;
+  background:var(--ui-panel-soft);
+}
+#ecrView .ecr-grade-filters label {margin:0}
+#ecrView .ecr-grade-filters p {margin:0;color:var(--ui-muted)}
+#ecrView .ecr-grade-filter-status {font-weight:650}
+#ecrView .ecr-grade-filter-status:empty {position:absolute}
+#ecrView .ecr-grade-badge {
+  display:inline-block;
+  min-width:2.75em;
+  padding:.2em .55em;
+  border-radius:.45rem;
+  text-align:center;
+}
+#ecrView .ecr-grade-badge[data-band=highest] {background:#fae8ae;color:#644209}
+#ecrView .ecr-grade-badge[data-band=high] {background:#e7dcff;color:#4d2c76}
+#ecrView .ecr-grade-badge[data-band=honors] {background:#d7f0e3;color:#17563c}
+#ecrView .ecr-grade-badge[data-band=below] {background:#fce0e1;color:#872731}
+#ecrView .ecr-grade-badge[data-band=incomplete] {font-weight:500;color:var(--ui-muted)}
