@@ -79,7 +79,7 @@ async function mountEcr(reportOnly=false){
  controls.replaceChildren();work.replaceChildren();work.hidden=true;
  if(!document.querySelector('link[data-academic-register]')){
   const style=document.createElement('link');style.dataset.academicRegister='true';
-  style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=12';document.head.append(style);
+  style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=13';document.head.append(style);
  }
  if(!reportOnly&&!ecrKeyboardInstalled){installEcrKeyboardSupport(document.querySelector('#ecrView'));ecrKeyboardInstalled=true;}
  const policy=window.AttendigoJhsGradePolicy;
