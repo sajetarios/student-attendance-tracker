@@ -225,7 +225,7 @@
     for (let attempt = 0; attempt < 3; attempt++) {
       if (owner() !== id) throw Error('The active school account does not own these device records.');
       try {
-        response = await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'});
+        response = await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store',signal:globalThis.AbortSignal?.timeout?.(15000)});
       } catch (error) {
         if (attempt === 2) {
           deferUpload(id);

@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v555-academic-integration";
+const CACHE = "attendigo-v556-recovered-integrity";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -31,7 +31,7 @@ const OFFLINE_REQUIRED = [
   "/attendance-sync-center.js?v=5",
   "/attendance-sync-center.css?v=5",
   "/gate-offline.js?v=10",
-  "/student-qr-offline.js?v=4",
+  "/student-qr-offline.js?v=5",
   "/student-qr-offline-page.js?v=5",
   "/student-qr-scanner.js?v=7",
   "/fonts/InterVariable.woff2",
@@ -94,7 +94,7 @@ const SHELL = [
   "/school-header-responsive.js?v=2",
   "/student-portal-refinement.css?v=3",
   "/student-portal.js?v=30",
-  "/student-qr-offline.js?v=4",
+  "/student-qr-offline.js?v=5",
   "/student-qr-offline.html",
   "/student-qr-offline-page.js?v=5",
   "/vendor/html5-qrcode.min.js",

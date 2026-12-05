@@ -96,34 +96,6 @@ test('regular learners require TLE and scheduled SPJ subjects do not block their
  assert.equal(conflicting.review.length,2);
 });
 
-test('contextualized TLE follows covered terms and never substitutes a projected annual grade',async()=>{
- const entry={catalog_id:'school-tle',subject:'ICT for journalists',terms:[null,88,92]};
- const records=[...complete().filter(c=>c.subject!=='TLE'),...programCourses,entry];
- const issued={subjectId:'school-tle',memo:'Synthetic test memo',allAreas:true};
- const report=tuveraProgress(records,'spj',learningProgress,[null,issued,issued]);
- assert.deepEqual(report.areas.find(a=>a.label==='TLE'),{label:'TLE',terms:[null,88,92],final:null});
- assert.equal(report.average,null);
- const book=new Excel.Workbook();
- await book.xlsx.load(await workbook({},report,[],[],'Adviser'));
- const sheet=book.worksheets[0];
- assert.equal(sheet.getCell('B40').value,'TLE');
- assert.deepEqual(['F40','G40','H40','I40'].map(c=>sheet.getCell(c).value),[null,88,92,null]);
- assert.equal(sheet.getCell('B44').value,'General Average');
- assert.equal(sheet.getCell('I44').value,null);
- assert.equal(sheet.getCell('B45').value,'PERFORMANCE DESCRIPTORS');
-});
-
-test('full-year average requires explicit approval, complete components and all course finals',()=>{
- const issued={subjectId:'school-tle',memo:'Synthetic test memo',allAreas:true};
- const base=complete().filter(c=>c.subject!=='TLE');
- const entries=[...base,...programCourses.map(c=>({...c,terms:[98,98,98]})),{catalog_id:'school-tle',subject:'ICT for journalists',terms:[88,88,88]}];
- const report=tuveraProgress(entries,'spj',learningProgress,[issued,issued,issued]);
- assert.equal(report.average,90);
- assert.equal(tuveraProgress(entries,'spj',learningProgress,[issued,issued,{...issued,allAreas:false}]).average,null);
- entries[0].terms[1]=null;
- assert.equal(tuveraProgress(entries,'spj',learningProgress,[issued,issued,issued]).average,null);
-});
-
 test('Tuvera maps the two pilot English courses by catalog identity after a rename',()=>{
  const english={...complete()[1],subject:'Renamed regular course'};
  const advanced={...programCourses[1],subject:'Renamed program course'};
@@ -133,4 +105,48 @@ test('Tuvera maps the two pilot English courses by catalog identity after a rena
  assert.deepEqual(report.areas.find(area=>area.label==='Advanced English').terms,advanced.terms);
  assert.deepEqual(report.review,[entries[2]]);
  assert.equal(report.average,null);
+});
+
+test('SPJ preview and main Excel sheet show scheduled program subjects before submission',async()=>{
+ const scheduled=programCourses.map(course=>({...course,terms:[null,null,null]}));
+ const progress=tuveraProgress(scheduled,'spj',learningProgress);
+ const book=new Excel.Workbook();
+ await book.xlsx.load(await workbook({},progress,[],[],'Adviser'));
+ const sheet=book.worksheets[0];
+ for(const [index,label] of ['Journalism 8','Advanced English'].entries()){
+  const row=38+index;
+  assert.equal(progress.areas[row-32].label,label);
+  assert.equal(sheet.getCell('B'+row).value,label);
+  for(const col of 'FGHI')assert.equal(sheet.getCell(col+row).value,null);
+ }
+ assert.deepEqual(progress.review,[]);
+ assert.equal(progress.average,null);
+});
+
+test('SF9 workbook uses the verified printed adviser and school-head fields without changing draft status',async()=>{
+ const book=new Excel.Workbook();
+ await book.xlsx.load(await workbook({},learningProgress(complete()),[],[],'Sample Adviser','Sample Principal'));
+ const s=book.worksheets[0];
+ for(const cell of ['H27','X40'])assert.equal(s.getCell(cell).value,'Sample Adviser');
+ for(const cell of ['B27','Q41'])assert.equal(s.getCell(cell).value,'Sample Principal');
+ assert.match(s.getCell('B14').value,/DRAFT/);
+ const missing=new Excel.Workbook();
+ await missing.xlsx.load(await workbook({},learningProgress(complete()),[],[],'Sample Adviser'));
+ assert.equal(missing.worksheets[0].getCell('B27').value,null);
+ assert.equal(missing.worksheets[0].getCell('Q41').value,null);
+});
+
+test('SF9 selects only a unique active Principal in the authorized school',async()=>{
+ const {reportSignatories}=require('../sf9-report');
+ let rows=[{display_name:'Sample Principal'}];
+ const client={query:async(sql,params)=>{
+  assert.match(sql,/school_id=\$1 AND role='PRINCIPAL' AND active=TRUE/);
+  assert.deepEqual(params,['fictional-school']);
+  return {rows};
+ }};
+ assert.deepEqual(await reportSignatories(client,'fictional-school','Sample Adviser'),{adviser:'Sample Adviser',schoolHead:'Sample Principal',schoolHeadStatus:'assigned'});
+ rows=[];
+ assert.equal((await reportSignatories(client,'fictional-school','Sample Adviser')).schoolHeadStatus,'missing');
+ rows=[{display_name:'A'},{display_name:'B'}];
+ assert.deepEqual(await reportSignatories(client,'fictional-school','Sample Adviser'),{adviser:'Sample Adviser',schoolHead:null,schoolHeadStatus:'ambiguous'});
 });

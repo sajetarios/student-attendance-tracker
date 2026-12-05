@@ -1,4 +1,5 @@
 'use strict';
+const {rollbackTransaction,logSecurityError}=require('./auth-security');
 const {components,breakdown}=require('./public/jhs-grade-policy');
 const englishGroup=[20,50,30],practicalGroup=[20,60,20];
 const learningAreas=[
@@ -31,8 +32,10 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
  require('./sf9-report').register(app,pool,{authenticateSchoolClient,requireSchoolRoles});
  const auth=[authenticateSchoolClient,requireSchoolRoles('TEACHER','DEPARTMENT_HEAD')];
  async function handler(req,res){
-  const c=await pool.connect();
+  let c;
+  res.set('Cache-Control','private, no-store');
   try{
+   c=await pool.connect();
    await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
    const {schoolId,userId,departmentId,role}=req.auth;
    const head=role==='DEPARTMENT_HEAD';
@@ -47,9 +50,10 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    const done=async data=>{await c.query('COMMIT');res.set('Cache-Control','private, no-store').json(data);};
    if(req.path.endsWith('/classes'))return await done({year,classes,components,head,learningAreas:head?learningAreas.map(({name,weights})=>({name,weights})):undefined});
    const q=req.method==='GET'?req.query:req.body;
+   const reject=(status,message)=>{throw Object.assign(new Error(message),{status});};
+   if(!q||typeof q!=='object'||Array.isArray(q))reject(400,'Select a class and grading period.');
    const row=classes.find(r=>r.grade===q.grade&&r.section===q.section&&r.subject===q.subject&&r.dept===q.dept);
    const term=Number(q.term);
-   const reject=(status,message)=>{throw Object.assign(new Error(message),{status});};
    if(!year||year.id!==q.year||!row||![1,2,3].includes(term))reject(403,'Refresh and select an assigned class in the active school year.');
    const key=[schoolId,year.id,row.grade,row.section,row.subject,row.dept,term];
    const ruleKey=[schoolId,year.id,row.grade,row.subject,row.dept];
@@ -109,7 +113,11 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    const saved=await c.query(`INSERT INTO jhs_class_records VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,$9) ON CONFLICT(school_id,year_id,grade,section,subject,department_id,term) DO UPDATE SET revision=jhs_class_records.revision+1,activities=excluded.activities,submitted=excluded.submitted WHERE jhs_class_records.revision=$10`,[...key,JSON.stringify(rec.activities),rec.submitted&&JSON.stringify(rec.submitted),rec.revision]);
    if(!saved.rowCount)reject(409,'Another change was saved. Reopen the record.');
    await done({saved:true});
-  }catch(e){await c.query('ROLLBACK');const conflict=['40001','23505'].includes(e.code);if(!e.status&&!conflict)console.error('JHS ECR',e.message);res.status(e.status||(conflict?409:500)).json({error:e.status?e.message:conflict?'Another change was saved. Reopen the record.':'Could not load or save this class record.'});}finally{c.release();}
+  }catch(e){
+   if(!c)return res.status(503).json({error:'Class records are temporarily unavailable. Reconnect and reopen this record before retrying.'});
+   c=await rollbackTransaction(c);
+   const conflict=['40001','23505'].includes(e.code);if(!e.status&&!conflict)logSecurityError('JHS ECR',e);res.status(e.status||(conflict?409:500)).json({error:e.status?e.message:conflict?'Another change was saved. Reopen the record.':'Could not load or save this class record.'});
+  }finally{c?.release();}
  }
  app.get('/api/jhs-ecr/classes',...auth,handler);
  app.get('/api/jhs-ecr/record',...auth,handler);

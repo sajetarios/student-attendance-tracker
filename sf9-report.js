@@ -1,7 +1,7 @@
 'use strict';
+const {rollbackTransaction}=require('./auth-security');
 const {shareTerm,adviserStatus,registerParentReview}=require('./sf9-parent-review');
-const {tuveraProgram,tuveraProgress,hasFixedReportArea}=require('./sf9-tuvera');
-const {readRules,registerTlePolicy}=require('./sf9-tle-policy');
+const {tuveraProgram,tuveraProgress}=require('./sf9-tuvera');
 const path=require('node:path');
 const Excel=require('exceljs');
 const Zip=require('jszip');
@@ -55,29 +55,32 @@ async function reportProgress(client,args,program){
  CROSS JOIN generate_series(1,3) t(term) LEFT JOIN submitted g
  ON g.subject=s.subject AND g.department_id=s.department_id AND g.term=t.term
  GROUP BY s.subject,s.department_id ORDER BY s.subject,s.department_id`,[...args,Boolean(program)]);
- return program?tuveraProgress(result.rows,program,learningProgress,program==='spj'?await readRules(client):undefined):learningProgress(result.rows);
+ return program?tuveraProgress(result.rows,program,learningProgress):learningProgress(result.rows);
 }
-async function workbook(student,progress,remarks,months,adviser){
+// An active school Principal is the school head only when unambiguous.
+async function reportSignatories(client,schoolId,adviser){
+ const {rows}=await client.query("SELECT display_name FROM school_users WHERE school_id=$1 AND role='PRINCIPAL' AND active=TRUE ORDER BY user_id LIMIT 2",[schoolId]);
+ const schoolHead=rows.length===1?rows[0].display_name:null;
+ return {adviser:adviser||null,schoolHead,schoolHeadStatus:rows.length===1?'assigned':rows.length===0?'missing':'ambiguous'};
+}
+async function workbook(student,progress,remarks,months,adviser,schoolHead=null){
  const w=new Excel.Workbook();await w.xlsx.readFile(path.join(__dirname,'templates','SF9-G4-10.xlsx'));
  w.views=[{activeTab:0,firstSheet:0,visibility:'visible'}];
  const s=w.worksheets[0];
  // The template's print area ends at row 52. Later rows contain only formatting.
  if(s._rows.length>52)s._rows.length=52;
  const put=(cell,value)=>{s.getCell(cell).value=value??null;};
- for(const [cell,value] of Object.entries({B7:student.brand?.region,B8:student.brand?.division,B9:null,B10:student.brand?.address,B12:student.school,B15:'School Year '+student.year,B14:"LEARNER’S PERFORMANCE REPORT · DRAFT",C17:student.name,C18:student.lrn,I17:student.age,K17:student.sex,I18:student.grade,K18:student.section,H27:adviser,X40:adviser}))put(cell,value);
+ for(const [cell,value] of Object.entries({B7:student.brand?.region,B8:student.brand?.division,B9:null,B10:student.brand?.address,B12:student.school,B15:'School Year '+student.year,B14:"LEARNER’S PERFORMANCE REPORT · DRAFT",C17:student.name,C18:student.lrn,I17:student.age,K17:student.sex,I18:student.grade,K18:student.section,B27:schoolHead,H27:adviser,Q41:schoolHead,X40:adviser}))put(cell,value);
  const averageRow=32+progress.areas.length;
- if(averageRow>42){
+ if(averageRow===43){
   for(const range of ['B42:H43','I42:I43','J42:K43'])s.unMergeCells(range);
-  for(let row=42;row<averageRow;row++){
-   for(let col=2;col<=11;col++)s.getCell(row,col).style={...s.getCell(41,col).style};
-   s.mergeCells('B'+row+':E'+row);s.mergeCells('J'+row+':K'+row);
-  }
-  s.mergeCells('B'+averageRow+':H'+averageRow);s.mergeCells('J'+averageRow+':K'+averageRow);
-  put('B'+averageRow,'General Average');
+  for(let col=2;col<=11;col++)s.getCell(42,col).style={...s.getCell(41,col).style};
+  for(const range of ['B42:E42','J42:K42','B43:H43','J43:K43'])s.mergeCells(range);
+  put('B43','General Average');
  }
  progress.areas.forEach(({label,terms,final},i)=>{
   const row=32+i;
-  if(averageRow>42&&i>=6)put('B'+row,label);
+  if(averageRow===43&&i>=6)put('B'+row,label);
   terms.forEach((grade,t)=>put('FGH'[t]+row,grade));
   put('I'+row,final);
   put('J'+row,final==null?null:final>=75?'Passed':'Failed');
@@ -88,9 +91,8 @@ async function workbook(student,progress,remarks,months,adviser){
  const totals=[0,0,0];const recorded=new Set();
  for(const m of months){const offset=(m.month+6)%12;if(offset>10||recorded.has(offset))continue;recorded.add(offset);[m.days,m.present,m.absent].forEach((v,i)=>{s.getCell([5,7,9][i],18+offset).value=v;totals[i]+=v;});}
  if(recorded.size===11)totals.forEach((v,i)=>put('AC'+[5,7,9][i],v));
- if(progress.review.length||progress.notice||progress.policy){
+ if(progress.review.length||progress.notice){
   const notes=w.addWorksheet('Subject review');
-  if(progress.policy)notes.addRow([progress.policy]);
   if(progress.notice)notes.addRow([progress.notice]);
   notes.addRow(['Subject requiring review','Term 1','Term 2','Term 3']);
   for(const entry of progress.review)notes.addRow([entry.subject,...entry.terms]);
@@ -108,16 +110,14 @@ async function workbook(student,progress,remarks,months,adviser){
  return output.generateAsync({type:'nodebuffer',compression:'DEFLATE'});
 }
 function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
- registerTlePolicy(app,pool,[authenticateSchoolClient,requireSchoolRoles('SCHOOL_ADMIN')],subject=>{
-  const area=aliases.findIndex(names=>names.includes(key(subject.name)));
-  return !hasFixedReportArea(subject.id)&&(area===6||area===-1);
- });
  const auth=[authenticateSchoolClient,requireSchoolRoles('TEACHER')];
  async function route(req,res){
   const q=req.method==='POST'?req.body:req.query;
   if(!q||typeof q.student!=='string'||q.student.length>160||!(/^[0-9a-f-]{36}$/i.test(q.year||'')))return res.status(400).json({error:'Select an enrolled learner and school year.'});
-  const {schoolId,userId}=req.auth,args=[schoolId,userId,q.year,q.student];const c=await pool.connect();
+  const {schoolId,userId}=req.auth,args=[schoolId,userId,q.year,q.student];let c;
+  res.set('Cache-Control','private, no-store');
   try{
+   c=await pool.connect();
    await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
    const scope=await c.query(`SELECT s.full_name name,s.lrn,s.sex,extract(year from age(current_date,s.birth_date))::int age,
      e.grade_level grade,e.section,y.school_year_label AS "year",y.start_date,y.end_date,k.school_name school,k.document_branding brand
@@ -127,6 +127,7 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
      AND EXISTS(SELECT FROM class_adviser_assignments a WHERE a.school_id=e.school_id AND a.adviser_user_id=$2 AND a.grade_level=e.grade_level AND a.section=e.section)`,args);
    const fail=(status,msg)=>{throw Object.assign(new Error(msg),{status});};
    const student=scope.rows[0];if(!student)fail(403,'This learner is outside your active advisory section.');
+   const signatories=await reportSignatories(c,schoolId,req.auth.displayName);
    const recordArgs=[schoolId,q.year,student.grade,student.section,q.student];
    const program=await tuveraProgram(c,recordArgs);
    const progress=await reportProgress(c,recordArgs,program);
@@ -148,14 +149,18 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    res.set('Cache-Control','private, no-store');
    const months=(await c.query(`SELECT extract(month from s.reporting_month)::int AS "month",to_char(s.reporting_month,'YYYY-MM') AS period,s.revision,s.status,m.days,m.absent,m.present FROM sf2_submissions s JOIN sf9_attendance_months m USING(submission_id)
      WHERE s.school_id=$1 AND s.grade_level=$2 AND s.section=$3 AND s.is_current AND s.reporting_month<=date_trunc('month',now() AT TIME ZONE 'Asia/Manila') AND m.student_id=$4 AND s.reporting_month BETWEEN date_trunc('month',$5::date) AND $6::date`,[schoolId,student.grade,student.section,q.student,student.start_date,student.end_date])).rows;
-   if(!req.path.endsWith('/export')){const reports=await adviserStatus(c,[schoolId,q.year,q.student]);await c.query('COMMIT');return res.json({comments,reports,progress,months});}
+   if(!req.path.endsWith('/export')){const reports=await adviserStatus(c,[schoolId,q.year,q.student]);await c.query('COMMIT');return res.json({comments,reports,progress,months,signatories});}
    await c.query('COMMIT');
-   const bytes=await workbook(student,progress,comments,months,req.auth.displayName);
+   const bytes=await workbook(student,progress,comments,months,signatories.adviser,signatories.schoolHead);
    res.set('Content-Disposition','attachment; filename="SF9-Grade-Report.xlsx"');res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(Buffer.from(bytes));
-  }catch(e){await c.query('ROLLBACK');res.status(e.status||(['23505','40001'].includes(e.code)?409:500)).json({error:e.status?e.message:['23505','40001'].includes(e.code)?'Another change was saved. Refresh the learner.':'Could not prepare this learner’s SF9.'});}finally{c.release();}
+  }catch(e){
+   if(!c)return res.status(503).json({error:'SF9 is temporarily unavailable. Reconnect and reopen the learner before retrying.'});
+   c=await rollbackTransaction(c);
+   res.status(e.status||(['23505','40001'].includes(e.code)?409:500)).json({error:e.status?e.message:['23505','40001'].includes(e.code)?'Another change was saved. Refresh the learner.':'Could not prepare this learner’s SF9.'});
+  }finally{c?.release();}
  }
  registerParentReview(app,pool,[authenticateSchoolClient,requireSchoolRoles('PARENT')]);
  app.post('/api/jhs-ecr/sf9/share',...auth,route);
  app.get('/api/jhs-ecr/sf9/comments',...auth,route);app.post('/api/jhs-ecr/sf9/comments',...auth,route);app.get('/api/jhs-ecr/sf9/export',...auth,route);
 }
-module.exports={register,workbook,learningProgress};
+module.exports={register,workbook,learningProgress,reportSignatories};
