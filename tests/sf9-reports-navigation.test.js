@@ -36,5 +36,12 @@ test('shared renderer keeps SF9 out of ECR mode and preserves server authorizati
 test('portal asset and cache versions stay aligned',()=>{
  const v=html.match(/src="(\/portal\.js\?v=[^"]+)"/)[1];
  assert.ok(sw.includes(JSON.stringify(v)));
- assert.match(html,/jhs-ecr-ui\.js\?v=sf9-reports-4/);
+ assert.match(html,/jhs-ecr-ui\.js\?v=sf9-reports-5/);
+});
+
+test('SF9 relocation retains production ECR grade planner placement and filters',()=>{
+ assert.match(ui,/gradePlanner\(work\)/);
+ assert.match(ui,/Filter by term grade/);
+ assert.match(ui,/What-if only: ST2 will not be conducted/);
+ assert.match(ui,/function installEcrKeyboardSupport\(root\)/);
 });
