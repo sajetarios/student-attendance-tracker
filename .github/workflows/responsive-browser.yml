@@ -28,7 +28,7 @@ permissions:
 jobs:
   responsive-browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,6 +36,18 @@ jobs:
           node-version: '22'
       - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
       - run: npx playwright install --with-deps chromium webkit
+      - name: Check Principal leave decisions on mobile, tablet and desktop
+        run: node scripts/check-principal-leave.cjs
+      - name: Check Form 48 native controls and all four tabs
+        run: node scripts/check-form48-workspace.cjs
+      - name: Preserve Form 48 responsive screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: form48-workspace-responsive
+          path: test-artifacts/form48-workspace/
+          if-no-files-found: warn
+          retention-days: 7
       - run: node scripts/check-responsive-layout.cjs
       - run: node scripts/check-shared-experience.cjs
 
@@ -59,7 +71,7 @@ jobs:
   authenticated-offline:
     name: Seven-portal authenticated offline (${{ matrix.engine }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -82,8 +94,19 @@ jobs:
       ATTENDIGO_PRIMARY_DATABASE: render
       PLAYWRIGHT_BROWSER: ${{ matrix.engine }}
       PGPASSWORD: postgres
+      ATTENDIGO_UI_LAYOUT_AUDIT: '1'
+      ATTENDIGO_UI_ARTIFACT_DIR: test-artifacts/responsive-layout
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Prepare pre-change shared stylesheet for screenshot comparison
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git show "$BASE_SHA:public/attendigo-form-overlap-guard.css" > "$RUNNER_TEMP/attendigo-baseline-layout.css"
+          echo "ATTENDIGO_UI_BASELINE_CSS=$RUNNER_TEMP/attendigo-baseline-layout.css" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -96,6 +119,14 @@ jobs:
           npm run db:migrate
       - name: Authenticate synthetic accounts and exercise all seven portals
         run: node tests/unified-offline-playwright.cjs
+      - name: Preserve authenticated responsive screenshots and geometry reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: authenticated-responsive-${{ matrix.engine }}
+          path: test-artifacts/responsive-layout/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Verify offline synchronization, tenant isolation and reconnect concurrency
         if: matrix.engine == 'chromium'
         run: node tests/unified-offline-postgres-integration.cjs

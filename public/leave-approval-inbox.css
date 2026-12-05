@@ -55,3 +55,9 @@
 #staffLeaveDialog .leave-admin-search select,#staffLeaveDialog .leave-admin-search input{width:100%;min-width:0;box-sizing:border-box}
 @media(max-width:710px){#staffLeaveDialog .leave-admin-summary{grid-template-columns:repeat(2,minmax(0,1fr))}#staffLeaveDialog .leave-admin-search{grid-template-columns:minmax(0,1fr) auto}#staffLeaveDialog .leave-admin-search input{grid-column:1/-1}}
 @media(max-width:340px){#staffLeaveDialog .leave-admin-search{grid-template-columns:minmax(0,1fr)}}
+
+#leaveApprovals .leave-inbox-timeline{display:grid;gap:.375rem}
+#leaveApprovals .leave-inbox-stage{display:block;font-size:1rem;overflow-wrap:anywhere}
+#leaveApprovals .leave-inbox-card{overflow-wrap:anywhere}
+:root[data-theme="dark"] #leaveApprovals .leave-inbox-stage{color:#cbd5e1;background:#223044;border-color:#536477}
+:root[data-theme="dark"] #leaveApprovals .leave-inbox-stage.is-done{color:#c5f1d8;background:#19392d;border-color:#47765c}

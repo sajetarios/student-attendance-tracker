@@ -122,6 +122,7 @@
       // advisory section. Never let the period type override either role.
       const labels=Array.isArray(entry.relationshipLabels)?entry.relationshipLabels
         .filter(value=>value!=='Advisory / Homeroom activity'):[];
+      if(entry.temporaryCover) labels.unshift('Temporary cover');
       items.splice(2,0,
         ['Your role',labels.join(' + ')||'Assigned teaching timetable'],
         ['Period type',entry.isAdvisoryActivity?'Advisory / Homeroom':'Regular subject period']);
@@ -192,7 +193,7 @@
           ].filter(Boolean):[];
           // Keep the full independent roles in the accessible label and detail
           // popover, but only a single caption on each visual timetable card.
-          const caption=e.isMySubjectClass&&e.isMyAdvisorySection?'My advisory class':
+          const caption=e.temporaryCover?'Temporary cover':e.isMySubjectClass&&e.isMyAdvisorySection?'My advisory class':
             e.isMySubjectClass?'My subject class':
             e.isMyAdvisorySection?'My advisory section':'Assigned class';
           const roleMarkup=e.teacherScheduleView

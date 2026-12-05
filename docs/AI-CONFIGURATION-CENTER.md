@@ -1,0 +1,10 @@
+# Production AI Configuration Center
+Super Admin > Account security > AI Configuration Center. Teachers: Classroom Toolkit > AI Question Maker (collapsed teacher-only preparation card). Production contains standalone question drafting and review, not the separate experimental QuickPlay multiplayer pilot.
+
+Existing OpenAI environment configuration is preserved. Set a stable 64-hex-character deployment-only ATTENDIGO_AI_CONFIG_ENCRYPTION_KEY (or _V1) before accepting new keys. Never log or commit that value. The key encrypts credentials using AES-256-GCM. Keep it backed up securely; rotation requires a migration. Configuration is global, restricted to authenticated platform Super Admins and versioned for concurrency safety. Save tests changed providers before activation. Do not authorize an external provider for confidential information.
+
+Native PDF transport: OpenAI, Gemini, Claude (specific model must be tested). Text-only: Cloudflare Workers AI, OpenRouter, Groq, DeepSeek, Mistral, deployment-approved HTTPS custom chat endpoint. Cloudflare requires an account ID and token; the deployment environment credentials ATTENDIGO_CLOUDFLARE_ACCOUNT_ID / ATTENDIGO_CLOUDFLARE_AI_TOKEN are supported if present and matching. No automatic PDF conversion or vision fallback. Connection tests use synthetic JSON, not private documents. The optional fallback is explicitly authorized by the Super Admin and counts toward the shared monthly attempted-call limit. Monetary costs must be limited in the provider console.
+
+Question drafts must be reviewed before use. Standalone Question Maker supports topic/PDF, 3 or 5 text MCQs, ready-made starter packs, teacher review, and copying. It does not publish to students automatically, does not create a multiplayer session, and does not yet render graph-based questions. PDF uploads are size-bounded, temporary and never persisted by AttendiGo; teachers must confirm material is public and non-confidential. Provider retention depends on the provider's terms.
+
+Tests: node --test tests/ai-provider-center.test.js; run production regression and live authorized sample tests before enabling real credentials.

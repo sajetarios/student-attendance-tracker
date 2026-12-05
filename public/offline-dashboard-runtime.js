@@ -152,7 +152,7 @@
     }
     if (excType === 'CLASS_SUSPENSION') {
       const suspTime = hhmm(exc.suspensionTime);
-      if (!suspTime || !end || end > suspTime) {
+      if ((!exc.resumptionTime||!start||start<exc.resumptionTime)&&(!suspTime || !end || end > suspTime)) {
         const when = suspTime ? ` starting at ${suspTime}` : '';
         return {
           eligible: false, code: 'CLASS_SUSPENDED', statusLabel: 'Suspended',
@@ -726,7 +726,6 @@
 
   function renderTeacherWorkspace(container, claims, snapshot, refreshQueue, getPendingState) {
     const snapshotData = snapshot?.data || {};
-    const lunchData = snapshotData.lunchQr || null;
     const teacher = snapshotData.teacher;
     const serverDate = snapshotData.serverDate || todayManilaIso();
     if (!teacher || !teacher.periods?.length) {
@@ -735,10 +734,6 @@
         el('p', { textContent: 'No cached assigned classes found in this snapshot. Reconnect once to load your schedule and rosters.' }),
         el('p', { className: 'ow-note', textContent: 'New class attendance requires a valid cached schedule.' })
       ));
-      // Presenters may not have scheduled classes. Lunch QR stays available
-      // independently of the class-attendance roster in verified offline mode.
-      const presenterOnly = window.AttendigoOfflineLunchPresenter?.render?.({ claims, lunchData });
-      if (presenterOnly) container.append(presenterOnly);
       return { refreshClassView() {} };
     }
 
@@ -1150,92 +1145,6 @@
       renderSelectedClass();
     });
 
-    // Offline Teacher Lunch QR card (presenter + scanner using unified AttendigoOfflineQrClient & AttendigoOffline outbox)
-    const lunchCard = el('section', { className: 'ow-card' });
-    const lunchFeedback = el('p', { className: 'ow-feedback', role: 'status', 'aria-live': 'polite' });
-    const lunchPasteInput = el('input', {
-      type: 'text', className: 'ow-input', autocomplete: 'off',
-      placeholder: 'Paste signed department Lunch QR code (AM Out / PM In)',
-      'aria-label': 'Signed offline Lunch QR code'
-    });
-    const lunchSeen = new Set();
-    const lunchScanBtn = el('button', {
-      type: 'button', className: 'ow-btn', textContent: 'Verify & Save Lunch QR',
-      onClick: async () => {
-        if (claims?.expiresAt && Date.now() >= Number(claims.expiresAt)) {
-          lunchFeedback.textContent = 'Offline authorization has expired. Reconnect and sign in.';
-          return;
-        }
-        const raw = lunchPasteInput.value.trim();
-        if (!raw) { lunchFeedback.textContent = 'Paste or scan a signed department Lunch QR code.'; return; }
-        const qrClient = window.AttendigoOfflineQrClient;
-        const parsed = qrClient?.parseLunchQrRaw?.(raw);
-        if (!parsed?.offlineSignedRaw || !lunchData?.offlineQrIssuerPublicKey) {
-          lunchFeedback.textContent = 'Offline Lunch QR verification key or signed QR code unavailable.';
-          return;
-        }
-        const clockOffsetMs = window.AttendigoOfflineAuthorizationStore?.getClockOffsetMs
-          ? await window.AttendigoOfflineAuthorizationStore.getClockOffsetMs('TEACHER') : 0;
-        const check = await qrClient.verifyOfflineLunchQr({
-          raw: parsed.offlineSignedRaw,
-          trustedIssuer: lunchData.offlineQrIssuerPublicKey,
-          expectedSchoolId: claims.schoolId,
-          expectedDepartmentId: lunchData.departmentId || claims.departmentId || null,
-          seenNonces: lunchSeen,
-          clockOffsetMs
-        });
-        if (!check.valid) {
-          lunchFeedback.textContent = 'Rejected locally: ' + check.reason;
-          return;
-        }
-        const capturedAtDevice = new Date().toISOString();
-        const opId = crypto.randomUUID();
-        const claimantProof = window.AttendigoOfflineAuthorizationStore?.signLunchClaim
-          ? await window.AttendigoOfflineAuthorizationStore.signLunchClaim('TEACHER', {
-              operationId: opId,
-              grantPayload: check.grantPayload,
-              tokenPayload: check.tokenPayload,
-              capturedAtDevice
-            }) : null;
-        await window.AttendigoOffline.enqueueForVerifiedClaims(claims, {
-          type: 'LUNCH_OFFLINE_QR',
-          operationId: opId,
-          payload: {
-            grantPayload: check.grantPayload,
-            grantSignature: check.grantSignature,
-            tokenPayload: check.tokenPayload,
-            tokenSignature: check.tokenSignature,
-            capturedAtDevice,
-            location: null,
-            locationSummary: 'Captured from offline fallback shell — will require review',
-            slot: check.grant.slot,
-            schoolDate: check.grant.schoolDate,
-            departmentName: check.grant.departmentName || lunchData.departmentName || '',
-            claimantProof,
-            expectedStaffUserId: claims.accountId,
-            expectedSchoolId: claims.schoolId
-          }
-        });
-        lunchSeen.add(check.replayKey);
-        lunchPasteInput.value = '';
-        lunchFeedback.textContent = `Saved offline (${check.grant.slot === 'AM_OUT' ? 'AM Out' : 'PM In'}) in encrypted storage — pending automatic synchronization.`;
-        await refreshQueue();
-      }
-    });
-    lunchCard.append(
-      el('h2', { textContent: 'Lunch QR Attendance (AM Out / PM In)' }),
-      el('p', {
-        className: 'ow-note',
-        textContent: lunchData?.departmentName
-          ? `Department: ${lunchData.departmentName}. Offline Lunch QR scans stay encrypted on this device until verified by the school server.`
-          : 'Scan or paste a signed department Lunch QR code offline. Syncs automatically when reconnected.'
-      }),
-      nativeCamera(lunchPasteInput, lunchFeedback, claims),
-      el('div', { className: 'ow-row' }, lunchPasteInput, lunchScanBtn),
-      lunchFeedback
-    );
-
-    const offlinePresenterCard = window.AttendigoOfflineLunchPresenter?.render?.({ claims, lunchData });
     container.append(
       el('div', { className: 'ow-kpi-grid' },
         el('div', { className: 'ow-kpi ow-kpi-1' }, el('span', { textContent: 'Assigned classes' }), el('strong', { textContent: String(teacher.periods.length) })),
@@ -1253,9 +1162,7 @@
         el('div', { className: 'ow-row' }, saveMarksBtn, finalizeBtn),
         feedback,
         qrBox
-      ),
-      ...(offlinePresenterCard ? [offlinePresenterCard] : []),
-      lunchCard
+      )
     );
     renderSelectedClass();
     return { refreshClassView: renderSelectedClass };

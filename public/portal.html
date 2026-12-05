@@ -9,10 +9,10 @@
   <title>Dashboard · Attendigo</title>
   <link rel="stylesheet" href="/sf1-review-cards.css?v=2">
   <link rel="stylesheet" href="/sf1-family-details.css?v=3">
-  <link rel="stylesheet" href="/staff-lunch.css?v=9">
-  <link rel="stylesheet" href="/staff-ob.css?v=1">
+  <link rel="stylesheet" href="/staff-lunch.css?v=8">
+  <link rel="stylesheet" href="/staff-ob.css?v=7">
   <link rel="stylesheet" href="/department-workspace.css?v=1">
-  <link rel="stylesheet" href="/form48-report.css?v=19">
+  <link rel="stylesheet" href="/form48-report.css?v=23">
   <link rel="stylesheet" href="/smart-attendance-overview.css?v=5">
   <link rel="stylesheet" href="/my-gate-insights.css?v=4">
   <link rel="stylesheet" href="/portal.css?v=0.9.121"><link rel="stylesheet" href="/attendigo-brand-polish.css?v=2"><link rel="stylesheet" href="/parent-admin.css?v=8">
@@ -65,6 +65,26 @@
   .student-scan-notice-dialog #studentScanNoticeClear,
   .student-scan-notice-dialog #studentScanNoticeRecord { flex:1 1 160px; width:auto; min-width:0; }
   .student-scan-notice-dialog #studentScanNoticeDtr { text-align:left; margin-top:12px; }
+  /* Keep the existing large registered photo; only the authorization and prediction compress. */
+  .student-scan-notice-dialog .gate-ob-strip[hidden] { display:none !important; }
+  .student-scan-notice-dialog .gate-ob-strip { text-align:left; margin:6px 0; min-width:0; }
+  .student-scan-notice-dialog .gate-ob-strip details { border:1px solid var(--ui-line,#d7e1eb); border-inline-start:3px solid #15803d; border-radius:9px; padding:0 9px; background:var(--ui-panel,transparent); color:inherit; }
+  .student-scan-notice-dialog .gate-ob-strip[data-review="true"] details { border-inline-start-color:#b7791f; }
+  .student-scan-notice-dialog .gate-ob-strip summary { cursor:pointer; list-style:none; display:block; padding:5px 0; min-height:44px; box-sizing:border-box; }
+  .student-scan-notice-dialog .gate-ob-strip summary::-webkit-details-marker { display:none; }
+  .student-scan-notice-dialog .gate-ob-top { display:flex; align-items:center; gap:6px; min-width:0; font-size:12px; line-height:1.35; }
+  .student-scan-notice-dialog .gate-ob-title { min-width:0; flex:1 1 auto; font-weight:750; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .student-scan-notice-dialog .gate-ob-time { flex:0 1 auto; min-width:0; font-variant-numeric:tabular-nums; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .student-scan-notice-dialog .gate-ob-chevron { flex:none; font-size:14px; }
+  .student-scan-notice-dialog .gate-ob-strip details[open] .gate-ob-chevron { transform:rotate(180deg); }
+  .student-scan-notice-dialog .gate-ob-line { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:12px; line-height:1.35; opacity:.85; }
+  .student-scan-notice-dialog .gate-ob-expanded { font-size:12px; line-height:1.45; border-top:1px solid var(--ui-line,#d7e1eb); padding:6px 0; overflow-wrap:anywhere; }
+  .student-scan-notice-dialog .gate-ob-expanded p { margin:4px 0; }
+  .student-scan-notice-dialog .gate-ob-unavailable { font-size:12px; line-height:1.4; margin:5px 0; }
+  .student-scan-notice-dialog .gate-compact-prediction { text-align:left; min-width:0; }
+  .student-scan-notice-dialog .gate-compact-prediction:empty { display:none; }
+  .student-scan-notice-dialog .gate-compact-prediction #teacherGateEventPreview { font-size:12px; line-height:1.4; margin:6px 0; padding:6px 9px; overflow-wrap:anywhere; }
+
   @media(max-width:390px) { .student-scan-notice-dialog .student-scan-buttons { flex-direction:column-reverse; } }
 
   .scanner-feedback.is-success { padding:13px 15px; border:2px solid #15965c; border-left-width:7px; border-radius:10px; background:#e8fff2; color:#075c38; font-weight:750; }
@@ -171,7 +191,7 @@
 </style>
 <link rel="stylesheet" href="/responsive.css?v=0.8.3">
 <link rel="stylesheet" href="/comfort-ui.css?v=0.8.8">
-  <link rel="stylesheet" href="/app-dialog.css?v=2">
+  <link rel="stylesheet" href="/app-dialog.css?v=7">
   <link rel="stylesheet" href="/form-system.css?v=1">
   <link rel="stylesheet" href="/dashboard-ui.css?v=wide11">
   <link rel="stylesheet" href="/dashboard-night.css?v=1">
@@ -639,23 +659,24 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <link rel="stylesheet" href="/sf1-import-mobile.css?v=1">
   <link rel="stylesheet" href="/simplified-workspace.css?v=1">
   <link rel="stylesheet" href="/teacher-timetable-identities.css?v=6">
-  <link rel="stylesheet" href="/attendigo-help.css?v=5">
+  <link rel="stylesheet" href="/attendigo-help.css?v=7">
 <link rel="stylesheet" href="/gate-offline-review.css?v=1">
 <link rel="stylesheet" href="/school-memo-banner.css?v=9">
   <link rel="stylesheet" href="/class-attendance-mobile.css?v=1">
   <link rel="stylesheet" href="/recent-class-attendance.css?v=2">
   <link rel="stylesheet" href="/teacher-shortcuts-compact.css?v=1">
-  <link rel="stylesheet" href="/attendigo-form-overlap-guard.css?v=2">
+  <link rel="stylesheet" href="/attendigo-form-overlap-guard.css?v=3">
   <link rel="stylesheet" href="/teacher-teaching-overview.css?v=3">
 <link rel="stylesheet" href="/attendigo-layout-density.css?v=1">
 <link rel="stylesheet" href="/document-branding.css?v=8">
 <link rel="stylesheet" href="/attendigo-install.css?v=6">
 <link rel="stylesheet" href="/attendigo-experience.css?v=4">
 <link rel="stylesheet" href="/attendigo-signature.css?v=15">
-<link rel="stylesheet" href="/classroom-toolkit.css?v=3">
+<link rel="stylesheet" href="/classroom-toolkit.css?v=4">
+<link rel="stylesheet" href="/classroom-live-activities.css?v=2">
 <script src="/attendigo-adaptive-palette.js?v=3" defer></script>
 <script src="/school-weather-widget.js?v=4" defer></script>
-<link rel="stylesheet" href="/attendigo-metric-icons.css?v=1">
+<link rel="stylesheet" href="/attendigo-metric-icons.css?v=2">
   <style id="teacher-timetable-week-control-repair">
     /* Keep native date picker and both week arrows inside their own grid tracks. */
     @media screen {
@@ -762,7 +783,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   }
 }
 </style>
-<link rel="stylesheet" href="/jhs-ecr-portal.css?v=1">
+<link rel="stylesheet" href="/jhs-ecr-portal.css?v=4">
 </head>
 <body class="portal-page">
   <div class="portal-layout">
@@ -844,7 +865,9 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
         </div>
         <div class="nav-group" id="reportsNavGroup" hidden>
           <button class="nav-group-toggle" type="button" data-nav-group="reports" aria-expanded="true" aria-controls="reportsNavChildren"><span class="nav-icon">▦</span><span class="nav-label">Reports</span><span class="nav-chevron">⌄</span></button>
-          <div class="nav-submenu" id="reportsNavChildren" data-submenu="reports"></div>
+          <div class="nav-submenu" id="reportsNavChildren" data-submenu="reports">
+            <a class="nav-item" id="sf9Nav" data-view="sf9" href="/portal.html?view=sf9" title="SF9 Learner’s Progress Report" hidden><span class="nav-icon">▤</span><span class="nav-label">SF9 Learner’s Progress Report</span></a>
+          </div>
         </div>
         <div class="nav-group" id="settingsNavGroup" hidden>
           <button class="nav-group-toggle" type="button" data-nav-group="settings" aria-expanded="true" aria-controls="settingsNavChildren"><span class="nav-icon">⚙</span><span class="nav-label">School Settings</span><span class="nav-chevron">⌄</span></button>
@@ -927,7 +950,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
     <button type="button" class="outline-button" id="parentSubjectNoticeSave">Save notification settings</button>
     <p class="form-feedback" id="parentSubjectNoticeFeedback" role="status" aria-live="polite">Checking notification setting…</p>
   </div>
-</section><nav class="parent-tabs" aria-label="Parent account categories"><button type="button" class="parent-tab selected" data-tab="all">All Parents <span id="tabAll"></span></button><button type="button" class="parent-tab" data-tab="pending">Pending <span id="tabPending"></span></button><button type="button" class="parent-tab" data-tab="verified">Verified <span id="tabVerified"></span></button><button type="button" class="parent-tab" data-tab="inactive">Inactive <span id="tabInactive"></span></button></nav><div class="parent-toolbar"><label class="parent-search-label"><span aria-hidden="true">⌕</span><input id="parentSearch" type="search" placeholder="Search parent, username, mobile, or student…" aria-label="Search parents"></label><select id="parentStatusFilter" aria-label="Filter parent accounts"><option value="all">All statuses</option><option value="verified">Verified</option><option value="inactive">Inactive</option></select></div><div class="parent-grid"><section class="parent-card parent-create-card" id="createPanel" hidden><div class="parent-create-title"><h2>Create parent account</h2><button class="outline-button small-btn" type="button" id="closeCreate">✕ Close</button></div><p>Create an active parent account and approve its initial child relationship.</p><form id="createForm" class="parent-form" method="post"><div class="field-group"><label>Username *</label><input id="username" required maxlength="80"></div><div class="field-group"><label>Parent name *</label><input id="displayName" required maxlength="160"></div><div class="field-group"><label>Mobile *</label><input id="mobile" required maxlength="32"></div><div class="field-group"><label>Child student ID *</label><input id="studentId" required maxlength="100"></div><div class="field-group"><label>Relationship *</label><select id="relationship" required><option value="">Choose</option><option>Mother</option><option>Father</option><option>Guardian</option><option>Other authorized caregiver</option></select></div><div class="field-group"><label for="password">Initial password *</label><div class="password-input-wrap"><input id="password" type="password" required minlength="12" maxlength="256" autocomplete="new-password"><button class="password-visibility" type="button" data-password-toggle="password" aria-label="Show password" aria-pressed="false" title="Show password">👁</button></div></div><button class="primary-button" type="submit" id="createButton">Create parent account</button></form><p id="createFeedback" class="form-feedback" role="status"></p></section><section class="parent-card parent-pending-card" id="pendingPanel"><h2>Pending self-registrations</h2><p>Verify the parent and student relationship with school records before approval.</p><div class="table-scroll"><table><thead><tr><th>Parent</th><th>Child</th><th>Submitted</th><th>Decision</th></tr></thead><tbody id="pendingRows"><tr><td colspan="4" class="empty-cell">Loading…</td></tr></tbody></table></div></section></div><section class="parent-card parent-records-card" id="accountsPanel"><h2>Parent accounts</h2><p>Only approved parent-child relationships grant access to a child's attendance.</p><div class="table-scroll"><table><thead><tr><th>Parent</th><th>Mobile</th><th>Children / relationship</th><th>Account</th><th>Actions</th></tr></thead><tbody id="parentRows"><tr><td colspan="5" class="empty-cell">Loading…</td></tr></tbody></table></div></section><p class="parent-note">Security: parent accounts cannot access the school-wide roster, administrator dashboard, teacher tools, or attendance submission endpoints. Revoking a relationship does not delete attendance history.</p><p id="pageFeedback" class="form-feedback" role="status"></p></div></section><div id="dashboardView" class="view-panel">
+</section><nav class="parent-tabs" aria-label="Parent account categories"><button type="button" class="parent-tab selected" data-tab="all">All Parents <span id="tabAll"></span></button><button type="button" class="parent-tab" data-tab="pending">Pending <span id="tabPending"></span></button><button type="button" class="parent-tab" data-tab="verified">Verified <span id="tabVerified"></span></button><button type="button" class="parent-tab" data-tab="inactive">Inactive <span id="tabInactive"></span></button></nav><div class="parent-toolbar"><label class="parent-search-label"><span aria-hidden="true">⌕</span><input id="parentSearch" type="search" placeholder="Search parent, username, mobile, or student…" aria-label="Search parents"></label><select id="parentStatusFilter" aria-label="Filter parent accounts"><option value="all">All statuses</option><option value="verified">Verified</option><option value="inactive">Inactive</option></select></div><div class="parent-grid"><section class="parent-card parent-create-card" id="createPanel" hidden><div class="parent-create-title"><h2>Create parent account</h2><button class="outline-button small-btn" type="button" id="closeCreate">✕ Close</button></div><p>Create an active parent account and approve its initial child relationship.</p><form id="createForm" class="parent-form" method="post"><div class="field-group"><label>Username *</label><input id="username" required maxlength="80"></div><div class="field-group"><label>Parent name *</label><input id="displayName" required maxlength="160"></div><div class="field-group"><label>Mobile *</label><input id="mobile" required maxlength="32"></div><div class="field-group"><label>Child student ID *</label><input id="studentId" required maxlength="100"></div><div class="field-group"><label>Relationship *</label><select id="relationship" required><option value="">Choose</option><option>Mother</option><option>Father</option><option>Guardian</option><option>Other authorized caregiver</option></select></div><div class="field-group"><label for="password">Initial password *</label><div class="password-input-wrap"><input id="password" type="password" required minlength="12" maxlength="256" autocomplete="new-password"><button class="password-visibility" type="button" data-password-toggle="password" aria-label="Show password" aria-pressed="false" title="Show password">👁</button></div></div><button class="primary-button" type="submit" id="createButton">Create parent account</button></form><p id="createFeedback" class="form-feedback" role="status"></p></section><section class="parent-card parent-pending-card" id="pendingPanel"><h2>Pending self-registrations</h2><p>Verify the parent and student relationship with school records before approval.</p><div class="table-scroll"><table><thead><tr><th>Parent</th><th>Child</th><th>Submitted</th><th>Decision</th></tr></thead><tbody id="pendingRows"><tr><td colspan="4" class="empty-cell">Loading…</td></tr></tbody></table></div></section></div><section class="parent-card parent-records-card" id="accountsPanel"><h2>Parent accounts</h2><p>Only approved parent-child relationships grant access to a child's attendance.</p><div class="table-scroll"><table><thead><tr><th>Parent</th><th>Mobile</th><th>Children / relationship</th><th>Account</th><th>Actions</th></tr></thead><tbody id="parentRows"><tr><td colspan="5" class="empty-cell">Loading…</td></tr></tbody></table></div></section><p class="parent-note">Security: parent accounts cannot access the school-wide roster, administrator dashboard, teacher tools, or attendance submission endpoints. Revoking a relationship does not delete attendance history.</p><p id="pageFeedback" class="form-feedback" role="status"></p></div></section><div id="dashboardView" class="view-panel" data-school-memo-dashboard>
             <header class="ax-workspace-intro" id="axStaffDashboardIntro" aria-label="Role workspace"><span class="ax-workspace-kicker" id="axStaffDashboardKicker">ATTENDIGO</span><h2 id="axStaffDashboardTitle">Your workspace</h2><p id="axStaffDashboardDescription">Your authorized school tools and daily priorities.</p></header>
             <section id="dashboardScanCta" class="dashboard-scan-cta" aria-label="Quick access to student QR scanner">
               <div class="dashboard-scan-cta-copy">
@@ -1069,8 +1092,9 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
               <div class="coverage-school-summary" id="coverageSchoolSummary" aria-live="polite">
                 <article><span>Scheduled classes</span><strong id="coverageTotalSchedules">—</strong></article>
                 <article><span>No teacher assigned</span><strong id="coverageNoTeacher">—</strong></article>
-                <article><span>Uncovered leave</span><strong id="coverageUncoveredLeave">—</strong></article>
+                <article><span>Uncovered OB / Leave</span><strong id="coverageUncoveredLeave">—</strong></article>
                 <article><span>Missing check-ins</span><strong id="coverageMissingCheckins">—</strong></article>
+                <article><span>Awaiting acceptance</span><strong id="coverageAwaitingAcceptance">—</strong></article>
                 <article><span>Active alerts</span><strong id="coverageActiveAlerts">—</strong></article>
               </div>
               <div class="coverage-tabs" role="tablist" aria-label="Teacher coverage department">
@@ -1232,74 +1256,30 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
             <section class="staff-lunch-panel" id="staffLunchPresenterCard" aria-label="Present rotating lunch attendance QR" hidden>
               <div class="section-toolbar"><div><h3>My lunch QR — authorized presenter</h3>
                 <p>Only assigned teachers may display the QR for staff to scan and confirm on their own signed-in phone. Codes refresh every 30 seconds, with brief overlap for slow connections.</p></div>
-                <div class="staff-lunch-toolbar-meta"><span id="staffLunchPresenterModePill" class="staff-lunch-mode-pill" hidden></span><small id="staffLunchPresenterDay" class="field-hint"></small></div></div>
+                <small id="staffLunchPresenterDay" class="field-hint"></small></div>
               <div class="staff-lunch-controls">
                 <label>DTR entry<select id="staffLunchPresenterSlot"><option value="AM_OUT">AM Out</option><option value="PM_IN">PM In</option></select></label>
                 <button id="staffLunchIssueQr" type="button" class="primary-button" disabled>Generate secure QR</button>
               </div>
+              <section class="surface-card section-card" aria-label="Presenter personal lunch attendance">
+                <h4>My lunch attendance</h4>
+                <p>Record your own lunch punches without scanning your displayed QR. Your device location and presenter authorization are checked each time.</p>
+                <div class="staff-lunch-controls">
+                  <button id="staffLunchSelfOut" type="button" class="primary-button" disabled>Record My Lunch Out</button>
+                  <button id="staffLunchSelfIn" type="button" class="outline-button" disabled>Record My Lunch In</button>
+                </div>
+                <p id="staffLunchSelfStatus" role="status" aria-live="polite">Checking your personal attendance…</p>
+              </section>
               <p id="staffLunchPresenterStatus" class="staff-lunch-status" role="status" aria-live="polite">Checking whether you are assigned…</p>
               <img id="staffLunchQrImage" class="staff-lunch-qr" src="" alt="Rotating lunch attendance QR for authorized staff" hidden>
               <p id="staffLunchQrExpiry" class="staff-lunch-expires" role="status" aria-live="polite"></p>
-              <div id="staffLunchOfflineCodeWrap" class="staff-lunch-code-fallback" hidden>
-                <label class="staff-lunch-code-label" for="staffLunchOfflineCodeText">Signed QR code (fallback for manual paste)</label>
-                <div class="staff-lunch-code-row">
-                  <input id="staffLunchOfflineCodeText" type="text" readonly aria-label="Signed rotating Lunch QR code">
-                  <button id="staffLunchOfflineCopyBtn" type="button" class="outline-button compact-button">Copy code</button>
-                </div>
-              </div>
               <p class="attendance-summary-note">Only assigned presenters may display the QR. Staff scan from their own signed-in phone near the department; uncertain scans go to administrator review. Gatekeeper photo-confirmed scanning remains available.</p>
             </section>
           </section>
           <section id="officialBusinessView" class="view-panel" aria-label="Official Business requests" hidden></section>
           <section id="myGateAttendanceView" class="view-panel" hidden>
 
-            <section class="surface-card section-card staff-lunch-scanner-panel" id="staffLunchScannerCard" aria-label="Lunch QR attendance scanner" hidden>
-              <div class="section-toolbar">
-                <div>
-                  <h3>Scan Lunch QR (AM Out / PM In)</h3>
-                  <p>Scan your department’s authorized rotating Lunch QR online or offline. Confirmed offline scans stay encrypted on this device and synchronize automatically.</p>
-                </div>
-                <span id="staffLunchScannerModePill" class="staff-lunch-mode-pill" data-tone="online">Online</span>
-              </div>
-              <div class="staff-lunch-scanner-actions">
-                <button type="button" id="staffLunchScanOpen" class="primary-button">Scan Lunch QR</button>
-                <button type="button" id="staffLunchScanStop" class="outline-button" hidden>Stop camera</button>
-                <button type="button" id="staffLunchScanSyncNow" class="outline-button" hidden>Sync now</button>
-                <button type="button" id="staffLunchOpenSyncCenter" class="outline-button">View sync status</button>
-              </div>
-              <div id="staffLunchScannerStage" class="staff-lunch-scanner-stage" hidden>
-                <div id="staffLunchQrReader" class="staff-lunch-qr-reader" aria-label="Lunch QR camera preview"></div>
-                <div class="staff-lunch-scanner-stage-bar">
-                  <button type="button" id="staffLunchScanRescan" class="outline-button compact-button">Rescan</button>
-                </div>
-              </div>
-              <form id="staffLunchPasteForm" class="staff-lunch-paste-form" method="post" autocomplete="off">
-                <label class="sr-only" for="staffLunchPasteInput">Paste Lunch QR link or signed code</label>
-                <input id="staffLunchPasteInput" type="text" placeholder="Camera unavailable? Paste department Lunch QR code or link…" aria-label="Paste Lunch QR link or signed code">
-                <button type="submit" class="outline-button compact-button">Verify code</button>
-              </form>
-              <p id="staffLunchScannerFeedback" class="staff-lunch-status" role="status" aria-live="polite">Tap Scan Lunch QR to record your AM Out or PM In.</p>
-              <div id="staffLunchConfirmCard" class="staff-lunch-confirm-card" hidden>
-                <h4>Confirm your lunch attendance</h4>
-                <dl class="staff-lunch-confirm-grid">
-                  <div><dt>Teacher</dt><dd id="staffLunchConfTeacher">—</dd></div>
-                  <div><dt>Department</dt><dd id="staffLunchConfDepartment">—</dd></div>
-                  <div><dt>Transaction</dt><dd id="staffLunchConfSlot">—</dd></div>
-                  <div><dt>Capture date &amp; time</dt><dd id="staffLunchConfTime">—</dd></div>
-                  <div><dt>QR validation</dt><dd id="staffLunchConfQrStatus">—</dd></div>
-                  <div><dt>Location evidence</dt><dd id="staffLunchConfLocationStatus">—</dd></div>
-                  <div><dt>Synchronization</dt><dd id="staffLunchConfSyncStatus">—</dd></div>
-                </dl>
-                <div class="staff-lunch-confirm-actions">
-                  <button type="button" id="staffLunchConfirmBtn" class="primary-button" disabled>Confirm lunch attendance</button>
-                  <button type="button" id="staffLunchCancelConfirmBtn" class="outline-button">Cancel</button>
-                </div>
-              </div>
-              <div class="staff-lunch-queue-section">
-                <h4>Pending &amp; recent Lunch QR records</h4>
-                <div id="staffLunchQueueList" class="staff-lunch-queue-list" aria-live="polite">No pending offline Lunch QR transactions on this device.</div>
-              </div>
-            </section>
+
 
             <div class="surface-card section-card" id="adminStaffBadgeCard" hidden>
                 <div class="section-toolbar"><div><h3>My QR gate badge</h3><p>Show your personal badge to the Gatekeeper for photo verification. Opening this badge never marks your attendance.</p></div>
@@ -1631,6 +1611,8 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                       <strong id="studentScanNoticeName" class="student-scan-notice-name"></strong>
                       <span id="studentScanNoticeMeta" class="student-scan-notice-meta"></span>
                       <div id="studentScanNoticeLeave" class="attendigo-leave-indicator" role="status" aria-live="polite" hidden></div>
+                      <div id="studentScanNoticeOb" class="gate-ob-strip" hidden></div>
+                      <div id="studentScanNoticePrediction" class="gate-compact-prediction"></div>
                       <p id="studentScanNoticeConfirmation" class="student-scan-notice-copy" hidden>By selecting Verify &amp; Record, you confirm the registered photo matches the person at the gate.</p>
                       <p id="studentScanNoticePhotoWarning" class="gate-photo-warning" hidden>Registered photo unavailable. Attendance cannot be recorded until the School Administrator uploads a valid photo.</p>
                       <input type="checkbox" id="studentPhotoVerified" hidden aria-hidden="true" tabindex="-1">
@@ -1878,7 +1860,35 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
             <p id="ecrMessage" class="inline-feedback" role="status" aria-live="polite"></p>
             <div id="ecrWork" class="surface-card" hidden></div>
           </section>
+          <section id="sf9View" class="view-panel" aria-label="SF9 Learner’s Progress Report" hidden>
+            <div id="sf9Controls" class="surface-card"></div>
+            <p id="sf9Message" class="inline-feedback" role="status" aria-live="polite"></p>
+            <div id="sf9Work" class="surface-card" hidden></div>
+          </section>
           <section id="classroomToolkitView" class="view-panel" aria-label="Classroom Toolkit" hidden>
+            <details class="surface-card section-card" id="teacherQuestionMaker" hidden>
+              <summary><strong>AI Question Maker</strong> <small> · Draft and review classroom questions</small></summary>
+              <p class="scope-note">Teacher-only preparation. Close this panel before projecting your screen. Use public lesson material only; selected external providers may process it. AttendiGo does not save uploaded PDFs.</p>
+              <p id="questionMakerStatus" class="inline-feedback" role="status" aria-live="polite"></p>
+              <div class="form-grid">
+                <div class="field-group"><label for="questionMakerPack">Ready-made question set</label><select id="questionMakerPack"><option value="">Choose a starter pack</option></select></div>
+                <div class="form-actions"><button type="button" class="outline-button" id="questionMakerLoadPack">Load starter pack</button></div>
+              </div>
+              <form id="questionMakerForm" class="form-grid platform-school-form" method="post" autocomplete="off">
+                <div class="field-group"><label for="questionMakerMode">Source</label><select id="questionMakerMode"><option value="topic">Lesson topic</option><option value="pdf">Lesson PDF</option></select></div>
+                <div class="field-group" id="questionMakerTopicWrap"><label for="questionMakerTopic">Lesson topic</label><input id="questionMakerTopic" maxlength="100" placeholder="e.g. Grade 8 linear equations"></div>
+                <div class="field-group" id="questionMakerPdfWrap" hidden><label for="questionMakerPdf">PDF document (up to 3 MB)</label><input id="questionMakerPdf" type="file" accept="application/pdf,.pdf"><small>Native PDF providers only. Questions remain text; verify graphs and calculations yourself.</small></div>
+                <div class="field-group"><label for="questionMakerCount">Number of questions</label><select id="questionMakerCount"><option value="3">3 questions</option><option value="5">5 questions</option></select></div>
+                <div class="field-group"><label><input id="questionMakerConsent" type="checkbox"> I confirm this is public educational material without student or confidential information and authorize processing by the configured provider(s).</label></div>
+                <div class="form-actions"><button id="questionMakerGenerate" class="primary-button" type="submit" disabled>Generate draft</button></div>
+              </form>
+              <div id="questionMakerReview" hidden>
+                <h4>Review generated questions</h4><p>Check every question, choice, answer and explanation before sharing.</p>
+                <div id="questionMakerResults"></div>
+                <label><input id="questionMakerApproved" type="checkbox"> I have reviewed this question set.</label>
+                <div class="form-actions"><button type="button" class="outline-button" id="questionMakerCopy" disabled>Copy reviewed questions</button><button type="button" class="outline-button" id="questionMakerClear">Clear</button></div>
+              </div>
+            </details>
             <div id="classroomToolkit"></div>
           </section>
           <section id="plannerView" class="view-panel" hidden>
@@ -2122,13 +2132,25 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
           </section>
           <section id="form48ReportsView" class="view-panel" hidden>
             <div class="surface-card section-card" id="form48ReportCard">
-              <div class="section-toolbar form48-heading"><div><h3>Form 48 DTR</h3><p>Choose an employee and month, review attendance, then preview and print.</p></div><button id="form48OpenHours" class="outline-button" type="button">School hours</button></div>
-              <details id="form48DailyInsights" class="form48-daily-insights"><summary>Daily attendance &amp; school hours <small>Exceptions and settings</small></summary>
+              <div class="section-toolbar form48-heading"><div class="form48-title-group"><span class="form48-heading-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></svg></span><div><h3>Form 48 DTR</h3><p>Monthly personnel attendance</p></div></div><button id="form48OpenHours" class="outline-button" type="button">School hours</button></div>
+              <nav id="form48WorkspaceNav" class="form48-workspace-nav" aria-label="DTR workspace" hidden>
+                <button type="button" data-form48-tab="reports" aria-pressed="true"><span class="form48-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></svg></span>Reports</button>
+                <button type="button" data-form48-tab="review" aria-pressed="false"><span class="form48-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="m8 14 3 3 5-6"/></svg></span>Review</button>
+                <button type="button" data-form48-tab="leave" aria-pressed="false"><span class="form48-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18m-13 5 3 3 5-5"/></svg></span>Approved leave</button>
+                <button type="button" data-form48-tab="config" aria-pressed="false"><span class="form48-nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h5m4 0h7M4 17h9m4 0h3"/><circle cx="11" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg></span>Configuration</button>
+              </nav>
+              <nav id="form48SettingsNav" class="form48-settings-nav" aria-label="Configuration sections" hidden>
+                <button type="button" data-form48-setting="school" aria-pressed="true"><strong>School defaults</strong><small>Set once for all staff</small></button>
+                <button type="button" data-form48-setting="employee" aria-pressed="false"><strong>Employee overrides</strong><small>Only for different hours</small></button>
+                <button type="button" data-form48-setting="verifier" aria-pressed="false"><strong>Report verifier</strong><small>School-wide certification</small></button>
+              </nav>
+              <p id="form48SettingsHint" class="form48-settings-hint" hidden></p>
+              <details id="form48DailyInsights" class="form48-daily-insights"><summary><span>Daily attendance</span><small>School-wide exceptions</small></summary>
               <section id="smartAttendanceOverview" class="smart-attendance-overview" aria-label="Smart attendance daily overview">
                 <div class="smart-attendance-head">
                   <div>
                     <h4>Smart Attendance</h4>
-                    <p>Review outstanding exceptions for the selected date.</p>
+                    <p>Verified records and exceptions.</p>
                   </div>
                   <div class="smart-attendance-date-control">
                     <label for="smartAttendanceDate">School date
@@ -2139,7 +2161,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 </div>
                 <div id="smartAttendanceCounts" class="smart-attendance-counts" aria-live="polite">
                   <div><span>Verified gate scans</span><strong id="smartAttendanceScans">—</strong></div>
-                  <div><span>Needs checking</span><strong id="smartAttendanceReviewCount">—</strong></div>
+                  <button type="button" id="smartAttendanceReviewJump" class="smart-attendance-review-jump" aria-controls="smartAttendanceItems" disabled><span>Attendance records to review</span><strong id="smartAttendanceReviewCount">—</strong><small>View reasons ↓</small></button>
                   <div><span>Staff with missing times</span><strong id="smartAttendancePendingCount">—</strong></div>
                 </div>
                 <p id="smartAttendanceStatus" role="status" aria-live="polite">Loading today's verified attendance…</p>
@@ -2152,9 +2174,10 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 <details id="smartAttendanceHours" class="smart-attendance-hours">
                   <summary>School working hours <small id="smartAttendanceHoursSummary">Checking school setup…</small></summary>
                   <div class="smart-attendance-hours-body">
-                    <p>Set the approved hours for regular working days. Attendigo will use them for staff without an individual work schedule.</p>
-                    <label class="smart-hours-preset" id="smartHoursWorkdaysLabel" hidden>Approved working days<select id="smartHoursWorkdays"><option value="">Choose approved workdays</option><option value="weekdays">Monday–Friday</option></select><small>For custom days, use the detailed work schedule settings.</small></label>
-                    <label class="smart-hours-preset" for="smartHoursPreset">Choose the school's approved working hours
+                    <p>Set the school schedule once. Employees inherit it unless they have a saved individual override.</p>
+                    <label class="smart-hours-preset" id="smartHoursWorkdaysLabel">Approved working days<select id="smartHoursWorkdays"><option value="">Choose approved workdays</option><option value="weekdays">Monday–Friday</option><option value="custom">Custom working days</option></select></label>
+                    <fieldset id="smartHoursCustomDays" class="smart-hours-day-picker" hidden><legend>Choose authorized workdays</legend><label><input type="checkbox" id="smartHoursDay1"> Mon</label><label><input type="checkbox" id="smartHoursDay2"> Tue</label><label><input type="checkbox" id="smartHoursDay3"> Wed</label><label><input type="checkbox" id="smartHoursDay4"> Thu</label><label><input type="checkbox" id="smartHoursDay5"> Fri</label><label><input type="checkbox" id="smartHoursDay6"> Sat</label><label><input type="checkbox" id="smartHoursDay0"> Sun</label></fieldset>
+                    <label class="smart-hours-preset" for="smartHoursPreset">Approved hours
                       <select id="smartHoursPreset">
                         <option value="">Select an approved schedule</option>
                         <option value="6-3">6:00 AM – 3:00 PM (11–12 lunch)</option>
@@ -2170,11 +2193,15 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                       <label>PM In <input id="smartHoursPmIn" type="time"></label>
                       <label>PM Out <input id="smartHoursPmOut" type="time"></label>
                     </div>
+                    <fieldset id="smartHoursSaturday" class="smart-hours-saturday" hidden><legend>Saturday hours</legend><div class="smart-attendance-hours-grid">
+                      <label>AM In <input id="smartHoursSatAmIn" type="time"></label><label>AM Out <input id="smartHoursSatAmOut" type="time"></label>
+                      <label>PM In <input id="smartHoursSatPmIn" type="time"></label><label>PM Out <input id="smartHoursSatPmOut" type="time"></label>
+                    </div></fieldset>
                     <div class="smart-attendance-hours-actions">
                       <button type="button" class="primary-button" id="smartHoursSave" disabled>Save school working hours</button>
                       <span id="smartHoursFeedback" role="status" aria-live="polite">Loading school settings…</span>
                     </div>
-                    <p>Different staff hours, Saturday duty, and other exceptions remain available in the detailed Form 48 work-schedule settings below. Saving hours never changes existing DTR punches.</p>
+                    <p>Saving changes only the school defaults. Existing attendance punches are unchanged.</p>
                   </div>
                 </details>
               </section>
@@ -2184,14 +2211,14 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
               <details id="form48SchoolSignatories" class="form48-advanced-wrapper form48-school-signatories">
                 <summary class="form48-advanced-summary">DTR verifier <small>School-wide settings</small></summary>
                 <div class="form48-settings-panel form48-school-signatory-content">
-                  <p class="form48-draft-notice">Configure the officer who verifies prescribed office hours. The printed Approved by name comes from School Identity.</p>
+                  <p class="form48-draft-notice">The school head is managed in School Identity.</p>
                 <div class="form48-signatory-heading">
                   <h4>Report certification</h4>
                   <p>Printed details for the verifying officer</p>
                 </div>
                 <div class="form48-signatory-fields">
                   <div class="form48-signer">
-                    <h5>Verified as to prescribed office hours — In Charge</h5>
+                    <h5>Verifying officer</h5>
                     <div class="form48-person-fields">
                       <label>Name<input type="text" id="form48VerifiedBy" maxlength="120" autocomplete="off" placeholder="Full name"></label>
                       <label>Position / Designation<input type="text" id="form48VerifiedPosition" maxlength="120" autocomplete="off" placeholder="e.g., Administrative Officer"></label>
@@ -2206,16 +2233,16 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 </div>
               </details>
               <form id="form48FilterForm" class="form48-filter" method="post">
-                <label>Employee<select id="form48Employee" required><option value="">Select a staff member</option></select></label>
-                <label>Month<input id="form48Month" type="month" required></label>
-                <button type="submit" class="primary-button">Generate preview</button>
+                <label>Individual employee<select id="form48Employee" required><option value="">Select a staff member</option></select></label>
+                <label>Report month<input id="form48Month" type="month" required></label>
+                <button type="submit" class="primary-button">Preview individual</button>
                 <button type="button" id="form48Print" class="outline-button" disabled>Print / Save PDF</button>
               </form>
               <div class="form48-tools">
-                <label for="form48EmployeeSearch">Find employee
+                <label for="form48EmployeeSearch">Find personnel
                   <input id="form48EmployeeSearch" type="search" autocomplete="off" placeholder="Search staff by name or role">
                 </label>
-                <button id="form48BatchToggle" type="button" class="outline-button" aria-expanded="false" aria-controls="form48BatchPanel">Bulk actions &amp; reports</button>
+                <button id="form48BatchToggle" type="button" class="outline-button" aria-expanded="false" aria-controls="form48BatchPanel">Bulk DTR reports</button>
 
               </div>
               <section id="form48SummaryStrip" class="form48-kpi-strip" hidden aria-label="Monthly DTR summary">
@@ -2225,11 +2252,11 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 <div class="form48-kpi"><span>Undertime</span><strong id="form48Undertime">—</strong><small>Verified times only</small></div>
                 <button id="form48ReviewOpen" type="button" class="outline-button form48-review-open">Review attendance &amp; work schedule</button>
               </section>
-              <div class="form48-extra-heading"><strong>Additional tools</strong><small>Open only when needed</small><button id="form48MissingScanAudit" type="button" class="outline-button" hidden>Missing scan audit</button></div>
+              <div class="form48-extra-heading"><strong>Attendance review</strong><small>Verified evidence and exceptions</small><button id="form48MissingScanAudit" type="button" class="outline-button" hidden>Missing scan audit</button></div>
               <details id="form48GateIntelligence" class="form48-gate-intelligence">
-                <summary>Detailed scan review (optional) <small>Inspect one employee’s gate scans, OB exceptions, and possible AM/PM matches</small></summary>
+                <summary><span>Scan evidence</span><small>Exact reasons, gate timeline and official DTR</small></summary>
                 <div class="form48-intelligence-body">
-                  <p>Review original scans against prescribed hours. Only explicit authorized verification changes the official DTR.</p>
+                  <p>Only authorized verification changes the official DTR.</p>
                   <div class="form48-intelligence-controls">
                     <label for="form48GateReviewDate">School date
                       <input id="form48GateReviewDate" type="date" disabled>
@@ -2241,9 +2268,14 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 </div>
               </details>
               <section id="form48BatchPanel" class="form48-batch-panel" hidden aria-label="Batch staff attendance actions">
-                <div class="form48-batch-heading"><h4>Bulk actions</h4><p>Select employees once. Approved leave is recorded by date range, not day by day.</p></div>
+                <div class="form48-batch-heading"><div><h4>Bulk DTR reports</h4><p id="form48RosterSummary">Choose personnel for a consolidated report.</p></div><button type="button" id="form48LeaveEntryToggle" class="primary-button" aria-controls="form48BatchEntry" aria-expanded="false" hidden>+ Record leave</button></div>
+                <div class="form48-leave-records">
+                  <div class="form48-batch-pick"><strong>Recorded leave</strong><button type="button" class="outline-button" id="form48RefreshLeaves">Refresh list</button></div>
+                  <div id="form48LeaveRecords" class="form48-leave-record-list" aria-live="polite">Choose a month to view current records.</div>
+                </div>
+                <div id="form48BatchEntry" class="form48-batch-entry">
                 <div class="form48-batch-chooser">
-                  <label for="form48BatchSearch">Search selected group<input id="form48BatchSearch" type="search" autocomplete="off" placeholder="Filter staff names"></label>
+                  <label for="form48BatchSearch">Personnel<input id="form48BatchSearch" type="search" autocomplete="off" placeholder="Search name or role"></label>
                   <div class="form48-batch-pick">
                     <button type="button" id="form48BatchSelectVisible" class="outline-button">Select visible</button>
                     <button type="button" id="form48BatchClear" class="outline-button">Clear selection</button>
@@ -2262,20 +2294,18 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 <label class="form48-batch-attest"><input type="checkbox" id="form48LeaveCertified"> I confirm these leave dates are already approved and documented; this action does not approve a leave application.</label>
                 <div class="form48-batch-actions">
                   <button type="button" class="primary-button" id="form48BatchRecordLeave">Record approved leave for selected staff</button>
-                  <button type="button" class="outline-button" id="form48BatchPrint">Generate selected DTR previews</button>
+                  <button type="button" class="primary-button" id="form48BatchPrint">Preview selected DTRs</button>
+                  <button type="button" class="outline-button" id="form48BatchPrintPrepared" disabled>Print batch / Save PDF</button>
                 </div>
-                <p class="field-hint" id="form48BatchStatus" role="status" aria-live="polite">Select employees to begin. Reports never invent missing punches or signatures.</p>
-                <div class="form48-leave-records">
-                  <div class="form48-batch-pick"><strong>Previously recorded approved leave</strong><button type="button" class="outline-button" id="form48RefreshLeaves">Refresh list</button></div>
-                  <div id="form48LeaveRecords" class="form48-leave-record-list" aria-live="polite">Choose a month to view current records.</div>
                 </div>
               </section>
+              <p class="field-hint" id="form48BatchStatus" role="status" aria-live="polite">Select employees to begin. Reports never invent missing punches or signatures.</p>
               <details id="form48AdvancedSettings" class="form48-advanced-wrapper">
-                <summary class="form48-advanced-summary">Attendance review &amp; employee schedules <small>Open when needed</small></summary>
+                <summary class="form48-advanced-summary"><span id="form48AdvancedTitle">Attendance review &amp; employee schedules</span><small id="form48AdvancedHint">Select an employee and month</small></summary>
                 <div id="form48ReportSettings" class="form48-settings-panel" hidden>
                 <details id="form48ScheduleDetails" class="form48-schedule-details">
-                  <summary><span>Work schedule &amp; prescribed hours</span><small id="form48ScheduleSummary" aria-live="polite">Select an employee to load hours</small></summary>
-                  <p class="field-hint">Use the employee's prescribed office hours, not class-period times. Saturday is only required when that employee is scheduled to work.</p>
+                  <summary><span>Prescribed hours</span><small id="form48ScheduleSummary" aria-live="polite">Select an employee to load hours</small></summary>
+                  <p class="field-hint">Prescribed office hours, not class-period times.</p>
                   <div class="form48-settings-grid">
                     <fieldset class="form48-workdays"><legend>Scheduled workdays</legend>
                       <div class="form48-weekdays">
@@ -2311,16 +2341,17 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                   </div>
                 </details>
                 <div id="form48ReviewDays" class="form48-review-days" hidden></div>
-                <p class="form48-draft-notice">Report preview is read-only. Save monthly absence and excusal reviews here. School-wide signatories are managed above. Employee schedules save separately.</p>
-                <div class="form48-schedule-actions"><button id="form48SaveDraft" type="button" class="primary-button">Save monthly reviews</button></div>
-                <div class="form48-schedule-actions">
-                  <button id="form48SaveSchoolDefaults" type="button" class="outline-button" disabled>Save work hours as school defaults (advanced)</button>
+                <p class="form48-draft-notice form48-monthly-review-note">Save monthly absence and excusal reviews here. Verified punches remain unchanged.</p>
+                <div class="form48-schedule-actions form48-monthly-review-actions"><button id="form48SaveDraft" type="button" class="primary-button">Save monthly reviews</button></div>
+                <div class="form48-schedule-actions form48-school-default-actions" hidden>
+                  <button id="form48SaveSchoolDefaults" type="button" class="outline-button" disabled>Use these hours as school defaults</button>
                 </div>
                 </div>
               </details>
               <p class="field-hint" id="form48Feedback" role="status" aria-live="polite">Choose an employee and month to generate a verified-record report.</p>
               <div id="form48PreviewToolbar" class="form48-preview-toolbar" hidden>
-                <div><h4>Report preview <span class="form48-draft-tag">Draft</span></h4><p>Select a copy to read on screen. Printing always includes both on one A4 portrait page.</p></div>
+                <div><h4>Report preview <span class="form48-draft-tag">Draft</span></h4><p>Printing includes both copies on A4.</p></div>
+                <div id="form48PreviewPages" class="form48-preview-pages" role="group" aria-label="Browse prepared employees" hidden><button type="button" id="form48PreviewPrevious" class="outline-button" aria-label="Previous employee">‹</button><span id="form48PreviewPosition" aria-live="polite"></span><button type="button" id="form48PreviewNext" class="outline-button" aria-label="Next employee">›</button></div>
                 <div class="form48-copy-switch" role="group" aria-label="Select DTR screen preview">
                   <button type="button" data-form48-copy="office" aria-pressed="true">Office copy</button>
                   <button type="button" data-form48-copy="employee" aria-pressed="false">Employee copy</button>
@@ -2515,6 +2546,20 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 
         <section id="academicAdminWorkspace" class="view-panel" hidden>
           <div class="page-heading"><div><span class="eyebrow muted">ACADEMIC ADMINISTRATION</span><h2>School Years & Special Programs</h2><p>Manage school-year setup, learner enrollment, and primary special-program assignments.</p></div></div>
+          <details id="sf9TlePolicy" class="surface-card academic-admin-card" hidden>
+            <summary>SPJ Tuvera SF9 · TLE reporting</summary>
+            <p>Grade 8 · SY 2026–2027. Confirm a rule when the school receives the issued memo.</p>
+            <p data-rules role="status"></p>
+            <form class="form-grid" method="post">
+              <label>TLE class record<select name="subjectId" required></select></label>
+              <label>First applicable term<select name="firstTerm"><option>1</option><option>2</option><option>3</option></select></label>
+              <label>Last applicable term<select name="lastTerm"><option>1</option><option>2</option><option selected>3</option></select></label>
+              <label>Issued memo reference<input name="memo" maxlength="250" required></label>
+              <label><input name="allAreas" type="checkbox"> The memo confirms that all listed learning areas count once in the annual average, with MAPEH counted once.</label>
+              <button type="submit" class="primary-button">Confirm TLE reporting rule</button>
+            </form>
+            <p data-feedback role="status"></p>
+          </details>
           <article class="surface-card academic-admin-card" id="specialProgramReviewPanel">
             <div class="section-toolbar"><div><h3>1 · Pending special-program approvals</h3><p>Review requests from Department Heads and Class Advisers first. If an assignment was already made directly, approving its matching request closes it without writing a duplicate.</p></div><button type="button" id="specialProgramReviewRefresh" class="outline-button">Refresh requests</button></div>
             <p id="specialProgramReviewFeedback" role="status" class="inline-feedback"></p>
@@ -2620,6 +2665,24 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
             <div class="platform-icon">⌘</div>
             <div><div class="eyebrow muted">PLATFORM OWNER</div><h2>Platform administration</h2><p>Manage school onboarding, account access, and cloud synchronization health.</p></div>
           </div>
+          <section class="surface-card section-card platform-help-center" id="platformHelpCenter" hidden aria-label="Help Intelligence Center">
+            <div class="section-toolbar"><div><p class="eyebrow muted">KNOWLEDGE GOVERNANCE</p><h3>Help Intelligence Center</h3><p>Review release-aware guides, retire outdated answers, and control AI assistance.</p></div><button id="platformHelpReload" class="outline-button" type="button">Refresh</button></div>
+            <p id="platformHelpSummary" role="status">Loading current release…</p>
+            <form id="platformHelpSettings" class="form-grid platform-school-form" method="post">
+              <label>Automation mode<select id="platformHelpMode"><option value="hybrid">Intelligent hybrid</option><option value="manual">Manual review of every guide</option><option value="automatic">Machine-validated baseline only</option></select></label>
+              <label><input type="checkbox" id="platformHelpAi"> Enable AI explanations</label>
+              <label>AI provider<select id="platformHelpProvider"><option value="cloudflare">Cloudflare</option><option value="openai">OpenAI (may incur charges)</option><option value="none">Built-in guides only</option></select></label>
+              <label>Model (optional override)<input id="platformHelpModel" maxlength="100" placeholder="Configured default"></label>
+              <label>Daily AI attempts<input type="number" id="platformHelpLimit" min="1" max="500" required></label>
+              <div class="form-actions"><button type="submit" class="primary-button">Save Help settings</button></div>
+            </form>
+            <p class="field-hint">Cloudflare account billing settings determine whether AI is free. The daily attempt cap is not a neuron or billing guarantee. Credentials remain server-side.</p>
+            <p id="platformHelpStatus" class="inline-feedback" role="status" aria-live="polite"></p>
+            <details open><summary>Current guides and review queue</summary><div id="platformHelpTopics"></div></details>
+            <details><summary>New or undocumented navigation candidates</summary><p class="field-hint">Static menu candidates require a reviewed guide; they are not automatically published.</p><p id="platformHelpCandidates"></p></details>
+            <details><summary>Removed baseline topics</summary><p id="platformHelpArchived"></p></details>
+            <details><summary>Recent governance audit</summary><ol id="platformHelpAudit"></ol></details>
+          </section>
           <div class="stats-grid platform-stat-grid"><article class="stat-card"><span class="stat-top">Schools</span><strong id="platformSchoolCount">—</strong></article><article class="stat-card"><span class="stat-top">Active schools</span><strong id="platformActiveSchools">—</strong></article><article class="stat-card"><span class="stat-top">Active accounts</span><strong id="platformActiveAccounts">—</strong></article><article class="stat-card"><span class="stat-top">Cloud sync queue</span><strong id="platformQueuedSync">—</strong></article></div>
             <section class="surface-card platform-storage-card" id="platformStorageCard" aria-label="Database storage analytics">
               <div class="platform-storage-heading">
@@ -2691,6 +2754,60 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
           </section>
           </div>
           <div class="platform-tab-panel" data-platform-tab="security" hidden>
+          <section class="surface-card section-card" id="platformAiCenter" aria-labelledby="platformAiCenterTitle">
+            <style>
+              #platformAiCenter [hidden]{display:none!important}
+              #platformAiCenter{min-width:0;overflow-wrap:anywhere}
+              #platformAiCenter .platform-ai-overview,#platformAiCenter .platform-ai-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+              #platformAiCenter .platform-ai-overview{margin-block:12px}
+              #platformAiCenter .platform-ai-overview .stat-card{min-width:0;padding:12px}
+              #platformAiCenter .platform-ai-overview strong{font-size:clamp(.95rem,2vw,1.2rem);line-height:1.4;white-space:normal}
+              #platformAiCenter .platform-ai-fields{margin-block:12px}
+              #platformAiCenter .platform-ai-wide{grid-column:1/-1}
+              #platformAiCenter .field-group,#platformAiCenter details{min-width:0}
+              #platformAiCenter .field-group input:not([type=checkbox]),#platformAiCenter .field-group select{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+              #platformAiCenter label input[type=checkbox]{width:auto;min-width:0;vertical-align:middle;margin-inline-end:6px}
+              #platformAiCenter .platform-ai-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-block:12px}
+              #platformAiCenter details{border:1px solid var(--border-color,#dbe4ee);border-radius:12px;padding:12px;margin-block:12px}
+              #platformAiCenter summary{cursor:pointer;font-weight:600;line-height:1.5}
+              #platformAiCenter .scope-note{margin-block:8px}
+              #platformAiCenter button{max-width:100%;white-space:normal}
+              @media(max-width:760px){#platformAiCenter .platform-ai-fields{grid-template-columns:minmax(0,1fr)}}
+              @media(max-width:420px){#platformAiCenter .platform-ai-overview{grid-template-columns:minmax(0,1fr)}}
+            </style>
+            <div class="section-toolbar"><div><p class="eyebrow muted">AI SERVICES</p><h3 id="platformAiCenterTitle">Smart AI Configuration Center</h3><p>Choose a provider, select a model, and validate your credentials. Super Admin only.</p></div><button type="button" class="outline-button" id="platformAiReload">Refresh</button></div>
+            <div class="platform-ai-overview"><article class="stat-card"><span class="stat-top">Active provider</span><strong id="platformAiActive">—</strong></article><article class="stat-card"><span class="stat-top">Monthly requests used</span><strong id="platformAiUsage">—</strong></article></div>
+            <p class="scope-note" role="status" aria-live="polite"><strong>Connection: </strong><span id="platformAiConnection">Not checked</span></p>
+            <p id="platformAiVault" class="scope-note"></p>
+            <form id="platformAiForm" method="post" autocomplete="off">
+              <div class="field-group"><label><input type="checkbox" id="platformAiEnabled" checked> Enable AI Question Maker</label><small>Disable without interrupting attendance or manual quiz creation.</small></div>
+              <h4>Primary AI provider</h4>
+              <div class="field-group"><label for="platformAiPrimaryProvider">Provider</label><select id="platformAiPrimaryProvider"></select></div>
+              <div id="platformAiPrimaryFields" class="platform-ai-fields" hidden>
+                <div class="field-group" id="platformAiPrimaryModelPresetWrap" hidden><label for="platformAiPrimaryModelPreset">Primary AI model</label><select id="platformAiPrimaryModelPreset"></select></div>
+                <div class="field-group" id="platformAiPrimaryModelWrap"><label for="platformAiPrimaryModel">Primary model identifier</label><input id="platformAiPrimaryModel" maxlength="160" spellcheck="false" autocomplete="off"></div>
+                <div class="field-group" id="platformAiPrimaryAccountWrap" hidden><label for="platformAiPrimaryAccount">Cloudflare account ID</label><input id="platformAiPrimaryAccount" maxlength="32" spellcheck="false" autocomplete="off"><small>Leave blank to use the deployment account ID.</small></div>
+                <div class="field-group"><label for="platformAiPrimaryKey">Primary API token / key</label><input id="platformAiPrimaryKey" type="password" autocomplete="new-password" maxlength="4096"><small id="platformAiPrimaryNote"></small></div>
+                <p class="scope-note platform-ai-wide" id="platformAiPrimaryCapability"></p>
+                <div class="platform-ai-wide"><button id="platformAiTestPrimary" type="button" class="outline-button">Test primary connection only</button></div>
+              </div>
+              <details id="platformAiAdvanced"><summary>Advanced settings · fallback and usage limit</summary>
+                <div class="field-group"><label for="platformAiMonthlyLimit">Monthly API request limit</label><input id="platformAiMonthlyLimit" type="number" min="1" max="100000" required value="500"><small>Counts attempts and connection tests; not a monetary spending cap.</small></div>
+                <div class="field-group"><label for="platformAiFallbackProvider">Optional fallback provider</label><select id="platformAiFallbackProvider"></select><small>Opt in only if you approve its costs and data handling. QuickPlay continues to use Cloudflare only.</small></div>
+                <div id="platformAiFallbackFields" class="platform-ai-fields" hidden>
+                <div class="field-group" id="platformAiFallbackModelPresetWrap" hidden><label for="platformAiFallbackModelPreset">Fallback AI model</label><select id="platformAiFallbackModelPreset"></select></div>
+                <div class="field-group" id="platformAiFallbackModelWrap"><label for="platformAiFallbackModel">Fallback model identifier</label><input id="platformAiFallbackModel" maxlength="160" spellcheck="false" autocomplete="off"></div>
+                <div class="field-group" id="platformAiFallbackAccountWrap" hidden><label for="platformAiFallbackAccount">Cloudflare account ID</label><input id="platformAiFallbackAccount" maxlength="32" spellcheck="false" autocomplete="off"><small>Leave blank to use the deployment account ID.</small></div>
+                <div class="field-group"><label for="platformAiFallbackKey">Fallback API token / key</label><input id="platformAiFallbackKey" type="password" autocomplete="new-password" maxlength="4096"><small id="platformAiFallbackNote"></small></div>
+                <p class="scope-note platform-ai-wide" id="platformAiFallbackCapability"></p>
+                <div class="platform-ai-wide"><button id="platformAiTestFallback" type="button" class="outline-button">Test fallback connection only</button></div>
+              </div>
+              </details>
+              <div class="platform-ai-actions"><button id="platformAiSave" class="primary-button" type="submit">Test &amp; save AI configuration</button></div>
+              <p id="platformAiFeedback" class="inline-feedback" role="status" aria-live="polite"></p>
+            </form>
+            <details><summary>Recent AI activity</summary><div class="table-scroll"><table><thead><tr><th>Date</th><th>Action</th><th>Provider</th><th>Model</th><th>Result</th><th>Input tokens</th><th>Output tokens</th></tr></thead><tbody id="platformAiHistory"><tr><td colspan="7">No activity loaded.</td></tr></tbody></table></div></details>
+          </section>
           <section class="surface-card section-card platform-recovery-card" aria-labelledby="recoveryCenterTitle">
             <div class="section-toolbar"><div><p class="eyebrow muted">ACCOUNT SECURITY</p><h3 id="recoveryCenterTitle"><span data-ui-icon="key"></span> School Admin recovery center</h3><p>Issue a single-use recovery code to an active School Administrator. Codes cannot be issued for teachers, parents, students, or other roles.</p></div></div>
             <form id="platformRecoveryForm" class="form-grid platform-school-form" method="post">
@@ -2730,9 +2847,9 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
     <p id="profileSavedConfirmationText">Your profile changes have been saved successfully.</p>
     <div class="form-actions"><button type="button" class="primary-button" id="profileSavedConfirmationClose">OK</button></div>
   </dialog>
-  <script src="/app-dialog.js?v=1" defer></script>
+  <script src="/app-dialog.js?v=5" defer></script>
 <script src="/class-qr-dashboard-link.js?v=14" defer></script>
-<script src="/class-qr-monitor.js?v=2" defer></script>
+<script src="/class-qr-monitor.js?v=3" defer></script>
   <script src="/sw-refresh.js?v=3" defer></script>
   <script src="/password-visibility.js" defer></script>
   <script src="/vendor/html5-qrcode.min.js" defer></script>
@@ -2747,38 +2864,41 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/offline-lifecycle.js?v=6" defer></script>
 <script src="/offline-dashboard-policy.js?v=1" defer></script>
 <script src="/offline-qr-client.js?v=1" defer></script>
-<script src="/offline-lunch-presenter.js?v=1" defer></script>
-<script src="/offline-dashboard-runtime.js?v=7" defer></script>
+<script src="/offline-dashboard-runtime.js?v=6" defer></script>
 <script src="/offline-inline.js?v=4" defer></script>
   <script src="/offline-attendance.js?v=6" defer></script>
   <script src="/attendance-sync-center.js?v=5" defer></script>
   <script src="/learner-roster-view.js?v=1" defer></script>
   <script src="/student-name-format.js?v=2" defer></script>
   <script src="/teacher-scanner-schedule.js?v=1" defer></script>
-  <script src="/gate-offline-review.js?v=2" defer></script>
-  <script src="/classroom-toolkit.js?v=5" defer></script>
-  <script src="/portal.js?v=259" defer></script>
+  <script src="/gate-offline-review.js?v=3" defer></script>
+  <script src="/classroom-live-activities.js?v=6" defer></script>
+  <script src="/classroom-toolkit.js?v=8" defer></script>
+  <script src="/portal.js?v=265" defer></script>
   <script src="/schedule-list-filters.js?v=1" defer></script>
-  <script src="/vendor/qrcode-browser.js" defer></script>
   <script src="/staff-lunch-ui.js?v=11" defer></script>
-  <script src="/staff-lunch-scanner.js?v=1" defer></script>
   <script src="/staff-precise-location.js?v=1" defer></script>
   <script src="/staff-department-location.js?v=8" defer></script>
   <link rel="stylesheet" href="/campus-location-ui.css?v=1">
 
   <script src="/locator-slip-ui.js?v=5" defer></script>
-  <script src="/staff-ob-ui.js?v=11" defer></script>
-  <script src="/department-workspace.js?v=6" defer></script>
+  <script src="/staff-ob-ui.js?v=22" defer></script>
+  <script src="/class-coverage-requests.js?v=4" defer></script>
+  <link rel="stylesheet" href="/class-coverage-requests.css?v=3">
+  <script src="/department-workspace.js?v=7" defer></script>
   <script src="/department-dashboard-v2.js?v=2" defer></script>
   <script src="/teacher-dashboard.js?v=1" defer></script>
-  <script src="/jhs-ecr-ui.js?v=portal-1" defer></script>
+  <script src="/jhs-grade-policy.js?v=1" defer></script>
+  <script src="/jhs-ecr-ui.js?v=sf9-reports-9" defer></script>
   <script src="/teacher-teaching-overview.js?v=4" defer></script>
-  <script src="/form48-report.js?v=25" defer></script>
-  <script src="/form48-intelligence.js?v=4" defer></script>
-  <script src="/smart-attendance-overview.js?v=5" defer></script>
-  <script src="/form48-bulk-ui.js?v=4" defer></script>
+  <script src="/form48-report.js?v=28" defer></script>
+  <script src="/form48-intelligence.js?v=6" defer></script>
+  <script src="/smart-attendance-overview.js?v=8" defer></script>
+  <script src="/form48-bulk-ui.js?v=7" defer></script>
   <script src="/teacher-roster-popover.js?v=2" defer></script>
   <script src="/sardo-monitor.js?v=2" defer></script><script src="/parent-dashboard.js?v=4" defer></script>
+  <script src="/platform-ai-ui.js?v=2" defer></script>
+  <script src="/question-maker-ui.js?v=1" defer></script>
   <script src="/platform-plans-ui.js?v=8" defer></script>
   <script src="/platform-school-health.js?v=2" defer></script>
   <script src="/planner.js?v=5" defer></script>
@@ -2787,7 +2907,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/account-directory.js?v=2" defer></script>
   <script src="/guardian-ui.js?v=7" defer></script>
   <script src="/admin-request-notifications.js?v=7" defer></script>
-  <script src="/universal-notifications.js?v=12" defer></script>
+  <script src="/universal-notifications.js?v=17" defer></script>
   <script src="/academic-admin.js?v=8" defer></script>
   <script src="/shs-school-ui.js?v=2" defer></script>
   <script src="/special-program-ui.js?v=7" defer></script>
@@ -2798,26 +2918,27 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <script src="/attendigo-role-workspaces.js?v=5" defer></script>
   <script src="/simplified-workspace.js?v=8" defer></script>
 <script defer src="/school-header-responsive.js?v=2"></script>
-<link rel="stylesheet" href="/staff-leave-ui.css?v=8">
+<link rel="stylesheet" href="/staff-leave-ui.css?v=9">
 <link rel="stylesheet" href="/leave-approval-inbox.css?v=3">
 <link rel="stylesheet" href="/leave-status-indicator.css?v=1">
-  <script src="/leave-approval-inbox.js?v=4" defer></script>
-  <script src="/staff-leave-ui.js?v=14" defer></script>
+  <script src="/leave-approval-inbox.js?v=9" defer></script>
+  <script src="/staff-leave-ui.js?v=18" defer></script>
   <link rel="stylesheet" href="/missing-scan-ui.css?v=4">
   <script src="/missing-scan-ui.js?v=8" defer></script>
   <script src="/attendigo-presenter-nav.js?v=1" defer></script>
-  <script src="/attendigo-help-topics.js?v=4" defer></script>
-  <script src="/attendigo-help-guide.js?v=4" defer></script>
-<script defer src="/school-memo-banner.js?v=9"></script>
+  <script src="/attendigo-help-topics.js?v=6" defer></script>
+  <script src="/attendigo-help-guide.js?v=7" defer></script>
+  <script src="/platform-help-center.js?v=2" defer></script>
+<script defer src="/school-memo-banner.js?v=11"></script>
 <script defer src="/document-branding.js?v=2"></script>
 <script defer src="/locator-template-library.js?v=2"></script>
 <script defer src="/locator-table-suggest.js?v=2"></script>
 <script defer src="/locator-field-library.js?v=1"></script>
 <script defer src="/central-locator-ui.js?v=9"></script>
 <script defer src="/quickplay-math-staging.js?v=1"></script>
-<script defer src="/quickplay-visual-pdf-staging.js?v=5"></script>
-<script defer src="/quickplay-quiz-battle-staging.js?v=18"></script>
-<script defer src="/quickplay-live-staging.js?v=5"></script>
-<script defer src="/quickplay-staging.js?v=10"></script>
+<script defer src="/quickplay-visual-pdf-staging.js?v=10"></script>
+<script defer src="/quickplay-quiz-battle-staging.js?v=24"></script>
+<script defer src="/quickplay-live-staging.js?v=6"></script>
+<script defer src="/quickplay-staging.js?v=12"></script>
 </body>
 </html>

@@ -32,13 +32,15 @@ function scheduleDecision({date,slot,time,settings,calendar=[],adjustments=[]}){
  const assessment=summarizeForm48({month:date.slice(0,7),today:date,settings,calendar,
   scheduleAdjustments:adjustments,records:[{date,slots:{[slot]:time}}]}).assessments.find(x=>x.date===date);
  if(!assessment?.scheduled)return 'NOT_SCHEDULED_WORKDAY';
- if(assessment.status==='SCHEDULE_REVIEW'||assessment.calendarException==='CLOSED'||(assessment.calendarException==='SHORTENED_DAY'&&!assessment.temporaryHours))return 'CALENDAR_EXCEPTION_REVIEW';
+ if(assessment.calendarException==='CLOSED'||(assessment.calendarException==='SHORTENED_DAY'&&!assessment.temporaryHours))return 'CALENDAR_EXCEPTION_REVIEW';
  if(['ABSENT','EXCUSED'].includes(assessment.review))return 'DAY_ALREADY_REVIEWED';
  if(assessment.timeAnomaly)return 'OUTSIDE_OFFICIAL_DTR_SLOT';
  return null;
 }
 async function officialScheduleDecision(client,{schoolId,staffUserId,date,slot,time}){
  const monthly=await client.query('SELECT workdays,regular_hours AS "regularHours",saturday_hours AS "saturdayHours",day_reviews AS "dayReviews" FROM staff_form48_monthly_reviews WHERE school_id=$1 AND staff_user_id=$2 AND report_month=date_trunc(\'month\',$3::date)::date',[schoolId,staffUserId,date]);
+ const waived=await client.query('SELECT arrangement FROM personnel_suspension($1,$2,$3) WHERE (cutoff IS NULL OR cutoff<=$4::time) AND (resumption IS NULL OR $4::time<resumption)',[schoolId,staffUserId,date,time]);
+ if(waived.rowCount)return 'PERSONNEL_SUSPENSION';
  const saved=monthly.rows[0]||null;
  const employee=await getEmployeeForm48Schedule(client,schoolId,staffUserId);
  const defaults=await getSchoolForm48Defaults(client,schoolId);

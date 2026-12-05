@@ -180,15 +180,42 @@
       '</div>'+how+'</aside></div>';
   }
   function render() {
-    // Preserve the inner scroll position on PDF gallery redraws (thumbnail loading,
-    // preview, pagination). Intentionally changing steps/games still starts at the top.
+    // Keep asynchronous question batches from remounting the scrolling workspace.
+    // A visible question is a more reliable anchor than pixels when configuration
+    // collapses at the final batch or generation status text changes height.
+    const quizStudio=state.game==='quiz'&&!window.AttendigoQuickPlayLiveStaging?.active(state);
+    const generating=quizStudio&&!!window.AttendigoQuizBattleStaging?.getPrep?.()?.generating;
+    const previousPage=dialog.querySelector('.qp-page');
+    const preserveGeneration=dialog.open&&quizStudio&&dialog.dataset.quizStudio==='true'&&
+      previousPage?.querySelector('.qb-studio-shell')&&(generating||dialog.dataset.quizGenerating==='true');
+    const generationScroll=preserveGeneration?previousPage.scrollTop:0;
+    let questionAnchor=null;
+    if(preserveGeneration){
+      const viewport=previousPage.getBoundingClientRect();
+      const visible=Array.from(previousPage.querySelectorAll('.qb-preview-item[id]')).find(item=>{
+        const bounds=item.getBoundingClientRect();
+        return bounds.bottom>viewport.top&&bounds.top<viewport.bottom;
+      });
+      if(visible)questionAnchor={id:visible.id,offset:visible.getBoundingClientRect().top-viewport.top};
+    }
+    // Keep existing gallery behavior; intentional navigation still starts at the top.
     const galleryScroll=dialog.open&&state.game==='quiz'&&dialog.querySelector('.qb-gallery')
-      ?dialog.querySelector('.qp-page')?.scrollTop:null;
+      ?previousPage?.scrollTop:null;
     dialog.dataset.project = state.project?'true':'false';
     dialog.dataset.stage = state.game || 'home';
     dialog.dataset.phase = (state.game==='detective'&&!state.detective.started)||(state.game==='vote'&&!state.vote.started)?'setup':'play';
-    dialog.dataset.quizStudio=String(state.game==='quiz'&&!window.AttendigoQuickPlayLiveStaging?.active(state));
+    dialog.dataset.quizStudio=String(quizStudio);
+    dialog.dataset.quizGenerating=String(generating);
     const game=view();
+    if(preserveGeneration){
+      previousPage.innerHTML=stage();
+      previousPage.scrollTop=generationScroll;
+      if(questionAnchor){
+        const item=previousPage.querySelector('#'+questionAnchor.id);
+        if(item)previousPage.scrollTop+=item.getBoundingClientRect().top-
+          previousPage.getBoundingClientRect().top-questionAnchor.offset;
+      }
+    }else{
     dialog.innerHTML='<div class="qp-shell"><header class="qp-topbar"><div class="qp-brand">'+
       '<div class="qp-mark" aria-hidden="true"><img src="/assets/attendigo-official-emblem.svg?v=5" alt="" width="31" height="31"></div><div><span class="qp-eyebrow">ATTENDIGO · CLASSROOM TOOLKIT</span>'+
       '<h1 class="qp-title">'+(state.project&&game?html(game.title):'QuickPlay Game Arena')+'</h1></div></div>'+
@@ -198,6 +225,7 @@
     if(galleryScroll!=null&&dialog.querySelector('.qb-gallery')){
       const page=dialog.querySelector('.qp-page');
       if(page)page.scrollTop=galleryScroll;
+    }
     }
     window.AttendigoQuickPlayLiveStaging?.onRender(state,render);
   }
@@ -332,7 +360,16 @@
     if(['0','1'].includes(label))state.vote.labels[Number(label)]=event.target.value.slice(0,45);
     if(event.target.matches('[data-qp-secret]'))state.detective.secret=event.target.value.slice(0,40);
   });
+  let resettingPrivate=false;
+  function resetPrivate(){
+    window.AttendigoQuizBattleStaging?.resetPrivate?.();
+    window.AttendigoQuickPlayLiveStaging?.resetPrivate?.();
+    state.wheel.turn++;state=fresh();
+    dialog.replaceChildren();dialog.dataset.project='false';
+    if(dialog.open){resettingPrivate=true;dialog.close();}
+  }
   dialog.addEventListener('close',()=>{
+    if(resettingPrivate){resettingPrivate=false;return;}
     window.AttendigoQuizBattleStaging?.resetPrivateFile?.();
     void window.AttendigoQuickPlayLiveStaging?.end(state,render);
     state.wheel.turn++;state=fresh();
@@ -360,5 +397,5 @@
   new MutationObserver(mount).observe(document.body,{childList:true,subtree:true});
   mount();
   window.AttendigoQuickPlayLiveStaging?.attach(()=>state,render);
-  window.AttendigoQuickPlayStaging={version:4,open(){state=fresh();render();if(!dialog.open)dialog.showModal();}};
+  window.AttendigoQuickPlayStaging={version:4,resetPrivate,open(){state=fresh();render();if(!dialog.open)dialog.showModal();}};
 })();

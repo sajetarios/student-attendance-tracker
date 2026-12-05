@@ -5,9 +5,9 @@ const {manilaDate}=require('./staff-lunch-routes');
 const {getEmployeeForm48Schedule}=require('./form48-employee-schedules');
 const {getSchoolForm48Defaults}=require('./form48-bulk-routes');
 const {effectiveStaffSchedule,isConfiguredSchedule}=require('./staff-attendance-schedule');
-const {reconcileGateDay}=require('./gate-dtr-reconciliation');
+const {reconcileGateVerification,APPROVED_OB_DTR_INTERVALS_SQL}=require('./gate-dtr-reconciliation');
 const {lockStaffAuthorization}=require('./attendance-authorization-conflicts');
-const {validHours}=require('./form48-calculations');
+const {evaluateGateSchedule}=require('./staff-attendance-schedule');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SLOTS=['AM_IN','AM_OUT','PM_IN','PM_OUT'];
 const sql=(...parts)=>parts.join(' ');
@@ -19,7 +19,7 @@ function dateValid(value){
 const blocked=reason=>({status:'REVIEW_REQUIRED',reason,candidates:[]});
 const kindFor=slot=>slot.endsWith('_IN')?'TIME_IN':'TIME_OUT';
 const minutes=t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t||'')?Number(t.slice(0,2))*60+Number(t.slice(3)):null;
-function reviewableGateCandidates({movements=[],existingSlots={},hours={},blockedReason=null,usedGateIds=[],documentedReturn=null,halfDayLeaveSession=null}={}){
+function reviewableGateCandidates({movements=[],existingSlots={},hours={},blockedReason=null,usedGateIds=[],documentedReturn=null,halfDayLeaveSession=null,approvedOb=[]}={}){
  if(blockedReason)return blocked(blockedReason);
  if(!movements.length||movements.length>4)return blocked('UNUSUAL_GATE_SEQUENCE');
  if(movements.some(row=>row.origin!=='TRUSTED_SERVER_GATE'||
@@ -30,7 +30,7 @@ function reviewableGateCandidates({movements=[],existingSlots={},hours={},blocke
  const [first,lunch,last]=movements;
  const h=SLOTS.map(slot=>minutes(hours[slot]));
  const returnTime=existingSlots.PM_IN||documentedReturn;
- if(!halfDayLeaveSession&&movements.length===3&&first.eventType==='TIME_IN'&&lunch.eventType==='TIME_OUT'&&last.eventType==='TIME_IN'&&
+ if(!approvedOb.length&&!halfDayLeaveSession&&movements.length===3&&first.eventType==='TIME_IN'&&lunch.eventType==='TIME_OUT'&&last.eventType==='TIME_IN'&&
   first.time===existingSlots.AM_IN&&lunch.time===existingSlots.AM_OUT&&!existingSlots.PM_OUT&&
   h.every(x=>x!==null)&&h[0]<h[1]&&h[1]<=h[2]&&h[2]<h[3]&&
   [first.time,lunch.time,last.time,returnTime].every(x=>minutes(x)!==null)&&
@@ -40,7 +40,7 @@ function reviewableGateCandidates({movements=[],existingSlots={},hours={},blocke
   !used.has(String(last.eventId))){
   return {status:'ELIGIBLE',reason:null,candidates:[{slot:'PM_OUT',time:last.time,eventId:String(last.eventId),requiresDirectionConfirmation:true,recordedDirection:'TIME_IN',returnTime}]};
  }
- const decision=reconcileGateDay({movements,existingSlots,hours,approvedOb:[]});
+ const decision=reconcileGateVerification({movements,existingSlots,hours,approvedOb});
  const flags=decision.review.filter(x=>x!=='SLOT_ALREADY_VERIFIED');
  if(flags.length)return blocked(flags[0]);
  // A first noon/afternoon-only arrival cannot establish a full morning,
@@ -80,17 +80,14 @@ async function reviewEvidence(db,schoolId,staffUserId,date){
    "AND report_month=date_trunc('month',$3::date)::date"),[schoolId,staffUserId,date]),
   getEmployeeForm48Schedule(serial,schoolId,staffUserId),
   getSchoolForm48Defaults(serial,schoolId),
-  serial.query("SELECT 1 FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date=$2::date AND exception_type='CLOSED' LIMIT 1",
+  serial.query("SELECT exception_type FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date=$2::date",
    [schoolId,date]),
   serial.query(sql('SELECT dtr_hours AS hours FROM school_memoranda',
    "WHERE school_id=$1 AND dtr_hours IS NOT NULL AND audience IN ('ALL_USERS','SCHOOL_STAFF')",
    "AND category='SCHEDULE_NOTICE' AND effective_date<=$2::date AND end_date>=$2::date",
    "AND (archived_at IS NULL OR (archived_at AT TIME ZONE 'Asia/Manila')::date>$2::date)"),
    [schoolId,date]),
-  serial.query(sql('SELECT 1 FROM staff_official_business_requests',
-   "WHERE school_id=$1 AND staff_user_id=$2 AND status='APPROVED'",
-   "AND starts_at < (($3::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Manila')",
-   "AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) > ($3::date::timestamp AT TIME ZONE 'Asia/Manila') LIMIT 1"),[schoolId,staffUserId,date]),
+  serial.query(APPROVED_OB_DTR_INTERVALS_SQL,[schoolId,staffUserId,date]),
   serial.query(sql('SELECT (EXISTS(SELECT 1 FROM staff_form48_approved_leaves',
    'WHERE school_id=$1 AND staff_user_id=$2 AND revoked_at IS NULL',
    "AND start_date<=$3::date AND end_date>=$3::date AND COALESCE(leave_session,'FULL')='FULL')",
@@ -141,21 +138,17 @@ async function reviewEvidence(db,schoolId,staffUserId,date){
  const review=monthly.rows[0]||null;
  const inherited=effectiveStaffSchedule(employee,defaults);
  const schedule=review&&isConfiguredSchedule(review)?review:inherited.schedule;
- const memoHours=dtrMemos.rowCount===1&&validHours(dtrMemos.rows[0]?.hours)?dtrMemos.rows[0].hours:null;
- const scheduleSource=memoHours?'PRINCIPAL_MEMORANDUM':(review&&isConfiguredSchedule(review)?'MONTHLY_REVIEW':inherited.source);
  const weekday=new Date(date+'T12:00:00Z').getUTCDay();
+ const policy=evaluateGateSchedule(schedule,weekday,calendar.rows,dtrMemos.rows);
+ const scheduleSource=policy.memoApplied?'PRINCIPAL_MEMORANDUM':(review&&isConfiguredSchedule(review)?'MONTHLY_REVIEW':inherited.source);
  const halfDayCount=Number(leave.rows[0]?.halfDayCount||0);
  const halfDayLeaveSession=halfDayCount===1?leave.rows[0]?.halfDaySession:null;
  let blocker=null;
  if(['ABSENT','EXCUSED'].includes(review?.dayReviews?.[date]))blocker='DAY_ALREADY_REVIEWED';
- else if(!schedule)blocker='SCHEDULE_UNAVAILABLE';
- else if(!schedule.workdays.includes(weekday))blocker='NOT_SCHEDULED_WORKDAY';
- else if(calendar.rowCount)blocker='CALENDAR_EXCEPTION';
- else if(dtrMemos.rowCount>1)blocker='CONFLICTING_DTR_MEMORANDA';
- else if(ob.rowCount)blocker='APPROVED_OB_REQUIRES_REVIEW';
- else if(leave.rows[0]?.blocked||halfDayCount>1)blocker='LEAVE_REQUIRES_REVIEW';
+ else if(policy.reason)blocker=policy.reason;
+ else if(leave.rows[0]?.blocked||halfDayCount>1||(halfDayLeaveSession&&ob.rowCount))blocker='LEAVE_REQUIRES_REVIEW';
  const existingSlots=Object.fromEntries(dtr.rows.map(row=>[row.slot,row.time]));
- const hours=memoHours||(schedule?(weekday===6?schedule.saturdayHours:schedule.regularHours):{});
+ const hours=policy.hours||{};
  const documented=await serial.query(sql(
   "SELECT to_char(verified_time,'HH24:MI') AS time FROM staff_missing_scan_requests",
   "WHERE school_id=$1 AND staff_user_id=$2 AND school_date=$3::date AND slot='PM_IN'",
@@ -165,10 +158,10 @@ async function reviewEvidence(db,schoolId,staffUserId,date){
  const decision=reviewableGateCandidates({
   movements:gate.rows,existingSlots,hours,blockedReason:blocker,usedGateIds,
   documentedReturn:documented.rowCount===1?documented.rows[0].time:null,
-  halfDayLeaveSession
+  halfDayLeaveSession,approvedOb:ob.rows
  });
  const [first,lunch,last]=gate.rows;
- const resolvedDirection=Boolean(!blocker&&gate.rows.length===3&&first.eventType==='TIME_IN'&&
+ const resolvedDirection=Boolean(!blocker&&!ob.rowCount&&gate.rows.length===3&&first.eventType==='TIME_IN'&&
   lunch.eventType==='TIME_OUT'&&last.eventType==='TIME_IN'&&first.time===existingSlots.AM_IN&&
   lunch.time===existingSlots.AM_OUT&&last.time===existingSlots.PM_OUT&&usedGateIds.includes(String(last.eventId)));
  return {...decision,existingSlots,scheduleSource,gateEvents:gate.rows,hours,halfDayLeaveSession,

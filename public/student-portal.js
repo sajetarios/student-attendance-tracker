@@ -11,6 +11,7 @@
   function clearSession() {
     window.AttendigoOfflineAccount?.clear();
     window.StudentQrOffline?.disable();
+    window.AttendigoClassroomLive?.stopStudent();
     sessionStorage.removeItem(tokenKey);
     sessionStorage.removeItem(userKey);
     sessionStorage.removeItem('schoolAttendance.expiresAt');
@@ -169,6 +170,7 @@
       $('studentAttendanceSummary').hidden = false;
       $('studentAttendanceCard').hidden = false;
       window.StudentClassQrScanner?.enable(currentUser);
+      window.AttendigoClassroomLive?.mountStudent($('studentLiveActivity'), api);
       try {
         window.__attendigoVerifiedSession = { user: currentUser };
         void window.AttendigoOfflineLifecycle?.provisionAndSnapshot?.(currentUser);
@@ -243,6 +245,7 @@
     $('studentAttendanceCard').hidden = Boolean(currentUser.mustChangePassword);
     $('studentPasswordRequired').hidden = !currentUser.mustChangePassword;
     if (!currentUser.mustChangePassword) {
+      window.AttendigoClassroomLive?.mountStudent($('studentLiveActivity'), api);
       if (window.StudentClassQrScanner) window.StudentClassQrScanner.enable(currentUser);
       else $('studentQrReady').textContent = 'Scanner could not load. Reload this page to try again.';
     } else $('studentQrReady').textContent = 'Change your initial password below to use classroom QR attendance.';

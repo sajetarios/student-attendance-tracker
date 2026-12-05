@@ -144,8 +144,18 @@ test('verified slot conflict rolls back, never writes an approval audit',async()
 
 test('OB overlap SQL uses explicit school-local midnight for all Form 48 paths',()=>{
  const fs=require('node:fs');
- for(const file of ['staff-gate-dtr-review-routes.js','staff-gate-dtr-auto.js',
-   'staff-gate-dtr-routes.js','form48-review-routes.js']){
+ const {APPROVED_OB_DTR_INTERVALS_SQL}=require('../gate-dtr-reconciliation');
+ assert.doesNotMatch(APPROVED_OB_DTR_INTERVALS_SQL,/::date AT TIME ZONE/);
+ assert.match(APPROVED_OB_DTR_INTERVALS_SQL,/\$3::date::timestamp AT TIME ZONE 'Asia\/Manila'/);
+ assert.match(APPROVED_OB_DTR_INTERVALS_SQL,/\$3::date\+INTERVAL '1 day'\) AT TIME ZONE 'Asia\/Manila'/);
+ assert.match(APPROVED_OB_DTR_INTERVALS_SQL,/status='APPROVED'/);
+ assert.match(APPROVED_OB_DTR_INTERVALS_SQL,/completion_status='VERIFIED'/);
+ for(const file of ['staff-gate-dtr-review-routes.js','staff-gate-dtr-auto.js']){
+  const src=fs.readFileSync(file,'utf8');
+  assert.doesNotMatch(src,/::date AT TIME ZONE/);
+  assert.match(src,/\.query\(APPROVED_OB_DTR_INTERVALS_SQL,\[schoolId,staffUserId,(?:date|schoolDate)\]\)/);
+ }
+ for(const file of ['staff-gate-dtr-routes.js','form48-review-routes.js']){
   const src=fs.readFileSync(file,'utf8');
   assert.doesNotMatch(src,/::date AT TIME ZONE/);
   assert.match(src,/::date::timestamp AT TIME ZONE/);

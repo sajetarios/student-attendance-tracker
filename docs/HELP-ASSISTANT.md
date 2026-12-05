@@ -68,3 +68,64 @@ The currently verified topics are grounded in:
 Whenever a menu, button, role permission or API workflow changes, update `public/attendigo-help-topics.js` and run `node --test tests/attendigo-help-accuracy.test.js tests/attendigo-help.test.js` before release.
 
 Unknown questions are **not** sent to an optional generative model. If the user's actual menu is hidden, Help Guide explains that the feature is unavailable rather than pretending to perform it. A matching guide is not proof that an unauthorized action can be submitted; server-side permissions remain authoritative. The system is not guaranteed to answer every possible question about Attendigo, and the guide cannot certify DepEd legal compliance.
+
+## Visual guide and Cloudflare (production release candidate)
+
+Approved topics now show a small navigation map and **Guide me on my screen**.
+The guide points to real, role-checked interface controls. It opens only
+navigation drawers/groups, never attendance, QR issuance, approval or
+submission actions. Next/Back and Escape dismiss the temporary coachmark.
+If a target is unavailable, the guide states that instead of guessing. The
+guide hides in Classroom Toolkit Focus Mode. No live user screenshots,
+field values or records are collected or sent to AI.
+
+The first release supports real multi-step anchors for personal DTR, class
+attendance, SF2, student Portal Accounts, Lunch QR and three Classroom
+Toolkit tools. Remaining approved topics have guided navigation and written
+steps. Existing voice and offline catalog are retained. Student/parent
+portal integration, screenshot assets and Super Admin editing remain follow-ups.
+
+For optional Cloudflare AI, set these server-side production secrets:
+- ATTENDIGO_HELP_AI_PROVIDER=cloudflare
+- ATTENDIGO_CLOUDFLARE_ACCOUNT_ID
+- ATTENDIGO_CLOUDFLARE_AI_TOKEN
+- optional ATTENDIGO_HELP_CLOUDFLARE_MODEL (default @cf/meta/llama-3.1-8b-instruct-fp8-fast)
+- optional ATTENDIGO_HELP_AI_DAILY_LIMIT (default 100 attempts per process per UTC day, maximum 500)
+
+Use a Workers Free account if no charges are allowed. The application cap is
+process-local, not a billing guarantee; Cloudflare enforces account limits.
+No automatic fallback to a paid provider when Cloudflare is selected.
+Only verified topic titles, role-specific approved steps, and a fixed
+explanation request go to AI, not the raw question or any user records.
+Simple queries are answered locally; asking why/explain or following up may
+use the optional AI. AI explanations are supplemental; the actual
+illustration and live anchors come exclusively from the approved catalog.
+
+## Version-aware Help Intelligence Center
+
+Super Admin → Platform overview → Help Intelligence Center. The release
+inventory uses only the deployed catalog and reviewed source fingerprints.
+New/unmapped topics, changed source dependencies and invalid anchors are
+quarantined until reviewed. The shared portal/navigation/catalog fingerprint is
+intentionally conservative: shared code changes can require multiple reviews.
+Hybrid and automatic modes accept only unchanged reviewed baseline content or
+explicitly approved current fingerprints; manual mode requires approval.
+Static navigation candidates identify potential documentation gaps, not an
+automatically generated guide. Retiring a topic immediately blocks online
+staff answers, model calls and new tours; restoring it does not override
+validation. Every governance write is Super Admin-only, version-checked and
+audited. AI budget reservations are database-atomic by UTC day. No paid
+fallback is used when Cloudflare is selected; provider account limits still
+determine billing. Existing OpenAI credentials may be selected explicitly.
+No credentials are accepted in the browser.
+
+Offline help uses the last verified policy in the open staff session for up
+to one hour; it cannot learn remote retirement while disconnected. A fresh
+offline session must reconnect before using role-specific guides. When the
+catalog revision differs, online answers are withheld until reload.
+Historical/retired guide bodies, screenshot authoring, unrestricted AI
+generation, full semantic change discovery and student/parent portal
+integration are not implemented. Developers must review the source and
+update the reviewed manifest when publishing revised guides; do not regenerate
+it merely to silence validation. The Super Admin can approve a structurally
+valid current guide after checking the real UI and permissions.

@@ -8,7 +8,7 @@
  const reasons={
   SCHEDULE_UNAVAILABLE:'Configure the employee’s official work hours before reviewing gate evidence.',
   GATE_HISTORY_AMBIGUOUS:'Gate movements are out of order, repeated, or missing a matching entry/exit.',
-  OB_INTERVAL_AMBIGUOUS:'The approved OB interval requires a separate date or time review.',
+  OB_INTERVAL_AMBIGUOUS:'The approved OB interval has an unresolved date or time issue. Valid overnight coverage alone is not an error.',
   OB_BOUNDARY_GATE_MOVEMENT:'A gate movement overlaps approved OB hours; do not classify it as lunch or an ordinary DTR punch.',
   OB_RETURN_AFTER_APPROVED_END_REVIEW:'Verified gate re-entry occurred after an approved OB interval. Confirm the circumstances; no overtime is inferred.',
   POST_OB_RETURN_MOVEMENT_REVIEW:'Movements following the late OB return require review before any DTR interpretation.',
@@ -88,10 +88,16 @@
     '<li>'+esc(reasons[reason]||'Unrecognized review reason. Ask the School Administrator to verify the source.')+'</li>'
    ).join('')+'</ul>':
     '<p class="form48-intelligence-empty">No unresolved gate exceptions in the available evidence.'+(options?.documentedReturn&&!verified.PM_IN?' PM Time-In is documented, not an official punch.':'')+'</p>';
+   const followUp=Array.isArray(data.obFollowUp)?data.obFollowUp:Array.isArray(data.crossDayObIntervals)?data.crossDayObIntervals:[];
+   const completionText={PENDING_HEAD:'Awaiting Department Head recommendation in OB Reviews',PENDING_PRINCIPAL:'Awaiting Principal verification in OB approvals',VERIFIED:'Completion verified',REJECTED:'Employee must correct and resubmit completion'};
+   const context=followUp.length?'<section class="form48-ob-context"><h5>OB authorization and completion</h5>'+
+    '<p>Approved overnight coverage is valid. It does not establish a gate conflict or an official DTR punch. Completion follows its own authorized workflow.</p>'+
+    '<ul>'+followUp.map(x=>'<li>'+esc(x.startLocal||'Unknown start')+' → '+esc(x.endLocal||'Unknown end')+
+     '<br><small>'+esc(completionText[x.completionStatus]||'Completion not submitted; employee submits after duty ends')+'</small></li>').join('')+'</ul></section>':'';
    const count=Number(data.gateEventCount)||0,obCount=Number(data.approvedObCount)||0;
    const allowed=(options?.status==='ELIGIBLE'&&Array.isArray(options.candidates))
     ?options.candidates.filter(c=>slotNames[c.slot]&&/^[0-9a-f-]{36}$/i.test(c.eventId||'')):[];
-   const evidence=Array.isArray(options?.gateEvents)&&options.gateEvents.length?'<h5>Original gate movements</h5><ul class="form48-intelligence-flags">'+options.gateEvents.map(e=>'<li>'+esc(e.time)+' · '+esc(e.eventType==='TIME_IN'?'Recorded entry':'Recorded exit')+'</li>').join('')+'</ul>':'';
+   const evidence=Array.isArray(options?.gateEvents)&&options.gateEvents.length?'<h5>Original gate movements</h5><ol class="form48-gate-timeline">'+options.gateEvents.map(e=>'<li><strong>'+esc(e.time)+'</strong><span>'+esc(e.eventType==='TIME_IN'?'Recorded entry':'Recorded exit')+'</span></li>').join('')+'</ol>':'';
    const approval=allowed.length?
     '<section class="form48-approval-panel" aria-label="Verify verified gate times for DTR">'+
     '<h5>Verify &amp; Apply to DTR</h5>'+
@@ -106,10 +112,10 @@
      ?'<p class="form48-intelligence-disclaimer">One-click DTR verification unavailable: '+esc(reasons[options.reason]||'Further attendance review is required.')+'</p>':'');
    host.innerHTML='<div class="form48-intelligence-counts">'+esc(count)+' verified gate movement(s) · '+
     esc(obCount)+' approved OB interval(s) · '+esc(data.date||day.value)+'</div>'+
-    '<div class="form48-intelligence-slots">'+slotMarkup+'</div>'+
+    context+'<h5>'+(reviews.length?'Evidence requiring attention':'Review status')+'</h5>'+flags+
+    '<h5>Official DTR slots</h5><div class="form48-intelligence-slots">'+slotMarkup+'</div>'+
     evidence+(options?.resolvedDirection?'<p>Historical gate direction reviewed; original scan preserved and official departure verified.</p>':'')+
     (allowed.some(c=>c.requiresDirectionConfirmation)?'<p>The last scan was recorded as entry. Confirm independent evidence of departure before applying the original time; the clock alone does not establish direction.</p>':'')+
-    '<h5>'+(reviews.length?'Evidence requiring attention':'Review status')+'</h5>'+flags+
     (count===0?'<p class="form48-intelligence-empty">No gate evidence was found for this date. This is not proof of absence.</p>':'')+
     approval+
     '<p class="form48-intelligence-disclaimer">Read-only evidence preview. Suggestions alone are not official Form 48 punches or proof of completed OB. No record was changed by this preview.</p>';

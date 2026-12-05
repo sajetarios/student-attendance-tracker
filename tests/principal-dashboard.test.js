@@ -121,7 +121,9 @@ test('Teacher Recognition redesign keeps evidence source contracts and responsiv
  assert.match(js,/count\.dataset\.state=award\.entries\.length\?'active':'empty'/);
  assert.match(routes,/watchNominees/);
  assert.match(routes,/earlyArrivals/);
- assert.match(html,/principal-dashboard\.css\?v=18/);
+ const cssAsset=html.match(/principal-dashboard\.css\?v=(\d+)/);
+ assert.ok(cssAsset&&Number(cssAsset[1])>=19,'Principal stylesheet revision must not regress');
+ assert.ok(read('public/sw.js').includes('/'+cssAsset[0]),'Current Principal stylesheet is cached');
  const principalJsVersion=html.match(/principal-dashboard\.js\?v=(\d+)/);
  assert.ok(principalJsVersion && Number(principalJsVersion[1])>=13,'principal JS revision must not regress');
 });
@@ -149,7 +151,9 @@ test('Principal executive icons are locally rendered, accessible and cache-versi
  assert.ok(js.includes("principalIcon('mark',"));
  assert.ok(css.includes('.principal-action-icon'));
  assert.ok(sw.includes('principal-dashboard.css?v=18'));
- assert.ok(sw.includes('principal-dashboard.js?v=28'));
+ const dashboardAsset=html.match(/principal-dashboard\.js\?v=(\d+)/);
+ assert.ok(dashboardAsset&&Number(dashboardAsset[1])>=28);
+ assert.ok(sw.includes('/'+dashboardAsset[0]));
 });
 
 test('Principal compact header preserves one control per action and accessible mobile labels',()=>{
@@ -165,5 +169,5 @@ test('Principal compact header preserves one control per action and accessible m
  assert.ok(css.includes('min-height:44px;height:44px'));
  assert.ok(css.includes('.shell > .topbar #signOut > span{display:none}'));
  assert.ok(css.includes('.shell > .topbar .universal-panel{position:fixed'));
- assert.match(sw,/const CACHE = "attendigo-v\d+[-a-z0-9]*";/);
+ require('./support/asset-contract').assertCacheRevisionAtLeast(sw,512);
 });

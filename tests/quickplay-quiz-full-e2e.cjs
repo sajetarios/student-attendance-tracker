@@ -457,37 +457,99 @@ async function main(){
     await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().count===10);
     check(await teacherPage.locator('[data-qp="quiz-generate-pdf"]').isDisabled(),'consent required before sending PDF images');
     await teacherPage.locator('[data-qb-pdf-consent]').check();
-    await teacherPage.locator('[data-qp="quiz-generate-pdf"]').click();
-    await teacherPage.waitForFunction(()=>{const s=window.AttendigoQuizBattleStaging?.getPrep?.();return s&&!s.generating&&s.questions.length===10;},null,{timeout:25000});
+    // Hold actual browser requests so the teacher can scroll between AI batches.
+    const visualRoute='**/api/teacher/quickplay/quiz/visual-from-pdf';
+    let requestIndex=0;
+    const releases={};
+    const gates=Object.fromEntries([2,3,5].map(n=>[n,new Promise(resolve=>{releases[n]=resolve;})]));
+    await teacherPage.route(visualRoute,async route=>{
+      const n=++requestIndex;
+      if(gates[n])await gates[n];
+      await route.continue();
+    });
+    try{
+      await teacherPage.locator('[data-qp="quiz-generate-pdf"]').click();
+      await teacherPage.waitForFunction(()=>{const s=window.AttendigoQuizBattleStaging.getPrep();return s.generating&&s.questions.length===2;},null,{timeout:20000});
+      const anchor=await teacherPage.evaluate(()=>{
+        const page=document.querySelector('dialog.qp-dialog[open] .qp-page');
+        const question=page.querySelector('#qb-question-0');
+        page.scrollTop+=question.getBoundingClientRect().top-page.getBoundingClientRect().top-24;
+        window.__quizGenerationScrollNode=page;
+        return {top:page.scrollTop,offset:question.getBoundingClientRect().top-page.getBoundingClientRect().top};
+      });
+      check(anchor.top>0,'teacher can scroll to completed questions during AI generation');
+      const anchorPreserved=()=>teacherPage.evaluate(offset=>{
+        const page=document.querySelector('dialog.qp-dialog[open] .qp-page');
+        const item=page?.querySelector('#qb-question-0');
+        return page===window.__quizGenerationScrollNode&&page.scrollTop>0&&!!item&&
+          Math.abs(item.getBoundingClientRect().top-page.getBoundingClientRect().top-offset)<=8;
+      },anchor.offset);
+      releases[2]();
+      await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging.getPrep().questions.length===4,null,{timeout:20000});
+      check(await anchorPreserved(),'the next AI batch preserves the scroll container and visible question');
+      releases[3]();
+      await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging.getPrep().questions.length===8,null,{timeout:25000});
+      check(await anchorPreserved(),'subsequent AI updates do not return the teacher to the header');
+      releases[5]();
+      await teacherPage.waitForFunction(()=>{const s=window.AttendigoQuizBattleStaging?.getPrep?.();return s&&!s.generating&&s.questions.length===10;},null,{timeout:25000});
+      check(await anchorPreserved(),'completion and automatic Review transition preserve the visible question');
+    }finally{
+      Object.values(releases).forEach(release=>release());
+      await teacherPage.unroute(visualRoute);
+    }
     check(cloudflareRequests.length===5,'ten illustrated pages finish five visual batches without the previous five-minute stall');
     check(await teacherPage.evaluate(()=>window.AttendigoQuizBattleStaging.getPrep().pdfAnalysisSummary)==='10 visual/scanned pages · 0 text pages','illustrations are not downgraded to bypass rate limits');
     check(await teacherPage.evaluate(()=>window.AttendigoQuizBattleStaging.getPrep().retryUntil===0),'no local cooldown remains after ten-page generation');
     check(cloudflareRequests[0].messages[1].content.some(c=>c.type==='image_url'&&c.image_url.url.startsWith('data:image/jpeg;base64,')),
       'Cloudflare receives selected PDF page image');
     check(!JSON.stringify(cloudflareRequests[0]).includes('%PDF-'),'raw PDF is never forwarded to Cloudflare');
-    check(await teacherPage.locator('.qb-preview-item .qb-question-visual img').count()===1,'only the reconstructed graph is attached automatically');
+    check(await teacherPage.locator('.qb-preview-item .qb-question-visual img').count()===0,'essential graphs must not be attached before source verification');
     check(await teacherPage.locator('#qb-question-1 .qb-question-visual img').count()===0,'text question must ignore the AI crop');
     check(await teacherPage.locator('#qb-question-1 .qb-neutral-option').count()===4,'text question has four native answer choices');
     check(await teacherPage.locator('.qb-preview-item [data-correct]').count()===0,'neutral answer preview does not disclose the answer key');
     const original=cloudflareRequests[0].messages[1].content.find(c=>c.type==='image_url').image_url.url;
-    const firstVisual=await teacherPage.locator('.qb-preview-item .qb-question-visual img').first().getAttribute('src');
-    check(firstVisual!==original,'original full page is not shown as the quiz visual');
+    let firstVisual;
     check(await teacherPage.locator('.qb-preview-item math').count()>=1,
       'math expressions are rendered with MathML');
     check(await teacherPage.locator('[data-qp="quiz-launch"]').isDisabled(),
       'visual AI draft must be privately approved');
     await teacherPage.locator('[data-qp="quiz-review"]').click();
+    await teacherPage.waitForFunction(()=>window.AttendigoQuizBattleStaging?.getPrep?.().enhancingCount===0,null,{timeout:15000});
     check(await teacherPage.locator('[data-qp="quiz-approve"]').isDisabled(),'missing illustration blocks approval');
     check(await teacherPage.locator('[data-qp="quiz-crop"][data-value="1"]').count()===0,'ordinary text does not require visual review');
-    await teacherPage.locator('[data-qp="quiz-crop"][data-value="2"]').click();
-    await teacherPage.locator('[data-qb-crop-edge="left"]').fill('14');
-    await teacherPage.locator('[data-qb-crop-edge="top"]').fill('14');
-    await teacherPage.locator('[data-qb-crop-edge="right"]').fill('80');
-    await teacherPage.locator('[data-qb-crop-edge="bottom"]').fill('72');
-    await teacherPage.locator('[data-qb-crop-confirm]').check();
-    await teacherPage.locator('[data-qp="quiz-crop-save"]').click();
-    await teacherPage.locator('.qb-crop-form').waitFor({state:'hidden',timeout:10000});
-    check(await teacherPage.locator('.qb-preview-item .qb-question-visual img').count()===2,'only a teacher-verified crop creates the missing graph');
+    check((await teacherPage.locator('#qb-question-0 .qb-visual-badge').innerText()).includes('Auto-enhanced'),'prepared source figure shows Auto-enhanced status');
+    check((await teacherPage.locator('#qb-question-2 .qb-visual-badge').innerText()).includes('Needs manual review'),'missing crop shows Needs manual review status');
+    check(await teacherPage.locator('#qb-question-0 .qb-visual-compare-card .qb-compare-figure img').count()===2,'private review compares original source and enhanced classroom-ready version');
+    for(const i of [0,2]){
+      await teacherPage.locator('[data-qp="quiz-crop"][data-value="'+i+'"]').click();
+      check(await teacherPage.locator('[data-qp="quiz-design-save"]').count()===0,'no unsafe redesign override');
+      if(i===0){
+        check(await teacherPage.locator('.qb-auto-preview img').count()===1,'AI-selected source figure is automatically prepared');
+        check(await teacherPage.locator('.qb-crop-adjust').evaluate(el=>!el.open),'manual crop adjustment is optional');
+      }else{
+        check(await teacherPage.locator('[data-qp="quiz-crop-save"]').isDisabled(),'missing source region cannot be confirmed');
+        await teacherPage.locator('[data-qb-crop-edge="left"]').fill('14');
+        await teacherPage.locator('[data-qb-crop-edge="top"]').fill('14');
+        await teacherPage.locator('[data-qb-crop-edge="right"]').fill('80');
+        await teacherPage.locator('[data-qb-crop-edge="bottom"]').fill('72');
+        await teacherPage.locator('[data-qp="quiz-crop-preview"]').click();
+        await teacherPage.locator('.qb-auto-preview img').waitFor({timeout:15000});
+      }
+      await teacherPage.locator('[data-qb-crop-confirm]').check();
+      await teacherPage.locator('[data-qp="quiz-crop-save"]').click();
+      await teacherPage.locator('.qb-crop-form').waitFor({state:'hidden',timeout:10000});
+      if(i===0)check(await teacherPage.locator('[data-qp="quiz-approve"]').isDisabled(),'every essential figure needs verification');
+    }
+    check(await teacherPage.locator('.qb-preview-item .qb-question-visual img').count()===2,'only teacher-verified originals are attached');
+    const enhancedSrc=await teacherPage.locator('#qb-question-0 .qb-question-visual img').getAttribute('src');
+    // Verify teacher can switch to the untouched original version and back to enhanced in one click.
+    await teacherPage.locator('#qb-question-0 [data-qp="quiz-visual-use-original"]').click();
+    const originalCropSrc=await teacherPage.locator('#qb-question-0 .qb-question-visual img').getAttribute('src');
+    check(originalCropSrc!==enhancedSrc&&originalCropSrc!==original,'teacher can select the untouched original crop version');
+    await teacherPage.locator('#qb-question-0 [data-qp="quiz-visual-accept-enhanced"]').click();
+    firstVisual=await teacherPage.locator('#qb-question-0 .qb-question-visual img').getAttribute('src');
+    check(firstVisual===enhancedSrc,'teacher can restore the enhanced classroom-ready version');
+    check(firstVisual!==original,'original full page is not shown as the quiz visual');
     check(cloudflareRequests.length===5,'manual crop requires no additional AI request');
     await teacherPage.locator('[data-qp="quiz-approve"]').click();
     await teacherPage.locator('.qb-class-step [data-qp-class]').selectOption(classKey);
@@ -501,7 +563,7 @@ async function main(){
     await studentPage.locator('[data-qps-open]').click();
     await studentPage.locator('.qps-visual-source img').waitFor({timeout:16000});
     check(await studentPage.locator('.qps-visual-source img').count()===1,'student receives the correct source graph');
-    check(await studentPage.locator('.qps-visual-source img').getAttribute('src')===firstVisual,'only approved redesigned visual reaches students');
+    check(await studentPage.locator('.qps-visual-source img').getAttribute('src')===firstVisual,'only the approved original figure reaches students');
     await studentPage.locator('[data-qps-image-expand]').click();
     check(await studentPage.locator('.qps-visual-source').evaluate(el=>el.classList.contains('qps-visual-expanded')),
       'student can enlarge graph without changing their answer');

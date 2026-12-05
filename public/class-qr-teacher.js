@@ -1,4 +1,16 @@
 (()=>{'use strict';const $=id=>document.getElementById(id);let session=null,timer=null,request=null,epoch=0,expiresAt=0,recovering=false,nextPoll=0;
+function displayTime(value) {
+ const text=String(value??'').trim();
+ const match=/^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(text);
+ if(match){
+  const hour=Number(match[1]),minute=Number(match[2]);
+  if(hour>23||minute>59)return '—';
+  return (hour%12||12)+':'+match[2]+' '+(hour<12?'AM':'PM');
+ }
+ if(!text)return '—';
+ const date=new Date(value);
+ return Number.isFinite(date.getTime())?date.toLocaleTimeString('en-US',{timeZone:'Asia/Manila',hour:'numeric',minute:'2-digit',hour12:true}):'—';
+}
 async function api(url,options={}){const r=await fetch(url,{...options,headers:{'Content-Type':'application/json'},cache:'no-store'});const data=await r.json().catch(()=>({}));if(r.status===401){location.replace('/portal-login.html');throw Object.assign(Error('Session expired.'),{status:401});}if(!r.ok)throw Object.assign(Error(data.error||'Request failed'),{status:r.status});return data;}
 function hideQr(){ $('qr').hidden=true;$('qrWrap').hidden=true;$('qrEmpty').hidden=false;$('expiry').textContent=''; }
 function resetRefresh(){epoch++;request?.abort();request=null;clearInterval(timer);timer=null;expiresAt=0;nextPoll=0;recovering=false;hideQr();}
@@ -19,7 +31,7 @@ async function refresh(force=false){
   expiresAt=sentAt+Math.max(0,remaining);
   if(!data.qrImage||!Number.isFinite(expiresAt)||performance.now()>=expiresAt){hideQr();recovering=true;$('notice').textContent='Refreshing classroom QR. Please wait for the current code.';return;}
   $('qr').src=data.qrImage;$('qr').hidden=false;$('qrWrap').hidden=false;$('qrEmpty').hidden=true;
-  $('expiry').textContent='Code refreshes automatically every '+(data.rotationSeconds||60)+' seconds. After scanning, finish check-in promptly. This code is accepted until '+new Date(data.acceptUntil||data.validUntil).toLocaleTimeString('en-PH',{timeZone:'Asia/Manila'})+'. Session closes '+new Date(data.closesAt).toLocaleTimeString('en-PH',{timeZone:'Asia/Manila'})+'.';
+  $('expiry').textContent='Code refreshes automatically every '+(data.rotationSeconds||60)+' seconds. After scanning, finish check-in promptly. This code is accepted until '+displayTime(data.acceptUntil||data.validUntil)+'. Session closes '+displayTime(data.closesAt)+'.';
   if(recovering){$('notice').textContent='QR refreshed. Students may scan now.';recovering=false;}
  }catch(e){
   if(version!==epoch||current!==session)return;
@@ -47,7 +59,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel.classList.con
   $('period').innerHTML='<option value="">Select class</option>';
   for(const p of r.classes){
    const o=document.createElement('option');o.value=p.periodId;
-   o.textContent=(p.subjectName||'Class')+' — '+p.gradeLevel+' '+p.section+' ('+p.startTime+'–'+p.endTime+')';
+   o.textContent=(p.subjectName||'Class')+' — '+p.gradeLevel+' '+p.section+' ('+displayTime(p.startTime)+' – '+displayTime(p.endTime)+')';
    $('period').append(o);
   }
   // Select the active scheduled class by default, while leaving the dropdown editable.
@@ -68,7 +80,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&panel.classList.con
    const next=upcoming.find(x=>x&&x.classes.length);
    if(next){
     const when=new Date(next.date+'T12:00:00+08:00').toLocaleDateString('en-PH',{timeZone:'Asia/Manila',weekday:'long',month:'short',day:'numeric'});
-    $('upcoming').textContent='Next assigned class: '+when+' — '+next.classes.map(p=>(p.subjectName||'Class')+' ('+p.startTime+'–'+p.endTime+')').join('; ')+'. QR sessions can only start during class hours.';
+    $('upcoming').textContent='Next assigned class: '+when+' — '+next.classes.map(p=>(p.subjectName||'Class')+' ('+displayTime(p.startTime)+' – '+displayTime(p.endTime)+')').join('; ')+'. QR sessions can only start during class hours.';
    }else $('upcoming').textContent='No assigned classes found in the next seven days. Ask the School Admin to check the teacher assignment, operating weekdays, and class schedule.';
   }else $('notice').textContent=active?'Current scheduled class selected. You may choose another assigned class from the dropdown.':'Choose an assigned class. QR attendance can start only during its scheduled time.';
  }catch(e){$('notice').textContent=e.message;}

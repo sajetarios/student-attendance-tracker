@@ -12,21 +12,22 @@
 try { const preference = localStorage.getItem('attendigo.principal.theme'); document.documentElement.dataset.theme = ['dark','light','system'].includes(preference) ? preference : 'light'; }
 catch (_) { document.documentElement.dataset.theme = 'light'; }
 </script>
-<link rel="stylesheet" href="/principal-dashboard.css?v=18">
+<link rel="stylesheet" href="/principal-dashboard.css?v=19">
 <link rel="stylesheet" href="/attendance-sync-center.css?v=5">
 <script src="/locator-slip-ui.js?v=5" defer></script>
 <link rel="stylesheet" href="/leave-approval-inbox.css?v=3">
-<script src="/leave-approval-inbox.js?v=4" defer></script>
-<script src="/principal-dashboard.js?v=28" defer></script>
+<link rel="stylesheet" href="/staff-ob.css?v=7">
+<script src="/leave-approval-inbox.js?v=9" defer></script>
+<script src="/principal-dashboard.js?v=37" defer></script>
 <script src="/staff-precise-location.js?v=1" defer></script>
 <script src="/principal-trusted-campus.js?v=4" defer></script>
 <link rel="stylesheet" href="/campus-location-ui.css?v=1">
 <link rel="stylesheet" href="/school-memo-banner.css?v=9">
-  <link rel="stylesheet" href="/attendigo-form-overlap-guard.css?v=2">
-<link rel="stylesheet" href="/universal-notifications.css?v=4"><script src="/universal-notifications.js?v=12" defer></script><link rel="stylesheet" href="/missing-scan-ui.css?v=4"><script src="/missing-scan-ui.js?v=8" defer></script><link rel="stylesheet" href="/typography.css?v=1">
+  <link rel="stylesheet" href="/attendigo-form-overlap-guard.css?v=3">
+<link rel="stylesheet" href="/universal-notifications.css?v=4"><script src="/universal-notifications.js?v=17" defer></script><link rel="stylesheet" href="/missing-scan-ui.css?v=4"><script src="/missing-scan-ui.js?v=8" defer></script><link rel="stylesheet" href="/typography.css?v=1">
 <link rel="stylesheet" href="/attendigo-layout-density.css?v=1">
-<link rel="stylesheet" href="/app-dialog.css?v=2">
-<script src="/app-dialog.js?v=1" defer></script>
+<link rel="stylesheet" href="/app-dialog.css?v=7">
+<script src="/app-dialog.js?v=5" defer></script>
 <link rel="stylesheet" href="/attendigo-install.css?v=6">
 <link rel="stylesheet" href="/attendigo-experience.css?v=4">
 <link rel="stylesheet" href="/attendigo-signature.css?v=15">
@@ -203,7 +204,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
    <div class="surface"><h3>Learner intervention readiness</h3><p>SF2 attendance, SARDO intervention and grade/section breakdowns are visible only after a verified school-level report source is connected to this principal role. No missing learner records are treated as absence.</p></div>
    <div class="surface"><h3>Reporting caution</h3><p>Official SF2 totals, absences and SARDO designations require separate validated records. QR activity alone does not prove school attendance.</p></div>
   </section>
-  <section id="overviewPanel" class="panel" data-panel="overview">
+  <section id="overviewPanel" class="panel" data-panel="overview" data-school-memo-dashboard>
  <aside class="ax-weather-advisory" data-school-weather aria-label="School weather and heat index"></aside>
  
    <div class="section-heading"><div><p class="eyebrow">AT A GLANCE</p><h2>School overview</h2><p>Verified records for the selected date.</p></div></div>
@@ -342,19 +343,29 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
    <section class="surface" id="leaveApprovals" aria-label="Leave approvals">
     <p id="principalLeaveReviewStatus" role="status"></p><div id="principalLeaveInbox"></div>
    </section>
-   <section class="surface" aria-labelledby="principalObApprovalsTitle">
-    <div class="card-heading"><div><p class="eyebrow">ACTION REQUIRED · OFFICIAL BUSINESS</p>
-     <h2 id="principalObApprovalsTitle">Official Business approvals</h2>
-     <p>Department Head requests reach you directly. Teacher requests require their Department Head's recommendation first.</p></div></div>
-    <p class="source-note">Confirm authorization only after personally signing the required paper travel document. Attendigo does not create an electronic signature or store a scanned copy here.</p>
-    <div class="principal-workspace-actions" style="display:flex;flex-wrap:wrap;gap:8px">
-     <button type="button" class="quiet-button" id="principalObPending" aria-pressed="true">Pending requests</button>
-     <button type="button" class="quiet-button" id="principalObHistory" aria-pressed="false">View all decisions</button>
-     <button type="button" class="quiet-button" id="principalObRefresh">Refresh</button>
+   <section class="surface ob-management-center" id="principalObCenter" aria-labelledby="principalObApprovalsTitle">
+    <div class="card-heading"><div><p class="eyebrow">OFFICIAL BUSINESS WORKFLOW</p>
+     <h2 id="principalObApprovalsTitle">OB Management Center</h2>
+     <p>Review OB requests, confirm when they ended, fix schedule conflicts, and record what happened to affected classes.</p></div></div>
+    <div id="principalObSummaryGrid" class="ob-summary-grid" role="group" aria-label="Official Business status indicators">
+     <button type="button" class="ob-summary-card" data-ob-filter="pending_authorization" data-tone="auth" aria-pressed="false"><span>Needs approval</span><strong id="principalObCountAuth">—</strong></button>
+     <button type="button" class="ob-summary-card" data-ob-filter="pending_recommendation" data-tone="rec" aria-pressed="false"><span>Awaiting recommendation</span><strong id="principalObCountRec">—</strong></button>
+     <button type="button" class="ob-summary-card" data-ob-filter="pending_completion" data-tone="comp" aria-pressed="false"><span>End time to verify</span><strong id="principalObCountComp">—</strong></button>
+     <button type="button" class="ob-summary-card" data-ob-filter="coverage_required" data-tone="coverage" aria-pressed="false"><span>Classes to review</span><strong id="principalObCountCoverage">—</strong></button>
+     <button type="button" class="ob-summary-card" data-ob-filter="needs_resolution" data-tone="conflict" aria-pressed="false"><span>Schedule conflicts</span><strong id="principalObCountConflict">—</strong></button>
+     <button type="button" class="ob-summary-card" data-ob-filter="completed" data-tone="done" aria-pressed="false"><span>Completed</span><strong id="principalObCountDone">—</strong></button>
     </div>
-    <p id="principalObApprovalStatus" role="status" aria-live="polite" class="source-note"></p>
-    <div id="principalObApprovalList" class="principal-data-list"></div>
-    <div class="principal-workspace-actions" style="display:flex;flex-wrap:wrap;gap:8px">
+    <div class="ob-toolbar">
+     <input type="search" id="principalObSearch" placeholder="Search employee, purpose, destination, department, or date…" aria-label="Search Official Business requests" autocomplete="off">
+     <div class="ob-toolbar-actions">
+      <button type="button" class="quiet-button" id="principalObPending" aria-pressed="true">Action queue</button>
+      <button type="button" class="quiet-button" id="principalObHistory" aria-pressed="false">All history</button>
+      <button type="button" class="quiet-button" id="principalObRefresh">Refresh</button>
+     </div>
+    </div>
+    <p id="principalObApprovalStatus" role="status" aria-live="polite" class="source-note" style="margin:0 0 10px"></p>
+    <div id="principalObApprovalList" class="ob-center-list"></div>
+    <div class="principal-workspace-actions" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
      <button type="button" class="quiet-button" id="principalObPrevious" disabled>Previous</button>
      <button type="button" class="quiet-button" id="principalObNext" disabled>Next</button>
     </div>
@@ -413,7 +424,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
         <option value="SHORTENED_PERIODS">Shortened teaching periods</option>
         <option value="EARLY_DISMISSAL">Shortened schedule / early dismissal</option>
         <option value="TEMPORARY_DTR">Temporary personnel working hours</option>
-        <option value="CLASS_SUSPENSION">Class suspension notice</option>
+        <option value="CLASS_SUSPENSION">Suspension of classes or work</option>
        </select></label>
       <label>Who can view and acknowledge?
        <select name="audience" required aria-describedby="principalMemoAudienceHelp">
@@ -427,6 +438,15 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
       <label>Effective end date (inclusive; required for temporary notices)
        <input type="date" name="endDate" min=""></label>
      </div>
+     <fieldset id="suspensionFields" hidden><legend>Suspension details</legend>
+      <div class="principal-memo-fields">
+       <label>Who is affected?<select name="scope"><option value="LEARNERS">Learners only</option><option value="PERSONNEL">Personnel only</option><option value="COMBINED">Learners and personnel</option></select></label>
+       <label>Duration<select name="duration"><option value="FULL">Full day</option><option value="PARTIAL">Partial day</option><option value="MULTIPLE">Multiple days</option><option value="INDEFINITE">Until lifted</option></select></label>
+       <label hidden>Suspension starts at<input type="time" name="policyTime"></label>
+       <label hidden>Work arrangement<select name="arrangement"><option value="SUSPENDED">Work suspended</option><option value="REMOTE">Work remotely · on-site attendance waived</option></select></label>
+       <label hidden>Essential personnel who continue on-site<select multiple size="5" name="essential"></select></label>
+      </div><p id="revisionNotice" role="status"></p>
+     </fieldset>
      <label id="principalShortenedToggle" hidden><input type="checkbox" name="shortenedClass" id="principalShortenedClass"> Shorten teaching periods only</label>
      <div id="principalDismissalFields" class="principal-memo-fields" hidden>
       <label>Adjusted class dismissal time<input type="time" name="dismissalTime" disabled></label>
@@ -561,6 +581,6 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <script src="/offline-inline.js?v=4" defer></script>
 <script src="/offline-attendance.js?v=6" defer></script>
 <script src="/attendance-sync-center.js?v=5" defer></script>
-<script defer src="/school-memo-banner.js?v=9"></script>
+<script defer src="/school-memo-banner.js?v=11"></script>
 </body>
 </html>

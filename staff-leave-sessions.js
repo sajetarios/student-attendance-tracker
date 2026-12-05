@@ -25,6 +25,26 @@ async function certifiedSession(db,schoolId,staffId,date,session){
  if(!validHours(hours))return null;
  return {start:hours[session+'_IN'],end:hours[session+'_OUT']};
 }
+async function prescribedLeaveDays(db,schoolId,row){
+ const from=dateKey(row.start_date),to=dateKey(row.end_date);
+ const [defaults,employee,months,exceptions]=await Promise.all([
+  getSchoolForm48Defaults(db,schoolId),getEmployeeForm48Schedule(db,schoolId,row.staff_user_id),
+  db.query(`SELECT to_char(report_month,'YYYY-MM') AS month,workdays,regular_hours AS "regularHours",saturday_hours AS "saturdayHours"
+   FROM staff_form48_monthly_reviews WHERE school_id=$1 AND staff_user_id=$2 AND report_month BETWEEN date_trunc('month',$3::date) AND $4::date`,[schoolId,row.staff_user_id,from,to]),
+  db.query("SELECT to_char(calendar_date,'YYYY-MM-DD') AS day,exception_type FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date BETWEEN $2::date AND $3::date",[schoolId,from,to])
+ ]);
+ const calendar=new Map(exceptions.rows.map(e=>[e.day,e.exception_type]));
+ const saved=new Map(months.rows.map(m=>[m.month,{...m,configured:true}]));
+ let count=0;
+ for(let t=Date.parse(from);t<=Date.parse(to);t+=86400000){
+  const day=new Date(t),key=day.toISOString().slice(0,10);
+  const schedule=mergeSchoolForm48Defaults(saved.get(key.slice(0,7)),defaults,employee);
+  if(!schedule?.configured)return null;
+  const exception=calendar.get(key);
+  if(exception==='OPEN'||(exception!=='CLOSED'&&schedule.workdays.includes(day.getUTCDay())))count++;
+ }
+ return count;
+}
 // Only a single explicitly approved half-day may permit the other session.
 // Full/legacy leave, two half-days, changed hours, OB at the punch time, or
 // mismatched dates fail closed. Caller retains all existing verification rules.
@@ -58,4 +78,4 @@ async function partialDutySlotAllowed(db,schoolId,staffId,date,slot,eventAt=null
  if(!currentLeave||!currentDuty||currentLeave.start!==a.start||currentLeave.end!==a.end)return false;
  return dutySlotWithinSession({slot,time:actual.time,leaveSession:a.session,leaveStart:a.start,leaveEnd:a.end,dutyStart:currentDuty.start,dutyEnd:currentDuty.end});
 }
-module.exports={dateKey,certifiedSession,partialDutySlotAllowed,dutySlotWithinSession};
+module.exports={prescribedLeaveDays,dateKey,certifiedSession,partialDutySlotAllowed,dutySlotWithinSession};

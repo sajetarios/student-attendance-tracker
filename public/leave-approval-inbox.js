@@ -12,7 +12,8 @@
   ['DECLINED','Declined by department','declined'],['CANCELLED','Cancelled','cancelled'],
   ['ALL','All requests','total']
  ];
- let filter='ACTION',query='',offset=0,badge=null,badgeButton=null,badgeApi=null;
+ let filter='ACTION',query='',offset=0,badge=null,badgeButton=null,badgeApi=null,requestedFocus=null;
+ function focusRequest(id){if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(id||'')))return false;requestedFocus=id;return true;}
  const safeText=value=>String(value??'');
  const date=value=>safeText(value).slice(0,10)||'—';
  const make=(tag,cls,text)=>{
@@ -39,18 +40,99 @@
  const makeButton=(title,cls,fn)=>{
   const b=make('button',cls,title);b.type='button';b.addEventListener('click',fn);return b;
  };
+ function coveragePanel(request,ctx,{propose=false,assign=false,auto=false}={}){
+  const panel=make('details','leave-approval leave-inbox-action');
+  panel.append(make('summary',null,'Class impact & substitute coverage'));
+  const body=make('div','leave-inbox-review-form');
+  panel.append(body);
+  let loaded=false,loading=false;
+  const load=async()=>{
+   if(loading||loaded)return;
+   loading=true;body.replaceChildren(make('p','leave-help','Checking timetable and teacher availability…'));
+   try{
+    const data=await ctx.call('/requests/'+encodeURIComponent(request.requestId)+'/coverage');
+    const periods=Array.isArray(data.coverage)?data.coverage:[];
+    loaded=true;body.replaceChildren();
+    const sum=data.summary||{
+     affected:periods.length,
+     accepted:periods.filter(p=>p.status==='COVERED'||p.status==='PROVISIONAL_ACCEPTED').length,
+     pending:periods.filter(p=>p.status==='AWAITING_ACKNOWLEDGMENT').length,
+     uncovered:periods.filter(p=>!['COVERED','PROVISIONAL_ACCEPTED','AWAITING_ACKNOWLEDGMENT'].includes(p.status)).length
+    };
+    body.append(make('h4',null,sum.affected+' affected class'+(sum.affected===1?'':'es')+' · '+sum.accepted+' accepted substitute'+(sum.accepted===1?'':'s')+' · '+sum.pending+' pending response'+(sum.pending===1?'':'s')+' · '+sum.uncovered+' uncovered'));
+    if(data.limited)body.append(make('p','leave-help','First 300 affected periods shown. Review additional dates in the department timetable.'));
+    if(data.provisional)body.append(make('p','leave-help','Coverage requests are sent to selected substitutes immediately upon Department Head recommendation. Accepted assignments remain provisional until official leave approval is recorded, then activate automatically. Uncovered classes do not prevent necessary leave.'));
+    if(!periods.length)body.append(make('p','leave-help','No affected classes found for the recorded dates and session.'));
+    let hasAssignable=false;
+    for(const p of periods){
+     const row=make('div','leave-inbox-field');
+     row.append(make('strong',null,p.classDate+' · '+p.startTime+'–'+p.endTime),
+      make('span',null,(p.gradeLevel||'')+' '+(p.section||'')+' · '+(p.periodName||'Class')));
+     const badgeCat=p.status==='COVERED'?(p.acknowledged?'SUBSTITUTE_ASSIGNED':'LEGACY_ASSIGNED')
+      :p.status==='PROVISIONAL_ACCEPTED'?'PROVISIONAL_ACCEPTED'
+      :p.status==='AWAITING_ACKNOWLEDGMENT'?'AWAITING_ACKNOWLEDGMENT'
+      :p.offerStatus==='DECLINED'?'DECLINED'
+      :p.offerStatus==='UNAVAILABLE'?'UNAVAILABLE'
+      :p.coverageStatusLabel==='Expired'?'EXPIRED'
+      :p.offerStatus==='CANCELLED'?'CANCELLED':'UNASSIGNED';
+     const badgeText=p.coverageStatusLabel||(p.status==='COVERED'?(p.acknowledged?'Confirmed coverage':'Assigned · teacher response not recorded'):p.status==='PROVISIONAL_ACCEPTED'?'Accepted — awaiting official approval':p.status==='AWAITING_ACKNOWLEDGMENT'?'Awaiting teacher response':'Unassigned');
+     const badge=make('span','ob-coverage-badge',badgeText);badge.dataset.cat=badgeCat;
+     row.append(badge);
+     const priorOfferNote=p.offeredSubstituteName&&['DECLINED','EXPIRED','UNAVAILABLE'].includes(p.offerStatus)
+      ?'Previous request to '+p.offeredSubstituteName+' was '+(p.offerStatus==='DECLINED'?'declined':p.offerStatus==='EXPIRED'?'expired without response':'unavailable')+' — select another eligible teacher.':null;
+     if(p.status==='COVERED')row.append(make('span','leave-help',p.acknowledged
+      ?'Confirmed coverage by '+(p.effectiveTeacherName||'assigned teacher')+' (active on timetable)'
+      :'Assigned to '+(p.effectiveTeacherName||'assigned teacher')+' · teacher response not recorded (existing assignment)'));
+     else if(p.status==='PROVISIONAL_ACCEPTED')row.append(make('span','leave-help','Substitute: '+(p.offeredSubstituteName||'selected teacher')+' — Accepted — awaiting official approval (timetable activates automatically upon approval)'));
+     else if(p.status==='AWAITING_ACKNOWLEDGMENT')row.append(make('span','leave-help','Requested teacher: '+(p.offeredSubstituteName||p.effectiveTeacherName||'selected teacher')+' — Awaiting teacher response (timetable unchanged until accepted and approved)'));
+     else if((propose||assign)&&data.canPlan&&p.canAssign){
+      hasAssignable=true;
+      if(priorOfferNote)row.append(make('span','leave-help',priorOfferNote));
+      const select=make('select');
+      select.dataset.periodId=p.periodId;select.dataset.classDate=p.classDate;
+      select.setAttribute('aria-label','Substitute for '+p.periodName+' on '+p.classDate);
+      const empty=make('option',null,'Not assigned');empty.value='';select.append(empty);
+      for(const candidate of p.substitutes||[]){
+       const option=make('option',null,candidate.displayName);option.value=candidate.userId;select.append(option);
+      }
+      if(select.options.length===1)select.disabled=true;
+      row.append(select);
+      if(select.disabled)row.append(make('span','leave-help','No available substitute in your department.'));
+     }else{
+      const provisional=(data.plannedCoverage||[]).find(c=>c.periodId===p.periodId&&c.classDate===p.classDate);
+      row.append(make('span','leave-help',priorOfferNote||(provisional&&!p.offerStatus?'Proposed: '+(provisional.substituteName||'selected teacher'):p.status==='REVIEW_REQUIRED'?'Review existing schedule or elapsed class':'Unassigned')));
+     }
+     body.append(row);
+    }
+    if(assign&&data.canPlan&&hasAssignable)body.append(makeButton('Send coverage requests','leave-primary',()=>{
+     const choices=plan();if(!choices.length){notify(ctx.message,'Select at least one available teacher.',true);return;}
+     void ctx.action('Sending leave coverage requests',()=>ctx.call('/requests/'+request.requestId+'/coverage','POST',{coveragePlan:choices}));
+    }));
+   }catch(error){
+    body.replaceChildren(make('p','leave-help','Coverage could not be verified: '+(error.message||'Unavailable')));
+    body.append(makeButton('Retry coverage check','leave-btn',()=>{void load();}));
+   }finally{loading=false;}
+  };
+  const plan=()=>Array.from(body.querySelectorAll('select[data-period-id]')).filter(x=>x.value).map(x=>({
+   periodId:x.dataset.periodId,classDate:x.dataset.classDate,substituteUserId:x.value}));
+  panel.addEventListener('toggle',()=>{if(panel.open)void load();});
+  if(auto){panel.open=true;}
+  return {panel,load,plan};
+ }
  function reviewForm(request,kind,ctx){
   const form=make('form','leave-inbox-review-form');
   const title=kind==='HEAD'?'Department recommendation':'School review';
   form.append(make('h4',null,title));
   const note=createInput('Review note (required for a negative recommendation)','textarea','note',false,{maxLength:1000});
   form.append(note);
+  const classCoverage=kind==='HEAD'?coveragePanel(request,ctx,{propose:true,auto:true}):null;
+  if(classCoverage){form.append(classCoverage.panel);form.loadClassCoverage=classCoverage.load;}
   const choices=make('div','leave-inbox-form-actions');
   const submit=decision=>{
    const value=note.querySelector('textarea').value.trim();
    if(decision==='REJECT'&&value.length<3){notify(ctx.message,kind==='HEAD'?'Explain why the department is declining the application.':'Explain the reason for recommending disapproval.',true);return;}
    const path=kind==='HEAD'?'recommend':'admin-review';
-   void ctx.action('Recording '+title.toLowerCase(),()=>ctx.call('/requests/'+request.requestId+'/'+path,'POST',{decision,note:value}));
+   void ctx.action('Recording '+title.toLowerCase(),()=>ctx.call('/requests/'+request.requestId+'/'+path,'POST',{decision,note:value,...(decision==='FORWARD'&&classCoverage?{coveragePlan:classCoverage.plan()}:{})}));
   };
   choices.append(
    makeButton(kind==='HEAD'?'Recommend approval':'Forward for official decision','leave-primary',()=>submit('FORWARD')),
@@ -60,11 +142,25 @@
   form.append(make('p','leave-help',kind==='HEAD'?'A department decline closes internal routing and does not become an official DepEd disapproval. A positive recommendation goes directly to the Principal.':'A school recommendation is not a final approval or disapproval. The authorized official must issue the final decision.'));
   return form;
  }
+ function principalDecision(request,ctx){
+  const actions=make('div','leave-actions');
+  for(const [label,decision] of [['Approve','APPROVE'],['Disapprove','REJECT']]){
+   actions.append(makeButton(label+' leave',decision==='APPROVE'?'leave-primary':'leave-btn',async()=>{
+    for(const button of actions.children)button.disabled=true;
+    try{
+     const applicant=request.staffName?' for '+request.staffName:'';
+     if(!await window.AppDialog.confirm(label+' the leave application'+applicant+'?',{confirmText:label+' leave',variant:decision==='REJECT'?'danger':'primary'}))return;
+     await ctx.action('Recording leave decision',()=>ctx.call('/requests/'+request.requestId+'/external-decision','POST',{decision}));
+    }finally{for(const button of actions.children)button.disabled=false;}
+   }));
+  }
+  return actions;
+ }
  function officialForm(request,ctx){
   const form=make('form','leave-inbox-review-form');
-  form.append(make('h4',null,'Record authorized official decision'));
-  form.append(make('p','leave-help',
-   'This records a decision already signed by the authorized DepEd official. It does not digitally approve, sign, or grant approval authority.'));
+  const title=make('h4',null,'Record authorized official decision');
+  const help=make('p','leave-help');
+  form.append(title,help);
   const selectLabel=make('label','leave-inbox-field');
   selectLabel.append(make('span',null,'Official decision'));
   const select=make('select');select.name='decision';
@@ -72,26 +168,32 @@
    const o=make('option',null,label);o.value=value;select.append(o);
   });
   selectLabel.append(select);form.append(selectLabel);
-  form.append(createInput('Official approval / decision reference','text','approvalReference',true,{maxLength:120}));
-  form.append(createInput('Name of authorized official','text','approverName',true,{maxLength:120}));
-  form.append(createInput('Official position','text','approverPosition',true,{maxLength:120}));
-  form.append(createInput('Date of official decision','date','approvedOn'));
-  const working=createInput('Verified working days (for approved leave)','number','certifiedWorkingDays',true,{step:'0.001',min:'0.001'});
+  const reference=createInput('Official approval / decision reference','text','approvalReference',true,{maxLength:120});
+  const name=createInput('Name of authorized official','text','approverName',true,{maxLength:120});
+  const position=createInput('Official position','text','approverPosition',true,{maxLength:120});
+  const decisionDate=createInput('Date of official decision','date','approvedOn');
+  const working=createInput('Verified working days','number','certifiedWorkingDays',true,{step:'0.001',min:'0.001'});
   if(request.leaveSession&&request.leaveSession!=='FULL'){working.querySelector('input').value='0.5';working.querySelector('input').readOnly=true;}
-  form.append(working);
   const proof=createInput('Signed official decision (PDF, JPG, PNG; 4 MB max)','file','file',false,{accept:'.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png'});
-  form.append(proof);
-  form.append(createInput('Notes (optional)','textarea','note',false,{maxLength:1000}));
-  const sync=()=>{working.querySelector('input').required=select.value==='APPROVE';};
-  select.addEventListener('change',sync);sync();
+  const note=createInput('Notes (optional)','textarea','note',false,{maxLength:1000});
+  form.append(reference,name,position,decisionDate,working,proof,note);
   const submit=make('button','leave-primary','Verify and record official decision');
   submit.type='submit';form.append(submit);
+  help.textContent='Record the division decision signed by the authorized DepEd official.';
+  const sync=()=>{
+   const approving=select.value==='APPROVE';
+   working.hidden=!approving;
+   working.querySelector('input').disabled=!approving;
+   working.querySelector('input').required=approving;
+   form.onDecisionChange?.(select.value);
+  };
+  select.addEventListener('change',sync);sync();
   form.addEventListener('submit',event=>{
    event.preventDefault();
    if(!form.reportValidity())return;
    const data=new FormData(form);
-   const officialDecision=safeText(data.get('decision'));
-   const days=Number(data.get('certifiedWorkingDays'));
+   const officialDecision=safeText(data.get('decision')),reason=safeText(data.get('note')).trim();
+   const days=officialDecision==='APPROVE'?Number(data.get('certifiedWorkingDays')):null;
    const file=data.get('file');
    if(officialDecision==='APPROVE'&&(!(file instanceof File)||!file.size)){
     notify(ctx.message,'Attach the signed official approval before finalizing.',true);
@@ -104,8 +206,7 @@
      decision:officialDecision,approvalReference:safeText(data.get('approvalReference')).trim(),
      approverName:safeText(data.get('approverName')).trim(),
      approverPosition:safeText(data.get('approverPosition')).trim(),
-     approvedOn:safeText(data.get('approvedOn')),certifiedWorkingDays:days,
-     note:safeText(data.get('note')).trim()
+     approvedOn:safeText(data.get('approvedOn')),certifiedWorkingDays:days,note:reason
     });
    });
   });
@@ -147,6 +248,7 @@
  }
  function card(record,ctx){
   const article=make('article','leave-inbox-card');
+   article.dataset.leaveRequestId=record.requestId;
   const head=make('div','leave-card-top');
   const info=make('div');
   info.append(make('strong',null,record.staffName||'Staff'));
@@ -158,17 +260,26 @@
   article.append(make('p','leave-inbox-dates',
    date(record.startDate)+' – '+date(record.endDate)+(record.leaveSession&&record.leaveSession!=='FULL'?' · '+record.leaveSession+' half-day':'')+' · '+(record.leaveType?record.leaveType.replaceAll('_',' ').toLowerCase():'Leave application')));
   const track=make('div','leave-inbox-timeline');
-  const timeline=[
-   ['Application filed',Boolean(record.submittedAt)],
-   ['Department recommendation',Boolean(record.headReviewedAt)],
-   ['Official decision',Boolean(record.officialDecisionAt)]
-  ];
-  timeline.forEach(([label,done],i)=>{
-   const dot=make('span',done?'leave-inbox-stage is-done':'leave-inbox-stage',label);
-   dot.title=done?'Recorded':'Awaiting this step or step not applicable';
-   if(record.status==='REJECTED'&&i===2)dot.classList.add('is-done');
-   track.append(dot);
-  });
+  if(ctx.user.role==='PRINCIPAL'){
+   article.append(make('p','leave-help',[record.staffPosition||record.staffRole,
+    record.leaveSession==='FULL'?(record.calendarDays+' calendar day(s) · Full day'):('Half day · '+record.leaveSession)].join(' · ')));
+   if(record.reason)article.append(make('p',null,record.reason));
+   if(record.details)article.append(make('p','leave-help',record.details));
+  }
+  const timestamp=value=>value?new Date(value).toLocaleString('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'}):'';
+  const stage=(title,parts,done)=>{
+   track.append(make('span',done?'leave-inbox-stage is-done':'leave-inbox-stage',
+    [title,...parts.filter(Boolean)].join(' · ')));
+  };
+  stage('Submitted',[record.staffName,timestamp(record.submittedAt)],record.submittedAt);
+  if(record.staffRole==='TEACHER'||record.headReviewedAt||record.status==='PENDING_HEAD'){
+   const recommendation=record.headRecommendation==='REJECT'||record.status==='DECLINED_HEAD'?'Declined':
+    record.headRecommendation==='FORWARD'?'Recommended':record.headReviewedAt?'Reviewed':'Pending';
+   stage('Department recommendation',[record.headName,record.headPosition,recommendation,record.headNote,timestamp(record.headReviewedAt)],record.headReviewedAt);
+  }
+  if(!['DECLINED_HEAD','CANCELLED'].includes(record.status)||record.officialDecisionAt)
+   stage(record.staffRole==='PRINCIPAL'?'Division decision':'Principal decision',
+    [record.officialDecisionAt?record.statusLabel:'Pending',record.officialName,timestamp(record.decisionTimestamp)||record.officialDecisionAt],record.officialDecisionAt);
   article.append(track);
   const actions=make('div','leave-actions');
   actions.append(makeButton('CSC Form No. 6','leave-btn',()=>{
@@ -201,17 +312,30 @@
   if(record.status==='DECLINED_HEAD'){
    article.append(make('p','leave-help','Department Head declined this application. Internal review is closed; no official leave disapproval has been recorded.'));
   }
+  if(record.routingIssue)article.append(make('p','leave-help','Routing needs School Admin attention. Assign an active Department Head to the applicant’s department.'));
+  if(record.disapprovalReason)article.append(make('p','leave-help','Reason for disapproval: '+record.disapprovalReason));
+  let decisionForm=null;
   if(record.actions?.recommend||record.actions?.schoolReview||record.actions?.recordOfficialDecision){
    const details=make('details','leave-approval leave-inbox-action');
    const summary=make('summary',null,record.actions.recommend?'Review department recommendation':
     record.actions.schoolReview?'Review school forwarding':ctx.user.role==='PRINCIPAL'?'Approve or disapprove leave':'Verify official decision');
    details.append(summary);
-   if(record.actions.recommend)details.append(reviewForm(record,'HEAD',ctx));
+   if(record.actions.recommend){const form=reviewForm(record,'HEAD',ctx);details.append(form);details.addEventListener('toggle',()=>{if(details.open)void form.loadClassCoverage?.();});}
    else if(record.actions.schoolReview)details.append(reviewForm(record,'ADMIN',ctx));
-   else details.append(officialForm(record,ctx));
+   else if(ctx.user.role==='PRINCIPAL'){details.open=true;details.append(principalDecision(record,ctx));}
+   else {decisionForm=officialForm(record,ctx);details.append(decisionForm);}
    article.append(details);
   }else if(record.status==='PENDING_EXTERNAL' && !record.own){
    article.append(make('p','leave-help','Awaiting an officially signed decision. No final approval has been recorded.'));
+  }
+  if(!record.actions?.recommend&&['APPROVED','PENDING_HEAD','PENDING_ADMIN','PENDING_EXTERNAL'].includes(record.status)){
+   const classCoverage=coveragePanel(record,ctx,{
+    assign:ctx.user.role==='DEPARTMENT_HEAD'&&['PENDING_ADMIN','PENDING_EXTERNAL','APPROVED'].includes(record.status)&&!record.own,
+    auto:ctx.user.role==='PRINCIPAL'&&['PENDING_ADMIN','PENDING_EXTERNAL'].includes(record.status)
+   });
+   article.append(classCoverage.panel);
+   if(ctx.user.role==='PRINCIPAL'&&['PENDING_ADMIN','PENDING_EXTERNAL'].includes(record.status))void classCoverage.load();
+   if(decisionForm)decisionForm.onDecisionChange=decision=>{if(decision==='REJECT')classCoverage.panel.open=false;};
   }
   if(record.actions?.revise){const details=make('details','leave-approval leave-inbox-action');details.append(make('summary',null,'Record authorized cancellation / amendment'),revisionForm(record,ctx));article.append(details);}
   return article;
@@ -222,13 +346,15 @@
   const isAdmin=ctx.user.role==='SCHOOL_ADMIN';
   const requestVersion=(ctx.renderVersion||0)+1;ctx.renderVersion=requestVersion;
   if(isAdmin&&!ctx.adminRecordsOpened){filter='ALL';query='';offset=0;ctx.adminRecordsOpened=true;}
+  const targetId=requestedFocus;requestedFocus=null;
+  if(targetId){filter='ALL';query=targetId;offset=0;}
   parent.replaceChildren();
   const heading=make('div','leave-inbox-heading');
   heading.append(make('h3',null,ctx.user.role==='SCHOOL_ADMIN'?'School leave records':'Leave Approval Inbox'));
   heading.append(makeButton('Refresh','leave-btn',()=>{void render(ctx).catch(e=>notify(ctx.message,e.message,true));}));
   parent.append(heading);
   parent.append(make('p','leave-help',
-   isAdmin?'Staff decisions are handled by the Principal. SDO coordination remains separate.':'Review recommendations, track outstanding official decisions and monitor completed requests. Final decisions require documentary verification by an authorized officer.'));
+   isAdmin?'Staff decisions are handled by the Principal. SDO coordination remains separate.':'Review the application and its approval history.'));
   const summary=make('div','leave-inbox-filters');
   summary.setAttribute('role','group');
   summary.setAttribute('aria-label','Filter leave approval requests');
@@ -288,6 +414,15 @@
     filter==='ACTION'?'No leave applications currently require your review.':
      'No leave applications match this filter.'));
    else records.forEach(r=>list.append(card(r,ctx)));
+   if(targetId){
+    const target=Array.from(list.children).find(el=>el.dataset.leaveRequestId===targetId);
+    if(target){
+     target.tabIndex=-1;target.style.outline='2px solid #2563eb';target.style.outlineOffset='2px';
+     target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'});
+    }
+    const clear=makeButton('Show all requests','leave-btn',()=>{filter='ALL';query='';offset=0;void render(ctx).catch(e=>notify(ctx.message,e.message,true));});
+    status.after(clear);
+   }
    paging.replaceChildren();
    if(offset>0)paging.append(makeButton('Previous','leave-btn',()=>{
     offset=Math.max(0,offset-25);void render(ctx).catch(e=>notify(ctx.message,e.message,true));
@@ -322,5 +457,5 @@
   document.addEventListener('attendigo:requests-changed',()=>{void refreshBadge();});
   window.setInterval(()=>{void refreshBadge();},75000);
  }
- window.AttendigoLeaveInbox={render,attachNav,refreshBadge};
+ window.AttendigoLeaveInbox={render,attachNav,refreshBadge,coveragePanel,focusRequest};
 })();

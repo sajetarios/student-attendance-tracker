@@ -85,3 +85,25 @@ test('OB with four verified punches remains explicitly reviewable',()=>{
  assert.equal(day(result).needsReview,true);
  assert.equal(day(result).verifiedCount,4);
 });
+
+test('a pair touching dismissal has no verified PM duty',()=>{
+ const slots={PM_IN:'17:00',PM_OUT:'17:01'};
+ const amLeave={from:date,to:date,leaveSession:'AM',sessionStart:'08:00',sessionEnd:'12:00'};
+ for(const leaves of [[],[amLeave]]){
+  const report=analyze([],slots,leaves);
+  assert.equal(report.summary.daysPresent,0);
+  assert.equal(day(report).needsReview,true);
+ }
+ assert.equal(calculateObBoundaryGaps(slots,hours,obCoverageForDate(date,[ob('09:00','10:00')])).evaluatedSessions,0);
+ const valid=analyze([],{PM_IN:'13:00',PM_OUT:'17:00'},[amLeave]);
+ assert.equal(valid.summary.daysPresent,0.5);
+ assert.equal(valid.summary.verifiedPartialDutyDays,0.5);
+ assert.equal(valid.summary.approvedLeaveDays,0.5);
+});
+
+test('verified early off-site completion stops OB coverage at actual finish',()=>{
+ const request=ob('14:00','17:00',{completionAt:date+'T15:00:00+08:00',completionStatus:'VERIFIED'});
+ const slots={...hours,PM_OUT:'14:00'};
+ assert.equal(day(analyze([request],slots)).undertimeMinutes,120);
+ assert.equal(day(analyze([{...request,completionStatus:'PENDING_PRINCIPAL'}],slots)).undertimeMinutes,0);
+});

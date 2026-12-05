@@ -168,31 +168,5 @@
   return {lease:{payload:row.lease.payload,signature:row.lease.signature},devicePublicKey:row.device.publicKey,
    signature:btoa(String.fromCharCode(...new Uint8Array(signature))).split('+').join('-').split('/').join('_').replace(/=+$/,'')};
  }
- async function getClockOffsetMs(role){
-  try{
-   const row=await read(role);
-   if(row?.state!=='AUTHORIZED')return 0;
-   return Number.isSafeInteger(row.clockOffsetMs)&&Math.abs(row.clockOffsetMs)<=MAX_CLOCK_SKEW_MS?row.clockOffsetMs:0;
-  }catch{return 0;}
- }
- // Export only public cryptographic proof of an offline Lunch QR claim; never expose the private key.
- async function signLunchClaim(role,{operationId,grantPayload,tokenPayload,capturedAtDevice}){
-  if(!['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN'].includes(role))return null;
-  const claims=await authorize(role);
-  if(!claims||!operationId||!grantPayload||!tokenPayload||!capturedAtDevice)return null;
-  const row=await read(role);
-  if(row?.state!=='AUTHORIZED'||!row.device?.privateKey||row.device.privateKey.extractable||!row.lease)return null;
-  const capture=Date.parse(capturedAtDevice);
-  if(!Number.isFinite(capture)||capture<claims.issuedAt-60000||capture>=claims.expiresAt)return null;
-  const bytes=new TextEncoder().encode(JSON.stringify(['attendigo:offline-lunch-claim:v1',String(operationId),String(grantPayload),String(tokenPayload),String(capturedAtDevice)]));
-  const signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},row.device.privateKey,bytes);
-  const latest=await read(role);
-  if(latest?.generation!==row.generation||latest.state!=='AUTHORIZED'||!await authorize(role))return null;
-  return {
-   lease:{payload:row.lease.payload,signature:row.lease.signature},
-   devicePublicKey:row.device.publicKey,
-   signature:btoa(String.fromCharCode(...new Uint8Array(signature))).split('+').join('-').split('/').join('_').replace(/=+$/,'')
-  };
- }
- window.AttendigoOfflineAuthorizationStore=Object.freeze({MAX_CLOCK_SKEW_MS,checkpoint,begin,complete,authorize,revoke,revokeAll,revokeOtherRoles,getDevicePublicKey,signWithDeviceKey,signGateCapture,getClockOffsetMs,signLunchClaim});
+ window.AttendigoOfflineAuthorizationStore=Object.freeze({MAX_CLOCK_SKEW_MS,checkpoint,begin,complete,authorize,revoke,revokeAll,revokeOtherRoles,getDevicePublicKey,signWithDeviceKey,signGateCapture});
 })();

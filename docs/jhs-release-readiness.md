@@ -38,3 +38,6 @@
 - **Wider rollout gate:** supervised operational pilot with staff and real authorization + report reconciliations, evidence for backups/restore, issue monitoring and rollback plan.
 
 **Coverage note:** "90% confidence" requires an agreed checklist with pass/fail evidence, not a percentage of tests. Even 100% CI pass cannot guarantee the absence of security vulnerabilities or operational bugs.
+
+## Academic integration release gate (2026-12-05)
+Apply AGENTS.md and docs/architecture-authorities.md. Preserve all latest production ECR layout, learner grouping, dark-mode and iPad keyboard changes. Verify SF9 adviser-only Reports navigation and unchanged export, sharing and acknowledgment; independent view state, refresh and unsaved comments. Validate one shared official grade calculator, missing scores versus zero, and missing-ST2 projection as local-only, preserving official submission requirements. Before structural identity changes require read-only reconciliation, validated backup and upgrade/restore, approved special-program and MAPEH report treatment, historical section/schedule and policy-year handling. Do not deploy incomplete academic structural changes or claim live acceptance from CI alone.

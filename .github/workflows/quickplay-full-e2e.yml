@@ -2,26 +2,40 @@ name: QuickPlay Quiz Battle authenticated full E2E (disposable DB)
 
 on:
   pull_request:
-    branches: [staging/school-day-dry-run-20261120]
+    branches: [staging/school-day-dry-run-20261120, fix/render-login-landing]
     paths:
       - 'quickplay-*.js'
       - 'public/quickplay-*.js'
       - 'public/quickplay-*.css'
       - 'public/classroom-toolkit.js'
       - 'tests/quickplay-*'
-      - 'migrations/107_quickplay_live_games.sql'
-      - 'migrations/108_quickplay_quiz_battle.sql'
+      - 'migrations/110_quickplay_live_games.sql'
+      - 'migrations/111_quickplay_quiz_battle.sql'
+      - 'migrations/112_quickplay_saved_quizzes.sql'
+      - 'ai-provider-center.js'
+      - 'scripts/migrate.js'
+      - 'server.js'
+      - 'public/portal.html'
+      - 'public/student-portal.html'
+      - 'public/sw.js'
       - '.github/workflows/quickplay-full-e2e.yml'
   push:
-    branches: [staging/school-day-dry-run-20261120]
+    branches: [staging/school-day-dry-run-20261120, fix/render-login-landing]
     paths:
       - 'quickplay-*.js'
       - 'public/quickplay-*.js'
       - 'public/quickplay-*.css'
       - 'public/classroom-toolkit.js'
       - 'tests/quickplay-*'
-      - 'migrations/107_quickplay_live_games.sql'
-      - 'migrations/108_quickplay_quiz_battle.sql'
+      - 'migrations/110_quickplay_live_games.sql'
+      - 'migrations/111_quickplay_quiz_battle.sql'
+      - 'migrations/112_quickplay_saved_quizzes.sql'
+      - 'ai-provider-center.js'
+      - 'scripts/migrate.js'
+      - 'server.js'
+      - 'public/portal.html'
+      - 'public/student-portal.html'
+      - 'public/sw.js'
       - '.github/workflows/quickplay-full-e2e.yml'
 
 permissions:

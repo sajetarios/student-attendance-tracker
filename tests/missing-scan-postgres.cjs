@@ -1,4 +1,6 @@
 'use strict';
+// Exercise SQL DATE corrections on a host east of UTC, as in Manila.
+process.env.TZ='Asia/Manila';
 // Uses fictional staff and an explicitly isolated PostgreSQL test database.
 const assert=require('node:assert/strict');
 const crypto=require('node:crypto');

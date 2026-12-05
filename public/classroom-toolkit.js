@@ -12,15 +12,17 @@
     ['clarity', 'Clarity & Instruction'],
     ['engage', 'Engagement & Checks']
   ];
+  const live = window.AttendigoClassroomLive;
   const TOOLS = [
     { id: 'timer', title: 'Timer & Stopwatch', category: 'time', accent: 'one', hint: 'Make every minute count.', description: 'Give tasks and transitions a clear, visible rhythm.' },
-    { id: 'groups', title: 'Group Maker', category: 'group', accent: 'two', hint: 'Mix. Match. Collaborate.', description: 'Shuffle your class into balanced teams or pairs.' },
-    { id: 'picker', title: 'Name Picker', category: 'group', accent: 'three', hint: 'Everyone gets a turn.', description: 'Pick fairly, with no repeats within a round.' },
+    { id: 'groups', title: live ? 'Quick Group Maker' : 'Group Maker', category: 'group', accent: 'two', hint: 'Mix. Match. Collaborate.', description: 'Shuffle your class into balanced teams or pairs.' },
+    { id: 'picker', title: live ? 'Smart Recitation Picker' : 'Name Picker', category: 'group', accent: 'three', hint: 'Everyone gets a turn.', description: 'Pick fairly, with no repeats within a round.' },
     { id: 'agenda', title: 'Lesson Agenda', category: 'time', accent: 'four', hint: 'A little structure. More flow.', description: 'Build a lesson sequence and spotlight the current step.' },
     { id: 'tasks', title: 'Task Board', category: 'clarity', accent: 'three', hint: 'Make the next step clear.', description: 'Display a warm-up, activity checklist, or exit prompt.' },
     { id: 'mode', title: 'Work Mode', category: 'flow', accent: 'two', hint: 'Set the mood for learning.', description: 'Make silent, whisper, and group expectations visible.' },
     { id: 'draw', title: 'Scratchpad', category: 'clarity', accent: 'one', hint: 'Think it. Sketch it.', description: 'Draw, explain, and work through ideas together.' },
-    { id: 'score', title: 'Team Scoreboard', category: 'engage', accent: 'four', hint: 'Bring a little team spirit.', description: 'Track points and celebrate classroom effort.' }
+    { id: 'score', title: 'Team Scoreboard', category: 'engage', accent: 'four', hint: 'Bring a little team spirit.', description: 'Track points and celebrate classroom effort.' },
+    ...(live ? [{ id: 'tally', title: 'Participation Tally', category: 'group', accent: 'four', hint: 'See who has contributed today.', description: 'Record contributions by student with a quick tap.' }, ...live.tools] : [])
   ];
   const PLANNED = [
     ['Focus Sounds', 'time', 'A calm background for independent work.'],
@@ -34,7 +36,7 @@
     ['Confidence Poll', 'engage', 'Check understanding before moving on.'],
     ['Word Cloud', 'engage', 'Bring the class\'s ideas together.'],
     ['Brain Break', 'engage', 'Short prompts to stretch, reset, and refocus.']
-  ];
+  ].filter(([title]) => !live?.tools.some((tool) => tool.title === title));
   const MODES = {
     silent: { title: 'Silent focus', short: 'Silent', icon: '○', text: 'Work independently. Give everyone space to think.' },
     whisper: { title: 'Whisper voices', short: 'Whisper', icon: '◒', text: 'Talk softly with a partner. Keep your voices close.' },
@@ -132,6 +134,14 @@
       case 'mode': return '<div class="ctk-mini-mode"><i></i><i></i><i></i><span>Set the mood</span></div>';
       case 'draw': return '<div class="ctk-mini-draw"><svg viewBox="0 0 180 80" focusable="false"><path d="M15 59 Q40 3 65 45 T125 34 T165 24"/></svg><i>✦</i></div>';
       case 'score': return '<div class="ctk-mini-score"><span>TEAM SPIRIT</span><strong>0 <small>:</small> 0</strong></div>';
+      /* All live tools share the original toolkit's large, layered illustration language. */
+      case 'pulse': return "<div class=\"ctk-mini-scene ctk-mini-pulse\"> <div class=\"ctk-art-paper ctk-pulse-paper\"><span class=\"ctk-art-kicker\">QUICK CHECK</span> <span class=\"ctk-pulse-options\"><i>A</i><i>B</i><i>C</i><i>D</i></span> <span class=\"ctk-pulse-bars\"><i></i><i></i><i></i></span></div> <span class=\"ctk-art-sticker ctk-pulse-sticker\">✓</span></div>";
+      case 'parking': return "<div class=\"ctk-mini-scene ctk-mini-parking\"> <span class=\"ctk-parking-back-note\"></span> <div class=\"ctk-art-paper ctk-parking-note\"><strong>?</strong> <span class=\"ctk-parking-lines\"><i></i><i></i><i></i></span></div> <span class=\"ctk-parking-pin\"></span></div>";
+      case 'flash': return "<div class=\"ctk-mini-scene ctk-mini-flash\"> <div class=\"ctk-art-paper ctk-flash-card\"><span class=\"ctk-art-kicker\">REVIEW ROUND</span> <strong>TRUE <small>or</small> FALSE</strong></div> <span class=\"ctk-flash-bolt\"></span><span class=\"ctk-art-sticker ctk-flash-time\">2 MIN</span></div>";
+      case 'brain': return "<div class=\"ctk-mini-scene ctk-mini-brain\"> <span class=\"ctk-brain-cloud ctk-brain-cloud-left\"></span> <div class=\"ctk-brain-ring\"><span>INHALE · EXHALE</span><strong>Breathe</strong></div> <span class=\"ctk-brain-cloud ctk-brain-cloud-right\"></span> <span class=\"ctk-brain-caption\">A LITTLE RESET</span></div>";
+      case 'cloud': return "<div class=\"ctk-mini-scene ctk-mini-cloud\"> <span class=\"ctk-cloud-word ctk-cloud-word-top\">Explore</span> <strong class=\"ctk-cloud-word ctk-cloud-word-main\">IDEAS</strong> <span class=\"ctk-cloud-word ctk-cloud-word-left\">Learn</span> <span class=\"ctk-cloud-word ctk-cloud-word-right\">Share</span></div>";
+      case 'confidence': return "<div class=\"ctk-mini-scene ctk-mini-confidence\"> <div class=\"ctk-confidence-panel\"><span class=\"ctk-art-kicker\">HOW ARE WE DOING?</span> <svg viewBox=\"0 0 160 87\" focusable=\"false\" aria-hidden=\"true\"> <path class=\"ctk-confidence-track\" d=\"M23 79 A57 57 0 0 1 137 79\"/> <path class=\"ctk-confidence-low\" d=\"M23 79 A57 57 0 0 1 42 39\"/> <path class=\"ctk-confidence-mid\" d=\"M47 34 A57 57 0 0 1 88 23\"/> <path class=\"ctk-confidence-high\" d=\"M95 25 A57 57 0 0 1 137 79\"/> <path class=\"ctk-confidence-needle\" d=\"M80 79 L116 44\"/><circle cx=\"80\" cy=\"79\" r=\"6\"/> </svg><strong>CHECK-IN</strong></div></div>";
+      case 'tally': return "<div class=\"ctk-mini-scene ctk-mini-tally\"> <div class=\"ctk-art-paper ctk-tally-paper\"><span class=\"ctk-art-kicker\">EVERY VOICE COUNTS</span> <span class=\"ctk-tally-strokes\"><i></i><i></i><i></i><i></i><i></i></span> <small>PARTICIPATION</small></div><span class=\"ctk-art-sticker ctk-tally-pop\">+1</span></div>";
       default: return '';
     }
   }
@@ -161,7 +171,7 @@
         view: 'gallery', category: 'all', favoritesOnly: false, search: '',
         preferences,
         students: [], classes: [], selectedClass: '', loading: false, error: '', offline: false,
-        exclusions: new Set(),
+        exclusions: new Set(), noRepeat: true, includeUnrecorded: false, keepApart: [], apartDraft: {},
         groups: { mode: 'teams', results: [], generated: false },
         picker: { used: new Set(), passed: new Set(), currentId: '', history: [], busy: false },
         timer: {
@@ -181,6 +191,7 @@
         },
         notice: ''
       };
+      this.liveActivities = live ? new live.TeacherActivities(this, options.api) : null;
       this.element.classList.add('ctk-shell');
       this.element.innerHTML = '<div class="ctk-content"></div><div class="ctk-sr-only ctk-live" role="status" aria-live="polite" aria-atomic="true"></div>';
       this.content = this.element.querySelector('.ctk-content');
@@ -291,6 +302,7 @@
         this.state.groups.results = [];
         this.state.groups.generated = false;
       }
+      this.liveActivities?.syncClass();
       this.render();
       if (!initial && oldSignature && oldSignature !== newSignature) this.announce('Class list updated. Create new groups to use the current list.');
     }
@@ -304,12 +316,48 @@
       return this.classStudents().filter((row) => !this.state.exclusions.has(row.id));
     }
 
+    attendanceChanged() {
+      this.cancelPicker();
+      this.state.groups.results = [];
+      this.state.groups.generated = false;
+      const current = this.state.picker.currentId;
+      if (current && !this.attendanceEligible('picker').some(({ id }) => id === current)) this.state.picker.currentId = '';
+    }
+
+    attendanceEligible(tool) {
+      if (!this.liveActivities?.api) return this.eligibleStudents();
+      if (this.state.offline) return [];
+      const attendance = this.liveActivities.attendance;
+      return this.eligibleStudents().filter((row) => attendance.get(row.id) === 'PRESENT' ||
+        (tool === 'picker' && this.state.includeUnrecorded && attendance.get(row.id) === 'UNRECORDED'));
+    }
+
+    pickerOptions() {
+      if (!this.liveActivities?.api) return '';
+      return `${this.liveActivities.meetingMarkup()}
+        <label class="ctk-check-row"><input type="checkbox" data-field="picker-repeat" data-focus="picker-repeat"${this.state.noRepeat ? ' checked' : ''}> Don’t pick twice</label>
+        <label class="ctk-check-row"><input type="checkbox" data-field="picker-unrecorded" data-focus="picker-unrecorded"${this.state.includeUnrecorded ? ' checked' : ''}> Include students with unrecorded attendance</label>
+        <p class="ctk-muted ctk-small">Students marked absent or excused are skipped.</p>`;
+    }
+
+    keepApartMarkup() {
+      const students = this.attendanceEligible('groups');
+      const s = this.state;
+      const select = (label, field) => `<label class="ctk-field"><span class="ctk-label">${label}</span><select class="ctk-select" data-field="${field}" data-focus="${field}"><option value="">Choose a student</option>
+        ${students.map((row) => `<option value="${escapeHtml(row.id)}"${s.apartDraft[field] === row.id ? ' selected' : ''}>${escapeHtml(row.name)}</option>`).join('')}</select></label>`;
+      if (students.length < 2) return '';
+      return `<details class="ctk-roster" data-apart${s.apartOpen ? ' open' : ''}><summary>Keep students apart <span class="ctk-badge">${s.keepApart.length}</span></summary>
+        <div class="ctk-stack">${select('First student', 'apart-first')}${select('Second student', 'apart-second')}
+        ${button('Keep apart', 'apart-add', { className: 'ctk-quiet' })}
+        ${s.keepApart.map(([a, b], index) => `<div class="ctk-inline"><span>${escapeHtml(this.student(a)?.name)} and ${escapeHtml(this.student(b)?.name)}</span>${button('Remove', 'apart-remove', { data: { index }, label: 'Remove keep-apart rule' })}</div>`).join('')}</div></details>`;
+    }
+
     student(id) {
       return this.state.students.find((row) => row.id === id);
     }
 
     remainingPicker() {
-      return this.eligibleStudents().filter((row) => !this.state.picker.used.has(row.id));
+      return this.attendanceEligible('picker').filter((row) => !this.state.noRepeat || !this.state.picker.used.has(row.id));
     }
 
     selectedClassLabel() {
@@ -317,21 +365,18 @@
       return current ? current.label : 'Choose a class';
     }
 
+    // QuickPlay uses the same assigned class and attendance-aware live activity state.
     setActiveClass(key) {
       if (this.destroyed || this.state.offline) return false;
-      const next = String(key || '');
-      if (next && !this.state.classes.some((item) => item.key === next)) return false;
-      if (next === this.state.selectedClass) return true;
-      this.state.selectedClass = next;
-      this.state.exclusions.clear();
-      this.state.groups.results = [];
-      this.state.groups.generated = false;
-      this.state.notice = '';
-      this.resetPicker();
-      this.render();
-      this.announce(next
-        ? this.selectedClassLabel() + '. ' + this.eligibleStudents().length + ' students included.'
-        : 'Choose a class to begin.');
+      const s = this.state, next = String(key || '');
+      if (next && !s.classes.some(item => item.key === next)) return false;
+      if (next === s.selectedClass) return true;
+      s.selectedClass = next;
+      this.liveActivities?.syncClass();
+      s.keepApart = []; s.apartDraft = {}; s.apartOpen = false; s.includeUnrecorded = false;
+      s.exclusions.clear(); s.groups.results = []; s.groups.generated = false;
+      s.notice = ''; this.resetPicker(); this.render();
+      this.announce(next ? this.selectedClassLabel() + '. ' + this.eligibleStudents().length + ' students included.' : 'Choose a class to begin.');
       return true;
     }
 
@@ -358,6 +403,8 @@
 
     render(focusKey) {
       if (this.destroyed) return;
+      const apart = this.content.querySelector('[data-apart]');
+      if (apart) this.state.apartOpen = apart.open;
       const saved = focusKey ? { key: focusKey } : this.captureFocus();
       if (this.canvasCleanup) this.canvasCleanup();
       this.canvasCleanup = null;
@@ -375,7 +422,7 @@
       if (s.loading) message = 'Loading your class list…';
       else if (s.error) message = s.error;
       else if (!s.students.length) message = 'No students are available in your assigned classes yet. You can still use the other classroom tools.';
-      else if (!s.selectedClass) message = 'Choose a class to use Group Maker and Name Picker.';
+      else if (!s.selectedClass) message = 'Choose a class to use roster tools and open live activities.';
       else message = `${this.classStudents().length} students · ${this.eligibleStudents().length} included in this activity`;
       return `<div class="ctk-toolbar"><div class="ctk-context">
         <label class="ctk-field"><span class="ctk-label">Class for this activity</span>
@@ -408,7 +455,7 @@
         <div class="ctk-grid">${visibleTools.map((tool) => this.cardMarkup(tool)).join('')}</div>
         ${!visibleTools.length ? `<div class="ctk-empty"><strong>${s.favoritesOnly ? 'Your favorites start here.' : 'No tools match yet.'}</strong><p>${s.favoritesOnly ? 'Tap the star on a tool to keep it close.' : 'Try another category or a shorter search.'}</p>${button('Show all tools', 'show-all', { className: 'ctk-primary' })}</div>` : ''}
       </section>
-      <details class="ctk-roadmap"><summary>Explore what’s next <span class="ctk-badge">11 planned tools</span></summary><p class="ctk-muted">A look at the toolkit roadmap. These tools are planned and cannot be opened yet.</p>
+      <details class="ctk-roadmap"><summary>Explore what’s next <span class="ctk-badge">${PLANNED.length} planned tools</span></summary><p class="ctk-muted">A look at the toolkit roadmap. These tools are planned and cannot be opened yet.</p>
         <div class="ctk-roadmap-grid">${PLANNED.map(([title, category, description]) => `<article class="ctk-planned-card"><span class="ctk-badge">Planned</span><h4>${escapeHtml(title)}</h4><p>${escapeHtml(description)}</p><small>${escapeHtml(CATEGORIES.find((item) => item[0] === category)[1])}</small></article>`).join('')}</div></details>
       ${this.saveNoteMarkup()}`;
     }
@@ -435,7 +482,7 @@
       return `<section class="ctk-workspace" data-accent="${tool.accent}"><div class="ctk-workspace-head"><div class="ctk-workspace-nav">${button('← All tools', 'back', { className: 'ctk-back ctk-quiet' })}<span class="ctk-card-meta">${escapeHtml(CATEGORIES.find((item) => item[0] === tool.category)[1])}</span></div>
         <div class="ctk-workspace-title-row"><div><h2 class="ctk-tool-title" tabindex="-1" data-workspace-heading>${escapeHtml(tool.title)}</h2><p class="ctk-tool-description">${escapeHtml(tool.description)}</p></div>${button('Classroom View  ↗', 'classroom', { className: 'ctk-quiet' })}</div></div>
         ${this.contextMarkup()}${this.state.notice ? `<p class="ctk-notice" role="status">${escapeHtml(this.state.notice)}</p>` : ''}
-        <div class="ctk-tool-body">${bodies[tool.id]()}</div></section>${this.saveNoteMarkup()}`;
+        <div class="ctk-tool-body">${bodies[tool.id] ? bodies[tool.id]() : tool.id === 'tally' ? this.liveActivities.tallyMarkup(false) : this.liveActivities.markup(tool.id)}</div></section>${this.saveNoteMarkup()}`;
     }
 
     timerFaceMarkup(classroom) {
@@ -460,32 +507,72 @@
     }
 
     rosterMarkup() {
-      const rows = this.classStudents();
+      const presentOnly = this.state.view === 'groups' && this.liveActivities?.api;
+      const rows = this.classStudents().filter(row => !presentOnly || this.liveActivities.attendance.get(row.id) === 'PRESENT');
+      const included = rows.filter(row => !this.state.exclusions.has(row.id)).length;
+      if (presentOnly && !rows.length) return '';
       if (this.state.loading) return '<div class="ctk-empty"><strong>Loading your class list…</strong><p>You can use the other tools while the portal loads your assigned students.</p></div>';
       if (!this.state.selectedClass) return '<div class="ctk-empty"><strong>Choose a class to begin.</strong><p>Use the class selector above. Students from different classes will stay separate.</p></div>';
       if (!rows.length) return '<div class="ctk-empty"><strong>No students are available for this class.</strong><p>Your assigned student list will appear here when the portal has it.</p></div>';
-      return `<details class="ctk-roster"${!this.eligibleStudents().length ? ' open' : ''}><summary>Activity participants <span class="ctk-badge">${this.eligibleStudents().length} of ${rows.length}</span></summary><p class="ctk-muted ctk-small">Uncheck anyone sitting out this activity. This does not change attendance.</p><div class="ctk-inline">${button('Include everyone', 'roster-all', { className: 'ctk-quiet' })}</div><div class="ctk-roster-list">${rows.map((row) => `<label class="ctk-roster-row"><input type="checkbox" data-field="roster-include" data-student="${escapeHtml(row.id)}" data-focus="include:${escapeHtml(row.id)}"${!this.state.exclusions.has(row.id) ? ' checked' : ''}><span>${escapeHtml(row.name)}</span></label>`).join('')}</div></details>`;
+      return `<details class="ctk-roster"${!included ? ' open' : ''}><summary>Activity participants <span class="ctk-badge">${included} of ${rows.length}</span></summary><p class="ctk-muted ctk-small">Uncheck anyone sitting out this activity. This does not change attendance.</p><div class="ctk-inline">${button('Include everyone', 'roster-all', { className: 'ctk-quiet' })}</div><div class="ctk-roster-list">${rows.map((row) => `<label class="ctk-roster-row"><input type="checkbox" data-field="roster-include" data-student="${escapeHtml(row.id)}" data-focus="include:${escapeHtml(row.id)}"${!this.state.exclusions.has(row.id) ? ' checked' : ''}><span>${escapeHtml(row.name)}</span></label>`).join('')}</div></details>`;
+    }
+
+    groupSizeMarkup() {
+      const size = this.state.groups.size || 4;
+      return `<label class="ctk-field"><span class="ctk-label">Target team size</span><select class="ctk-select" data-field="group-size" data-focus="group-size">${[3, 4, 5].map((option) =>
+        `<option value="${option}"${option === size ? ' selected' : ''}>${option} students</option>`).join('')}</select></label>`;
+    }
+
+    groupReadiness(count) {
+      const liveRoster = this.liveActivities;
+      if (!liveRoster?.api) return '';
+      if (!this.state.selectedClass) return 'Select a class to load its attendance.';
+      if (this.state.offline) return 'Reconnect to load current attendance.';
+      if (liveRoster.loadError) return 'Attendance could not be refreshed. Try again.';
+      if (!liveRoster.roster) return 'Loading current attendance…';
+      if (!liveRoster.roster.meetings.length) return 'This class has no assigned meeting.';
+      if (!liveRoster.meeting) return 'Select a class meeting to load its register.';
+      if (!count) return liveRoster.roster.rows.some(row => row.attendance === 'PRESENT')
+        ? 'Include at least two present students under Activity participants.'
+        : 'No students are marked present for this meeting. Record attendance, then refresh here.';
+      if (count < 2) return 'Include one more present student to make a pair.';
+      if (this.state.groups.mode === 'teams' && count === 2) return 'Choose Pairs to group the two present students.';
+      return '';
+    }
+
+    groupRegister(count) {
+      if (!this.liveActivities?.api) return '';
+      const live = this.liveActivities;
+      const message = this.groupReadiness(count);
+      return `<div class="ctk-group-register">${live.meetingMarkup()}
+        <div class="ctk-inline"><strong>${count} ready to group</strong>
+          ${button('Refresh attendance', 'groups-refresh', { className: 'ctk-quiet', disabled: !this.state.selectedClass || this.state.offline })}</div>
+        ${message ? `<p class="ctk-muted" role="status">${escapeHtml(message)}</p>` : ''}</div>`;
+    }
+
+    pickerMark() {
+      return this.liveActivities?.api ? '<span class="cla-wheel" aria-hidden="true"></span>' : '<span class="ctk-picker-mark" aria-hidden="true">✦</span>';
     }
 
     groupsMarkup() {
       const s = this.state;
-      const eligible = this.eligibleStudents();
-      return `<div class="ctk-tool-layout"><section class="ctk-panel ctk-stack"><div><h3 class="ctk-panel-title">Make room for a new mix.</h3><p class="ctk-muted">Every included student appears once. Team sizes differ by at most one.</p></div><label class="ctk-field"><span class="ctk-label">Create</span><select class="ctk-select" data-field="group-mode" data-focus="group-mode"><option value="teams"${s.groups.mode === 'teams' ? ' selected' : ''}>Teams</option><option value="pairs"${s.groups.mode === 'pairs' ? ' selected' : ''}>Pairs</option></select></label>
-        ${s.groups.mode === 'teams' ? `<label class="ctk-field"><span class="ctk-label">Number of teams</span><input type="number" class="ctk-input" min="1" max="30" step="1" data-field="group-count" data-focus="group-count" value="${s.preferences.groupCount}"></label>` : '<p class="ctk-muted">An odd class size leaves one group of three, so nobody is left alone.</p>'}
-        ${button(s.groups.generated ? 'Shuffle again  ↻' : 'Make groups  ↻', 'groups-make', { className: 'ctk-primary', disabled: !eligible.length || s.loading })}
-        ${this.rosterMarkup()}</section><section class="ctk-panel"><div class="ctk-inline ctk-results-heading"><h3 class="ctk-panel-title">Your groups</h3>${s.groups.generated ? `<span class="ctk-badge">${s.groups.results.length} groups · ${eligible.length} students</span>` : ''}</div>
-        ${s.groups.results.length ? `<div class="ctk-group-grid">${s.groups.results.map((ids, index) => `<section class="ctk-group-card" data-accent="${['one', 'two', 'three', 'four'][index % 4]}"><h4>${s.groups.mode === 'pairs' ? 'Pair' : 'Team'} ${index + 1}<span>${ids.length}</span></h4><div class="ctk-name-chips">${ids.map((id) => this.student(id)).filter(Boolean).map((row) => `<span class="ctk-name-chip" data-student="${escapeHtml(row.id)}">${escapeHtml(row.name)}</span>`).join('')}</div></section>`).join('')}</div>` : '<div class="ctk-empty"><div class="ctk-empty-art" aria-hidden="true">↔</div><strong>A fresh mix is one click away.</strong><p>Choose a class, check your participants, and make your groups.</p></div>'}</section></div>`;
+      const eligible = this.attendanceEligible('groups');
+      return `<div class="ctk-tool-layout"><section class="ctk-panel ctk-stack"><div><h3 class="ctk-panel-title">Group setup</h3><p class="ctk-muted">${this.liveActivities?.api ? 'Only students marked present are grouped. Team sizes differ by at most one.' : 'Every included student appears once. Team sizes differ by at most one.'}</p></div>${this.groupRegister(eligible.length)}<label class="ctk-field"><span class="ctk-label">Create</span><select class="ctk-select" data-field="group-mode" data-focus="group-mode"><option value="teams"${s.groups.mode === 'teams' ? ' selected' : ''}>Teams</option><option value="pairs"${s.groups.mode === 'pairs' ? ' selected' : ''}>Pairs</option></select></label>
+        ${s.groups.mode === 'teams' && this.liveActivities?.api ? this.groupSizeMarkup() : s.groups.mode === 'teams' ? `<label class="ctk-field"><span class="ctk-label">Number of teams</span><input type="number" class="ctk-input" min="1" max="30" step="1" data-field="group-count" data-focus="group-count" value="${s.preferences.groupCount}"></label>` : '<p class="ctk-muted">An odd class size leaves one group of three, so nobody is left alone.</p>'}
+        ${button(s.groups.generated ? 'Shuffle again  ↻' : 'Make groups  ↻', 'groups-make', { className: 'ctk-primary', disabled: !eligible.length || s.loading || Boolean(this.groupReadiness(eligible.length)) })}
+        ${this.liveActivities?.api ? this.keepApartMarkup() : ''}${this.rosterMarkup()}</section><section class="ctk-panel"><div class="ctk-inline ctk-results-heading"><h3 class="ctk-panel-title">Your groups</h3>${s.groups.generated ? `<span class="ctk-badge">${s.groups.results.length} groups · ${eligible.length} students</span>` : ''}</div>
+        ${s.groups.results.length ? `<div class="ctk-group-grid">${s.groups.results.map((ids, index) => `<section class="ctk-group-card" data-accent="${['one', 'two', 'three', 'four'][index % 4]}"><h4>${s.groups.mode === 'pairs' ? (ids.length === 3 ? 'Trio' : 'Pair') : 'Team'} ${index + 1}<span>${ids.length}</span></h4><div class="ctk-name-chips">${ids.map((id) => this.student(id)).filter(Boolean).map((row) => `<span class="ctk-name-chip" data-student="${escapeHtml(row.id)}">${escapeHtml(row.name)}</span>`).join('')}</div></section>`).join('')}</div>` : '<div class="ctk-empty"><div class="ctk-empty-art" aria-hidden="true">↔</div><strong>Your teams will appear here</strong><p>Choose Teams or Pairs, then select Make groups.</p></div>'}</section></div>`;
     }
 
     pickerMarkup() {
       const picker = this.state.picker;
       const current = this.student(picker.currentId);
       const remaining = this.remainingPicker();
-      const total = this.eligibleStudents().length;
-      return `<div class="ctk-tool-layout"><section class="ctk-panel ctk-picker-stage"><span class="ctk-eyebrow">EVERYONE GETS A TURN</span><div class="ctk-picker-card" data-busy="${picker.busy}"><span class="ctk-picker-mark" aria-hidden="true">✦</span><strong class="ctk-picker-name" data-picker-name data-student="${escapeHtml(current ? current.id : '')}">${escapeHtml(current ? current.name : remaining.length ? 'Who’s next?' : total ? 'Everyone had a turn!' : 'Ready when you are.')}</strong><span class="ctk-picker-count" data-picker-count>${remaining.length} of ${total} names remaining</span></div>
-        <div class="ctk-actions">${button(current ? 'Pick next name  ↻' : 'Pick a name  ↻', 'picker-pick', { className: 'ctk-primary', disabled: !remaining.length || picker.busy || this.state.loading })}${button('Pass & pick next', 'picker-pass', { className: 'ctk-quiet', disabled: !current || !remaining.length || picker.busy })}</div>${button('Start a new round', 'picker-reset', { className: 'ctk-quiet', disabled: !picker.used.size && !picker.busy })}
+      const total = this.attendanceEligible('picker').length;
+      return `<div class="ctk-tool-layout"><section class="ctk-panel ctk-picker-stage"><span class="ctk-eyebrow">EVERYONE GETS A TURN</span><div class="ctk-picker-card" data-busy="${picker.busy}">${this.pickerMark()}<strong class="ctk-picker-name" data-picker-name data-student="${escapeHtml(current ? current.id : '')}">${escapeHtml(current ? current.name : remaining.length ? 'Who’s next?' : total ? 'Everyone had a turn!' : 'Ready when you are.')}</strong><span class="ctk-picker-count" data-picker-count>${remaining.length} of ${total} names remaining</span></div>
+        <div class="ctk-actions">${button(this.liveActivities?.api ? 'Spin the wheel' : current ? 'Pick next name  ↻' : 'Pick a name  ↻', 'picker-pick', { className: 'ctk-primary', disabled: !remaining.length || picker.busy || this.state.loading })}${button('Pass & pick next', 'picker-pass', { className: 'ctk-quiet', disabled: !current || !remaining.some((row) => row.id !== current.id) || picker.busy })}</div>${button('Start a new round', 'picker-reset', { className: 'ctk-quiet', disabled: !picker.used.size && !picker.busy })}
         ${total && !remaining.length ? '<p class="ctk-notice">Round complete. Start a new round when you are ready to include everyone again.</p>' : ''}</section>
-        <section class="ctk-panel ctk-stack"><div><h3 class="ctk-panel-title">A fair chance to contribute</h3><p class="ctk-muted">Each student is picked once per round. Passing moves to another name and keeps the passed student out for this round.</p></div>${this.rosterMarkup()}
+        <section class="ctk-panel ctk-stack"><div><h3 class="ctk-panel-title">A fair chance to contribute</h3><p class="ctk-muted">${this.liveActivities?.api ? 'Use the class register to choose who can be called on.' : 'Each student is picked once per round. Passing moves to another name and keeps the passed student out for this round.'}</p></div>${this.pickerOptions()}${this.rosterMarkup()}
         ${picker.history.length ? `<div><h4 class="ctk-label">This round</h4><ol class="ctk-picked-list">${picker.history.slice().reverse().map((id) => this.student(id)).filter(Boolean).map((row) => `<li>${escapeHtml(row.name)}${picker.passed.has(row.id) ? '<span class="ctk-badge">Passed</span>' : ''}</li>`).join('')}</ol></div>` : ''}</section></div>`;
     }
 
@@ -537,12 +624,14 @@
       if (!control || !this.element.contains(control) || control.disabled || this.destroyed) return;
       if (this.overlay && !this.overlay.contains(control)) return;
       const action = control.dataset.action;
+      if (action.startsWith('cla-')) { void this.liveActivities?.act(action.slice(4), control.dataset); return; }
       const s = this.state;
       switch (action) {
         case 'open':
           if (!TOOLS.some((tool) => tool.id === control.dataset.tool)) return;
           this.cancelPicker();
           s.notice = '';
+          this.liveActivities?.resetPrivateReview();
           s.view = control.dataset.tool;
           this.render();
           this.content.querySelector('[data-workspace-heading]')?.focus({ preventScroll: true });
@@ -550,6 +639,7 @@
         case 'back': {
           const previous = s.view;
           this.cancelPicker();
+          this.liveActivities?.resetPrivateReview();
           s.view = 'gallery';
           s.notice = '';
           this.render(`open:${previous}`);
@@ -601,6 +691,23 @@
         case 'timer-preset': this.setDuration(Number(control.dataset.seconds)); break;
         case 'timer-apply': this.applyCustomDuration(); break;
         case 'timer-mode': this.setTimerMode(control.dataset.mode); break;
+        case 'apart-add': {
+          const pair = [s.apartDraft['apart-first'], s.apartDraft['apart-second']].sort();
+          if (pair[0] && pair[1] && pair[0] !== pair[1] && !s.keepApart.some(([a, b]) => a === pair[0] && b === pair[1])) {
+            s.keepApart.push(pair);
+            s.apartDraft = {};
+            this.attendanceChanged();
+          }
+          this.render();
+          break;
+        }
+        case 'apart-remove':
+          s.keepApart.splice(Number(control.dataset.index), 1);
+          this.attendanceChanged(); this.render();
+          break;
+        case 'groups-refresh':
+          if (this.liveActivities?.api) void this.liveActivities.refresh('roster');
+          break;
         case 'groups-make': this.makeGroups(); break;
         case 'roster-all':
           s.exclusions.clear();
@@ -697,6 +804,7 @@
       const target = event.target;
       if (!target.dataset || this.destroyed) return;
       if (this.overlay && !this.overlay.contains(target)) return;
+      if (target.dataset.claField) { this.liveActivities?.edit(target.dataset.claField, target.value); return; }
       const field = target.dataset.field;
       if (field === 'search') {
         this.state.search = target.value.slice(0, 80);
@@ -731,9 +839,30 @@
       if (!target.dataset || this.destroyed) return;
       if (this.overlay && !this.overlay.contains(target)) return;
       const s = this.state;
+      if (target.dataset.claField) { this.liveActivities?.edit(target.dataset.claField, target.value); return; }
       switch (target.dataset.field) {
+        case 'cla-meeting': this.liveActivities?.setMeeting(target.value); break;
+        case 'picker-repeat':
+          s.noRepeat = target.checked; this.cancelPicker(); this.render(); break;
+        case 'picker-unrecorded':
+          s.includeUnrecorded = target.checked; this.cancelPicker(); this.render(); break;
+        case 'apart-first': case 'apart-second':
+          s.apartDraft[target.dataset.field] = target.value; break;
+        case 'group-size':
+          s.groups.size = Number(target.value);
+          this.attendanceChanged(); this.render();
+          break;
         case 'class':
-          this.setActiveClass(target.value);
+          if (target.value && !s.classes.some((item) => item.key === target.value)) return;
+          s.selectedClass = target.value;
+          this.liveActivities?.syncClass();
+          s.keepApart = []; s.apartDraft = {}; s.apartOpen = false; s.includeUnrecorded = false;
+          s.exclusions.clear();
+          s.groups.results = []; s.groups.generated = false;
+          s.notice = '';
+          this.resetPicker();
+          this.render();
+          this.announce(`${this.selectedClassLabel()}. ${this.eligibleStudents().length} students included.`);
           break;
         case 'layout':
           if (!['auto', 'grid', 'list'].includes(target.value)) return;
@@ -845,7 +974,10 @@
 
     startTicker() {
       if (this.ticker || this.destroyed || !this.visible) return;
-      this.ticker = window.setInterval(() => this.updateTimerDOM(), 250);
+      this.ticker = window.setInterval(() => {
+        this.updateTimerDOM();
+        this.liveActivities?.tick();
+      }, 250);
       this.updateTimerDOM();
     }
 
@@ -978,7 +1110,7 @@
     }
 
     makeGroups() {
-      const eligible = this.eligibleStudents();
+      const eligible = this.attendanceEligible('groups');
       if (!eligible.length || this.state.loading) return;
       const groups = this.state.groups;
       const countField = this.activeSurface().querySelector('[data-field="group-count"]');
@@ -987,17 +1119,40 @@
         this.state.notice = 'Include at least two students to make a pair.';
         this.render(); return;
       }
+      const size = groups.size || 4;
       const count = groups.mode === 'pairs'
         ? Math.max(1, Math.floor(eligible.length / 2))
-        : Math.min(this.state.preferences.groupCount, eligible.length);
-      const shuffled = shuffle(eligible);
-      groups.results = Array.from({ length: count }, () => []);
-      shuffled.forEach((row, index) => groups.results[index % count].push(row.id));
+        : this.liveActivities?.api
+          ? Math.max(Math.ceil(eligible.length / 5), Math.min(Math.round(eligible.length / size), Math.floor(eligible.length / 3)))
+          : Math.min(this.state.preferences.groupCount, eligible.length);
+      const ids = shuffle(eligible).map((row) => row.id);
+      let result = this.liveActivities?.api ? live.balancedGroups(ids, count, this.state.keepApart)
+        : Array.from({ length: count }, (_, i) => ids.filter((_, index) => index % count === i));
+      if (!result && this.liveActivities?.api && groups.mode === 'teams') {
+        const alternatives = [];
+        for (let n = Math.ceil(ids.length / 5); n <= Math.floor(ids.length / 3); n++) {
+          if (n !== count) alternatives.push(n);
+        }
+        alternatives.sort((a, b) => Math.abs(ids.length / a - size) - Math.abs(ids.length / b - size));
+        for (const n of alternatives) {
+          result = live.balancedGroups(ids, n, this.state.keepApart);
+          if (result) break;
+        }
+      }
+      if (!result || (this.liveActivities?.api && groups.mode === 'teams' && ids.length < 3)) {
+        groups.results = []; groups.generated = false;
+        this.state.notice = ids.length < 3 && groups.mode === 'teams'
+          ? 'Three present students are needed for a team. Choose pairs if two are present.'
+          : 'Could not find balanced groups that meet the keep-apart rules. Adjust the target size or remove a rule.';
+        this.render();
+        return;
+      }
+      groups.results = result;
       groups.generated = true;
-      this.state.notice = groups.mode === 'teams' && this.state.preferences.groupCount > eligible.length
+      this.state.notice = !this.liveActivities?.api && groups.mode === 'teams' && this.state.preferences.groupCount > eligible.length
         ? `Created ${count} ${count === 1 ? 'team' : 'teams'} so no team is empty.` : '';
       this.render();
-      this.announce(`${count} ${groups.mode === 'pairs' ? 'pairs or small groups' : 'teams'} created for ${eligible.length} students.`);
+      this.announce(`${result.length} ${groups.mode === 'pairs' ? 'pairs or small groups' : 'teams'} created for ${eligible.length} students.`);
     }
 
     cancelPicker() {
@@ -1015,8 +1170,9 @@
     }
 
     pickName(passCurrent) {
-      const candidates = this.remainingPicker();
       const picker = this.state.picker;
+      const remaining = this.remainingPicker();
+      const candidates = passCurrent ? remaining.filter((row) => row.id !== picker.currentId) : remaining;
       if (!candidates.length || picker.busy || this.state.loading || !this.visible) return;
       if (passCurrent && picker.currentId) picker.passed.add(picker.currentId);
       this.cancelPicker();
@@ -1030,6 +1186,7 @@
         picker.currentId = selected.id;
         picker.used.add(selected.id);
         picker.history.push(selected.id);
+        if (picker.history.length > 500) picker.history.shift();
         picker.busy = false;
         this.render(this.remainingPicker().length ? 'picker-pick:' : 'picker-reset:');
         this.announce(`${selected.name} selected. ${this.remainingPicker().length} names remaining this round.`);
@@ -1304,7 +1461,7 @@
       if (this.state.loading) return 'Your class list is loading. Other classroom tools are ready to use.';
       if (this.state.error) return 'Your class list could not be loaded. Exit Classroom View and use Refresh to try again.';
       if (!this.state.selectedClass) return 'Choose a class in Edit tool to begin.';
-      if (!this.eligibleStudents().length) return 'No participants are included. Choose participants in Edit tool to begin.';
+      if (!(this.liveActivities?.api ? this.attendanceEligible(this.presentationTool) : this.eligibleStudents()).length) return 'No participants are included. Choose participants in Edit tool to begin.';
       return '';
     }
 
@@ -1314,17 +1471,17 @@
         case 'timer':
           return `<section class="ctk-presentation-timer"><div class="ctk-segmented" aria-label="Timer type">${button('Countdown', 'timer-mode', { data: { mode: 'countdown' }, pressed: s.timer.mode === 'countdown' })}${button('Stopwatch', 'timer-mode', { data: { mode: 'stopwatch' }, pressed: s.timer.mode === 'stopwatch' })}</div>${this.presentationTimerMarkup()}${s.timer.mode === 'countdown' ? `<div class="ctk-presets" aria-label="Quick timer durations">${[60, 180, 300, 600, 900].map((seconds) => button(`${seconds / 60} min`, 'timer-preset', { data: { seconds }, pressed: s.timer.duration === seconds })).join('')}</div>` : ''}</section>`;
         case 'groups': {
-          const eligible = this.eligibleStudents();
-          const message = this.presentationRosterMessage();
-          return `<section class="ctk-presentation-groups"><div class="ctk-presentation-controls"><label class="ctk-field"><span class="ctk-label">Create</span><select class="ctk-select" data-field="group-mode" data-focus="group-mode"><option value="teams"${s.groups.mode === 'teams' ? ' selected' : ''}>Teams</option><option value="pairs"${s.groups.mode === 'pairs' ? ' selected' : ''}>Pairs</option></select></label>${s.groups.mode === 'teams' ? `<label class="ctk-field"><span class="ctk-label">Number of teams</span><input type="number" class="ctk-input" min="1" max="30" step="1" data-field="group-count" data-focus="group-count" value="${s.preferences.groupCount}"></label>` : ''}${button(s.groups.generated ? 'Shuffle again  ↻' : 'Make groups  ↻', 'groups-make', { className: 'ctk-primary', disabled: !eligible.length || s.loading })}${s.groups.generated ? `<span class="ctk-badge">${s.groups.results.length} groups · ${eligible.length} students</span>` : ''}</div>${message ? `<p class="ctk-notice">${escapeHtml(message)}</p>` : ''}${s.notice ? `<p class="ctk-notice" role="status">${escapeHtml(s.notice)}</p>` : ''}${s.groups.results.length ? `<div class="ctk-group-grid">${s.groups.results.map((ids, index) => `<section class="ctk-group-card" data-accent="${['one', 'two', 'three', 'four'][index % 4]}"><h4>${s.groups.mode === 'pairs' ? 'Pair' : 'Team'} ${index + 1}<span>${ids.length}</span></h4><div class="ctk-name-chips">${ids.map((id) => this.student(id)).filter(Boolean).map((row) => `<span class="ctk-name-chip" data-student="${escapeHtml(row.id)}">${escapeHtml(row.name)}</span>`).join('')}</div></section>`).join('')}</div>` : `<div class="ctk-empty"><div class="ctk-empty-art" aria-hidden="true">↔</div><strong>A fresh mix is one click away.</strong><p>${message ? 'Your groups will appear here.' : 'Choose teams or pairs, then make your groups.'}</p></div>`}</section>`;
+          const eligible = this.attendanceEligible('groups');
+          const message = this.liveActivities?.api ? '' : this.presentationRosterMessage();
+          return `<section class="ctk-presentation-groups">${this.groupRegister(eligible.length)}<div class="ctk-presentation-controls"><label class="ctk-field"><span class="ctk-label">Create</span><select class="ctk-select" data-field="group-mode" data-focus="group-mode"><option value="teams"${s.groups.mode === 'teams' ? ' selected' : ''}>Teams</option><option value="pairs"${s.groups.mode === 'pairs' ? ' selected' : ''}>Pairs</option></select></label>${s.groups.mode === 'teams' && this.liveActivities?.api ? this.groupSizeMarkup() : s.groups.mode === 'teams' ? `<label class="ctk-field"><span class="ctk-label">Number of teams</span><input type="number" class="ctk-input" min="1" max="30" step="1" data-field="group-count" data-focus="group-count" value="${s.preferences.groupCount}"></label>` : ''}${button(s.groups.generated ? 'Shuffle again  ↻' : 'Make groups  ↻', 'groups-make', { className: 'ctk-primary', disabled: !eligible.length || s.loading || Boolean(this.groupReadiness(eligible.length)) })}${s.groups.generated ? `<span class="ctk-badge">${s.groups.results.length} groups · ${eligible.length} students</span>` : ''}</div>${message ? `<p class="ctk-notice">${escapeHtml(message)}</p>` : ''}${s.notice ? `<p class="ctk-notice" role="status">${escapeHtml(s.notice)}</p>` : ''}${s.groups.results.length ? `<div class="ctk-group-grid">${s.groups.results.map((ids, index) => `<section class="ctk-group-card" data-accent="${['one', 'two', 'three', 'four'][index % 4]}"><h4>${s.groups.mode === 'pairs' ? (ids.length === 3 ? 'Trio' : 'Pair') : 'Team'} ${index + 1}<span>${ids.length}</span></h4><div class="ctk-name-chips">${ids.map((id) => this.student(id)).filter(Boolean).map((row) => `<span class="ctk-name-chip" data-student="${escapeHtml(row.id)}">${escapeHtml(row.name)}</span>`).join('')}</div></section>`).join('')}</div>` : `<div class="ctk-empty"><div class="ctk-empty-art" aria-hidden="true">↔</div><strong>Your teams will appear here</strong><p>${message ? 'Your groups will appear here.' : 'Choose teams or pairs, then make your groups.'}</p></div>`}</section>`;
         }
         case 'picker': {
           const picker = s.picker;
           const current = this.student(picker.currentId);
           const remaining = this.remainingPicker();
-          const total = this.eligibleStudents().length;
+          const total = this.attendanceEligible('picker').length;
           const message = this.presentationRosterMessage();
-          return `<section class="ctk-picker-stage"><span class="ctk-eyebrow">EVERYONE GETS A TURN</span><div class="ctk-picker-card" data-busy="${picker.busy}"><span class="ctk-picker-mark" aria-hidden="true">✦</span><strong class="ctk-picker-name" data-picker-name data-student="${escapeHtml(current ? current.id : '')}">${escapeHtml(current ? current.name : remaining.length ? 'Who’s next?' : total ? 'Everyone had a turn!' : 'Ready when you are.')}</strong><span class="ctk-picker-count" data-picker-count>${remaining.length} of ${total} names remaining</span></div><div class="ctk-actions">${button(current ? 'Pick next name  ↻' : 'Pick a name  ↻', 'picker-pick', { className: 'ctk-primary', disabled: !remaining.length || picker.busy || s.loading })}${button('Pass & pick next', 'picker-pass', { className: 'ctk-quiet', disabled: !current || !remaining.length || picker.busy })}${button('Start a new round', 'picker-reset', { className: 'ctk-quiet', disabled: !picker.used.size && !picker.busy })}</div>${message ? `<p class="ctk-notice">${escapeHtml(message)}</p>` : total && !remaining.length ? '<p class="ctk-notice">Round complete. Start a new round when you are ready to include everyone again.</p>' : ''}</section>`;
+          return `<section class="ctk-picker-stage"><span class="ctk-eyebrow">EVERYONE GETS A TURN</span><div class="ctk-picker-card" data-busy="${picker.busy}">${this.pickerMark()}<strong class="ctk-picker-name" data-picker-name data-student="${escapeHtml(current ? current.id : '')}">${escapeHtml(current ? current.name : remaining.length ? 'Who’s next?' : total ? 'Everyone had a turn!' : 'Ready when you are.')}</strong><span class="ctk-picker-count" data-picker-count>${remaining.length} of ${total} names remaining</span></div><div class="ctk-actions">${button(this.liveActivities?.api ? 'Spin the wheel' : current ? 'Pick next name  ↻' : 'Pick a name  ↻', 'picker-pick', { className: 'ctk-primary', disabled: !remaining.length || picker.busy || s.loading })}${button('Pass & pick next', 'picker-pass', { className: 'ctk-quiet', disabled: !current || !remaining.some((row) => row.id !== current.id) || picker.busy })}${button('Start a new round', 'picker-reset', { className: 'ctk-quiet', disabled: !picker.used.size && !picker.busy })}</div>${message ? `<p class="ctk-notice">${escapeHtml(message)}</p>` : total && !remaining.length ? '<p class="ctk-notice">Round complete. Start a new round when you are ready to include everyone again.</p>' : ''}</section>`;
         }
         case 'agenda': {
           const agenda = s.agenda;
@@ -1338,9 +1495,9 @@
           const score = s.score;
           return `<section class="ctk-presentation-score"><div class="ctk-score-grid">${score.teams.map((team, index) => `<section class="ctk-score-card" data-accent="${['one', 'two', 'three', 'four'][index % 4]}"><h3 class="ctk-team-name">${escapeHtml(team.name || `Team ${index + 1}`)}</h3><strong class="ctk-score-value" data-score="${team.id}">${team.points}</strong><div class="ctk-score-controls">${button('−', 'score-add', { className: 'ctk-score-minus', data: { team: team.id, delta: -1 }, label: `Subtract a point from ${team.name || `Team ${index + 1}`}` })}${button('+', 'score-add', { className: 'ctk-score-plus', data: { team: team.id, delta: 1 }, label: `Add a point to ${team.name || `Team ${index + 1}`}` })}</div></section>`).join('')}</div><div class="ctk-actions">${button('Celebrate  ✦', 'score-celebrate', { className: 'ctk-primary' })}${button('Undo last point', 'score-undo', { className: 'ctk-quiet', disabled: !score.history.length })}${button('Reset points', 'score-reset', { className: 'ctk-quiet', disabled: !score.teams.some((team) => team.points !== 0) })}</div><div class="ctk-celebration" data-celebration data-active="${!!score.celebration}"${!score.celebration ? ' hidden' : ''}><strong>${escapeHtml(score.celebration)}</strong><div class="ctk-confetti" aria-hidden="true">${Array.from({ length: 12 }, (_, index) => `<i style="--ctk-confetti-index:${index}"></i>`).join('')}</div></div></section>`;
         }
-        case 'tasks':
-        default:
-          return this.taskPreviewMarkup(true);
+        case 'tasks': return this.taskPreviewMarkup(true);
+        case 'tally': return this.liveActivities.tallyMarkup(true);
+        default: return this.liveActivities?.markup(this.presentationTool, true) || '';
       }
     }
 
@@ -1348,7 +1505,9 @@
       if (this.overlay || this.destroyed || !this.visible) return;
       const wasPicking = this.state.picker.busy;
       this.cancelPicker();
-      if (wasPicking) this.render();
+      const wasReviewing = this.liveActivities?.reviewOpen;
+      this.liveActivities?.resetPrivateReview();
+      if (wasPicking || wasReviewing) this.render();
       if (this.canvasCleanup) { this.canvasCleanup(); this.canvasCleanup = null; }
       this.presentationFocus = document.activeElement;
       this.presentationTool = TOOLS.some((tool) => tool.id === this.state.view) ? this.state.view : 'tasks';
@@ -1472,6 +1631,7 @@
       const next = !!visible;
       if (next === this.visible) return;
       if (!next) {
+        this.liveActivities?.resetPrivateReview();
         this.visible = false;
         this.closePresentation();
         this.cancelPicker();
@@ -1498,6 +1658,8 @@
     destroy() {
       if (this.destroyed) return;
       this.destroyed = true;
+      window.AttendigoQuickPlayStaging?.resetPrivate?.();
+      this.liveActivities?.resetPrivateReview();
       this.visible = false;
       this.closePresentation();
       this.cancelPicker();
@@ -1567,19 +1729,13 @@
     getSelectedClass() {
       if (!instance || instance.destroyed || !instance.state?.selectedClass || instance.state.offline) return null;
       const [grade, section] = JSON.parse(instance.state.selectedClass);
-      if (!grade || !section) return null;
-      return { grade, section, label: instance.selectedClassLabel() };
+      return grade && section ? { grade, section, label: instance.selectedClassLabel() } : null;
     },
     getAvailableClasses() {
       if (!instance || instance.destroyed || instance.state.offline) return [];
-      return instance.state.classes.map((item) => ({
-        key: item.key, label: item.label, count: item.count
-      }));
+      return instance.state.classes.map(({key,label,count}) => ({key,label,count}));
     },
-    selectClass(key) {
-      if (!instance || instance.destroyed) return false;
-      return instance.setActiveClass(key);
-    },
+    selectClass(key) { return Boolean(instance && !instance.destroyed && instance.setActiveClass(key)); },
     setVisible(visible) { if (instance) instance.setVisible(visible); },
     destroy() { if (instance) { instance.destroy(); instance = null; } }
   });

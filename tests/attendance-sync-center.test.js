@@ -21,7 +21,7 @@ test('Sync Center is loaded for staff dashboard and prepared offline attendance'
 test('the Sync Center distinguishes school-server acknowledgment from cloud delivery', () => {
   const ui = read('public/attendance-sync-center.js');
   for (const label of [
-    'Saved on device', 'Waiting to sync', 'Needs review', 'Last school acceptance',
+    'Saved on this device', 'Waiting to sync', 'Needs review', 'Last synced with school',
     'School cloud replication', 'Waiting for cloud', 'Needs administrator review',
     'Cloud forwarding is disabled', 'It does not guarantee school-to-cloud delivery'
   ]) assert.ok(ui.includes(label), 'Missing explicit queue status ' + label);

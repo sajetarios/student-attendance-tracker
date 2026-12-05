@@ -140,3 +140,19 @@ test('saved hours without approved days cannot falsely appear configured or be s
  assert.deepEqual(h.writes[0].workdays,[1,2,3,4,5]);
  assert.equal(h.writes[0].regularHours.PM_OUT,'16:30');
 });
+
+test('one school defaults editor supports custom days and Saturday without selecting an employee',async()=>{
+ const h=harness({...base,workdays:[1,2,3,4,5],regularHours:{AM_IN:'07:00',AM_OUT:'11:30',PM_IN:'13:00',PM_OUT:'16:30'},saturdayHours:{}});
+ await settle();
+ h.get('smartHoursWorkdays').value='custom';await h.get('smartHoursWorkdays').fire('change');
+ h.get('smartHoursDay6').checked=true;await h.get('smartHoursDay6').fire('change');
+ assert.equal(h.get('smartHoursSaturday').hidden,false);
+ assert.equal(h.get('smartHoursSave').disabled,true);
+ ['smartHoursSatAmIn','smartHoursSatAmOut','smartHoursSatPmIn','smartHoursSatPmOut'].forEach((id,i)=>h.get(id).value=['08:00','12:00','13:00','16:00'][i]);
+ await h.get('smartHoursSatPmOut').fire('input');
+ assert.equal(h.get('smartHoursSave').disabled,false);
+ await h.get('smartHoursSave').fire('click');
+ assert.deepEqual(h.writes[0].workdays,[1,2,3,4,5,6]);
+ assert.equal(h.writes[0].saturdayHours.PM_OUT,'16:00');
+ assert.equal(h.writes[0].verifiedBy,base.verifiedBy);
+});

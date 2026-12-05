@@ -246,6 +246,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         gradeLevel: student.gradeLevel,
         section: student.section
       })) : [],
+      api,
       ...classroomToolkitStatus
     };
     if (classroomToolkitMountedOwner !== owner) {
@@ -268,6 +269,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       }
       if (teacherHas('SUBJECT_TEACHER') || teacherHas('CLASS_ADVISER')) views.push('schedules');
       if (teacherHas('SUBJECT_TEACHER') || teacherHas('CLASS_ADVISER')) views.push('sf2');
+      if (teacherHas('CLASS_ADVISER')) views.push('sf9');
       return views;
     }
     if (role === 'GATE_KEEPER') return ['students']; // scanner-only workspace; roster panel is hidden.
@@ -360,11 +362,12 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         tab.tabIndex = active ? 0 : -1;
       });
     }
-    ['dashboard', 'students', 'studentAccounts', 'parents', 'schedules', 'teachers', 'sf2', 'offlineScanReviews', 'classAttendance', 'classQrMonitor', 'myGateAttendance', 'lunchQrAdmin', 'teacherLunchQr', 'form48Reports', 'officialBusiness', 'cloudSync', 'schoolBranding', 'planner', 'classroomToolkit', 'ecr'].forEach(name => {
+    ['dashboard', 'students', 'studentAccounts', 'parents', 'schedules', 'teachers', 'sf2', 'offlineScanReviews', 'classAttendance', 'classQrMonitor', 'myGateAttendance', 'lunchQrAdmin', 'teacherLunchQr', 'form48Reports', 'officialBusiness', 'cloudSync', 'schoolBranding', 'planner', 'classroomToolkit', 'ecr', 'sf9'].forEach(name => {
       const panel = $(`${name}View`);
       if (panel) panel.hidden = name !== view;
     });
     if (view === 'ecr') document.dispatchEvent(new Event('attendigo:open-ecr'));
+    if (view === 'sf9') document.dispatchEvent(new Event('attendigo:open-sf9'));
     window.AttendigoClassroomToolkit?.setVisible(view === 'classroomToolkit' && user?.role === 'TEACHER');
     document.querySelectorAll('.nav-item').forEach(button => {
       button.classList.toggle('active', button.dataset.view === view ||
@@ -411,6 +414,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         studentAccounts: ['My Students', 'Request student portal access for your assigned learners. School Admin approval is required.'],
         planner: ['My Planner', 'Plan lessons, tasks, personal meetings and reminders around assigned class schedules.'],
         ecr: ['Electronic Class Record', 'Record assessment scores and review term grades.'],
+        sf9: ['SF9 Learner’s Progress Report', 'Review submitted grades, prepare report cards and share term grades with verified parents for your assigned advisory sections.'],
         classroomToolkit: ['Classroom Toolkit', 'Set the pace, organize your class, and bring every activity to life.'],
         schedules: ['My teaching and advisory schedules', 'View your assigned teaching periods, active substitute assignments, and advisory class timetable.'],
         sf2: [classAdviser && subjectTeacher ? 'My SF2 reports' : classAdviser ? 'Official section SF2' : 'Personal SF2 copy', classAdviser ? 'Generate the official consolidated section SF2 only for sections assigned to you as Class Adviser.' : 'Generate a personal attendance copy from your own subject-period records.'],
@@ -584,6 +588,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       $('ecrNav').hidden = !(teacher || departmentHead);
       $('ecrNav').querySelector('.nav-label').textContent = departmentHead ? 'JHS grading rules' : 'Electronic Class Record';
     }
+    if ($('sf9Nav')) $('sf9Nav').hidden = !(teacher && teacherHas('CLASS_ADVISER'));
     if ($('classroomToolkitNav')) $('classroomToolkitNav').hidden = !teacher;
     if ($('plannerDashboardWidget')) $('plannerDashboardWidget').hidden = !['TEACHER', 'DEPARTMENT_HEAD'].includes(role) || schoolEntitlements?.features?.planner === false;
     if ($('smsNav')) {
@@ -914,6 +919,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if (teacher) {
       orderNavigation(navigation, ['dashboardNav','studentRecordsNavGroup','personalAttendanceNavGroup','assignedDutiesNavGroup','reportsNavGroup','academicNavigationGroup','operationsNavGroup','settingsNavGroup']);
       orderNavigation($('peopleNavChildren'), ['schedulesNav','classAttendanceNav','ecrNav','classroomToolkitNav','studentsNav','plannerNav','studentAccountsNav']);
+      orderNavigation($('reportsNavChildren'), ['sf2Nav','sf9Nav']);
       orderNavigation($('personalAttendanceNavChildren'), ['myGateAttendanceNav','officialBusinessNav']);
     } else if (departmentHead) {
       orderNavigation(navigation, ['dashboardNav','studentRecordsNavGroup','operationsNavGroup','personalAttendanceNavGroup','reportsNavGroup','academicNavigationGroup','settingsNavGroup']);
@@ -1521,6 +1527,9 @@ function coverageStatusLabel(status) {
     const labels = {
       NO_TEACHER: 'No Teacher Assigned',
       ON_LEAVE_UNCOVERED: 'On Leave',
+      AWAITING_ACCEPTANCE: 'Awaiting acceptance',
+      AUTHORIZATION_PENDING: 'Awaiting approval',
+      COVERAGE_DOCUMENTED: 'Coverage documented',
       CHECK_IN_NOT_RECORDED: 'Check-in Not Recorded',
       COVERAGE_CHECK_IN_NOT_RECORDED: 'Check-in Not Recorded',
       TEACHER_INACTIVE: 'Uncovered Period',
@@ -1533,16 +1542,21 @@ function coverageStatusLabel(status) {
   }
 
   function coverageStatusClass(status) {
-    if (['NO_TEACHER','ON_LEAVE_UNCOVERED','CHECK_IN_NOT_RECORDED','COVERAGE_CHECK_IN_NOT_RECORDED','TEACHER_INACTIVE'].includes(status)) return 'coverage-alert';
+    if (['NO_TEACHER','ON_LEAVE_UNCOVERED','CHECK_IN_NOT_RECORDED','COVERAGE_CHECK_IN_NOT_RECORDED','TEACHER_INACTIVE','AWAITING_ACCEPTANCE'].includes(status)) return 'coverage-alert';
     if (status === 'COVERED') return 'coverage-covered';
     return 'coverage-normal';
   }
 
   function coverageNeedsAction(row) {
-    return ['NO_TEACHER','ON_LEAVE_UNCOVERED','CHECK_IN_NOT_RECORDED','COVERAGE_CHECK_IN_NOT_RECORDED','TEACHER_INACTIVE'].includes(row.coverageStatus);
+    return ['NO_TEACHER','ON_LEAVE_UNCOVERED','CHECK_IN_NOT_RECORDED','COVERAGE_CHECK_IN_NOT_RECORDED','TEACHER_INACTIVE','AWAITING_ACCEPTANCE'].includes(row.coverageStatus);
   }
 
   function coverageDisplayLabel(row) {
+    if (row.coverageStatus==='AWAITING_ACCEPTANCE') return 'Awaiting acceptance';
+    if (row.coverageStatus==='AUTHORIZATION_PENDING' && row.coverageAckStatus==='PROVISIONAL_ACCEPTED') return 'Accepted — awaiting official approval';
+    if (row.coverageStatus==='ON_LEAVE_UNCOVERED' && row.coverageSource==='OB') return 'Official Business · Needs coverage';
+    if (row.coverageStatus==='ON_LEAVE_UNCOVERED' && row.coverageSource==='LEAVE') return 'Leave · Needs coverage';
+    if (row.coverageStatus==='COVERED' && row.coverageAckStatus==='ACCEPTED') return 'Coverage accepted';
     if (row.checkInRecorded && ['ASSIGNED','COVERED'].includes(row.coverageStatus)) return 'Teacher Present';
     if (row.coverageStatus === 'COVERED') return 'Substitute Assigned';
     return coverageStatusLabel(row.coverageStatus);
@@ -1568,6 +1582,7 @@ function coverageStatusLabel(status) {
     setMetric('coverageNoTeacher', schoolSummary.noTeacher ?? teacherCoverage.filter(row => row.coverageStatus === 'NO_TEACHER').length);
     setMetric('coverageUncoveredLeave', schoolSummary.onLeaveUncovered ?? teacherCoverage.filter(row => row.coverageStatus === 'ON_LEAVE_UNCOVERED').length);
     setMetric('coverageMissingCheckins', schoolSummary.checkInNotRecorded ?? teacherCoverage.filter(row => ['CHECK_IN_NOT_RECORDED','COVERAGE_CHECK_IN_NOT_RECORDED'].includes(row.coverageStatus)).length);
+    setMetric('coverageAwaitingAcceptance',schoolSummary.awaitingAcceptance??teacherCoverage.filter(row=>row.coverageStatus==='AWAITING_ACCEPTANCE').length);
     setMetric('coverageActiveAlerts', schoolAlerts);
 
     const myTab = $('coverageMyDepartmentTab');
@@ -1613,7 +1628,14 @@ function coverageStatusLabel(status) {
           String(teacher.userId) !== String(row.teacherUserId) && !alreadyBooked;
       }) : [];
       let action = '';
-      if (canManageRow && row.coverageStatus === 'COVERAGE_CHECK_IN_NOT_RECORDED') {
+      if(canManageRow && row.coverageRequestId){
+        const verb=row.coverageStatus==='AWAITING_ACCEPTANCE'?'View assignment':row.coverageStatus==='ON_LEAVE_UNCOVERED'?(row.isElapsed?'Review elapsed class':'Manage coverage'):'View request';
+        action='<button type="button" class="outline-button compact-button" data-coverage-request="'+esc(row.coverageRequestId)+'" data-coverage-source="'+esc(row.coverageSource)+'">'+verb+' · '+(row.coverageSource==='OB'?'OB':'Leave')+'</button>';
+      }else if(canManageRow&&row.coverageStatus==='AWAITING_ACCEPTANCE'){
+        action='<span class="coverage-action-hint">Waiting for the substitute to accept or decline.</span>';
+      }else if(canManageRow&&row.isElapsed&&row.coverageStatus!=='NO_TEACHER'&&coverageNeedsAction(row)){
+        action='<span class="coverage-action-hint">Class ended. Review actual coverage; no retroactive assignment.</span>';
+      }else if (canManageRow && row.coverageStatus === 'COVERAGE_CHECK_IN_NOT_RECORDED') {
         action = '<span class="coverage-action-hint">Follow up with substitute</span>';
       } else if (canManageRow && coverageNeedsAction(row) && options.length) {
         action = `<div class="coverage-action-controls">
@@ -1690,17 +1712,12 @@ function coverageStatusLabel(status) {
         });
         showToast('Teacher assigned to the class schedule.');
       } else {
-        let startDate = row.leaveStartDate && row.teacherStatus === 'ON_LEAVE' ? row.leaveStartDate : dataSchoolDate();
-        let endDate = row.expectedReturnDate && row.teacherStatus === 'ON_LEAVE' ? row.expectedReturnDate : dataSchoolDate();
-        if (row.leaveAutoReactivate && row.expectedReturnDate) {
-          const previous = new Date(`${row.expectedReturnDate}T00:00:00Z`);
-          previous.setUTCDate(previous.getUTCDate() - 1);
-          endDate = previous.toISOString().slice(0,10);
-        }
+        if(row.coverageRequestId||row.isElapsed)throw Error('Open the related request or review the elapsed class instead.');
+        const startDate=dataSchoolDate(),endDate=startDate;
         await api(`/api/teachers/${encodeURIComponent(row.teacherUserId)}/substitutions`, {
-          method: 'POST', body: JSON.stringify({ periodId: row.periodId, substituteTeacherUserId: teacherUserId, startDate, endDate })
+          method: 'POST', body: JSON.stringify({ periodId: row.periodId, substituteTeacherUserId: teacherUserId, startDate, endDate, source:'coverage-monitor' })
         });
-        showToast('Temporary teacher cover assigned.');
+        showToast('Coverage assigned. Waiting for the teacher to accept or decline.');
       }
       await loadSchoolData();
     } catch (error) {
@@ -2349,7 +2366,14 @@ function coverageStatusLabel(status) {
       }
       dialog.append(heading);
       if(photoOk){image.src=match.photoDataUrl;dialog.append(image);}
-      dialog.append(name,meta,detail,controls);
+      dialog.append(name,meta);
+      if(match?.kind==='STAFF'){
+        const authorization=document.createElement('p');
+        authorization.className='gate-ob-unavailable';
+        authorization.textContent='Offline · OB/OOO authorization not live-verified. Movement is checked after sync.';
+        dialog.append(authorization);
+      }
+      dialog.append(detail,controls);
       if(photoOk){
         const incoming=button('Verify & Record IN','TIME_IN',true);
         const outgoing=button('Verify & Record OUT','TIME_OUT',true);
@@ -2590,6 +2614,66 @@ function coverageStatusLabel(status) {
     el.hidden = false;
   }
 
+  // Render all authorization values as text, never as HTML from a request.
+  function showGateObStrip(preview) {
+    const host=$('studentScanNoticeOb');
+    if(!host)return;
+    host.replaceChildren();
+    host.hidden=true;
+    host.removeAttribute('data-review');
+    if(!preview)return;
+    if(preview.obDisplay===null){
+      host.textContent='OB/OOO authorization unavailable — verify with authorized personnel.';
+      host.classList.add('gate-ob-unavailable');
+      host.hidden=false;
+      return;
+    }
+    host.classList.remove('gate-ob-unavailable');
+    const rows=Array.isArray(preview.obDisplay)?preview.obDisplay.filter(o=>o?.status==='APPROVED'):[];
+    if(!rows.length)return;
+    const dateFmt=new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',month:'short',day:'numeric',year:'numeric'});
+    const timeFmt=new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',hour:'numeric',minute:'2-digit',hour12:true});
+    const windowText=(row,full=false)=>{
+      const start=new Date(row.startsAt),end=new Date(row.endsAt);
+      if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime()))return 'Time unavailable';
+      const sameDay=dateFmt.format(start)===dateFmt.format(end);
+      const times=timeFmt.format(start)+' – '+timeFmt.format(end);
+      if(sameDay)return full?dateFmt.format(start)+' · '+times:times;
+      return dateFmt.format(start)+' '+timeFmt.format(start)+' – '+dateFmt.format(end)+' '+timeFmt.format(end);
+    };
+    const titleFor=row=>row.lateReturn?'Overdue OB return':row.movement==='OB_RETURN'?'OOO · OB return':row.movement==='OB_EXIT'?'Approved OB · Exit':'Approved OB';
+    const make=(tag,cls,value)=>{
+      const el=document.createElement(tag);
+      if(cls)el.className=cls;
+      if(value!=null)el.textContent=value;
+      return el;
+    };
+    const first=rows[0], details=make('details'), summary=make('summary');
+    const top=make('span','gate-ob-top');
+    top.append(make('strong','gate-ob-title',titleFor(first)+(rows.length>1?' +'+(rows.length-1):'')),
+      make('span','gate-ob-time',windowText(first)),make('span','gate-ob-chevron','▾'));
+    top.lastChild.setAttribute('aria-hidden','true');
+    const subtitle=make('span','gate-ob-line',[first.purpose,first.destination].filter(Boolean).join(' · ')||'Approved official business');
+    summary.append(top,subtitle);
+    details.append(summary);
+    const expanded=make('div','gate-ob-expanded');
+    for(const row of rows){
+      const block=make('div');
+      block.append(make('strong',null,titleFor(row)),
+        make('p',null,windowText(row,true)),
+        make('p',null,'Purpose: '+(row.purpose||'Not specified')),
+        make('p',null,'Destination: '+(row.destination||'Not specified')),
+        make('p',null,'Reference: '+(row.requestId||'Unavailable')));
+      if(row.reviewRequired)block.append(make('p',null,'Timing requires authorized review.'));
+      expanded.append(block);
+    }
+    expanded.append(make('p',null,'Authorization is not a DTR punch. The server validates the observed movement on confirmation.'));
+    details.append(expanded);
+    host.dataset.review=String(rows.some(o=>o.reviewRequired));
+    host.append(details);
+    host.hidden=false;
+  }
+
   async function showGatePersonResult(person, personType) {
     const isTeacherPerson = personType === 'TEACHER';
     const fullName = person.fullName || person.displayName || 'Unknown';
@@ -2629,6 +2713,7 @@ function coverageStatusLabel(status) {
     $('studentScanNoticeName').textContent = fullName;
     $('studentScanNoticeMeta').textContent = meta;
     showGateLeaveBanner(person,isTeacherPerson);
+    showGateObStrip(null);
     const noticeCopy = document.querySelector('.student-scan-notice-copy');
     if (noticeCopy) noticeCopy.textContent = `Compare the displayed registered ${isTeacherPerson ? 'teacher' : 'learner'} photo before recording gate attendance.`;
     const noticePhoto = $('studentScanNoticePhoto');
@@ -2646,9 +2731,11 @@ function coverageStatusLabel(status) {
     const noticePhotoWarning = $('studentScanNoticePhotoWarning');
     const noticeDtr = $('studentScanNoticeDtr');
     noticeDtr.replaceChildren();
+    const predictionHost=$('studentScanNoticePrediction');
+    predictionHost?.replaceChildren();
     if (isGateVerification && isTeacherPerson) {
       const prediction = $('teacherGateEventPreview');
-      if (prediction) noticeDtr.appendChild(prediction);
+      if (prediction) (predictionHost||noticeDtr).appendChild(prediction);
     }
     $('studentPhotoVerified').checked = false;
     noticeContinue.hidden = isGateVerification;
@@ -2721,13 +2808,29 @@ function coverageStatusLabel(status) {
         if (scannedTeacher !== person || $('studentScanNotice').hidden ||
             !previewElement?.isConnected) return;
         person.expectedGateEventType = preview.status === 'READY' ? preview.eventType : null;
+        showGateObStrip(preview);
         if (previewElement) {
           previewElement.textContent = preview.status === 'READY'
-            ? 'Predicted gate movement: ' + preview.label + ' · ' + preview.localTime +
+            ? preview.label + ' · ' + preview.localTime +
               (gateLeaveBlocksDtr(person)
-                ? ' (Philippine time). Leave overlaps today: physical movement only; DTR requires authorized review.'
-                : ' (Philippine time). A clear, verified scan can fill the matching DTR time; OB and uncertain scans require review.')
-            : 'Gate movement requires review: ' + (preview.reason || preview.status);
+                ? ' · Leave / DTR review'
+                : ' · DTR checked on record')
+            : 'Review required · ' + (preview.reason || preview.status);
+          if(preview.obContext) {
+            const ob=preview.obContext;
+            previewElement.textContent=(ob.movement==='OB_EXIT'?'OB departure':'OB return')+' · '+preview.localTime+' · Gate evidence / OB remarks'+(ob.reviewRequired?' · Review timing':'');
+          }
+        }
+        if(preview.status==='READY'&&previewElement){
+          const facts=[];
+          if(preview.department)facts.push(preview.department);
+          if(!preview.obContext){
+            facts.push(preview.dtrProposal?.status==='MATCHED'
+              ? 'Proposed DTR entry: '+preview.dtrProposal.slot.replace('_',' ')
+              : 'Gate movement only. DTR needs review.');
+          }
+          if(preview.existingEntries?.length)facts.push('Already recorded: '+preview.existingEntries.map(e=>e.slot.replace('_',' ')+' '+e.time).join(', '));
+          if(facts.length)previewElement.append(document.createTextNode(' · '+facts.join(' · ')));
         }
         if (preview.status === 'READY' && preview.canConfirmMissingReturnExit && previewElement) {
           const option = document.createElement('label');
@@ -2807,14 +2910,34 @@ function coverageStatusLabel(status) {
         CALENDAR_EXCEPTION:'the school calendar needs review',
         MORNING_ARRIVAL_UNCONFIRMED:'a morning arrival was not established'
       };
-      const statusNote = verifiedDtr
+      const classification = result.gateClassification;
+      const approvedLeaveRemark = classification?.kind === 'LEAVE_REMARK';
+      const obRemark = classification?.kind === 'OB_REMARK';
+      const obMovement = classification?.movement || result.obContext?.movement;
+      const statusNote = approvedLeaveRemark
+        ? ' APPROVED LEAVE — REMARK ONLY. Verified physical movement saved; no official DTR slot was created. Authorized reconciliation is required.'
+        : obRemark
+        ? ' Approved OB '+(obMovement==='OB_EXIT'?'departure':'return')+' recorded as verified gate evidence, not a DTR slot.'+(classification.reviewRequired?' Timing needs authorized review.':'')
+        : classification?.kind==='REVIEW_REQUIRED'
+        ? ' Official DTR not auto-filled; '+(reviewReasons[classification.reason] || 'the record needs authorized review')+'.'
+        : verifiedDtr
+        ? ' Official DTR ' + dtrLabel + ' saved automatically.'+(classification?.reviewRequired?' Authorization conflict requires review.':'')
+        : result.obContext && !classification
+        ? ' Approved OB '+(result.obContext.movement==='OB_EXIT'?'departure':'return')+' recorded as gate evidence; DTR remarks reflect the movement.'+(result.obContext.reviewRequired?' Timing needs authorized review.':'')
+        : verifiedDtr
         ? ' Official DTR ' + dtrLabel + ' saved automatically.'
         : ' Official DTR not auto-filled; ' +
           (reviewReasons[result.autoDtr?.reason] || 'the record needs review') + '.';
       $('studentScanFeedback').textContent = name + ': gate ' + label + ' saved.' + statusNote;
       $('studentScanFeedback').className = 'scanner-feedback is-success';
-      showToast(verifiedDtr
-        ? 'GATE + DTR SAVED — ' + name + ' · ' + dtrLabel
+      showToast(approvedLeaveRemark
+        ? 'APPROVED LEAVE — REMARK ONLY · '+name
+        : obRemark
+        ? 'OB '+(obMovement==='OB_EXIT'?'EXIT':'RETURN')+' — REMARK ONLY · '+name
+        : result.obContext && !classification
+        ? 'OB '+(result.obContext.movement==='OB_EXIT'?'EXIT':'RETURN')+' RECORDED — '+name
+        : verifiedDtr
+        ? 'DTR VERIFIED — ' + name + ' · ' + dtrLabel
         : 'GATE SAVED — DTR REVIEW NEEDED · ' + name);
       scannedTeacher = null;
       $('studentScanNotice').hidden = true;
@@ -3014,18 +3137,35 @@ function coverageStatusLabel(status) {
   function scheduleDateOverride(periodId,date) {
     return scheduleAdjustments.find(a=>String(a.periodId)===String(periodId)&&a.date===date)||null;
   }
-  function scheduleOnDay(period,date) {
+  let weeklyCalendarExceptions=[];
+  function scheduleOnDay(period,date,viewer) {
     if(period.effectiveFrom&&String(period.effectiveFrom).slice(0,10)>date)return null;
     if(period.effectiveTo&&String(period.effectiveTo).slice(0,10)<date)return null;
     if(!Array.isArray(period.weekdays)||!period.weekdays.map(Number).includes(new Date(date+'T00:00:00Z').getUTCDay()))return null;
     const a=scheduleDateOverride(period.periodId,date);
-    return a?{...period,dayDate:date,adjustment:a,cancelled:a.type==='CANCEL',
+    if (viewer?.role === 'TEACHER') {
+      const cover = period.weeklyCovers?.find(row => row.start <= date && date <= row.end);
+      const datedTeacher = a?.teacherUserId;
+      const regular = period.regularTeacherUserId ?? period.assignedTeacherUserId;
+      const owner = datedTeacher || cover?.teacherId || regular;
+      if (String(owner) !== String(viewer.userId)) return null;
+      period = {...period, assignedTeacherUserId: owner,
+        assignedTeacherName: a?.teacherName || cover?.name || period.regularTeacherName || period.assignedTeacherName,
+        temporaryCover: String(owner) !== String(regular)};
+    }
+    const entry=a?{...period,dayDate:date,adjustment:a,cancelled:a.type==='CANCEL',
       regularStartTime:period.startTime,regularEndTime:period.endTime,
       startTime:a.startTime||period.startTime,endTime:a.endTime||period.endTime,
       subjectName:a.subjectName||period.subjectName,
       assignedTeacherName:a.teacherName||period.assignedTeacherName,
       classroom:a.classroom==null?period.classroom:a.classroom}
       :{...period,dayDate:date,adjustment:null,cancelled:false};
+    const exception=weeklyCalendarExceptions.find(e=>e.date===date);
+    const cutoff=exception?.type==='CLASS_SUSPENSION'?exception.suspensionTime:exception?.dismissalTime;
+    if(exception&&(exception.type==='CLOSED'||(['CLASS_SUSPENSION','SHORTENED_DAY'].includes(exception.type)&&(!exception.resumptionTime||entry.startTime.slice(0,5)<exception.resumptionTime)&&(!cutoff||!entry.endTime||entry.endTime.slice(0,5)>cutoff)))){
+      return {...entry,cancelled:true,calendarCancelled:true,adjustment:{...entry.adjustment,type:'CANCEL',reason:exception.type==='CLASS_SUSPENSION'?'Class suspension':exception.type==='CLOSED'?'School closed':'Early dismissal',notes:exception.title}};
+    }
+    return entry;
   }
   async function loadScheduleAdjustments() {
     if(!['SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER'].includes(user?.role))return;
@@ -3033,9 +3173,11 @@ function coverageStatusLabel(status) {
     try {
       const result=await api('/api/schedule-adjustments?from='+encodeURIComponent(week[0])+'&to='+encodeURIComponent(week[6]));
       scheduleAdjustments=result.adjustments||[];
+      weeklyCalendarExceptions=result.calendarExceptions||[];
       renderAdjustmentList();
     }catch(error){
       scheduleAdjustments=[];
+      weeklyCalendarExceptions=[];
       if($('datedScheduleList'))$('datedScheduleList').textContent=error.message;
     }
     renderWeeklyTimetable();
@@ -3085,7 +3227,9 @@ function coverageStatusLabel(status) {
           ['SUBSTITUTE', 'REPLACE'].includes(a.type) &&
           String(a.teacherUserId || '') === uid
         );
-        if (!isRegular && !isStandingSub && !hasDatedSub) return false;
+        const hasWeeklyAssignment = String(period.regularTeacherUserId || '') === uid ||
+          period.weeklyCovers?.some(cover => String(cover.teacherId) === uid);
+        if (!isRegular && !isStandingSub && !hasDatedSub && !hasWeeklyAssignment) return false;
       }
       return (!period.effectiveFrom || String(period.effectiveFrom).slice(0, 10) <= weekDates[6]) &&
         (!period.effectiveTo || String(period.effectiveTo).slice(0, 10) >= weekDates[0]);
@@ -3131,7 +3275,7 @@ function coverageStatusLabel(status) {
       (user.departmentCode !== 'UNASSIGNED' && String(period.scheduleDepartmentId || period.departmentId || '') === String(user.departmentId || '')));
     const cardsForDay = day => {
       const date = weekDates.find(value => new Date(value + 'T00:00:00Z').getUTCDay() === day);
-      return filtered.map(period => scheduleOnDay(period, date)).filter(Boolean)
+      return filtered.map(period => scheduleOnDay(period, date, user)).filter(Boolean)
         .sort((a,b) => String(a.startTime || '').localeCompare(String(b.startTime || '')) ||
           String(a.periodName || '').localeCompare(String(b.periodName || '')));
     };
@@ -3181,7 +3325,7 @@ function coverageStatusLabel(status) {
         '<th>Teacher</th><th>Room</th><th>Status</th>'+(user.role==='TEACHER'?'':'<th>Actions</th>')+'</tr></thead><tbody>'+
         (rows.length ? rows.map(({day,period}) => {
           const date = weekDates.find(value => new Date(value+'T00:00:00Z').getUTCDay() === day);
-          const status = period.cancelled ? 'Cancelled' : period.adjustment
+          const status = period.cancelled ? (period.calendarCancelled?'Cancelled · '+period.adjustment.reason:'Cancelled') : period.adjustment
             ? (period.adjustment.type === 'SUBSTITUTE' ? 'Teacher cover' :
                period.adjustment.type === 'REPLACE' ? 'Subject replacement' : (date < dataSchoolDate() ? 'Past' : date === dataSchoolDate() ? 'Active' : 'Upcoming') + ' temporary adjustment')
             : 'Regular';
@@ -3245,7 +3389,7 @@ function coverageStatusLabel(status) {
           relationshipLabels:user.role==='TEACHER'
             ? window.AttendigoScheduleRelationships.relationshipLabels(relationship) : [],
           teacherScheduleView:user.role==='TEACHER',
-          canEdit:canManagePeriod(period),
+          canEdit:canManagePeriod(period)&&!period.calendarCancelled,
           eligibleTeachers:canAssign && !period.assignedTeacherName
             ? teachers.filter(t=>t.active && (t.teacherDesignations||[]).includes('SUBJECT_TEACHER') &&
                 String(t.departmentId||'')===String(period.scheduleDepartmentId||period.departmentId||''))
@@ -6172,7 +6316,7 @@ let teacherActionMenuListenersInstalled = false;
     const schoolSnap = snap.school || {};
     const cachedUser = ctx.user || {};
     user = {
-      userId: claims.userId || claims.accountId || cachedUser.userId,
+      userId: claims.userId || cachedUser.userId,
       schoolId: claims.schoolId || cachedUser.schoolId,
       departmentId: claims.departmentId ?? cachedUser.departmentId ?? null,
       role: claims.role,
@@ -9503,6 +9647,20 @@ $('teacherCoverageCard')?.addEventListener('click', event => {
   });
 
   $('teacherCoverageRows')?.addEventListener('click', async event => {
+    const request=event.target.closest('[data-coverage-request]');
+    if(request){
+      const row=teacherCoverage.find(r=>r.coverageRequestId===request.dataset.coverageRequest&&r.departmentScope==='MY_DEPARTMENT');
+      if(!row)return;
+      if(row.coverageSource==='OB'){
+        const nav=$('obDepartmentReviewNav');if(!nav){showToast('Open OB Reviews from Requests & Approvals.',true);return;}
+        nav.click();document.dispatchEvent(new CustomEvent('official-business:focus',{detail:{scope:'department',filter:'all',requestId:row.coverageRequestId}}));
+      }else{
+        if(window.AttendigoStaffLeave?.openRequest){window.AttendigoStaffLeave.openRequest(row.coverageRequestId,true);return;}
+        const nav=$('staffLeaveReviewNav');if(!nav||!window.AttendigoLeaveInbox?.focusRequest){showToast('Open Leave Approvals from Requests & Approvals.',true);return;}
+        window.AttendigoLeaveInbox.focusRequest(row.coverageRequestId);nav.click();
+      }
+      return;
+    }
     const button = event.target.closest('[data-coverage-action]');
     if (!button) return;
     await handleCoverageAction(button.dataset.coverageAction, button);

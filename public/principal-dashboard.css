@@ -1105,3 +1105,19 @@ button.priority-department-row:focus-visible,.priority-reset:focus-visible{
 @media screen and (min-width:901px) and (max-width:1100px){
  .shell > .topbar .principal-theme-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
+
+/* Explicit multi-person selection on mobile and desktop. */
+.essential-picker-field{display:grid;gap:8px;min-width:0;width:100%;align-content:start;grid-column:1/-1}
+.essential-picker-title{font-weight:700;color:var(--muted)}
+.essential-picker-field[hidden],.essential-picker-panel[hidden],.essential-picker-field>select[hidden]{display:none!important}
+.essential-picker-trigger{width:100%;min-height:44px;text-align:left;white-space:normal}
+.essential-picker-summary{margin:0;overflow-wrap:anywhere}
+.essential-picker-panel{display:grid;gap:10px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--surface);min-width:0}
+.essential-picker-panel>input{width:100%;min-height:44px;font-size:16px}
+.essential-picker-list{max-height:240px;overflow:auto;overscroll-behavior:contain;display:grid;gap:4px}
+.essential-picker-list .essential-picker-option{display:flex;flex-direction:row;align-items:center;gap:12px;min-height:44px;padding:6px 8px;font-size:16px;color:var(--ink);border-bottom:1px solid var(--border);cursor:pointer}
+.essential-picker-list .essential-picker-option input[type=checkbox]{width:22px;min-width:22px;height:22px;min-height:22px;margin:0;padding:0;flex:none;appearance:auto}
+.essential-picker-option span{min-width:0;overflow-wrap:anywhere}
+.essential-picker-footer{display:flex;flex-wrap:wrap;gap:8px}
+.essential-picker-footer button{min-height:44px;flex:1 1 auto;width:auto!important}
+.essential-picker-footer .refresh-button{flex:1 1 100%}

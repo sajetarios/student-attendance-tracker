@@ -29,7 +29,7 @@
   const t=minutes(stamp.time);
   if(exception?.type==='CLASS_SUSPENSION'){
    const cut=minutes(exception.suspensionTime);
-   if(cut===null||t===null||t>=cut)return {status:'SUSPENDED',today:[],active:[],stamp};
+   if((!exception.resumptionTime||t<minutes(exception.resumptionTime))&&(cut===null||t===null||t>=cut))return {status:'SUSPENDED',today:[],active:[],stamp};
   }
   if(exception?.type==='SHORTENED_DAY'&&minutes(exception.dismissalTime)!==null&&
     t>=minutes(exception.dismissalTime))

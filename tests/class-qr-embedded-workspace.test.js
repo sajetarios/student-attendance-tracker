@@ -61,7 +61,7 @@ test('all original monitoring and audited emergency session close controls survi
  assert.match(routes,/app\.post\('\/api\/class-qr\/admin-override\/sessions\/:id\/close',authenticateSchoolClient,admin,/);
 });
 test('saved URLs redirect to the embedded view and signed-in roles remain protected',()=>{
- assert.match(legacy,/src="\/class-qr-monitor\.js\?v=2"/);
+ assert.match(legacy,/src="\/class-qr-monitor\.js\?v=3"/);
  assert.match(monitor,/location\.replace\('\/portal\.html\?view=classQrMonitor'\)/);
  assert.match(monitor,/if \(!embedded\) location\.replace\('\/portal\.html'\)/);
  assert.match(monitor,/if \(embedded && authorized && !\$\('classQrMonitorView'\)\.hidden\) refresh\(\)/);
@@ -76,7 +76,7 @@ test('embedded CSS is responsive and isolated from printed reports; all assets a
  assert.match(css,/@media screen and \(max-width:520px\)/);
  assert.doesNotMatch(css,/@page|@media print|#form48PrintArea/);
  for(const [path,version] of [
-  ['class-qr-monitor-embedded.css',1],['class-qr-monitor.js',2],
+  ['class-qr-monitor-embedded.css',1],['class-qr-monitor.js',3],
   ['portal.js',225],['class-qr-dashboard-link.js',12],['simplified-workspace.js',2]
  ])assertCachedAsset(html,sw,path,{minimumVersion:version});
  assertCacheRevisionAtLeast(sw,292);

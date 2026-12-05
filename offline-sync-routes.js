@@ -51,7 +51,7 @@ async function isClassCalendarSuspended(db, schoolId, date) {
     `SELECT 1 FROM school_calendar_exceptions
      WHERE school_id=$1 AND calendar_date=$2::date
        AND (exception_type='CLOSED' OR (exception_type='CLASS_SUSPENSION'
-         AND (suspension_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila') >= (calendar_date + suspension_time))))
+         AND (resumption_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila') < calendar_date+resumption_time) AND (suspension_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila') >= (calendar_date + suspension_time))))
      LIMIT 1`,
     [schoolId, date]
   );
@@ -60,7 +60,7 @@ async function isClassCalendarSuspended(db, schoolId, date) {
 
 async function isHistoricalClassQrSuspended(db, schoolId, date, referenceEpochMs) {
   const found = await db.query(
-    `SELECT exception_type, to_char(suspension_time, 'HH24:MI') AS suspension_time
+    `SELECT exception_type, to_char(suspension_time, 'HH24:MI') AS suspension_time,to_char(resumption_time,'HH24:MI') AS resumption_time,updated_at
      FROM school_calendar_exceptions
      WHERE school_id=$1 AND calendar_date=$2::date
        AND exception_type IN ('CLOSED', 'CLASS_SUSPENSION')
@@ -69,7 +69,9 @@ async function isHistoricalClassQrSuspended(db, schoolId, date, referenceEpochMs
   );
   if (!found.rowCount) return false;
   const row = found.rows[0];
+  if (row.exception_type==='CLASS_SUSPENSION' && row.updated_at && referenceEpochMs < new Date(row.updated_at).getTime()) return false;
   if (row.exception_type === 'CLOSED') return true;
+  if(row.resumption_time && referenceEpochMs>=manilaTime(date,row.resumption_time).getTime())return false;
   if (!row.suspension_time) return true;
   const cutMs = manilaTime(date, row.suspension_time).getTime();
   const refMs = Number.isFinite(referenceEpochMs) ? referenceEpochMs : Date.now();
@@ -103,15 +105,29 @@ function actorIdentity(auth) {
 function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles }) {
   const teacherOnly = requireSchoolRoles('TEACHER');
 
+  let pendingProbe;
+  function checkDatabase() {
+    if (!pendingProbe) {
+      let timeout;
+      pendingProbe = Promise.race([
+        pool.query('SELECT 1'),
+        new Promise((_, reject) => {
+          timeout = setTimeout(() => reject(new Error('Database probe timed out')), 3500);
+        })
+      ]).finally(() => {
+        clearTimeout(timeout);
+        pendingProbe = null;
+      });
+    }
+    return pendingProbe;
+  }
+
   // Lightweight, public, uncached server + database reachability probe.
   app.get('/api/offline/reachability', async (_req, res) => {
     res.set('Cache-Control', 'no-store');
     const offlineSigningConfigured = Boolean(issuerPublicKeyJwk());
     try {
-      await Promise.race([
-        pool.query('SELECT 1'),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('Database probe timed out')), 3500))
-      ]);
+      await checkDatabase();
       return res.json({
         ok: true,
         dbAvailable: true,
@@ -147,13 +163,13 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
       const calendar = await pool.query(
         `SELECT e.exception_type AS type, e.title,
                 to_char(e.dismissal_time, 'HH24:MI') AS "dismissalTime",
-                to_char(e.suspension_time, 'HH24:MI') AS "suspensionTime",
+                to_char(e.resumption_time,'HH24:MI') AS "resumptionTime", to_char(e.suspension_time, 'HH24:MI') AS "suspensionTime",
                 COALESCE(array_agg(ep.period_id) FILTER (WHERE ep.period_id IS NOT NULL), '{}') AS "periodIds"
          FROM school_calendar_exceptions e
          LEFT JOIN school_calendar_exception_periods ep
            ON ep.school_id=e.school_id AND ep.exception_id=e.exception_id
          WHERE e.school_id=$1 AND e.calendar_date=$2::date
-         GROUP BY e.exception_id, e.exception_type, e.title, e.dismissal_time, e.suspension_time
+         GROUP BY e.exception_id, e.exception_type, e.title, e.dismissal_time, e.suspension_time, e.resumption_time
          ORDER BY e.created_at DESC LIMIT 1`,
         [actor.schoolId, today]
       );
@@ -578,132 +594,6 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         };
       }
 
-      if (['TEACHER', 'DEPARTMENT_HEAD', 'SCHOOL_ADMIN'].includes(actor.role)) {
-        const deptId = actor.departmentId && UUID.test(actor.departmentId) ? actor.departmentId : null;
-        let deptInfo = null;
-        let lunchConfig = null;
-        let locationPolicy = { configured: false, relocationPending: false, policyVersion: null };
-        const presenterAssignments = { AM_OUT: false, PM_IN: false };
-        const todayVerifiedSlots = {};
-        const todayPendingSlots = {};
-        let activeLeaves = [];
-        let activeOb = [];
-
-        if (deptId) {
-          const deptRes = await pool.query(
-            `SELECT d.department_id AS "departmentId", d.department_name AS "departmentName",
-                    d.department_code AS "departmentCode", d.active,
-                    geo.setting_value AS point, geo.updated_at AS "pointUpdatedAt",
-                    cfg.setting_value AS config, cfg.updated_at AS "configUpdatedAt"
-             FROM school_departments d
-             LEFT JOIN school_settings geo ON geo.school_id=d.school_id AND geo.setting_key='staff_lunch_geo_'||d.department_id::text
-             LEFT JOIN school_settings cfg ON cfg.school_id=d.school_id AND cfg.setting_key='staff_lunch_config_'||d.department_id::text
-             WHERE d.school_id=$1 AND d.department_id=$2 LIMIT 1`,
-            [actor.schoolId, deptId]
-          ).catch(() => ({ rows: [] }));
-          const dRow = deptRes.rows[0] || null;
-          if (dRow) {
-            deptInfo = {
-              departmentId: String(dRow.departmentId),
-              departmentName: dRow.departmentName || '',
-              departmentCode: dRow.departmentCode || '',
-              active: Boolean(dRow.active && dRow.departmentCode !== 'UNASSIGNED')
-            };
-            lunchConfig = dRow.config || null;
-            const { trustedDepartmentPoint, campusById } = require('./staff-lunch-campus');
-            const { computeLocationPolicyVersion } = require('./offline-lunch-qr-grant');
-            const trusted = await trustedDepartmentPoint(pool, actor.schoolId, dRow.point).catch(() => null);
-            if (trusted) {
-              const campus = trusted.campusId ? await campusById(pool, actor.schoolId, trusted.campusId).catch(() => null) : null;
-              locationPolicy = {
-                configured: true,
-                relocationPending: false,
-                latitude: trusted.latitude,
-                longitude: trusted.longitude,
-                radiusMeters: trusted.radiusMeters,
-                campusId: trusted.campusId || null,
-                campusName: campus?.name || null,
-                policyVersion: computeLocationPolicyVersion(trusted),
-                updatedAt: dRow.pointUpdatedAt || null
-              };
-            } else {
-              locationPolicy = {
-                configured: false,
-                relocationPending: Boolean(dRow.point?.relocationPending),
-                policyVersion: null
-              };
-            }
-          }
-          if (actor.role === 'TEACHER') {
-            const presRes = await pool.query(
-              `SELECT dtr_slot AS slot FROM staff_lunch_presenter_assignments
-               WHERE school_id=$1 AND presenter_user_id=$2 AND department_id=$3
-                 AND school_date=$4::date AND revoked_at IS NULL`,
-              [actor.schoolId, actor.accountId, deptId, today]
-            ).catch(() => ({ rows: [] }));
-            for (const r of presRes.rows || []) {
-              if (r.slot === 'AM_OUT' || r.slot === 'PM_IN') presenterAssignments[r.slot] = true;
-            }
-          }
-        }
-
-        const dtrRes = await pool.query(
-          `SELECT dtr_slot AS slot, verification_status AS status,
-                  to_char(occurred_at AT TIME ZONE 'Asia/Manila', 'HH24:MI') AS hhmm,
-                  occurred_at AS "occurredAt"
-           FROM staff_attendance_events
-           WHERE school_id=$1 AND staff_user_id=$2 AND school_date=$3::date
-             AND event_kind='DTR_SLOT' AND verification_status IN ('VERIFIED','PENDING_VERIFICATION')`,
-          [actor.schoolId, actor.accountId, today]
-        ).catch(() => ({ rows: [] }));
-        for (const row of dtrRes.rows || []) {
-          if (row.status === 'VERIFIED') todayVerifiedSlots[row.slot] = row.hhmm;
-          else if (row.status === 'PENDING_VERIFICATION') todayPendingSlots[row.slot] = row.hhmm;
-        }
-
-        const leaveRes = await pool.query(
-          `SELECT leave_session AS "leaveSession",
-                  to_char(start_date, 'YYYY-MM-DD') AS "startDate",
-                  to_char(end_date, 'YYYY-MM-DD') AS "endDate"
-           FROM staff_form48_approved_leaves
-           WHERE school_id=$1 AND staff_user_id=$2 AND revoked_at IS NULL
-             AND start_date<=$3::date AND end_date>=$3::date`,
-          [actor.schoolId, actor.accountId, today]
-        ).catch(() => ({ rows: [] }));
-        activeLeaves = leaveRes.rows || [];
-
-        const obRes = await pool.query(
-          `SELECT request_id AS "requestId", starts_at AS "startsAt",
-                  (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at, completion_at) ELSE ends_at END) AS "endsAt"
-           FROM staff_official_business_requests
-           WHERE school_id=$1 AND staff_user_id=$2 AND status='APPROVED'
-             AND starts_at < (($3::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Manila')
-             AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at, completion_at) ELSE ends_at END) > ($3::date::timestamp AT TIME ZONE 'Asia/Manila')`,
-          [actor.schoolId, actor.accountId, today]
-        ).catch(() => ({ rows: [] }));
-        activeOb = obRes.rows || [];
-
-        data.lunchQr = {
-          schoolDate: today,
-          eligibleForRedemption: true,
-          staffDisplayName: req.auth.displayName || req.auth.username || 'Staff',
-          departmentId: deptId,
-          departmentName: deptInfo?.departmentName || null,
-          departmentActive: Boolean(deptInfo?.active),
-          enabled: lunchConfig?.enabled !== false,
-          windows: lunchConfig?.windows || null,
-          locationPolicy,
-          offlineQrIssuerPublicKey: issuerPublicKeyJwk(),
-          rotationIntervalMs: 30000,
-          tokenTtlMs: 60000,
-          presenterAssignments,
-          todayVerifiedSlots,
-          todayPendingSlots,
-          activeLeaves,
-          activeOb
-        };
-      }
-
       const contentHash = crypto.createHash('sha256').update(JSON.stringify(data)).digest('base64url');
       const etag = `"snap-v2-${contentHash.slice(0, 24)}"`;
       res.set('ETag', etag);
@@ -723,7 +613,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
       });
     } catch (error) {
       console.error('Offline snapshot error:', error.code || error.message);
-      return res.status(503).json({ error: 'Offline snapshot is temporarily unavailable.' });
+      return res.status(503).json({ error: 'The school server could not prepare your offline data. Reconnect and try again.' });
     }
   });
 

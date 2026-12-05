@@ -35,7 +35,6 @@ function classify({requests,errors,slow,queuedOld,integrity,readinessFailures}) 
 const CHECKS = [
  ['duplicateAcceptedLearnerPunches', "SELECT school_id,count(*)::int AS n FROM (SELECT school_id,student_id,school_date,attendance_scope,period_id,event_type FROM attendance_events WHERE school_date >= (now() AT TIME ZONE 'Asia/Manila')::date - 7 AND sync_status='ACCEPTED' GROUP BY school_id,student_id,school_date,attendance_scope,period_id,event_type HAVING count(*)>1) x GROUP BY school_id"],
  ['duplicatePersonnelGateEvents', "SELECT school_id,count(*)::int AS n FROM (SELECT school_id,teacher_user_id,school_date,event_type FROM teacher_gate_events WHERE school_date >= (now() AT TIME ZONE 'Asia/Manila')::date - 7 GROUP BY school_id,teacher_user_id,school_date,event_type HAVING count(*)>1) x GROUP BY school_id"],
- ['duplicateVerifiedStaffDtrSlots', "SELECT school_id,count(*)::int AS n FROM (SELECT school_id,staff_user_id,school_date,dtr_slot FROM staff_attendance_events WHERE school_date >= (now() AT TIME ZONE 'Asia/Manila')::date - 7 AND event_kind='DTR_SLOT' AND verification_status='VERIFIED' GROUP BY school_id,staff_user_id,school_date,dtr_slot HAVING count(*)>1) x GROUP BY school_id"],
  ['unlinkedLearnerAttendance', "SELECT a.school_id,count(*)::int AS n FROM attendance_events a LEFT JOIN students s ON s.school_id=a.school_id AND s.student_id=a.student_id LEFT JOIN class_periods p ON p.school_id=a.school_id AND p.period_id=a.period_id WHERE a.school_date >= (now() AT TIME ZONE 'Asia/Manila')::date - 7 AND (s.student_id IS NULL OR (a.attendance_scope='CLASS' AND p.period_id IS NULL)) GROUP BY a.school_id"],
  ['invalidLeaveDateRanges', "SELECT school_id,count(*)::int AS n FROM staff_leave_requests WHERE submitted_at>=now()-interval '30 days' AND end_date<start_date GROUP BY school_id"],
  ['invalidObDateRanges', "SELECT school_id,count(*)::int AS n FROM staff_official_business_requests WHERE submitted_at>=now()-interval '30 days' AND ends_at<=starts_at GROUP BY school_id"],
@@ -110,40 +109,6 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
    const receipts=(await db.query("SELECT outcome,count(*)::int AS n,max(received_at) AS latest FROM offline_sync_receipts WHERE received_at>=now()-interval '24 hours' GROUP BY outcome")).rows;
    const cloud=(await db.query("SELECT count(*) FILTER (WHERE status IN ('PENDING','RETRY','PROCESSING'))::int AS queued,count(*) FILTER (WHERE status='RETRY' AND attempts>=3 AND created_at<now()-interval '1 hour')::int AS old_retry FROM (SELECT status,attempts,created_at FROM school_cloud_sync_outbox WHERE status IN ('PENDING','RETRY','PROCESSING') UNION ALL SELECT status,attempts,created_at FROM school_cloud_sync_operations WHERE status IN ('PENDING','RETRY','PROCESSING')) q")).rows[0];
    const readiness=(await db.query("SELECT role,status,sum(reports)::int AS reports,max(bucket) AS latest FROM system_reliability_readiness WHERE bucket>=date_trunc('hour',now())-interval '1 hour' GROUP BY role,status")).rows;
-   let lunchQr={status:'UNAVAILABLE',note:'Lunch QR operational diagnostics unavailable.'};
-   await db.query('SAVEPOINT lunch_qr_diag');
-   try{
-    const grantStats=await db.query("SELECT count(*) FILTER (WHERE revoked_at IS NULL AND expires_at>now())::int AS active_grants,count(*) FILTER (WHERE issued_at>=now()-interval '24 hours' AND (revoked_at IS NOT NULL OR expires_at<=now()))::int AS expired_or_revoked_24h FROM staff_lunch_offline_grants");
-    const redemptionStats=await db.query("SELECT count(*)::int AS total,count(*) FILTER (WHERE outcome='VERIFIED')::int AS verified,count(*) FILTER (WHERE outcome='PENDING_VERIFICATION')::int AS review_required,count(*) FILTER (WHERE outcome='DUPLICATE')::int AS duplicate_prevented,count(*) FILTER (WHERE outcome='REJECTED')::int AS rejected,count(*) FILTER (WHERE outcome='PENDING_VERIFICATION' AND (flags ? 'APPROVED_LEAVE_CONFLICT' OR flags ? 'APPROVED_OB_CONFLICT' OR flags ? 'CHRONOLOGY_CONFLICT' OR flags ? 'PM_IN_BEFORE_AM_OUT' OR flags ? 'AM_OUT_BEFORE_AM_IN' OR flags ? 'OUTSIDE_OFFICIAL_DTR_SLOT'))::int AS dtr_conflicts,round(avg(sync_latency_ms))::bigint AS avg_sync_latency_ms,max(sync_latency_ms)::bigint AS max_sync_latency_ms FROM staff_lunch_offline_redemptions WHERE received_at>=now()-interval '24 hours'");
-    const pendingReviews=await db.query("SELECT count(*)::int AS n FROM staff_attendance_events WHERE event_kind='DTR_SLOT' AND dtr_slot IN ('AM_OUT','PM_IN') AND verification_status='PENDING_VERIFICATION' AND school_date>=(now() AT TIME ZONE 'Asia/Manila')::date - 7");
-    const telemetryRows=await db.query("SELECT metric_key,sum(count)::int AS n FROM system_reliability_lunch_events WHERE bucket>=now()-interval '24 hours' GROUP BY metric_key");
-    await db.query('RELEASE SAVEPOINT lunch_qr_diag');
-    const g=grantStats.rows[0]||{},r=redemptionStats.rows[0]||{};
-    const telemetry=Object.fromEntries((telemetryRows.rows||[]).map(x=>[x.metric_key,Number(x.n)]));
-    const totalActivity=Number(g.active_grants||0)+Number(g.expired_or_revoked_24h||0)+Number(r.total||0)+Object.values(telemetry).reduce((a,b)=>a+b,0);
-    lunchQr={
-     status:totalActivity>0?'OBSERVED':'INSUFFICIENT_DATA',
-     activePresenterGrants:Number(g.active_grants||0),
-     expiredOrRevokedGrants24h:Number(g.expired_or_revoked_24h||0),
-     pendingLunchReviews7d:Number(pendingReviews.rows[0]?.n||0),
-     redemptions24h:{
-      total:Number(r.total||0),
-      verified:Number(r.verified||0),
-      reviewRequired:Number(r.review_required||0),
-      duplicatePrevented:Number(r.duplicate_prevented||0),
-      rejected:Number(r.rejected||0),
-      dtrReconciliationConflicts:Number(r.dtr_conflicts||0),
-      avgSyncLatencyMs:r.avg_sync_latency_ms==null?null:Number(r.avg_sync_latency_ms),
-      maxSyncLatencyMs:r.max_sync_latency_ms==null?null:Number(r.max_sync_latency_ms)
-     },
-     telemetry24h:telemetry,
-     disconnectedDeviceQueue:'UNOBSERVABLE_WHILE_DISCONNECTED',
-     note:totalActivity>0?'Server-observed 24h offline Lunch QR evidence only. Pending device queues remain unobservable until synchronized.':'Insufficient data: no offline Lunch QR activity observed in the last 24 hours.'
-    };
-   }catch{
-    await db.query('ROLLBACK TO SAVEPOINT lunch_qr_diag');
-    await db.query('RELEASE SAVEPOINT lunch_qr_diag');
-   }
    const integrity={},integrityBySchool={};
    for(const [key,sql] of CHECKS){
     integrity[key]=0;
@@ -157,7 +122,7 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
    const findings=Object.values(integrity).reduce((a,b)=>a+b,0);
    const readinessFailures=readiness.filter(x=>x.status!=='READY').reduce((a,b)=>a+Number(b.reports),0);
    const report={application:{status:'OBSERVED',dbAvailable:true,dbLatencyMs,requests:captured.requests,errors:captured.errors,slow:captured.slow,authDenied:captured.authDenied,averageApiMs:captured.requests?Math.round(captured.latencySum/captured.requests):null,processRssBytes:process.memoryUsage().rss,poolTotal:pool.totalCount??null,poolWaiting:pool.waitingCount??null,windowMs:interval},
-    sync:{receipts,cloud,readiness,lunchQr,deviceQueue:'UNOBSERVABLE_WHILE_DISCONNECTED'},integrity,integrityBySchool,scope:'Recent records only; invariant checks are not a full historical DTR/SF2 recomputation.',
+    sync:{receipts,cloud,readiness,deviceQueue:'UNOBSERVABLE_WHILE_DISCONNECTED'},integrity,integrityBySchool,scope:'Recent records only; invariant checks are not a full historical DTR/SF2 recomputation.',
     recovery:{mechanism:'Existing offline lifecycle and synchronization retries are preserved. This worker only retries non-destructive diagnostics; CONDITION_CLEARED is not proof that a repair action occurred.',previousDiagnosticFailures:failures}};
    const items=classify({requests:captured.requests,errors:captured.errors,slow:captured.slow,queuedOld:Number(cloud.old_retry),integrity:findings,readinessFailures});
    // Require two consecutive observed unhealthy samples for noisy conditions.
@@ -184,7 +149,6 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
    await db.query("INSERT INTO system_reliability_snapshot(singleton,checked_at,report) VALUES(true,$2::timestamptz,$1::jsonb) ON CONFLICT(singleton) DO UPDATE SET checked_at=EXCLUDED.checked_at,report=EXCLUDED.report",[JSON.stringify(report),new Date(sampledAt).toISOString()]);
    // Only diagnostic counters expire, never attendance or incident records.
    await db.query("DELETE FROM system_reliability_readiness WHERE bucket<now()-interval '30 days'");
-   await db.query("DELETE FROM system_reliability_lunch_events WHERE bucket<now()-interval '30 days'").catch(()=>{});
    await db.query('COMMIT');
    consecutive.clear();for(const [k,v] of next)consecutive.set(k,v);
    // Subtract captured values without losing requests arriving during the sample.

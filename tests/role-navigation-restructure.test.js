@@ -84,11 +84,11 @@ test('Presenter entry is hidden for unassigned teachers and visible for either a
 test('No new attendance routes; assets match the current cache and mobile sidebar stays scrollable',()=>{
  const css=read('attendigo-sidebar-adaptive.css');
  assertCachedAsset(html,sw,'portal.js',{minimumVersion:236});
- for(const asset of ['/simplified-workspace.js?v=8','/staff-leave-ui.js?v=14',
-  '/staff-ob-ui.js?v=11','/attendigo-presenter-nav.js?v=1']){
-  assert.ok(html.includes(asset),asset+' HTML');
-  assert.ok(sw.includes('"'+asset+'"'),asset+' shell');
+ for(const [name,minimumVersion] of [['simplified-workspace.js',8],['staff-leave-ui.js',15],
+  ['staff-ob-ui.js',11],['attendigo-presenter-nav.js',1]]){
+  assertCachedAsset(html,sw,name,{minimumVersion});
  }
+ assertCachedAsset(html,sw,'staff-leave-ui.css',{minimumVersion:9});
  assertCacheRevisionAtLeast(sw,311);
  assert.match(css,/-webkit-overflow-scrolling:touch/);
  assert.match(css,/overflow-y:auto/);

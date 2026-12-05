@@ -1,24 +1,26 @@
 'use strict';
-const components=['Written or oral work','Product or performance task','Summative test 1','Summative test 2','Term examination'];
-function standard(subject){
- return /^(english|filipino|mathematics|math|science|araling panlipunan)(?:\s*(?:grade\s*)?(?:7|8|9|10))?$/i.test(subject.trim())?[20,50,30]:null;
+const {components,breakdown}=require('./public/jhs-grade-policy');
+const englishGroup=[20,50,30],practicalGroup=[20,60,20];
+const learningAreas=[
+ ['English',englishGroup],['Filipino',englishGroup],['Mathematics',englishGroup,['Math']],
+ ['Science',englishGroup],['Araling Panlipunan',englishGroup,['AP']],
+ ['Values Education',englishGroup,['VE']],['GMRC',englishGroup],
+ ['TLE',practicalGroup,['Technology and Livelihood Education']],['EPP',practicalGroup],
+ ['MAPEH',practicalGroup]
+].map(([name,weights,aliases=[]])=>({name,weights,aliases}));
+function standardArea(subject){
+ const name=subject.trim().toLowerCase().replace(/\s*(?:grade\s*)?(?:7|8|9|10)$/,'').trim();
+ return learningAreas.find(area=>[area.name,...area.aliases].some(alias=>alias.toLowerCase()===name));
 }
-function breakdown(activities,id,w){
- if(!w)return null;
- const totals=components.map(()=>[0,0]);
- for(const a of activities){
-  if(!Object.hasOwn(a.scores,id))return null;
-  totals[a.kind][0]+=a.scores[id];
-  totals[a.kind][1]+=a.max;
- }
- if(totals.some(t=>!t[1]))return null;
- const [written,performance,s1,s2,exam]=totals.map(([n,d])=>n/d);
- const points=[written*w[0],performance*w[1],(s1*.3+s2*.3+exam*.4)*w[2]];
- const initialGrade=points.reduce((total,value)=>total+value,0);
- const initial=Math.floor(initialGrade*100+1e-9);
- const lower=[0,468,935,1401,1868,2335,2801,3268,3734,4201,4667,5134,5601,6067,6534];
- const grade=initial>=7000?Math.min(100,75+Math.floor((initial-7000)/118)):60+lower.filter(x=>initial>=x).length-1;
- return {totals,points,initialGrade,grade};
+function standard(subject){return standardArea(subject)?.weights??null;}
+function selectedRule(q){
+ const area=learningAreas.find(a=>a.name===q.ruleName);
+ if(area)return {name:area.name,weights:area.weights,source:'DepEd Order No. 015, s. 2026'};
+ const weights=q.weights,source=typeof q.guideline==='string'?q.guideline.trim():'';
+ if(q.ruleName==='Program guideline'&&source.length>0&&source.length<=250&&
+   Array.isArray(weights)&&weights.length===3&&weights.every(x=>Number.isInteger(x)&&x>0)&&
+   weights.reduce((a,b)=>a+b,0)===100)return {name:q.ruleName,source,weights};
+ return null;
 }
 function calculate(activities,id,w){return breakdown(activities,id,w)?.grade??null;}
 const catalog=`SELECT DISTINCT p.grade_level grade,p.section,trim(coalesce(nullif(trim(p.subject_name),''),p.period_name)) subject,p.department_id dept,
@@ -43,7 +45,7 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
     if(prev){prev.teaches||=r.teaches;prev.advises||=r.advises;}else classes.push(r);
    }
    const done=async data=>{await c.query('COMMIT');res.set('Cache-Control','private, no-store').json(data);};
-   if(req.path.endsWith('/classes'))return await done({year,classes,components,head});
+   if(req.path.endsWith('/classes'))return await done({year,classes,components,head,learningAreas:head?learningAreas.map(({name,weights})=>({name,weights})):undefined});
    const q=req.method==='GET'?req.query:req.body;
    const row=classes.find(r=>r.grade===q.grade&&r.section===q.section&&r.subject===q.subject&&r.dept===q.dept);
    const term=Number(q.term);
@@ -51,16 +53,21 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    if(!year||year.id!==q.year||!row||![1,2,3].includes(term))reject(403,'Refresh and select an assigned class in the active school year.');
    const key=[schoolId,year.id,row.grade,row.section,row.subject,row.dept,term];
    const ruleKey=[schoolId,year.id,row.grade,row.subject,row.dept];
-   const rule=(await c.query('SELECT weights FROM jhs_grading_rules WHERE (school_id,year_id,grade,subject,department_id)=($1,$2,$3,$4,$5)',ruleKey)).rows[0];
-   const weights=year.start===2026?(standard(row.subject)||rule?.weights):null;
+   const rule=(await c.query('SELECT weights,rule_name,guideline FROM jhs_grading_rules WHERE (school_id,year_id,grade,subject,department_id)=($1,$2,$3,$4,$5)',ruleKey)).rows[0];
+   const weights=year.start===2026?(rule?.weights||standard(row.subject)):null;
    if(head){
     if(req.method==='POST'){
-     if(weights||year.start!==2026||!Array.isArray(q.weights)||q.weights.length!==3||q.weights.some(x=>!Number.isInteger(x)||x<=0)||q.weights.reduce((a,b)=>a+b,0)!==100)reject(400,'Confirm three positive percentages totaling 100 for an unconfigured subject.');
-     await c.query('INSERT INTO jhs_grading_rules VALUES($1,$2,$3,$4,$5,$6,$7)',[...ruleKey,q.weights,userId]);
+     if(weights||year.start!==2026)reject(409,'This subject already has a rule or the school year is unsupported.');
+     const chosen=selectedRule(q);
+     if(!chosen)reject(400,'Select a grading rule. For a separate program, enter its guideline and three positive percentages totaling 100.');
+     await c.query(`INSERT INTO jhs_grading_rules(school_id,year_id,grade,subject,department_id,weights,confirmed_by,rule_name,guideline)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[...ruleKey,chosen.weights,userId,chosen.name,chosen.source]);
+     return await done({weights:chosen.weights,ruleName:chosen.name,guideline:chosen.source});
     }
-    return await done({weights:req.method==='POST'?q.weights:weights});
+    return await done({weights,ruleName:rule?(rule.rule_name||'Previously confirmed rule'):standardArea(row.subject)?.name,
+     guideline:rule?rule.guideline:'DepEd Order No. 015, s. 2026'});
    }
-   const roster=(await c.query(`SELECT s.student_id id,s.full_name name FROM student_enrollments e JOIN students s USING(school_id,student_id) WHERE e.school_id=$1 AND e.school_year_id=$2 AND e.grade_level=$3 AND e.section=$4 AND e.enrollment_status='ENROLLED' AND s.active ORDER BY s.full_name,s.student_id`,key.slice(0,4))).rows;
+   const roster=(await c.query(`SELECT s.student_id id,s.full_name name,s.sex FROM student_enrollments e JOIN students s USING(school_id,student_id) WHERE e.school_id=$1 AND e.school_year_id=$2 AND e.grade_level=$3 AND e.section=$4 AND e.enrollment_status='ENROLLED' AND s.active ORDER BY s.full_name,s.student_id`,key.slice(0,4))).rows;
    const rec=(await c.query('SELECT * FROM jhs_class_records WHERE (school_id,year_id,grade,section,subject,department_id,term)=($1,$2,$3,$4,$5,$6,$7)',key)).rows[0]||{activities:[],revision:0,submitted:null};
    if(req.method==='GET'){
     const details=row.teaches?Object.fromEntries(roster.map(s=>[s.id,breakdown(rec.activities,s.id,weights)])):{};
@@ -108,4 +115,4 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
  app.get('/api/jhs-ecr/record',...auth,handler);
  app.post('/api/jhs-ecr/record',...auth,handler);
 }
-module.exports={register,calculate,standard};
+module.exports={register,calculate,standard,selectedRule};

@@ -191,7 +191,7 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
     app[method](url,auth.authenticateSchoolClient,role,async(req,res)=>{
       res.set('Cache-Control','no-store, private');
       try{return res.json(await fn(req));}
-      catch(e){if(!e.status)console.error('QuickPlay staging API:',e.message);
+      catch(e){if(!e.status)console.error('QuickPlay API request failed');
         return res.status(e.status||500).json({error:e.status?e.message:'QuickPlay is currently unavailable.',...(e.requiresVisual===true?{requiresVisual:true}:{}),...(e.limitType==='provider'||e.limitType==='local-rate'?{limitType:e.limitType}:{}),...(e.limitType==='local-rate'&&Number.isFinite(e.retryAfterMs)?{retryAfterMs:Math.max(1000,Math.min(60000,e.retryAfterMs))}:{})});}
     });
   }
@@ -206,8 +206,9 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
     return r;
   }
   route('get','/api/teacher/quickplay/quiz/packs',teacher,async()=>{
-    return {packs:quizSource.packs,aiEnabled:quizSource.hasAi(),pdfSupported:visualSource.available(),provider:'cloudflare',
-      maxPdfBytes:25*1024*1024,visualEnabled:visualSource.available(),
+    const aiEnabled=await visualSource.availableFor(pool);
+    return {packs:quizSource.packs,aiEnabled,pdfSupported:aiEnabled,provider:'cloudflare',
+      maxPdfBytes:25*1024*1024,visualEnabled:aiEnabled,
       visualMaxPages:visualSource.MAX_PAGES,textMaxPages:visualSource.MAX_TEXT_PAGES,textMaxQuestions:visualSource.MAX_TEXT_QUESTIONS,maxVisualPageBytes:visualSource.MAX_IMAGE_BYTES,maxQuizQuestions:100};
   });
   // Saved quizzes are private to the authenticated teacher and school.
@@ -245,21 +246,21 @@ function registerQuickPlayStagingRoutes(app,pool,auth){
     return {deleted:true};
   });
   route('post','/api/teacher/quickplay/quiz/generate',teacher,async(req)=>{
-    const questions=await quizSource.generate(req.body?.topic,req.body?.count,req.auth.schoolId,req.auth.userId,req.body?.priorPrompts,{difficulty:req.body?.difficulty});
+    const questions=await quizSource.generate(req.body?.topic,req.body?.count,req.auth.schoolId,req.auth.userId,req.body?.priorPrompts,{pool,difficulty:req.body?.difficulty});
     return {questions,source:'topic',notice:'AI questions are drafts. Check answers before launching.'};
   });
   route('post','/api/teacher/quickplay/quiz/from-pdf',teacher,async()=>{
     throw fail(410,'Raw PDF upload has been retired. Reload Quiz Studio and select local PDF pages.');
   });
   route('post','/api/teacher/quickplay/quiz/text-from-pdf',teacher,async(req)=>{
-    const questions=await visualSource.generateTextPdf(req.body?.pages,req.body?.count,req.auth.schoolId,req.auth.userId,req.body?.teacherConsent,fetch,req.body?.priorPrompts,{style:req.body?.style,difficulty:req.body?.difficulty});
+    const questions=await visualSource.generateTextPdf(req.body?.pages,req.body?.count,req.auth.schoolId,req.auth.userId,req.body?.teacherConsent,fetch,req.body?.priorPrompts,{pool,style:req.body?.style,difficulty:req.body?.difficulty});
     return {questions,source:'cloudflare-text-pdf',notice:'Only selected lesson text was sent. Review every question and answer.'};
   });
   // Only sanitized PDF-page renderings are sent to Cloudflare. Never use a paid fallback.
   route('post','/api/teacher/quickplay/quiz/visual-from-pdf',teacher,async(req)=>{
     if(req.body?.cropVersion!==2)throw fail(409,'Reload AttendiGo to use the updated Smart Quiz with selective illustrations.');
     const questions=await visualSource.generateVisual(
-      req.body?.pages,req.body?.count,req.auth.schoolId,req.auth.userId,req.body?.teacherConsent,fetch,req.body?.priorPrompts,{style:req.body?.style,difficulty:req.body?.difficulty}
+      req.body?.pages,req.body?.count,req.auth.schoolId,req.auth.userId,req.body?.teacherConsent,fetch,req.body?.priorPrompts,{pool,style:req.body?.style,difficulty:req.body?.difficulty}
     );
     return {questions,source:'cloudflare-visual-pdf',
       notice:'Only selected lesson-page images and text were sent. Review each graph and answer key before playing.'};

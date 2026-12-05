@@ -11,7 +11,8 @@ function text(tag,value){const e=document.createElement(tag);e.textContent=value
 async function load(){
  $('offlineReviewRefresh').disabled=true;
  try{
-  const result=await api('/api/gate/offline/review');host.replaceChildren();
+  const observation=new URLSearchParams(location.search).get('observation');
+  const result=await api('/api/gate/offline/review'+(observation?'?observation='+encodeURIComponent(observation):''));host.replaceChildren();
   const items=Array.isArray(result.items)?result.items:[];
   const pending=items.filter(item=>['REVIEW_REQUIRED','INVALID_BADGE'].includes(item.status)).length;
   $('offlineReviewSummaryCount').textContent=String(pending);

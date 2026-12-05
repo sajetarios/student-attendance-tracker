@@ -11,6 +11,8 @@ const {Pool}=require('pg');
   await q('CREATE EXTENSION IF NOT EXISTS pgcrypto');
   await q('CREATE TABLE schools (school_id uuid primary key,school_name text)');
   await q('CREATE TABLE school_users (school_id uuid not null,user_id uuid not null,role text,display_name text,teacher_position text,active bool,department_id uuid,teacher_status text,leave_start_date date,expected_return_date date,primary key(school_id,user_id))');
+  const foundation=fs.readFileSync(path.join(__dirname,'../migrations/051_staff_smart_attendance_foundation.sql'),'utf8');
+  await q(foundation.slice(foundation.indexOf('CREATE TABLE staff_attendance_audit ('),foundation.indexOf('CREATE INDEX staff_attendance_audit_target_idx')));
   await q('CREATE TABLE school_departments (school_id uuid not null,department_id uuid not null,department_name text,primary key(school_id,department_id))');
   await q("CREATE TABLE staff_form48_approved_leaves(leave_id uuid primary key, school_id uuid,staff_user_id uuid,leave_type text CHECK(leave_type IN ('MATERNITY','PATERNITY','SICK','VACATION','OTHER')),start_date date,end_date date,approval_reference text,recorded_by_user_id uuid,revoked_at timestamptz)");
   await q(fs.readFileSync(path.join(__dirname,'../migrations/074_deped_leave_vsc_workflow.sql'),'utf8'));

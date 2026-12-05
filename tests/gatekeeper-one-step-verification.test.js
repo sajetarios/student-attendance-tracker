@@ -15,7 +15,9 @@ test('Gatekeeper records from the first QR dialog, not a second verification pan
   assert.match(portal, /noticeRecord\.hidden = !isGateVerification/);
   assert.match(portal, /\$\('studentScanResult'\)\.hidden = user\.role === 'GATE_KEEPER'/);
   assert.match(portal, /const verificationMarkup = isTeacherPerson && user.role === 'GATE_KEEPER'/);
-  assert.match(portal, /noticeDtr.appendChild\(prediction\)/);
+  assert.match(html, /id="studentScanNoticePrediction"/);
+  assert.match(portal, /const predictionHost=\$\('studentScanNoticePrediction'\)/);
+  assert.match(portal, /\(predictionHost\|\|noticeDtr\)\.appendChild\(prediction\)/);
   assert.match(portal, /expectedGateEventType:scan\.expectedGateEventType/);
   assert.equal((html.match(/id="studentPhotoVerified"/g) || []).length, 1);
 });

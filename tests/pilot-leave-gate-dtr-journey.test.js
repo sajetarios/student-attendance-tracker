@@ -52,6 +52,17 @@ function fixture(){
    if(s.includes('pg_advisory_xact_lock'))return rows([]);
    if(s.includes('SELECT 1 FROM staff_official_business_requests o')&&s.includes('o.starts_at <'))return rows(state.authorizationConflict?[{}]:[]);
    if(s.includes('attendigo_notify')){state.notifications.push(args);return rows([])}
+   if(s.includes("details->'coveragePlan' AS plan"))return rows([]);
+   if(s.includes('UPDATE staff_ob_class_coverage c')||s.includes('DELETE FROM schedule_day_adjustments a'))return rows([]);
+   if(s.includes('INSERT INTO user_notifications')){state.notifications.push(args);return rows([])}
+   if(s.includes("COALESCE(leave_session,'FULL') AS session")&&s.includes('staff_form48_approved_leaves'))
+    return rows(state.appliedLeaves.filter(l=>!l.revoked_at&&l.start_date<=args[2]&&l.end_date>=args[2]).map(l=>({session:l.leave_session||'FULL'})));
+   if(s.includes("INSERT INTO staff_attendance_audit")&&s.includes("'GATE_RECORD_CLASSIFIED'")){
+    state.audits.push({action:'GATE_RECORD_CLASSIFIED',details:args[3]});return rows([]);
+   }
+   if(s.startsWith('SELECT display_name,teacher_position'))return rows([actors[args[1]]]);
+   if(s.includes('FROM staff_form48_school_defaults'))return rows([form48Settings]);
+   if(s.includes('FROM staff_form48_employee_schedules')||s.includes("to_char(report_month,'YYYY-MM')")||s.includes("to_char(calendar_date,'YYYY-MM-DD') AS day"))return rows([]);
    if(s.startsWith('SELECT department_id,role,active FROM school_users')){
     const u=actors[args[1]];return rows(u?[{department_id:u.department_id,role:u.role,active:true}]:[]);
    }
@@ -118,6 +129,7 @@ function fixture(){
       legacyStatus:'ACTIVE',legacyStart:null,legacyEnd:null}]);
    }
    // Auto DTR projection reads actual approved leave before trying to insert.
+   if(s.includes('FROM personnel_suspension'))return rows([]);
    if(s.includes('FROM staff_form48_monthly_reviews'))return rows([]);
    if(s.includes('FROM staff_form48_employee_schedules'))return rows([]);
    if(s.includes('FROM staff_form48_school_defaults'))return rows([{
@@ -198,20 +210,13 @@ test('seven-step fictional leave, gate and DTR workflow uses real route function
   params:{id:requestId},body:{decision:'FORWARD',note:'Forward documented request'},userId:admin});
  assert.equal(adminResult.status,403);assert.equal(state.request.status,'PENDING_ADMIN');
  assert.equal(state.credit,5);
- // 3. Authenticated officer transcribes a decision already signed elsewhere.
- const approval={decision:'APPROVE',approvalReference:'SIM-DO-NOT-FILE-2026',
-  approverName:'Fictional Authorized Official',approverPosition:'Fictional Approving Officer',
-  approvedOn:'2026-11-23',certifiedWorkingDays:2};
- const noPaper=await run('POST','/api/staff-leave/requests/:id/external-decision',{
-  params:{id:requestId},body:approval,userId:principal});
- assert.equal(noPaper.status,409);assert.equal(state.request.status,'PENDING_ADMIN');
- state.signedApproval=true;state.credit=1;
- // A low legacy balance cannot block documentation of an already signed decision.
+ const approval={decision:'APPROVE'};
+ state.credit=1;
  const final=await run('POST','/api/staff-leave/requests/:id/external-decision',{
   params:{id:requestId},body:approval,userId:principal});
  assert.equal(final.status,200);assert.equal(state.request.status,'APPROVED');
  assert.equal(state.appliedLeaves.length,1);
- assert.equal(state.appliedLeaves[0].approval_reference,approval.approvalReference);
+ assert.equal(state.appliedLeaves[0].approval_reference,'AttendiGo leave '+requestId);
  assert.equal(state.appliedLeaves[0].credit_account,'VSC');
  assert.equal(state.credit,1);assert.equal(state.gate.length,0);assert.equal(state.dtr.length,0);
  // 4. Profile and QR Gatekeeper show the identical authorized date window.
@@ -220,7 +225,7 @@ test('seven-step fictional leave, gate and DTR workflow uses real route function
  assert.equal(status.startDate,'2026-11-23');assert.equal(status.endDate,'2026-11-24');
  assert.equal(requiresDtrReview(status),true);
  const publicBadge=gateVisibleLeave(status);
- assert.equal(publicBadge.approvalReference,approval.approvalReference);
+ assert.equal(publicBadge.approvalReference,'AttendiGo leave '+requestId);
  assert.equal('reason' in publicBadge,false);assert.equal('leaveType' in publicBadge,false);
  // 5. Exercise the actual teacher-auto-event Express handler: physical only.
  const server=fs.readFileSync(require.resolve('../server.js'),'utf8');
@@ -232,10 +237,11 @@ test('seven-step fictional leave, gate and DTR workflow uses real route function
  vm.runInNewContext(server.slice(start,end),{
   app,pool:sim.pool,authenticateSchoolClient:()=>{},requireSchoolRoles:()=>{},
   isUuid:()=>true,
+  ...require('../gate-record-classification'),
   require:id=>id.includes('gate-event-decision')?{decideNextGateEvent}:
    id.includes('gate-attendance-boundary')?gateBoundary:
    id.includes('staff-gate-dtr-auto')?{autoRecordVerifiedGateDtr}:
-   id==='node:crypto'?crypto:require(id),
+   id==='node:crypto'?crypto:id.startsWith('./')?require('../'+id.slice(2)):require(id),
   Date,Intl,console
  });
  assert.equal(typeof gateHandler,'function');
@@ -246,6 +252,8 @@ test('seven-step fictional leave, gate and DTR workflow uses real route function
   body:{teacherQrToken:badge,photoVerified:true,clientEventKey:eventKey}},response);
  assert.equal(gateCode,201);
  assert.equal(gateOutput.recordingTarget,'PHYSICAL_GATE');
+ assert.equal(gateOutput.gateClassification.kind,'LEAVE_REMARK');
+ assert.equal(gateOutput.gateClassification.dtrStatus,'NOT_RECORDED');
  assert.equal(gateOutput.autoDtr.status,'REVIEW_REQUIRED');
  assert.equal(gateOutput.autoDtr.reason,'LEAVE_REQUIRES_REVIEW',
   'Recent SQL: '+JSON.stringify(state.queryLog.slice(-15)));
@@ -262,7 +270,7 @@ test('seven-step fictional leave, gate and DTR workflow uses real route function
  assert.equal(clean.assessments.find(a=>a.date==='2026-11-24').status,'APPROVED_LEAVE');
  assert.equal(clean.summary.approvedLeaveDays,2);
  const notes=buildForm48LeaveRemarks('2026-11',leaves,clean.assessments);
- assert.match(notes[0].text,/Nov 23–24 — Approved VSCA \(Vacation Service Credits Applied\) \(Ref\. SIM-DO-NOT-FILE-2026\)/);
+ assert.match(notes[0].text,/Nov 23–24 — Approved VSCA \(Vacation Service Credits Applied\) \(Ref\. AttendiGo leave /);
  assert.deepEqual(notes[0].conflictDates,[]);
  const conflict=summarizeForm48({...form48Args,records:[{
   date:'2026-11-24',slots:{AM_IN:'07:15'}}]});

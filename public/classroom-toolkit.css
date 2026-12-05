@@ -1103,3 +1103,194 @@ html[data-ui-theme="dark"] body.portal-page .ctk-shell .ctk-classroom[data-prese
 
 /* The projector canvas remains a single activity, without competing widgets. */
 .ctk-shell .ctk-classroom[data-presentation-mode="focus"] .ctk-classroom-primary { width: 100%; }
+
+/* Unified illustrated gallery — all original and live tools use the same
+   pastel stage, tactile depth, readable ink, and reduced-motion contract.
+   These are decorative previews only; tool controls and projections are unchanged. */
+.ctk-shell .ctk-preview {
+  --ctk-art-paper: color-mix(in srgb, var(--ctk-accent) 23%, #fff);
+  --ctk-art-edge: color-mix(in srgb, var(--ctk-accent-ink) 13%, transparent);
+  --ctk-art-depth: color-mix(in srgb, var(--ctk-accent-ink) 11%, transparent);
+  transition: filter 220ms var(--ctk-ease);
+}
+.ctk-shell .ctk-preview > * { z-index: 1; }
+.ctk-shell .ctk-mini-scene {
+  position: relative; display: block; width: 176px; min-width: 176px; height: 112px;
+  flex: 0 0 176px; color: var(--ctk-accent-ink);
+  transition: translate 260ms var(--ctk-ease);
+}
+.ctk-shell .ctk-art-paper {
+  position: relative; display: flex; flex-direction: column;
+  width: 139px; min-height: 94px; padding: 12px; border-radius: 13px;
+  border: 1px solid var(--ctk-art-edge);
+  background: var(--ctk-art-paper);
+  box-shadow: 0 5px 0 var(--ctk-art-depth), 0 9px 15px rgba(25,48,74,.055);
+}
+.ctk-shell .ctk-art-kicker {
+  display: block; font-size: 8px; font-weight: 850; line-height: 1.35;
+  letter-spacing: .095em; text-transform: uppercase; white-space: nowrap;
+}
+.ctk-shell .ctk-art-sticker {
+  position: absolute; display: grid; place-items: center; z-index: 2;
+  border: 1px solid var(--ctk-art-edge); border-radius: 11px;
+  background: #fff; color: #19304a;
+  box-shadow: 0 4px 0 var(--ctk-art-depth), 0 7px 10px rgba(25,48,74,.07);
+  font-weight: 850;
+}
+
+/* Multiple-choice pulse: a friendly interactive-looking vote card. */
+.ctk-shell .ctk-pulse-paper { margin: 6px auto 0; transform: rotate(-5deg); }
+.ctk-shell .ctk-pulse-options { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 11px 0 8px; }
+.ctk-shell .ctk-pulse-options i {
+  display: grid; place-items: center; height: 24px; border: 1px solid var(--ctk-art-edge);
+  border-radius: 7px; background: #fff; font-size: 12px; font-weight: 850; font-style: normal;
+  box-shadow: 0 2px 0 var(--ctk-art-depth);
+}
+.ctk-shell .ctk-pulse-options i:nth-child(2) { background: #19304a; color: #fff; }
+.ctk-shell .ctk-pulse-bars { display: flex; align-items: flex-end; gap: 6px; height: 13px; padding: 0 8px; }
+.ctk-shell .ctk-pulse-bars i { display: block; width: 29%; height: 6px; border-radius: 3px; background: color-mix(in srgb, currentColor 22%, transparent); }
+.ctk-shell .ctk-pulse-bars i:nth-child(2) { height: 12px; background: #547bb5; }
+.ctk-shell .ctk-pulse-bars i:last-child { height: 9px; }
+.ctk-shell .ctk-pulse-sticker { right: 13px; bottom: 1px; width: 31px; height: 30px; color: #1b7664; font-size: 17px; }
+
+/* Question Parking Lot: overlapping pinned notes, not a lone question icon. */
+.ctk-shell .ctk-parking-back-note {
+  position: absolute; left: 32px; top: 17px; width: 124px; height: 91px;
+  border-radius: 10px; background: color-mix(in srgb, var(--ctk-accent) 52%, #fff);
+  border: 1px solid var(--ctk-art-edge); transform: rotate(9deg);
+  box-shadow: 0 5px 0 var(--ctk-art-depth);
+}
+.ctk-shell .ctk-parking-note {
+  position: absolute; left: 22px; top: 7px; width: 126px; min-height: 92px;
+  display: grid; grid-template-columns: 43px 1fr; align-items: center; gap: 6px;
+  transform: rotate(-7deg);
+}
+.ctk-shell .ctk-parking-note strong { font-size: 48px; font-weight: 800; line-height: 1; text-align: center; }
+.ctk-shell .ctk-parking-lines { display: grid; gap: 8px; }
+.ctk-shell .ctk-parking-lines i { display: block; height: 6px; border-radius: 4px; background: color-mix(in srgb, currentColor 25%, transparent); }
+.ctk-shell .ctk-parking-lines i:last-child { width: 65%; }
+.ctk-shell .ctk-parking-pin {
+  position: absolute; left: 92px; top: 1px; width: 19px; height: 19px; z-index: 3;
+  border: 4px solid #fff; border-radius: 50%; background: #d97873;
+  box-shadow: 0 2px 4px rgba(25,48,74,.22);
+}
+
+/* Flash Review: a flipped study card and energetic bolt. */
+.ctk-shell .ctk-flash-card {
+  margin: 5px auto 0; width: 151px; min-height: 92px; justify-content: space-between;
+  transform: rotate(5deg); padding: 14px 12px;
+}
+.ctk-shell .ctk-flash-card strong {
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  white-space: nowrap; letter-spacing: -.035em; font-size: 18px; line-height: 1.2;
+}
+.ctk-shell .ctk-flash-card small { font-size: 11px; font-weight: 600; opacity: .65; }
+.ctk-shell .ctk-flash-bolt {
+  position: absolute; left: 6px; top: 13px; width: 35px; height: 54px;
+  background: #efb94f; clip-path: polygon(58% 0, 20% 49%, 51% 49%, 34% 100%, 92% 35%, 61% 35%);
+  filter: drop-shadow(0 2px 1px rgba(25,48,74,.2));
+  transform: rotate(-9deg);
+}
+.ctk-shell .ctk-flash-time {
+  left: 9px; bottom: 5px; height: 27px; min-width: 50px;
+  padding: 2px 8px; border-radius: 9px; font-size: 11px; letter-spacing: .04em;
+}
+
+/* Brain Break: breathing ripples and soft clouds for a calm reset. */
+.ctk-shell .ctk-brain-ring {
+  position: absolute; left: 37px; top: 2px; width: 107px; height: 107px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 3px; border: 9px solid color-mix(in srgb, var(--ctk-accent-ink) 15%, #fff);
+  border-radius: 50%; background: color-mix(in srgb, var(--ctk-accent) 21%, #fff);
+  box-shadow: 0 5px 0 var(--ctk-art-depth), 0 0 0 5px color-mix(in srgb, var(--ctk-accent-ink) 8%, transparent);
+}
+.ctk-shell .ctk-brain-ring::before {
+  content: ""; position: absolute; inset: 5px; border: 1px dashed color-mix(in srgb, currentColor 25%, transparent); border-radius: 50%;
+}
+.ctk-shell .ctk-brain-ring span { position: relative; font-size: 7px; font-weight: 800; letter-spacing: .055em; }
+.ctk-shell .ctk-brain-ring strong { position: relative; font-size: 18px; letter-spacing: -.04em; line-height: 1.2; }
+.ctk-shell .ctk-brain-cloud {
+  position: absolute; width: 48px; height: 21px; top: 30px; z-index: -1;
+  border-radius: 22px; background: color-mix(in srgb, var(--ctk-accent) 35%, #fff);
+  box-shadow: 0 4px 0 var(--ctk-art-depth);
+}
+.ctk-shell .ctk-brain-cloud::before, .ctk-shell .ctk-brain-cloud::after {
+  content: ""; position: absolute; border-radius: 50%; background: inherit;
+}
+.ctk-shell .ctk-brain-cloud::before { width: 24px; height: 24px; left: 6px; top: -10px; }
+.ctk-shell .ctk-brain-cloud::after { width: 28px; height: 28px; right: 3px; top: -13px; }
+.ctk-shell .ctk-brain-cloud-left { left: 8px; transform: rotate(-8deg); }
+.ctk-shell .ctk-brain-cloud-right { right: 3px; top: 56px; transform: scale(.8) rotate(9deg); }
+.ctk-shell .ctk-brain-caption {
+  position: absolute; z-index: 1; bottom: -2px; left: 0; right: 0;
+  text-align: center; font-size: 8px; font-weight: 850; letter-spacing: .1em;
+}
+
+/* Word Cloud: expressive overlapping words with varied sizes and tones. */
+.ctk-shell .ctk-cloud-word {
+  position: absolute; display: grid; place-items: center; padding: 3px 10px;
+  border: 1px solid var(--ctk-art-edge); border-radius: 10px;
+  background: var(--ctk-art-paper); box-shadow: 0 4px 0 var(--ctk-art-depth);
+  font-weight: 800; white-space: nowrap;
+}
+.ctk-shell .ctk-cloud-word-main {
+  left: 28px; top: 35px; width: 124px; height: 48px; z-index: 3;
+  border-radius: 15px; background: #fff; font-size: 25px; letter-spacing: -.06em;
+  transform: rotate(-5deg); box-shadow: 0 6px 0 var(--ctk-art-depth), 0 9px 13px rgba(25,48,74,.07);
+}
+.ctk-shell .ctk-cloud-word-top { left: 65px; top: 0; z-index: 2; background: #e8d5ff; font-size: 14px; transform: rotate(7deg); }
+.ctk-shell .ctk-cloud-word-left { left: 0; top: 70px; z-index: 4; background: #cdeee4; font-size: 13px; transform: rotate(-8deg); }
+.ctk-shell .ctk-cloud-word-right { right: 0; top: 80px; z-index: 4; background: #ffe4bc; font-size: 13px; transform: rotate(8deg); }
+
+/* Confidence Poll: layered gauge with three distinct confidence bands. */
+.ctk-shell .ctk-confidence-panel {
+  position: absolute; left: 15px; top: 1px; width: 146px; height: 109px;
+  display: flex; flex-direction: column; align-items: center; padding: 7px 9px;
+  border: 1px solid var(--ctk-art-edge); border-radius: 16px;
+  background: var(--ctk-art-paper); box-shadow: 0 5px 0 var(--ctk-art-depth);
+  transform: rotate(4deg);
+}
+.ctk-shell .ctk-confidence-panel svg { width: 133px; height: 71px; flex-shrink: 0; margin-top: 0; overflow: visible; fill: none; }
+.ctk-shell .ctk-confidence-panel svg path { stroke-width: 12; stroke-linecap: round; }
+.ctk-shell .ctk-confidence-track { stroke: color-mix(in srgb, var(--ctk-accent-ink) 12%, #fff); }
+.ctk-shell .ctk-confidence-low { stroke: #e58e8d; }
+.ctk-shell .ctk-confidence-mid { stroke: #f2ba54; }
+.ctk-shell .ctk-confidence-high { stroke: #65b89a; }
+.ctk-shell .ctk-confidence-panel svg .ctk-confidence-needle { stroke: #19304a; stroke-width: 5; }
+.ctk-shell .ctk-confidence-panel svg circle { fill: #19304a; stroke: none; }
+.ctk-shell .ctk-confidence-panel strong { font-size: 9px; line-height: 1; letter-spacing: .13em; }
+
+/* Participation Tally: marked paper and a friendly contribution badge. */
+.ctk-shell .ctk-tally-paper {
+  margin: 4px auto 0; padding: 12px; min-height: 98px;
+  align-items: center; justify-content: space-between; transform: rotate(-6deg);
+}
+.ctk-shell .ctk-tally-paper .ctk-art-kicker { font-size: 7px; }
+.ctk-shell .ctk-tally-strokes { display: flex; align-items: center; justify-content: center; gap: 11px; height: 45px; margin-left: -4px; }
+.ctk-shell .ctk-tally-strokes i { display: block; width: 5px; height: 40px; border-radius: 4px; background: #19304a; transform: rotate(3deg); }
+.ctk-shell .ctk-tally-strokes i:nth-child(2n) { transform: rotate(-4deg); }
+.ctk-shell .ctk-tally-strokes i:last-child { margin-left: -53px; width: 5px; height: 66px; transform: rotate(72deg); }
+.ctk-shell .ctk-tally-paper small { font-size: 9px; font-weight: 800; letter-spacing: .095em; }
+.ctk-shell .ctk-tally-pop { right: 13px; top: 4px; width: 34px; height: 32px; font-size: 15px; color: #176f5e; transform: rotate(8deg); }
+
+/* The original eight and new seven share the same subtle response on hover.
+   The motion toggle and prefers-reduced-motion rules above remain authoritative. */
+@media (hover: hover) {
+  .ctk-shell[data-motion="on"] .ctk-card:hover .ctk-preview { filter: saturate(1.08); }
+  .ctk-shell[data-motion="on"] .ctk-card:hover .ctk-mini-scene { translate: 0 -3px; }
+  .ctk-shell[data-motion="on"] .ctk-card:hover .ctk-brain-ring { animation: ctk-art-breathe 1.9s ease-in-out 2; }
+}
+@keyframes ctk-art-breathe { 50% { scale: 1.045; } }
+.ctk-shell[data-layout="list"] .ctk-card .ctk-mini-scene { transform: scale(.52); }
+@media screen and (max-width: 719px) {
+  .ctk-shell .ctk-card .ctk-mini-scene { transform: scale(.51); }
+}
+@media screen and (max-width: 420px) {
+  .ctk-shell .ctk-card .ctk-mini-scene { transform: scale(.39); }
+}
+
+.ctk-shell .ctk-group-register {display:grid;gap:.65rem;padding:1rem;border:1px solid var(--ctk-line);border-inline-start:4px solid var(--ap-card-2,#83cbb5);border-radius:14px;background:var(--ctk-surface)}
+.ctk-shell .ctk-group-register .ctk-inline {justify-content:space-between}
+.ctk-shell .ctk-group-register p {margin:0}
+.ctk-shell .ctk-group-grid .ctk-group-card {border-block-start:4px solid var(--ctk-accent)}
+.ctk-shell .ctk-group-card .ctk-name-chip + .ctk-name-chip {border-block-start:1px solid var(--ctk-line)}

@@ -71,6 +71,19 @@
     ' · '+esc(String(m.title||'School memorandum').slice(0,55))+' · '+esc(hoursText(m.hours))+'</div>').join('')+
    (memoRows.length>3?'<div>+'+(memoRows.length-3)+' more authorized schedule notices; see school memorandum register.</div>':'')+
    '</div>':'';
+  const suspended=new Map();
+  for(const row of analysis.assessments||[]){
+   if(!row.suspension){
+    if(row.calendarException==='CLASS_SUSPENSION'){
+     const label='Class suspension · Personnel attendance requirements unchanged';
+     if(!suspended.has(label))suspended.set(label,[]);suspended.get(label).push(row.day);
+    }
+    continue;
+   }
+   const label=(row.suspension.arrangement==='REMOTE'?'Remote work':'Work suspended')+(row.suspension.cutoff?' from '+row.suspension.cutoff:'')+(row.suspension.resumption?' until '+row.suspension.resumption:'')+' · '+row.suspension.title;
+   if(!suspended.has(label))suspended.set(label,[]);suspended.get(label).push(row.day);
+  }
+  const suspensionMarkup=[...suspended].map(([title,days])=>'<div>'+esc(title)+' · '+esc(days.join(', '))+'</div>').join('');
   const s=analysis.summary||{};
   const verifiedName=analysis.signatories?.verifiedBy||'',approvedName=analysis.signatories?.approvedBy||'';
   const verifiedPosition=analysis.signatories?.verifiedPosition||'',approvedPosition=analysis.signatories?.approvedPosition||'';
@@ -101,7 +114,7 @@
    '<span>Verified as to prescribed office hours — In Charge</span></div>'+
    '<div class="form48-remarks">REMARKS: '+leaveMarkup+
    (!leaveEntries.length&&s.approvedLeaveDays?esc(String(s.approvedLeaveDays)+' documented approved leave day(s).'):'')+
-   obMarkup+missingMarkup+memoMarkup+'</div>'+
+   obMarkup+missingMarkup+memoMarkup+suspensionMarkup+'</div>'+
    '<div class="form48-summary">'+
    '<span>Days present (complete verified sessions): '+esc(s.daysPresent)+'</span>'+
    '<span>Days absent (confirmed): '+esc(s.daysAbsent)+esc(gapText)+'</span>'+ 
@@ -112,7 +125,7 @@
    '<div class="form48-signature form48-approval"><strong>'+esc(approvedName)+'</strong>'+
    '<span class="form48-signer-position">'+esc(approvedPosition)+'</span>'+
    '<span>Approved by (authorized signatory)</span></div>'+
-   '<div class="form48-draft-mark">'+esc(reviewNote)+'</div>'+
+   '<div class="form48-draft-mark">'+esc(reviewNote)+(data.evidenceRevision&&analysis.calculationRevision?' · Revision '+esc(data.evidenceRevision)+'/'+esc(analysis.calculationRevision):'')+'</div>'+
    '</article>';
  };
  // Shared renderer is read-only; batch reports reuse the exact official copy formatter.
@@ -155,6 +168,7 @@ const standalonePrintCss = [
  '.form48-draft-mark{text-align:center;font-size:6pt;font-weight:700;margin:1mm 0 0;line-height:1.12}',
  '.form48-gate-note{font-size:6pt;line-height:1.1;margin:1mm 0}',
  '.form48-gate-evidence{font-weight:700;text-decoration:underline dotted}',
+ '.form48-batch-sheet+.form48-batch-sheet{break-before:page;page-break-before:always}',
  '.form48-print-toolbar{padding:12px 16px;font:14px Arial,sans-serif;background:#f3f6fb;color:#223}',
  '.form48-print-toolbar button{padding:9px 14px;border:0;background:#14579b;color:#fff;border-radius:6px;cursor:pointer}',
  '@media screen{body{width:max-content;min-width:100%}#form48PrintArea{margin:12px auto}}',
@@ -164,6 +178,8 @@ const standalonePrintCss = [
  function printDtrFromIsolatedPage(output,status){
   const sheets=output.querySelector('.form48-sheets');
   if(!sheets){status('Generate the DTR preview before printing.',true);return;}
+  const batchSheets=Array.from(output.querySelectorAll('.form48-batch-sheet'));
+  const printMarkup=batchSheets.length?batchSheets.map(sheet=>sheet.outerHTML).join(''):sheets.outerHTML;
   const popup=window.open('', '_blank');
   if(!popup){status('Allow pop-ups for Attendigo, then try Print / Save PDF again.',true);return;}
   // No external CSS, images, scripts or dashboard widgets are loaded.
@@ -173,7 +189,7 @@ const standalonePrintCss = [
    '<title>Attendigo — Form 48 Daily Time Record</title>'+
    '<style>'+standalonePrintCss+'</style></head><body>'+
    '<div class="form48-print-toolbar">DTR print copy · A4 portrait · Two copies on one page. <button id="form48PrintAgain" type="button">Print / Save PDF</button></div>'+
-   '<main id="form48PrintArea" class="form48-print-area">'+sheets.outerHTML+'</main>'+
+   '<main id="form48PrintArea" class="form48-print-area">'+printMarkup+'</main>'+
    '</body></html>';
   popup.addEventListener('load',()=>{
    // The inline CSS is ready at document load; do not depend on cached app assets.

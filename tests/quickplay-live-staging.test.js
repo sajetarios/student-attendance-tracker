@@ -47,12 +47,12 @@ test('student live poll hides in-progress vote totals until teacher reveal',()=>
   assert.deepEqual(api.publicSession(row,stats,false).counts,stats.counts);
 });
 
-test('QuickPlay shell remains isolated to the staging portal and avoids uploads',()=>{
+test('QuickPlay shell is connected to the teacher and student portals with isolated game tables',()=>{
   const root=path.join(__dirname,'..');
   const teacher=fs.readFileSync(path.join(root,'public','portal.html'),'utf8');
   const student=fs.readFileSync(path.join(root,'public','student-portal.html'),'utf8');
   const server=fs.readFileSync(path.join(root,'server.js'),'utf8');
-  const migration=fs.readFileSync(path.join(root,'migrations','107_quickplay_live_games.sql'),'utf8');
+  const migration=fs.readFileSync(path.join(root,'migrations','110_quickplay_live_games.sql'),'utf8');
   const quick=fs.readFileSync(path.join(root,'public','quickplay-staging.js'),'utf8');
   assert.match(teacher,/quickplay-live-staging\.js/);
   assert.match(student,/quickplay-student-staging\.js/);

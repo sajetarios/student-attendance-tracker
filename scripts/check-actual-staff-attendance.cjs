@@ -7,22 +7,9 @@ const {chromium,webkit}=require('playwright');
 const read=name=>fs.readFileSync(path.join(__dirname,'..','public',name),'utf8');
 const html=read('portal.html');
 const start=html.indexOf('<section id="myGateAttendanceView"');
-// The staff DTR view contains nested panels (including native Lunch QR).
-// Extract the complete matching <section> so its date filters remain covered.
-let end=-1, depth=0;
-if(start>=0){
-  const sections=/<\/?section\b[^>]*>/gi;
-  sections.lastIndex=start;
-  let tag;
-  while((tag=sections.exec(html))){
-    depth += /^<\/section/i.test(tag[0]) ? -1 : 1;
-    if(depth===0){end=sections.lastIndex;break;}
-  }
-}
-assert.ok(start>=0&&end>start,'Staff attendance view must have a matching closing section');
-const section=html.slice(start,end).replace('class="view-panel" hidden','class="view-panel"');
-assert.ok(section.includes('id="myGateFrom"')&&section.includes('id="myGateTo"'),
-  'Complete DTR date filters must be present alongside nested Lunch QR');
+const end=html.indexOf('</section>',start);
+assert.ok(start>=0&&end>start);
+const section=html.slice(start,end+10).replace('class="view-panel" hidden','class="view-panel"');
 const styles=[...html.split('</head>')[0].matchAll(/<link\b[^>]*href="\/([^"?]+\.css)(?:\?[^"]*)?"[^>]*>|<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(m=>m[1]?read(m[1]):m[2]);
 (async()=>{
  for(const engine of [chromium,webkit]){

@@ -120,16 +120,36 @@ async function main(){
    "AND starts_at < (($3::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Manila') "+
    "AND ends_at > ($3::date::timestamp AT TIME ZONE 'Asia/Manila')",[a.school,obTeacher.id,day]);
   assert.equal(obExists.rowCount,1,'Synthetic approved OB overlaps the tested date');
+  // An independent morning arrival before the approved 09:00-12:00 OB
+  // remains genuine DTR evidence; the actual OB movements do not.
+  const obExit=crypto.randomUUID(),obReturn=crypto.randomUUID();
+  for(const [id,direction,time] of [[obExit,'OUT','09:05'],[obReturn,'IN','11:50']]){
+   await pool.query("INSERT INTO staff_attendance_events(event_id,school_id,staff_user_id,event_kind,gate_direction,school_date,occurred_at,source,verification_status,verification_method,actor_user_id,client_event_key) "+
+    "VALUES($1,$2,$3,'GATE_MOVEMENT',$4,$5::date,$6::timestamptz,'GATEKEEPER','VERIFIED','GUARD_PHOTO',$7,$8)",
+    [id,a.school,obTeacher.id,direction,day,day+'T'+time+':00+08:00',keeper.id,crypto.randomUUID()]);
+  }
   const obOptions=await request('GET',previewFor(obTeacher.id),admin.token);
   assert.equal(obOptions.status,200,JSON.stringify(obOptions.body));
-  assert.equal(obOptions.body.reason,'APPROVED_OB_REQUIRES_REVIEW',
-   'Review options must reject an OB-covered day before an admin can apply a time');
-  const blocked=await request('POST',approval,admin.token,{
-   ...input,staffUserId:obTeacher.id,gateEventId:obGate});
-  assert.equal(blocked.status,409,'Approved OB must not be casually converted into a DTR punch');
-  const obRecords=await pool.query("SELECT count(*)::int AS total FROM staff_attendance_events WHERE school_id=$1 AND staff_user_id=$2 AND event_kind='DTR_SLOT'",
+  assert.equal(obOptions.body.status,'ELIGIBLE',JSON.stringify(obOptions.body));
+  assert.deepEqual(obOptions.body.candidates.map(x=>({slot:x.slot,eventId:x.eventId,time:x.time})),
+   [{slot:'AM_IN',eventId:obGate,time:'06:30'}],
+   'Only the independent verified morning arrival is eligible; OB exit/return are never DTR candidates');
+  const obAccepted=await request('POST',approval,admin.token,{...input,staffUserId:obTeacher.id,gateEventId:obGate});
+  assert.equal(obAccepted.status,201,JSON.stringify(obAccepted.body));
+  assert.equal(obAccepted.body.status,'VERIFIED');
+  const afterObOptions=await request('GET',previewFor(obTeacher.id),admin.token);
+  assert.equal(afterObOptions.status,200,JSON.stringify(afterObOptions.body));
+  assert.equal(afterObOptions.body.status,'REVIEW_REQUIRED');
+  assert.deepEqual(afterObOptions.body.candidates,[]);
+  for(const [gateEventId,slot] of [[obExit,'AM_OUT'],[obReturn,'PM_IN']]){
+   const blocked=await request('POST',approval,admin.token,{...input,staffUserId:obTeacher.id,gateEventId,slot});
+   assert.equal(blocked.status,409,'An actual OB movement must not become a fabricated DTR punch');
+  }
+  const obRecords=await pool.query("SELECT dtr_slot,occurred_at FROM staff_attendance_events WHERE school_id=$1 AND staff_user_id=$2 AND event_kind='DTR_SLOT'",
    [a.school,obTeacher.id]);
-  assert.equal(obRecords.rows[0].total,0);
+  assert.equal(obRecords.rowCount,1);
+  assert.equal(obRecords.rows[0].dtr_slot,'AM_IN');
+  assert.equal(new Date(obRecords.rows[0].occurred_at).toISOString(),new Date(instant).toISOString());
   console.log('Gate DTR admin approval: original time, school isolation, audit, duplicate and OB safeguards passed.');
  }finally{
   if(server)await new Promise(resolve=>server.close(resolve));

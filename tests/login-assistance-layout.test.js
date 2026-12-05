@@ -33,8 +33,8 @@ test('login assistance remains compact, accessible, and scoped to correct accoun
   assert.match(html, /<span>Create parent account<\/span>\s*<svg/);
   assert.match(css, /\.login-assistance-action>span\{min-width:0/);
   assert.match(css, /\.login-security-note\{display:flex;align-items:center/);
-  assert.match(html, /attendigo-login-refinement\.css\?v=7/);
-  assert.match(sw, /attendigo-login-refinement\.css\?v=7/);
+  assert.match(html, /attendigo-login-refinement\.css\?v=8/);
+  assert.match(sw, /attendigo-login-refinement\.css\?v=8/);
 });
 
 test('primary account choices precede credentials and platform access follows the form', () => {
@@ -44,4 +44,13 @@ test('primary account choices precede credentials and platform access follows th
   assert.match(picker, />Students</);
   assert.doesNotMatch(picker, /platformMode/);
   assert.ok(html.indexOf('id="platformMode"') > html.indexOf('id="signInButton"'));
+});
+
+test('sign-in hit target stays stable and decorative rendering pauses during credential entry',()=>{
+ const css=read('public/attendigo-login-refinement.css');
+ assert.match(css,/#signInButton:hover:not\(:disabled\)\{transform:none!important/);
+ assert.match(css,/#signInButton:active:not\(:disabled\)\{transform:none!important/);
+ assert.match(css,/#signInButton\{transform:none!important\}/);
+ assert.match(css,/:has\(#loginForm :is\(input:focus,input:not\(:placeholder-shown\)\)\) #signInButton::before\{\s*animation:none!important/);
+ assert.match(css,/:has\(#loginForm :is\(input:focus,input:not\(:placeholder-shown\)\)\) \.login-shell\{\s*backdrop-filter:none/);
 });

@@ -1,4 +1,6 @@
-/* Screen-only containment for forms on all signed-in Attendigo portals. */
+/* Shared screen-only layout contract for the signed-in portals.
+   Preserve native controls, intentional table scrolling, print layouts and role visibility.
+   Use intrinsic sizing rather than clipping overflowing content. */
 @media screen {
  :where(body.portal-page,body:has(> .shell)) :is(
    .form-grid,.form-row,.field-grid,.filter-grid,.filter-row,.filter-controls,
@@ -9,23 +11,50 @@
  :where(body.portal-page,body:has(> .shell)) :is(
    .form-grid,.form-row,.field-grid,.filter-grid,.filter-row,.filter-controls,
    .student-filter-row,.parent-form,.staff-form-grid,.ms-grid,.app-dialog-fields
- ) > :is(label,.field-group,.form-field,.input-group,.field,.control-group) {
-   min-inline-size:0!important;max-inline-size:100%;box-sizing:border-box;
+ ) > * {
+   min-inline-size:0;max-inline-size:100%;box-sizing:border-box;
+ }
+ :where(body.portal-page,body:has(> .shell)) :is(
+   .field-group,.form-field,.input-group,.field,.control-group,.app-dialog-field,fieldset
+ ) {min-inline-size:0;max-inline-size:100%;box-sizing:border-box;}
+ :where(body.portal-page,body:has(> .shell)) :is(
+   .field-group,.form-field,.input-group,.app-dialog-field
+ ) > :is(label,.app-dialog-label,.field-hint,.form-help,.app-dialog-help) {
+   min-inline-size:0;max-inline-size:100%;overflow-wrap:anywhere;
+ }
+ :where(body.portal-page,body:has(> .shell)) fieldset > legend {
+   max-inline-size:100%;white-space:normal;overflow-wrap:anywhere;
  }
  /* Native date and select controls need both parent and child constraints on iOS. */
  :where(body.portal-page,body:has(> .shell)) :is(
    form,.field-group,.form-field,.input-group,.filter-row,.filter-controls,
    .student-filter-row,.parent-form,.ms-grid,.app-dialog-field,.controls
- ) :is(input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=hidden]):not([type=range]),select,textarea) {
+ ) :is(input:not([type=checkbox],[type=radio],[type=color],[type=hidden],[type=range],[type=button],[type=submit],[type=reset],[type=image]),select,textarea) {
    min-inline-size:0!important;max-inline-size:100%!important;
    box-sizing:border-box!important;flex-shrink:1;
  }
  :where(body.portal-page,body:has(> .shell)) :is(
    form,.field-group,.form-field,.input-group,.filter-row,.filter-controls,
    .student-filter-row,.parent-form,.ms-grid,.app-dialog-field
- ) label > :is(input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=hidden]),select,textarea) {
+ ) label > :is(input:not([type=checkbox],[type=radio],[type=color],[type=hidden],[type=range],[type=button],[type=submit],[type=reset],[type=image]),select,textarea) {
    inline-size:100%;display:block;
  }
+ /* Direct text fields can shrink within their owner and grow vertically.
+    Range, file, color, check/radio and action inputs retain native behavior. */
+ :where(body.portal-page,body:has(> .shell)) :is(
+   .field-group,.form-field,.app-dialog-field
+ ) > :is(input:not([type=checkbox],[type=radio],[type=color],[type=hidden],[type=range],[type=file],[type=button],[type=submit],[type=reset],[type=image]),select) {
+   inline-size:100%;min-inline-size:0;max-inline-size:100%;
+   min-block-size:44px;box-sizing:border-box;
+ }
+ :where(body.portal-page,body:has(> .shell)) :is(
+   input[type=date],input[type=time],input[type=month],input[type=week],input[type=datetime-local]
+ )::-webkit-date-and-time-value {min-inline-size:0;text-align:start;}
+ /* Text and controls must not compete for a single flex row. */
+ :where(body.portal-page,body:has(> .shell)) :is(
+   .section-toolbar,.card-heading,.form-actions,.action-row,.toolbar-actions,.filter-actions,.modal-actions
+ ) > :is(div,p,h2,h3,h4,span) {min-inline-size:0;max-inline-size:100%;overflow-wrap:anywhere;}
+
  :where(body.portal-page,body:has(> .shell)) :is(
    .form-actions,.action-row,.toolbar-actions,.heading-actions,.section-toolbar,
    .modal-actions,.filter-actions
@@ -39,9 +68,22 @@
  }
 }
 @media screen and (max-width:700px) {
+ /* A full-row field must not create an implicit second column on phones. */
+ :where(body.portal-page,body:has(> .shell)) .form-grid > .span-2 {grid-column:1/-1;}
  :where(body.portal-page,body:has(> .shell)) :is(
+
    .form-actions,.action-row,.toolbar-actions,.modal-actions,.filter-actions
  ) > :is(button,a,.primary-button,.outline-button,.secondary-button) {flex:0 1 auto;min-block-size:44px;block-size:auto;}
+}
+
+/* iOS can zoom a native field with a sub-16px font, including on tablets.
+   Do not enlarge sliders, checkbox/radio controls, or compact action buttons. */
+@media screen and (pointer:coarse) {
+ :where(body.portal-page,body:has(> .shell)) :is(
+   .field-group,.form-field,.app-dialog-field,.filter-row,.filter-controls,.controls
+ ) :is(input:not([type=checkbox],[type=radio],[type=color],[type=hidden],[type=range],[type=file],[type=button],[type=submit],[type=reset],[type=image]),select,textarea) {
+   font-size:max(16px,1rem);
+ }
 }
 
 /* Personal attendance: do not let the shared mobile flex-basis become a

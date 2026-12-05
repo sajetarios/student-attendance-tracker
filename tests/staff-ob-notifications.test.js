@@ -38,8 +38,9 @@ test('OB notifications open the correct module and refresh after decisions',()=>
  assert.match(sql,/\/portal\.html#officialBusiness/);
  assert.match(bell,/document\.querySelector\('\.nav-item\[data-view="'\+view\+'"\]'\)/);
  assert.match(ui,/document\.dispatchEvent\(new Event\('attendigo:requests-changed'\)\)/);
- assert.match(portal,/staff-ob-ui\.js\?v=11/);
- assert.match(sw,/staff-ob-ui\.js\?v=11/);
+ const obAsset=portal.match(/staff-ob-ui\.js\?v=(\d+)/);
+ assert.ok(obAsset&&Number(obAsset[1])>=11);
+ assert.ok(sw.includes('/'+obAsset[0]));
 });
 
 test('new migration replaces historical Admin routing with Principal authorization',()=>{

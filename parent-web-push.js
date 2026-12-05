@@ -88,9 +88,9 @@ async function sendWebPush(subscription,message,{env=process.env,fetchImpl=fetch
      }
    });
    if(r.status>=200&&r.status<300)return {kind:'accepted'};
-   if(r.status===404||r.status===410)return {kind:'gone'};
-   if(r.status===429||r.status>=500)return {kind:'retry'};
-   return {kind:'failed'};
+   if(r.status===404||r.status===410)return {kind:'gone',providerStatus:r.status};
+   if(r.status===429||r.status>=500)return {kind:'retry',providerStatus:r.status};
+   return {kind:'failed',providerStatus:r.status};
  }catch{return {kind:'retry'}}
 }
 function safeSubjectUrl(eventKey){
@@ -109,19 +109,20 @@ const testPush=()=>({title:'Attendigo · Test Notification',
  body:'Phone notifications are working for this device.',url:'/parent-portal.html#pushNotifications',tag:'attendigo-push-test'});
 function startParentPushWorker(pool,{env=process.env,pollMs=15000}={}){
  if(!vapidConfig(env)){console.log('Parent Web Push disabled: no valid VAPID configuration.');return null}
+ console.log('Parent Web Push worker enabled.');
  let busy=false;
  async function tick(){
    if(busy)return;busy=true;
    try{
      await pool.query("UPDATE parent_push_deliveries SET state='FAILED',last_error='Retry limit reached'"+
-       " WHERE state='SENDING' AND lease_until<NOW() AND attempts>=4");
+       " WHERE ((state='SENDING' AND lease_until<NOW()) OR state='RETRY') AND attempts>=4");
      const claimed=await pool.query([
        'WITH locked AS (SELECT delivery_id FROM parent_push_deliveries',
        "WHERE ((state IN ('PENDING','RETRY') AND next_attempt_at<=NOW())",
        "OR (state='SENDING' AND lease_until<NOW())) AND attempts<4",
        'ORDER BY created_at LIMIT 12 FOR UPDATE SKIP LOCKED)',
        "UPDATE parent_push_deliveries d SET state='SENDING',attempts=d.attempts+1,",
-       "lease_until=NOW()+interval '60 seconds' FROM locked WHERE d.delivery_id=locked.delivery_id",
+       "lease_until=NOW()+interval '180 seconds' FROM locked WHERE d.delivery_id=locked.delivery_id",
        'RETURNING d.delivery_id,d.subscription_id,d.notification_id,d.attempts'
      ].join(' '));
      for(const job of claimed.rows){
@@ -143,9 +144,11 @@ function startParentPushWorker(pool,{env=process.env,pollMs=15000}={}){
            'AND n.recipient_id=sub.parent_user_id AND n.school_id=sub.school_id LIMIT 1'
          ].join(' '),[job.delivery_id]);
          const row=result.rows[0];
-         const sent=row?await sendWebPush(row,subjectPush(row.event_key),{env}):{kind:'gone'};
+         // A no-longer-eligible attendance notice must not disable a valid device.
+         const sent=row?await sendWebPush(row,subjectPush(row.event_key),{env}):{kind:'ineligible'};
          let state=sent.kind==='accepted'?'ACCEPTED':sent.kind==='retry'&&job.attempts<4?'RETRY':
-           sent.kind==='gone'?'EXPIRED':'FAILED';
+           (sent.kind==='gone'||sent.kind==='ineligible')?'EXPIRED':'FAILED';
+         if(sent.kind!=='accepted'&&sent.kind!=='ineligible')console.warn('Parent push provider result:',sent.kind,sent.providerStatus||'NO_STATUS');
          await pool.query([
            'UPDATE parent_push_deliveries SET state=$2,lease_until=NULL,',
            "accepted_at=CASE WHEN $2='ACCEPTED' THEN NOW() ELSE accepted_at END,",
@@ -156,10 +159,10 @@ function startParentPushWorker(pool,{env=process.env,pollMs=15000}={}){
          if(state==='ACCEPTED')await pool.query(
            'UPDATE parent_push_subscriptions SET last_success_at=NOW(),failure_count=0 WHERE subscription_id=$1',
            [job.subscription_id]);
-         if(state==='EXPIRED')await pool.query(
-           'UPDATE parent_push_subscriptions SET active=FALSE WHERE subscription_id=$1',[job.subscription_id]);
+         if(sent.kind==='gone')await pool.query(
+           'UPDATE parent_push_subscriptions SET active=FALSE,failure_count=failure_count+1,updated_at=NOW() WHERE subscription_id=$1',[job.subscription_id]);
        }catch(error){
-         await pool.query("UPDATE parent_push_deliveries SET state='RETRY',lease_until=NULL,"+
+         await pool.query("UPDATE parent_push_deliveries SET state=CASE WHEN attempts>=4 THEN 'FAILED' ELSE 'RETRY' END,lease_until=NULL,"+
            "next_attempt_at=NOW()+interval '90 seconds',last_error='Temporary push processing failure'"+
            " WHERE delivery_id=$1",[job.delivery_id]).catch(()=>{});
          console.warn('Parent push processing temporary error:',error.code||error.name||'UNKNOWN');

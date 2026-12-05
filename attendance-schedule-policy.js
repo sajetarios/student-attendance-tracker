@@ -111,7 +111,7 @@ function evaluateClassSchedulePolicy({
   }
   if (excType === 'CLASS_SUSPENSION') {
     const suspTime = hhmm(exc.suspensionTime);
-    if (!suspTime || !end || end > suspTime) {
+    if ((!exc.resumptionTime||!start||start<exc.resumptionTime)&&(!suspTime || !end || end > suspTime)) {
       const when = suspTime ? ` starting at ${suspTime}` : '';
       const label = excTitle ? `${excTitle}` : 'Class suspension';
       return {
@@ -243,7 +243,7 @@ async function checkServerClassSchedulePolicy(db, schoolId, periodId, date) {
        COALESCE((SELECT od.is_operating_day FROM school_operating_days od WHERE od.school_id=cp.school_id AND od.weekday=$4 LIMIT 1), TRUE) AS "isOperatingDay",
        ce.exception_type AS "exceptionType",
        ce.title AS "exceptionTitle",
-       to_char(ce.suspension_time, 'HH24:MI') AS "suspensionTime",
+       to_char(ce.resumption_time,'HH24:MI') AS "resumptionTime", to_char(ce.suspension_time, 'HH24:MI') AS "suspensionTime",
        to_char(ce.dismissal_time, 'HH24:MI') AS "dismissalTime",
        (ce.exception_id IS NOT NULL AND EXISTS(
          SELECT 1 FROM school_calendar_exception_periods ep
@@ -253,7 +253,7 @@ async function checkServerClassSchedulePolicy(db, schoolId, periodId, date) {
      LEFT JOIN schedule_day_adjustments a
        ON a.school_id=cp.school_id AND a.period_id=cp.period_id AND a.school_date=$3::date
      LEFT JOIN LATERAL (
-       SELECT exception_id, exception_type, title, suspension_time, dismissal_time
+       SELECT exception_id, exception_type, title, resumption_time, suspension_time, dismissal_time
        FROM school_calendar_exceptions
        WHERE school_id=cp.school_id AND calendar_date=$3::date
        ORDER BY created_at DESC LIMIT 1
@@ -280,7 +280,7 @@ async function checkServerClassSchedulePolicy(db, schoolId, periodId, date) {
     calendarException: row.exceptionType ? {
       type: row.exceptionType,
       title: row.exceptionTitle,
-      suspensionTime: row.suspensionTime,
+      suspensionTime: row.suspensionTime, resumptionTime:row.resumptionTime,
       dismissalTime: row.dismissalTime
     } : null,
     exceptionAllowsPeriod: Boolean(row.exceptionAllowsPeriod)

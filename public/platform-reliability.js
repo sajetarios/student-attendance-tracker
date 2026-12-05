@@ -150,30 +150,6 @@ window.attendigoStaffIdentity.then(user=>{
   metrics(syncCard,[['Server cloud queue',sync?.cloud?.queued],['Old repeated server retries',sync?.cloud?.old_retry],['Disconnected devices','Unknown until connected']]);
   const provision=card('Offline provisioning','Aggregated connected readiness reports for the current and previous clock hour, not unique devices.');
   table(provision,['Role','Status','Reports','Latest bucket'],(sync?.readiness||[]).map(x=>[x.role,x.status,x.reports,date(x.latest)]));
-  const lunch=sync?.lunchQr||{status:'UNAVAILABLE',note:'Lunch QR operational diagnostics unavailable.'};
-  const lunchCard=card('Offline Lunch QR reliability',lunch.note||'Server-observed 24h Lunch QR evidence only. Pending disconnected device queues remain unobservable.');
-  const lr=lunch.redemptions24h||{},lt=lunch.telemetry24h||{};
-  metrics(lunchCard,[
-   ['Monitoring status',lunch.status||'UNAVAILABLE'],
-   ['Active offline presenter grants',lunch.activePresenterGrants],
-   ['Expired / revoked presenter grants (24h)',lunch.expiredOrRevokedGrants24h],
-   ['Offline Lunch QR redemptions synced (24h)',lr.total],
-   ['Verified & recorded in DTR (24h)',lr.verified],
-   ['Routed to authorized review (24h)',lr.reviewRequired],
-   ['Duplicate DTR entries prevented (24h)',lr.duplicatePrevented],
-   ['Rejected transactions (24h)',lr.rejected],
-   ['DTR reconciliation conflicts flagged (24h)',lr.dtrReconciliationConflicts],
-   ['Average sync latency (ms)',lr.avgSyncLatencyMs],
-   ['Max sync latency (ms)',lr.maxSyncLatencyMs],
-   ['Pending lunch reviews (7 days)',lunch.pendingLunchReviews7d],
-   ['QR generation failures reported (24h)',lt.QR_GEN_FAILED??0],
-   ['QR validation failures (24h)',lt.QR_VALIDATION_FAILED??0],
-   ['Location verification failures (24h)',lt.LOCATION_FAILED??0],
-   ['Offline storage failures reported (24h)',lt.STORAGE_FAILED??0],
-   ['Cross-device compatibility failures (24h)',lt.DEVICE_COMPAT_FAILED??0],
-   ['Offline authorization expirations (24h)',lt.AUTH_EXPIRED??0],
-   ['Pending disconnected device queue','Unobservable until connected']
-  ]);
   const integrity=card('Read-only attendance integrity',s?.scope||'No diagnostic sample available.');
   metrics(integrity,Object.entries(s?.integrity||{}).map(([k,v])=>[k.replace(/([A-Z])/g,' $1'),schoolId?(s?.integrityBySchool?.[schoolId]?.[k]??0):v]));
   const rec=card('Controlled recovery','Existing native synchronization and provisioning recovery remain unchanged. Diagnostic sampling is single-flight with bounded backoff.');

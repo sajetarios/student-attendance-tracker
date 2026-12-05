@@ -14,11 +14,12 @@ function obCoverageForDate(date,requests=[]){
  for(const r of requests){
   const start=instant(r.startsAt),authorizedEnd=instant(r.endsAt);
   const completed=instant(r.completionAt);
-  // Retain existing approved coverage policy, including officially verified extensions.
+  // Use a verified completion for the duty calculation, including early completion.
   // A pending or rejected completion claim never changes the interval.
-  const end=r.completionStatus==='VERIFIED'&&Number.isFinite(completed)
-   ?Math.max(authorizedEnd,completed):authorizedEnd;
-  if(Number.isFinite(start)&&Number.isFinite(end)&&end>start){
+  const end=r.completionStatus==='VERIFIED'&&Number.isFinite(completed)&&completed>=start
+   ?completed:authorizedEnd;
+  if(Number.isFinite(start)&&Number.isFinite(end)){
+   if(end<=start)continue;
    if(start<base+DAY&&end>base)intervals.push([Math.max(0,(start-base)/MINUTE),Math.min(1440,(end-base)/MINUTE)]);
   }else if(r.from&&r.to&&date>=r.from&&date<=r.to)legacy=true;
  }
@@ -30,6 +31,11 @@ function obCoverageForDate(date,requests=[]){
   else union.push([...i]);
  }
  return {approved:legacy||union.length>0,precise:!legacy,intervals:union};
+}
+// Both intervals are half-open. Touching boundaries establish zero duty.
+function overlapsDuty(arrival,departure,start,end){
+ return [arrival,departure,start,end].every(Number.isFinite)&&
+  Math.max(arrival,start)<Math.min(departure,end);
 }
 function uncovered(start,end,intervals){
  if(end<=start)return 0;
@@ -55,11 +61,11 @@ function calculateObBoundaryGaps(slots,hours,coverage){
  let lateMinutes=0,undertimeMinutes=0,evaluatedSessions=0;
  for(let i=0;i<4;i+=2){
   const [start,end]=h.slice(i,i+2),[arrival,departure]=a.slice(i,i+2);
-  if(arrival===null||departure===null||arrival>end||departure<start)continue;
+  if(!overlapsDuty(arrival,departure,start,end))continue;
   evaluatedSessions++;
   lateMinutes+=uncovered(start,Math.min(end,arrival),coverage.intervals);
   undertimeMinutes+=uncovered(Math.max(start,departure),end,coverage.intervals);
  }
  return {lateMinutes,undertimeMinutes,evaluatedSessions};
 }
-module.exports={obCoverageForDate,calculateObBoundaryGaps};
+module.exports={overlapsDuty,obCoverageForDate,calculateObBoundaryGaps};

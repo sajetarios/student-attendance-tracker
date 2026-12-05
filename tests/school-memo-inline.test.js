@@ -5,18 +5,26 @@ const fs=require('node:fs');
 const read=name=>fs.readFileSync('public/'+name,'utf8');
 
 test('all four active dashboard families embed the same memo UI assets',()=>{
- const pages=['principal.html','portal.html','student-portal.html','parent-portal.html'];
- for(const p of pages){
+ const pages={
+  'principal.html':/<section id="overviewPanel"[^>]* data-school-memo-dashboard>/,
+  'portal.html':/<div id="dashboardView"[^>]* data-school-memo-dashboard>/,
+  'student-portal.html':/<main class="student-page" data-school-memo-dashboard>/,
+  'parent-portal.html':/<main class="parent-page" data-school-memo-dashboard>/
+ };
+ for(const [p,dashboard] of Object.entries(pages)){
   const s=read(p);
-  assert.match(s,/\/school-memo-banner\.js\?v=9/,'shared memo JS in '+p);
+  assert.match(s,/\/school-memo-banner\.js\?v=11/,'shared memo JS in '+p);
   assert.match(s,/\/school-memo-banner\.css\?v=9/,'shared memo styling in '+p);
+  assert.match(s,dashboard,'memo launcher host in '+p);
   assert.doesNotMatch(s,/href="\/school-memos\.html/,'no standalone memo link in '+p);
  }
 });
 test('memo reader remains inside current dashboard and previews attached documents inline',()=>{
  const s=read('school-memo-banner.js');
  assert.match(s,/document\.querySelector\('#schoolWorkspace'\)\|\|document\.querySelector\('main'\)/);
- assert.match(s,/host\.insertBefore\(panel,host\.firstChild\)/);
+ assert.match(s,/document\.querySelector\('\[data-school-memo-dashboard\]'\)/);
+ assert.match(s,/host\.prepend\(panel\)/);
+ assert.match(s,/dashboard\.prepend\(strip\)/);
  assert.match(s,/panel\.hidden=false/);
  assert.match(s,/kind==='application\/pdf'\?make\('iframe','attendigo-memo-frame'\)/);
  assert.match(s,/const uri='\/api\/school-memos\/'/);
@@ -49,7 +57,7 @@ test('old memoranda URLs redirect to role-specific dashboards',()=>{
 });
 test('PWA caches new memo UI and always fetches authenticated portal pages online',()=>{
  const s=read('sw.js');
- for(const file of ['/school-memo-banner.js?v=9','/school-memo-banner.css?v=9',
+ for(const file of ['/school-memo-banner.js?v=11','/school-memo-banner.css?v=9',
     '/school-memos-redirect.js?v=1'])assert.ok(s.includes(file),file);
  assert.match(s,/const NATIVE_PORTAL_ROUTES = \["\/portal\.html", "\/principal\.html"/);
  assert.match(s,/"\/class-qr-monitor\.html", "\/school-memos\.html"/);

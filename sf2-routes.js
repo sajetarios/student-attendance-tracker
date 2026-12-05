@@ -262,14 +262,14 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
     // Full-day learner suspensions are not reportable class days, even if a
     // learner was already scanned before the emergency announcement.
     const calendar=await pool.query(`SELECT calendar_date::text AS date,exception_type AS type,
-      to_char(suspension_time,'HH24:MI') AS "suspensionTime"
+      to_char(resumption_time,'HH24:MI') AS "resumptionTime", to_char(suspension_time,'HH24:MI') AS "suspensionTime"
       FROM school_calendar_exceptions WHERE school_id=$1
        AND calendar_date>=$2::date AND calendar_date<($2::date+INTERVAL '1 month')`,
        [req.auth.schoolId,dateFrom]);
     const noClassDates=new Set(calendar.rows.filter(row=>row.type==='CLOSED'||
-      (row.type==='CLASS_SUSPENSION'&&!row.suspensionTime)).map(row=>row.date));
+      (row.type==='CLASS_SUSPENSION'&&!row.resumptionTime&&!row.suspensionTime)).map(row=>row.date));
     const partialSuspensionDates=new Set(calendar.rows.filter(row=>
-      row.type==='CLASS_SUSPENSION'&&row.suspensionTime).map(row=>row.date));
+      row.type==='CLASS_SUSPENSION'&&(row.resumptionTime||row.suspensionTime)).map(row=>row.date));
     // Subject copies use the teacher's effective recurring timetable, not every
     // school weekday as a required class. Keep observed attendance even when
     // a historical schedule is unavailable; never infer whole-day absence.
@@ -804,10 +804,10 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
         [req.auth.schoolId, studentId, date]
       );
       if (hasPresent.rowCount) return res.status(409).json({ error: 'A verified QR or manual presence record exists on this date. Review the evidence before confirming a whole-day absence.' });
-      const calendar=await pool.query(`SELECT exception_type,suspension_time FROM school_calendar_exceptions
+      const calendar=await pool.query(`SELECT exception_type,resumption_time,suspension_time FROM school_calendar_exceptions
         WHERE school_id=$1 AND calendar_date=$2::date`,[req.auth.schoolId,date]);
       if(calendar.rows[0]?.exception_type==='CLOSED'||
-       (calendar.rows[0]?.exception_type==='CLASS_SUSPENSION'&&!calendar.rows[0].suspension_time))
+       (calendar.rows[0]?.exception_type==='CLASS_SUSPENSION'&&!calendar.rows[0].resumption_time&&!calendar.rows[0].suspension_time))
        return res.status(409).json({error:'This was a non-class date or a full-day learner suspension. A normal SF2 absence cannot be confirmed for this date.'});
       if(calendar.rows[0]?.exception_type==='CLASS_SUSPENSION'&&String(note||'').trim().length<12)
        return res.status(409).json({error:'A mid-day suspension requires a documented Class Adviser review of classes held before the cutoff (at least 12 characters).'});

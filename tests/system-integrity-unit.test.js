@@ -97,7 +97,10 @@ test('OB: unverified return after approved end is flagged for review, not auto-a
  const [r]=buildObDtrRemarks('2026-11-24',[OB],gate,Date.parse('2026-11-24T18:00:00+08:00'));
  assert.equal(r.exception,'RETURN_AFTER_APPROVED_END_REVIEW');
  assert.match(r.exceptionRemark,/1h 10m after OB end/);
- assert.match(r.remark,/^Approved OB 13:00–15:00$/);
+ assert.match(r.remark,/^Approved OB 13:00–15:00 · OB exit 13:00 · OB return 16:10$/);
+ assert.equal(r.actualGateExit,gate[0].occurredAt);
+ assert.equal(r.actualGateReturn,gate[1].occurredAt);
+ assert.equal(r.slot,undefined);
 });
 
 test('OB: verified completion is labeled, pending completion is never an official DTR punch',()=>{
@@ -171,13 +174,15 @@ test('Memoranda: only staff-audience SCHEDULE_NOTICE memos with explicit dtr_hou
   assert.match(src,/category='SCHEDULE_NOTICE'/,f);
  }
  // Conflicting personnel memos fail closed rather than choosing one silently.
- assert.match(read('staff-gate-dtr-auto.js'),/CONFLICTING_DTR_MEMORANDA/);
+ assert.match(read('staff-gate-dtr-auto.js'),/evaluateGateSchedule\(schedule,weekday,calendar.rows,dtrMemos.rows\)/);
+ const decision=require('../staff-attendance-schedule').evaluateGateSchedule({workdays:[1]},1,[],[{hours:{}},{hours:{}}]);
+ assert.equal(decision.reason,'CONFLICTING_DTR_MEMORANDA');
 });
 
 // ---------------------------------------------------------------- Offline / migrations
 test('Offline: bounded clock skew, versioned service worker and advisory-locked migrations are in place',()=>{
  assert.match(read('public/offline-authorization-store.js'),/MAX_CLOCK_SKEW_MS\s*=\s*10\s*\*\s*60\s*\*\s*1000/);
- assert.match(read('public/sw.js'),/^const CACHE = "attendigo-v505-smart-quiz-cloudflare-fresh";/m);
+ require('./support/asset-contract').assertCacheRevisionAtLeast(read('public/sw.js'),512);
  assert.doesNotMatch(read('public/gate-offline.js'),/attendigo-v486-unified-offline-first/);
  const migrate=read('scripts/migrate.js');
  assert.match(migrate,/MIGRATION_ADVISORY_LOCK_KEY\s*=\s*742081619/);

@@ -43,12 +43,14 @@ const { registerSchoolAdminRecoveryRoutes } = require('./school-admin-recovery-r
 const { registerFlexibleScheduleRoutes } = require('./flexible-schedule-routes');
 const { registerClassQrRoutes } = require('./class-qr-routes');
 const { registerStaffLunchRoutes } = require('./staff-lunch-routes');
+const { registerPresenterSelfLunchRoutes } = require('./staff-lunch-presenter-self');
 const { registerStaffObRoutes } = require('./staff-ob-routes');
 const { registerStaffLeaveRoutes } = require('./staff-leave-routes');
 const { registerStaffLeaveInboxRoutes } = require('./staff-leave-inbox-routes');
 const { registerPrincipalRoutes } = require('./principal-overview-routes');
 const { registerPrincipalClassImpactRoutes } = require('./principal-class-impact-routes');
 const { getStaffLeaveStatus, gateVisibleLeave } = require('./staff-approved-leave-status');
+const { classifyGateRecord, loadLeaveGateContext, saveGateClassification, loadSavedGateClassification } = require('./gate-record-classification');
 const { registerDepartmentWorkspaceRoutes } = require('./department-workspace-routes');
 const { registerStaffGateDtrRoutes } = require('./staff-gate-dtr-routes');
 const { registerGateDtrReviewRoutes } = require('./staff-gate-dtr-review-routes');
@@ -62,7 +64,8 @@ const { registerSardoRoutes } = require('./sardo-routes');
 const { registerPlannerRoutes } = require('./planner-routes');
 const { registerPhotoRoutes, registerPlatformPhotoRoutes, readOfficialPhoto } = require('./profile-photo-routes');
 const { registerNotificationRoutes } = require('./notification-routes');
-const { registerHelpAiRoutes } = require('./help-ai-routes');
+const { registerHelpAiRoutes, providerConfig:helpProviderConfig } = require('./help-ai-routes');
+const {createHelpGovernance}=require('./help-governance');
 const { registerStartupReadinessRoute } = require('./startup-readiness-route');
 
 const app = express();
@@ -166,7 +169,9 @@ app.use(systemReliability.middleware);
 registerAuthRoutes(app, pool);
 const { authenticateSchoolClient, requireSchoolRoles, requireSchoolPermission, requireTeacherDesignations, requireSchoolClient, authenticatePlatform, requirePlatformAdmin } = createAuthMiddleware(pool);
 const { requireSchoolFeature } = require('./school-feature-guard');
-registerHelpAiRoutes(app, authenticateSchoolClient);
+const helpGovernance=createHelpGovernance(pool);
+registerHelpAiRoutes(app, authenticateSchoolClient, helpGovernance);
+helpGovernance.register(app,{authenticatePlatform,requirePlatformAdmin},helpProviderConfig);
 // Feature checks are additive and preserve access for schools not yet assigned a plan.
 // Only selected feature endpoints are gated; attendance history and essential records remain accessible.
 // School-facing effective entitlements; the Super Admin endpoint is not accessible to school users.
@@ -200,7 +205,7 @@ registerParentSubjectRoutes(app, pool, { authenticateSchoolClient, requireSchool
 registerParentPushRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerGuardianRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerStudentRoutes(app, pool, { authenticateSchoolClient, requireSchoolAdmin });
-// Staging-only QuickPlay multiplayer pilot: authenticated, tenant-scoped game sessions.
+// QuickPlay Arena: authenticated teacher and student routes, isolated from attendance.
 require('./quickplay-staging-routes').registerQuickPlayStagingRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 require('./subject-management-routes').registerSubjectManagementRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerStudentPortalAccountRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
@@ -215,6 +220,8 @@ registerAccountRoutes(app, pool, { authenticateSchoolClient });
 registerSchoolRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 require('./school-weather-routes').registerSchoolWeatherRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles});
 registerPlatformRoutes(app, pool, { authenticatePlatform, requirePlatformAdmin });
+require('./ai-provider-center').registerPlatformAiRoutes(app,pool,{authenticatePlatform,requirePlatformAdmin});
+require('./question-maker-routes').registerQuestionMakerRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles});
 systemReliability.register(app, { authenticatePlatform, requirePlatformAdmin, authenticateSchoolClient });
 require('./locator-template-library-routes').registerLocatorLibraryRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles,authenticatePlatform,requirePlatformAdmin,canCustomizeBranding:requireSchoolFeature(pool,'custom_branding')});
 require('./central-locator-templates').registerCentralLocatorRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles,authenticatePlatform,requirePlatformAdmin,canCustomizeBranding:requireSchoolFeature(pool,'custom_branding')});
@@ -223,6 +230,7 @@ registerSchoolAdminRecoveryRoutes(app, pool, { authenticatePlatform, requirePlat
 registerFlexibleScheduleRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerClassQrRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerStaffLunchRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
+registerPresenterSelfLunchRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerStaffObRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerStaffLeaveRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerStaffLeaveInboxRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
@@ -1386,6 +1394,8 @@ app.post('/api/teachers/:userId/leave', authenticateSchoolClient, requireSchoolA
        WHERE principal_type='SCHOOL' AND school_id=$1 AND school_user_id=$2 AND revoked_at IS NULL`,
       [req.auth.schoolId, req.params.userId]
     );
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1::text),16016)', [String(req.auth.schoolId)]);
+    await require('./coverage-acknowledgment').closeStale(client, req.auth.schoolId);
     await client.query(
       `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
        VALUES($1,'SCHOOL',$2,'SCHOOL_ADMIN_PLACE_TEACHER_ON_LEAVE','school_user',$3,$4::jsonb)`,
@@ -1591,6 +1601,18 @@ app.post('/api/teachers/:userId/substitutions', authenticateSchoolClient, requir
         return res.status(409).json({ error: avail.message, code: avail.reason });
       }
     }
+    const linked = await client.query(`
+      SELECT 1 FROM generate_series($4::date,$5::date,interval '1 day') d(day)
+      WHERE EXISTS(SELECT 1 FROM schedule_day_adjustments a WHERE a.school_id=$1 AND a.period_id=$3 AND a.school_date=d.day::date)
+        OR EXISTS(SELECT 1 FROM staff_form48_approved_leaves l WHERE l.school_id=$1 AND l.staff_user_id=$2 AND l.revoked_at IS NULL
+          AND d.day::date BETWEEN l.start_date AND l.end_date AND (COALESCE(l.leave_session,'FULL')='FULL' OR l.session_start IS NULL OR l.session_end IS NULL OR ($6::time<l.session_end AND $7::time>l.session_start)))
+        OR EXISTS(SELECT 1 FROM staff_leave_requests r WHERE r.school_id=$1 AND r.staff_user_id=$2 AND r.status IN ('PENDING_HEAD','PENDING_ADMIN','PENDING_EXTERNAL')
+          AND d.day::date BETWEEN r.start_date AND r.end_date)
+        OR EXISTS(SELECT 1 FROM staff_official_business_requests o WHERE o.school_id=$1 AND o.staff_user_id=$2 AND o.status IN ('APPROVED','PENDING_HEAD','PENDING_ADMIN')
+          AND o.starts_at < ((d.day::date+$7::time) AT TIME ZONE 'Asia/Manila')
+          AND (CASE WHEN o.completion_status='VERIFIED' THEN GREATEST(o.ends_at,o.completion_at) ELSE o.ends_at END) > ((d.day::date+$6::time) AT TIME ZONE 'Asia/Manila'))
+      LIMIT 1`,[req.auth.schoolId,req.params.userId,periodId,startDate,endDate,period.rows[0].start_time,period.rows[0].end_time]);
+    if(linked.rowCount){await client.query('ROLLBACK');return res.status(409).json({code:'COVERAGE_REQUEST_OWNED',error:'This class has an existing adjustment or OB/Leave request. Open the related request or timetable to manage coverage.'});}
     const overlap = await client.query(
       `SELECT 1 FROM (
          SELECT 1
@@ -1653,6 +1675,25 @@ app.post('/api/teachers/:userId/substitutions', authenticateSchoolClient, requir
     if (overlap.rowCount) {
       await client.query('ROLLBACK');
       return res.status(409).json({ error: 'The selected teacher already has an overlapping teaching or coverage assignment for this time period.' });
+    }
+    // Same-day emergency coverage shares the canonical date-specific schedule record.
+    if(req.body?.source==='coverage-monitor'){
+      if(startDate!==schoolToday||endDate!==schoolToday){await client.query('ROLLBACK');return res.status(400).json({error:'Emergency coverage is limited to today.'});}
+      const dated=await client.query(`INSERT INTO schedule_day_adjustments(school_id,period_id,school_date,adjustment_type,teacher_user_id,reason_type,notes,created_by_user_id)
+        SELECT $1,$2,$3::date,'SUBSTITUTE',$4,'OTHER','Emergency coverage',$5 FROM class_periods p
+        WHERE p.school_id=$1 AND p.period_id=$2 AND p.active AND ($3::date+p.end_time) AT TIME ZONE 'Asia/Manila'>NOW()
+          AND (NOT EXISTS(SELECT 1 FROM class_period_days w WHERE w.school_id=$1 AND w.period_id=$2)
+            OR EXISTS(SELECT 1 FROM class_period_days w WHERE w.school_id=$1 AND w.period_id=$2 AND w.weekday=EXTRACT(DOW FROM $3::date)::int)
+            OR EXISTS(SELECT 1 FROM school_calendar_exceptions ce JOIN school_calendar_exception_periods cep ON cep.school_id=ce.school_id AND cep.exception_id=ce.exception_id WHERE ce.school_id=$1 AND ce.calendar_date=$3::date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS') AND cep.period_id=$2))
+          AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=$1 AND ce.calendar_date=$3::date AND (ce.exception_type='CLOSED' OR (ce.exception_type='CLASS_SUSPENSION' AND suspension_overlaps(ce.suspension_time,ce.resumption_time,p.start_time,p.end_time)) OR (ce.exception_type='SHORTENED_DAY' AND ce.dismissal_time IS NOT NULL AND p.start_time>=ce.dismissal_time)))
+          AND NOT EXISTS(SELECT 1 FROM attendance_events e WHERE e.school_id=$1 AND e.period_id=$2 AND e.school_date=$3::date)
+          AND NOT EXISTS(SELECT 1 FROM manual_attendance_marks m WHERE m.school_id=$1 AND m.period_id=$2 AND m.school_date=$3::date)
+          AND NOT EXISTS(SELECT 1 FROM class_qr_sessions q WHERE q.school_id=$1 AND q.period_id=$2 AND q.school_date=$3::date)
+          AND NOT EXISTS(SELECT 1 FROM class_attendance_finalizations f WHERE f.school_id=$1 AND f.period_id=$2 AND f.school_date=$3::date AND f.finalized=TRUE)
+        ON CONFLICT(school_id,period_id,school_date) DO NOTHING RETURNING adjustment_id`,[req.auth.schoolId,periodId,schoolToday,substituteTeacherUserId,req.auth.userId]);
+      if(!dated.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Class ended, changed, or already has attendance. Review the existing record instead.'});}
+      await client.query(`INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details) VALUES($1,'SCHOOL',$2,'EMERGENCY_COVERAGE_ASSIGNED','schedule_day_adjustment',$3,$4::jsonb)`,[req.auth.schoolId,req.auth.userId,dated.rows[0].adjustment_id,JSON.stringify({periodId,schoolDate:schoolToday,substituteTeacherUserId})]);
+      await client.query('COMMIT');return res.status(201).json({ok:true,adjustmentId:dated.rows[0].adjustment_id,status:'AWAITING_ACCEPTANCE'});
     }
     const inserted = await client.query(
       `INSERT INTO teacher_period_substitutions
@@ -2099,6 +2140,11 @@ const TEACHER_STUDENT_SCOPE = `
     )
   )`;
 
+require('./classroom-activity-routes').registerClassroomActivityRoutes(app, pool, {
+  authenticateSchoolClient, requireSchoolRoles, teacherStudentScope: TEACHER_STUDENT_SCOPE
+});
+
+
 async function isTeacherAssigned(client, schoolId, teacherId, periodId, schoolDate, occurredAt) {
   // Date-specific cover takes priority over permanent assignments only after it
   // was created. Offline scans captured before the adjustment keep their original owner.
@@ -2526,16 +2572,19 @@ app.post('/api/gate/teacher-event-preview', authenticateSchoolClient, requireSch
   const qrToken=String(req.body?.teacherQrToken||'').trim();
   if(!isUuid(qrToken))return res.status(400).json({error:'Valid staff QR badge required.'});
   try {
-    const teacher=await pool.query(`SELECT user_id FROM school_users
+    const teacher=await pool.query(`SELECT user_id,
+        (SELECT department_name FROM school_departments d WHERE d.school_id=school_users.school_id
+          AND d.department_id=school_users.department_id) AS department
+      FROM school_users
       WHERE school_id=$1 AND teacher_qr_token=$2 AND role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL')
       AND active=TRUE AND (teacher_photo_path IS NOT NULL OR EXISTS (
         SELECT 1 FROM official_profile_photos p WHERE p.school_id=school_users.school_id
         AND p.subject_kind='STAFF' AND p.subject_id=school_users.user_id::text))`,
       [req.auth.schoolId,qrToken]);
     if(!teacher.rowCount)return res.status(404).json({error:'Active staff badge and registered photo required.'});
-    const clock=await pool.query(`SELECT clock_timestamp() AS "now",
-      to_char(clock_timestamp() AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS "schoolDate",
-      to_char(clock_timestamp() AT TIME ZONE 'Asia/Manila','HH24:MI') AS "localTime"`);
+    const clock=await pool.query(`SELECT instant AS "now",
+      to_char(instant AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS "schoolDate",
+      to_char(instant AT TIME ZONE 'Asia/Manila','HH24:MI') AS "localTime" FROM (SELECT clock_timestamp() AS instant) capture`);
     const {now,schoolDate,localTime}=clock.rows[0];
     const calendar=await pool.query(`SELECT exception_type FROM school_calendar_exceptions
       WHERE school_id=$1 AND calendar_date=$2::date`,[req.auth.schoolId,schoolDate]);
@@ -2558,12 +2607,37 @@ app.post('/api/gate/teacher-event-preview', authenticateSchoolClient, requireSch
     const last=history.rows[history.rows.length-1];
     if(last && Date.parse(now)-Date.parse(last.occurredAt)<90000)
       return res.json({status:'RECENT_SCAN',reason:'A gate scan was recorded less than 90 seconds ago.',schoolDate});
+    // OB context is a read-only hint; gate history and authorization remain distinct.
+    let obContext=null,obDisplay=null;
+    try{
+      const authorization=await require('./ob-dtr-remarks').loadGateObDisplay(pool,{
+        schoolId:req.auth.schoolId,staffUserId:teacher.rows[0].user_id,schoolDate,history:history.rows,
+        movement:{eventType:decision.eventType,occurredAt:now}
+      });
+      obContext=authorization.context;
+      obDisplay=authorization.requests;
+    }catch(error){console.error('Gate OB preview:',error.code||error.name||'unknown');}
+    let dtrProposal={status:'REVIEW_REQUIRED'},existingEntries=[];
+    try{
+      const entries=await pool.query(`SELECT dtr_slot AS slot,
+        to_char(occurred_at AT TIME ZONE 'Asia/Manila','HH24:MI') AS time
+        FROM staff_attendance_events WHERE school_id=$1 AND staff_user_id=$2 AND school_date=$3::date
+        AND event_kind='DTR_SLOT' AND verification_status='VERIFIED' ORDER BY occurred_at`,
+        [req.auth.schoolId,teacher.rows[0].user_id,schoolDate]);
+      existingEntries=entries.rows;
+      const proposal={eventId:'preview',eventType:decision.eventType,time:localTime};
+      dtrProposal=await require('./staff-gate-dtr-auto').autoRecordVerifiedGateDtr(pool,{
+        schoolId:req.auth.schoolId,staffUserId:teacher.rows[0].user_id,schoolDate,
+        gateEventId:proposal.eventId,occurredAt:now
+      },proposal);
+    }catch(error){console.error('Gate DTR preview:',error.code||error.name);}
     // AM/PM is a descriptive gate-time label, NOT a DTR slot assignment.
     const half=Number(localTime.slice(0,2))<12?'AM':'PM';
     return res.json({status:'READY',eventType:decision.eventType,
       label:half+' '+(decision.eventType==='TIME_IN'?'Time-In':'Time-Out'),
-      localTime,schoolDate,recordingTarget:'PHYSICAL_GATE',
-      canConfirmMissingReturnExit:history.rows.length===2&&decision.eventType==='TIME_IN',
+      localTime,schoolDate,dtrProposal,existingEntries,department:teacher.rows[0].department,recordingTarget:'PHYSICAL_GATE',obContext,obDisplay,
+      canConfirmMissingReturnExit:decision.eventType==='TIME_IN'&&
+        require('./ob-dtr-remarks').canConfirmMissingReturnExit(history.rows,obDisplay),
       note:'Gate movement only. Official DTR slots and approved OB are evaluated separately.'});
   }catch(err){
     console.error('Gate event preview failed:',err.message);
@@ -2636,14 +2710,25 @@ app.post('/api/gate/teacher-auto-event', authenticateSchoolClient, requireSchool
       } catch (lookupError) {
         console.error('Gate-to-DTR retry lookup:',lookupError.code||lookupError.name||'unknown');
       }
+      let gateClassification=classifyGateRecord({autoDtr});
+      try {
+        await client.query('SAVEPOINT retry_gate_classification');
+        const stored=await loadSavedGateClassification(client,{schoolId:req.auth.schoolId,gateEventId:prior.eventId});
+        if(stored&&stored.dtrStatus===gateClassification.dtrStatus)gateClassification=stored;
+        await client.query('RELEASE SAVEPOINT retry_gate_classification');
+      }catch(error){
+        await client.query('ROLLBACK TO SAVEPOINT retry_gate_classification');
+        await client.query('RELEASE SAVEPOINT retry_gate_classification');
+        console.error('Gate classification retry:',error.code||error.name||'unknown');
+      }
       await client.query('COMMIT');
       return res.status(200).json({event:{eventId:prior.eventId,
         eventType:prior.gateDirection==='IN'?'TIME_IN':'TIME_OUT',occurredAt:prior.occurredAt},
         teacherName:teacher.rows[0].display_name,recordingTarget:'PHYSICAL_GATE',
-        autoDtr,alreadyRecorded:true});
+        autoDtr,gateClassification,alreadyRecorded:true});
     }
-    const clock=await client.query(`SELECT clock_timestamp() AS occurred_at,
-      to_char(clock_timestamp() AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS school_date`);
+    const clock=await client.query(`SELECT occurred_at,to_char(occurred_at AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS school_date
+      FROM (SELECT clock_timestamp() AS occurred_at) capture`);
     const occurredAt=clock.rows[0].occurred_at,schoolDate=clock.rows[0].school_date;
     const calendar=await client.query(`SELECT exception_type,dismissal_time FROM school_calendar_exceptions
       WHERE school_id=$1 AND calendar_date=$2::date`,[req.auth.schoolId,schoolDate]);
@@ -2679,6 +2764,20 @@ app.post('/api/gate/teacher-auto-event', authenticateSchoolClient, requireSchool
     if(confirmedMissingReturnExit&&(history.rows.length!==2||decision.eventType!=='TIME_IN'||expectedGateEventType!=='TIME_IN')){
       await client.query('ROLLBACK');return res.status(409).json({error:'Exit confirmation no longer matches the gate history. Rescan the badge.',status:'PREVIEW_CHANGED'});
     }
+    if(confirmedMissingReturnExit){
+      // Recheck OB authorization in the write transaction; a stale or modified
+      // browser must not convert an expected OB return into a second exit.
+      await require('./attendance-authorization-conflicts').lockStaffAuthorization(client,req.auth.schoolId,teacherId);
+      const {loadGateObDisplay,canConfirmMissingReturnExit}=require('./ob-dtr-remarks');
+      const authorization=await loadGateObDisplay(client,{
+        schoolId:req.auth.schoolId,staffUserId:teacherId,schoolDate,history:history.rows,
+        movement:{eventType:decision.eventType,occurredAt}
+      });
+      if(!canConfirmMissingReturnExit(history.rows,authorization.requests)){
+        await client.query('ROLLBACK');
+        return res.status(409).json({error:'An approved OB departure may be awaiting a return. Rescan and record the OB return, or request authorized gate review.',status:'OB_RETURN_REQUIRED'});
+      }
+    }
     const recordedEventType=confirmedMissingReturnExit?'TIME_OUT':decision.eventType;
     // A double scan must never be mistaken for an actual return or departure.
     // Deliberate movements within this conservative interval require review.
@@ -2709,21 +2808,51 @@ app.post('/api/gate/teacher-auto-event', authenticateSchoolClient, requireSchool
     // inferred lunch punch, OB approval, absence, or overwritten slot.
     // SAVEPOINT ensures a projection failure cannot discard the real gate scan.
     let autoDtr={status:'REVIEW_REQUIRED',reason:'AUTO_MATCH_UNAVAILABLE'};
+    let obContext=null;
+    try {
+      await client.query('SAVEPOINT gate_ob_context');
+      await require('./attendance-authorization-conflicts').lockStaffAuthorization(client,req.auth.schoolId,teacherId);
+      obContext=await require('./ob-dtr-remarks').loadObGateContext(client,{
+       schoolId:req.auth.schoolId,staffUserId:teacherId,schoolDate,history:history.rows,movement:savedEvent
+      });
+      await client.query('RELEASE SAVEPOINT gate_ob_context');
+    }catch(error){
+      await client.query('ROLLBACK TO SAVEPOINT gate_ob_context');
+      await client.query('RELEASE SAVEPOINT gate_ob_context');
+      console.error('Gate OB context:',error.code||error.name||'unknown');
+    }
     try {
       await client.query('SAVEPOINT auto_gate_dtr');
-      autoDtr=await require('./staff-gate-dtr-auto').autoRecordVerifiedGateDtr(client,{
-        schoolId:req.auth.schoolId,staffUserId:teacherId,gateEventId:eventId,
-        occurredAt:savedEvent.occurredAt,schoolDate,actorUserId:req.auth.userId
-      });
+      autoDtr=obContext?{status:'REVIEW_REQUIRED',reason:'OB_GATE_MOVEMENT'}:
+        await require('./staff-gate-dtr-auto').autoRecordVerifiedGateDtr(client,{
+          schoolId:req.auth.schoolId,staffUserId:teacherId,gateEventId:eventId,
+          occurredAt:savedEvent.occurredAt,schoolDate,actorUserId:req.auth.userId
+        });
       await client.query('RELEASE SAVEPOINT auto_gate_dtr');
     } catch (autoError) {
       await client.query('ROLLBACK TO SAVEPOINT auto_gate_dtr');
       await client.query('RELEASE SAVEPOINT auto_gate_dtr');
       console.error('Gate-to-DTR review fallback:',autoError.code||autoError.name||'unknown');
     }
+    let gateClassification=classifyGateRecord({autoDtr,obContext});
+    try {
+      await client.query('SAVEPOINT gate_record_classification');
+      await require('./attendance-authorization-conflicts').lockStaffAuthorization(client,req.auth.schoolId,teacherId);
+      const leaveContext=await loadLeaveGateContext(client,{schoolId:req.auth.schoolId,
+        staffUserId:teacherId,schoolDate,occurredAt:savedEvent.occurredAt});
+      gateClassification=classifyGateRecord({autoDtr,obContext,leaveContext});
+      await saveGateClassification(client,{schoolId:req.auth.schoolId,actorUserId:req.auth.userId,
+        gateEventId:eventId,classification:gateClassification});
+      await client.query('RELEASE SAVEPOINT gate_record_classification');
+    }catch(error){
+      await client.query('ROLLBACK TO SAVEPOINT gate_record_classification');
+      await client.query('RELEASE SAVEPOINT gate_record_classification');
+      gateClassification=classifyGateRecord({autoDtr});
+      console.error('Gate classification fallback:',error.code||error.name||'unknown');
+    }
     await client.query('COMMIT');
     return res.status(201).json({event:savedEvent,teacherName:teacher.rows[0].display_name,
-      schoolDate,recordingTarget:'PHYSICAL_GATE',autoDtr});
+      schoolDate,recordingTarget:'PHYSICAL_GATE',autoDtr,obContext,gateClassification});
   }catch(err){
     await client.query('ROLLBACK').catch(()=>{});
     console.error('Automatic staff gate event:',err.message);
@@ -3485,13 +3614,19 @@ app.get('/api/periods', authenticateSchoolClient, requireSchoolRoles('SCHOOL_ADM
       "COALESCE(assignment.\"assignedDepartmentId\",p.department_id) AS \"departmentId\"," +
       "COALESCE(assigned_department.department_name,d.department_name,'Unassigned') AS \"departmentName\"," +
       "assignment.\"assignedTeacherUserId\",assignment.\"assignedTeacherName\"," +
+      "assignment.\"regularTeacherUserId\",assignment.\"regularTeacherName\",assignment.\"weeklyCovers\"," +
       "to_char(p.start_time,'HH24:MI') AS \"startTime\",to_char(p.end_time,'HH24:MI') AS \"endTime\",p.grace_minutes AS \"graceMinutes\"," +
       "COALESCE((SELECT array_agg(d.weekday ORDER BY d.weekday) FROM class_period_days d WHERE d.school_id=p.school_id AND d.period_id=p.period_id),'{}') AS weekdays," +
       "to_char(p.effective_from,'YYYY-MM-DD') AS \"effectiveFrom\",to_char(p.effective_to,'YYYY-MM-DD') AS \"effectiveTo\" " +
       "FROM class_periods p " +
       "LEFT JOIN school_departments d ON d.school_id=p.school_id AND d.department_id=p.department_id " +
       "LEFT JOIN LATERAL (" +
-      "SELECT COALESCE(ts.substitute_teacher_user_id,a.teacher_user_id) AS \"assignedTeacherUserId\"," +
+      "SELECT a.teacher_user_id AS \"regularTeacherUserId\",original.display_name AS \"regularTeacherName\"," +
+      "COALESCE((SELECT json_agg(json_build_object('teacherId',c.substitute_teacher_user_id,'name',u.display_name,'start',c.start_date,'end',c.end_date) ORDER BY c.created_at DESC) " +
+      "FROM teacher_period_substitutions c JOIN school_users u ON u.school_id=c.school_id AND u.user_id=c.substitute_teacher_user_id " +
+      "WHERE c.school_id=a.school_id AND c.period_id=a.period_id AND c.original_teacher_user_id=a.teacher_user_id AND c.status='ACTIVE' " +
+      "AND c.start_date <= date_trunc('week',$2::date)::date+6 AND c.end_date >= date_trunc('week',$2::date)::date),'[]'::json) AS \"weeklyCovers\"," +
+      "COALESCE(ts.substitute_teacher_user_id,a.teacher_user_id) AS \"assignedTeacherUserId\"," +
       "COALESCE(substitute.display_name,original.display_name) AS \"assignedTeacherName\"," +
       "COALESCE(substitute.department_id,original.department_id) AS \"assignedDepartmentId\" " +
       "FROM teacher_period_assignments a " +
@@ -4041,8 +4176,8 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
         // direction and occurrence time. Never derive from browser state.
         await client.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',
           [String(req.auth.schoolId),'STUDENT_GATE:'+String(event.studentId)]);
-        const clock=await client.query(`SELECT clock_timestamp() AS occurred_at,
-          to_char(clock_timestamp() AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS school_date`);
+        const clock=await client.query(`SELECT occurred_at,to_char(occurred_at AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS school_date
+      FROM (SELECT clock_timestamp() AS occurred_at) capture`);
         event.occurredAt=clock.rows[0].occurred_at.toISOString();
         event.schoolDate=clock.rows[0].school_date;
         const prior=await client.query(`SELECT event_type AS "eventType",
@@ -4089,7 +4224,7 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
       }
       const calendarResult = await client.query(
         `SELECT exception_id AS "exceptionId",exception_type AS type,dismissal_time AS "dismissalTime",
-                suspension_time AS "suspensionTime",updated_at AS "appliedAt"
+                resumption_time AS "resumptionTime",suspension_time AS "suspensionTime",updated_at AS "appliedAt"
          FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date=$2::date`,
         [req.auth.schoolId,event.schoolDate]);
       const calendarException = calendarResult.rows[0];
@@ -4102,7 +4237,7 @@ app.post('/api/sync/events', authenticateSchoolClient, requireSchoolClient, asyn
       if (exceptionAppliedBeforeEvent && calendarException?.type === 'CLASS_SUSPENSION' && ['CLASS','ADVISORY'].includes(event.attendanceScope)) {
         const suspTime = calendarException.suspensionTime ? String(calendarException.suspensionTime).slice(0,5) : null;
         const eventClock = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Manila',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(event.occurredAt));
-        if (!suspTime || eventClock >= suspTime) {
+        if ((!suspTime || eventClock >= suspTime)&&(!calendarException.resumptionTime||eventClock<String(calendarException.resumptionTime).slice(0,5))) {
           results.push({eventId:event.eventId,status:'REJECTED',reason:'Classes are suspended on this date.'});
           continue;
         }
@@ -4586,6 +4721,9 @@ async function start() {
       console.log('Attendance API in secure read-only cutover maintenance mode'));
     return;
   }
+  const refreshSuspensions=singleFlight(()=>require('./suspension-policy').refreshIndefinite(pool));
+  await refreshSuspensions();
+  setInterval(()=>refreshSuspensions().catch(error=>console.error('Suspension calendar refresh:',error.code)),86400000).unref();
   // Safe read-only connectivity probe; never switches or writes to the target.
   void runSupabasePreflight().catch(() => console.warn('[Supabase preflight] probe_unavailable'));
 
@@ -4601,6 +4739,15 @@ async function start() {
   await checkTeacherReturns();
   const teacherReturnTimer = setInterval(() => { void checkTeacherReturns(); }, 60 * 1000);
   teacherReturnTimer.unref();
+  // Automatically reconcile eligible existing pending OB/Leave applications with missing substitute offers.
+  const { reconcilePendingProvisionalCoverage } = require('./coverage-acknowledgment');
+  await reconcilePendingProvisionalCoverage(pool)
+    .then(r => {
+      if (r && (r.offersQueued || r.staleClosed)) {
+        console.log(`Reconciled provisional class coverage: ${r.offersQueued} offer(s) queued, ${r.staleClosed} stale closed.`);
+      }
+    })
+    .catch(err => console.error('Provisional class coverage reconciliation failed:', err.code || err.name || 'UNKNOWN'));
   // Student QR credentials and photo columns are maintained by versioned migrations.
   await fsp.mkdir(STUDENT_PHOTO_ROOT, { recursive: true });
   app.listen(port, '0.0.0.0', () => console.log(`Attendance API listening on ${port} (roles-sf2-workflow-responsive-2026-11-11)`));

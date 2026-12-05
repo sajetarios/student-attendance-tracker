@@ -1,0 +1,46 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {defaultPolicy,statusFor,snapshot,applyChange,inventory,validateSettings,createHelpGovernance}=require('../help-governance');
+const catalog=require('../public/attendigo-help-topics');
+const fs=require('node:fs');
+test('reviewed baseline is tied to the deployed sources and invalid guides cannot be approved',()=>{
+ const p=defaultPolicy(), topic=inventory.find(t=>t.id==='dtr');
+ assert.ok(topic.valid);
+ assert.equal(statusFor({...topic,valid:false},p),'invalid');
+ assert.equal(statusFor({...topic,reviewed:false},p),'review');
+ assert.equal(statusFor(topic,{...p,mode:'manual'}),'review');
+ const approved=applyChange(p,{action:'approve',topicId:topic.id,fingerprint:topic.fingerprint,reviewed:true});
+ assert.equal(statusFor(topic,approved),'active');
+ assert.equal(statusFor({...topic,fingerprint:'new',reviewed:false},approved),'review');
+ assert.equal(applyChange(p,{action:'approve',topicId:topic.id,fingerprint:'old',reviewed:true}),null);
+ const retired=applyChange(approved,{action:'retire',topicId:topic.id,fingerprint:topic.fingerprint});
+ assert.equal(statusFor(topic,retired),'retired');
+ assert.equal(statusFor(topic,applyChange(retired,{action:'restore',topicId:topic.id,fingerprint:topic.fingerprint})),topic.reviewed?'active':'review');
+ assert.equal(snapshot(p).revision,catalog.revision);
+ assert.equal(new Set(inventory.map(t=>t.id)).size,catalog.topics.length);
+ assert.ok(inventory.every(t=>t.valid),'Each currently published topic requires structural validation');
+});
+test('provider settings are constrained and governance routes use both platform guards',async()=>{
+ assert.equal(validateSettings({mode:'hybrid',aiEnabled:true,provider:'custom',dailyLimit:100}),null);
+ assert.equal(validateSettings({mode:'hybrid',aiEnabled:true,provider:'cloudflare',dailyLimit:501}),null);
+ assert.equal(validateSettings({mode:'hybrid',aiEnabled:true,provider:'cloudflare',dailyLimit:100,model:'../../unsafe'}),null);
+ const registry=[],auth=()=>{},admin=()=>{};
+ let policy={};
+ const pool={query:async()=>({rows:[{version:1,policy}],rowCount:1})};
+ const gov=createHelpGovernance(pool);
+ gov.register({get:(...args)=>registry.push(args),put:(...args)=>registry.push(args)},{authenticatePlatform:auth,requirePlatformAdmin:admin},()=>null);
+ assert.equal(registry.length,2);
+ registry.forEach(route=>{assert.equal(route[0],'/api/platform/help-center');assert.equal(route[1],auth);assert.equal(route[2],admin);});
+ const staff=await gov.staff('TEACHER');
+ assert.ok(!staff.activeIds.includes('form48-admin'));
+ assert.ok(!staff.activeIds.includes('school-settings'));
+ const dtr=inventory.find(t=>t.id==='dtr');
+ assert.equal(staff.activeIds.includes('dtr'),dtr.reviewed,'Changed release fingerprints must require review, not auto-approval');
+ // Simulate explicit approval of this exact guide revision; never change the deployed manifest.
+ policy=applyChange(defaultPolicy(),{action:'approve',topicId:'dtr',fingerprint:dtr.fingerprint,reviewed:true});
+ const reviewedStaff=await gov.staff('TEACHER');
+ assert.ok(reviewedStaff.activeIds.includes('dtr'));
+ assert.ok(!reviewedStaff.activeIds.includes('form48-admin'));
+ assert.ok(!reviewedStaff.activeIds.includes('school-settings'));
+ assert.match(fs.readFileSync('migrations/108_help_governance.sql','utf8'),/ENABLE ROW LEVEL SECURITY/);
+});

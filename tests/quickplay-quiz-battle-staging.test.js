@@ -78,7 +78,7 @@ test('student, teacher, and migration assets are connected in staging',()=>{
   const student=fs.readFileSync(path.join(root,'public/student-portal.html'),'utf8');
   const game=fs.readFileSync(path.join(root,'public/quickplay-staging.js'),'utf8');
   const studentGame=fs.readFileSync(path.join(root,'public/quickplay-student-staging.js'),'utf8');
-  const migration=fs.readFileSync(path.join(root,'migrations/108_quickplay_quiz_battle.sql'),'utf8');
+  const migration=fs.readFileSync(path.join(root,'migrations/111_quickplay_quiz_battle.sql'),'utf8');
   const migrationRunner=fs.readFileSync(path.join(root,'scripts/migrate.js'),'utf8');
   assert.match(teacher,/quickplay-quiz-battle-staging\.js/);
   assert.match(student,/quickplay-student-staging\.js\?v=\d+/);
@@ -86,7 +86,7 @@ test('student, teacher, and migration assets are connected in staging',()=>{
   assert.match(studentGame,/function quizMarkup/);
   assert.match(migration,/quickplay_live_sessions_kind_check/);
   assert.match(migration,/question_started_at/);
-  assert.match(migrationRunner,/108_quickplay_quiz_battle\.sql/);
+  assert.match(migrationRunner,/111_quickplay_quiz_battle\.sql/);
 });
 
 test('anonymous leaderboard ranks ties, hides student identifiers, and retains personal rank',()=>{
@@ -122,7 +122,7 @@ test('Quiz Studio has an adaptive workspace, private answer cards, and multi-pag
  assert.match(script,/group\.kind==='text'\?10:5/);
  assert.match(script,/state\.review\?'qb-private-choices':'qb-option-preview'/);
  assert.match(script,/state\.review\?' data-correct=/);
- assert.match(css,/grid-template-areas:"workspace summary" "review summary"/);
+ assert.match(css,/grid-template-areas:"workspace summary" "review review"/);
 });
 
 test('PDF question count is visible from upload onward and fresh online assets bypass stale cache',()=>{
@@ -131,13 +131,17 @@ test('PDF question count is visible from upload onward and fresh online assets b
  assert.match(script,/steps\+\(step<4\?settings:''\)/);
  assert.match(script,/Cloudflare · One-click generation/);
  assert.match(script,/data-qb-count/);
- assert.match(portal,/quickplay-quiz-battle-staging\.js\?v=18/);
+ assert.ok(Number(portal.match(/quickplay-visual-pdf-staging\.js\?v=(\d+)/)?.[1])>=10,'load the smart-crop engine or newer');
+ assert.ok(Number(portal.match(/quickplay-quiz-battle-staging\.js\?v=(\d+)/)?.[1])>=24,'load the smart-crop review interface or newer');
+ assert.match(script,/quickplay-quiz-battle-staging\.css\?v=17/);
+ const cacheRelease=sw.match(/const CACHE = "attendigo-v(\d+)-[a-z0-9-]+";/);
+ assert.ok(cacheRelease&&Number(cacheRelease[1])>=538,"QuickPlay requires a versioned cache at release 538 or newer");
  const gate=sw.indexOf('if (/^\\/quickplay-');
  const fallback=sw.indexOf('caches.match(request).then(cached');
  assert.ok(gate>=0&&fallback>gate,'QuickPlay refresh must run before generic cache-first handler');
- const section=sw.slice(gate,sw.indexOf('// Never send, cache',gate));
+ const section=sw.slice(gate,sw.indexOf('// Native iOS form styling',gate));
  assert.match(section,/fetch\(request, \{ cache: "no-store" \}\)/);
  assert.match(section,/caches\.match\(request\)/);
  assert.doesNotMatch(section,/ignoreSearch/);
- assert.match(sw,/classroom-toolkit\.js\?v=5/);
+ assert.match(sw,/classroom-toolkit\.js\?v=8/);
 });

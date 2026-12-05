@@ -139,3 +139,43 @@ test('reviewed historical departure and documented lunch return are not open exc
  assert.equal(review(early).reviewCount,1,'An unrelated morning boundary anomaly remains open');
  assert.equal(result.verifiedGateEvents,3,'Resolved physical scan remains in the scan count');
 });
+
+test('valid overnight authorization and correctly paired morning OB do not create a gate exception',()=>{
+ const input={gate:[gate('teacher1','TIME_IN','07:02'),gate('teacher1','TIME_OUT','09:01'),gate('teacher1','TIME_IN','09:29')],
+  dtr:[dtr('teacher1','AM_IN','07:02')],
+  ob:[{staffUserId:'teacher1',start:'00:00',end:'00:02',crossDay:true,startLocal:'2026-11-19 23:30',endLocal:'2026-11-20 00:02',completionStatus:'PENDING_HEAD'},
+      {staffUserId:'teacher1',start:'08:28',end:'10:28',crossDay:false,startLocal:'2026-11-20 08:28',endLocal:'2026-11-20 10:28',completionStatus:'PENDING_HEAD'},
+      {staffUserId:'teacher1',start:'20:05',end:'22:21',crossDay:false}]};
+ const result=review(input);
+ assert.equal(result.reviewCount,0);
+ assert.equal(result.pendingCount,1,'Unverified DTR slots remain distinct from OB follow-up');
+ assert.ok(!result.items[0].review.includes('OB_INTERVAL_AMBIGUOUS'));
+ assert.equal(result.items[0].crossDayObIntervals[0].startLocal,'2026-11-19 23:30');
+ assert.equal(result.items[0].crossDayObIntervals[0].endLocal,'2026-11-20 00:02');
+ assert.equal(result.items[0].obFollowUp.length,2);
+ assert.equal(result.items[0].obFollowUp[0].completionStatus,'PENDING_HEAD');
+ assert.equal(result.items[0].gateCount,3);
+ assert.equal(result.items[0].dtrCount,1);
+ assert.equal(result.safeToApply,false);
+ const malformed=review({...input,ob:[{...input.ob[0],end:'00:00'},...input.ob.slice(1)]});
+ assert.equal(malformed.reviewCount,1);assert.ok(malformed.items[0].review.includes('OB_INTERVAL_AMBIGUOUS'));
+ const inconsistent=review({...input,gate:[...input.gate.slice(0,2),gate('teacher1','TIME_OUT','09:29')]});
+ assert.equal(inconsistent.reviewCount,1);assert.ok(inconsistent.items[0].review.includes('GATE_HISTORY_AMBIGUOUS'));
+ const delayed=review({...input,gate:[...input.gate.slice(0,2),gate('teacher1','TIME_IN','11:45')]});
+ assert.equal(delayed.reviewCount,1);assert.ok(delayed.items[0].review.includes('OB_RETURN_AFTER_APPROVED_END_REVIEW'));
+});
+test('fully recorded DTR and valid overnight authorization are informational, not missing times',()=>{
+ const result=review({gate:[gate('teacher1','TIME_IN','07:30'),gate('teacher1','TIME_OUT','12:00'),gate('teacher1','TIME_IN','13:00'),gate('teacher1','TIME_OUT','17:00')],
+  dtr:[dtr('teacher1','AM_IN','07:30'),dtr('teacher1','AM_OUT','12:00'),dtr('teacher1','PM_IN','13:00'),dtr('teacher1','PM_OUT','17:00')],
+  ob:[{staffUserId:'teacher1',start:'00:00',end:'00:02',crossDay:true,completionStatus:'VERIFIED'}]});
+ assert.equal(result.reviewCount,0);assert.equal(result.pendingCount,0);
+ assert.equal(result.infoCount,1);assert.equal(result.items[0].obFollowUp[0].completionStatus,'VERIFIED');
+});
+
+test('an offline-only employee appears with the exact observation until reviewed',()=>{
+ const result=review({offline:[{staffUserId:'teacher1',eventId:'observation',reason:'Clock requires review'}]});
+ assert.equal(result.reviewCount,1);
+ assert.equal(result.items[0].offlineObservations[0].eventId,'observation');
+ assert.equal(result.items[0].dtrCount,0);
+ assert.equal(review({offline:[]}).reviewCount,0);
+});

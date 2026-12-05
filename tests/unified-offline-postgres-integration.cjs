@@ -11,6 +11,7 @@ const { createAuthMiddleware } = require('../auth-middleware');
 const { registerAuthRoutes } = require('../auth-routes');
 const { registerGateOfflineRoutes } = require('../gate-offline-routes');
 const { registerOfflineSyncRoutes, manilaDate } = require('../offline-sync-routes');
+const { registerClassQrRoutes } = require('../class-qr-routes');
 const { registerManualAttendanceRoutes } = require('../manual-attendance-routes');
 const { registerClassFinalizationRoutes } = require('../class-finalization-routes');
 const { verifyOfflineLease } = require('../offline-authorization-lease');
@@ -159,6 +160,7 @@ async function main() {
     registerAuthRoutes(app, pool);
     registerGateOfflineRoutes(app, pool, auth);
     registerOfflineSyncRoutes(app, pool, auth);
+    registerClassQrRoutes(app, pool, auth);
     registerManualAttendanceRoutes(app, pool, auth);
     registerClassFinalizationRoutes(app, pool, auth);
 
@@ -544,6 +546,15 @@ async function main() {
     const latencies = [];
     const loadTasks = [];
     const cpuBefore = process.cpuUsage();
+    let probeQueries = 0;
+    let peakConnections = 0;
+    const query = pool.query.bind(pool);
+    pool.query = (...args) => {
+      if (args[0] === 'SELECT 1') probeQueries++;
+      peakConnections = Math.max(peakConnections, pool.totalCount);
+      return query(...args);
+    };
+    const loadStart = performance.now();
 
     // 100 concurrent ETag 304 snapshot revalidations across 5 roles
     for (let i = 0; i < 100; i++) {
@@ -604,7 +615,6 @@ async function main() {
       })());
     }
 
-    const loadStart = performance.now();
     await Promise.all(loadTasks);
     const loadElapsedMs = Math.round(performance.now() - loadStart);
     const cpuDelta = process.cpuUsage(cpuBefore);
@@ -628,6 +638,8 @@ async function main() {
       signingProbeVerified: true,
       loadRequests: loadTasks.length,
       loadElapsedMs,
+      probeQueries,
+      peakConnections,
       p50LatencyMs: pct(0.5),
       p95LatencyMs: pct(0.95),
       p99LatencyMs: pct(0.99),
@@ -641,6 +653,30 @@ async function main() {
       losses: 0,
       rssMb
     }));
+
+    // A dropped response can be retried concurrently or after the teacher closes QR.
+    const { rows: [session] } = await pool.query(
+      `INSERT INTO class_qr_sessions(school_id, period_id, school_date, teacher_user_id, grade_level,
+         section, subject_name, starts_at, ends_at, closes_at, secret)
+       SELECT school_id, period_id, school_date+1, teacher_user_id, grade_level, section,
+         subject_name, now()-interval '1 minute', now()+interval '15 minutes', now()+interval '10 minutes', secret
+       FROM class_qr_sessions WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date
+       RETURNING session_id, secret`, [schoolA.schoolId, periodId, today]);
+    const token = crypto.createHmac('sha256', session.secret)
+      .update(session.session_id + ':' + Math.floor(Date.now()/60000)).digest('hex');
+    const retryCheckin = () => call('/api/class-qr/check-in', {
+      method:'POST', token:student2.token, body:{sessionId:session.session_id, token}
+    });
+    const attempts = await Promise.all([retryCheckin(),retryCheckin()]);
+    const accepted = attempts.find(x => x.status === 201);
+    assert.ok(accepted, JSON.stringify(attempts));
+    await pool.query('UPDATE class_qr_sessions SET closed_at=now() WHERE session_id=$1',[session.session_id]);
+    for (const replay of [attempts.find(x => x.status === 409), await retryCheckin()]) {
+      assert.ok(replay?.json.alreadyRecorded);
+      assert.equal(replay.json.status, accepted.json.status);
+      assert.equal(replay.json.checkedInAt, accepted.json.checkedInAt);
+    }
+    console.log('Concurrent and post-closure QR retries returned the original recorded status and time.');
   } finally {
     if (prevSigningKey === undefined) delete process.env.ATTENDIGO_OFFLINE_SIGNING_KEY;
     else process.env.ATTENDIGO_OFFLINE_SIGNING_KEY = prevSigningKey;

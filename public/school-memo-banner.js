@@ -25,7 +25,7 @@
   for(const url of previews.values())URL.revokeObjectURL(url);
   previews.clear();
  }
- let strip,panel,host,opener,manager,managerSearch;
+ let strip,panel,opener,manager,managerSearch;
  const find=(id)=>panel?.querySelector('[data-memo-id="'+id+'"]');
  const getHost=()=>document.querySelector('#schoolWorkspace')||document.querySelector('main');
  async function request(path,options={}){
@@ -96,7 +96,7 @@
   panel.querySelector('.attendigo-memo-list')?.replaceChildren();
   banner();
   if(opener?.isConnected&&!opener.closest('[hidden]'))opener.focus();
-  else strip?.querySelector('button')?.focus();
+  else if(!strip?.closest('[hidden]'))strip?.querySelector('button')?.focus();
  }
  function setActiveMemo(id){
   const card=find(id);
@@ -220,7 +220,7 @@
    const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
    const today=parts.year+'-'+parts.month+'-'+parts.day;
    const period=memo.endDate?memo.effectiveDate+' to '+memo.endDate:memo.effectiveDate+' (no end date recorded)';
-   const stateText=memo.archivedAt?'Archived':today<memo.effectiveDate?'Upcoming':memo.endDate&&today>memo.endDate?'Ended':'Active';
+   const stateText=memo.archivedAt?'Archived':memo.resumedOn&&today>memo.resumedOn?'Resumed':today<memo.effectiveDate?'Upcoming':memo.endDate&&today>memo.endDate?'Ended':'Active';
    details.append(make('span',null,'Effective '+period+' · '+stateText));
   }
   const calType=String(memo.calendarExceptionType||'').toUpperCase();
@@ -230,10 +230,12 @@
     h.AM_IN+'–'+h.AM_OUT+' / '+h.PM_IN+'–'+h.PM_OUT+
     ' (prescribed hours only; recorded punches unchanged)'));
   }else if(memo.classPeriodMinutes)details.append(make('span',null,'Teaching periods: '+memo.classPeriodMinutes.original+' → '+memo.classPeriodMinutes.adjusted+' minutes · No DTR changes'));
+  else if(memo.suspensionScope)details.append(make('span',null,memo.suspensionScope.toLowerCase()+' suspension'+(memo.policyStart?' from '+memo.policyStart:' · full day')+(memo.essentialPersonnel?' · You are assigned essential on-site duty':memo.workArrangement==='REMOTE'?' · remote work':'')+(memo.resumedOn?' · Resumes '+memo.resumedOn+(memo.resumedTime?' '+memo.resumedTime:''):!memo.endDate?' · Until lifted':'')));
   else if(calType==='CLASS_SUSPENSION')details.append(make('span',null,'Student class suspension'+(memo.suspensionTime?' from '+memo.suspensionTime:'')+' · Personnel DTR unchanged'));
   else if(calType==='SHORTENED_DAY')details.append(make('span',null,'Early dismissal'+(memo.dismissalTime?' at '+memo.dismissalTime:'')+' · Personnel DTR unchanged'));
   else if(calType==='CLOSED')details.append(make('span',null,'School closure / holiday directive'));
   else details.append(make('span',null,'Announcement only · No DTR changes'));
+  if(memo.correctionReason)details.append(make('span',null,'Corrected directive: '+memo.correctionReason+' · Original publication and acknowledgment history retained'));
   details.append(make('span',null,memo.filename?'Attachment: '+memo.filename:'No attachment'));
   record.append(details);
   const actions=make('div','attendigo-memo-actions');
@@ -260,9 +262,11 @@
    const report=make('p','attendigo-memo-receipts');
    show.addEventListener('click',()=>void receipts(memo,show,report));
    actions.append(show);
-   if(!memo.archivedAt){
+   if(memo.category==='CLASS_SUSPENSION'&&!memo.archivedAt&&!memo.resumedOn){
+    window.AttendigoPrincipalSuspension?.appendActions(actions,memo,()=>panel.querySelector('.attendigo-memo-create')?.click());
+   }else if(!memo.archivedAt){
     const isOperational=Boolean(memo.dtrHours||memo.classPeriodMinutes||calType);
-    if(isOperational){
+    if(isOperational&&!memo.suspensionScope){
      const rev=make('button','attendigo-memo-secondary','Revoke');rev.type='button';
      rev.addEventListener('click',()=>void revoke(memo,rev));actions.append(rev);
     }
@@ -291,7 +295,7 @@
   publisher.classList.add('attendigo-memo-embedded-publisher');
   manager.append(publisher);
   toolbar.after(manager);
-  create.addEventListener('click',()=>{view='create';render();publisher.querySelector('input[name="title"]')?.focus();});
+  create.addEventListener('click',()=>{const form=publisher.querySelector('form');if(form?.dataset.replaces){delete form.dataset.replaces;form.reset();form.elements.category.dispatchEvent(new Event('change'));}view='create';render();publisher.querySelector('input[name="title"]')?.focus();});
   actions.append(create,toolbar.querySelector('.attendigo-memo-refresh'));
   toolbar.append(actions);
   ensureArchiveFilter();
@@ -312,7 +316,7 @@
   if(!memo.effectiveDate)return 'Published';
   const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));
   const today=parts.year+'-'+parts.month+'-'+parts.day;
-  return today<memo.effectiveDate?'Upcoming':memo.endDate&&today>memo.endDate?'Past':'Active';
+  return memo.resumedOn&&today>memo.resumedOn?'Resumed':today<memo.effectiveDate?'Upcoming':memo.endDate&&today>memo.endDate?'Past':'Active';
  }
  function ensureArchiveFilter(){
   if(state.role==='PRINCIPAL'&&!statusFilter?.querySelector('option[value="archived"]')){
@@ -397,12 +401,12 @@
   finally{state.loading=false;}
  }
  function build(){
-  host=getHost();if(!host)return false;
+  const host=getHost();
+  const dashboard=document.querySelector('[data-school-memo-dashboard]');
+  if(!host||!dashboard)return false;
   if(strip&&panel){
-   if(!strip.isConnected||!panel.isConnected){
-    host.insertBefore(panel,host.firstChild);
-    host.insertBefore(strip,panel);
-   }
+   if(!panel.isConnected)host.prepend(panel);
+   if(!strip.isConnected)dashboard.prepend(strip);
    return true;
   }
   strip=make('aside','attendigo-memo-banner');strip.dataset.schoolMemoBanner='true';
@@ -453,9 +457,9 @@
   }
   allButton=make('button','attendigo-memo-view-all');allButton.type='button';allButton.append(make('strong',null,'View All Memoranda'),make('small',null,'Search publication history and available records'),make('span','attendigo-memo-row-arrow','›'));allButton.addEventListener('click',()=>openRepository(true));
   panel.append(heading,back,toolbar,status,repositoryTools,list,repositoryNav,allButton,footer);
-  // Inline adjacent to the school notice, inside each user's existing dashboard.
-  host.insertBefore(panel,host.firstChild);
-  host.insertBefore(strip,panel);
+  // The launcher follows dashboard visibility. Notifications can open the dialog from any view.
+  host.prepend(panel);
+  dashboard.prepend(strip);
   banner();return true;
  }
  async function open(id){

@@ -628,3 +628,260 @@
 #schoolHeadSignatoryCard .form48-schedule-actions{margin-top:14px;flex-wrap:wrap}
 #schoolHeadSignatoryCard input{width:100%;min-width:0;box-sizing:border-box}
 @media print{#schoolHeadSignatoryCard,#form48SignatoryShortcut{display:none!important}}
+
+
+/* Form 48 workspace: a single scoped screen presentation layer.
+   Container width, not viewport width, determines native field tracks. */
+@media screen {
+ body.portal-page #form48ReportCard[data-form48-tab]{
+  --f48-accent:#111e79;--f48-line:var(--ui-line,var(--border-color,#d8e1ee));--f48-panel:var(--ui-panel,var(--surface,#fff));--f48-muted:var(--ui-muted,var(--text-muted,#52647c));--f48-soft:var(--surface-secondary,#f4f6fa);
+  display:flex;flex-direction:column;gap:10px;min-width:0;max-width:100%;box-sizing:border-box;padding:clamp(12px,1.6vw,20px);container:form48 / inline-size;
+ }
+ #form48ReportCard[data-form48-tab]>*{min-width:0;max-width:100%;box-sizing:border-box}
+ body.portal-page #form48ReportCard[data-form48-tab]>.form48-heading{order:0;background:transparent;border:0;border-bottom:1px solid var(--f48-line);border-radius:0;padding:0 0 10px;margin:0;gap:10px!important}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-title-group{display:flex;align-items:center;gap:10px;flex:1 1 220px!important}
+ .form48-heading-mark{display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:9px;background:#111e79;color:#fff}
+ .form48-heading-mark svg{width:21px;height:21px}
+ body.portal-page #form48ReportCard[data-form48-tab]>.form48-heading h3{color:inherit!important;font-size:19px;font-weight:750;letter-spacing:-.025em;margin:0}
+ body.portal-page #form48ReportCard[data-form48-tab]>.form48-heading p{color:var(--f48-muted)!important;font-size:12px;line-height:1.4;margin:3px 0 0}
+ body.portal-page #form48ReportCard[data-form48-tab] #form48OpenHours{min-height:40px!important;min-block-size:40px!important;background:var(--f48-panel);color:inherit;border-color:var(--f48-line);padding:7px 12px!important}
+ #form48WorkspaceNav[hidden],#form48LeaveEntryToggle[hidden],#form48BatchEntry[hidden],#form48PreviewPages[hidden]{display:none!important}
+ body.portal-page #form48WorkspaceNav{order:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;border:1px solid var(--f48-line);border-radius:10px;background:var(--f48-soft)}
+ #form48ReportCard #form48WorkspaceNav button{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:44px;padding:6px 5px;font:inherit;font-size:12px;font-weight:700;line-height:1.2;color:inherit;background:transparent;border:0;border-radius:7px;box-shadow:none;cursor:pointer;transition:background .16s,color .16s}
+ #form48ReportCard #form48WorkspaceNav button[aria-pressed=true]{background:var(--f48-accent)!important;color:#fff!important;box-shadow:0 1px 3px #111e7926}
+ .form48-nav-icon{width:17px;height:17px;flex:none;display:grid;place-items:center}
+ .form48-nav-icon svg{width:100%;height:100%}
+ /* Native inputs retain their picker and never exceed the labelled track. */
+ body.portal-page #form48ReportCard[data-form48-tab] :is(form,fieldset,.form48-settings-grid,.form48-hour-inputs,.smart-attendance-hours-grid,.form48-batch-fields,.form48-person-fields,.form48-intelligence-controls,.smart-attendance-date-control,.smart-hours-preset,.form48-batch-chooser,.form48-settings-panel,.smart-attendance-hours-body,.form48-tools){
+  min-width:0!important;min-inline-size:0!important;max-width:100%!important;max-inline-size:100%!important;box-sizing:border-box;
+ }
+ body.portal-page #form48ReportCard[data-form48-tab] label:has(> :is(input:not([type=checkbox],[type=radio],[type=hidden]),select,textarea)){
+  display:grid;grid-template-columns:minmax(0,1fr);gap:5px;min-width:0!important;max-width:100%!important;font-size:12px;font-weight:650;overflow-wrap:anywhere;box-sizing:border-box;
+ }
+ body.portal-page #form48ReportCard[data-form48-tab] :is(input:not([type=checkbox],[type=radio],[type=hidden]),select,textarea){
+  display:block;position:static;box-sizing:border-box!important;width:100%!important;inline-size:100%!important;min-width:0!important;min-inline-size:0!important;
+  max-width:100%!important;max-inline-size:100%!important;min-height:44px!important;min-block-size:44px!important;height:auto!important;block-size:auto!important;
+  margin:0;padding:9px 10px;border:1px solid var(--f48-line);border-radius:8px;background:var(--f48-panel);color:inherit;font-size:16px!important;line-height:1.35;
+ }
+ body.portal-page #form48ReportCard[data-form48-tab] :is(input[type=date],input[type=time],input[type=month]){font-variant-numeric:tabular-nums;min-height:44px!important;max-width:100%!important}
+ body.portal-page #form48ReportCard[data-form48-tab] :is(input[type=date],input[type=time],input[type=month])::-webkit-date-and-time-value{min-width:0;min-inline-size:0;text-align:start;margin:0}
+ body.portal-page #form48ReportCard[data-form48-tab] :is(input[type=date],input[type=time],input[type=month])::-webkit-datetime-edit{min-width:0;padding:0}
+ body.portal-page #form48ReportCard[data-form48-tab] :is(input[type=date],input[type=time],input[type=month])::-webkit-calendar-picker-indicator{margin:0;padding:0}
+ body.portal-page #form48ReportCard[data-form48-tab] :is(button,select,input,summary):focus-visible{outline:2px solid #6388ec;outline-offset:2px}
+ body.portal-page #form48ReportCard[data-form48-tab] :is(.primary-button,.outline-button){box-sizing:border-box;min-width:0!important;max-width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere;font-size:12px;line-height:1.3;border-radius:8px;padding:8px 12px}
+ body.portal-page #form48ReportCard[data-form48-tab] .primary-button{background:var(--f48-accent);color:#fff!important;box-shadow:none}
+ body.portal-page #form48ReportCard[data-form48-tab] .outline-button{background:var(--f48-panel);border:1px solid var(--f48-line);color:inherit;box-shadow:none}
+ body.portal-page #form48ReportCard[data-form48-tab] button:disabled{opacity:.52;cursor:not-allowed}
+ /* Reports: compact shared search, structured roster, and explicit batch actions. */
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48FilterForm{order:2;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:0;gap:8px;align-items:end}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48FilterForm>label{grid-column:auto}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48FilterForm>button{width:100%;min-width:0}
+ body.portal-page #form48ReportCard[data-form48-tab]>.form48-tools{order:3;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;margin:0;gap:8px}
+ body.portal-page #form48ReportCard[data-form48-tab]>.form48-tools>button{width:auto;align-self:end}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48BatchPanel{order:4;margin:0;padding:0;border:1px solid var(--f48-line);border-radius:10px;background:var(--f48-panel)}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px 12px;border-bottom:1px solid var(--f48-line)}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-heading>div{min-width:0;flex:1 1 180px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-heading h4{font-size:15px;margin:0;line-height:1.3}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-heading p{font-size:12px;color:var(--f48-muted);margin:3px 0 0;line-height:1.4}
+ .form48-batch-entry{padding:10px 12px;min-width:0}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-pick{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-pick button{min-height:38px;font-size:12px}
+ #form48BatchCount{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-staff{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;padding:0 6px;max-height:252px;border:1px solid var(--f48-line);border-radius:8px;overflow-y:auto;overscroll-behavior:contain}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-staff label{display:flex;align-items:center;gap:8px;min-height:46px;padding:6px;border-bottom:1px solid var(--f48-line);border-radius:0;box-sizing:border-box;min-width:0;cursor:pointer}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-staff label:has(input:checked){background:var(--f48-soft)}
+ .form48-person-label{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+ .form48-person-label strong{font-size:13px;font-weight:650;line-height:1.3;overflow-wrap:anywhere}
+ .form48-person-label small{font-size:11px;color:var(--f48-muted);line-height:1.25}
+ .form48-person-status{font-size:11px;white-space:nowrap;color:var(--f48-muted);flex:none}
+ .form48-person-status[data-status=review]{color:#99610a}
+ .form48-person-status[data-status=ready]{color:#167446}
+ html[data-ui-theme=dark] .form48-person-status[data-status=review]{color:#ffd283}
+ html[data-ui-theme=dark] .form48-person-status[data-status=ready]{color:#8fe3b3}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0 0;position:static;padding:0;background:transparent}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-actions button{width:100%}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-attest{font-size:12px;line-height:1.5;min-width:0}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-leave-records{padding:10px 12px;margin:0;border:0}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-leave-records>.form48-batch-pick{justify-content:space-between}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-leave-record{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-leave-record>span{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48BatchStatus{order:5;margin:0;font-size:12px;line-height:1.45;color:var(--f48-muted);overflow-wrap:anywhere}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48BatchStatus:empty{display:none}
+ body.portal-page #form48ReportCard[data-form48-tab] :is(#form48BatchStatus,#form48Feedback).is-error{color:#bd2424}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48Feedback{order:6;margin:0;color:var(--f48-muted);font-size:12px}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48SummaryStrip{order:7;margin:0;gap:8px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-kpi{padding:9px;gap:3px;border-radius:8px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-kpi strong{font-size:21px}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48PreviewToolbar{order:8;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0;padding:8px 0;border-top:1px solid var(--f48-line)}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48PreviewToolbar[hidden]{display:none!important}
+ .form48-preview-pages{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 210px}
+ #form48ReportCard .form48-preview-pages button{flex:none;min-width:36px!important;padding:5px 10px;font-size:20px}
+ #form48PreviewPosition{flex:1;font-size:12px;text-align:center;overflow-wrap:anywhere}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48PrintArea{order:9;margin:0;padding:12px;background:var(--f48-soft);max-height:min(72vh,740px);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+ #form48ReportCard #form48PrintArea[data-form48-paged=true]>.form48-batch-sheet:not([data-form48-visible=true]){display:none}
+ #form48ReportCard #form48PrintArea .form48-batch-sheet{margin:0}
+ /* Review and configuration: full-width groups; do not nest four time inputs in a half-width fieldset. */
+ body.portal-page #form48ReportCard[data-form48-tab]>.form48-extra-heading{order:10;margin:0;padding:0;border:0;font-size:14px;display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48DailyInsights{order:11;margin:0}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48AdvancedSettings{order:12;margin:0}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48GateIntelligence{order:13;margin:0}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48SignatoryHome{order:14}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48SignatoryShortcut{order:16;margin:0}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48SchoolSignatories{order:15;margin:0}
+ body.portal-page #form48ReportCard[data-form48-tab] :is(.form48-gate-intelligence,.form48-advanced-wrapper,.form48-daily-insights,.form48-schedule-details){margin:0;border:1px solid var(--f48-line);border-radius:10px;background:var(--f48-panel);overflow:visible;min-width:0}
+ body.portal-page #form48ReportCard[data-form48-tab] :is(.form48-gate-intelligence,.form48-advanced-wrapper,.form48-daily-insights,.form48-schedule-details)>summary{display:flex!important;align-items:center!important;justify-content:space-between;flex-wrap:wrap;gap:5px 10px;padding:10px 12px!important;min-height:44px;box-sizing:border-box;font-size:13px;font-weight:700;line-height:1.4;border:0;margin:0;background:transparent;cursor:pointer}
+ body.portal-page #form48ReportCard[data-form48-tab] :is(.form48-gate-intelligence,.form48-advanced-wrapper,.form48-daily-insights,.form48-schedule-details)>summary small{font-size:11px;font-weight:500;color:var(--f48-muted);min-width:0;max-width:100%;overflow-wrap:anywhere}
+ body.portal-page #form48ReportCard[data-form48-tab] :is(#form48ReportSettings,.form48-school-signatory-content,.form48-intelligence-body){padding:12px;margin:0;border:0;border-top:1px solid var(--f48-line);border-radius:0;background:transparent}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-signer{border:0;padding:0}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-signatory-fields{grid-template-columns:minmax(0,1fr)}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-person-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-settings-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:8px 0}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-settings-grid>fieldset{margin:0;padding:10px;min-width:0;max-width:100%;border:1px solid var(--f48-line);border-radius:8px;box-sizing:border-box}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-settings-grid>fieldset legend{max-width:100%;overflow-wrap:anywhere}
+ body.portal-page #form48ReportCard[data-form48-tab] :is(.form48-hour-inputs,.smart-attendance-hours-grid){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-weekdays{display:flex;flex-wrap:wrap;gap:6px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-weekdays label{display:flex;align-items:center;gap:5px;padding:5px 8px;min-height:34px;border:1px solid var(--f48-line);border-radius:7px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-schedule-details .field-hint{margin:6px 0;color:var(--f48-muted)}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-schedule-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0;align-items:center}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-schedule-actions>span{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-review-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-review-list>label{border-bottom:1px solid var(--f48-line);padding:8px 0}
+ body.portal-page #form48ReportCard[data-form48-tab] #smartAttendanceOverview{margin:0;padding:12px;border:0;border-top:1px solid var(--f48-line);border-radius:0;background:transparent}
+ body.portal-page #form48ReportCard[data-form48-tab] #smartAttendanceOverview .smart-attendance-head{display:grid!important;grid-template-columns:minmax(0,1fr);gap:8px}
+ body.portal-page #form48ReportCard[data-form48-tab] #smartAttendanceOverview .smart-attendance-date-control,
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-intelligence-controls{display:grid!important;grid-template-columns:minmax(0,1fr)!important;align-items:end;gap:8px;width:100%;max-width:100%!important}
+ body.portal-page #form48ReportCard[data-form48-tab] #smartAttendanceOverview .smart-attendance-date-control label,
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-intelligence-controls label{width:100%;min-width:0}
+ body.portal-page #form48ReportCard[data-form48-tab] #smartAttendanceOverview #smartAttendanceRefresh,
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-intelligence-controls button{width:100%!important;margin:0;position:static!important}
+ body.portal-page #form48ReportCard[data-form48-tab] .smart-attendance-counts{gap:8px;margin:10px 0}
+ body.portal-page #form48ReportCard[data-form48-tab] .smart-attendance-counts>div{padding:9px;border-radius:8px}
+ body.portal-page #form48ReportCard[data-form48-tab] .smart-attendance-person{border:0;border-bottom:1px solid var(--f48-line);border-radius:0;padding:8px 0;flex-wrap:wrap}
+ body.portal-page #form48ReportCard[data-form48-tab] .smart-attendance-person>div{min-width:0;overflow-wrap:anywhere}
+ body.portal-page #form48ReportCard[data-form48-tab] .smart-hours-preset{max-width:100%;margin:8px 0}
+ body.portal-page #form48ReportCard[data-form48-tab] #smartHoursWorkdaysLabel[hidden]{display:none!important}
+ body.portal-page #form48ReportCard[data-form48-tab] .smart-attendance-hours-actions{gap:8px;margin:10px 0}
+ body.portal-page #form48ReportCard[data-form48-tab] .smart-attendance-hours-actions>span{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
+ body.portal-page #form48ReportCard[data-form48-tab] :is(.smart-attendance-hours-body,.form48-intelligence-body)>p{margin:6px 0 10px;font-size:12px;line-height:1.45}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-intelligence-slots{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ body.portal-page #form48ReportCard[data-form48-tab] :is(#form48DailyInsights,#form48AdvancedSettings,#form48GateIntelligence,#smartAttendanceHours){scroll-margin-top:100px}
+ /* Tabs only change presentation, preserving original controls and authorization. */
+ body.portal-page #form48ReportCard[data-form48-tab="reports"] :is(.form48-batch-chooser>label,.form48-batch-fields,.form48-batch-attest,#form48BatchRecordLeave,.form48-leave-records),
+ body.portal-page #form48ReportCard[data-form48-tab="reports"]>:is(.form48-extra-heading,#form48DailyInsights,#form48GateIntelligence,#form48AdvancedSettings,#form48SignatoryHome,#form48SignatoryShortcut,#form48SchoolSignatories){display:none!important}
+ body.portal-page #form48ReportCard[data-form48-tab="leave"]>:is(.form48-tools,#form48Feedback,#form48SummaryStrip,#form48PreviewToolbar,#form48PrintArea,.form48-extra-heading,#form48DailyInsights,#form48GateIntelligence,#form48AdvancedSettings,#form48SignatoryHome,#form48SignatoryShortcut,#form48SchoolSignatories),
+ body.portal-page #form48ReportCard[data-form48-tab="leave"] :is(#form48BatchPrint,#form48BatchPrintPrepared,#form48FilterForm>label:first-child,#form48FilterForm>button){display:none!important}
+ body.portal-page #form48ReportCard[data-form48-tab="leave"]>#form48FilterForm{grid-template-columns:minmax(0,240px)!important}
+ body.portal-page #form48ReportCard[data-form48-tab="leave"] .form48-batch-actions{grid-template-columns:minmax(0,1fr)}
+ body.portal-page #form48ReportCard[data-form48-tab="leave"] .form48-batch-entry{border-top:1px solid var(--f48-line)}
+ body.portal-page #form48ReportCard[data-form48-tab="review"]>:is(#form48BatchPanel,#form48PreviewToolbar,#form48PrintArea,#form48SignatoryHome,#form48SignatoryShortcut,#form48SchoolSignatories),
+ body.portal-page #form48ReportCard[data-form48-tab="review"] :is(#form48BatchToggle,#form48Print,#smartAttendanceHours,#form48ScheduleDetails,.form48-school-default-actions,#form48ReviewOpen){display:none!important}
+ body.portal-page #form48ReportCard[data-form48-tab="review"]>.form48-tools{grid-template-columns:minmax(0,1fr)}
+ body.portal-page #form48ReportCard[data-form48-tab="review"]>#form48FilterForm>button[type=submit]{grid-column:1/-1}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>:is(#form48BatchPanel,#form48SummaryStrip,#form48PreviewToolbar,#form48PrintArea,.form48-extra-heading,#form48GateIntelligence),
+ body.portal-page #form48ReportCard[data-form48-tab="config"] :is(#form48BatchToggle,#form48FilterForm>button,#form48ReviewDays,.form48-monthly-review-note,.form48-monthly-review-actions),
+ body.portal-page #form48ReportCard[data-form48-tab="config"] #smartAttendanceOverview>:not(#smartAttendanceHours),
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48DailyInsights>summary{display:none!important}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48DailyInsights{order:2;border:0;background:transparent}
+ body.portal-page #form48ReportCard[data-form48-tab="config"] #smartAttendanceOverview{padding:0;border:0}
+ body.portal-page #form48ReportCard[data-form48-tab="config"] #smartAttendanceHours{margin:0;padding:0 12px 10px;border:1px solid var(--f48-line);border-radius:10px}
+ body.portal-page #form48ReportCard[data-form48-tab="config"] #smartAttendanceHours>summary{padding:10px 0;min-height:44px;box-sizing:border-box;flex-wrap:wrap}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48FilterForm{order:3;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>.form48-tools{order:4;grid-template-columns:minmax(0,1fr)}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48Feedback{order:5}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48AdvancedSettings{order:6}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48SchoolSignatories{order:7}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48SignatoryShortcut{order:8}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48BatchStatus{order:9}
+ body.portal-page #form48ReportCard[data-form48-tab="config"] .form48-schedule-details{border:0}
+ body.portal-page #form48ReportCard[data-form48-tab="config"] .form48-schedule-details>summary{padding:5px 0!important}
+}
+@container form48 (min-width:780px){
+ body.portal-page #form48ReportCard[data-form48-tab="reports"]>#form48FilterForm{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto auto}
+ body.portal-page #form48ReportCard[data-form48-tab] :is(.form48-hour-inputs,.smart-attendance-hours-grid){grid-template-columns:repeat(4,minmax(0,1fr))}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-intelligence-slots{grid-template-columns:repeat(4,minmax(0,1fr))}
+ body.portal-page #form48ReportCard[data-form48-tab] #smartAttendanceOverview .smart-attendance-head{grid-template-columns:minmax(0,1fr) minmax(0,340px)}
+}
+@container form48 (max-width:640px){
+ #form48ReportCard #form48WorkspaceNav button{flex-direction:column;gap:4px;font-size:11px;min-height:48px}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-staff{grid-template-columns:minmax(0,1fr)}
+ body.portal-page #form48ReportCard[data-form48-tab]>.form48-tools{grid-template-columns:minmax(0,1fr)}
+ body.portal-page #form48ReportCard[data-form48-tab]>.form48-tools>button{justify-self:start}
+}
+@container form48 (max-width:420px){
+ body.portal-page #form48ReportCard[data-form48-tab] :is(.form48-hour-inputs,.smart-attendance-hours-grid,.form48-batch-fields,.form48-person-fields){grid-template-columns:minmax(0,1fr)}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48FilterForm>label{grid-column:1/-1}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-actions{grid-template-columns:minmax(0,1fr)}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-heading>button{width:100%}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-preview-pages{flex-basis:100%}
+}
+@media screen and (max-width:480px){
+ body.portal-page #form48ReportCard[data-form48-tab] :is(.form48-hour-inputs,.smart-attendance-hours-grid,.form48-batch-fields,.form48-person-fields){grid-template-columns:minmax(0,1fr)}
+ body.portal-page #form48ReportCard[data-form48-tab]>#form48FilterForm>label{grid-column:1/-1}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-staff{grid-template-columns:minmax(0,1fr)}
+ body.portal-page #form48ReportCard[data-form48-tab] .form48-batch-actions{grid-template-columns:minmax(0,1fr)}
+}
+@media(prefers-reduced-motion:reduce){#form48WorkspaceNav button{transition:none}}
+@media print{#form48WorkspaceNav,#form48BatchStatus,#form48PreviewPages{display:none!important}}
+
+/* Actionable review and single-purpose configuration panels. */
+@media screen {
+ #form48SettingsNav[hidden],#form48SettingsHint[hidden],#smartHoursCustomDays[hidden],#smartHoursSaturday[hidden],
+ #form48ReportCard .form48-school-default-actions[hidden]{display:none!important}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48SettingsNav{order:2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48SettingsHint{order:3;margin:0;font-size:13px;color:var(--f48-muted);line-height:1.5}
+ #form48SettingsNav button{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;gap:3px;padding:10px;min-height:56px;min-width:0;width:100%;box-sizing:border-box;border:1px solid var(--f48-line);border-radius:9px;background:var(--f48-panel);color:inherit;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+ #form48SettingsNav button[aria-pressed=true]{border-color:var(--f48-accent);box-shadow:inset 0 0 0 1px var(--f48-accent)}
+ #form48SettingsNav button small{font-weight:400;font-size:11px;color:var(--f48-muted)}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48DailyInsights{order:4}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48FilterForm{order:4;grid-template-columns:minmax(0,1fr)!important}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>.form48-tools{order:5}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48Feedback{order:6}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48AdvancedSettings{order:7}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48SchoolSignatories{order:4}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48SignatoryShortcut{order:5}
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48BatchStatus,
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48FilterForm>label:nth-child(2),
+ body.portal-page #form48ReportCard[data-form48-tab="config"]:not([data-form48-setting="school"])>#form48DailyInsights,
+ body.portal-page #form48ReportCard[data-form48-tab="config"]:not([data-form48-setting="employee"])>:is(#form48FilterForm,.form48-tools,#form48Feedback,#form48AdvancedSettings),
+ body.portal-page #form48ReportCard[data-form48-tab="config"]:not([data-form48-setting="verifier"])>:is(#form48SchoolSignatories,#form48SignatoryHome,#form48SignatoryShortcut){display:none!important}
+ #form48ReportCard :is(.smart-hours-day-picker,.smart-hours-saturday){min-width:0;max-width:100%;box-sizing:border-box;border:1px solid var(--f48-line);padding:10px;margin:12px 0;border-radius:9px}
+ #form48ReportCard .smart-hours-day-picker{display:flex;flex-wrap:wrap;gap:8px}
+ #form48ReportCard .smart-hours-day-picker label{display:flex;align-items:center;gap:5px;padding:6px 10px;border:1px solid var(--f48-line);border-radius:8px;min-height:40px}
+ #form48ReportCard :is(.smart-attendance-hours-grid,.form48-hour-inputs)>label{min-width:0!important;max-width:100%;box-sizing:border-box}
+ #form48ReportCard :is(.smart-attendance-hours-grid,.form48-hour-inputs) input[type=time]{display:block;box-sizing:border-box!important;inline-size:100%!important;min-inline-size:0!important;max-inline-size:100%!important;width:100%!important;min-width:0!important;max-width:100%!important;font-size:16px!important;min-height:44px}
+ #form48ReportCard .smart-attendance-review-jump{display:grid;align-content:start;justify-items:start;gap:5px;padding:9px;border:1px solid var(--f48-line);border-radius:8px;background:var(--f48-soft);color:inherit;text-align:left;min-width:0;width:100%;box-sizing:border-box;white-space:normal;cursor:pointer}
+ #form48ReportCard .smart-attendance-review-jump:not(:disabled){border-color:#bf8a26}
+ #form48ReportCard .smart-attendance-review-jump small{font-size:11px;color:var(--f48-muted)}
+ #form48ReportCard .smart-attendance-review-jump:disabled small{visibility:hidden}
+ #form48ReportCard .smart-attendance-person[data-review-status="review"]{border:1px solid var(--f48-line);border-inline-start:3px solid #bf8a26;border-radius:9px;padding:10px}
+ #form48ReportCard .smart-attendance-person:focus-visible{outline:2px solid var(--f48-accent);outline-offset:2px}
+ #form48ReportCard .smart-attendance-reasons{margin:8px 0 2px;padding:8px 10px;background:var(--f48-soft);border-radius:7px;border-inline-start:2px solid #bf8a26}
+ #form48ReportCard .smart-attendance-reasons strong{font-size:13px;line-height:1.4}
+ #form48ReportCard .smart-attendance-reasons strong:not(:first-child){margin-top:8px}
+ #form48ReportCard .smart-attendance-reasons .smart-attendance-period{font-weight:700;color:inherit;overflow-wrap:anywhere}
+ #form48ReportCard .form48-review-context{padding:10px 12px;border-inline-start:3px solid #bf8a26;border-radius:8px;background:var(--f48-soft);margin:10px 0}
+ #form48ReportCard .form48-review-context h5{margin:0 0 6px}
+ #form48ReportCard .form48-gate-timeline{padding:0 0 0 16px;list-style:none;border-inline-start:2px solid var(--f48-line);margin:8px 0 16px}
+ #form48ReportCard .form48-gate-timeline li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 0;position:relative}
+ #form48ReportCard .form48-gate-timeline li:before{content:"";width:9px;height:9px;position:absolute;inset-inline-start:-22px;border-radius:50%;background:var(--f48-accent)}
+ #form48ReportCard .form48-gate-timeline li strong{font-variant-numeric:tabular-nums;min-width:48px}
+}
+@container form48 (max-width:520px){
+ body.portal-page #form48ReportCard[data-form48-tab="config"]>#form48SettingsNav{grid-template-columns:minmax(0,1fr)}
+ #form48SettingsNav button{min-height:44px}
+}
+@media print{#form48SettingsNav,#form48SettingsHint{display:none!important}}
+
+@media screen {
+ #form48ReportCard .smart-ob-followup{margin:8px 0;padding:9px 11px;border:1px solid var(--f48-line);border-radius:8px;background:var(--f48-panel)}
+ #form48ReportCard .smart-ob-followup summary{cursor:pointer;font-weight:650;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+ #form48ReportCard .smart-ob-followup-item{padding:9px 0;border-bottom:1px solid var(--f48-line)}
+ #form48ReportCard .smart-ob-followup-item strong{overflow-wrap:anywhere}
+ #form48ReportCard .smart-ob-followup button{margin:8px 6px 0 0;min-height:40px;white-space:normal}
+ #form48ReportCard .smart-ob-followup textarea{width:100%;box-sizing:border-box;min-height:100px;margin-top:6px}
+ #form48ReportCard .smart-ob-followup textarea[hidden]{display:none!important}
+ #form48ReportCard .form48-ob-context{padding:10px 12px;border:1px solid var(--f48-line);border-radius:8px;background:var(--f48-soft);margin:10px 0;overflow-wrap:anywhere}
+ #form48ReportCard .form48-ob-context h5{margin:0 0 6px}
+ #form48ReportCard .form48-ob-context li{margin-bottom:6px}
+}

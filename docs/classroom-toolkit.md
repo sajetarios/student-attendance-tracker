@@ -8,27 +8,25 @@ Teachers open **Teaching & Classes → Classroom Toolkit**. The direct portal ro
 | Tool | Classroom behavior |
 | --- | --- |
 | Timer & Stopwatch | Presets and custom countdowns, elapsed time, pause/resume/reset, optional completion chime |
-| Group Maker | Random balanced teams or pairs from the selected authorized class, with activity exclusions |
-| Name Picker | A random learner without repeats until the round is complete; pass and reset controls |
+| Quick Group Maker | Balanced teams or pairs from students marked present, with optional keep-apart rules |
+| Smart Recitation Picker | A spinning wheel for the selected class meeting, with attendance exclusions and optional no-repeat rounds |
+| Participation Tally | Private, undoable contribution counts for the selected class meeting and school date |
 | Lesson Agenda | Editable steps, duration estimates, ordering, and a highlighted current step |
 | Task Board | Do Now, activity checklist, or 3–2–1 exit prompts, plus an early-finisher instruction |
 | Work Mode | Labeled silent, whisper, and group-talk expectations |
 | Scratchpad | Mouse, touch, or pen drawing; colors, eraser, undo, and clear |
 | Team Scoreboard | Editable team names, points, team management, undo, reset, and an optional celebration |
 
-**Classroom View** opens the tool the teacher is using, with its current state and
-classroom controls. A tool switcher makes all eight tools available without leaving
-the presentation. From the gallery, it opens the combined task, current agenda step,
-timer, and work-mode view. Timer and work-mode controls support the other tools.
-Switching presentation tools preserves the lesson timer, generated groups, picker
-round, drawing, task, agenda, and scores.
+**Focus Mode** projects the selected tool and its current state. Exit Focus Mode
+to choose a different tool. Switching tools preserves the lesson timer, generated
+groups, picker round, drawing, task, agenda, and scores.
 
 It uses native fullscreen when supported and a fixed presentation surface otherwise.
 Exit and Escape return to the original teacher workspace. Group members and the
 selected learner are intentionally shown in their respective tools; participant
 exclusion lists and account administration controls are not projected.
 
-The separate, collapsed roadmap lists 11 planned tools. These are not launchable.
+The separate, collapsed roadmap lists eight planned tools. These are not launchable.
 There is no QR generator in the toolkit. Existing attendance QR workflows are unchanged.
 
 ## Appearance and behavior
@@ -46,8 +44,13 @@ when the teacher returns. Closing or reloading the page ends the local lesson se
 
 `public/portal.js` initializes the module after its verified staff identity is
 available. It reuses the existing authorized roster request, and supplies only
-`studentId`, `fullName`, `gradeLevel`, and `section`. The toolkit makes no API requests.
-Validated offline hydration supplies the same reduced context when available.
+`studentId`, `fullName`, `gradeLevel`, and `section`. Validated offline hydration supplies the same reduced context when available.
+
+The picker, grouping and tally use the selected class meeting’s current register.
+Subject registers use manual attendance marks and accepted class check-ins.
+Advisory registers use accepted advisory check-ins and recorded whole-day absences.
+If the class has several authorized meetings, the teacher selects the meeting.
+Activities and tally writes require a connection.
 
 Classes are identified by normalized grade and section. Student IDs, rather than
 names, identify participants. A learner excluded from an activity is not marked
@@ -67,9 +70,46 @@ response cannot remount it after session clearing.
 An expired offline authorization also destroys the session and exits Classroom
 View. A verified role change on reconnect revokes the previous toolkit immediately.
 
-No database migration, server endpoint, dependency, or permission expansion is
-required. The new local assets are included in the service worker shell release
-`attendigo-v503-classroom-view`.
+## Live Activity
+
+The Teacher Portal opens Multiple-Choice Pulse, Question Parking Lot, Flash
+Review, Brain Break, Word Cloud, and Confidence Poll. Enrolled students use the
+single Live Activity card in the Student Portal. The parking lot can stay open
+while another activity runs. Teachers approve questions before projecting them. New Word Clouds can automatically
+display words as students respond. Focus Mode shows results without student names.
+
+For Word Cloud, teachers choose a per-student limit of 1, 3 (the default), 5,
+or unlimited responses. New Word Clouds default to **Review first**. Auto-display
+is an explicit opt-in that publishes unreviewed new submissions immediately.
+Existing activities retain their selected mode. Question Parking Lot always
+requires teacher approval. Focus Mode never opens a moderation panel: it shows
+approved submissions, a pending count, and instructions to review on another
+device. It can pause auto-display but cannot enable it.
+
+**Private review while projecting:** on a separate phone or non-mirrored screen,
+sign in to the same Teacher Portal, select the same assigned class and active
+Word Cloud or Question Parking Lot, and choose **Open private review**. Approve &
+publish a submission to display it; leave inappropriate submissions unpublished.
+Use Hide on previously published submissions to remove them. The projected view
+updates on its next polling cycle (approximately two seconds). If the entire
+device screen is mirrored, stop sharing before opening private review. Opening
+Focus Mode, changing tool/class, closing review or leaving the toolkit clears
+the local private queue. Private review is an authenticated teacher-only request
+scoped to the selected activity; ordinary activity polling excludes pending
+free text. Responses are served with Cache-Control: no-store.
+
+Multiple-Choice Pulse and Confidence Poll support live anonymous result charts
+while voting is open, and teacher controls to hide/reveal them without ending
+the activity. The Student Portal shows responses submitted and remaining;
+the API enforces each limit and rejects duplicate words from the same student.
+Unlimited mode has a two-second pause between submissions to reduce spam.
+Existing activities created before this setting retain their original limit of one.
+No schema change is required because settings use the existing activity JSON column.
+
+Live activities and private tally saves use migration
+`106_classroom_live_activities.sql`. Run the normal migration process before
+serving the updated portals. Portal assets are cached under
+`attendigo-v512-private-classroom-review`.
 
 ## Verification
 

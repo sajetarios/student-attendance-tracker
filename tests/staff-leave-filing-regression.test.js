@@ -40,10 +40,18 @@ test('the final approval handler independently requires HR-certified SPL eligibi
  assert.ok(source.includes("chargeAccount='NONE'"));
 });
 
-test('date inputs use independent tracks inside padded leave form fieldsets',()=>{
+test('leave fieldsets preserve semantics while ordinary grids and column labels contain native date controls',()=>{
  const css=fs.readFileSync(path.join(__dirname,'..','public','staff-leave-ui.css'),'utf8');
- assert.match(css,/#staffLeaveDialog #leaveNewForm fieldset\s*\{[\s\S]*?grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
- assert.doesNotMatch(css,/#leaveNewForm fieldset\{[^}]*grid-template-columns:inherit/);
- assert.match(css,/@media\(max-width:700px\)\s*\{\s*#staffLeaveDialog #leaveNewForm fieldset\{grid-template-columns:minmax\(0,1fr\)/);
- assert.match(css,/#staffLeaveDialog #leaveNewForm fieldset > label > input,[\s\S]*?max-width:100%/);
+ const ui=fs.readFileSync(path.join(__dirname,'..','public','staff-leave-ui.js'),'utf8');
+ assert.equal((ui.match(/<fieldset><legend>[^<]+<\/legend><div class="leave-field-grid">/g)||[]).length,3);
+ assert.equal((ui.match(/<\/div><\/fieldset>/g)||[]).length,3);
+ assert.match(css,/#staffLeaveDialog #leaveNewForm fieldset\s*\{[^}]*display:block/);
+ assert.match(css,/\.leave-field-grid\s*\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+ assert.match(css,/\.leave-field-grid > label\s*\{[^}]*display:flex;[^}]*flex-direction:column/);
+ assert.match(css,/@media\(max-width:700px\)\s*\{\s*#staffLeaveDialog #leaveNewForm \.leave-field-grid\{grid-template-columns:minmax\(0,1fr\)/);
+ assert.match(css,/\.leave-field-grid > label > input,[\s\S]*?max-width:100%/);
+ assert.match(css,/\.leave-field-grid input\[type=date\]::-webkit-date-and-time-value/);
+ assert.match(css,/@supports \(-webkit-touch-callout:none\)/);
+ assert.match(css,/\.leave-field-grid > \.leave-help\{grid-column:1\/-1\}/);
+ assert.match(ui,/textInput\('startDate','Start date',true,'date'\)\+textInput\('endDate','End date',true,'date'\)/);
 });

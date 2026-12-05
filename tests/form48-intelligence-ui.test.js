@@ -39,8 +39,8 @@ test('Form 48 intelligence is school-admin only and preserves existing DTR contr
  assert.match(html,/id="form48GateReviewDate"/);
  assert.match(html,/id="form48Print"/);
  assert.match(html,/id="form48PrintArea"/);
- assert.match(html,/form48-intelligence\.js\?v=4/);
- assert.match(sw,/form48-intelligence\.js\?v=4/);
+ assert.match(html,/form48-intelligence\.js\?v=6/);
+ assert.match(sw,/form48-intelligence\.js\?v=6/);
  const user=await setup('TEACHER');
  assert.equal(user.fields.form48GateReviewButton.events.click,undefined);
  assert.equal(user.calls.length,0);
@@ -131,4 +131,20 @@ test('explicit review action requires a reason and sends only the source event I
  assert.equal(fields.form48Print.disabled,true);
  assert.equal(fields.form48PrintArea.hidden,true);
  assert.match(fields.form48GateReviewStatus.textContent,/verified using original gate time/);
+});
+
+test('specific overnight warning appears before DTR slots and safely renders the exact interval',async()=>{
+ const {fields}=await setup('SCHOOL_ADMIN',async(url)=>({ok:true,json:async()=>url.includes('dtr-review-options')?{
+  status:'REVIEW_REQUIRED',gateEvents:[{time:'09:29',eventType:'TIME_IN'}]}:{
+  safeToApply:false,date:'2025-05-31',gateEventCount:3,approvedObCount:3,existingSlots:{AM_IN:'07:02'},
+  suggestions:{},review:['OB_BOUNDARY_GATE_MOVEMENT'],crossDayObIntervals:[{startLocal:'2025-05-30 23:30',endLocal:'2025-05-31 00:02',completionStatus:'PENDING_HEAD'}]
+ }}));
+ await fields.form48GateReviewButton.events.click();
+ const output=fields.form48GateReviewResult.innerHTML;
+ assert.match(output,/OB authorization and completion/);
+ assert.match(output,/2025-05-30 23:30.*2025-05-31 00:02/);
+ assert.ok(output.indexOf('OB authorization and completion')<output.indexOf('Official DTR slots'));
+ assert.match(output,/form48-gate-timeline/);
+ assert.match(output,/Awaiting Department Head recommendation/);
+ assert.doesNotMatch(output,/Why Smart Attendance needs checking/);
 });

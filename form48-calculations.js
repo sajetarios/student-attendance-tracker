@@ -1,7 +1,7 @@
 'use strict';
 // Draft monthly Form 48 calculation from verified staff punches.
 // Missing punches are evidence gaps, never automatic approved absences.
-const {obCoverageForDate,calculateObBoundaryGaps}=require('./attendance-reconciliation');
+const {overlapsDuty,obCoverageForDate,calculateObBoundaryGaps}=require('./attendance-reconciliation');
 const {assessPartialLeave}=require('./attendance-partial-leave');
 const SLOTS=['AM_IN','AM_OUT','PM_IN','PM_OUT'];
 const isTime=value=>typeof value==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(value);
@@ -19,6 +19,10 @@ function implausibleSlot(slots,hours){
  if(['AM','PM'].some(session=>isTime(slots[session+'_IN'])&&slots[session+'_IN']===slots[session+'_OUT']))return true;
  if(!validHours(hours))return false;
  const h=Object.fromEntries(SLOTS.map(s=>[s,minuteOf(hours[s])]));
+ if(['AM','PM'].some(session=>{
+  const arrival=minuteOf(slots[session+'_IN']),departure=minuteOf(slots[session+'_OUT']);
+  return arrival!==null&&departure!==null&&!overlapsDuty(arrival,departure,h[session+'_IN'],h[session+'_OUT']);
+ }))return true;
  return SLOTS.some(slot=>{
   const at=minuteOf(slots[slot]);
   if(at===null)return false;
@@ -29,7 +33,7 @@ function implausibleSlot(slots,hours){
  });
 }
 function isoDate(value){return typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+'T12:00:00Z'));}
-function summarizeForm48({records=[],month,today,settings=null,calendar=[],officialBusiness=[],leave=null,approvedLeaves=[],pendingSickLeaves=[],pendingOtherLeaves=[],scheduleAdjustments=[],offlineObservations=[]}){
+function summarizeForm48({records=[],month,today,settings=null,calendar=[],officialBusiness=[],leave=null,approvedLeaves=[],pendingSickLeaves=[],pendingOtherLeaves=[],scheduleAdjustments=[],offlineObservations=[],staffSuspensions=[]}){
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month||''))throw Error('Invalid report month');
  const configured=Boolean(settings);
  const workdays=configured&&Array.isArray(settings.workdays)?settings.workdays:[];
@@ -75,6 +79,38 @@ function summarizeForm48({records=[],month,today,settings=null,calendar=[],offic
   const adjustment=adjustments.length===1?adjustments[0]:null;
   const scheduleConflict=adjustments.length>1||(adjustment&&!validHours(adjustment.hours));
   const hours=adjustment&&validHours(adjustment.hours)?adjustment.hours:weekday===6?settings?.saturdayHours:settings?.regularHours;
+  const suspension=staffSuspensions.find(item=>item.date===date);
+  if(suspension){
+   const verifiedSlots=SLOTS.filter(slot=>isTime(slots[slot]));
+   const required=scheduled&&(suspension.cutoff||suspension.resumption)&&validHours(hours)?SLOTS.filter(slot=>(suspension.cutoff&&hours[slot]<suspension.cutoff)||(suspension.resumption&&hours[slot]>=suspension.resumption)):[];
+   const onSite=required.filter(slot=>{
+    if(leaveDay||dayLeaves.some(l=>!['AM','PM'].includes(l.leaveSession)||slot.startsWith(l.leaveSession+'_')))return false;
+    const at=clockMinutes(hours[slot]);
+    return !obCoverage.intervals.some(([start,end])=>slot.endsWith('_IN')?start<=at&&at<end:start<at&&at<=end);
+   });
+   const reviewNeeded=offlineReview||Boolean(required.length&&authorizationConflict)||Boolean(approvedOB&&!obCoverage.precise&&required.length)||Boolean(scheduled&&suspension.cutoff&&(!validHours(hours)||scheduleConflict))||
+    Boolean(past&&onSite.some(slot=>!isTime(slots[slot])));
+   let late=0,early=0;
+   if(!approvedOB&&!scheduleConflict&&!implausibleSlot(slots,hours)){
+    for(const slot of onSite){
+     if(!isTime(slots[slot]))continue;
+     const at=clockMinutes(slots[slot]),expected=clockMinutes(hours[slot]);
+     if(slot.endsWith('_IN'))late+=Math.max(0,(suspension.cutoff&&hours[slot]<suspension.cutoff?Math.min(at,clockMinutes(suspension.cutoff)):at)-expected);
+     else early+=Math.max(0,expected-at);
+    }
+    const sessions=['AM','PM'].filter(session=>onSite.includes(session+'_OUT')&&onSite.includes(session+'_IN')&&isTime(slots[session+'_IN'])&&isTime(slots[session+'_OUT'])).length;
+    summary.daysPresent+=sessions/2;
+   }
+   if(summary.tardyMinutes!==null)summary.tardyMinutes+=late;
+   if(summary.undertimeMinutes!==null)summary.undertimeMinutes+=early;
+   if(late)summary.tardyDays++;if(early)summary.undertimeDays++;
+   if(scheduled&&date<=today&&!required.length)summary.scheduledDays--;
+   if(reviewNeeded){summary.unresolvedDays++;summary.hasUnreviewed=true;}
+   assessments.push({date,day,weekday,scheduled:required.length>0,past,status:suspension.arrangement==='REMOTE'?'REMOTE_WORK':'WORK_SUSPENDED',
+    verifiedCount,verifiedSlots,requiredSlots:onSite,approvedOB:Boolean(approvedOB),approvedLeave:documentedLeave,leaveDay:Boolean(leaveDay||documentedLeave),
+    authorizationConflict:Boolean(authorizationConflict),suspension,offlineReview,needsReview:reviewNeeded,lateMinutes:late,undertimeMinutes:early,review});
+   continue;
+  }
   // Do not choose an arbitrary memorandum or calculate against unknown shortened hours.
   // Full-day approved leave without conflicting punches or OB remains excused even on a shortened day.
   const pureFullDayLeave=documentedLeave&&!present&&!approvedOB&&!dayLeaves.some(l=>['AM','PM'].includes(l.leaveSession));
@@ -86,6 +122,7 @@ function summarizeForm48({records=[],month,today,settings=null,calendar=[],offic
   if(dayLeaves.length&&dayLeaves.some(l=>['AM','PM'].includes(l.leaveSession))){
    const partial=assessPartialLeave({leaves:dayLeaves,slots,hours,obCoverage,scheduled,past,date,today,legacyLeave:leaveDay,review});
    if(exception==='SHORTENED_DAY'&&!adjustment){partial.needsReview=true;partial.status='PARTIAL_LEAVE_REVIEW';partial.lateMinutes=0;partial.undertimeMinutes=0;partial.presentDays=0;partial.leaveDays=0;}
+   summary.verifiedPartialDutyDays+=partial.presentDays;
    summary.daysPresent+=partial.presentDays;summary.approvedLeaveDays+=partial.leaveDays;summary.excusedDays+=partial.leaveDays;
    if(summary.tardyMinutes!==null)summary.tardyMinutes+=partial.lateMinutes;
    if(summary.undertimeMinutes!==null)summary.undertimeMinutes+=partial.undertimeMinutes;

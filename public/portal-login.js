@@ -334,13 +334,9 @@
   }
 
   
-  // Visiting the login page also forces an update check. This replaces older
-  // cache-first workers that may still hold the retired Attendance Desk index.
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
-      .then(registration => registration.update())
-      .catch(error => console.warn('Service worker update check failed:', error));
-  }
+  // Service-worker registration is owned by attendigo-install.js. On this
+  // page it runs after idle time or explicit installation, never twice at
+  // startup. The authenticated dashboard prepares offline access independently.
 
   // Fail closed: only enable the submit button after the POST-based JavaScript
   // handler and recovery listeners are registered. If JavaScript fails or is

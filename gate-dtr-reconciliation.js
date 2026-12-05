@@ -2,6 +2,18 @@
 // Read-only, evidence-based suggestions. Never invent a clock punch from OB approval.
 const SLOTS=['AM_IN','AM_OUT','PM_IN','PM_OUT'];
 const mins=t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t||'')?Number(t.slice(0,2))*60+Number(t.slice(3)):null;
+// Shared Manila-day intervals for auto capture and administrator verification.
+// Only verified completion may extend the approved authorization.
+const APPROVED_OB_DTR_INTERVALS_SQL=`SELECT
+ CASE WHEN starts_at <= ($3::date::timestamp AT TIME ZONE 'Asia/Manila') THEN '00:00'
+  WHEN (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) >= (($3::date+INTERVAL '1 day') AT TIME ZONE 'Asia/Manila') AND to_char(starts_at AT TIME ZONE 'Asia/Manila','HH24:MI')='23:59' THEN '23:58'
+  ELSE to_char(starts_at AT TIME ZONE 'Asia/Manila','HH24:MI') END AS start,
+ CASE WHEN (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) >= (($3::date+INTERVAL '1 day') AT TIME ZONE 'Asia/Manila') THEN '23:59'
+  WHEN starts_at <= ($3::date::timestamp AT TIME ZONE 'Asia/Manila') AND to_char((CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) AT TIME ZONE 'Asia/Manila','HH24:MI')='00:00' THEN '00:01'
+  ELSE to_char((CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) AT TIME ZONE 'Asia/Manila','HH24:MI') END AS "end"
+ FROM staff_official_business_requests WHERE school_id=$1 AND staff_user_id=$2 AND status='APPROVED'
+ AND starts_at < (($3::date+INTERVAL '1 day') AT TIME ZONE 'Asia/Manila')
+ AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) > ($3::date::timestamp AT TIME ZONE 'Asia/Manila')`;
 function reconcileGateDay({movements=[],existingSlots={},hours={},approvedOb=[]}={}){
  const suggestions={},review=[],blockedSlots=new Set();
  let lateObReturnPending=false;
@@ -54,6 +66,11 @@ function reconcileGateDay({movements=[],existingSlots={},hours={},approvedOb=[]}
    review.push('AMBIGUOUS_SCHEDULE_SLOT');continue;
   }
   const slot=choices[0].slot;
+  // A scan outside an OB interval is still not an ordinary punch for a
+  // prescribed boundary covered by OB. Keep that case in evidence review.
+  if(intervals.some(o=>mins(hours[slot])>=o.start-15&&mins(hours[slot])<=o.end+15)){
+   review.push('OB_BOUNDARY_GATE_MOVEMENT');continue;
+  }
   if(existingSlots[slot]){review.push('SLOT_ALREADY_VERIFIED');continue;}
   if(blockedSlots.has(slot)){review.push('DUPLICATE_SLOT_CANDIDATES');continue;}
   if(suggestions[slot]){
@@ -65,4 +82,25 @@ function reconcileGateDay({movements=[],existingSlots={},hours={},approvedOb=[]}
  if(intervals.length)review.push('OB_COVERAGE_REQUIRES_REVIEW');
  return {suggestions,review:[...new Set(review)],safeToApply:false};
 }
-module.exports={reconcileGateDay};
+// Verification is stricter than the read-only preview. OB authorization alone
+// does not block an independent ordinary scan. If OB-related movements exist,
+// only an independently supported first morning arrival can be verified; later
+// slots remain in review rather than reinterpreting an OB exit/return as lunch.
+function reconcileGateVerification(args={}){
+ const approvedOb=args.approvedOb||[];
+ if(approvedOb.some(o=>mins(o.start)===null||mins(o.end)===null||mins(o.start)>=mins(o.end)))
+  return {suggestions:{},review:['APPROVED_OB_REQUIRES_REVIEW'],safeToApply:false};
+ const result=reconcileGateDay(args);
+ if(!approvedOb.length)return result;
+ const flags=result.review.filter(x=>x!=='OB_COVERAGE_REQUIRES_REVIEW');
+ const obFlags=new Set(['OB_BOUNDARY_GATE_MOVEMENT','OB_RETURN_AFTER_APPROVED_END_REVIEW','POST_OB_RETURN_MOVEMENT_REVIEW']);
+ if(!flags.some(x=>obFlags.has(x)))return {...result,review:flags};
+ const first=args.movements?.[0],am=result.suggestions.AM_IN;
+ const unrelated=flags.filter(x=>!obFlags.has(x));
+ if(am&&first?.eventType==='TIME_IN'&&first.time===am.time&&
+  unrelated.every(x=>x==='SLOT_ALREADY_VERIFIED')&&
+  Object.entries(args.existingSlots||{}).every(([slot,time])=>slot==='AM_IN'||mins(time)>mins(am.time)))
+  return {...result,suggestions:{AM_IN:am},review:unrelated};
+ return {...result,suggestions:{},review:flags};
+}
+module.exports={reconcileGateDay,reconcileGateVerification,APPROVED_OB_DTR_INTERVALS_SQL};

@@ -111,13 +111,22 @@ const REQUIRED_MIGRATIONS = [
   '103_system_integrity_rls_and_guards.sql',
   '104_student_qr_startup_backfill.sql',
   '105_system_reliability.sql',
-  '106_offline_lunch_qr_attendance.sql',
-  '107_quickplay_live_games.sql',
-  '108_quickplay_quiz_battle.sql',
-  '109_quickplay_saved_quizzes.sql',
-  '110_jhs_class_records.sql',
-  '111_sf9_comments_and_months.sql',
-  '112_sf9_parent_review.sql'
+  '106_classroom_live_activities.sql',
+  '107_presenter_self_gps_verification.sql',
+  '108_help_governance.sql',
+  '109_platform_ai_configuration.sql',
+  '110_quickplay_live_games.sql',
+  '111_quickplay_quiz_battle.sql',
+  '112_quickplay_saved_quizzes.sql',
+  '113_ob_class_coverage_documentation.sql',
+  '114_unified_class_coverage.sql',
+  '115_class_coverage_offers.sql',
+  '116_provisional_class_coverage.sql',
+  '117_suspension_policy.sql',
+  '118_jhs_class_records.sql',
+  '119_sf9_comments_and_months.sql',
+  '120_sf9_parent_review.sql',
+  '121_jhs_rule_reference.sql'
 ];
 
 function checksum(content) {

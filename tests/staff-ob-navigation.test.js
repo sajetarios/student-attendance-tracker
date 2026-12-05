@@ -24,9 +24,11 @@ test('Admin has personal OB only; teachers and heads retain the dedicated module
 });
 test('OB endpoints registered and cached without changing student access',()=>{
  assert.match(server,/registerStaffObRoutes\(app, pool, \{ authenticateSchoolClient, requireSchoolRoles \}\)/);
- assert.match(portal,/staff-ob-ui\.js\?v=11/);
- assert.match(sw,/staff-ob-ui\.js\?v=11/);
- assert.match(portal,/staff-ob\.css\?v=1/);
- assert.match(sw,/staff-ob\.css\?v=1/);
+ const obAsset=portal.match(/staff-ob-ui\.js\?v=(\d+)/);
+ assert.ok(obAsset&&Number(obAsset[1])>=11);
+ assert.ok(sw.includes('/'+obAsset[0]));
+ const obCss=portal.match(/staff-ob\.css\?v=(\d+)/);
+ assert.ok(obCss&&Number(obCss[1])>=2);
+ assert.ok(sw.includes('/'+obCss[0]));
  assert.match(js,/if \(role === 'GATE_KEEPER'\) return \['students'\]/);
 });

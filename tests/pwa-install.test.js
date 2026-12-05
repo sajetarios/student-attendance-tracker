@@ -20,7 +20,7 @@ test('public installation entry points reuse the existing manifest and avoid aut
  for(const p of ['portal-login.html','parent-portal.html','portal.html','student-portal.html','principal.html']) {
    if(p==='portal-login.html')assert.match(read(p),/href="\/install\.html"/);
    else assert.doesNotMatch(read(p),/data-attendigo-install-container|id="attendigoInstallDialog"/);
-   assert.match(read(p),/attendigo-install\.js\?v=5/);
+   assert.ok(read(p).includes('/attendigo-install.js?v='+(p==='portal-login.html'?'6':'5')));
  }
  assert.match(read('install.html'),/manifest\.webmanifest/);
  assert.match(read('install.html'),/Activate phone alerts/);
@@ -72,7 +72,7 @@ test('all main portals retain manifest and PWA registration; public installer re
  for(const p of ['portal-login.html','parent-portal.html','portal.html','student-portal.html','principal.html','install.html']){
  const s=fs.readFileSync('public/'+p,'utf8');
  assert.match(s,/rel="manifest"/);
- assert.match(s,/<head[^>]*><script src="\/attendigo-install\.js\?v=5"><\/script>/);
+ assert.match(s,new RegExp('<head[^>]*><script src="/attendigo-install\\.js\\?v='+(p==='portal-login.html'?'6':'5')+'"></script>'));
  if(p==='portal-login.html'||p==='install.html')assert.match(s,/class="install-robot"/);
  }
  assert.equal(installed({navigator:{},matchMedia:q=>({matches:q==='(display-mode: fullscreen)'})}),false);
@@ -144,4 +144,35 @@ test('installer follows approved login brand and avoids the former green primary
   assert.match(s,/attendigo-install\.css\?v=6/);
  }
  assert.match(fs.readFileSync('public/sw.js','utf8'),/attendigo-install\.css\?v=6/);
+});
+
+test('public login defers worker setup during credential entry and starts a single check after idle',async()=>{
+ const {init}=require('../public/attendigo-install.js');
+ const formEvents={},winEvents={},linkEvents={},timers=new Map();
+ let id=0,registrations=0,updates=0;
+ const login={addEventListener:(n,cb)=>{formEvents[n]=cb;}};
+ const button={disabled:false};
+ const link={addEventListener:(n,cb)=>{linkEvents[n]=cb;}};
+ const win={
+   document:{readyState:'complete',getElementById:n=>n==='loginForm'?login:n==='signInButton'?button:null,
+     querySelectorAll:q=>q==='[data-attendigo-install]'?[link]:[]},
+   navigator:{onLine:true,userAgent:'Safari',serviceWorker:{controller:{},register:async()=>{registrations++;return{update:async()=>{updates++;}}}}},
+   isSecureContext:true,matchMedia:()=>({matches:false}),addEventListener:(n,cb)=>{winEvents[n]=cb;},
+   setTimeout:(cb,ms)=>{assert.equal(ms,10000);timers.set(++id,cb);return id;},clearTimeout:i=>timers.delete(i)
+ };
+ init(win);assert.equal(registrations,0);assert.equal(timers.size,1);
+ formEvents.input();assert.equal(timers.size,1);
+ button.disabled=true;formEvents.submit();
+ const fire=()=>{const [i,cb]=timers.entries().next().value;timers.delete(i);cb();};
+ fire();assert.equal(registrations,0);assert.equal(timers.size,1);
+ button.disabled=false;fire();assert.equal(registrations,1);
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(updates,1);
+ linkEvents.click({preventDefault(){}});assert.equal(registrations,1);
+ formEvents.input();winEvents.pagehide();assert.equal(timers.size,0);
+ winEvents.pageshow({persisted:true});assert.equal(timers.size,1);
+ fire();assert.equal(registrations,1);
+ const client=fs.readFileSync('public/portal-login.js','utf8');
+ assert.doesNotMatch(client,/serviceWorker\.register\(/);
+ const sw=fs.readFileSync('public/sw.js','utf8');
+ for(const asset of ['/portal-login.js?v=20','/attendigo-install.js?v=6'])assert.ok(sw.includes(JSON.stringify(asset)));
 });

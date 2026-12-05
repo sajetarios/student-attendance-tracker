@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 if(window.AttendigoQuizBattleStaging)return;
-const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href='/quickplay-quiz-battle-staging.css?v=15';document.head.append(stylesheet);
+const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href='/quickplay-quiz-battle-staging.css?v=17';document.head.append(stylesheet);
 const BASE='/api/teacher/quickplay/quiz';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const choices=['A','B','C','D'];
@@ -14,11 +14,16 @@ const state={
  count:3,durationSeconds:20,topic:'',questions:[],aiEnabled:false,visualEnabled:false,
  pdfFile:null,pdfName:'',pdfConsent:false,maxPdfBytes:25*1024*1024,
  pdfLoading:false,pdfDocument:null,pdfPageCount:0,pdfCurrentPage:1,pdfPagePreview:null,pdfSelectedPages:[],pdfStep:1,pdfGalleryStart:1,pdfThumbs:{},pdfPreviewOpen:false,
- approved:true,aiDraft:false,review:false,reviewedOnce:false,editing:-1,cropping:-1,cropBusy:false,clearConfirm:false,pdfBatchCursor:0,pdfGenerationMode:'auto',difficulty:'mixed',pdfAnalysisSummary:'',libraryOpen:false,libraryItems:[],libraryBusy:false,libraryTitle:'',libraryReplace:'',libraryDelete:'',notice:'',generationPhase:'',retryUntil:0
+ approved:true,aiDraft:false,review:false,reviewedOnce:false,editing:-1,cropping:-1,cropBusy:false,enhancingCount:0,clearConfirm:false,pdfBatchCursor:0,pdfGenerationMode:'auto',difficulty:'mixed',pdfAnalysisSummary:'',libraryOpen:false,libraryItems:[],libraryBusy:false,libraryTitle:'',libraryReplace:'',libraryDelete:'',notice:'',generationPhase:'',retryUntil:0
 };
 const clone=x=>JSON.parse(JSON.stringify(x));
+const initialPrivateState=clone(state);
+let privateEpoch=0,visualEpoch=0;
 let draftSources=[],topicPrompts=[],generationJob=null;
-function clearDraft(){state.clearConfirm=false;state.notice='';state.questions=[];draftSources=[];topicPrompts=[];state.approved=false;state.reviewedOnce=false;state.editing=-1;state.cropping=-1;}
+const visualQueue=[];
+let visualWorkers=0;
+const visualIdleWaiters=[];
+function clearDraft(){window.AttendigoVisualPdfStaging?.clearSmartCropCache?.();visualEpoch++;visualQueue.length=0;state.enhancingCount=0;state.clearConfirm=false;state.notice='';state.questions=[];draftSources=[];topicPrompts=[];state.approved=false;state.reviewedOnce=false;state.editing=-1;state.cropping=-1;flushVisualWaiters();}
 const batchSize=max=>Math.min(max,Math.max(0,state.count-state.questions.length));
 const key=q=>q.prompt.trim().toLowerCase().replace(/\s+/g,' ');
 function appendDraft(questions,sources=[]){
@@ -33,36 +38,179 @@ function appendDraft(questions,sources=[]){
  return added;
 }
 function makeVisual(dataUrl,alt){return {mime:'image/jpeg',dataUrl,alt};}
-async function prepareVisualDraft(data,pages){
+function sameCrop(a,b){return !!a&&!!b&&['left','top','right','bottom'].every(k=>a[k]===b[k]);}
+function flushVisualWaiters(){
+ if(visualWorkers===0&&visualQueue.length===0){
+  while(visualIdleWaiters.length)visualIdleWaiters.shift()();
+ }
+}
+function waitForVisualQueue(maxMs=350){
+ if(visualWorkers===0&&visualQueue.length===0)return Promise.resolve();
+ return new Promise(resolve=>{
+  let settled=false;
+  const finish=()=>{if(settled)return;settled=true;clearTimeout(timer);resolve();};
+  const timer=setTimeout(finish,maxMs);
+  visualIdleWaiters.push(finish);
+ });
+}
+function redrawKeepingScroll(renderFn=redraw){
+ const page=document.querySelector('dialog.qp-dialog[open] .qp-page');
+ const top=page?page.scrollTop:null;
+ renderFn();
+ if(top!==null){
+  const next=document.querySelector('dialog.qp-dialog[open] .qp-page');
+  if(next)next.scrollTop=top;
+ }
+}
+async function prepareSourceIllustration(src,region,doc){
+ const engine=window.AttendigoVisualPdfStaging;
+ // Multi-tier safe preparation: high-res local PDF render + Tier 1 cleanup &
+ // AttendiGo classroom card framing, always retaining the untouched original
+ // source and falling back safely to raster crop if high-res render fails.
+ if(doc?.getEnhancedFigure||engine?.enhanceSourceVisual){
+  try{
+   const result=doc?.getEnhancedFigure
+    ?await doc.getEnhancedFigure(src.pageNumber,region,{imageData:src.imageData,visualRole:src.visualRole,figureTitle:src.figureTitle})
+    :await engine.enhanceSourceVisual({doc,imageData:src.imageData,pageNumber:src.pageNumber,region,visualRole:src.visualRole,figureTitle:src.figureTitle});
+   if(result?.enhanced&&safeVisual(result.enhanced)){
+    const rawOriginal=result.original&&safeVisual(result.original)?result.original:result.enhanced;
+    return {visual:result.enhanced,rawOriginal,highResolution:!!result.highResolution,tier:result.tier||1,status:result.status||'auto-enhanced',fallbackReason:result.fallbackReason||'',improvements:result.improvements||[]};
+   }
+  }catch{}
+ }
+ if(doc?.getFigure){
+  try{
+   const image=await doc.getFigure(src.pageNumber,region);
+   const visual=makeVisual(image,'Enhanced source illustration');
+   if(safeVisual(visual))return {visual,rawOriginal:visual,highResolution:true,tier:3,status:'cleaned-original',fallbackReason:'direct-figure',improvements:['high-res-pdf']};
+  }catch{}
+ }
+ const image=await engine.cropImage(src.imageData,region);
+ const visual=makeVisual(image,'Original lesson illustration');
+ if(!safeVisual(visual))throw Error('The selected figure exceeds the protected image limit.');
+ return {visual,rawOriginal:visual,highResolution:false,tier:3,status:'cleaned-original',fallbackReason:'raster-fallback',improvements:['source-crop']};
+}
+async function prepareVisualDraft(data,pages,doc=state.pdfDocument){
  const engine=window.AttendigoVisualPdfStaging,byPage=new Map(pages.map(p=>[p.pageNumber,p]));
- const questions=[],sources=[];
+ const questions=[],sources=[],pendingVisuals=[];
  for(const raw of data.questions){
   const page=byPage.get(raw.sourcePage);if(!page)throw Error('Question source page is invalid.');
-  const {crop,design,sourcePage,visual,visualKind,...q}=raw;
-  const src={pageNumber:sourcePage,generatedPrompt:q.prompt,visualRequired:visualKind==='diagram',visualHelpful:visualKind==='helpful'};
+  const {crop,design,sourcePage,visual,visualKind,visualRole,figureTitle,...q}=raw;
+  const src={pageNumber:sourcePage,generatedPrompt:q.prompt,visualRequired:visualKind==='diagram'||engine.requiresSourceVisual(q.prompt),visualHelpful:visualKind==='helpful',visualVerified:false,visualRole:visualRole==='decorative'&&!engine.requiresSourceVisual(q.prompt)?'decorative':'essential',figureTitle:typeof figureTitle==='string'?figureTitle.trim().slice(0,56):''};
+  if(src.visualRequired)src.visualHelpful=false;
   if(src.visualRequired||src.visualHelpful){
-   Object.assign(src,{imageData:page.imageData||null,crop:src.visualRequired?engine.normalizeCrop(crop):null,design:engine.normalizeDesign(design),original:null,redesign:null});
-   if(src.design)try{const rendered=engine.renderDesign(src.design);if(rendered)src.redesign=makeVisual(rendered,'AttendiGo redesigned lesson illustration');}catch{}
-   if(src.redesign)q.visual=src.redesign;
-   if(src.visualHelpful&&!src.redesign)src.visualHelpful=false;
-   // Raw page regions are never attached automatically.
+   Object.assign(src,{imageData:page.imageData||null,crop:src.visualRequired?engine.normalizeCrop(crop):null,design:src.visualHelpful?engine.normalizeDesign(design):null,original:null,rawOriginal:null,redesign:null,prepared:null,preparedHighResolution:false,enhancementTier:3,visualStatus:src.visualRequired?'needs-review':'auto-enhanced',selectedVariant:'enhanced',fallbackReason:''});
+   if(src.visualHelpful&&src.design)try{const rendered=engine.renderDesign(src.design);if(rendered){src.redesign=makeVisual(rendered,'Branded learning illustration');src.enhancementTier=2;src.visualStatus='auto-enhanced';}}catch{}
+   if(src.visualHelpful&&src.redesign)q.visual=src.redesign;
+   if(src.visualHelpful&&!src.redesign){src.visualHelpful=false;src.visualStatus='';}
+   // Queue AI-identified figures for fast progressive background preparation;
+   // keep them teacher-private until explicit source verification.
+   if(src.visualRequired&&src.crop&&src.imageData){
+    src.visualStatus='enhancing';
+    pendingVisuals.push({src,doc});
+   }
   }
   questions.push(q);sources.push(src);
  }
- return {questions,sources};
+ return {questions,sources,pendingVisuals};
+}
+function applyVisualStatusDom(src){
+ const idx=draftSources.indexOf(src);
+ if(idx<0)return;
+ if(state.review||state.cropping===idx){redrawKeepingScroll();return;}
+ const card=document.querySelector('dialog.qp-dialog[open] #qb-question-'+idx);
+ if(!card)return;
+ const meta=visualStatusMeta(src);
+ const badge=card.querySelector('.qb-visual-badge');
+ if(badge&&meta){badge.dataset.tone=meta.tone;badge.textContent=meta.label;}
+ const statusEl=card.querySelector('.qb-crop-pending');
+ if(statusEl&&meta){statusEl.textContent=meta.cardLine;}
+}
+function enqueueVisualPreparation(items){
+ if(!Array.isArray(items)||!items.length)return;
+ const epoch=visualEpoch;
+ for(const item of items){
+  if(!item?.src?.crop||!item.src.imageData)continue;
+  const rev=(item.src._rev||0)+1;item.src._rev=rev;
+  visualQueue.push({src:item.src,doc:item.doc,epoch,rev});
+  state.enhancingCount++;
+ }
+ pumpVisualQueue();
+}
+function pumpVisualQueue(){
+ const CONCURRENCY=2;
+ while(visualWorkers<CONCURRENCY&&visualQueue.length){
+  const task=visualQueue.shift();
+  if(task.epoch!==visualEpoch||!draftSources.includes(task.src)||(task.src._rev||0)!==task.rev){
+   state.enhancingCount=Math.max(0,state.enhancingCount-1);
+   continue;
+  }
+  visualWorkers++;
+  (async()=>{
+   const {src,doc,epoch,rev}=task;
+   try{
+    const advice=await window.AttendigoVisualPdfStaging.suggestFigureCrops?.(src.imageData,src.crop);
+    if(epoch!==visualEpoch||!draftSources.includes(src)||(src._rev||0)!==rev)return;
+    const region=advice?.recommended||src.crop;
+    const prepared=await prepareSourceIllustration(src,region,doc);
+    if(epoch!==visualEpoch||!draftSources.includes(src)||(src._rev||0)!==rev)return;
+    src.crop=region;src.cropOptions=advice?.options||[];src.cropAdjusted=!!advice?.adjusted;src.cropUncertain=!!advice?.uncertain;
+    src.prepared=prepared.visual;
+    src.rawOriginal=prepared.rawOriginal||prepared.visual;
+    src.preparedHighResolution=prepared.highResolution;
+    src.enhancementTier=prepared.tier;
+    src.visualStatus=prepared.status;
+    src.fallbackReason=prepared.fallbackReason||'';
+   }catch{
+    if(epoch!==visualEpoch||!draftSources.includes(src)||(src._rev||0)!==rev)return;
+    src.prepared=null;src.rawOriginal=null;src.preparedHighResolution=false;
+    src.enhancementTier=3;src.visualStatus='needs-review';src.fallbackReason='enhancement-failed';
+   }finally{
+    visualWorkers--;
+    if(epoch===visualEpoch){
+     state.enhancingCount=Math.max(0,state.enhancingCount-1);
+     if((src._rev||0)===rev)applyVisualStatusDom(src);
+    }
+    pumpVisualQueue();
+    flushVisualWaiters();
+   }
+  })();
+ }
+ flushVisualWaiters();
 }
 
 const math=v=>window.AttendigoQuizMath?.format?.(v)||esc(v);
 const safeVisual=v=>v?.mime==='image/jpeg'&&typeof v.dataUrl==='string'&&
  /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v.dataUrl)&&v.dataUrl.length<230000;
+function visualStatusMeta(src){
+ if(!src)return null;
+ if(src.visualHelpful&&src.redesign)return {tone:'enhanced',label:'Auto-enhanced',cardLine:'Branded learning illustration (optional).'};
+ if(!src.visualRequired)return null;
+ if(src.visualVerified){
+  const usingOriginal=src.selectedVariant==='original';
+  return {tone:'verified',label:usingOriginal?'Using original · ✓ Verified':src.visualStatus==='cleaned-original'?'Using cleaned original · ✓ Verified':'Auto-enhanced · ✓ Verified',cardLine:usingOriginal?'✓ Original source illustration verified':'✓ Classroom-ready illustration verified'};
+ }
+ if(src.visualStatus==='enhancing')return {tone:'busy',label:'Enhancing illustration…',cardLine:'Preparing classroom-ready illustration in the background…'};
+ if(src.visualStatus==='auto-enhanced'&&src.prepared)return {tone:'enhanced',label:'Auto-enhanced',cardLine:'Auto-enhanced · Open Review privately to compare and accept.'};
+ if(src.visualStatus==='cleaned-original'&&src.prepared)return {tone:'cleaned',label:'Using cleaned original',cardLine:'Using cleaned original · Open Review privately to confirm.'};
+ return {tone:'manual',label:'Needs manual review',cardLine:'Needs manual review · Select the source figure in Review privately.'};
+}
 function visualImage(v,student=false){
  if(!safeVisual(v))return '';
  return '<figure class="qb-question-visual'+(student?' qb-student-visual':'')+'">'+
-  '<img loading="lazy" alt="'+esc(v.alt||'Source lesson illustration')+'" src="'+esc(v.dataUrl)+'">'+
+  '<img loading="lazy" decoding="async" alt="'+esc(v.alt||'Source lesson illustration')+'" src="'+esc(v.dataUrl)+'">'+
   '<figcaption><span>'+esc(v.alt||'Lesson illustration')+'</span>'+
   '<button type="button" data-qp-zoom="'+(student?'student':'teacher')+'" aria-label="Expand or reduce lesson illustration">⤢ Enlarge</button></figcaption></figure>';
 }
+function compareFigure(v,label,enhanced=false){
+ if(!safeVisual(v))return '';
+ return '<figure class="qb-compare-figure'+(enhanced?' qb-compare-enhanced':'')+'">'+
+  '<img loading="lazy" decoding="async" alt="'+esc(v.alt||label)+'" src="'+esc(v.dataUrl)+'">'+
+  '<figcaption><span>'+esc(label)+'</span>'+
+  '<button type="button" data-qp-zoom="teacher" aria-label="Expand or reduce '+esc(label)+'">⤢ Enlarge</button></figcaption></figure>';
+}
 function clearPdfDocument(){
+ window.AttendigoVisualPdfStaging?.clearSmartCropCache?.();
  const old=state.pdfDocument;
  state.pdfDocument=null;state.pdfPageCount=0;state.pdfCurrentPage=1;
  state.pdfPagePreview=null;state.pdfSelectedPages=[];state.pdfLoading=false;state.pdfGalleryStart=1;state.pdfThumbs={};state.pdfPreviewOpen=false;state.pdfBatchCursor=0;state.pdfAnalysisSummary='';
@@ -91,10 +239,20 @@ async function loadGallery(start,render,sequence=pdfSequence){
  const doc=state.pdfDocument;if(!doc||start<1||start>state.pdfPageCount)return;
  state.pdfGalleryStart=start;state.pdfThumbs={};state.pdfLoading=true;state.pdfPreviewOpen=false;render();
  try{
-  for(let n=start;n<Math.min(start+6,state.pdfPageCount+1);n++){
-   let page;try{page=await doc.getPage(n);}catch{page=null;}
+  const end=Math.min(start+6,state.pdfPageCount+1);
+  // Two small local thumbnails at a time, with bounded iPad memory.
+  for(let n=start;n<end;n+=2){
+   const nums=Array.from({length:Math.min(2,end-n)},(_,i)=>n+i);
+   const thumbs=await Promise.all(nums.map(p=>doc.getThumbnail(p).catch(()=>null)));
    if(sequence!==pdfSequence||doc!==state.pdfDocument)return;
-   state.pdfThumbs[n]=page?.imageData||null;
+   nums.forEach((p,i)=>{
+    const data=thumbs[i]?.imageData||null;state.pdfThumbs[p]=data;
+    const button=document.querySelector('dialog.qp-dialog[open] [data-qp="quiz-pdf-toggle"][data-value="'+p+'"]');
+    const placeholder=button?.querySelector('.qb-thumb-empty');
+    if(data&&placeholder){
+     const img=document.createElement('img');img.alt='Thumbnail of page '+p;img.decoding='async';img.src=data;placeholder.replaceWith(img);
+    }
+   });
   }
  }finally{if(sequence===pdfSequence&&doc===state.pdfDocument){state.pdfLoading=false;render();}}
 }
@@ -131,6 +289,16 @@ async function selectPdfPage(n,render){
  catch(e){if(seq===pdfSequence)state.error=e.message||'Could not display this PDF page.';}
  finally{if(seq===pdfSequence){state.pdfLoading=false;render();}}
 }
+function warmSelectedAnalysis(doc,selectedPages,seq){
+ if(!doc||state.pdfGenerationMode!=='auto'||!Array.isArray(selectedPages)||!selectedPages.length)return;
+ const pages=selectedPages.slice().sort((a,b)=>a-b);
+ (async()=>{
+  for(let i=0;i<pages.length;i+=2){
+   if(seq!==pdfSequence||doc!==state.pdfDocument||state.pdfStep!==3||state.generating)return;
+   await Promise.all(pages.slice(i,i+2).map(n=>doc.getAnalysis(n).catch(()=>null)));
+  }
+ })();
+}
 function visualBatchPlan(groups){
  const cursor=state.pdfBatchCursor%groups.length,group=groups[cursor];
  const remaining=Math.max(0,state.count-state.questions.length);
@@ -151,7 +319,7 @@ function waitForQuota(ms,job){
 async function requestDraft(path,body,job){
  const response=await fetch(BASE+path,{method:'POST',credentials:'same-origin',cache:'no-store',signal:job.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  const data=await response.json().catch(()=>({}));
- if(!response.ok)throw Object.assign(Error(data.error||'Cloudflare generation was unavailable.'),{requiresVisual:data.requiresVisual===true,retryAfterMs:response.status===429&&data.limitType==='local-rate'&&Number.isFinite(data.retryAfterMs)?Math.max(1000,Math.min(60000,data.retryAfterMs)):0});
+ if(!response.ok)throw Object.assign(Error(data.error||'Cloudflare generation was unavailable.'),{status:response.status,requiresVisual:data.requiresVisual===true,retryAfterMs:response.status===429&&data.limitType==='local-rate'&&Number.isFinite(data.retryAfterMs)?Math.max(1000,Math.min(60000,data.retryAfterMs)):0});
  return data;
 }
 async function autoGenerate(mode,nextBatch){
@@ -161,7 +329,9 @@ async function autoGenerate(mode,nextBatch){
  try{
   while(activeGeneration(job)&&state.questions.length<state.count){
    if(calls>=25)throw Error('This run reached its safe request limit. Resume with your completed draft when ready.');
-   state.generationPhase='Generating questions and checking the result';state.retryUntil=0;redraw();
+   const wasWaiting=!!state.retryUntil;state.retryUntil=0;
+    if(calls===0||wasWaiting){state.generationPhase='Generating questions and checking the result';redraw();}
+    else setGenerationPhase('Generating questions and checking the result');
    let added;
    try{added=await nextBatch(job);}
    catch(e){
@@ -170,11 +340,13 @@ async function autoGenerate(mode,nextBatch){
     throw e;
    }
    if(!activeGeneration(job))return;
+   if(added==='skipped'){calls++;redraw();continue;}
    calls++;empty=added?0:empty+1;
    if(empty>=2)throw Error('The lesson is producing repeated questions. Review the draft or choose additional lesson pages.');
    if(mode==='pdf')state.pdfStep=state.questions.length>=state.count?4:3;
    redraw();
   }
+  if(activeGeneration(job)&&state.enhancingCount>0)await waitForVisualQueue(400);
   if(activeGeneration(job)&&state.questions.length===state.count){state.notice='All '+state.count+' questions are ready. Review and approve before launching.';state.error='';}
  }catch(e){if(activeGeneration(job))state.error=(e.message||'Cloudflare generation was unavailable.')+(state.questions.length?' Completed questions retained. Use Resume to continue when available.':'');}
  finally{if(generationJob===job){generationJob=null;state.generating=false;state.retryUntil=0;state.generationPhase='';redraw();}}
@@ -187,13 +359,19 @@ async function generateVisualPdf(){
  const doc=state.pdfDocument,mode=state.pdfGenerationMode,engine=window.AttendigoVisualPdfStaging;
  const selected=state.pdfSelectedPages.slice().sort((a,b)=>a-b);
  let groups=null,imported=null;
+ const skippedGroups=new Set();
  await autoGenerate('pdf',async job=>{
   if(!groups){
-   state.generationPhase='Understanding selected lesson pages';redraw();
+   setGenerationPhase('Understanding selected lesson pages');
    const analysis=[];
-   for(let i=0;i<selected.length;i+=4){
-    analysis.push(...await Promise.all(selected.slice(i,i+4).map(n=>doc.getAnalysis(n))));
-    if(!activeGeneration(job))return 0;
+   if(mode==='auto'){
+    for(let i=0;i<selected.length;i+=4){
+     analysis.push(...await Promise.all(selected.slice(i,i+4).map(n=>doc.getAnalysis(n))));
+     if(!activeGeneration(job))return 0;
+    }
+   }else{
+    // Explicit modes do not require automatic classification up front.
+    analysis.push(...selected.map(pageNumber=>({pageNumber,kind:mode})));
    }
    if(mode==='auto'&&state.difficulty==='mixed'&&(!state.questions.length||draftSources.every(src=>src?.imported))){
     imported=engine.importKeyedQuiz(analysis);
@@ -211,13 +389,21 @@ async function generateVisualPdf(){
    state.pdfAnalysisSummary=mode==='auto'?(n?n+' visual/scanned page'+(n===1?'':'s')+' · '+(analysis.length-n)+' text page'+(analysis.length-n===1?'':'s'):'Text-based lesson · diagrams added only when educationally helpful'):mode==='visual'?'Illustration-rich processing · all selected pages analyzed visually':'Fast text processing · no page images sent';
   }
   const plan=visualBatchPlan(groups),fast=plan.kind==='text';
-  state.generationPhase=(fast?'Reading lesson text from pages ':'Analyzing illustrations on pages ')+plan.pages.join(', ');redraw();
+  setGenerationPhase((fast?'Reading lesson text from pages ':'Analyzing illustrations on pages ')+plan.pages.join(', '));
   const pages=await Promise.all(plan.pages.map(n=>fast?doc.getText(n):doc.getPage(n)));
   if(!activeGeneration(job))return 0;
-  state.generationPhase=fast?'Creating questions':'Creating questions and enhanced illustrations';redraw();
+  setGenerationPhase(fast?'Creating questions':'Creating questions and identifying original source figures');
   let data;
   try{
-   data=await requestDraft(fast?'/text-from-pdf':'/visual-from-pdf',{pages,count:plan.count,teacherConsent:true,style:mode==='visual'?'rich':mode,difficulty:state.difficulty,...(!fast?{cropVersion:2}:{}),priorPrompts:draftSources.filter(src=>src?.generatedPrompt).map(src=>src.generatedPrompt)},job);
+   const pending=requestDraft(fast?'/text-from-pdf':'/visual-from-pdf',{pages,count:plan.count,teacherConsent:true,style:mode==='visual'?'rich':mode,difficulty:state.difficulty,...(!fast?{cropVersion:2}:{}),priorPrompts:draftSources.filter(src=>src?.generatedPrompt).map(src=>src.generatedPrompt)},job);
+   // Prepare at most the next group locally while the active model runs.
+   // Do not increase concurrent AI requests or bypass quota/consent.
+   if(state.count-state.questions.length>plan.count&&groups.length>1&&activeGeneration(job)){
+    const next=groups[(plan.cursor+1)%groups.length];
+    if(next.kind==='visual')for(const n of next.pages)void doc.getPage(n).catch(()=>{});
+    else for(const n of next.pages)void doc.getText(n).catch(()=>{});
+   }
+   data=await pending;
   }catch(e){
    if(!activeGeneration(job))return 0;
    if(mode==='auto'&&fast&&e.requiresVisual){
@@ -225,26 +411,44 @@ async function generateVisualPdf(){
     if(replacements.length>state.count-state.questions.length)throw Error('The lesson needs more illustrated questions to cover the remaining pages. Increase the question count.');
     groups.splice(plan.cursor,1,...replacements);
     state.pdfAnalysisSummary='Visual interpretation detected · automatically switched the relevant pages to diagrams';
-    state.generationPhase='Preparing essential illustrations';redraw();
-    return 0;
+    setGenerationPhase('Preparing essential illustrations');
+    return 'skipped';
+   }
+   if(e.status===422&&groups.length>1&&skippedGroups.size<groups.length-1){
+    skippedGroups.add(plan.cursor);
+    state.pdfBatchCursor=(plan.cursor+1)%groups.length;
+    state.notice='Skipped pages '+plan.pages.join(', ')+' (insufficient legible content). Continuing with remaining pages.';
+    return 'skipped';
    }
    throw e;
   }
   if(!activeGeneration(job))return 0;
   if(data.source!==(fast?'cloudflare-text-pdf':'cloudflare-visual-pdf')||!Array.isArray(data.questions))throw Error('Invalid question draft. Nothing was launched.');
-  const draft=await prepareVisualDraft(data,pages);
+  const draft=await prepareVisualDraft(data,pages,doc);
   if(!activeGeneration(job))return 0;
-  const added=appendDraft(draft.questions,draft.sources);state.pdfBatchCursor=(plan.cursor+1)%groups.length;return added;
+  const added=appendDraft(draft.questions,draft.sources);
+  // Enhance source figures progressively in the background so questions appear
+  // immediately and the next batch does not wait on local PDF re-rendering.
+  enqueueVisualPreparation(draft.pendingVisuals);
+  state.pdfBatchCursor=(plan.cursor+1)%groups.length;return added;
  });
 }
 
 let redraw=()=>{};
+// Phase-only updates keep completed question cards mounted.
+function setGenerationPhase(phase){
+ state.generationPhase=phase;
+ const heading=document.querySelector('dialog.qp-dialog[open] .qb-generation-heading strong');
+ if(heading)heading.textContent=phase;else redraw();
+}
 async function getPacks(){
  if(state.loaded||state.loading)return;
+ const epoch=privateEpoch;
  state.loading=true;state.error='';redraw();
  try{
   const res=await fetch(BASE+'/packs',{credentials:'same-origin',cache:'no-store'});
   const data=await res.json().catch(()=>({}));
+  if(epoch!==privateEpoch)return;
   if(!res.ok)throw Error(data.error||'Could not load starter questions.');
   state.packs=Array.isArray(data.packs)?data.packs:[];
   state.aiEnabled=!!data.aiEnabled;
@@ -252,8 +456,8 @@ async function getPacks(){
   if(Number.isSafeInteger(data.maxPdfBytes)&&data.maxPdfBytes>0)state.maxPdfBytes=data.maxPdfBytes;
   state.loaded=true;
   if(state.packs.length&&!state.selected){state.selected=state.packs[0].id;if(state.mode==='packs')choosePack(state.selected,false);}
- }catch(e){state.error=e.message;}
- finally{state.loading=false;redraw();}
+ }catch(e){if(epoch===privateEpoch)state.error=e.message;}
+ finally{if(epoch===privateEpoch){state.loading=false;redraw();}}
 }
 function choosePack(id,notify=true){
  const pack=state.packs.find(x=>x.id===id);
@@ -268,7 +472,7 @@ function choosePack(id,notify=true){
 function validQuestions(){
  if(!Array.isArray(state.questions)||state.questions.length!==state.count||state.questions.length<1)return false;
  if(state.questions.reduce((n,q)=>n+(q.visual?.dataUrl?.length||0),0)>7000000)return false;
- if(state.questions.some((q,i)=>draftSources[i]?.visualRequired&&!safeVisual(q.visual)))return false;
+ if(state.questions.some((q,i)=>{const src=draftSources[i];return (src?.visualRequired&&(!src.visualVerified||!safeVisual(q.visual)||q.visual!==src.original))||(src?.requiresRewrite&&q.prompt===src.generatedPrompt)||(!safeVisual(q.visual)&&window.AttendigoVisualPdfStaging?.requiresSourceVisual(q.prompt));}))return false;
  return state.questions.every(q=>q.prompt?.trim().length>=12&&q.prompt.length<=240&&
   Array.isArray(q.choices)&&q.choices.length===4&&q.choices.every(c=>c?.trim().length>0&&c.length<=110)&&
   new Set(q.choices.map(x=>x.trim().toLowerCase())).size===4&&
@@ -315,20 +519,26 @@ function change(event,render){
  if(el.matches('[data-qb-pdf-consent]')){state.pdfConsent=el.checked;render();}
 }
 function resetPrivateFile(){
- cancelGeneration();++pdfSequence;clearPdfDocument();
+ cancelGeneration();visualEpoch++;visualQueue.length=0;state.enhancingCount=0;flushVisualWaiters();++pdfSequence;clearPdfDocument();
  state.pdfFile=null;state.pdfName='';state.pdfConsent=false;state.pdfStep=1;
 }
 
+function resetPrivate(){
+ privateEpoch++;resetPrivateFile();clearDraft();Object.assign(state,clone(initialPrivateState));redraw=()=>{};
+}
 async function libraryRequest(suffix='',method='GET',body){
+ const epoch=privateEpoch;
  const res=await fetch(BASE+'/library'+suffix,{method,credentials:'same-origin',cache:'no-store',...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
- const data=await res.json().catch(()=>({}));if(!res.ok)throw Error(data.error||'Could not access your private quiz library.');return data;
+ const data=await res.json().catch(()=>({}));if(epoch!==privateEpoch)throw Error('Session changed.');if(!res.ok)throw Error(data.error||'Could not access your private quiz library.');return data;
 }
 async function refreshLibrary(render){
+ const epoch=privateEpoch;
  state.libraryBusy=true;state.error='';render();
  try{const data=await libraryRequest();state.libraryItems=Array.isArray(data.quizzes)?data.quizzes:[];}
- catch(e){state.error=e.message;}finally{state.libraryBusy=false;render();}
+ catch(e){if(epoch===privateEpoch)state.error=e.message;}finally{if(epoch===privateEpoch){state.libraryBusy=false;render();}}
 }
 async function saveLibrary(render){
+ const epoch=privateEpoch;
  if(state.libraryBusy||!state.approved||!validQuestions())return;
  const title=state.libraryTitle.trim();if(!title){state.error='Enter a title for the saved quiz.';render();return;}
  state.libraryBusy=true;state.error='';render();
@@ -336,21 +546,23 @@ async function saveLibrary(render){
   const data=await libraryRequest('','POST',{title,reviewed:true,...payload()});
   state.libraryTitle='';state.libraryOpen=true;state.notice='Saved to your private quiz library: '+data.title;
   const list=await libraryRequest();state.libraryItems=Array.isArray(list.quizzes)?list.quizzes:[];
- }catch(e){state.error=e.message;}finally{state.libraryBusy=false;render();}
+ }catch(e){if(epoch===privateEpoch)state.error=e.message;}finally{if(epoch===privateEpoch){state.libraryBusy=false;render();}}
 }
 async function openLibrary(id,render){
+ const epoch=privateEpoch;
  state.libraryBusy=true;state.error='';render();
  try{
   const data=await libraryRequest('/'+encodeURIComponent(id));
   if(!Array.isArray(data.questions)||!data.questions.length)throw Error('Saved quiz is invalid.');
   resetPrivateFile();clearDraft();state.questions=clone(data.questions);state.count=data.questions.length;state.durationSeconds=data.durationSeconds;state.mode='saved';state.aiDraft=true;state.review=false;state.libraryReplace='';state.libraryOpen=false;
   draftSources=state.questions.map(()=>null);state.notice='Opened '+data.title+'. Review before launching.';
- }catch(e){state.error=e.message;}finally{state.libraryBusy=false;render();}
+ }catch(e){if(epoch===privateEpoch)state.error=e.message;}finally{if(epoch===privateEpoch){state.libraryBusy=false;render();}}
 }
 async function deleteLibrary(id,render){
+ const epoch=privateEpoch;
  state.libraryBusy=true;state.error='';render();
  try{await libraryRequest('/'+encodeURIComponent(id),'DELETE');state.libraryItems=state.libraryItems.filter(q=>q.id!==id);state.libraryDelete='';state.notice='Saved quiz deleted.';}
- catch(e){state.error=e.message;}finally{state.libraryBusy=false;render();}
+ catch(e){if(epoch===privateEpoch)state.error=e.message;}finally{if(epoch===privateEpoch){state.libraryBusy=false;render();}}
 }
 function libraryBoard(){
  const busy=state.libraryBusy?' disabled':'';
@@ -405,7 +617,7 @@ function starterBoard(){
   '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-pdf-configure" '+(!selected.length||state.pdfLoading?'disabled':'')+'>Continue to configuration →</button></div>';
  const upload='<div class="qb-upload-zone"><span class="qb-upload-icon">'+icon('upload')+'</span><strong>Upload your lesson</strong><p class="qp-small">PDF document · up to '+Math.floor(state.maxPdfBytes/1048576)+' MB</p><label class="qb-upload-label" for="qb-pdf-file">Choose PDF</label><input id="qb-pdf-file" class="qb-pdf-file" type="file" accept=".pdf,application/pdf" data-qb-pdf-file aria-label="Upload a lesson PDF"></div><p class="qb-pdf-hint">'+'Your PDF stays on this device. Smart balanced sends selected text and only necessary page images; Illustration-rich analyzes all selected pages visually.'+'</p>';
  const configure=
-  '<label class="qb-pdf-generation-choice" for="qb-pdf-generation-mode"><span><strong>Generation style</strong><small>Smart mode keeps essential visuals and adds useful illustrations.</small></span><select id="qb-pdf-generation-mode" data-qb-pdf-generation-mode class="qp-input" '+(state.generating?'disabled':'')+'><option value="auto" '+(state.pdfGenerationMode==='auto'?'selected':'')+'>Smart balanced (recommended)</option><option value="visual" '+(state.pdfGenerationMode==='visual'?'selected':'')+'>Illustration-rich · all selected pages</option><option value="text" '+(state.pdfGenerationMode==='text'?'selected':'')+'>Fast text only</option></select><small>'+(state.pdfGenerationMode==='auto'?'Recognizes existing keyed questionnaires, text lessons, charts and scanned pages. Preserves necessary diagrams.':state.pdfGenerationMode==='text'?'Up to 10 questions per request. Choose only when illustrations are not needed.':'Reconstruct relevant diagrams and enrich understanding with additional supported visuals.')+'</small></label>'+difficultyPicker+
+  '<label class="qb-pdf-generation-choice" for="qb-pdf-generation-mode"><span><strong>Generation style</strong><small>Smart mode keeps essential visuals and adds useful illustrations.</small></span><select id="qb-pdf-generation-mode" data-qb-pdf-generation-mode class="qp-input" '+(state.generating?'disabled':'')+'><option value="auto" '+(state.pdfGenerationMode==='auto'?'selected':'')+'>Smart balanced (recommended)</option><option value="visual" '+(state.pdfGenerationMode==='visual'?'selected':'')+'>Illustration-rich · all selected pages</option><option value="text" '+(state.pdfGenerationMode==='text'?'selected':'')+'>Fast text only</option></select><small>'+(state.pdfGenerationMode==='auto'?'Recognizes existing keyed questionnaires, text lessons, charts and scanned pages. Preserves necessary diagrams.':state.pdfGenerationMode==='text'?'Up to 10 questions per request. Choose only when illustrations are not needed.':'Preserve essential source figures and add optional, supported learning illustrations.')+'</small></label>'+difficultyPicker+
   (state.pdfAnalysisSummary?'<p class="qb-analysis-summary" role="status">'+esc(state.pdfAnalysisSummary)+'</p>':'')+
   '<div class="qb-batch-summary"><strong>Automatic generation</strong><span>'+state.count+' questions · '+selected.length+' selected pages</span><small>AttendiGo processes all selected pages in bounded batches, with no routine five-minute pause. Real provider limits can still stop generation.</small></div>'+
   (state.visualEnabled?'<button type="button" class="qp-btn" data-qp="quiz-pdf-back" '+(state.generating?'disabled':'')+'>← Change selected pages ('+selected.join(', ')+')</button>':'')+
@@ -418,18 +630,26 @@ function starterBoard(){
   (state.questions.length&&state.questions.length!==state.count?'<button type="button" class="qp-btn" data-qp="quiz-use-draft">Use current count</button>':'')+
   (state.questions.length?(state.clearConfirm?'<span role="status">Clear all drafted questions?</span><button type="button" class="qp-btn" data-qp="quiz-clear-confirm">Yes, clear</button><button type="button" class="qp-btn" data-qp="quiz-clear-cancel">Keep draft</button>':'<button type="button" class="qp-btn" data-qp="quiz-clear-draft">Clear draft</button>'):'')+'</div></div>';
  const reviews=state.questions.length?
-  '<div class="qb-review"><div class="qb-review-head"><div><span class="qb-section-kicker">ASSESSMENT WORKSPACE</span><h3>Question review</h3><small>'+state.questions.length+' drafted · '+(state.review?'Private answer view':'Answers hidden')+'</small></div>'+
+  '<div class="qb-review"><div class="qb-review-head"><div><span class="qb-section-kicker">ASSESSMENT WORKSPACE</span><h3>Question review</h3><small>'+state.questions.length+' drafted · '+(state.review?'Private answer view':'Answers hidden')+(state.enhancingCount>0?' · Polishing '+state.enhancingCount+' illustration'+(state.enhancingCount===1?'':'s')+'…':'')+'</small></div>'+
   '<button type="button" class="qp-btn" data-qp="quiz-review">'+(state.review?'Hide answer review':icon('lock')+' Review privately')+'</button></div>'+
-  '<div class="qb-preview-list">'+state.questions.map((q,i)=>
-  '<article class="qb-preview-item" id="qb-question-'+i+'"><div class="qb-preview-main"><span class="qb-index">'+String(i+1).padStart(2,'0')+'</span><div class="qb-preview-content"><div class="qb-question-meta"><span>'+(draftSources[i]?.visualRequired?'Essential visual':draftSources[i]?.visualHelpful?'Learning illustration':'Multiple choice')+'</span>'+(draftSources[i]?'<span>Lesson page '+draftSources[i].pageNumber+'</span>':'')+'</div><strong class="qb-preview-prompt">'+math(q.prompt||'New question')+'</strong>'+visualImage(q.visual)+
-  (draftSources[i]?.visualRequired&&!safeVisual(q.visual)?'<p class="qb-crop-pending">Illustration requires teacher review. No PDF screenshot has been attached.</p>':'')+
-  '<div class="'+(state.review?'qb-private-choices':'qb-option-preview')+'">'+q.choices.map((choice,j)=>'<div class="'+(state.review?'qb-private-option':'qb-neutral-option')+'"'+(state.review?' data-correct="'+(j===q.correctIndex)+'"':'')+'><b>'+choices[j]+'</b><span>'+math(choice||'Enter answer choice')+'</span>'+(state.review&&j===q.correctIndex?icon('check'):'')+'</div>').join('')+'</div>'+
-  (state.review?'<div class="qb-answer-detail"><p class="qb-answer-private">'+icon('check')+' Answer: '+choices[q.correctIndex]+' · '+math(q.choices[q.correctIndex])+'</p>'+(q.explanation?'<p class="qb-rationale">'+math(q.explanation)+'</p>':'')+'</div>':'')+'</div></div>'+
-  (state.review?'<div class="qb-review-tools"><button type="button" class="qp-btn" data-qp="quiz-edit" data-value="'+i+'">Edit</button>'+
-   (draftSources[i]?.visualRequired?'<button type="button" class="qp-btn" data-qp="quiz-crop" data-value="'+i+'">Review illustration</button>':draftSources[i]?.visualHelpful?'<button type="button" class="qp-btn" data-qp="quiz-optional-visual-remove" data-value="'+i+'">Remove optional illustration</button>':'')+
-   (state.mode!=='packs'?'<button type="button" class="qp-btn" data-qp="quiz-remove" data-value="'+i+'">Remove</button>'+
-   (i>0?'<button type="button" class="qp-btn" data-qp="quiz-move-up" data-value="'+i+'">Move up</button>':''):'')+'</div>':'')+
-  (state.editing===i&&state.review?editForm(i):'')+(state.cropping===i&&state.review?cropForm(i):'')+'</article>').join('')+'</div>'+
+  '<div class="qb-preview-list">'+state.questions.map((q,i)=>{
+   const src=draftSources[i],vmeta=visualStatusMeta(src);
+   const hasQuickCompare=!!(state.review&&state.cropping!==i&&src?.visualRequired&&!src.visualVerified&&(src.prepared||src.rawOriginal));
+   const canSwapVariant=!!(state.review&&src?.visualRequired&&src.visualVerified&&src.prepared&&src.rawOriginal&&src.prepared.dataUrl!==src.rawOriginal.dataUrl);
+   const roleLabel=src?.visualRequired?(src.visualRole==='decorative'?'Supporting visual':'Essential visual'):src?.visualHelpful?'Learning illustration':'Multiple choice';
+   return '<article class="qb-preview-item" id="qb-question-'+i+'"><div class="qb-preview-main"><span class="qb-index">'+String(i+1).padStart(2,'0')+'</span><div class="qb-preview-content"><div class="qb-question-meta"><span>'+roleLabel+'</span>'+(src?'<span>Lesson page '+src.pageNumber+'</span>':'')+(vmeta?'<span class="qb-visual-badge" data-tone="'+vmeta.tone+'">'+esc(vmeta.label)+'</span>':'')+'</div><strong class="qb-preview-prompt">'+math(q.prompt||'New question')+'</strong>'+visualImage(q.visual)+
+   (state.review&&state.cropping!==i&&src?.visualRequired&&!src.visualVerified&&src.visualStatus==='enhancing'?'<div class="qb-prepared-preview qb-visual-enhancing" role="status"><span class="qb-generation-spinner" aria-hidden="true"></span><span>Preparing classroom-ready illustration…</span></div>':'')+
+   (hasQuickCompare?'<div class="qb-prepared-preview qb-visual-compare-card"><div class="qb-visual-compare-pair">'+compareFigure(src.rawOriginal||src.prepared,'Original source',false)+compareFigure(src.prepared||src.rawOriginal,src.visualStatus==='auto-enhanced'?'Enhanced classroom-ready':'Cleaned original',true)+'</div><div class="qb-visual-quick-actions">'+(src.prepared?'<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-visual-accept-enhanced" data-value="'+i+'">✓ Accept enhanced version</button>':'')+(src.rawOriginal?'<button type="button" class="qp-btn" data-qp="quiz-visual-use-original" data-value="'+i+'">Use original version</button>':'')+'<button type="button" class="qp-btn" data-qp="quiz-crop" data-value="'+i+'">Adjust crop</button></div><p class="qp-small">Private comparison · Confirm labels, values, units and answer accuracy before accepting.</p></div>':'')+
+   (src?.visualRequired&&vmeta?'<p class="qb-crop-pending" data-tone="'+vmeta.tone+'" role="status">'+esc(vmeta.cardLine)+'</p>':'')+
+   '<div class="'+(state.review?'qb-private-choices':'qb-option-preview')+'">'+q.choices.map((choice,j)=>'<div class="'+(state.review?'qb-private-option':'qb-neutral-option')+'"'+(state.review?' data-correct="'+(j===q.correctIndex)+'"':'')+'><b>'+choices[j]+'</b><span>'+math(choice||'Enter answer choice')+'</span>'+(state.review&&j===q.correctIndex?icon('check'):'')+'</div>').join('')+'</div>'+
+   (state.review?'<div class="qb-answer-detail"><p class="qb-answer-private">'+icon('check')+' Answer: '+choices[q.correctIndex]+' · '+math(q.choices[q.correctIndex])+'</p>'+(q.explanation?'<p class="qb-rationale">'+math(q.explanation)+'</p>':'')+'</div>':'')+'</div></div>'+
+   (state.review?'<div class="qb-review-tools"><button type="button" class="qp-btn" data-qp="quiz-edit" data-value="'+i+'">Edit</button>'+
+    (canSwapVariant?(src.selectedVariant==='original'?'<button type="button" class="qp-btn" data-qp="quiz-visual-accept-enhanced" data-value="'+i+'">Use enhanced version</button>':'<button type="button" class="qp-btn" data-qp="quiz-visual-use-original" data-value="'+i+'">Use original version</button>'):'')+
+    (src?.visualRequired&&!hasQuickCompare?'<button type="button" class="qp-btn" data-qp="quiz-crop" data-value="'+i+'">'+(src.visualVerified?'Adjust crop':src.prepared?'Review enhanced figure':'Select original figure')+'</button>':src?.visualHelpful?'<button type="button" class="qp-btn" data-qp="quiz-optional-visual-remove" data-value="'+i+'">Remove optional illustration</button>':'')+
+    (state.mode!=='packs'?'<button type="button" class="qp-btn" data-qp="quiz-remove" data-value="'+i+'">Remove</button>'+
+    (i>0?'<button type="button" class="qp-btn" data-qp="quiz-move-up" data-value="'+i+'">Move up</button>':''):'')+'</div>':'')+
+   (state.editing===i&&state.review?editForm(i):'')+(state.cropping===i&&state.review?cropForm(i):'')+'</article>';
+  }).join('')+'</div>'+
   (state.aiDraft?'<p class="qb-ai-review">AI draft — review the wording, answers, explanations and any required illustration before approving.</p>'+
    '<button type="button" class="qp-btn qp-btn-accent" data-qp="quiz-approve" '+(validQuestions()&&state.reviewedOnce&&!state.generating&&!state.cropBusy&&state.cropping<0&&state.editing<0?'':'disabled')+'>'+
    (state.approved?'✓ Approved':'✓ Approve reviewed questions')+'</button>':'')+'</div>':'';
@@ -438,7 +658,7 @@ function starterBoard(){
  const classPicker=window.AttendigoQuickPlayLiveStaging?.classSelector({game:'quiz'})||
    '<p class="qb-error">Class selection is currently unavailable.</p>';
  const status=state.generating?'Generating questions':state.approved&&validQuestions()?'Ready to launch':state.questions.length===state.count&&state.count>0?'Review required':'Draft in progress';
- return '<div class="qb-studio-shell"><header class="qb-studio-hero"><div><span class="qb-section-kicker">ATTENDIGO / SMART QUIZ</span><h2>Quiz Studio</h2><p>Smart lesson recognition, clear questions and professionally reconstructed illustrations.</p></div><span class="qb-hero-tag">'+icon('spark')+' Cloudflare · One-click generation</span></header>'+
+ return '<div class="qb-studio-shell"><header class="qb-studio-hero"><div><span class="qb-section-kicker">ATTENDIGO / SMART QUIZ</span><h2>Quiz Studio</h2><p>Smart lesson recognition, automatically enhanced classroom illustrations and private accuracy review.</p></div><span class="qb-hero-tag">'+icon('spark')+' Cloudflare · One-click generation</span></header>'+
   menu+libraryBoard()+'<div class="qb-studio-layout"><section class="qb-studio-workspace" aria-label="Create questions">'+(state.mode==='packs'?settings:'')+(state.loading?'<p class="qb-loading">Loading questions…</p>':state.mode==='packs'?library:state.mode==='ai'?ai:state.mode==='saved'?'<div class="qb-topic-box"><strong>Saved assessment</strong><p class="qp-small">Review the questions below before launching. You can edit or save a new copy.</p>'+settings+'</div>':pdf)+
   (state.error?'<p class="qb-error" role="alert">'+esc(state.error)+'</p>':'')+(state.notice?'<p class="qb-notice" role="status">'+icon('check')+esc(state.notice)+'</p>':'')+'</section>'+
   '<aside class="qb-studio-overview"><span class="qb-section-kicker">QUIZ SUMMARY</span><h3>'+status+'</h3><div class="qb-summary-metrics"><div><strong>'+state.questions.length+'<small>/'+state.count+'</small></strong><span>Questions</span></div><div><strong>'+state.durationSeconds+'<small>s</small></strong><span>Per question</span></div></div>'+
@@ -449,14 +669,23 @@ function starterBoard(){
 function cropForm(i){
  const src=draftSources[i];if(!src?.visualRequired||!src.imageData)return '';
  const r=src.crop||{left:100,top:100,right:900,bottom:900};
- return '<div class="qb-edit-form qb-crop-form"><h4>Private visual review · Question '+(i+1)+'</h4>'+
-  '<p class="qp-small">Compare the reconstructed diagram with the private source. Check every label, value and shape. Use a source crop only for a real illustration, never printed questions or choices. If this question does not need a visual, use the text-only option and review its wording.</p>'+
-  '<div class="qb-compare-grid"><div><strong>Original source (private)</strong><div class="qb-crop-source" data-qb-crop-source><img draggable="false" alt="Private PDF page" src="'+esc(src.imageData)+'"><div class="qb-crop-outline" style="left:'+r.left/10+'%;top:'+r.top/10+'%;width:'+(r.right-r.left)/10+'%;height:'+(r.bottom-r.top)/10+'%"></div></div></div>'+
-  '<div><strong>AttendiGo redesigned visual</strong>'+(src.redesign?visualImage(src.redesign):'<p class="qp-small">No reliable reconstruction suggested. Select the original graph.</p>')+'</div></div>'+
+ const prepared=src.prepared,rawOriginal=src.rawOriginal,vmeta=visualStatusMeta(src);
+ const hasDistinctOriginal=!!(rawOriginal&&prepared&&rawOriginal.dataUrl!==prepared.dataUrl);
+ const alternatives=Array.isArray(src.cropOptions)?src.cropOptions:[];
+ return '<div class="qb-edit-form qb-crop-form"><div class="qb-crop-head"><h4>Private illustration review · Question '+(i+1)+'</h4>'+(vmeta?'<span class="qb-visual-badge" data-tone="'+vmeta.tone+'">'+esc(vmeta.label)+'</span>':'')+'</div>'+
+  '<p class="qp-small">'+(prepared?(src.visualStatus==='auto-enhanced'?'Auto-enhanced from the original PDF with safe cleanup and AttendiGo classroom framing.':'Prepared using the cleaned original PDF image.'):src.visualStatus==='enhancing'?'Preparing classroom-ready illustration in the background…':'No reliable automatic figure region was found. Select the complete figure in the original page, then prepare a preview.')+' Confirm the original values, labels, units, legends and answer. Adjust only if necessary.</p>'+
+  '<div class="qb-compare-grid"><div><strong>Original source page (private)</strong><div class="qb-crop-source" data-qb-crop-source><img draggable="false" alt="Private PDF page" src="'+esc(src.imageData)+'"><div class="qb-crop-outline" style="left:'+r.left/10+'%;top:'+r.top/10+'%;width:'+(r.right-r.left)/10+'%;height:'+(r.bottom-r.top)/10+'%"></div></div></div>'+
+  '<div><strong>'+(prepared&&src.visualStatus==='auto-enhanced'?'Enhanced classroom-ready illustration':'Source illustration preview')+'</strong>'+(prepared?'<div class="qb-auto-preview">'+visualImage(prepared)+'</div>'+(hasDistinctOriginal?'<div class="qb-crop-original-ref"><small>Untouched original source crop</small>'+compareFigure(rawOriginal,'Original source',false)+'</div>':''):'<p class="qp-small">Prepare the selected region to see the exact figure before confirming.</p>')+'<p class="qp-small">Correct answer: '+math(state.questions[i].choices[state.questions[i].correctIndex])+'</p><p class="qp-small">Explanation: '+math(state.questions[i].explanation||'No explanation supplied; verify the answer against the source.')+'</p></div></div>'+
+  (src.cropAdjusted?'<p class="qp-small">Smart crop expanded the figure to nearby clear boundaries. Confirm that the complete figure and no unrelated content are included.</p>':'')+
+  (src.cropUncertain?'<p class="qp-small">Some figure boundaries are uncertain. Choose a suggested region or adjust the source page if necessary.</p>':'')+
+  (alternatives.length?'<div class="qp-actions"><span class="qp-small">Suggested regions:</span>'+alternatives.map((option,j)=>'<button type="button" class="qp-btn" data-qp="quiz-crop-suggestion" data-value="'+j+'"'+(state.cropBusy?' disabled':'')+'>'+esc(option.label)+'</button>').join('')+'</div>':'')+
+  '<details class="qb-crop-adjust"'+(!prepared?' open':'')+'><summary>Adjust crop (optional)</summary><p class="qp-small">Draw around the complete figure to refresh its preview automatically, or edit the edges. Keep labels, legends and units; exclude printed questions and answer keys.</p>'+
   '<div class="qb-crop-fields">'+['left','top','right','bottom'].map(edge=>'<label class="qb-label">'+edge+' (%)<input class="qp-input" type="number" min="0" max="100" step="0.1" data-qb-crop-edge="'+edge+'" value="'+r[edge]/10+'"></label>').join('')+'</div>'+
-  '<label class="qb-crop-verification"><input type="checkbox" data-qb-crop-confirm> <span>I verified this crop contains a genuine illustration and no printed question, answer choices, answer key or confidential information.</span></label>'+
-  '<div class="qp-actions">'+(src.redesign?'<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-design-save">Use redesigned visual</button>':'')+
-  '<button type="button" class="qp-btn" data-qp="quiz-crop-save"'+(state.cropBusy?' disabled':'')+'>Use verified illustration</button>'+
+  '<button type="button" class="qp-btn" data-qp="quiz-crop-preview"'+(state.cropBusy?' disabled':'')+'>Prepare updated preview</button></details>'+
+  '<label class="qb-crop-verification"><input type="checkbox" data-qb-crop-confirm'+(!prepared||state.cropBusy?' disabled':'')+'> <span>I verified the complete figure, all labels, values, scales, units, legends and panels; the question, answer and explanation agree with it; and the region contains no printed question, answer choices, answer key or confidential information.</span></label>'+
+  '<div class="qp-actions">'+
+  '<button type="button" class="qp-btn qp-btn-primary" data-qp="quiz-crop-save"'+(!prepared||state.cropBusy?' disabled':'')+'>Accept enhanced version</button>'+
+  (rawOriginal?'<button type="button" class="qp-btn" data-qp="quiz-crop-save-original"'+(!prepared||state.cropBusy?' disabled':'')+'>Use original version</button>':'')+
   '<button type="button" class="qp-btn" data-qp="quiz-visual-remove">Use text only</button><button type="button" class="qp-btn" data-qp="quiz-crop-cancel">Cancel</button></div></div>';
 }
 function readCrop(form){
@@ -472,6 +701,12 @@ function updateOutline(form){
  const outline=form?.querySelector('.qb-crop-outline');if(!outline)return;
  const crop=readCrop(form);outline.hidden=!crop;
  if(crop){outline.style.left=crop.left/10+'%';outline.style.top=crop.top/10+'%';outline.style.width=(crop.right-crop.left)/10+'%';outline.style.height=(crop.bottom-crop.top)/10+'%';}
+ const src=draftSources[state.cropping],ready=!!src?.prepared&&sameCrop(crop,src.crop)&&!state.cropBusy;
+ const confirm=form.querySelector('[data-qb-crop-confirm]'),save=form.querySelector('[data-qp="quiz-crop-save"]'),saveOrig=form.querySelector('[data-qp="quiz-crop-save-original"]');
+ if(confirm){confirm.checked=false;confirm.disabled=!ready;}if(save)save.disabled=!ready;if(saveOrig)saveOrig.disabled=!ready;
+ const preview=form.querySelector('.qb-auto-preview');if(preview)preview.hidden=!ready;
+ const origRef=form.querySelector('.qb-crop-original-ref');if(origRef)origRef.hidden=!ready;
+ if(!ready){const adjust=form.querySelector('.qb-crop-adjust');if(adjust)adjust.open=true;}
 }
 let drag=null;
 function point(el,e){
@@ -489,19 +724,44 @@ document.addEventListener('pointermove',e=>{
  for(const edge of Object.keys(region))form.querySelector('[data-qb-crop-edge="'+edge+'"]').value=region[edge]/10;
  updateOutline(form);
 });
-for(const type of ['pointerup','pointercancel'])document.addEventListener(type,e=>{if(drag?.id===e.pointerId)drag=null;});
+document.addEventListener('pointerup',e=>{
+ if(drag?.id!==e.pointerId)return;
+ const form=drag.el.closest('.qb-crop-form'),start=drag.start,end=point(drag.el,e);drag=null;
+ if(form&&state.review&&!state.cropBusy&&state.cropping>=0&&Math.abs(end.x-start.x)>=30&&Math.abs(end.y-start.y)>=30&&readCrop(form))void prepareCropPreview(form,state.cropping,redraw);
+});
+document.addEventListener('pointercancel',e=>{if(drag?.id===e.pointerId)drag=null;});
 document.addEventListener('input',e=>{if(e.target.matches?.('[data-qb-crop-edge]'))updateOutline(e.target.closest('.qb-crop-form'));});
-async function saveCrop(form,i,render){
+async function prepareCropPreview(form,i,render){
  const src=draftSources[i],q=state.questions[i],region=readCrop(form);
  if(!src?.visualRequired||!q||!region){state.error='Choose a valid illustration region, not the entire PDF page.';render();return;}
- if(!form.querySelector('[data-qb-crop-confirm]')?.checked){state.error='Confirm the region contains a real illustration and no question or answer text.';render();scrollToReview('.qb-crop-form');return;}
+ const rev=(src._rev||0)+1;src._rev=rev;
  state.cropBusy=true;state.approved=false;state.error='';render();
  try{
-  const data=await window.AttendigoVisualPdfStaging.cropImage(src.imageData,region);
-  if(draftSources[i]!==src||state.questions[i]!==q)return;
-  q.visual=src.original=makeVisual(data,'Original lesson illustration');src.crop=region;state.cropping=-1;state.reviewedOnce=true;
- }catch(e){state.error=e.message||'Unable to crop.';}
- finally{state.cropBusy=false;render();}
+  const prepared=await prepareSourceIllustration(src,region,state.pdfDocument);
+  if(draftSources[i]!==src||state.questions[i]!==q||(src._rev||0)!==rev)return;
+  src.prepared=prepared.visual;src.rawOriginal=prepared.rawOriginal||prepared.visual;
+  src.preparedHighResolution=prepared.highResolution;src.enhancementTier=prepared.tier;
+  src.visualStatus=prepared.status;src.fallbackReason=prepared.fallbackReason||'';
+  src.crop=region;src.cropAdjusted=false;src.cropUncertain=false;src.visualVerified=false;src.original=null;delete q.visual;
+ }catch(e){state.error=e.message||'Unable to prepare the illustration.';}
+ finally{state.cropBusy=false;render();scrollToReview('.qb-crop-form');}
+}
+function saveCrop(form,i,render,variant='enhanced'){
+ const src=draftSources[i],q=state.questions[i],region=readCrop(form);
+ const chosen=variant==='original'?(src?.rawOriginal||src?.prepared):src?.prepared;
+ if(!src?.visualRequired||!q||!chosen||!sameCrop(region,src.crop)||!safeVisual(chosen)){state.error='Prepare and review the selected illustration first.';render();return;}
+ if(!form.querySelector('[data-qb-crop-confirm]')?.checked){state.error='Confirm the complete figure and answer agree with the source and contain no confidential information.';render();scrollToReview('.qb-crop-form');return;}
+ if(variant==='original'){q.visual=src.original=src.rawOriginal;src.selectedVariant='original';}
+ else {q.visual=src.original=src.prepared;src.visualVerified=true;src.selectedVariant='enhanced';}
+ src.visualVerified=true;state.cropping=-1;state.reviewedOnce=true;state.approved=false;state.error='';redrawKeepingScroll(render);
+}
+function acceptReviewedVisual(i,variant,render){
+ const src=draftSources[i],q=state.questions[i];
+ if(!state.review||!src?.visualRequired||!q)return;
+ const chosen=variant==='original'?(src.rawOriginal||src.prepared):src.prepared;
+ if(!safeVisual(chosen)){state.error='Prepare and review the selected illustration first.';render();return;}
+ q.visual=src.original=chosen;src.visualVerified=true;src.selectedVariant=variant==='original'?'original':'enhanced';
+ state.cropping=-1;state.reviewedOnce=true;state.approved=false;state.error='';redrawKeepingScroll(render);
 }
 function setCount(n,render){
  if(state.generating||state.cropBusy)return;
@@ -646,19 +906,30 @@ function handle(action,event,stage,render){
   state.pdfBatchCursor=0;state.pdfAnalysisSummary='';state.pdfConsent=false;state.error='';updatePdfSelection(render);return;
  }
  if(action==='quiz-pdf-more'){state.pdfStep=state.pdfFile?(state.visualEnabled&&!state.pdfSelectedPages.length?2:3):1;state.error='';render();return;}
- if(action==='quiz-pdf-configure'){if(state.pdfSelectedPages.length&&!state.pdfLoading){state.pdfStep=3;state.error='';render();}return;}
+ if(action==='quiz-pdf-configure'){if(state.pdfSelectedPages.length&&!state.pdfLoading){state.pdfStep=3;state.error='';render();warmSelectedAnalysis(state.pdfDocument,state.pdfSelectedPages,pdfSequence);}return;}
  if(action==='quiz-pdf-back'){if(!state.generating){state.pdfStep=2;state.pdfConsent=false;render();}return;}
  if(action==='quiz-review'){state.review=!state.review;if(state.review)state.reviewedOnce=true;state.editing=-1;state.cropping=-1;render();return;}
+ if(action==='quiz-visual-accept-enhanced'){acceptReviewedVisual(Number(val),'enhanced',render);return;}
+ if(action==='quiz-visual-use-original'){acceptReviewedVisual(Number(val),'original',render);return;}
  if(action==='quiz-crop'){
   const i=Number(val);if(!state.review||!draftSources[i]?.visualRequired)return;
   state.cropping=i;state.editing=-1;state.approved=false;state.error='';render();scrollToReview('.qb-crop-form');return;
  }
- if(action==='quiz-design-save'){
-  const i=state.cropping,src=draftSources[i];if(!state.review||!src?.redesign)return;
-  state.questions[i].visual=src.redesign;state.cropping=-1;state.approved=false;state.reviewedOnce=true;render();return;
+ if(action==='quiz-crop-suggestion'){
+  const form=event.target.closest('.qb-crop-form'),src=draftSources[state.cropping],option=src?.cropOptions?.[Number(val)];
+  if(form&&state.review&&state.cropping>=0&&!state.cropBusy&&option?.region){
+   for(const edge of ['left','top','right','bottom'])form.querySelector('[data-qb-crop-edge="'+edge+'"]').value=option.region[edge]/10;
+   updateOutline(form);void prepareCropPreview(form,state.cropping,render);
+  }return;
+ }
+ if(action==='quiz-crop-preview'){
+  const form=event.target.closest('.qb-crop-form');if(form&&state.review&&state.cropping>=0&&!state.cropBusy)void prepareCropPreview(form,state.cropping,render);return;
  }
  if(action==='quiz-crop-save'){
-  const form=event.target.closest('.qb-crop-form');if(form&&state.review&&state.cropping>=0)void saveCrop(form,state.cropping,render);return;
+  const form=event.target.closest('.qb-crop-form');if(form&&state.review&&state.cropping>=0)void saveCrop(form,state.cropping,render,'enhanced');return;
+ }
+ if(action==='quiz-crop-save-original'){
+  const form=event.target.closest('.qb-crop-form');if(form&&state.review&&state.cropping>=0)void saveCrop(form,state.cropping,render,'original');return;
  }
  if(action==='quiz-optional-visual-remove'){
   const i=Number(val);if(!state.review||!draftSources[i]?.visualHelpful||!state.questions[i])return;
@@ -667,7 +938,7 @@ function handle(action,event,stage,render){
  if(action==='quiz-visual-remove'){
   const i=state.cropping,src=draftSources[i],q=state.questions[i];
   if(!state.review||!src?.visualRequired||!q)return;
-  delete q.visual;draftSources[i]={pageNumber:src.pageNumber,generatedPrompt:src.generatedPrompt,visualRequired:false};
+  delete q.visual;draftSources[i]={pageNumber:src.pageNumber,generatedPrompt:q.prompt,visualRequired:false,requiresRewrite:true};
   state.cropping=-1;state.approved=false;state.reviewedOnce=false;state.editing=i;state.error='';state.notice='Illustration removed. Make the question self-contained before approving.';render();scrollToReview('.qb-edit-form');return;
  }
  if(action==='quiz-crop-cancel'){state.cropping=-1;state.error='';render();return;}
@@ -697,7 +968,9 @@ function handle(action,event,stage,render){
    if(prompt.length<12||options.some(x=>!x)||new Set(options.map(x=>x.toLowerCase())).size<4){
      state.error='Enter a clear question and four distinct answers.';render();return;
    }
-   q.prompt=prompt;q.choices=options;q.correctIndex=Number(entry('correctIndex'));q.explanation=entry('explanation').trim();
+   const src=draftSources[state.editing];
+    if(src?.visualRequired&&(q.prompt!==prompt||JSON.stringify(q.choices)!==JSON.stringify(options)||q.correctIndex!==Number(entry('correctIndex'))||q.explanation!==entry('explanation').trim()))src.visualVerified=false;
+    q.prompt=prompt;q.choices=options;q.correctIndex=Number(entry('correctIndex'));q.explanation=entry('explanation').trim();
    state.editing=-1;state.approved=false;state.aiDraft=true;state.reviewedOnce=true;state.error='';
    render();return;
  }
@@ -725,9 +998,9 @@ window.setInterval(()=>{
 document.addEventListener('click',event=>{
  const button=event.target.closest('[data-qp-zoom="teacher"]');
  if(!button)return;
- const figure=button.closest('.qb-question-visual');
+ const figure=button.closest('.qb-question-visual,.qb-compare-figure');
  if(figure){figure.classList.toggle('qb-visual-expanded');
   button.textContent=figure.classList.contains('qb-visual-expanded')?'⤡ Reduce':'⤢ Enlarge';}
 });
-window.AttendigoQuizBattleStaging={enter,board,input,change,handle,payload,resetPrivateFile,ready:()=>state.approved&&validQuestions()&&!state.generating&&!state.cropBusy&&state.cropping<0&&state.editing<0,getPrep:()=>state,cancelGeneration};
+window.AttendigoQuizBattleStaging={enter,board,input,change,handle,payload,resetPrivateFile,resetPrivate,ready:()=>state.approved&&validQuestions()&&!state.generating&&!state.cropBusy&&state.cropping<0&&state.editing<0,getPrep:()=>state,cancelGeneration};
 })();

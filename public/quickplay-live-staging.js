@@ -174,6 +174,7 @@ window.setInterval(()=>{
 },2500);
 window.AttendigoQuickPlayLiveStaging={
   panel,handle,control,end,onRender,classSelector,selectClass,
+  resetPrivate(){generation++;live=null;seen='';activeClass='';loading=false;polling=false;error='';},
   attach(getState,render){stateGetter=getState;renderer=render;},
   active(state){return !!same(state)},
   session(){return live;}

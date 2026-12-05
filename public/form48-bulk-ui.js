@@ -30,6 +30,45 @@
   };
   const selected=new Set();
   let staff=[],defaults=null,busy=false;
+  const card=$('form48ReportCard'),nav=$('form48WorkspaceNav');
+  const output=$('form48PrintArea'),printButton=$('form48Print'),prepared=$('form48BatchPrintPrepared');
+  const entry=$('form48BatchEntry'),leaveToggle=$('form48LeaveEntryToggle'),rosterSummary=$('form48RosterSummary');
+  const toolbar=$('form48PreviewToolbar'),pageControls=$('form48PreviewPages'),previous=$('form48PreviewPrevious'),next=$('form48PreviewNext');
+  let previewIndex=0,readiness=new Map();
+  const batchPages=()=>Array.from(output.querySelectorAll('.form48-batch-sheet'));
+  function showPreviewPage(index){
+   const pages=batchPages();
+   previewIndex=Math.max(0,Math.min(index,pages.length-1));
+   if(pageControls)pageControls.hidden=output.hidden||pages.length<2;
+   if(output.hidden){delete output.dataset.form48Paged;if(toolbar)toolbar.hidden=true;return;}
+   output.dataset.form48Paged=String(pages.length>1);
+   pages.forEach((page,i)=>page.dataset.form48Visible=String(i===previewIndex));
+   if(pages.length&&pageControls){
+    const name=pages[previewIndex].querySelector('.form48-employee')?.textContent||'Employee';
+    $('form48PreviewPosition').textContent=(previewIndex+1)+' / '+pages.length+' · '+name;
+    previous.disabled=previewIndex===0;next.disabled=previewIndex===pages.length-1;
+   }
+  }
+  const refreshPreparedPrint=()=>{if(prepared)prepared.disabled=printButton.disabled||output.hidden||!output.querySelector('.form48-batch-sheet');};
+  function updateCount(){
+   badge.textContent=selected.size+' selected';
+   if(rosterSummary&&card.dataset.form48Tab==='reports')rosterSummary.textContent=staff.length+' personnel · '+selected.size+' selected'+(readiness.size?' · '+readiness.size+' checked':'');
+  }
+  function clearReadiness(){
+   readiness.clear();
+   host.querySelectorAll('.form48-person-status').forEach(status=>{status.dataset.status='unchecked';status.textContent='Not checked';});
+   updateCount();
+  }
+  function invalidateBatch(){
+   if(!batchPages().length)return;
+   printButton.disabled=true;output.hidden=true;output.replaceChildren();
+   if(toolbar)toolbar.hidden=true;
+   clearReadiness();refreshPreparedPrint();
+  }
+  function setLeaveEntry(open){
+   if(entry)entry.hidden=!open;
+   if(leaveToggle){leaveToggle.setAttribute('aria-expanded',String(open));leaveToggle.textContent=open?'Close form':'+ Record leave';}
+  }
   const say=(message,error=false)=>{feedback.textContent=message;feedback.classList.toggle('is-error',error);};
   async function refreshLeaves(){
    const month=$('form48Month').value,records=$('form48LeaveRecords');
@@ -68,7 +107,7 @@
    }catch(err){records.textContent='Unable to load approved leave records: '+err.message;}
   }
   $('form48RefreshLeaves').addEventListener('click',refreshLeaves);
-  $('form48Month').addEventListener('change',()=>{if(!panel.hidden)refreshLeaves();});
+  $('form48Month').addEventListener('change',()=>{clearReadiness();invalidateBatch();draw();if(!panel.hidden&&(!nav||card.dataset.form48Tab==='leave'))refreshLeaves();});
   const visible=()=>staff.filter(s=>String(s.displayName+' '+s.role).toLowerCase().includes(filter.value.trim().toLowerCase()));
   const draw=()=>{
    const rows=visible();
@@ -79,12 +118,20 @@
     check.type='checkbox';check.value=employee.userId;check.checked=selected.has(employee.userId);
     check.addEventListener('change',()=>{
      if(check.checked)selected.add(employee.userId);else selected.delete(employee.userId);
-     badge.textContent=selected.size+' selected';
+     invalidateBatch();updateCount();
     });
-    name.textContent=employee.displayName+' · '+employee.role.replaceAll('_',' ');
-    label.append(check,name);chunk.append(label);
+    const title=document.createElement('strong'),role=document.createElement('small');
+    title.textContent=employee.displayName;role.textContent=employee.role.replaceAll('_',' ');
+    name.className='form48-person-label';name.append(title,role);
+    label.append(check,name);
+    if(card.dataset.form48Tab==='reports'){
+     const status=document.createElement('small'),value=readiness.get(employee.userId);
+     status.className='form48-person-status';status.dataset.status=value||'unchecked';
+     status.textContent=value==='review'?'Review':value==='ready'?'Ready':'Not checked';label.append(status);
+    }
+    chunk.append(label);
    }
-   host.append(chunk);badge.textContent=selected.size+' selected';
+   host.append(chunk);updateCount();
   };
   function filterEmployeeOptions(){
    const q=search.value.trim().toLowerCase(),old=roster.value;
@@ -101,20 +148,89 @@
   }
   document.addEventListener('attendigo:form48-staff-loaded',e=>onStaff(e.detail.staff||[]));
   if(Array.isArray(window.attendigoForm48Staff))onStaff(window.attendigoForm48Staff);
-  search.addEventListener('input',filterEmployeeOptions);
+  search.addEventListener('input',()=>{filterEmployeeOptions();if(card.dataset.form48Tab==='reports'){filter.value=search.value;draw();}});
   filter.addEventListener('input',draw);
+  const setBatchOpen=open=>{
+   panel.hidden=!open;
+   toggle.setAttribute('aria-expanded',String(open));
+   toggle.textContent=open?'Hide bulk selection':'Bulk DTR reports';
+  };
   toggle.addEventListener('click',()=>{
-   panel.hidden=!panel.hidden;
-   toggle.setAttribute('aria-expanded',String(!panel.hidden));
-   if(!panel.hidden){filter.focus();refreshLeaves();}
+   setBatchOpen(panel.hidden);
+   if(!panel.hidden)search.focus();
   });
+  // Presentation only: retain the original forms, API calls and authorization.
+  let selectionMode='';
+  const settingsNav=$('form48SettingsNav'),settingsHint=$('form48SettingsHint');
+  const settingsCopy={
+   school:'School-wide schedule. Set approved hours once; personnel inherit these defaults.',
+   employee:'Choose an employee only when their authorized work schedule differs from the school defaults. Changes apply across months.',
+   verifier:'Set the DTR verifying officer once. The school head is managed in School Identity.'
+  };
+  const switchSettings=section=>{
+   if(!settingsNav||!Object.hasOwn(settingsCopy,section))return;
+   card.dataset.form48Setting=section;
+   settingsNav.querySelectorAll('[data-form48-setting]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.form48Setting===section)));
+   if(settingsHint)settingsHint.textContent=settingsCopy[section];
+   if(section==='school'){$('form48DailyInsights').open=true;$('smartAttendanceHours').open=true;}
+   if(section==='employee'){$('form48AdvancedSettings').open=true;$('form48ScheduleDetails').open=true;}
+   if(section==='verifier'&&schoolSigners)schoolSigners.open=true;
+  };
+  const switchTab=tab=>{
+   if(!nav||busy||!['reports','review','leave','config'].includes(tab))return;
+   if(tab==='reports'||tab==='leave'){
+    if(selectionMode&&selectionMode!==tab){
+     selected.clear();$('form48LeaveCertified').checked=false;invalidateBatch();
+    }
+    selectionMode=tab;
+    setBatchOpen(true);
+    panel.querySelector('.form48-batch-heading h4').textContent=tab==='leave'?'Approved leave register':'Bulk DTR reports';
+    if(leaveToggle)leaveToggle.hidden=tab!=='leave';
+    setLeaveEntry(tab!=='leave');
+    if(tab==='reports')filter.value=search.value;else {filter.value='';if(rosterSummary)rosterSummary.textContent='Previously authorized leave only.';}
+    panel.setAttribute('aria-label',tab==='leave'?'Approved leave documentation':'Bulk DTR reports');
+   }
+   card.dataset.form48Tab=tab;
+   if(settingsNav)settingsNav.hidden=tab!=='config';
+   if(settingsHint)settingsHint.hidden=tab!=='config';
+   if(tab==='config')switchSettings('school');
+   $('form48FilterForm').querySelector('button[type=submit]').textContent=tab==='review'?'Load monthly review':'Preview individual';
+   if(tab==='reports'||tab==='leave')draw();
+   nav.querySelectorAll('[data-form48-tab]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.form48Tab===tab)));
+   if(tab==='leave'){say('');refreshLeaves();}
+   else if(tab==='reports'){say(output.hidden?'Select up to 25 personnel per batch.':'Preview ready. Review draft reports before printing.');}
+   else {
+    const advanced=$('form48AdvancedSettings'),daily=$('form48DailyInsights'),schoolHours=$('smartAttendanceHours');
+    advanced.open=tab==='review';daily.open=true;
+    if(schoolHours)schoolHours.open=tab==='config';
+    $('form48AdvancedTitle').textContent=tab==='config'?'Employee work schedule':'Monthly attendance review';
+    $('form48AdvancedHint').textContent=tab==='config'?'Individual exception to school defaults':'Select employee and month; preview to load review items';
+    say('');
+   }
+  };
+  if(nav){
+   nav.hidden=false;
+   nav.addEventListener('click',event=>{const button=event.target.closest('button[data-form48-tab]');if(button)switchTab(button.dataset.form48Tab);});
+   settingsNav?.addEventListener('click',event=>{const button=event.target.closest('button[data-form48-setting]');if(button&&!busy)switchSettings(button.dataset.form48Setting);});
+   $('form48OpenHours')?.addEventListener('click',()=>{switchTab('config');switchSettings('school');},true);
+   $('form48ReviewOpen')?.addEventListener('click',()=>switchTab('review'),true);
+   prepared?.addEventListener('click',()=>{refreshPreparedPrint();if(!prepared.disabled)printButton.click();});
+   leaveToggle?.addEventListener('click',()=>{setLeaveEntry(entry.hidden);if(!entry.hidden)filter.focus();});
+   previous?.addEventListener('click',()=>showPreviewPage(previewIndex-1));
+   next?.addEventListener('click',()=>showPreviewPage(previewIndex+1));
+   const printObserver=new MutationObserver(records=>{refreshPreparedPrint();showPreviewPage(records.some(record=>record.type==='childList')?0:previewIndex);if(output.hidden||!batchPages().length)clearReadiness();printButton.textContent=batchPages().length?'Print batch / PDF':'Print / Save PDF';});
+   printObserver.observe(output,{childList:true,attributes:true,attributeFilter:['hidden']});
+   printObserver.observe(printButton,{attributes:true,attributeFilter:['disabled']});
+   switchTab('reports');
+   refreshPreparedPrint();
+  }
   $('form48BatchSelectVisible').addEventListener('click',()=>{
    const rows=visible();
    if(rows.length+selected.size>50){say('Filter the directory to select up to 50 employees per leave batch.',true);return;}
    for(const s of rows)selected.add(s.userId);
-   draw();
+   invalidateBatch();draw();
   });
-  $('form48BatchClear').addEventListener('click',()=>{selected.clear();draw();});
+  $('form48BatchClear').addEventListener('click',()=>{selected.clear();invalidateBatch();draw();});
   async function fetchDefaults(){
    try{
     const result=await api('/api/staff-attendance/admin/form48/defaults');
@@ -133,6 +249,7 @@
    }
   }
   fetchDefaults();
+  document.addEventListener('attendigo:form48-defaults-saved',()=>{if(!busy)void fetchDefaults();});
   schoolSigners?.addEventListener('input',event=>{
    if(Object.values(signatoryFields).includes(event.target))
     saySignatories('Unsaved changes. Save to apply to all staff and months.');
@@ -214,7 +331,8 @@
    const renderer=window.attendigoForm48RenderCopy;
    if(typeof renderer!=='function'){say('Report renderer not available; reload this page.',true);return;}
    busy=true;$('form48BatchPrint').disabled=true;
-   const pages=[],problems=[];
+   invalidateBatch();
+   const pages=[],problems=[],checked=new Map();
    try{
     for(const [index,id] of ids.entries()){
      say('Generating '+(index+1)+' of '+ids.length+' reports…');
@@ -223,16 +341,23 @@
       api('/api/staff-attendance/admin/form48?'+query),
       api('/api/staff-attendance/admin/form48/analysis?'+query)
      ]);
-     if(analysis.summary?.hasUnreviewed||!analysis.summary?.configured||
-        analysis.summary?.tardyMinutes===null)problems.push(data.displayName);
+     const needsReview=analysis.summary?.hasUnreviewed||!analysis.summary?.configured||analysis.summary?.tardyMinutes===null;
+     if(needsReview)problems.push(data.displayName);
+     checked.set(id,needsReview?'review':'ready');
      pages.push('<div class="form48-batch-sheet"><div class="form48-sheets">'+
       renderer(data,analysis,"Office's")+renderer(data,analysis,"Employee's")+'</div></div>');
     }
+    if(month!==$('form48Month').value||ids.length!==selected.size||ids.some(id=>!selected.has(id))){say('Selection changed. Generate a fresh batch preview.');return;}
+    readiness=checked;draw();
     const area=$('form48PrintArea');
     area.innerHTML=pages.join('')+'<p class="form48-preview-note">Batch prepared from verified DTR punches. Draft reports require verification and authorized signatures.</p>';
-    area.hidden=false;$('form48Print').disabled=false;
+    area.dataset.copyView='both';
+    $('form48SummaryStrip').hidden=true;
+    const toolbar=$('form48PreviewToolbar');
+    if(toolbar){toolbar.hidden=false;toolbar.querySelectorAll('button[data-form48-copy]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.form48Copy==='both')));}
+    area.hidden=false;$('form48Print').disabled=false;showPreviewPage(0);refreshPreparedPrint();
     say('Prepared '+pages.length+' employee DTRs (office + employee copies). '+
-     problems.length+' need schedule or attendance review. Use Print / Save PDF after checking the preview.');
+     problems.length+' need schedule or attendance review. Use Print batch / Save PDF after reviewing.');
    }catch(err){say('Batch preview not completed: '+err.message,true);}
    finally{busy=false;$('form48BatchPrint').disabled=false;}
   });

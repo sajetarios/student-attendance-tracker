@@ -338,16 +338,26 @@ function registerDepartmentRoutes(app, pool, auth) {
                 to_char(teacher.expected_return_date,'YYYY-MM-DD') AS "expectedReturnDate",
                 teacher.leave_auto_reactivate AS "leaveAutoReactivate",
                 cover.substitution_id AS "substitutionId",
-                COALESCE(adj_teacher.user_id, cover.substitute_teacher_user_id) AS "substituteTeacherUserId",
-                COALESCE(adj_teacher.display_name, substitute.display_name) AS "substituteTeacherName",
+                COALESCE(adj.coverage_ack_status, pending_offer.offer_status) AS "coverageAckStatus",
+                CASE WHEN ob_request.request_id IS NOT NULL THEN 'OB' WHEN leave_request.request_id IS NOT NULL THEN 'LEAVE' END AS "coverageSource",
+                COALESCE(ob_request.request_id,leave_request.request_id) AS "coverageRequestId",
+                COALESCE(ob_request.status,leave_request.status) AS "coverageRequestStatus",
+                (($2::date+COALESCE(adj.end_time,p.end_time)) AT TIME ZONE 'Asia/Manila'<=NOW()) AS "isElapsed",
+                COALESCE(adj_teacher.user_id, cover.substitute_teacher_user_id, pending_offer.substitute_user_id) AS "substituteTeacherUserId",
+                COALESCE(adj_teacher.display_name, substitute.display_name, pending_offer.substitute_name) AS "substituteTeacherName",
                 gate.event_id AS "effectiveTeacherTimeInId",
                 CASE
                   WHEN a.teacher_user_id IS NULL AND adj_teacher.user_id IS NULL THEN 'NO_TEACHER'
+                  WHEN adj_teacher.user_id IS NOT NULL AND adj.coverage_ack_status='PENDING' AND (($2::date+COALESCE(adj.end_time,p.end_time)) AT TIME ZONE 'Asia/Manila')>NOW() THEN 'AWAITING_ACCEPTANCE'
+                  WHEN adj_teacher.user_id IS NULL AND cover.substitute_teacher_user_id IS NULL AND pending_offer.offer_status='PENDING' THEN 'AWAITING_ACCEPTANCE'
+                  WHEN adj_teacher.user_id IS NULL AND cover.substitute_teacher_user_id IS NULL AND pending_offer.offer_status='PROVISIONAL_ACCEPTED' THEN 'AUTHORIZATION_PENDING'
                   WHEN COALESCE(adj_teacher.user_id, cover.substitute_teacher_user_id) IS NOT NULL
                        AND $2::date=(NOW() AT TIME ZONE 'Asia/Manila')::date
                        AND (NOW() AT TIME ZONE 'Asia/Manila')::time > COALESCE(adj.start_time, p.start_time) + make_interval(mins => p.grace_minutes)
                        AND gate.event_id IS NULL THEN 'COVERAGE_CHECK_IN_NOT_RECORDED'
                   WHEN COALESCE(adj_teacher.user_id, cover.substitute_teacher_user_id) IS NOT NULL THEN 'COVERED'
+                  WHEN ob_request.coverage_status IN ('ELAPSED_DOCUMENTED','NO_COVERAGE_REQUIRED','RESCHEDULED','CANCELLED') THEN 'COVERAGE_DOCUMENTED'
+                  WHEN COALESCE(ob_request.status,leave_request.status) IN ('PENDING_HEAD','PENDING_ADMIN','PENDING_EXTERNAL') THEN 'AUTHORIZATION_PENDING'
                   WHEN (
                     (teacher.teacher_status='ON_LEAVE' AND $2::date BETWEEN teacher.leave_start_date AND teacher.expected_return_date)
                     OR EXISTS(SELECT 1 FROM staff_form48_approved_leaves fl
@@ -385,6 +395,33 @@ function registerDepartmentRoutes(app, pool, auth) {
          ) cover ON TRUE
          LEFT JOIN school_users substitute ON substitute.school_id=p.school_id AND substitute.user_id=cover.substitute_teacher_user_id
          LEFT JOIN LATERAL (
+           SELECT q.offer_id, q.substitute_user_id, su.display_name AS substitute_name, q.status AS offer_status
+           FROM class_coverage_offers q
+           JOIN school_users su ON su.school_id=q.school_id AND su.user_id=q.substitute_user_id
+           WHERE q.school_id=p.school_id AND q.period_id=p.period_id AND q.class_date=$2::date
+             AND q.status IN ('PENDING','PROVISIONAL_ACCEPTED') AND (q.class_date+q.start_time) AT TIME ZONE 'Asia/Manila'>NOW()
+           ORDER BY q.created_at DESC LIMIT 1
+         ) pending_offer ON TRUE
+         LEFT JOIN LATERAL (
+           SELECT o.request_id,o.status,c.status AS coverage_status FROM staff_official_business_requests o
+           LEFT JOIN staff_ob_class_coverage c ON c.school_id=o.school_id AND c.request_id=o.request_id AND c.period_id=p.period_id AND c.class_date=$2::date
+           WHERE o.school_id=p.school_id AND o.staff_user_id=a.teacher_user_id AND o.status IN ('APPROVED','PENDING_HEAD','PENDING_ADMIN')
+             AND o.starts_at < (($2::date+COALESCE(adj.end_time,p.end_time)) AT TIME ZONE 'Asia/Manila')
+             AND (CASE WHEN o.completion_status='VERIFIED' THEN GREATEST(o.ends_at,o.completion_at) ELSE o.ends_at END) > (($2::date+COALESCE(adj.start_time,p.start_time)) AT TIME ZONE 'Asia/Manila')
+           ORDER BY (o.status='APPROVED') DESC,o.request_id LIMIT 1
+         ) ob_request ON TRUE
+         LEFT JOIN LATERAL (
+           SELECT r.request_id,r.status FROM staff_leave_requests r
+           LEFT JOIN staff_form48_approved_leaves fl ON fl.school_id=r.school_id AND fl.leave_id=r.form48_leave_id AND fl.staff_user_id=r.staff_user_id AND fl.revoked_at IS NULL
+           WHERE r.school_id=p.school_id AND r.staff_user_id=a.teacher_user_id AND r.status IN ('APPROVED','PENDING_HEAD','PENDING_ADMIN','PENDING_EXTERNAL')
+             AND $2::date BETWEEN r.start_date AND r.end_date
+             AND ((r.status='APPROVED' AND fl.leave_id IS NOT NULL AND $2::date BETWEEN fl.start_date AND fl.end_date
+               AND (COALESCE(fl.leave_session,'FULL')='FULL' OR (fl.session_start IS NOT NULL AND fl.session_end IS NOT NULL
+                 AND COALESCE(adj.start_time,p.start_time)<fl.session_end AND COALESCE(adj.end_time,p.end_time)>fl.session_start)))
+               OR r.status<>'APPROVED')
+           ORDER BY (r.status='APPROVED') DESC,r.request_id LIMIT 1
+         ) leave_request ON TRUE
+         LEFT JOIN LATERAL (
            SELECT event_id FROM (
              SELECT e.event_id, e.occurred_at FROM staff_attendance_events e
              WHERE e.school_id=p.school_id
@@ -410,7 +447,7 @@ function registerDepartmentRoutes(app, pool, auth) {
                WHERE ce.school_id=p.school_id AND ce.calendar_date=$2::date AND ce.exception_type IN ('OPEN','SPECIAL_CLASS') AND cep.period_id=p.period_id)
            )
            AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=p.school_id AND ce.calendar_date=$2::date
-             AND (ce.exception_type='CLOSED' OR (ce.exception_type='CLASS_SUSPENSION' AND (ce.suspension_time IS NULL OR COALESCE(adj.end_time, p.end_time)>ce.suspension_time))))
+             AND (ce.exception_type='CLOSED' OR (ce.exception_type='CLASS_SUSPENSION' AND suspension_overlaps(ce.suspension_time,ce.resumption_time,COALESCE(adj.start_time, p.start_time),COALESCE(adj.end_time, p.end_time)))))
          ORDER BY d.department_name, p.grade_level, p.section, COALESCE(adj.start_time, p.start_time), p.period_name`,
         [req.auth.schoolId, schoolDate]
       );
@@ -421,6 +458,7 @@ function registerDepartmentRoutes(app, pool, auth) {
         departmentScope: req.auth.departmentCode !== 'UNASSIGNED' &&
           String(row.departmentId || '') === String(req.auth.departmentId || '')
           ? 'MY_DEPARTMENT' : 'OTHER_DEPARTMENTS',
+        coverageRequestId: req.auth.departmentCode !== 'UNASSIGNED' && String(row.departmentId || '') === String(req.auth.departmentId || '') ? row.coverageRequestId : null,
         effectiveTeacherName: row.substituteTeacherName || row.teacherName || null,
         effectiveTeacherUserId: row.substituteTeacherUserId || row.teacherUserId || null,
         checkInRecorded: Boolean(row.effectiveTeacherTimeInId)
@@ -430,13 +468,14 @@ function registerDepartmentRoutes(app, pool, auth) {
         noTeacher: scopedRows.filter(row => row.coverageStatus === 'NO_TEACHER').length,
         onLeaveUncovered: scopedRows.filter(row => row.coverageStatus === 'ON_LEAVE_UNCOVERED').length,
         checkInNotRecorded: scopedRows.filter(row => ['CHECK_IN_NOT_RECORDED','COVERAGE_CHECK_IN_NOT_RECORDED'].includes(row.coverageStatus)).length,
-        activeAlerts: scopedRows.filter(row => ['NO_TEACHER','ON_LEAVE_UNCOVERED','CHECK_IN_NOT_RECORDED','COVERAGE_CHECK_IN_NOT_RECORDED','TEACHER_INACTIVE'].includes(row.coverageStatus)).length
+        activeAlerts: scopedRows.filter(row => ['NO_TEACHER','ON_LEAVE_UNCOVERED','CHECK_IN_NOT_RECORDED','COVERAGE_CHECK_IN_NOT_RECORDED','TEACHER_INACTIVE','AWAITING_ACCEPTANCE'].includes(row.coverageStatus)).length
       });
       return res.json({
         schoolDate, isToday: schoolDate === today, coverage: rows,
         summary: {
           ...countScope(rows),
-          covered: rows.filter(row => row.coverageStatus === 'COVERED').length
+          covered: rows.filter(row => row.coverageStatus === 'COVERED').length,
+          awaitingAcceptance: rows.filter(row => row.coverageStatus === 'AWAITING_ACCEPTANCE').length
         }
       });
     } catch (err) {

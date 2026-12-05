@@ -133,7 +133,7 @@
   const reviewer=user.role==='SCHOOL_ADMIN'||user.role==='DEPARTMENT_HEAD';
   dialog.querySelector('[data-leave-tab="inbox"]').hidden=!reviewer;
   window.AttendigoLeaveInbox?.attachNav(reviewerNav,user,call);
-  let tab=isHrAdmin?'inbox':'requests',busy=false,reviewOnly=false,officialRecordsOpen=false,gateVerificationOpen=false,loadSequence=0;
+  let tab=isHrAdmin?'inbox':'requests',busy=false,reviewOnly=false,officialRecordsOpen=false,gateVerificationOpen=false,loadSequence=0,focusedRequestId=null;
   const say=(value,error=false)=>{message.textContent=value;message.classList.toggle('is-error',error);};
   const buttonFor=(label,cb)=>{
    const b=document.createElement('button');b.type='button';b.className='leave-btn';
@@ -162,7 +162,7 @@
    const inboxLoad=window.AttendigoLeaveInbox.render(inboxContext);
    void inboxLoad.catch(()=>{});
    if(sequence!==loadSequence)return;
-   if(!isHrAdmin){await inboxLoad;return;}
+   if(!isHrAdmin){return inboxLoad;}
    const records=document.createElement('details');
    records.className='leave-card leave-official-records';
    records.innerHTML='<summary>Official leave-record verification</summary>'+
@@ -182,7 +182,7 @@
     if(records.open)void fill();
    });
    if(officialRecordsOpen)await fill();
-   await inboxLoad;
+   return inboxLoad;
   }
   const selectTab=next=>{
    if(next!=='requests'&&next!=='inbox')return;
@@ -194,15 +194,22 @@
     b.classList.toggle('is-active',active);b.setAttribute('aria-selected',String(active));
    });
    say('');
-   load().catch(e=>say(e.message,true));
+   return load().catch(e=>{say(e.message,true);});
   };
   dialog.querySelectorAll('[data-leave-tab]').forEach(b=>b.addEventListener('click',()=>selectTab(b.dataset.leaveTab)));
   $('leaveClose').addEventListener('click',()=>dialog.close());
-  function openLeave(reviewQueue=false){
+  function openLeave(reviewQueue=false,requestId=null){
    reviewOnly=reviewQueue;
-   selectTab(reviewQueue?'inbox':'requests');
+   focusedRequestId=reviewQueue?null:requestId;
+   if(reviewQueue&&requestId)window.AttendigoLeaveInbox?.focusRequest(requestId);
    if(!dialog.open)dialog.showModal();
+   return selectTab(reviewQueue?'inbox':'requests');
   }
+  window.AttendigoStaffLeave={openRequest(requestId,reviewQueue=false){
+   if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(requestId||'')))return false;
+   if(reviewQueue&&!mayReviewCredits)return false;
+   return Promise.resolve(openLeave(reviewQueue,requestId)).then(()=>true);
+  }};
   button.addEventListener('click',()=>openLeave(isHrAdmin));
   reviewerNav?.addEventListener('click',()=>openLeave(true));
   document.addEventListener('attendigo:open-leave-inbox',()=>openLeave(true));
@@ -222,14 +229,14 @@
     '<div class="leave-form-intro"><span>Complete this application first. After saving, use the <strong>Print prefilled CSC Form No. 6</strong> action on your request. Leave credit balances are maintained by your school\'s external HR system.</span>'+
     '<a class="leave-btn" href="/leave-form6.html?template=1" target="_blank" rel="noopener">View blank CSC Form No. 6</a></div>'+
     '<form id="leaveNewForm" class="leave-form">'+
-    '<fieldset><legend>Leave type and dates</legend>'+
+    '<fieldset><legend>Leave type and dates</legend><div class="leave-field-grid">'+
     select('leaveType','Type of leave',docTypes)+
     '<p class="leave-sick-guidance" role="status" aria-live="polite"></p>'+ 
     '<p class="leave-type-guidance" role="status" aria-live="polite"></p>'+
     textInput('startDate','Start date',true,'date')+textInput('endDate','End date',true,'date')+
     select('leaveSession','Duration',[['FULL','Full day(s)'],['AM','Morning only (half-day)'],['PM','Afternoon only (half-day)']])+
     '<p class="leave-help">Half-day: select the same date for start and end. Available for eligible sick, vacation or VSC leave, subject to official certification.</p>'+
-    '</fieldset><fieldset><legend>Reason and details</legend>'+
+    '</div></fieldset><fieldset><legend>Reason and details</legend><div class="leave-field-grid">'+
     '<label>Reason / purpose (required)<textarea name="reason" rows="2" minlength="3" maxlength="1000" required placeholder="Briefly explain the purpose of your leave"></textarea></label>'+
     '<div class="leave-birthday-advice" role="status" aria-live="polite" hidden>'+
     '<span class="leave-birthday-message"></span>'+
@@ -242,13 +249,13 @@
     '<label><input type="radio" name="commutation" value="REQUESTED">Requested</label>'+
     '</div></div>'+
     '<p id="leaveCommutationHelp" class="leave-commutation-help" role="status" aria-live="polite">Keep Not requested unless commutation is permitted for your leave type. Attendigo does not process payments.</p>'+
-    '</fieldset><fieldset><legend>Supporting documents (optional at filing)</legend>'+
+    '</div></fieldset><fieldset><legend>Supporting documents (optional at filing)</legend><div class="leave-field-grid">'+
     fileInput('supportingDocument','Attach a PDF, JPG or PNG (up to 4 MB)')+
     select('supportingKind','Supporting-document type (when a file is attached)',[
      ['','No document attached'],['APPLICATION','Application / general evidence'],['MEDICAL','Medical certificate / clearance'],
      ['AFFIDAVIT','Notarized affidavit if no medical consultation']])+
     '<p class="leave-attachment-help" role="status" aria-live="polite">No file attached. You can submit now, subject to any supporting documents the School Admin may request.</p>'+
-    '</fieldset><button type="submit" class="leave-primary">Submit for review</button></form>';
+    '</div></fieldset><button type="submit" class="leave-primary">Submit for review</button></form>';
    const leaveTypeControl=details.querySelector('[name=leaveType]');
    const sickInfo=details.querySelector('.leave-sick-guidance');
    const typeInfo=details.querySelector('.leave-type-guidance');
@@ -476,8 +483,10 @@
    }
    visibleRequests.forEach(r=>{
     const card=document.createElement('article');card.className='leave-card';
+    card.dataset.leaveRequestId=r.requestId;
+    const statusLabel=r.statusLabel||({PENDING_HEAD:'Awaiting Department Head Recommendation',PENDING_ADMIN:r.staffRole==='TEACHER'&&!r.headReviewedAt?'Awaiting Department Head Recommendation':'Awaiting Principal Approval',PENDING_EXTERNAL:r.staffRole==='TEACHER'&&!r.headReviewedAt?'Awaiting Department Head Recommendation':'Awaiting Official Approval',DECLINED_HEAD:'Declined by Department Head',REJECTED:'Disapproved',CANCELLED:'Withdrawn'}[r.status]||classify(r.status));
     card.innerHTML='<div class="leave-card-top"><strong>'+esc(r.staffName)+'</strong>'+
-     '<span class="leave-status">'+esc(r.status==='DECLINED_HEAD'?'Declined by Department Head':classify(r.status))+'</span></div>'+
+     '<span class="leave-status">'+esc(statusLabel)+'</span></div>'+
      '<p>'+esc(classify(r.leaveType))+' · '+esc(safeDate(r.startDate))+' to '+esc(safeDate(r.endDate))+(r.leaveSession&&r.leaveSession!=='FULL'?' · '+esc(r.leaveSession)+' half-day':'')+'</p>'+
      '<p>'+esc(r.reason)+'</p>'+ 
      (r.status==='DECLINED_HEAD'?'<p class="leave-help">Not endorsed by Department Head. No school review or official approval was recorded.'+(r.staffUserId===user.userId&&r.headNote?' Department reason: '+esc(r.headNote):'')+'</p>':'')+
@@ -486,9 +495,16 @@
         r.filingBasis==='ADVANCE'?'Submitted in advance':r.filingBasis==='DURING_ABSENCE'?
         'Submitted during absence':'Submission date not classified')+
        ' · Leave credits are maintained in the school\'s external HR system.</p>':'')+
-     (r.externalReference?'<p>Approval reference: '+esc(r.externalReference)+'</p>':'')+
+     (r.status==='REJECTED'&&r.disapprovalReason?'<p class="leave-help">Reason for disapproval: '+esc(r.disapprovalReason)+'</p>':'')+
+     (r.externalReference?'<p>Decision reference: '+esc(r.externalReference)+'</p>':'')+
      '<div class="leave-actions"></div>';
     const buttons=card.querySelector('.leave-actions');
+    const classCoverage=['APPROVED','PENDING_HEAD','PENDING_ADMIN','PENDING_EXTERNAL'].includes(r.status)
+     ?window.AttendigoLeaveInbox?.coveragePanel(r,{user,call,action,message},{
+      propose:user.role==='DEPARTMENT_HEAD'&&r.status==='PENDING_HEAD'&&r.staffUserId!==user.userId,
+      assign:user.role==='DEPARTMENT_HEAD'&&['PENDING_ADMIN','PENDING_EXTERNAL','APPROVED'].includes(r.status)&&r.staffUserId!==user.userId
+     }):null;
+    if(classCoverage)card.append(classCoverage.panel);
     buttons.append(buttonFor('Print prefilled CSC Form No. 6',()=>{
      window.open('/leave-form6.html?requestId='+encodeURIComponent(r.requestId),'_blank');
     }));
@@ -526,7 +542,7 @@
      action('Saving review',()=>call('/requests/'+r.requestId+'/'+endpoint,'POST',{decision,note,...request}));
     }
     if(user.role==='DEPARTMENT_HEAD'&&r.status==='PENDING_HEAD'&&r.staffUserId!==user.userId){
-     buttons.append(buttonFor('Recommend',()=>review('recommend','FORWARD')));
+     buttons.append(buttonFor('Recommend',()=>review('recommend','FORWARD',{coveragePlan:classCoverage?.plan()||[]})));
      buttons.append(buttonFor('Decline at department',()=>review('recommend','REJECT')));
     }
     if(r.status==='PENDING_EXTERNAL'&&r.staffUserId!==user.userId&&
@@ -558,6 +574,17 @@
     }
     list.append(card);
    });
+   if(focusedRequestId){
+    const target=Array.from(list.children).find(el=>el.dataset.leaveRequestId===focusedRequestId);
+    if(target){
+     target.tabIndex=-1;
+     target.style.outline='2px solid #2563eb';
+     target.style.outlineOffset='2px';
+     target.focus({preventScroll:true});
+     target.scrollIntoView({block:'nearest'});
+    }else say('This leave request is no longer available in your current application list.');
+    focusedRequestId=null;
+   }
   }
   async function renderScheme(target){
    if(!isHrAdmin||!target)return;

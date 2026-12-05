@@ -88,12 +88,71 @@
     const time = date.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'});
     return day + ' · ' + time;
   };
+  const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  function isPendingCoverageOffer(item) {
+    return item?.requestType === 'COVERAGE_ACK' && item.status === 'PENDING' &&
+      user.role === 'TEACHER' && UUID_RE.test(String(item.requestId || ''));
+  }
+  async function respondCoverageOffer(item, decision, buttons, statusTarget) {
+    const controls = Array.from(buttons || []);
+    controls.forEach(b => { b.disabled = true; });
+    try {
+      const headers = new Headers({ 'Content-Type': 'application/json' });
+      if (useBearer) {
+        const key = sessionStorage.getItem(tokenKey);
+        if (!key) throw Error('Your session has ended. Sign in again to respond.');
+        headers.set('Authorization', 'Bearer ' + key);
+      }
+      const res = await fetch('/api/class-coverage/requests/' + encodeURIComponent(item.requestId) + '/respond', {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store', headers,
+        body: JSON.stringify({ decision })
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw Error(res.status === 401 ? 'Session expired. Sign in again.' : out.error || 'Could not save coverage response.');
+      const message = out.status === 'ACCEPTED'
+        ? 'Confirmed coverage. Your teaching schedule has been updated.'
+        : out.status === 'PROVISIONAL_ACCEPTED'
+          ? 'Accepted — awaiting official approval. Your teaching schedule will update automatically once official approval is recorded.'
+          : out.status === 'DECLINED'
+            ? 'Coverage declined. Your Department Head has been notified.'
+            : out.status === 'EXPIRED'
+              ? 'This coverage request expired before class started.'
+              : out.status === 'UNAVAILABLE'
+                ? 'This coverage slot is no longer available. Your Department Head has been notified.'
+                : 'Coverage response recorded.';
+      if (statusTarget) statusTarget.textContent = message;
+      else actionStatus(message);
+      document.dispatchEvent(new Event('attendigo:requests-changed'));
+      await refresh(false);
+      return out;
+    } catch (error) {
+      if (statusTarget) statusTarget.textContent = error.message;
+      else actionStatus(error.message);
+      controls.forEach(b => { b.disabled = false; });
+      return null;
+    }
+  }
   function isSchoolMemo(item) {
     return item?.requestType==='MEMORANDUM'&&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(item.requestId||''));
   }
+  function statusText(item){
+    const status=String(item.status||'');
+    if(String(item.requestType||'').toUpperCase()==='LEAVE')return ({PENDING_HEAD:'Awaiting Department Head Recommendation',PENDING_ADMIN:'Awaiting Principal Approval',PENDING_EXTERNAL:'Awaiting Official Approval',REJECTED:'Disapproved',DECLINED_HEAD:'Declined by Department Head',CANCELLED:'Withdrawn'}[status]||status.replace(/_/g,' '));
+    if(String(item.requestType||'').toUpperCase()==='COVERAGE_ACK')return ({PENDING:'Awaiting teacher response',PROVISIONAL_ACCEPTED:'Accepted — awaiting official approval',ACCEPTED:'Confirmed coverage',DECLINED:'Declined — replacement needed',UNAVAILABLE:'Unavailable — replacement needed',EXPIRED:'Expired',CANCELLED:'Cancelled'}[status]||status.replace(/_/g,' '));
+    return status.replace(/_/g,' ');
+  }
   function destination(item){
+    if(item.requestType==='CLASS_COVERAGE'&&item.status==='AWAITING_ACCEPTANCE')return null;
+    if(item.requestType==='COVERAGE' && user.role==='DEPARTMENT_HEAD' && ['ACCEPTED','DECLINED','NEEDS_COVERAGE'].includes(item.status))return 'coverageMonitor';
     if(isSchoolMemo(item))return 'memo';
+    if(item.requestType==='COVERAGE_ACK'&&['TEACHER','DEPARTMENT_HEAD'].includes(user.role))return 'coverageAck';
+    if(item.requestType==='COVERAGE'&&user.role==='DEPARTMENT_HEAD'){
+      const link=String(item.actionUrl||'');
+      if(link.includes('leaveManagement')||/\bleave\b/i.test(String(item.title||'')+' '+String(item.body||'')))return 'coverageLeaveHead';
+      if(link.includes('officialBusiness')||/\bofficial business\b|\bob\b/i.test(String(item.title||'')+' '+String(item.body||'')))return 'staffObOwn';
+      return 'coverageAck';
+    }
     if(['STAFF_OB','OFFICIAL_BUSINESS'].includes(item.requestType)&&user.role==='PRINCIPAL')return 'staffObPrincipal';
     if(['STAFF_OB','OFFICIAL_BUSINESS'].includes(item.requestType)&&['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN'].includes(user.role))return 'staffObOwn';
     if(item.requestType==='MISSING_SCAN'&&['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL'].includes(user.role))return 'missingScan';
@@ -119,13 +178,25 @@
     const dest=destination(item);if(!dest)return false;
     const click=id=>{const el=document.getElementById(id);if(!el||el.hidden)return false;el.click();return true;};
     const go=view=>{const nav=document.querySelector('.nav-item[data-view="'+view+'"]');if(nav&&!nav.hidden){nav.click();return true;}return false;};
-    if(dest?.hash==='#leaveApprovals'&&user.role==='PRINCIPAL'){const tab=document.querySelector('[data-section="priorities"]');if(!tab)return false;tab.click();document.getElementById('leaveApprovals')?.scrollIntoView({block:'start'});return true;}
+    if(dest?.hash==='#leaveApprovals'&&user.role==='PRINCIPAL'){const tab=document.querySelector('[data-section="priorities"]');if(!tab)return false;window.AttendigoLeaveInbox?.focusRequest?.(item.requestId);tab.click();document.getElementById('leaveApprovals')?.scrollIntoView({block:'start'});return true;}
     if(dest==='staffObPrincipal'){const tab=document.querySelector('[data-section="priorities"]');if(!tab)return false;tab.click();document.getElementById(['PENDING','PENDING_ADMIN'].includes(item.status)?'principalObPending':'principalObHistory')?.click();document.getElementById('principalObApprovalList')?.scrollIntoView({block:'start'});return true;}
     if(dest==='staffObOwn')return go(user.role==='SCHOOL_ADMIN'?'myGateAttendance':'officialBusiness');
+    if(dest==='coverageLeaveHead')return click('staffLeaveReviewNav');
     if(dest==='lunchReviewHead'){if(!go('lunchQrAdmin'))return false;document.getElementById('staffLunchPendingList')?.scrollIntoView({block:'center'});document.getElementById('staffLunchPendingRefresh')?.click();return true;}
     if(dest==='lunchReviewPrincipal'){const tab=document.querySelector('[data-section="priorities"]'),panel=document.getElementById('principalLunchReview');if(!tab||!panel)return false;tab.click();panel.open=true;panel.scrollIntoView({block:'center'});return true;}
     if(dest==='lunchReviewOwn')return go('myGateAttendance');
     if(dest==='locationHead'){if(!go('lunchQrAdmin'))return false;document.getElementById('staffLunchHeadLocationCard')?.scrollIntoView({block:'center'});return true;}
+    if(dest==='coverageMonitor'){
+      if(!go('dashboard'))return false;
+      const card=document.getElementById('teacherCoverageCard');
+      const toggle=document.querySelector('#departmentHeadOverview [data-dh-coverage]');
+      if(!card || card.hidden || !toggle)return false;
+      if(!card.classList.contains('dh-coverage-expanded'))toggle.click();
+      document.getElementById('coverageMyDepartmentTab')?.click();
+      document.getElementById('refreshTeacherCoverage')?.click();
+      card.scrollIntoView({block:'start'});
+      return true;
+    }
     if(dest==='parents')return go('parents');
     if(dest==='specialAdmin'){const shortcut=document.getElementById('adminProgramRequestsShortcut');if(shortcut){shortcut.click();return true;}return click('academicAdminNav');}
     if(dest==='specialTeacher'){if(!go('students'))return false;document.getElementById('mySpecialRequestsRefresh')?.scrollIntoView({block:'center'});return true;}
@@ -135,13 +206,19 @@
       return Promise.resolve(window.AttendigoMissingScans||window.AttendigoMissingScansReady)
         .then(module=>module?.open?module.open(null,item.requestId):false);
     }
+    if(dest==='coverageAck'){if(!window.AttendigoCoverageRequests?.open)return false;window.AttendigoCoverageRequests.open();return true;}
     if(dest==='memo'){if(!window.AttendigoSchoolMemos?.open)return false;window.AttendigoSchoolMemos?.open?.(item.requestId);return true;}
     const view=dest.searchParams.get('view')||dest.hash.slice(1);
     if(dest.pathname!==location.pathname){location.assign(dest.pathname+dest.search+dest.hash);return true;}
-    if(!view)return true;
+    if(!view)return false;
     if(view==='studentAccounts')return click('studentAccountsTab')||go('studentAccounts');
     if(view==='guardians'){if(window.AttendigoGuardian?.openApprovals&&user.role==='SCHOOL_ADMIN'){window.AttendigoGuardian.openApprovals();return true;}return go('students');}
-    if(view==='leaveManagement'){if(item.category==='APPROVAL'&&(user.role==='SCHOOL_ADMIN'||user.role==='DEPARTMENT_HEAD'))return click('staffLeaveReviewNav');return click('staffLeaveNav');}
+    if(view==='leaveManagement'){
+      const review=item.category==='APPROVAL'&&['SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user.role);
+      if(window.AttendigoStaffLeave?.openRequest&&item.requestId)return window.AttendigoStaffLeave.openRequest(item.requestId,review);
+      if(review)return click(user.role==='SCHOOL_ADMIN'?'staffLeaveNav':'staffLeaveReviewNav');
+      return click('staffLeaveNav');
+    }
     if(view==='specialPrograms')return user.role==='SCHOOL_ADMIN'?click('academicAdminNav'):go('students');
     return go(view);
   }
@@ -162,24 +239,63 @@
     const when = text('small', 'universal-detail-when', fmt(item.updatedAt || item.createdAt));
     card.append(heading, message);
     if (item.status) {
-      const status = String(item.status).replace(/_/g, ' ').toLowerCase();
-      card.append(text('p', 'universal-detail-status', 'Status: ' + status.charAt(0).toUpperCase() + status.slice(1)));
+      const status = statusText(item);
+      card.append(text('p', 'universal-detail-status', 'Status: ' + status));
     }
     if (item.requestId) card.append(text('p', 'universal-detail-ref', 'Request reference: ' + item.requestId));
     card.append(when);
+    const feedbackNote = text('p', 'universal-route-warning', '');
+    feedbackNote.setAttribute('role', 'status');
+    feedbackNote.setAttribute('aria-live', 'polite');
+    feedbackNote.hidden = true;
+    card.append(feedbackNote);
     const actions = text('div', 'universal-detail-actions', '');
+    if (isPendingCoverageOffer(item)) {
+      const acceptBtn = text('button', 'primary universal-coverage-accept', 'Accept Coverage');
+      acceptBtn.type = 'button';
+      const declineBtn = text('button', 'universal-coverage-decline', 'Decline');
+      declineBtn.type = 'button';
+      const handleDecision = async decision => {
+        feedbackNote.hidden = false;
+        const out = await respondCoverageOffer(item, decision, [acceptBtn, declineBtn], feedbackNote);
+        if (out) {
+          item.status = out.status || item.status;
+          acceptBtn.remove();
+          declineBtn.remove();
+        }
+      };
+      acceptBtn.addEventListener('click', () => void handleDecision('ACCEPT'));
+      declineBtn.addEventListener('click', () => void handleDecision('DECLINE'));
+      actions.append(acceptBtn, declineBtn);
+    }
     const closeButton = text('button', null, 'Close');
     closeButton.type = 'button';
     closeButton.addEventListener('click', () => { detail.hidden = true; bell.focus(); });
     actions.append(closeButton);
-    if (destination(item)) {
-      const goto = text('button', 'primary', isSchoolMemo(item)?'Read memorandum':'Open related module');
+    const awaitingCoverage=user.role==='TEACHER'&&item.requestType==='CLASS_COVERAGE'&&item.status==='AWAITING_ACCEPTANCE';
+    if(awaitingCoverage){
+      const feedback=text('p','universal-route-warning','');feedback.setAttribute('role','status');card.append(feedback);
+      const controls=[];
+      for(const [decision,label] of [['ACCEPT','Accept cover'],['DECLINE','Decline cover']]){
+        const control=text('button',decision==='ACCEPT'?'primary':null,label);control.type='button';controls.push(control);
+        control.addEventListener('click',async()=>{
+          if(control.disabled)return;
+          if(decision==='DECLINE'&&!await window.AppDialog.confirm('Decline this class coverage? Your Department Head will need to assign another teacher.',{title:'Decline coverage',confirmText:'Decline'}))return;
+          controls.forEach(b=>b.disabled=true);
+          try{const result=await api('/'+encodeURIComponent(item.notificationId)+'/coverage-response',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({decision})});
+            showDetails({...item,status:result.status});document.dispatchEvent(new Event('attendigo:requests-changed'));await refresh(false);
+          }catch(error){feedback.textContent=error.message;controls.forEach(b=>b.disabled=false);}
+        });actions.append(control);
+      }
+    }
+    if (destination(item) && !awaitingCoverage) {
+      const goto = text('button', isPendingCoverageOffer(item) ? '' : 'primary', isSchoolMemo(item)?'Read memorandum':item.requestType==='COVERAGE_ACK'?'Open coverage requests':'Open related module');
       goto.type = 'button';
       goto.addEventListener('click', async () => {
         if(goto.disabled)return;goto.disabled=true;
         try{if(await navigate(item)){detail.hidden=true;return;}
           throw Error('This module is unavailable for your current account.');
-        }catch(e){let warning=card.querySelector('.universal-route-warning');if(!warning){warning=text('p','universal-route-warning','');warning.setAttribute('role','status');actions.before(warning);}warning.textContent=e.message||'Unable to open the request.';}
+        }catch(e){feedbackNote.hidden=false;feedbackNote.textContent=e.message||'Unable to open the request.';}
         finally{goto.disabled=false;}
       });
       actions.append(goto);
@@ -189,21 +305,32 @@
     removeButton.addEventListener('click', async () => {
       if (await deleteOne(item, removeButton)) { detail.hidden = true; bell.focus(); }
     });
-    actions.append(removeButton);
+    if(!awaitingCoverage && !isPendingCoverageOffer(item))actions.append(removeButton);
     card.append(actions);
     detail.replaceChildren(card);
     detail.hidden = false;
-    closeButton.focus();
+    const primaryCoverageAction = actions.querySelector('.universal-coverage-accept');
+    if (primaryCoverageAction) primaryCoverageAction.focus();
+    else closeButton.focus();
   }
+  let openingItem=false;
   async function openItem(item) {
-    if (!item.readAt) {
-      try { await api('/' + encodeURIComponent(item.notificationId) + '/read', {method: 'PATCH'}); }
-      catch { /* Preserve notification content during a temporary outage. */ }
-    }
+    if(openingItem)return;
+    openingItem=true;
     closePanel();
     if (modal) modal.hidden = true;
-    showDetails(item);
-    await refresh(false).catch(() => {});
+    try {
+      if (!item.readAt) {
+        try { await api('/' + encodeURIComponent(item.notificationId) + '/read', {method: 'PATCH'}); }
+        catch { /* Preserve notification content during a temporary outage. */ }
+      }
+      // Direct navigation for recognized, role-scoped destinations. Keep informational
+      // messages and unavailable or removed destinations readable as a safe fallback.
+      let opened=false;
+      try { opened=Boolean(await navigate(item)); } catch {}
+      if(!opened)showDetails(item);
+      await refresh(false).catch(() => {});
+    }finally{openingItem=false;}
   }
   function actionStatus(message) {
     const dest = modal && !modal.hidden ? modalStatus : panelStatus;
@@ -240,12 +367,14 @@
     } finally { removing = false; }
   }
   function makeItem(item) {
+    const actionableCoverage = isPendingCoverageOffer(item);
     const row = document.createElement('div');
-    row.className = 'universal-notice-row';
+    row.className = 'universal-notice-row' + (actionableCoverage ? ' is-coverage-pending' : '');
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'universal-notice' + (!item.readAt ? ' is-unread' : '');
-    const glyph = item.status === 'APPROVED' ? '✓' : item.status === 'REJECTED' ? '!' :
+    const glyph = item.status === 'APPROVED' || item.status === 'ACCEPTED' || item.status === 'PROVISIONAL_ACCEPTED' ? '✓' :
+      item.status === 'REJECTED' || item.status === 'DECLINED' || item.status === 'UNAVAILABLE' || item.status === 'EXPIRED' ? '!' :
       item.category === 'SYSTEM' ? '⚙' : item.category === 'APPROVAL' ? '⌛' : '●';
     button.append(text('span', 'universal-notice-icon', glyph));
     const content = text('span', 'universal-notice-content', '');
@@ -256,7 +385,7 @@
     const meta = text('span', 'universal-notice-meta', '');
     // System events already state their action in the title; avoid repeating CREATED, etc.
     if (item.status && String(item.category || '').toUpperCase() !== 'SYSTEM')
-      meta.append(text('span', 'universal-notice-tag', item.status.replace(/_/g, ' ')));
+      meta.append(text('span', 'universal-notice-tag', statusText(item)));
     const stamp = text('time', 'universal-notice-time', fmtShort(item.updatedAt || item.createdAt));
     stamp.dateTime = item.updatedAt || item.createdAt || '';
     stamp.title = fmt(item.updatedAt || item.createdAt);
@@ -264,14 +393,28 @@
     content.append(meta);
     button.append(content);
     button.setAttribute('aria-label', 'View notification: ' + item.title);
-    button.title = 'Open full notification';
+    button.title = destination(item) ? 'Open related record' : 'Open notification';
     button.addEventListener('click', () => openItem(item));
     const removeButton = text('button', 'universal-delete', '✕');
     removeButton.type = 'button';
     removeButton.title = 'Delete notification';
     removeButton.setAttribute('aria-label', 'Delete notification: ' + item.title);
     removeButton.addEventListener('click', () => deleteOne(item, removeButton));
-    row.append(button, removeButton);
+    const awaitingClassCoverage = user.role === 'TEACHER' && item.requestType === 'CLASS_COVERAGE' && item.status === 'AWAITING_ACCEPTANCE';
+    row.append(button);
+    if (!actionableCoverage && !awaitingClassCoverage) row.append(removeButton);
+    if (actionableCoverage) {
+      const inlineActions = document.createElement('div');
+      inlineActions.className = 'universal-coverage-inline-actions';
+      const acceptBtn = text('button', 'universal-coverage-accept', 'Accept Coverage');
+      acceptBtn.type = 'button';
+      const declineBtn = text('button', 'universal-coverage-decline', 'Decline');
+      declineBtn.type = 'button';
+      acceptBtn.addEventListener('click', () => void respondCoverageOffer(item, 'ACCEPT', [acceptBtn, declineBtn]));
+      declineBtn.addEventListener('click', () => void respondCoverageOffer(item, 'DECLINE', [acceptBtn, declineBtn]));
+      inlineActions.append(acceptBtn, declineBtn);
+      row.append(inlineActions);
+    }
     return row;
   }
   function fillList(root, items, emptyText) {

@@ -16,6 +16,25 @@
   function init(win){
     const doc=win.document,nav=win.navigator;
     let deferred=null,completed=false,busy=false,mounted=false,lastTrigger=null;
+    let workerCheck=null,workerTimer=null;
+    // Install/update only once per document; leave the foreground sign-in
+    // network and WebKit storage queues free while the user is entering credentials.
+    function registerWorker(){
+      if(!win.isSecureContext||nav.onLine===false||!('serviceWorker' in nav)||workerCheck)return workerCheck;
+      const existing=Boolean(get('loginForm')&&nav.serviceWorker.controller);
+      workerCheck=nav.serviceWorker.register('/sw.js',{updateViaCache:'none'})
+        .then(registration=>existing?registration.update():undefined)
+        .catch(()=>{workerCheck=null;});
+      return workerCheck;
+    }
+    function scheduleLoginWorker(){
+      if(workerTimer!==null)win.clearTimeout(workerTimer);
+      workerTimer=win.setTimeout(()=>{
+        workerTimer=null;
+        if(get('signInButton')?.disabled){scheduleLoginWorker();return;}
+        void registerWorker();
+      },10000);
+    }
     const mode=platform(nav);
     const get=id=>doc.getElementById(id);
     function render(){
@@ -61,6 +80,8 @@
       doc.querySelectorAll('[data-attendigo-install]').forEach(link=>link.addEventListener('click',event=>{
         if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
         if(busy||completed||installed(win)){event.preventDefault();return;}
+        // An explicit installation request takes priority over idle preparation.
+        if(get('loginForm'))void registerWorker();
         if(deferred&&mode!=='embedded'&&mode!=='ios'){event.preventDefault();void showInstallPrompt();return;}
         if(dialog&&typeof dialog.showModal==='function'){
           event.preventDefault();
@@ -77,7 +98,22 @@
       });
       render();
       if(win.isSecureContext&&nav.onLine!==false&&'serviceWorker' in nav){
-        nav.serviceWorker.register('/sw.js',{updateViaCache:'none'}).catch(()=>{});
+        const login=get('loginForm');
+        if(login){
+          // The public page can still be installed without signing in.
+          // Any successful login navigates away; authenticated portals register
+          // immediately on arrival and verify offline readiness independently.
+          login.addEventListener('input',scheduleLoginWorker);
+          login.addEventListener('submit',scheduleLoginWorker);
+          win.addEventListener('pagehide',()=>{
+            if(workerTimer!==null)win.clearTimeout(workerTimer);
+            workerTimer=null;
+          });
+          win.addEventListener('pageshow',event=>{
+            if(event.persisted)scheduleLoginWorker();
+          });
+          scheduleLoginWorker();
+        }else void registerWorker();
       }
     }
     if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',mount,{once:true});else mount();

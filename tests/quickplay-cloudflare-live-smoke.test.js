@@ -73,8 +73,10 @@ test('one-shot math evaluation feeds only synthetic PDF and PNG to Cloudflare, n
 test('diagnostic is opt-in and explicitly restricted to the staging service',()=>{
  const startup=fs.readFileSync(path.join(__dirname,'../scripts/attendigo-start.js'),'utf8');
  const oneShot=fs.readFileSync(path.join(__dirname,'../scripts/quickplay-cloudflare-live-smoke.cjs'),'utf8');
- assert.match(startup,/ATTENDIGO_CF_EVAL_ONCE==='1'/);
- assert.match(startup,/attendigo-staging/);
+ assert.doesNotMatch(startup,/quickplay-cloudflare-live-smoke|ATTENDIGO_CF_EVAL_ONCE/,'Production startup must not execute the staging diagnostic');
+ assert.match(oneShot,/ATTENDIGO_CF_EVAL_ONCE!=='1'/);
+ assert.match(oneShot,/attendigo-staging/);
+ assert.match(oneShot,/srv-dbvkgbu1egvs73aiivi0/);
  assert.match(oneShot,/RENDER_SERVICE_NAME/);
  assert.match(oneShot,/ATTENDIGO_CLOUDFLARE_ACCOUNT_ID/);
  assert.match(oneShot,/ATTENDIGO_CLOUDFLARE_AI_TOKEN/);

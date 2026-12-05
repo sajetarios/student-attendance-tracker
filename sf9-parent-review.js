@@ -1,10 +1,10 @@
 'use strict';
 
-async function shareTerm(client, req, student) {
+async function shareTerm(client, req, student, reportGrades) {
  const {schoolId,userId}=req.auth;
  const {year,term,student:id}=req.body;
  if(!Number.isInteger(term)||term<1||term>3)throw Object.assign(Error('Choose a grading period.'),{status:400});
- const grades=(await client.query(`SELECT subject,(submitted->>$6)::int AS grade FROM jhs_class_records
+ const grades=reportGrades??(await client.query(`SELECT subject,(submitted->>$6)::int AS grade FROM jhs_class_records
    WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND section=$4 AND term=$5 AND submitted ? $6
    ORDER BY subject,department_id`,[schoolId,year,student.grade,student.section,term,id])).rows;
  if(!grades.length)throw Object.assign(Error('This learner has no submitted grades for this term.'),{status:409});
@@ -30,16 +30,18 @@ function registerParentReview(app,pool,auth){
  const linked=`FROM sf9_parent_reports r JOIN parent_student_links l ON l.school_id=r.school_id AND l.student_id=r.student_id
    JOIN students s ON s.school_id=r.school_id AND s.student_id=r.student_id AND s.active
    JOIN school_years y ON y.school_year_id=r.year_id AND y.school_id=r.school_id
-   WHERE r.school_id=$1 AND l.parent_user_id=$2 AND r.student_id=$3 AND l.status='APPROVED'
-   AND NOT EXISTS(SELECT FROM sf9_parent_reports newer WHERE newer.school_id=r.school_id AND newer.year_id=r.year_id
+   LEFT JOIN sf9_parent_receipts receipt ON receipt.report_id=r.id AND receipt.parent_id=$2
+   WHERE r.school_id=$1 AND l.parent_user_id=$2 AND r.student_id=$3 AND l.status='APPROVED'`;
+ const latest=`NOT EXISTS(SELECT FROM sf9_parent_reports newer WHERE newer.school_id=r.school_id AND newer.year_id=r.year_id
      AND newer.student_id=r.student_id AND newer.term=r.term AND newer.version>r.version)`;
  const path='/api/parent/children/:studentId/grades';
  app.get(path,...auth,async(req,res)=>{
   res.set('Cache-Control','private, no-store');
   try{
    const reports=await pool.query(`SELECT r.id,r.term,r.version,r.grades,r.remark,y.school_year_label AS year,
-    (SELECT acknowledged_at FROM sf9_parent_receipts WHERE report_id=r.id AND parent_id=$2) AS acknowledged `+linked+
-    ' ORDER BY y.start_date DESC,r.term DESC',[req.auth.schoolId,req.auth.userId,req.params.studentId]);
+    receipt.acknowledged_at AS acknowledged, (`+latest+`) AS current
+    `+linked+
+    ` AND (`+latest+` OR receipt.acknowledged_at IS NOT NULL) ORDER BY y.start_date DESC,r.term DESC,r.version DESC`,[req.auth.schoolId,req.auth.userId,req.params.studentId]);
    res.json({reports:reports.rows});
   }catch{res.status(503).json({error:'Could not load shared grades.'});}
  });
@@ -48,7 +50,7 @@ function registerParentReview(app,pool,auth){
   if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(req.params.reportId))return res.sendStatus(400);
   try{
    const result=await pool.query(`INSERT INTO sf9_parent_receipts(report_id,parent_id)
-    SELECT r.id,l.parent_user_id `+linked+` AND r.id=$4 ON CONFLICT(report_id,parent_id)
+    SELECT r.id,l.parent_user_id `+linked+` AND r.id=$4 AND `+latest+` ON CONFLICT(report_id,parent_id)
     DO UPDATE SET acknowledged_at=sf9_parent_receipts.acknowledged_at RETURNING acknowledged_at`,
     [req.auth.schoolId,req.auth.userId,req.params.studentId,req.params.reportId]);
    if(!result.rowCount)return res.status(409).json({error:'This report is no longer available. Refresh the grades.'});

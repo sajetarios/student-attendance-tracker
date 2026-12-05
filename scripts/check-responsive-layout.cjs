@@ -135,16 +135,20 @@ async function checkMemoGeometry(engine,engineName){
      // Run the production field synchronizer against the actual form, rather than
      // forcing all mutually exclusive controls to appear simultaneously.
      const dashboard=read('principal-dashboard.js');
-     const sync=dashboard.slice(dashboard.indexOf(' function syncPrincipalMemoOptions(){'),dashboard.indexOf(' async function publishPrincipalMemo(){'));
+     const picker=dashboard.slice(dashboard.indexOf(' const essentialPickers=new WeakMap();'),dashboard.indexOf(' function appendCorrectionAction(actions,memo){'));
+     const sync=picker+dashboard.slice(dashboard.indexOf(' let personnelOptions;'),dashboard.indexOf(' async function publishPrincipalMemo(){'));
      await page.evaluate(code=>{
       const form=document.getElementById('principalMemoForm');
-      const apply=new Function('$',code+';return syncPrincipalMemoOptions;')(id=>document.getElementById(id));
-      form.elements.namedItem('category').addEventListener('change',apply);apply();
+      const make=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=String(text);return el;};
+      const mockFetch=async()=>({ok:true,json:async()=>({personnel:[{id:'staff-a',name:'Administrator'},{id:'staff-b',name:'Gate Keeper'},{id:'staff-c',name:'Teacher'}]})});
+      const apply=new Function('$','make','fetch','status','errorText',code+';return syncPrincipalMemoOptions;')(id=>document.getElementById(id),make,mockFetch,()=>{},e=>String(e));
+      for(const name of ['category','scope','duration'])form.elements.namedItem(name).addEventListener('change',apply);
+      return apply();
      },sync);
      const timeFields=['dismissalTime','dtrAmIn','dtrAmOut','dtrPmIn','dtrPmOut'];
      for(const [kind,expected] of Object.entries({
       GENERAL:[],SCHOOL_ADVISORY:[],SCHEDULE_NOTICE:['effectiveDate','endDate'],
-      CLASS_SUSPENSION:['effectiveDate','endDate'],
+      CLASS_SUSPENSION:['effectiveDate'],
       SHORTENED_PERIODS:['effectiveDate','endDate','originalMinutes','adjustedMinutes'],
       EARLY_DISMISSAL:['effectiveDate','endDate','dismissalTime'],
       TEMPORARY_DTR:['effectiveDate','endDate',...timeFields.slice(1)]
@@ -179,6 +183,27 @@ async function checkMemoGeometry(engine,engineName){
      }
      await page.locator('select[name=category]').selectOption('GENERAL');
      for(const name of ['effectiveDate','endDate',...timeFields])assert.equal(await page.locator('input[name='+name+']').inputValue(),'');
+     await page.locator('select[name=category]').selectOption('CLASS_SUSPENSION');
+     await page.locator('select[name=scope]').selectOption('COMBINED');
+     const pickerTrigger=page.locator('.essential-picker-trigger');
+     await pickerTrigger.click();
+     await page.locator('.essential-picker-option').filter({hasText:'Administrator'}).locator('input').check();
+     await page.locator('.essential-picker-option').filter({hasText:'Gate Keeper'}).locator('input').check();
+     const savedPersonnel=()=>page.locator('#principalMemoForm').evaluate(form=>new FormData(form).getAll('essential'));
+     assert.deepEqual(await savedPersonnel(),[],'Unconfirmed selections must not be submitted');
+     await page.getByRole('button',{name:'Confirm selection',exact:true}).click();
+     assert.deepEqual(await savedPersonnel(),['staff-a','staff-b'],'Both exemptions must serialize');
+     await pickerTrigger.click();
+     await page.getByRole('searchbox',{name:'Search essential personnel'}).fill('Teacher');
+     await page.locator('.essential-picker-option input').check();
+     await page.getByRole('button',{name:'Cancel',exact:true}).click();
+     assert.deepEqual(await savedPersonnel(),['staff-a','staff-b'],'Cancel must retain confirmed exemptions');
+     await pickerTrigger.click();
+     await page.getByRole('button',{name:'Clear all',exact:true}).click();
+     await page.getByRole('button',{name:'Confirm selection',exact:true}).click();
+     assert.deepEqual(await savedPersonnel(),[],'Confirm clear must remove exemptions');
+     assert.equal(await page.locator('select[name=essential]').isVisible(),false,'Native picker stays hidden');
+     await page.locator('select[name=category]').selectOption('GENERAL');
      await contained(page,'#principalMemoPublish','#principalMemoForm');
      // Measure all three rectangles in the same browser/layout snapshot.
      // Native input focus can scroll or zoom the mobile WebKit viewport between
@@ -209,7 +234,7 @@ async function checkMemoRepository(engine,engineName){
    for(const theme of ['light','dark'])for(const width of [320,1280]){
     const page=await browser.newPage({viewport:{width,height:844},hasTouch:width<400,isMobile:width<400});
     try{
-     await page.setContent('<!doctype html><html data-theme="'+theme+'" data-ui-theme="'+theme+'"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main style="width:100%;min-width:0">'+(role==='PRINCIPAL'?'<section id="principalMemoPublishPanel"><form><input name="title"></form></section>':'')+'</main></body></html>');
+     await page.setContent('<!doctype html><html data-theme="'+theme+'" data-ui-theme="'+theme+'"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main style="width:100%;min-width:0"><section data-school-memo-dashboard></section>'+(role==='PRINCIPAL'?'<section id="principalMemoPublishPanel"><form><input name="title"></form></section>':'')+'</main></body></html>');
      await page.evaluate(sheets=>{for(const css of sheets){const node=document.createElement('style');node.textContent=css;document.head.append(node);}},styles(name).map(css=>css.replace(/@import\s+[^;]+;/g,'')));
      await page.evaluate(role=>{
       const rows=Array.from({length:18},(_,i)=>({memoId:'11111111-1111-4111-8111-'+String(i).padStart(12,'0'),title:'Notice '+i,category:'GENERAL',summary:'Fictional school memo',audience:'ALL_USERS',publishedAt:'2026-11-25T03:00:00Z',publisher:'School principal',acknowledgedAt:null}));
@@ -257,6 +282,19 @@ async function checkMemoRepository(engine,engineName){
      }
      await page.getByRole('button',{name:'Close School Memoranda'}).click();
      assert.equal(await panel.isVisible(),false);
+     if(role==='PRINCIPAL'||role==='TEACHER'){
+      const dashboard=page.locator('[data-school-memo-dashboard]');
+      const launcher=dashboard.locator('.attendigo-memo-launcher');
+      await launcher.waitFor();
+      await dashboard.evaluate(el=>{el.hidden=true;});
+      await launcher.waitFor({state:'hidden'});
+      await page.evaluate(()=>window.AttendigoSchoolMemos.open(window.memoFixture[17].memoId));
+      assert.equal(await panel.locator('.attendigo-memo-record h3').textContent(),'Notice 17');
+      await page.getByRole('button',{name:'Close School Memoranda'}).click();
+      await launcher.waitFor({state:'hidden'});
+      await dashboard.evaluate(el=>{el.hidden=false;});
+      await launcher.waitFor();
+     }
     }finally{await page.close();}
    }
   }
@@ -360,7 +398,65 @@ async function checkDashboardMetricIcons(engine,engineName){
  }finally{await browser.close();}
 }
 
+
+async function checkObCompletionDialog(engine,engineName){
+ const browser=await engine.launch({headless:true});
+ try{
+  for(const [width,height,touch] of [[390,650,true],[1024,620,true],[1366,768,false]]){
+   const page=await browser.newPage({viewport:{width,height},hasTouch:touch,isMobile:touch});
+   try{
+    await setup(page,'portal.html','<button id="origin">Complete OB</button>');
+    await page.addScriptTag({content:read('app-dialog.js')});
+    await page.evaluate(()=>{
+     window.obResult=null;
+     window.AppDialog.form('Report when your official transaction actually ended. This is not a gate logout. Supporting evidence must still be verified before approval.',[
+      {name:'date',label:'Actual completion date',inputType:'date',defaultValue:'2026-12-02',required:true},
+      {name:'time',label:'Actual completion time',inputType:'time',required:true,helpText:'Select the actual time in Philippine time.'},
+      {name:'returnDisposition',label:'After completing official business',fullWidth:true,required:true,selectOptions:[{value:'HOME',label:'Returned home'}]},
+      {name:'evidenceStatus',label:'Supporting document',fullWidth:true,required:true,selectOptions:[{value:'AVAILABLE',label:'Available'}],helpText:'The Department Head and Principal still need to verify the original evidence.'},
+      {name:'reference',label:'Document reference (optional)',fullWidth:true},
+      {name:'reason',label:'Reason or additional remarks',fullWidth:true,inputType:'textarea',rows:2}
+     ],{title:'Complete Official Business',eyebrow:'OB COMPLETION',layout:'ob-completion',confirmText:'Submit for verification'}).then(value=>{window.obResult=value;});
+    });
+    await page.locator('.app-dialog-ob-completion .app-dialog-card').waitFor();
+    await page.locator('input[name="date"]').focus();
+    const time=page.locator('input[name="time"]');
+    assert.equal(await time.getAttribute('type'),'time');
+    assert.equal(await time.inputValue(),'');
+    assert.ok(await page.locator('.app-dialog-time-cue').isVisible(),'empty native time must have a visible cue');
+    await contained(page,'input[name="date"]','.app-dialog-card');
+    await contained(page,'input[name="time"]','.app-dialog-card');
+    const dateBox=await box(page,'input[name="date"]'),timeBox=await box(page,'input[name="time"]');
+    assert.ok(dateBox.y+dateBox.height<=timeBox.y+1,'native controls must not overlap');
+    await time.fill('09:29');
+    assert.equal(await time.inputValue(),'09:29');
+    assert.equal(await page.locator('.app-dialog-time-control').getAttribute('data-empty'),'false');
+    assert.equal(await page.locator('.app-dialog-time-cue').isVisible(),false);
+    await page.locator('select[name="returnDisposition"]').selectOption('HOME');
+    await page.locator('select[name="evidenceStatus"]').selectOption('AVAILABLE');
+    const reason=page.locator('textarea[name="reason"]');
+    await reason.fill('Verified synthetic completion');
+    await reason.scrollIntoViewIfNeeded();
+    const remarksBox=await box(page,'textarea[name="reason"]'),footerBox=await box(page,'.app-dialog-actions');
+    assert.ok(!overlap(remarksBox,footerBox),'footer must not obscure the remarks field');
+    assert.equal(await page.locator('.app-dialog-actions').evaluate(el=>getComputedStyle(el).position),'static');
+    await page.getByRole('button',{name:'Submit for verification',exact:true}).click();
+    await page.waitForFunction(()=>window.obResult!==null);
+    const result=await page.evaluate(()=>window.obResult);
+    assert.equal(result.time,'09:29');
+    assert.equal(result.date,'2026-12-02');
+    assert.equal(result.returnDisposition,'HOME');
+    assert.equal(result.evidenceStatus,'AVAILABLE');
+    assert.equal(result.reason,'Verified synthetic completion');
+    console.log('OB native time and dialog layout: '+engineName+' '+width+'x'+height+' passed');
+   }finally{await page.close();}
+  }
+ }finally{await browser.close();}
+}
+
 (async()=>{
+ await checkObCompletionDialog(chromium,'Chromium');
+ await checkObCompletionDialog(webkit,'WebKit');
  await checkDashboardMetricIcons(chromium,'Chromium');
  await checkDashboardMetricIcons(webkit,'WebKit');
  await checkSchoolIdentity(chromium,'Chromium');
@@ -535,6 +631,45 @@ async function checkDashboardMetricIcons(engine,engineName){
    assert.equal(printCols,12,'print grid must not use the mobile stacked layout');
    await page.emulateMedia({media:'screen'});
    console.log('Document identity and Form 6 screen/print geometry: '+width+'px passed');
+  }
+
+  // Simulate the iPad software keyboard's visual-viewport-only resize.
+  {
+   await page.setViewportSize({width:1180,height:820});
+   const rows=Array.from({length:18},(_,i)=>'<tr><th scope="row">Learner '+i+'</th><td>85</td><td><input class="ecr-score-input" type="number" inputmode="decimal"></td></tr>').join('');
+   await page.setContent('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body class="portal-page"><div class="portal-layout"><main class="main-area" style="overflow:auto;height:100vh"><header class="topbar" style="position:sticky;top:0;height:55px;background:white">Header</header><section id="ecrView" hidden><div style="height:260px"></div><div class="ecr-table-scroll ecr-score-scroll" style="max-width:700px"><table><thead><tr><th>Learner</th><th>Grade</th><th>Score</th></tr></thead><tbody>'+rows+'</tbody></table></div></section></main></div></body></html>');
+   await page.addStyleTag({content:read('jhs-ecr-portal.css')+read('jhs-ecr-register.css')});
+   await page.evaluate(()=>{
+    const vv=new EventTarget();Object.assign(vv,{height:820,width:1180,scale:1,offsetTop:0});
+    Object.defineProperty(window,'visualViewport',{configurable:true,value:vv});
+   });
+   await page.addScriptTag({content:read('jhs-ecr-ui.js')});
+   await page.evaluate(()=>{const root=document.querySelector('#ecrView');root.hidden=false;installEcrKeyboardSupport(root);});
+   const fields=page.locator('.ecr-score-input');
+   await fields.nth(12).focus();
+   await page.evaluate(()=>{visualViewport.height=380;visualViewport.dispatchEvent(new Event('resize'));});
+   await page.waitForFunction(()=>document.body.classList.contains('ecr-keyboard-open'));
+   assert.ok((await page.locator('.main-area').boundingBox()).height<=380,'workspace shrinks to keyboard viewport');
+   const scoreVisible=()=>{const r=document.activeElement.getBoundingClientRect();const h=document.querySelector('.topbar').getBoundingClientRect();return r.top>=h.bottom&&r.bottom<=380;};
+   await page.waitForFunction(scoreVisible);
+   await fields.nth(12).press('Enter');
+   assert.equal(await fields.nth(13).evaluate(n=>n===document.activeElement),true,'Enter advances to next learner');
+   await page.waitForFunction(scoreVisible);
+   await fields.nth(13).press('Shift+Enter');
+   assert.equal(await fields.nth(12).evaluate(n=>n===document.activeElement),true,'Shift+Enter moves to previous learner');
+   await page.waitForFunction(scoreVisible);
+   await page.evaluate(()=>{document.activeElement.blur();visualViewport.height=820;visualViewport.dispatchEvent(new Event('resize'));});
+   await page.waitForFunction(()=>!document.body.classList.contains('ecr-keyboard-open')&&!document.body.style.getPropertyValue('--ecr-visible-height'));
+   const scoreTable=page.locator('.ecr-score-scroll');
+   await scoreTable.scrollIntoViewIfNeeded();
+   const pinnedHeading=await scoreTable.evaluate(scroller=>{
+    scroller.scrollTop=120;
+    const heading=scroller.querySelector('thead th:nth-child(2)');
+    const rect=heading.getBoundingClientRect();
+    return {scrolled:scroller.scrollTop>0,heading:document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2)?.closest('th')===heading};
+   });
+   assert.deepEqual(pinnedHeading,{scrolled:true,heading:true},'Draft term grade heading stays above scrolling grades');
+   console.log('ECR keyboard viewport, score navigation and pinned grade heading passed');
   }
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

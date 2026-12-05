@@ -66,7 +66,7 @@ function registerParentSubjectRoutes(app,pool,{authenticateSchoolClient,requireS
           EXISTS(SELECT 1 FROM school_calendar_exceptions x WHERE x.school_id=p.school_id
             AND x.calendar_date=$4::date AND (
               x.exception_type='CLOSED'
-              OR (x.exception_type='CLASS_SUSPENSION' AND (x.suspension_time IS NULL OR COALESCE(a.end_time,p.end_time)>x.suspension_time))
+              OR (x.exception_type='CLASS_SUSPENSION' AND suspension_overlaps(x.suspension_time,x.resumption_time,COALESCE(a.start_time,p.start_time),COALESCE(a.end_time,p.end_time)))
               OR (x.exception_type='SHORTENED_DAY' AND x.dismissal_time IS NOT NULL AND COALESCE(a.end_time,p.end_time)>x.dismissal_time)
             ))
           OR (

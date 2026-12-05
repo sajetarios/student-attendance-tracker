@@ -1,5 +1,6 @@
 'use strict';
 const express=require('express');
+const suspension=require('./suspension-policy');
 const {validDurations,planSchoolShortening,saveSchoolShortening}=require('./shortened-class-schedule');
 const {validHours}=require('./form48-calculations');
 const {manilaDate}=require('./staff-lunch-routes');
@@ -87,6 +88,13 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
     SELECT m.memo_id AS "memoId",m.title,m.summary,m.category,m.audience,
      to_char(m.effective_date,'YYYY-MM-DD') AS "effectiveDate",
      to_char(m.end_date,'YYYY-MM-DD') AS "endDate",
+     m.suspension_scope AS "suspensionScope",m.work_arrangement AS "workArrangement",($2='SCHOOL_USER' AND $3::uuid=ANY(m.essential_ids)) AS "essentialPersonnel",
+     to_char(m.resumed_on,'YYYY-MM-DD') AS "resumedOn",to_char(m.resumed_at_time,'HH24:MI') AS "resumedTime",to_char(m.suspension_start,'HH24:MI') AS "policyStart",
+     CASE WHEN EXISTS(SELECT 1 FROM school_users viewer WHERE viewer.school_id=m.school_id AND viewer.user_id=$3 AND viewer.role='PRINCIPAL' AND $2='SCHOOL_USER') THEN m.essential_ids ELSE NULL END AS "essentialIds",
+     (SELECT a.audit_id::text FROM school_memo_audit a WHERE a.school_id=m.school_id AND a.memo_id=m.memo_id
+      AND a.action='RECONCILED' AND a.detail->>'kind'='SUSPENSION_CORRECTION' ORDER BY a.created_at DESC,a.audit_id DESC LIMIT 1) AS "correctionRevision",
+     (SELECT a.detail->>'reason' FROM school_memo_audit a WHERE a.school_id=m.school_id AND a.memo_id=m.memo_id
+      AND a.action='RECONCILED' AND a.detail->>'kind'='SUSPENSION_CORRECTION' ORDER BY a.created_at DESC,a.audit_id DESC LIMIT 1) AS "correctionReason",
      m.dtr_hours AS "dtrHours",m.class_period_minutes AS "classPeriodMinutes",m.filename,
      m.published_at AS "publishedAt",m.archived_at AS "archivedAt",u.display_name AS "publisher",
      a.acknowledged_at AS "acknowledgedAt",
@@ -109,9 +117,9 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
      AND ($8='all' OR ($8='published' AND m.archived_at IS NULL)
        OR ($8='archived' AND m.archived_at IS NOT NULL)
        OR (m.archived_at IS NULL AND CASE $8
-         WHEN 'active' THEN m.effective_date<=(NOW() AT TIME ZONE 'Asia/Manila')::date AND (m.end_date IS NULL OR m.end_date>=(NOW() AT TIME ZONE 'Asia/Manila')::date)
+         WHEN 'active' THEN (m.resumed_on IS NULL OR m.resumed_on>(NOW() AT TIME ZONE 'Asia/Manila')::date) AND m.effective_date<=(NOW() AT TIME ZONE 'Asia/Manila')::date AND (m.end_date IS NULL OR m.end_date>=(NOW() AT TIME ZONE 'Asia/Manila')::date)
          WHEN 'upcoming' THEN m.effective_date>(NOW() AT TIME ZONE 'Asia/Manila')::date
-         WHEN 'past' THEN m.effective_date IS NULL OR m.end_date<(NOW() AT TIME ZONE 'Asia/Manila')::date
+         WHEN 'past' THEN m.resumed_on<=(NOW() AT TIME ZONE 'Asia/Manila')::date OR m.effective_date IS NULL OR m.end_date<(NOW() AT TIME ZONE 'Asia/Manila')::date
          ELSE FALSE END))
      AND ($9::uuid IS NULL OR m.memo_id=$9::uuid)
     ORDER BY m.published_at ${oldest?'ASC':'DESC'},m.memo_id ${oldest?'ASC':'DESC'} LIMIT $5 OFFSET $10`,
@@ -139,8 +147,15 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
   const hasBody=Buffer.isBuffer(req.body)&&req.body.length>0;
   const noFile=!req.headers['x-filename']&&!hasBody&&(!type||type==='application/octet-stream')&&Number(req.headers['content-length']||0)===0;
   const dismissal=String(req.headers['x-memo-dismissal-time']||'').trim();
-  if(dismissal&&(!/^([01]\d|2[0-3]):[0-5]\d$/.test(dismissal)||category!=='CLASS_SUSPENSION'||audience!=='ALL_USERS'||!summary||dtrRequested||teachingRequested||!validDate(date)||!validDate(endDate)||date<manilaDate()||endDate<date||durationDays(date,endDate)>30))
-   return res.status(400).json({error:'Early dismissal requires all school users, a reason, a valid time and up to 31 upcoming days. Personnel DTR must remain unchanged.'});
+  const learnerSuspension=category==='CLASS_SUSPENSION';
+  let policy;
+  try{if(learnerSuspension)policy=suspension.readPolicy(req.headers);}catch(e){return res.status(400).json({error:e.message});}
+  const indefinite=learnerSuspension&&req.headers['x-suspension-indefinite']==='true';
+  if(learnerSuspension&&(!summary||!validDate(date)||date<manilaDate()||
+      (indefinite?Boolean(endDate):!validDate(endDate)||endDate<date||durationDays(date,endDate)>366)||
+      dtrRequested||teachingRequested||(dismissal&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(dismissal))))
+   return res.status(400).json({error:'Enter a reason, valid dates and a valid suspension start time.'});
+  if(dismissal&&!learnerSuspension)return res.status(400).json({error:'A suspension start time requires a suspension directive.'});
   if((teachingRequested&&(!validDurations(original,adjusted)||category!=='SCHEDULE_NOTICE'||audience!=='ALL_USERS'||dtrRequested||
      !date||!endDate||!validDate(date)||!validDate(endDate)||date<manilaDate()||durationDays(date,endDate)>30))||
      (!teachingRequested&&(req.headers['x-memo-original-minutes']||req.headers['x-memo-adjusted-minutes'])))
@@ -148,8 +163,8 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
   if(title.length<5||title.length>180||summary.length>1200||
    !CATEGORIES.has(category)||!AUDIENCES.has(audience)||
    (date&&!validDate(date))||(endDate&&(!validDate(endDate)||!date||endDate<date))||
-   (['SCHEDULE_NOTICE','CLASS_SUSPENSION'].includes(category)&&(!date||!endDate))||
-   (category==='CLASS_SUSPENSION'&&audience!=='ALL_USERS')||
+   (['SCHEDULE_NOTICE','CLASS_SUSPENSION'].includes(category)&&(!date||(!endDate&&!indefinite)))||
+   (category==='CLASS_SUSPENSION'&&audience!=='ALL_USERS'&&policy.scope!=='PERSONNEL')||
    (dtrRequested&&(!dtrHours||category!=='SCHEDULE_NOTICE'||
        !date||!endDate||date<manilaDate()||durationDays(date,endDate)>30))||
    (!dtrRequested&&req.headers['x-memo-dtr-hours'])||
@@ -178,8 +193,16 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
      return res.status(409).json({error:'Another active temporary DTR schedule already covers one or more of these dates. Archive or resolve that notice before publishing a conflicting adjustment.',code:'MEMO_DTR_DATE_CONFLICT'});
     }
    }
-   if(dismissal){
+   if(learnerSuspension){
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1::text), 16016)',[req.auth.schoolId]);
+   }
+   if(policy){
+    if(policy.supersedes){
+     const previous=await suspension.endPolicy(client,req.auth.schoolId,req.auth.userId,policy.supersedes,date,summary);
+     if(req.headers['x-memo-preview']!=='true')await notifyResumption(client,req.auth.schoolId,policy.supersedes,previous,date,null,'Revised directive: '+title,true);
+    }
+    const impact=await suspension.planPolicy(client,req.auth.schoolId,date,endDate,dismissal,policy);
+    if(req.headers['x-memo-preview']==='true'){await client.query('ROLLBACK');return res.json(impact);}
    }
    const q=await client.query(`
     INSERT INTO school_memoranda(school_id,published_by,title,summary,category,audience,effective_date,end_date,dtr_hours,filename,content_type,content,sha256,class_period_minutes)
@@ -189,14 +212,11 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
      dtrHours?JSON.stringify(dtrHours):null,noFile?null:filename,noFile?null:type,noFile?null:req.body,sha,teachingRequested?JSON.stringify({original,adjusted}):null]);
    const id=q.rows[0].memoId;
    if(teachingRequested)await saveSchoolShortening(client,req.auth.schoolId,req.auth.userId,id,planned);
-   if(dismissal){
-    // Reuse the existing learner-only calendar cutoff; SHORTENED_DAY can affect DTR.
-    const existing=await client.query(`SELECT 1 FROM schedule_day_adjustments WHERE school_id=$1 AND school_date BETWEEN $2::date AND $3::date LIMIT 1`,[req.auth.schoolId,date,endDate]);
-    if(existing.rowCount){await client.query('ROLLBACK');return res.status(409).json({error:'Resolve existing date-specific class adjustments before publishing early dismissal.'});}
-    const saved=await client.query(`INSERT INTO school_calendar_exceptions(school_id,calendar_date,title,exception_type,notes,created_by_user_id,suspension_time,memo_id)
-     SELECT $1,d::date,$4,'CLASS_SUSPENSION',$5,$6,$7::time,$8 FROM generate_series($2::date,$3::date,interval '1 day') d
-     ON CONFLICT(school_id,calendar_date) DO NOTHING RETURNING exception_id`,[req.auth.schoolId,date,endDate,title,summary.slice(0,500),req.auth.userId,dismissal,id]);
-    if(saved.rowCount!==durationDays(date,endDate)+1){await client.query('ROLLBACK');return res.status(409).json({error:'A school calendar exception already covers one or more dates. Resolve it before publishing early dismissal.'});}
+   if(learnerSuspension){
+    await client.query(`UPDATE school_memoranda SET suspension_scope=$3,suspension_start=$4::time,work_arrangement=$5,
+     essential_ids=$6::uuid[],supersedes=$7 WHERE school_id=$1 AND memo_id=$2`,
+     [req.auth.schoolId,id,policy.scope,dismissal||null,policy.scope==='LEARNERS'?null:policy.arrangement,policy.essential,policy.supersedes]);
+    await suspension.project(client,req.auth.schoolId,id);
    }
    // Send durable in-app notifications to active school accounts and, for the
    // ALL_USERS audience, active registered student accounts in this school.
@@ -229,13 +249,66 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
    await client.query(`
     INSERT INTO school_memo_audit(school_id,memo_id,actor_user_id,action,detail)
     VALUES($1,$2,$3,'PUBLISHED',$4::jsonb)`,
-    [req.auth.schoolId,id,req.auth.userId,JSON.stringify({category,audience,effectiveDate:date||null,endDate:endDate||null,
+    [req.auth.schoolId,id,req.auth.userId,JSON.stringify({category,audience,policy,effectiveDate:date||null,endDate:endDate||null,
       dtrHours,dismissalTime:dismissal||null,classPeriodMinutes:teachingRequested?{original,adjusted}:null,changedPeriods:planned.length,notified:staff.rowCount+learners.rowCount,sha256:sha})]);
    await client.query('COMMIT');
    return res.status(201).json({memoId:id,publishedAt:q.rows[0].publishedAt,
     notifiedAccounts:staff.rowCount+learners.rowCount,
-    changedPeriods:planned.length,notice:dismissal?'Published a learner-only early dismissal; personnel DTR remains unchanged.':teachingRequested?'Published shortened teaching periods; personnel DTR hours remain unchanged.':dtrHours?'Published with date-bounded prescribed DTR hours for school personnel. Actual punches, class timetables, and manual reviews remain unchanged.':'Published as an announcement; no DTR or timetable changes. Delivery does not prove that recipients read the memo.'});
-  }catch(e){await client.query('ROLLBACK').catch(()=>{});if(e.scheduleConflict)return res.status(409).json({error:e.message});return fail(res,e);}finally{client.release();}
+    changedPeriods:planned.length,notice:learnerSuspension?'Suspension published.':teachingRequested?'Published shortened teaching periods; personnel DTR hours remain unchanged.':dtrHours?'Published with date-bounded prescribed DTR hours for school personnel. Actual punches, class timetables, and manual reviews remain unchanged.':'Published as an announcement; no DTR or timetable changes. Delivery does not prove that recipients read the memo.'});
+  }catch(e){await client.query('ROLLBACK').catch(()=>{});if(e.policyStatus)return res.status(e.policyStatus).json({error:e.message});if(e.scheduleConflict)return res.status(409).json({error:e.message});return fail(res,e);}finally{client.release();}
+ });
+ async function notifyResumption(db,schoolId,id,memo,date,time,reason,revised=false){
+   await db.query(`INSERT INTO user_notifications(school_id,recipient_kind,recipient_id,event_key,category,title,body,request_type,request_id,status,action_url)
+    SELECT school_id,recipient_kind,recipient_id,'resume:'||request_id,'SYSTEM',$3,$4,'MEMORANDUM',request_id,'RESUMED',action_url
+    FROM user_notifications WHERE school_id=$1 AND request_id=$2 AND event_key='memo:'||request_id
+    ON CONFLICT(recipient_kind,recipient_id,event_key) DO NOTHING`,[schoolId,id,(revised?'Suspension revised: ':'Resumption: ')+memo.title,date+(time?' '+time:'')+' · '+reason]);
+ }
+ app.get('/api/suspension-personnel',...principal,async(req,res)=>{
+  try{const result=await pool.query("SELECT user_id AS id,display_name AS name FROM school_users WHERE school_id=$1 AND active AND role<>'PARENT' ORDER BY display_name,user_id",[req.auth.schoolId]);
+   return privateResponse(res).json({personnel:result.rows});}catch(e){return fail(res,e);}
+ });
+ app.post('/api/school-memos/:id/correct-suspension',...principal,async(req,res)=>{
+  privateResponse(res);
+  const b=req.body||{},reason=cleaned(b.reason,500),date=b.date,endDate=b.endDate||null,cutoff=b.cutoff||null;
+  if(!UUID.test(req.params.id)||!reason||reason.length>500||!validDate(date)||Number(date.slice(0,4))<2000||Number(date.slice(0,4))>2100||
+     (endDate&&(!validDate(endDate)||endDate<date||durationDays(date,endDate)>366))||
+     (cutoff&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(cutoff))||
+     !['LEARNERS','PERSONNEL','COMBINED'].includes(b.scope)||
+     !['SUSPENDED','REMOTE'].includes(b.arrangement)||
+     !Array.isArray(b.essential)||b.essential.some(id=>typeof id!=='string'||!UUID.test(id))||
+     (b.expectedRevision!==null&&!UUID.test(b.expectedRevision||''))||b.confirmed!==true)
+   return res.status(400).json({error:'Confirm the correct suspension scope, dates, work arrangement, and official reason.'});
+  let policy;
+  try{policy=suspension.readPolicy({'x-suspension-scope':b.scope,'x-work-arrangement':b.arrangement,'x-essential-personnel':b.essential.join(',')});}
+  catch(e){return res.status(400).json({error:e.message});}
+  const db=await pool.connect(),{schoolId,userId}=req.auth;
+  try{
+   await db.query('BEGIN');await suspension.lockSchool(db,schoolId);
+   const result=await suspension.correctPolicy(db,schoolId,userId,req.params.id,{...policy,date,endDate,cutoff,reason,expectedRevision:b.expectedRevision});
+   if(!result.alreadyCurrent){
+    const scopeText={LEARNERS:'Classes only; personnel attendance unchanged',PERSONNEL:'Personnel work only',COMBINED:'Classes and personnel work'}[result.after.scope];
+    const body=(scopeText+(result.after.arrangement==='REMOTE'?' · Remote work':result.after.arrangement==='SUSPENDED'?' · Work suspended':'')+
+     ' · '+date+(endDate?' to '+endDate:' until lifted')+(cutoff?' from '+cutoff:' · full day')+' · '+reason).slice(0,280);
+    await db.query(`INSERT INTO user_notifications(school_id,recipient_kind,recipient_id,event_key,category,title,body,request_type,request_id,status,action_url)
+     SELECT school_id,recipient_kind,recipient_id,'memo-correction:'||$3::text,'SYSTEM',$4,$5,'MEMORANDUM',request_id,'PUBLISHED',action_url
+     FROM user_notifications WHERE school_id=$1 AND request_id=$2 AND event_key='memo:'||request_id
+     ON CONFLICT(recipient_kind,recipient_id,event_key) DO NOTHING`,[schoolId,req.params.id,result.revision,'Suspension corrected: '+result.title,body]);
+   }
+   await db.query('COMMIT');
+   return res.json({corrected:!result.alreadyCurrent,alreadyCurrent:result.alreadyCurrent,notice:result.alreadyCurrent?'The suspension is already up to date.':'Suspension corrected. Regenerate reports to use the corrected policy. Actual attendance, approvals and original publication history are preserved.'});
+  }catch(e){await db.query('ROLLBACK').catch(()=>{});if(e.policyStatus)return res.status(e.policyStatus).json({error:e.message});return fail(res,e);}finally{db.release();}
+ });
+ app.post('/api/school-memos/:id/resume',...principal,async(req,res)=>{
+  const time=req.body?.time||null;
+  if(time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))return res.status(400).json({error:'Enter a valid resumption time.'});
+  const date=req.body?.date,reason=cleaned(req.body?.reason,500);
+  if(!UUID.test(req.params.id)||!validDate(date)||!reason||reason.length>500)return res.status(400).json({error:'Enter a resumption date and reason.'});
+  const db=await pool.connect(),{schoolId,userId}=req.auth;
+  try{await db.query('BEGIN');await suspension.lockSchool(db,schoolId);
+   const memo=await suspension.endPolicy(db,schoolId,userId,req.params.id,date,reason,time);
+   await notifyResumption(db,schoolId,req.params.id,memo,date,time,reason);
+   await db.query('COMMIT');return res.json({resumedOn:date});
+  }catch(e){await db.query('ROLLBACK');if(e.policyStatus)return res.status(e.policyStatus).json({error:e.message});return fail(res,e);}finally{db.release();}
  });
  app.get('/api/school-memos/:id/file',...read,async(req,res)=>{
   privateResponse(res);
@@ -294,7 +367,7 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
    await client.query('BEGIN');
    // Never sever the current/future operational calendar source by archiving
    // the supporting Principal memo before the School Admin clears the link.
-   const dependent=await client.query(`SELECT 1 FROM school_calendar_exceptions
+   const dependent=await client.query(`SELECT 1 FROM school_memoranda WHERE school_id=$1 AND memo_id=$2 AND suspension_scope IS NOT NULL AND resumed_on IS NULL AND (end_date IS NULL OR end_date >= (NOW() AT TIME ZONE 'Asia/Manila')::date) UNION ALL SELECT 1 FROM school_calendar_exceptions
      WHERE school_id=$1 AND memo_id=$2 AND calendar_date>=(NOW() AT TIME ZONE 'Asia/Manila')::date
      UNION ALL SELECT 1 FROM schedule_day_adjustments
      WHERE school_id=$1 AND memo_id=$2 AND school_date>=(NOW() AT TIME ZONE 'Asia/Manila')::date
@@ -326,7 +399,7 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
    await client.query('SELECT pg_advisory_xact_lock(hashtext($1::text), 16016)',[req.auth.schoolId]);
    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',['memo-dtr:'+req.auth.schoolId]);
    const found=await client.query(
-    `SELECT memo_id,title,audience,archived_at FROM school_memoranda
+    `SELECT memo_id,title,audience,archived_at,suspension_scope FROM school_memoranda
      WHERE school_id=$1 AND memo_id=$2 FOR UPDATE`,
     [req.auth.schoolId,req.params.id]);
    if(!found.rowCount||found.rows[0].archived_at){
@@ -334,6 +407,7 @@ function registerSchoolMemoRoutes(app,pool,{authenticateSchoolClient,requireScho
     return res.status(404).json({error:'Active memorandum not found.'});
    }
    const memo=found.rows[0];
+   if(memo.suspension_scope){await client.query('ROLLBACK');return res.status(409).json({error:'Use Lift suspension to preserve its effective history.'});}
    const revertedAdjustments=await client.query(
     `DELETE FROM schedule_day_adjustments a
      WHERE a.school_id=$1 AND a.memo_id=$2

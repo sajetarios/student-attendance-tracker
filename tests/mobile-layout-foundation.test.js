@@ -30,7 +30,7 @@ test('Form 48 mobile helper text does not inherit a horizontal basis',()=>{
 
 test('shared signed-in pages load the responsive guard and updated CSS can refresh online',()=>{
  for(const name of ['portal.html','student-portal.html','parent-portal.html']){
-  assert.match(read(name),/href="\/attendigo-form-overlap-guard\.css\?v=2"/);
+  assert.match(read(name),/href="\/attendigo-form-overlap-guard\.css\?v=3"/);
   assert.match(read(name),/href="\/role-controls-responsive\.css\?v=2"/);
  }
  const sw=read('sw.js');
@@ -38,4 +38,20 @@ test('shared signed-in pages load the responsive guard and updated CSS can refre
  for(const name of ['mobile-overflow-repair.css','user-management-readability.css','form48-report.css']){
   assert.ok(sw.includes("'/" + name + "'"),name+' should refresh online');
  }
+});
+
+test('shared form contract covers all native portal shells and preserves special input semantics',()=>{
+ const css=read('attendigo-form-overlap-guard.css'),sw=read('sw.js');
+ for(const name of ['portal.html','principal.html','student-portal.html','parent-portal.html','parent-admin.html']){
+  assert.ok(read(name).includes('/attendigo-form-overlap-guard.css?v=3'),name);
+ }
+ assert.ok(sw.includes('"/attendigo-form-overlap-guard.css?v=3"'));
+ assert.ok(sw.includes("'/attendigo-form-overlap-guard.css'"));
+ assert.match(css,/\.form-grid > \.span-2 \{grid-column:1\/-1;\}/);
+ assert.match(css,/fieldset > legend/);
+ assert.match(css,/\[type=range\],\[type=file\],\[type=button\]/);
+ assert.match(css,/\(pointer:coarse\)/);
+ assert.match(css,/font-size:max\(16px,1rem\)/);
+ assert.match(css,/input\[type=datetime-local\]/);
+ assert.doesNotMatch(css,/appearance:\s*none|overflow-x:\s*hidden|@page|@media print/);
 });

@@ -68,3 +68,30 @@ test('raw-PDF provider retired; client runs cancellable one-click batches and sh
  assert.match(source,/state\.pdfName\?'<div class="qb-pdf-selected"/);
  assert.match(source,/if\(action==='quiz-pdf-clear'\)/);
 });
+
+test('production QuickPlay respects the platform AI switch and monthly allowance without provider fallback',async t=>{
+ const {quickPlayCloudflare}=require('../ai-provider-center');
+ const envKeys=['ATTENDIGO_CLOUDFLARE_ACCOUNT_ID','ATTENDIGO_CLOUDFLARE_AI_TOKEN','ATTENDIGO_QUIZ_AI_API_KEY'];
+ const saved=Object.fromEntries(envKeys.map(k=>[k,process.env[k]]));
+ t.after(()=>{for(const k of envKeys){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];}});
+ process.env.ATTENDIGO_CLOUDFLARE_ACCOUNT_ID='0123456789abcdef0123456789abcdef';
+ process.env.ATTENDIGO_CLOUDFLARE_AI_TOKEN='synthetic-production-key';
+ process.env.ATTENDIGO_QUIZ_AI_API_KEY='never-use-this-key';
+ const settings={enabled:true,primary:{provider:'openai',model:'gpt-4.1-mini'},fallback:null,monthlyLimit:1};
+ let attempts=0;const history=[];
+ const pool={query:async(sql,params)=>{
+  if(sql.startsWith('SELECT version,settings'))return {rows:[{settings}]};
+  if(sql.startsWith('INSERT INTO platform_ai_usage'))return {rowCount:attempts++<params[0]?1:0};
+  if(sql.startsWith('INSERT INTO platform_ai_events')){history.push(params);return {rowCount:1};}
+  throw Error('Unexpected database query');
+ }};
+ const provider=await quickPlayCloudflare(pool,visual.MODEL);
+ assert.equal(provider.token,'synthetic-production-key');
+ await provider.reserve();await provider.finish(true);
+ assert.equal(history[0][1],'cloudflare');assert.equal(history[0][2],visual.MODEL);
+ await assert.rejects(()=>provider.reserve(),e=>e.status===429);
+ settings.enabled=false;
+ await assert.rejects(()=>quickPlayCloudflare(pool,visual.MODEL),e=>e.status===503);
+ settings.enabled=true;delete process.env.ATTENDIGO_CLOUDFLARE_AI_TOKEN;
+ await assert.rejects(()=>quickPlayCloudflare(pool,visual.MODEL),e=>e.status===503);
+});

@@ -32,14 +32,16 @@ const os = require('node:os');
 const { Pool } = require('pg');
 const { hashPassword } = require('../auth-security');
 const { manilaDate } = require('../offline-sync-routes');
-const { issueOfflineLease, offlineAuthorizationContext } = require('../offline-authorization-lease');
 
 let playwright;
 try { playwright = require('playwright'); }
 catch { playwright = require('/tmp/pw/node_modules/playwright-core'); }
 
-const EXPECTED_SW_RELEASE = fs.readFileSync(path.join(__dirname,'../public/sw.js'),'utf8').match(/const CACHE = "(attendigo-v\d+[-a-z0-9]*)";/)?.[1];
-assert.ok(EXPECTED_SW_RELEASE,'Service worker source must declare a versioned cache');
+// Derive the expected release from the worker source of truth so a cache bump
+// never makes the browser smoke test expect an obsolete release.
+const workerSource = fs.readFileSync(path.join(__dirname, '../public/sw.js'), 'utf8');
+const EXPECTED_SW_RELEASE = workerSource.match(/^const CACHE = ["']([^"']+)["'];/m)?.[1];
+assert.match(EXPECTED_SW_RELEASE || '', /^attendigo-v\d+-/, 'service worker release must be versioned');
 
 async function waitForServer(origin) {
   for (let i = 0; i < 40; i++) {
@@ -288,17 +290,34 @@ async function main() {
 
         // Verify non-blocking sign-in (navigates immediately, never displays "Preparing offline access…")
         const loginStart = Date.now();
-        await Promise.all([
-          onlinePage.waitForURL(u => u.pathname === expectedPath, { waitUntil: 'commit', timeout: 20000 }),
-          onlinePage.click('#signInButton', { noWaitAfter: true })
-        ]);
-        const loginDurationMs = Date.now() - loginStart;
+        const loginPhases = {};
+        const isLogin = request => request.method()==='POST' && /^\/api\/auth\/(school|student)\/login$/.test(new URL(request.url()).pathname);
+        const isDestination = request => request.isNavigationRequest() && new URL(request.url()).pathname===expectedPath;
+        const onRequest = request => {
+          if(isLogin(request))loginPhases.authRequestMs=Date.now()-loginStart;
+          if(isDestination(request))loginPhases.navigationRequestMs=Date.now()-loginStart;
+        };
+        const onResponse = response => {
+          if(isLogin(response.request()))loginPhases.authResponseMs=Date.now()-loginStart;
+          if(isDestination(response.request()))loginPhases.navigationResponseMs=Date.now()-loginStart;
+        };
+        onlinePage.on('request',onRequest);onlinePage.on('response',onResponse);
+        let loginDurationMs;
+        try {
+          await Promise.all([
+            // Preserve the original strict six-second foreground navigation gate.
+            onlinePage.waitForURL(u => u.pathname === expectedPath, { timeout: 20000, waitUntil: 'commit' }).then(()=>{loginPhases.navigationCommitMs=Date.now()-loginStart;}),
+            onlinePage.click('#signInButton', { noWaitAfter: true }).then(()=>{loginPhases.clickCompleteMs=Date.now()-loginStart;})
+          ]);
+          loginDurationMs=Date.now()-loginStart;
+        } finally {
+          onlinePage.off('request',onRequest);onlinePage.off('response',onResponse);
+          // Role and elapsed times only; never record credentials or tokens.
+          console.log('Sign-in phase timing '+engineName+' '+roleName+' '+JSON.stringify(loginPhases));
+        }
         assert.ok(loginDurationMs < 6000, `${roleName} non-blocking sign-in took too long (${loginDurationMs}ms)`);
-        // Navigation commit measures the login redirect rather than downloading unrelated
-        // deferred assets; still require the destination to become ready before assertions.
-        await onlinePage.waitForLoadState('domcontentloaded', { timeout: 20000 });
 
-        // Ensure Service Worker v497 controls this origin and warms the native portal shell
+        // Ensure the current Service Worker controls this origin and warms the native portal shell
         await onlinePage.evaluate(async () => {
           await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
           await navigator.serviceWorker.ready;
@@ -333,8 +352,9 @@ async function main() {
           if (!Number(readiness?.assetSummary?.cachedCount || 0)) return false;
           const cachedShell = await caches.match(expectedRoute);
           const cachedLogin = await caches.match('/portal-login.html');
-          const cachedLoginJs = await caches.match('/portal-login.js?v=19');
-          if (!cachedShell || !cachedLogin || !cachedLoginJs) return false;
+          const cachedLoginJs = await caches.match('/portal-login.js?v=20');
+          const cachedInstaller = await caches.match('/attendigo-install.js?v=6');
+          if (!cachedShell || !cachedLogin || !cachedLoginJs || !cachedInstaller) return false;
           for (const role of ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'TEACHER', 'GATE_KEEPER', 'PRINCIPAL', 'STUDENT', 'PARENT']) {
             const claims = await window.AttendigoOfflineAuthorizationStore?.authorize(role);
             if (claims && await window.AttendigoOfflineSnapshots?.read(claims)) return true;
@@ -346,6 +366,13 @@ async function main() {
 
         // Wait for document to become visible (session-guard revealed native portal)
         await onlinePage.waitForFunction(() => document.documentElement.style.visibility !== 'hidden', null, { timeout: 15000 });
+
+        // Check each authenticated role, not just the final Gatekeeper session.
+        if (process.env.ATTENDIGO_UI_LAYOUT_AUDIT === '1') {
+          const layoutAudit=require('./support/responsive-portal-geometry.cjs');
+          await layoutAudit.auditAuthenticatedPortal(onlinePage, roleName, engineName);
+          if(roleName==='TEACHER')await layoutAudit.auditLeaveRequest(onlinePage,engineName);
+        }
 
         // Capture online native signature & probe
         await onlinePage.evaluate(() => {
@@ -689,37 +716,92 @@ async function main() {
     await gateRun.page.locator('#nativeGateOfflineBadge').waitFor({ state: 'visible', timeout: 10000 });
     await gateRun.page.fill('#nativeGateOfflineBadge', 'JHS:' + studentQr);
     await gateRun.page.click('#nativeGateOfflineSubmit');
+    // The prior two gate observations have synced. Confirm the NEW review capture
+    // finished and read back its exact committed encrypted outbox record before expiry.
+    assert.equal((await gateRun.page.evaluate(() => window.AttendigoOffline.snapshot())).pending, 0,
+      'Earlier gate observations must not count as the new expiry-test capture');
     await gateRun.page.locator('dialog[aria-labelledby="offlineGateVerifyHeading"]').getByRole('button',{name:'Save for review',exact:true}).click({timeout:10000});
-    await gateRun.page.waitForFunction(async () => {
-      const s = await window.AttendigoOffline?.snapshot?.();
-      return Number(s?.pending || 0) >= 1;
-    }, null, { timeout: 10000 });
+    await gateRun.page.waitForFunction(() => /Saved for review/i.test(document.getElementById('nativeGateOfflinePreview')?.textContent || ''), null, { timeout: 10000 });
+    const savedBeforeExpiry = await gateRun.page.evaluate(async () => {
+      const rows = await window.AttendigoOffline.pending();
+      return rows.filter(row => row.type === 'GATE_OBSERVATION').map(row => ({ id: row.id, owner: row.owner, encrypted: row.encrypted }));
+    });
+    assert.equal(savedBeforeExpiry.length, 1, 'The new gate review observation must be committed to the outbox');
+    assert.ok(savedBeforeExpiry[0].encrypted?.ciphertext?.length, 'New gate observation must be encrypted at rest');
 
-    // Issue a real server-signed ECDSA P-256 short-lived lease (2.5s) bound to this exact Gatekeeper account
-    const shortNow = Date.now();
-    const shortLeaseInput = {
-      user: { role: 'GATE_KEEPER', schoolId: String(schoolId), userId: String(gatekeeper.userId), departmentId: String(deptId) },
-      sessionId: 'sess-short-' + tag,
-      expiresAt: new Date(shortNow + 2500).toISOString(),
-      privateKey: signingKeyB64,
-      now: shortNow
-    };
-    const shortAuthCtx = offlineAuthorizationContext(shortLeaseInput);
-    const { generation: shortGen, devicePublicKey: shortDevPub } = await gateRun.page.evaluate(
-      ctx => window.AttendigoOfflineAuthorizationStore.begin('GATE_KEEPER', ctx),
-      shortAuthCtx
-    );
-    const shortLease = issueOfflineLease({ ...shortLeaseInput, devicePublicKey: shortDevPub });
-    const shortCompleted = await gateRun.page.evaluate(
-      async ({ gen, l, ctx }) => {
-        const ok = await window.AttendigoOfflineAuthorizationStore.complete('GATE_KEEPER', gen, l, ctx);
-        if (!ok) return false;
-        const reval = await window.AttendigoInlineOffline.revalidateAuthorization({ trigger: 'e2e-short-lease', forceLockIfUnauthorized: true });
-        return Boolean(reval?.authorized);
-      },
-      { gen: shortGen, l: shortLease, ctx: shortAuthCtx }
-    );
-    assert.equal(shortCompleted, true, 'Short-lived signed lease must validate and preserve already-open native dashboard while unexpired');
+    // Shorten an already-authorized lease using the real disposable server signer.
+    // Provisioning (begin/complete) is an authenticated ONLINE operation and deliberately
+    // creates a fail-closed PROVISIONING state. Calling it while offline races the
+    // dashboard's focus/connectivity revalidation and can lock before the expiry test.
+    // Install a signed, shorter fixture atomically, retaining the existing device key,
+    // account, epoch, trusted issuer and clock observations. No production code or
+    // verification policy is bypassed; the browser must verify the new signature.
+    const previousGrant = await gateRun.page.evaluate(async () => {
+      const store = window.AttendigoOfflineAuthorizationStore;
+      const verified = await window.AttendigoInlineOffline.revalidateAuthorization({
+        trigger: 'e2e-before-short-lease', forceLockIfUnauthorized: true
+      });
+      const claims = await store.authorize('GATE_KEEPER');
+      return { authorized: Boolean(verified?.authorized), claims, generation: await store.checkpoint('GATE_KEEPER') };
+    });
+    assert.equal(previousGrant.authorized, true, 'Native dashboard must be authorized before shortening its lease');
+    assert.equal(previousGrant.claims?.role, 'GATE_KEEPER');
+    assert.equal(previousGrant.claims?.accountId, String(gatekeeper.userId));
+    assert.equal(previousGrant.claims?.schoolId, String(schoolId));
+    assert.ok(previousGrant.generation);
+    const originalClaims = previousGrant.claims;
+    const shortExpiry = Date.now() + 6000;
+    assert.ok(shortExpiry > originalClaims.issuedAt && shortExpiry < originalClaims.expiresAt,
+      'Expiry fixture must shorten, never extend, the existing authorization');
+    const originalPayload = Buffer.from(JSON.stringify(originalClaims)).toString('base64url');
+    const shortPayload = Buffer.from(JSON.stringify({ ...originalClaims, expiresAt: shortExpiry })).toString('base64url');
+    const shortSignature = crypto.sign('sha256', Buffer.from(shortPayload), {
+      key: signer.privateKey, dsaEncoding: 'ieee-p1363'
+    }).toString('base64url');
+    const shortCompleted = await gateRun.page.evaluate(async ({ generation, originalPayload, shortPayload, shortSignature, shortExpiry }) => {
+      // Test-only fixture: compare and replace the signed lease in one transaction.
+      // The existing grant must not have been revoked or superseded.
+      await new Promise((resolve, reject) => {
+        const open = indexedDB.open('attendigo-offline-authorization-v1', 1);
+        open.onerror = () => reject(open.error);
+        open.onblocked = () => reject(Error('Authorization fixture database blocked'));
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction('roles', 'readwrite');
+          const roles = tx.objectStore('roles');
+          let installed = false;
+          const request = roles.get('GATE_KEEPER');
+          request.onsuccess = () => {
+            const row = request.result;
+            if (row?.state !== 'AUTHORIZED' || row.generation !== generation || row.lease?.payload !== originalPayload) {
+              tx.abort();
+              return;
+            }
+            roles.put({ ...row, lease: { ...row.lease, payload: shortPayload, signature: shortSignature } });
+            installed = true;
+          };
+          tx.oncomplete = () => { db.close(); installed ? resolve() : reject(Error('Signed lease fixture not installed')); };
+          tx.onabort = tx.onerror = () => { db.close(); reject(tx.error || Error('Authorization fixture superseded')); };
+        };
+      });
+      const store = window.AttendigoOfflineAuthorizationStore;
+      const signedClaims = await store.authorize('GATE_KEEPER');
+      if (signedClaims?.expiresAt !== shortExpiry) return { authorized: false, reason: 'SIGNED_LEASE_REJECTED' };
+      // A focus-triggered revalidation may already be in flight for the original
+      // still-valid grant. Recheck once after it settles to schedule the shorter lease.
+      let reval = await window.AttendigoInlineOffline.revalidateAuthorization({
+        trigger: 'e2e-short-lease', forceLockIfUnauthorized: true
+      });
+      if (reval?.authorized && reval.claims?.expiresAt !== shortExpiry) {
+        reval = await window.AttendigoInlineOffline.revalidateAuthorization({
+          trigger: 'e2e-short-lease-current', forceLockIfUnauthorized: true
+        });
+      }
+      return { authorized: Boolean(reval?.authorized), expiry: reval?.claims?.expiresAt, reason: reval?.reason || null };
+    }, { generation: previousGrant.generation, originalPayload, shortPayload, shortSignature, shortExpiry });
+    assert.equal(shortCompleted.authorized, true,
+      'Short-lived signed lease must validate and preserve already-open native dashboard while unexpired: ' + JSON.stringify(shortCompleted));
+    assert.equal(shortCompleted.expiry, shortExpiry, 'Native enforcement must track the NEW signed expiry, not the original lease');
     assert.equal(await gateRun.page.locator('#attendigoOfflineLockNotice').count(), 0, 'Must NOT lock before lease expires');
 
     // Extended offline operation past lease expiry -> MUST auto-lock without reload or user action!
@@ -729,26 +811,43 @@ async function main() {
       const hiddenSiblings = [...document.body.children]
         .filter(c => c !== notice && c.tagName !== 'SCRIPT' && c.tagName !== 'STYLE' && c.tagName !== 'LINK')
         .every(c => c.style.visibility === 'hidden' && c.getAttribute('aria-hidden') === 'true');
-      const queuedCount = await new Promise((resolve, reject) => {
-        const req = indexedDB.open('attendigo-device-attendance-v1');
+      return { lockReason: notice?.dataset?.lockReason || null, hiddenSiblings };
+    });
+    assert.equal(expiryCheck.lockReason, 'LEASE_EXPIRED', 'Extended offline auto-lock must record LEASE_EXPIRED');
+    assert.equal(expiryCheck.hiddenSiblings, true, 'Underlying sensitive native DOM children must be hidden when locked');
+    // Read the actual persisted record by primary key, not a database-wide count
+    // or an authorized UI snapshot (access must be locked after expiry). Allow
+    // brief IndexedDB connection recovery, but never accept a missing, replaced,
+    // unencrypted or altered record. The outage stays in force throughout.
+    const persistedAfterExpiry = await gateRun.page.evaluate(async (expected) => {
+      const read = () => new Promise((resolve, reject) => {
+        const req = indexedDB.open('attendigo-device-attendance-v1', 2);
         req.onerror = () => reject(req.error);
         req.onsuccess = () => {
           const db = req.result;
           const tx = db.transaction('events', 'readonly');
-          const countReq = tx.objectStore('events').count();
-          countReq.onsuccess = () => { const c = countReq.result; db.close(); resolve(c); };
-          countReq.onerror = () => { db.close(); reject(countReq.error); };
+          const recordReq = tx.objectStore('events').get(expected.id);
+          let row;
+          recordReq.onsuccess = () => { row = recordReq.result; };
+          tx.oncomplete = () => { db.close(); resolve(row ? { id: row.id, owner: row.owner, encrypted: row.encrypted } : null); };
+          tx.onabort = tx.onerror = () => { db.close(); reject(tx.error || Error('Outbox read failed')); };
         };
       });
-      return {
-        lockReason: notice?.dataset?.lockReason || null,
-        hiddenSiblings,
-        queuedCount
-      };
-    });
-    assert.equal(expiryCheck.lockReason, 'LEASE_EXPIRED', 'Extended offline auto-lock must record LEASE_EXPIRED');
-    assert.equal(expiryCheck.hiddenSiblings, true, 'Underlying sensitive native DOM children must be hidden when locked');
-    assert.ok(expiryCheck.queuedCount >= 1, 'Pending attendance records in IndexedDB must be preserved after authorization expiration');
+      let observed = null, error = null;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        try {
+          observed = await read();
+          error = null;
+          if (observed) break;
+        } catch (err) { error = String(err?.name || 'Storage error'); }
+        await new Promise(resolve => setTimeout(resolve, 100 * (attempt + 1)));
+      }
+      return { record: observed, error };
+    }, savedBeforeExpiry[0]);
+    assert.deepEqual(persistedAfterExpiry.record, savedBeforeExpiry[0],
+      'Pending attendance record must survive authorization expiration unchanged (read error: ' + persistedAfterExpiry.error + ')');
+    const unsyncedGateRows = await pool.query('SELECT COUNT(*)::int AS c FROM offline_gate_observations WHERE school_id=$1', [schoolId]);
+    assert.equal(unsyncedGateRows.rows[0].c, 2, 'The new observation must not reach the server during the simulated outage');
 
     // Standby/resume wake after offline expiration on an already-open online->offline dashboard
     transportOffline = false;

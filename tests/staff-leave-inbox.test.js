@@ -2,7 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const {FILTERS,STATUS_LABELS,canUseInbox,scopeFor,actionExpression,publicInboxRecord,notifyLeaveTransition}=require('../staff-leave-inbox');
+const {FILTERS,STATUS_LABELS,statusLabelFor,canUseInbox,scopeFor,actionExpression,publicInboxRecord,notifyLeaveTransition}=require('../staff-leave-inbox');
 const {assertCachedAsset}=require('./support/asset-contract');
 const schoolId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const actorId='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -119,11 +119,12 @@ test('PWA, notification deep links and role-specific inbox assets are wired',()=
  assertCachedAsset(html,sw,'leave-approval-inbox.css',{minimumVersion:1});
  assertCachedAsset(html,sw,'universal-notifications.js',{minimumVersion:6});
  assert.match(note,/view==='leaveManagement'/);
- assert.match(note,/click\('staffLeaveReviewNav'\)/);
+ assert.match(note,/AttendigoStaffLeave\.openRequest\(item\.requestId,review\)/);
+ assert.match(note,/click\(user\.role==='SCHOOL_ADMIN'\?'staffLeaveNav':'staffLeaveReviewNav'\)/);
  assert.match(note,/click\('staffLeaveNav'\)/);
  assert.match(fs.readFileSync('public/leave-approval-inbox.js','utf8'),/Needs my review/);
  assert.match(fs.readFileSync('public/leave-approval-inbox.js','utf8'),/Awaiting official approval/);
- assert.match(fs.readFileSync('public/staff-leave-ui.js','utf8'),/openLeave\(reviewQueue=false\)/);
+ assert.match(fs.readFileSync('public/staff-leave-ui.js','utf8'),/openLeave\(reviewQueue=false,requestId=null\)/);
 });
 
 test('School Admin opens school records first and keeps verification outside the filter-rendered inbox',()=>{
@@ -143,4 +144,43 @@ test('School Admin opens school records first and keeps verification outside the
  assert.match(routes,/revoked_at IS NULL/);
  assert.match(routes,/Asia\/Manila/);
  assert.match(routes,/r.status IN \('DECLINED_HEAD','REJECTED'\)/);
+});
+
+test('leave labels follow actual recommendation and approval authority, including old pending-final records',()=>{
+ const pending={...request,status:'PENDING_ADMIN'};
+ const principal={...admin,role:'PRINCIPAL'};
+ const endorsed={...pending,head_user_id:actorId,head_decided_at:'2026-12-02T08:00:00Z'};
+ assert.equal(statusLabelFor(request),'Awaiting Department Head Recommendation');
+ assert.equal(statusLabelFor(pending),'Awaiting Department Head Recommendation');
+ assert.equal(statusLabelFor({...pending,status:'PENDING_EXTERNAL'}),'Awaiting Department Head Recommendation');
+ assert.equal(statusLabelFor({...pending,head_user_id:actorId}),'Awaiting Department Head Recommendation');
+ assert.equal(statusLabelFor(endorsed),'Awaiting Principal Approval');
+ assert.equal(statusLabelFor({...pending,requester_role:'DEPARTMENT_HEAD'}),'Awaiting Principal Approval');
+ assert.equal(statusLabelFor({...pending,status:'PENDING_EXTERNAL',requester_role:'SCHOOL_ADMIN'}),'Awaiting Principal Approval');
+ assert.equal(statusLabelFor({...pending,status:'PENDING_EXTERNAL',requester_role:'PRINCIPAL'}),'Awaiting Official Approval');
+ assert.equal(publicInboxRecord(pending,head).actions.recommend,true);
+ assert.equal(publicInboxRecord(pending,principal).actions.recordOfficialDecision,false);
+ assert.equal(publicInboxRecord(endorsed,principal).actions.recordOfficialDecision,true);
+ assert.equal(publicInboxRecord(endorsed,admin).actions.recordOfficialDecision,false);
+ assert.equal(publicInboxRecord(pending,head).statusLabel,statusLabelFor(pending));
+ assert.match(fs.readFileSync('staff-leave-routes.js','utf8'),/statusLabel:statusLabelFor\(r\)/);
+});
+test('notification clicks navigate directly and preserve an informational fallback',async()=>{
+ const vm=require('node:vm');
+ const js=fs.readFileSync('public/universal-notifications.js','utf8');
+ const source=js.slice(js.indexOf('  let openingItem=false;'),js.indexOf('  function actionStatus('));
+ async function exercise(outcome,readAt=null){
+  const events=[];
+  const modal={hidden:false};
+  const ctx={modal,closePanel:()=>events.push('close'),api:async(path,options)=>events.push(options.method+' '+path),
+   navigate:async item=>{events.push('navigate '+item.requestId);if(outcome==='error')throw Error('unavailable');return outcome;},
+   showDetails:()=>events.push('details'),refresh:async()=>events.push('refresh')};
+  const open=vm.runInNewContext(source+';openItem',ctx);
+  await open({notificationId:'notice',requestId,readAt});
+  assert.equal(modal.hidden,true);
+  return events;
+ }
+ assert.deepEqual(await exercise(true),['close','PATCH /notice/read','navigate '+requestId,'refresh']);
+ assert.deepEqual(await exercise(false),['close','PATCH /notice/read','navigate '+requestId,'details','refresh']);
+ assert.deepEqual(await exercise('error','already-read'),['close','navigate '+requestId,'details','refresh']);
 });
