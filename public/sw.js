@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v556-recovered-integrity";
+const CACHE = "attendigo-v557-academic-identity";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.

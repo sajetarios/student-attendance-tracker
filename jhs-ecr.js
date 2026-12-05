@@ -1,6 +1,7 @@
 'use strict';
 const {rollbackTransaction,logSecurityError}=require('./auth-security');
 const {components,breakdown}=require('./public/jhs-grade-policy');
+const {loadSubjectEvidence,resolveLedgerKey}=require('./academic-subject-identity');
 const englishGroup=[20,50,30],practicalGroup=[20,60,20];
 const learningAreas=[
  ['English',englishGroup],['Filipino',englishGroup],['Mathematics',englishGroup,['Math']],
@@ -24,10 +25,10 @@ function selectedRule(q){
  return null;
 }
 function calculate(activities,id,w){return breakdown(activities,id,w)?.grade??null;}
-const catalog=`SELECT DISTINCT p.grade_level grade,p.section,trim(coalesce(nullif(trim(p.subject_name),''),p.period_name)) subject,p.department_id dept,
+const catalog=`SELECT DISTINCT p.grade_level grade,p.section,trim(coalesce(nullif(trim(p.subject_name),''),p.period_name)) subject,p.department_id dept,p.subject_id::text AS "subjectId",d.department_name AS "departmentName",
  EXISTS(SELECT FROM teacher_period_assignments a WHERE a.school_id=p.school_id AND a.period_id=p.period_id AND a.teacher_user_id=$2) teaches,
  EXISTS(SELECT FROM class_adviser_assignments a WHERE a.school_id=p.school_id AND a.grade_level=p.grade_level AND a.section=p.section AND a.adviser_user_id=$2) advises
- FROM class_periods p WHERE p.school_id=$1 AND p.active AND p.grade_level ~* '^(Grade *|G)?(7|8|9|10)$'`;
+ FROM class_periods p LEFT JOIN school_departments d ON d.school_id=p.school_id AND d.department_id=p.department_id WHERE p.school_id=$1 AND p.active AND p.grade_level ~* '^(Grade *|G)?(7|8|9|10)$'`;
 function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
  require('./sf9-report').register(app,pool,{authenticateSchoolClient,requireSchoolRoles});
  const auth=[authenticateSchoolClient,requireSchoolRoles('TEACHER','DEPARTMENT_HEAD')];
@@ -44,7 +45,7 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    const rows=(await c.query(catalog,[schoolId,userId])).rows.filter(r=>head?r.dept===departmentId&&departmentId:r.teaches||r.advises);
    const classes=[];
    for(const r of rows){
-    const prev=classes.find(x=>x.grade===r.grade&&x.section===r.section&&x.subject===r.subject&&x.dept===r.dept);
+    const prev=classes.find(x=>x.grade===r.grade&&x.section===r.section&&x.subject===r.subject&&x.dept===r.dept&&x.subjectId===r.subjectId);
     if(prev){prev.teaches||=r.teaches;prev.advises||=r.advises;}else classes.push(r);
    }
    const done=async data=>{await c.query('COMMIT');res.set('Cache-Control','private, no-store').json(data);};
@@ -52,13 +53,31 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    const q=req.method==='GET'?req.query:req.body;
    const reject=(status,message)=>{throw Object.assign(new Error(message),{status});};
    if(!q||typeof q!=='object'||Array.isArray(q))reject(400,'Select a class and grading period.');
-   const row=classes.find(r=>r.grade===q.grade&&r.section===q.section&&r.subject===q.subject&&r.dept===q.dept);
+   const matches=classes.filter(r=>r.grade===q.grade&&r.section===q.section&&r.subject===q.subject&&r.dept===q.dept&&(!q.subjectId||r.subjectId===q.subjectId));
+   if(matches.length>1)reject(409,'More than one catalog subject matches this class. Refresh and select the correct subject.');
+   const row=matches[0];
    const term=Number(q.term);
    if(!year||year.id!==q.year||!row||![1,2,3].includes(term))reject(403,'Refresh and select an assigned class in the active school year.');
-   const key=[schoolId,year.id,row.grade,row.section,row.subject,row.dept,term];
-   const ruleKey=[schoolId,year.id,row.grade,row.subject,row.dept];
-   const rule=(await c.query('SELECT weights,rule_name,guideline FROM jhs_grading_rules WHERE (school_id,year_id,grade,subject,department_id)=($1,$2,$3,$4,$5)',ruleKey)).rows[0];
-   const weights=year.start===2026?(rule?.weights||standard(row.subject)):null;
+   const rosterArgs=[schoolId,year.id,row.grade,row.section];
+   const loadRoster=async()=>(await c.query(`SELECT s.student_id id,s.full_name name,s.sex FROM student_enrollments e JOIN students s USING(school_id,student_id) WHERE e.school_id=$1 AND e.school_year_id=$2 AND e.grade_level=$3 AND e.section=$4 AND e.enrollment_status='ENROLLED' AND s.active ORDER BY s.full_name,s.student_id`,rosterArgs)).rows;
+   // SF9 only needs an authorized advisory roster here, not another teacher's ECR.
+   if(req.method==='GET'&&q.rosterOnly==='1'){
+    if(head||!row.advises)reject(403,'Only the assigned class adviser can open this roster.');
+    return await done({roster:await loadRoster()});
+   }
+   if(!head&&req.method==='POST'&&!row.teaches)reject(403,'Only the assigned subject teacher can save scores.');
+   const evidence=await loadSubjectEvidence(c,schoolId,row.dept);
+   const ruleRows=(await c.query('SELECT subject,weights,rule_name,guideline FROM jhs_grading_rules WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND department_id=$4',[schoolId,year.id,row.grade,row.dept])).rows;
+   const ruleMatch=resolveLedgerKey(evidence,row,ruleRows);
+   const rule=ruleMatch.row,ruleKey=[schoolId,year.id,row.grade,ruleMatch.subject,row.dept];
+   const standardMatches=[...new Map(ruleMatch.names.map(name=>standardArea(name)).filter(Boolean).map(area=>[area.name,area])).values()];
+   const defaultArea=standardMatches.length===1?standardMatches[0]:null;
+   const weights=year.start===2026?(rule?.weights||defaultArea?.weights||null):null;
+   // Serialize academic writes with the existing catalog rename transaction.
+   if(req.method==='POST'&&ruleMatch.id){
+    const locked=await c.query('SELECT subject_id FROM school_subjects WHERE school_id=$1 AND department_id=$2 AND subject_id=$3 FOR SHARE',[schoolId,row.dept,ruleMatch.id]);
+    if(!locked.rowCount)reject(409,'The subject changed. Refresh before saving.');
+   }
    if(head){
     if(req.method==='POST'){
      if(weights||year.start!==2026)reject(409,'This subject already has a rule or the school year is unsupported.');
@@ -68,17 +87,19 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[...ruleKey,chosen.weights,userId,chosen.name,chosen.source]);
      return await done({weights:chosen.weights,ruleName:chosen.name,guideline:chosen.source});
     }
-    return await done({weights,ruleName:rule?(rule.rule_name||'Previously confirmed rule'):standardArea(row.subject)?.name,
+    return await done({weights,ruleName:rule?(rule.rule_name||'Previously confirmed rule'):defaultArea?.name,
      guideline:rule?rule.guideline:'DepEd Order No. 015, s. 2026'});
    }
-   const roster=(await c.query(`SELECT s.student_id id,s.full_name name,s.sex FROM student_enrollments e JOIN students s USING(school_id,student_id) WHERE e.school_id=$1 AND e.school_year_id=$2 AND e.grade_level=$3 AND e.section=$4 AND e.enrollment_status='ENROLLED' AND s.active ORDER BY s.full_name,s.student_id`,key.slice(0,4))).rows;
-   const rec=(await c.query('SELECT * FROM jhs_class_records WHERE (school_id,year_id,grade,section,subject,department_id,term)=($1,$2,$3,$4,$5,$6,$7)',key)).rows[0]||{activities:[],revision:0,submitted:null};
+   const roster=await loadRoster();
+   const recordRows=(await c.query('SELECT subject,activities,revision,submitted FROM jhs_class_records WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND section=$4 AND department_id=$5 AND term=$6',[...rosterArgs,row.dept,term])).rows;
+   const recordMatch=resolveLedgerKey(evidence,row,recordRows);
+   const key=[...rosterArgs,recordMatch.subject,row.dept,term];
+   const rec=recordMatch.row||{activities:[],revision:0,submitted:null};
    if(req.method==='GET'){
     const details=row.teaches?Object.fromEntries(roster.map(s=>[s.id,breakdown(rec.activities,s.id,weights)])):{};
     const grades=Object.fromEntries(Object.entries(details).map(([id,d])=>[id,d?.grade??null]));
     return await done({roster,weights,revision:rec.revision,activities:row.teaches?rec.activities:[],submitted:rec.submitted,grades,details});
    }
-   if(!row.teaches)reject(403,'Only the assigned subject teacher can save scores.');
    if(rec.submitted||q.revision!==rec.revision)reject(409,'This record changed or was submitted. Reopen it to review.');
    if(q.submit){
     if(!roster.length||!weights)reject(400,'A confirmed grading rule and enrolled learners are required.');
@@ -108,6 +129,7 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
     }
     for(const id of Object.keys(a.scores))followUp.delete(id);
     const retained=Object.fromEntries(Object.entries(previous?.scores||{}).filter(([id])=>!ids.has(id)));
+    if(Object.keys(retained).length&&previous&&(previous.kind!==a.kind||previous.max!==a.max))reject(409,'This activity contains historical learner scores. Keep its assessment component and highest possible score unchanged.');
     rec.activities=rec.activities.filter(x=>x.id!==a.id).concat({id:a.id,title:a.title.trim(),kind:a.kind,max:a.max,followUp:Object.fromEntries(followUp),scores:{...retained,...a.scores}});
    }
    const saved=await c.query(`INSERT INTO jhs_class_records VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,$9) ON CONFLICT(school_id,year_id,grade,section,subject,department_id,term) DO UPDATE SET revision=jhs_class_records.revision+1,activities=excluded.activities,submitted=excluded.submitted WHERE jhs_class_records.revision=$10`,[...key,JSON.stringify(rec.activities),rec.submitted&&JSON.stringify(rec.submitted),rec.revision]);

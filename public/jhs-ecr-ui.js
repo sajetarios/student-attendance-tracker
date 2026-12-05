@@ -153,7 +153,7 @@ async function mountEcr(reportOnly=false){
  window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 
  async function renderSf9(rows,key,seq){
-  const record=await api('record?'+new URLSearchParams({...key(rows[0]),term:1}));
+  const record=await api('record?'+new URLSearchParams({...key(rows[0]),term:1,rosterOnly:'1'}));
   if(seq!==sequence)return;
   const roster=record.roster||[];
   let progress=null,signatories=null;
@@ -341,12 +341,19 @@ async function mountEcr(reportOnly=false){
   const advisory=sf9||modes[mode.value]==='My Advisory Class';
   term.parentElement.hidden=sf9;
   const list=classes.filter(c=>head||(advisory?c.advises:c.teaches));
-  const names=[...new Set(list.map(c=>[c.grade,c.section,...(advisory?[]:[c.subject])].join(' · ')))];
-  const pick=select(area,advisory?'Advisory section':'Assigned subject',names);
+  const classLabel=c=>[c.grade,c.section].join(' · ');
+  const choices=advisory?[...new Set(list.map(classLabel))].map(label=>({label,rows:list.filter(c=>classLabel(c)===label)})):
+   list.map(c=>{
+    const label=classLabel(c)+' · '+c.subject;
+    const duplicate=list.filter(other=>classLabel(other)===classLabel(c)&&other.subject===c.subject).length>1;
+    return {label:duplicate?label+' · '+(c.departmentName||'Assigned department'):label,rows:[c]};
+   });
+  const pick=select(area,advisory?'Advisory section':'Assigned subject',choices.map(choice=>choice.label));
   async function load(){
    const seq=++sequence;work.hidden=true;work.replaceChildren();msg.textContent='Loading…';
-   const rows=list.filter(c=>[c.grade,c.section,...(advisory?[]:[c.subject])].join(' · ')===names[pick.value]);
-   const key=c=>({year:year.id,grade:c.grade,section:c.section,subject:c.subject,dept:c.dept,term:Number(term.value)+1});
+   const rows=choices[Number(pick.value)]?.rows||[];
+   if(!rows.length){msg.textContent='Select an assigned class.';return;}
+   const key=c=>({year:year.id,grade:c.grade,section:c.section,subject:c.subject,dept:c.dept,...(c.subjectId?{subjectId:c.subjectId}:{}),term:Number(term.value)+1});
    try{
    if(sf9){await renderSf9(rows,key,seq);return;}
    const records=await Promise.all(rows.map(c=>api('record?'+new URLSearchParams(key(c)))));
