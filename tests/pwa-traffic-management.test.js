@@ -90,7 +90,7 @@ test('all seven role entrypoints and offline recovery shells use canonical curre
   "attendigo-brand-refresh.css": "5",
   "attendigo-signature.css": "15",
   "photo-editor.js": "11",
-  "student-qr-scanner.js": "7",
+  "student-qr-scanner.js": "8",
   "session-guard.js": "10",
   "portal.css": "0.9.121"
 };

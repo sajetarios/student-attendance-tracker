@@ -142,6 +142,17 @@
   }
   function widthBox(w, h) { const size = Math.max(80, Math.floor(Math.min(w, h, 240) * 0.8)); return { width: size, height: size }; }
 
+  function emitRecorded(detail) {
+    try {
+      const evt = typeof CustomEvent === 'function'
+        ? new CustomEvent('student-class-attendance-recorded', { detail })
+        : new Event('student-class-attendance-recorded');
+      window.dispatchEvent(evt);
+    } catch {
+      try { window.dispatchEvent(new Event('student-class-attendance-recorded')); } catch {}
+    }
+  }
+
   confirm.addEventListener('click', async () => {
     if (!selection || verifying || submitting || confirm.disabled) return;
     submitting = true; confirm.disabled = true; $('studentQrRescan').disabled = true; $('studentQrStop').disabled = true;
@@ -169,7 +180,9 @@
         });
         seenOfflineNonces.add(check.replayKey);
         selection = null;
-        message(`Saved on this device for ${check.grant.subjectName || 'class'} — pending verification. Will sync automatically when reconnected.`);
+        const msg = `Saved on this device for ${check.grant.subjectName || 'class'} — pending verification. Will sync automatically when reconnected.`;
+        message(msg);
+        emitRecorded({ pending: true, message: msg });
         if (window.AttendigoConnectivity?.isOnline?.() && window.AttendigoOffline?.sync) {
           void window.AttendigoOffline.sync();
         }
@@ -180,9 +193,10 @@
       const r = await fetch('/api/class-qr/check-in', { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(qr) });
       const data = await r.json().catch(() => ({}));
       if (r.ok || data.alreadyRecorded) {
-        message(data.alreadyRecorded ? 'Attendance already recorded for this class.' : 'Attendance confirmed: ' + data.status + '.');
+        const msg = data.alreadyRecorded ? 'Attendance already recorded for this class.' : 'Attendance confirmed: ' + data.status + '.';
+        message(msg);
         selection = null;
-        window.dispatchEvent(new Event('student-class-attendance-recorded'));
+        emitRecorded({ alreadyRecorded: Boolean(data.alreadyRecorded), status: data.status || '', message: msg });
         return;
       }
       if (r.status === 401) { message('Your student session has expired. Sign in again before scanning.'); return; }
@@ -197,7 +211,9 @@
           if (!window.StudentQrOffline?.ready()) throw Error('Offline capture not prepared');
           await window.StudentQrOffline.enqueue(qr);
           selection = null;
-          message('Saved on this device — pending verification. Reconnect to sync automatically.');
+          const msg = 'Saved on this device — pending verification. Reconnect to sync automatically.';
+          message(msg);
+          emitRecorded({ pending: true, message: msg });
           void window.StudentQrOffline.sync();
         } catch {
           message('Unable to save offline scan. Ask your teacher to record attendance.');
@@ -224,7 +240,7 @@
     enable: user => {
       open.disabled = starting || active;
       visible(open, true, 'inline-flex');
-      $('studentQrReady').textContent = 'Scan your teacher’s QR here, online or offline.';
+      $('studentQrReady').textContent = 'Scan your teacher’s QR code to record your attendance.';
       if (user) void window.StudentQrOffline?.enable(user);
     }
   };

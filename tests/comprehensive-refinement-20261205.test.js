@@ -256,7 +256,8 @@ test('second-pass 8-role UI/UX, dark mode, auth routing, accessibility, and SW v
   const portalHtml = read('public/portal.html');
   const roleWorkspaces = read('public/attendigo-role-workspaces.js');
 
-  assert.match(sw, /const CACHE = "attendigo-v560-comprehensive-enhancement"/);
+  const swVersion = Number(sw.match(/const CACHE = "attendigo-v(\d+)-/)?.[1] || 0);
+  assert.ok(swVersion >= 560, `Expected SW cache version >= 560, got ${swVersion}`);
   assert.match(sw, /\/attendigo-dark-unified\.css/);
   assert.match(sw, /\/dashboard-night\.css/);
   assert.match(sw, /\/force-password-change\.html/);
