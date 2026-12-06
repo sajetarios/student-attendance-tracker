@@ -508,8 +508,11 @@
     modal.querySelector('.universal-filter').addEventListener('change', e => {
       currentFilter = e.target.value; refresh();
     });
+    let searchTimer = null;
     modal.querySelector('.universal-search').addEventListener('input', e => {
-      currentQuery = e.target.value; refresh();
+      currentQuery = e.target.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => refresh(), 300);
     });
     modal.querySelector('.universal-read-center').addEventListener('click', markAll);
     modal.querySelector('.universal-delete-read-center').addEventListener('click', deleteRead);

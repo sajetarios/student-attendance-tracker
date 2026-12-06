@@ -96,7 +96,8 @@ function createAuthMiddleware(pool) {
           schoolCode: row.school_code,
           schoolName: row.school_name
         };
-        if (row.must_change_password && req.path !== '/api/auth/school/change-password') {
+        if (row.must_change_password &&
+            !['/api/auth/school/change-password', '/api/school/branding', '/api/school/logo'].includes(req.path)) {
           return res.status(428).json({ error: 'Password update required before accessing this account.' });
         }
         return next();

@@ -108,6 +108,7 @@ async function reviewEvidence(db,schoolId,staffUserId,date){
    'occurred_at AS "occurredAt",',
    "CASE WHEN source='GATEKEEPER' AND verification_method='GUARD_PHOTO'",
    "AND actor_user_id IS NOT NULL AND legacy_gate_event_id IS NULL",
+   "AND notes IS DISTINCT FROM 'OFFLINE_DEVICE_SIGNED_CAPTURE'",
    "THEN 'TRUSTED_SERVER_GATE' ELSE 'OTHER_GATE_SOURCE' END AS origin,",
    "to_char(occurred_at AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS \"actualLocalDate\",",
    'to_char(school_date,\'YYYY-MM-DD\') AS "schoolDate", occurred_at, COALESCE(notes=\'GUARD_CONFIRMED_EXIT_MISSING_RETURN\',FALSE) AS "confirmedMissingReturnExit"',

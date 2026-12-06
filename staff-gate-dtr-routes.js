@@ -217,6 +217,17 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
      code:'DAY_ALREADY_REVIEWED'
     });
    }
+   const waived=await client.query(`SELECT arrangement FROM personnel_suspension($1,$2,$3)
+     WHERE (cutoff IS NULL OR cutoff<=($4::timestamptz AT TIME ZONE 'Asia/Manila')::time)
+       AND (resumption IS NULL OR ($4::timestamptz AT TIME ZONE 'Asia/Manila')::time<resumption)`,
+    [schoolId,teacherId,schoolDate,occurredAt]);
+   if(waived.rowCount){
+    await client.query('ROLLBACK');
+    return res.status(409).json({
+     error:'Personnel attendance is suspended for this time under an active school directive. Physical gate movement may still be recorded.',
+     code:'PERSONNEL_SUSPENSION'
+    });
+   }
    const obOverlap=await client.query(
     `SELECT 1 FROM staff_official_business_requests
      WHERE school_id=$1 AND staff_user_id=$2 AND status='APPROVED'
@@ -291,7 +302,8 @@ function registerStaffGateDtrRoutes(app,pool,{authenticateSchoolClient,requireSc
   requireSchoolRoles('SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','PRINCIPAL'),async(req,res)=>{
   res.set('Cache-Control','no-store, private');
   const date=String(req.query?.date||manilaDate());
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||Number.isNaN(Date.parse(date+'T00:00:00Z')))
+  const parsedMs=Date.parse(date+'T00:00:00Z');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(parsedMs)||new Date(parsedMs).toISOString().slice(0,10)!==date)
    return res.status(400).json({error:'Invalid school date.'});
   try{
    const rows=await pool.query(

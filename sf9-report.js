@@ -1,5 +1,6 @@
 'use strict';
 const {rollbackTransaction}=require('./auth-security');
+const {loadSubjectEvidence,reconcileReportEntries}=require('./academic-subject-identity');
 const {shareTerm,adviserStatus,registerParentReview}=require('./sf9-parent-review');
 const {tuveraProgram,tuveraProgress}=require('./sf9-tuvera');
 const path=require('node:path');
@@ -13,7 +14,8 @@ function learningProgress(entries,acceptArea=()=>true){
  const groups=labels.map(()=>[]);
  const review=[];
  for(const entry of entries){
-  const index=aliases.findIndex(names=>names.includes(key(entry.subject)));
+  const indexes=[...new Set([entry.subject,...(entry.aliases||[])].map(name=>aliases.findIndex(names=>names.includes(key(name)))).filter(i=>i>=0))];
+  const index=indexes.length===1?indexes[0]:-1;
   if(index<0||!acceptArea(labels[index],entry))review.push(entry);
   else groups[index].push(entry);
  }
@@ -28,7 +30,8 @@ function learningProgress(entries,acceptArea=()=>true){
   values[7]=values[8].map((grade,t)=>mean([grade,values[9][t]]));
  }
  const finals=values.map(mean);
- const average=components&&!review.length?mean(finals.slice(0,8)):null;
+ const mapehReady=components?(groups[8].length===1&&groups[9].length===1):groups[7].length===1;
+ const average=mapehReady&&!review.length?mean(finals.slice(0,8)):null;
  return {areas:labels.map((label,i)=>({label,terms:values[i],final:finals[i]})),average,review};
 }
 async function reportProgress(client,args,program){
@@ -41,21 +44,18 @@ async function reportProgress(client,args,program){
  ), subjects AS (
    SELECT * FROM expected UNION SELECT subject,department_id FROM submitted
  )
- SELECT s.subject,array_agg(g.score ORDER BY t.term) terms,
- CASE WHEN $6::boolean THEN (SELECT CASE WHEN count(DISTINCT evidence.id)=1 THEN min(evidence.id) END
-   FROM (SELECT subject_id::text AS id FROM school_subjects
-         WHERE school_id=$1 AND department_id=s.department_id AND lower(trim(subject_name))=lower(trim(s.subject))
-         UNION ALL SELECT subject_id::text FROM class_periods
-         WHERE school_id=$1 AND department_id=s.department_id AND lower(trim(subject_name))=lower(trim(s.subject))
-         UNION ALL SELECT c.subject_id::text FROM audit_logs a JOIN school_subjects c
-         ON c.school_id=a.school_id AND c.subject_id::text=a.entity_id::text
-         WHERE a.school_id=$1 AND c.department_id=s.department_id AND a.action='SUBJECT_RENAMED'
-         AND a.entity_type='school_subject' AND lower(trim(a.details #>> '{before,subjectName}'))=lower(trim(s.subject))) evidence)
- END AS catalog_id FROM subjects s
+ SELECT s.subject,s.department_id,array_agg(g.score ORDER BY t.term) terms FROM subjects s
  CROSS JOIN generate_series(1,3) t(term) LEFT JOIN submitted g
  ON g.subject=s.subject AND g.department_id=s.department_id AND g.term=t.term
- GROUP BY s.subject,s.department_id ORDER BY s.subject,s.department_id`,[...args,Boolean(program)]);
- return program?tuveraProgress(result.rows,program,learningProgress):learningProgress(result.rows);
+ GROUP BY s.subject,s.department_id ORDER BY s.subject,s.department_id`,args);
+ const evidence=await loadSubjectEvidence(client,args[0]);
+ const reconciled=reconcileReportEntries(evidence,result.rows);
+ const report=program?tuveraProgress(reconciled.entries,program,learningProgress):learningProgress(reconciled.entries);
+ report.review.push(...reconciled.review);
+ if(reconciled.review.length)report.average=null;
+ // The adviser may inspect these normalized submitted entries; they are not
+ // a second grade store and never alter prior parent report versions.
+ return {report,entries:reconciled.entries,identityReview:reconciled.review};
 }
 // An active school Principal is the school head only when unambiguous.
 async function reportSignatories(client,schoolId,adviser){
@@ -130,11 +130,13 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    const signatories=await reportSignatories(c,schoolId,req.auth.displayName);
    const recordArgs=[schoolId,q.year,student.grade,student.section,q.student];
    const program=await tuveraProgram(c,recordArgs);
-   const progress=await reportProgress(c,recordArgs,program);
+   const {report:progress,entries,identityReview}=await reportProgress(c,recordArgs,program);
    if(req.path.endsWith('/share')){
-    if(program==='review'||(program&&progress.review.length))fail(409,'Review this learner’s program and subject mappings before sharing grades.');
-    const grades=program?progress.areas.filter(a=>Number.isInteger(a.terms[q.term-1]))
-      .map(a=>({subject:a.label,grade:a.terms[q.term-1]})):undefined;
+    if(![1,2,3].includes(q.term))fail(400,'Choose a grading period.');
+    const hasTermConflict=list=>list.some(entry=>Array.isArray(entry.terms)&&Number.isInteger(entry.terms[q.term-1]));
+    if(hasTermConflict(identityReview)||program==='review'||(program&&progress.review.length)||hasTermConflict(progress.review))fail(409,'Review this learner’s program and subject mappings before sharing grades.');
+    const grades=(program?progress.areas.map(a=>({subject:a.label,terms:a.terms})):entries)
+      .filter(a=>Number.isInteger(a.terms[q.term-1])).map(a=>({subject:a.subject,grade:a.terms[q.term-1]}));
     await shareTerm(c,req,student,grades);
    }
    else if(req.method==='POST'){

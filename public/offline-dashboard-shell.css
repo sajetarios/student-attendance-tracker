@@ -192,3 +192,6 @@ html[data-ui-theme="dark"] .ow-feedback{color:#a5b4fc}
   .workspace-header{padding:9px 12px}
   .brand{font-size:16.5px}
 }
+@media(prefers-reduced-motion:reduce){
+  *{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+}

@@ -186,7 +186,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
       const exceptionPeriodSet = new Set((calendarException?.periodIds || []).map(String));
       const { evaluateClassSchedulePolicy } = require('./attendance-schedule-policy');
 
-      const audienceFilter = ['STUDENT', 'PARENT'].includes(actor.role) ? ['ALL_USERS'] : ['ALL_USERS', 'ALL_STAFF'];
+      const audienceFilter = ['STUDENT', 'PARENT'].includes(actor.role) ? ['ALL_USERS'] : ['ALL_USERS', 'SCHOOL_STAFF'];
       const memosRes = await pool.query(
         `SELECT memo_id AS "memoId", title, summary, category, audience,
                 to_char(effective_date, 'YYYY-MM-DD') AS "effectiveDate",
@@ -416,6 +416,92 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
             exceptionAllowsPeriod: exceptionPeriodSet.has(String(p.periodId))
           })
         }));
+        // Provision role-scoped JHS ECR snapshot (read-only cache for encrypted
+        // offline draft encoding; official grade submission remains strictly online).
+        let jhsEcr = null;
+        try {
+          const syRes = await pool.query(
+            "SELECT school_year_id AS id, school_year_label AS label, extract(year from start_date)::int AS start FROM school_years WHERE school_id=$1 AND status='ACTIVE' LIMIT 1",
+            [actor.schoolId]
+          );
+          const activeYear = syRes.rows[0] || null;
+          if (activeYear) {
+            const { loadSubjectEvidence, resolveLedgerKey } = require('./academic-subject-identity');
+            const { standard } = require('./jhs-ecr');
+            const ecrClassRes = await pool.query(
+              `SELECT DISTINCT p.grade_level AS grade, p.section,
+                      trim(coalesce(nullif(trim(p.subject_name),''), p.period_name)) AS subject,
+                      p.department_id AS dept, p.subject_id::text AS "subjectId",
+                      d.department_name AS "departmentName"
+               FROM class_periods p
+               JOIN teacher_period_assignments a ON a.school_id=p.school_id AND a.period_id=p.period_id AND a.teacher_user_id=$2
+               LEFT JOIN school_departments d ON d.school_id=p.school_id AND d.department_id=p.department_id
+               WHERE p.school_id=$1 AND p.active=TRUE AND p.grade_level ~* '^(Grade *|G)?(7|8|9|10)$'
+               ORDER BY p.grade_level, p.section, subject`,
+              [actor.schoolId, actor.accountId]
+            );
+            if (ecrClassRes.rows.length) {
+              const evidence = await loadSubjectEvidence(pool, actor.schoolId);
+              const policyVersion = activeYear.start === 2026 ? 'DO-015-2026' : null;
+              const ecrRosters = {};
+              const ecrRecords = {};
+              const ecrClasses = [];
+              for (const cls of ecrClassRes.rows) {
+                const secKey = `${cls.grade}||${cls.section}`;
+                if (!ecrRosters[secKey]) {
+                  const rRows = await pool.query(
+                    `SELECT s.student_id AS id, s.full_name AS name, s.sex
+                     FROM student_enrollments e JOIN students s USING(school_id, student_id)
+                     WHERE e.school_id=$1 AND e.school_year_id=$2 AND e.grade_level=$3 AND e.section=$4
+                       AND e.enrollment_status='ENROLLED' AND s.active=TRUE
+                     ORDER BY s.full_name, s.student_id LIMIT 500`,
+                    [actor.schoolId, activeYear.id, cls.grade, cls.section]
+                  );
+                  ecrRosters[secKey] = rRows.rows;
+                }
+                let weights = null, catalogSubjectId = cls.subjectId || null, canonicalSubjectName = cls.subject;
+                try {
+                  const ruleRows = (await pool.query(
+                    'SELECT subject, weights, rule_name, guideline FROM jhs_grading_rules WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND department_id=$4',
+                    [actor.schoolId, activeYear.id, cls.grade, cls.dept]
+                  )).rows;
+                  const rm = resolveLedgerKey(evidence, cls, ruleRows);
+                  catalogSubjectId = rm.id || catalogSubjectId;
+                  canonicalSubjectName = rm.subject || canonicalSubjectName;
+                  const stdWeights = rm.names.map(n => standard(n)).filter(Boolean);
+                  weights = activeYear.start === 2026 ? (rm.row?.weights || (stdWeights.length === 1 ? stdWeights[0] : null)) : null;
+                  const recRows = (await pool.query(
+                    'SELECT subject, term, activities, revision, submitted FROM jhs_class_records WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND section=$4 AND department_id=$5',
+                    [actor.schoolId, activeYear.id, cls.grade, cls.section, cls.dept]
+                  )).rows;
+                  for (const term of [1, 2, 3]) {
+                    const termRows = recRows.filter(x => Number(x.term) === term);
+                    const recMatch = resolveLedgerKey(evidence, cls, termRows);
+                    const rec = recMatch.row || { activities: [], revision: 0, submitted: null };
+                    const recKey = `${activeYear.id}|${cls.grade}|${cls.section}|${cls.dept}|${cls.subjectId || cls.subject}|${term}`;
+                    ecrRecords[recKey] = {
+                      revision: rec.revision,
+                      activities: rec.activities || [],
+                      submitted: rec.submitted || null,
+                      weights,
+                      catalogSubjectId: recMatch.id || catalogSubjectId,
+                      canonicalSubjectName: recMatch.subject || canonicalSubjectName,
+                      policyVersion
+                    };
+                  }
+                } catch {
+                  // Conflicting subject identity stays online-only for review.
+                  continue;
+                }
+                ecrClasses.push({ ...cls, teaches: true, advises: false, weights, catalogSubjectId, canonicalSubjectName, policyVersion });
+              }
+              jhsEcr = { year: activeYear, policyVersion, classes: ecrClasses, rosters: ecrRosters, records: ecrRecords };
+            }
+          }
+        } catch {
+          jhsEcr = null;
+        }
+
         const expectedKeys = [...sectionEntries.keys()];
         data.teacher = {
           displayName: req.auth.displayName || req.auth.username || 'Teacher',
@@ -433,7 +519,8 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
           },
           todayMarks: marks,
           todayQrMarks: qrMarks,
-          finalizations
+          finalizations,
+          jhsEcr
         };
       } else if (actor.role === 'STUDENT') {
         const st = await pool.query(
@@ -841,8 +928,14 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
            ORDER BY e.created_at DESC LIMIT 1
          ) ae ON TRUE
          WHERE st.school_id=$1 AND st.student_id=$2 AND st.active=TRUE
-           AND COALESCE(ae.grade_level, st.grade_level)=$3
-           AND lower(COALESCE(ae.section, st.section))=lower($4)`,
+           AND (
+             LOWER(BTRIM(COALESCE(ae.grade_level, st.grade_level))) = LOWER(BTRIM($3))
+             OR regexp_replace(LOWER(BTRIM(COALESCE(ae.grade_level, st.grade_level))), '^grade\\s*', '') = regexp_replace(LOWER(BTRIM($3)), '^grade\\s*', '')
+           )
+           AND (
+             LOWER(BTRIM(COALESCE(ae.section, st.section))) = LOWER(BTRIM($4))
+             OR regexp_replace(LOWER(BTRIM(COALESCE(ae.section, st.section))), '[\\s._-]+', '', 'g') = regexp_replace(LOWER(BTRIM($4)), '[\\s._-]+', '', 'g')
+           )`,
         [req.auth.schoolId, req.auth.studentId, grant.gradeLevel, grant.section]
       );
       if (!eligible.rowCount) {
