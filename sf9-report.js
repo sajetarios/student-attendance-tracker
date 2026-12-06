@@ -108,12 +108,7 @@ async function workbook(student,progress,remarks,months,adviser,schoolHead=null,
  const totals=[0,0,0];const recorded=new Set();
  for(const m of months){const offset=(m.month+6)%12;if(offset>10||recorded.has(offset))continue;recorded.add(offset);[m.days,m.present,m.absent].forEach((v,i)=>{s.getCell([5,7,9][i],18+offset).value=v;totals[i]+=v;});}
  if(recorded.size===11)totals.forEach((v,i)=>put('AC'+[5,7,9][i],v));
- if(progress.review.length||progress.notice){
-  const notes=w.addWorksheet('Subject review');
-  if(progress.notice)notes.addRow([progress.notice]);
-  notes.addRow(['Subject requiring review','Term 1','Term 2','Term 3']);
-  for(const entry of progress.review)notes.addRow([entry.subject,...entry.terms]);
- }
+ // Internal curriculum review remains in the adviser API/workspace, not the parent-facing workbook.
  // ExcelJS rewrites the template image anchor with an attribute that is
  // invalid for oneCellAnchor. Keep the original drawing with its image link.
  const template=await Zip.loadAsync(await require('node:fs/promises').readFile(path.join(__dirname,'templates','SF9-G4-10.xlsx')));

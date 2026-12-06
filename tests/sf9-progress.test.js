@@ -33,7 +33,7 @@ test('an unmapped program, duplicate English or competing MAPEH grade holds the 
  const book=new Excel.Workbook();
  await book.xlsx.load(await workbook({},report,[],[],'Adviser'));
  assert.equal(book.worksheets[0].getCell('I42').value,null);
- assert.equal(book.getWorksheet('Subject review').getCell('A2').value,'Advance English');
+ assert.equal(book.getWorksheet('Subject review'),undefined);
 });
 
 test('missing component submissions leave the affected term and final pending',()=>{
@@ -82,7 +82,8 @@ test('program draft keeps term 3 blank and uses independent subject grades in Ex
  assert.equal(sheet.getCell('I43').value,null);
  assert.equal(sheet.getCell('R9').value,0);
  assert.equal(sheet.getCell('Y9').value,null);
- assert.match(book.getWorksheet('Subject review').getCell('A1').value,/TLE/);
+ assert.match(report.notice,/TLE/);
+ assert.equal(book.getWorksheet('Subject review'),undefined);
 });
 
 test('regular learners require TLE and scheduled SPJ subjects do not block their average',()=>{
