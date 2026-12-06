@@ -2,6 +2,7 @@
 const {rollbackTransaction}=require('./auth-security');
 const {loadSubjectEvidence,reconcileReportEntries}=require('./academic-subject-identity');
 const {shareTerm,adviserStatus,registerParentReview}=require('./sf9-parent-review');
+const {getSchoolForm48Defaults}=require('./form48-bulk-routes');
 const {tuveraProgram,tuveraProgress}=require('./sf9-tuvera');
 const path=require('node:path');
 const Excel=require('exceljs');
@@ -57,20 +58,36 @@ async function reportProgress(client,args,program){
  // a second grade store and never alter prior parent report versions.
  return {report,entries:reconciled.entries,identityReview:reconciled.review};
 }
-// An active school Principal is the school head only when unambiguous.
+// Resolve the printed school-head identity from the existing School Admin
+// signatory settings; a unique active Principal remains the role guard.
 async function reportSignatories(client,schoolId,adviser){
  const {rows}=await client.query("SELECT display_name FROM school_users WHERE school_id=$1 AND role='PRINCIPAL' AND active=TRUE ORDER BY user_id LIMIT 2",[schoolId]);
- const schoolHead=rows.length===1?rows[0].display_name:null;
- return {adviser:adviser||null,schoolHead,schoolHeadStatus:rows.length===1?'assigned':rows.length===0?'missing':'ambiguous'};
+ const result={adviser:adviser||null,schoolHead:null,schoolHeadPosition:null,schoolHeadStatus:rows.length===0?'missing':'ambiguous'};
+ if(rows.length!==1)return result;
+ const clean=value=>String(value??'').trim().replace(/\s+/g,' ');
+ const generic=value=>!value||/^(?:(?:school )?principal(?: [ivx]+)?|school head|(?:acting )?(?:officer[- ]in[- ]charge|oic))$/i.test(value);
+ const accountName=clean(rows[0].display_name);
+ const defaults=await getSchoolForm48Defaults(client,schoolId);
+ const officialName=clean(defaults?.approvedBy),officialPosition=clean(defaults?.approvedPosition);
+ if(!generic(officialName)&&officialPosition){
+  // A generic account label is not a person's name. A named account that
+  // disagrees with the configured signer needs review, not a mixed identity.
+  if(!generic(accountName)&&accountName.toLowerCase()!==officialName.toLowerCase())return {...result,schoolHeadStatus:'conflict'};
+  return {...result,schoolHead:officialName,schoolHeadPosition:officialPosition,schoolHeadStatus:'assigned'};
+ }
+ return generic(accountName)?{...result,schoolHeadStatus:'missing_identity'}:
+  {...result,schoolHead:accountName,schoolHeadStatus:'missing_position'};
 }
-async function workbook(student,progress,remarks,months,adviser,schoolHead=null){
+async function workbook(student,progress,remarks,months,adviser,schoolHead=null,schoolHeadPosition=null){
  const w=new Excel.Workbook();await w.xlsx.readFile(path.join(__dirname,'templates','SF9-G4-10.xlsx'));
  w.views=[{activeTab:0,firstSheet:0,visibility:'visible'}];
  const s=w.worksheets[0];
  // The template's print area ends at row 52. Later rows contain only formatting.
  if(s._rows.length>52)s._rows.length=52;
  const put=(cell,value)=>{s.getCell(cell).value=value??null;};
- for(const [cell,value] of Object.entries({B7:student.brand?.region,B8:student.brand?.division,B9:null,B10:student.brand?.address,B12:student.school,B15:'School Year '+student.year,B14:"LEARNER’S PERFORMANCE REPORT · DRAFT",C17:student.name,C18:student.lrn,I17:student.age,K17:student.sex,I18:student.grade,K18:student.section,B27:schoolHead,H27:adviser,Q41:schoolHead,X40:adviser}))put(cell,value);
+ const printedHead=schoolHead&&schoolHeadPosition?schoolHead+' — '+schoolHeadPosition:schoolHead;
+ for(const [cell,value] of Object.entries({B7:student.brand?.region,B8:student.brand?.division,B9:null,B10:student.brand?.address,B12:student.school,B15:'School Year '+student.year,B14:"LEARNER’S PERFORMANCE REPORT · DRAFT",C17:student.name,C18:student.lrn,I17:student.age,K17:student.sex,I18:student.grade,K18:student.section,B27:printedHead,H27:adviser,Q41:printedHead,X40:adviser}))put(cell,value);
+ if(schoolHead&&schoolHeadPosition)for(const address of ['B27','Q41']){const cell=s.getCell(address);cell.alignment={...cell.alignment,wrapText:false,shrinkToFit:true};}
  const averageRow=32+progress.areas.length;
  if(averageRow===43){
   for(const range of ['B42:H43','I42:I43','J42:K43'])s.unMergeCells(range);
@@ -151,7 +168,7 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
      WHERE s.school_id=$1 AND s.grade_level=$2 AND s.section=$3 AND s.is_current AND s.reporting_month<=date_trunc('month',now() AT TIME ZONE 'Asia/Manila') AND m.student_id=$4 AND s.reporting_month BETWEEN date_trunc('month',$5::date) AND $6::date`,[schoolId,student.grade,student.section,q.student,student.start_date,student.end_date])).rows;
    if(!req.path.endsWith('/export')){const reports=await adviserStatus(c,[schoolId,q.year,q.student]);await c.query('COMMIT');return res.json({comments,reports,progress,months,signatories});}
    await c.query('COMMIT');
-   const bytes=await workbook(student,progress,comments,months,signatories.adviser,signatories.schoolHead);
+   const bytes=await workbook(student,progress,comments,months,signatories.adviser,signatories.schoolHead,signatories.schoolHeadPosition);
    res.set('Content-Disposition','attachment; filename="SF9-Grade-Report.xlsx"');res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(Buffer.from(bytes));
   }catch(e){
    if(!c)return res.status(503).json({error:'SF9 is temporarily unavailable. Reconnect and reopen the learner before retrying.'});
