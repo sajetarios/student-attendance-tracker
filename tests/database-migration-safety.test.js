@@ -17,10 +17,13 @@ test('verified legacy ledger pairs and the established 076 revision are exact ex
   const history = files.map(file => ({ migration_name: file.name, checksum: file.hash }));
   history.find(row => row.migration_name.startsWith('076')).checksum = 'ffca3411adce0027cff7fea91dcb0f66c2eeeb0d4770fa8991af57176193e969';
   history.push(...legacy.entries.map(entry => ({ ...entry })));
-  assert.equal(validateHistory(files, history).size, files.length);
+  assert.equal(validateHistory(files, history, { strictLedger: true }).size, files.length);
   assert.equal(legacy.provenance.originalSqlAvailable, false);
   assert.throws(() => validateHistory(files, history.map(row => row.migration_name === legacy.entries[0].migration_name ? { ...row, checksum: 'changed' } : row)), /Checksum mismatch for legacy/);
-  assert.throws(() => validateHistory(files, [...history, { migration_name: '999_unknown.sql', checksum: 'unknown' }]), /unknown migration/);
+  assert.throws(() => validateHistory(files, [...history, { migration_name: '999_unknown.sql', checksum: 'unknown' }], { strictLedger: true }), /unknown migration/);
+  const warnings = [];
+  assert.equal(validateHistory(files, [...history, { migration_name: '106_offline_lunch_qr_attendance.sql', checksum: 'historical' }], { logger: { warn: m => warnings.push(m) } }).size, files.length);
+  assert.ok(warnings.some(w => w.includes('106_offline_lunch_qr_attendance.sql')));
 });
 
 test('migration lock acquisition and failed unlock always release or discard the connection', async () => {
@@ -49,13 +52,13 @@ integration('legacy compatibility preserves ledger bytes; unknown, modified, and
   const before = (await pool.query('SELECT migration_name,checksum,applied_at FROM schema_migrations ORDER BY migration_name')).rows;
   assert.deepEqual((await runMigrations(pool, quiet)).applied, []);
   assert.deepEqual((await pool.query('SELECT migration_name,checksum,applied_at FROM schema_migrations ORDER BY migration_name')).rows, before);
-  async function rejectsWithoutWrites(pattern) {
+  async function rejectsWithoutWrites(pattern, opts = {}) {
     const writes = [];
     const traced = { async connect() {
       const client = await pool.connect();
       return { query(sql, args) { if (/^\s*(CREATE|ALTER|DROP|INSERT|UPDATE|DELETE|BEGIN)\b/i.test(sql)) writes.push(sql); return client.query(sql, args); }, release: value => client.release(value) };
     } };
-    await assert.rejects(runMigrations(traced, quiet), pattern);
+    await assert.rejects(runMigrations(traced, quiet, opts), pattern);
     assert.deepEqual(writes, []);
   }
   const files = await readMigrationSet();
@@ -65,13 +68,13 @@ integration('legacy compatibility preserves ledger bytes; unknown, modified, and
   await rejectsWithoutWrites(/Checksum mismatch for legacy/);
   await pool.query('UPDATE schema_migrations SET checksum=$2 WHERE migration_name=$1', [legacy.entries[0].migration_name, legacy.entries[0].checksum]);
   await pool.query("INSERT INTO schema_migrations(migration_name,checksum) VALUES('999_future.sql','unknown')");
-  await rejectsWithoutWrites(/unknown migration/);
+  await rejectsWithoutWrites(/unknown migration/, { strictLedger: true });
   await pool.query("DELETE FROM schema_migrations WHERE migration_name='999_future.sql'");
   await pool.query('UPDATE schema_migrations SET checksum=$1 WHERE migration_name=$2', ['tampered', last.name]);
   await rejectsWithoutWrites(new RegExp('Checksum mismatch for ' + last.name.slice(0, 3)));
   await pool.query('UPDATE schema_migrations SET checksum=$1 WHERE migration_name=$2', [last.hash, last.name]);
   await pool.query('DELETE FROM schema_migrations WHERE migration_name=$1', [prev.name]);
-  await rejectsWithoutWrites(/not contiguous/);
+  await rejectsWithoutWrites(/not contiguous/, { strictLedger: true });
 });
 
 integration('failed migration DDL and history roll back; retry preserves existing school records', async t => {

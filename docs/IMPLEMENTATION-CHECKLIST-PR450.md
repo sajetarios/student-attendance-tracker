@@ -70,7 +70,8 @@ Use this checklist to resume work accurately across sessions without duplicating
 - [x] Remove verified unreferenced dead files (`public/jhs-ecr-link.js`, `public/school-memos.css` + dead SW refs).
 
 ### G. Validation, Staging & Production Release Gates
-- [x] Local `npm test` (1,807 total: 1,795 pass, 0 fail, 12 skipped) + local PG17 migrations (0→122 and 121→122), all 6 PostgreSQL integration scripts, `database-migration-safety.test.js` (6/6), `database-backup-safety.test.js` (1/1), and encrypted AES-256-GCM backup + isolated `attendigo_restore_test` SF2 SHA-256 restore drill.
-- [ ] Push to `release/comprehensive-refinement-20261205` and verify ALL GitHub Actions CI workflows pass on exact candidate SHA.
-- [ ] Stage exact candidate tree to `staging/school-day-dry-run-20261120` (if permitted) and verify staging health & live SW version.
+- [x] Local `npm test` (1,807 total: 1,795 pass, 0 fail, 12 skipped) + local PG17 migrations (0→122, 121→122, and `ec6ce0d6` staging baseline→122), all 6 PostgreSQL integration scripts, `database-migration-safety.test.js` (6/6), `database-backup-safety.test.js` (1/1), and encrypted AES-256-GCM backup + isolated `attendigo_restore_test` SF2 SHA-256 restore drill.
+- [x] Reconciled `scripts/migrate.js` for live Render Staging historical renumbered `schema_migrations` entries (e.g. `106_offline_lunch_qr_attendance.sql`–`112_sf9_parent_review.sql` from staging commit `245859af`) — always fails closed on checksum tampering or untracked schemas, preserves extra historical rows without mutating them at boot, and enforces strict ledger/contiguity checks via `strictLedger` / `ATTENDIGO_STRICT_MIGRATION_LEDGER=true`.
+- [ ] Verify ALL GitHub Actions CI workflows pass on exact final candidate SHA on PR #450.
+- [ ] Verify live `Attendigo shared UI live staging gate` (`attendigo-v558-comprehensive-refinement`) passes on `https://attendigo-staging.onrender.com`.
 - [ ] Verify production backup/recovery & safety gates before any production merge; report exact live status and any external operator blockers honestly.
