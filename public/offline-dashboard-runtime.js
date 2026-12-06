@@ -1571,20 +1571,42 @@
     }
 
     let reconnectInFlight = false;
+    let reconnectFailures = 0;
+    let recoveryTimer = null;
+    const scheduleReconnect = () => {
+      clearTimeout(recoveryTimer);
+      const delay = Math.min(30000, 5000 * (2 ** Math.min(reconnectFailures, 3)));
+      recoveryTimer = setTimeout(() => { void checkReconnect(); }, delay);
+      recoveryTimer?.unref?.();
+    };
     const checkReconnect = async () => {
-      if (document.hidden || reconnectInFlight || navigator.onLine === false) return;
+      if (document.hidden || reconnectInFlight || navigator.onLine === false) {
+        scheduleReconnect();
+        return;
+      }
       reconnectInFlight = true;
       try {
         reachStatus = await probeReachability();
         updateStatusBadge(null, reachStatus.reachable);
-        if (reachStatus.reachable && root.dataset?.unsavedOfflineDrafts !== 'true') window.location.reload();
-      } finally { reconnectInFlight = false; }
+        if (reachStatus.reachable) {
+          reconnectFailures = 0;
+          if (root.dataset?.unsavedOfflineDrafts !== 'true') {
+            window.location.reload();
+            return;
+          }
+        } else {
+          reconnectFailures = Math.min(reconnectFailures + 1, 3);
+        }
+      } finally {
+        reconnectInFlight = false;
+        scheduleReconnect();
+      }
     };
-    // A reachable server may recover without a browser online event.
-    const recoveryTimer = setInterval(() => { void checkReconnect(); }, 4000);
-    recoveryTimer?.unref?.();
-    window.addEventListener('pagehide', () => clearInterval(recoveryTimer), {once:true});
-    window.addEventListener('online', checkReconnect);
+    // A reachable server may recover without a browser online event; back off
+    // progressively from 5s up to 30s to avoid storming the reachability probe.
+    scheduleReconnect();
+    window.addEventListener('pagehide', () => clearTimeout(recoveryTimer), {once:true});
+    window.addEventListener('online', () => { reconnectFailures = 0; void checkReconnect(); });
     window.addEventListener('offline', () => {
       reachStatus = { reachable: false, state: 'offline', label: 'Offline' };
       void refreshQueue();

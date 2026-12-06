@@ -146,6 +146,12 @@
     --ag-reading:#eef4ff;--ag-secondary:#bfd0e5;--ag-surface:#162337;--ag-primary:#a6cfff;
     --ag-on-primary:#142c48;--ag-focus:#a6cfff;--ag-danger:#ffb4bc;
   }
+  @media (prefers-color-scheme: dark) {
+    html[data-theme="system"] {
+      --ag-reading:#eef4ff;--ag-secondary:#bfd0e5;--ag-surface:#162337;--ag-primary:#a6cfff;
+      --ag-on-primary:#142c48;--ag-focus:#a6cfff;--ag-danger:#ffb4bc;
+    }
+  }
   html body.portal-page :is(.content-wrap,.student-page,.parent-page) :is(
     .section-toolbar p,.card-heading p,.view-heading p,.field-hint,.form-help,.table-subtext,
     .empty-cell,.muted-inline,.admin-command-metric small,.admin-command-metric>span:not(.admin-metric-icon),

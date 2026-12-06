@@ -209,7 +209,7 @@
 <link rel="stylesheet" href="/attendigo-brand.css?v=2">
 <link rel="stylesheet" href="/student-roster-toolbar.css?v=2">
 <link rel="stylesheet" href="/learner-roster-view.css?v=1">
-<link rel="stylesheet" href="/teacher-learner-roster.css?v=8">
+<link rel="stylesheet" href="/teacher-learner-roster.css?v=9">
 <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/attendigo-dark-unified.css?v=1">
   <link rel="stylesheet" href="/planner.css?v=3">
@@ -786,6 +786,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <link rel="stylesheet" href="/jhs-ecr-portal.css?v=4">
 </head>
 <body class="portal-page">
+  <a class="ax-skip-link" href="#portalMain">Skip to main content</a>
   <div class="portal-layout">
     <aside class="sidebar" id="sidebar">
       <button class="sidebar-mobile-close" type="button" aria-label="Close navigation" title="Close navigation" onclick="document.getElementById('sidebarBackdrop').click()">×</button>
@@ -877,7 +878,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
     </aside>
 
     <button class="sidebar-backdrop" id="sidebarBackdrop" type="button" aria-label="Close navigation" tabindex="-1"></button>
-    <main class="main-area">
+    <main id="portalMain" class="main-area">
 <p id="offlineDeviceReadiness" role="status" aria-live="polite" hidden style="margin:8px 12px;font-size:14px;color:var(--ui-muted,inherit);font-weight:600"></p>
       <header class="topbar">
         <button class="mobile-menu-toggle" id="sidebarToggle" type="button"
@@ -1424,7 +1425,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
               <div class="class-attendance-summary"><strong id="teacherAttendanceCount">—</strong><span>attendance records in your authorized classes</span></div>
               <p id="teacherAttendanceFeedback" class="inline-feedback" role="status" aria-live="polite">Choose a date range to review class attendance.</p>
               <div class="manual-history-toolbar"><span>Accepted QR records · 10 entries per page</span>
- <div class="manual-page-nav"><button type="button" class="manual-btn" id="mfQrPrev">‹</button><span id="mfQrPageNum">Page 1</span><button type="button" class="manual-btn" id="mfQrNext">›</button></div></div>
+ <div class="manual-page-nav"><button type="button" class="manual-btn" id="mfQrPrev" aria-label="Previous learner QR page">‹</button><span id="mfQrPageNum">Page 1</span><button type="button" class="manual-btn" id="mfQrNext" aria-label="Next learner QR page">›</button></div></div>
  <div class="table-scroll manual-qr-pages">
                 <table class="teacher-attendance-table">
                   <thead><tr><th>Date</th><th>Time</th><th>Learner</th><th>Grade &amp; section</th><th>Class / subject</th><th>Attendance</th><th>Result</th></tr></thead>
@@ -2874,8 +2875,8 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/department-workspace.js?v=7" defer></script>
   <script src="/department-dashboard-v2.js?v=2" defer></script>
   <script src="/teacher-dashboard.js?v=1" defer></script>
-  <script src="/jhs-grade-policy.js?v=2" defer></script>
-  <script src="/jhs-ecr-ui.js?v=sf9-reports-8" defer></script>
+  <script src="/jhs-grade-policy.js?v=identity-integrity-1" defer></script>
+  <script src="/jhs-ecr-ui.js?v=sf9-reports-11" defer></script>
   <script src="/teacher-teaching-overview.js?v=4" defer></script>
   <script src="/form48-report.js?v=28" defer></script>
   <script src="/form48-intelligence.js?v=6" defer></script>

@@ -1,4 +1,4 @@
-const { hashPassword, verifyPassword, createOpaqueToken, hashToken } = require('./auth-security');
+const { hashPassword, verifyPassword, createOpaqueToken, hashToken, rollbackTransaction, logSecurityError } = require('./auth-security');
 const { createIpRateLimiter } = require('./request-limiter');
 const { canonicalStudentLoginUsername } = require('./generated-record-ids');
 const { issueOfflineLease, offlineAuthorizationContext, LeaseError } = require('./offline-authorization-lease');
@@ -256,7 +256,11 @@ function registerAuthRoutes(app, pool) {
          VALUES($1,$2,$3,$4)`,
         [hashToken(token), school.school_id, account.student_account_id, expiresAt]
       );
-      res.setHeader('Set-Cookie',studentCookie+'='+token+'; '+cookieOptions+'; Max-Age='+Math.max(1,Math.floor((expiresAt.getTime()-Date.now())/1000)));
+      const studentSetCookie = studentCookie + '=' + token + '; ' + cookieOptions + '; Max-Age=' + Math.max(1, Math.floor((expiresAt.getTime() - Date.now()) / 1000));
+      const priorCookies = typeof res.getHeader === 'function' ? res.getHeader('Set-Cookie') : undefined;
+      const existingCookies = Array.isArray(priorCookies) ? priorCookies : priorCookies ? [priorCookies] : [];
+      const mergedCookies = [...existingCookies.filter(x => !String(x).startsWith(studentCookie + '=')), studentSetCookie];
+      res.setHeader('Set-Cookie', mergedCookies.length === 1 ? mergedCookies[0] : mergedCookies);
       return res.json({
         accessToken: token, tokenType: 'Bearer', expiresAt: expiresAt.toISOString(),
         user: {
@@ -330,19 +334,25 @@ function registerAuthRoutes(app, pool) {
   });
 
 
-  app.post('/api/auth/school/change-password', async (req, res) => {
-    const token = staffCookieToken(req) || bearerToken(req);
+  app.post('/api/auth/school/change-password', limitSchoolNetwork, async (req, res) => {
+    const cookie = staffCookieToken(req);
+    const bearer = bearerToken(req);
+    if (cookie && bearer && cookie !== bearer) {
+      return res.status(401).json({ error: 'Your browser session changed. Please sign in again.' });
+    }
+    const token = cookie || bearer;
     const { currentPassword, newPassword } = req.body || {};
     if (!token || typeof currentPassword !== 'string' || typeof newPassword !== 'string' ||
         newPassword.length < 12 || newPassword.length > 256) {
       return res.status(400).json({ error: 'Provide your temporary password and a new password of at least 12 characters.' });
     }
-    const client = await pool.connect();
+    let client;
     try {
+      client = await pool.connect();
       await client.query('BEGIN');
       const found = await client.query(
         `SELECT us.session_id, us.school_id, su.user_id, su.username, su.display_name,
-                su.password_hash, su.must_change_password, su.role, su.teacher_designations,
+                su.password_hash, su.must_change_password, su.locked_until, su.role, su.teacher_designations,
                 su.department_id, d.department_code, s.school_code, s.school_name
          FROM user_sessions us
          JOIN school_users su ON su.school_id=us.school_id AND su.user_id=us.school_user_id AND su.active=TRUE
@@ -358,12 +368,17 @@ function registerAuthRoutes(app, pool) {
         return res.status(401).json({ error: 'Your temporary sign-in session is invalid or expired. Please contact the administrator.' });
       }
       const account = found.rows[0];
+      if (account.locked_until && new Date(account.locked_until).getTime() > Date.now()) {
+        await client.query('ROLLBACK');
+        return accountLockResponse(res, account.locked_until);
+      }
       if (!account.must_change_password) {
         await client.query('ROLLBACK');
         return res.status(409).json({ error: 'A forced password change is not pending for this account.' });
       }
       if (!await verifyPassword(currentPassword, account.password_hash)) {
         await client.query('ROLLBACK');
+        await recordFailedLogin('school_users', account.user_id);
         return res.status(401).json({ error: 'The temporary password is incorrect.' });
       }
       if (await verifyPassword(newPassword, account.password_hash)) {
@@ -403,11 +418,11 @@ function registerAuthRoutes(app, pool) {
         }
       });
     } catch (err) {
-      await client.query('ROLLBACK').catch(() => {});
-      console.error('Required staff password change failed:', err.message);
+      client = await rollbackTransaction(client);
+      logSecurityError('Required staff password change failed', err);
       return res.status(500).json({ error: 'Could not update your password. Please try again.' });
     } finally {
-      client.release();
+      client?.release();
     }
   });
 

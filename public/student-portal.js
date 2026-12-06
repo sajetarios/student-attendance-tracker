@@ -156,12 +156,16 @@
   }
   $('studentPasswordForm').addEventListener('submit', async event => {
     event.preventDefault();
+    const saveBtn = $('studentSavePassword');
+    if (saveBtn.disabled) return;
     const feedback = $('studentPasswordFeedback');
     const currentPassword = $('studentCurrentPassword').value;
     const newPassword = $('studentNewPassword').value;
     if (newPassword !== $('studentConfirmPassword').value) { feedback.textContent = 'The new passwords do not match.'; return; }
     if (newPassword.length < 12) { feedback.textContent = 'Use at least 12 characters for your new password.'; return; }
-    $('studentSavePassword').disabled = true;
+    const originalLabel = saveBtn.textContent;
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving…';
     try {
       await api('/api/student/change-password', {method:'POST',body:JSON.stringify({currentPassword,newPassword})});
       currentUser.mustChangePassword = false;
@@ -179,7 +183,7 @@
       feedback.textContent = 'Password changed successfully.';
       await loadAttendance();
     } catch (error) { feedback.textContent = error.message; }
-    finally { $('studentSavePassword').disabled = false; }
+    finally { saveBtn.disabled = false; saveBtn.textContent = originalLabel; }
   });
   window.addEventListener('student-class-attendance-recorded',()=>{void loadAttendance().catch(error=>{$('studentPortalFeedback').textContent=error.message;});});
   const resetHistory=()=>{historyPage=0;renderAttendance();};
@@ -189,6 +193,9 @@
   $('studentHistoryNext')?.addEventListener('click',()=>{historyPage++;renderAttendance();});
   $('studentRefresh').addEventListener('click', refresh);
   $('studentLogout').addEventListener('click', async () => {
+    const btn = $('studentLogout');
+    if (btn.disabled) return;
+    btn.disabled = true;
     try { await window.AttendigoOfflineLifecycle?.signOut?.(); } catch {}
     try { await api('/api/auth/logout', {method:'POST'}); } catch {}
     clearSession(); location.replace('/portal-login.html');
@@ -237,7 +244,12 @@
       throw error;
     }
     window.AttendigoOfflineAccount?.record(me.user,me.expiresAt);
-    if (me.user.role !== 'STUDENT') { location.replace(me.user.role === 'PARENT' ? '/parent-portal.html' : '/portal.html'); return; }
+    if (me.user.role !== 'STUDENT') {
+      const dest = window.AttendanceLoginRouting?.destinationForRole?.(me.user.role)
+        || (me.user.role === 'PARENT' ? '/parent-portal.html' : me.user.role === 'PRINCIPAL' ? '/principal.html' : '/portal.html');
+      location.replace(dest);
+      return;
+    }
     currentUser = me.user;
     mountStudentPhoto();
     // The class scanner depends on the verified session only, not on unrelated dashboard data.

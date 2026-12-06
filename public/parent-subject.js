@@ -49,6 +49,10 @@
      ' confirmed absent. Only finalized subject attendance is counted.';
  }
  async function refresh(){
+   if(navigator.onLine===false||window.AttendigoInlineOffline?.isOfflineMode?.()){
+     ui.feedback.textContent='Offline mode — live subject schedules refresh automatically when reconnected.';
+     return;
+   }
    selected=ui.select.value;
    const id=selected,date=ui.date.value,seq=++request;
    if(!id){ui.gate.textContent='';ui.items.textContent='Select an approved linked child above.';ui.feedback.textContent='';ui.refresh.disabled=true;return;}
@@ -73,7 +77,7 @@
  ui.select.addEventListener('attendigo:parent-child-loaded',refresh);
  ui.date.addEventListener('change',()=>{if(ui.date.value)refresh();});
  ui.refresh.addEventListener('click',()=>refresh());
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ui.date.value===today())refresh();});
- setInterval(()=>{if(!document.hidden&&ui.date.value===today())refresh();},60000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine!==false&&!window.AttendigoInlineOffline?.isOfflineMode?.()&&ui.date.value===today())refresh();});
+ setInterval(()=>{if(!document.hidden&&navigator.onLine!==false&&!window.AttendigoInlineOffline?.isOfflineMode?.()&&ui.date.value===today())refresh();},60000);
  init();
 })();

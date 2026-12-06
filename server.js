@@ -6,6 +6,7 @@ const { redirectLeakedCredentials } = require('./credential-url-guard');
 const { registerSmsRoutes } = require('./sms-routes');
 const { startSmsWorker } = require('./sms-service');
 let smsWorker;
+let parentPushWorker;
 const { Pool } = require('pg');
 const { primaryPoolOptions, handleIdleClientErrors, singleFlight, createDatabaseReadiness } = require('./db-connection-reliability');
 const { runMigrations } = require('./scripts/migrate');
@@ -105,6 +106,7 @@ if (migrationReadOnly) {
     });
   });
 }
+app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -112,6 +114,9 @@ app.use((req, res, next) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
+  if (req.secure || String(req.get('x-forwarded-proto') || '').split(',')[0].trim() === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
   // Non-disruptive CSP baseline. Inline legacy scripts must be migrated to
   // external nonce-protected modules before strict script-src enforcement.
   res.setHeader('Content-Security-Policy',
@@ -175,7 +180,7 @@ helpGovernance.register(app,{authenticatePlatform,requirePlatformAdmin},helpProv
 // Feature checks are additive and preserve access for schools not yet assigned a plan.
 // Only selected feature endpoints are gated; attendance history and essential records remain accessible.
 // School-facing effective entitlements; the Super Admin endpoint is not accessible to school users.
-app.get('/api/school/entitlements', authenticateSchoolClient, async(req,res)=>{
+app.get('/api/school/entitlements', authenticateSchoolClient, requireSchoolRoles('SCHOOL_ADMIN', 'PRINCIPAL', 'DEPARTMENT_HEAD', 'TEACHER', 'GATE_KEEPER'), async(req,res)=>{
  try{
   const result=await pool.query(`SELECT p.code,p.features,p.limits,ss.overrides,ss.status,ss.ends_at
    FROM school_subscriptions ss JOIN platform_plans p ON p.plan_id=ss.plan_id
@@ -2863,7 +2868,7 @@ app.post('/api/gate/teacher-auto-event', authenticateSchoolClient, requireSchool
 // Roster: school-scoped for all principals; teacher results are limited to their assigned grade/sections.
 // Device clients receive only the fields needed for offline QR matching (no parent contact data).
 app.get('/api/students', authenticateSchoolClient, requireSchoolClient, requireSchoolPermission('students.view.all'), async (req, res) => {
-  if (req.auth.type === 'SCHOOL_USER' && !['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'TEACHER'].includes(req.auth.role)) {
+  if (req.auth.type === 'SCHOOL_USER' && !['SCHOOL_ADMIN', 'PRINCIPAL', 'DEPARTMENT_HEAD', 'TEACHER'].includes(req.auth.role)) {
     return res.status(403).json({ error: 'Parent accounts may only access their approved linked children.' });
   }
   try {
@@ -4753,7 +4758,7 @@ async function start() {
   app.listen(port, '0.0.0.0', () => console.log(`Attendance API listening on ${port} (roles-sf2-workflow-responsive-2026-11-11)`));
   systemReliability.start();
   smsWorker = startSmsWorker(pool);
-  startParentPushWorker(pool);
+  parentPushWorker = startParentPushWorker(pool);
   // Catch up on unacknowledged cloud events immediately after a sleeping Free
   // instance resumes. Existing outbox idempotency prevents duplicate dispatch.
   if (registerCloudSyncRoutes.cloudSyncConfigured()) {
@@ -4780,6 +4785,12 @@ start().catch(err => {
   process.exit(1);
 });
 
-process.on('SIGINT', async () => { if (smsWorker) await smsWorker.stop(); await pool.end(); process.exit(0); });
-process.on('SIGTERM', async () => { if (smsWorker) await smsWorker.stop(); await pool.end(); process.exit(0); });
+async function shutdownGracefully() {
+  if (parentPushWorker) parentPushWorker.stop();
+  if (smsWorker) await smsWorker.stop();
+  await pool.end();
+  process.exit(0);
+}
+process.on('SIGINT', () => { void shutdownGracefully(); });
+process.on('SIGTERM', () => { void shutdownGracefully(); });
 

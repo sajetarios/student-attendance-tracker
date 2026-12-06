@@ -2,6 +2,7 @@
 // Presentation only: the role and all authorized modules remain owned by portal.js.
 (() => {
  const roles={
+  SUPER_ADMIN:{name:'Platform administration',label:'PLATFORM MANAGEMENT',title:'Platform operations',description:'Monitor tenant schools, subscriptions, system reliability and platform governance.',first:'adminDashboardCard'},
   SCHOOL_ADMIN:{name:'School administration',label:'SCHOOL MANAGEMENT',title:'School operations',description:'Manage enrollment, accounts, schedules and pending school requests.',first:'adminDashboardCard'},
   DEPARTMENT_HEAD:{name:'Department leadership',label:'DEPARTMENT WORKSPACE',title:'Department priorities',description:'Review teacher coverage, department schedules and work that needs attention.',first:'departmentHeadOverview'},
   TEACHER:{name:'Teaching workspace',label:'TEACHING TOOLS',title:'My teaching day',description:'Review your timetable, assigned learners and confirmed class attendance.'},
@@ -9,6 +10,7 @@
  };
  const $=id=>document.getElementById(id);
  const shortcuts={
+  SUPER_ADMIN:[['dashboardNav','Home','home'],['studentsNav','Learners','users'],['academicAdminNav','Enrollment','book']],
   SCHOOL_ADMIN:[['dashboardNav','Home','home'],['studentsNav','Learners','users'],['academicAdminNav','Enrollment','book']],
   DEPARTMENT_HEAD:[['dashboardNav','Home','home'],['teachersNav','Teachers','users'],['schedulesNav','Schedules','calendar']],
   TEACHER:[['dashboardNav','Home','home'],['schedulesNav','Timetable','calendar'],['classAttendanceNav','Attendance','check']],

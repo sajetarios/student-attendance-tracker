@@ -6,7 +6,7 @@
   const DB = 'attendigo-device-attendance-v1', RECEIPTS_DB = 'attendigo-sync-receipts-v1';
   const STORE = 'events', KEYS = 'keys', RECEIPTS = 'receipts';
   const userKey = 'schoolAttendance.user';
-  const TYPES = new Set(['QR_SCAN', 'MANUAL_MARKS', 'REGISTER_SIGNOFF', 'GATE_OBSERVATION', 'STUDENT_OFFLINE_QR']);
+  const TYPES = new Set(['QR_SCAN', 'MANUAL_MARKS', 'REGISTER_SIGNOFF', 'GATE_OBSERVATION', 'STUDENT_OFFLINE_QR', 'JHS_ECR_ACTIVITY']);
   const encoder = new TextEncoder(), decoder = new TextDecoder();
   const owner = () => {
     try {
@@ -225,7 +225,7 @@
     for (let attempt = 0; attempt < 3; attempt++) {
       if (owner() !== id) throw Error('The active school account does not own these device records.');
       try {
-        response = await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'});
+        response = await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store',signal:globalThis.AbortSignal?.timeout?.(15000)});
       } catch (error) {
         if (attempt === 2) {
           deferUpload(id);
@@ -258,7 +258,7 @@
       r?.confirmedAt && (!latest || r.confirmedAt > latest) ? r.confirmedAt : latest
     ), lastConfirmedAt);
     if (persistedConfirmedAt) lastConfirmedAt = persistedConfirmedAt;
-    const counts = { QR_SCAN: 0, MANUAL_MARKS: 0, REGISTER_SIGNOFF: 0, GATE_OBSERVATION: 0, STUDENT_OFFLINE_QR: 0 };
+    const counts = { QR_SCAN: 0, MANUAL_MARKS: 0, REGISTER_SIGNOFF: 0, GATE_OBSERVATION: 0, STUDENT_OFFLINE_QR: 0, JHS_ECR_ACTIVITY: 0 };
     for (const row of pending) {
       const type = row.type || 'QR_SCAN';
       if (Object.hasOwn(counts, type)) counts[type] += 1;
@@ -283,7 +283,7 @@
       window.dispatchEvent(new CustomEvent('attendigo-offline-status', {
         detail: {
           pending: 0, waiting: 0, needsReview: 0,
-          byType: { QR_SCAN: 0, MANUAL_MARKS: 0, REGISTER_SIGNOFF: 0 },
+          byType: { QR_SCAN: 0, MANUAL_MARKS: 0, REGISTER_SIGNOFF: 0, JHS_ECR_ACTIVITY: 0 },
           awaitingSession: true, storageUnavailable: false,
           lastConfirmedAt, syncMessage: '', syncing, online: navigator.onLine
         }
@@ -314,10 +314,10 @@
       el.hidden = pending.length === 0;
       el.style.display = pending.length ? '' : 'none';
       el.textContent = pending.length
-        ? pending.length + ' on device' + (review ? ' · ' + review + ' need review' : ' · waiting to sync')
+        ? pending.length + ' saved on this device' + (review ? ' · ' + review + ' need authorized review' : ' · waiting to synchronize')
         : 'Device queue clear';
-      el.title = pending.length ? 'Device attendance is not fully synchronized. Open to review details.'
-        : 'No pending device attendance for this signed-in account.';
+      el.title = pending.length ? 'Device records are not fully synchronized. Open to review details.'
+        : 'No pending device records for this signed-in account.';
     }
     window.dispatchEvent(new CustomEvent('attendigo-offline-status', {
       detail: {
@@ -326,7 +326,8 @@
         byType: {
           QR_SCAN: pending.filter(row => !row.type || row.type === 'QR_SCAN').length,
           MANUAL_MARKS: pending.filter(row => row.type === 'MANUAL_MARKS').length,
-          REGISTER_SIGNOFF: pending.filter(row => row.type === 'REGISTER_SIGNOFF').length
+          REGISTER_SIGNOFF: pending.filter(row => row.type === 'REGISTER_SIGNOFF').length,
+          JHS_ECR_ACTIVITY: pending.filter(row => row.type === 'JHS_ECR_ACTIVITY').length
         },
         lastConfirmedAt, syncMessage, syncing, online: navigator.onLine
       }
@@ -396,7 +397,7 @@
   function classifyFailure(status, code) {
     if (status === 401 || status === 403 || status === 428) return 'AUTH_REQUIRED';
     if (transientStatus(status)) return 'TEMPORARY';
-    if (code === 'STALE_MANUAL_MARK' || code === 'OPERATION_ID_CONFLICT') return 'REVISION_CONFLICT';
+    if (code === 'STALE_MANUAL_MARK' || code === 'OPERATION_ID_CONFLICT' || code === 'REVISION_CONFLICT') return 'REVISION_CONFLICT';
     if (code === 'INCOMPLETE_ATTENDANCE') return 'INCOMPLETE_ATTENDANCE';
     return 'POLICY_CONFLICT';
   }
@@ -535,13 +536,15 @@
             : type === 'MANUAL_MARKS' ? '/api/manual-attendance/sync'
             : type === 'GATE_OBSERVATION' ? '/api/gate/offline/reconcile'
             : type === 'STUDENT_OFFLINE_QR' ? '/api/class-qr/offline-check-in'
+            : type === 'JHS_ECR_ACTIVITY' ? '/api/jhs-ecr/record'
             : '/api/manual-attendance/finalization';
           const body = type === 'QR_SCAN' ? { events: [payload] }
             : type === 'GATE_OBSERVATION' ? { events: [payload] }
             : type === 'STUDENT_OFFLINE_QR' ? { ...payload, operationId: record.id }
+            : type === 'JHS_ECR_ACTIVITY' ? { ...payload, submit: false, offlineDraft: true, operationId: record.id }
             : type === 'REGISTER_SIGNOFF' ? { ...payload, operationId: record.id } : payload;
           try {
-            if (type === 'STUDENT_OFFLINE_QR' && (Number(record.attempts) || 0) > 0) {
+            if ((type === 'STUDENT_OFFLINE_QR' || type === 'JHS_ECR_ACTIVITY') && (Number(record.attempts) || 0) > 0) {
               const receiptRes = await fetch('/api/offline/receipts/' + encodeURIComponent(record.id), {
                 credentials: 'same-origin', cache: 'no-store', headers: ownerHeaders
               });
@@ -557,7 +560,9 @@
                   await remove(record.id);
                   retryWindows.delete(id);
                   madeProgress = true;
-                  syncMessage = 'School server previously confirmed attendance.';
+                  syncMessage = type === 'JHS_ECR_ACTIVITY'
+                    ? 'Confirmed by the server · Academic draft previously synchronized (not submitted).'
+                    : 'Confirmed by the server · Attendance previously synchronized.';
                   confirmations[record.id] = { status: statusValue, result: receiptData };
                   continue;
                 }
@@ -570,7 +575,7 @@
             });
             if (response.status === 401 || response.status === 403 || response.status===428){syncMessage='School session or permissions need verification. Queued records retained.';madeProgress=false;break;}
             if (transientStatus(response.status)) {
-              if (type === 'STUDENT_OFFLINE_QR') {
+              if (type === 'STUDENT_OFFLINE_QR' || type === 'JHS_ECR_ACTIVITY') {
                 try { await put({ ...record, attempts: (Number(record.attempts) || 0) + 1 }); } catch {}
               }
               deferUpload(id, response);
@@ -580,9 +585,10 @@
             const data = await response.json().catch(() => ({}));
             const item = (type === 'QR_SCAN' || type === 'GATE_OBSERVATION') ? data.results?.[0] : null;
             let acknowledged = response.ok && (
-              type === 'QR_SCAN' ? ['ACCEPTED', 'ALREADY_SYNCED', 'DUPLICATE'].includes(item?.status) :
+              type === 'QR_SCAN' ? (item?.eventId === record.id && ['ACCEPTED', 'ALREADY_SYNCED', 'DUPLICATE'].includes(item.status)) :
               type === 'GATE_OBSERVATION' ? (item?.eventId === record.id && ((item.officialAttendance === true && item.status === 'GATE_RECORDED') || (item.officialAttendance === false && ['REVIEW_REQUIRED', 'INVALID_BADGE', 'ALREADY_RECEIVED'].includes(item.status)))) :
               type === 'STUDENT_OFFLINE_QR' ? Boolean(data.ok === true || data.alreadyRecorded) :
+              type === 'JHS_ECR_ACTIVITY' ? Boolean(data.saved === true) :
               type === 'MANUAL_MARKS' ? data.saved === payload.marks?.length :
               data.finalized === (payload.action === 'FINALIZE')
             );
@@ -616,9 +622,11 @@
               }
               syncMessage = type === 'GATE_OBSERVATION'
                 ? (item?.status === 'GATE_RECORDED' ? 'School server recorded verified gate attendance.' + (item.autoDtr?.status === 'AUTO_RECORDED' ? ' DTR slot recorded.' : item.autoDtr?.status === 'REVIEW_REQUIRED' ? ' DTR requires review.' : '') : 'School server received gate observation for authorized review; no attendance recorded.')
+                : type === 'JHS_ECR_ACTIVITY'
+                ? 'Confirmed by the server · Academic draft synchronized (not submitted).'
                 : 'School server confirmed attendance.';
               confirmations[record.id] = { status: statusValue, result: data };
-            } else if (response.ok && type === 'QR_SCAN' && item?.status === 'REJECTED') {
+            } else if (response.ok && type === 'QR_SCAN' && item?.eventId === record.id && item.status === 'REJECTED') {
               await put({
                 ...record, status: 'REVIEW', failureCategory: 'POLICY_CONFLICT', errorCode: item.code || null,
                 reason: String(item.reason || 'Scan rejected by server').slice(0, 250)
@@ -631,7 +639,7 @@
                 ...record, status: 'REVIEW',
                 failureCategory: classifyFailure(response.status, data.code || null),
                 errorCode: data.code || null,
-                reason: String(data.error || item?.reason || 'Server requires review').slice(0, 250)
+                reason: String(data.error || item?.reason || 'Needs authorized review').slice(0, 250)
               });
               if (recClassKey) blockedClassKeys.add(recClassKey);
               skippedReviewIds.add(record.id);
@@ -644,7 +652,7 @@
               break; // Incomplete or unverifiable acknowledgment: never discard.
             }
           } catch {
-            if (type === 'STUDENT_OFFLINE_QR') {
+            if (type === 'STUDENT_OFFLINE_QR' || type === 'JHS_ECR_ACTIVITY') {
               try { await put({ ...record, attempts: (Number(record.attempts) || 0) + 1 }); } catch {}
             }
             deferUpload(id);

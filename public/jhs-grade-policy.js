@@ -7,14 +7,16 @@ function hundredths(value){
  return Math.round(scaled+Number.EPSILON*scaled);
 }
 function breakdown(activities,id,w,{omitST2=false}={}){
- if(!w||omitST2&&activities.some(a=>a.kind===3))return null;
+ if(!Array.isArray(w)||w.length!==3||!w.every(n=>Number.isInteger(n)&&n>0)||w.reduce((a,b)=>a+b,0)!==100||!Array.isArray(activities)||omitST2&&activities.some(a=>a?.kind===3))return null;
  const totals=components.map(()=>[0,0]);
  for(const a of activities){
-  if(!Object.hasOwn(a.scores,id))return null;
-  totals[a.kind][0]+=a.scores[id];
+  if(!a||!Number.isInteger(a.kind)||!components[a.kind]||!Number.isFinite(a.max)||a.max<=0||!a.scores||typeof a.scores!=='object'||Array.isArray(a.scores)||!Object.hasOwn(a.scores,id))return null;
+  const score=a.scores[id];
+  if(!Number.isFinite(score)||score<0||score>a.max)return null;
+  totals[a.kind][0]+=score;
   totals[a.kind][1]+=a.max;
  }
- if(totals.some((t,i)=>!t[1]&&!(omitST2&&i===3)))return null;
+ if(totals.some((t,i)=>!Number.isFinite(t[0])||!Number.isFinite(t[1])||(!t[1]&&!(omitST2&&i===3))))return null;
  const [written,performance,s1,s2,exam]=totals.map(([n,d])=>d?n/d:0);
  const examParts=hundredths(s1*30)+hundredths(exam*40)+(omitST2?0:hundredths(s2*30));
  const examPercent=examParts/(omitST2?70:100);

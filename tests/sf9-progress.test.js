@@ -122,3 +122,31 @@ test('SPJ preview and main Excel sheet show scheduled program subjects before su
  assert.deepEqual(progress.review,[]);
  assert.equal(progress.average,null);
 });
+
+test('SF9 workbook uses the verified printed adviser and school-head fields without changing draft status',async()=>{
+ const book=new Excel.Workbook();
+ await book.xlsx.load(await workbook({},learningProgress(complete()),[],[],'Sample Adviser','Sample Principal'));
+ const s=book.worksheets[0];
+ for(const cell of ['H27','X40'])assert.equal(s.getCell(cell).value,'Sample Adviser');
+ for(const cell of ['B27','Q41'])assert.equal(s.getCell(cell).value,'Sample Principal');
+ assert.match(s.getCell('B14').value,/DRAFT/);
+ const missing=new Excel.Workbook();
+ await missing.xlsx.load(await workbook({},learningProgress(complete()),[],[],'Sample Adviser'));
+ assert.equal(missing.worksheets[0].getCell('B27').value,null);
+ assert.equal(missing.worksheets[0].getCell('Q41').value,null);
+});
+
+test('SF9 selects only a unique active Principal in the authorized school',async()=>{
+ const {reportSignatories}=require('../sf9-report');
+ let rows=[{display_name:'Sample Principal'}];
+ const client={query:async(sql,params)=>{
+  assert.match(sql,/school_id=\$1 AND role='PRINCIPAL' AND active=TRUE/);
+  assert.deepEqual(params,['fictional-school']);
+  return {rows};
+ }};
+ assert.deepEqual(await reportSignatories(client,'fictional-school','Sample Adviser'),{adviser:'Sample Adviser',schoolHead:'Sample Principal',schoolHeadStatus:'assigned'});
+ rows=[];
+ assert.equal((await reportSignatories(client,'fictional-school','Sample Adviser')).schoolHeadStatus,'missing');
+ rows=[{display_name:'A'},{display_name:'B'}];
+ assert.deepEqual(await reportSignatories(client,'fictional-school','Sample Adviser'),{adviser:'Sample Adviser',schoolHead:null,schoolHeadStatus:'ambiguous'});
+});

@@ -108,6 +108,7 @@ async function reviewEvidence(db,schoolId,staffUserId,date){
    'occurred_at AS "occurredAt",',
    "CASE WHEN source='GATEKEEPER' AND verification_method='GUARD_PHOTO'",
    "AND actor_user_id IS NOT NULL AND legacy_gate_event_id IS NULL",
+   "AND notes IS DISTINCT FROM 'OFFLINE_DEVICE_SIGNED_CAPTURE'",
    "THEN 'TRUSTED_SERVER_GATE' ELSE 'OTHER_GATE_SOURCE' END AS origin,",
    "to_char(occurred_at AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS \"actualLocalDate\",",
    'to_char(school_date,\'YYYY-MM-DD\') AS "schoolDate", occurred_at, COALESCE(notes=\'GUARD_CONFIRMED_EXIT_MISSING_RETURN\',FALSE) AS "confirmedMissingReturnExit"',
@@ -135,6 +136,8 @@ async function reviewEvidence(db,schoolId,staffUserId,date){
    "AND details->>'staffUserId'=$2 AND details->>'schoolDate'=$3"),
    [schoolId,String(staffUserId),date])
  ]);
+ const suspended=await serial.query('SELECT cutoff,resumption,arrangement FROM personnel_suspension($1,$2,$3)',[schoolId,staffUserId,date]);
+ const suspRow=suspended.rows[0]||null;
  const review=monthly.rows[0]||null;
  const inherited=effectiveStaffSchedule(employee,defaults);
  const schedule=review&&isConfiguredSchedule(review)?review:inherited.schedule;
@@ -145,6 +148,7 @@ async function reviewEvidence(db,schoolId,staffUserId,date){
  const halfDayLeaveSession=halfDayCount===1?leave.rows[0]?.halfDaySession:null;
  let blocker=null;
  if(['ABSENT','EXCUSED'].includes(review?.dayReviews?.[date]))blocker='DAY_ALREADY_REVIEWED';
+ else if(suspRow&&!suspRow.cutoff&&!suspRow.resumption)blocker='PERSONNEL_SUSPENSION';
  else if(policy.reason)blocker=policy.reason;
  else if(leave.rows[0]?.blocked||halfDayCount>1||(halfDayLeaveSession&&ob.rowCount))blocker='LEAVE_REQUIRES_REVIEW';
  const existingSlots=Object.fromEntries(dtr.rows.map(row=>[row.slot,row.time]));

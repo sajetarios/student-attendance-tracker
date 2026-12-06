@@ -14,7 +14,7 @@ function readPolicy(headers){
 const lockSchool=(db,school)=>db.query('SELECT pg_advisory_xact_lock(hashtext($1::text),16016)',[school]);
 async function project(db,school,id){
  return db.query(`INSERT INTO school_calendar_exceptions(school_id,calendar_date,title,exception_type,notes,created_by_user_id,suspension_time,memo_id,updated_at,resumption_time)
- SELECT m.school_id,d::date,left(m.title,140),'CLASS_SUSPENSION',left(m.summary,500),m.published_by,m.suspension_start,m.memo_id,m.published_at,CASE WHEN d::date=m.resumed_on THEN m.resumed_at_time END
+ SELECT m.school_id,d::date,left(m.title,140),'CLASS_SUSPENSION',left(m.summary,500),m.published_by,CASE WHEN d::date=m.effective_date THEN m.suspension_start END,m.memo_id,m.published_at,CASE WHEN d::date=m.resumed_on THEN m.resumed_at_time END
  FROM school_memoranda m CROSS JOIN LATERAL generate_series(m.effective_date,
  LEAST(COALESCE(m.end_date,GREATEST(m.effective_date,(NOW() AT TIME ZONE 'Asia/Manila')::date)+366),m.resumed_on-CASE WHEN m.resumed_at_time IS NULL THEN 1 ELSE 0 END),interval '1 day') d
  WHERE m.school_id=$1 AND m.memo_id=$2 AND m.suspension_scope IN ('LEARNERS','COMBINED') AND m.archived_at IS NULL
@@ -62,7 +62,7 @@ async function planPolicy(db,school,date,end,cutoff,p){
  LEFT JOIN schedule_day_adjustments adj ON adj.school_id=cp.school_id AND adj.period_id=cp.period_id AND adj.school_date=d::date
  WHERE cp.school_id=$1 AND cp.active AND (cp.effective_to IS NULL OR cp.effective_to>=d::date)
  AND (cp.effective_from IS NULL OR cp.effective_from<=d::date) AND COALESCE(adj.adjustment_type,'')<>'CANCEL'
- AND ($5::time IS NULL OR COALESCE(adj.end_time,cp.end_time)>$5::time)
+ AND ($5::time IS NULL OR d::date>$3::date OR COALESCE(adj.end_time,cp.end_time)>$5::time)
  AND (adj.adjustment_id IS NOT NULL OR EXISTS(SELECT 1 FROM class_period_days pd WHERE pd.school_id=$1 AND pd.period_id=cp.period_id AND pd.weekday=EXTRACT(DOW FROM d)))
  AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions e WHERE e.school_id=$1 AND e.calendar_date=d::date AND e.exception_type='CLOSED')) AS periods`,
  [school,p.essential,date,end||null,cutoff||null]);
@@ -101,8 +101,8 @@ async function planPolicy(db,school,date,end,cutoff,p){
     WHERE school_id=$1 AND memo_id=$2`,[school,id,after.scope,after.arrangement,after.date,after.endDate,after.cutoff,after.essential]);
   const removed=await db.query(`DELETE FROM school_calendar_exceptions WHERE school_id=$1 AND memo_id=$2
     AND exception_type='CLASS_SUSPENSION' AND ($3='PERSONNEL' OR calendar_date<$4::date OR ($5::date IS NOT NULL AND calendar_date>$5::date))`,[school,id,after.scope,after.date,after.endDate]);
-  const updated=await db.query(`UPDATE school_calendar_exceptions SET suspension_time=$3::time,updated_at=NOW()
-    WHERE school_id=$1 AND memo_id=$2 AND exception_type='CLASS_SUSPENSION' AND suspension_time IS DISTINCT FROM $3::time`,[school,id,after.cutoff]);
+  const updated=await db.query(`UPDATE school_calendar_exceptions SET suspension_time=CASE WHEN calendar_date=$4::date THEN $3::time ELSE NULL END,updated_at=NOW()
+    WHERE school_id=$1 AND memo_id=$2 AND exception_type='CLASS_SUSPENSION' AND suspension_time IS DISTINCT FROM (CASE WHEN calendar_date=$4::date THEN $3::time ELSE NULL END)`,[school,id,after.cutoff,after.date]);
   const projected=await project(db,school,id);
   if(!changed&&!removed.rowCount&&!updated.rowCount&&!projected.rowCount)return {alreadyCurrent:true,title:old.title};
   const audit=await db.query(`INSERT INTO school_memo_audit(school_id,memo_id,actor_user_id,action,detail)

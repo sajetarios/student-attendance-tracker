@@ -694,6 +694,15 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
     WHERE school_id=$1 AND calendar_date=$2::date AND exception_type='CLOSED' LIMIT 1`,
     [req.auth.schoolId,today]);
    if(closed.rowCount)reasons.push('CLOSED_SCHOOL_DAY');
+   const suspended=await client.query(`SELECT arrangement FROM personnel_suspension($1,$2,$3)
+    WHERE (cutoff IS NULL OR cutoff<=(NOW() AT TIME ZONE 'Asia/Manila')::time)
+      AND (resumption IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila')::time<resumption)`,
+    [req.auth.schoolId,req.auth.userId,today]);
+   if(suspended.rows.length)reasons.push('PERSONNEL_SUSPENSION');
+   const reviewedDay=await client.query(`SELECT day_reviews->>$3 AS status FROM staff_form48_monthly_reviews
+    WHERE school_id=$1 AND staff_user_id=$2 AND report_month=date_trunc('month',$3::date)::date`,
+    [req.auth.schoolId,req.auth.userId,today]);
+   if(['ABSENT','EXCUSED'].includes(reviewedDay.rows[0]?.status))reasons.push('DAY_ALREADY_REVIEWED');
    const verification=reasons.length?'PENDING_VERIFICATION':'VERIFIED';
    const verificationMethod=reasons.length?null:'ROTATING_QR';
    const eventId=randomUUID(),clientKey=randomUUID();

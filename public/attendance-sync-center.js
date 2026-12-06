@@ -10,9 +10,10 @@
     MANUAL_MARKS: 'Manual correction',
     REGISTER_SIGNOFF: 'Register sign-off',
     GATE_OBSERVATION: 'Gate observation',
-    STUDENT_OFFLINE_QR: 'Student class QR'
+    STUDENT_OFFLINE_QR: 'Student class QR',
+    JHS_ECR_ACTIVITY: 'E-Class Record draft (not submitted)'
   };
-  const statusNames = { PENDING: 'Waiting to sync', REVIEW: 'Needs review' };
+  const statusNames = { PENDING: 'Waiting to synchronize', REVIEW: 'Needs authorized review' };
   const role = () => {
     try {
       const parsed = JSON.parse(sessionStorage.getItem(userKey) || '{}');
