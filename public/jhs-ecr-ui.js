@@ -134,7 +134,7 @@ async function mountEcr(reportOnly=false){
  controls.replaceChildren();work.replaceChildren();work.hidden=true;
  if(!document.querySelector('link[data-academic-register]')){
   const style=document.createElement('link');style.dataset.academicRegister='true';
-  style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=18';document.head.append(style);
+  style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=19';document.head.append(style);
  }
  if(!reportOnly&&!ecrKeyboardInstalled){installEcrKeyboardSupport(document.querySelector('#ecrView'));ecrKeyboardInstalled=true;}
  const policy=window.AttendigoJhsGradePolicy;
@@ -243,23 +243,52 @@ async function mountEcr(reportOnly=false){
   return value.toLocaleLowerCase('en-PH').replace(/(^|[\s'’\-])(\p{L})/gu,(_,separator,letter)=>separator+letter.toLocaleUpperCase('en-PH'))
    .replace(/\b(?:Ii|Iii|Iv|Vi|Vii|Viii|Ix)\b/g,suffix=>suffix.toUpperCase());
  }
- function learnerRow(body,learner){
-  const row=body.insertRow(),name=el('th');
-  name.scope='row';name.title=learner.name;name.setAttribute('aria-label',learner.name);
-  Object.assign(name.style,{textAlign:'start',verticalAlign:'middle',whiteSpace:'normal',overflowWrap:'break-word',wordBreak:'normal',lineHeight:'1.32',padding:'.46rem .62rem',fontSize:'.9rem',fontWeight:'620'});
+ function learnerInitials(name,parts){
+  const pickLetter=str=>(String(str||'').match(/\p{L}/u)||[''])[0];
+  if(parts?.verified){
+   const first=pickLetter(parts.givenNames),last=pickLetter(parts.surname);
+   const pair=(first+last).toLocaleUpperCase('en-PH');
+   if(pair)return pair;
+  }
+  const tokens=String(name||'').trim().split(/[\s,]+/).filter(Boolean);
+  if(tokens.length>=2){
+   const pair=(pickLetter(tokens[0])+pickLetter(tokens.at(-1))).toLocaleUpperCase('en-PH');
+   if(pair)return pair;
+  }
+  return (pickLetter(tokens[0])||'?').toLocaleUpperCase('en-PH');
+ }
+ function learnerSexTone(sex){
+  const norm=window.AttendigoRoster?.normalizeSex?.(sex)||String(sex||'').trim().toUpperCase();
+  return norm==='FEMALE'?'f':norm==='MALE'?'m':'n';
+ }
+ function buildLearnerIdentity(learner){
   const wrap=el('div');wrap.className='ecr-learner-cell';
   const num=el('span','');num.className='ecr-learner-num';num.setAttribute('aria-hidden','true');
-  const nameWrap=el('div');nameWrap.className='ecr-learner-name-wrap';
   const parts=window.AttendigoStudentName?.parse(learner.name);
+  const avatar=el('span',learnerInitials(learner.name,parts));
+  avatar.className='ecr-learner-avatar';
+  avatar.dataset.tone=learnerSexTone(learner.sex);
+  avatar.setAttribute('aria-hidden','true');
+  const nameWrap=el('div');nameWrap.className='ecr-learner-name-wrap';
   if(parts?.verified){
-   const surname=el('span',readableNamePart(parts.surname)+', ');
-   surname.style.display='block';
+   const surname=el('span',readableNamePart(parts.surname));
+   surname.className='ecr-learner-surname';
    const given=el('span',readableNamePart(parts.givenNames));
-   Object.assign(given.style,{display:'block',fontWeight:'500',fontSize:'.82rem',color:'var(--ecr-ink-muted,var(--ui-muted))'});
+   given.className='ecr-learner-given';
    nameWrap.append(surname,given);
-  }else nameWrap.textContent=readableNamePart(String(learner.name??''));
-  wrap.append(num,nameWrap);
-  name.append(wrap);
+  }else{
+   const full=el('span',readableNamePart(String(learner.name??'')));
+   full.className='ecr-learner-surname';
+   nameWrap.append(full);
+  }
+  wrap.append(num,avatar,nameWrap);
+  return wrap;
+ }
+ function learnerRow(body,learner){
+  const row=body.insertRow(),name=el('th');
+  name.scope='row';name.className='ecr-learner-th';
+  name.title=learner.name;name.setAttribute('aria-label',learner.name);
+  name.append(buildLearnerIdentity(learner));
   row.append(name);return row;
  }
 
@@ -639,7 +668,6 @@ async function mountEcr(reportOnly=false){
    }
    function attachScoreTable(container,grid,title,{editor=false,termJump=false}={}){
     const scroll=el('div');scroll.className=editor?'ecr-table-scroll ecr-score-scroll':'ecr-table-scroll';
-    scroll.style.setProperty('--ecr-learner-width','clamp(10.5rem,30vw,15rem)');
     scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label',title);
     scroll.append(grid);
     const navControls=el('nav');navControls.className='ecr-column-controls';
@@ -1051,8 +1079,13 @@ async function mountEcr(reportOnly=false){
     for(const learner of r.roster){
      const detail=el('details'),line=el('summary');
      const grade=r.submitted[learner.id];
-     line.append(el('strong',learner.name),el('b',grade??'—'));
-     const affordance=el('span','⌄');affordance.setAttribute('aria-hidden','true');line.append(affordance);
+     line.title=learner.name;
+     line.setAttribute('aria-label',learner.name+' · '+(grade??'Incomplete'));
+     const badge=el('span',grade??'—');badge.className='ecr-grade-badge';
+     badge.dataset.band=grade==null?'incomplete':grade>=98?'highest':grade>=95?'high':grade>=90?'honors':grade>=75?'passing':'below';
+     const affordance=ecrIcon('chevronDown','ecr-ico-sm');
+     affordance.classList.add('ecr-results-chevron');
+     line.append(buildLearnerIdentity(learner),badge,affordance);
      detail.append(line);
      const body=table(['Assessment','Score']);
      detail.append(body.parentElement);
@@ -1063,7 +1096,12 @@ async function mountEcr(reportOnly=false){
      const section=el('div');
      if(label){const headingEl=el('h4');headingEl.className='ecr-group-heading';groupLabel(headingEl,label,count);section.append(headingEl);}
      rosterResults.append(section);return section;
-    },(section,learner)=>section.append(entries.get(learner.id)),()=>rosterResults.replaceChildren());
+    },(section,learner,number)=>{
+     const detail=entries.get(learner.id);
+     const numEl=detail?.querySelector('.ecr-learner-num');
+     if(numEl)numEl.textContent=String(number);
+     section.append(detail);
+    },()=>rosterResults.replaceChildren());
     work.append(results);
     const all=el('details');all.className='ecr-comparison';all.append(el('summary','Compare assessments across the class'));work.append(all);
     classSheet(all);return;
@@ -1315,7 +1353,9 @@ async function mountEcr(reportOnly=false){
     ];
     const switches=tabSpecs.map((tab,index)=>{
      const b=el('button');b.type='button';
-     b.append(ecrIcon(tab.icon,'ecr-ico-sm'),el('span',tab.label),Object.assign(el('span',tab.count),{className:'ecr-tab-count'}));
+     const lbl=el('span',tab.label);lbl.className='ecr-tab-label';
+     const countEl=el('span',tab.count);countEl.className='ecr-tab-count';
+     b.append(ecrIcon(tab.icon,'ecr-ico-sm'),lbl,countEl);
      b.onclick=()=>{
       activeView=index;
       rememberedViews.set(recordKey,index);
@@ -1482,7 +1522,6 @@ async function mountEcr(reportOnly=false){
       td.append(badge);
      }
      const termScroll=el('div');termScroll.className='ecr-table-scroll';
-     termScroll.style.setProperty('--ecr-learner-width','clamp(10.5rem,40vw,18rem)');
      termScroll.append(groupTable(t).grid);
      termPane.append(termScroll);
     }else{
