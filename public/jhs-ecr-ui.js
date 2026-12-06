@@ -449,7 +449,8 @@ async function mountEcr(reportOnly=false){
    const heading=el('header');heading.className='ecr-subject';
    const identity=el('div');identity.append(el('p',base.grade+' · '+base.section+' · Term '+base.term),el('h2',base.subject));
    heading.append(identity);
-   const recordState=el('strong',r.submitted?'✓ Submitted · Official':'Draft · Confirmed by the server');
+   const recordState=el(!r.submitted&&!head?'button':'strong',r.submitted?'✓ Submitted · Official':'Draft · Confirmed by the server');
+   if(recordState.tagName==='BUTTON'){recordState.type='button';recordState.style.fontWeight='700';}
    recordState.className='ecr-state';
    recordState.dataset.status=r.submitted?'submitted':'saved';
    heading.append(recordState);
@@ -616,12 +617,40 @@ async function mountEcr(reportOnly=false){
    work.append(form,summary);
    const missing=components.filter((_,i)=>!r.activities.some(a=>a.kind===i));
    const gaps=r.activities.filter(a=>r.roster.some(s=>!Object.hasOwn(a.scores,s.id)));
-   const reasons=[];
-   if(missing.length)reasons.push('Add an assessment for '+missing.join(', ')+'.');
-   if(gaps.length)reasons.push('Enter missing learner scores in '+gaps.map(a=>a.title).join(', ')+'.');
-   if(!r.roster.length)reasons.push('No learners are enrolled in this class.');
-   if(!r.weights)reasons.push('Grading weights await confirmation.');
-   if(reasons.length)setRecordState('Draft · Incomplete ('+reasons.length+' '+(reasons.length===1?'item':'items')+')','incomplete');
+   // Explain the existing submission blockers without changing enrollment or grading rules.
+   const issues=[];
+   if(!r.roster.length)issues.push({
+    title:'No learners found in this class record',
+    detail:'Ask the School Admin to verify enrollment and section assignment for '+base.grade+' – '+base.section+', then reload this record.',
+    action:'Reload record',reload:true
+   });
+   if(missing.length)issues.push({
+    title:'Required assessments missing',
+    detail:'Add: '+missing.join(', ')+'.',
+    action:'Open assessments',view:0
+   });
+   if(gaps.length)issues.push({
+    title:'Learner scores missing',
+    detail:gaps.map(a=>{
+     const count=r.roster.filter(s=>!Object.hasOwn(a.scores,s.id)).length;
+     return a.title+' ('+count+' missing '+(count===1?'score':'scores')+')';
+    }).join('; ')+'.',
+    action:gaps.length===1?'Enter missing scores':'Review assessments',view:0,
+    activity:gaps.length===1?gaps[0]:null
+   });
+   if(!r.weights)issues.push({
+    title:'Grading rule not confirmed',
+    detail:'Ask the Department Head to apply the grading rule for this subject, then reload this record.',
+    action:'Reload record',reload:true
+   });
+   // The existing grade-null guard also needs an explanation when all other checks pass.
+   const ungraded=r.roster.filter(s=>r.grades[s.id]==null);
+   if(!issues.length&&ungraded.length)issues.push({
+    title:'Some term grades are not available',
+    detail:ungraded.length+' '+(ungraded.length===1?'learner has':'learners have')+' no calculated term grade. Review saved scores or ask the School Admin for assistance.',
+    action:'Open grade sheet',view:1
+   });
+   if(issues.length)setRecordState('Draft · Review requirements','incomplete');
    function gradePlanner(container){
     if(!r.roster.length)return;
     const panel=el('details');panel.className='assessment-section ecr-grade-planner';
@@ -676,7 +705,8 @@ async function mountEcr(reportOnly=false){
    function overview(){
     layouts.length=0;
     form.replaceChildren();form.oninput=null;summary.replaceChildren();setDirty(false);
-    setRecordState(reasons.length?'Draft · Incomplete ('+reasons.length+' '+(reasons.length===1?'item':'items')+')':'Draft · Confirmed by the server',reasons.length?'incomplete':'saved');
+    setRecordState(issues.length?'Draft · Review requirements':navigator.onLine===false?'Draft · Connect to submit':'Draft · Ready to submit',issues.length?'incomplete':navigator.onLine===false?'offline':'saved');
+    recordState.disabled=false;
     const nav=el('nav');nav.className='record-nav';nav.setAttribute('aria-label','Class record views');
     const assessmentPane=el('div'),sheetPane=el('div'),termPane=el('div');
     assessmentPane.className='assessment-grid';termPane.className='term-pane';
@@ -690,6 +720,42 @@ async function mountEcr(reportOnly=false){
      };
      nav.append(b);return b;
     });
+    function openView(index){
+     switches[index].click();
+     switches[index].focus({preventScroll:true});
+     nav.scrollIntoView({block:'nearest'});
+    }
+    let checklist=null;
+    function reviewRequirements(){
+     if(!checklist){openView(2);return;}
+     checklist.focus({preventScroll:true});
+     checklist.scrollIntoView({block:'nearest'});
+    }
+    if(issues.length){
+     checklist=el('section');checklist.className='assessment-section';
+     checklist.id='ecr-submission-requirements';checklist.tabIndex=-1;
+     checklist.setAttribute('aria-labelledby','ecr-submission-heading');
+     checklist.style.marginBottom='1rem';
+     const checklistHeading=el('div');checklistHeading.className='assessment-heading';
+     const title=el('h3','Before submitting term grades');title.id='ecr-submission-heading';
+     checklistHeading.append(title);checklist.append(checklistHeading);
+     for(const issue of issues){
+      const row=el('div');row.className='assessment-entry';row.style.flexWrap='wrap';
+      const info=el('div');info.style.flex='1 1 15rem';info.style.minWidth='0';
+      const description=el('small',issue.detail);description.style.overflowWrap='anywhere';
+      info.append(el('strong',issue.title),description);row.append(info);
+      const action=button(row,issue.action,async()=>{
+       if(issue.reload){await load();return;}
+       if(issue.activity){activeView=0;edit(issue.activity.kind,issue.activity);return;}
+       openView(issue.view);
+      });
+      action.type='button';action.setAttribute('aria-label',issue.action+' – '+issue.title);
+      action.style.whiteSpace='normal';action.style.maxWidth='100%';
+      checklist.append(row);
+     }
+     summary.append(checklist);recordState.setAttribute('aria-controls',checklist.id);
+    }else recordState.removeAttribute('aria-controls');
+    recordState.onclick=reviewRequirements;
     summary.append(nav,...panes);classSheet(sheetPane);switches[activeView].click();
     const groups=['Written or oral work','Performance tasks','Examinations'].map((name,i)=>{
      const group=el('section');group.className='assessment-section';
@@ -722,7 +788,10 @@ async function mountEcr(reportOnly=false){
      }
     });
     termPane.append(el('h3','Term grades'));
-    for(const reason of reasons)termPane.append(el('p',reason));
+    if(issues.length){
+     termPane.append(el('p','Grade submission is unavailable until the requirements above are resolved.'));
+     button(termPane,'Review submission requirements',reviewRequirements).type='button';
+    }else termPane.append(el('p','All required assessments and scores are present. Submit when ready; an online connection is required.'));
     const t=table(['Learner','Saved term grade']);termPane.append(t.parentElement);
     for(const s of r.roster){const tr=learnerRow(t,s);tr.insertCell().textContent=r.grades[s.id]??'Incomplete';}
     groupTable(t);
@@ -731,12 +800,14 @@ async function mountEcr(reportOnly=false){
      if(!await window.AppDialog.confirm('Submit saved term grades to the class adviser and close this record for editing?'))return;
      await api('record',{...base,revision:r.revision,submit:true});await load();
     });
-    submit.disabled=!!reasons.length||r.roster.some(s=>r.grades[s.id]==null);
+    submit.disabled=!!issues.length||r.roster.some(s=>r.grades[s.id]==null);
     if(submit.disabled){submit.style.opacity='.48';submit.style.cursor='default';}
    }
    function edit(kind,a){
     layouts.length=0;
     summary.replaceChildren();form.replaceChildren();msg.textContent='';
+    recordState.disabled=true;recordState.onclick=null;recordState.removeAttribute('aria-controls');
+    setRecordState('Draft · Editing assessment',issues.length?'incomplete':'saved');
     const editor=el('header');editor.className='ecr-editor-heading';
     editor.append(el('h3',a?'Edit '+a.title:'New assessment'));
     const back=button(editor,'Back to class record',async()=>{
