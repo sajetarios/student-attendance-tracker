@@ -36,7 +36,7 @@ test('shared renderer keeps SF9 out of ECR mode and preserves server authorizati
 test('portal asset and cache versions stay aligned',()=>{
  const v=html.match(/src="(\/portal\.js\?v=[^"]+)"/)[1];
  assert.ok(sw.includes(JSON.stringify(v)));
- assert.match(html,/jhs-ecr-ui\.js\?v=sf9-reports-11/);
+ assert.match(html,/jhs-ecr-ui\.js\?v=sf9-reports-12/);
 });
 
 test('SF9 relocation retains production ECR grade planner placement and filters',()=>{
@@ -44,4 +44,10 @@ test('SF9 relocation retains production ECR grade planner placement and filters'
  assert.match(ui,/Filter by term grade/);
  assert.match(ui,/What-if only: ST2 will not be conducted/);
  assert.match(ui,/function installEcrKeyboardSupport\(root\)/);
+});
+
+test('SF9 preview displays the server-provided school-head position and flags conflicting identities',()=>{
+ assert.match(ui,/signatories\?\.schoolHeadPosition/);
+ assert.match(ui,/schoolHeadStatus==='conflict'/);
+ assert.match(ui,/schoolHeadStatus==='missing_position'/);
 });

@@ -247,11 +247,15 @@ async function mountEcr(reportOnly=false){
    }
    const signatures=el('dl');signatures.className='sf9-details sf9-signatories';
    for(const [label,value] of [['Class adviser',signatories?.adviser||'Not available'],['School head',signatories?.schoolHead||'Not available'],['Parent / guardian','____________________']]){
-    const item=el('div');item.append(el('dt',label),el('dd',value));signatures.append(item);
+    const item=el('div');item.append(el('dt',label),el('dd',value));
+    if(label==='School head'&&signatories?.schoolHeadPosition)item.append(el('dt',signatories.schoolHeadPosition));
+    signatures.append(item);
    }
    card.append(signatures);
    if(signatories?.schoolHeadStatus==='missing')card.append(el('p','School head not configured. Ask the School Admin to verify the active Principal account.'));
    if(signatories?.schoolHeadStatus==='ambiguous')card.append(el('p','More than one active Principal account. Ask the School Admin to verify the school head.'));
+   if(signatories?.schoolHeadStatus==='missing_identity'||signatories?.schoolHeadStatus==='missing_position')card.append(el('p','Ask the School Admin to complete the school head’s name and official position in the existing Form 48 school signatory settings.'));
+   if(signatories?.schoolHeadStatus==='conflict')card.append(el('p','The Principal account and school head signatory settings do not match. Ask the School Admin to verify both records.'));
   }
   const desk=el('div');desk.className='sf9-desk';tools.after(desk);
   const editor=el('div');editor.className='sf9-editor';desk.append(editor);editor.append(el('h3','Adviser comment'));
