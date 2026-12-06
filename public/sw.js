@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v561-student-portal-redesign";
+const CACHE = "attendigo-v562-ecr-offline-access";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -273,7 +273,11 @@ const SHELL = [
   "/platform-ai-ui.js?v=2",
   "/question-maker-ui.js?v=1",
   "/platform-plans-ui.js?v=8",
-  "/platform-school-health.js?v=2"
+  "/platform-school-health.js?v=2",
+  "/jhs-grade-policy.js?v=identity-integrity-2",
+  "/jhs-ecr-ui.js?v=sf9-reports-13",
+  "/jhs-ecr-portal.css?v=7",
+  "/jhs-ecr-register.css?v=19"
 ];
 
 // Cache the essential public offline tools before activation. Keep download
