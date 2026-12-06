@@ -6,38 +6,32 @@
 --    through the existing unified offline receipt ledger (never a parallel store).
 DO $$
 DECLARE
-  constraint_name text;
+  rec record;
 BEGIN
-  SELECT c.conname INTO constraint_name
-  FROM pg_constraint c
-  JOIN pg_class t ON t.oid = c.conrelid
-  WHERE t.relname = 'offline_sync_receipts'
-    AND c.contype = 'c'
-    AND pg_get_constraintdef(c.oid) ILIKE '%operation_type%'
-    AND pg_get_constraintdef(c.oid) ILIKE '%STUDENT_OFFLINE_QR%'
-  LIMIT 1;
-
-  IF constraint_name IS NOT NULL THEN
-    EXECUTE format('ALTER TABLE offline_sync_receipts DROP CONSTRAINT %I', constraint_name);
-  END IF;
-
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint c
+  FOR rec IN
+    SELECT c.conname
+    FROM pg_constraint c
     JOIN pg_class t ON t.oid = c.conrelid
-    WHERE t.relname = 'offline_sync_receipts'
-      AND c.conname = 'offline_sync_receipts_operation_type_check'
-  ) THEN
-    ALTER TABLE offline_sync_receipts
-      ADD CONSTRAINT offline_sync_receipts_operation_type_check
-      CHECK (operation_type IN (
-        'QR_SCAN',
-        'MANUAL_MARKS',
-        'REGISTER_SIGNOFF',
-        'GATE_OBSERVATION',
-        'STUDENT_OFFLINE_QR',
-        'JHS_ECR_ACTIVITY'
-      ));
-  END IF;
+    JOIN pg_namespace n ON n.oid = t.relnamespace
+    WHERE n.nspname = 'public'
+      AND t.relname = 'offline_sync_receipts'
+      AND c.contype = 'c'
+      AND pg_get_constraintdef(c.oid) ILIKE '%operation_type%'
+  LOOP
+    EXECUTE format('ALTER TABLE public.offline_sync_receipts DROP CONSTRAINT %I', rec.conname);
+  END LOOP;
+
+  ALTER TABLE public.offline_sync_receipts
+    ADD CONSTRAINT offline_sync_receipts_operation_type_check
+    CHECK (operation_type IN (
+      'QR_SCAN',
+      'MANUAL_MARKS',
+      'REGISTER_SIGNOFF',
+      'GATE_OBSERVATION',
+      'STUDENT_OFFLINE_QR',
+      'LUNCH_OFFLINE_QR',
+      'JHS_ECR_ACTIVITY'
+    ));
 END $$;
 
 -- 2. Fix multi-day mid-day suspension cutoffs: suspension_start applies ONLY on
