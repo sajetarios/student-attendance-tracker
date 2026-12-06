@@ -1152,6 +1152,16 @@ html body.student-portal-body #studentProfileCard .student-profile-settings-body
   padding-top: 8px;
 }
 
+/* Bare header containment guard for narrow viewports (e.g. 320px standalone checks) */
+body.portal-page .student-header,
+body.portal-page .student-header .student-welcome-lead,
+body.portal-page .student-header .student-actions {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  flex-wrap: wrap;
+}
+
 /* ==========================================================================
    6. Attendance Overview Metric Cards (Clean Neutral + Subtle Accents)
    ========================================================================== */
@@ -1165,19 +1175,14 @@ html body.portal-page.student-portal-body .student-summary-grid:has(#studentPend
   grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
 }
 
-/* Override attendigo-signature.css heavy pastel backgrounds cleanly while preserving [hidden] */
+/* Override attendigo-signature.css heavy pastel backgrounds cleanly while preserving [hidden]
+   and leaving attendigo-metric-icons.css grid geometry intact for direct-child icon cards. */
 html body.portal-page.student-portal-body .student-summary-grid > .student-summary-item:not([hidden]),
 html body.portal-page.student-portal-body .student-summary-grid > .student-summary-item:not([hidden]):nth-child(4n+1),
 html body.portal-page.student-portal-body .student-summary-grid > .student-summary-item:not([hidden]):nth-child(4n+2),
 html body.portal-page.student-portal-body .student-summary-grid > .student-summary-item:not([hidden]):nth-child(4n+3),
 html body.portal-page.student-portal-body .student-summary-grid > .student-summary-item:not([hidden]):nth-child(4n+4) {
   position: relative;
-  display: flex !important;
-  flex-direction: column !important;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 16px 18px !important;
-  min-height: 112px;
   min-width: 0;
   border-radius: 16px !important;
   background: var(--sp-surface) !important;
@@ -1185,6 +1190,14 @@ html body.portal-page.student-portal-body .student-summary-grid > .student-summa
   border: 1px solid var(--sp-border) !important;
   box-shadow: var(--sp-shadow-sm) !important;
   transition: transform 0.16s var(--sp-ease), border-color 0.16s var(--sp-ease);
+}
+html body.portal-page.student-portal-body .student-summary-grid > .student-summary-item:has(> .student-summary-top):not([hidden]) {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 16px 18px !important;
+  min-height: 112px;
 }
 html body.portal-page.student-portal-body .student-summary-grid > .student-summary-item[hidden] {
   display: none !important;
@@ -1209,7 +1222,7 @@ html body.portal-page.student-portal-body .student-summary-top > span:first-chil
   padding: 0 !important;
   line-height: 1.3;
 }
-html body.portal-page.student-portal-body .student-summary-item .student-summary-icon {
+html body.portal-page.student-portal-body .student-summary-top .student-summary-icon {
   position: static !important;
   width: 36px !important;
   height: 36px !important;
@@ -1218,7 +1231,7 @@ html body.portal-page.student-portal-body .student-summary-item .student-summary
   display: grid !important;
   place-items: center !important;
 }
-html body.portal-page.student-portal-body .student-summary-item .student-summary-icon svg {
+html body.portal-page.student-portal-body .student-summary-top .student-summary-icon svg {
   width: 19px !important;
   height: 19px !important;
 }
@@ -2029,7 +2042,7 @@ html body.student-portal-body .student-bottom-nav {
   html body.portal-page.student-portal-body .student-summary-grid > #studentPendingSummaryCard:not([hidden]) {
     grid-column: 1 / -1;
   }
-  html body.student-portal-body .student-summary-item {
+  html body.student-portal-body .student-summary-item:has(> .student-summary-top) {
     padding: 14px !important;
     min-height: 98px;
   }
