@@ -82,13 +82,13 @@ function summarizeForm48({records=[],month,today,settings=null,calendar=[],offic
   const suspension=staffSuspensions.find(item=>item.date===date);
   if(suspension){
    const verifiedSlots=SLOTS.filter(slot=>isTime(slots[slot]));
-   const required=scheduled&&(suspension.cutoff||suspension.resumption)&&validHours(hours)?SLOTS.filter(slot=>(suspension.cutoff&&hours[slot]<suspension.cutoff)||(suspension.resumption&&hours[slot]>=suspension.resumption)):[];
+   const required=scheduled&&(suspension.cutoff||suspension.resumption)&&validHours(hours)?SLOTS.filter(slot=>(suspension.cutoff&&(slot.endsWith('_OUT')?hours[slot]<=suspension.cutoff:hours[slot]<suspension.cutoff))||(suspension.resumption&&hours[slot]>=suspension.resumption)):[];
    const onSite=required.filter(slot=>{
     if(leaveDay||dayLeaves.some(l=>!['AM','PM'].includes(l.leaveSession)||slot.startsWith(l.leaveSession+'_')))return false;
     const at=clockMinutes(hours[slot]);
     return !obCoverage.intervals.some(([start,end])=>slot.endsWith('_IN')?start<=at&&at<end:start<at&&at<=end);
    });
-   const reviewNeeded=offlineReview||Boolean(required.length&&authorizationConflict)||Boolean(approvedOB&&!obCoverage.precise&&required.length)||Boolean(scheduled&&suspension.cutoff&&(!validHours(hours)||scheduleConflict))||
+   const reviewNeeded=offlineReview||Boolean(required.length&&authorizationConflict)||Boolean(approvedOB&&!obCoverage.precise&&required.length)||Boolean(scheduled&&(suspension.cutoff||suspension.resumption)&&(!validHours(hours)||scheduleConflict))||
     Boolean(past&&onSite.some(slot=>!isTime(slots[slot])));
    let late=0,early=0;
    if(!approvedOB&&!scheduleConflict&&!implausibleSlot(slots,hours)){

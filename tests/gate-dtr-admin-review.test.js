@@ -29,7 +29,7 @@ test('only one unique trusted original gate event supports a DTR candidate',()=>
 });
 
 function fixture({role='SCHOOL_ADMIN',approvedOb=false,approvedLeave=false,
- closure=false,reviewed=false,untrusted=false,existing=false,insertConflict=false}={}){
+ closure=false,reviewed=false,untrusted=false,existing=false,insertConflict=false,suspended=false}={}){
  const routes=new Map(),calls=[];
  const auth=(_req,_res,next)=>next();
  const requireSchoolRoles=(...roles)=>(_req,res,next)=>
@@ -62,6 +62,7 @@ function fixture({role='SCHOOL_ADMIN',approvedOb=false,approvedLeave=false,
   if(sql.includes('FROM staff_attendance_events')&&sql.includes("event_kind='DTR_SLOT'"))
    return rows(existing?[{slot:'AM_IN',time:'06:25'}]:[]);
   if(sql.includes("details->>'sourceGateEventId'"))return rows([]);
+  if(sql.includes('personnel_suspension'))return rows(suspended?[{cutoff:null,resumption:null,arrangement:'SUSPENDED'}]:[]);
   if(sql.includes('FROM staff_missing_scan_requests'))return rows([]);
   if(sql.includes('INSERT INTO staff_attendance_events'))return rows(insertConflict?[]:[{event_id:'77777777-7777-4777-8777-777777777777'}]);
   if(sql.includes('INSERT INTO staff_attendance_audit'))return rows([]);
@@ -127,7 +128,7 @@ test('authorized approval records original server timestamp and audit in one tra
  assert.equal(f.calls.at(-2).sql,'COMMIT');
 });
 test('approved OB, leave, calendar, absence and untrusted evidence block approval',async()=>{
- for(const options of [{approvedOb:true},{approvedLeave:true},{closure:true},{reviewed:true},{untrusted:true},{existing:true}]){
+ for(const options of [{approvedOb:true},{approvedLeave:true},{closure:true},{reviewed:true},{untrusted:true},{existing:true},{suspended:true}]){
   const f=fixture(options),res=await f.invoke('POST',apply,{body:f.body});
   assert.equal(res.code,409,JSON.stringify(options));
   assert.equal(f.calls.some(x=>x.sql.startsWith('INSERT INTO')),false,JSON.stringify(options));

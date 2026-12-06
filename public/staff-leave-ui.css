@@ -279,3 +279,23 @@
 #staffLeaveDialog .leave-commutation-radios label{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
 #staffLeaveDialog .leave-commutation-radios input[type=radio]{appearance:auto;width:20px;height:20px;min-height:0;flex:0 0 20px;margin:0;padding:0;accent-color:#185b49}
 #staffLeaveDialog .leave-commutation-radios label:has(input:disabled){cursor:default;opacity:.7}
+#staffLeaveDialog .leave-close{min-width:44px;min-height:44px}
+#staffLeaveDialog .leave-btn,#staffLeaveDialog .leave-primary,#staffLeaveDialog .leave-tabs button{min-height:44px}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) #staffLeaveDialog{background:#121e2e;color:#e6eef8;box-shadow:0 24px 90px rgba(0,0,0,.62)}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) #staffLeaveDialog .leave-header,
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) #staffLeaveDialog .leave-tabs,
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) #staffLeaveDialog .leave-message{border-color:#30445b}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) #staffLeaveDialog :is(h2,h3,summary,.leave-commutation-label,label,.leave-start-application>summary){color:#edf4ff}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) #staffLeaveDialog :is(.leave-header p,.leave-help,.leave-card p,.leave-form-intro,.leave-role-guidance p,.leave-balance small,.leave-balance span,.leave-request-stat span){color:#b6c8dc}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) #staffLeaveDialog :is(.leave-card,.leave-official-records,.leave-empty,#leaveNewForm fieldset){background:#18283c;border-color:#30445b;color:#e6eef8}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) #staffLeaveDialog :is(.leave-balance,.leave-request-stat,.leave-role-guidance,.leave-credit-guidance,.leave-sick-guidance,.leave-commutation-help,.leave-attachment-help){background:#1f334a;border-color:#3b5572;color:#dce9f8}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) #staffLeaveDialog :is(.leave-balance strong,.leave-request-stat strong){color:#9ad0ff}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) #staffLeaveDialog :is(.leave-type-guidance,.leave-birthday-advice){background:#332818;border-color:#695026;color:#fde68a}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) #staffLeaveDialog :is(input,select,textarea,.leave-close,.leave-btn){background:#1c2d42;border-color:#3d536d;color:#edf4ff}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) #staffLeaveDialog select:disabled{background:#172536;color:#9eb3c9}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) #staffLeaveDialog .leave-tabs button{color:#b6c8dc}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) #staffLeaveDialog .leave-tabs button.is-active{background:#213a54;border-color:#4b78a3;color:#9cd1ff}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) #staffLeaveDialog .leave-status{background:#223449;border-color:#435c77;color:#d6e6f7}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) #staffLeaveDialog .leave-message{color:#8ce0b7}
+:is(html[data-ui-theme="dark"],html[data-theme="dark"]) #staffLeaveDialog .leave-message.is-error{color:#fda4af}
+

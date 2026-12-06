@@ -7,7 +7,7 @@ const path=require('node:path');
 const Excel=require('exceljs');
 const Zip=require('jszip');
 const labels=['Filipino','English','Mathematics','Science','Araling Panlipunan','Values Education','TLE','MAPEH','Music and Arts','Physical Education and Health'];
-const aliases=[['filipino'],['english'],['math','mathematics'],['science'],['ap','araling panlipunan'],['values education','gmrc ve','gmrc values education','ve','esp','es p','edukasyon sa pagpapakatao'],['tle','epp tle','technology and livelihood education','technology livelihood education'],['mapeh'],['music and arts','music arts'],['physical education and health','pe and health','pe health','physical education health']];
+const aliases=[['filipino'],['english'],['math','mathematics'],['science'],['ap','araling panlipunan'],['values education','gmrc','gmrc ve','gmrc values education','ve','esp','es p','edukasyon sa pagpapakatao'],['tle','epp','epp tle','technology and livelihood education','technology livelihood education'],['mapeh'],['music and arts','music arts'],['physical education and health','pe and health','pe health','physical education health']];
 function key(subject){return subject.toLowerCase().replace(/[^a-z0-9]+/g,' ').replace(/\b(?:grade|g)?\s*(?:7|8|9|10)\b/g,'').trim().replace(/\s+/g,' ');}
 const mean=xs=>xs.every(Number.isInteger)?Math.round(xs.reduce((a,b)=>a+b,0)/xs.length):null;
 function learningProgress(entries,acceptArea=()=>true){
@@ -119,7 +119,7 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
   try{
    c=await pool.connect();
    await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
-   const scope=await c.query(`SELECT s.full_name name,s.lrn,s.sex,extract(year from age(current_date,s.birth_date))::int age,
+   const scope=await c.query(`SELECT s.full_name name,s.lrn,s.sex,extract(year from age((NOW() AT TIME ZONE 'Asia/Manila')::date,s.birth_date))::int age,
      e.grade_level grade,e.section,y.school_year_label AS "year",y.start_date,y.end_date,k.school_name school,k.document_branding brand
      FROM student_enrollments e JOIN students s USING(school_id,student_id) JOIN schools k USING(school_id)
      JOIN school_years y USING(school_id,school_year_id) WHERE e.school_id=$1 AND e.school_year_id=$3 AND e.student_id=$4
@@ -135,7 +135,10 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
     if(![1,2,3].includes(q.term))fail(400,'Choose a grading period.');
     const hasTermConflict=list=>list.some(entry=>Array.isArray(entry.terms)&&Number.isInteger(entry.terms[q.term-1]));
     if(hasTermConflict(identityReview)||program==='review'||(program&&progress.review.length)||hasTermConflict(progress.review))fail(409,'Review this learner’s program and subject mappings before sharing grades.');
-    const grades=(program?progress.areas.map(a=>({subject:a.label,terms:a.terms})):entries)
+    const shareSource=progress.areas.some(a=>Number.isInteger(a.terms[q.term-1]))
+      ? progress.areas.map(a=>({subject:a.label,terms:a.terms}))
+      : entries;
+    const grades=shareSource
       .filter(a=>Number.isInteger(a.terms[q.term-1])).map(a=>({subject:a.subject,grade:a.terms[q.term-1]}));
     await shareTerm(c,req,student,grades);
    }

@@ -1645,7 +1645,7 @@
    loading=true;feedback.textContent='Loading eligible personnel…';
    try{
     const r=await fetch('/api/suspension-personnel',{credentials:'same-origin',cache:'no-store'});
-    const data=await r.json();if(!r.ok)throw Error(data.error||'Unable to load personnel.');
+    const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.error||'Unable to load personnel.');
     essential.replaceChildren();
     for(const person of data.personnel||[]){const option=new Option(person.name,person.id);option.selected=(memo.essentialIds||[]).includes(person.id);essential.add(option);}
     loaded=true;picker.ready();feedback.textContent='Choose and confirm any essential personnel who must still report.';
@@ -1672,7 +1672,7 @@
    save.disabled=true;feedback.textContent='Saving correction…';
    try{
     const r=await fetch('/api/school-memos/'+encodeURIComponent(memo.memoId)+'/correct-suspension',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-    const data=await r.json();if(!r.ok)throw Error(data.error||'Correction failed.');
+    const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.error||'Correction failed.');
     feedback.textContent=data.notice;status(data.notice);await loadMemoAdmin();void loadWorkspace();void window.AttendigoSchoolMemos?.refresh?.();
    }catch(e){feedback.textContent=errorText(e);sync();}
   });
@@ -1702,8 +1702,8 @@
       if(!date.value||!reason.value.trim()){status('Choose the first resumed date and give a reason.','error');return;}
       if(!await window.AppDialog.confirm('Restore eligible schedules beginning '+date.value+(time.value?' at '+time.value:'')+' and notify recipients?',{title:'Lift suspension',confirmText:'Lift and notify'}))return;
       save.disabled=true;
-      try{const r=await fetch('/api/school-memos/'+memo.memoId+'/resume',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({date:date.value,time:time.value,reason:reason.value})});
-       const data=await r.json();if(!r.ok)throw Error(data.error);await loadMemoAdmin();void loadWorkspace();void window.AttendigoSchoolMemos?.refresh?.();}
+      try{const r=await fetch('/api/school-memos/'+encodeURIComponent(memo.memoId)+'/resume',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({date:date.value,time:time.value,reason:reason.value})});
+       const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.error||'Unable to lift suspension.');await loadMemoAdmin();void loadWorkspace();void window.AttendigoSchoolMemos?.refresh?.();}
       catch(e){status(errorText(e),'error');}finally{save.disabled=false;}
      };lift.append(label,date,time,reason,save);actions.append(amend,lift);
  }
@@ -1811,7 +1811,7 @@
   else if(allUsers)audienceControl.value='ALL_USERS';
   audienceControl.querySelector('option[value="SCHOOL_STAFF"]').disabled=allUsers&&!(personnel&&f.scope.value==='PERSONNEL');
   if(personnel&&!picker.isReady()){
-   try{personnelOptions||=fetch('/api/suspension-personnel').then(async r=>{if(!r.ok)throw Error('Unable to load personnel');return (await r.json()).personnel;});
+   try{personnelOptions||=fetch('/api/suspension-personnel',{credentials:'same-origin',cache:'no-store'}).then(async r=>{const payload=await r.json().catch(()=>({}));if(!r.ok)throw Error(payload.error||'Unable to load personnel');return payload.personnel||[];});
     const list=await personnelOptions;if(!f.essential.options.length)for(const person of list)f.essential.add(new Option(person.name,person.id));picker.ready();
    }catch(e){personnelOptions=null;status(errorText(e),'error');}
   }
@@ -1821,6 +1821,7 @@
   if(currentRole!=='PRINCIPAL')return;
   const form=$('principalMemoForm'),feedback=$('principalMemoPublishStatus'),
     button=$('principalMemoPublish');
+  if(button.disabled)return;
   if(!form.reportValidity())return;
   const data=new FormData(form),file=data.get('document'),
     kind=String(data.get('category')),category=['SHORTENED_PERIODS','TEMPORARY_DTR'].includes(kind)?'SCHEDULE_NOTICE':kind==='EARLY_DISMISSAL'?'CLASS_SUSPENSION':kind,audience=String(data.get('audience')),
@@ -1885,8 +1886,8 @@
      'x-memo-dismissal-time':time||'','x-work-arrangement':scope==='LEARNERS'?'SUSPENDED':data.get('arrangement'),
      'x-essential-personnel':scope==='LEARNERS'?'':data.getAll('essential').join(',')});
     if(form.dataset.replaces)headers['x-replaces-memo']=form.dataset.replaces;
-    const response=await fetch('/api/school-memos',{method:'POST',headers:{...headers,'x-memo-preview':'true'},body:hasFile?file:undefined});
-    const impact=await response.json();if(!response.ok)throw Error(impact.error);
+    const response=await fetch('/api/school-memos',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{...headers,'x-memo-preview':'true'},body:hasFile?file:undefined});
+    const impact=await response.json().catch(()=>({}));if(!response.ok)throw Error(impact.error||'Unable to preview suspension impact.');
     publishMessage=(form.dataset.replaces?'Publish revised suspension':'Publish suspension')+' for '+scope.toLowerCase()+' from '+effectiveDate+
      (endDate?' through '+endDate:' until lifted')+(time?' starting at '+time+' each day':' (full days)')+
      '? '+impact.periods+' distinct scheduled classes affected'+(endDate?' during this period. ':' in the first seven days. ')+impact.personnel+' personnel covered after exemptions. '+
@@ -1895,7 +1896,7 @@
    if(teaching){
     feedback.textContent='Validating shortened timetable…';
     const check=await fetch('/api/school-memos',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{...headers,'x-memo-preview':'true'}});
-    const plan=await check.json();
+    const plan=await check.json().catch(()=>({}));
     if(!check.ok)throw Error(plan.error||'Unable to preview timetable.');
     publishMessage+=' '+plan.changedPeriods+' class/period changes across '+plan.dates.length+' date(s). Examples: '+plan.sample.map(p=>p.date+' '+p.gradeLevel+' '+p.section+' '+p.startTime+'–'+p.endTime).join('; ')+'.';
    }

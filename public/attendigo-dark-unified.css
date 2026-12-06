@@ -34,9 +34,10 @@ html[data-ui-theme="dark"] .portal-page :is(
 html[data-ui-theme="dark"] .portal-page :is(
   .student-header p,.parent-head p,.child-card p,.parent-card p,
   .student-summary-item span,.student-profile-item span,
-  .field-hint,.scope-note,.empty-cell,.student-feedback,.parent-note,
+  .field-hint,.scope-note,.empty-cell,.student-feedback:not(.error),.parent-note,
   .attendance-summary-note,.table-subtext,.muted
 ){color:var(--night-muted)!important}
+html[data-ui-theme="dark"] .portal-page .student-feedback.error{color:#fda4af!important}
 html[data-ui-theme="dark"] .portal-page :is(
   input:not([type=checkbox]):not([type=radio]):not([type=color]),
   select,textarea
@@ -56,8 +57,9 @@ html[data-ui-theme="dark"] .portal-page :is(
   background:var(--night-raised)!important;
   border-color:var(--night-border)!important;color:var(--night-text)!important;
 }
-html[data-ui-theme="dark"] .portal-page :is(.outline-button,.secondary-button):hover{
-  background:#2b4364!important;border-color:#7da8e2!important;
+html[data-ui-theme="dark"] .portal-page :is(.outline-button,.secondary-button):hover,
+html[data-ui-theme="dark"] body.portal-page :is(.student-header,.parent-head) .outline-button:hover{
+  background:#2b4364!important;border-color:#7da8e2!important;color:var(--night-text)!important;
 }
 html[data-ui-theme="dark"] .portal-page :is(
   .table-scroll,.table-scroll table,.student-table,.teacher-attendance-table
@@ -241,5 +243,10 @@ html[data-ui-theme="dark"] .portal-page :is(
 html[data-ui-theme="dark"] .portal-page :is(
  .app-dialog-button-secondary,.photo-editor-close,.guardian-tab:not(.active)
 ){background:var(--night-raised)!important;color:var(--night-text)!important;border-color:var(--night-border)!important}
-html[data-ui-theme="dark"] .manual-folio .manual-table td strong{font-size:13px}
+html[data-ui-theme="dark"] .manual-folio .manual-table td strong{font-size:16px}
 html[data-ui-theme="dark"] .manual-folio .manual-status{font-weight:850}
+html[data-ui-theme="dark"] .academic-year-row{background:var(--night-raised)!important;border-color:var(--night-border)!important;color:var(--night-text)!important}
+html[data-ui-theme="dark"] .academic-year-row small,
+html[data-ui-theme="dark"] .academic-admin-form label,
+html[data-ui-theme="dark"] .academic-enrollment-form label{color:var(--night-muted)!important}
+

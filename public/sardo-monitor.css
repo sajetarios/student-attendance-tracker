@@ -30,5 +30,5 @@
 .sardo-learner-actions button{font-size:var(--type-table);padding:7px 10px;min-height:34px}
 .sardo-blank{grid-column:1/-1;padding:22px;text-align:center;background:var(--card-muted,#f8fafc);border-radius:12px;color:var(--text-secondary,#64748b);font-size:13px}
 .sardo-footnote{color:var(--text-secondary,#64748b);font-size:var(--type-secondary);line-height:1.6;margin-top:12px}
-html[data-theme="dark"] .sardo-card,body.dark-mode .sardo-card,[data-theme="dark"] .sardo-card{--card-bg:#1a293c;--card-muted:#223348;--border-color:#394b62;--text-primary:#f3f7ff;--text-secondary:#b4c6dc}
+html[data-theme="dark"] .sardo-card,html[data-ui-theme="dark"] .sardo-card,body.dark-mode .sardo-card,[data-theme="dark"] .sardo-card{--card-bg:#1a293c;--card-muted:#223348;--border-color:#394b62;--text-primary:#f3f7ff;--text-secondary:#b4c6dc}
 @media(max-width:600px){.sardo-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.sardo-metrics>div{padding:12px}.sardo-metrics strong{font-size:22px}.sardo-toolbar{width:100%;justify-content:space-between}.sardo-learner-actions button{flex:1}}

@@ -449,8 +449,9 @@ function registerCloudSyncRoutes(app, pool, { authenticateSchoolClient, requireS
       if(rawUrl.length>500)return res.status(400).json({error:'Cloud address must be 500 characters or fewer.'});
       let parsed;try{parsed=new URL(rawUrl);}catch{return res.status(400).json({error:'Enter a valid cloud server address.'});}
       const host = parsed.hostname.toLowerCase();
+      const bareHost = host.replace(/^\[|\]$/g,'');
       const localHost=['localhost','127.0.0.1','[::1]'].includes(host);
-      const privateOrMeta = /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.|::1$|fc|fd|fe80)/i.test(host.replace(/^\[|\]$/g,''));
+      const privateOrMeta = /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.|::1$|::ffff:|fc|fd|fe80)/i.test(bareHost) || /\.(internal|local|localhost)$/i.test(bareHost);
       if(process.env.NODE_ENV==='production' && (localHost || privateOrMeta))
         return res.status(400).json({error:'Private, loopback, and metadata addresses are not allowed for cloud forwarding in production.'});
       if(!(parsed.protocol==='https:'||(parsed.protocol==='http:'&&localHost))||parsed.username||parsed.password||parsed.search||parsed.hash)return res.status(400).json({error:'Use HTTPS for remote servers. Credentials, query strings, and fragments are not allowed.'});
@@ -480,13 +481,13 @@ function registerCloudSyncRoutes(app, pool, { authenticateSchoolClient, requireS
       const payload=JSON.stringify({schoolCode:sc});
       const response=await fetch(`${config.rows[0].url.replace(/\/+$/,'')}/api/cloud-sync/health-school`,{
         method:'POST',headers:{'Content-Type':'application/json',...signedHeaders(payload, sc)},
-        body:payload,signal:AbortSignal.timeout(10000)
+        body:payload,redirect:'error',signal:AbortSignal.timeout(10000)
       });
       const body=await response.json().catch(()=>({}));
       if(!response.ok||!body.ok)return res.status(502).json({error:body.error||`Cloud server returned ${response.status}.`});
       await pool.query('UPDATE school_cloud_sync_settings SET last_success_at=NOW(),last_error=NULL WHERE school_id=$1',[req.auth.schoolId]);
       return res.json({ok:true,message:'School-scoped cloud signature verified and destination reachable.'});
-    }catch(err){return res.status(502).json({error:err.message||'Could not reach the cloud server.'});}
+    }catch(err){console.error('Cloud sync connectivity test failed:',err.message);return res.status(502).json({error:'Could not reach the configured cloud server.'});}
   });
 
   app.post('/api/cloud-sync/run', authenticateSchoolClient, requireSchoolAdmin, async (req,res)=>{

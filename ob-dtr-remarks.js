@@ -14,6 +14,13 @@ function lateBy(endAt,gateAt){
 // A missing-return exit override must not replace a possible OB return.
  // Unknown authorization data or overlapping approved requests fail closed for
  // the override, but do not prevent the ordinary verified return.
+function effectiveObEndAt(o){
+ if(o?.completionStatus==='VERIFIED'){
+  const orig=Date.parse(o.endsAt),ext=Date.parse(o.coverageEndsAt||o.completionAt||'');
+  if(Number.isFinite(ext)&&(!Number.isFinite(orig)||ext>orig))return o.coverageEndsAt||o.completionAt;
+ }
+ return o?.endsAt;
+}
 function canConfirmMissingReturnExit(history,approvedOb){
  if(!Array.isArray(history)||history.length!==2||
     history[0]?.eventType!=='TIME_IN'||history[1]?.eventType!=='TIME_OUT'||
@@ -22,7 +29,7 @@ function canConfirmMissingReturnExit(history,approvedOb){
  if(!Number.isFinite(at))return false;
  return !approvedOb.some(o=>{
   if(o.status!=null&&o.status!=='APPROVED')return false;
-  const start=Date.parse(o.startsAt),end=Date.parse(o.endsAt);
+  const start=Date.parse(o.startsAt),end=Date.parse(effectiveObEndAt(o));
   if(!Number.isFinite(start)||!Number.isFinite(end)||start>=end)return true;
   return at>=start-15*60000&&at<end;
  });
@@ -31,9 +38,10 @@ function canConfirmMissingReturnExit(history,approvedOb){
 // arrival alone is not proof of a completed OB trip. One pair belongs to one
 // request; ambiguous intervals or competing early departures remain unpaired.
 function pairObGateMovements(approvedOb=[],physicalGate=[]){
- const requests=approvedOb.filter(o=>o.status==null||o.status==='APPROVED').map(o=>({
-  ob:o,start:Date.parse(o.startsAt),end:Date.parse(o.endsAt)
- })).filter(x=>Number.isFinite(x.start)&&Number.isFinite(x.end)&&x.start<x.end);
+ const requests=approvedOb.filter(o=>o.status==null||o.status==='APPROVED').map(o=>{
+  const effectiveEnd=effectiveObEndAt(o);
+  return {ob:o,effectiveEnd,start:Date.parse(o.startsAt),end:Date.parse(effectiveEnd)};
+ }).filter(x=>Number.isFinite(x.start)&&Number.isFinite(x.end)&&x.start<x.end);
  const events=physicalGate.filter(g=>['TIME_IN','TIME_OUT'].includes(g.eventType)&&
   Number.isFinite(Date.parse(g.occurredAt))&&g.schoolDate===dateInManila(g.occurredAt))
   .sort((a,b)=>Date.parse(a.occurredAt)-Date.parse(b.occurredAt));
@@ -58,7 +66,7 @@ function pairObGateMovements(approvedOb=[],physicalGate=[]){
   const next=events[i+1];
   // Do not call a next-day ordinary arrival an OB return for a same-day trip.
   const returnEvent=next?.eventType==='TIME_IN'&&Date.parse(next.occurredAt)>at&&
-   dateInManila(next.occurredAt)<=dateInManila(request.ob.endsAt)&&
+   dateInManila(next.occurredAt)<=dateInManila(request.effectiveEnd)&&
    // A later calendar day's arrival after OB ended cannot establish its return.
    (dateInManila(next.occurredAt)===dateInManila(exit.occurredAt)||Date.parse(next.occurredAt)<=request.end)?next:null;
   const entry={exit:exit.occurredAt,return:returnEvent?.occurredAt||null,
@@ -76,11 +84,12 @@ function buildObDtrRemarks(date,approvedOb=[],physicalGate=[],now=Date.now()){
  const paired=pairObGateMovements(approvedOb,physicalGate);
  return approvedOb.filter(ob=>{
   if(ob.status&&ob.status!=='APPROVED')return false;
-  const start=Date.parse(ob.startsAt),end=Date.parse(ob.completionStatus==='VERIFIED'?(ob.coverageEndsAt||ob.endsAt):ob.endsAt);
+  const start=Date.parse(ob.startsAt),end=Date.parse(effectiveObEndAt(ob));
   return Number.isFinite(start)&&Number.isFinite(end)&&start<dayEnd&&end>dayStart;
  }).map(ob=>{
-  const start=Date.parse(ob.startsAt),end=Date.parse(ob.endsAt);
-  const startDate=dateInManila(ob.startsAt),endDate=dateInManila(ob.endsAt);
+  const effectiveEnd=effectiveObEndAt(ob);
+  const start=Date.parse(ob.startsAt),end=Date.parse(effectiveEnd);
+  const startDate=dateInManila(ob.startsAt),endDate=dateInManila(effectiveEnd);
   const sameDay=startDate===date&&endDate===date;
   const isFinalDay=endDate===date;
   // A later gate arrival is a verified movement, not proof of OB completion.

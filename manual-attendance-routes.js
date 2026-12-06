@@ -1,7 +1,11 @@
 'use strict';
 const {queueCloudOperation} = require('./cloud-mixed-operations');
 const {checkServerClassSchedulePolicy} = require('./attendance-schedule-policy');
-const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value+'T00:00:00Z'));
+const validDate = value => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const ms = Date.parse(value + 'T00:00:00Z');
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
+};
 function registerManualAttendanceRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles}) {
  const auth=[authenticateSchoolClient,requireSchoolRoles('TEACHER')];
  async function authorizedPeriod(client,req,periodId,date) {
@@ -11,7 +15,7 @@ function registerManualAttendanceRoutes(app,pool,{authenticateSchoolClient,requi
         AND (
           EXISTS(SELECT 1 FROM teacher_period_assignments a WHERE a.school_id=p.school_id AND a.period_id=p.period_id AND a.teacher_user_id=$3)
           OR EXISTS(SELECT 1 FROM teacher_period_substitutions ts WHERE ts.school_id=p.school_id AND ts.period_id=p.period_id AND ts.substitute_teacher_user_id=$3 AND ts.status='ACTIVE' AND $4::date BETWEEN ts.start_date AND ts.end_date)
-          OR EXISTS(SELECT 1 FROM schedule_day_adjustments da WHERE da.school_id=p.school_id AND da.period_id=p.period_id AND da.teacher_user_id=$3 AND da.school_date=$4::date)
+          OR EXISTS(SELECT 1 FROM schedule_day_adjustments da WHERE da.school_id=p.school_id AND da.period_id=p.period_id AND da.teacher_user_id=$3 AND da.school_date=$4::date AND da.adjustment_type<>'CANCEL' AND COALESCE(da.coverage_ack_status,'ACCEPTED') NOT IN ('PENDING','DECLINED'))
           OR EXISTS(SELECT 1 FROM class_adviser_assignments ca WHERE ca.school_id=p.school_id AND ca.adviser_user_id=$3 AND ca.grade_level=p.grade_level AND ca.section=p.section)
         )`,[req.auth.schoolId,periodId,req.auth.userId,date]);
    return q.rows[0]||null;

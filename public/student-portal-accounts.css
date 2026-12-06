@@ -67,12 +67,10 @@
  #studentAccountsView .sap-table-scroll{max-height:440px}
  #studentAccountsView .sap-bulk-toolbar button{margin-left:0}
 }
-@media(prefers-color-scheme:dark){
- body.dark-mode #studentAccountsView .sap-table th,body[data-theme=dark] #studentAccountsView .sap-table th{background:#263c5c;color:#d2deee}
- body.dark-mode #studentAccountsView .sap-table tbody tr:hover,body[data-theme=dark] #studentAccountsView .sap-table tbody tr:hover{background:#243b56}
- body.dark-mode #studentAccountsView .sap-bulk-toolbar,body[data-theme=dark] #studentAccountsView .sap-bulk-toolbar{background:#263a5c;color:#e3efff;border-color:#526c8c}
- body.dark-mode #studentAccountsView .sap-action,body[data-theme=dark] #studentAccountsView .sap-action{background:#30486b;color:#eaf4ff;border-color:#58749e}
-}
+:is(body.dark-mode,body[data-theme=dark],html[data-theme=dark],html[data-ui-theme="dark"]) #studentAccountsView .sap-table th{background:#263c5c;color:#d2deee}
+:is(body.dark-mode,body[data-theme=dark],html[data-theme=dark],html[data-ui-theme="dark"]) #studentAccountsView .sap-table tbody tr:hover{background:#243b56}
+:is(body.dark-mode,body[data-theme=dark],html[data-theme=dark],html[data-ui-theme="dark"]) #studentAccountsView .sap-bulk-toolbar{background:#263a5c;color:#e3efff;border-color:#526c8c}
+:is(body.dark-mode,body[data-theme=dark],html[data-theme=dark],html[data-ui-theme="dark"]) #studentAccountsView .sap-action{background:#30486b;color:#eaf4ff;border-color:#58749e}
 
 /* Teachers can select learners to request access; only admins can issue credentials. */
 #studentAccountsView .sap-table input[data-sap-select],#studentAccountsView #sapSelectAll{width:19px;height:19px;accent-color:#1766c3;cursor:pointer}
