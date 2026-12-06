@@ -1,7 +1,7 @@
 'use strict';
 const crypto=require('node:crypto');
 const {rollbackTransaction,logSecurityError}=require('./auth-security');
-const {components,breakdown}=require('./public/jhs-grade-policy');
+const {components,breakdown,evaluateSubmissionReadiness}=require('./public/jhs-grade-policy');
 const {loadSubjectEvidence,resolveLedgerKey}=require('./academic-subject-identity');
 const OP_ID=/^[A-Za-z0-9_.:-]{8,160}$/;
 const englishGroup=[20,50,30],practicalGroup=[20,60,20];
@@ -108,9 +108,22 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    const key=[...rosterArgs,recordMatch.subject,row.dept,term];
    const rec=recordMatch.row||{activities:[],revision:0,submitted:null};
    if(req.method==='GET'){
-    const details=row.teaches?Object.fromEntries(roster.map(s=>[s.id,breakdown(rec.activities,s.id,weights)])):{};
+    const teacherActivities=row.teaches?rec.activities:[];
+    const details=row.teaches?Object.fromEntries(roster.map(s=>[s.id,breakdown(teacherActivities,s.id,weights)])):{};
     const grades=Object.fromEntries(Object.entries(details).map(([id,d])=>[id,d?.grade??null]));
-    return await done({roster,weights,revision:rec.revision,activities:row.teaches?rec.activities:[],submitted:rec.submitted,grades,details,catalogSubjectId:recordMatch.id,canonicalSubjectName:recordMatch.subject,policyVersion});
+    const readiness=row.teaches?evaluateSubmissionReadiness({roster,activities:teacherActivities,weights,submitted:rec.submitted}):null;
+    let enrollmentDiagnostics=null;
+    if(row.teaches&&!roster.length){
+     try{
+      const diag=(await c.query(`SELECT
+       count(*) FILTER (WHERE e.school_year_id=$2 AND e.grade_level=$3 AND e.section=$4 AND (e.enrollment_status<>'ENROLLED' OR NOT s.active))::int AS "nonEnrolledInSection",
+       count(*) FILTER (WHERE e.school_year_id<>$2 AND e.grade_level=$3 AND e.section=$4 AND e.enrollment_status='ENROLLED' AND s.active)::int AS "enrolledOtherYear"
+       FROM student_enrollments e JOIN students s USING(school_id,student_id)
+       WHERE e.school_id=$1`,rosterArgs)).rows[0];
+      if(diag)enrollmentDiagnostics={enrolledCount:0,nonEnrolledInSection:Number(diag.nonEnrolledInSection)||0,enrolledOtherYear:Number(diag.enrolledOtherYear)||0};
+     }catch{}
+    }
+    return await done({roster,weights,revision:rec.revision,activities:teacherActivities,submitted:rec.submitted,grades,details,readiness,...(enrollmentDiagnostics?{enrollmentDiagnostics}:{}),catalogSubjectId:recordMatch.id,canonicalSubjectName:recordMatch.subject,policyVersion});
    }
    const operationId=typeof q.operationId==='string'&&q.operationId.trim()?q.operationId.trim():null;
    if(operationId&&!OP_ID.test(operationId))reject(400,'Invalid offline operation identifier.');
@@ -138,6 +151,8 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    if(rec.submitted||q.revision!==rec.revision)reject(409,'This record changed or was submitted. Reopen it to review.',rec.submitted?'POLICY_CONFLICT':'REVISION_CONFLICT');
    if(q.submit){
     if(!roster.length||!weights)reject(400,'A confirmed grading rule and enrolled learners are required.');
+    const submitReadiness=evaluateSubmissionReadiness({roster,activities:rec.activities,weights,submitted:rec.submitted});
+    if(!submitReadiness.ready)reject(400,'Complete every component and learner score before submitting.');
     rec.submitted=Object.fromEntries(roster.map(s=>[s.id,calculate(rec.activities,s.id,weights)]));
     if(Object.values(rec.submitted).includes(null))reject(400,'Complete every component and learner score before submitting.');
    }else{

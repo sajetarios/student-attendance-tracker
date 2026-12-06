@@ -6,8 +6,11 @@ function hundredths(value){
  const scaled=value*100;
  return Math.round(scaled+Number.EPSILON*scaled);
 }
+function validWeights(w){
+ return Array.isArray(w)&&w.length===3&&w.every(n=>Number.isInteger(n)&&n>0)&&w.reduce((a,b)=>a+b,0)===100;
+}
 function breakdown(activities,id,w,{omitST2=false}={}){
- if(!Array.isArray(w)||w.length!==3||!w.every(n=>Number.isInteger(n)&&n>0)||w.reduce((a,b)=>a+b,0)!==100||!Array.isArray(activities)||omitST2&&activities.some(a=>a?.kind===3))return null;
+ if(!validWeights(w)||!Array.isArray(activities)||omitST2&&activities.some(a=>a?.kind===3))return null;
  const totals=components.map(()=>[0,0]);
  for(const a of activities){
   if(!a||!Number.isInteger(a.kind)||!components[a.kind]||!Number.isFinite(a.max)||a.max<=0||!a.scores||typeof a.scores!=='object'||Array.isArray(a.scores)||!Object.hasOwn(a.scores,id))return null;
@@ -29,5 +32,98 @@ function breakdown(activities,id,w,{omitST2=false}={}){
  const grade=initial>=7000?Math.min(100,75+Math.floor((initial-7000)/118)):60+lower.filter(x=>initial>=x).length-1;
  return {totals,points,initialGrade,grade};
 }
- return Object.freeze({components,breakdown});
+// Shared authoritative submission-readiness validator used by both backend (jhs-ecr.js) and frontend (jhs-ecr-ui.js).
+// Legitimate zero scores (0) are valid completed entries and are never treated as missing.
+function evaluateSubmissionReadiness({roster=[],activities=[],weights=null,submitted=null}={}){
+ const learners=Array.isArray(roster)?roster:[];
+ const acts=Array.isArray(activities)?activities:[];
+ const hasRoster=learners.length>0;
+ const hasWeights=validWeights(weights);
+ const missingKinds=components
+  .map((name,kind)=>({kind,name}))
+  .filter(({kind})=>!acts.some(a=>a&&a.kind===kind));
+ const invalidMaxActivities=acts.filter(a=>!a||!Number.isFinite(a.max)||a.max<=0||a.max>100000);
+ const scoreGaps=[];
+ if(hasRoster&&acts.length){
+  for(const a of acts){
+   let missingCount=0,invalidCount=0;
+   const map=a&&a.scores&&typeof a.scores==='object'&&!Array.isArray(a.scores)?a.scores:null;
+   for(const s of learners){
+    if(!map||!Object.hasOwn(map,s.id)){missingCount++;continue;}
+    const score=map[s.id];
+    if(!Number.isFinite(score)||score<0||(Number.isFinite(a.max)&&a.max>0&&score>a.max))invalidCount++;
+   }
+   if(missingCount||invalidCount){
+    scoreGaps.push({id:a.id??null,title:a.title||components[a.kind]||'Assessment',kind:a.kind,missingCount,invalidCount});
+   }
+  }
+ }
+ const scoresApplicable=hasRoster&&acts.length>0;
+ const gradesApplicable=hasRoster&&hasWeights&&missingKinds.length===0&&invalidMaxActivities.length===0&&scoreGaps.length===0;
+ const ungradedIds=gradesApplicable
+  ?learners.filter(s=>breakdown(acts,s.id,weights)?.grade==null).map(s=>s.id)
+  :[];
+ const checks=[
+  {
+   key:'enrollment',
+   label:'Enrolled learners',
+   category:'enrollment',
+   status:hasRoster?'complete':'incomplete',
+   count:learners.length
+  },
+  {
+   key:'grading_rule',
+   label:'Approved grading configuration',
+   category:'restriction',
+   status:hasWeights?'complete':'incomplete'
+  },
+  {
+   key:'assessments',
+   label:'Required assessments',
+   category:'assessments',
+   status:missingKinds.length===0?'complete':'incomplete',
+   missingKinds
+  },
+  {
+   key:'max_scores',
+   label:'Valid maximum scores',
+   category:'assessments',
+   status:acts.length===0?'inapplicable':invalidMaxActivities.length===0?'complete':'incomplete',
+   invalidCount:invalidMaxActivities.length
+  },
+  {
+   key:'learner_scores',
+   label:'Learner score entries',
+   category:'scores',
+   status:!scoresApplicable?'inapplicable':scoreGaps.length===0?'complete':'incomplete',
+   gaps:scoreGaps
+  },
+  {
+   key:'term_grades',
+   label:'Calculated term grades',
+   category:'restriction',
+   status:!gradesApplicable?'inapplicable':ungradedIds.length===0?'complete':'incomplete',
+   ungradedCount:ungradedIds.length
+  }
+ ];
+ const applicable=checks.filter(c=>c.status!=='inapplicable');
+ const completedCount=applicable.filter(c=>c.status==='complete').length;
+ const applicableCount=applicable.length;
+ const incompleteCount=checks.filter(c=>c.status==='incomplete').length;
+ const progressPercent=applicableCount?Math.round((completedCount/applicableCount)*100):0;
+ const isSubmitted=Boolean(submitted);
+ const ready=!isSubmitted&&hasRoster&&hasWeights&&incompleteCount===0;
+ const status=isSubmitted?'SUBMITTED':ready?'READY':'DRAFT';
+ return {
+  status,
+  ready,
+  submitted:isSubmitted,
+  completedCount,
+  applicableCount,
+  incompleteCount,
+  progressPercent,
+  checks
+ };
+}
+ return Object.freeze({components,breakdown,evaluateSubmissionReadiness});
 });
