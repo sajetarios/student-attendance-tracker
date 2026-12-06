@@ -160,19 +160,21 @@ function describeObGateMovement(approvedOb=[],history=[],movement){
  return matches.length===1?matches[0]:null;
 }
 async function loadObGateContext(client,{schoolId,staffUserId,schoolDate,history,movement}){
- const result=await client.query(`SELECT request_id AS "requestId",starts_at AS "startsAt",ends_at AS "endsAt",status
+ const result=await client.query(`SELECT request_id AS "requestId",starts_at AS "startsAt",
+   CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END AS "endsAt",status
   FROM staff_official_business_requests WHERE school_id=$1 AND staff_user_id=$2 AND status='APPROVED'
    AND starts_at < (($3::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Manila')
-   AND ends_at > ($3::date::timestamp AT TIME ZONE 'Asia/Manila')`,[schoolId,staffUserId,schoolDate]);
+   AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) > ($3::date::timestamp AT TIME ZONE 'Asia/Manila')`,[schoolId,staffUserId,schoolDate]);
  return describeObGateMovement(result.rows,history,{...movement,schoolDate});
 }
 // Gatekeeper-only, read-only context for the compact identity dialog.
  // Keep display separate from attendance writes; a schedule alone never proves a departure.
 async function loadGateObDisplay(client,{schoolId,staffUserId,schoolDate,history,movement}){
- const result=await client.query(`SELECT request_id AS "requestId",starts_at AS "startsAt",ends_at AS "endsAt",status,purpose,destination
+ const result=await client.query(`SELECT request_id AS "requestId",starts_at AS "startsAt",
+   CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END AS "endsAt",status,purpose,destination
   FROM staff_official_business_requests WHERE school_id=$1 AND staff_user_id=$2 AND status='APPROVED'
    AND starts_at < (($3::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Manila')
-   AND ends_at > ($3::date::timestamp AT TIME ZONE 'Asia/Manila')
+   AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END) > ($3::date::timestamp AT TIME ZONE 'Asia/Manila')
   ORDER BY starts_at,request_id`,[schoolId,staffUserId,schoolDate]);
  const requests=result.rows.filter(o=>o.status==='APPROVED');
  const context=describeObGateMovement(requests,history,{...movement,schoolDate});

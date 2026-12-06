@@ -1,14 +1,18 @@
 'use strict';
+const crypto=require('node:crypto');
 const {rollbackTransaction,logSecurityError}=require('./auth-security');
 const {components,breakdown}=require('./public/jhs-grade-policy');
 const {loadSubjectEvidence,resolveLedgerKey}=require('./academic-subject-identity');
+const OP_ID=/^[A-Za-z0-9_.:-]{8,160}$/;
 const englishGroup=[20,50,30],practicalGroup=[20,60,20];
 const learningAreas=[
  ['English',englishGroup],['Filipino',englishGroup],['Mathematics',englishGroup,['Math']],
  ['Science',englishGroup],['Araling Panlipunan',englishGroup,['AP']],
  ['Values Education',englishGroup,['VE']],['GMRC',englishGroup],
  ['TLE',practicalGroup,['Technology and Livelihood Education']],['EPP',practicalGroup],
- ['MAPEH',practicalGroup]
+ ['MAPEH',practicalGroup],
+ ['Music and Arts',practicalGroup,['Music & Arts']],
+ ['Physical Education and Health',practicalGroup,['PE and Health','PE & Health']]
 ].map(([name,weights,aliases=[]])=>({name,weights,aliases}));
 function standardArea(subject){
  const name=subject.trim().toLowerCase().replace(/\s*(?:grade\s*)?(?:7|8|9|10)$/,'').trim();
@@ -51,10 +55,17 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    const done=async data=>{await c.query('COMMIT');res.set('Cache-Control','private, no-store').json(data);};
    if(req.path.endsWith('/classes'))return await done({year,classes,components,head,learningAreas:head?learningAreas.map(({name,weights})=>({name,weights})):undefined});
    const q=req.method==='GET'?req.query:req.body;
-   const reject=(status,message)=>{throw Object.assign(new Error(message),{status});};
+   const reject=(status,message,errorCode=null)=>{throw Object.assign(new Error(message),{status,errorCode});};
    if(!q||typeof q!=='object'||Array.isArray(q))reject(400,'Select a class and grading period.');
-   const matches=classes.filter(r=>r.grade===q.grade&&r.section===q.section&&r.subject===q.subject&&r.dept===q.dept&&(!q.subjectId||r.subjectId===q.subjectId));
-   if(matches.length>1)reject(409,'More than one catalog subject matches this class. Refresh and select the correct subject.');
+   let matches=classes.filter(r=>r.grade===q.grade&&r.section===q.section&&r.subject===q.subject&&r.dept===q.dept&&(!q.subjectId||r.subjectId===q.subjectId));
+   if(!matches.length&&q.subjectId){
+    const renamed=classes.filter(r=>r.grade===q.grade&&r.section===q.section&&r.dept===q.dept&&r.subjectId===q.subjectId);
+    if(renamed.length===1){
+     if(req.method==='POST')reject(409,'This subject was renamed to "'+renamed[0].subject+'". Refresh the class record before saving.','POLICY_CONFLICT');
+     matches=renamed;
+    }
+   }
+   if(matches.length>1)reject(409,'More than one catalog subject matches this class. Refresh and select the correct subject.','POLICY_CONFLICT');
    const row=matches[0];
    const term=Number(q.term);
    if(!year||year.id!==q.year||!row||![1,2,3].includes(term))reject(403,'Refresh and select an assigned class in the active school year.');
@@ -72,11 +83,12 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    const rule=ruleMatch.row,ruleKey=[schoolId,year.id,row.grade,ruleMatch.subject,row.dept];
    const standardMatches=[...new Map(ruleMatch.names.map(name=>standardArea(name)).filter(Boolean).map(area=>[area.name,area])).values()];
    const defaultArea=standardMatches.length===1?standardMatches[0]:null;
+   const policyVersion=year.start===2026?'DO-015-2026':null;
    const weights=year.start===2026?(rule?.weights||defaultArea?.weights||null):null;
    // Serialize academic writes with the existing catalog rename transaction.
    if(req.method==='POST'&&ruleMatch.id){
     const locked=await c.query('SELECT subject_id FROM school_subjects WHERE school_id=$1 AND department_id=$2 AND subject_id=$3 FOR SHARE',[schoolId,row.dept,ruleMatch.id]);
-    if(!locked.rowCount)reject(409,'The subject changed. Refresh before saving.');
+    if(!locked.rowCount)reject(409,'The subject changed. Refresh before saving.','POLICY_CONFLICT');
    }
    if(head){
     if(req.method==='POST'){
@@ -88,7 +100,7 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
      return await done({weights:chosen.weights,ruleName:chosen.name,guideline:chosen.source});
     }
     return await done({weights,ruleName:rule?(rule.rule_name||'Previously confirmed rule'):defaultArea?.name,
-     guideline:rule?rule.guideline:'DepEd Order No. 015, s. 2026'});
+     guideline:rule?rule.guideline:defaultArea?'DepEd Order No. 015, s. 2026':null});
    }
    const roster=await loadRoster();
    const recordRows=(await c.query('SELECT subject,activities,revision,submitted FROM jhs_class_records WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND section=$4 AND department_id=$5 AND term=$6',[...rosterArgs,row.dept,term])).rows;
@@ -98,9 +110,32 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    if(req.method==='GET'){
     const details=row.teaches?Object.fromEntries(roster.map(s=>[s.id,breakdown(rec.activities,s.id,weights)])):{};
     const grades=Object.fromEntries(Object.entries(details).map(([id,d])=>[id,d?.grade??null]));
-    return await done({roster,weights,revision:rec.revision,activities:row.teaches?rec.activities:[],submitted:rec.submitted,grades,details});
+    return await done({roster,weights,revision:rec.revision,activities:row.teaches?rec.activities:[],submitted:rec.submitted,grades,details,catalogSubjectId:recordMatch.id,canonicalSubjectName:recordMatch.subject,policyVersion});
    }
-   if(rec.submitted||q.revision!==rec.revision)reject(409,'This record changed or was submitted. Reopen it to review.');
+   const operationId=typeof q.operationId==='string'&&q.operationId.trim()?q.operationId.trim():null;
+   if(operationId&&!OP_ID.test(operationId))reject(400,'Invalid offline operation identifier.');
+   if((q.offlineDraft===true||operationId)&&q.submit)reject(400,'Official grade submission requires an online connection and cannot be queued offline.');
+   if(q.policyVersion!==undefined&&q.policyVersion!==policyVersion)reject(409,'Grading policy changed since this draft was captured. Reopen the record before saving.','POLICY_CONFLICT');
+   let payloadHash=null;
+   if(operationId){
+    payloadHash=crypto.createHash('sha256').update(JSON.stringify({
+     year:year.id,grade:row.grade,section:row.section,subject:recordMatch.subject,dept:row.dept,term,
+     revision:q.revision,activity:q.activity||null
+    })).digest('hex');
+    const existingReceipt=await c.query(
+     `SELECT receipt_id AS "receiptId",actor_type AS "actorType",actor_id AS "actorId",
+             operation_type AS "operationType",payload_sha256 AS "payloadSha256",outcome
+      FROM offline_sync_receipts WHERE school_id=$1 AND operation_id=$2`,
+     [schoolId,operationId]);
+    if(existingReceipt.rowCount){
+     const rcp=existingReceipt.rows[0];
+     if(rcp.actorType!=='SCHOOL_USER'||rcp.actorId!==String(userId)||rcp.operationType!=='JHS_ECR_ACTIVITY'||rcp.payloadSha256!==payloadHash){
+      reject(409,'Offline operation ID was reused for a different academic draft.','OPERATION_ID_CONFLICT');
+     }
+     return await done({saved:true,duplicate:true,receiptId:rcp.receiptId,revision:rec.revision});
+    }
+   }
+   if(rec.submitted||q.revision!==rec.revision)reject(409,'This record changed or was submitted. Reopen it to review.',rec.submitted?'POLICY_CONFLICT':'REVISION_CONFLICT');
    if(q.submit){
     if(!roster.length||!weights)reject(400,'A confirmed grading rule and enrolled learners are required.');
     rec.submitted=Object.fromEntries(roster.map(s=>[s.id,calculate(rec.activities,s.id,weights)]));
@@ -129,16 +164,30 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
     }
     for(const id of Object.keys(a.scores))followUp.delete(id);
     const retained=Object.fromEntries(Object.entries(previous?.scores||{}).filter(([id])=>!ids.has(id)));
-    if(Object.keys(retained).length&&previous&&(previous.kind!==a.kind||previous.max!==a.max))reject(409,'This activity contains historical learner scores. Keep its assessment component and highest possible score unchanged.');
+    if(Object.keys(retained).length&&previous&&(previous.kind!==a.kind||previous.max!==a.max))reject(409,'This activity contains historical learner scores. Keep its assessment component and highest possible score unchanged.','POLICY_CONFLICT');
     rec.activities=rec.activities.filter(x=>x.id!==a.id).concat({id:a.id,title:a.title.trim(),kind:a.kind,max:a.max,followUp:Object.fromEntries(followUp),scores:{...retained,...a.scores}});
    }
-   const saved=await c.query(`INSERT INTO jhs_class_records VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,$9) ON CONFLICT(school_id,year_id,grade,section,subject,department_id,term) DO UPDATE SET revision=jhs_class_records.revision+1,activities=excluded.activities,submitted=excluded.submitted WHERE jhs_class_records.revision=$10`,[...key,JSON.stringify(rec.activities),rec.submitted&&JSON.stringify(rec.submitted),rec.revision]);
-   if(!saved.rowCount)reject(409,'Another change was saved. Reopen the record.');
-   await done({saved:true});
+   const saved=await c.query(`INSERT INTO jhs_class_records VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,$9) ON CONFLICT(school_id,year_id,grade,section,subject,department_id,term) DO UPDATE SET revision=jhs_class_records.revision+1,activities=excluded.activities,submitted=excluded.submitted WHERE jhs_class_records.revision=$10 RETURNING revision`,[...key,JSON.stringify(rec.activities),rec.submitted&&JSON.stringify(rec.submitted),rec.revision]);
+   if(!saved.rowCount)reject(409,'Another change was saved. Reopen the record.','REVISION_CONFLICT');
+   let receiptId=null;
+   if(operationId){
+    const recRow=await c.query(
+     `INSERT INTO offline_sync_receipts(school_id,operation_id,actor_type,actor_id,operation_type,payload_sha256,outcome,details)
+      VALUES($1,$2,'SCHOOL_USER',$3,'JHS_ECR_ACTIVITY',$4,'ACCEPTED',$5::jsonb)
+      RETURNING receipt_id AS "receiptId"`,
+     [schoolId,operationId,String(userId),payloadHash,JSON.stringify({
+      year:year.id,grade:row.grade,section:row.section,subject:recordMatch.subject,dept:row.dept,term,
+      subjectId:recordMatch.id||null,revision:saved.rows[0]?.revision??(rec.revision+1)
+     })]);
+    receiptId=recRow.rows[0]?.receiptId||null;
+   }
+   await done({saved:true,revision:saved.rows[0]?.revision??(rec.revision+1),...(receiptId?{receiptId}:{})});
   }catch(e){
    if(!c)return res.status(503).json({error:'Class records are temporarily unavailable. Reconnect and reopen this record before retrying.'});
    c=await rollbackTransaction(c);
-   const conflict=['40001','23505'].includes(e.code);if(!e.status&&!conflict)logSecurityError('JHS ECR',e);res.status(e.status||(conflict?409:500)).json({error:e.status?e.message:conflict?'Another change was saved. Reopen the record.':'Could not load or save this class record.'});
+   const conflict=['40001','23505'].includes(e.code);if(!e.status&&!conflict)logSecurityError('JHS ECR',e);
+   const errorCode=e.errorCode||(conflict?'REVISION_CONFLICT':undefined);
+   res.status(e.status||(conflict?409:500)).json({error:e.status?e.message:conflict?'Another change was saved. Reopen the record.':'Could not load or save this class record.',...(errorCode?{code:errorCode}:{})});
   }finally{c?.release();}
  }
  app.get('/api/jhs-ecr/classes',...auth,handler);

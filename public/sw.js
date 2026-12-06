@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v557-academic-identity";
+const CACHE = "attendigo-v558-comprehensive-refinement";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -257,7 +257,6 @@ const SHELL = [
   "/campus-location-ui.css?v=1",
   "/principal-dashboard.css?v=18",
   "/principal-dashboard.css?v=19",
-  "/school-memos.css?v=1",
   "/school-memo-banner.js?v=9",
   "/school-memo-banner.js?v=11",
   "/school-memo-banner.css?v=9",
@@ -654,7 +653,7 @@ self.addEventListener("fetch", event => {
   // Keep scheduling and shared notification UI fresh without breaking offline operation.
   // Notifications change often; always prefer online JS/CSS to avoid old large-text layouts.
   // Unlike cache-first general assets, these role-critical resources prefer the deployed version.
-  if (['/universal-notifications.js','/universal-notifications.css','/portal.js','/offline-attendance.js','/attendance-sync-center.js','/attendigo-help.css','/attendigo-help-guide.js','/platform-help-center.js','/attendigo-help-topics.js','/missing-scan-ui.js','/missing-scan-ui.css','/parent-push.js','/parent-push.css','/parent-grade-review.js','/jhs-grade-policy.js','/jhs-ecr-ui.js','/jhs-ecr-register.css','/jhs-ecr-portal.css','/parent-subject.js','/parent-subject.css','/parent-portal.js','/parent-dashboard.js','/parent-admin.js','/parent-admin.css','/school-memo-banner.js','/school-memo-banner.css','/school-memos-redirect.js','/school-memos.css','/principal-dashboard.js','/principal-trusted-campus.js','/principal-dashboard.css','/leave-approval-inbox.js','/leave-approval-inbox.css','/staff-leave-ui.js','/staff-leave-ui.css','/leave-status-indicator.css','/special-program-batch-ui.js','/learner-roster-view.js','/learner-roster-view.css','/student-name-format.js','/teacher-learner-roster.css','/portal.css','/guardian-ui.js','/manual-folio.js','/manual-folio.css','/schedule-form-layout.css','/schedule-workspace-ui.js','/teacher-assignment-modal.css','/smart-attendance-overview.css','/role-controls-responsive.css','/typography.css','/attendigo-layout-density.css','/attendigo-metric-icons.css','/app-dialog.css','/app-dialog.js','/form48-intelligence.js','/staff-ob-ui.js','/staff-ob.css','/department-workspace.js','/locator-slip-ui.js','/locator-template-library.js','/central-locator-ui.js','/locator-table-suggest.js','/locator-field-library.js','/document-branding.css','/form48-bulk-ui.js','/admin-request-notifications.js','/gate-offline-review.js','/gate-offline.js','/planner.js','/platform-plans-ui.js','/class-qr-teacher.js','/shs-school-ui.js','/flicker-diagnostics.js','/mobile-overflow-repair.css','/user-management-readability.css','/form48-report.css','/form48-report.js','/class-qr-monitor.js','/class-qr-monitor-embedded.css','/class-qr-dashboard-link.js','/attendigo-form-overlap-guard.css','/school-weather-widget.js','/attendigo-signature.css','/simplified-workspace.js','/campus-location-ui.css','/staff-department-location.js','/staff-lunch-ui.js'].includes(url.pathname) || ['/classroom-toolkit.js','/classroom-toolkit.css','/class-coverage-requests.js','/class-coverage-requests.css'].includes(url.pathname)) {
+  if (['/universal-notifications.js','/universal-notifications.css','/portal.js','/offline-attendance.js','/attendance-sync-center.js','/attendigo-help.css','/attendigo-help-guide.js','/platform-help-center.js','/attendigo-help-topics.js','/missing-scan-ui.js','/missing-scan-ui.css','/parent-push.js','/parent-push.css','/parent-grade-review.js','/jhs-grade-policy.js','/jhs-ecr-ui.js','/jhs-ecr-register.css','/jhs-ecr-portal.css','/parent-subject.js','/parent-subject.css','/parent-portal.js','/parent-dashboard.js','/parent-admin.js','/parent-admin.css','/school-memo-banner.js','/school-memo-banner.css','/school-memos-redirect.js','/principal-dashboard.js','/principal-trusted-campus.js','/principal-dashboard.css','/leave-approval-inbox.js','/leave-approval-inbox.css','/staff-leave-ui.js','/staff-leave-ui.css','/leave-status-indicator.css','/special-program-batch-ui.js','/learner-roster-view.js','/learner-roster-view.css','/student-name-format.js','/teacher-learner-roster.css','/portal.css','/guardian-ui.js','/manual-folio.js','/manual-folio.css','/schedule-form-layout.css','/schedule-workspace-ui.js','/teacher-assignment-modal.css','/smart-attendance-overview.css','/role-controls-responsive.css','/typography.css','/attendigo-layout-density.css','/attendigo-metric-icons.css','/app-dialog.css','/app-dialog.js','/form48-intelligence.js','/staff-ob-ui.js','/staff-ob.css','/department-workspace.js','/locator-slip-ui.js','/locator-template-library.js','/central-locator-ui.js','/locator-table-suggest.js','/locator-field-library.js','/document-branding.css','/form48-bulk-ui.js','/admin-request-notifications.js','/gate-offline-review.js','/gate-offline.js','/planner.js','/platform-plans-ui.js','/class-qr-teacher.js','/shs-school-ui.js','/flicker-diagnostics.js','/mobile-overflow-repair.css','/user-management-readability.css','/form48-report.css','/form48-report.js','/class-qr-monitor.js','/class-qr-monitor-embedded.css','/class-qr-dashboard-link.js','/attendigo-form-overlap-guard.css','/school-weather-widget.js','/attendigo-signature.css','/simplified-workspace.js','/campus-location-ui.css','/staff-department-location.js','/staff-lunch-ui.js'].includes(url.pathname) || ['/classroom-toolkit.js','/classroom-toolkit.css','/class-coverage-requests.js','/class-coverage-requests.css'].includes(url.pathname)) {
     event.respondWith((async () => {
       try {
         const fresh = await fetch(request, { cache: 'no-store' });
@@ -675,7 +674,11 @@ self.addEventListener("fetch", event => {
     event.respondWith((async () => {
       try {
         const fresh = await fetch(request, { cache: "no-store" });
-        if (fresh.ok) return fresh;
+        if (fresh.ok) {
+          const cache = await caches.open(CACHE);
+          cache.put(request, fresh.clone()).catch(() => {});
+          return fresh;
+        }
         throw Error("Photo editor fetch failed");
       } catch {
         return (await caches.match(request)) || (await caches.match(request, { ignoreSearch: true })) || Response.error();

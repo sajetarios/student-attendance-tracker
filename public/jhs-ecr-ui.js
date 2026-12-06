@@ -65,12 +65,21 @@ function installEcrKeyboardSupport(root){
  window.addEventListener('resize',schedule);
  new MutationObserver(schedule).observe(root,{attributes:true,attributeFilter:['hidden','aria-hidden']});
  root.addEventListener('keydown',event=>{
-  if(event.key!=='Enter'||event.isComposing||!event.target.matches('.ecr-score-input'))return;
-  event.preventDefault();
-  const inputs=[...event.target.closest('.ecr-score-scroll').querySelectorAll('.ecr-score-input:not(:disabled)')];
-  const next=inputs[inputs.indexOf(event.target)+(event.shiftKey?-1:1)];
-  if(next)next.focus({preventScroll:true});
-  else if(!event.shiftKey)event.target.blur();
+  if(event.isComposing)return;
+  if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){
+   const saveBtn=root.querySelector('.ecr-editor-actions button[data-ecr-save="true"]:not(:disabled)');
+   if(saveBtn){event.preventDefault();saveBtn.click();}
+   return;
+  }
+  if(!event.target.matches('.ecr-score-input'))return;
+  if(event.key==='Enter'||event.key==='ArrowDown'||event.key==='ArrowUp'){
+   event.preventDefault();
+   const inputs=[...event.target.closest('.ecr-score-scroll').querySelectorAll('.ecr-score-input:not(:disabled)')].filter(el=>el.offsetParent!==null);
+   const step=(event.key==='ArrowUp'||(event.key==='Enter'&&event.shiftKey))?-1:1;
+   const next=inputs[inputs.indexOf(event.target)+step];
+   if(next)next.focus({preventScroll:true});
+   else if(event.key==='Enter'&&!event.shiftKey)event.target.blur();
+  }
  });
 }
 async function mountEcr(reportOnly=false){
@@ -79,7 +88,7 @@ async function mountEcr(reportOnly=false){
  controls.replaceChildren();work.replaceChildren();work.hidden=true;
  if(!document.querySelector('link[data-academic-register]')){
   const style=document.createElement('link');style.dataset.academicRegister='true';
-  style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=15';document.head.append(style);
+  style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=16';document.head.append(style);
  }
  if(!reportOnly&&!ecrKeyboardInstalled){installEcrKeyboardSupport(document.querySelector('#ecrView'));ecrKeyboardInstalled=true;}
  const policy=window.AttendigoJhsGradePolicy;
@@ -94,8 +103,11 @@ async function mountEcr(reportOnly=false){
   headers.set('X-Attendigo-Queue-Owner',owner);
   try{return await fetch(url,{...options,headers,credentials:'same-origin',cache:'no-store'});}
   catch{
-   if(options.method==='POST')throw Error('The save could not be confirmed. Reconnect and reopen the record to check it before retrying. Offline academic changes are not queued.');
-   throw Error('Could not reach AttendiGo. Connect to the internet and retry. Academic records currently require an online connection.');
+   const err=Error(options.method==='POST'
+    ?'Could not reach the school server to confirm this change.'
+    :'Could not reach AttendiGo. Connect to the internet and retry.');
+   err.networkFailure=true;
+   throw err;
   }
  }
  const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
@@ -104,8 +116,8 @@ async function mountEcr(reportOnly=false){
  function button(parent,title,fn){const b=el('button',title);b.className='outline-button';parent.append(b);b.onclick=async()=>{b.disabled=true;try{await fn();}catch(e){msg.textContent=e.message;}finally{b.disabled=false;}};return b;}
  async function api(path,body){
   const r=await staffRequest('/api/jhs-ecr/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
-  let j;try{j=await r.json();}catch{throw Error(body?'The save could not be confirmed. Reopen the record before retrying.':'Academic records are temporarily unavailable. Reconnect and retry.');}
-  if(!r.ok)throw Error(j?.error||'Unable to open this record.');
+  let j;try{j=await r.json();}catch{const err=Error(body?'The save could not be confirmed. Reopen the record before retrying.':'Academic records are temporarily unavailable. Reconnect and retry.');err.status=r.status;throw err;}
+  if(!r.ok){const err=Error(j?.error||'Unable to open this record.');err.status=r.status;err.code=j?.code||null;throw err;}
   return j;
  }
  function input(type,value){const n=el('input');n.type=type;n.value=value??'';return n;}
@@ -145,12 +157,12 @@ async function mountEcr(reportOnly=false){
  if(reportOnly)mode.parentElement.hidden=true;
  const term=select(controls,'Grading period',['Term 1','Term 2','Term 3']);
  let sequence=0,dirty=false,grouped=false;
+ const setDirty=value=>{dirty=Boolean(value);ecrDirtyFlags[prefix]=dirty;};
  function discard(){return !dirty||window.AppDialog.confirm('Discard unsaved assessment changes?');}
  function guard(control,action){
   let previous=control.value;
-  control.onchange=async()=>{if(!await discard()){control.value=previous;return;}dirty=false;previous=control.value;action();};
+  control.onchange=async()=>{if(!await discard()){control.value=previous;return;}setDirty(false);previous=control.value;action();};
  }
- window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 
  async function renderSf9(rows,key,seq){
   const record=await api('record?'+new URLSearchParams({...key(rows[0]),term:1,rosterOnly:'1'}));
@@ -267,7 +279,7 @@ async function mountEcr(reportOnly=false){
   const saved=new Map();let loaded=false;
   const learnerId=()=>roster[Number(pick.value)].id;
   const commentKey=()=>JSON.stringify([learnerId(),Number(commentTerm.value)+1]);
-  function showRemark(){remark.value=saved.get(commentKey())?.remark||'';dirty=false;showReceipt();}
+  function showRemark(){remark.value=saved.get(commentKey())?.remark||'';setDirty(false);showReceipt();}
   async function loadRemarks(){
    progress=null;signatories=null;submittedMonths=[];render();loaded=false;reports=[];showReceipt();remark.disabled=true;const student=learnerId();
    try{
@@ -278,7 +290,7 @@ async function mountEcr(reportOnly=false){
     progress=data.progress;signatories=data.signatories||null;submittedMonths=data.months||[];reports=data.reports||[];loaded=true;remark.disabled=false;showRemark();render();
    }catch(e){if(seq===sequence&&student===learnerId())notice.textContent=e.message;}
   }
-  remark.oninput=()=>{dirty=true;};
+  remark.oninput=()=>{setDirty(true);};
   guard(commentTerm,showRemark);guard(pick,loadRemarks);
   button(editor,'Save comment',async()=>{
    if(!loaded)throw Error('Wait for the learner’s comments to load.');
@@ -286,7 +298,7 @@ async function mountEcr(reportOnly=false){
    const data=await api('sf9/comments',{year:year.id,student,term,revision:saved.get(id)?.revision||0,remark:text});
    if(seq!==sequence||student!==learnerId())return;
    for(const c of data.comments)saved.set(JSON.stringify([student,c.term]),c);
-   if(id===commentKey()&&remark.value===text)dirty=false;
+   if(id===commentKey()&&remark.value===text)setDirty(false);
    signatories=data.signatories||signatories;
    notice.textContent='Comment saved for Term '+term+'.';render();
   });
@@ -435,8 +447,12 @@ async function mountEcr(reportOnly=false){
    const heading=el('header');heading.className='ecr-subject';
    const identity=el('div');identity.append(el('p',base.grade+' · '+base.section+' · Term '+base.term),el('h2',base.subject));
    heading.append(identity);
-   if(r.submitted){const status=el('strong','✓ Submitted');status.className='ecr-state';heading.append(status);}
+   const recordState=el('strong',r.submitted?'✓ Submitted · Official':'Draft · Confirmed by the server');
+   recordState.className='ecr-state';
+   recordState.dataset.status=r.submitted?'submitted':'saved';
+   heading.append(recordState);
    work.append(heading);
+   const setRecordState=(label,state)=>{recordState.textContent=label;recordState.dataset.status=state;};
    if(r.weights){
     const distribution=el('div');distribution.className='ecr-weights';
     ['Written / oral work','Performance tasks','Examinations'].forEach((name,i)=>{
@@ -497,7 +513,22 @@ async function mountEcr(reportOnly=false){
     ];
     const bandFor=grade=>Number.isFinite(grade)?bands.find(band=>grade>=band.min&&grade<=band.max):bands.at(-1);
     const grades=new Map(r.roster.map(({id})=>[id,r.submitted?r.submitted[id]:r.details?.[id]?.grade]));
+    // Class performance summary strip (this subject only).
+    const summaryStrip=el('div');summaryStrip.className='ecr-summary-strip';
+    const honorsCount=r.roster.filter(({id})=>{const g=grades.get(id);return Number.isFinite(g)&&g>=90;}).length;
+    const passingCount=r.roster.filter(({id})=>{const g=grades.get(id);return Number.isFinite(g)&&g>=75&&g<90;}).length;
+    const belowCount=r.roster.filter(({id})=>{const g=grades.get(id);return Number.isFinite(g)&&g<75;}).length;
+    const incompleteCount=r.roster.filter(({id})=>!Number.isFinite(grades.get(id))).length;
+    for(const [label,count,tone] of [['Honors (90–100)',honorsCount,'honors'],['Passing (75–89)',passingCount,'passing'],['Below 75',belowCount,'below'],['Incomplete',incompleteCount,'incomplete']]){
+     const stat=el('div');stat.className='ecr-summary-stat';stat.dataset.band=tone;
+     stat.append(el('span',label),el('strong',String(count)));
+     summaryStrip.append(stat);
+    }
+    panel.append(summaryStrip);
     const filters=el('div');filters.className='ecr-grade-filters';
+    const search=field(filters,'Find learner',input('search',''));
+    search.placeholder='Search name or ID…';
+    search.className='ecr-learner-search';
     const filter=select(filters,'Filter by term grade',['All learners',...bands.map(band=>band.label)]);
     filter.setAttribute('aria-label','Filter by term grade');
     const note=el('p','This subject only. Official honors use grades across subjects.');
@@ -506,13 +537,17 @@ async function mountEcr(reportOnly=false){
     filters.append(note,status);panel.append(filters);
     function filteredLearners(){
      const band=bands[Number(filter.value)-1];
-     if(!band){status.textContent='';return r.roster;}
-     const learners=r.roster.filter(({id})=>bandFor(grades.get(id))===band);
-     const direction=band.key==='below'?1:-1;
-     if(band.key!=='incomplete')learners.sort((a,b)=>direction*(grades.get(a.id)-grades.get(b.id)));
-     status.textContent=learners.length
-      ?learners.length+' of '+r.roster.length+' learners'
-      :'No learners match this grade range.';
+     const termQuery=search.value.trim().toLowerCase();
+     let learners=r.roster;
+     if(termQuery)learners=learners.filter(l=>l.name.toLowerCase().includes(termQuery)||String(l.id).toLowerCase().includes(termQuery));
+     if(band){
+      learners=learners.filter(({id})=>bandFor(grades.get(id))===band);
+      const direction=band.key==='below'?1:-1;
+      if(band.key!=='incomplete')learners=learners.slice().sort((a,b)=>direction*(grades.get(a.id)-grades.get(b.id)));
+     }
+     status.textContent=(band||termQuery)
+      ?(learners.length?learners.length+' of '+r.roster.length+' learners':'No learners match the current filter.')
+      :'';
      return learners;
     }
     const activities=r.activities.slice().sort((a,b)=>a.kind-b.kind);
@@ -543,10 +578,9 @@ async function mountEcr(reportOnly=false){
     }
     const {grid,render}=groupTable(body,filteredLearners);
     attachScoreTable(panel,grid,'Whole-class grade sheet',{termJump:true});
-    filter.onchange=()=>{
-     render();
-     grid.parentElement.scrollTop=0;
-    };
+    const onFilterChange=()=>{render();grid.parentElement.scrollTop=0;};
+    filter.onchange=onFilterChange;
+    search.oninput=onFilterChange;
     container.append(panel);
    }
    if(r.submitted){
@@ -585,6 +619,7 @@ async function mountEcr(reportOnly=false){
    if(gaps.length)reasons.push('Enter missing learner scores in '+gaps.map(a=>a.title).join(', ')+'.');
    if(!r.roster.length)reasons.push('No learners are enrolled in this class.');
    if(!r.weights)reasons.push('Grading weights await confirmation.');
+   if(reasons.length)setRecordState('Draft · Incomplete ('+reasons.length+' '+(reasons.length===1?'item':'items')+')','incomplete');
    function gradePlanner(container){
     if(!r.roster.length)return;
     const panel=el('details');panel.className='assessment-section ecr-grade-planner';
@@ -609,7 +644,10 @@ async function mountEcr(reportOnly=false){
      const pending=r.activities.filter(a=>!Object.hasOwn(a.scores,id));
      if(missingKinds.length)result.append(el('p','Missing assessments: '+missingKinds.join(', ')));
      if(pending.length)result.append(el('p','Awaiting scores: '+pending.map(a=>a.title).join(', ')));
-     if(missingKinds.length||pending.length>1)return;
+     if(missingKinds.length||pending.length>1){
+      if(pending.length>1)result.append(el('p','Enter remaining pending scores until at most one assessment is missing to calculate a single-assessment target.'));
+      return;
+     }
      if(current&&current.grade>=goal){result.append(el('p','Target reached.'));return;}
      const options=[];
      for(const a of (pending.length?pending:r.activities)){
@@ -635,7 +673,8 @@ async function mountEcr(reportOnly=false){
    let activeView=r.activities.length?1:0;
    function overview(){
     layouts.length=0;
-    form.replaceChildren();form.oninput=null;summary.replaceChildren();dirty=false;
+    form.replaceChildren();form.oninput=null;summary.replaceChildren();setDirty(false);
+    setRecordState(reasons.length?'Draft · Incomplete ('+reasons.length+' '+(reasons.length===1?'item':'items')+')':'Draft · Confirmed by the server',reasons.length?'incomplete':'saved');
     const nav=el('nav');nav.className='record-nav';nav.setAttribute('aria-label','Class record views');
     const assessmentPane=el('div'),sheetPane=el('div'),termPane=el('div');
     assessmentPane.className='assessment-grid';termPane.className='term-pane';
@@ -685,7 +724,11 @@ async function mountEcr(reportOnly=false){
     const t=table(['Learner','Saved term grade']);termPane.append(t.parentElement);
     for(const s of r.roster){const tr=learnerRow(t,s);tr.insertCell().textContent=r.grades[s.id]??'Incomplete';}
     groupTable(t);
-    const submit=button(termPane,'Submit term grades',async()=>{if(!await window.AppDialog.confirm('Submit saved term grades to the class adviser and close this record for editing?'))return;await api('record',{...base,revision:r.revision,submit:true});await load();});
+    const submit=button(termPane,'Submit term grades',async()=>{
+     if(navigator.onLine===false)throw Error('Official grade submission requires an online connection and server confirmation. Offline drafts are never submitted automatically.');
+     if(!await window.AppDialog.confirm('Submit saved term grades to the class adviser and close this record for editing?'))return;
+     await api('record',{...base,revision:r.revision,submit:true});await load();
+    });
     submit.disabled=!!reasons.length||r.roster.some(s=>r.grades[s.id]==null);
     if(submit.disabled){submit.style.opacity='.48';submit.style.cursor='default';}
    }
@@ -699,7 +742,11 @@ async function mountEcr(reportOnly=false){
     });
     back.type='button';
     const fields=el('div');fields.className='ecr-editor-fields';
-    form.append(editor,fields);
+    const editorFilterBar=el('div');editorFilterBar.className='ecr-grade-filters ecr-editor-search-bar';
+    const editorSearch=field(editorFilterBar,'Find learner',input('search',''));
+    editorSearch.placeholder='Filter by name or ID…';
+    const missingOnly=field(editorFilterBar,'Missing scores only',input('checkbox'));
+    form.append(editor,fields,editorFilterBar);
     const title=field(fields,'Assessment name',input('text',a?.title));title.placeholder=kind===0?'Example: Quiz 2 – Identifying Bias':'Enter a title';
     const category=select(fields,'Component',components);category.value=kind;
     for(const o of category.options)o.disabled=Number(o.value)>=2&&r.activities.some(x=>x.kind===Number(o.value)&&x.id!==a?.id);
@@ -709,8 +756,10 @@ async function mountEcr(reportOnly=false){
     const previews=new Map();
     const scores=new Map();
     const followUps=new Map();
+    const rowByLearner=new Map();
     for(const s of r.roster){
      const tr=learnerRow(t,s);
+     rowByLearner.set(s.id,tr);
      previews.set(s.id,tr.insertCell());
      const cell=tr.insertCell();
      const n=input('number',a?.scores[s.id]);n.min=0;n.step='any';n.inputMode='decimal';n.enterKeyHint='next';n.className='ecr-score-input';n.setAttribute('aria-label',s.name+' score');cell.append(n);scores.set(s.id,n);
@@ -727,34 +776,102 @@ async function mountEcr(reportOnly=false){
      n.oninput=()=>{update();refreshGrade(s.id,n);};status.onchange=update;update();
      followUps.set(s.id,{status,date});
     }
-    attachScoreTable(form,groupTable(t).grid,'Learner scores and draft term grades',{editor:true});
+    const {grid}=groupTable(t);
+    attachScoreTable(form,grid,'Learner scores and draft term grades',{editor:true});
+    function applyEditorFilter(){
+     const q=editorSearch.value.trim().toLowerCase();
+     const onlyMissing=missingOnly.checked;
+     for(const s of r.roster){
+      const tr=rowByLearner.get(s.id);
+      if(!tr)continue;
+      const matchesText=!q||s.name.toLowerCase().includes(q)||String(s.id).toLowerCase().includes(q);
+      const matchesMissing=!onlyMissing||scores.get(s.id)?.value==='';
+      tr.hidden=!(matchesText&&matchesMissing);
+     }
+    }
+    editorSearch.oninput=applyEditorFilter;
+    missingOnly.onchange=applyEditorFilter;
     function refreshGrade(id,score){
       const possible=Number(max.value);
       const value=Number(score.value);
       const valid=score.value!==''&&possible>0&&value>=0&&value<=possible;
+      const outOfRange=score.value!==''&&possible>0&&!valid;
+      score.setAttribute('aria-invalid',outOfRange?'true':'false');
       const draft={kind:Number(category.value),max:possible,scores:{[id]:value}};
       const detail=valid&&breakdown([...others,draft],id,r.weights);
       const saved=r.grades?.[id];
       let display=detail?String(detail.grade):'Incomplete';
-      if(score.value!==''&&possible>0&&!valid)display='Enter 0–'+possible;
+      if(outOfRange)display='Enter 0–'+possible;
       else if(detail&&saved!=null&&saved!==detail.grade)display=detail.grade+' (was '+saved+')';
       previews.get(id).textContent=display;
     }
     function refreshGrades(){for(const [id,score] of scores)refreshGrade(id,score);}
     refreshGrades();
-    form.oninput=event=>{dirty=true;if(event.target===max||event.target===category)refreshGrades();};
+    form.oninput=event=>{
+     if(event.target===editorSearch||event.target===missingOnly)return;
+     setDirty(true);
+     setRecordState('Unsaved changes','unsaved');
+     if(event.target===max||event.target===category)refreshGrades();
+    };
     const id=a?.id||crypto.randomUUID();
-    const actions=el('div');actions.className='ecr-editor-actions';form.append(actions);
-    button(actions,a?'Save changes':'Save new assessment',async()=>{
+    const inlineStatus=el('p');inlineStatus.className='ecr-inline-status';inlineStatus.setAttribute('role','status');
+    const actions=el('div');actions.className='ecr-editor-actions';form.append(inlineStatus,actions);
+    const reloadConflictBtn=button(actions,'Reload latest record',async()=>{setDirty(false);await load();});
+    reloadConflictBtn.hidden=true;
+    const saveBtn=button(actions,a?'Save changes':'Save new assessment',async()=>{
+     inlineStatus.textContent='';reloadConflictBtn.hidden=true;
+     const possible=Number(max.value);
+     for(const [learner,n] of scores){
+      if(n.value!==''){
+       const val=Number(n.value);
+       if(!Number.isFinite(possible)||possible<=0||!Number.isFinite(val)||val<0||val>possible){
+        n.focus();inlineStatus.textContent='Check highlighted scores (must be between 0 and '+max.value+').';return;
+       }
+      }
+     }
      const followUp=Object.create(null);
      for(const [learner,{status,date}] of followUps){
       if(scores.get(learner).value!==''||status.value==='0')continue;
-      if(status.value==='2'&&!date.value){date.focus();throw Error('Choose the make-up date before saving.');}
+      if(status.value==='2'&&!date.value){date.focus();inlineStatus.textContent='Choose the make-up date before saving.';return;}
       followUp[learner]=status.value==='2'?{status:'makeup',date:date.value}:{status:'awaiting'};
      }
-     await api('record',{...base,revision:r.revision,activity:{id,followUp,title:title.value,kind:Number(category.value),max:Number(max.value),scores:Object.fromEntries([...scores].filter(([,n])=>n.value!=='').map(([id,n])=>[id,Number(n.value)]))}});
-     dirty=false;await load();if(!msg.textContent)msg.textContent='Saved '+title.value+'.';
+     const activityPayload={id,followUp,title:title.value,kind:Number(category.value),max:Number(max.value),scores:Object.fromEntries([...scores].filter(([,n])=>n.value!=='').map(([lid,n])=>[lid,Number(n.value)]))};
+     const draftPayload={...base,revision:r.revision,policyVersion:r.policyVersion??null,activity:activityPayload};
+     try{
+      if(navigator.onLine===false)throw Object.assign(Error('Device is offline.'),{networkFailure:true});
+      await api('record',draftPayload);
+      setDirty(false);await load();
+      if(!msg.textContent)msg.textContent='Confirmed by the server · Saved '+title.value+'.';
+     }catch(err){
+      if(err?.networkFailure&&window.AttendigoOffline?.enqueueOperation){
+       try{
+        await window.AttendigoOffline.enqueueOperation({
+         type:'JHS_ECR_ACTIVITY',
+         operationId:crypto.randomUUID(),
+         payload:draftPayload
+        });
+        setDirty(false);
+        setRecordState('Saved on this device · Waiting to synchronize (draft only)','offline');
+        inlineStatus.textContent='Saved on this device · Waiting to synchronize. Drafts never become official submitted grades automatically.';
+        msg.textContent='Saved on this device · Waiting to synchronize ('+title.value+' draft).';
+        return;
+       }catch(queueErr){
+        setRecordState('Unable to save','error');
+        inlineStatus.textContent='Unable to save on this device: '+(queueErr?.message||'Reconnect and retry.');
+        return;
+       }
+      }
+      if(err?.status===409){
+       setRecordState('Needs authorized review · Record changed','conflict');
+       inlineStatus.textContent=err.message;
+       reloadConflictBtn.hidden=false;
+       return;
+      }
+      setRecordState('Unable to save','error');
+      inlineStatus.textContent=err?.message||'Unable to save this assessment.';
+     }
     });
+    saveBtn.dataset.ecrSave='true';
     // Opening an editor must not summon the large iPad keyboard before a field is tapped.
     if(!navigator.maxTouchPoints&&!window.matchMedia('(pointer: coarse)').matches)title.focus();
    }
@@ -767,6 +884,9 @@ async function mountEcr(reportOnly=false){
  }catch(e){msg.textContent=e.message;return false;}
 }
 let ecrMounted=false,sf9Mounted=false,sf9Refresh=null,ecrKeyboardInstalled=false;
+const ecrDirtyFlags={ecr:false,sf9:false};
+window.addEventListener('beforeunload',e=>{if(ecrDirtyFlags.ecr||ecrDirtyFlags.sf9){e.preventDefault();e.returnValue='';}});
+window.AttendigoEcrHasUnsavedChanges=()=>Boolean(ecrDirtyFlags.ecr||ecrDirtyFlags.sf9);
 function openEcr(){
  if(ecrMounted)return;
  ecrMounted=true;

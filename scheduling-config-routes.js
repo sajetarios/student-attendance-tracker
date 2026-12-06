@@ -87,7 +87,10 @@ function registerSchedulingConfigRoutes(app,pool,auth){
     finally{c.release();}
   });
   // Existing class schedules store their own times; editing a template never rewrites them.
+  const { logSecurityError } = require('./auth-security');
+  const UUID_PARAM = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   app.put('/api/scheduling-config/templates/:id',authenticateSchoolClient,admin,async(req,res)=>{
+    if(!UUID_PARAM.test(String(req.params.id||'')))return res.status(400).json({error:'Invalid template identifier.'});
     const {name,shiftCode,periods}=req.body||{};
     const normShift=String(shiftCode||'').toUpperCase();
     if(!textOk(name,100)||!['REGULAR','MORNING','AFTERNOON','EVENING','WEEKEND','CUSTOM'].includes(normShift)||
@@ -109,32 +112,35 @@ function registerSchedulingConfigRoutes(app,pool,auth){
         await c.query('INSERT INTO timetable_template_periods(school_id,template_id,period_order,period_label,start_time,end_time,block_type) VALUES($1,$2,$3,$4,$5::time,$6::time,$7)',[req.auth.schoolId,req.params.id,i+1,p.label.trim(),p.startTime,p.endTime,String(p.blockType).toUpperCase()]);
       }
       await c.query('COMMIT');res.json({success:true});
-    }catch(e){await c.query('ROLLBACK').catch(()=>{});console.error(e);res.status(500).json({error:'Could not update template.'});}finally{c.release();}
+    }catch(e){await c.query('ROLLBACK').catch(()=>{});logSecurityError('Timetable template update failed',e);res.status(500).json({error:'Could not update template.'});}finally{c.release();}
   });
   // Archiving is reversible and never deletes timetable blocks or existing schedules.
   app.patch('/api/scheduling-config/templates/:id/archive',authenticateSchoolClient,admin,async(req,res)=>{
+    if(!UUID_PARAM.test(String(req.params.id||'')))return res.status(400).json({error:'Invalid template identifier.'});
     try{
       const result=await pool.query(
         'UPDATE timetable_templates SET active=FALSE WHERE school_id=$1 AND template_id=$2 AND active=TRUE RETURNING template_id',
         [req.auth.schoolId,req.params.id]);
       if(!result.rowCount) return res.status(404).json({error:'Active template not found.'});
       res.json({success:true,action:'archived'});
-    }catch(e){console.error(e);res.status(500).json({error:'Could not archive timetable template.'});}
+    }catch(e){logSecurityError('Timetable template archive failed',e);res.status(500).json({error:'Could not archive timetable template.'});}
   });
 
   app.patch('/api/scheduling-config/templates/:id/restore',authenticateSchoolClient,admin,async(req,res)=>{
+    if(!UUID_PARAM.test(String(req.params.id||'')))return res.status(400).json({error:'Invalid template identifier.'});
     try{
       const result=await pool.query(
         'UPDATE timetable_templates SET active=TRUE WHERE school_id=$1 AND template_id=$2 AND active=FALSE RETURNING template_id',
         [req.auth.schoolId,req.params.id]);
       if(!result.rowCount) return res.status(404).json({error:'Archived template not found.'});
       res.json({success:true,action:'restored'});
-    }catch(e){console.error(e);res.status(500).json({error:'Could not restore timetable template.'});}
+    }catch(e){logSecurityError('Timetable template restore failed',e);res.status(500).json({error:'Could not restore timetable template.'});}
   });
 
   // Delete is permanent and allowed only for unused templates. Referenced templates
   // must be archived instead so class schedules retain their historical references.
   app.delete('/api/scheduling-config/templates/:id',authenticateSchoolClient,admin,async(req,res)=>{
+    if(!UUID_PARAM.test(String(req.params.id||'')))return res.status(400).json({error:'Invalid template identifier.'});
     const c=await pool.connect();
     try{
       await c.query('BEGIN');
@@ -148,7 +154,7 @@ function registerSchedulingConfigRoutes(app,pool,auth){
       await c.query('DELETE FROM timetable_template_periods WHERE school_id=$1 AND template_id=$2',[req.auth.schoolId,req.params.id]);
       await c.query('DELETE FROM timetable_templates WHERE school_id=$1 AND template_id=$2',[req.auth.schoolId,req.params.id]);
       await c.query('COMMIT');res.json({success:true,action:'deleted'});
-    }catch(e){await c.query('ROLLBACK').catch(()=>{});console.error(e);res.status(500).json({error:'Could not delete template.'});}finally{c.release();}
+    }catch(e){await c.query('ROLLBACK').catch(()=>{});logSecurityError('Timetable template delete failed',e);res.status(500).json({error:'Could not delete template.'});}finally{c.release();}
   });
   app.get('/api/scheduling-config/calendar-exceptions',authenticateSchoolClient,reader,async(req,res)=>{
     const from=req.query.from||manilaDate(),to=req.query.to||from;

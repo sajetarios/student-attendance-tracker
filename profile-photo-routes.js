@@ -7,6 +7,7 @@
  * learner photos require School Admin or Class Adviser approval.
  */
 const crypto=require('node:crypto');
+const {rollbackTransaction,logSecurityError}=require('./auth-security');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const FILE_LIMIT=5*1024*1024;
 const isImage=(buffer,mime)=>{
@@ -116,7 +117,7 @@ function registerPhotoRoutes(app,pool,{authenticateSchoolClient}){
    const id=kind==='STUDENT'?req.auth.studentId:req.auth.userId;
    try {if(await readOfficialPhoto(pool,req.auth.schoolId,kind,id,res))return;
      return res.status(404).end();}
-   catch(e){console.error('Profile photo read:',e.message);return res.status(500).end();}
+   catch(e){logSecurityError('Profile photo read failed',e);return res.status(500).end();}
  });
  app.get('/api/photos/my-status',authenticated,async (req,res)=>{
   if(!eligible(req))return res.status(403).json({error:'Not authorized.'});
@@ -140,8 +141,9 @@ function registerPhotoRoutes(app,pool,{authenticateSchoolClient}){
    return res.status(403).json({error:'Only School Admin or an assigned Class Adviser may upload official learner photos.'});
   let photo;
   try{photo=parsePhoto(req.body)}catch(e){return res.status(400).json({error:e.message});}
-  const client=await pool.connect();
+  let client;
   try{
+    client=await pool.connect();
     await client.query('BEGIN');
     let found=false;
     if(kind==='STUDENT')found=await canManageStudent(client,req.auth,req.params.id);
@@ -156,8 +158,8 @@ function registerPhotoRoutes(app,pool,{authenticateSchoolClient}){
     await audit(client,req.auth.schoolId,req.auth.userId,'PHOTO_OFFICIAL_UPLOADED',kind,req.params.id);
     await client.query('COMMIT');
     return res.json({ok:true,status:'APPROVED'});
-  }catch(e){await client.query('ROLLBACK').catch(()=>{});console.error('Official photo upload:',e.message);return res.status(500).json({error:'Could not save official photo.'});}
-  finally{client.release();}
+  }catch(e){client=await rollbackTransaction(client);logSecurityError('Official photo upload failed',e);return res.status(500).json({error:'Could not save official photo.'});}
+  finally{client?.release();}
  });
  // Own photo: a parent can publish a personal avatar; School Admin can set own.
  // All other school-staff roles submit to School Admin for review.
@@ -167,8 +169,9 @@ function registerPhotoRoutes(app,pool,{authenticateSchoolClient}){
   let photo;try{photo=parsePhoto(req.body)}catch(e){return res.status(400).json({error:e.message});}
   const immediate=req.auth.role==='PARENT'||req.auth.role==='SCHOOL_ADMIN';
   const kind=req.auth.role==='PARENT'?'PARENT':'STAFF';
-  const client=await pool.connect();
+  let client;
   try{
+    client=await pool.connect();
     await client.query('BEGIN');
     if(immediate){
       await storeOfficial(client,req.auth.schoolId,kind,req.auth.userId,photo,req.auth.userId);
@@ -187,8 +190,8 @@ function registerPhotoRoutes(app,pool,{authenticateSchoolClient}){
     }
     await client.query('COMMIT');
     return res.json({ok:true,status:immediate?'APPROVED':'PENDING'});
-  }catch(e){await client.query('ROLLBACK').catch(()=>{});console.error('Self photo upload:',e.message);return res.status(500).json({error:'Could not save profile photo.'});}
-  finally{client.release();}
+  }catch(e){client=await rollbackTransaction(client);logSecurityError('Self photo upload failed',e);return res.status(500).json({error:'Could not save profile photo.'});}
+  finally{client?.release();}
  });
  app.post('/api/photos/request/student/:studentId',authenticated,async (req,res)=>{
   const id=String(req.params.studentId||'');
@@ -197,8 +200,9 @@ function registerPhotoRoutes(app,pool,{authenticateSchoolClient}){
   const parent=req.auth?.type==='SCHOOL_USER'&&req.auth.role==='PARENT';
   if(!student&&!parent)return res.status(403).json({error:'Only the student or linked parent may request a replacement.'});
   let photo;try{photo=parsePhoto(req.body)}catch(e){return res.status(400).json({error:e.message});}
-  const client=await pool.connect();
+  let client;
   try {
+    client=await pool.connect();
     await client.query('BEGIN');
     const match=await client.query('SELECT student_id FROM students WHERE school_id=$1 AND student_id=$2 AND active=TRUE FOR UPDATE',
       [req.auth.schoolId,id]);
@@ -214,8 +218,8 @@ function registerPhotoRoutes(app,pool,{authenticateSchoolClient}){
         photo.original,photo.cropped,photo.thumb,photo.originalMime]);
     await audit(client,req.auth.schoolId,parent?req.auth.userId:null,'STUDENT_PHOTO_REPLACEMENT_REQUESTED','STUDENT',id);
     await client.query('COMMIT');return res.json({ok:true,status:'PENDING'});
-  }catch(e){await client.query('ROLLBACK').catch(()=>{});console.error('Learner photo request:',e.message);return res.status(500).json({error:'Could not submit learner photo.'});}
-  finally{client.release();}
+  }catch(e){client=await rollbackTransaction(client);logSecurityError('Learner photo request failed',e);return res.status(500).json({error:'Could not submit learner photo.'});}
+  finally{client?.release();}
  });
  async function allowedReviewer(req,db,row){
   if(req.auth?.type!=='SCHOOL_USER')return false;
@@ -238,7 +242,7 @@ function registerPhotoRoutes(app,pool,{authenticateSchoolClient}){
    for(const row of result.rows)if(await allowedReviewer(req,pool,{subject_kind:row.subjectKind,subject_id:row.subjectId}))
      accessible.push(row);
    return res.json({requests:accessible});
-  }catch(e){console.error('Photo review list:',e.message);return res.status(500).json({error:'Could not load photo requests.'});}
+  }catch(e){logSecurityError('Photo review list failed',e);return res.status(500).json({error:'Could not load photo requests.'});}
  });
  app.get('/api/photos/requests/:requestId/preview',authenticated,async(req,res)=>{
   if(!UUID.test(req.params.requestId))return res.status(404).end();
@@ -253,8 +257,9 @@ function registerPhotoRoutes(app,pool,{authenticateSchoolClient}){
  app.post('/api/photos/requests/:requestId/review',authenticated,async(req,res)=>{
   if(!UUID.test(req.params.requestId)||!['APPROVED','REJECTED'].includes(req.body?.decision))
    return res.status(400).json({error:'Choose Approve or Reject.'});
-  const client=await pool.connect();
+  let client;
   try {
+   client=await pool.connect();
    await client.query('BEGIN');
    const r=await client.query(`SELECT * FROM profile_photo_requests WHERE school_id=$1 AND request_id=$2 FOR UPDATE`,
      [req.auth.schoolId,req.params.requestId]);
@@ -280,8 +285,8 @@ function registerPhotoRoutes(app,pool,{authenticateSchoolClient}){
       WHERE school_id=$1 AND request_id=$2`,[req.auth.schoolId,req.params.requestId,req.body.decision,req.auth.userId]);
    await audit(client,req.auth.schoolId,req.auth.userId,'PHOTO_REQUEST_'+req.body.decision,request.subject_kind,request.subject_id);
    await client.query('COMMIT');return res.json({ok:true,status:req.body.decision});
-  }catch(e){await client.query('ROLLBACK').catch(()=>{});console.error('Photo review failed:',e.message);return res.status(500).json({error:'Unable to review photo.'});}
-  finally{client.release();}
+  }catch(e){client=await rollbackTransaction(client);logSecurityError('Photo review failed',e);return res.status(500).json({error:'Unable to review photo.'});}
+  finally{client?.release();}
  });
 }
 
@@ -298,15 +303,16 @@ function registerPlatformPhotoRoutes(app,pool,{authenticatePlatform,requirePlatf
    if(!photo.rowCount)return res.status(404).end();
    return sendBuffer(res,photo.rows[0].image_data);
   }catch(error){
-   console.error('Platform profile photo read failed:',error.message);
+   logSecurityError('Platform profile photo read failed',error);
    return res.status(500).json({error:'Could not load profile photo.'});
   }
  });
  app.post('/api/platform/profile-photo',...guard,async(req,res)=>{
   let photo;
   try{photo=parsePhoto(req.body)}catch(error){return res.status(400).json({error:error.message});}
-  const client=await pool.connect();
+  let client;
   try{
+   client=await pool.connect();
    await client.query('BEGIN');
    await client.query(`
     INSERT INTO platform_profile_photos
@@ -326,10 +332,10 @@ function registerPlatformPhotoRoutes(app,pool,{authenticatePlatform,requirePlatf
    await client.query('COMMIT');
    return res.json({ok:true,status:'APPROVED'});
   }catch(error){
-   await client.query('ROLLBACK').catch(()=>{});
-   console.error('Platform profile photo upload failed:',error.message);
+   client=await rollbackTransaction(client);
+   logSecurityError('Platform profile photo upload failed',error);
    return res.status(500).json({error:'Could not save profile photo.'});
-  }finally{client.release();}
+  }finally{client?.release();}
  });
 }
 

@@ -30,7 +30,8 @@ function learningProgress(entries,acceptArea=()=>true){
   values[7]=values[8].map((grade,t)=>mean([grade,values[9][t]]));
  }
  const finals=values.map(mean);
- const average=components&&!review.length?mean(finals.slice(0,8)):null;
+ const mapehReady=components?(groups[8].length===1&&groups[9].length===1):groups[7].length===1;
+ const average=mapehReady&&!review.length?mean(finals.slice(0,8)):null;
  return {areas:labels.map((label,i)=>({label,terms:values[i],final:finals[i]})),average,review};
 }
 async function reportProgress(client,args,program){
@@ -132,7 +133,8 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    const {report:progress,entries,identityReview}=await reportProgress(c,recordArgs,program);
    if(req.path.endsWith('/share')){
     if(![1,2,3].includes(q.term))fail(400,'Choose a grading period.');
-    if(identityReview.some(entry=>Number.isInteger(entry.terms[q.term-1]))||program==='review'||(program&&progress.review.length))fail(409,'Review this learner’s program and subject mappings before sharing grades.');
+    const hasTermConflict=list=>list.some(entry=>Array.isArray(entry.terms)&&Number.isInteger(entry.terms[q.term-1]));
+    if(hasTermConflict(identityReview)||program==='review'||(program&&progress.review.length)||hasTermConflict(progress.review))fail(409,'Review this learner’s program and subject mappings before sharing grades.');
     const grades=(program?progress.areas.map(a=>({subject:a.label,terms:a.terms})):entries)
       .filter(a=>Number.isInteger(a.terms[q.term-1])).map(a=>({subject:a.subject,grade:a.terms[q.term-1]}));
     await shareTerm(c,req,student,grades);

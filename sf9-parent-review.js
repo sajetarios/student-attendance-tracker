@@ -27,8 +27,8 @@ async function adviserStatus(client,args){
 }
 
 function registerParentReview(app,pool,auth){
- const linked=`FROM sf9_parent_reports r JOIN parent_student_links l ON l.school_id=r.school_id AND l.student_id=r.student_id
-   JOIN students s ON s.school_id=r.school_id AND s.student_id=r.student_id AND s.active
+ const linkedBase=`FROM sf9_parent_reports r JOIN parent_student_links l ON l.school_id=r.school_id AND l.student_id=r.student_id
+   JOIN students s ON s.school_id=r.school_id AND s.student_id=r.student_id
    JOIN school_years y ON y.school_year_id=r.year_id AND y.school_id=r.school_id
    WHERE r.school_id=$1 AND l.parent_user_id=$2 AND r.student_id=$3 AND l.status='APPROVED'
    `;
@@ -38,9 +38,11 @@ function registerParentReview(app,pool,auth){
  app.get(path,...auth,async(req,res)=>{
   res.set('Cache-Control','private, no-store');
   try{
+   // Linked guardians keep read access to versions they previously acknowledged
+   // even after graduation/deactivation; unacknowledged latest reports require active status.
    const reports=await pool.query(`SELECT r.id,r.term,r.version,r.grades,r.remark,y.school_year_label AS year,
-    (SELECT acknowledged_at FROM sf9_parent_receipts WHERE report_id=r.id AND parent_id=$2) AS acknowledged, (${latest}) AS current `+linked+
-    ` AND ((${latest}) OR EXISTS(SELECT FROM sf9_parent_receipts WHERE report_id=r.id AND parent_id=$2)) ORDER BY y.start_date DESC,r.term DESC,r.version DESC`,[req.auth.schoolId,req.auth.userId,req.params.studentId]);
+    (SELECT acknowledged_at FROM sf9_parent_receipts WHERE report_id=r.id AND parent_id=$2) AS acknowledged, (${latest} AND s.active) AS current `+linkedBase+
+    ` AND ((s.active AND (${latest})) OR EXISTS(SELECT FROM sf9_parent_receipts WHERE report_id=r.id AND parent_id=$2)) ORDER BY y.start_date DESC,r.term DESC,r.version DESC`,[req.auth.schoolId,req.auth.userId,req.params.studentId]);
    res.json({reports:reports.rows});
   }catch{res.status(503).json({error:'Could not load shared grades.'});}
  });
@@ -49,7 +51,7 @@ function registerParentReview(app,pool,auth){
   if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(req.params.reportId))return res.sendStatus(400);
   try{
    const result=await pool.query(`INSERT INTO sf9_parent_receipts(report_id,parent_id)
-    SELECT r.id,l.parent_user_id `+linked+` AND r.id=$4 AND (${latest}) ON CONFLICT(report_id,parent_id)
+    SELECT r.id,l.parent_user_id `+linkedBase+` AND s.active AND r.id=$4 AND (${latest}) ON CONFLICT(report_id,parent_id)
     DO UPDATE SET acknowledged_at=sf9_parent_receipts.acknowledged_at RETURNING acknowledged_at`,
     [req.auth.schoolId,req.auth.userId,req.params.studentId,req.params.reportId]);
    if(!result.rowCount)return res.status(409).json({error:'This report is no longer available. Refresh the grades.'});

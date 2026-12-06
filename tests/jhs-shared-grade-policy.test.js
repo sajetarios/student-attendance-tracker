@@ -20,7 +20,9 @@ test('omitting an uncreated ST2 is a local scenario, never official submission',
 test('grade calculator is loaded before ECR and both are network-fresh',()=>{
  const html=fs.readFileSync(path.join(__dirname,'../public/portal.html'),'utf8');
  const sw=fs.readFileSync(path.join(__dirname,'../public/sw.js'),'utf8');
- assert.ok(html.indexOf('/jhs-grade-policy.js?v=2')>=0&&html.indexOf('/jhs-grade-policy.js?v=2')<html.indexOf('/jhs-ecr-ui.js?v='));
+ const policyMatch=html.match(/\/jhs-grade-policy\.js\?v=[A-Za-z0-9._-]+/);
+ const ecrMatch=html.match(/\/jhs-ecr-ui\.js\?v=[A-Za-z0-9._-]+/);
+ assert.ok(policyMatch&&ecrMatch&&policyMatch.index<ecrMatch.index,'versioned jhs-grade-policy.js must load before versioned jhs-ecr-ui.js');
  assert.match(sw,/'\/jhs-grade-policy.js'/);
 });
 
