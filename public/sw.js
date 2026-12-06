@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v558-comprehensive-refinement";
+const CACHE = "attendigo-v559-comprehensive-refinement";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -117,7 +117,7 @@ const SHELL = [
   "/portal.css?v=0.9.121",
   "/student-roster-toolbar.css?v=2",
   "/learner-roster-view.css?v=1",
-  "/teacher-learner-roster.css?v=8",
+  "/teacher-learner-roster.css?v=9",
   "/learner-roster-view.js?v=1",
   "/student-name-format.js?v=2",
   "/class-qr-dashboard-link.js?v=14",

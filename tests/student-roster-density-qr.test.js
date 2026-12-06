@@ -62,3 +62,16 @@ test('new roster revision is versioned for online and cached iPad sessions',()=>
   assertCachedAsset(html,sw,'teacher-learner-roster.css',{minimumVersion:7});
   assertCacheRevisionAtLeast(sw,298);
 });
+
+test('teacher directory polish preserves structured name separation and touch targets',()=>{
+  const polish=css.slice(css.indexOf('/* Teacher directory visual refinement:'));
+  assert.ok(polish.startsWith('/* Teacher directory visual refinement:'));
+  assert.match(polish,/\.learner-roster-given\s*\{\s*display:block/);
+  assert.match(polish,/min-height:44px/);
+  assert.match(polish,/height:76px/);
+  assert.match(polish,/\.teacher-roster-section:not\(\.is-unassigned\)/);
+  assert.match(polish,/var\(--tr-ink\)/);
+  assert.match(polish,/@media screen and \(max-width:700px\)/);
+  assertCachedAsset(html,sw,'teacher-learner-roster.css',{minimumVersion:9});
+  assertCacheRevisionAtLeast(sw,559);
+});

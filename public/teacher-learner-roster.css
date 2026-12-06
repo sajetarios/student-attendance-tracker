@@ -575,3 +575,94 @@ body.dark-mode #studentsView.teacher-directory-mode .teacher-roster-section.is-u
     font-size:.875rem!important;
   }
 }
+
+/* Teacher directory visual refinement: structured names on two lines, clear class
+   hierarchy and comfortable touch targets. Presentation only; keep the existing
+   authorized controls, original name values, selection and menu behavior. */
+#studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-identity-copy{
+  flex:1;min-width:0;gap:3px;
+}
+#studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-identity-copy .student-roster-name-block{
+  display:block;line-height:1.35;
+}
+#studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-identity-copy :is(.learner-roster-surname,.learner-roster-original){
+  color:var(--tr-ink);font-weight:700;letter-spacing:.005em;
+  overflow-wrap:anywhere;
+}
+#studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-identity-copy .learner-roster-given{
+  display:block;color:var(--tr-ink);font-weight:450;line-height:1.35;
+  overflow-wrap:anywhere;
+}
+#studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-identity-copy small{
+  color:var(--tr-sub);font-weight:400;font-variant-numeric:tabular-nums;
+  letter-spacing:.015em;
+}
+#studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-identity :is(.teacher-roster-initials,.student-initials-avatar,.student-photo-thumb){
+  width:40px;height:40px;min-width:40px;flex:0 0 40px;
+  border-radius:50%;object-fit:cover;
+}
+#studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-class{
+  display:flex;flex-flow:row wrap;align-items:center;gap:4px 8px;min-width:0;
+}
+#studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-class .teacher-roster-section:not(.is-unassigned){
+  order:-1;flex:0 0 100%;font-weight:650;line-height:1.35;overflow-wrap:anywhere;
+}
+#studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-class>strong{
+  color:var(--tr-sub);font-weight:450;
+}
+#studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-program{
+  max-width:100%;min-width:0;gap:4px;
+}
+#studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .special-program-chip{
+  border-radius:6px;line-height:1.25;padding:3px 7px;
+}
+#studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-status{
+  font-size:.8125rem;font-weight:600;gap:5px;padding:5px 8px;
+}
+#studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-quick-actions{
+  gap:6px;
+}
+#studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-quick-actions :is(.teacher-roster-qr,.learner-direct-edit,.student-actions-dropdown>summary){
+  box-sizing:border-box;min-height:44px;height:auto;min-width:44px;
+  padding:8px 9px;border-radius:9px;font-weight:550;line-height:1.2;
+  border-color:var(--tr-line);background:var(--tr-bg);color:var(--tr-ink);
+}
+#studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-quick-actions .learner-direct-edit{
+  color:var(--tr-blue);background:var(--tr-soft);font-weight:650;
+}
+#studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-quick-actions :is(.teacher-roster-qr,.learner-direct-edit,.student-actions-dropdown>summary):hover,
+#studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-quick-actions .student-actions-dropdown[open]>summary{
+  background:var(--tr-head);color:var(--tr-blue);
+}
+#studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-student:has(.student-select-box:checked){
+  background:var(--tr-head);
+}
+@media screen and (min-width:701px){
+  html body.portal-page #studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact thead th{
+    padding:13px 11px;text-transform:none;letter-spacing:.01em;
+  }
+  #studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact thead th:nth-last-child(4){width:39%}
+  #studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact thead th:nth-last-child(3){width:auto}
+  #studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact thead th:nth-last-child(2){width:100px}
+  #studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact thead th:last-child{width:208px;text-align:right}
+  #studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact tbody tr.teacher-roster-student td{
+    height:76px;padding-block:10px;line-height:1.4;
+  }
+  #studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-identity{gap:12px}
+  #studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact td[data-label="Actions"]{
+    padding-inline:5px 11px;
+  }
+}
+@media screen and (max-width:700px){
+  #studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact tbody tr.teacher-roster-student{
+    padding:14px;gap:4px 10px;border-radius:14px;
+  }
+  #studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-identity-copy :is(.learner-roster-surname,.learner-roster-original,.learner-roster-given){
+    font-size:1rem;line-height:1.4;
+  }
+  #studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-identity-copy small{font-size:.875rem}
+  #studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-quick-actions{
+    flex-wrap:wrap;justify-content:flex-start;gap:8px;
+  }
+  #studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-status{font-size:.875rem}
+}
