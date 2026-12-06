@@ -551,7 +551,16 @@
       '/attendance-sync-center.css?v=5'
     ]);
     if (role === 'TEACHER') {
-      for (const a of ['/manual-folio.js?v=22', '/manual-folio.css?v=13', '/offline-qr-client.js?v=1', '/offline-sheet.html', '/offline-sheet.js?v=8']) {
+      for (const a of [
+        '/manual-folio.js?v=22', '/manual-folio.css?v=13', '/offline-qr-client.js?v=1', '/offline-sheet.html', '/offline-sheet.js?v=8',
+        '/jhs-grade-policy.js?v=identity-integrity-2', '/jhs-ecr-ui.js?v=sf9-reports-13', '/jhs-ecr-portal.css?v=7', '/jhs-ecr-register.css?v=19'
+      ]) {
+        assets.add(a);
+      }
+    } else if (role === 'DEPARTMENT_HEAD') {
+      for (const a of [
+        '/jhs-grade-policy.js?v=identity-integrity-2', '/jhs-ecr-ui.js?v=sf9-reports-13', '/jhs-ecr-portal.css?v=7', '/jhs-ecr-register.css?v=19'
+      ]) {
         assets.add(a);
       }
     } else if (role === 'GATE_KEEPER') {

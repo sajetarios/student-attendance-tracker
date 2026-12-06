@@ -145,17 +145,35 @@ async function mountEcr(reportOnly=false){
  if(reportOnly&&staff.role!=='TEACHER'){msg.textContent='SF9 is available only to assigned class advisers.';return false;}
  const owner=String(staff.schoolId)+':'+String(staff.userId);
  const viewStorageKey='attendigo.ecr.learnerView:'+owner;
+ if(ecrSessionCache.owner!==owner){
+  ecrSessionCache.owner=owner;
+  ecrSessionCache.classesPayload=null;
+  ecrSessionCache.records.clear();
+ }
+ function isOfflineNow(){
+  if(navigator.onLine===false)return true;
+  const conn=window.AttendigoConnectivity?.getState?.();
+  if(conn&&!conn.online)return true;
+  if(window.AttendigoInlineOffline?.active?.())return true;
+  return false;
+ }
+ function offlineNetworkError(isWrite=false){
+  const err=Error(isWrite
+   ?'Could not reach the school server to confirm this change.'
+   :'Could not reach AttendiGo. Connect to the internet and retry.');
+  err.networkFailure=true;
+  return err;
+ }
  async function staffRequest(url,options={}){
   const headers=new Headers(options.headers);
   headers.set('X-Attendigo-Queue-Owner',owner);
-  try{return await fetch(url,{...options,headers,credentials:'same-origin',cache:'no-store'});}
+  const isGet=!options.method||options.method==='GET';
+  const controller=isGet&&!options.signal&&typeof AbortController==='function'?new AbortController():null;
+  const timer=controller?setTimeout(()=>controller.abort(),12000):null;
+  try{return await fetch(url,{...options,headers,credentials:'same-origin',cache:'no-store',...(controller?{signal:controller.signal}:{})});}
   catch{
-   const err=Error(options.method==='POST'
-    ?'Could not reach the school server to confirm this change.'
-    :'Could not reach AttendiGo. Connect to the internet and retry.');
-   err.networkFailure=true;
-   throw err;
-  }
+   throw offlineNetworkError(options.method==='POST');
+  }finally{if(timer!==null)clearTimeout(timer);}
  }
  const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
  function setMessage(text,tone=''){
@@ -178,6 +196,241 @@ async function mountEcr(reportOnly=false){
   let j;try{j=await r.json();}catch{const err=Error(body?'The save could not be confirmed. Reopen the record before retrying.':'Academic records are temporarily unavailable. Reconnect and retry.');err.status=r.status;throw err;}
   if(!r.ok){const err=Error(j?.error||'Unable to open this record.');err.status=r.status;err.code=j?.code||null;throw err;}
   return j;
+ }
+ function clonePlain(value){
+  return value==null?value:JSON.parse(JSON.stringify(value));
+ }
+ function ecrRecordCacheKey(yearId,c,termNum,useSubjectName=false){
+  return `${yearId}|${c.grade}|${c.section}|${c.dept}|${useSubjectName?c.subject:(c.subjectId||c.subject)}|${termNum}`;
+ }
+ function claimsMatchStaff(claims){
+  return Boolean(claims&&claims.role===staff.role&&String(claims.schoolId)===String(staff.schoolId)&&String(claims.accountId)===String(staff.userId));
+ }
+ async function resolveOfflineBundle(){
+  const ctx=window.AttendigoInlineOffline?.getContext?.();
+  if(claimsMatchStaff(ctx?.claims)){
+   if(ctx.snapshot?.data)return {claims:ctx.claims,snapshot:ctx.snapshot};
+   try{
+    const freshSnap=await window.AttendigoOfflineSnapshots?.read?.(ctx.claims);
+    if(freshSnap?.data)return {claims:ctx.claims,snapshot:freshSnap};
+   }catch{}
+   return {claims:ctx.claims,snapshot:ctx.snapshot||null};
+  }
+  try{
+   const claims=await window.AttendigoOfflineAuthorizationStore?.authorize?.(staff.role);
+   if(!claimsMatchStaff(claims))return null;
+   const snapshot=await window.AttendigoOfflineSnapshots?.read?.(claims);
+   return {claims,snapshot:snapshot||null};
+  }catch{return null;}
+ }
+ function extractJhsEcr(snapshot){
+  if(!snapshot?.data)return null;
+  if(staff.role==='TEACHER')return snapshot.data.teacher?.jhsEcr||null;
+  if(staff.role==='DEPARTMENT_HEAD')return snapshot.data.departmentHead?.jhsEcr||null;
+  return null;
+ }
+ function draftMatchesBase(payload,base){
+  if(!payload||!base)return false;
+  if(String(payload.year)!==String(base.year))return false;
+  if(payload.grade!==base.grade||payload.section!==base.section||String(payload.dept)!==String(base.dept))return false;
+  if(Number(payload.term)!==Number(base.term))return false;
+  if(base.subjectId&&payload.subjectId)return String(payload.subjectId)===String(base.subjectId);
+  return payload.subject===base.subject;
+ }
+ async function loadPendingEcrDrafts(claims=null){
+  try{
+   if(claims&&window.AttendigoOffline?.listForVerifiedClaims){
+    const res=await window.AttendigoOffline.listForVerifiedClaims(claims);
+    return Array.isArray(res?.ecrDrafts)?res.ecrDrafts:[];
+   }
+   if(window.AttendigoOffline?.listEcrDrafts){
+    const list=await window.AttendigoOffline.listEcrDrafts();
+    return Array.isArray(list)?list:[];
+   }
+  }catch{}
+  return [];
+ }
+ function recomputeRecordDerived(record,teaches,isHead=false){
+  if(isHead)return record;
+  const roster=Array.isArray(record.roster)?record.roster:[];
+  const activities=teaches&&Array.isArray(record.activities)?record.activities:[];
+  const weights=record.weights||null;
+  const submitted=record.submitted||null;
+  const details=teaches?Object.fromEntries(roster.map(s=>[s.id,breakdown(activities,s.id,weights)])):{};
+  const grades=Object.fromEntries(Object.entries(details).map(([id,d])=>[id,d?.grade??null]));
+  const readiness=teaches?evaluateSubmissionReadiness({roster,activities,weights,submitted}):null;
+  return {...record,roster,activities,weights,submitted,details,grades,readiness};
+ }
+ function applyActivityUpdateToRecord(record,activityPayload,teaches,isHead=false,nextRevision=null){
+  const activities=clonePlain(Array.isArray(record.activities)?record.activities:[]);
+  const previous=activities.find(x=>x.id===activityPayload.id);
+  const rosterIds=new Set((record.roster||[]).map(s=>s.id));
+  const retained=Object.fromEntries(Object.entries(previous?.scores||{}).filter(([id])=>!rosterIds.has(id)));
+  const mergedActivity={
+   id:activityPayload.id,
+   title:String(activityPayload.title||'').trim(),
+   kind:Number(activityPayload.kind),
+   max:Number(activityPayload.max),
+   followUp:clonePlain(activityPayload.followUp||{}),
+   scores:{...retained,...clonePlain(activityPayload.scores||{})}
+  };
+  const updatedActivities=activities.filter(x=>x.id!==mergedActivity.id).concat(mergedActivity);
+  const revision=nextRevision!=null?nextRevision:(Number(record.revision||0)+1);
+  return recomputeRecordDerived({...record,activities:updatedActivities,revision},teaches,isHead);
+ }
+ function overlayPendingDrafts(record,base,teaches,isHead,drafts){
+  if(isHead||!teaches||record.submitted)return {...recomputeRecordDerived(record,teaches,isHead),localDraftCount:0};
+  const matching=(drafts||[])
+   .filter(d=>d&&d.status==='PENDING'&&d.payload?.activity&&draftMatchesBase(d.payload,base))
+   .sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+  let current=recomputeRecordDerived(clonePlain(record),teaches,isHead);
+  for(const draft of matching){
+   const expectedNext=Math.max(Number(current.revision||0)+1,Number(draft.payload.revision||0)+1);
+   current=applyActivityUpdateToRecord(current,draft.payload.activity,teaches,isHead,expectedNext);
+  }
+  return {...current,localDraftCount:matching.length};
+ }
+ function persistOnlineCache({classesPayload=null,recordEntry=null}){
+  if(ecrSessionCache.owner!==owner){
+   ecrSessionCache.owner=owner;
+   ecrSessionCache.classesPayload=null;
+   ecrSessionCache.records.clear();
+  }
+  if(classesPayload){
+   ecrSessionCache.classesPayload=clonePlain(classesPayload);
+  }
+  if(recordEntry){
+   const keyPrimary=ecrRecordCacheKey(recordEntry.base.year,recordEntry.c,recordEntry.base.term);
+   ecrSessionCache.records.set(keyPrimary,clonePlain(recordEntry.record));
+  }
+  if(!window.AttendigoOfflineSnapshots?.read||!window.AttendigoOfflineSnapshots?.save)return;
+  void (async()=>{
+   try{
+    const bundle=await resolveOfflineBundle();
+    if(!bundle?.claims||!bundle?.snapshot?.data)return;
+    const roleKey=staff.role==='DEPARTMENT_HEAD'?'departmentHead':'teacher';
+    const roleData=bundle.snapshot.data[roleKey];
+    if(!roleData)return;
+    const prevEcr=roleData.jhsEcr&&typeof roleData.jhsEcr==='object'?clonePlain(roleData.jhsEcr):{year:null,policyVersion:null,components:[...policy.components],classes:[],rosters:{},records:{}};
+    if(classesPayload){
+     prevEcr.year=clonePlain(classesPayload.year||prevEcr.year);
+     prevEcr.classes=clonePlain(classesPayload.classes||[]);
+     prevEcr.components=clonePlain(classesPayload.components||prevEcr.components||[...policy.components]);
+     if(classesPayload.head)prevEcr.head=true;
+     if(Array.isArray(classesPayload.learningAreas))prevEcr.learningAreas=clonePlain(classesPayload.learningAreas);
+    }
+    if(recordEntry){
+     if(!prevEcr.rosters||typeof prevEcr.rosters!=='object')prevEcr.rosters={};
+     if(!prevEcr.records||typeof prevEcr.records!=='object')prevEcr.records={};
+     const {c,base,record}=recordEntry;
+     if(!staff.role||staff.role==='TEACHER'){
+      if(Array.isArray(record.roster))prevEcr.rosters[`${c.grade}||${c.section}`]=clonePlain(record.roster);
+     }
+     const recKey=ecrRecordCacheKey(base.year,c,base.term);
+     prevEcr.records[recKey]=staff.role==='DEPARTMENT_HEAD'
+      ?{weights:record.weights??null,ruleName:record.ruleName??null,guideline:record.guideline??null}
+      :{
+        revision:Number(record.revision||0),
+        activities:c.teaches?clonePlain(record.activities||[]):[],
+        submitted:record.submitted?clonePlain(record.submitted):null,
+        weights:record.weights??null,
+        catalogSubjectId:record.catalogSubjectId??c.subjectId??null,
+        canonicalSubjectName:record.canonicalSubjectName??c.subject,
+        policyVersion:record.policyVersion??prevEcr.policyVersion??null
+       };
+    }
+    const updatedData={...bundle.snapshot.data,[roleKey]:{...roleData,jhsEcr:prevEcr}};
+    await window.AttendigoOfflineSnapshots.save(bundle.claims,{
+     etag:bundle.snapshot.etag,
+     generatedAt:bundle.snapshot.generatedAt,
+     serverDate:bundle.snapshot.serverDate,
+     data:updatedData
+    });
+    if(window.__attendigoOfflineContext?.snapshot?.data&&claimsMatchStaff(window.__attendigoOfflineContext.claims)){
+     window.__attendigoOfflineContext.snapshot.data=updatedData;
+    }
+   }catch{}
+  })();
+ }
+ async function loadClassesWithOfflineFallback(){
+  const tryCached=async(fallbackErr)=>{
+   const bundle=await resolveOfflineBundle();
+   const cachedEcr=extractJhsEcr(bundle?.snapshot);
+   const sessionData=ecrSessionCache.owner===owner?ecrSessionCache.classesPayload:null;
+   const source=cachedEcr||sessionData;
+   if(source&&source.year&&Array.isArray(source.classes)){
+    return {
+     year:clonePlain(source.year),
+     classes:clonePlain(source.classes),
+     components:clonePlain(source.components||[...policy.components]),
+     head:staff.role==='DEPARTMENT_HEAD',
+     learningAreas:clonePlain(source.learningAreas||[]),
+     fromOfflineCache:true,
+     offlineClaims:bundle?.claims||null
+    };
+   }
+   throw fallbackErr||offlineNetworkError(false);
+  };
+  if(isOfflineNow())return await tryCached(offlineNetworkError(false));
+  try{
+   const data=await api('classes');
+   persistOnlineCache({classesPayload:data});
+   return {...data,fromOfflineCache:false,offlineClaims:null};
+  }catch(e){
+   if(e?.networkFailure||!e?.status||e.status>=500)return await tryCached(e);
+   throw e;
+  }
+ }
+ async function loadRecordWithOfflineFallback(c,base,isHead){
+  const teaches=Boolean(c.teaches);
+  const tryCached=async(fallbackErr)=>{
+   const bundle=await resolveOfflineBundle();
+   const claims=bundle?.claims||null;
+   const cachedEcr=extractJhsEcr(bundle?.snapshot);
+   const primaryKey=ecrRecordCacheKey(base.year,c,base.term);
+   const fallbackKey=ecrRecordCacheKey(base.year,c,base.term,true);
+   let rawRecord=null;
+   if(ecrSessionCache.owner===owner&&ecrSessionCache.records.has(primaryKey)){
+    rawRecord=clonePlain(ecrSessionCache.records.get(primaryKey));
+   }else if(cachedEcr?.records){
+    const entry=cachedEcr.records[primaryKey]||cachedEcr.records[fallbackKey]||null;
+    if(entry){
+     if(isHead){
+      rawRecord={weights:entry.weights??null,ruleName:entry.ruleName??null,guideline:entry.guideline??null};
+     }else{
+      const secKey=`${c.grade}||${c.section}`;
+      const roster=Array.isArray(cachedEcr.rosters?.[secKey])?clonePlain(cachedEcr.rosters[secKey]):null;
+      if(roster){
+       rawRecord={
+        roster,
+        weights:entry.weights??c.weights??null,
+        revision:Number(entry.revision||0),
+        activities:teaches?clonePlain(entry.activities||[]):[],
+        submitted:entry.submitted?clonePlain(entry.submitted):null,
+        catalogSubjectId:entry.catalogSubjectId??c.catalogSubjectId??c.subjectId??null,
+        canonicalSubjectName:entry.canonicalSubjectName??c.canonicalSubjectName??c.subject,
+        policyVersion:entry.policyVersion??cachedEcr.policyVersion??null
+       };
+      }
+     }
+    }
+   }
+   if(!rawRecord)throw fallbackErr||offlineNetworkError(false);
+   const drafts=await loadPendingEcrDrafts(claims);
+   const overlaid=overlayPendingDrafts(rawRecord,base,teaches,isHead,drafts);
+   return {record:overlaid,fromOfflineCache:true,drafts};
+  };
+  if(isOfflineNow())return await tryCached(offlineNetworkError(false));
+  try{
+   const raw=await api('record?'+new URLSearchParams(base));
+   persistOnlineCache({recordEntry:{c,base,record:raw}});
+   const drafts=await loadPendingEcrDrafts(null);
+   const overlaid=overlayPendingDrafts(raw,base,teaches,isHead,drafts);
+   return {record:overlaid,fromOfflineCache:false,drafts};
+  }catch(e){
+   if(e?.networkFailure||!e?.status||e.status>=500)return await tryCached(e);
+   throw e;
+  }
  }
  function input(type,value){const n=el('input');n.type=type;n.value=value??'';return n;}
  function table(labels){
@@ -294,7 +547,7 @@ async function mountEcr(reportOnly=false){
 
  // Track live offline/sync state distinguishing: Saved locally, Pending synchronization, Synchronized, Synchronization failed.
  const syncState={
-  online:navigator.onLine!==false,
+  online:!isOfflineNow(),
   pendingEcr:0,
   needsReview:0,
   syncing:false,
@@ -308,12 +561,11 @@ async function mountEcr(reportOnly=false){
  }
  function notifySyncChips(){for(const fn of syncListeners)fn();}
  let autoRefreshTrigger=null;
- if(!reportOnly&&!ecrSyncBound){
-  ecrSyncBound=true;
+ if(!reportOnly){
   const applyDetail=detail=>{
    if(!detail)return;
    const prevPending=syncState.pendingEcr;
-   syncState.online=detail.online!==undefined?Boolean(detail.online):navigator.onLine!==false;
+   syncState.online=detail.online!==undefined?(Boolean(detail.online)&&!isOfflineNow()):!isOfflineNow();
    syncState.syncing=Boolean(detail.syncing);
    syncState.storageUnavailable=Boolean(detail.storageUnavailable);
    syncState.pendingEcr=Number(detail.byType?.JHS_ECR_ACTIVITY)||0;
@@ -323,25 +575,31 @@ async function mountEcr(reportOnly=false){
    notifySyncChips();
    if(prevPending>0&&syncState.pendingEcr===0&&syncState.online)autoRefreshTrigger?.('synced');
   };
-  window.addEventListener('attendigo-offline-status',e=>applyDetail(e.detail));
-  window.addEventListener('online',()=>{
-   syncState.online=true;
-   notifySyncChips();
-   autoRefreshTrigger?.('online');
-  });
-  window.addEventListener('offline',()=>{
-   syncState.online=false;
-   notifySyncChips();
-  });
-  document.addEventListener('visibilitychange',()=>{
-   if(document.visibilityState==='visible')autoRefreshTrigger?.('visible');
-  });
+  activeEcrSyncObserver={
+   onStatus:applyDetail,
+   onOnline:()=>{
+    syncState.online=!isOfflineNow();
+    notifySyncChips();
+    autoRefreshTrigger?.('online');
+   },
+   onOffline:()=>{
+    syncState.online=false;
+    notifySyncChips();
+   },
+   onVisible:()=>{
+    autoRefreshTrigger?.('visible');
+   },
+   onSnapshotUpdated:()=>{
+    autoRefreshTrigger?.('snapshot');
+   }
+  };
+  ensureEcrSyncListeners();
   if(window.AttendigoOffline?.snapshot){
    window.AttendigoOffline.snapshot().then(applyDetail).catch(()=>{});
   }
  }
  try{
- const {classes,year,components,head,learningAreas=[]}=await api('classes');
+ const {classes,year,components,head,learningAreas=[],fromOfflineCache:classesFromOfflineCache=false}=await loadClassesWithOfflineFallback();
  if(!year||!classes.length){setMessage('No active school year or assigned Junior High School classes.','warning');return false;}
  if(reportOnly&&(head||!classes.some(c=>c.advises))){setMessage('No assigned advisory classes are available for SF9.','warning');return false;}
  const yearPill=el('strong');yearPill.className='ecr-year-pill';
@@ -585,12 +843,32 @@ async function mountEcr(reportOnly=false){
    const key=c=>({year:year.id,grade:c.grade,section:c.section,subject:c.subject,dept:c.dept,...(c.subjectId?{subjectId:c.subjectId}:{}),term:Number(term.value)+1});
    try{
    if(sf9){await renderSf9(rows,key,seq);return;}
-   const records=await Promise.all(rows.map(c=>api('record?'+new URLSearchParams(key(c)))));
+   const loadedItems=await Promise.all(rows.map(c=>loadRecordWithOfflineFallback(c,key(c),head)));
    if(seq!==sequence)return;
-   work.replaceChildren();work.hidden=false;setMessage('');
-   const r=records[0],base=key(rows[0]);
+   const records=loadedItems.map(item=>item.record);
+   const loadedFromOffline=loadedItems.some(item=>item.fromOfflineCache);
+   const allDrafts=loadedItems[0]?.drafts||[];
+   if(allDrafts.length){
+    const pendingCount=allDrafts.filter(d=>d.status==='PENDING').length;
+    const reviewCount=allDrafts.filter(d=>d.status==='REVIEW').length;
+    syncState.pendingEcr=Math.max(syncState.pendingEcr,pendingCount);
+    syncState.needsReview=Math.max(syncState.needsReview,reviewCount);
+    if(reviewCount>0)syncState.syncFailed=true;
+   }
+   syncState.online=!loadedFromOffline&&!isOfflineNow();
+   work.replaceChildren();work.hidden=false;
+   if(loadedFromOffline){
+    setMessage(advisory||head
+     ?'Offline mode · Showing cached class record. Reconnect to refresh or submit changes.'
+     :'Offline mode · Showing cached class record. Draft scores save on this device and synchronize when reconnected.',
+     'warning');
+   }else{
+    setMessage('');
+   }
+   let r=records[0];
+   const base=key(rows[0]);
    const recordKey=[base.grade,base.section,base.subject,base.dept,base.term].join('|');
-   needsAutoRefresh=!head&&!r.roster.length;
+   needsAutoRefresh=loadedFromOffline||classesFromOfflineCache||(!head&&!r.roster.length);
    const layouts=[];
    function makeLearnerViewToggle(){
     const view=el('div');view.className='ecr-learner-view';
@@ -728,8 +1006,8 @@ async function mountEcr(reportOnly=false){
    }
 
    // Use the authoritative readiness computed by the backend (shared with public/jhs-grade-policy.js).
-   const readiness=r.readiness||evaluateSubmissionReadiness({roster:r.roster,activities:r.activities,weights:r.weights,submitted:r.submitted});
-   const serverReady=Boolean(readiness.ready);
+   let readiness=r.readiness||evaluateSubmissionReadiness({roster:r.roster,activities:r.activities,weights:r.weights,submitted:r.submitted});
+   let serverReady=Boolean(readiness.ready);
 
    // 1. Compact Academic Header
    const heading=el('header');heading.className='ecr-subject';
@@ -807,8 +1085,10 @@ async function mountEcr(reportOnly=false){
 
    // 2. Three Compact, Balanced Grading Component Summary Cards (percentages strictly from r.weights)
    let jumpToAssessmentGroup=null;
-   if(r.weights){
-    const distribution=el('div');distribution.className='ecr-weights';
+   let distributionEl=null;
+   function renderWeightCards(){
+    if(!r.weights||!distributionEl)return;
+    distributionEl.replaceChildren();
     const cardSpecs=[
      {key:'written',name:'Written / oral work',icon:'pen',groupIndex:0,kinds:[0]},
      {key:'performance',name:'Performance tasks',icon:'layers',groupIndex:1,kinds:[1]},
@@ -881,9 +1161,13 @@ async function mountEcr(reportOnly=false){
       fill.style.width=pct+'%';fill.dataset.tone=tone;
       track.append(fill);card.append(track);
      }
-     distribution.append(card);
+     distributionEl.append(card);
     });
-    work.append(distribution);
+   }
+   if(r.weights){
+    distributionEl=el('div');distributionEl.className='ecr-weights';
+    renderWeightCards();
+    work.append(distributionEl);
    }else{
     const ruleNotice=el('div');ruleNotice.className='ecr-rule-banner';
     ruleNotice.append(ecrIcon('lock','ecr-ico-sm'),el('span','The Department Head must select the grading rule for this subject. Scores can be saved now.'));
@@ -1647,7 +1931,13 @@ async function mountEcr(reportOnly=false){
     reloadConflictBtn.type='button';reloadConflictBtn.hidden=true;
     const saveBtn=button(actions,a?'Save changes':'Save new assessment',async()=>{
      inlineStatus.textContent='';reloadConflictBtn.hidden=true;
+     const trimmedTitle=String(title.value||'').trim();
      const possible=Number(max.value);
+     if(!trimmedTitle||trimmedTitle.length>100||!Number.isFinite(possible)||possible<=0||possible>100000){
+      (trimmedTitle?max:title).focus();
+      inlineStatus.textContent='Enter the activity name, component and highest possible score.';
+      return;
+     }
      for(const [learner,n] of scores){
       if(n.value!==''){
        const val=Number(n.value);
@@ -1662,15 +1952,15 @@ async function mountEcr(reportOnly=false){
       if(status.value==='2'&&!date.value){date.focus();inlineStatus.textContent='Choose the make-up date before saving.';return;}
       followUp[learner]=status.value==='2'?{status:'makeup',date:date.value}:{status:'awaiting'};
      }
-     const activityPayload={id,followUp,title:title.value,kind:Number(category.value),max:Number(max.value),scores:Object.fromEntries([...scores].filter(([,n])=>n.value!=='').map(([lid,n])=>[lid,Number(n.value)]))};
+     const activityPayload={id,followUp,title:trimmedTitle,kind:Number(category.value),max:possible,scores:Object.fromEntries([...scores].filter(([,n])=>n.value!=='').map(([lid,n])=>[lid,Number(n.value)]))};
      const draftPayload={...base,revision:r.revision,policyVersion:r.policyVersion??null,activity:activityPayload};
      setRecordState('Saving…','saving');
      try{
-      if(navigator.onLine===false)throw Object.assign(Error('Device is offline.'),{networkFailure:true});
+      if(isOfflineNow())throw offlineNetworkError(true);
       await api('record',draftPayload);
       syncState.syncFailed=false;
       setDirty(false);await load();
-      if(!msg.textContent)setMessage('Synchronized · Saved '+title.value+'.','success');
+      if(!msg.textContent)setMessage('Synchronized · Saved '+trimmedTitle+'.','success');
      }catch(err){
       if(err?.networkFailure&&window.AttendigoOffline?.enqueueOperation){
        try{
@@ -1679,13 +1969,18 @@ async function mountEcr(reportOnly=false){
          operationId:crypto.randomUUID(),
          payload:draftPayload
         });
+        r=applyActivityUpdateToRecord(r,activityPayload,Boolean(rows[0].teaches),head);
+        readiness=r.readiness||evaluateSubmissionReadiness({roster:r.roster,activities:r.activities,weights:r.weights,submitted:r.submitted});
+        serverReady=Boolean(readiness.ready);
+        a=r.activities.find(x=>x.id===id)||a;
+        renderWeightCards();
         syncState.localSavedCount++;
         syncState.syncFailed=false;
         setDirty(false);
         renderSyncChip();
         setRecordState('Draft','draft');
         inlineStatus.textContent='Saved on this device · Waiting to synchronize. Drafts never become official submitted grades automatically.';
-        setMessage('Saved on this device · Waiting to synchronize ('+title.value+' draft).','warning');
+        setMessage('Saved on this device · Waiting to synchronize ('+trimmedTitle+' draft).','warning');
         return;
        }catch(queueErr){
         syncState.syncFailed=true;
@@ -1727,6 +2022,12 @@ async function mountEcr(reportOnly=false){
    if(dirty||sf9)return;
    if(reason==='synced'){lastAutoRefreshAt=now;void load();return;}
    if(!needsAutoRefresh)return;
+   if(reason==='online'||reason==='snapshot'){
+    if(reason==='online'&&isOfflineNow())return;
+    lastAutoRefreshAt=now;
+    void load();
+    return;
+   }
    if(now-lastAutoRefreshAt<15000)return;
    lastAutoRefreshAt=now;
    void load();
@@ -1736,13 +2037,38 @@ async function mountEcr(reportOnly=false){
  guard(mode,choose);choose();return true;
  }catch(e){
   work.hidden=false;
-  renderLoadError(work,e,()=>{ecrMounted=false;openEcr();});
+  renderLoadError(work,e,()=>{if(reportOnly){sf9Mounted=false;openSf9();}else{ecrMounted=false;openEcr();}});
   setMessage('');
+  if(!reportOnly){
+   autoRefreshTrigger=reason=>{
+    if(reason==='online'||reason==='snapshot'){
+     if(document.getElementById('ecrView')?.hidden===false&&!ecrMounted)openEcr();
+    }
+   };
+  }
   return false;
  }
 }
-let ecrMounted=false,sf9Mounted=false,sf9Refresh=null,ecrKeyboardInstalled=false,ecrSyncBound=false;
+let ecrMounted=false,sf9Mounted=false,sf9Refresh=null,ecrKeyboardInstalled=false,ecrSyncBound=false,activeEcrSyncObserver=null;
+const ecrSessionCache={owner:null,classesPayload:null,records:new Map()};
 const ecrDirtyFlags={ecr:false,sf9:false};
+function ensureEcrSyncListeners(){
+ if(ecrSyncBound)return;
+ ecrSyncBound=true;
+ window.addEventListener('attendigo-offline-status',e=>activeEcrSyncObserver?.onStatus?.(e.detail));
+ window.addEventListener('online',()=>activeEcrSyncObserver?.onOnline?.());
+ window.addEventListener('attendigo:connectivity-restored',()=>activeEcrSyncObserver?.onOnline?.());
+ window.addEventListener('offline',()=>activeEcrSyncObserver?.onOffline?.());
+ window.addEventListener('attendigo:offline-snapshot-updated',()=>activeEcrSyncObserver?.onSnapshotUpdated?.());
+ window.addEventListener('attendigo:offline-authorization-expired',()=>{
+  ecrSessionCache.owner=null;
+  ecrSessionCache.classesPayload=null;
+  ecrSessionCache.records.clear();
+ });
+ document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible')activeEcrSyncObserver?.onVisible?.();
+ });
+}
 window.addEventListener('beforeunload',e=>{if(ecrDirtyFlags.ecr||ecrDirtyFlags.sf9){e.preventDefault();e.returnValue='';}});
 window.AttendigoEcrHasUnsavedChanges=()=>Boolean(ecrDirtyFlags.ecr||ecrDirtyFlags.sf9);
 function openEcr(){

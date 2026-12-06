@@ -79,6 +79,7 @@
   box-shadow:var(--ecr-shadow-xs);
   scroll-margin-top:calc(var(--ecr-topbar-clearance) + env(safe-area-inset-top,0px));
 }
+:is(#ecrControls,#sf9Controls):empty{display:none}
 :is(#ecrControls,#sf9Controls)>strong,
 :is(#ecrControls,#sf9Controls)>.ecr-year-pill {
   display:inline-flex;

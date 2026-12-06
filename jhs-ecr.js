@@ -209,4 +209,4 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
  app.get('/api/jhs-ecr/record',...auth,handler);
  app.post('/api/jhs-ecr/record',...auth,handler);
 }
-module.exports={register,calculate,standard,selectedRule};
+module.exports={register,calculate,standard,selectedRule,learningAreas};
