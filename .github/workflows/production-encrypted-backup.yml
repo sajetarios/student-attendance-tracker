@@ -1,0 +1,274 @@
+name: Production encrypted backup, restore drill & reconciliation
+
+on:
+  schedule:
+    # 03:00 Asia/Manila (19:00 UTC) daily; activates once repository variable
+    # ENABLE_SCHEDULED_PRODUCTION_BACKUP is set to 'true' alongside backup secrets.
+    - cron: '0 19 * * *'
+  workflow_dispatch:
+    inputs:
+      confirm_restore_drill:
+        description: 'Run isolated PostgreSQL 17 restore-test and read-only subject reconciliation on restored copy'
+        required: true
+        default: 'true'
+        type: choice
+        options:
+          - 'true'
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: production-encrypted-backup
+  cancel-in-progress: false
+
+jobs:
+  encrypted-backup-and-restore-drill:
+    name: Encrypted production backup, isolated restore & reconciliation
+    if: github.event_name == 'workflow_dispatch' || vars.ENABLE_SCHEDULED_PRODUCTION_BACKUP == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: attendigo_restore_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d attendigo_restore_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/render-login-landing
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Verify required operator secrets (fail closed)
+        id: check_secrets
+        env:
+          HAS_DB: ${{ secrets.SUPABASE_DATABASE_URL != '' }}
+          HAS_KEY: ${{ secrets.ATTENDIGO_BACKUP_KEY_BASE64 != '' }}
+          HAS_PUT: ${{ secrets.ATTENDIGO_BACKUP_SIGNED_PUT_URL != '' }}
+          HAS_S3: ${{ secrets.BACKUP_S3_BUCKET != '' && secrets.BACKUP_S3_ACCESS_KEY_ID != '' && secrets.BACKUP_S3_SECRET_ACCESS_KEY != '' }}
+        run: |
+          if [ "$HAS_DB" != "true" ] || [ "$HAS_KEY" != "true" ] || { [ "$HAS_PUT" != "true" ] && [ "$HAS_S3" != "true" ]; }; then
+            echo "::error::Missing required production backup secrets. Configure SUPABASE_DATABASE_URL, ATTENDIGO_BACKUP_KEY_BASE64, and either ATTENDIGO_BACKUP_SIGNED_PUT_URL or S3-compatible bucket secrets (BACKUP_S3_BUCKET, BACKUP_S3_ENDPOINT, BACKUP_S3_ACCESS_KEY_ID, BACKUP_S3_SECRET_ACCESS_KEY), then set variable ENABLE_SCHEDULED_PRODUCTION_BACKUP=true."
+            exit 1
+          fi
+          echo "storage_mode=$([ "$HAS_S3" = "true" ] && echo s3 || echo signed_put)" >> "$GITHUB_OUTPUT"
+
+      - name: Install PostgreSQL 17 client matching Supabase major version
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq curl ca-certificates gnupg lsb-release
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /usr/share/keyrings/postgresql.gpg
+          echo "deb [signed-by=/usr/share/keyrings/postgresql.gpg] http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - run: npm ci --ignore-scripts
+
+      - name: Run encrypted production backup & offsite upload
+        env:
+          ATTENDIGO_PRIMARY_DATABASE: supabase
+          SUPABASE_DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
+          ATTENDIGO_BACKUP_KEY_BASE64: ${{ secrets.ATTENDIGO_BACKUP_KEY_BASE64 }}
+          ATTENDIGO_BACKUP_SIGNED_PUT_URL: ${{ secrets.ATTENDIGO_BACKUP_SIGNED_PUT_URL }}
+          STORAGE_MODE: ${{ steps.check_secrets.outputs.storage_mode }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ secrets.BACKUP_S3_REGION || 'auto' }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          PG_DUMP_BIN: /usr/lib/postgresql/17/bin/pg_dump
+          PG_RESTORE_BIN: /usr/lib/postgresql/17/bin/pg_restore
+        run: |
+          mkdir -p /tmp/attendigo-backup-run
+          chmod 700 /tmp/attendigo-backup-run
+          DAY_STAMP=$(TZ=Asia/Manila date +%Y-%m-%d)
+          DAY_OF_WEEK=$(TZ=Asia/Manila date +%u)
+          if [ "$STORAGE_MODE" = "s3" ]; then
+            # Generate short-lived HTTPS SigV4 pre-signed PUT URL for dated daily snapshot
+            # so verified-database-backup.js uploads directly with zero plaintext retention.
+            ENDPOINT_ARGS=""
+            if [ -n "$BACKUP_S3_ENDPOINT" ]; then
+              ENDPOINT_ARGS="--endpoint-url $BACKUP_S3_ENDPOINT"
+            fi
+            SIGNED_PUT=$(python3 - <<'PY'
+          import os, subprocess, datetime, hashlib, hmac, urllib.parse
+          bucket = os.environ['BACKUP_S3_BUCKET']
+          region = os.environ.get('AWS_DEFAULT_REGION') or 'auto'
+          endpoint = (os.environ.get('BACKUP_S3_ENDPOINT') or f'https://{bucket}.s3.{region}.amazonaws.com').rstrip('/')
+          access_key = os.environ['AWS_ACCESS_KEY_ID']
+          secret_key = os.environ['AWS_SECRET_ACCESS_KEY']
+          day = os.popen('TZ=Asia/Manila date +%Y-%m-%d').read().strip()
+          key = f'daily/attendigo-{day}.attbk'
+          parsed = urllib.parse.urlparse(endpoint)
+          host = parsed.netloc
+          path_prefix = parsed.path.rstrip('/')
+          canonical_uri = f'{path_prefix}/{bucket}/{key}' if f'{bucket}.' not in host else f'{path_prefix}/{key}'
+          now = datetime.datetime.now(datetime.timezone.utc)
+          amz_date = now.strftime('%Y%m%dT%H%M%SZ')
+          date_stamp = now.strftime('%Y%m%d')
+          credential_scope = f'{date_stamp}/{region}/s3/aws4_request'
+          params = {
+              'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
+              'X-Amz-Credential': f'{access_key}/{credential_scope}',
+              'X-Amz-Date': amz_date,
+              'X-Amz-Expires': '900',
+              'X-Amz-SignedHeaders': 'host',
+          }
+          canonical_qs = '&'.join(f'{urllib.parse.quote(k, safe="")}={urllib.parse.quote(v, safe="")}' for k, v in sorted(params.items()))
+          canonical_req = f'PUT\n{canonical_uri}\n{canonical_qs}\nhost:{host}\n\nhost\nUNSIGNED-PAYLOAD'
+          string_to_sign = f'AWS4-HMAC-SHA256\n{amz_date}\n{credential_scope}\n' + hashlib.sha256(canonical_req.encode()).hexdigest()
+          def sign(k, msg): return hmac.new(k, msg.encode(), hashlib.sha256).digest()
+          k_date = sign(('AWS4' + secret_key).encode(), date_stamp)
+          k_region = sign(k_date, region)
+          k_service = sign(k_region, 's3')
+          k_signing = sign(k_service, 'aws4_request')
+          sig = hmac.new(k_signing, string_to_sign.encode(), hashlib.sha256).hexdigest()
+          print(f'https://{host}{canonical_uri}?{canonical_qs}&X-Amz-Signature={sig}')
+          PY
+            )
+            echo "::add-mask::$SIGNED_PUT"
+            ATTENDIGO_BACKUP_SIGNED_PUT_URL="$SIGNED_PUT" node scripts/verified-database-backup.js backup /tmp/attendigo-backup-run/prod.attbk
+            # On Sundays (ISO weekday 7), also upload encrypted copy to weekly/ prefix for 4-week retention
+            if [ "$DAY_OF_WEEK" = "7" ]; then
+              WEEKLY_PUT=$(python3 - <<'PY'
+          import os, datetime, hashlib, hmac, urllib.parse
+          bucket = os.environ['BACKUP_S3_BUCKET']
+          region = os.environ.get('AWS_DEFAULT_REGION') or 'auto'
+          endpoint = (os.environ.get('BACKUP_S3_ENDPOINT') or f'https://{bucket}.s3.{region}.amazonaws.com').rstrip('/')
+          access_key = os.environ['AWS_ACCESS_KEY_ID']
+          secret_key = os.environ['AWS_SECRET_ACCESS_KEY']
+          day = os.popen('TZ=Asia/Manila date +%Y-%m-%d').read().strip()
+          key = f'weekly/attendigo-{day}.attbk'
+          parsed = urllib.parse.urlparse(endpoint)
+          host = parsed.netloc
+          path_prefix = parsed.path.rstrip('/')
+          canonical_uri = f'{path_prefix}/{bucket}/{key}' if f'{bucket}.' not in host else f'{path_prefix}/{key}'
+          now = datetime.datetime.now(datetime.timezone.utc)
+          amz_date = now.strftime('%Y%m%dT%H%M%SZ')
+          date_stamp = now.strftime('%Y%m%d')
+          credential_scope = f'{date_stamp}/{region}/s3/aws4_request'
+          params = {
+              'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
+              'X-Amz-Credential': f'{access_key}/{credential_scope}',
+              'X-Amz-Date': amz_date,
+              'X-Amz-Expires': '900',
+              'X-Amz-SignedHeaders': 'host',
+          }
+          canonical_qs = '&'.join(f'{urllib.parse.quote(k, safe="")}={urllib.parse.quote(v, safe="")}' for k, v in sorted(params.items()))
+          canonical_req = f'PUT\n{canonical_uri}\n{canonical_qs}\nhost:{host}\n\nhost\nUNSIGNED-PAYLOAD'
+          string_to_sign = f'AWS4-HMAC-SHA256\n{amz_date}\n{credential_scope}\n' + hashlib.sha256(canonical_req.encode()).hexdigest()
+          def sign(k, msg): return hmac.new(k, msg.encode(), hashlib.sha256).digest()
+          k_date = sign(('AWS4' + secret_key).encode(), date_stamp)
+          k_region = sign(k_date, region)
+          k_service = sign(k_region, 's3')
+          k_signing = sign(k_service, 'aws4_request')
+          sig = hmac.new(k_signing, string_to_sign.encode(), hashlib.sha256).hexdigest()
+          print(f'https://{host}{canonical_uri}?{canonical_qs}&X-Amz-Signature={sig}')
+          PY
+              )
+              echo "::add-mask::$WEEKLY_PUT"
+              curl -sf -X PUT -H "Content-Type: application/octet-stream" --data-binary @/tmp/attendigo-backup-run/prod.attbk "$WEEKLY_PUT"
+              echo "Uploaded weekly encrypted retention snapshot: weekly/attendigo-${DAY_STAMP}.attbk"
+            fi
+          else
+            node scripts/verified-database-backup.js backup /tmp/attendigo-backup-run/prod.attbk
+          fi
+
+      - name: Restore encrypted archive into isolated attendigo_restore_test database
+        env:
+          ATTENDIGO_BACKUP_KEY_BASE64: ${{ secrets.ATTENDIGO_BACKUP_KEY_BASE64 }}
+          ATTENDIGO_RESTORE_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/attendigo_restore_test
+          PG_RESTORE_BIN: /usr/lib/postgresql/17/bin/pg_restore
+        run: |
+          node scripts/verified-database-backup.js restore-test /tmp/attendigo-backup-run/prod.attbk
+
+      - name: Verify aggregate integrity, SF2 SHA-256 checksums, and academic subject reconciliation (no PII)
+        env:
+          RESTORE_URL: postgres://postgres:postgres@127.0.0.1:5432/attendigo_restore_test
+        run: |
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -c "
+            SELECT
+              (SELECT count(*) FROM schema_migrations) AS migrations,
+              (SELECT count(*) FROM schools) AS schools,
+              (SELECT count(*) FROM school_users) AS staff_and_parents,
+              (SELECT count(*) FROM students) AS students,
+              (SELECT count(*) FROM attendance_events) AS attendance_events,
+              (SELECT count(*) FROM staff_attendance_events) AS staff_attendance_events,
+              (SELECT count(*) FROM sf2_submissions) AS sf2_submissions,
+              (SELECT count(*) FROM jhs_class_records) AS jhs_class_records;
+          "
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f scripts/reconcile-academic-subjects.sql
+          node -e '
+            const crypto = require("node:crypto");
+            const { Pool } = require("pg");
+            (async () => {
+              const pool = new Pool({ connectionString: process.env.RESTORE_URL });
+              try {
+                const r = await pool.query("SELECT submission_id, file_bytes, file_sha256 FROM sf2_submissions WHERE file_bytes IS NOT NULL");
+                let mismatches = 0;
+                for (const row of r.rows) {
+                  const digest = crypto.createHash("sha256").update(row.file_bytes).digest("hex");
+                  if (row.file_sha256 && digest !== row.file_sha256) mismatches++;
+                }
+                console.log(JSON.stringify({ sf2DurableChecked: r.rows.length, checksumMismatches: mismatches }));
+                if (mismatches > 0) process.exit(1);
+              } finally { await pool.end(); }
+            })();
+          '
+
+      - name: Shred temporary encrypted archive
+        if: always()
+        run: rm -rf /tmp/attendigo-backup-run
+
+      - name: Open or update actionable ops-alert issue on failure
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = '[OPS ALERT] Production Encrypted Backup / Restore Drill Failed';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const nowUtc = new Date().toISOString();
+            const body = [
+              `The production encrypted backup, isolated restore drill, or academic reconciliation workflow failed at \`${nowUtc}\`.`,
+              '',
+              `- **Workflow run:** ${runUrl}`,
+              `- **Event:** \`${context.eventName}\``,
+              '- **Action required:** Inspect the failing step logs, verify backup credentials/offsite storage reachability, and confirm a clean backup + isolated `_restore_test` drill before the next release.'
+            ].join('\n');
+            try {
+              await github.rest.issues.createLabel({ ...context.repo, name: 'ops-alert', color: 'b60205', description: 'Automated production operational alert' });
+            } catch {}
+            const open = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: 'ops-alert', per_page: 20 });
+            const existing = open.data.find(i => i.title === title);
+            if (existing) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: existing.number, body });
+            } else {
+              await github.rest.issues.create({ ...context.repo, title, body, labels: ['ops-alert'] });
+            }
+
+      - name: Auto-resolve open backup alert on recovery
+        if: success()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = '[OPS ALERT] Production Encrypted Backup / Restore Drill Failed';
+            const open = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: 'ops-alert', per_page: 20 });
+            const existing = open.data.find(i => i.title === title);
+            if (existing) {
+              const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+              await github.rest.issues.createComment({ ...context.repo, issue_number: existing.number, body: `Recovered: encrypted production backup, isolated restore drill, SF2 checksums, and academic subject reconciliation passed in ${runUrl}.` });
+              await github.rest.issues.update({ ...context.repo, issue_number: existing.number, state: 'closed' });
+            }
