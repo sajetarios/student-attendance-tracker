@@ -9,7 +9,7 @@
     "applicationCommit": "ff2f0462f200d516e241f18ba6cb0c0bc6c547dc",
     "currentMigrationFilenamesPresent": 105,
     "originalSqlAvailable": false,
-    "limitation": "The original 009/011 SQL artifacts were not found in the repository or its reachable Git history. Their definitions were not independently reconstructed or reviewed. Entries 081-083 are exact pre-renumbering checksums from staging baseline commit ec6ce0d6e99247247bc5296dcb5398a3b03e99b7 (later renumbered to 085-087). Only these exact filename/checksum pairs are accepted."
+    "limitation": "The original SQL artifacts were not found in the repository or its reachable Git history. Their definitions were not independently reconstructed or reviewed. Only the exact observed filename/checksum pairs are accepted."
   },
   "entries": [
     {
@@ -19,18 +19,6 @@
     {
       "migration_name": "011_sf2_schema.sql",
       "checksum": "f993ffdd1f3541a89912d1937389be655a086991278a8268c774d1cf9feb860d"
-    },
-    {
-      "migration_name": "081_parent_subject_attendance_notifications.sql",
-      "checksum": "ce6e29d6d83487a35e2f8905fbc032180717b697241c86771de7b0d615d9457c"
-    },
-    {
-      "migration_name": "082_parent_department_optional.sql",
-      "checksum": "ee32f8c5c24931a599243fe0e58a2834ab40d41635f48744262cc23b424b56e9"
-    },
-    {
-      "migration_name": "083_parent_web_push.sql",
-      "checksum": "b4aa1cbee07ee1e0bd4b39f1ce299467c9474bcb1df8c02c77d5e7dc93e501d7"
     }
   ]
 }
