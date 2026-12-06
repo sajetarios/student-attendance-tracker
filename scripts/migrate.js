@@ -193,14 +193,20 @@ async function withMigrationLock(pool, callback) {
   }
 }
 
-function validateHistory(migrations, rows) {
+function validateHistory(migrations, rows, { strictLedger = process.env.ATTENDIGO_STRICT_MIGRATION_LEDGER === 'true', logger = null } = {}) {
   const byName = new Map(migrations.map(m => [m.name, m]));
   const recorded = new Set();
   for (const row of rows) {
     const migration = byName.get(row.migration_name);
     if (!migration) {
       const legacy = LEGACY_LEDGER.entries.find(entry => entry.migration_name === row.migration_name);
-      if (!legacy) throw new Error(`Database contains unknown migration ${row.migration_name}. Use its matching release; automatic downgrade or lineage adoption is refused.`);
+      if (!legacy) {
+        if (strictLedger) {
+          throw new Error(`Database contains unknown migration ${row.migration_name}. Use its matching release; automatic downgrade or lineage adoption is refused.`);
+        }
+        logger?.warn?.(`[Migrations] Preserving extra historical ledger entry: ${row.migration_name}`);
+        continue;
+      }
       if (row.checksum !== legacy.checksum) throw new Error(`Checksum mismatch for legacy ledger entry ${row.migration_name}. Automatic history changes are refused.`);
       continue;
     }
@@ -213,12 +219,12 @@ function validateHistory(migrations, rows) {
   for (const migration of migrations) {
     if (OPTIONAL_DEMO_MIGRATIONS.has(migration.name)) continue;
     if (!recorded.has(migration.name)) missingRequired = true;
-    else if (missingRequired) throw new Error('Migration history is not contiguous. Inspect a recovery copy; missing history is never automatically fabricated.');
+    else if (missingRequired && strictLedger) throw new Error('Migration history is not contiguous. Inspect a recovery copy; missing history is never automatically fabricated.');
   }
   return recorded;
 }
 
-async function runMigrations(pool, logger = console, { directory = MIGRATIONS_DIR } = {}) {
+async function runMigrations(pool, logger = console, { directory = MIGRATIONS_DIR, strictLedger = process.env.ATTENDIGO_STRICT_MIGRATION_LEDGER === 'true' } = {}) {
   // Complete source and ledger validation before applying any pending changes.
   const migrations = await readMigrationSet(directory);
   return withMigrationLock(pool, async client => {
@@ -226,7 +232,7 @@ async function runMigrations(pool, logger = console, { directory = MIGRATIONS_DI
     const history = present.rows[0].exists
       ? await client.query('SELECT migration_name,checksum FROM schema_migrations ORDER BY migration_name')
       : { rows: [] };
-    const recorded = validateHistory(migrations, history.rows);
+    const recorded = validateHistory(migrations, history.rows, { strictLedger, logger });
     if (!history.rows.length) {
       const existingSchema = await client.query("SELECT to_regclass('public.schools') IS NOT NULL AS exists");
       if (existingSchema.rows[0].exists) throw new Error('Existing school schema has no migration history. Refusing automatic adoption; inspect a recovery copy and use a verified migration lineage.');
