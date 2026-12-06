@@ -1,0 +1,131 @@
+name: Production encrypted backup, restore drill & reconciliation
+
+on:
+  schedule:
+    # 03:00 Asia/Manila (19:00 UTC) daily; activates once repository variable
+    # ENABLE_SCHEDULED_PRODUCTION_BACKUP is set to 'true' alongside backup secrets.
+    - cron: '0 19 * * *'
+  workflow_dispatch:
+    inputs:
+      confirm_restore_drill:
+        description: 'Run isolated PostgreSQL 17 restore-test and read-only subject reconciliation on restored copy'
+        required: true
+        default: 'true'
+        type: choice
+        options:
+          - 'true'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-encrypted-backup
+  cancel-in-progress: false
+
+jobs:
+  encrypted-backup-and-restore-drill:
+    name: Encrypted production backup, isolated restore & reconciliation
+    if: github.event_name == 'workflow_dispatch' || vars.ENABLE_SCHEDULED_PRODUCTION_BACKUP == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: attendigo_restore_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d attendigo_restore_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Verify required operator secrets (fail closed)
+        env:
+          HAS_DB: ${{ secrets.SUPABASE_DATABASE_URL != '' }}
+          HAS_KEY: ${{ secrets.ATTENDIGO_BACKUP_KEY_BASE64 != '' }}
+          HAS_PUT: ${{ secrets.ATTENDIGO_BACKUP_SIGNED_PUT_URL != '' }}
+        run: |
+          if [ "$HAS_DB" != "true" ] || [ "$HAS_KEY" != "true" ] || [ "$HAS_PUT" != "true" ]; then
+            echo "::error::Missing required production backup secrets. Configure SUPABASE_DATABASE_URL, ATTENDIGO_BACKUP_KEY_BASE64, and ATTENDIGO_BACKUP_SIGNED_PUT_URL in GitHub Actions Secrets, then set variable ENABLE_SCHEDULED_PRODUCTION_BACKUP=true."
+            exit 1
+          fi
+
+      - name: Install PostgreSQL 17 client matching Supabase major version
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq curl ca-certificates gnupg lsb-release
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /usr/share/keyrings/postgresql.gpg
+          echo "deb [signed-by=/usr/share/keyrings/postgresql.gpg] http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - run: npm ci --ignore-scripts
+
+      - name: Run encrypted production backup & offsite upload
+        env:
+          ATTENDIGO_PRIMARY_DATABASE: supabase
+          SUPABASE_DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
+          ATTENDIGO_BACKUP_KEY_BASE64: ${{ secrets.ATTENDIGO_BACKUP_KEY_BASE64 }}
+          ATTENDIGO_BACKUP_SIGNED_PUT_URL: ${{ secrets.ATTENDIGO_BACKUP_SIGNED_PUT_URL }}
+          PG_DUMP_BIN: /usr/lib/postgresql/17/bin/pg_dump
+          PG_RESTORE_BIN: /usr/lib/postgresql/17/bin/pg_restore
+        run: |
+          mkdir -p /tmp/attendigo-backup-run
+          chmod 700 /tmp/attendigo-backup-run
+          node scripts/verified-database-backup.js backup /tmp/attendigo-backup-run/prod.attbk
+
+      - name: Restore encrypted archive into isolated attendigo_restore_test database
+        env:
+          ATTENDIGO_BACKUP_KEY_BASE64: ${{ secrets.ATTENDIGO_BACKUP_KEY_BASE64 }}
+          ATTENDIGO_RESTORE_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/attendigo_restore_test
+          PG_RESTORE_BIN: /usr/lib/postgresql/17/bin/pg_restore
+        run: |
+          node scripts/verified-database-backup.js restore-test /tmp/attendigo-backup-run/prod.attbk
+
+      - name: Verify aggregate integrity, SF2 SHA-256 checksums, and academic subject reconciliation (no PII)
+        env:
+          RESTORE_URL: postgres://postgres:postgres@127.0.0.1:5432/attendigo_restore_test
+        run: |
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -c "
+            SELECT
+              (SELECT count(*) FROM schema_migrations) AS migrations,
+              (SELECT count(*) FROM schools) AS schools,
+              (SELECT count(*) FROM school_users) AS staff_and_parents,
+              (SELECT count(*) FROM students) AS students,
+              (SELECT count(*) FROM attendance_events) AS attendance_events,
+              (SELECT count(*) FROM staff_attendance_events) AS staff_attendance_events,
+              (SELECT count(*) FROM sf2_submissions) AS sf2_submissions,
+              (SELECT count(*) FROM jhs_class_records) AS jhs_class_records;
+          "
+          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f scripts/reconcile-academic-subjects.sql
+          node -e '
+            const crypto = require("node:crypto");
+            const { Pool } = require("pg");
+            (async () => {
+              const pool = new Pool({ connectionString: process.env.RESTORE_URL });
+              try {
+                const r = await pool.query("SELECT submission_id, file_bytes, file_sha256 FROM sf2_submissions WHERE file_bytes IS NOT NULL");
+                let mismatches = 0;
+                for (const row of r.rows) {
+                  const digest = crypto.createHash("sha256").update(row.file_bytes).digest("hex");
+                  if (row.file_sha256 && digest !== row.file_sha256) mismatches++;
+                }
+                console.log(JSON.stringify({ sf2DurableChecked: r.rows.length, checksumMismatches: mismatches }));
+                if (mismatches > 0) process.exit(1);
+              } finally { await pool.end(); }
+            })();
+          '
+
+      - name: Shred temporary encrypted archive
+        if: always()
+        run: rm -rf /tmp/attendigo-backup-run

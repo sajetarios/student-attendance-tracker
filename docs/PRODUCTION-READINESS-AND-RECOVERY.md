@@ -31,7 +31,10 @@ The script verifies the PostgreSQL custom-format archive, encrypts it with AES-2
 
 Recommended retention policy (subject to the school's privacy policy): at least seven daily protected snapshots and four weekly snapshots; alert on any missing or failed job. Check available storage and ongoing costs. Never put the encryption key in the same storage bucket as the encrypted backup.
 
-**Current external dependency:** Configure the off-site destination, secure key custody, and a reliable scheduler separately. No operator credentials or backup destination are included in code. Until a real production snapshot is downloaded and fully restored into an isolated environment, production backup recovery remains unverified.
+**Automated scheduling & retention (`.github/workflows/production-encrypted-backup.yml`):**
+- Runs daily at `19:00 UTC` (`03:00 Asia/Manila`) once repository variable `ENABLE_SCHEDULED_PRODUCTION_BACKUP=true` and operator secrets (`SUPABASE_DATABASE_URL`, `ATTENDIGO_BACKUP_KEY_BASE64`, `ATTENDIGO_BACKUP_SIGNED_PUT_URL`) are configured in GitHub Actions Secrets, and supports manual `workflow_dispatch`.
+- Executes `scripts/verified-database-backup.js backup` (AES-256-GCM encrypted custom dump uploaded to private offsite storage), immediately restores into an isolated PostgreSQL 17 `attendigo_restore_test` container, verifies durable SF2 SHA-256 checksums, runs aggregate-only `scripts/reconcile-academic-subjects.sql` (no PII logged), and shreds local temporary files.
+- **Current external dependency:** Operator-managed off-site storage bucket with lifecycle retention (at least 7 daily + 4 weekly snapshots), separate key custody, and GitHub Actions Secrets provisioning are required to activate live scheduled backups. Until a real production snapshot is captured and restored into an isolated `_restore_test` database, live production recovery remains an operator-owned prerequisite.
 
 ## 3. Restore rehearsal
 
@@ -46,7 +49,7 @@ The command refuses restore to a database without the required test suffix and v
 
 After restoration, confirm: migration count, school/learner and staff totals, DTR audit references, official SF2 submission bytes and checksums, and representative SF1/SF2/Form 48 report results, **without exporting real student names to logs**. Record the restore test date, archive ID/hash, operator, completion status, and any discrepancies. Apply recoveries to production only through a separately approved incident-response procedure.
 
-The repository CI runs a synthetic backup+restore against an isolated PostgreSQL 16 service and contains no production records.
+The repository CI runs a synthetic backup+restore against an isolated PostgreSQL 16/17 service and contains no production records.
 
 ## 4. SF2 document durability
 
@@ -54,11 +57,12 @@ From migration 072 onward, new official SF2 submissions store the complete XLSX 
 
 Legacy file-path submissions, if any, remain readable only while their old local files exist. They require a separate evidence-based archival migration; do not delete them automatically. The database stores the workbook bytes, so watch database growth and migrate to private object storage with lifecycle/versioning as scale increases.
 
-## 5. Live service and health
+## 5. Live service, health checks and continuous monitoring
 
 The application exposes `GET /health` and `GET /api/health`. These perform a read-only `SELECT 1` and return HTTP 503 when the database is unavailable.
 
-Render's service configuration currently has no health-check path set. **Operator action:** configure `/health` as the Render health check and verify status. This setting cannot be applied from the available Render integration.
+- **Render health check configured (verified 2026-12-06):** `healthCheckPath: "/health"` is active on both Production (`srv-dbq25k6k1f9s73dd36i0`) and Staging (`srv-dbvkgbu1egvs73aiivi0`).
+- **Continuous live monitoring (`.github/workflows/production-health-monitor.yml`):** Hourly and on-demand verification of `https://attendigo.tech/health`, `/api/offline/reachability` (`dbAvailable=true`, `offlineSigningConfigured=true`), HSTS/security headers, live service worker cache parity, and unauthenticated `401` boundaries.
 
 Render Free services may sleep, so timers in the app cannot guarantee continuous background work. Teacher-return checks catch up at startup; cloud forwarding also now checks pending outbox records immediately on startup. For guaranteed scheduled jobs and minimal gate-scan delays, use an always-on web plan or an independently scheduled worker; verify recurring subscription cost before changing a plan.
 
