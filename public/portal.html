@@ -85,10 +85,64 @@
   .student-scan-notice-dialog .gate-compact-prediction:empty { display:none; }
   .student-scan-notice-dialog .gate-compact-prediction #teacherGateEventPreview { font-size:12px; line-height:1.4; margin:6px 0; padding:6px 9px; overflow-wrap:anywhere; }
 
+  dialog.offline-gate-dialog { position:fixed; inset:0; margin:auto !important; box-sizing:border-box; width:min(94vw,420px); height:fit-content; max-height:min(92dvh,740px); overflow-y:auto; overscroll-behavior:contain; padding:18px 18px 16px; border-radius:20px; border:1.5px solid var(--ui-line,#cbd5e1); background:var(--ui-panel,#ffffff); color:var(--ui-text,#0f172a); box-shadow:0 24px 60px rgba(15,23,42,.28); text-align:center; outline:none; }
+  dialog.offline-gate-dialog::backdrop { background:rgba(15,23,42,.58); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); }
+  dialog.offline-gate-dialog .offline-gate-topbar { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; font-size:12px; }
+  dialog.offline-gate-dialog .offline-gate-pill { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; background:#fef3c7; color:#92400e; font-weight:750; letter-spacing:.01em; white-space:nowrap; }
+  dialog.offline-gate-dialog .offline-gate-pill::before { content:''; width:7px; height:7px; border-radius:50%; background:#d97706; flex:none; }
+  dialog.offline-gate-dialog .offline-gate-sync-meta { color:#475569; font-weight:600; font-variant-numeric:tabular-nums; text-align:right; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  dialog.offline-gate-dialog .offline-gate-sync-meta.is-stale { color:#b45309; font-weight:700; }
+  dialog.offline-gate-dialog .offline-gate-title { margin:0 0 12px; font-size:19px; line-height:1.25; font-weight:800; color:#15334a; }
+  dialog.offline-gate-dialog .offline-gate-photo { width:148px; height:148px; object-fit:cover; border-radius:16px; display:block; margin:0 auto; border:2px solid #e2e8f0; box-shadow:0 6px 18px rgba(15,23,42,.10); }
+  dialog.offline-gate-dialog .offline-gate-no-photo { width:148px; height:112px; margin:0 auto; border-radius:16px; border:1.5px dashed #cbd5e1; background:#f8fafc; color:#64748b; display:grid; place-items:center; padding:12px; box-sizing:border-box; font-size:12.5px; font-weight:650; }
+  dialog.offline-gate-dialog .offline-gate-name { display:block; margin-top:10px; font-size:18px; font-weight:800; line-height:1.25; color:#0f172a; }
+  dialog.offline-gate-dialog .offline-gate-meta { margin:3px 0 0; font-size:13px; line-height:1.35; color:#475569; font-weight:600; }
+  dialog.offline-gate-dialog .offline-gate-cards { display:grid; gap:8px; margin-top:12px; text-align:left; }
+  dialog.offline-gate-dialog .offline-gate-cards:empty { display:none; }
+  dialog.offline-gate-dialog .offline-gate-ob-none { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 10px; border-radius:10px; background:#f8fafc; border:1px solid #e2e8f0; color:#475569; font-size:12px; line-height:1.35; }
+  dialog.offline-gate-dialog .offline-gate-ob-none strong { color:#1e293b; font-weight:650; }
+  dialog.offline-gate-dialog .offline-gate-ob-stale { padding:8px 10px; border-radius:10px; background:#fffbeb; border:1px solid #fde68a; border-inline-start:3px solid #d97706; color:#92400e; font-size:12px; line-height:1.4; }
+  dialog.offline-gate-dialog .offline-gate-leave { display:grid; gap:2px; padding:8px 10px; border-radius:10px; background:#fff7ed; border:1px solid #fdba74; border-inline-start:3px solid #ea580c; color:#9a3412; font-size:12px; line-height:1.4; }
+  dialog.offline-gate-dialog .offline-gate-leave strong { font-size:12.5px; }
+  dialog.offline-gate-dialog .offline-gate-movement { padding:8px 10px; border-radius:10px; background:#f1f5f9; border:1px solid #e2e8f0; color:#1e293b; font-size:12.5px; line-height:1.4; }
+  dialog.offline-gate-dialog .offline-gate-movement strong { font-weight:750; }
+  dialog.offline-gate-dialog .offline-gate-movement.is-warning { background:#fffbeb; border-color:#fcd34d; color:#92400e; }
+  dialog.offline-gate-dialog .offline-gate-detail { margin:10px 0 0; font-size:12.5px; line-height:1.4; color:#64748b; }
+  dialog.offline-gate-dialog .offline-gate-primary-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px; }
+  dialog.offline-gate-dialog .offline-gate-dir-btn { width:100%; min-height:56px; padding:9px 8px; border-radius:12px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font:inherit; cursor:pointer; box-sizing:border-box; transition:transform .1s ease, box-shadow .15s ease, opacity .15s ease; }
+  dialog.offline-gate-dialog .offline-gate-dir-btn:active:not(:disabled) { transform:scale(.98); }
+  dialog.offline-gate-dialog .offline-gate-dir-btn:disabled { opacity:.55; cursor:not-allowed; }
+  dialog.offline-gate-dialog .offline-gate-dir-label { font-size:14.5px; font-weight:800; line-height:1.2; }
+  dialog.offline-gate-dialog .offline-gate-dir-hint { font-size:11px; font-weight:600; opacity:.88; line-height:1.2; }
+  dialog.offline-gate-dialog .offline-gate-dir-btn.is-in.is-recommended { background:#047857; color:#ffffff; border:2px solid #047857; box-shadow:0 6px 16px rgba(4,120,87,.24); }
+  dialog.offline-gate-dialog .offline-gate-dir-btn.is-out.is-recommended { background:#0b2a7a; color:#ffffff; border:2px solid #0b2a7a; box-shadow:0 6px 16px rgba(11,42,122,.24); }
+  dialog.offline-gate-dialog .offline-gate-dir-btn:not(.is-recommended) { background:#f8fafc; color:#1e293b; border:1.5px solid #cbd5e1; box-shadow:none; }
+  dialog.offline-gate-dialog .offline-gate-dir-btn.is-in:not(.is-recommended) { border-color:#a7f3d0; color:#065f46; background:#ecfdf5; }
+  dialog.offline-gate-dialog .offline-gate-dir-btn.is-out:not(.is-recommended) { border-color:#c7d2fe; color:#1e3a8a; background:#eef2ff; }
+  dialog.offline-gate-dialog .offline-gate-secondary-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; padding-top:10px; border-top:1px solid var(--ui-line,#e2e8f0); }
+  dialog.offline-gate-dialog .offline-gate-secondary-btn { width:100%; min-height:44px; padding:8px 10px; border-radius:10px; font-size:13.5px; font-weight:650; }
+  dialog.offline-gate-dialog .offline-gate-secondary-btn.is-full { grid-column:1 / -1; }
+  dialog.offline-gate-dialog button:focus-visible { outline:2.5px solid #2563eb; outline-offset:2px; }
+  body.dark-mode dialog.offline-gate-dialog, body[data-theme="dark"] dialog.offline-gate-dialog { background:#131f33; color:#f1f5f9; border-color:#334155; }
+  body.dark-mode dialog.offline-gate-dialog .offline-gate-title, body[data-theme="dark"] dialog.offline-gate-dialog .offline-gate-title,
+  body.dark-mode dialog.offline-gate-dialog .offline-gate-name, body[data-theme="dark"] dialog.offline-gate-dialog .offline-gate-name { color:#f8fafc; }
+  body.dark-mode dialog.offline-gate-dialog .offline-gate-meta, body[data-theme="dark"] dialog.offline-gate-dialog .offline-gate-meta,
+  body.dark-mode dialog.offline-gate-dialog .offline-gate-sync-meta, body[data-theme="dark"] dialog.offline-gate-dialog .offline-gate-sync-meta,
+  body.dark-mode dialog.offline-gate-dialog .offline-gate-detail, body[data-theme="dark"] dialog.offline-gate-dialog .offline-gate-detail { color:#94a3b8; }
+  body.dark-mode dialog.offline-gate-dialog .offline-gate-pill, body[data-theme="dark"] dialog.offline-gate-dialog .offline-gate-pill { background:#451a03; color:#fde68a; }
+  body.dark-mode dialog.offline-gate-dialog .offline-gate-ob-none, body[data-theme="dark"] dialog.offline-gate-dialog .offline-gate-ob-none,
+  body.dark-mode dialog.offline-gate-dialog .offline-gate-movement, body[data-theme="dark"] dialog.offline-gate-dialog .offline-gate-movement { background:#1e293b; border-color:#334155; color:#cbd5e1; }
+  body.dark-mode dialog.offline-gate-dialog .offline-gate-ob-none strong, body[data-theme="dark"] dialog.offline-gate-dialog .offline-gate-ob-none strong { color:#f1f5f9; }
+  body.dark-mode dialog.offline-gate-dialog .offline-gate-ob-stale, body[data-theme="dark"] dialog.offline-gate-dialog .offline-gate-ob-stale,
+  body.dark-mode dialog.offline-gate-dialog .offline-gate-movement.is-warning, body[data-theme="dark"] dialog.offline-gate-dialog .offline-gate-movement.is-warning { background:#3b2608; border-color:#92400e; color:#fde68a; }
+  body.dark-mode dialog.offline-gate-dialog .offline-gate-leave, body[data-theme="dark"] dialog.offline-gate-dialog .offline-gate-leave { background:#3c1d0f; border-color:#9a3412; color:#fed7aa; }
+  body.dark-mode dialog.offline-gate-dialog .offline-gate-dir-btn.is-in:not(.is-recommended), body[data-theme="dark"] dialog.offline-gate-dialog .offline-gate-dir-btn.is-in:not(.is-recommended) { background:#064e3b; border-color:#059669; color:#d1fae5; }
+  body.dark-mode dialog.offline-gate-dialog .offline-gate-dir-btn.is-out:not(.is-recommended), body[data-theme="dark"] dialog.offline-gate-dialog .offline-gate-dir-btn.is-out:not(.is-recommended) { background:#1e3a8a; border-color:#3b82f6; color:#dbeafe; }
+
   @media(max-width:390px) { .student-scan-notice-dialog .student-scan-buttons { flex-direction:column-reverse; } }
 
   .scanner-feedback.is-success { padding:13px 15px; border:2px solid #15965c; border-left-width:7px; border-radius:10px; background:#e8fff2; color:#075c38; font-weight:750; }
-  @media(max-width:560px) { .student-scan-setup-dialog,.student-scan-notice-dialog { padding:22px 17px 18px; } .scan-setup-actions { flex-direction:column-reverse; } .scan-setup-actions button { width:100%; } }
+  @media(max-width:560px) { .student-scan-setup-dialog,.student-scan-notice-dialog { padding:22px 17px 18px; } dialog.offline-gate-dialog { padding:16px 15px 14px; } .scan-setup-actions { flex-direction:column-reverse; } .scan-setup-actions button { width:100%; } }
 </style>
 
 
@@ -2861,7 +2915,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/gate-offline-review.js?v=3" defer></script>
   <script src="/classroom-live-activities.js?v=7" defer></script>
   <script src="/classroom-toolkit.js?v=8" defer></script>
-  <script src="/portal.js?v=265" defer></script>
+  <script src="/portal.js?v=266" defer></script>
   <script src="/schedule-list-filters.js?v=1" defer></script>
   <script src="/staff-lunch-ui.js?v=11" defer></script>
   <script src="/staff-precise-location.js?v=1" defer></script>
