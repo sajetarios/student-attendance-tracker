@@ -163,15 +163,20 @@ test('ECR UI/UX enhancement removes redundant Open assessments and vague Draft s
   assert.match(ui, /kind:'connectivity'/);
   assert.match(ui, /autoRefreshTrigger/);
 
-  // 7. Compact topbar clearance, sticky spreadsheet columns, dark mode & reduced motion
-  assert.match(portalCss, /--ecr-topbar-clearance:/);
+  // 7. Compact topbar clearance, sticky spreadsheet columns, mobile two-tier tabs, refined learner roster, dark mode & reduced motion
+  assert.match(portalCss, /--ecr-topbar-clearance:124px/);
+  assert.match(portalCss, /\.ecr-tab-label/);
+  assert.match(ui, /ecr-tab-label/);
+  assert.match(ui, /ecr-learner-avatar/);
+  assert.match(ui, /ecr-learner-surname/);
   assert.match(registerCss, /\.ecr-subject-icon/);
+  assert.match(registerCss, /\.ecr-learner-avatar/);
   assert.match(registerCss, /position:sticky;\s*right:0;/);
   assert.match(registerCss, /html\[data-ui-theme="dark"\],html\[data-theme="dark"\]/);
   assert.match(registerCss, /prefers-reduced-motion:reduce/);
 
   // 8. Aligned asset versions
-  assert.match(html, /\/jhs-ecr-portal\.css\?v=6/);
+  assert.match(html, /\/jhs-ecr-portal\.css\?v=7/);
   assert.match(html, /\/jhs-grade-policy\.js\?v=identity-integrity-2/);
-  assert.match(ui, /\/jhs-ecr-register\.css\?v=18/);
+  assert.match(ui, /\/jhs-ecr-register\.css\?v=19/);
 });
