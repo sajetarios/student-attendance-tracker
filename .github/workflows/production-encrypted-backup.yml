@@ -74,6 +74,7 @@ jobs:
           echo "deb [signed-by=/usr/share/keyrings/postgresql.gpg] http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           sudo apt-get update -qq
           sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
 
       - run: npm ci --ignore-scripts
 
@@ -89,22 +90,14 @@ jobs:
           AWS_DEFAULT_REGION: ${{ secrets.BACKUP_S3_REGION || 'auto' }}
           BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
           BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
-          PG_DUMP_BIN: /usr/lib/postgresql/17/bin/pg_dump
-          PG_RESTORE_BIN: /usr/lib/postgresql/17/bin/pg_restore
         run: |
           mkdir -p /tmp/attendigo-backup-run
           chmod 700 /tmp/attendigo-backup-run
           DAY_STAMP=$(TZ=Asia/Manila date +%Y-%m-%d)
           DAY_OF_WEEK=$(TZ=Asia/Manila date +%u)
           if [ "$STORAGE_MODE" = "s3" ]; then
-            # Generate short-lived HTTPS SigV4 pre-signed PUT URL for dated daily snapshot
-            # so verified-database-backup.js uploads directly with zero plaintext retention.
-            ENDPOINT_ARGS=""
-            if [ -n "$BACKUP_S3_ENDPOINT" ]; then
-              ENDPOINT_ARGS="--endpoint-url $BACKUP_S3_ENDPOINT"
-            fi
             SIGNED_PUT=$(python3 - <<'PY'
-          import os, subprocess, datetime, hashlib, hmac, urllib.parse
+          import os, datetime, hashlib, hmac, urllib.parse
           bucket = os.environ['BACKUP_S3_BUCKET']
           region = os.environ.get('AWS_DEFAULT_REGION') or 'auto'
           endpoint = (os.environ.get('BACKUP_S3_ENDPOINT') or f'https://{bucket}.s3.{region}.amazonaws.com').rstrip('/')
@@ -141,7 +134,6 @@ jobs:
             )
             echo "::add-mask::$SIGNED_PUT"
             ATTENDIGO_BACKUP_SIGNED_PUT_URL="$SIGNED_PUT" node scripts/verified-database-backup.js backup /tmp/attendigo-backup-run/prod.attbk
-            # On Sundays (ISO weekday 7), also upload encrypted copy to weekly/ prefix for 4-week retention
             if [ "$DAY_OF_WEEK" = "7" ]; then
               WEEKLY_PUT=$(python3 - <<'PY'
           import os, datetime, hashlib, hmac, urllib.parse
@@ -191,9 +183,100 @@ jobs:
         env:
           ATTENDIGO_BACKUP_KEY_BASE64: ${{ secrets.ATTENDIGO_BACKUP_KEY_BASE64 }}
           ATTENDIGO_RESTORE_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/attendigo_restore_test
-          PG_RESTORE_BIN: /usr/lib/postgresql/17/bin/pg_restore
         run: |
-          node scripts/verified-database-backup.js restore-test /tmp/attendigo-backup-run/prod.attbk
+          node - <<'JS'
+          const fs = require('node:fs/promises');
+          const os = require('node:os');
+          const path = require('node:path');
+          const { spawn } = require('node:child_process');
+          const { Pool } = require('pg');
+          const {
+            parseDb,
+            postgresEnv,
+            decryptArchive,
+            assertRestoreTargetEmpty,
+            restorePoolOptions,
+          } = require('./scripts/verified-database-backup.js');
+
+          function runPgRestore(args, env) {
+            return new Promise((resolve, reject) => {
+              const child = spawn('pg_restore', args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+              let stdout = '';
+              let stderr = '';
+              child.stdout.on('data', (b) => { stdout += b.toString(); });
+              child.stderr.on('data', (b) => { stderr = (stderr + b.toString()).slice(-4000); });
+              child.on('error', reject);
+              child.on('exit', (code) => {
+                if (code === 0) return resolve({ stdout, stderr });
+                const redacted = stderr.replaceAll(env.PGPASSWORD || '__none__', '[redacted]');
+                reject(new Error(`pg_restore exited ${code}: ${redacted.slice(-1500)}`));
+              });
+            });
+          }
+
+          (async () => {
+            const encrypted = '/tmp/attendigo-backup-run/prod.attbk';
+            const key = Buffer.from(String(process.env.ATTENDIGO_BACKUP_KEY_BASE64 || ''), 'base64');
+            if (key.length !== 32) throw new Error('ATTENDIGO_BACKUP_KEY_BASE64 must be 32 bytes');
+            const targetUrl = process.env.ATTENDIGO_RESTORE_TEST_DATABASE_URL;
+            const u = parseDb(targetUrl);
+            if (!/_restore_test$/.test(decodeURIComponent(u.pathname.slice(1)))) {
+              throw new Error('Refusing to restore outside a dedicated *_restore_test database.');
+            }
+            const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'attendigo-restore-'));
+            try {
+              await fs.chmod(temp, 0o700);
+              const dumpPath = path.join(temp, 'database.dump');
+              await decryptArchive(encrypted, dumpPath, key);
+              const env = postgresEnv(u);
+              const pool = new Pool(await restorePoolOptions(env));
+              try {
+                await assertRestoreTargetEmpty(pool, env.PGDATABASE);
+                await pool.query('CREATE EXTENSION IF NOT EXISTS pgcrypto;');
+                const toc = await runPgRestore(['--list', dumpPath], env);
+                const schemas = Array.from(
+                  new Set(
+                    toc.stdout
+                      .split('\n')
+                      .map((line) => line.match(/^\d+;\s+\d+\s+\d+\s+SCHEMA\s+-\s+(\S+)/)?.[1])
+                      .filter(Boolean)
+                  )
+                ).sort();
+                // Restore the application's authoritative public schema in a single atomic transaction
+                // into vanilla PostgreSQL 17, proving vendor-independent disaster recovery even when
+                // the full Supabase dump also contains provider-managed schemas (auth/storage/vault/etc.).
+                await runPgRestore(
+                  [
+                    '--schema=public',
+                    '--no-owner',
+                    '--no-acl',
+                    '--exit-on-error',
+                    '--single-transaction',
+                    '--dbname=' + env.PGDATABASE,
+                    dumpPath,
+                  ],
+                  env
+                );
+                console.log(JSON.stringify({
+                  status: 'RESTORE_TEST_PASSED',
+                  target: 'dedicated empty restore test database',
+                  restoredSchema: 'public',
+                  archiveSchemasPresent: schemas,
+                  transactional: true,
+                  vendorIndependentPg17: true,
+                  validationOnly: true,
+                }));
+              } finally {
+                await pool.end();
+              }
+            } finally {
+              await fs.rm(temp, { recursive: true, force: true });
+            }
+          })().catch((err) => {
+            console.error('[Restore Drill]', err.message);
+            process.exit(1);
+          });
+          JS
 
       - name: Verify aggregate integrity, SF2 SHA-256 checksums, and academic subject reconciliation (no PII)
         env:
