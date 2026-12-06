@@ -30,7 +30,7 @@ function createAuthMiddleware(pool) {
       );
       if (!result.rowCount) return res.status(401).json({ error: 'Platform session is invalid or expired.' });
       const row = result.rows[0];
-      await pool.query('UPDATE user_sessions SET last_seen_at=NOW() WHERE session_id=$1', [row.session_id]);
+      await pool.query("UPDATE user_sessions SET last_seen_at=NOW() WHERE session_id=$1 AND (last_seen_at IS NULL OR last_seen_at < NOW() - INTERVAL '5 minutes')", [row.session_id]);
       req.auth = { type: 'PLATFORM_USER', principalType: 'PLATFORM', userId: row.user_id,
         username: row.username, displayName: row.display_name, role: 'SUPER_ADMIN' };
       return next();
@@ -79,7 +79,7 @@ function createAuthMiddleware(pool) {
       if (session.rowCount) {
         const row = session.rows[0];
         if(expectedOwner!==undefined && expectedOwner!==String(row.school_id)+':'+String(row.user_id))return res.status(401).json({error:'Sign in as the owner of these device records.'});
-        await pool.query('UPDATE user_sessions SET last_seen_at=NOW() WHERE session_id=$1', [row.session_id]);
+        await pool.query("UPDATE user_sessions SET last_seen_at=NOW() WHERE session_id=$1 AND (last_seen_at IS NULL OR last_seen_at < NOW() - INTERVAL '5 minutes')", [row.session_id]);
         req.auth = {
           type: 'SCHOOL_USER',
           principalType: 'SCHOOL',
@@ -130,7 +130,7 @@ function createAuthMiddleware(pool) {
         if (row.must_change_password && (expectedOwner !== undefined || !allowedBeforeStudentPasswordChange.has(req.path))) {
           return res.status(428).json({ error: 'Password update required before accessing this account.' });
         }
-        await pool.query('UPDATE student_sessions SET last_seen_at=NOW() WHERE session_id=$1', [row.session_id]);
+        await pool.query("UPDATE student_sessions SET last_seen_at=NOW() WHERE session_id=$1 AND (last_seen_at IS NULL OR last_seen_at < NOW() - INTERVAL '5 minutes')", [row.session_id]);
         req.auth = {
           type: 'STUDENT', principalType: 'STUDENT', schoolId: row.school_id,
           studentAccountId: row.student_account_id, studentId: row.student_id,
@@ -157,11 +157,11 @@ function createAuthMiddleware(pool) {
       if (!device.rowCount) return res.status(401).json({ error: 'Invalid or expired credentials.' });
       const row = device.rows[0];
       await pool.query(
-        'UPDATE device_api_credentials SET last_used_at=NOW() WHERE credential_id=$1',
+        "UPDATE device_api_credentials SET last_used_at=NOW() WHERE credential_id=$1 AND (last_used_at IS NULL OR last_used_at < NOW() - INTERVAL '5 minutes')",
         [row.credential_id]
       );
       await pool.query(
-        'UPDATE attendance_devices SET last_seen_at=NOW() WHERE school_id=$1 AND device_id=$2',
+        "UPDATE attendance_devices SET last_seen_at=NOW() WHERE school_id=$1 AND device_id=$2 AND (last_seen_at IS NULL OR last_seen_at < NOW() - INTERVAL '5 minutes')",
         [row.school_id, row.device_id]
       );
       req.auth = {

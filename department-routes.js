@@ -295,9 +295,29 @@ function registerDepartmentRoutes(app, pool, auth) {
         await client.query('ROLLBACK');
         return res.status(409).json({ error: 'Remove the current teacher assignment and active cover before changing this schedule department.' });
       }
+      const currentPeriod = await client.query(
+        'SELECT period_id, department_id, subject_name, subject_id FROM class_periods WHERE school_id=$1 AND period_id=$2 AND active=TRUE FOR UPDATE',
+        [req.auth.schoolId, req.params.periodId]
+      );
+      if (!currentPeriod.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ error: 'Active class schedule not found.' });
+      }
+      const periodRow = currentPeriod.rows[0];
+      let nextSubjectId = periodRow.subject_id || null;
+      if (String(periodRow.department_id || '') !== String(departmentId)) {
+        const destMatch = await client.query(
+          `SELECT subject_id FROM school_subjects
+           WHERE school_id=$1 AND department_id=$2 AND active=TRUE
+             AND lower(btrim(subject_name))=lower(btrim($3))
+           LIMIT 2`,
+          [req.auth.schoolId, departmentId, String(periodRow.subject_name || '')]
+        );
+        nextSubjectId = destMatch.rowCount === 1 ? destMatch.rows[0].subject_id : null;
+      }
       const changed = await client.query(
-        'UPDATE class_periods SET department_id=$3 WHERE school_id=$1 AND period_id=$2 AND active=TRUE RETURNING period_id',
-        [req.auth.schoolId, req.params.periodId, departmentId]
+        'UPDATE class_periods SET department_id=$3, subject_id=$4 WHERE school_id=$1 AND period_id=$2 AND active=TRUE RETURNING period_id',
+        [req.auth.schoolId, req.params.periodId, departmentId, nextSubjectId]
       );
       if (!changed.rowCount) {
         await client.query('ROLLBACK');
@@ -306,10 +326,10 @@ function registerDepartmentRoutes(app, pool, auth) {
       await client.query(
         `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
          VALUES($1,'SCHOOL',$2,'SCHOOL_ADMIN_CHANGE_SCHEDULE_DEPARTMENT','class_period',$3,$4::jsonb)`,
-        [req.auth.schoolId, req.auth.userId, req.params.periodId, JSON.stringify({ departmentId })]
+        [req.auth.schoolId, req.auth.userId, req.params.periodId, JSON.stringify({ departmentId, subjectId: nextSubjectId })]
       );
       await client.query('COMMIT');
-      return res.json({ ok: true, departmentId });
+      return res.json({ ok: true, departmentId, subjectId: nextSubjectId });
     } catch (err) {
       await client.query('ROLLBACK').catch(() => {});
       console.error('Schedule department update failed:', err.message);

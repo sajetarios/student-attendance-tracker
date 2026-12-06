@@ -31,7 +31,7 @@ BEGIN
       'STUDENT_OFFLINE_QR',
       'LUNCH_OFFLINE_QR',
       'JHS_ECR_ACTIVITY'
-    ));
+    )) NOT VALID;
 END $$;
 
 -- 2. Fix multi-day mid-day suspension cutoffs: suspension_start applies ONLY on
@@ -77,12 +77,19 @@ CREATE OR REPLACE FUNCTION learner_suspension_days(p_school uuid, first_day date
    )
 $$;
 
--- 3. Performance indexes for academic subject reconciliation and ECR/SF9 lookups.
+-- 3. Performance indexes for academic subject reconciliation, ECR/SF9, and parent history lookups.
 CREATE INDEX IF NOT EXISTS school_subjects_dept_norm_name_idx
   ON school_subjects (school_id, department_id, lower(btrim(subject_name)));
 
 CREATE INDEX IF NOT EXISTS jhs_class_records_section_term_idx
   ON jhs_class_records (school_id, year_id, grade, section, term);
+
+CREATE INDEX IF NOT EXISTS audit_logs_subject_renamed_idx
+  ON audit_logs (school_id, entity_id)
+  WHERE entity_type = 'school_subject' AND action = 'SUBJECT_RENAMED';
+
+CREATE INDEX IF NOT EXISTS sf9_parent_reports_school_student_idx
+  ON sf9_parent_reports (school_id, student_id);
 
 -- 4. Reaffirm fail-closed RLS and Data API privilege revocation on academic and receipt tables.
 DO $$

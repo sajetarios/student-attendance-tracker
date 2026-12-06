@@ -1099,6 +1099,7 @@ button.priority-department-row:focus-visible,.priority-reset:focus-visible{
  .shell > .topbar .principal-theme-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
  .shell > .topbar .top-actions > #presentationToggle{grid-column:3;grid-row:1;width:100%;padding-inline:4px}
  .shell > .topbar .top-actions > #signOut{grid-column:4;grid-row:1;width:44px;padding:0;justify-content:center}
+ .shell > .topbar .top-actions > #connectionStatus{grid-column:1 / -1;grid-row:2;width:100%;max-width:100%;justify-content:center}
  .shell > .topbar #signOut > span{display:none}
  .shell > .topbar .universal-panel{position:fixed;top:calc(114px + env(safe-area-inset-top,0px));left:12px;right:12px;width:auto;max-height:calc(100dvh - 138px - env(safe-area-inset-top,0px))}
 }

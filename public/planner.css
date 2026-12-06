@@ -179,3 +179,7 @@ html[data-ui-theme=dark] .planner-empty strong{color:#f1f7ff}
   .planner-calendar { overflow-x:auto; }
   .planner-days, .planner-calendar-head { min-width:490px; }
 }
+@media (prefers-reduced-motion: reduce) {
+  .planner-btn, .planner-day { transition: none !important; }
+}
+

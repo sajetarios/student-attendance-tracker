@@ -8,14 +8,14 @@ const englishGroup=[20,50,30],practicalGroup=[20,60,20];
 const learningAreas=[
  ['English',englishGroup],['Filipino',englishGroup],['Mathematics',englishGroup,['Math']],
  ['Science',englishGroup],['Araling Panlipunan',englishGroup,['AP']],
- ['Values Education',englishGroup,['VE']],['GMRC',englishGroup],
+ ['Values Education',englishGroup,['VE','EsP','Edukasyon sa Pagpapakatao']],['GMRC',englishGroup],
  ['TLE',practicalGroup,['Technology and Livelihood Education']],['EPP',practicalGroup],
  ['MAPEH',practicalGroup],
  ['Music and Arts',practicalGroup,['Music & Arts']],
  ['Physical Education and Health',practicalGroup,['PE and Health','PE & Health']]
 ].map(([name,weights,aliases=[]])=>({name,weights,aliases}));
 function standardArea(subject){
- const name=subject.trim().toLowerCase().replace(/\s*(?:grade\s*)?(?:7|8|9|10)$/,'').trim();
+ const name=subject.trim().toLowerCase().replace(/\s*(?:grade\s*|g)?(?:7|8|9|10)$/,'').replace(/\s+/g,' ').trim();
  return learningAreas.find(area=>[area.name,...area.aliases].some(alias=>alias.toLowerCase()===name));
 }
 function standard(subject){return standardArea(subject)?.weights??null;}
@@ -32,7 +32,7 @@ function calculate(activities,id,w){return breakdown(activities,id,w)?.grade??nu
 const catalog=`SELECT DISTINCT p.grade_level grade,p.section,trim(coalesce(nullif(trim(p.subject_name),''),p.period_name)) subject,p.department_id dept,p.subject_id::text AS "subjectId",d.department_name AS "departmentName",
  EXISTS(SELECT FROM teacher_period_assignments a WHERE a.school_id=p.school_id AND a.period_id=p.period_id AND a.teacher_user_id=$2) teaches,
  EXISTS(SELECT FROM class_adviser_assignments a WHERE a.school_id=p.school_id AND a.grade_level=p.grade_level AND a.section=p.section AND a.adviser_user_id=$2) advises
- FROM class_periods p LEFT JOIN school_departments d ON d.school_id=p.school_id AND d.department_id=p.department_id WHERE p.school_id=$1 AND p.active AND p.grade_level ~* '^(Grade *|G)?(7|8|9|10)$'`;
+ FROM class_periods p LEFT JOIN school_departments d ON d.school_id=p.school_id AND d.department_id=p.department_id WHERE p.school_id=$1 AND p.active AND p.department_id IS NOT NULL AND p.grade_level ~* '^(Grade *|G)?(7|8|9|10)$'`;
 function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
  require('./sf9-report').register(app,pool,{authenticateSchoolClient,requireSchoolRoles});
  const auth=[authenticateSchoolClient,requireSchoolRoles('TEACHER','DEPARTMENT_HEAD')];

@@ -468,7 +468,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                   const rm = resolveLedgerKey(evidence, cls, ruleRows);
                   catalogSubjectId = rm.id || catalogSubjectId;
                   canonicalSubjectName = rm.subject || canonicalSubjectName;
-                  const stdWeights = rm.names.map(n => standard(n)).filter(Boolean);
+                  const stdWeights = [...new Map(rm.names.map(n => standard(n)).filter(Boolean).map(w => [JSON.stringify(w), w])).values()];
                   weights = activeYear.start === 2026 ? (rm.row?.weights || (stdWeights.length === 1 ? stdWeights[0] : null)) : null;
                   const recRows = (await pool.query(
                     'SELECT subject, term, activities, revision, submitted FROM jhs_class_records WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND section=$4 AND department_id=$5',

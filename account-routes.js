@@ -1,9 +1,14 @@
 'use strict';
 
-const { hashPassword, verifyPassword, hashToken } = require('./auth-security');
+const { hashPassword, verifyPassword, hashToken, rollbackTransaction, logSecurityError } = require('./auth-security');
 const { bearerToken } = require('./auth-middleware');
+const { createIpRateLimiter } = require('./request-limiter');
 
 function registerAccountRoutes(app, pool, { authenticateSchoolClient }) {
+  const limitPasswordChange = createIpRateLimiter({
+    windowMs: 15 * 60 * 1000, maxRequests: 20, countOnlyFailures: true,
+    message: 'Too many password update attempts. Please wait before trying again.'
+  });
   const requireSchoolAccount = (req, res, next) => {
     if (req.auth?.type !== 'SCHOOL_USER') return res.status(403).json({ error: 'A school account is required.' });
     return next();
@@ -19,7 +24,7 @@ function registerAccountRoutes(app, pool, { authenticateSchoolClient }) {
       if (!result.rowCount) return res.status(404).json({ error: 'Account not found.' });
       return res.json({ profile: result.rows[0] });
     } catch (err) {
-      console.error('Account profile load failed:', err.message);
+      logSecurityError('Account profile load failed', err);
       return res.status(500).json({ error: 'Could not load your account profile.' });
     }
   });
@@ -45,27 +50,41 @@ function registerAccountRoutes(app, pool, { authenticateSchoolClient }) {
       );
       return res.json({ profile: result.rows[0] });
     } catch (err) {
-      console.error('Account profile update failed:', err.message);
+      logSecurityError('Account profile update failed', err);
       return res.status(500).json({ error: 'Could not update your account profile.' });
     }
   });
 
-  app.post('/api/account/change-password', authenticateSchoolClient, requireSchoolAccount, async (req, res) => {
+  app.post('/api/account/change-password', limitPasswordChange, authenticateSchoolClient, requireSchoolAccount, async (req, res) => {
     const { currentPassword, newPassword } = req.body || {};
     if (typeof currentPassword !== 'string' || typeof newPassword !== 'string' || newPassword.length < 12 || newPassword.length > 256) {
       return res.status(400).json({ error: 'Enter your current password and a new password of at least 12 characters.' });
     }
+    if (currentPassword === newPassword) {
+      return res.status(400).json({ error: 'Choose a new password different from your current password.' });
+    }
     let current;
     try {
       current = await pool.query(
-        'SELECT password_hash FROM school_users WHERE school_id=$1 AND user_id=$2 AND active=TRUE',
+        'SELECT password_hash, locked_until FROM school_users WHERE school_id=$1 AND user_id=$2 AND active=TRUE',
         [req.auth.schoolId, req.auth.userId]
       );
     } catch (err) {
-      console.error('Account password lookup failed:', err.message);
+      logSecurityError('Account password lookup failed', err);
       return res.status(500).json({ error: 'Could not verify your current password.' });
     }
-    if (!current.rowCount || !(await verifyPassword(currentPassword, current.rows[0].password_hash))) {
+    if (!current.rowCount) return res.status(404).json({ error: 'Account not found.' });
+    if (current.rows[0].locked_until && new Date(current.rows[0].locked_until).getTime() > Date.now()) {
+      return res.status(423).json({ error: 'Account temporarily locked. Try again later.' });
+    }
+    if (!(await verifyPassword(currentPassword, current.rows[0].password_hash))) {
+      await pool.query(
+        `UPDATE school_users
+         SET failed_login_attempts = failed_login_attempts + 1,
+             locked_until = CASE WHEN failed_login_attempts + 1 >= 5 THEN NOW() + INTERVAL '15 minutes' ELSE locked_until END
+         WHERE school_id=$1 AND user_id=$2`,
+        [req.auth.schoolId, req.auth.userId]
+      ).catch(() => {});
       return res.status(400).json({ error: 'Your current password is incorrect.' });
     }
     let passwordHash;
@@ -74,8 +93,9 @@ function registerAccountRoutes(app, pool, { authenticateSchoolClient }) {
     const cookieItem = String(req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith('__Host-attendigo-staff='));
     const activeToken = (cookieItem ? cookieItem.slice('__Host-attendigo-staff='.length) : '') || bearerToken(req);
     const sessionTokenHash = hashToken(activeToken);
-    const client = await pool.connect();
+    let client;
     try {
+      client = await pool.connect();
       await client.query('BEGIN');
       await client.query(
         `UPDATE school_users SET password_hash=$3, must_change_password=FALSE,
@@ -96,10 +116,10 @@ function registerAccountRoutes(app, pool, { authenticateSchoolClient }) {
       await client.query('COMMIT');
       return res.json({ ok: true, message: 'Password changed. Other active sessions were signed out.' });
     } catch (err) {
-      await client.query('ROLLBACK').catch(() => {});
-      console.error('Account password change failed:', err.message);
+      client = await rollbackTransaction(client);
+      logSecurityError('Account password change failed', err);
       return res.status(500).json({ error: 'Could not change your password.' });
-    } finally { client.release(); }
+    } finally { client?.release(); }
   });
 }
 

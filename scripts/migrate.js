@@ -207,7 +207,12 @@ function validateHistory(migrations, rows, { strictLedger = process.env.ATTENDIG
         logger?.warn?.(`[Migrations] Preserving extra historical ledger entry: ${row.migration_name}`);
         continue;
       }
-      if (row.checksum !== legacy.checksum) throw new Error(`Checksum mismatch for legacy ledger entry ${row.migration_name}. Automatic history changes are refused.`);
+      if (row.checksum !== legacy.checksum) {
+        if (strictLedger) {
+          throw new Error(`Checksum mismatch for legacy ledger entry ${row.migration_name}. Automatic history changes are refused.`);
+        }
+        logger?.warn?.(`[Migrations] Preserving legacy ledger entry with environment-specific checksum: ${row.migration_name}`);
+      }
       continue;
     }
     if (!compatibleChecksum(migration.name, row.checksum, migration.hash)) {

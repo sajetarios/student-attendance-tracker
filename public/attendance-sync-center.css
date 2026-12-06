@@ -16,7 +16,7 @@
   --asc-danger-bg:#ffebf0;
   --asc-shadow:0 24px 88px rgba(13,33,63,.3);
 }
-body.dark-mode,body[data-theme="dark"],html[data-theme="dark"]{
+body.dark-mode,body[data-theme="dark"],html[data-theme="dark"],html[data-ui-theme="dark"]{
   --asc-surface:#17243a;
   --asc-elevated:#1f304b;
   --asc-ink:#f0f6ff;
@@ -31,6 +31,24 @@ body.dark-mode,body[data-theme="dark"],html[data-theme="dark"]{
   --asc-danger:#ffafc0;
   --asc-danger-bg:#512839;
   --asc-shadow:0 24px 88px rgba(0,0,0,.65);
+}
+@media(prefers-color-scheme:dark){
+  html[data-theme="system"]{
+    --asc-surface:#17243a;
+    --asc-elevated:#1f304b;
+    --asc-ink:#f0f6ff;
+    --asc-subtle:#c1d0e5;
+    --asc-line:#3d526f;
+    --asc-accent:#72b5fb;
+    --asc-accent-ink:#092341;
+    --asc-success:#94e4ba;
+    --asc-success-bg:#173c35;
+    --asc-warn:#ffce87;
+    --asc-warn-bg:#4a3820;
+    --asc-danger:#ffafc0;
+    --asc-danger-bg:#512839;
+    --asc-shadow:0 24px 88px rgba(0,0,0,.65);
+  }
 }
 /* One header control replaces the old cloud-status pill and floating Sync dock. */
 #connectionStatus.asc-header-trigger,#ascHeaderTrigger.asc-header-trigger{

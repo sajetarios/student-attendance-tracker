@@ -6,6 +6,7 @@ const { redirectLeakedCredentials } = require('./credential-url-guard');
 const { registerSmsRoutes } = require('./sms-routes');
 const { startSmsWorker } = require('./sms-service');
 let smsWorker;
+let parentPushWorker;
 const { Pool } = require('pg');
 const { primaryPoolOptions, handleIdleClientErrors, singleFlight, createDatabaseReadiness } = require('./db-connection-reliability');
 const { runMigrations } = require('./scripts/migrate');
@@ -4757,7 +4758,7 @@ async function start() {
   app.listen(port, '0.0.0.0', () => console.log(`Attendance API listening on ${port} (roles-sf2-workflow-responsive-2026-11-11)`));
   systemReliability.start();
   smsWorker = startSmsWorker(pool);
-  startParentPushWorker(pool);
+  parentPushWorker = startParentPushWorker(pool);
   // Catch up on unacknowledged cloud events immediately after a sleeping Free
   // instance resumes. Existing outbox idempotency prevents duplicate dispatch.
   if (registerCloudSyncRoutes.cloudSyncConfigured()) {
@@ -4784,6 +4785,12 @@ start().catch(err => {
   process.exit(1);
 });
 
-process.on('SIGINT', async () => { if (smsWorker) await smsWorker.stop(); await pool.end(); process.exit(0); });
-process.on('SIGTERM', async () => { if (smsWorker) await smsWorker.stop(); await pool.end(); process.exit(0); });
+async function shutdownGracefully() {
+  if (parentPushWorker) parentPushWorker.stop();
+  if (smsWorker) await smsWorker.stop();
+  await pool.end();
+  process.exit(0);
+}
+process.on('SIGINT', () => { void shutdownGracefully(); });
+process.on('SIGTERM', () => { void shutdownGracefully(); });
 

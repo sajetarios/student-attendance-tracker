@@ -127,7 +127,7 @@
       attendanceRecords=[];clearHistoryView('Attendance could not be loaded. Use Refresh to try again.');
       $('feedback').textContent=error.message;
       throw error;
-    }finally{if(request===historyRequest){historyLoading=false;}}
+    }finally{if(request===historyRequest){historyLoading=false;setHistoryControls(false);}}
   }
   async function load(){
     const request=++childrenRequest;
@@ -189,6 +189,9 @@
     if ($('subjectFeedback')) {
       $('subjectFeedback').textContent = 'Offline mode — live subject schedules refresh automatically when reconnected.';
     }
+    if ($('parentGradeReview')) {
+      $('parentGradeReview').innerHTML = '<p class="parent-note">Offline mode — official shared grade reports and parent acknowledgment require an internet connection.</p>';
+    }
     if ($('pushStatus')) {
       $('pushStatus').textContent = 'Offline mode — phone notification changes require an internet connection.';
     }
@@ -228,7 +231,10 @@
       }
       throw error;
     }
-    if(me.user.role!=='PARENT'){location.replace('/portal.html');return;}
+    if(me.user.role!=='PARENT'){
+      const dest=window.AttendanceLoginRouting?.destinationForRole?.(me.user.role)||(me.user.role==='PRINCIPAL'?'/principal.html':me.user.role==='STUDENT'?'/student-portal.html':'/portal.html');
+      location.replace(dest);return;
+    }
     $('welcome').textContent='Welcome, '+(me.user.displayName||me.user.username);
     $('schoolLabel').textContent=me.user.schoolName||'PARENT PORTAL';
     window.ProfilePhotos?.mountSelf({token,role:'PARENT',container:'#parentProfilePhoto',displayName:me.user.displayName||me.user.username});
@@ -242,6 +248,6 @@
     void load().then(() => { $('feedback').textContent = ''; }).catch(() => {});
   });
   $('refreshButton').addEventListener('click',async()=>{const button=$('refreshButton');if(button.disabled)return;button.disabled=true;document.dispatchEvent(new Event('attendigo:requests-changed'));try{await load();$('feedback').textContent='Information refreshed.';}catch(e){$('feedback').textContent=e.message;}finally{button.disabled=false;}});
-  $('logoutButton').addEventListener('click',async()=>{++historyRequest;try{await window.AttendigoOfflineLifecycle?.signOut?.();}catch{}try{await api('/api/auth/logout',{method:'POST'});}catch{}sessionStorage.removeItem('schoolAttendance.accessToken');sessionStorage.removeItem('schoolAttendance.user');sessionStorage.removeItem('schoolAttendance.expiresAt');location.replace('/portal-login.html');});
+  $('logoutButton').addEventListener('click',async()=>{const button=$('logoutButton');if(button.disabled)return;button.disabled=true;++historyRequest;try{await window.AttendigoOfflineLifecycle?.signOut?.();}catch{}try{await api('/api/auth/logout',{method:'POST'});}catch{}sessionStorage.removeItem('schoolAttendance.accessToken');sessionStorage.removeItem('schoolAttendance.user');sessionStorage.removeItem('schoolAttendance.expiresAt');location.replace('/portal-login.html');});
   init().catch(e=>$('feedback').textContent=e.message);
 })();

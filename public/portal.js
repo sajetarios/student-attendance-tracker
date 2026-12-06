@@ -5034,17 +5034,23 @@ let teacherActionMenuListenersInstalled = false;
     $('timetableArchiveList')?.addEventListener('click',handleTemplateAction);
     $('operatingDaysForm')?.addEventListener('submit', async event => {
       event.preventDefault();
+      const submitBtn = event.currentTarget.querySelector('button[type="submit"]');
+      if (submitBtn?.disabled) return;
       const feedback = $('operatingDaysFeedback');
       const days = Array.from({length:7},(_,weekday)=>({weekday,isOperatingDay:Boolean(document.querySelector('#operatingDayChoices input[value="' + weekday + '"]')?.checked)}));
       if (!days.some(day=>day.isOperatingDay)) { feedback.textContent='Select at least one operating day.'; return; }
+      if (submitBtn) submitBtn.disabled = true;
       feedback.textContent='Saving…';
       try { await api('/api/scheduling-config/operating-days',{method:'PUT',body:JSON.stringify({days})}); schoolOperatingDays=days;
         document.querySelectorAll('#scheduleWeekdayChoices input[type="checkbox"]').forEach(input=>{input.checked=days.some(day=>day.isOperatingDay&&Number(day.weekday)===Number(input.value));});
         feedback.textContent='Operating days saved.'; }
       catch(error){feedback.textContent=error.message;}
+      finally { if (submitBtn) submitBtn.disabled = false; }
     });
     $('timetableTemplateForm')?.addEventListener('submit', async event => {
       event.preventDefault();
+      const submitBtn = $('saveTemplateButton') || event.currentTarget.querySelector('button[type="submit"]');
+      if (submitBtn?.disabled) return;
       const feedback=$('templateFeedback');
       const periods = [...$('templateBlockRows').children].map((row,index) => ({
         order:index+1, label:row.querySelector('[data-block-label]').value.trim(),
@@ -5061,6 +5067,7 @@ let teacherActionMenuListenersInstalled = false;
           feedback.textContent=block.label+' overlaps '+periods[i-1].label+'. Adjust their times.'; return;
         }
       }
+      if (submitBtn) submitBtn.disabled = true;
       feedback.textContent='Saving template…';
       try {
         const editingId = $('timetableTemplateForm').dataset.editingId;
@@ -5070,6 +5077,7 @@ let teacherActionMenuListenersInstalled = false;
         $('cancelTemplateEdit').hidden = true;
         $('timetableTemplateForm').reset(); $('templateBlockRows').replaceChildren(); addTemplateBlock(); await loadSchedulingSettings(); feedback.textContent='Template saved.';
       } catch(error){feedback.textContent=error.message;}
+      finally { if (submitBtn) submitBtn.disabled = false; }
     });
     $('cancelCalendarExceptionEdit')?.addEventListener('click',()=>{
       $('calendarExceptionForm').reset();
@@ -5085,7 +5093,11 @@ let teacherActionMenuListenersInstalled = false;
     $('calendarExceptionDate')?.addEventListener('change',fillPrincipalMemoChoices);
     updateCalendarExceptionFields();
     $('calendarExceptionForm')?.addEventListener('submit',async event=>{
-      event.preventDefault();const feedback=$('calendarExceptionFeedback');feedback.textContent='Saving…';
+      event.preventDefault();
+      const saveButton=event.currentTarget.querySelector('button[type="submit"]');
+      if(saveButton?.disabled)return;
+      if(saveButton)saveButton.disabled=true;
+      const feedback=$('calendarExceptionFeedback');feedback.textContent='Saving…';
       try{
         const type=$('calendarExceptionType').value;
         const periodIds=Array.from($('calendarExceptionSchedules')?.selectedOptions||[]).map(option=>option.value);
@@ -5100,12 +5112,12 @@ let teacherActionMenuListenersInstalled = false;
         $('calendarExceptionForm').reset();
         $('calendarExceptionForm').dataset.editing='false';
         delete $('calendarExceptionForm').dataset.exceptionId;
-        const saveButton=$('calendarExceptionForm').querySelector('button[type="submit"]');
         if(saveButton)saveButton.textContent='Save calendar date';
         $('cancelCalendarExceptionEdit')?.setAttribute('hidden','');
         updateCalendarExceptionFields();await refreshCalendarExceptions();
         feedback.textContent='Calendar date saved.';
       }catch(error){feedback.textContent=error.message;}
+      finally{if(saveButton)saveButton.disabled=false;}
     });
     $('calendarExceptionList')?.addEventListener('click',async event=>{
       const editButton=event.target.closest('[data-edit-calendar-exception]');
@@ -7251,6 +7263,9 @@ let teacherActionMenuListenersInstalled = false;
   });
   $('accountPasswordForm')?.addEventListener('submit', async event => {
     event.preventDefault();
+    const submitBtn = event.currentTarget.querySelector('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+    if (submitBtn) submitBtn.disabled = true;
     const feedback = $('accountProfileFeedback'); feedback.textContent = 'Updating password…'; feedback.className = 'inline-feedback';
     try {
       const data = await api('/api/account/change-password', { method: 'POST', body: JSON.stringify({
@@ -7259,8 +7274,12 @@ let teacherActionMenuListenersInstalled = false;
       $('accountCurrentPassword').value = ''; $('accountNewPassword').value = '';
       feedback.textContent = data.message || 'Password changed.'; showToast('Password changed.');
     } catch (error) { feedback.textContent = error.message; feedback.className = 'inline-feedback error'; }
+    finally { if (submitBtn) submitBtn.disabled = false; }
   });
   $('logoutButton').addEventListener('click', async () => {
+    const btn = $('logoutButton');
+    if (btn.disabled) return;
+    btn.disabled = true;
     try { await window.AttendigoOfflineLifecycle?.signOut?.(); } catch {}
     try { await api('/api/auth/logout', { method: 'POST' }); } catch { /* clear local session regardless */ }
     clearSession();
@@ -8172,6 +8191,8 @@ let teacherActionMenuListenersInstalled = false;
   $('editStructuredNameToggle').addEventListener('change', updateStructuredStudentNameMode);
   $('studentEditForm').addEventListener('submit', async event => {
     event.preventDefault();
+    const submitBtn = event.currentTarget.querySelector('button[type="submit"]');
+    if (submitBtn?.disabled) return;
     const id = $('editStudentId').value;
     const feedback = $('studentEditFeedback');
     feedback.textContent = 'Saving changes…'; feedback.className = 'inline-feedback';
@@ -8208,11 +8229,13 @@ let teacherActionMenuListenersInstalled = false;
       birthDate: $('editBirthDate').value,
       sf1Address: $('editSf1Address').value.trim()
     });
+    if (submitBtn) submitBtn.disabled = true;
     try {
       await api(`/api/students/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) });
       $('studentEditOverlay').hidden = true; await loadSchoolData(); showToast('Student information updated. Existing QR code was preserved.');
     }
     catch (error) { feedback.textContent = error.message; feedback.className = 'inline-feedback error'; }
+    finally { if (submitBtn) submitBtn.disabled = false; }
   });
 
   let sectionLoadSequence = 0;
@@ -9036,6 +9059,8 @@ let teacherActionMenuListenersInstalled = false;
   if ($('adviserAssignmentForm')) {
     $('adviserAssignmentForm').addEventListener('submit', async event => {
       event.preventDefault();
+      const submitBtn = event.currentTarget.querySelector('button[type="submit"]');
+      if (submitBtn?.disabled) return;
       const feedback = $('adviserAssignmentFeedback');
       feedback.className = 'inline-feedback';
       feedback.textContent = 'Saving assignment…';
@@ -9046,6 +9071,7 @@ let teacherActionMenuListenersInstalled = false;
         feedback.textContent='Choose an eligible grade and section. Reload the list if it is empty.';
         return;
       }
+      if (submitBtn) submitBtn.disabled = true;
       try {
         await api('/api/class-adviser-assignments', { method: 'POST', body: JSON.stringify(payload) });
         $('adviserAssignmentForm').reset();
@@ -9054,6 +9080,7 @@ let teacherActionMenuListenersInstalled = false;
         await loadSchoolData();
         feedback.textContent = 'Class Adviser assignment saved.';
       } catch (error) { feedback.className = 'inline-feedback error'; feedback.textContent = error.message; }
+      finally { if (submitBtn) submitBtn.disabled = false; }
     });
     document.addEventListener('click', async event => {
 
@@ -9520,6 +9547,9 @@ let teacherActionMenuListenersInstalled = false;
 
   $('departmentForm')?.addEventListener('submit', async event => {
     event.preventDefault();
+    const submitBtn = event.currentTarget.querySelector('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+    if (submitBtn) submitBtn.disabled = true;
     const feedback = $('departmentFormFeedback');
     feedback.className = 'inline-feedback';
     feedback.textContent = 'Saving department…';
@@ -9537,6 +9567,8 @@ let teacherActionMenuListenersInstalled = false;
     } catch (error) {
       feedback.className = 'inline-feedback error';
       feedback.textContent = error.message;
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
   });
 

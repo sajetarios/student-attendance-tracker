@@ -177,4 +177,106 @@ test('offline sync, ECR UI, polling performance, and retired dead assets stay co
 
   assert.equal(fs.existsSync(path.join(root, 'public/jhs-ecr-link.js')), false);
   assert.equal(fs.existsSync(path.join(root, 'public/school-memos.css')), false);
+  assert.equal(fs.existsSync(path.join(root, 'public/jhs-ecr.html')), false);
 });
+
+test('second-pass backend security, academic, DTR, and performance hardening', () => {
+  const authMw = read('auth-middleware.js');
+  const accountRoutes = read('account-routes.js');
+  const studentRoutes = read('student-routes.js');
+  const manualAtt = read('manual-attendance-routes.js');
+  const cloudSync = read('cloud-sync-routes.js');
+  const academicRoutes = read('academic-routes.js');
+  const deptRoutes = read('department-routes.js');
+  const sf9 = read('sf9-report.js');
+  const susp = read('suspension-policy.js');
+  const obRemarks = read('ob-dtr-remarks.js');
+  const form48 = read('form48-calculations.js');
+  const dtrReview = read('staff-gate-dtr-review-routes.js');
+  const mig122 = read('migrations/122_comprehensive_refinement_offline_and_policy_guards.sql');
+  const migrateScript = read('scripts/migrate.js');
+  const server = read('server.js');
+
+  // 5-minute session write throttling
+  assert.match(authMw, /INTERVAL '5 minutes'/);
+
+  // Account & student password hardening
+  assert.match(accountRoutes, /createIpRateLimiter/);
+  assert.match(accountRoutes, /currentPassword === newPassword/);
+  assert.match(accountRoutes, /locked_until/);
+  assert.match(studentRoutes, /createIpRateLimiter/);
+  assert.match(studentRoutes, /currentPassword === newPassword/);
+  assert.match(studentRoutes, /await client\.query\('BEGIN'\)/);
+
+  // Manual attendance coverage & calendar validation
+  assert.match(manualAtt, /da\.adjustment_type\s*<>\s*'CANCEL'/);
+  assert.match(manualAtt, /COALESCE\(da\.coverage_ack_status,'ACCEPTED'\) NOT IN \('PENDING','DECLINED'\)/);
+
+  // Cloud sync SSRF & redirect protection
+  assert.match(cloudSync, /::ffff:/);
+  assert.match(cloudSync, /redirect:\s*'error'/);
+
+  // Academic UUID validation & cross-department subject reconciliation
+  assert.match(academicRoutes, /rollbackTransaction/);
+  assert.match(deptRoutes, /UPDATE class_periods SET department_id=\$3, subject_id=\$4/);
+
+  // SF9 EsP/GMRC/EPP aliases & Asia/Manila age (DepEd Order No. 015, s. 2026: [20, 50, 30])
+  assert.deepEqual(standard('EsP 8'), [20, 50, 30]);
+  assert.deepEqual(standard('Mathematics G10'), [20, 50, 30]);
+  assert.match(sf9, /'gmrc'/);
+  assert.match(sf9, /AT TIME ZONE 'Asia\/Manila'/);
+
+  // DTR, OB, Form 48 & suspension fixes
+  assert.match(susp, /d::date>\$3::date OR COALESCE\(adj\.end_time,cp\.end_time\)>\$5::time/);
+  assert.match(obRemarks, /function effectiveObEndAt/);
+  assert.match(form48, /slot\.endsWith\('_OUT'\)\s*\?\s*hours\[slot\]\s*<=\s*suspension\.cutoff/);
+  assert.match(dtrReview, /personnel_suspension\(\$1,\$2,\$3\)/);
+
+  // Staging-safe Migration 122 & compatible migrate.js + graceful shutdown
+  assert.match(mig122, /NOT VALID/);
+  assert.match(mig122, /audit_logs_subject_renamed_idx/);
+  assert.match(mig122, /sf9_parent_reports_school_student_idx/);
+  assert.match(migrateScript, /strictLedger/);
+  assert.match(server, /parentPushWorker\.stop\(\)/);
+});
+
+test('second-pass 8-role UI/UX, dark mode, auth routing, accessibility, and SW v559 completeness', () => {
+  const sw = read('public/sw.js');
+  const nightCss = read('public/dashboard-night.css');
+  const expCss = read('public/attendigo-experience.css');
+  const darkUnified = read('public/attendigo-dark-unified.css');
+  const leaveCss = read('public/staff-leave-ui.css');
+  const inboxCss = read('public/leave-approval-inbox.css');
+  const loginJs = read('public/portal-login.js');
+  const forcePwd = read('public/force-password-change.html');
+  const parentJs = read('public/parent-portal.js');
+  const parentGradeJs = read('public/parent-grade-review.js');
+  const studentJs = read('public/student-portal.js');
+  const principalHtml = read('public/principal.html');
+  const portalHtml = read('public/portal.html');
+  const roleWorkspaces = read('public/attendigo-role-workspaces.js');
+
+  assert.match(sw, /const CACHE = "attendigo-v560-comprehensive-enhancement"/);
+  assert.match(sw, /\/attendigo-dark-unified\.css/);
+  assert.match(sw, /\/dashboard-night\.css/);
+  assert.match(sw, /\/force-password-change\.html/);
+
+  assert.match(nightCss, /--surface-color:/);
+  assert.match(nightCss, /--card-bg:/);
+  assert.match(expCss, /#parentGrades/);
+  assert.match(expCss, /\.ax-skip-link/);
+  assert.match(darkUnified, /manual-table td strong\{font-size:16px\}/);
+  assert.match(leaveCss, /data-ui-theme="dark"/);
+  assert.match(inboxCss, /data-ui-theme="dark"/);
+
+  assert.match(loginJs, /recoveryFeedback/);
+  assert.match(forcePwd, /\/api\/auth\/me/);
+  assert.match(parentJs, /finally\{if\(request===historyRequest\)\{historyLoading=false;setHistoryControls\(false\);\}\}/);
+  assert.match(parentGradeJs, /credentials:'same-origin'/);
+  assert.match(studentJs, /destinationForRole/);
+  assert.match(principalHtml, /InterVariable\.woff2/);
+  assert.match(principalHtml, /id="principalMissingScanReview" aria-pressed="false"/);
+  assert.match(portalHtml, /id="mfQrPrev" aria-label="Previous learner QR page"/);
+  assert.match(roleWorkspaces, /SUPER_ADMIN:/);
+});
+

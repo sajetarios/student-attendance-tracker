@@ -62,7 +62,7 @@ async function planPolicy(db,school,date,end,cutoff,p){
  LEFT JOIN schedule_day_adjustments adj ON adj.school_id=cp.school_id AND adj.period_id=cp.period_id AND adj.school_date=d::date
  WHERE cp.school_id=$1 AND cp.active AND (cp.effective_to IS NULL OR cp.effective_to>=d::date)
  AND (cp.effective_from IS NULL OR cp.effective_from<=d::date) AND COALESCE(adj.adjustment_type,'')<>'CANCEL'
- AND ($5::time IS NULL OR COALESCE(adj.end_time,cp.end_time)>$5::time)
+ AND ($5::time IS NULL OR d::date>$3::date OR COALESCE(adj.end_time,cp.end_time)>$5::time)
  AND (adj.adjustment_id IS NOT NULL OR EXISTS(SELECT 1 FROM class_period_days pd WHERE pd.school_id=$1 AND pd.period_id=cp.period_id AND pd.weekday=EXTRACT(DOW FROM d)))
  AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions e WHERE e.school_id=$1 AND e.calendar_date=d::date AND e.exception_type='CLOSED')) AS periods`,
  [school,p.essential,date,end||null,cutoff||null]);

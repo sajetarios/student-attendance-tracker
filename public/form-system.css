@@ -177,3 +177,7 @@ fieldset.teacher-designation-fields legend {
   .schedule-subject-control { flex-direction: column; }
   .schedule-subject-control button { width: 100%; }
 }
+@media (prefers-reduced-motion: reduce) {
+  .schedule-form-section :is(input,select,textarea,button) { transition: none !important; }
+}
+

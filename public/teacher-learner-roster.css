@@ -575,7 +575,6 @@ body.dark-mode #studentsView.teacher-directory-mode .teacher-roster-section.is-u
     font-size:.875rem!important;
   }
 }
-
 /* Teacher directory visual refinement: structured names on two lines, clear class
    hierarchy and comfortable touch targets. Presentation only; keep the existing
    authorized controls, original name values, selection and menu behavior. */
@@ -665,4 +664,7 @@ body.dark-mode #studentsView.teacher-directory-mode .teacher-roster-section.is-u
     flex-wrap:wrap;justify-content:flex-start;gap:8px;
   }
   #studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact .teacher-roster-status{font-size:.875rem}
+}
+@media (prefers-reduced-motion: reduce) {
+  html body.portal-page #studentsView.teacher-directory-mode #studentRosterTable.teacher-roster-compact tbody tr { transition: none !important; }
 }

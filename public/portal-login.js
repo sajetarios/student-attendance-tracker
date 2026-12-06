@@ -123,7 +123,11 @@
     // Never submit a recovery-looking code to /login; failed attempts lock the account.
     if (mode === 'school' && looksLikeRecoveryCode(password)) {
       openRecovery(password.trim());
-      feedback.textContent = 'This is a recovery code, not a temporary login password. Use it below to set a new password; a valid recovery also clears the temporary lock.';
+      const recFeedback = document.getElementById('recoveryFeedback');
+      if (recFeedback) {
+        recFeedback.className = 'form-feedback';
+        recFeedback.textContent = 'This is a recovery code, not a temporary login password. Use it below to set a new password; a valid recovery also clears the temporary lock.';
+      }
       return;
     }
     const payload = mode !== 'platform'
@@ -229,6 +233,7 @@
   recoveryForm.addEventListener('submit',async event=>{
     event.preventDefault();
     const submit=document.getElementById('recoverSubmit');
+    if(submit.disabled)return;
     const payload={
       schoolCode:document.getElementById('recoverSchoolCode').value.trim(),
       username:document.getElementById('recoverUsername').value.trim(),
@@ -236,8 +241,8 @@
       newPassword:document.getElementById('recoverNewPassword').value,
       confirmPassword:document.getElementById('recoverConfirmPassword').value
     };
-    if(payload.newPassword!==payload.confirmPassword){recoveryFeedback.textContent='New passwords do not match.';return;}
-    submit.disabled=true;recoveryFeedback.textContent='Checking recovery code…';
+    if(payload.newPassword!==payload.confirmPassword){recoveryFeedback.className='form-feedback error';recoveryFeedback.textContent='New passwords do not match.';return;}
+    submit.disabled=true;recoveryFeedback.className='form-feedback';recoveryFeedback.textContent='Checking recovery code…';
     try{
       const response=await fetch('/api/auth/school/recover-admin',{method:'POST',
         headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify(payload)});
@@ -247,7 +252,7 @@
       schoolCode.value=payload.schoolCode;document.getElementById('username').value=payload.username;
       feedback.className='form-feedback success';
       feedback.textContent='Password reset successful. Sign in with your new School Admin password.';
-    }catch(error){recoveryFeedback.textContent=error.message;}
+    }catch(error){recoveryFeedback.className='form-feedback error';recoveryFeedback.textContent=error.message;}
     finally{submit.disabled=false;document.getElementById('recoverNewPassword').value='';document.getElementById('recoverConfirmPassword').value='';}
   });
 
@@ -311,7 +316,9 @@
           const data = await response.json();
           window.AttendigoOfflineAccount?.record(data.user,data.expiresAt);
           if (!data?.user || data.user.mustChangePassword) {
-            if (data?.user?.mustChangePassword) location.replace('/force-password-change.html');
+            if (data?.user?.mustChangePassword) {
+              location.replace(String(data.user.role || '').toUpperCase() === 'STUDENT' ? '/student-portal.html' : '/force-password-change.html');
+            }
             return;
           }
           const destination = window.AttendanceLoginRouting?.destinationForRole(data.user.role);

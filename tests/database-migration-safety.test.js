@@ -19,7 +19,7 @@ test('verified legacy ledger pairs and the established 076 revision are exact ex
   history.push(...legacy.entries.map(entry => ({ ...entry })));
   assert.equal(validateHistory(files, history, { strictLedger: true }).size, files.length);
   assert.equal(legacy.provenance.originalSqlAvailable, false);
-  assert.throws(() => validateHistory(files, history.map(row => row.migration_name === legacy.entries[0].migration_name ? { ...row, checksum: 'changed' } : row)), /Checksum mismatch for legacy/);
+  assert.throws(() => validateHistory(files, history.map(row => row.migration_name === legacy.entries[0].migration_name ? { ...row, checksum: 'changed' } : row), { strictLedger: true }), /Checksum mismatch for legacy/);
   assert.throws(() => validateHistory(files, [...history, { migration_name: '999_unknown.sql', checksum: 'unknown' }], { strictLedger: true }), /unknown migration/);
   const warnings = [];
   assert.equal(validateHistory(files, [...history, { migration_name: '106_offline_lunch_qr_attendance.sql', checksum: 'historical' }], { logger: { warn: m => warnings.push(m) } }).size, files.length);
@@ -65,7 +65,7 @@ integration('legacy compatibility preserves ledger bytes; unknown, modified, and
   const last = files.at(-1);
   const prev = files.at(-2);
   await pool.query('UPDATE schema_migrations SET checksum=$2 WHERE migration_name=$1', [legacy.entries[0].migration_name, 'tampered']);
-  await rejectsWithoutWrites(/Checksum mismatch for legacy/);
+  await rejectsWithoutWrites(/Checksum mismatch for legacy/, { strictLedger: true });
   await pool.query('UPDATE schema_migrations SET checksum=$2 WHERE migration_name=$1', [legacy.entries[0].migration_name, legacy.entries[0].checksum]);
   await pool.query("INSERT INTO schema_migrations(migration_name,checksum) VALUES('999_future.sql','unknown')");
   await rejectsWithoutWrites(/unknown migration/, { strictLedger: true });

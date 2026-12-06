@@ -10,9 +10,11 @@
   const path='/api/parent/children/'+encodeURIComponent(id)+'/grades';
   panel.textContent='Loading grade reports…';
   try{
-   const response=await fetch(path,{cache:'no-store'});
-   if(!response.ok)throw Error();
-   const {reports}=await response.json();
+   const response=await fetch(path,{credentials:'same-origin',cache:'no-store'});
+   if(response.status===401){location.replace('/portal-login.html');return;}
+   const payload=await response.json().catch(()=>({}));
+   if(!response.ok)throw Error(payload.error||'Could not load grades.');
+   const reports=Array.isArray(payload.reports)?payload.reports:[];
    if(ticket!==sequence||child.value!==id)return;
    panel.replaceChildren();
    if(!reports.length)panel.textContent='The adviser has not shared grades for this child yet.';
@@ -49,8 +51,9 @@
       if(navigator.onLine===false){status.textContent='Unable to save acknowledgement while offline. Reconnect and retry.';return;}
       action.disabled=true;
       try{
-       const r=await fetch(path+'/'+encodeURIComponent(report.id)+'/acknowledge',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-       const result=await r.json();
+       const r=await fetch(path+'/'+encodeURIComponent(report.id)+'/acknowledge',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'});
+       if(r.status===401){location.replace('/portal-login.html');return;}
+       const result=await r.json().catch(()=>({}));
        if(!r.ok)throw Error(result.error||'Could not save your acknowledgement.');
        if(ticket!==sequence||child.value!==id)return;
        status.textContent=receipt(result.acknowledged);action.remove();
