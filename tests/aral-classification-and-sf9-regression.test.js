@@ -25,6 +25,7 @@ const { register: registerSf9, reportProgress, workbook: buildSf9Workbook } = re
 const { registerSubjectManagementRoutes } = require('../subject-management-routes');
 const { registerInterventionProgressRoutes } = require('../intervention-progress-routes');
 const { registerOfflineSyncRoutes } = require('../offline-sync-routes');
+const { runMigrations } = require('../scripts/migrate');
 
 const root = path.join(__dirname, '..');
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -537,8 +538,17 @@ test('frontend UI/UX, badges, and service worker asset parity cover all unified 
   assert.match(deptUi, /subjectCategory/);
 });
 
+const isLocalDisposableTestDb = (() => {
+  try {
+    const u = new URL(process.env.DATABASE_URL || '');
+    return ['localhost', '127.0.0.1'].includes(u.hostname) && /_test$/.test(u.pathname);
+  } catch {
+    return false;
+  }
+})();
+
 test('PostgreSQL 17 end-to-end integration: reconciliation, preservation of history, intervention progress, guidance ratings, and SF9 finalization', {
-  skip: !process.env.DATABASE_URL ? 'Set DATABASE_URL to run live PostgreSQL integration checks' : false
+  skip: !isLocalDisposableTestDb ? 'Set local disposable *_test DATABASE_URL to run live PostgreSQL integration checks' : false
 }, async () => {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const schoolId = crypto.randomUUID();
@@ -561,6 +571,7 @@ test('PostgreSQL 17 end-to-end integration: reconciliation, preservation of hist
   const spjStudentId = `SPJ-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 
   try {
+    await runMigrations(pool, { log: () => {}, warn: () => {} });
     // 1. Seed isolated test school + second tenant school
     await pool.query(
       `INSERT INTO schools(school_id, school_code, school_name, active) VALUES
