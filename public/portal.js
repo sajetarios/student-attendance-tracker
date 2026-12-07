@@ -3303,10 +3303,14 @@ function coverageStatusLabel(status) {
           const assignmentControl = canAssign && unassigned && !adjustment
             ? '<div class="weekly-assign-controls"><select data-weekly-teacher="' + esc(period.periodId) + '" aria-label="Choose teacher for ' + esc(period.periodName) + '"><option value="">Choose teacher</option>' + teacherChoices.map(teacher => '<option value="' + esc(teacher.userId) + '">' + esc(teacher.displayName) + '</option>').join('') + '</select><button type="button" class="primary-button compact-button" data-weekly-assign="' + esc(period.periodId) + '">Assign</button></div>'
             : '';
+          const catPill = period.subjectCategory === 'LEARNING_INTERVENTION'
+            ? ' <span class="subject-category-pill" data-category="LEARNING_INTERVENTION">Learning Intervention</span>'
+            : period.subjectCategory === 'GUIDANCE_PROGRAM'
+            ? ' <span class="subject-category-pill" data-category="GUIDANCE_PROGRAM">Guidance Program</span>' : '';
           return '<article class="weekly-schedule-card' + (unassigned ? ' is-unassigned' : '') +
             (adjustment ? ' is-adjusted' : '') + (period.cancelled ? ' is-cancelled' : '') + '">' +
             '<div class="weekly-card-time">' + esc(period.startTime || '—') + '–' + esc(period.endTime || '—') + '</div>' +
-            '<strong>' + esc(period.subjectName || period.periodName || 'Class schedule') + '</strong>' +
+            '<strong>' + esc(period.subjectName || period.periodName || 'Class schedule') + '</strong>' + catPill +
             '<span class="weekly-card-class">' + esc(period.gradeLevel || '—') + ' · ' + esc(period.section || 'All sections') + '</span>' +
             '<span>' + esc(period.periodName || 'Schedule block') + (period.classroom ? ' · ' + esc(period.classroom) : '') + '</span>' +
             '<span class="weekly-card-teacher' + (unassigned ? ' is-unassigned' : '') + '">' +
@@ -3334,6 +3338,10 @@ function coverageStatusLabel(status) {
             ? window.AttendigoScheduleRelationships.compactLabel(teacherRelationship(period))
             : '';
           const advisoryTag = isAdvisoryActivity(period) ? 'Advisory / Homeroom activity' : '';
+          const catPill = period.subjectCategory === 'LEARNING_INTERVENTION'
+            ? ' <span class="subject-category-pill" data-category="LEARNING_INTERVENTION">Learning Intervention</span>'
+            : period.subjectCategory === 'GUIDANCE_PROGRAM'
+            ? ' <span class="subject-category-pill" data-category="GUIDANCE_PROGRAM">Guidance Program</span>' : '';
           const actions = manage ? '<div class="schedule-row-actions">'+
             '<button type="button" class="outline-button compact-button" data-edit-period="'+esc(period.periodId)+'">Edit regular</button>'+
             (date >= dataSchoolDate() ? '<button type="button" class="outline-button compact-button" data-open-adjustment="'+esc(period.periodId)+'" data-adjustment-date="'+esc(date)+'">Change date</button>' : '')+
@@ -3341,7 +3349,7 @@ function coverageStatusLabel(status) {
           return '<tr><td>'+esc(names[day]+' '+(date||''))+'</td>'+
             '<td>'+esc((period.startTime||'—')+'–'+(period.endTime||'—'))+
             (period.adjustment && !period.cancelled && (period.startTime!==period.regularStartTime || period.endTime!==period.regularEndTime) ? '<small class="schedule-day-caption">Regular: '+esc(period.regularStartTime+'–'+period.regularEndTime)+'</small>' : '')+'</td>'+
-            '<td>'+esc(period.subjectName||period.periodName||'Class')+'</td>'+
+            '<td>'+esc(period.subjectName||period.periodName||'Class')+catPill+'</td>'+
             '<td>'+esc(String(period.gradeLevel||'—')+' · '+String(period.section||'All sections'))+
             (compactRelationship?'<small class="schedule-day-caption tt-list-compact-role">'+esc(compactRelationship)+'</small>':'')+
             (advisoryTag?'<small class="schedule-day-caption">'+esc(advisoryTag)+'</small>':'')+'</td>'+
@@ -3502,14 +3510,20 @@ function coverageStatusLabel(status) {
       const emptyRow = (columns, message) => `<tr><td colspan="${columns}" class="empty-cell">${message}</td></tr>`;
 
       if ($('myAdvisoryScheduleRows')) {
-        $('myAdvisoryScheduleRows').innerHTML = advisoryPeriods.length ? advisoryPeriods.map(period => `
+        $('myAdvisoryScheduleRows').innerHTML = advisoryPeriods.length ? advisoryPeriods.map(period => {
+          const catPill = period.subjectCategory === 'LEARNING_INTERVENTION'
+            ? ' <span class="subject-category-pill" data-category="LEARNING_INTERVENTION">Learning Intervention</span>'
+            : period.subjectCategory === 'GUIDANCE_PROGRAM'
+            ? ' <span class="subject-category-pill" data-category="GUIDANCE_PROGRAM">Guidance Program</span>' : '';
+          return `
           <tr>
-            <td><strong>${esc(period.subjectName || '—')}</strong></td>
+            <td><strong>${esc(period.subjectName || '—')}</strong>${catPill}</td>
             <td>${esc(period.periodName || '—')}</td>
             <td>${esc(timeLabel(period))}</td>
             <td>${esc(period.classroom || '—')}</td>
             <td>${esc(String(period.assignedTeacherUserId || '') === String(user.userId || '') ? 'You' : (period.assignedTeacherName || 'Unassigned'))}</td>
-          </tr>`).join('') : emptyRow(5, 'No subject schedules have been added to your advisory section yet.');
+          </tr>`;
+        }).join('') : emptyRow(5, 'No subject schedules have been added to your advisory section yet.');
       }
 
       $('scheduleScopeText').textContent = hasAdviserRole
@@ -3533,9 +3547,13 @@ function coverageStatusLabel(status) {
           ? `<div class="schedule-quick-assign"><select data-list-teacher="${esc(period.periodId)}" aria-label="Subject Teacher for ${esc(period.periodName)}"><option value="">Choose teacher</option>${matchingTeachers.map(teacher => '<option value="' + esc(teacher.userId) + '">' + esc(teacher.displayName) + '</option>').join('')}</select><button type="button" class="primary-button compact-button" data-list-assign="${esc(period.periodId)}">Assign</button></div>`
           : '<button type="button" class="outline-button compact-button" data-go-add-teacher>＋ Add Subject Teacher</button>';
         const deleteAction = canEditPeriod ? `<div class="schedule-row-actions">${inlineAssign}<button type="button" class="outline-button compact-button" data-edit-period="${esc(period.periodId)}">Edit</button><button type="button" class="outline-button compact-button danger-button" data-delete-period="${esc(period.periodId)}">Delete</button></div>` : '—';
+        const catPill = period.subjectCategory === 'LEARNING_INTERVENTION'
+          ? ' <span class="subject-category-pill" data-category="LEARNING_INTERVENTION">Learning Intervention</span>'
+          : period.subjectCategory === 'GUIDANCE_PROGRAM'
+          ? ' <span class="subject-category-pill" data-category="GUIDANCE_PROGRAM">Guidance Program</span>' : '';
         return `<tr>
           ${selection}<td data-label="Schedule"><strong>${esc(period.periodName)}</strong>${period.scheduleType === 'ADVISORY' ? '<small class="schedule-activity-label">Advisory / Homeroom</small>' : period.scheduleType === 'OTHER' ? '<small class="schedule-activity-label">Special class</small>' : ''}</td>
-          <td data-label="Subject">${esc(period.subjectName || '—')}</td>
+          <td data-label="Subject">${esc(period.subjectName || '—')}${catPill}</td>
           <td data-label="Department">${esc(period.departmentName || 'Unassigned')}</td>
           <td data-label="Grade">${esc(period.gradeLevel)}</td>
           <td data-label="Section">${esc(period.section || 'All sections')}</td>
@@ -8577,8 +8595,9 @@ let teacherActionMenuListenersInstalled = false;
         : '';
       const result = await api('/api/subjects' + query);
       const subjects = result.subjects || [];
+      const catSuffix = cat => cat === 'LEARNING_INTERVENTION' ? ' · Learning Intervention' : cat === 'GUIDANCE_PROGRAM' ? ' · Guidance Program' : '';
       select.innerHTML = '<option value="">Select subject</option>' +
-        subjects.map(item => '<option value="' + esc(item.subjectId) + '">' + esc(item.subjectName) + '</option>').join('');
+        subjects.map(item => '<option value="' + esc(item.subjectId) + '">' + esc(item.subjectName + catSuffix(item.subjectCategory)) + '</option>').join('');
       if (preferredSubjectId && subjects.some(item => String(item.subjectId) === String(preferredSubjectId))) {
         select.value = preferredSubjectId;
       }

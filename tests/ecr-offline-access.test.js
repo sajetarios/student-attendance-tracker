@@ -640,14 +640,16 @@ test('offline-lifecycle warms ECR register stylesheet & scripts and sw.js tracks
   const portalCss = read('public/jhs-ecr-portal.css');
   const offlineAtt = read('public/offline-attendance.js');
 
-  assert.match(lifecycle, /\/jhs-ecr-register\.css\?v=19/);
-  assert.match(lifecycle, /\/jhs-ecr-ui\.js\?v=sf9-reports-13/);
+  assert.match(lifecycle, /\/subject-classification\.js\?v=1/);
+  assert.match(lifecycle, /\/jhs-ecr-register\.css\?v=20/);
+  assert.match(lifecycle, /\/jhs-ecr-ui\.js\?v=aral-unified-1/);
   assert.match(lifecycle, /\/jhs-ecr-portal\.css\?v=7/);
-  assert.match(lifecycle, /\/jhs-grade-policy\.js\?v=identity-integrity-2/);
+  assert.match(lifecycle, /\/jhs-grade-policy\.js\?v=aral-unified-1/);
 
   const swVersion = Number(sw.match(/const CACHE = "attendigo-v(\d+)-/)?.[1] || 0);
-  assert.ok(swVersion >= 562, `Expected SW cache version >= 562, got ${swVersion}`);
-  assert.match(sw, /"\/jhs-ecr-register\.css\?v=19"/);
+  assert.ok(swVersion >= 563, `Expected SW cache version >= 563, got ${swVersion}`);
+  assert.match(sw, /"\/subject-classification\.js\?v=1"/);
+  assert.match(sw, /"\/jhs-ecr-register\.css\?v=20"/);
   assert.match(portalCss, /:is\(#ecrControls,#sf9Controls\):empty\{display:none\}/);
   assert.match(offlineAtt, /listEcrDrafts/);
   assert.match(offlineAtt, /ecr\|\$\{p\.year\}/);

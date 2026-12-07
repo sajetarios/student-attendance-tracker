@@ -125,5 +125,30 @@ function evaluateSubmissionReadiness({roster=[],activities=[],weights=null,submi
   checks
  };
 }
- return Object.freeze({components,breakdown,evaluateSubmissionReadiness});
+// DepEd Order No. 015, s. 2026 Academic Excellence Award evaluator.
+// Uses ONLY graded academic learning areas and verified general average;
+// learning interventions (ARAL) and guidance programs are never included.
+function evaluateAcademicHonors(progress){
+ if(!progress||!Array.isArray(progress.areas)||!Number.isInteger(progress.average)){
+  return {eligible:false,status:'PENDING',generalAverage:progress?.average??null,lowestAcademicGrade:null,policy:'DepEd Order No. 015, s. 2026'};
+ }
+ const academicFinals=progress.areas
+  .filter(a=>!a.subjectCategory||a.subjectCategory==='ACADEMIC_SUBJECT')
+  .map(a=>a.final)
+  .filter(Number.isInteger);
+ if(!academicFinals.length){
+  return {eligible:false,status:'PENDING',generalAverage:progress.average,lowestAcademicGrade:null,policy:'DepEd Order No. 015, s. 2026'};
+ }
+ const lowestAcademicGrade=Math.min(...academicFinals);
+ const eligible=progress.average>=90&&lowestAcademicGrade>=80;
+ return {
+  eligible,
+  status:eligible?'ACADEMIC_EXCELLENCE':'NOT_ELIGIBLE',
+  label:eligible?'Academic Excellence Award':null,
+  generalAverage:progress.average,
+  lowestAcademicGrade,
+  policy:'DepEd Order No. 015, s. 2026'
+ };
+}
+ return Object.freeze({components,breakdown,evaluateSubmissionReadiness,evaluateAcademicHonors});
 });

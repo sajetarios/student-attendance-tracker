@@ -59,6 +59,7 @@ function registerParentSubjectRoutes(app,pool,{authenticateSchoolClient,requireS
     pool.query(`
       SELECT p.period_id AS "periodId", p.period_name AS "periodName",
         COALESCE(NULLIF(btrim(sub.subject_name),''),NULLIF(btrim(p.subject_name),''),p.period_name) AS "subjectName",
+        COALESCE(sub.subject_category,psub.subject_category,'ACADEMIC_SUBJECT') AS "subjectCategory",
         COALESCE(a.start_time,p.start_time)::text AS "startTime",
         COALESCE(a.end_time,p.end_time)::text AS "endTime",
         COALESCE(a.adjustment_type,'') AS "adjustmentType",
@@ -97,6 +98,7 @@ function registerParentSubjectRoutes(app,pool,{authenticateSchoolClient,requireS
       LEFT JOIN schedule_day_adjustments a ON a.school_id=p.school_id
         AND a.period_id=p.period_id AND a.school_date=$4::date
       LEFT JOIN school_subjects sub ON sub.school_id=a.school_id AND sub.subject_id=a.subject_id
+      LEFT JOIN school_subjects psub ON psub.school_id=p.school_id AND psub.subject_id=p.subject_id
       LEFT JOIN manual_attendance_marks m ON m.school_id=p.school_id AND m.period_id=p.period_id
         AND m.student_id=s.student_id AND m.school_date=$4::date
       LEFT JOIN LATERAL (

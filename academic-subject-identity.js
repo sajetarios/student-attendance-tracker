@@ -1,6 +1,7 @@
 'use strict';
 // The existing catalog, linked schedules and audited renames are the sole
 // identity evidence. No new catalog or destructive rewrite of historical keys.
+const { normalizeCategory, resolveEffectiveCategory } = require('./public/subject-classification');
 const normalizeName=value=>String(value??'').trim().replace(/\s+/g,' ').toLowerCase();
 const indexKey=(department,value)=>JSON.stringify([String(department??''),String(value)]);
 function indexEvidence(rows){
@@ -9,9 +10,14 @@ function indexEvidence(rows){
   const dept=row.department_id,id=row.subject_id,name=String(row.name??'').trim();
   if(!dept||!id||!name)continue;
   const key=indexKey(dept,id);
-  if(!byId.has(key))byId.set(key,{id,departmentId:dept,name:null,names:new Set()});
+  if(!byId.has(key))byId.set(key,{id,departmentId:dept,name:null,subjectCategory:null,names:new Set()});
   const item=byId.get(key);item.names.add(name);
-  if(row.canonical)item.name=name;
+  if(row.canonical){
+   item.name=name;
+   if(row.subject_category)item.subjectCategory=normalizeCategory(row.subject_category);
+  }else if(!item.subjectCategory&&row.subject_category){
+   item.subjectCategory=normalizeCategory(row.subject_category);
+  }
   const alias=indexKey(dept,normalizeName(name));
   if(!byName.has(alias))byName.set(alias,new Set());
   byName.get(alias).add(id);
@@ -23,16 +29,16 @@ function indexEvidence(rows){
 }
 async function loadSubjectEvidence(client,schoolId,departmentId=null){
  const {rows}=await client.query(`WITH catalog AS (
-   SELECT subject_id,school_id,department_id,subject_name FROM school_subjects
+   SELECT subject_id,school_id,department_id,subject_name,subject_category FROM school_subjects
    WHERE school_id=$1 AND ($2::uuid IS NULL OR department_id=$2)
  )
- SELECT department_id,subject_id::text,subject_name AS name,true AS canonical FROM catalog
+ SELECT department_id,subject_id::text,subject_name AS name,subject_category,true AS canonical FROM catalog
  UNION
- SELECT s.department_id,s.subject_id::text,p.subject_name,false FROM catalog s JOIN class_periods p
+ SELECT s.department_id,s.subject_id::text,p.subject_name,s.subject_category,false FROM catalog s JOIN class_periods p
  ON p.school_id=s.school_id AND p.department_id=s.department_id AND p.subject_id=s.subject_id
  WHERE p.subject_name IS NOT NULL
  UNION
- SELECT s.department_id,s.subject_id::text,a.details #>> '{before,subjectName}',false FROM catalog s JOIN audit_logs a
+ SELECT s.department_id,s.subject_id::text,a.details #>> '{before,subjectName}',s.subject_category,false FROM catalog s JOIN audit_logs a
  ON a.school_id=s.school_id AND a.entity_id::text=s.subject_id::text
  WHERE a.action='SUBJECT_RENAMED' AND a.entity_type='school_subject'`,[schoolId,departmentId]);
  return indexEvidence(rows);
@@ -60,7 +66,12 @@ function resolveLedgerKey(index,scope,rows){
  }
  if(matches.length>1)throw conflict();
  const row=matches[0]||null;
- return {id,subject:row?.subject||canonical?.name||scope.subject,row,names:[...new Set([scope.subject,...(canonical?.names||[])])]};
+ const subjectCategory=resolveEffectiveCategory({
+  subjectCategory:canonical?.subjectCategory||scope.subjectCategory||null,
+  subjectName:canonical?.name||scope.subject,
+  hasAuthoritativeCatalog:Boolean(canonical?.subjectCategory)
+ });
+ return {id,subject:row?.subject||canonical?.name||scope.subject,subjectCategory,row,names:[...new Set([scope.subject,...(canonical?.names||[])])]};
 }
 // Historical names linked to one catalog ID can be combined only when there
 // is at most one submitted value for each term. Keep conflicts visible.
@@ -69,7 +80,7 @@ function reconcileReportEntries(index,entries){
  for(const entry of entries){
   const dept=entry.department_id;
   let resolved;
-  try{resolved=resolveIdentity(index,{dept,subject:entry.subject});}catch{
+  try{resolved=resolveIdentity(index,{dept,subject:entry.subject,subjectId:entry.subject_id||null});}catch{
    review.push(entry);continue;
   }
   const {id,canonical}=resolved;
@@ -85,7 +96,13 @@ function reconcileReportEntries(index,entries){
    return values[0]??null;
   });
   const subject=canonical?.name||group[0].subject;
-  merged.push({subject,department_id:group[0].department_id,catalog_id:id,terms,
+  const rowCategory=group.map(row=>row.subject_category||row.subjectCategory).find(Boolean)||null;
+  const subjectCategory=resolveEffectiveCategory({
+   subjectCategory:canonical?.subjectCategory||rowCategory,
+   subjectName:subject,
+   hasAuthoritativeCatalog:Boolean(canonical?.subjectCategory||rowCategory)
+  });
+  merged.push({subject,department_id:group[0].department_id,catalog_id:id,subjectCategory,terms,
    aliases:[...new Set([subject,...(canonical?.names||[]),...group.map(row=>row.subject)])]});
  }
  return {entries:merged,review:[...new Set(review)]};

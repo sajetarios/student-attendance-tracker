@@ -3,6 +3,7 @@ const crypto=require('node:crypto');
 const {rollbackTransaction,logSecurityError}=require('./auth-security');
 const {components,breakdown,evaluateSubmissionReadiness}=require('./public/jhs-grade-policy');
 const {loadSubjectEvidence,resolveLedgerKey}=require('./academic-subject-identity');
+const {SUBJECT_CATEGORIES,resolveEffectiveCategory,isAcademicSubject,isLearningIntervention,isGuidanceProgram}=require('./public/subject-classification');
 const OP_ID=/^[A-Za-z0-9_.:-]{8,160}$/;
 const englishGroup=[20,50,30],practicalGroup=[20,60,20];
 const learningAreas=[
@@ -29,10 +30,19 @@ function selectedRule(q){
  return null;
 }
 function calculate(activities,id,w){return breakdown(activities,id,w)?.grade??null;}
-const catalog=`SELECT DISTINCT p.grade_level grade,p.section,trim(coalesce(nullif(trim(p.subject_name),''),p.period_name)) subject,p.department_id dept,p.subject_id::text AS "subjectId",d.department_name AS "departmentName",
+function nonAcademicRejectionMessage(category){
+ if(isLearningIntervention(category)){
+  return 'ARAL / Learning Intervention subjects do not accept regular academic grading rules or term grades (RA 12028 / DepEd Order No. 018, s. 2025). Use Intervention Progress Monitoring instead.';
+ }
+ if(isGuidanceProgram(category)){
+  return 'Guidance Program subjects do not accept numerical academic grades or WW/PT/SA weights (DM-OUCI-2021-346 / DepEd Advisory Nov. 18, 2021). Use descriptive Homeroom Guidance assessment instead.';
+ }
+ return 'This subject does not accept regular academic grades.';
+}
+const catalog=`SELECT DISTINCT p.grade_level grade,p.section,trim(coalesce(nullif(trim(p.subject_name),''),p.period_name)) subject,p.department_id dept,p.subject_id::text AS "subjectId",d.department_name AS "departmentName",s.subject_category AS "catalogSubjectCategory",
  EXISTS(SELECT FROM teacher_period_assignments a WHERE a.school_id=p.school_id AND a.period_id=p.period_id AND a.teacher_user_id=$2) teaches,
  EXISTS(SELECT FROM class_adviser_assignments a WHERE a.school_id=p.school_id AND a.grade_level=p.grade_level AND a.section=p.section AND a.adviser_user_id=$2) advises
- FROM class_periods p LEFT JOIN school_departments d ON d.school_id=p.school_id AND d.department_id=p.department_id WHERE p.school_id=$1 AND p.active AND p.department_id IS NOT NULL AND p.grade_level ~* '^(Grade *|G)?(7|8|9|10)$'`;
+ FROM class_periods p LEFT JOIN school_departments d ON d.school_id=p.school_id AND d.department_id=p.department_id LEFT JOIN school_subjects s ON s.school_id=p.school_id AND s.subject_id=p.subject_id WHERE p.school_id=$1 AND p.active AND p.department_id IS NOT NULL AND p.grade_level ~* '^(Grade *|G)?(7|8|9|10)$'`;
 function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
  require('./sf9-report').register(app,pool,{authenticateSchoolClient,requireSchoolRoles});
  const auth=[authenticateSchoolClient,requireSchoolRoles('TEACHER','DEPARTMENT_HEAD')];
@@ -49,8 +59,14 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    const rows=(await c.query(catalog,[schoolId,userId])).rows.filter(r=>head?r.dept===departmentId&&departmentId:r.teaches||r.advises);
    const classes=[];
    for(const r of rows){
-    const prev=classes.find(x=>x.grade===r.grade&&x.section===r.section&&x.subject===r.subject&&x.dept===r.dept&&x.subjectId===r.subjectId);
-    if(prev){prev.teaches||=r.teaches;prev.advises||=r.advises;}else classes.push(r);
+    const subjectCategory=resolveEffectiveCategory({
+     subjectCategory:r.catalogSubjectCategory||r.subjectCategory||null,
+     subjectName:r.subject,
+     hasAuthoritativeCatalog:Boolean(r.subjectId&&(r.catalogSubjectCategory||r.subjectCategory))
+    });
+    const entry={grade:r.grade,section:r.section,subject:r.subject,dept:r.dept,subjectId:r.subjectId,departmentName:r.departmentName,subjectCategory,teaches:Boolean(r.teaches),advises:Boolean(r.advises)};
+    const prev=classes.find(x=>x.grade===entry.grade&&x.section===entry.section&&x.subject===entry.subject&&x.dept===entry.dept&&x.subjectId===entry.subjectId);
+    if(prev){prev.teaches||=entry.teaches;prev.advises||=entry.advises;}else classes.push(entry);
    }
    const done=async data=>{await c.query('COMMIT');res.set('Cache-Control','private, no-store').json(data);};
    if(req.path.endsWith('/classes'))return await done({year,classes,components,head,learningAreas:head?learningAreas.map(({name,weights})=>({name,weights})):undefined});
@@ -80,6 +96,33 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    const evidence=await loadSubjectEvidence(c,schoolId,row.dept);
    const ruleRows=(await c.query('SELECT subject,weights,rule_name,guideline FROM jhs_grading_rules WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND department_id=$4',[schoolId,year.id,row.grade,row.dept])).rows;
    const ruleMatch=resolveLedgerKey(evidence,row,ruleRows);
+   const subjectCategory=ruleMatch.subjectCategory||row.subjectCategory||SUBJECT_CATEGORIES.ACADEMIC_SUBJECT;
+
+   // Enforce authoritative subject classification at the backend and calculation-engine levels.
+   // Learning Interventions (ARAL) and Guidance Programs NEVER enter academic grading rules or term grades.
+   if(!isAcademicSubject(subjectCategory)){
+    if(req.method==='POST'){
+     reject(422,nonAcademicRejectionMessage(subjectCategory),'POLICY_CONFLICT');
+    }
+    const roster=head?[]:await loadRoster();
+    return await done({
+     roster,
+     weights:null,
+     revision:0,
+     activities:[],
+     submitted:null,
+     grades:{},
+     details:{},
+     readiness:null,
+     requiresAcademicGrades:false,
+     subjectCategory,
+     policyNotice:nonAcademicRejectionMessage(subjectCategory),
+     catalogSubjectId:ruleMatch.id||row.subjectId||null,
+     canonicalSubjectName:ruleMatch.subject||row.subject,
+     policyVersion:year.start===2026?'DO-015-2026':null
+    });
+   }
+
    const rule=ruleMatch.row,ruleKey=[schoolId,year.id,row.grade,ruleMatch.subject,row.dept];
    const standardMatches=[...new Map(ruleMatch.names.map(name=>standardArea(name)).filter(Boolean).map(area=>[area.name,area])).values()];
    const defaultArea=standardMatches.length===1?standardMatches[0]:null;
@@ -87,8 +130,11 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    const weights=year.start===2026?(rule?.weights||defaultArea?.weights||null):null;
    // Serialize academic writes with the existing catalog rename transaction.
    if(req.method==='POST'&&ruleMatch.id){
-    const locked=await c.query('SELECT subject_id FROM school_subjects WHERE school_id=$1 AND department_id=$2 AND subject_id=$3 FOR SHARE',[schoolId,row.dept,ruleMatch.id]);
+    const locked=await c.query('SELECT subject_id,subject_category FROM school_subjects WHERE school_id=$1 AND department_id=$2 AND subject_id=$3 FOR SHARE',[schoolId,row.dept,ruleMatch.id]);
     if(!locked.rowCount)reject(409,'The subject changed. Refresh before saving.','POLICY_CONFLICT');
+    if(locked.rows[0].subject_category&&!isAcademicSubject(locked.rows[0].subject_category)){
+     reject(422,nonAcademicRejectionMessage(locked.rows[0].subject_category),'POLICY_CONFLICT');
+    }
    }
    if(head){
     if(req.method==='POST'){
@@ -97,10 +143,10 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
      if(!chosen)reject(400,'Select a grading rule. For a separate program, enter its guideline and three positive percentages totaling 100.');
      await c.query(`INSERT INTO jhs_grading_rules(school_id,year_id,grade,subject,department_id,weights,confirmed_by,rule_name,guideline)
        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[...ruleKey,chosen.weights,userId,chosen.name,chosen.source]);
-     return await done({weights:chosen.weights,ruleName:chosen.name,guideline:chosen.source});
+     return await done({weights:chosen.weights,ruleName:chosen.name,guideline:chosen.source,subjectCategory});
     }
     return await done({weights,ruleName:rule?(rule.rule_name||'Previously confirmed rule'):defaultArea?.name,
-     guideline:rule?rule.guideline:defaultArea?'DepEd Order No. 015, s. 2026':null});
+     guideline:rule?rule.guideline:defaultArea?'DepEd Order No. 015, s. 2026':null,subjectCategory,requiresAcademicGrades:true});
    }
    const roster=await loadRoster();
    const recordRows=(await c.query('SELECT subject,activities,revision,submitted FROM jhs_class_records WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND section=$4 AND department_id=$5 AND term=$6',[...rosterArgs,row.dept,term])).rows;
@@ -123,7 +169,7 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
       if(diag)enrollmentDiagnostics={enrolledCount:0,nonEnrolledInSection:Number(diag.nonEnrolledInSection)||0,enrolledOtherYear:Number(diag.enrolledOtherYear)||0};
      }catch{}
     }
-    return await done({roster,weights,revision:rec.revision,activities:teacherActivities,submitted:rec.submitted,grades,details,readiness,...(enrollmentDiagnostics?{enrollmentDiagnostics}:{}),catalogSubjectId:recordMatch.id,canonicalSubjectName:recordMatch.subject,policyVersion});
+    return await done({roster,weights,revision:rec.revision,activities:teacherActivities,submitted:rec.submitted,grades,details,readiness,...(enrollmentDiagnostics?{enrollmentDiagnostics}:{}),catalogSubjectId:recordMatch.id,canonicalSubjectName:recordMatch.subject,subjectCategory,requiresAcademicGrades:true,policyVersion});
    }
    const operationId=typeof q.operationId==='string'&&q.operationId.trim()?q.operationId.trim():null;
    if(operationId&&!OP_ID.test(operationId))reject(400,'Invalid offline operation identifier.');

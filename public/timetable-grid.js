@@ -117,17 +117,19 @@
       ['Schedule block',entry.periodName||'Not specified'],
       ['Date',asLongDate(entry.date)]
     ];
+    const catLabel=entry.subjectCategory==='LEARNING_INTERVENTION'?'Learning Intervention':entry.subjectCategory==='GUIDANCE_PROGRAM'?'Guidance Program':'';
+    if(catLabel) items.splice(1,0,['Classification',catLabel]);
     if(entry.teacherScheduleView) {
       // Ownership can overlap: a teacher may teach a subject in their own
       // advisory section. Never let the period type override either role.
       const labels=Array.isArray(entry.relationshipLabels)?entry.relationshipLabels
         .filter(value=>value!=='Advisory / Homeroom activity'):[];
       if(entry.temporaryCover) labels.unshift('Temporary cover');
-      items.splice(2,0,
+      items.splice(catLabel?3:2,0,
         ['Your role',labels.join(' + ')||'Assigned teaching timetable'],
         ['Period type',entry.isAdvisoryActivity?'Advisory / Homeroom':'Regular subject period']);
     }
-    const detailIcons={Teacher:'user',Class:'users','Your role':'book','Period type':'calendar',Time:'clock','Adjusted time':'clock','Regular time':'clock',Room:'pin',Weekdays:'calendar','Schedule block':'book',Date:'calendar'};
+    const detailIcons={Teacher:'user',Class:'users',Classification:'book','Your role':'book','Period type':'calendar',Time:'clock','Adjusted time':'clock','Regular time':'clock',Room:'pin',Weekdays:'calendar','Schedule block':'book',Date:'calendar'};
     const rows=items.map(item=>'<div class="tt-detail-row"><dt><span data-ui-icon="'+detailIcons[item[0]]+'"></span>'+escape(item[0])+'</dt><dd>'+escape(item[1])+'</dd></div>').join('');
     const extra=entry.adjustment ? '<div class="tt-detail-change"><strong>'+escape(tag)+'</strong><span>'+
       escape((entry.adjustment.reason||'').replaceAll('_',' '))+
@@ -147,7 +149,7 @@
       : '';
     ensurePanel().querySelector('.tt-detail-inner').innerHTML=
       '<header class="tt-detail-header"><span class="tt-detail-title-icon" data-ui-icon="book"></span><div><h3 id="ttDetailTitle">'+escape(label(entry))+
-      '</h3><span class="tt-detail-kind">'+escape(tag)+'</span></div><button type="button" data-tt-close class="tt-detail-close" aria-label="Close class details">×</button></header>'+
+      '</h3><span class="tt-detail-kind">'+escape(catLabel?catLabel+' · '+tag:tag)+'</span></div><button type="button" data-tt-close class="tt-detail-close" aria-label="Close class details">×</button></header>'+
       '<dl class="tt-detail-list">'+rows+'</dl>'+extra+assignChoices+
       '<div class="tt-detail-footer"><span class="tt-detail-tip">Saved timetable details</span>'+management+'</div>'+
       '<p data-tt-error class="tt-detail-error" role="status"></p>';
@@ -187,6 +189,10 @@
             palettes[hash(e.subjectName||e.periodName)];
           const subject=label(e);
           const section=String(e.gradeLevel||'—')+' · '+String(e.section||'All sections');
+          const catPill=e.subjectCategory==='LEARNING_INTERVENTION'
+            ?'<span class="subject-category-pill" data-category="LEARNING_INTERVENTION">Learning Intervention</span>'
+            :e.subjectCategory==='GUIDANCE_PROGRAM'
+            ?'<span class="subject-category-pill" data-category="GUIDANCE_PROGRAM">Guidance Program</span>':'';
           const roles=e.teacherScheduleView?[
             e.isMySubjectClass?['My subject class','subject']:null,
             e.isMyAdvisorySection?['My advisory section','advisory']:null
@@ -200,10 +206,12 @@
             ?'<span class="tt-subject-relation tt-compact-relation">'+escape(caption)+'</span>':'';
           const accessibleRoles=roles.map(role=>role[0]).join(' · ');
           return '<button type="button" class="tt-subject tt-tone-'+kind+'" data-tt-class="'+e.index+
-            '" aria-haspopup="dialog" aria-expanded="false" aria-label="'+escape(subject+' · '+section+
-            (accessibleRoles?' · '+accessibleRoles:'')+(e.isAdvisoryActivity?' · Advisory or Homeroom period':'')+
+            '" aria-haspopup="dialog" aria-expanded="false" aria-label="'+escape(subject+
+            (e.subjectCategory==='LEARNING_INTERVENTION'?' (Learning Intervention)':e.subjectCategory==='GUIDANCE_PROGRAM'?' (Guidance Program)':'')+
+            ' · '+section+(accessibleRoles?' · '+accessibleRoles:'')+(e.isAdvisoryActivity?' · Advisory or Homeroom period':'')+
             ' · '+clock(e.startTime)+' to '+clock(e.endTime)+' · '+(e.assignedTeacherName||'Unassigned'))+'">'+
             '<span class="tt-subject-name">'+escape(subject)+'</span>'+
+            catPill+
             '<span class="tt-subject-section">'+escape(section)+'</span>'+
             roleMarkup+
             (e.adjustment?'<span class="tt-adjustment-caption">'+escape(adjustmentStatus(e,config.today)+' change')+'</span>':'')+

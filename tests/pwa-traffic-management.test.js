@@ -92,7 +92,7 @@ test('all seven role entrypoints and offline recovery shells use canonical curre
   "photo-editor.js": "11",
   "student-qr-scanner.js": "8",
   "session-guard.js": "10",
-  "portal.css": "0.9.121"
+  "portal.css": "0.9.122"
 };
   const pages = fs.readdirSync(publicDir).filter(name => name.endsWith('.html'));
   for (const page of pages) {

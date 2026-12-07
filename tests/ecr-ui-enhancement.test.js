@@ -177,6 +177,7 @@ test('ECR UI/UX enhancement removes redundant Open assessments and vague Draft s
 
   // 8. Aligned asset versions
   assert.match(html, /\/jhs-ecr-portal\.css\?v=7/);
-  assert.match(html, /\/jhs-grade-policy\.js\?v=identity-integrity-2/);
-  assert.match(ui, /\/jhs-ecr-register\.css\?v=19/);
+  assert.match(html, /\/subject-classification\.js\?v=1/);
+  assert.match(html, /\/jhs-grade-policy\.js\?v=aral-unified-1/);
+  assert.match(ui, /\/jhs-ecr-register\.css\?v=20/);
 });

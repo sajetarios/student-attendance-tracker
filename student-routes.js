@@ -51,9 +51,11 @@ function registerStudentRoutes(app, pool, auth) {
         `SELECT e.event_id AS "eventId", e.school_date AS "schoolDate",
                 e.attendance_scope AS scope, e.event_type AS "eventType",
                 e.occurred_at_device AS "occurredAt", e.late, e.sync_status AS "syncStatus",
-                p.period_name AS "periodName", p.subject_name AS "subjectName"
+                p.period_name AS "periodName", p.subject_name AS "subjectName",
+                COALESCE(ss.subject_category, 'ACADEMIC_SUBJECT') AS "subjectCategory"
          FROM attendance_events e
          LEFT JOIN class_periods p ON p.school_id=e.school_id AND p.period_id=e.period_id
+         LEFT JOIN school_subjects ss ON ss.school_id=p.school_id AND ss.subject_id=p.subject_id
          WHERE e.school_id=$1 AND e.student_id=$2 AND e.sync_status='ACCEPTED'
          ORDER BY e.school_date DESC, e.occurred_at_device DESC
          LIMIT 200`, [req.auth.schoolId, req.auth.studentId]

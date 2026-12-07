@@ -4,6 +4,8 @@ const {loadSubjectEvidence,reconcileReportEntries}=require('./academic-subject-i
 const {shareTerm,adviserStatus,registerParentReview}=require('./sf9-parent-review');
 const {getSchoolForm48Defaults}=require('./form48-bulk-routes');
 const {tuveraProgram,tuveraProgress}=require('./sf9-tuvera');
+const {evaluateAcademicHonors}=require('./public/jhs-grade-policy');
+const {SUBJECT_CATEGORIES,isAcademicSubject,isLearningIntervention,isGuidanceProgram,computeInterventionSummary}=require('./public/subject-classification');
 const path=require('node:path');
 const Excel=require('exceljs');
 const Zip=require('jszip');
@@ -15,6 +17,9 @@ function learningProgress(entries,acceptArea=()=>true){
  const groups=labels.map(()=>[]);
  const review=[];
  for(const entry of entries){
+  // Strictly exclude non-academic subjects (Learning Interventions / Guidance Programs)
+  // from SF9 academic learning areas, review blockers, general average, and honors.
+  if(entry.subjectCategory&&!isAcademicSubject(entry.subjectCategory))continue;
   const indexes=[...new Set([entry.subject,...(entry.aliases||[])].map(name=>aliases.findIndex(names=>names.includes(key(name)))).filter(i=>i>=0))];
   const index=indexes.length===1?indexes[0]:-1;
   if(index<0||!acceptArea(labels[index],entry))review.push(entry);
@@ -33,30 +38,145 @@ function learningProgress(entries,acceptArea=()=>true){
  const finals=values.map(mean);
  const mapehReady=components?(groups[8].length===1&&groups[9].length===1):groups[7].length===1;
  const average=mapehReady&&!review.length?mean(finals.slice(0,8)):null;
- return {areas:labels.map((label,i)=>({label,terms:values[i],final:finals[i]})),average,review};
+ const areas=labels.map((label,i)=>({label,terms:values[i],final:finals[i]}));
+ return {areas,average,review,honors:evaluateAcademicHonors({areas,average})};
+}
+async function loadNonAcademicSf9Summaries(client,[schoolId,yearId,grade,section,studentId],interventionEntries,guidanceEntries){
+ const interventions=[];
+ const guidancePrograms=[];
+ if(interventionEntries.length){
+  const subjectIds=interventionEntries.map(e=>e.catalog_id).filter(Boolean);
+  let recordsBySubj=new Map(),attBySubj=new Map();
+  if(subjectIds.length){
+   try{
+    const recRes=await client.query(
+     `SELECT subject_id::text AS "subjectId",target_competencies AS "targetCompetencies",
+             baseline_assessment AS "baselineAssessment",assessments,
+             intervention_status AS "interventionStatus",status_rationale AS "statusRationale",
+             teacher_notes AS "teacherNotes",updated_at AS "updatedAt"
+      FROM learner_intervention_records
+      WHERE school_id=$1 AND school_year_id=$2 AND student_id=$3 AND subject_id=ANY($4::uuid[])`,
+     [schoolId,yearId,studentId,subjectIds]);
+    recordsBySubj=new Map(recRes.rows.map(r=>[r.subjectId,r]));
+   }catch{}
+   try{
+    const attRes=await client.query(
+     `WITH target_periods AS (
+        SELECT period_id,subject_id::text AS subject_id FROM class_periods
+        WHERE school_id=$1 AND grade_level=$2 AND section=$3 AND subject_id=ANY($4::uuid[])
+      ), manual_days AS (
+        SELECT tp.subject_id,m.school_date,m.period_id,m.status FROM manual_attendance_marks m
+        JOIN target_periods tp ON tp.period_id=m.period_id
+        WHERE m.school_id=$1 AND m.student_id=$5
+      ), qr_days AS (
+        SELECT tp.subject_id,e.school_date,e.period_id,CASE WHEN bool_or(e.late) THEN 'LATE' ELSE 'PRESENT' END AS status
+        FROM attendance_events e JOIN target_periods tp ON tp.period_id=e.period_id
+        WHERE e.school_id=$1 AND e.student_id=$5 AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN' AND e.sync_status='ACCEPTED'
+        GROUP BY tp.subject_id,e.school_date,e.period_id
+      ), combined AS (
+        SELECT COALESCE(m.subject_id,q.subject_id) AS subject_id,COALESCE(q.status,m.status) AS status
+        FROM manual_days m FULL OUTER JOIN qr_days q
+          ON q.subject_id=m.subject_id AND q.school_date=m.school_date AND q.period_id=m.period_id
+      )
+      SELECT subject_id AS "subjectId",count(*)::int AS "totalSessions",
+             count(*) FILTER (WHERE status IN ('PRESENT','LATE'))::int AS attended,
+             count(*) FILTER (WHERE status='ABSENT')::int AS absent
+      FROM combined GROUP BY subject_id`,
+     [schoolId,grade,section,subjectIds,studentId]);
+    attBySubj=new Map(attRes.rows.map(r=>[r.subjectId,{
+     totalSessions:Number(r.totalSessions||0),
+     attended:Number(r.attended||0),
+     absent:Number(r.absent||0),
+     participationRate:Number(r.totalSessions)>0?Math.round((Number(r.attended)/Number(r.totalSessions))*100):null
+    }]));
+   }catch{}
+  }
+  for(const entry of interventionEntries){
+   const rec=entry.catalog_id?recordsBySubj.get(entry.catalog_id)||null:null;
+   interventions.push({
+    subject:entry.subject,
+    subjectId:entry.catalog_id||null,
+    subjectCategory:SUBJECT_CATEGORIES.LEARNING_INTERVENTION,
+    targetCompetencies:rec?.targetCompetencies||'',
+    interventionStatus:rec?.interventionStatus||'CONTINUE_INTERVENTION',
+    statusRationale:rec?.statusRationale||'',
+    summary:computeInterventionSummary(rec||{}),
+    attendance:entry.catalog_id?(attBySubj.get(entry.catalog_id)||{totalSessions:0,attended:0,absent:0,participationRate:null}):{totalSessions:0,attended:0,absent:0,participationRate:null},
+    historicalAcademicGradesPreserved:Array.isArray(entry.terms)&&entry.terms.some(Number.isInteger)
+   });
+  }
+ }
+ if(guidanceEntries.length){
+  const subjectIds=guidanceEntries.map(e=>e.catalog_id).filter(Boolean);
+  const ratingsBySubj=new Map();
+  if(subjectIds.length){
+   try{
+    const gRes=await client.query(
+     `SELECT subject_id::text AS "subjectId",term,overall_rating AS "overallRating",
+             domain_ratings AS "domainRatings",observations
+      FROM learner_guidance_assessments
+      WHERE school_id=$1 AND school_year_id=$2 AND student_id=$3 AND subject_id=ANY($4::uuid[])
+      ORDER BY term`,
+     [schoolId,yearId,studentId,subjectIds]);
+    for(const row of gRes.rows){
+     if(!ratingsBySubj.has(row.subjectId))ratingsBySubj.set(row.subjectId,[]);
+     ratingsBySubj.get(row.subjectId).push(row);
+    }
+   }catch{}
+  }
+  for(const entry of guidanceEntries){
+   const termRows=entry.catalog_id?(ratingsBySubj.get(entry.catalog_id)||[]):[];
+   guidancePrograms.push({
+    subject:entry.subject,
+    subjectId:entry.catalog_id||null,
+    subjectCategory:SUBJECT_CATEGORIES.GUIDANCE_PROGRAM,
+    terms:[1,2,3].map(t=>termRows.find(r=>Number(r.term)===t)?.overallRating||null),
+    details:termRows,
+    policyNote:'Non-numerical descriptive assessment attached separately to SF9 (DM-OUCI-2021-346 / DepEd Advisory Nov. 18, 2021).'
+   });
+  }
+ }
+ return {interventions,guidancePrograms};
 }
 async function reportProgress(client,args,program){
  const result=await client.query(`WITH expected AS (
-   SELECT DISTINCT trim(coalesce(nullif(trim(subject_name),''),period_name)) subject,department_id
-   FROM class_periods WHERE school_id=$1 AND grade_level=$3 AND section=$4 AND active
+   SELECT DISTINCT trim(coalesce(nullif(trim(p.subject_name),''),p.period_name)) subject,p.department_id,
+          p.subject_id::text AS subject_id,ss.subject_category
+   FROM class_periods p
+   LEFT JOIN school_subjects ss ON ss.school_id=p.school_id AND ss.subject_id=p.subject_id
+   WHERE p.school_id=$1 AND p.grade_level=$3 AND p.section=$4 AND p.active
  ), submitted AS (
    SELECT subject,department_id,term,(submitted->>$5)::int score FROM jhs_class_records
    WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND section=$4 AND submitted ? $5
  ), subjects AS (
-   SELECT * FROM expected UNION SELECT subject,department_id FROM submitted
+   SELECT subject,department_id,max(subject_id) AS subject_id,max(subject_category) AS subject_category
+   FROM (
+     SELECT subject,department_id,subject_id,subject_category FROM expected
+     UNION ALL
+     SELECT subject,department_id,NULL::text AS subject_id,NULL::text AS subject_category FROM submitted
+   ) u
+   GROUP BY subject,department_id
  )
- SELECT s.subject,s.department_id,array_agg(g.score ORDER BY t.term) terms FROM subjects s
+ SELECT s.subject,s.department_id,s.subject_id,s.subject_category,array_agg(g.score ORDER BY t.term) terms FROM subjects s
  CROSS JOIN generate_series(1,3) t(term) LEFT JOIN submitted g
  ON g.subject=s.subject AND g.department_id=s.department_id AND g.term=t.term
- GROUP BY s.subject,s.department_id ORDER BY s.subject,s.department_id`,args);
+ GROUP BY s.subject,s.department_id,s.subject_id,s.subject_category ORDER BY s.subject,s.department_id`,args);
  const evidence=await loadSubjectEvidence(client,args[0]);
  const reconciled=reconcileReportEntries(evidence,result.rows);
- const report=program?tuveraProgress(reconciled.entries,program,learningProgress):learningProgress(reconciled.entries);
- report.review.push(...reconciled.review);
- if(reconciled.review.length)report.average=null;
+ const academicEntries=reconciled.entries.filter(e=>isAcademicSubject(e.subjectCategory));
+ const interventionEntries=reconciled.entries.filter(e=>isLearningIntervention(e.subjectCategory));
+ const guidanceEntries=reconciled.entries.filter(e=>isGuidanceProgram(e.subjectCategory));
+ const academicIdentityReview=reconciled.review.filter(e=>!e.subjectCategory||isAcademicSubject(e.subjectCategory));
+ const report=program?tuveraProgress(academicEntries,program,learningProgress):learningProgress(academicEntries);
+ report.review.push(...academicIdentityReview);
+ if(academicIdentityReview.length)report.average=null;
+ report.honors=evaluateAcademicHonors(report);
+ const nonAcademic=await loadNonAcademicSf9Summaries(client,args,interventionEntries,guidanceEntries);
+ report.interventions=nonAcademic.interventions;
+ report.guidancePrograms=nonAcademic.guidancePrograms;
  // The adviser may inspect these normalized submitted entries; they are not
  // a second grade store and never alter prior parent report versions.
- return {report,entries:reconciled.entries,identityReview:reconciled.review};
+ return {report,entries:academicEntries,identityReview:academicIdentityReview};
 }
 // Resolve the printed school-head identity from the existing School Admin
 // signatory settings; a unique active Principal remains the role guard.
@@ -180,4 +300,4 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
  app.post('/api/jhs-ecr/sf9/share',...auth,route);
  app.get('/api/jhs-ecr/sf9/comments',...auth,route);app.post('/api/jhs-ecr/sf9/comments',...auth,route);app.get('/api/jhs-ecr/sf9/export',...auth,route);
 }
-module.exports={register,workbook,learningProgress,reportSignatories};
+module.exports={register,workbook,learningProgress,reportProgress,reportSignatories};
