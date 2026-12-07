@@ -1391,8 +1391,9 @@ async function mountEcr(reportOnly=false){
    }
 
    // Use the authoritative readiness computed by the backend (shared with public/jhs-grade-policy.js).
-   let readiness=r.readiness||evaluateSubmissionReadiness({roster:r.roster,activities:r.activities,weights:r.weights,submitted:r.submitted});
-   let serverReady=Boolean(readiness.ready);
+   // Department Heads receive grading rules only; do not calculate learner readiness.
+   let readiness=head?null:(r.readiness||evaluateSubmissionReadiness({roster:r.roster,activities:r.activities,weights:r.weights,submitted:r.submitted}));
+   let serverReady=Boolean(readiness?.ready);
 
    // 1. Compact Academic Header
    const heading=el('header');heading.className='ecr-subject';
@@ -1402,12 +1403,14 @@ async function mountEcr(reportOnly=false){
    const metaRow=el('div');metaRow.className='ecr-subject-meta';
    const sectionMeta=el('span',base.grade+' · '+base.section);sectionMeta.className='ecr-meta-chip';
    const termBadge=el('span','Term '+base.term);termBadge.className='ecr-meta-term';
-   const learnerCount=r.roster.length;
-   const learnerBadge=el('span');learnerBadge.className='ecr-meta-learners';
-   if(!head&&learnerCount===0)learnerBadge.dataset.empty='true';
-   learnerBadge.append(ecrIcon('users','ecr-ico-sm'),el('span',learnerCount+' '+(learnerCount===1?'learner':'learners')));
    metaRow.append(sectionMeta,Object.assign(el('span','·'),{className:'ecr-meta-sep'}),termBadge);
-   if(!head)metaRow.append(learnerBadge);
+   if(!head){
+    const learnerCount=r.roster.length;
+    const learnerBadge=el('span');learnerBadge.className='ecr-meta-learners';
+    if(learnerCount===0)learnerBadge.dataset.empty='true';
+    learnerBadge.append(ecrIcon('users','ecr-ico-sm'),el('span',learnerCount+' '+(learnerCount===1?'learner':'learners')));
+    metaRow.append(learnerBadge);
+   }
    identity.append(metaRow,el('h2',base.subject));
    lead.append(iconTile,identity);
    heading.append(lead);
@@ -1421,6 +1424,7 @@ async function mountEcr(reportOnly=false){
    recordState.append(stateDot,stateText);
    const setRecordState=(label,state)=>{stateText.textContent=label;recordState.dataset.status=state;};
    function syncHeaderStatus(){
+    if(head){setRecordState(r.weights?'Grading rule set':'Select grading rule',r.weights?'ready':'draft');return;}
     if(r.submitted){setRecordState('Submitted','submitted');return;}
     if(dirty){setRecordState('Unsaved changes','unsaved');return;}
     if(serverReady&&!hasUnconfirmedLocalState()){
@@ -1459,12 +1463,12 @@ async function mountEcr(reportOnly=false){
     if(window.AttendigoOffline?.showQueue)window.AttendigoOffline.showQueue();
     else if(window.AttendigoOffline?.sync&&syncState.online)window.AttendigoOffline.sync();
    };
-   renderSyncChip();
-   syncListeners.add(renderSyncChip);
+   if(!head){renderSyncChip();syncListeners.add(renderSyncChip);}
 
    const reloadBtn=button(headerActions,'Reload',async()=>{if(await discard()){setDirty(false);await load();}},'refresh');
    reloadBtn.type='button';reloadBtn.className='ecr-icon-btn';reloadBtn.title='Reload latest class record from server';
-   headerActions.prepend(recordState,syncChip);
+   if(head)headerActions.prepend(recordState);
+   else headerActions.prepend(recordState,syncChip);
    heading.append(headerActions);
    work.append(heading);
 
@@ -1555,7 +1559,7 @@ async function mountEcr(reportOnly=false){
     work.append(distributionEl);
    }else{
     const ruleNotice=el('div');ruleNotice.className='ecr-rule-banner';
-    ruleNotice.append(ecrIcon('lock','ecr-ico-sm'),el('span','The Department Head must select the grading rule for this subject. Scores can be saved now.'));
+    ruleNotice.append(ecrIcon('lock','ecr-ico-sm'),el('span',head?'Select the applicable grading rule for this subject.':'The Department Head must select the grading rule for this subject. Scores can be saved now.'));
     work.append(ruleNotice);
    }
 
@@ -1563,6 +1567,9 @@ async function mountEcr(reportOnly=false){
    if(head){
     if(r.weights){work.append(el('p',[r.ruleName,r.guideline].filter(Boolean).join(' · ')));return;}
     if(year.start!==2026)return;
+    if(loadedFromOffline||isOfflineNow()){
+     work.append(el('p','Connect to the internet to apply a grading rule. Cached rules are read-only.'));return;
+    }
     const ruleSection=el('section');ruleSection.className='assessment-section';ruleSection.style.padding='1rem';
     const options=['Choose a rule',...learningAreas.map(area=>area.name),'Program guideline'];
     const choice=select(ruleSection,'Which grading rule applies to '+rows[0].subject+'?',options);
@@ -1570,6 +1577,7 @@ async function mountEcr(reportOnly=false){
     const reference=field(custom,'Program guideline or memorandum',input('text',''));reference.maxLength=250;
     const fields=labels.map(l=>field(custom,l+' (%)',input('number','')));
     const save=button(ruleSection,'Apply grading rule',async()=>{
+     if(isOfflineNow())throw offlineNetworkError(true);
      const ruleName=options[choice.value];
      const payload=ruleName==='Program guideline'?{guideline:reference.value,weights:fields.map(f=>Number(f.value))}:{};
      await api('record',{...base,ruleName,...payload});await load();
