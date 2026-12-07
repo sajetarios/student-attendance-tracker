@@ -278,7 +278,9 @@ async function mountEcr(reportOnly=false){
   return [];
  }
  function recomputeRecordDerived(record,teaches,isHead=false){
-  if(isHead)return record;
+  // Department Head payloads (online and cached) intentionally carry no learner data.
+  // Normalize to empty collections so shared rendering never dereferences undefined.
+  if(isHead)return {...record,roster:[],activities:[],grades:{},details:{}};
   const roster=Array.isArray(record.roster)?record.roster:[];
   const activities=teaches&&Array.isArray(record.activities)?record.activities:[];
   const weights=record.weights||null;
@@ -1555,7 +1557,7 @@ async function mountEcr(reportOnly=false){
     work.append(distributionEl);
    }else{
     const ruleNotice=el('div');ruleNotice.className='ecr-rule-banner';
-    ruleNotice.append(ecrIcon('lock','ecr-ico-sm'),el('span','The Department Head must select the grading rule for this subject. Scores can be saved now.'));
+    ruleNotice.append(ecrIcon('lock','ecr-ico-sm'),el('span',head?'Select the grading rule for this subject below. It applies to every section of this grade in your department.':'The Department Head must select the grading rule for this subject. Scores can be saved now.'));
     work.append(ruleNotice);
    }
 
