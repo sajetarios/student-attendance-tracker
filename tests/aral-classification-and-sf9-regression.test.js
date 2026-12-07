@@ -521,7 +521,8 @@ test('frontend UI/UX, badges, and service worker asset parity cover all unified 
   for (const [name, html] of [['portal.html', portalHtml], ['parent-portal.html', parentHtml], ['student-portal.html', studentHtml]]) {
     assert.match(html, /\/subject-classification\.js\?v=1/, `${name} must load subject-classification.js?v=1`);
   }
-  assert.match(sw, /const CACHE = "attendigo-v564-aral-unified-classification"/);
+  const swCacheVersion = Number(sw.match(/const CACHE = "attendigo-v(\d+)-/)?.[1] || 0);
+  assert.ok(swCacheVersion >= 564, `SW cache must be bumped to v564 (ARAL unified classification) or later, got ${swCacheVersion}`);
   assert.match(sw, /"\/subject-classification\.js\?v=1"/);
   assert.match(sw, /'\/subject-classification\.js'/);
   assert.match(lifecycle, /\/subject-classification\.js\?v=1/);

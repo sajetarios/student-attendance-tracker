@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v564-aral-unified-classification";
+const CACHE = "attendigo-v565-ecr-head-grading-rules";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -276,7 +276,7 @@ const SHELL = [
   "/platform-plans-ui.js?v=8",
   "/platform-school-health.js?v=2",
   "/jhs-grade-policy.js?v=aral-unified-1",
-  "/jhs-ecr-ui.js?v=aral-unified-1",
+  "/jhs-ecr-ui.js?v=head-rules-1",
   "/jhs-ecr-portal.css?v=7",
   "/jhs-ecr-register.css?v=20"
 ];

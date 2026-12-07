@@ -38,7 +38,7 @@ test('portal asset and cache versions stay aligned',()=>{
  assert.ok(sw.includes(JSON.stringify(v)));
  const ecr=html.match(/src="(\/jhs-ecr-ui\.js\?v=[^"]+)"/)[1];
  assert.ok(sw.includes(JSON.stringify(ecr)));
- assert.match(html,/jhs-ecr-ui\.js\?v=aral-unified-1/);
+ assert.match(html,/jhs-ecr-ui\.js\?v=head-rules-1/);
 });
 
 test('SF9 relocation retains production ECR grade planner placement and filters',()=>{

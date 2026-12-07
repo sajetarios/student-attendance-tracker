@@ -642,7 +642,7 @@ test('offline-lifecycle warms ECR register stylesheet & scripts and sw.js tracks
 
   assert.match(lifecycle, /\/subject-classification\.js\?v=1/);
   assert.match(lifecycle, /\/jhs-ecr-register\.css\?v=20/);
-  assert.match(lifecycle, /\/jhs-ecr-ui\.js\?v=aral-unified-1/);
+  assert.match(lifecycle, /\/jhs-ecr-ui\.js\?v=head-rules-1/);
   assert.match(lifecycle, /\/jhs-ecr-portal\.css\?v=7/);
   assert.match(lifecycle, /\/jhs-grade-policy\.js\?v=aral-unified-1/);
 
@@ -654,4 +654,101 @@ test('offline-lifecycle warms ECR register stylesheet & scripts and sw.js tracks
   assert.match(offlineAtt, /listEcrDrafts/);
   assert.match(offlineAtt, /ecr\|\$\{p\.year\}/);
   assert.match(offlineAtt, /type === 'JHS_ECR_ACTIVITY' \? 'E-Class Record draft'/);
+});
+
+// Regression (2026-12-07): Department Head "JHS grading rules" crashed with
+// "undefined is not an object (evaluating 'r.roster.length')" because the
+// authoritative head payload intentionally omits learner rosters.
+function headClassesPayload(yearId, deptId, subjId) {
+  return {
+    year: { id: yearId, label: '2026-2027', start: 2026 },
+    components: ['Written or oral work', 'Product or performance task', 'Summative test 1', 'Summative test 2', 'Term examination'],
+    head: true,
+    learningAreas: [{ name: 'Languages', weights: [30, 50, 20] }],
+    classes: [{ grade: 'Grade 8', section: 'Celerio', subject: 'English 8', dept: deptId, subjectId: subjId, departmentName: 'English', subjectCategory: 'ACADEMIC_SUBJECT', teaches: false, advises: false }]
+  };
+}
+const headStaff = { schoolId: 'sch-1', userId: 'dh-1', role: 'DEPARTMENT_HEAD', displayName: 'Dept Head' };
+const headClaims = { role: 'DEPARTMENT_HEAD', schoolId: 'sch-1', accountId: 'dh-1', epoch: 'ep-1', expiresAt: Date.now() + 3600000 };
+
+test('Department Head grading rules render a confirmed rule from the roster-free head payload without crashing', async () => {
+  const yearId = 'yr-2026', deptId = 'dept-eng', subjId = 'subj-eng';
+  const requested = [];
+  const h = createEcrHarness({
+    online: true,
+    staff: headStaff,
+    claims: headClaims,
+    fetchImpl: async url => {
+      requested.push(url);
+      if (url.includes('/api/jhs-ecr/classes')) return { ok: true, status: 200, json: async () => headClassesPayload(yearId, deptId, subjId) };
+      if (url.includes('/api/jhs-ecr/record')) {
+        // Exact shape returned by jhs-ecr.js for DEPARTMENT_HEAD GET: no roster, activities or grades.
+        return { ok: true, status: 200, json: async () => ({ weights: [30, 50, 20], ruleName: 'Languages', guideline: 'DepEd Order No. 015, s. 2026', subjectCategory: 'ACADEMIC_SUBJECT', requiresAcademicGrades: true }) };
+      }
+      throw new TypeError('unexpected request ' + url);
+    }
+  });
+  await h.flush();
+  const text = h.byId.ecrWork.textContent;
+  assert.ok(requested.some(u => u.includes('/api/jhs-ecr/record')), 'head must request the authoritative record endpoint');
+  assert.ok(!text.includes('Unable to load this class record'), 'head view must not show the server-error card');
+  assert.ok(!/roster/.test(h.byId.ecrMessage.textContent), 'no roster TypeError may surface');
+  assert.ok(text.includes('English 8'), 'subject heading must render');
+  assert.ok(text.includes('Languages · DepEd Order No. 015, s. 2026'), 'confirmed rule and guideline must render');
+  assert.ok(!text.includes('learner'), 'head view must not expose learner counts or rosters');
+});
+
+test('Department Head without a confirmed rule gets the Apply grading rule workflow, and a 403 is reported without a crash', async () => {
+  const yearId = 'yr-2026', deptId = 'dept-eng', subjId = 'subj-eng';
+  const h = createEcrHarness({
+    online: true,
+    staff: headStaff,
+    claims: headClaims,
+    fetchImpl: async url => {
+      if (url.includes('/api/jhs-ecr/classes')) return { ok: true, status: 200, json: async () => headClassesPayload(yearId, deptId, subjId) };
+      return { ok: true, status: 200, json: async () => ({ weights: null, ruleName: null, guideline: null, subjectCategory: 'ACADEMIC_SUBJECT', requiresAcademicGrades: true }) };
+    }
+  });
+  await h.flush();
+  const text = h.byId.ecrWork.textContent;
+  assert.ok(!text.includes('Unable to load this class record'));
+  assert.ok(text.includes('Choose a rule') && text.includes('Languages') && text.includes('Program guideline'), 'rule chooser must render');
+  assert.ok(text.includes('Select the grading rule for this subject'), 'head sees a head-specific rule notice');
+  assert.ok(!text.includes('Scores can be saved now'), 'teacher-only score guidance must not be shown to the head');
+  assert.ok(h.byId.ecrWork.findAll(el => el.tagName === 'BUTTON' && el.textContent.includes('Apply grading rule')).length === 1);
+
+  const denied = createEcrHarness({
+    online: true,
+    staff: headStaff,
+    claims: headClaims,
+    fetchImpl: async url => {
+      if (url.includes('/api/jhs-ecr/classes')) return { ok: true, status: 200, json: async () => headClassesPayload(yearId, deptId, subjId) };
+      return { ok: false, status: 403, json: async () => ({ error: 'Refresh and select an assigned class in the active school year.' }) };
+    }
+  });
+  await denied.flush();
+  const deniedText = denied.byId.ecrWork.textContent + denied.byId.ecrMessage.textContent;
+  assert.ok(!/roster\.length/.test(deniedText), 'authorization failure must not degrade into a roster TypeError');
+  assert.ok(!deniedText.includes('Languages · DepEd'), 'no rule may be implied after an authorization failure');
+});
+
+test('Department Head offline cached grading rule renders from the verified snapshot without learner data', async () => {
+  const yearId = 'yr-2026', deptId = 'dept-eng', subjId = 'subj-eng';
+  const recKey = `${yearId}|Grade 8|Celerio|${deptId}|${subjId}|1`;
+  const snapshot = {
+    data: {
+      departmentHead: {
+        jhsEcr: {
+          ...headClassesPayload(yearId, deptId, subjId),
+          records: { [recKey]: { weights: [30, 50, 20], ruleName: 'Languages', guideline: 'DepEd Order No. 015, s. 2026' } }
+        }
+      }
+    }
+  };
+  const h = createEcrHarness({ online: false, snapshot, staff: headStaff, claims: headClaims });
+  await h.flush();
+  const text = h.byId.ecrWork.textContent;
+  assert.ok(!text.includes('Unable to load this class record'));
+  assert.ok(text.includes('Languages · DepEd Order No. 015, s. 2026'), 'cached confirmed rule must render offline');
+  assert.match(h.byId.ecrMessage.textContent, /Offline mode/);
 });
