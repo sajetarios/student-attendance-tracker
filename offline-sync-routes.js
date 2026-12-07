@@ -212,6 +212,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
       };
 
       if (actor.role === 'GATE_KEEPER') {
+        const { deriveLeaveStatus, gateVisibleLeave } = require('./staff-approved-leave-status');
         const learners = await pool.query(
           `SELECT s.student_id AS "studentId", s.full_name AS "fullName", s.grade_level AS "gradeLevel",
                   s.section, s.qr_token AS "qrToken", s.photo_path AS "legacyPhotoPath",
@@ -224,6 +225,12 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         );
         const staff = await pool.query(
           `SELECT su.user_id AS "userId", su.display_name AS "displayName", su.role,
+                  su.teacher_designations AS "teacherDesignations",
+                  (SELECT d.department_name FROM school_departments d
+                    WHERE d.school_id=su.school_id AND d.department_id=su.department_id) AS department,
+                  su.teacher_status AS "legacyStatus",
+                  to_char(su.leave_start_date, 'YYYY-MM-DD') AS "legacyStart",
+                  to_char(su.expected_return_date, 'YYYY-MM-DD') AS "legacyEnd",
                   su.teacher_qr_token AS "qrToken", su.teacher_photo_path AS "legacyPhotoPath",
                   (su.teacher_photo_path IS NOT NULL OR EXISTS(SELECT 1 FROM official_profile_photos p
                     WHERE p.school_id=su.school_id AND p.subject_kind='STAFF' AND p.subject_id=su.user_id::text)) AS "hasPhoto"
@@ -233,22 +240,151 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
            ORDER BY su.display_name LIMIT 1000`,
           [actor.schoolId]
         );
+        // Same-day APPROVED OB/OOO authorizations only (strictly gate-visible projection).
+        const obRes = await pool.query(
+          `SELECT staff_user_id::text AS "staffUserId", request_id AS "requestId",
+                  starts_at AS "startsAt",
+                  CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at, completion_at) ELSE ends_at END AS "endsAt",
+                  status, purpose, destination
+           FROM staff_official_business_requests
+           WHERE school_id=$1 AND status='APPROVED'
+             AND starts_at < (($2::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Manila')
+             AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at, completion_at) ELSE ends_at END) > ($2::date::timestamp AT TIME ZONE 'Asia/Manila')
+           ORDER BY starts_at, request_id`,
+          [actor.schoolId, today]
+        ).catch(() => null);
+        // Same-day active approved leaves (strictly gate-safe fields only; never medical/reason).
+        const leaveRes = await pool.query(
+          `SELECT staff_user_id::text AS "staffUserId",
+                  to_char(start_date, 'YYYY-MM-DD') AS "startDate",
+                  to_char(end_date, 'YYYY-MM-DD') AS "endDate",
+                  leave_session AS "leaveSession",
+                  approval_reference AS "approvalReference"
+           FROM staff_form48_approved_leaves
+           WHERE school_id=$1 AND revoked_at IS NULL
+             AND start_date <= $2::date AND end_date >= $2::date
+           ORDER BY start_date, end_date`,
+          [actor.schoolId, today]
+        ).catch(() => null);
+        // Same-day baseline verified physical gate movements for offline movement guidance.
+        const staffMovesRes = await pool.query(
+          `SELECT "staffUserId", "eventType", "occurredAt" FROM (
+             SELECT staff_user_id::text AS "staffUserId",
+                    CASE WHEN gate_direction='IN' THEN 'TIME_IN' ELSE 'TIME_OUT' END AS "eventType",
+                    occurred_at AS "occurredAt", event_id
+             FROM staff_attendance_events
+             WHERE school_id=$1 AND school_date=$2::date
+               AND event_kind='GATE_MOVEMENT' AND verification_status='VERIFIED'
+             UNION ALL
+             SELECT t.teacher_user_id::text AS "staffUserId",
+                    t.event_type AS "eventType", t.occurred_at AS "occurredAt", t.event_id
+             FROM teacher_gate_events t
+             WHERE t.school_id=$1 AND t.school_date=$2::date AND t.photo_verified=TRUE
+               AND NOT EXISTS (
+                 SELECT 1 FROM staff_attendance_events e
+                 WHERE e.school_id=t.school_id AND e.legacy_gate_event_id=t.event_id
+               )
+           ) movements ORDER BY "occurredAt", event_id`,
+          [actor.schoolId, today]
+        ).catch(() => null);
+        const learnerMovesRes = await pool.query(
+          `SELECT student_id AS "studentId", event_type AS "eventType", occurred_at_device AS "occurredAt"
+           FROM attendance_events
+           WHERE school_id=$1 AND school_date=$2::date
+             AND attendance_scope='SCHOOL' AND sync_status='ACCEPTED'
+           ORDER BY occurred_at_device, event_id`,
+          [actor.schoolId, today]
+        ).catch(() => null);
+
+        const obByStaff = new Map();
+        for (const row of obRes?.rows || []) {
+          if (row.status !== 'APPROVED') continue;
+          const key = String(row.staffUserId);
+          if (!obByStaff.has(key)) obByStaff.set(key, []);
+          obByStaff.get(key).push({
+            requestId: row.requestId,
+            startsAt: row.startsAt instanceof Date ? row.startsAt.toISOString() : row.startsAt,
+            endsAt: row.endsAt instanceof Date ? row.endsAt.toISOString() : row.endsAt,
+            status: 'APPROVED',
+            purpose: row.purpose || null,
+            destination: row.destination || null
+          });
+        }
+        const leaveByStaff = new Map();
+        for (const row of leaveRes?.rows || []) {
+          const key = String(row.staffUserId);
+          if (!leaveByStaff.has(key)) leaveByStaff.set(key, row);
+        }
+        const staffMovesById = new Map();
+        for (const row of staffMovesRes?.rows || []) {
+          const key = String(row.staffUserId);
+          if (!staffMovesById.has(key)) staffMovesById.set(key, []);
+          staffMovesById.get(key).push({
+            eventType: row.eventType,
+            occurredAt: row.occurredAt instanceof Date ? row.occurredAt.toISOString() : row.occurredAt
+          });
+        }
+        const learnerMovesById = new Map();
+        for (const row of learnerMovesRes?.rows || []) {
+          const key = String(row.studentId);
+          if (!learnerMovesById.has(key)) learnerMovesById.set(key, []);
+          learnerMovesById.get(key).push({
+            eventType: row.eventType,
+            occurredAt: row.occurredAt instanceof Date ? row.occurredAt.toISOString() : row.occurredAt
+          });
+        }
+
         data.directory = {
-          learners: learners.rows.map(r => ({
-            kind: 'STUDENT', id: r.studentId, name: r.fullName,
-            gradeLevel: r.gradeLevel, section: r.section,
-            badge: 'JHS:' + r.qrToken, hasPhoto: Boolean(r.hasPhoto)
-          })),
-          staff: staff.rows.map(r => ({
-            kind: 'STAFF', id: String(r.userId), name: r.displayName, role: r.role,
-            badge: 'TCH:' + r.qrToken, hasPhoto: Boolean(r.hasPhoto)
-          }))
+          schoolDate: today,
+          authorizationCoverage: {
+            obIncluded: obRes !== null,
+            leaveIncluded: leaveRes !== null,
+            movementsIncluded: staffMovesRes !== null && learnerMovesRes !== null
+          },
+          learners: learners.rows.map(r => {
+            const moves = learnerMovesById.get(String(r.studentId)) || [];
+            return {
+              kind: 'STUDENT', id: r.studentId, name: r.fullName,
+              gradeLevel: r.gradeLevel, section: r.section,
+              badge: 'JHS:' + r.qrToken, hasPhoto: Boolean(r.hasPhoto),
+              ...(moves.length ? { todayMovements: moves } : {})
+            };
+          }),
+          staff: staff.rows.map(r => {
+            const id = String(r.userId);
+            const ob = obByStaff.get(id) || [];
+            const officialLeave = leaveByStaff.get(id) || null;
+            const leave = leaveRes !== null
+              ? gateVisibleLeave(deriveLeaveStatus({
+                  schoolDate: today,
+                  startDate: officialLeave?.startDate || null,
+                  endDate: officialLeave?.endDate || null,
+                  leaveSession: officialLeave?.leaveSession || null,
+                  approvalReference: officialLeave?.approvalReference || null,
+                  legacyStatus: r.legacyStatus || null,
+                  legacyStart: r.legacyStart || null,
+                  legacyEnd: r.legacyEnd || null
+                }))
+              : null;
+            const activeLeave = leave && ['ACTIVE', 'ON_LEAVE_REVIEW'].includes(leave.status) ? leave : null;
+            const moves = staffMovesById.get(id) || [];
+            return {
+              kind: 'STAFF', id, name: r.displayName, role: r.role,
+              ...(r.department ? { department: r.department } : {}),
+              ...(Array.isArray(r.teacherDesignations) && r.teacherDesignations.length ? { teacherDesignations: r.teacherDesignations } : {}),
+              badge: 'TCH:' + r.qrToken, hasPhoto: Boolean(r.hasPhoto),
+              ...(ob.length ? { obAuthorizations: ob } : {}),
+              ...(activeLeave ? { leaveStatus: activeLeave } : {}),
+              ...(moves.length ? { todayMovements: moves } : {})
+            };
+          })
         };
         await require('./verified-offline-gate').addGatePhotos(pool,actor.schoolId,data.directory,learners.rows,staff.rows);
       } else if (actor.role === 'TEACHER') {
         const periods = await pool.query(
           `SELECT p.period_id AS "periodId", p.grade_level AS "gradeLevel", p.section,
                   COALESCE(sub.subject_name, p.subject_name) AS "subjectName",
+                  COALESCE(sub.subject_category, psub.subject_category, 'ACADEMIC_SUBJECT') AS "subjectCategory",
                   p.period_name AS "periodName",
                   p.classroom,
                   to_char(p.effective_from, 'YYYY-MM-DD') AS "effectiveFrom",
@@ -269,6 +405,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                     OR EXISTS(SELECT 1 FROM class_adviser_assignments ca WHERE ca.school_id=p.school_id AND ca.adviser_user_id=$4 AND LOWER(BTRIM(ca.grade_level))=LOWER(BTRIM(p.grade_level)) AND LOWER(BTRIM(ca.section))=LOWER(BTRIM(p.section)))
                   ) AS "authorizedToday"
            FROM class_periods p
+           LEFT JOIN school_subjects psub ON psub.school_id=p.school_id AND psub.subject_id=p.subject_id
            LEFT JOIN LATERAL (SELECT teacher_user_id FROM teacher_period_assignments t
              WHERE t.school_id=p.school_id AND t.period_id=p.period_id ORDER BY assignment_id LIMIT 1) regular ON TRUE
            LEFT JOIN LATERAL (SELECT substitute_teacher_user_id FROM teacher_period_substitutions t
@@ -428,25 +565,50 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
           if (activeYear) {
             const { loadSubjectEvidence, resolveLedgerKey } = require('./academic-subject-identity');
             const { standard } = require('./jhs-ecr');
+            const { components } = require('./public/jhs-grade-policy');
+            const { resolveEffectiveCategory, isAcademicSubject } = require('./public/subject-classification');
             const ecrClassRes = await pool.query(
               `SELECT DISTINCT p.grade_level AS grade, p.section,
                       trim(coalesce(nullif(trim(p.subject_name),''), p.period_name)) AS subject,
                       p.department_id AS dept, p.subject_id::text AS "subjectId",
-                      d.department_name AS "departmentName"
+                      d.department_name AS "departmentName",
+                      s.subject_category AS "catalogSubjectCategory",
+                      EXISTS(SELECT 1 FROM teacher_period_assignments a WHERE a.school_id=p.school_id AND a.period_id=p.period_id AND a.teacher_user_id=$2) AS teaches,
+                      EXISTS(SELECT 1 FROM class_adviser_assignments a WHERE a.school_id=p.school_id AND a.grade_level=p.grade_level AND a.section=p.section AND a.adviser_user_id=$2) AS advises
                FROM class_periods p
-               JOIN teacher_period_assignments a ON a.school_id=p.school_id AND a.period_id=p.period_id AND a.teacher_user_id=$2
                LEFT JOIN school_departments d ON d.school_id=p.school_id AND d.department_id=p.department_id
-               WHERE p.school_id=$1 AND p.active=TRUE AND p.grade_level ~* '^(Grade *|G)?(7|8|9|10)$'
+               LEFT JOIN school_subjects s ON s.school_id=p.school_id AND s.subject_id=p.subject_id
+               WHERE p.school_id=$1 AND p.active=TRUE AND p.department_id IS NOT NULL
+                 AND p.grade_level ~* '^(Grade *|G)?(7|8|9|10)$'
                ORDER BY p.grade_level, p.section, subject`,
               [actor.schoolId, actor.accountId]
             );
-            if (ecrClassRes.rows.length) {
+            const dedupedClasses = [];
+            for (const row of ecrClassRes.rows) {
+              if (!row.teaches && !row.advises) continue;
+              const subjectCategory = resolveEffectiveCategory({
+                subjectCategory: row.catalogSubjectCategory || row.subjectCategory || null,
+                subjectName: row.subject,
+                hasAuthoritativeCatalog: Boolean(row.subjectId && (row.catalogSubjectCategory || row.subjectCategory))
+              });
+              const prev = dedupedClasses.find(x =>
+                x.grade === row.grade && x.section === row.section && x.subject === row.subject &&
+                x.dept === row.dept && x.subjectId === row.subjectId
+              );
+              if (prev) {
+                prev.teaches ||= Boolean(row.teaches);
+                prev.advises ||= Boolean(row.advises);
+              } else {
+                dedupedClasses.push({ ...row, subjectCategory, teaches: Boolean(row.teaches), advises: Boolean(row.advises) });
+              }
+            }
+            const policyVersion = activeYear.start === 2026 ? 'DO-015-2026' : null;
+            const ecrRosters = {};
+            const ecrRecords = {};
+            const ecrClasses = [];
+            if (dedupedClasses.length) {
               const evidence = await loadSubjectEvidence(pool, actor.schoolId);
-              const policyVersion = activeYear.start === 2026 ? 'DO-015-2026' : null;
-              const ecrRosters = {};
-              const ecrRecords = {};
-              const ecrClasses = [];
-              for (const cls of ecrClassRes.rows) {
+              for (const cls of dedupedClasses) {
                 const secKey = `${cls.grade}||${cls.section}`;
                 if (!ecrRosters[secKey]) {
                   const rRows = await pool.query(
@@ -459,6 +621,24 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                   );
                   ecrRosters[secKey] = rRows.rows;
                 }
+                if (!isAcademicSubject(cls.subjectCategory)) {
+                  for (const term of [1, 2, 3]) {
+                    const recKey = `${activeYear.id}|${cls.grade}|${cls.section}|${cls.dept}|${cls.subjectId || cls.subject}|${term}`;
+                    ecrRecords[recKey] = {
+                      revision: 0,
+                      activities: [],
+                      submitted: null,
+                      weights: null,
+                      requiresAcademicGrades: false,
+                      subjectCategory: cls.subjectCategory,
+                      catalogSubjectId: cls.subjectId || null,
+                      canonicalSubjectName: cls.subject,
+                      policyVersion
+                    };
+                  }
+                  ecrClasses.push({ ...cls, weights: null, requiresAcademicGrades: false, catalogSubjectId: cls.subjectId || null, canonicalSubjectName: cls.subject, policyVersion });
+                  continue;
+                }
                 let weights = null, catalogSubjectId = cls.subjectId || null, canonicalSubjectName = cls.subject;
                 try {
                   const ruleRows = (await pool.query(
@@ -468,6 +648,10 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                   const rm = resolveLedgerKey(evidence, cls, ruleRows);
                   catalogSubjectId = rm.id || catalogSubjectId;
                   canonicalSubjectName = rm.subject || canonicalSubjectName;
+                  if (!isAcademicSubject(rm.subjectCategory || cls.subjectCategory)) {
+                    ecrClasses.push({ ...cls, subjectCategory: rm.subjectCategory || cls.subjectCategory, weights: null, requiresAcademicGrades: false, catalogSubjectId, canonicalSubjectName, policyVersion });
+                    continue;
+                  }
                   const stdWeights = [...new Map(rm.names.map(n => standard(n)).filter(Boolean).map(w => [JSON.stringify(w), w])).values()];
                   weights = activeYear.start === 2026 ? (rm.row?.weights || (stdWeights.length === 1 ? stdWeights[0] : null)) : null;
                   const recRows = (await pool.query(
@@ -481,9 +665,12 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                     const recKey = `${activeYear.id}|${cls.grade}|${cls.section}|${cls.dept}|${cls.subjectId || cls.subject}|${term}`;
                     ecrRecords[recKey] = {
                       revision: rec.revision,
-                      activities: rec.activities || [],
+                      // Privacy boundary: advisory-only rows never expose another teacher's draft activities.
+                      activities: cls.teaches ? (rec.activities || []) : [],
                       submitted: rec.submitted || null,
                       weights,
+                      requiresAcademicGrades: true,
+                      subjectCategory: cls.subjectCategory,
                       catalogSubjectId: recMatch.id || catalogSubjectId,
                       canonicalSubjectName: recMatch.subject || canonicalSubjectName,
                       policyVersion
@@ -493,10 +680,10 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                   // Conflicting subject identity stays online-only for review.
                   continue;
                 }
-                ecrClasses.push({ ...cls, teaches: true, advises: false, weights, catalogSubjectId, canonicalSubjectName, policyVersion });
+                ecrClasses.push({ ...cls, weights, requiresAcademicGrades: true, catalogSubjectId, canonicalSubjectName, policyVersion });
               }
-              jhsEcr = { year: activeYear, policyVersion, classes: ecrClasses, rosters: ecrRosters, records: ecrRecords };
             }
+            jhsEcr = { year: activeYear, policyVersion, components: [...components], classes: ecrClasses, rosters: ecrRosters, records: ecrRecords };
           }
         } catch {
           jhsEcr = null;
@@ -630,12 +817,96 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
            WHERE e.school_id=$1 AND su.department_id=$2 AND e.school_date=$3::date AND e.verification_status='VERIFIED'`,
           [actor.schoolId, actor.departmentId, today]
         ).catch(() => ({ rows: [{ count: 0 }] })) : { rows: [{ count: 0 }] };
+        let deptJhsEcr = null;
+        if (actor.departmentId) {
+          try {
+            const syRes = await pool.query(
+              "SELECT school_year_id AS id, school_year_label AS label, extract(year from start_date)::int AS start FROM school_years WHERE school_id=$1 AND status='ACTIVE' LIMIT 1",
+              [actor.schoolId]
+            );
+            const activeYear = syRes.rows[0] || null;
+            if (activeYear) {
+              const { loadSubjectEvidence, resolveLedgerKey } = require('./academic-subject-identity');
+              const { standard, learningAreas } = require('./jhs-ecr');
+              const { components } = require('./public/jhs-grade-policy');
+              const { resolveEffectiveCategory, isAcademicSubject } = require('./public/subject-classification');
+              const clsRes = await pool.query(
+                `SELECT DISTINCT p.grade_level AS grade, p.section,
+                        trim(coalesce(nullif(trim(p.subject_name),''), p.period_name)) AS subject,
+                        p.department_id AS dept, p.subject_id::text AS "subjectId",
+                        d.department_name AS "departmentName",
+                        s.subject_category AS "catalogSubjectCategory"
+                 FROM class_periods p
+                 LEFT JOIN school_departments d ON d.school_id=p.school_id AND d.department_id=p.department_id
+                 LEFT JOIN school_subjects s ON s.school_id=p.school_id AND s.subject_id=p.subject_id
+                 WHERE p.school_id=$1 AND p.active=TRUE AND p.department_id=$2
+                   AND p.grade_level ~* '^(Grade *|G)?(7|8|9|10)$'
+                 ORDER BY p.grade_level, p.section, subject`,
+                [actor.schoolId, actor.departmentId]
+              );
+              const evidence = clsRes.rows.length ? await loadSubjectEvidence(pool, actor.schoolId, actor.departmentId) : null;
+              const ecrClasses = [];
+              const ecrRecords = {};
+              for (const cls of clsRes.rows) {
+                const subjectCategory = resolveEffectiveCategory({
+                  subjectCategory: cls.catalogSubjectCategory || cls.subjectCategory || null,
+                  subjectName: cls.subject,
+                  hasAuthoritativeCatalog: Boolean(cls.subjectId && (cls.catalogSubjectCategory || cls.subjectCategory))
+                });
+                if (!isAcademicSubject(subjectCategory)) {
+                  for (const term of [1, 2, 3]) {
+                    const recKey = `${activeYear.id}|${cls.grade}|${cls.section}|${cls.dept}|${cls.subjectId || cls.subject}|${term}`;
+                    ecrRecords[recKey] = { weights: null, ruleName: null, guideline: null, subjectCategory, requiresAcademicGrades: false };
+                  }
+                  ecrClasses.push({ ...cls, subjectCategory, requiresAcademicGrades: false, teaches: false, advises: false });
+                  continue;
+                }
+                try {
+                  const ruleRows = (await pool.query(
+                    'SELECT subject, weights, rule_name, guideline FROM jhs_grading_rules WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND department_id=$4',
+                    [actor.schoolId, activeYear.id, cls.grade, cls.dept]
+                  )).rows;
+                  const rm = resolveLedgerKey(evidence, cls, ruleRows);
+                  const stdAreas = [...new Map(rm.names.map(n => {
+                    const w = standard(n);
+                    if (!w) return null;
+                    const found = learningAreas.find(a => JSON.stringify(a.weights) === JSON.stringify(w) && [a.name, ...(a.aliases || [])].some(al => al.toLowerCase() === n.trim().toLowerCase().replace(/\s*(?:grade\s*|g)?(?:7|8|9|10)$/, '').replace(/\s+/g, ' ').trim()));
+                    return found ? [found.name, found] : null;
+                  }).filter(Boolean)).values()];
+                  const defaultArea = stdAreas.length === 1 ? stdAreas[0] : null;
+                  const rule = rm.row;
+                  const weights = activeYear.start === 2026 ? (rule?.weights || defaultArea?.weights || null) : null;
+                  const ruleName = rule ? (rule.rule_name || 'Previously confirmed rule') : defaultArea?.name;
+                  const guideline = rule ? rule.guideline : (defaultArea ? 'DepEd Order No. 015, s. 2026' : null);
+                  for (const term of [1, 2, 3]) {
+                    const recKey = `${activeYear.id}|${cls.grade}|${cls.section}|${cls.dept}|${cls.subjectId || cls.subject}|${term}`;
+                    ecrRecords[recKey] = { weights, ruleName, guideline, subjectCategory, requiresAcademicGrades: true };
+                  }
+                  ecrClasses.push({ ...cls, subjectCategory, requiresAcademicGrades: true, teaches: false, advises: false });
+                } catch {
+                  continue;
+                }
+              }
+              deptJhsEcr = {
+                year: activeYear,
+                head: true,
+                components: [...components],
+                learningAreas: learningAreas.map(({ name, weights }) => ({ name, weights })),
+                classes: ecrClasses,
+                records: ecrRecords
+              };
+            }
+          } catch {
+            deptJhsEcr = null;
+          }
+        }
         data.departmentHead = {
           displayName: req.auth.displayName || 'Department Head',
           department: dept.rows[0] || null,
           staffCount: staff.rows.length,
           verifiedStaffToday: todayPresent.rows[0]?.count || 0,
-          staff: staff.rows
+          staff: staff.rows,
+          jhsEcr: deptJhsEcr
         };
       } else if (actor.role === 'SCHOOL_ADMIN') {
         const counts = await pool.query(

@@ -253,6 +253,7 @@ const { registerOfflineSyncRoutes } = require('./offline-sync-routes');
 registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerForm48ReviewRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 require("./jhs-ecr").register(app,pool,{authenticateSchoolClient,requireSchoolRoles});
+require('./intervention-progress-routes').registerInterventionProgressRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerManualAttendanceRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerClassFinalizationRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerSardoRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
@@ -3553,7 +3554,7 @@ app.get('/api/subjects', authenticateSchoolClient, requireSchoolRoles('SCHOOL_AD
   if (!isUuid(departmentId)) return res.status(400).json({ error: 'Choose a teacher with an assigned department first.' });
   try {
     const result = await pool.query(
-      "SELECT s.subject_id AS \"subjectId\",s.subject_name AS \"subjectName\",s.department_id AS \"departmentId\" " +
+      "SELECT s.subject_id AS \"subjectId\",s.subject_name AS \"subjectName\",s.department_id AS \"departmentId\",s.subject_category AS \"subjectCategory\" " +
       "FROM school_subjects s JOIN school_departments d ON d.school_id=s.school_id AND d.department_id=s.department_id " +
       "WHERE s.school_id=$1 AND s.department_id=$2 AND s.active=TRUE AND d.active=TRUE ORDER BY s.subject_name",
       [req.auth.schoolId, departmentId]
@@ -3566,6 +3567,7 @@ app.get('/api/subjects', authenticateSchoolClient, requireSchoolRoles('SCHOOL_AD
 });
 
 app.post('/api/subjects', authenticateSchoolClient, requireSchoolRoles('SCHOOL_ADMIN', 'DEPARTMENT_HEAD'), async (req, res) => {
+  const { isValidCategory, normalizeCategory, detectPolicyClassification, SUBJECT_CATEGORIES } = require('./public/subject-classification');
   const departmentId = req.body?.departmentId;
   const subjectName = typeof req.body?.subjectName === 'string'
     ? req.body.subjectName.trim().replace(/\s+/g, ' ')
@@ -3573,6 +3575,14 @@ app.post('/api/subjects', authenticateSchoolClient, requireSchoolRoles('SCHOOL_A
   if (!isUuid(departmentId) || !subjectName || subjectName.length > 120) {
     return res.status(400).json({ error: 'Choose a department and enter a subject name (1–120 characters).' });
   }
+  const hasExplicitCategory = req.body && req.body.subjectCategory !== undefined && req.body.subjectCategory !== null && req.body.subjectCategory !== '';
+  if (hasExplicitCategory && !isValidCategory(req.body.subjectCategory)) {
+    return res.status(400).json({ error: 'Choose Academic Subject, Learning Intervention, or Guidance Program.' });
+  }
+  const detected = detectPolicyClassification(subjectName);
+  const subjectCategory = hasExplicitCategory
+    ? normalizeCategory(req.body.subjectCategory)
+    : (detected.confidence === 'VERIFIED' && detected.category ? detected.category : SUBJECT_CATEGORIES.ACADEMIC_SUBJECT);
   if (req.auth.role === 'DEPARTMENT_HEAD' &&
       (!req.auth.departmentId || req.auth.departmentCode === 'UNASSIGNED' ||
        String(departmentId) !== String(req.auth.departmentId))) {
@@ -3585,9 +3595,9 @@ app.post('/api/subjects', authenticateSchoolClient, requireSchoolRoles('SCHOOL_A
     );
     if (!department.rowCount) return res.status(404).json({ error: 'Active department not found.' });
     const result = await pool.query(
-      "INSERT INTO school_subjects(school_id,department_id,subject_name) VALUES($1,$2,$3) " +
-      "RETURNING subject_id AS \"subjectId\",subject_name AS \"subjectName\",department_id AS \"departmentId\"",
-      [req.auth.schoolId, departmentId, subjectName]
+      "INSERT INTO school_subjects(school_id,department_id,subject_name,subject_category) VALUES($1,$2,$3,$4) " +
+      "RETURNING subject_id AS \"subjectId\",subject_name AS \"subjectName\",department_id AS \"departmentId\",subject_category AS \"subjectCategory\"",
+      [req.auth.schoolId, departmentId, subjectName, subjectCategory]
     );
     return res.status(201).json({ subject: result.rows[0] });
   } catch (err) {
@@ -3615,7 +3625,7 @@ app.get('/api/periods', authenticateSchoolClient, requireSchoolRoles('SCHOOL_ADM
     }
     const result = await pool.query(
       "SELECT p.period_id AS \"periodId\",p.period_name AS \"periodName\",p.grade_level AS \"gradeLevel\",p.section," +
-      "p.subject_id AS \"subjectId\",p.subject_name AS \"subjectName\",p.schedule_type AS \"scheduleType\",p.classroom,p.department_id AS \"scheduleDepartmentId\",p.timetable_template_id AS \"timetableTemplateId\"," +
+      "p.subject_id AS \"subjectId\",p.subject_name AS \"subjectName\",COALESCE(subj.subject_category,'ACADEMIC_SUBJECT') AS \"subjectCategory\",p.schedule_type AS \"scheduleType\",p.classroom,p.department_id AS \"scheduleDepartmentId\",p.timetable_template_id AS \"timetableTemplateId\"," +
       "COALESCE(assignment.\"assignedDepartmentId\",p.department_id) AS \"departmentId\"," +
       "COALESCE(assigned_department.department_name,d.department_name,'Unassigned') AS \"departmentName\"," +
       "assignment.\"assignedTeacherUserId\",assignment.\"assignedTeacherName\"," +
@@ -3624,6 +3634,7 @@ app.get('/api/periods', authenticateSchoolClient, requireSchoolRoles('SCHOOL_ADM
       "COALESCE((SELECT array_agg(d.weekday ORDER BY d.weekday) FROM class_period_days d WHERE d.school_id=p.school_id AND d.period_id=p.period_id),'{}') AS weekdays," +
       "to_char(p.effective_from,'YYYY-MM-DD') AS \"effectiveFrom\",to_char(p.effective_to,'YYYY-MM-DD') AS \"effectiveTo\" " +
       "FROM class_periods p " +
+      "LEFT JOIN school_subjects subj ON subj.school_id=p.school_id AND subj.subject_id=p.subject_id " +
       "LEFT JOIN school_departments d ON d.school_id=p.school_id AND d.department_id=p.department_id " +
       "LEFT JOIN LATERAL (" +
       "SELECT a.teacher_user_id AS \"regularTeacherUserId\",original.display_name AS \"regularTeacherName\"," +
@@ -3862,7 +3873,7 @@ app.post('/api/periods', authenticateSchoolClient, requireSchoolRoles('SCHOOL_AD
       return res.status(403).json({ error: 'Subject Teachers must create schedules for their own account.' });
     }
     const subject = await client.query(
-      "SELECT subject_id AS \"subjectId\",subject_name AS \"subjectName\",department_id AS \"departmentId\" FROM school_subjects " +
+      "SELECT subject_id AS \"subjectId\",subject_name AS \"subjectName\",department_id AS \"departmentId\",subject_category AS \"subjectCategory\" FROM school_subjects " +
       "WHERE school_id=$1 AND subject_id=$2 AND active=TRUE",
       [req.auth.schoolId, subjectId]
     );
@@ -4006,7 +4017,8 @@ app.post('/api/periods', authenticateSchoolClient, requireSchoolRoles('SCHOOL_AD
     );
     await client.query('COMMIT');
     return res.status(201).json({
-      period: { ...period, assignedTeacherUserId: teacherUserId, assignedTeacherName: teacher.rows[0]?.displayName || null,
+      period: { ...period, subjectCategory: subject.rows[0].subjectCategory || 'ACADEMIC_SUBJECT',
+        assignedTeacherUserId: teacherUserId, assignedTeacherName: teacher.rows[0]?.displayName || null,
         departmentName: teacher.rows[0]?.departmentName || null },
       assignedToCreator: isTeacher, teacher: teacher.rows[0]?.displayName || null,
       departmentName: teacher.rows[0]?.departmentName || null

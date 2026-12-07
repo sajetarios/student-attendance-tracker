@@ -1,188 +1,2224 @@
-/* Attendigo Student Portal — responsive learner workspace, Nov 2026 */
-.student-portal-body{--student-navy:#0e2053;--student-purple:#5b33dc;--student-aqua:#01d7d0;background:var(--ui-bg,var(--bg,#f3f6fb))!important;color:var(--ui-text,#182947);min-height:100svh}
-.student-site-header{position:relative;overflow:hidden;background:linear-gradient(112deg,#0c1b4e,#1b3674 68%,#173d78);border-bottom:1px solid #274979;isolation:isolate}
-.student-site-header::after{content:"";pointer-events:none;position:absolute;right:-5%;top:-130%;height:320%;width:48%;border-radius:50%;border:1px solid #4be9e935;transform:rotate(-25deg)}
-.student-site-inner{width:min(1480px,100%);box-sizing:border-box;margin:auto;padding:12px clamp(20px,3.5vw,48px);min-height:80px;display:flex;align-items:center;justify-content:space-between;gap:20px}
-.student-brand{display:flex;align-items:center;gap:18px;min-width:0}
-.student-site-header .attendigo-brand{margin:0!important;padding:4px 0!important;width:235px;min-width:0;max-width:100%;border-radius:0!important;background:transparent!important;overflow:visible}
-.student-site-header .attendigo-logo{display:block;object-fit:contain;width:100%;max-height:73px;height:auto;filter:none!important}
-.student-brand-divider{display:block;width:1px;height:34px;background:#9dc1ff48}
-.student-brand-name{display:grid;gap:2px;white-space:nowrap}
-.student-brand-name strong{color:#fff;font-size:16px;font-weight:760;line-height:1.15}
-.student-brand-name span{color:#b9c9ec;font-size:var(--type-secondary)}
-.student-security-note{display:flex;align-items:center;gap:9px;color:#d4e4fa;font-size:var(--type-secondary);font-weight:650;white-space:nowrap}
-.student-security-note::before{content:"";width:8px;height:8px;border-radius:50%;background:#1ce5c6;box-shadow:0 0 0 4px #1ce5c62b}
-.student-portal-body .student-page{box-sizing:border-box;width:min(1480px,100%);max-width:none;margin:0 auto;padding:clamp(24px,3.5vw,46px) clamp(20px,3.5vw,48px) 55px}
-.student-portal-body .student-header{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:0 0 24px}
-.student-portal-body .student-welcome-block{min-width:0}
-.student-portal-body #studentSchoolLabel{display:block;color:var(--ui-accent,#4f38c6);font-size:var(--type-table);letter-spacing:.12em;line-height:1.4;font-weight:800;text-transform:uppercase;overflow-wrap:anywhere}
-.student-portal-body #studentWelcome{font-size:clamp(29px,3.6vw,43px);letter-spacing:-.04em;line-height:1.14;margin:8px 0 9px;font-weight:800;color:var(--ui-text,#132b4d)}
-.student-portal-body .student-welcome-block>p{font-size:15px;line-height:1.5;color:var(--ui-muted,#60738c)}
-.student-portal-body .student-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:9px}
-.student-portal-body .student-actions>button{display:inline-flex;align-items:center;justify-content:center;gap:9px;font-size:var(--type-table);font-weight:750;min-height:44px;border-radius:11px;padding:9px 16px;white-space:nowrap}
-.student-portal-body .student-actions svg{width:17px;height:17px;flex:0 0 auto}
-.student-portal-body .student-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin-bottom:20px}
-.student-portal-body .student-summary-item{position:relative;overflow:hidden;background:var(--ui-panel,#fff);color:var(--ui-text,#172a49);border:1px solid var(--ui-line,#e0e7f3);border-radius:17px;box-shadow:0 8px 24px #12345b08;padding:21px 22px;min-height:113px;display:flex;flex-direction:column;justify-content:space-between;gap:10px}
-.student-portal-body .student-summary-item::before{content:"";position:absolute;right:16px;top:16px;width:42px;height:42px;border-radius:13px;background:#633ce80c}
-.student-portal-body .student-summary-item:nth-child(2)::before{background:#06b2c314}
-.student-portal-body .student-summary-item:nth-child(3)::before{background:#2981d012}
-.student-portal-body .student-summary-item span{color:var(--ui-muted,#667891);font-size:13px;font-weight:650;line-height:1.4;margin:0;padding-right:50px}
-.student-portal-body .student-summary-item strong{color:var(--ui-text,#172a49);font-size:clamp(28px,3vw,38px);line-height:1;letter-spacing:-.045em}
-.student-portal-body .student-summary-icon{position:absolute;right:25px;top:24px;color:#633ce8;display:grid;place-items:center}
-.student-portal-body .student-summary-item:nth-child(2) .student-summary-icon{color:#00a8b4}
-.student-portal-body .student-summary-item:nth-child(3) .student-summary-icon{color:#287fd5}
-.student-portal-body .student-summary-icon svg{width:22px;height:22px}
-.student-portal-body .student-main-grid{display:grid;grid-template-columns:minmax(300px,.72fr) minmax(0,1.28fr);gap:20px;align-items:start}
-.student-portal-body .student-card{min-width:0;background:var(--ui-panel,#fff);border:1px solid var(--ui-line,#e0e7f0);border-radius:18px;box-shadow:0 8px 24px #12345b09;padding:22px;margin:0;overflow:hidden}
-.student-portal-body .student-card h2{font-size:21px;color:var(--ui-text,#213552);font-weight:800;letter-spacing:-.025em;margin:0 0 5px;line-height:1.25}
-.student-portal-body .student-card p{line-height:1.55}
-.student-portal-body .student-card .muted{color:var(--ui-muted,#677c95);font-size:13px;margin:0}
-.student-portal-body #studentProfileCard{display:flex;flex-direction:column}
-.student-portal-body #studentProfileCard .my-photo-widget{order:2;display:flex;align-items:center;gap:14px;border:1px solid var(--ui-line,#e3eaf4);border-radius:14px;background:var(--ui-panel-soft,#f3f7fd);padding:15px;margin:19px 0 0;min-width:0}
-.student-portal-body #studentProfileCard .my-photo-widget .my-photo-avatar{width:76px;height:76px;flex:0 0 76px}
-.student-portal-body #studentProfileCard .my-photo-widget .my-photo-copy{flex:1;min-width:0}
-.student-portal-body #studentProfileCard .my-photo-widget .my-photo-copy strong{color:var(--ui-text,#1a2d4c);font-size:14px}
-.student-portal-body #studentProfileCard .my-photo-widget .my-photo-copy p{color:var(--ui-muted,#65748c);font-size:var(--type-secondary);line-height:1.45;margin:5px 0 9px}
-.student-portal-body #studentProfileCard .my-photo-widget button{font-size:var(--type-table);min-height:34px;padding:7px 10px}
-.student-portal-body .student-profile-grid{display:grid;grid-template-columns:1fr;gap:10px;margin-top:20px;order:1}
-.student-portal-body .student-profile-item{display:grid;gap:4px;min-width:0;padding:12px 15px;border-radius:11px;border:1px solid var(--ui-line,#e2eaf3);background:var(--ui-panel-soft,#f6f9fd)}
-.student-portal-body .student-profile-item span{font-size:var(--type-secondary);color:var(--ui-muted,#677b94);font-weight:600;margin:0}
-.student-portal-body .student-profile-item strong{color:var(--ui-text,#203551);font-size:16px;font-weight:750;overflow-wrap:anywhere}
-.student-portal-body #studentAttendanceCard{min-width:0}
-.student-portal-body .student-attendance-head{display:flex;justify-content:space-between;align-items:flex-start;gap:15px;flex-wrap:wrap;margin-bottom:15px}
-.student-portal-body .student-attendance-controls{display:flex;align-items:center;gap:9px;flex-wrap:wrap;width:100%;margin-bottom:13px}
-.student-portal-body .student-attendance-controls label{display:flex;align-items:center;gap:7px;min-width:0;flex:1}
-.student-portal-body .student-attendance-controls label span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.student-portal-body .student-attendance-controls input,.student-portal-body .student-attendance-controls select{min-height:43px;box-sizing:border-box;background:var(--ui-panel,#fff);color:var(--ui-text,#182d47);border:1px solid var(--ui-line,#cad7e9);font-size:var(--type-table);border-radius:10px;padding:9px 12px}
-.student-portal-body .student-attendance-controls input{width:100%;flex:1}
-.student-portal-body .student-attendance-controls select{min-width:175px}
-.student-portal-body #studentAttendanceCard .table-scroll{display:block;width:100%;max-width:100%;max-height:490px;overflow:auto;border:1px solid var(--ui-line,#e0e7f0);border-radius:12px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#9caec6 transparent;-webkit-overflow-scrolling:touch}
-.student-portal-body #studentAttendanceCard .student-table{min-width:670px;width:100%;border-collapse:separate;border-spacing:0;white-space:normal}
-.student-portal-body #studentAttendanceCard .student-table th{position:sticky;top:0;z-index:2;background:var(--ui-panel-soft,#edf3fb);color:var(--ui-muted,#536c8c);padding:13px 12px;font-size:var(--type-table);text-transform:uppercase;letter-spacing:.04em;line-height:1.4;font-weight:800;border-bottom:1px solid var(--ui-line,#dbe4ef)}
-.student-portal-body #studentAttendanceCard .student-table td{padding:13px 12px;font-size:var(--type-table);line-height:1.5;color:var(--ui-text,#344760);border-bottom:1px solid var(--ui-line,#e8eef5);vertical-align:middle}
-.student-portal-body #studentAttendanceCard .student-table tbody tr:last-child td{border-bottom:0}
-.student-portal-body #studentAttendanceCard .student-table tbody tr:hover{background:var(--ui-panel-soft,#f7faff)}
-.student-portal-body .student-attendance-footer{font-size:var(--type-secondary);color:var(--ui-muted,#667b92);margin:11px 0 0}
-.student-portal-body .student-feedback{font-size:13px;margin:15px 0;color:var(--ui-muted,#536987)}
-.student-portal-body #studentPasswordRequired{margin:0 0 20px;padding:21px;border-color:#e1b96c;background:var(--ui-panel,#fffaec)}
-.student-portal-body #studentPasswordRequired[hidden]{display:none!important}
-.student-portal-body button:focus-visible,.student-portal-body input:focus-visible,.student-portal-body select:focus-visible{outline:3px solid #07bdc4!important;outline-offset:2px}
-.student-portal-body .student-actions button:hover:not(:disabled){transform:translateY(-1px)}
-@media(min-width:1101px){
- .student-portal-body #studentProfileCard{position:sticky;top:20px}
-}
-@media(max-width:1100px){
- .student-portal-body .student-main-grid{grid-template-columns:1fr}
- .student-portal-body .student-profile-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
- .student-portal-body #studentProfileCard .my-photo-widget{max-width:720px}
-}
-@media(max-width:760px){
- .student-site-inner{padding:12px 18px;min-height:68px}
- .student-site-header .attendigo-brand{width:190px}
- .student-brand{gap:12px}
- .student-brand-name{display:none}
- .student-brand-divider{display:none}
- .student-security-note{font-size:var(--type-secondary)}
- .student-portal-body .student-page{padding:24px 15px 40px}
- .student-portal-body .student-header{align-items:flex-start;flex-direction:column;margin-bottom:18px}
- .student-portal-body .student-actions{width:100%;justify-content:flex-start}
- .student-portal-body .student-summary-grid{gap:9px}
- .student-portal-body .student-summary-item{padding:16px 12px;min-height:98px}
- .student-portal-body .student-summary-item span{font-size:var(--type-secondary);padding-right:0}
- .student-portal-body .student-summary-item strong{font-size:29px}
- .student-portal-body .student-summary-icon{display:none}
- .student-portal-body .student-card{padding:16px}
- .student-portal-body .student-profile-grid{grid-template-columns:1fr}
- .student-portal-body .student-attendance-controls label{flex-basis:100%}
- .student-portal-body .student-attendance-controls select{flex:1}
- .student-portal-body #studentAttendanceCard .table-scroll{max-height:460px}
-}
-@media(max-width:420px){
- .student-security-note{display:none}
- .student-portal-body #studentWelcome{font-size:29px}
- .student-portal-body .student-summary-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
- .student-portal-body .student-summary-item{padding:13px 9px}
- .student-portal-body .student-summary-item span{font-size:var(--type-secondary)}
- .student-portal-body .student-summary-item strong{font-size:26px}
- .student-portal-body #studentProfileCard .my-photo-widget{align-items:flex-start;flex-direction:column}
-}
-html[data-ui-theme=dark] .student-portal-body .student-site-header{background:linear-gradient(108deg,#09132d,#192953 75%,#132d51)}
-html[data-ui-theme=dark] .student-portal-body #studentPasswordRequired{background:var(--ui-panel,#222a43)}
-html[data-ui-theme=dark] .student-portal-body .student-summary-item::before{opacity:.55}
-@media(prefers-reduced-motion:reduce){.student-portal-body .student-actions button{transition:none!important;transform:none!important}}
+/* Attendigo Student Portal — Brand-Aligned Modern UI/UX System
+   Official AttendiGo Palette: Deep Navy (#0e2053), Refined Teal/Emerald (#0d9488 / #00c4b4),
+   Cobalt Accent (#1d4ed8), Soft Neutral Surfaces (#f4f7fa / #ffffff) & Deep Navy Dark Mode (#0b1424).
+   Strictly scoped to body.student-portal-body so other portals remain untouched. */
 
-/* Password-setup gate must remain authoritative despite dashboard display rules. */
-.student-portal-body #studentAttendanceSummary[hidden],
-.student-portal-body #studentAttendanceCard[hidden],
-.student-portal-body #studentPasswordRequired[hidden]{display:none!important}
-.student-portal-body #studentProfileCard .my-photo-status{display:block;max-width:100%;overflow-wrap:anywhere}
+html body.student-portal-body {
+  --sp-navy: #0e2053;
+  --sp-navy-soft: #1b3674;
+  --sp-teal: #0d9488;
+  --sp-teal-hover: #0f766e;
+  --sp-teal-bright: #00c4b4;
+  --sp-teal-soft: #ecfdf5;
+  --sp-teal-border: #99f6e4;
+  --sp-teal-ink: #0f766e;
+  --sp-cobalt: #1d4ed8;
+  --sp-cobalt-soft: #eff6ff;
+  --sp-amber: #b45309;
+  --sp-amber-soft: #fffbeb;
+  --sp-rose: #be123c;
+  --sp-rose-soft: #fff1f2;
+  --sp-bg: #f4f7fa;
+  --sp-surface: #ffffff;
+  --sp-surface-soft: #f8fafc;
+  --sp-surface-hover: #f1f5f9;
+  --sp-border: #e2e8f0;
+  --sp-border-strong: #cbd5e1;
+  --sp-ink: #0f172a;
+  --sp-ink-secondary: #334155;
+  --sp-muted: #64748b;
+  --sp-shadow-sm: 0 1px 2px rgba(14, 32, 83, 0.04), 0 4px 12px rgba(14, 32, 83, 0.04);
+  --sp-shadow-md: 0 4px 16px rgba(14, 32, 83, 0.07), 0 1px 3px rgba(14, 32, 83, 0.05);
+  --sp-shadow-lg: 0 16px 40px rgba(14, 32, 83, 0.14);
+  --sp-radius-lg: 18px;
+  --sp-radius-md: 14px;
+  --sp-radius-sm: 10px;
+  --sp-focus: #0d9488;
+  --sp-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-/* Compact attendance history: one expandable group per subject and day. */
-.student-portal-body #studentAttendanceCard{min-width:0}
-.student-portal-body .student-history-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
-.student-portal-body .student-history-filters label{display:grid;gap:5px;min-width:0;color:var(--ui-muted,#60738c);font-size:13px;font-weight:650}
-.student-portal-body .student-history-filters :is(select,input){width:100%;min-width:0;max-width:100%;box-sizing:border-box;min-height:44px;border:1px solid var(--ui-line,#cad7e9);border-radius:10px;padding:9px 11px;background:var(--ui-panel,#fff);color:var(--ui-text,#182d47);font:inherit;font-size:16px}
-.student-portal-body .student-history-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
-.student-portal-body .student-history-stats>div{background:var(--ui-panel-soft,#f3f7fb);border:1px solid var(--ui-line,#dce5ef);border-radius:12px;padding:12px;min-width:0;display:grid;gap:4px}
-.student-portal-body .student-history-stats strong{font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--ui-text,#182947)}
-.student-portal-body .student-history-stats span,.student-portal-body .student-history-note{font-size:12px;color:var(--ui-muted,#60738c);overflow-wrap:anywhere}
-.student-portal-body .student-history-note{margin:10px 0 16px}
-.student-portal-body .student-history-day{margin:14px 0;min-width:0}
-.student-portal-body .student-history-day h3{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 8px;font-size:15px;color:var(--ui-text,#182947)}
-.student-portal-body .student-history-day h3 span{font-size:12px;font-weight:500;color:var(--ui-muted,#60738c)}
-.student-portal-body .student-history-groups{border:1px solid var(--ui-line,#dce5ef);border-radius:13px;overflow:hidden}
-.student-portal-body .student-history-group{margin:0;border-bottom:1px solid var(--ui-line,#dce5ef);background:var(--ui-panel,#fff);min-width:0;padding:0}
-.student-portal-body .student-history-group:last-child{border-bottom:0}
-.student-portal-body .student-history-group summary{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;min-height:62px;padding:12px;cursor:pointer;list-style:none;color:var(--ui-text,#182947)}
-.student-portal-body .student-history-group summary::-webkit-details-marker{display:none}
-.student-portal-body .student-history-group summary:focus-visible{outline:2px solid var(--ui-accent,#2563a9);outline-offset:-2px}
-.student-portal-body .student-history-name{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
-.student-portal-body .student-history-name strong{font-size:15px;font-weight:700}
-.student-portal-body .student-history-name small,.student-portal-body .student-history-events small{font-size:12px;color:var(--ui-muted,#60738c)}
-.student-portal-body .student-history-status{font-size:11px;font-weight:750;padding:5px 8px;border-radius:20px;background:#e7f4ed;color:#216143;text-align:center;white-space:nowrap}
-.student-portal-body .student-history-status.is-late{background:#fff2d9;color:#80540c}
-.student-portal-body .student-history-chevron{color:var(--ui-muted,#60738c);font-size:20px;line-height:1}
-.student-portal-body .student-history-group[open] .student-history-chevron{transform:rotate(180deg)}
-.student-portal-body .student-history-events{list-style:none;padding:0 12px 8px;margin:0;background:var(--ui-panel-soft,#f3f7fb)}
-.student-portal-body .student-history-events li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;padding:10px 0;border-top:1px solid var(--ui-line,#dce5ef);font-size:13px;color:var(--ui-text,#182947)}
-.student-portal-body .student-history-events li>div{display:grid;gap:3px;overflow-wrap:anywhere}
-.student-portal-body .student-history-event-status{grid-column:2;text-align:right}
-.student-portal-body .student-history-empty{padding:22px 14px;border:1px dashed var(--ui-line,#dce5ef);border-radius:12px;text-align:center;color:var(--ui-text,#182947);background:var(--ui-panel-soft,#f3f7fb)}
-.student-portal-body .student-history-empty p{font-size:13px;color:var(--ui-muted,#60738c);margin:6px 0 0}
-.student-portal-body .student-history-pages{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:12px}
-.student-portal-body .student-history-pages button{min-height:44px}
-.student-portal-body .student-history-pages span{font-size:12px;color:var(--ui-muted,#60738c)}
-.student-portal-body :is(.student-history-pages,.student-history-stats)[hidden]{display:none!important}
-html[data-ui-theme=dark] .student-history-status{background:#1c4638;color:#a2eac4}
-html[data-ui-theme=dark] .student-history-status.is-late{background:#523c20;color:#ffd58d}
-@media(min-width:1101px){.student-portal-body .student-main-grid{grid-template-areas:"profile attendance"}.student-portal-body #studentProfileCard{grid-area:profile}.student-portal-body #studentAttendanceCard{grid-area:attendance}}
-@media(max-width:420px){.student-portal-body .student-history-filters{grid-template-columns:minmax(0,1fr)}.student-portal-body .student-history-stats>div{padding:9px 7px}.student-portal-body .student-history-group summary{padding:10px 8px;gap:6px}}
+  background: var(--sp-bg) !important;
+  color: var(--sp-ink) !important;
+  font-family: var(--font-ui, "Inter", system-ui, -apple-system, sans-serif);
+  font-size: 16px;
+  line-height: 1.5;
+  min-height: 100svh;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
 
-/* Student identity first, attendance next; no oversized stacked profile tiles. */
-.student-portal-body #studentProfileCard.student-profile-overview{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;position:static;margin:0 0 16px;padding:clamp(14px,2vw,22px)}
-.student-portal-body #studentProfileCard .student-profile-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.student-portal-body #studentProfileCard .student-profile-heading h2{margin:0}
-.student-portal-body #studentProfileCard .student-profile-identity{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:center;min-width:0}
-.student-portal-body #studentProfilePhoto{min-width:0}
-.student-portal-body #studentProfileCard #studentProfilePhoto .my-photo-widget{display:flex;align-items:center;flex-direction:row;flex-wrap:nowrap;gap:12px;padding:0;margin:0;border:0;background:transparent;box-shadow:none;max-width:none;min-width:0}
-.student-portal-body #studentProfileCard #studentProfilePhoto .my-photo-avatar{width:68px;height:68px;flex:0 0 68px;border:2px solid var(--ui-line,#dce5ef)}
-.student-portal-body #studentProfileCard #studentProfilePhoto .my-photo-copy{min-width:0;flex:1}
-.student-portal-body #studentProfileCard #studentProfilePhoto .my-photo-copy p{font-size:12px;margin:3px 0 7px;line-height:1.4}
-.student-portal-body #studentProfileCard #studentProfilePhoto .my-photo-copy button{min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
-.student-portal-body #studentProfileCard .student-profile-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0;order:0}
-.student-portal-body #studentProfileCard .student-profile-item{padding:9px 10px;gap:3px;box-shadow:none;min-width:0}
-.student-portal-body #studentProfileCard .student-profile-item span{font-size:12px}
-.student-portal-body #studentProfileCard .student-profile-item strong{font-size:15px;line-height:1.3}
-.student-portal-body #studentProfileCard .student-profile-settings{border-top:1px solid var(--ui-line,#dce5ef);padding-top:6px;min-width:0;margin:0}
-.student-portal-body #studentProfileCard .student-profile-settings>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--ui-text,#182947);font-size:14px;font-weight:700;list-style:none}
-.student-portal-body #studentProfileCard .student-profile-settings>summary::-webkit-details-marker{display:none}
-.student-portal-body #studentProfileCard .student-profile-settings>summary::after{content:"⌄";font-size:20px;line-height:1;color:var(--ui-muted,#60738c)}
-.student-portal-body #studentProfileCard .student-profile-settings[open]>summary::after{transform:rotate(180deg)}
-.student-portal-body #studentProfileCard .student-profile-settings>summary:focus-visible{outline:2px solid var(--ui-accent,#2563a9);outline-offset:2px}
-.student-portal-body #studentProfileCard .student-profile-settings-body{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding-top:4px}
-.student-portal-body #studentProfileCard #attendancePinSetup{display:grid;gap:6px;margin:0;padding:10px 0 0;min-width:0}
-.student-portal-body #studentProfileCard #attendancePinSetup a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;width:fit-content;max-width:100%;text-decoration:none;white-space:normal;overflow-wrap:anywhere;font-size:14px}
-.student-portal-body #studentProfileCard #attendancePinSetup .muted{font-size:12px;line-height:1.45;margin:0}
-.student-portal-body .student-main-grid.student-attendance-workspace{display:block;grid-template-areas:none;min-width:0}
-@media(min-width:760px){.student-portal-body #studentProfileCard .student-profile-identity{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px}.student-portal-body #studentProfileCard .student-profile-settings-body{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
-@media(max-width:350px){.student-portal-body #studentProfileCard .student-profile-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.student-portal-body #studentProfileCard .student-profile-item:first-child{grid-column:1/-1}.student-portal-body #studentProfileCard #studentProfilePhoto .my-photo-avatar{width:56px;height:56px;flex-basis:56px}}
+html[data-ui-theme="dark"] body.student-portal-body {
+  --sp-navy: #e2e8f0;
+  --sp-navy-soft: #93c5fd;
+  --sp-teal: #14b8a6;
+  --sp-teal-hover: #2dd4bf;
+  --sp-teal-bright: #2dd4bf;
+  --sp-teal-soft: rgba(20, 184, 166, 0.14);
+  --sp-teal-border: rgba(45, 212, 191, 0.34);
+  --sp-teal-ink: #5eead4;
+  --sp-cobalt: #60a5fa;
+  --sp-cobalt-soft: rgba(59, 130, 246, 0.15);
+  --sp-amber: #fbbf24;
+  --sp-amber-soft: rgba(245, 158, 11, 0.16);
+  --sp-rose: #fda4af;
+  --sp-rose-soft: rgba(244, 63, 94, 0.16);
+  --sp-bg: #0b1424;
+  --sp-surface: #132035;
+  --sp-surface-soft: #1a2a44;
+  --sp-surface-hover: #223554;
+  --sp-border: #273a57;
+  --sp-border-strong: #395073;
+  --sp-ink: #f1f5f9;
+  --sp-ink-secondary: #cbd5e1;
+  --sp-muted: #94a3b8;
+  --sp-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25), 0 6px 18px rgba(0, 0, 0, 0.2);
+  --sp-shadow-md: 0 6px 22px rgba(0, 0, 0, 0.32);
+  --sp-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.5);
+  --sp-focus: #2dd4bf;
+  background: var(--sp-bg) !important;
+  color: var(--sp-ink) !important;
+}
+
+/* ==========================================================================
+   1. Top Site Header & Desktop Navigation
+   ========================================================================== */
+html body.student-portal-body .student-site-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgba(255, 255, 255, 0.92) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--sp-border) !important;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+html body.student-portal-body .student-site-header::after {
+  content: none !important;
+}
+html[data-ui-theme="dark"] body.student-portal-body .student-site-header {
+  background: rgba(15, 26, 46, 0.92) !important;
+  border-bottom-color: var(--sp-border) !important;
+}
+
+html body.student-portal-body .student-site-inner {
+  width: min(1220px, 100%);
+  margin: 0 auto;
+  padding: 8px clamp(16px, 3vw, 32px);
+  min-height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  box-sizing: border-box;
+}
+
+html body.student-portal-body .student-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+html body.student-portal-body .student-site-header .attendigo-brand {
+  width: 146px !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 4px 6px !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+html[data-ui-theme="dark"] body.student-portal-body .student-site-header .attendigo-brand {
+  background: #ffffff !important;
+  padding: 5px 10px !important;
+  border-radius: 10px !important;
+}
+html body.student-portal-body .student-site-header .attendigo-logo {
+  max-height: 36px !important;
+  width: 100% !important;
+  height: auto !important;
+}
+html body.student-portal-body .student-brand-divider {
+  display: block;
+  width: 1px;
+  height: 24px;
+  background: var(--sp-border);
+}
+html body.student-portal-body .student-brand-name {
+  display: grid;
+  gap: 1px;
+  white-space: nowrap;
+}
+html body.student-portal-body .student-brand-name strong {
+  color: var(--sp-navy);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+html body.student-portal-body .student-brand-name span {
+  color: var(--sp-muted);
+  font-size: 12px !important;
+  line-height: 1.2;
+}
+
+html body.student-portal-body .student-top-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: var(--sp-surface-soft);
+  border: 1px solid var(--sp-border);
+  border-radius: 12px;
+}
+html body.student-portal-body .student-top-nav a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 13px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sp-ink-secondary);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.16s var(--sp-ease), color 0.16s var(--sp-ease);
+}
+html body.student-portal-body .student-top-nav a:hover {
+  background: var(--sp-surface-hover);
+  color: var(--sp-ink);
+}
+html body.student-portal-body .student-top-nav a[aria-current="page"] {
+  background: var(--sp-surface);
+  color: var(--sp-teal-ink);
+  box-shadow: 0 1px 3px rgba(14, 32, 83, 0.08);
+}
+html body.student-portal-body .student-nav-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+}
+
+html body.student-portal-body .student-security-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--sp-teal-soft);
+  color: var(--sp-teal-ink);
+  font-size: 12.5px !important;
+  font-weight: 650;
+  white-space: nowrap;
+}
+html body.student-portal-body .student-security-note::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sp-teal-bright);
+  box-shadow: 0 0 0 3px rgba(0, 196, 180, 0.22);
+}
+
+/* ==========================================================================
+   2. Main Container & Refined Welcome Header
+   ========================================================================== */
+html body.student-portal-body .student-page {
+  width: min(1220px, 100%);
+  max-width: none;
+  margin: 0 auto;
+  padding: 20px clamp(16px, 3vw, 32px) 56px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+html body.student-portal-body #offlineDeviceReadiness {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--sp-radius-sm);
+  border: 1px solid var(--sp-border);
+  background: var(--sp-surface);
+  color: var(--sp-ink-secondary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+html body.portal-page.student-portal-body .student-page .student-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  padding: 18px 22px !important;
+  margin: 0 !important;
+  border-radius: var(--sp-radius-lg) !important;
+  background: var(--sp-surface) !important;
+  color: var(--sp-ink) !important;
+  border: 1px solid var(--sp-border) !important;
+  border-inline-start: 4px solid var(--sp-teal) !important;
+  box-shadow: var(--sp-shadow-sm) !important;
+  overflow: visible !important;
+  position: relative;
+  z-index: 25;
+}
+
+html body.student-portal-body .student-welcome-lead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+html body.student-portal-body .student-header-avatar {
+  width: 52px;
+  height: 52px;
+  flex: 0 0 52px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid var(--sp-teal-border);
+  background: var(--sp-surface-soft);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 8px rgba(13, 148, 136, 0.12);
+}
+html body.student-portal-body .student-header-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+html body.student-portal-body .student-welcome-block {
+  min-width: 0;
+  flex: 1;
+}
+html body.portal-page.student-portal-body .student-page .student-header #studentSchoolLabel {
+  display: block;
+  color: var(--sp-teal-ink) !important;
+  font-size: 12px !important;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+  margin: 0 0 3px;
+}
+html body.portal-page.student-portal-body .student-page .student-header #studentWelcome {
+  color: var(--sp-ink) !important;
+  font-size: clamp(22px, 2.3vw, 28px) !important;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+html body.student-portal-body .student-welcome-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 5px;
+}
+html body.student-portal-body .student-grade-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--sp-teal-soft);
+  color: var(--sp-teal-ink);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+html body.portal-page.student-portal-body .student-page .student-header #studentWelcomeDescription {
+  color: var(--sp-muted) !important;
+  font-size: 14.5px !important;
+  line-height: 1.4;
+  margin: 0;
+}
+
+/* Header Action Cluster: Sync Status + Notification Bell + Profile Menu */
+html body.student-portal-body .student-actions {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  flex-wrap: nowrap !important;
+  gap: 8px !important;
+  flex: 0 0 auto;
+}
+/* Appearance lives inside the organized Profile Menu (#accountDropdown), so hide redundant standalone theme icon in header */
+html body.student-portal-body .student-actions #dashboardThemeToggle {
+  display: none !important;
+}
+html body.student-portal-body .student-actions .universal-notifications {
+  order: 2;
+}
+html body.student-portal-body .student-actions .universal-bell {
+  min-width: 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--sp-surface-soft) !important;
+  border: 1px solid var(--sp-border) !important;
+  color: var(--sp-ink) !important;
+  transition: background 0.15s var(--sp-ease), border-color 0.15s var(--sp-ease);
+}
+html body.student-portal-body .student-actions .universal-bell:hover,
+html body.student-portal-body .student-actions .universal-bell[aria-expanded="true"] {
+  background: var(--sp-surface-hover) !important;
+  border-color: var(--sp-teal) !important;
+}
+
+html body.student-portal-body .student-actions #connectionStatus.asc-header-trigger {
+  order: 1;
+  min-height: 44px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: var(--sp-surface-soft) !important;
+  border: 1px solid var(--sp-border) !important;
+  color: var(--sp-ink) !important;
+  font-size: 13.5px !important;
+  font-weight: 650;
+  gap: 7px;
+  transition: background 0.15s var(--sp-ease), border-color 0.15s var(--sp-ease);
+}
+html body.student-portal-body .student-actions #connectionStatus.asc-header-trigger:hover {
+  background: var(--sp-surface-hover) !important;
+  border-color: var(--sp-teal) !important;
+}
+html body.student-portal-body .student-actions #connectionStatus.asc-header-trigger .asc-header-label {
+  font-size: 13.5px !important;
+}
+
+/* Organized Profile Menu */
+html body.student-portal-body .student-account-menu {
+  order: 3;
+  position: relative;
+}
+html body.student-portal-body .student-account-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 5px 11px 5px 6px;
+  border-radius: 12px;
+  border: 1px solid var(--sp-border);
+  background: var(--sp-surface-soft);
+  color: var(--sp-ink);
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 0.15s var(--sp-ease), border-color 0.15s var(--sp-ease);
+}
+html body.student-portal-body .student-account-trigger:hover,
+html body.student-portal-body .student-account-trigger[aria-expanded="true"] {
+  background: var(--sp-surface-hover);
+  border-color: var(--sp-teal);
+}
+html body.student-portal-body .student-account-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-border);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+html body.student-portal-body .student-account-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+html body.student-portal-body .student-account-label {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html body.student-portal-body .student-account-chevron {
+  color: var(--sp-muted);
+  transition: transform 0.18s var(--sp-ease);
+}
+html body.student-portal-body .student-account-trigger[aria-expanded="true"] .student-account-chevron {
+  transform: rotate(180deg);
+}
+
+html body.student-portal-body .student-account-dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(296px, calc(100vw - 24px));
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--sp-surface) !important;
+  border: 1px solid var(--sp-border) !important;
+  box-shadow: var(--sp-shadow-lg) !important;
+  color: var(--sp-ink) !important;
+  z-index: 90;
+  animation: sp-pop 0.16s var(--sp-ease) both;
+}
+html body.student-portal-body .student-account-dropdown .account-summary {
+  padding: 8px 10px 11px;
+  border-bottom: 1px solid var(--sp-border);
+  margin-bottom: 6px;
+}
+html body.student-portal-body .student-account-dropdown .account-summary strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--sp-ink) !important;
+}
+html body.student-portal-body .student-account-dropdown .account-summary span {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px !important;
+  color: var(--sp-muted) !important;
+  text-transform: none;
+}
+html body.student-portal-body .student-account-dropdown .account-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent !important;
+  color: var(--sp-ink) !important;
+  font-size: 14.5px !important;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s var(--sp-ease), color 0.14s var(--sp-ease);
+}
+html body.student-portal-body .student-account-dropdown .account-menu-item:hover {
+  background: var(--sp-surface-hover) !important;
+  color: var(--sp-teal-ink) !important;
+}
+html body.student-portal-body .student-account-dropdown .account-menu-item.signout {
+  margin-top: 6px;
+  border-top: 1px solid var(--sp-border);
+  border-radius: 0 0 10px 10px;
+  padding-top: 11px;
+  color: var(--sp-rose) !important;
+}
+html body.student-portal-body .student-account-dropdown .account-menu-item.signout:hover {
+  background: var(--sp-rose-soft) !important;
+  color: var(--sp-rose) !important;
+}
+html body.student-portal-body .student-account-dropdown .ui-theme-control {
+  margin: 6px 0;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--sp-surface-soft);
+  border: 1px solid var(--sp-border);
+}
+html body.student-portal-body .student-account-dropdown .ui-theme-control > span {
+  display: block;
+  font-size: 12.5px !important;
+  font-weight: 700;
+  color: var(--sp-muted) !important;
+  margin-bottom: 7px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+html body.student-portal-body .student-account-dropdown .ui-theme-options button {
+  border-radius: 9px;
+  border: 1px solid var(--sp-border);
+  background: var(--sp-surface);
+  color: var(--sp-ink);
+  font-size: 13.5px !important;
+  font-weight: 600;
+}
+html body.student-portal-body .student-account-dropdown .ui-theme-options button[aria-pressed="true"] {
+  background: var(--sp-teal) !important;
+  border-color: var(--sp-teal) !important;
+  color: #ffffff !important;
+}
+
+/* ==========================================================================
+   3. Shared Card Base & Primary Workspace Grid (Aligned — Zero Misalignment!)
+   ========================================================================== */
+html body.student-portal-body .student-card {
+  min-width: 0;
+  background: var(--sp-surface) !important;
+  color: var(--sp-ink) !important;
+  border: 1px solid var(--sp-border) !important;
+  border-radius: var(--sp-radius-lg) !important;
+  box-shadow: var(--sp-shadow-sm) !important;
+  padding: 22px;
+  margin: 0 !important;
+  box-sizing: border-box;
+  overflow: visible;
+}
+html body.student-portal-body .student-card h2 {
+  font-size: 19px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: var(--sp-ink) !important;
+  margin: 0 0 4px;
+}
+html body.student-portal-body .student-card .muted {
+  color: var(--sp-muted) !important;
+  font-size: 14.5px !important;
+  line-height: 1.45;
+  margin: 0;
+}
+
+html body.student-portal-body .student-primary-workspace {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  margin: 0 !important;
+  min-width: 0;
+}
+/* Mobile & Tablet Portrait: Class Check-in FIRST above the fold */
+html body.student-portal-body .student-primary-workspace > .student-qr-entry {
+  order: -1;
+}
+/* Explicitly neutralize legacy grid-area/sticky rules that broke desktop alignment */
+html body.student-portal-body #studentProfileCard,
+html body.student-portal-body #studentProfileCard.student-profile-overview,
+html body.student-portal-body #studentAttendanceCard {
+  grid-area: auto !important;
+  position: static !important;
+  top: auto !important;
+}
+
+@media (min-width: 960px) {
+  html body.student-portal-body .student-primary-workspace {
+    grid-template-columns: minmax(0, 1.32fr) minmax(0, 0.92fr) !important;
+    align-items: stretch !important;
+  }
+  html body.student-portal-body .student-primary-workspace > .student-qr-entry {
+    order: 0;
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+  }
+  html body.student-portal-body .student-primary-workspace > #studentProfileCard {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+  }
+}
+
+/* ==========================================================================
+   4. Primary Action: Class Check-in Card
+   ========================================================================== */
+html body.student-portal-body .student-qr-entry {
+  display: flex !important;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  border-left: 1px solid var(--sp-border) !important;
+  background: linear-gradient(180deg, var(--sp-surface) 0%, var(--sp-surface) 100%) !important;
+}
+
+html body.student-portal-body .student-qr-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+html body.student-portal-body .student-qr-emblem {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  border-radius: 14px;
+  background: var(--sp-teal-soft);
+  color: var(--sp-teal-ink);
+  border: 1px solid var(--sp-teal-border);
+  display: grid;
+  place-items: center;
+}
+html body.student-portal-body .student-qr-copy {
+  flex: 1;
+  min-width: 0;
+}
+html body.student-portal-body .student-qr-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+html body.student-portal-body .student-qr-title-row h2 {
+  font-size: 21px;
+  margin: 0;
+}
+
+html body.student-portal-body .student-qr-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--sp-teal-soft);
+  color: var(--sp-teal-ink);
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+html body.student-portal-body .student-qr-mode-badge i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+}
+html body.student-portal-body .student-qr-mode-badge[data-mode="offline"] {
+  background: var(--sp-amber-soft);
+  color: var(--sp-amber);
+}
+html body.student-portal-body .student-qr-mode-badge[data-mode="offline"] i {
+  background: #f59e0b;
+}
+
+html body.student-portal-body .student-qr-confirmation {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--sp-teal-soft);
+  border: 1px solid var(--sp-teal-border);
+  color: var(--sp-teal-ink);
+  animation: sp-pop 0.22s var(--sp-ease) both;
+}
+html body.student-portal-body .student-qr-confirmation.is-pending {
+  background: var(--sp-amber-soft);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: var(--sp-amber);
+}
+html body.student-portal-body .student-qr-check-icon {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 50%;
+  background: var(--sp-teal);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+}
+html body.student-portal-body .student-qr-confirmation.is-pending .student-qr-check-icon {
+  background: #d97706;
+}
+html body.student-portal-body .student-qr-confirmation-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+html body.student-portal-body .student-qr-confirmation-text strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+html body.student-portal-body .student-qr-confirmation-text span {
+  font-size: 13.5px;
+  opacity: 0.9;
+}
+
+html body.student-portal-body .student-qr-cta-row {
+  display: flex;
+}
+html body.student-portal-body #studentScanQr {
+  width: 100%;
+  min-height: 52px;
+  padding: 13px 20px;
+  border: 0 !important;
+  border-radius: 13px !important;
+  background: var(--sp-teal) !important;
+  color: #ffffff !important;
+  font-size: 16.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.01em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  box-shadow: 0 4px 14px rgba(13, 148, 136, 0.28) !important;
+  transition: background 0.16s var(--sp-ease), transform 0.14s var(--sp-ease), box-shadow 0.16s var(--sp-ease);
+}
+html body.student-portal-body #studentScanQr:hover:not(:disabled) {
+  background: var(--sp-teal-hover) !important;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(13, 148, 136, 0.34) !important;
+}
+html body.student-portal-body #studentScanQr:active:not(:disabled) {
+  transform: translateY(0);
+}
+html body.student-portal-body #studentScanQr:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none !important;
+}
+
+html body.student-portal-body .student-qr-queue-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: var(--sp-surface-soft);
+  border: 1px solid var(--sp-border);
+}
+html body.student-portal-body .student-qr-queue-panel[data-has-pending="true"] {
+  background: var(--sp-amber-soft);
+  border-color: rgba(245, 158, 11, 0.35);
+}
+html body.student-portal-body .student-qr-queue-top {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+html body.student-portal-body .student-qr-queue-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+html body.student-portal-body .student-qr-queue-badges:empty {
+  display: none;
+}
+html body.student-portal-body .student-queue-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(217, 119, 6, 0.14);
+  color: var(--sp-amber);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+html body.student-portal-body .student-queue-pill.is-review {
+  background: var(--sp-rose-soft);
+  color: var(--sp-rose);
+}
+html body.student-portal-body #studentQrQueueStatus {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--sp-muted);
+  font-size: 13.5px !important;
+  line-height: 1.4;
+}
+html body.student-portal-body #studentQrQueueItems {
+  flex: 1 0 100%;
+  margin: 0;
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--sp-ink-secondary);
+}
+html body.student-portal-body #studentQrQueueItems:empty {
+  display: none;
+}
+html body.student-portal-body #studentQrQueueItems button {
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--sp-border-strong);
+  background: var(--sp-surface);
+  color: var(--sp-ink);
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 4px;
+}
+html body.student-portal-body .student-qr-queue-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+html body.student-portal-body #studentQrSync {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--sp-border-strong);
+  background: var(--sp-surface);
+  color: var(--sp-ink);
+  font-size: 13px !important;
+  font-weight: 650;
+  margin: 0;
+  transition: background 0.15s var(--sp-ease), border-color 0.15s var(--sp-ease);
+}
+html body.student-portal-body #studentQrSync:hover {
+  background: var(--sp-surface-hover);
+  border-color: var(--sp-teal);
+  color: var(--sp-teal-ink);
+}
+html body.student-portal-body .student-qr-sync-feedback {
+  font-size: 13px;
+  color: var(--sp-muted);
+}
+html body.student-portal-body .student-qr-sync-feedback:empty {
+  display: none;
+}
+
+/* Scanner Card */
+html body.student-portal-body .student-scanner-card {
+  display: grid;
+  gap: 14px;
+  border-color: var(--sp-teal-border) !important;
+}
+html body.student-portal-body .student-scanner-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+html body.student-portal-body .student-scanner-close {
+  min-height: 44px;
+  border-radius: 10px;
+}
+html body.student-portal-body .student-qr-reader-frame {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 2px solid var(--sp-border);
+  background: #0b1424;
+}
+html body.student-portal-body #studentQrReader {
+  width: 100%;
+}
+html body.student-portal-body .student-qr-feedback-banner {
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: 11px;
+  background: var(--sp-surface-soft);
+  border: 1px solid var(--sp-border);
+  color: var(--sp-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+html body.student-portal-body .student-qr-feedback-banner:empty {
+  display: none;
+}
+html body.student-portal-body #studentQrActions {
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+}
+html body.student-portal-body #studentQrActions button {
+  min-height: 46px;
+  border-radius: 11px;
+  padding: 10px 18px;
+  font-weight: 700;
+}
+html body.student-portal-body #studentQrConfirm {
+  background: var(--sp-teal) !important;
+  color: #ffffff !important;
+  border: 0 !important;
+}
+html body.student-portal-body .student-qr-paste-fallback {
+  border-top: 1px solid var(--sp-border);
+  padding-top: 12px;
+}
+html body.student-portal-body .student-qr-paste-fallback summary {
+  cursor: pointer;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--sp-ink-secondary);
+}
+html body.student-portal-body #studentQrPasteForm {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+html body.student-portal-body #studentQrPasteForm label {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--sp-ink-secondary);
+}
+html body.student-portal-body .student-qr-paste-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+html body.student-portal-body .student-qr-paste-row input {
+  flex: 1 1 240px;
+  min-height: 44px;
+  border: 1px solid var(--sp-border-strong);
+  border-radius: 10px;
+  padding: 9px 12px;
+  background: var(--sp-surface);
+  color: var(--sp-ink);
+  font-size: 16px;
+}
+html body.student-portal-body .student-qr-paste-row button {
+  min-height: 44px;
+  border-radius: 10px;
+}
+
+/* ==========================================================================
+   5. Compact Student Profile Summary Card
+   ========================================================================== */
+html body.student-portal-body #studentProfileCard.student-profile-overview {
+  display: flex !important;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 22px;
+}
+html body.student-portal-body #studentProfileCard .student-profile-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+html body.student-portal-body #studentProfileCard .student-profile-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+html body.student-portal-body #studentProfileCard .student-id-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--sp-surface-soft);
+  border: 1px solid var(--sp-border);
+  font-size: 12.5px;
+  color: var(--sp-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+html body.student-portal-body #studentProfileCard .student-id-badge strong {
+  color: var(--sp-ink-secondary);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+html body.student-portal-body #studentProfileCard .student-profile-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+html body.student-portal-body #studentProfilePhoto {
+  min-width: 0;
+}
+html body.student-portal-body #studentProfileCard #studentProfilePhoto .my-photo-widget{display:flex;align-items:center;flex-direction:row;flex-wrap:nowrap;gap:14px;padding:12px;margin:0;border:1px solid var(--sp-border);border-radius:14px;background:var(--sp-surface-soft);box-shadow:none;max-width:none;min-width:0}
+html body.student-portal-body #studentProfileCard #studentProfilePhoto .my-photo-avatar {
+  width: 60px;
+  height: 60px;
+  flex: 0 0 60px;
+  border-radius: 50%;
+  border: 2px solid var(--sp-teal-border);
+  background: var(--sp-surface);
+  overflow: hidden;
+}
+html body.student-portal-body #studentProfileCard #studentProfilePhoto .my-photo-copy {
+  flex: 1;
+  min-width: 0;
+}
+html body.student-portal-body #studentProfileCard #studentProfilePhoto .my-photo-copy strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--sp-ink);
+}
+html body.student-portal-body #studentProfileCard #studentProfilePhoto .my-photo-copy p {
+  font-size: 13px !important;
+  line-height: 1.35;
+  color: var(--sp-muted) !important;
+  margin: 2px 0 8px;
+}
+html body.student-portal-body #studentProfileCard #studentProfilePhoto .my-photo-copy button {
+  min-height: 38px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  font-size: 13.5px !important;
+  font-weight: 650;
+  max-width: 100%;
+  white-space: normal;
+}
+html body.student-portal-body #studentProfileCard .my-photo-status {
+  display: block;
+  margin-top: 5px;
+  font-size: 12.5px;
+  color: var(--sp-teal-ink);
+  overflow-wrap: anywhere;
+}
+
+html body.student-portal-body .student-profile-details {
+  display: grid;
+  gap: 10px;
+}
+html body.student-portal-body .student-profile-fullname {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--sp-ink);
+  overflow-wrap: anywhere;
+}
+html body.student-portal-body #studentProfileCard .student-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+html body.student-portal-body #studentProfileCard .student-profile-item {
+  display: grid;
+  gap: 3px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: var(--sp-surface-soft) !important;
+  border: 1px solid var(--sp-border) !important;
+  box-shadow: none !important;
+  min-width: 0;
+}
+html body.student-portal-body #studentProfileCard .student-profile-item span {
+  font-size: 12.5px !important;
+  font-weight: 600;
+  color: var(--sp-muted) !important;
+  margin: 0;
+}
+html body.student-portal-body #studentProfileCard .student-profile-item strong {
+  font-size: 15.5px !important;
+  font-weight: 700;
+  color: var(--sp-ink) !important;
+  overflow-wrap: anywhere;
+}
+
+html body.student-portal-body #studentProfileCard .student-profile-settings {
+  border-top: 1px solid var(--sp-border);
+  padding-top: 8px;
+  margin: 0;
+}
+html body.student-portal-body #studentProfileCard .student-profile-settings > summary {
+  cursor: pointer;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--sp-ink-secondary);
+  list-style: none;
+  border-radius: 9px;
+  padding: 4px 2px;
+  transition: color 0.15s var(--sp-ease);
+}
+html body.student-portal-body #studentProfileCard .student-profile-settings > summary:hover {
+  color: var(--sp-teal-ink);
+}
+html body.student-portal-body #studentProfileCard .student-profile-settings > summary::-webkit-details-marker {
+  display: none;
+}
+html body.student-portal-body #studentProfileCard .student-profile-settings > summary svg {
+  color: var(--sp-muted);
+  transition: transform 0.2s var(--sp-ease);
+}
+html body.student-portal-body #studentProfileCard .student-profile-settings[open] > summary svg {
+  transform: rotate(180deg);
+}
+html body.student-portal-body #studentProfileCard .student-profile-settings-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-top: 8px;
+}
+
+/* Bare header containment guard for narrow viewports (e.g. 320px standalone checks) */
+body.portal-page .student-header,
+body.portal-page .student-header .student-welcome-lead,
+body.portal-page .student-header .student-actions {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  flex-wrap: wrap;
+}
+
+/* ==========================================================================
+   6. Attendance Overview Metric Cards (Clean Neutral + Subtle Accents)
+   ========================================================================== */
+html body.portal-page.student-portal-body .student-summary-grid {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+  margin: 0 !important;
+}
+html body.portal-page.student-portal-body .student-summary-grid:has(#studentPendingSummaryCard:not([hidden])) {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+}
+
+/* Override attendigo-signature.css heavy pastel backgrounds cleanly while preserving [hidden]
+   and leaving attendigo-metric-icons.css grid geometry intact for direct-child icon cards. */
+html body.portal-page.student-portal-body .student-summary-grid > .student-summary-item:not([hidden]),
+html body.portal-page.student-portal-body .student-summary-grid > .student-summary-item:not([hidden]):nth-child(4n+1),
+html body.portal-page.student-portal-body .student-summary-grid > .student-summary-item:not([hidden]):nth-child(4n+2),
+html body.portal-page.student-portal-body .student-summary-grid > .student-summary-item:not([hidden]):nth-child(4n+3),
+html body.portal-page.student-portal-body .student-summary-grid > .student-summary-item:not([hidden]):nth-child(4n+4) {
+  position: relative;
+  min-width: 0;
+  border-radius: 16px !important;
+  background: var(--sp-surface) !important;
+  color: var(--sp-ink) !important;
+  border: 1px solid var(--sp-border) !important;
+  box-shadow: var(--sp-shadow-sm) !important;
+  transition: transform 0.16s var(--sp-ease), border-color 0.16s var(--sp-ease);
+}
+html body.portal-page.student-portal-body .student-summary-grid > .student-summary-item:has(> .student-summary-top):not([hidden]) {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 16px 18px !important;
+  min-height: 112px;
+}
+html body.portal-page.student-portal-body .student-summary-grid > .student-summary-item[hidden] {
+  display: none !important;
+}
+html body.portal-page.student-portal-body .student-summary-grid > .student-summary-item:hover {
+  transform: translateY(-1px);
+  border-color: var(--sp-border-strong) !important;
+}
+html body.portal-page.student-portal-body .student-summary-grid > .student-summary-item::before {
+  content: none !important;
+}
+html body.portal-page.student-portal-body .student-summary-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+html body.portal-page.student-portal-body .student-summary-top > span:first-child {
+  font-size: 14px !important;
+  font-weight: 650;
+  color: var(--sp-muted) !important;
+  padding: 0 !important;
+  line-height: 1.3;
+}
+html body.portal-page.student-portal-body .student-summary-top .student-summary-icon {
+  position: static !important;
+  width: 36px !important;
+  height: 36px !important;
+  flex: 0 0 36px;
+  border-radius: 10px !important;
+  display: grid !important;
+  place-items: center !important;
+}
+html body.portal-page.student-portal-body .student-summary-top .student-summary-icon svg {
+  width: 19px !important;
+  height: 19px !important;
+}
+html body.portal-page.student-portal-body .student-summary-item[data-metric="class"] .student-summary-icon {
+  background: var(--sp-teal-soft) !important;
+  color: var(--sp-teal-ink) !important;
+}
+html body.portal-page.student-portal-body .student-summary-item[data-metric="late"] .student-summary-icon {
+  background: var(--sp-amber-soft) !important;
+  color: var(--sp-amber) !important;
+}
+html body.portal-page.student-portal-body .student-summary-item[data-metric="gate"] .student-summary-icon {
+  background: var(--sp-cobalt-soft) !important;
+  color: var(--sp-cobalt) !important;
+}
+html body.portal-page.student-portal-body .student-summary-item[data-metric="total"] .student-summary-icon {
+  background: var(--sp-surface-soft) !important;
+  color: var(--sp-navy) !important;
+}
+html body.portal-page.student-portal-body .student-summary-item[data-metric="pending"] {
+  border-color: rgba(245, 158, 11, 0.4) !important;
+}
+html body.portal-page.student-portal-body .student-summary-item[data-metric="pending"] .student-summary-icon {
+  background: var(--sp-amber-soft) !important;
+  color: var(--sp-amber) !important;
+}
+
+html body.portal-page.student-portal-body .student-summary-grid > .student-summary-item > strong {
+  font-size: clamp(26px, 2.6vw, 32px) !important;
+  font-weight: 800 !important;
+  line-height: 1.05 !important;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--sp-ink) !important;
+  margin: 0 !important;
+}
+html body.portal-page.student-portal-body .student-summary-grid > .student-summary-item > small {
+  font-size: 12.5px !important;
+  color: var(--sp-muted) !important;
+  line-height: 1.35;
+}
+
+/* ==========================================================================
+   7. Live Activities Section (Strictly scoped to section, never closed dialogs!)
+   ========================================================================== */
+html body.student-portal-body section.cla-student-card:not([hidden]) {
+  display: grid;
+  gap: 14px;
+}
+html body.student-portal-body dialog.cla-dialog:not([open]) {
+  display: none !important;
+}
+html body.student-portal-body .student-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+html body.student-portal-body .student-live-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+html body.student-portal-body .student-live-title-wrap h2 {
+  margin: 0;
+}
+html body.student-portal-body .student-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--sp-teal-soft);
+  border: 1px solid var(--sp-teal-border);
+  color: var(--sp-teal-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+html body.student-portal-body .student-live-pill i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  animation: sp-live-pulse 1.8s ease-in-out infinite;
+}
+
+html body.student-portal-body .cla-student-card [data-cla-student-body] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+}
+html body.student-portal-body .cla-empty-state {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 15px;
+  border-radius: 13px;
+  background: var(--sp-surface-soft);
+  border: 1px dashed var(--sp-border-strong);
+  color: var(--sp-ink-secondary);
+}
+html body.student-portal-body .cla-empty-icon {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border-radius: 10px;
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-border);
+  color: var(--sp-teal-ink);
+  display: grid;
+  place-items: center;
+}
+html body.student-portal-body .cla-empty-state strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--sp-ink);
+}
+html body.student-portal-body .cla-empty-state span {
+  display: block;
+  font-size: 13.5px;
+  color: var(--sp-muted);
+}
+
+html body.student-portal-body .cla-student-card .cla-student-activity {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--sp-border);
+  background: var(--sp-surface-soft);
+  transition: border-color 0.16s var(--sp-ease), transform 0.16s var(--sp-ease);
+}
+html body.student-portal-body .cla-student-card .cla-student-activity.is-live {
+  border-color: var(--sp-teal-border);
+  background: var(--sp-surface);
+  box-shadow: var(--sp-shadow-sm);
+}
+html body.student-portal-body .cla-student-card .cla-student-activity:hover {
+  border-color: var(--sp-teal);
+}
+html body.student-portal-body .cla-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+html body.student-portal-body .cla-card-icon {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border-radius: 11px;
+  background: var(--sp-teal-soft);
+  color: var(--sp-teal-ink);
+  display: grid;
+  place-items: center;
+}
+html body.student-portal-body .cla-card-title-block {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+html body.student-portal-body .cla-card-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+html body.student-portal-body .cla-live-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--sp-teal-soft);
+  color: var(--sp-teal-ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+html body.student-portal-body .cla-live-chip i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10b981;
+  animation: sp-live-pulse 1.8s ease-in-out infinite;
+}
+html body.student-portal-body .cla-subject-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--sp-cobalt-soft);
+  color: var(--sp-cobalt);
+  font-size: 12px;
+  font-weight: 650;
+}
+html body.student-portal-body .cla-card-title-block strong {
+  font-size: 16px;
+  font-weight: 750;
+  color: var(--sp-ink);
+}
+html body.student-portal-body .cla-card-teacher {
+  font-size: 13px;
+  color: var(--sp-muted);
+}
+html body.student-portal-body .cla-card-prompt {
+  font-size: 15px;
+  color: var(--sp-ink-secondary);
+  line-height: 1.45;
+  margin: 0;
+}
+html body.student-portal-body .cla-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+html body.student-portal-body .cla-join-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 9px 16px;
+  border-radius: 11px;
+  border: 0;
+  background: var(--sp-teal) !important;
+  color: #ffffff !important;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s var(--sp-ease), transform 0.14s var(--sp-ease);
+}
+html body.student-portal-body .cla-join-btn:hover {
+  background: var(--sp-teal-hover) !important;
+  transform: translateY(-1px);
+}
+html body.student-portal-body .cla-join-btn.is-secondary {
+  background: var(--sp-surface) !important;
+  color: var(--sp-ink) !important;
+  border: 1px solid var(--sp-border-strong) !important;
+}
+
+/* Live Announcement Banner refinement */
+html body.student-portal-body .cla-announcement:not([hidden]) {
+  background: var(--sp-navy) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(0, 196, 180, 0.35);
+  border-inline-start: 4px solid var(--sp-teal-bright);
+  border-radius: 16px;
+  margin: 0;
+  box-shadow: var(--sp-shadow-md);
+}
+html[data-ui-theme="dark"] body.student-portal-body .cla-announcement:not([hidden]) {
+  background: #102447 !important;
+}
+
+/* ==========================================================================
+   8. My Attendance History (Structured Desktop List + Mobile Cards)
+   ========================================================================== */
+html body.student-portal-body .student-main-grid.student-attendance-workspace {
+  display: block !important;
+  min-width: 0;
+}
+html body.student-portal-body .student-attendance-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+html body.student-portal-body .student-filter-toggle {
+  display: none;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 7px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--sp-border-strong);
+  background: var(--sp-surface-soft);
+  color: var(--sp-ink);
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+html body.student-portal-body .student-filter-count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--sp-teal);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+}
+
+html body.student-portal-body .student-history-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 14px;
+}
+html body.student-portal-body .student-history-advanced {
+  display: contents;
+}
+html body.student-portal-body .student-history-filters label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 13px !important;
+  font-weight: 650;
+  color: var(--sp-muted) !important;
+}
+html body.student-portal-body .student-history-filters :is(select, input) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 9px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--sp-border-strong);
+  background: var(--sp-surface);
+  color: var(--sp-ink);
+  font-size: 15px;
+  transition: border-color 0.15s var(--sp-ease), box-shadow 0.15s var(--sp-ease);
+}
+html body.student-portal-body .student-history-filters :is(select, input):focus {
+  border-color: var(--sp-teal);
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.14);
+  outline: none;
+}
+
+html body.student-portal-body .student-history-stats {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 10px;
+  margin: 0 0 12px;
+}
+html body.student-portal-body .student-history-stats > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--sp-surface-soft);
+  border: 1px solid var(--sp-border);
+  min-width: 0;
+}
+html body.student-portal-body .student-history-stats strong {
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--sp-ink);
+}
+html body.student-portal-body .student-history-stats span {
+  font-size: 13.5px !important;
+  font-weight: 600;
+  color: var(--sp-muted) !important;
+}
+
+html body.student-portal-body .student-pending-history-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  margin: 0 0 12px;
+  border-radius: 12px;
+  background: var(--sp-amber-soft);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: var(--sp-ink);
+  font-size: 14px;
+}
+html body.student-portal-body .student-history-note {
+  margin: 0 0 14px;
+  font-size: 13px !important;
+  color: var(--sp-muted) !important;
+}
+
+/* Date-grouped attendance records */
+html body.student-portal-body .student-history-day {
+  margin: 0 0 16px;
+  min-width: 0;
+}
+html body.student-portal-body .student-history-day:last-child {
+  margin-bottom: 0;
+}
+html body.student-portal-body .student-history-day h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 14.5px;
+  font-weight: 750;
+  color: var(--sp-ink-secondary);
+}
+html body.student-portal-body .student-history-day-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+html body.student-portal-body .student-history-day-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--sp-teal-soft);
+  color: var(--sp-teal-ink);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+html body.student-portal-body .student-history-day h3 > span:last-child {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sp-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+html body.student-portal-body .student-history-groups {
+  border: 1px solid var(--sp-border);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--sp-surface);
+}
+html body.student-portal-body .student-history-group {
+  margin: 0;
+  border-bottom: 1px solid var(--sp-border);
+  background: var(--sp-surface);
+  min-width: 0;
+}
+html body.student-portal-body .student-history-group:last-child {
+  border-bottom: 0;
+}
+html body.student-portal-body .student-history-group summary {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto auto auto;
+  gap: 12px;
+  align-items: center;
+  min-height: 64px;
+  padding: 12px 16px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--sp-ink);
+  transition: background 0.14s var(--sp-ease);
+}
+html body.student-portal-body .student-history-group summary:hover {
+  background: var(--sp-surface-soft);
+}
+html body.student-portal-body .student-history-group summary::-webkit-details-marker {
+  display: none;
+}
+
+html body.student-portal-body .student-history-kind-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: var(--sp-teal-soft);
+  color: var(--sp-teal-ink);
+}
+html body.student-portal-body .student-history-group[data-area="gate"] .student-history-kind-icon {
+  background: var(--sp-cobalt-soft);
+  color: var(--sp-cobalt);
+}
+
+html body.student-portal-body .student-history-name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+html body.student-portal-body .student-history-title-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+html body.student-portal-body .student-history-name strong {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--sp-ink);
+  overflow-wrap: anywhere;
+}
+html body.student-portal-body .student-area-pill {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: var(--sp-surface-soft);
+  border: 1px solid var(--sp-border);
+  color: var(--sp-muted);
+}
+html body.student-portal-body .student-history-group[data-area="gate"] .student-area-pill {
+  background: var(--sp-cobalt-soft);
+  border-color: transparent;
+  color: var(--sp-cobalt);
+}
+html body.student-portal-body .student-history-name small {
+  font-size: 13.5px;
+  color: var(--sp-muted);
+  font-variant-numeric: tabular-nums;
+}
+html body.student-portal-body .student-history-time {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sp-ink-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Consistent Semantic Status Badges (Present, Late, Absent, Excused, Pending, Cancelled) */
+html body.student-portal-body .student-history-status,
+html body.student-portal-body .student-status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  background: #ecfdf5;
+  color: #047857;
+}
+html body.student-portal-body .student-history-status.is-late,
+html body.student-portal-body .student-status-pill.is-late {
+  background: #fffbeb;
+  color: #b45309;
+}
+html body.student-portal-body .student-history-status.is-absent,
+html body.student-portal-body .student-status-pill.is-absent {
+  background: #fff1f2;
+  color: #be123c;
+}
+html body.student-portal-body .student-history-status.is-excused,
+html body.student-portal-body .student-status-pill.is-excused {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+html body.student-portal-body .student-history-status.is-pending,
+html body.student-portal-body .student-status-pill.is-pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+html body.student-portal-body .student-history-status.is-cancelled,
+html body.student-portal-body .student-status-pill.is-cancelled {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+html[data-ui-theme=dark] .student-history-status,
+html[data-ui-theme=dark] .student-status-pill {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+}
+html[data-ui-theme=dark] .student-history-status.is-late,
+html[data-ui-theme=dark] .student-status-pill.is-late {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+}
+html[data-ui-theme=dark] .student-history-status.is-absent,
+html[data-ui-theme=dark] .student-status-pill.is-absent {
+  background: rgba(244, 63, 94, 0.2);
+  color: #fda4af;
+}
+html[data-ui-theme=dark] .student-history-status.is-excused,
+html[data-ui-theme=dark] .student-status-pill.is-excused {
+  background: rgba(59, 130, 246, 0.2);
+  color: #93c5fd;
+}
+html[data-ui-theme=dark] .student-history-status.is-pending,
+html[data-ui-theme=dark] .student-status-pill.is-pending {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fde68a;
+}
+html[data-ui-theme=dark] .student-history-status.is-cancelled,
+html[data-ui-theme=dark] .student-status-pill.is-cancelled {
+  background: rgba(148, 163, 184, 0.2);
+  color: #cbd5e1;
+}
+
+html body.student-portal-body .student-history-chevron {
+  display: grid;
+  place-items: center;
+  color: var(--sp-muted);
+  transition: transform 0.2s var(--sp-ease);
+}
+html body.student-portal-body .student-history-group[open] .student-history-chevron {
+  transform: rotate(180deg);
+}
+
+html body.student-portal-body .student-history-events {
+  list-style: none;
+  margin: 0;
+  padding: 4px 16px 12px 66px;
+  background: var(--sp-surface-soft);
+  border-top: 1px solid var(--sp-border);
+}
+html body.student-portal-body .student-history-events li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--sp-border);
+  font-size: 14.5px;
+  color: var(--sp-ink);
+}
+html body.student-portal-body .student-history-events li:last-child {
+  border-bottom: 0;
+}
+html body.student-portal-body .student-history-events li > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+html body.student-portal-body .student-history-events li small {
+  font-size: 13px;
+  color: var(--sp-muted);
+}
+html body.student-portal-body .student-history-event-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--sp-ink-secondary);
+  white-space: nowrap;
+}
+
+html body.student-portal-body .student-history-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 28px 18px;
+  border: 1px dashed var(--sp-border-strong);
+  border-radius: 14px;
+  text-align: center;
+  background: var(--sp-surface-soft);
+  color: var(--sp-ink);
+}
+html body.student-portal-body .student-history-empty-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-border);
+  color: var(--sp-muted);
+  display: grid;
+  place-items: center;
+}
+html body.student-portal-body .student-history-empty strong {
+  font-size: 16px;
+}
+html body.student-portal-body .student-history-empty p {
+  font-size: 14px;
+  color: var(--sp-muted);
+  margin: 0;
+  max-width: 360px;
+}
+html body.student-portal-body .student-history-reset {
+  margin-top: 4px;
+  min-height: 40px;
+  border-radius: 10px;
+}
+
+html body.student-portal-body .student-history-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+html body.student-portal-body .student-history-pages button {
+  min-height: 44px;
+  border-radius: 10px;
+  padding: 8px 16px;
+}
+html body.student-portal-body .student-history-pages span {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--sp-muted);
+  font-variant-numeric: tabular-nums;
+}
+html body.student-portal-body .student-attendance-footer {
+  font-size: 13px !important;
+  color: var(--sp-muted) !important;
+  margin: 12px 0 0;
+}
+html body.student-portal-body .student-feedback {
+  margin: 0;
+  font-size: 14px !important;
+  color: var(--sp-muted) !important;
+}
+html body.student-portal-body .student-feedback:empty {
+  display: none;
+}
+
+/* Password Gate */
+html body.student-portal-body #studentPasswordRequired {
+  border-color: #f59e0b !important;
+  border-width: 1.5px !important;
+}
+
+/* ==========================================================================
+   9. Skeleton Loading, Toast & Focus States
+   ========================================================================== */
+html body.student-portal-body .student-skeleton-list {
+  display: grid;
+  gap: 10px;
+}
+html body.student-portal-body .student-skeleton-row {
+  height: 62px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, var(--sp-surface-soft) 25%, var(--sp-surface-hover) 50%, var(--sp-surface-soft) 75%);
+  background-size: 200% 100%;
+  animation: sp-shimmer 1.3s ease-in-out infinite;
+}
+
+html body.student-portal-body .student-toast {
+  position: fixed;
+  right: 20px;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  z-index: 95;
+  max-width: min(380px, calc(100vw - 32px));
+  padding: 12px 16px;
+  border-radius: 13px;
+  background: var(--sp-navy);
+  color: #ffffff;
+  font-size: 14.5px;
+  font-weight: 600;
+  box-shadow: var(--sp-shadow-lg);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  animation: sp-toast-in 0.2s var(--sp-ease) both;
+}
+html[data-ui-theme="dark"] body.student-portal-body .student-toast {
+  background: #1e3a5f;
+  color: #f8fafc;
+}
+
+html body.student-portal-body :is(button, a, input, select, summary):focus-visible {
+  outline: 3px solid var(--sp-focus) !important;
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   10. Mobile Bottom Navigation Bar (iOS Safe-Area Compliant)
+   ========================================================================== */
+html body.student-portal-body .student-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  html body.student-portal-body .student-top-nav,
+  html body.student-portal-body .student-brand-divider,
+  html body.student-portal-body .student-brand-name {
+    display: none !important;
+  }
+  html body.student-portal-body .student-site-inner {
+    min-height: 54px;
+    padding: 6px 14px;
+  }
+  html body.student-portal-body .student-site-header .attendigo-brand {
+    width: 132px !important;
+  }
+  html body.student-portal-body .student-page {
+    padding: 14px 14px calc(92px + env(safe-area-inset-bottom, 0px));
+    gap: 14px;
+  }
+  html body.portal-page.student-portal-body .student-page .student-header {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    padding: 16px !important;
+    gap: 12px !important;
+  }
+  html body.student-portal-body .student-welcome-lead {
+    flex: 0 1 auto;
+  }
+  html body.student-portal-body .student-actions {
+    width: 100%;
+    justify-content: space-between !important;
+  }
+  html body.portal-page.student-portal-body .student-actions #connectionStatus.asc-header-trigger {
+    max-width: none !important;
+    padding: 6px 12px !important;
+    font-size: 13.5px !important;
+  }
+  html body.portal-page.student-portal-body .student-actions #connectionStatus.asc-header-trigger .asc-header-label {
+    display: inline !important;
+    font-size: 13.5px !important;
+  }
+  html body.student-portal-body .student-card {
+    padding: 18px 16px;
+  }
+  html body.portal-page.student-portal-body .student-summary-grid,
+  html body.portal-page.student-portal-body .student-summary-grid:has(#studentPendingSummaryCard:not([hidden])) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+  }
+  html body.portal-page.student-portal-body .student-summary-grid > #studentPendingSummaryCard:not([hidden]) {
+    grid-column: 1 / -1;
+  }
+  html body.student-portal-body .student-summary-item:has(> .student-summary-top) {
+    padding: 14px !important;
+    min-height: 98px;
+  }
+  html body.student-portal-body .student-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: center;
+    gap: 2px;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 75;
+    padding: 6px max(8px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-right, 0px));
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid var(--sp-border);
+    box-shadow: 0 -6px 20px rgba(14, 32, 83, 0.08);
+  }
+  html[data-ui-theme="dark"] body.student-portal-body .student-bottom-nav {
+    background: rgba(15, 26, 46, 0.96);
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.45);
+  }
+  html body.student-portal-body .student-bottom-link,
+  html body.student-portal-body .student-bottom-scan {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 50px;
+    padding: 4px 2px;
+    border-radius: 12px;
+    border: 0;
+    background: transparent;
+    color: var(--sp-muted);
+    text-decoration: none;
+    font-size: 11.5px;
+    font-weight: 650;
+    line-height: 1.1;
+    cursor: pointer;
+    transition: color 0.14s var(--sp-ease), background 0.14s var(--sp-ease), transform 0.14s var(--sp-ease);
+  }
+  html body.student-portal-body .student-bottom-link[aria-current="page"] {
+    color: var(--sp-teal-ink);
+    background: var(--sp-teal-soft);
+  }
+  html body.student-portal-body .student-bottom-icon-wrap {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+  }
+  html body.student-portal-body .student-bottom-icon-wrap .student-nav-live-dot {
+    position: absolute;
+    top: -2px;
+    right: -4px;
+  }
+  html body.student-portal-body .student-bottom-scan {
+    background: var(--sp-teal);
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(13, 148, 136, 0.32);
+    border-radius: 14px;
+  }
+  html body.student-portal-body .student-bottom-scan:active {
+    transform: scale(0.96);
+  }
+  html body.student-portal-body .student-toast {
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    left: 14px;
+    right: 14px;
+    max-width: none;
+  }
+  /* Never obscure active camera viewfinder or modal dialogs */
+  html body.student-portal-body:has(#studentQrScannerCard:not([hidden])) .student-bottom-nav,
+  html body.student-portal-body:has(dialog[open]) .student-bottom-nav {
+    display: none !important;
+  }
+}
+
+/* Tablet & Mobile Attendance Filters + Card-based Records */
+@media (max-width: 767px) {
+  html body.student-portal-body .student-filter-toggle {
+    display: inline-flex;
+  }
+  html body.student-portal-body .student-history-filters {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  html body.student-portal-body .student-history-advanced {
+    display: none;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--sp-border);
+  }
+  html body.student-portal-body .student-history-advanced.is-open {
+    display: grid;
+  }
+  html body.student-portal-body .student-history-stats {
+    gap: 8px;
+  }
+  html body.student-portal-body .student-history-stats > div {
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px;
+  }
+  html body.student-portal-body .student-history-group summary {
+    grid-template-columns: 34px minmax(0, 1fr) auto auto;
+    gap: 10px;
+    padding: 12px;
+  }
+  html body.student-portal-body .student-history-time {
+    display: none;
+  }
+  html body.student-portal-body .student-history-events {
+    padding: 4px 12px 10px;
+  }
+  html body.student-portal-body .student-history-events li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 10px;
+  }
+  html body.student-portal-body .student-history-event-status {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  html body.student-portal-body .student-account-label {
+    display: none;
+  }
+  html body.student-portal-body .student-account-trigger {
+    padding: 5px 8px 5px 6px;
+  }
+}
+
+@media (max-width: 420px) {
+  html body.student-portal-body .student-security-note {
+    display: none;
+  }
+  html body.student-portal-body .student-header-avatar {
+    width: 44px;
+    height: 44px;
+    flex-basis: 44px;
+  }
+  html body.student-portal-body #studentProfileCard #studentProfilePhoto .my-photo-avatar {
+    width: 52px;
+    height: 52px;
+    flex-basis: 52px;
+  }
+}
+
+/* ==========================================================================
+   11. Keyframes & Reduced Motion
+   ========================================================================== */
+@keyframes sp-live-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+@keyframes sp-pop {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sp-toast-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes sp-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body.student-portal-body *,
+  html body.student-portal-body *::before,
+  html body.student-portal-body *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -33,7 +33,7 @@ test('an unmapped program, duplicate English or competing MAPEH grade holds the 
  const book=new Excel.Workbook();
  await book.xlsx.load(await workbook({},report,[],[],'Adviser'));
  assert.equal(book.worksheets[0].getCell('I42').value,null);
- assert.equal(book.getWorksheet('Subject review').getCell('A2').value,'Advance English');
+ assert.equal(book.getWorksheet('Subject review'),undefined);
 });
 
 test('missing component submissions leave the affected term and final pending',()=>{
@@ -82,7 +82,8 @@ test('program draft keeps term 3 blank and uses independent subject grades in Ex
  assert.equal(sheet.getCell('I43').value,null);
  assert.equal(sheet.getCell('R9').value,0);
  assert.equal(sheet.getCell('Y9').value,null);
- assert.match(book.getWorksheet('Subject review').getCell('A1').value,/TLE/);
+ assert.match(report.notice,/TLE/);
+ assert.equal(book.getWorksheet('Subject review'),undefined);
 });
 
 test('regular learners require TLE and scheduled SPJ subjects do not block their average',()=>{
@@ -125,10 +126,10 @@ test('SPJ preview and main Excel sheet show scheduled program subjects before su
 
 test('SF9 workbook uses the verified printed adviser and school-head fields without changing draft status',async()=>{
  const book=new Excel.Workbook();
- await book.xlsx.load(await workbook({},learningProgress(complete()),[],[],'Sample Adviser','Sample Principal'));
+ await book.xlsx.load(await workbook({},learningProgress(complete()),[],[],'Sample Adviser','Sample Principal','Principal II'));
  const s=book.worksheets[0];
  for(const cell of ['H27','X40'])assert.equal(s.getCell(cell).value,'Sample Adviser');
- for(const cell of ['B27','Q41'])assert.equal(s.getCell(cell).value,'Sample Principal');
+ for(const cell of ['B27','Q41']){assert.equal(s.getCell(cell).value,'Sample Principal — Principal II');assert.equal(s.getCell(cell).alignment.shrinkToFit,true);}
  assert.match(s.getCell('B14').value,/DRAFT/);
  const missing=new Excel.Workbook();
  await missing.xlsx.load(await workbook({},learningProgress(complete()),[],[],'Sample Adviser'));
@@ -136,17 +137,26 @@ test('SF9 workbook uses the verified printed adviser and school-head fields with
  assert.equal(missing.worksheets[0].getCell('Q41').value,null);
 });
 
-test('SF9 selects only a unique active Principal in the authorized school',async()=>{
+test('SF9 reuses the school-wide signatory pair only with a unique active Principal',async()=>{
  const {reportSignatories}=require('../sf9-report');
- let rows=[{display_name:'Sample Principal'}];
+ let rows=[{display_name:'School Principal'}],defaults=[{approvedBy:'Sample Principal',approvedPosition:'Principal II'}],calls=0;
  const client={query:async(sql,params)=>{
-  assert.match(sql,/school_id=\$1 AND role='PRINCIPAL' AND active=TRUE/);
   assert.deepEqual(params,['fictional-school']);
-  return {rows};
+  if(sql.includes('FROM school_users')){assert.match(sql,/school_id=\$1 AND role='PRINCIPAL' AND active=TRUE/);return {rows};}
+  assert.match(sql,/FROM staff_form48_school_defaults WHERE school_id=\$1/);
+  calls++;
+  return {rows:defaults};
  }};
- assert.deepEqual(await reportSignatories(client,'fictional-school','Sample Adviser'),{adviser:'Sample Adviser',schoolHead:'Sample Principal',schoolHeadStatus:'assigned'});
- rows=[];
- assert.equal((await reportSignatories(client,'fictional-school','Sample Adviser')).schoolHeadStatus,'missing');
- rows=[{display_name:'A'},{display_name:'B'}];
- assert.deepEqual(await reportSignatories(client,'fictional-school','Sample Adviser'),{adviser:'Sample Adviser',schoolHead:null,schoolHeadStatus:'ambiguous'});
+ const read=()=>reportSignatories(client,'fictional-school','Sample Adviser');
+ const expected={adviser:'Sample Adviser',schoolHead:'Sample Principal',schoolHeadPosition:'Principal II',schoolHeadStatus:'assigned'};
+ assert.deepEqual(await read(),expected);
+ rows=[{display_name:'Sample Principal'}];assert.deepEqual(await read(),expected);
+ rows=[{display_name:'Different Principal'}];assert.deepEqual(await read(),{...expected,schoolHead:null,schoolHeadPosition:null,schoolHeadStatus:'conflict'});
+ defaults=[];rows=[{display_name:'School Principal'}];assert.deepEqual(await read(),{...expected,schoolHead:null,schoolHeadPosition:null,schoolHeadStatus:'missing_identity'});
+ rows=[{display_name:'Sample Principal'}];assert.deepEqual(await read(),{...expected,schoolHeadPosition:null,schoolHeadStatus:'missing_position'});
+ defaults=[{approvedBy:'School Principal',approvedPosition:'Principal II'}];rows=[{display_name:'School Principal'}];assert.equal((await read()).schoolHeadStatus,'missing_identity');
+ const priorCalls=calls;
+ rows=[];assert.equal((await read()).schoolHeadStatus,'missing');
+ rows=[{display_name:'A'},{display_name:'B'}];assert.deepEqual(await read(),{...expected,schoolHead:null,schoolHeadPosition:null,schoolHeadStatus:'ambiguous'});
+ assert.equal(calls,priorCalls);
 });

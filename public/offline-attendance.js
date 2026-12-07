@@ -488,8 +488,13 @@
           if (authUser?.role !== 'STUDENT' && type === 'STUDENT_OFFLINE_QR') continue;
 
           let payload;
-          const classKeyOf = p => (p && p.periodId && (p.date || p.schoolDate))
-            ? `${p.periodId}|${p.date || p.schoolDate}` : null;
+          const classKeyOf = p => {
+            if (p && p.periodId && (p.date || p.schoolDate)) return `${p.periodId}|${p.date || p.schoolDate}`;
+            if (p && p.year && p.grade && p.section && p.dept && p.term != null) {
+              return `ecr|${p.year}|${p.grade}|${p.section}|${p.dept}|${p.subjectId || p.subject || ''}|${p.term}`;
+            }
+            return null;
+          };
           // Re-evaluate a dependent REGISTER_SIGNOFF that was previously paused only
           // for incomplete attendance once its class marks have just synchronized.
           if (record.status === 'REVIEW') {
@@ -727,7 +732,7 @@
     const id = String(claims.schoolId) + ':' + String(claims.accountId);
     const pending = await rowsForVerifiedOwner(id);
     const receipts = await readReceipts(id);
-    const counts = { QR_SCAN: 0, MANUAL_MARKS: 0, REGISTER_SIGNOFF: 0, GATE_OBSERVATION: 0, STUDENT_OFFLINE_QR: 0 };
+    const counts = { QR_SCAN: 0, MANUAL_MARKS: 0, REGISTER_SIGNOFF: 0, GATE_OBSERVATION: 0, STUDENT_OFFLINE_QR: 0, JHS_ECR_ACTIVITY: 0 };
     for (const row of pending) {
       const type = row.type || 'QR_SCAN';
       if (Object.hasOwn(counts, type)) counts[type] += 1;
@@ -755,6 +760,7 @@
     const win = retryWindows.get(id);
     const items = [];
     const marksByPeriod = {};
+    const ecrDrafts = [];
     for (const row of pending) {
       let payload = null;
       try { payload = await decrypt(row); } catch { payload = null; }
@@ -773,7 +779,13 @@
         periodId: payload?.periodId || null,
         date: payload?.date || null,
         action: payload?.action || null,
-        marksCount: Array.isArray(payload?.marks) ? payload.marks.length : 0
+        marksCount: Array.isArray(payload?.marks) ? payload.marks.length : 0,
+        ...(type === 'GATE_OBSERVATION' ? {
+          gateBadge: payload?.qr || null,
+          gateDirection: payload?.direction || null,
+          capturedAtDevice: payload?.capturedAtDevice || null,
+          photoVerified: Boolean(payload?.photoVerified)
+        } : {})
       };
       items.push(item);
       if (type === 'MANUAL_MARKS' && payload?.periodId && payload?.date && Array.isArray(payload.marks)) {
@@ -790,9 +802,37 @@
             };
           }
         }
+      } else if (type === 'JHS_ECR_ACTIVITY' && payload && typeof payload === 'object' && payload.activity) {
+        ecrDrafts.push({
+          id: row.id,
+          status: row.status || 'PENDING',
+          createdAt: row.createdAt || 0,
+          payload
+        });
       }
     }
-    return { items, marksByPeriod };
+    return { items, marksByPeriod, ecrDrafts };
+  }
+  async function listEcrDrafts() {
+    const id = owner();
+    if (!id) return [];
+    const pending = (await rows(id)).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    const drafts = [];
+    for (const row of pending) {
+      if ((row.type || 'QR_SCAN') !== 'JHS_ECR_ACTIVITY') continue;
+      let payload = null;
+      try { payload = await decrypt(row); } catch { payload = null; }
+      if (owner() !== id) return [];
+      if (payload && typeof payload === 'object' && payload.activity) {
+        drafts.push({
+          id: row.id,
+          status: row.status || 'PENDING',
+          createdAt: row.createdAt || 0,
+          payload
+        });
+      }
+    }
+    return drafts;
   }
   async function cancelForVerifiedClaims(claims, operationId) {
     if (!claims?.schoolId || !claims?.accountId) throw Error('Verified offline authorization is required.');
@@ -896,6 +936,7 @@
       : type === 'MANUAL_MARKS' ? 'Attendance marks'
       : type === 'GATE_OBSERVATION' ? 'Gate observation'
       : type === 'STUDENT_OFFLINE_QR' ? 'Student class QR'
+      : type === 'JHS_ECR_ACTIVITY' ? 'E-Class Record draft'
       : 'Finalize Attendance';
     return label + ': ' + (record.status === 'REVIEW' ? 'Action Required' : 'Pending Attendance');
   }
@@ -1015,7 +1056,7 @@
   }
   window.AttendigoOffline = {
     record, enqueueOperation, enqueueForVerifiedClaims, sync, pending: rows,
-    snapshot, snapshotForVerifiedClaims, listForVerifiedClaims,
+    snapshot, snapshotForVerifiedClaims, listForVerifiedClaims, listEcrDrafts,
     inspect, retryReviewed, cancelPending, cancelForVerifiedClaims, showQueue,
     requestPersistentStorage, registerBackgroundSync, getDiagnostics, refreshStatus: emit
   };

@@ -256,7 +256,8 @@ test('second-pass 8-role UI/UX, dark mode, auth routing, accessibility, and SW v
   const portalHtml = read('public/portal.html');
   const roleWorkspaces = read('public/attendigo-role-workspaces.js');
 
-  assert.match(sw, /const CACHE = "attendigo-v560-comprehensive-enhancement"/);
+  const swVersion = Number(sw.match(/const CACHE = "attendigo-v(\d+)-/)?.[1] || 0);
+  assert.ok(swVersion >= 560, `Expected SW cache version >= 560, got ${swVersion}`);
   assert.match(sw, /\/attendigo-dark-unified\.css/);
   assert.match(sw, /\/dashboard-night\.css/);
   assert.match(sw, /\/force-password-change\.html/);
@@ -279,4 +280,27 @@ test('second-pass 8-role UI/UX, dark mode, auth routing, accessibility, and SW v
   assert.match(portalHtml, /id="mfQrPrev" aria-label="Previous learner QR page"/);
   assert.match(roleWorkspaces, /SUPER_ADMIN:/);
 });
+
+test('post-deployment operations: fail-closed scheduled backup/restore workflow and live health monitor', () => {
+  const backupWf = read('.github/workflows/production-encrypted-backup.yml');
+  const healthWf = read('.github/workflows/production-health-monitor.yml');
+  const runbook = read('docs/PRODUCTION-READINESS-AND-RECOVERY.md');
+
+  assert.match(backupWf, /cron: '0 19 \* \* \*'/);
+  assert.match(backupWf, /verified-database-backup\.js backup/);
+  assert.match(backupWf, /verified-database-backup\.js restore-test/);
+  assert.match(backupWf, /reconcile-academic-subjects\.sql/);
+  assert.match(backupWf, /attendigo_restore_test/);
+  assert.match(backupWf, /ENABLE_SCHEDULED_PRODUCTION_BACKUP/);
+
+  assert.match(healthWf, /https:\/\/attendigo\.tech/);
+  assert.match(healthWf, /strict-transport-security/);
+  assert.match(healthWf, /\/api\/offline\/reachability/);
+  assert.match(healthWf, /\/api\/school\/entitlements/);
+
+  assert.match(runbook, /healthCheckPath: "\/health"/);
+  assert.match(runbook, /production-encrypted-backup\.yml/);
+  assert.match(runbook, /production-health-monitor\.yml/);
+});
+
 

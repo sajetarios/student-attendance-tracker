@@ -45,20 +45,21 @@ test('profile photo is mounted in the first identity row and extra profile infor
  assert.match(js,/currentUser = me.user;\s*mountStudentPhoto\(\)/);
  assert.match(js,/New photos require School Admin approval/);
  assert.match(css,/#studentProfileCard #studentProfilePhoto \.my-photo-widget\{display:flex;align-items:center;flex-direction:row/);
- assert.match(css,/grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+ assert.match(css,/grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
 });
 
 test('responsive student workspace preserves control IDs, contrast and scanner availability',()=>{
  const responsive=html.match(/<style id="student-responsive-workspace">([\s\S]*?)<\/style>/)?.[1];
  assert.ok(responsive);
- assert.ok(html.indexOf('attendigo-signature.css')<html.indexOf('id="student-responsive-workspace"'));
+ assert.ok(html.indexOf('attendigo-signature.css')<html.indexOf('student-portal-refinement.css'));
  assert.match(html,/<div class="student-primary-workspace">\s*<section[^>]*id="studentProfileCard"[\s\S]*?id="studentScanQr"[\s\S]*?<\/section>\s*<\/div>\s*<section[^>]*id="studentQrScannerCard"/);
- assert.match(responsive,/@media\(min-width:1000px\)[\s\S]*?grid-template-columns:minmax\(0,1.25fr\) minmax\(0,1fr\)/);
- assert.match(responsive,/@media\(max-width:480px\)[\s\S]*?grid-template-columns:minmax\(0,1fr\)/);
- assert.match(responsive,/html body\.portal-page\.student-portal-body \.student-page \.student-header #studentWelcomeDescription\{color:var\(--ap-primary-ink,#fff\)!important/);
- assert.match(responsive,/#studentScanQr\{width:100%;min-height:50px/);
- assert.match(responsive,/#studentQrScannerCard\[hidden\]\{display:none!important\}/);
- assert.match(html,/<button class="outline-button" id="studentLogout" type="button">Sign out<\/button>/);
+ assert.match(css,/@media \(min-width: 960px\)[\s\S]*?grid-template-columns:\s*minmax\(0, 1\.32fr\) minmax\(0, 0\.92fr\)/);
+ assert.match(css,/@media \(max-width: 767px\)[\s\S]*?grid-template-columns:\s*minmax\(0, 1fr\)/);
+ assert.match(css,/student-header #studentWelcomeDescription\s*\{[\s\S]*?color:\s*var\(--sp-muted\) !important/);
+ assert.match(css,/#studentScanQr\s*\{[\s\S]*?width:\s*100%;[\s\S]*?min-height:\s*52px/);
+ assert.match(responsive,/#studentQrScannerCard\[hidden\]/);
+ assert.match(html,/<button[^>]*id="studentLogout"[^>]*>[\s\S]*?Sign out[\s\S]*?<\/button>/);
+ assert.doesNotMatch(css,/grid-area:\s*profile\b/);
  for(const id of ['studentScanQr','studentQrSync','studentQrQueueStatus','studentQrConfirm','studentRefresh','studentLogout','studentPasswordRequired','studentProfilePhoto','studentAttendanceCard']){
   assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
  }

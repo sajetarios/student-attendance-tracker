@@ -2335,59 +2335,449 @@ function coverageStatusLabel(status) {
     } catch { return null; }
   }
 
+  function offlineManilaDateIso(value = Date.now()) {
+    const d = new Date(value);
+    if (!Number.isFinite(d.getTime())) return null;
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' })
+        .formatToParts(d).map(p => [p.type, p.value])
+    );
+    return `${parts.year}-${parts.month}-${parts.day}`;
+  }
+
+  function offlineManilaTime(value) {
+    const d = new Date(value);
+    if (!Number.isFinite(d.getTime())) return '';
+    return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit', hour12: true }).format(d);
+  }
+
+  function formatOfflineStaffMeta(match) {
+    const roleLabels = {
+      TEACHER: 'Teacher',
+      DEPARTMENT_HEAD: 'Department Head',
+      SCHOOL_ADMIN: 'School Admin',
+      PRINCIPAL: 'Principal'
+    };
+    const roleText = roleLabels[match?.role] || match?.role || 'Staff';
+    const parts = [roleText];
+    if (match?.department) parts.push(match.department);
+    else if (Array.isArray(match?.teacherDesignations) && match.teacherDesignations.length) {
+      const designations = match.teacherDesignations
+        .map(v => v === 'CLASS_ADVISER' ? 'Class Adviser' : v === 'SUBJECT_TEACHER' ? 'Subject Teacher' : v)
+        .filter(Boolean);
+      if (designations.length) parts.push(designations.join(' + '));
+    }
+    return parts.join(' · ');
+  }
+
+  function pairOfflineObMovements(approvedOb, movements, proposed) {
+    const requests = (approvedOb || [])
+      .filter(o => o?.status === 'APPROVED')
+      .map(o => ({ ob: o, start: Date.parse(o.startsAt), end: Date.parse(o.endsAt) }))
+      .filter(x => Number.isFinite(x.start) && Number.isFinite(x.end) && x.start < x.end);
+    if (!requests.length || !proposed || !['TIME_IN', 'TIME_OUT'].includes(proposed.eventType)) return null;
+    const atProposed = Date.parse(proposed.occurredAt);
+    if (!Number.isFinite(atProposed)) return null;
+    const events = [...(movements || []), proposed]
+      .filter(g => ['TIME_IN', 'TIME_OUT'].includes(g?.eventType) && Number.isFinite(Date.parse(g.occurredAt)))
+      .sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt));
+    const matches = [];
+    for (let i = 0; i < events.length; i++) {
+      const exit = events[i];
+      if (exit.eventType !== 'TIME_OUT') continue;
+      if (events[i - 1]?.eventType === 'TIME_OUT') continue;
+      const at = Date.parse(exit.occurredAt);
+      const exact = requests.filter(x => x.start <= at && at < x.end);
+      const options = exact.length ? exact : requests.filter(x => at < x.start && x.start - at <= 15 * 60000);
+      if (options.length !== 1) continue;
+      const req = options[0];
+      const next = events[i + 1];
+      const ret = next?.eventType === 'TIME_IN' && Date.parse(next.occurredAt) > at &&
+        offlineManilaDateIso(next.occurredAt) <= offlineManilaDateIso(req.end) &&
+        (offlineManilaDateIso(next.occurredAt) === offlineManilaDateIso(at) || Date.parse(next.occurredAt) <= req.end)
+        ? next : null;
+      const earlyExit = at < req.start;
+      const lateReturn = Boolean(ret && Date.parse(ret.occurredAt) > req.end);
+      if (proposed.eventType === 'TIME_OUT' && at === atProposed) {
+        matches.push({ requestId: req.ob.requestId, movement: 'OB_EXIT', earlyExit, lateReturn: false, reviewRequired: earlyExit });
+      } else if (proposed.eventType === 'TIME_IN' && ret && Date.parse(ret.occurredAt) === atProposed) {
+        matches.push({ requestId: req.ob.requestId, movement: 'OB_RETURN', earlyExit, lateReturn, reviewRequired: earlyExit || lateReturn });
+      }
+    }
+    return matches.length === 1 ? matches[0] : null;
+  }
+
+  function evaluateOfflineGateContext(match, snapshot, queuedItems = [], nowMs = Date.now()) {
+    const today = offlineManilaDateIso(nowMs);
+    const dir = snapshot?.data?.directory || {};
+    const snapshotDate = dir.schoolDate || snapshot?.serverDate || snapshot?.data?.serverDate || null;
+    const isTodaySnapshot = Boolean(today && snapshotDate === today);
+    const coverage = dir.authorizationCoverage || null;
+    const obCached = isTodaySnapshot && coverage?.obIncluded === true;
+    const leaveCached = isTodaySnapshot && coverage?.leaveIncluded === true;
+    const syncedAt = snapshot?.syncedAt || snapshot?.generatedAt || null;
+
+    const badgeKey = String(match?.badge || '').toLowerCase();
+    const baseline = isTodaySnapshot && Array.isArray(match?.todayMovements)
+      ? match.todayMovements
+          .filter(m => ['TIME_IN', 'TIME_OUT'].includes(m?.eventType) && Number.isFinite(Date.parse(m.occurredAt)))
+          .map(m => ({ eventType: m.eventType, occurredAt: m.occurredAt, source: 'SERVER' }))
+      : [];
+    const localMoves = [];
+    let localReviewCount = 0;
+    for (const q of queuedItems || []) {
+      if (q?.type !== 'GATE_OBSERVATION') continue;
+      if (!badgeKey || String(q.gateBadge || '').toLowerCase() !== badgeKey) continue;
+      if (offlineManilaDateIso(q.capturedAtDevice) !== today) continue;
+      if (['TIME_IN', 'TIME_OUT'].includes(q.gateDirection) && Number.isFinite(Date.parse(q.capturedAtDevice))) {
+        localMoves.push({ eventType: q.gateDirection, occurredAt: q.capturedAtDevice, source: 'OFFLINE' });
+      } else {
+        localReviewCount += 1;
+      }
+    }
+    const seen = new Set();
+    const movements = [...baseline, ...localMoves]
+      .sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt))
+      .filter(m => {
+        const k = `${m.eventType}:${Date.parse(m.occurredAt)}`;
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+
+    let sequenceAmbiguous = false;
+    for (let i = 0; i < movements.length; i++) {
+      if (movements[i].eventType !== (i % 2 === 0 ? 'TIME_IN' : 'TIME_OUT')) {
+        sequenceAmbiguous = true;
+        break;
+      }
+    }
+    const expectedDirection = sequenceAmbiguous ? null : (movements.length % 2 === 0 ? 'TIME_IN' : 'TIME_OUT');
+    const lastMovement = movements.length ? movements[movements.length - 1] : null;
+    const elapsedMs = lastMovement ? nowMs - Date.parse(lastMovement.occurredAt) : Infinity;
+    const recentScanSeconds = Number.isFinite(elapsedMs) && elapsedMs >= 0 && elapsedMs < 90000
+      ? Math.floor(elapsedMs / 1000) : null;
+    const studentLimitReached = match?.kind === 'STUDENT' && movements.length >= 2;
+
+    let obState = 'NOT_APPLICABLE';
+    let obRows = [];
+    let obContext = null;
+    if (match?.kind === 'STAFF') {
+      if (!obCached) {
+        obState = 'UNAVAILABLE';
+      } else {
+        const approved = Array.isArray(match.obAuthorizations)
+          ? match.obAuthorizations.filter(o => o?.status === 'APPROVED')
+          : [];
+        if (approved.length) {
+          const proposed = expectedDirection ? { eventType: expectedDirection, occurredAt: new Date(nowMs).toISOString() } : null;
+          obContext = proposed ? pairOfflineObMovements(approved, movements, proposed) : null;
+          const rank = o => o.movement ? 0 : Date.parse(o.startsAt) <= nowMs && nowMs < Date.parse(o.endsAt) ? 1 : nowMs < Date.parse(o.startsAt) ? 2 : 3;
+          obRows = approved.map(o => ({
+            ...o,
+            movement: obContext?.requestId === o.requestId ? obContext.movement : null,
+            reviewRequired: obContext?.requestId === o.requestId && obContext.reviewRequired === true,
+            lateReturn: obContext?.requestId === o.requestId && obContext.lateReturn === true
+          })).sort((a, b) => rank(a) - rank(b) || Date.parse(a.startsAt) - Date.parse(b.startsAt));
+          obState = 'ACTIVE_OB';
+        } else {
+          obState = 'NONE_CACHED';
+        }
+      }
+    }
+
+    let leaveStatus = null;
+    if (match?.kind === 'STAFF' && leaveCached && match.leaveStatus &&
+        ['ACTIVE', 'ON_LEAVE_REVIEW'].includes(match.leaveStatus.status) &&
+        match.leaveStatus.startDate <= today && match.leaveStatus.endDate >= today) {
+      leaveStatus = match.leaveStatus;
+    }
+
+    return {
+      today, nowMs, syncedAt, snapshotDate, isTodaySnapshot,
+      obCached, obState, obRows, obContext,
+      leaveCached, leaveStatus,
+      movements, lastMovement, expectedDirection,
+      sequenceAmbiguous, studentLimitReached, recentScanSeconds,
+      localQueuedCount: localMoves.length + localReviewCount
+    };
+  }
+
+  function buildOfflineObStrip(rows, syncedLabel) {
+    const host = document.createElement('div');
+    host.className = 'gate-ob-strip';
+    const dateFmt = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' });
+    const timeFmt = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit', hour12: true });
+    const windowText = (row, full = false) => {
+      const start = new Date(row.startsAt), end = new Date(row.endsAt);
+      if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) return 'Time unavailable';
+      const sameDay = dateFmt.format(start) === dateFmt.format(end);
+      const times = timeFmt.format(start) + ' – ' + timeFmt.format(end);
+      if (sameDay) return full ? dateFmt.format(start) + ' · ' + times : times;
+      return dateFmt.format(start) + ' ' + timeFmt.format(start) + ' – ' + dateFmt.format(end) + ' ' + timeFmt.format(end);
+    };
+    const titleFor = row => row.lateReturn ? 'Overdue OB return'
+      : row.movement === 'OB_RETURN' ? 'OOO · OB return'
+      : row.movement === 'OB_EXIT' ? 'Approved OB · Exit'
+      : 'Approved OB / OOO';
+    const make = (tag, cls, value) => {
+      const el = document.createElement(tag);
+      if (cls) el.className = cls;
+      if (value != null) el.textContent = value;
+      return el;
+    };
+    const first = rows[0], details = make('details'), summary = make('summary');
+    const top = make('span', 'gate-ob-top');
+    top.append(
+      make('strong', 'gate-ob-title', titleFor(first) + (rows.length > 1 ? ' +' + (rows.length - 1) : '')),
+      make('span', 'gate-ob-time', windowText(first)),
+      make('span', 'gate-ob-chevron', '▾')
+    );
+    top.lastChild.setAttribute('aria-hidden', 'true');
+    const subtitle = make('span', 'gate-ob-line', [first.purpose, first.destination].filter(Boolean).join(' · ') || 'Approved official business');
+    summary.append(top, subtitle);
+    details.append(summary);
+    const expanded = make('div', 'gate-ob-expanded');
+    for (const row of rows) {
+      const block = make('div');
+      block.append(
+        make('strong', null, titleFor(row)),
+        make('p', null, windowText(row, true)),
+        make('p', null, 'Purpose: ' + (row.purpose || 'Not specified')),
+        make('p', null, 'Destination: ' + (row.destination || 'Not specified')),
+        make('p', null, 'Reference: ' + (row.requestId || 'Unavailable'))
+      );
+      if (row.reviewRequired) block.append(make('p', null, 'Timing requires authorized review on sync.'));
+      expanded.append(block);
+    }
+    expanded.append(make('p', null, (syncedLabel ? `Cached ${syncedLabel} · ` : 'Cached offline · ') + 'Authorization is not a DTR punch. Server validates OB and DTR rules after reconnection.'));
+    details.append(expanded);
+    host.dataset.review = String(rows.some(o => o.reviewRequired));
+    host.append(details);
+    return host;
+  }
+
   let offlineGateVerificationOpen = false;
-  function confirmOfflineGateIdentity(match, raw) {
+  function confirmOfflineGateIdentity(match, raw, gateContext = null) {
     return new Promise(resolve => {
-      const dialog=document.createElement('dialog');
-      dialog.className='student-scan-notice-dialog';
-      dialog.style.cssText='position:fixed;inset:0;margin:auto!important;box-sizing:border-box;width:min(92vw,440px);height:fit-content;max-height:90vh;overflow:auto;border:1px solid var(--ui-line,#cbd5e1);border-radius:18px;padding:20px;background:var(--ui-panel,Canvas);color:var(--ui-text,CanvasText)';
-      const heading=document.createElement('h3');
-      heading.textContent='Verify offline gate attendance';
-      heading.id='offlineGateVerifyHeading';
-      dialog.setAttribute('aria-labelledby',heading.id);
-      const name=document.createElement('strong');
-      name.textContent=match?.name||'Unrecognized badge';
-      const meta=document.createElement('p');
-      meta.textContent=match?.kind==='STAFF'?(match.role||'Staff'):match?[match.gradeLevel,match.section].filter(Boolean).join(' · '):'Not found in cached directory';
-      const detail=document.createElement('p');
-      const image=document.createElement('img');
-      image.className='student-scan-verified-photo';
-      image.alt='Registered identity photo';
-      image.style.cssText='width:160px;height:160px;object-fit:cover;border-radius:14px;display:block;margin:12px auto';
-      const photoOk=typeof match?.photoDataUrl==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(match.photoDataUrl)&&/^[a-f0-9]{64}$/.test(match.photoDigest||'');
-      detail.textContent=photoOk?'Compare the registered photo with the person. Select their actual movement. The school server checks the signed capture and attendance rules after reconnection.':'No verified photo is available offline. Save for authorized review only; this does not record attendance.';
-      const controls=document.createElement('div');
-      controls.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;justify-content:center';
-      let finished=false;
-      function finish(choice){if(finished)return;finished=true;dialog.close?.();dialog.remove();resolve(choice);}
-      function button(label,choice,primary=false){
-        const b=document.createElement('button');b.type='button';b.className=primary?'primary-button':'outline-button';b.textContent=label;
-        b.style.minHeight='44px';b.addEventListener('click',()=>finish(choice));controls.append(b);return b;
+      const ctx = gateContext || evaluateOfflineGateContext(match, null, [], Date.now());
+      const dialog = document.createElement('dialog');
+      dialog.className = 'student-scan-notice-dialog offline-gate-dialog';
+      dialog.tabIndex = -1;
+
+      const syncedClock = ctx.syncedAt ? offlineManilaTime(ctx.syncedAt) : '';
+      const syncedLabel = ctx.isTodaySnapshot
+        ? (syncedClock ? `synced ${syncedClock}` : 'synced today')
+        : (ctx.snapshotDate ? `snapshot ${ctx.snapshotDate}` : 'not synced today');
+
+      const topbar = document.createElement('div');
+      topbar.className = 'offline-gate-topbar';
+      const pill = document.createElement('span');
+      pill.className = 'offline-gate-pill';
+      pill.textContent = 'Offline Mode';
+      const syncMeta = document.createElement('span');
+      syncMeta.className = 'offline-gate-sync-meta' + (ctx.isTodaySnapshot ? '' : ' is-stale');
+      const nowClock = offlineManilaTime(ctx.nowMs);
+      syncMeta.textContent = ctx.isTodaySnapshot
+        ? [nowClock, syncedClock ? `Synced ${syncedClock}` : 'Synced today'].filter(Boolean).join(' · ')
+        : [nowClock, 'Snapshot outdated'].filter(Boolean).join(' · ');
+      topbar.append(pill, syncMeta);
+
+      const heading = document.createElement('h3');
+      heading.className = 'offline-gate-title';
+      heading.textContent = 'Verify Gate Attendance';
+      heading.id = 'offlineGateVerifyHeading';
+      dialog.setAttribute('aria-labelledby', heading.id);
+
+      const photoOk = typeof match?.photoDataUrl === 'string' &&
+        /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(match.photoDataUrl) &&
+        /^[a-f0-9]{64}$/.test(match.photoDigest || '');
+
+      let image = null;
+      let photoEl = null;
+      if (photoOk) {
+        image = document.createElement('img');
+        image.className = 'student-scan-verified-photo offline-gate-photo';
+        image.alt = 'Registered identity photo';
+        image.src = match.photoDataUrl;
+        photoEl = image;
+      } else {
+        const placeholder = document.createElement('div');
+        placeholder.className = 'offline-gate-no-photo';
+        placeholder.textContent = match ? 'No cached photo' : 'Badge not cached';
+        photoEl = placeholder;
       }
-      dialog.append(heading);
-      if(photoOk){image.src=match.photoDataUrl;dialog.append(image);}
-      dialog.append(name,meta);
-      if(match?.kind==='STAFF'){
-        const authorization=document.createElement('p');
-        authorization.className='gate-ob-unavailable';
-        authorization.textContent='Offline · OB/OOO authorization not live-verified. Movement is checked after sync.';
-        dialog.append(authorization);
+
+      const name = document.createElement('strong');
+      name.className = 'offline-gate-name';
+      name.textContent = match?.name || 'Unrecognized badge';
+
+      const meta = document.createElement('p');
+      meta.className = 'offline-gate-meta';
+      meta.textContent = match?.kind === 'STAFF'
+        ? formatOfflineStaffMeta(match)
+        : match
+          ? [match.gradeLevel, match.section].filter(Boolean).join(' · ') || 'Learner'
+          : 'Not found in cached directory';
+
+      const cards = document.createElement('div');
+      cards.className = 'offline-gate-cards';
+
+      if (match?.kind === 'STAFF' && ctx.leaveStatus) {
+        const leave = ctx.leaveStatus;
+        const leaveBox = document.createElement('div');
+        leaveBox.className = 'offline-gate-leave';
+        const leaveTitle = document.createElement('strong');
+        leaveTitle.textContent = leave.status === 'ACTIVE'
+          ? (['AM', 'PM'].includes(leave.leaveSession) ? `Approved ${leave.leaveSession} half-day leave` : 'On Approved Leave')
+          : 'Leave status on record — HR review';
+        const leaveDates = document.createElement('span');
+        leaveDates.textContent = `${friendlyLeaveDate(leave.startDate)} – ${friendlyLeaveDate(leave.endDate)} (${syncedLabel})`;
+        leaveBox.append(leaveTitle, leaveDates);
+        if (leave.status === 'ACTIVE' && leave.approvalReference) {
+          const ref = document.createElement('span');
+          ref.textContent = 'Approval ref: ' + leave.approvalReference;
+          leaveBox.append(ref);
+        }
+        cards.append(leaveBox);
       }
-      dialog.append(detail,controls);
-      if(photoOk){
-        const incoming=button('Verify & Record IN','TIME_IN',true);
-        const outgoing=button('Verify & Record OUT','TIME_OUT',true);
-        incoming.disabled=outgoing.disabled=true;
-        const ready=()=>{if(image.naturalWidth>0)incoming.disabled=outgoing.disabled=false;};
-        image.addEventListener('load',ready);if(image.complete)ready();
-        image.addEventListener('error',()=>{incoming.disabled=outgoing.disabled=true;detail.textContent='Cached photo could not be displayed. Save for review only.';});
+
+      if (match?.kind === 'STAFF') {
+        if (ctx.obState === 'ACTIVE_OB' && ctx.obRows.length) {
+          cards.append(buildOfflineObStrip(ctx.obRows, syncedLabel));
+        } else if (ctx.obState === 'NONE_CACHED') {
+          const obNone = document.createElement('div');
+          obNone.className = 'offline-gate-ob-none';
+          const label = document.createElement('strong');
+          label.textContent = 'No approved OB/OOO on file';
+          const stamp = document.createElement('span');
+          stamp.textContent = syncedClock ? `As of ${syncedClock}` : 'Cached today';
+          obNone.append(label, stamp);
+          cards.append(obNone);
+        } else {
+          const obStale = document.createElement('div');
+          obStale.className = 'offline-gate-ob-stale';
+          obStale.textContent = ctx.isTodaySnapshot
+            ? 'OB/OOO status unavailable in this cache — verify pass with authorized personnel.'
+            : 'Offline snapshot is from an earlier date — OB/OOO status not cached for today. Verify pass with authorized personnel.';
+          cards.append(obStale);
+        }
       }
-      button('Save for review','REVIEW');
-      button('Cancel',null);
-      dialog.addEventListener('cancel',e=>{e.preventDefault();finish(null);});
-      dialog.addEventListener('close',()=>finish(null));
+
+      if (match) {
+        const moveBox = document.createElement('div');
+        moveBox.className = 'offline-gate-movement';
+        if (ctx.recentScanSeconds != null) {
+          moveBox.classList.add('is-warning');
+          const waitSec = Math.max(1, 90 - ctx.recentScanSeconds);
+          moveBox.textContent = `Recent scan (${ctx.recentScanSeconds}s ago) · Wait ${waitSec}s before recording again to avoid duplicate review.`;
+        } else if (ctx.studentLimitReached) {
+          moveBox.classList.add('is-warning');
+          moveBox.textContent = 'Already recorded IN and OUT today · Additional scan will go to review on sync.';
+        } else if (ctx.lastMovement) {
+          const lastDir = ctx.lastMovement.eventType === 'TIME_IN' ? 'IN' : 'OUT';
+          const lastTime = offlineManilaTime(ctx.lastMovement.occurredAt);
+          const srcTag = ctx.lastMovement.source === 'OFFLINE' ? ' (offline)' : '';
+          const nextLabel = ctx.expectedDirection === 'TIME_IN' ? 'Time-In' : ctx.expectedDirection === 'TIME_OUT' ? 'Time-Out' : 'Select observed movement';
+          moveBox.textContent = `Last scan: ${lastDir} at ${lastTime}${srcTag} · Next: ${nextLabel}`;
+        } else if (ctx.isTodaySnapshot) {
+          moveBox.textContent = 'No gate scan yet today · Expected: Time-In';
+        } else {
+          moveBox.textContent = 'Select the actual physical movement observed at the gate.';
+        }
+        cards.append(moveBox);
+      }
+
+      const detail = document.createElement('p');
+      detail.className = 'offline-gate-detail';
+      detail.textContent = photoOk
+        ? 'Confirm the photo matches the person, then tap their actual movement. Attendance rules are checked on sync.'
+        : 'No verified photo is cached offline. Save for authorized review only; this does not record official attendance.';
+
+      let finished = false;
+      function finish(choice) {
+        if (finished) return;
+        finished = true;
+        dialog.close?.();
+        dialog.remove();
+        resolve(choice);
+      }
+
+      dialog.append(topbar, heading, photoEl, name, meta, cards, detail);
+
+      let incoming = null;
+      let outgoing = null;
+      if (photoOk) {
+        const primaryRow = document.createElement('div');
+        primaryRow.className = 'offline-gate-primary-actions';
+        const makeDirBtn = (dir, label, hint, recommended) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `offline-gate-dir-btn ${dir === 'TIME_IN' ? 'is-in' : 'is-out'}${recommended ? ' is-recommended' : ''}`;
+          b.setAttribute('aria-label', `Verify & ${label}`);
+          b.dataset.direction = dir;
+          const main = document.createElement('span');
+          main.className = 'offline-gate-dir-label';
+          main.textContent = label;
+          const sub = document.createElement('span');
+          sub.className = 'offline-gate-dir-hint';
+          sub.textContent = hint;
+          b.append(main, sub);
+          b.addEventListener('click', () => finish(dir));
+          return b;
+        };
+        const recIn = ctx.expectedDirection === 'TIME_IN';
+        const recOut = ctx.expectedDirection === 'TIME_OUT';
+        const inHint = ctx.obContext?.movement === 'OB_RETURN' ? 'OB return'
+          : recIn ? 'Expected next' : 'Entry';
+        const outHint = ctx.obContext?.movement === 'OB_EXIT' ? 'OB exit'
+          : recOut ? 'Expected next' : 'Exit';
+        incoming = makeDirBtn('TIME_IN', 'Record IN', inHint, recIn || !recOut);
+        outgoing = makeDirBtn('TIME_OUT', 'Record OUT', outHint, recOut);
+        const isAlreadyLoaded = Boolean(image && image.complete && image.naturalWidth > 0);
+        incoming.disabled = !isAlreadyLoaded;
+        outgoing.disabled = !isAlreadyLoaded;
+        const ready = () => {
+          if (image && image.naturalWidth > 0) {
+            incoming.disabled = false;
+            outgoing.disabled = false;
+          }
+        };
+        image.addEventListener('load', ready);
+        if (image.complete) ready();
+        image.addEventListener('error', () => {
+          incoming.disabled = true;
+          outgoing.disabled = true;
+          detail.textContent = 'Cached photo could not be displayed. Save for review only.';
+        });
+        primaryRow.append(incoming, outgoing);
+        dialog.append(primaryRow);
+      }
+
+      const secondaryRow = document.createElement('div');
+      secondaryRow.className = 'offline-gate-secondary-actions';
+      const reviewBtn = document.createElement('button');
+      reviewBtn.type = 'button';
+      reviewBtn.className = photoOk ? 'outline-button offline-gate-secondary-btn' : 'primary-button offline-gate-secondary-btn is-full';
+      reviewBtn.textContent = 'Save for review';
+      reviewBtn.addEventListener('click', () => finish('REVIEW'));
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = photoOk ? 'outline-button offline-gate-secondary-btn' : 'outline-button offline-gate-secondary-btn is-full';
+      cancelBtn.textContent = 'Cancel';
+      cancelBtn.addEventListener('click', () => finish(null));
+
+      secondaryRow.append(reviewBtn, cancelBtn);
+      dialog.append(secondaryRow);
+
+      dialog.addEventListener('cancel', e => { e.preventDefault(); finish(null); });
+      dialog.addEventListener('close', () => finish(null));
       document.body.append(dialog);
-      if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+      // Keep initial focus on the dialog container (never jumping to Save for review while photo decodes).
+      try { dialog.focus({ preventScroll: true }); } catch { try { dialog.focus(); } catch {} }
     });
   }
 
@@ -2414,33 +2804,68 @@ function coverageStatusLabel(status) {
     const dir = ctx.snapshot?.data?.directory || { learners: [], staff: [] };
     const all = [...(dir.learners || []), ...(dir.staff || [])];
     const match = all.find(item => String(item.badge || '').toLowerCase() === raw.toLowerCase()) || null;
+    let queuedItems = [];
+    try {
+      const listed = await window.AttendigoOffline?.listForVerifiedClaims?.(ctx.claims);
+      if (Array.isArray(listed?.items)) queuedItems = listed.items;
+    } catch {}
+    const gateContext = evaluateOfflineGateContext(match, ctx.snapshot, queuedItems, Date.now());
     if (offlineGateVerificationOpen) throw new Error('Complete the open identity verification first.');
-    offlineGateVerificationOpen=true;
+    offlineGateVerificationOpen = true;
     let choice;
-    try { choice=await confirmOfflineGateIdentity(match,raw); }
-    finally { offlineGateVerificationOpen=false; }
-    if(!choice)return {cancelled:true,message:'Verification cancelled. No attendance saved.'};
-    const current=await resolveGateOfflineDirectory();
-    if(!current?.claims||current.claims.schoolId!==ctx.claims.schoolId||current.claims.accountId!==ctx.claims.accountId)
+    try { choice = await confirmOfflineGateIdentity(match, raw, gateContext); }
+    finally { offlineGateVerificationOpen = false; }
+    if (!choice) return { cancelled: true, message: 'Verification cancelled. No attendance saved.' };
+    const current = await resolveGateOfflineDirectory();
+    if (!current?.claims || current.claims.schoolId !== ctx.claims.schoolId || current.claims.accountId !== ctx.claims.accountId)
       throw new Error('Offline account changed. Scan again using the authorized account.');
-    const eventId=crypto.randomUUID(), capturedAtDevice=new Date().toISOString();
-    const payload={eventId,qr:raw,capturedAtDevice};
-    if(choice!=='REVIEW'){
-      if(!match?.photoDigest)throw new Error('Registered photo verification is unavailable.');
-      Object.assign(payload,{direction:choice,photoVerified:true,photoDigest:match.photoDigest});
-      const proof=await window.AttendigoOfflineAuthorizationStore?.signGateCapture?.(payload);
-      if(!proof)throw new Error('Offline authorization could not sign this capture. Reconnect or save for review.');
-      payload.proof=proof;
+    const eventId = crypto.randomUUID(), capturedAtDevice = new Date().toISOString();
+    const payload = { eventId, qr: raw, capturedAtDevice };
+    if (choice !== 'REVIEW') {
+      if (!match?.photoDigest) throw new Error('Registered photo verification is unavailable.');
+      Object.assign(payload, { direction: choice, photoVerified: true, photoDigest: match.photoDigest });
+      const proof = await window.AttendigoOfflineAuthorizationStore?.signGateCapture?.(payload);
+      if (!proof) throw new Error('Offline authorization could not sign this capture. Reconnect or save for review.');
+      payload.proof = proof;
     }
-    await window.AttendigoOffline.enqueueForVerifiedClaims(current.claims,{type:'GATE_OBSERVATION',operationId:eventId,payload});
-    const who=match?.name||'Unlisted badge';
-    const msg=choice==='REVIEW'
-      ? 'Saved for review — '+who+'. No official attendance yet.'
-      : 'VERIFIED '+(choice==='TIME_IN'?'IN':'OUT')+' SAVED OFFLINE — '+who+'. Pending school confirmation.';
-    $('studentScanFeedback').textContent=msg;
-    $('studentScanFeedback').className='scanner-feedback is-success';
+    await window.AttendigoOffline.enqueueForVerifiedClaims(current.claims, { type: 'GATE_OBSERVATION', operationId: eventId, payload });
+    const who = match?.name || 'Unlisted badge';
+    const captureTime = offlineManilaTime(capturedAtDevice);
+    const msg = choice === 'REVIEW'
+      ? `Saved for review — ${who}${captureTime ? ` (${captureTime})` : ''}. No official attendance yet.`
+      : `VERIFIED ${choice === 'TIME_IN' ? 'IN' : 'OUT'} SAVED OFFLINE — ${who}${captureTime ? ` (${captureTime})` : ''}. Pending sync.`;
+    $('studentScanFeedback').textContent = msg;
+    $('studentScanFeedback').className = 'scanner-feedback is-success';
     showToast(msg);
-    return {eventId,match,message:msg};
+    void refreshNativeGateOfflineStatus();
+    return { eventId, match, message: msg };
+  }
+
+  async function refreshNativeGateOfflineStatus() {
+    const statusEl = $('nativeGateOfflineStatus');
+    if (!statusEl) return;
+    try {
+      const ctx = await resolveGateOfflineDirectory();
+      if (!ctx?.claims) { statusEl.textContent = 'Offline authorization not ready on this device.'; return; }
+      const snap = ctx.snapshot;
+      const syncedClock = snap?.syncedAt || snap?.generatedAt ? offlineManilaTime(snap.syncedAt || snap.generatedAt) : '';
+      const dirDate = snap?.data?.directory?.schoolDate || snap?.serverDate || null;
+      const isToday = dirDate === offlineManilaDateIso(Date.now());
+      const obIncluded = isToday && snap?.data?.directory?.authorizationCoverage?.obIncluded === true;
+      let pending = 0;
+      try {
+        const q = await window.AttendigoOffline?.snapshotForVerifiedClaims?.(ctx.claims);
+        pending = Number(q?.byType?.GATE_OBSERVATION || q?.waiting || 0);
+      } catch {}
+      const parts = [
+        isToday ? (syncedClock ? `Synced ${syncedClock}` : 'Synced today') : 'Snapshot outdated',
+        obIncluded ? 'OB/OOO cached' : 'OB/OOO not cached',
+        `${pending} queued`
+      ];
+      statusEl.textContent = parts.join(' · ');
+    } catch {
+      statusEl.textContent = '';
+    }
   }
 
   function ensureNativeGateOfflineControls() {
@@ -2454,13 +2879,16 @@ function coverageStatusLabel(status) {
       box.id = 'nativeGateOfflineBox';
       box.style.cssText = 'margin-top:12px;padding:12px;border:1px solid var(--ui-line,#cbd5e1);border-radius:12px;background:var(--ui-panel-soft,#f8fafc);';
       box.innerHTML =
-        '<p style="margin:0 0 8px;font-weight:700">Offline Gate Attendance</p>' +
-        '<p style="margin:0 0 8px;font-size:14px">Verify the cached identity photo and select the actual gate movement. Records are encrypted and synchronized when connected.</p>' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 6px">' +
+          '<p style="margin:0;font-weight:750">Offline Gate Attendance</p>' +
+          '<span id="nativeGateOfflineStatus" style="font-size:12px;color:var(--ui-muted,#475569);font-weight:600"></span>' +
+        '</div>' +
+        '<p style="margin:0 0 8px;font-size:13.5px;color:var(--ui-muted,#475569)">Scan a badge with the camera above or enter a badge ID below. Cached photos, OB/OOO approvals, and today\u2019s movements are checked locally and synced on reconnection.</p>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
           '<input type="text" id="nativeGateOfflineBadge" autocomplete="off" placeholder="Scan or enter badge ID (JHS:... or TCH:...)" aria-label="Offline gate badge ID" style="flex:1 1 240px;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--ui-line,#cbd5e1)">' +
           '<button type="button" id="nativeGateOfflineSubmit" class="primary-button" style="min-height:44px">Verify badge</button>' +
         '</div>' +
-        '<p id="nativeGateOfflinePreview" style="margin:8px 0 0;font-size:14px" role="status" aria-live="polite"></p>';
+        '<p id="nativeGateOfflinePreview" style="margin:8px 0 0;font-size:13.5px" role="status" aria-live="polite"></p>';
       panel.append(box);
       const input = box.querySelector('#nativeGateOfflineBadge');
       const submit = box.querySelector('#nativeGateOfflineSubmit');
@@ -2471,10 +2899,19 @@ function coverageStatusLabel(status) {
         const ctx = await resolveGateOfflineDirectory();
         const dir = ctx?.snapshot?.data?.directory || { learners: [], staff: [] };
         const match = [...(dir.learners || []), ...(dir.staff || [])].find(item => String(item.badge || '').toLowerCase() === val.toLowerCase());
-        if(input.value.trim()!==val)return;
-        preview.textContent = match
-          ? `${match.name} · ${match.kind === 'STUDENT' ? `${match.gradeLevel || ''} ${match.section || ''}`.trim() : (match.role || 'Staff')} · ${match.photoDataUrl ? 'Registered photo cached — tap Verify badge' : 'Photo not cached — review only'}`
-          : 'Badge not found in cached directory. Will be saved as an observation for server review.';
+        if (input.value.trim() !== val) return;
+        if (!match) {
+          preview.textContent = 'Badge not found in cached directory. Will be saved as an observation for server review.';
+          return;
+        }
+        const metaText = match.kind === 'STUDENT'
+          ? `${match.gradeLevel || ''} ${match.section || ''}`.trim()
+          : formatOfflineStaffMeta(match);
+        const obTag = match.kind === 'STAFF' && Array.isArray(match.obAuthorizations) && match.obAuthorizations.length
+          ? ` · Approved OB (${match.obAuthorizations.length})`
+          : '';
+        const photoTag = match.photoDataUrl ? 'Registered photo cached — tap Verify badge' : 'Photo not cached — review only';
+        preview.textContent = `${match.name} · ${metaText}${obTag} · ${photoTag}`;
       });
       submit.addEventListener('click', async () => {
         if (submit.disabled) return;
@@ -2491,6 +2928,7 @@ function coverageStatusLabel(status) {
       });
     }
     box.hidden = !isOffline;
+    if (isOffline) void refreshNativeGateOfflineStatus();
   }
 
   async function onStudentQrDecoded(decodedText) {
@@ -2535,7 +2973,14 @@ function coverageStatusLabel(status) {
       } catch (error) {
         if (!navigator.onLine || /failed to fetch|network|load failed/i.test(String(error?.message || ''))) {
           window.AttendigoConnectivity?.reportTransportFailure?.('GATE_TEACHER_LOOKUP');
-          try { await recordNativeOfflineGateObservation(raw); return; } catch {}
+          try { await recordNativeOfflineGateObservation(raw); return; }
+          catch (offlineErr) {
+            const msg = offlineErr?.message || error.message;
+            $('studentScanFeedback').textContent = msg;
+            $('studentScanFeedback').className = 'scanner-feedback is-error';
+            showScanErrorModal(msg, 'Offline verification unavailable');
+            return;
+          }
         }
         $('studentScanFeedback').textContent = error.message;
         $('studentScanFeedback').className = 'scanner-feedback is-error';
@@ -2562,7 +3007,14 @@ function coverageStatusLabel(status) {
     } catch (error) {
       if (isGateKeeper && (!navigator.onLine || /failed to fetch|network|load failed/i.test(String(error?.message || '')))) {
         window.AttendigoConnectivity?.reportTransportFailure?.('GATE_STUDENT_LOOKUP');
-        try { await recordNativeOfflineGateObservation(raw); return; } catch {}
+        try { await recordNativeOfflineGateObservation(raw); return; }
+        catch (offlineErr) {
+          const msg = offlineErr?.message || error.message;
+          $('studentScanFeedback').textContent = msg;
+          $('studentScanFeedback').className = 'scanner-feedback is-error';
+          showScanErrorModal(msg, 'Offline verification unavailable');
+          return;
+        }
       }
       $('studentScanFeedback').textContent = error.message;
       $('studentScanFeedback').className = 'scanner-feedback is-error';
@@ -3303,10 +3755,14 @@ function coverageStatusLabel(status) {
           const assignmentControl = canAssign && unassigned && !adjustment
             ? '<div class="weekly-assign-controls"><select data-weekly-teacher="' + esc(period.periodId) + '" aria-label="Choose teacher for ' + esc(period.periodName) + '"><option value="">Choose teacher</option>' + teacherChoices.map(teacher => '<option value="' + esc(teacher.userId) + '">' + esc(teacher.displayName) + '</option>').join('') + '</select><button type="button" class="primary-button compact-button" data-weekly-assign="' + esc(period.periodId) + '">Assign</button></div>'
             : '';
+          const catPill = period.subjectCategory === 'LEARNING_INTERVENTION'
+            ? ' <span class="subject-category-pill" data-category="LEARNING_INTERVENTION">Learning Intervention</span>'
+            : period.subjectCategory === 'GUIDANCE_PROGRAM'
+            ? ' <span class="subject-category-pill" data-category="GUIDANCE_PROGRAM">Guidance Program</span>' : '';
           return '<article class="weekly-schedule-card' + (unassigned ? ' is-unassigned' : '') +
             (adjustment ? ' is-adjusted' : '') + (period.cancelled ? ' is-cancelled' : '') + '">' +
             '<div class="weekly-card-time">' + esc(period.startTime || '—') + '–' + esc(period.endTime || '—') + '</div>' +
-            '<strong>' + esc(period.subjectName || period.periodName || 'Class schedule') + '</strong>' +
+            '<strong>' + esc(period.subjectName || period.periodName || 'Class schedule') + '</strong>' + catPill +
             '<span class="weekly-card-class">' + esc(period.gradeLevel || '—') + ' · ' + esc(period.section || 'All sections') + '</span>' +
             '<span>' + esc(period.periodName || 'Schedule block') + (period.classroom ? ' · ' + esc(period.classroom) : '') + '</span>' +
             '<span class="weekly-card-teacher' + (unassigned ? ' is-unassigned' : '') + '">' +
@@ -3334,6 +3790,10 @@ function coverageStatusLabel(status) {
             ? window.AttendigoScheduleRelationships.compactLabel(teacherRelationship(period))
             : '';
           const advisoryTag = isAdvisoryActivity(period) ? 'Advisory / Homeroom activity' : '';
+          const catPill = period.subjectCategory === 'LEARNING_INTERVENTION'
+            ? ' <span class="subject-category-pill" data-category="LEARNING_INTERVENTION">Learning Intervention</span>'
+            : period.subjectCategory === 'GUIDANCE_PROGRAM'
+            ? ' <span class="subject-category-pill" data-category="GUIDANCE_PROGRAM">Guidance Program</span>' : '';
           const actions = manage ? '<div class="schedule-row-actions">'+
             '<button type="button" class="outline-button compact-button" data-edit-period="'+esc(period.periodId)+'">Edit regular</button>'+
             (date >= dataSchoolDate() ? '<button type="button" class="outline-button compact-button" data-open-adjustment="'+esc(period.periodId)+'" data-adjustment-date="'+esc(date)+'">Change date</button>' : '')+
@@ -3341,7 +3801,7 @@ function coverageStatusLabel(status) {
           return '<tr><td>'+esc(names[day]+' '+(date||''))+'</td>'+
             '<td>'+esc((period.startTime||'—')+'–'+(period.endTime||'—'))+
             (period.adjustment && !period.cancelled && (period.startTime!==period.regularStartTime || period.endTime!==period.regularEndTime) ? '<small class="schedule-day-caption">Regular: '+esc(period.regularStartTime+'–'+period.regularEndTime)+'</small>' : '')+'</td>'+
-            '<td>'+esc(period.subjectName||period.periodName||'Class')+'</td>'+
+            '<td>'+esc(period.subjectName||period.periodName||'Class')+catPill+'</td>'+
             '<td>'+esc(String(period.gradeLevel||'—')+' · '+String(period.section||'All sections'))+
             (compactRelationship?'<small class="schedule-day-caption tt-list-compact-role">'+esc(compactRelationship)+'</small>':'')+
             (advisoryTag?'<small class="schedule-day-caption">'+esc(advisoryTag)+'</small>':'')+'</td>'+
@@ -3502,14 +3962,20 @@ function coverageStatusLabel(status) {
       const emptyRow = (columns, message) => `<tr><td colspan="${columns}" class="empty-cell">${message}</td></tr>`;
 
       if ($('myAdvisoryScheduleRows')) {
-        $('myAdvisoryScheduleRows').innerHTML = advisoryPeriods.length ? advisoryPeriods.map(period => `
+        $('myAdvisoryScheduleRows').innerHTML = advisoryPeriods.length ? advisoryPeriods.map(period => {
+          const catPill = period.subjectCategory === 'LEARNING_INTERVENTION'
+            ? ' <span class="subject-category-pill" data-category="LEARNING_INTERVENTION">Learning Intervention</span>'
+            : period.subjectCategory === 'GUIDANCE_PROGRAM'
+            ? ' <span class="subject-category-pill" data-category="GUIDANCE_PROGRAM">Guidance Program</span>' : '';
+          return `
           <tr>
-            <td><strong>${esc(period.subjectName || '—')}</strong></td>
+            <td><strong>${esc(period.subjectName || '—')}</strong>${catPill}</td>
             <td>${esc(period.periodName || '—')}</td>
             <td>${esc(timeLabel(period))}</td>
             <td>${esc(period.classroom || '—')}</td>
             <td>${esc(String(period.assignedTeacherUserId || '') === String(user.userId || '') ? 'You' : (period.assignedTeacherName || 'Unassigned'))}</td>
-          </tr>`).join('') : emptyRow(5, 'No subject schedules have been added to your advisory section yet.');
+          </tr>`;
+        }).join('') : emptyRow(5, 'No subject schedules have been added to your advisory section yet.');
       }
 
       $('scheduleScopeText').textContent = hasAdviserRole
@@ -3533,9 +3999,13 @@ function coverageStatusLabel(status) {
           ? `<div class="schedule-quick-assign"><select data-list-teacher="${esc(period.periodId)}" aria-label="Subject Teacher for ${esc(period.periodName)}"><option value="">Choose teacher</option>${matchingTeachers.map(teacher => '<option value="' + esc(teacher.userId) + '">' + esc(teacher.displayName) + '</option>').join('')}</select><button type="button" class="primary-button compact-button" data-list-assign="${esc(period.periodId)}">Assign</button></div>`
           : '<button type="button" class="outline-button compact-button" data-go-add-teacher>＋ Add Subject Teacher</button>';
         const deleteAction = canEditPeriod ? `<div class="schedule-row-actions">${inlineAssign}<button type="button" class="outline-button compact-button" data-edit-period="${esc(period.periodId)}">Edit</button><button type="button" class="outline-button compact-button danger-button" data-delete-period="${esc(period.periodId)}">Delete</button></div>` : '—';
+        const catPill = period.subjectCategory === 'LEARNING_INTERVENTION'
+          ? ' <span class="subject-category-pill" data-category="LEARNING_INTERVENTION">Learning Intervention</span>'
+          : period.subjectCategory === 'GUIDANCE_PROGRAM'
+          ? ' <span class="subject-category-pill" data-category="GUIDANCE_PROGRAM">Guidance Program</span>' : '';
         return `<tr>
           ${selection}<td data-label="Schedule"><strong>${esc(period.periodName)}</strong>${period.scheduleType === 'ADVISORY' ? '<small class="schedule-activity-label">Advisory / Homeroom</small>' : period.scheduleType === 'OTHER' ? '<small class="schedule-activity-label">Special class</small>' : ''}</td>
-          <td data-label="Subject">${esc(period.subjectName || '—')}</td>
+          <td data-label="Subject">${esc(period.subjectName || '—')}${catPill}</td>
           <td data-label="Department">${esc(period.departmentName || 'Unassigned')}</td>
           <td data-label="Grade">${esc(period.gradeLevel)}</td>
           <td data-label="Section">${esc(period.section || 'All sections')}</td>
@@ -8577,8 +9047,9 @@ let teacherActionMenuListenersInstalled = false;
         : '';
       const result = await api('/api/subjects' + query);
       const subjects = result.subjects || [];
+      const catSuffix = cat => cat === 'LEARNING_INTERVENTION' ? ' · Learning Intervention' : cat === 'GUIDANCE_PROGRAM' ? ' · Guidance Program' : '';
       select.innerHTML = '<option value="">Select subject</option>' +
-        subjects.map(item => '<option value="' + esc(item.subjectId) + '">' + esc(item.subjectName) + '</option>').join('');
+        subjects.map(item => '<option value="' + esc(item.subjectId) + '">' + esc(item.subjectName + catSuffix(item.subjectCategory)) + '</option>').join('');
       if (preferredSubjectId && subjects.some(item => String(item.subjectId) === String(preferredSubjectId))) {
         select.value = preferredSubjectId;
       }

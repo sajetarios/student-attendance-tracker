@@ -580,6 +580,15 @@
       }
     }
 
+    const activityIcons = {
+      pulse: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="12" width="4" height="8" rx="1"/><rect x="10" y="7" width="4" height="13" rx="1"/><rect x="17" y="4" width="4" height="16" rx="1"/></svg>',
+      confidence: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 12 16 8"/><path d="M8 15h8"/></svg>',
+      cloud: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>',
+      parking: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+      brain: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>',
+      flash: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>'
+    };
+
     function activityDetail(activity) {
         const key = activity.id + ':' + activity.round;
         const isCloud = activity.kind === 'cloud';
@@ -592,11 +601,13 @@
           ? `<div class="cla-student-choices">${options.map((choice, index) => `<button type="button" class="ui-action ui-button-secondary" data-choice="${index}">${activity.kind === 'pulse' ? choices[index] + '. ' : ''}${esc(choice)}</button>`).join('')}</div>`
           : `<form class="cla-student-response"><label><span>${activity.kind === 'parking' ? 'Ask a question' : activity.kind === 'cloud' ? 'Your word or short phrase' : 'Your answer'}</span>
             <input name="answer" required maxlength="${activity.kind === 'parking' ? 240 : activity.kind === 'cloud' ? 48 : 100}" value="${esc(drafts.get(key))}"></label><button type="submit" class="ui-action ui-button-primary">${activity.kind === 'parking' ? 'Pin anonymously' : 'Submit'}</button></form>`;
+        const publishedBars = activity.revealed && Array.isArray(activity.counts) && activity.choices ? bars(activity) : '';
         return `<article class="cla-student-activity" data-activity="${esc(key)}">
-          <div class="cla-student-meta"><strong>${esc(titles[activity.kind])}</strong><span>${esc(activity.teacherName)}</span></div>
+          <div class="cla-student-meta"><strong>${esc(titles[activity.kind])}</strong><span>${esc([activity.teacherName, activity.subjectName].filter(Boolean).join(' · '))}</span></div>
           <p class="cla-student-prompt">${esc(activity.prompt)}</p>
           ${activity.open && ['brain','flash'].includes(activity.kind) ? timer(activity.endsAt) : ''}
-          ${activity.revealed && activity.answer ? `<p><strong>Answer</strong> ${esc(activity.answer)}</p>` : ''}
+          ${activity.revealed && activity.answer ? `<p class="cla-reveal"><strong>Answer</strong> ${esc(activity.answer)}</p>` : ''}
+          ${publishedBars}
           ${activity.kind === 'parking' ? '<p>Ask anonymously. Your teacher reviews each question before it appears on the class board.</p>' : ''}
           ${form}${activity.kind === 'parking' ? questionBoard(activity.questions || []) : ''}${isCloud ? `<p class="cla-received" aria-live="polite">
             ${cloudMax === Infinity ? `${cloudCount} idea${cloudCount === 1 ? '' : 's'} shared · Add another idea when ready`
@@ -605,16 +616,43 @@
     }
 
     function render() {
-      const cards = activities.map(a => `<article class="cla-student-activity"><strong>${esc(titles[a.kind])}</strong><p>${esc(a.prompt)}</p>
-        <button class="ui-action ui-button-primary" data-open="${esc(a.id)}">${a.submitted && a.kind !== 'cloud' && a.kind !== 'parking' || !a.open ? 'View activity' : actions[a.kind]}</button></article>`).join('') || '<p>No live activities for your class right now.</p>';
+      const visibleActivities = activities.filter(a => a.open || a.revealed);
+      const activeCount = visibleActivities.filter(a => a.open).length;
+      try {
+        window.dispatchEvent(new CustomEvent('attendigo:live-activities-updated', { detail: { activeCount, totalCount: visibleActivities.length } }));
+      } catch {}
+      const cards = visibleActivities.map(a => {
+        const isDone = (a.submitted && a.kind !== 'cloud' && a.kind !== 'parking') || !a.open;
+        const ctaLabel = a.revealed ? 'View results' : isDone ? 'View activity' : 'Join Activity';
+        const iconMarkup = activityIcons[a.kind] || activityIcons.flash;
+        const subjectBadge = a.subjectName ? `<span class="cla-subject-chip">${esc(a.subjectName)}</span>` : '';
+        const statusChip = a.open
+          ? '<span class="cla-live-chip"><i aria-hidden="true"></i>Live Now</span>'
+          : '<span class="cla-subject-chip">Results Published</span>';
+        return `<article class="cla-student-activity${a.open ? ' is-live' : ''}">
+          <div class="cla-card-head">
+            <span class="cla-card-icon" aria-hidden="true">${iconMarkup}</span>
+            <div class="cla-card-title-block">
+              <div class="cla-card-badges">${statusChip}${subjectBadge}</div>
+              <strong>${esc(titles[a.kind] || 'Classroom Activity')}</strong>
+              ${a.teacherName ? `<span class="cla-card-teacher">${esc(a.teacherName)}</span>` : ''}
+            </div>
+          </div>
+          <p class="cla-card-prompt">${esc(a.prompt)}</p>
+          <div class="cla-card-footer">
+            ${a.open && ['brain','flash'].includes(a.kind) ? timer(a.endsAt) : '<span></span>'}
+            <button type="button" class="cla-join-btn${isDone ? ' is-secondary' : ''}" data-open="${esc(a.id)}">${esc(ctaLabel)}</button>
+          </div>
+        </article>`;
+      }).join('') || `<div class="cla-empty-state"><span class="cla-empty-icon" aria-hidden="true">${activityIcons.flash}</span><div><strong>No live activities right now</strong><span>When your teacher starts a poll, flash review, or word cloud, it will appear here automatically.</span></div></div>`;
       if (body.dataset.cards !== cards) { body.innerHTML = cards; body.dataset.cards = cards; }
-      const activity = activities.find(a => a.id === selected);
+      const activity = visibleActivities.find(a => a.id === selected);
       if (activity) {
         const markup = activityDetail(activity);
         if (detailHtml !== markup) {
           const focused = document.activeElement;
-          const cursor = focused.name === 'answer' ? focused.selectionStart : null;
-          const choice = focused.dataset.choice;
+          const cursor = focused?.name === 'answer' ? focused.selectionStart : null;
+          const choice = focused?.dataset?.choice;
           detail.innerHTML = markup;
           detailHtml = markup;
           if (cursor !== null) {

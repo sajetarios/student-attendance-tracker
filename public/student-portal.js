@@ -6,7 +6,59 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   let currentUser = null;
   let profile = null;
+  let toastTimer = null;
 
+  function toTitleWord(word) {
+    const clean = String(word || '');
+    if (!clean) return '';
+    if (/^[IVXLCDM]{2,}$/.test(clean) || /^(Jr\.?|Sr\.?)$/i.test(clean)) {
+      return clean.length <= 3 && /^jr\.?$/i.test(clean) ? 'Jr.' : /^sr\.?$/i.test(clean) ? 'Sr.' : clean;
+    }
+    return clean.split(/(-|')/).map(part => {
+      if (part === '-' || part === "'") return part;
+      return part.charAt(0).toLocaleUpperCase() + part.slice(1).toLocaleLowerCase();
+    }).join('');
+  }
+  function titleCaseIfCaps(value) {
+    const raw = String(value || '').trim().replace(/\s+/g, ' ');
+    if (!raw) return '';
+    const isAllCaps = raw === raw.toLocaleUpperCase() && raw !== raw.toLocaleLowerCase();
+    if (!isAllCaps) return raw;
+    return raw.split(' ').map(toTitleWord).join(' ');
+  }
+  function formatNaturalName(fullName) {
+    const raw = String(fullName || '').trim().replace(/\s+/g, ' ');
+    if (!raw) return 'Student';
+    const comma = raw.indexOf(',');
+    if (comma > 0) {
+      const surname = titleCaseIfCaps(raw.slice(0, comma));
+      const given = titleCaseIfCaps(raw.slice(comma + 1));
+      if (surname && given) return `${given} ${surname}`;
+    }
+    return titleCaseIfCaps(raw);
+  }
+  function formatGreetingName(fullName) {
+    const raw = String(fullName || '').trim().replace(/\s+/g, ' ');
+    if (!raw) return 'Student';
+    const comma = raw.indexOf(',');
+    let given = comma > 0 ? raw.slice(comma + 1).trim() : raw.split(' ')[0];
+    given = titleCaseIfCaps(given);
+    // Trim a trailing single-letter middle initial (e.g. "Juan M." -> "Juan") for a friendly greeting.
+    const parts = given.split(' ').filter(Boolean);
+    if (parts.length > 1 && /^[A-Za-z]\.?$/.test(parts[parts.length - 1])) {
+      parts.pop();
+    }
+    return parts.join(' ') || formatNaturalName(raw);
+  }
+
+  function showToast(message) {
+    const toast = $('studentToast');
+    if (!toast || !message) return;
+    toast.textContent = String(message);
+    toast.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.hidden = true; }, 3800);
+  }
 
   function clearSession() {
     window.AttendigoOfflineAccount?.clear();
@@ -69,12 +121,13 @@
       if(date!=='ALL' && dayKey(record)!==(date==='LATEST'?latest:date))return false;
       if(scope!=='ALL' && record.scope!==scope)return false;
       if(subject!=='ALL' && (record.scope!=='CLASS'||subjectKey(record)!==subject))return false;
-      const terms=[record.schoolDate,formatDate(record.schoolDate),formatTime(record.occurredAt),record.scope==='SCHOOL'?'school gate':'subject class',record.subjectName,record.periodName,record.eventType,eventLabel(record),record.late?'late':'accepted'].join(' ').toLocaleLowerCase();
+      const terms=[record.schoolDate,formatDate(record.schoolDate),formatTime(record.occurredAt),record.scope==='SCHOOL'?'school gate':'subject class',record.subjectName,record.periodName,record.eventType,eventLabel(record),record.late?'late':'accepted',record.late?'late':'present',record.status||'',record.syncStatus||''].join(' ').toLocaleLowerCase();
       return terms.includes(search.trim().toLocaleLowerCase());
     });
   }
   function updateHistoryFilters(){
     const date=$('studentAttendanceDate'),subject=$('studentAttendanceSubject');
+    if(!date||!subject)return;
     const previousDate=date.value||'LATEST',previousSubject=subject.value||'ALL';
     const dates=[...new Set(attendanceRecords.map(dayKey).filter(Boolean))].sort().reverse();
     const subjects=[...new Set(attendanceRecords.filter(r=>r.scope==='CLASS').map(subjectKey))].sort((a,b)=>a.localeCompare(b));
@@ -83,78 +136,331 @@
     subject.replaceChildren(new Option('All subjects','ALL'),...subjects.map(name=>new Option(name,name)));
     subject.value=['ALL',...subjects].includes(previousSubject)?previousSubject:'ALL';
   }
+  function statusMeta(record) {
+    const raw = String(record.status || record.syncStatus || '').toUpperCase();
+    if (raw === 'ABSENT') return { label: 'Absent', cls: 'is-absent' };
+    if (raw === 'EXCUSED') return { label: 'Excused', cls: 'is-excused' };
+    if (raw === 'PENDING') return { label: 'Pending', cls: 'is-pending' };
+    if (raw === 'CANCELLED' || raw === 'CANCELED') return { label: 'Cancelled', cls: 'is-cancelled' };
+    if (record.late || raw === 'LATE') return { label: 'Late', cls: 'is-late' };
+    return { label: 'Present', cls: '' };
+  }
+  function relativeDayTag(isoDate) {
+    try {
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
+      if (isoDate === today) return 'Today';
+      const y = new Date(Date.now() - 86400000);
+      const yesterday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(y);
+      if (isoDate === yesterday) return 'Yesterday';
+    } catch {}
+    return '';
+  }
+  function updateFilterCountBadge() {
+    const badge = $('studentFilterActiveCount');
+    if (!badge) return;
+    let active = 0;
+    if (($('studentAttendanceScopeFilter')?.value || 'ALL') !== 'ALL') active++;
+    if (($('studentAttendanceSubject')?.value || 'ALL') !== 'ALL') active++;
+    badge.textContent = String(active);
+    badge.hidden = active === 0;
+  }
+  const classIconSvg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>';
+  const gateIconSvg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16"/><path d="M2 21h20M9 9h6M9 13h6"/></svg>';
+  const chevronSvg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+
   function renderAttendance() {
-    const scope=$('studentAttendanceScopeFilter').value||'ALL';
-    const subject=$('studentAttendanceSubject');
+    const scopeEl=$('studentAttendanceScopeFilter'), subject=$('studentAttendanceSubject');
+    if(!scopeEl||!subject)return;
+    const scope=scopeEl.value||'ALL';
     subject.disabled=scope==='SCHOOL';
     if(subject.disabled)subject.value='ALL';
-    const records=filterAttendance(attendanceRecords,{search:$('studentAttendanceSearch').value,scope,subject:subject.value||'ALL',date:$('studentAttendanceDate').value||'LATEST'});
+    updateFilterCountBadge();
+    const records=filterAttendance(attendanceRecords,{search:$('studentAttendanceSearch')?.value||'',scope,subject:subject.value||'ALL',date:$('studentAttendanceDate')?.value||'LATEST'});
     const days=groupAttendance(records);
     const totalPages=Math.max(1,Math.ceil(days.length/HISTORY_DAYS_PER_PAGE));
     historyPage=Math.min(historyPage,totalPages-1);
     const visible=days.slice(historyPage*HISTORY_DAYS_PER_PAGE,(historyPage+1)*HISTORY_DAYS_PER_PAGE);
     const host=$('studentAttendanceRows');
+    if(!host)return;
     const opened=new Set([...host.querySelectorAll('details[open]')].map(node=>node.dataset.historyKey));
     host.innerHTML=visible.length?visible.map(day=>{
       const count=day.groups.reduce((sum,g)=>sum+g.records.length,0);
-      return `<section class="student-history-day"><h3>${esc(formatDate(day.date))}<span>${count} accepted event${count===1?'':'s'}</span></h3><div class="student-history-groups">${day.groups.map(group=>{
+      const tag=relativeDayTag(day.date);
+      return `<section class="student-history-day"><h3><span class="student-history-day-left">${esc(formatDate(day.date))}${tag?`<span class="student-history-day-tag">${esc(tag)}</span>`:''}</span><span>${count} accepted event${count===1?'':'s'}</span></h3><div class="student-history-groups">${day.groups.map(group=>{
         const late=group.records.filter(r=>r.late).length;
+        const primaryStatus=late?{label:late>1?late+' late':'Late',cls:'is-late'}:statusMeta(group.records[0]);
         const key=JSON.stringify([day.date,group.gate,group.name]);
-        return `<details class="student-history-group" data-history-key="${esc(key)}"${opened.has(key)?' open':''}><summary><div class="student-history-name"><strong>${esc(group.name)}</strong><small>${group.records.length} record${group.records.length===1?'':'s'} · Latest ${esc(formatTime(group.records[0].occurredAt))}</small></div><span class="student-history-status${late?' is-late':''}">${late?late+' late':'Accepted'}</span><span class="student-history-chevron" aria-hidden="true">⌄</span></summary><ul class="student-history-events">${group.records.map(r=>`<li><div><strong>${esc(eventLabel(r))}</strong>${r.periodName&&r.periodName!==group.name?`<small>${esc(r.periodName)}</small>`:''}</div><span>${esc(formatTime(r.occurredAt))}</span><small class="student-history-event-status">${r.late?'Late':'Accepted'}</small></li>`).join('')}</ul></details>`;
+        const latestTime=formatTime(group.records[0].occurredAt);
+        const areaCategory=!group.gate?group.records[0]?.subjectCategory:null;
+        const areaLabel=group.gate?'School gate':areaCategory==='LEARNING_INTERVENTION'?'Learning Intervention':areaCategory==='GUIDANCE_PROGRAM'?'Guidance Program':'Class';
+        return `<details class="student-history-group" data-area="${group.gate?'gate':'class'}" data-history-key="${esc(key)}"${opened.has(key)?' open':''}><summary><span class="student-history-kind-icon" aria-hidden="true">${group.gate?gateIconSvg:classIconSvg}</span><div class="student-history-name"><div class="student-history-title-line"><strong>${esc(group.name)}</strong><span class="student-area-pill"${areaCategory==='LEARNING_INTERVENTION'||areaCategory==='GUIDANCE_PROGRAM'?` data-category="${esc(areaCategory)}"`:''}>${esc(areaLabel)}</span></div><small>${group.records.length} record${group.records.length===1?'':'s'} · ${esc(latestTime)}</small></div><span class="student-history-time">${esc(latestTime)}</span><span class="student-history-status${primaryStatus.cls?' '+primaryStatus.cls:''}">${esc(primaryStatus.label)}</span><span class="student-history-chevron" aria-hidden="true">${chevronSvg}</span></summary><ul class="student-history-events">${group.records.map(r=>{const st=statusMeta(r);return `<li><div><strong>${esc(eventLabel(r))}</strong>${r.periodName&&r.periodName!==group.name?`<small>${esc(r.periodName)}</small>`:''}</div><span class="student-history-event-time">${esc(formatTime(r.occurredAt))}</span><span class="student-status-pill student-history-event-status${st.cls?' '+st.cls:''}">${esc(st.label)}</span></li>`;}).join('')}</ul></details>`;
       }).join('')}</div></section>`;
-    }).join(''):`<div class="student-history-empty"><strong>${attendanceRecords.length?'No matching records':'No attendance records yet'}</strong><p>${attendanceRecords.length?'Choose another date, subject, or attendance area.':'Verified school gate and class events will appear here when recorded.'}</p></div>`;
-    $('studentAttendanceDayStats').hidden=!records.length;
-    $('studentHistoryClassCount').textContent=String(days.reduce((sum,day)=>sum+day.groups.filter(g=>!g.gate).length,0));
-    $('studentHistoryLateCount').textContent=String(records.filter(r=>r.late).length);
-    $('studentHistoryGateCount').textContent=String(records.filter(r=>r.scope==='SCHOOL').length);
-    $('studentAttendancePages').hidden=totalPages<=1;
-    $('studentHistoryPrevious').disabled=historyPage===0;
-    $('studentHistoryNext').disabled=historyPage>=totalPages-1;
-    $('studentHistoryPageLabel').textContent='Page '+(historyPage+1)+' of '+totalPages;
+    }).join(''):`<div class="student-history-empty"><span class="student-history-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg></span><strong>${attendanceRecords.length?'No matching records':'No attendance records yet'}</strong><p>${attendanceRecords.length?'Try clearing your search or choosing another date or attendance area.':'Verified school gate and class attendance records will appear here once recorded.'}</p>${attendanceRecords.length?'<button type="button" class="outline-button student-history-reset" data-reset-history>Clear filters</button>':''}</div>`;
+    if($('studentAttendanceDayStats'))$('studentAttendanceDayStats').hidden=!records.length;
+    if($('studentHistoryClassCount'))$('studentHistoryClassCount').textContent=String(days.reduce((sum,day)=>sum+day.groups.filter(g=>!g.gate).length,0));
+    if($('studentHistoryLateCount'))$('studentHistoryLateCount').textContent=String(records.filter(r=>r.late).length);
+    if($('studentHistoryGateCount'))$('studentHistoryGateCount').textContent=String(records.filter(r=>r.scope==='SCHOOL').length);
+    if($('studentAttendancePages'))$('studentAttendancePages').hidden=totalPages<=1;
+    if($('studentHistoryPrevious'))$('studentHistoryPrevious').disabled=historyPage===0;
+    if($('studentHistoryNext'))$('studentHistoryNext').disabled=historyPage>=totalPages-1;
+    if($('studentHistoryPageLabel'))$('studentHistoryPageLabel').textContent='Page '+(historyPage+1)+' of '+totalPages;
     const count=$('studentAttendanceVisibleCount');
-    count.textContent=records.length?'Showing '+visible.reduce((sum,day)=>sum+day.groups.reduce((n,g)=>n+g.records.length,0),0)+' of '+records.length+' matching accepted events':'';
+    if(count)count.textContent=records.length?'Showing '+visible.reduce((sum,day)=>sum+day.groups.reduce((n,g)=>n+g.records.length,0),0)+' of '+records.length+' matching accepted events':'';
   }
+
+  function updateSummaryMetrics() {
+    const total = attendanceRecords.length;
+    const classCount = attendanceRecords.filter(record => record.scope === 'CLASS').length;
+    const gateCount = attendanceRecords.filter(record => record.scope === 'SCHOOL').length;
+    const lateCount = attendanceRecords.filter(record => Boolean(record.late)).length;
+    if ($('studentRecordCount')) $('studentRecordCount').textContent = String(total);
+    if ($('studentSubjectCount')) $('studentSubjectCount').textContent = String(classCount);
+    if ($('studentGateCount')) $('studentGateCount').textContent = String(gateCount);
+    if ($('studentLateCount')) $('studentLateCount').textContent = String(lateCount);
+  }
+
   async function loadAttendance() {
     const result = await api('/api/student/attendance');
     attendanceRecords = Array.isArray(result.attendance) ? result.attendance : [];
-    $('studentRecordCount').textContent = String(attendanceRecords.length);
-    $('studentSubjectCount').textContent = String(attendanceRecords.filter(record => record.scope === 'CLASS').length);
-    $('studentGateCount').textContent = String(attendanceRecords.filter(record => record.scope === 'SCHOOL').length);
+    updateSummaryMetrics();
     updateHistoryFilters();
     renderAttendance();
   }
+
+  function syncMenuAvatar() {
+    const main = $('userAvatar')?.querySelector?.('img');
+    const menu = $('studentMenuAvatar')?.querySelector?.('img');
+    if (main && menu && main.src) menu.src = main.src;
+  }
+
   function mountStudentPhoto() {
     try {
       window.ProfilePhotos?.mountSelf({token,role:'STUDENT',studentId:currentUser.studentId,container:'#studentProfilePhoto',displayName:currentUser.displayName});
-      const widget=$('studentProfilePhoto')?.querySelector('.my-photo-widget');
-      const note=widget?.querySelector('.my-photo-copy p');
+      const widget=$('studentProfilePhoto')?.querySelector?.('.my-photo-widget');
+      const note=widget?.querySelector?.('.my-photo-copy p');
       if(note)note.textContent='New photos require School Admin approval.';
-      const button=widget?.querySelector('.my-photo-copy button');
+      const button=widget?.querySelector?.('.my-photo-copy button');
       if(button)button.textContent='Request photo change';
     } catch {}
   }
+
+  function applyIdentityDisplay({ fullName, schoolName, studentId, gradeLevel, section }) {
+    const greetingName = formatGreetingName(fullName || currentUser?.displayName || 'Student');
+    const naturalFullName = formatNaturalName(fullName || currentUser?.displayName || 'Student');
+    const cleanSchool = schoolName || currentUser?.schoolName || 'STUDENT PORTAL';
+    const gradeSection = [gradeLevel, section].filter(Boolean).join(' · ');
+
+    if ($('studentSchoolLabel')) $('studentSchoolLabel').textContent = cleanSchool;
+    if ($('studentWelcome')) $('studentWelcome').textContent = `Welcome, ${greetingName}`;
+    if ($('studentProfileName')) $('studentProfileName').textContent = naturalFullName;
+    if ($('studentIdValue')) $('studentIdValue').textContent = studentId || '—';
+    if ($('studentGradeValue')) $('studentGradeValue').textContent = gradeLevel || '—';
+    if ($('studentSectionValue')) $('studentSectionValue').textContent = section || '—';
+    if ($('studentSchoolDetailValue')) $('studentSchoolDetailValue').textContent = titleCaseIfCaps(cleanSchool);
+
+    const headerPill = $('studentHeaderGradeSection');
+    if (headerPill) {
+      headerPill.textContent = gradeSection;
+      headerPill.hidden = !gradeSection;
+    }
+    if ($('studentMenuName')) $('studentMenuName').textContent = naturalFullName;
+    if ($('studentMenuTriggerName')) $('studentMenuTriggerName').textContent = greetingName;
+    if ($('studentMenuMeta')) {
+      $('studentMenuMeta').textContent = [gradeSection, studentId ? 'ID ' + studentId : ''].filter(Boolean).join(' · ') || 'Student Portal';
+    }
+  }
+
   async function loadProfile() {
     const data = await api('/api/student/profile');
     profile = data.student;
-    $('studentSchoolLabel').textContent = data.school?.schoolName || currentUser?.schoolName || 'STUDENT PORTAL';
-    $('studentWelcome').textContent = `Welcome, ${profile.fullName || currentUser?.displayName || 'Student'}`;
-    $('studentIdValue').textContent = profile.studentId || '—';
-    $('studentGradeValue').textContent = profile.gradeLevel || '—';
-    $('studentSectionValue').textContent = profile.section || '—';
+    applyIdentityDisplay({
+      fullName: profile.fullName,
+      schoolName: data.school?.schoolName,
+      studentId: profile.studentId,
+      gradeLevel: profile.gradeLevel,
+      section: profile.section
+    });
     const membership = await api('/api/special-programs/mine');
     const current = (membership.students || []).find(item => item.studentId === profile.studentId);
-    $('studentSpecialProgramValue').textContent = current?.programCode
-      ? current.programCode + ' — ' + current.programName : 'Not assigned for the active school year';
+    if ($('studentSpecialProgramValue')) {
+      $('studentSpecialProgramValue').textContent = current?.programCode
+        ? current.programCode + ' — ' + current.programName : 'Not assigned for the active school year';
+    }
   }
+
+  function updateConnectivityIndicators(explicitOnline) {
+    const online = typeof explicitOnline === 'boolean'
+      ? explicitOnline
+      : (window.AttendigoConnectivity ? window.AttendigoConnectivity.isOnline() : (typeof navigator !== 'undefined' ? navigator.onLine !== false : true));
+    const badge = $('studentQrModeBadge');
+    if (badge) {
+      if (badge.dataset) badge.dataset.mode = online ? 'online' : 'offline';
+      const label = badge.querySelector?.('span');
+      if (label) label.textContent = online ? 'Online ready' : 'Offline · Saves locally';
+    }
+  }
+
+  function syncPendingQueueVisuals() {
+    const pending = Math.max(0, Number($('studentQrPendingCount')?.textContent) || 0);
+    const review = Math.max(0, Number($('studentQrReviewCount')?.textContent) || 0);
+    const totalPending = pending + review;
+    if ($('studentQrPendingPill')) $('studentQrPendingPill').hidden = pending === 0;
+    if ($('studentQrReviewPill')) $('studentQrReviewPill').hidden = review === 0;
+    const panel = $('studentQrQueuePanel');
+    if (panel?.dataset) panel.dataset.hasPending = totalPending > 0 ? 'true' : 'false';
+    const summaryCard = $('studentPendingSummaryCard');
+    if (summaryCard) {
+      summaryCard.hidden = totalPending === 0;
+      if ($('studentPendingSummaryCount')) $('studentPendingSummaryCount').textContent = String(totalPending);
+    }
+    const historyNote = $('studentPendingHistoryNote');
+    if (historyNote) {
+      historyNote.hidden = totalPending === 0;
+      const text = $('studentPendingHistoryText');
+      if (text && totalPending > 0) {
+        text.textContent = `${totalPending} local scan${totalPending === 1 ? '' : 's'} waiting for server verification. Pending scans are separate from verified attendance.`;
+      }
+    }
+  }
+
+  function showCheckinConfirmation(detail = {}) {
+    const banner = $('studentQrConfirmation');
+    if (!banner) return;
+    const title = $('studentQrConfirmationTitle');
+    const sub = $('studentQrConfirmationDetail');
+    banner.classList?.toggle('is-pending', Boolean(detail.pending));
+    if (detail.pending) {
+      if (title) title.textContent = 'Scan saved for sync';
+      if (sub) sub.textContent = detail.message || 'Saved securely on this device. Will sync automatically when reconnected.';
+    } else if (detail.alreadyRecorded) {
+      if (title) title.textContent = 'Attendance already recorded';
+      if (sub) sub.textContent = detail.message || 'Your check-in for this class is already on file — duplicate prevented.';
+    } else {
+      if (title) title.textContent = detail.status ? `Attendance confirmed (${detail.status})` : 'Attendance confirmed';
+      if (sub) sub.textContent = detail.message || `Recorded at ${formatTime(new Date().toISOString())}`;
+    }
+    banner.hidden = false;
+  }
+
+  function closeAccountMenu() {
+    const trigger = $('studentAccountTrigger');
+    const dropdown = $('accountDropdown');
+    if (dropdown) dropdown.hidden = true;
+    trigger?.setAttribute?.('aria-expanded', 'false');
+  }
+
+  function setupInteractiveControls() {
+    const trigger = $('studentAccountTrigger');
+    const dropdown = $('accountDropdown');
+    if (trigger && dropdown) {
+      trigger.addEventListener?.('click', event => {
+        event?.stopPropagation?.();
+        const opening = dropdown.hidden;
+        dropdown.hidden = !opening;
+        trigger.setAttribute?.('aria-expanded', String(opening));
+      });
+      document.addEventListener?.('click', event => {
+        if (!dropdown.hidden && !event?.target?.closest?.('.student-account-menu')) closeAccountMenu();
+      });
+      document.addEventListener?.('keydown', event => {
+        if (event?.key === 'Escape' && !dropdown.hidden) {
+          closeAccountMenu();
+          trigger.focus?.();
+        }
+      });
+    }
+
+    $('studentMenuSync')?.addEventListener('click', () => {
+      closeAccountMenu();
+      $('connectionStatus')?.click();
+    });
+
+    const filterToggle = $('studentHistoryFilterToggle');
+    const advancedFilters = $('studentHistoryAdvancedFilters');
+    if (filterToggle && advancedFilters) {
+      filterToggle.addEventListener('click', () => {
+        const open = advancedFilters.classList.toggle('is-open');
+        filterToggle.setAttribute('aria-expanded', String(open));
+      });
+    }
+
+    $('studentAttendanceRows')?.addEventListener('click', event => {
+      if (!event.target.closest?.('[data-reset-history]')) return;
+      if ($('studentAttendanceDate')) $('studentAttendanceDate').value = 'ALL';
+      if ($('studentAttendanceScopeFilter')) $('studentAttendanceScopeFilter').value = 'ALL';
+      if ($('studentAttendanceSubject')) $('studentAttendanceSubject').value = 'ALL';
+      if ($('studentAttendanceSearch')) $('studentAttendanceSearch').value = '';
+      historyPage = 0;
+      renderAttendance();
+    });
+
+    $('studentBottomScanBtn')?.addEventListener('click', () => {
+      const scanBtn = $('studentScanQr');
+      if (scanBtn && !scanBtn.disabled) {
+        $('studentQrEntryCard')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        scanBtn.click();
+      } else {
+        $('studentQrEntryCard')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      }
+    });
+
+    const navLinks = typeof document.querySelectorAll === 'function' ? [...document.querySelectorAll('[data-student-nav]')] : [];
+    for (const link of navLinks) {
+      link.addEventListener('click', () => {
+        const key = link.dataset.studentNav;
+        for (const other of navLinks) {
+          if (other.dataset.studentNav === key) other.setAttribute('aria-current', 'page');
+          else other.removeAttribute('aria-current');
+        }
+      });
+    }
+
+    if (typeof MutationObserver === 'function') {
+      const avatarNode = $('userAvatar');
+      if (avatarNode) {
+        new MutationObserver(syncMenuAvatar).observe(avatarNode, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
+      }
+      for (const id of ['studentQrPendingCount', 'studentQrReviewCount']) {
+        const node = $(id);
+        if (node) new MutationObserver(syncPendingQueueVisuals).observe(node, { childList: true, characterData: true, subtree: true });
+      }
+    }
+
+    window.addEventListener('online', () => updateConnectivityIndicators(true));
+    window.addEventListener('offline', () => updateConnectivityIndicators(false));
+    window.addEventListener('attendigo:connectivity-changed', event => {
+      updateConnectivityIndicators(typeof event?.detail?.online === 'boolean' ? event.detail.online : undefined);
+    });
+    window.addEventListener('attendigo:live-activities-updated', event => {
+      const count = Number(event?.detail?.activeCount || 0);
+      if ($('studentLiveNowBadge')) $('studentLiveNowBadge').hidden = count === 0;
+      if (typeof document.querySelectorAll === 'function') {
+        document.querySelectorAll('.student-nav-live-dot').forEach(dot => { dot.hidden = count === 0; });
+      }
+    });
+    updateConnectivityIndicators();
+    syncPendingQueueVisuals();
+  }
+
   async function refresh() {
-    if($('studentRefresh').disabled)return;
-    $('studentRefresh').disabled = true;
+    const btn = $('studentRefresh');
+    if (btn?.disabled) return;
+    if (btn) btn.disabled = true;
+    closeAccountMenu();
     document.dispatchEvent(new Event('attendigo:requests-changed'));
-    try { await Promise.all([loadProfile(),!currentUser?.mustChangePassword?loadAttendance():Promise.resolve()]); $('studentPortalFeedback').textContent = 'Information refreshed.'; }
-    catch (error) { $('studentPortalFeedback').textContent = error.message; }
-    finally { $('studentRefresh').disabled = false; }
+    try {
+      await Promise.all([loadProfile(), !currentUser?.mustChangePassword ? loadAttendance() : Promise.resolve()]);
+      if ($('studentPortalFeedback')) $('studentPortalFeedback').textContent = '';
+      showToast('Student portal refreshed.');
+    } catch (error) {
+      if ($('studentPortalFeedback')) $('studentPortalFeedback').textContent = error.message;
+      showToast(error.message || 'Could not refresh right now.');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   }
-  $('studentPasswordForm').addEventListener('submit', async event => {
+
+  $('studentPasswordForm')?.addEventListener('submit', async event => {
     event.preventDefault();
     const saveBtn = $('studentSavePassword');
     if (saveBtn.disabled) return;
@@ -181,18 +487,31 @@
       } catch {}
       $('studentPasswordForm').reset();
       feedback.textContent = 'Password changed successfully.';
+      showToast('Password updated. Welcome to Attendigo!');
       await loadAttendance();
     } catch (error) { feedback.textContent = error.message; }
     finally { saveBtn.disabled = false; saveBtn.textContent = originalLabel; }
   });
-  window.addEventListener('student-class-attendance-recorded',()=>{void loadAttendance().catch(error=>{$('studentPortalFeedback').textContent=error.message;});});
-  const resetHistory=()=>{historyPage=0;renderAttendance();};
-  $('studentAttendanceSearch')?.addEventListener('input',resetHistory);
-  for(const id of ['studentAttendanceScopeFilter','studentAttendanceDate','studentAttendanceSubject'])$(id)?.addEventListener('change',resetHistory);
-  $('studentHistoryPrevious')?.addEventListener('click',()=>{historyPage=Math.max(0,historyPage-1);renderAttendance();});
-  $('studentHistoryNext')?.addEventListener('click',()=>{historyPage++;renderAttendance();});
-  $('studentRefresh').addEventListener('click', refresh);
-  $('studentLogout').addEventListener('click', async () => {
+
+  window.addEventListener('student-class-attendance-recorded', event => {
+    const detail = event?.detail || {};
+    showCheckinConfirmation(detail);
+    if (!detail.pending) {
+      showToast(detail.alreadyRecorded ? 'Attendance already recorded for this class.' : 'Class attendance confirmed!');
+      void loadAttendance().catch(error => { if ($('studentPortalFeedback')) $('studentPortalFeedback').textContent = error.message; });
+    } else {
+      showToast('Offline scan saved — will sync automatically.');
+    }
+    syncPendingQueueVisuals();
+  });
+
+  const resetHistory = () => { historyPage = 0; renderAttendance(); };
+  $('studentAttendanceSearch')?.addEventListener('input', resetHistory);
+  for (const id of ['studentAttendanceScopeFilter','studentAttendanceDate','studentAttendanceSubject']) $(id)?.addEventListener('change', resetHistory);
+  $('studentHistoryPrevious')?.addEventListener('click', () => { historyPage = Math.max(0, historyPage - 1); renderAttendance(); });
+  $('studentHistoryNext')?.addEventListener('click', () => { historyPage++; renderAttendance(); });
+  $('studentRefresh')?.addEventListener('click', refresh);
+  $('studentLogout')?.addEventListener('click', async () => {
     const btn = $('studentLogout');
     if (btn.disabled) return;
     btn.disabled = true;
@@ -200,36 +519,43 @@
     try { await api('/api/auth/logout', {method:'POST'}); } catch {}
     clearSession(); location.replace('/portal-login.html');
   });
+
   function hydrateFromOfflineContext(ctx) {
     const studentData = ctx?.snapshot?.data?.student || {};
     const school = ctx?.snapshot?.data?.school || {};
     const prof = studentData.profile || {};
     currentUser = ctx.user;
     profile = prof;
-    $('studentSchoolLabel').textContent = school.schoolName || currentUser?.schoolName || 'STUDENT PORTAL';
-    $('studentWelcome').textContent = `Welcome, ${prof.fullName || currentUser?.displayName || 'Student'}`;
-    $('studentIdValue').textContent = prof.studentId || currentUser?.studentId || '—';
-    $('studentGradeValue').textContent = prof.gradeLevel || '—';
-    $('studentSectionValue').textContent = prof.section || '—';
-    $('studentSpecialProgramValue').textContent = prof.specialProgramCode
-      ? prof.specialProgramCode + ' — ' + prof.specialProgramName
-      : 'Cached offline (reconnect for live details)';
+    applyIdentityDisplay({
+      fullName: prof.fullName,
+      schoolName: school.schoolName,
+      studentId: prof.studentId || currentUser?.studentId,
+      gradeLevel: prof.gradeLevel,
+      section: prof.section
+    });
+    if ($('studentSpecialProgramValue')) {
+      $('studentSpecialProgramValue').textContent = prof.specialProgramCode
+        ? prof.specialProgramCode + ' — ' + prof.specialProgramName
+        : 'Cached offline (reconnect for live details)';
+    }
     $('studentPasswordRequired').hidden = true;
     $('studentAttendanceSummary').hidden = false;
     $('studentAttendanceCard').hidden = false;
     attendanceRecords = Array.isArray(studentData.recentAttendance) ? studentData.recentAttendance : [];
-    $('studentRecordCount').textContent = String(attendanceRecords.length);
-    $('studentSubjectCount').textContent = String(attendanceRecords.filter(record => record.scope === 'CLASS').length);
-    $('studentGateCount').textContent = String(attendanceRecords.filter(record => record.scope === 'SCHOOL').length);
+    updateSummaryMetrics();
     updateHistoryFilters();
     renderAttendance();
     if (window.StudentClassQrScanner) window.StudentClassQrScanner.enable(currentUser);
+    updateConnectivityIndicators();
+    syncPendingQueueVisuals();
+    document.querySelector?.('.student-page')?.removeAttribute('data-loading');
     $('studentPortalFeedback').textContent = ctx.snapshot
       ? 'Offline mode — showing cached attendance records. Offline class QR scans save securely on this device.'
       : 'Offline mode — reconnect once to download your cached attendance records.';
   }
 
   async function init() {
+    setupInteractiveControls();
     let me;
     try {
       me = await api('/api/auth/me');
@@ -269,17 +595,23 @@
     const tasks = [loadProfile()];
     if (!currentUser.mustChangePassword) tasks.push(loadAttendance());
     const results = await Promise.allSettled(tasks);
+    document.querySelector?.('.student-page')?.removeAttribute('data-loading');
     const failed = results.find(result => result.status === 'rejected');
     if (failed) $('studentPortalFeedback').textContent = failed.reason?.message || 'Some dashboard information could not be loaded.';
   }
 
   window.addEventListener('attendigo:connectivity-restored', () => {
+    updateConnectivityIndicators();
     if (!currentUser || currentUser.mustChangePassword) return;
     void window.AttendigoOffline?.sync?.();
     void Promise.allSettled([loadProfile(), loadAttendance()]).then(() => {
-      $('studentPortalFeedback').textContent = '';
+      if ($('studentPortalFeedback')) $('studentPortalFeedback').textContent = '';
+      syncPendingQueueVisuals();
     });
   });
 
-  init().catch(error => { $('studentPortalFeedback').textContent = error.message || 'Could not load the Student Portal.'; });
+  init().catch(error => {
+    document.querySelector?.('.student-page')?.removeAttribute('data-loading');
+    if ($('studentPortalFeedback')) $('studentPortalFeedback').textContent = error.message || 'Could not load the Student Portal.';
+  });
 })();

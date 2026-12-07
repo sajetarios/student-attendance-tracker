@@ -38,8 +38,12 @@
    ui.items.innerHTML=subjects.length?subjects.map(s=>{
       const state=labels[s.status]?s.status:'PENDING';
       const confirmation=s.finalized?'Finalized subject register':s.source?'Attendance entered; awaiting finalization':'No finalized class record';
+      const catBadge=s.subjectCategory==='LEARNING_INTERVENTION'
+        ?' <span class="subject-category-pill" data-category="LEARNING_INTERVENTION">Learning Intervention</span>'
+        :s.subjectCategory==='GUIDANCE_PROGRAM'
+        ?' <span class="subject-category-pill" data-category="GUIDANCE_PROGRAM">Guidance Program</span>':'';
       return '<article class="parent-subject-item" role="listitem"><div>'+
-        '<h3>'+esc(s.subjectName)+'</h3><p>'+esc(t(s.startTime))+' – '+esc(t(s.endTime))+
+        '<h3>'+esc(s.subjectName)+catBadge+'</h3><p>'+esc(t(s.startTime))+' – '+esc(t(s.endTime))+
         ' · '+esc(s.periodName)+'</p><p>'+esc(descriptions[state])+'</p>'+
         '<p>'+esc(confirmation)+'</p></div>'+
         '<span class="parent-subject-status" data-state="'+esc(state)+'">'+esc(labels[state])+'</span></article>';

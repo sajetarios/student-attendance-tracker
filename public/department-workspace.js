@@ -170,15 +170,25 @@
     subjectPanel.setAttribute('aria-label', 'Manage department subjects');
     subjectPanel.innerHTML = `
       <div class="dh-insights-head"><div><h3>Manage Subjects</h3>
-        <p>Add or rename subjects in your assigned department. Existing class schedules and attendance remain unchanged.</p></div></div>
+        <p>Add, rename, or classify subjects in your assigned department. Existing class schedules and attendance remain unchanged.</p></div></div>
       <p id="dhSubjectStatus" role="status" aria-live="polite"></p>
       <form id="dhSubjectEditForm" class="dh-notice-form">
         <label>Existing subject<select name="subjectId" id="dhSubjectSelect" required></select></label>
         <label>New subject name<input name="subjectName" id="dhSubjectName" maxlength="120" required></label>
-        <div class="dh-notice-actions"><button type="submit" class="primary-button">Save subject name</button></div>
+        <label>Classification<select name="subjectCategory" id="dhSubjectCategory">
+          <option value="ACADEMIC_SUBJECT">Academic Subject</option>
+          <option value="LEARNING_INTERVENTION">Learning Intervention (e.g. ARAL)</option>
+          <option value="GUIDANCE_PROGRAM">Guidance Program (e.g. Homeroom Guidance)</option>
+        </select></label>
+        <div class="dh-notice-actions"><button type="submit" class="primary-button">Save subject changes</button></div>
       </form>
       <form id="dhSubjectAddForm" class="dh-notice-form">
-        <label>Add subject<input name="subjectName" maxlength="120" required placeholder="New department subject"></label>
+        <label>Add subject<input name="subjectName" id="dhSubjectAddName" maxlength="120" required placeholder="New department subject"></label>
+        <label>Classification<select name="subjectCategory" id="dhSubjectAddCategory">
+          <option value="ACADEMIC_SUBJECT">Academic Subject</option>
+          <option value="LEARNING_INTERVENTION">Learning Intervention (e.g. ARAL)</option>
+          <option value="GUIDANCE_PROGRAM">Guidance Program (e.g. Homeroom Guidance)</option>
+        </select></label>
         <div class="dh-notice-actions"><button type="submit" class="outline-button">Add subject</button></div>
       </form>`;
     // Keep subject management out of the Department Head dashboard.
@@ -208,7 +218,15 @@
     }
     close.addEventListener('click', () => dialog.close());
 
+    const catTag = cat => cat === 'LEARNING_INTERVENTION' ? ' · Learning Intervention' : cat === 'GUIDANCE_PROGRAM' ? ' · Guidance Program' : '';
     let ownDepartmentId = user.departmentId;
+    let cachedSubjects = [];
+    $('dhSubjectAddName')?.addEventListener('input', () => {
+      const detected = window.AttendigoSubjectClassification?.detectPolicyClassification?.($('dhSubjectAddName').value);
+      if (detected?.confidence === 'VERIFIED' && detected.category && $('dhSubjectAddCategory')) {
+        $('dhSubjectAddCategory').value = detected.category;
+      }
+    });
     async function loadSubjects() {
       const status = $('dhSubjectStatus');
       try {
@@ -221,16 +239,19 @@
         const response = await fetch('/api/subjects', { credentials: 'same-origin', cache: 'no-store' });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Cannot load subjects.');
+        cachedSubjects = data.subjects || [];
         const select = $('dhSubjectSelect');
         select.replaceChildren();
-        for (const subject of data.subjects || []) {
+        for (const subject of cachedSubjects) {
           const option = document.createElement('option');
           option.value = subject.subjectId;
-          option.textContent = subject.subjectName;
+          option.textContent = subject.subjectName + catTag(subject.subjectCategory);
           select.append(option);
         }
         const syncName = () => {
-          $('dhSubjectName').value = select.selectedOptions[0]?.textContent || '';
+          const current = cachedSubjects.find(s => String(s.subjectId) === String(select.value));
+          $('dhSubjectName').value = current?.subjectName || '';
+          if ($('dhSubjectCategory')) $('dhSubjectCategory').value = current?.subjectCategory || 'ACADEMIC_SUBJECT';
         };
         select.onchange = syncName;
         syncName();
@@ -244,14 +265,16 @@
       if (!form.reportValidity()) return;
       const button = form.querySelector('button[type="submit"]');
       const status = $('dhSubjectStatus');
-      const name = String(new FormData(form).get('subjectName') || '').trim();
+      const formData = new FormData(form);
+      const name = String(formData.get('subjectName') || '').trim();
+      const subjectCategory = String(formData.get('subjectCategory') || 'ACADEMIC_SUBJECT');
       button.disabled = true;
       try {
         const path = isAdd ? '/api/subjects' : '/api/subjects/' + encodeURIComponent($('dhSubjectSelect').value);
         const response = await fetch(path, {
           method: isAdd ? 'POST' : 'PATCH', credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(isAdd ? { departmentId: ownDepartmentId, subjectName: name } : { subjectName: name })
+          body: JSON.stringify(isAdd ? { departmentId: ownDepartmentId, subjectName: name, subjectCategory } : { subjectName: name, subjectCategory })
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'Could not save subject.');
@@ -272,7 +295,7 @@
             for (const subject of data.subjects || []) {
               const option = document.createElement('option');
               option.value = subject.subjectId;
-              option.textContent = subject.subjectName;
+              option.textContent = subject.subjectName + catTag(subject.subjectCategory);
               scheduleSelect.append(option);
             }
             scheduleSelect.disabled = !(data.subjects || []).length;
