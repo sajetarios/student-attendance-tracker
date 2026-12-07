@@ -779,7 +779,13 @@
         periodId: payload?.periodId || null,
         date: payload?.date || null,
         action: payload?.action || null,
-        marksCount: Array.isArray(payload?.marks) ? payload.marks.length : 0
+        marksCount: Array.isArray(payload?.marks) ? payload.marks.length : 0,
+        ...(type === 'GATE_OBSERVATION' ? {
+          gateBadge: payload?.qr || null,
+          gateDirection: payload?.direction || null,
+          capturedAtDevice: payload?.capturedAtDevice || null,
+          photoVerified: Boolean(payload?.photoVerified)
+        } : {})
       };
       items.push(item);
       if (type === 'MANUAL_MARKS' && payload?.periodId && payload?.date && Array.isArray(payload.marks)) {

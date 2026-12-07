@@ -212,6 +212,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
       };
 
       if (actor.role === 'GATE_KEEPER') {
+        const { deriveLeaveStatus, gateVisibleLeave } = require('./staff-approved-leave-status');
         const learners = await pool.query(
           `SELECT s.student_id AS "studentId", s.full_name AS "fullName", s.grade_level AS "gradeLevel",
                   s.section, s.qr_token AS "qrToken", s.photo_path AS "legacyPhotoPath",
@@ -224,6 +225,12 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         );
         const staff = await pool.query(
           `SELECT su.user_id AS "userId", su.display_name AS "displayName", su.role,
+                  su.teacher_designations AS "teacherDesignations",
+                  (SELECT d.department_name FROM school_departments d
+                    WHERE d.school_id=su.school_id AND d.department_id=su.department_id) AS department,
+                  su.teacher_status AS "legacyStatus",
+                  to_char(su.leave_start_date, 'YYYY-MM-DD') AS "legacyStart",
+                  to_char(su.expected_return_date, 'YYYY-MM-DD') AS "legacyEnd",
                   su.teacher_qr_token AS "qrToken", su.teacher_photo_path AS "legacyPhotoPath",
                   (su.teacher_photo_path IS NOT NULL OR EXISTS(SELECT 1 FROM official_profile_photos p
                     WHERE p.school_id=su.school_id AND p.subject_kind='STAFF' AND p.subject_id=su.user_id::text)) AS "hasPhoto"
@@ -233,16 +240,144 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
            ORDER BY su.display_name LIMIT 1000`,
           [actor.schoolId]
         );
+        // Same-day APPROVED OB/OOO authorizations only (strictly gate-visible projection).
+        const obRes = await pool.query(
+          `SELECT staff_user_id::text AS "staffUserId", request_id AS "requestId",
+                  starts_at AS "startsAt",
+                  CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at, completion_at) ELSE ends_at END AS "endsAt",
+                  status, purpose, destination
+           FROM staff_official_business_requests
+           WHERE school_id=$1 AND status='APPROVED'
+             AND starts_at < (($2::date + INTERVAL '1 day') AT TIME ZONE 'Asia/Manila')
+             AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at, completion_at) ELSE ends_at END) > ($2::date::timestamp AT TIME ZONE 'Asia/Manila')
+           ORDER BY starts_at, request_id`,
+          [actor.schoolId, today]
+        ).catch(() => null);
+        // Same-day active approved leaves (strictly gate-safe fields only; never medical/reason).
+        const leaveRes = await pool.query(
+          `SELECT staff_user_id::text AS "staffUserId",
+                  to_char(start_date, 'YYYY-MM-DD') AS "startDate",
+                  to_char(end_date, 'YYYY-MM-DD') AS "endDate",
+                  leave_session AS "leaveSession",
+                  approval_reference AS "approvalReference"
+           FROM staff_form48_approved_leaves
+           WHERE school_id=$1 AND revoked_at IS NULL
+             AND start_date <= $2::date AND end_date >= $2::date
+           ORDER BY start_date, end_date`,
+          [actor.schoolId, today]
+        ).catch(() => null);
+        // Same-day baseline verified physical gate movements for offline movement guidance.
+        const staffMovesRes = await pool.query(
+          `SELECT "staffUserId", "eventType", "occurredAt" FROM (
+             SELECT staff_user_id::text AS "staffUserId",
+                    CASE WHEN gate_direction='IN' THEN 'TIME_IN' ELSE 'TIME_OUT' END AS "eventType",
+                    occurred_at AS "occurredAt", event_id
+             FROM staff_attendance_events
+             WHERE school_id=$1 AND school_date=$2::date
+               AND event_kind='GATE_MOVEMENT' AND verification_status='VERIFIED'
+             UNION ALL
+             SELECT t.teacher_user_id::text AS "staffUserId",
+                    t.event_type AS "eventType", t.occurred_at AS "occurredAt", t.event_id
+             FROM teacher_gate_events t
+             WHERE t.school_id=$1 AND t.school_date=$2::date AND t.photo_verified=TRUE
+               AND NOT EXISTS (
+                 SELECT 1 FROM staff_attendance_events e
+                 WHERE e.school_id=t.school_id AND e.legacy_gate_event_id=t.event_id
+               )
+           ) movements ORDER BY "occurredAt", event_id`,
+          [actor.schoolId, today]
+        ).catch(() => null);
+        const learnerMovesRes = await pool.query(
+          `SELECT student_id AS "studentId", event_type AS "eventType", occurred_at_device AS "occurredAt"
+           FROM attendance_events
+           WHERE school_id=$1 AND school_date=$2::date
+             AND attendance_scope='SCHOOL' AND sync_status='ACCEPTED'
+           ORDER BY occurred_at_device, event_id`,
+          [actor.schoolId, today]
+        ).catch(() => null);
+
+        const obByStaff = new Map();
+        for (const row of obRes?.rows || []) {
+          if (row.status !== 'APPROVED') continue;
+          const key = String(row.staffUserId);
+          if (!obByStaff.has(key)) obByStaff.set(key, []);
+          obByStaff.get(key).push({
+            requestId: row.requestId,
+            startsAt: row.startsAt instanceof Date ? row.startsAt.toISOString() : row.startsAt,
+            endsAt: row.endsAt instanceof Date ? row.endsAt.toISOString() : row.endsAt,
+            status: 'APPROVED',
+            purpose: row.purpose || null,
+            destination: row.destination || null
+          });
+        }
+        const leaveByStaff = new Map();
+        for (const row of leaveRes?.rows || []) {
+          const key = String(row.staffUserId);
+          if (!leaveByStaff.has(key)) leaveByStaff.set(key, row);
+        }
+        const staffMovesById = new Map();
+        for (const row of staffMovesRes?.rows || []) {
+          const key = String(row.staffUserId);
+          if (!staffMovesById.has(key)) staffMovesById.set(key, []);
+          staffMovesById.get(key).push({
+            eventType: row.eventType,
+            occurredAt: row.occurredAt instanceof Date ? row.occurredAt.toISOString() : row.occurredAt
+          });
+        }
+        const learnerMovesById = new Map();
+        for (const row of learnerMovesRes?.rows || []) {
+          const key = String(row.studentId);
+          if (!learnerMovesById.has(key)) learnerMovesById.set(key, []);
+          learnerMovesById.get(key).push({
+            eventType: row.eventType,
+            occurredAt: row.occurredAt instanceof Date ? row.occurredAt.toISOString() : row.occurredAt
+          });
+        }
+
         data.directory = {
-          learners: learners.rows.map(r => ({
-            kind: 'STUDENT', id: r.studentId, name: r.fullName,
-            gradeLevel: r.gradeLevel, section: r.section,
-            badge: 'JHS:' + r.qrToken, hasPhoto: Boolean(r.hasPhoto)
-          })),
-          staff: staff.rows.map(r => ({
-            kind: 'STAFF', id: String(r.userId), name: r.displayName, role: r.role,
-            badge: 'TCH:' + r.qrToken, hasPhoto: Boolean(r.hasPhoto)
-          }))
+          schoolDate: today,
+          authorizationCoverage: {
+            obIncluded: obRes !== null,
+            leaveIncluded: leaveRes !== null,
+            movementsIncluded: staffMovesRes !== null && learnerMovesRes !== null
+          },
+          learners: learners.rows.map(r => {
+            const moves = learnerMovesById.get(String(r.studentId)) || [];
+            return {
+              kind: 'STUDENT', id: r.studentId, name: r.fullName,
+              gradeLevel: r.gradeLevel, section: r.section,
+              badge: 'JHS:' + r.qrToken, hasPhoto: Boolean(r.hasPhoto),
+              ...(moves.length ? { todayMovements: moves } : {})
+            };
+          }),
+          staff: staff.rows.map(r => {
+            const id = String(r.userId);
+            const ob = obByStaff.get(id) || [];
+            const officialLeave = leaveByStaff.get(id) || null;
+            const leave = leaveRes !== null
+              ? gateVisibleLeave(deriveLeaveStatus({
+                  schoolDate: today,
+                  startDate: officialLeave?.startDate || null,
+                  endDate: officialLeave?.endDate || null,
+                  leaveSession: officialLeave?.leaveSession || null,
+                  approvalReference: officialLeave?.approvalReference || null,
+                  legacyStatus: r.legacyStatus || null,
+                  legacyStart: r.legacyStart || null,
+                  legacyEnd: r.legacyEnd || null
+                }))
+              : null;
+            const activeLeave = leave && ['ACTIVE', 'ON_LEAVE_REVIEW'].includes(leave.status) ? leave : null;
+            const moves = staffMovesById.get(id) || [];
+            return {
+              kind: 'STAFF', id, name: r.displayName, role: r.role,
+              ...(r.department ? { department: r.department } : {}),
+              ...(Array.isArray(r.teacherDesignations) && r.teacherDesignations.length ? { teacherDesignations: r.teacherDesignations } : {}),
+              badge: 'TCH:' + r.qrToken, hasPhoto: Boolean(r.hasPhoto),
+              ...(ob.length ? { obAuthorizations: ob } : {}),
+              ...(activeLeave ? { leaveStatus: activeLeave } : {}),
+              ...(moves.length ? { todayMovements: moves } : {})
+            };
+          })
         };
         await require('./verified-offline-gate').addGatePhotos(pool,actor.schoolId,data.directory,learners.rows,staff.rows);
       } else if (actor.role === 'TEACHER') {
