@@ -520,7 +520,7 @@ test('frontend UI/UX, badges, and service worker asset parity cover all unified 
   for (const [name, html] of [['portal.html', portalHtml], ['parent-portal.html', parentHtml], ['student-portal.html', studentHtml]]) {
     assert.match(html, /\/subject-classification\.js\?v=1/, `${name} must load subject-classification.js?v=1`);
   }
-  assert.match(sw, /const CACHE = "attendigo-v563-aral-unified-classification"/);
+  assert.match(sw, /const CACHE = "attendigo-v564-aral-unified-classification"/);
   assert.match(sw, /"\/subject-classification\.js\?v=1"/);
   assert.match(sw, /'\/subject-classification\.js'/);
   assert.match(lifecycle, /\/subject-classification\.js\?v=1/);

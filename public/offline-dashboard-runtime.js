@@ -650,6 +650,11 @@
     const dir = snapshot?.data?.directory || { learners: [], staff: [] };
     const allEntries = [...(dir.learners || []), ...(dir.staff || [])];
     const byBadge = new Map(allEntries.map(item => [String(item.badge).toLowerCase(), item]));
+    const todayIso = todayManilaIso();
+    const isToday = (dir.schoolDate || snapshot?.serverDate || snapshot?.data?.serverDate) === todayIso;
+    const obCached = isToday && dir.authorizationCoverage?.obIncluded === true;
+    const roleLabels = { TEACHER: 'Teacher', DEPARTMENT_HEAD: 'Department Head', SCHOOL_ADMIN: 'School Admin', PRINCIPAL: 'Principal' };
+    const formatStaffMeta = item => [roleLabels[item.role] || item.role || 'Staff', item.department].filter(Boolean).join(' · ');
     const feedback = el('p', { className: 'ow-feedback', role: 'status', 'aria-live': 'polite' });
     const input = el('input', {
       type: 'text', className: 'ow-input', autocomplete: 'off',
@@ -665,10 +670,35 @@
         lookupPreview.append(
           el('strong', { textContent: match.name }),
           el('span', {
-            textContent: (match.kind === 'STUDENT' ? formatGradeSection(match.gradeLevel, match.section) : (match.role || 'Staff')) +
+            textContent: (match.kind === 'STUDENT' ? formatGradeSection(match.gradeLevel, match.section) : formatStaffMeta(match)) +
               (match.hasPhoto ? ' · Registered photo on file' : ' · Photo unavailable — verify ID manually')
           })
         );
+        if (match.kind === 'STAFF') {
+          if (isToday && match.leaveStatus && ['ACTIVE', 'ON_LEAVE_REVIEW'].includes(match.leaveStatus.status)) {
+            lookupPreview.append(el('span', {
+              textContent: match.leaveStatus.status === 'ACTIVE'
+                ? `Approved leave (${match.leaveStatus.startDate} – ${match.leaveStatus.endDate}) · Cached offline`
+                : 'Leave status on record — HR review · Cached offline'
+            }));
+          }
+          if (obCached) {
+            const approvedOb = Array.isArray(match.obAuthorizations)
+              ? match.obAuthorizations.filter(o => o?.status === 'APPROVED')
+              : [];
+            if (approvedOb.length) {
+              const first = approvedOb[0];
+              const detail = [first.purpose, first.destination].filter(Boolean).join(' · ');
+              lookupPreview.append(el('span', {
+                textContent: `Approved OB/OOO (${approvedOb.length}): ${formatManila(first.startsAt)} – ${formatManila(first.endsAt)}${detail ? ` · ${detail}` : ''} (cached)`
+              }));
+            } else {
+              lookupPreview.append(el('span', { textContent: 'No approved OB/OOO on file in today\u2019s cached snapshot.' }));
+            }
+          } else {
+            lookupPreview.append(el('span', { textContent: 'OB/OOO status not cached for today — verify pass with authorized personnel.' }));
+          }
+        }
       } else {
         lookupPreview.append(el('span', { textContent: 'Badge not found in cached directory. Recording as observation for server review.' }));
       }
@@ -715,7 +745,7 @@
       ),
       el('section', { className: 'ow-card' },
         el('h2', { textContent: 'Gatekeeper offline capture' }),
-        el('p', { textContent: `Cached directory: ${dir.learners.length} learners · ${dir.staff.length} staff. Offline gate scans are stored as observations for authorized reconciliation — never automatic official DTR punches.` }),
+        el('p', { textContent: `Cached directory: ${dir.learners.length} learners · ${dir.staff.length} staff${obCached ? ' · Same-day OB/OOO cached' : ''}. Offline gate scans are stored as observations for authorized reconciliation — never automatic official DTR punches.` }),
         el('div', { className: 'ow-row' }, input, recordBtn),
         lookupPreview,
         feedback,
