@@ -134,12 +134,33 @@ async function mountEcr(reportOnly=false){
  controls.replaceChildren();work.replaceChildren();work.hidden=true;
  if(!document.querySelector('link[data-academic-register]')){
   const style=document.createElement('link');style.dataset.academicRegister='true';
-  style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=19';document.head.append(style);
+  style.rel='stylesheet';style.href='/jhs-ecr-register.css?v=20';document.head.append(style);
  }
  if(!reportOnly&&!ecrKeyboardInstalled){installEcrKeyboardSupport(document.querySelector('#ecrView'));ecrKeyboardInstalled=true;}
  const policy=window.AttendigoJhsGradePolicy;
  if(!policy){msg.textContent='Refresh the dashboard to load the current grading calculator.';return false;}
  const {breakdown,evaluateSubmissionReadiness}=policy;
+ const classificationApi=window.AttendigoSubjectClassification||null;
+ function resolveClassCategory(cls){
+  if(classificationApi?.resolveEffectiveCategory){
+   return classificationApi.resolveEffectiveCategory({
+    subjectCategory:cls?.subjectCategory||null,
+    subjectName:cls?.subject||'',
+    hasAuthoritativeCatalog:Boolean(cls?.subjectCategory)
+   });
+  }
+  const cat=String(cls?.subjectCategory||'').toUpperCase();
+  if(cat==='LEARNING_INTERVENTION'||cat==='GUIDANCE_PROGRAM')return cat;
+  return 'ACADEMIC_SUBJECT';
+ }
+ const isAcademicClass=cls=>resolveClassCategory(cls)==='ACADEMIC_SUBJECT';
+ function makeCategoryBadge(category){
+  const badge=document.createElement('span');
+  badge.className='ecr-cat-badge';
+  badge.dataset.category=category;
+  badge.textContent=category==='LEARNING_INTERVENTION'?'Learning Intervention':category==='GUIDANCE_PROGRAM'?'Guidance Program':'Academic Subject';
+  return badge;
+ }
  const staff=await window.attendigoStaffIdentity;
  if(!staff?.schoolId||!staff?.userId){msg.textContent='Refresh the dashboard to open this workspace.';return false;}
  if(reportOnly&&staff.role!=='TEACHER'){msg.textContent='SF9 is available only to assigned class advisers.';return false;}
@@ -195,6 +216,12 @@ async function mountEcr(reportOnly=false){
   const r=await staffRequest('/api/jhs-ecr/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
   let j;try{j=await r.json();}catch{const err=Error(body?'The save could not be confirmed. Reopen the record before retrying.':'Academic records are temporarily unavailable. Reconnect and retry.');err.status=r.status;throw err;}
   if(!r.ok){const err=Error(j?.error||'Unable to open this record.');err.status=r.status;err.code=j?.code||null;throw err;}
+  return j;
+ }
+ async function jsonApi(url,body){
+  const r=await staffRequest(url,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
+  let j;try{j=await r.json();}catch{const err=Error(body?'The save could not be confirmed. Retry while online.':'Records are temporarily unavailable. Reconnect and retry.');err.status=r.status;throw err;}
+  if(!r.ok){const err=Error(j?.error||'Unable to load or save this record.');err.status=r.status;err.code=j?.code||null;throw err;}
   return j;
  }
  function clonePlain(value){
@@ -678,12 +705,36 @@ async function mountEcr(reportOnly=false){
    card.append(el('h3','Report on learning progress and achievement'));
    appendTable(card,['Learning area','Term 1','Term 2','Term 3','Final grade','Remarks'],
     progress.areas.map(({label,terms,final})=>[label,...terms,final,final==null?'Pending':final>=75?'Passed':'Failed']));
-   card.append(el('p','General average: '+(progress.average??'Pending final verification')));
-   // The print window copies only card; keep curriculum checks in the adviser workspace.
+   card.append(el('p','General average: '+(progress.average??'Pending final verification')+(progress.honors?.eligible?' · Academic Excellence Award eligible':'')));
+   // The print window copies only card; keep curriculum checks and non-academic summaries in the adviser workspace.
    if(progress.notice||progress.review.length){
     preparation.append(el('h3','Adviser-only curriculum review'));
     if(progress.notice)preparation.append(el('p',progress.notice));
     if(progress.review.length)appendTable(preparation,['Subject','Term 1','Term 2','Term 3'],progress.review.map(entry=>[entry.subject,...entry.terms]));
+   }
+   if(Array.isArray(progress.interventions)&&progress.interventions.length){
+    preparation.append(el('h3','Learning Intervention Monitoring (ARAL · Separate from academic grades)'));
+    const statusLabel=code=>classificationApi?.interventionStatusLabel?.(code)||code||'Continue intervention';
+    const fmtScore=(s,m,lvl)=>s!=null&&m!=null?(s+' / '+m+(lvl?' ('+lvl+')':'')):(lvl||'Not recorded');
+    const fmtDelta=sum=>sum?.percentPointDelta!=null?((sum.percentPointDelta>0?'+':'')+sum.percentPointDelta+' pp'):sum?.scoreDelta!=null?((sum.scoreDelta>0?'+':'')+sum.scoreDelta):'—';
+    const fmtAtt=att=>att?.totalSessions?(att.attended+'/'+att.totalSessions+(att.participationRate!=null?' ('+att.participationRate+'%)':'')):'No sessions logged';
+    appendTable(preparation,['Intervention','Baseline','Latest assessment','Improvement','Attendance','Status'],
+     progress.interventions.map(item=>[
+      item.subject,
+      fmtScore(item.summary?.baselineScore,item.summary?.baselineMax,item.summary?.baselineLevel),
+      fmtScore(item.summary?.latestScore,item.summary?.latestMax,item.summary?.latestLevel),
+      fmtDelta(item.summary),
+      fmtAtt(item.attendance),
+      statusLabel(item.interventionStatus)
+     ]));
+    preparation.append(el('p','Learning interventions follow Republic Act No. 12028 and DepEd Order No. 018, s. 2025. They do not require regular academic grades and are excluded from General Average and SF9 academic exports.'));
+   }
+   if(Array.isArray(progress.guidancePrograms)&&progress.guidancePrograms.length){
+    preparation.append(el('h3','Homeroom Guidance Program (Separate SF9 Attachment · Descriptive)'));
+    const gLabel=code=>code?(code+' · '+(classificationApi?.guidanceRatingLabel?.(code)||code)):'—';
+    appendTable(preparation,['Program','Term 1','Term 2','Term 3'],
+     progress.guidancePrograms.map(item=>[item.subject,...(item.terms||[null,null,null]).map(gLabel)]));
+    preparation.append(el('p','Homeroom Guidance uses non-numerical descriptive ratings (NO, NI, D, SD, DC) attached separately to SF9 per DM-OUCI-2021-346 and DepEd Advisory dated Nov. 18, 2021.'));
    }
    card.append(el('p','This report reflects the learner’s current academic performance and is subject to final verification.'));
    card.append(el('p','A blank grade is awaiting submission or review. Final grades require all three terms.'));
@@ -825,7 +876,9 @@ async function mountEcr(reportOnly=false){
   const classLabel=c=>[c.grade,c.section].join(' · ');
   const choices=advisory?[...new Set(list.map(classLabel))].map(label=>({label,rows:list.filter(c=>classLabel(c)===label)})):
    list.map(c=>{
-    const label=classLabel(c)+' · '+c.subject;
+    const cat=resolveClassCategory(c);
+    const catSuffix=cat==='LEARNING_INTERVENTION'?' · Learning Intervention':cat==='GUIDANCE_PROGRAM'?' · Guidance Program':'';
+    const label=classLabel(c)+' · '+c.subject+catSuffix;
     const duplicate=list.filter(other=>classLabel(other)===classLabel(c)&&other.subject===c.subject).length>1;
     return {label:duplicate?label+' · '+(c.departmentName||'Assigned department'):label,rows:[c]};
    });
@@ -843,6 +896,321 @@ async function mountEcr(reportOnly=false){
    const key=c=>({year:year.id,grade:c.grade,section:c.section,subject:c.subject,dept:c.dept,...(c.subjectId?{subjectId:c.subjectId}:{}),term:Number(term.value)+1});
    try{
    if(sf9){await renderSf9(rows,key,seq);return;}
+
+   // For non-academic single-subject views (Learning Intervention / Guidance Program),
+   // render the integrated intervention or guidance workspace instead of academic ECR grading.
+   if(!advisory){
+    const singleCategory=resolveClassCategory(rows[0]);
+    if(singleCategory!=='ACADEMIC_SUBJECT'){
+     const cls=rows[0];
+     const subjId=cls.subjectId||cls.catalogSubjectId||null;
+     work.replaceChildren();work.hidden=false;
+     const navHeader=el('header');navHeader.className='ecr-subject';
+     const navLead=el('div');navLead.className='ecr-subject-lead';
+     const navIco=el('span');navIco.className='ecr-subject-icon';navIco.append(ecrIcon('bookOpen','ecr-ico-lg'));
+     const navId=el('div');navId.className='ecr-subject-identity';
+     const navMeta=el('div');navMeta.className='ecr-subject-meta';
+     navMeta.append(
+      Object.assign(el('span',cls.grade+' · '+cls.section),{className:'ecr-meta-chip'}),
+      Object.assign(el('span','·'),{className:'ecr-meta-sep'}),
+      makeCategoryBadge(singleCategory)
+     );
+     navId.append(navMeta,el('h2',cls.subject));
+     navLead.append(navIco,navId);
+     const navActions=el('div');navActions.className='ecr-subject-actions';
+     const relBtn=button(navActions,'Reload',async()=>{await load();},'refresh');
+     relBtn.type='button';relBtn.className='ecr-icon-btn';
+     navHeader.append(navLead,navActions);
+     work.append(navHeader);
+     const shell=el('div');shell.className='ecr-nonacademic-shell';
+     work.append(shell);
+
+     if(head){
+      const strip=el('div');strip.className='ecr-policy-strip';
+      strip.append(el('span',singleCategory==='LEARNING_INTERVENTION'
+       ?'Learning Intervention (RA 12028 / DepEd Order No. 018, s. 2025) — No Written Work, Performance Task, or Summative Assessment grading rule is required. Scheduling, teacher workload, attendance, and intervention progress monitoring remain active.'
+       :'Guidance Program (DM-OUCI-2021-346 / DepEd Advisory Nov. 18, 2021) — Homeroom Guidance uses non-numerical descriptive ratings attached separately to SF9 and does not require WW/PT/SA academic weights.'));
+      shell.append(strip);
+      return;
+     }
+
+     if(singleCategory==='LEARNING_INTERVENTION'){
+      if(!subjId){
+       shell.append(el('p','This Learning Intervention schedule is missing a linked catalog subject ID. Ask the School Admin to link it in Class Schedules before recording progress.'));
+       return;
+      }
+      if(isOfflineNow()){
+       const offStrip=el('div');offStrip.className='ecr-policy-strip';
+       offStrip.append(el('span','Offline mode · Intervention progress assessments and notes require an online connection to verify and save. ARAL attendance remains available offline via Offline Attendance Sheet.'));
+       shell.append(offStrip);
+       return;
+      }
+      const data=await jsonApi('/api/interventions/progress?'+new URLSearchParams({year:year.id,grade:cls.grade,section:cls.section,subjectId:subjId}));
+      if(seq!==sequence)return;
+      const learners=data.learners||[];
+      const canEdit=Boolean(data.canEdit);
+      const countBadge=el('span');countBadge.className='ecr-meta-learners';
+      countBadge.append(ecrIcon('users','ecr-ico-sm'),el('span',learners.length+' '+(learners.length===1?'learner':'learners')));
+      navMeta.append(countBadge);
+      const statusBadge=el('strong','Progress monitoring');statusBadge.className='ecr-state';statusBadge.dataset.status='ready';
+      navActions.prepend(statusBadge);
+
+      const policyBar=el('div');policyBar.className='ecr-policy-strip';
+      policyBar.append(el('span','ARAL Learning Intervention (RA 12028 / DO 018, s. 2025) · Assessments stay separate from academic grades, General Average, and SF9 grade tables. Continuation or program exit requires authorized teacher review.'));
+      shell.append(policyBar);
+
+      const actionBar=el('div');actionBar.className='ecr-intervention-actions';
+      const panelHost=el('div');
+      let activePanel='progress';
+      const statusLabel=code=>classificationApi?.interventionStatusLabel?.(code)||code||'Continue intervention';
+      const fmtScore=(s,m,lvl)=>s!=null&&m!=null?(s+' / '+m+(lvl?' · '+lvl:'')):(lvl||'—');
+      const fmtDelta=sum=>{
+       if(sum?.percentPointDelta!=null)return {text:(sum.percentPointDelta>0?'+':'')+sum.percentPointDelta+' pp',dir:sum.percentPointDelta>0?'up':sum.percentPointDelta<0?'down':'flat'};
+       if(sum?.scoreDelta!=null)return {text:(sum.scoreDelta>0?'+':'')+sum.scoreDelta,dir:sum.scoreDelta>0?'up':sum.scoreDelta<0?'down':'flat'};
+       return {text:'—',dir:'flat'};
+      };
+      const fmtAtt=att=>att?.totalSessions?(att.attended+'/'+att.totalSessions+(att.participationRate!=null?' ('+att.participationRate+'%)':'')):'No sessions yet';
+
+      const btnProgress=button(actionBar,'View Progress',()=>{activePanel='progress';renderPanel();},'table');
+      btnProgress.type='button';
+      const btnAssess=canEdit?button(actionBar,'Record Assessment',()=>{activePanel='assessment';renderPanel();},'clipboardCheck'):null;
+      if(btnAssess)btnAssess.type='button';
+      const btnAtt=button(actionBar,'Record Attendance',()=>{
+       const nav=document.getElementById('classAttendanceNav');
+       if(nav&&!nav.hidden){nav.click();}else{window.location.href='/portal.html?view=classAttendance';}
+      },'calendar');
+      btnAtt.type='button';
+      const btnNotes=canEdit?button(actionBar,'Add Intervention Notes',()=>{activePanel='notes';renderPanel(learners[0]?.studentId||null);},'pen'):null;
+      if(btnNotes)btnNotes.type='button';
+      shell.append(actionBar,panelHost);
+
+      function syncActionButtons(){
+       btnProgress.dataset.active=String(activePanel==='progress');
+       if(btnAssess)btnAssess.dataset.active=String(activePanel==='assessment');
+       if(btnNotes)btnNotes.dataset.active=String(activePanel==='notes');
+      }
+
+      function renderPanel(focusStudentId=null){
+       syncActionButtons();
+       panelHost.replaceChildren();
+       if(!learners.length){
+        panelHost.append(el('p','No enrolled learners found for '+cls.grade+' · '+cls.section+'.'));
+        return;
+       }
+       if(activePanel==='assessment'&&canEdit){
+        const box=el('section');box.className='ecr-intervention-form';
+        box.append(el('h3','Record Intervention Assessment'));
+        const grid=el('div');grid.className='ecr-intervention-form-grid';
+        const stages=classificationApi?.INTERVENTION_STAGES||[
+         {code:'BASELINE',label:'Baseline / BOSY'},{code:'PERIODIC',label:'Periodic check-in'},
+         {code:'MIDLINE',label:'Midline / MOSY'},{code:'EOSY',label:'End-of-year / EOSY'}
+        ];
+        const stageSel=select(grid,'Assessment stage',stages.map(s=>s.label));
+        const labelIn=field(grid,'Assessment title',input('text',''));labelIn.placeholder='e.g. CRLA / Phil-IRI / RMA Check-in';labelIn.maxLength=120;
+        const toolIn=field(grid,'Assessment tool',input('text',''));toolIn.placeholder='e.g. Phil-IRI, CRLA, RMA';toolIn.maxLength=120;
+        const maxIn=field(grid,'Highest possible score (optional)',input('number',''));maxIn.min=1;maxIn.step='any';
+        const todayStr=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date());
+        const dateIn=field(grid,'Date assessed',input('date',todayStr));
+        box.append(grid);
+        const tBody=table(['Learner','Score','Proficiency / Level','Observation']);
+        const inputs=[];
+        for(const lr of learners){
+         const tr=tBody.insertRow();
+         const nameCell=el('th');nameCell.scope='row';nameCell.textContent=lr.name;tr.append(nameCell);
+         const sIn=input('number','');sIn.min=0;sIn.step='any';sIn.placeholder='Score';sIn.setAttribute('aria-label',lr.name+' score');
+         const lvlIn=input('text','');lvlIn.placeholder='e.g. Emerging / Developing';lvlIn.maxLength=80;
+         const noteIn=input('text','');noteIn.placeholder='Optional note';noteIn.maxLength=250;
+         tr.insertCell().append(sIn);tr.insertCell().append(lvlIn);tr.insertCell().append(noteIn);
+         inputs.push({studentId:lr.studentId,sIn,lvlIn,noteIn});
+        }
+        const scroll=el('div');scroll.className='ecr-table-scroll';scroll.append(tBody.parentElement);
+        box.append(scroll);
+        const fb=el('p');fb.setAttribute('role','status');
+        const saveA=button(box,'Save intervention assessment',async()=>{
+         const entries=[];
+         const maxScore=maxIn.value!==''?Number(maxIn.value):null;
+         for(const item of inputs){
+          const hasAny=item.sIn.value!==''||item.lvlIn.value.trim()||item.noteIn.value.trim();
+          if(!hasAny)continue;
+          entries.push({
+           studentId:item.studentId,
+           score:item.sIn.value!==''?Number(item.sIn.value):null,
+           maxScore,
+           proficiencyLevel:item.lvlIn.value.trim(),
+           notes:item.noteIn.value.trim()
+          });
+         }
+         if(!entries.length){fb.textContent='Enter at least one learner score, proficiency level, or note.';return;}
+         await jsonApi('/api/interventions/progress',{
+          action:'BATCH_ASSESSMENT',year:year.id,grade:cls.grade,section:cls.section,subjectId:subjId,
+          stage:stages[Number(stageSel.value)].code,label:labelIn.value.trim(),tool:toolIn.value.trim(),
+          maxScore,assessedDate:dateIn.value,entries
+         });
+         setMessage('Intervention assessment saved (separate from regular academic grades).','success');
+         await load();
+        },'save');
+        saveA.type='button';
+        box.append(fb);
+        panelHost.append(box);
+        return;
+       }
+       if(activePanel==='notes'&&canEdit){
+        const box=el('section');box.className='ecr-intervention-form';
+        box.append(el('h3','Intervention Notes, Competencies & Program Status'));
+        const lPick=select(box,'Learner',learners.map(l=>l.name+' · '+l.studentId));
+        const initIdx=focusStudentId?Math.max(0,learners.findIndex(l=>l.studentId===focusStudentId)):0;
+        lPick.value=String(initIdx);
+        const compIn=field(box,'Target learning competencies',el('textarea'));compIn.rows=2;compIn.maxLength=1000;compIn.placeholder='Essential reading, mathematics, or science competencies targeted for recovery…';
+        const statusOpts=[
+         {code:'CONTINUE_INTERVENTION',label:'Continue intervention'},
+         {code:'EXTENDED_INTERVENTION',label:'Extended intervention / additional support'},
+         {code:'ELIGIBLE_FOR_EXIT',label:'Eligible for program exit (authorized review)'},
+         {code:'EXITED',label:'Completed / exited program'}
+        ];
+        const statusSel=select(box,'Intervention status (authorized teacher decision)',statusOpts.map(o=>o.label));
+        const ratIn=field(box,'Decision basis / exit criteria verification',el('textarea'));ratIn.rows=2;ratIn.maxLength=600;ratIn.placeholder='Document approved assessment criteria and collaborative teacher/tutor decision…';
+        const obsIn=field(box,'Teacher observation (optional new note)',el('textarea'));obsIn.rows=2;obsIn.maxLength=600;
+        const recIn=field(box,'Recommendation / next steps (optional)',el('textarea'));recIn.rows=2;recIn.maxLength=600;
+        const historyWrap=el('div');
+        function populate(){
+         const lr=learners[Number(lPick.value)];
+         if(!lr)return;
+         compIn.value=lr.targetCompetencies||'';
+         const sIdx=Math.max(0,statusOpts.findIndex(o=>o.code===lr.interventionStatus));
+         statusSel.value=String(sIdx);
+         ratIn.value=lr.statusRationale||'';
+         obsIn.value='';recIn.value='';
+         historyWrap.replaceChildren();
+         if(lr.teacherNotes?.length){
+          historyWrap.append(el('h4','Previous notes ('+lr.teacherNotes.length+')'));
+          const ul=el('ul');
+          for(const n of lr.teacherNotes.slice(-5).reverse()){
+           ul.append(el('li',[n.observation,n.recommendation?'Recommendation: '+n.recommendation:''].filter(Boolean).join(' · ')+' — '+(n.createdByName||'Teacher')));
+          }
+          historyWrap.append(ul);
+         }
+        }
+        lPick.onchange=populate;populate();
+        const saveN=button(box,'Save intervention update',async()=>{
+         const lr=learners[Number(lPick.value)];
+         await jsonApi('/api/interventions/progress',{
+          action:'UPDATE_LEARNER',year:year.id,grade:cls.grade,section:cls.section,subjectId:subjId,
+          studentId:lr.studentId,revision:lr.revision,
+          targetCompetencies:compIn.value.trim(),
+          interventionStatus:statusOpts[Number(statusSel.value)].code,
+          statusRationale:ratIn.value.trim(),
+          note:(obsIn.value.trim()||recIn.value.trim())?{observation:obsIn.value.trim(),recommendation:recIn.value.trim()}:null
+         });
+         setMessage('Saved intervention monitoring update for '+lr.name+'.','success');
+         await load();
+        },'save');
+        saveN.type='button';
+        box.append(historyWrap);
+        panelHost.append(box);
+        return;
+       }
+       // Default: View Progress table
+       const tBody=table(['Learner','Baseline','Target competencies','Latest assessment','Improvement','Attendance','Status',...(canEdit?['Actions']:[])]);
+       for(const lr of learners){
+        const tr=learnerRow(tBody,{id:lr.studentId,name:lr.name,sex:lr.sex});
+        tr.insertCell().textContent=fmtScore(lr.summary?.baselineScore,lr.summary?.baselineMax,lr.summary?.baselineLevel);
+        tr.insertCell().textContent=lr.targetCompetencies||'—';
+        tr.insertCell().textContent=fmtScore(lr.summary?.latestScore,lr.summary?.latestMax,lr.summary?.latestLevel);
+        const delta=fmtDelta(lr.summary);
+        const dCell=tr.insertCell();
+        const dSpan=el('span',delta.text);dSpan.className='ecr-delta';dSpan.dataset.dir=delta.dir;dCell.append(dSpan);
+        tr.insertCell().textContent=fmtAtt(lr.attendance);
+        const stCell=tr.insertCell();
+        const stPill=el('span',statusLabel(lr.interventionStatus));stPill.className='ecr-status-pill';stPill.dataset.status=lr.interventionStatus;
+        stCell.append(stPill);
+        if(canEdit){
+         const actCell=tr.insertCell();
+         const wrap=el('div');wrap.className='ecr-row-actions';
+         const nBtn=button(wrap,'Notes & Status',()=>{activePanel='notes';renderPanel(lr.studentId);},'pen');nBtn.type='button';
+         actCell.append(wrap);
+        }
+       }
+       const scroll=el('div');scroll.className='ecr-table-scroll';scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label','Learning intervention progress table');
+       scroll.append(tBody.parentElement);
+       panelHost.append(scroll);
+      }
+      renderPanel();
+      return;
+     }
+
+     if(singleCategory==='GUIDANCE_PROGRAM'){
+      if(!subjId){
+       shell.append(el('p','This Homeroom Guidance schedule is missing a linked catalog subject ID. Ask the School Admin to link it in Class Schedules first.'));
+       return;
+      }
+      if(isOfflineNow()){
+       const offStrip=el('div');offStrip.className='ecr-policy-strip';
+       offStrip.append(el('span','Offline mode · Homeroom Guidance descriptive assessments require an online connection to verify and save.'));
+       shell.append(offStrip);
+       return;
+      }
+      const selectedTerm=Number(term.value)+1;
+      const data=await jsonApi('/api/guidance/assessments?'+new URLSearchParams({year:year.id,grade:cls.grade,section:cls.section,subjectId:subjId,term:selectedTerm}));
+      if(seq!==sequence)return;
+      const learners=data.learners||[];
+      const canEdit=Boolean(data.canEdit);
+      navMeta.append(Object.assign(el('span','Term '+selectedTerm),{className:'ecr-meta-term'}));
+      const strip=el('div');strip.className='ecr-policy-strip';
+      strip.append(el('span','Homeroom Guidance Program (DM-OUCI-2021-346 / DepEd Advisory Nov. 18, 2021) · Descriptive assessment attached separately to SF9. Never computed into academic grades or General Average.'));
+      shell.append(strip);
+      const scaleBar=el('div');scaleBar.className='ecr-guidance-scale';
+      for(const item of (classificationApi?.GUIDANCE_RATINGS||[
+       {code:'NO',label:'No Chance to Observe'},{code:'NI',label:'Needs Improvement'},
+       {code:'D',label:'Developing'},{code:'SD',label:'Sufficiently Developed'},{code:'DC',label:'Developed and Commendable'}
+      ])){scaleBar.append(el('span',item.code+' · '+item.label));}
+      shell.append(scaleBar);
+      if(!learners.length){shell.append(el('p','No enrolled learners found for '+cls.grade+' · '+cls.section+'.'));return;}
+      const ratingChoices=['','NO','NI','D','SD','DC'];
+      const makeRatingSelect=val=>{
+       const s=el('select');
+       for(const code of ratingChoices){
+        const o=el('option',code||'—');o.value=code;s.append(o);
+       }
+       s.value=val||'';s.disabled=!canEdit;return s;
+      };
+      const tBody=table(['Learner','Overall','Personal-Social','Academic','Career','Observations']);
+      const rowsData=[];
+      for(const lr of learners){
+       const tr=learnerRow(tBody,{id:lr.studentId,name:lr.name,sex:lr.sex});
+       const ov=makeRatingSelect(lr.overallRating);
+       const ps=makeRatingSelect(lr.domainRatings?.personalSocial);
+       const ac=makeRatingSelect(lr.domainRatings?.academic);
+       const ca=makeRatingSelect(lr.domainRatings?.career);
+       const obs=input('text',lr.observations||'');obs.maxLength=600;obs.disabled=!canEdit;obs.placeholder='Developmental observation…';
+       tr.insertCell().append(ov);tr.insertCell().append(ps);tr.insertCell().append(ac);tr.insertCell().append(ca);tr.insertCell().append(obs);
+       rowsData.push({studentId:lr.studentId,revision:Number(lr.revision)||0,ov,ps,ac,ca,obs});
+      }
+      const scroll=el('div');scroll.className='ecr-table-scroll';scroll.append(tBody.parentElement);
+      shell.append(scroll);
+      if(canEdit){
+       const saveG=button(shell,'Save Homeroom Guidance assessments',async()=>{
+        const entries=rowsData.map(x=>({
+         studentId:x.studentId,
+         revision:x.revision,
+         overallRating:x.ov.value||null,
+         domainRatings:{
+          ...(x.ps.value?{personalSocial:x.ps.value}:{}),
+          ...(x.ac.value?{academic:x.ac.value}:{}),
+          ...(x.ca.value?{career:x.ca.value}:{})
+         },
+         observations:x.obs.value.trim()
+        }));
+        await jsonApi('/api/guidance/assessments',{year:year.id,grade:cls.grade,section:cls.section,subjectId:subjId,term:selectedTerm,entries});
+        rowsData.forEach(x=>{x.revision+=1;});
+        setMessage('Saved Homeroom Guidance descriptive assessments for Term '+selectedTerm+'.','success');
+       },'save');
+       saveG.type='button';
+      }
+      return;
+     }
+    }
+   }
+
    const loadedItems=await Promise.all(rows.map(c=>loadRecordWithOfflineFallback(c,key(c),head)));
    if(seq!==sequence)return;
    const records=loadedItems.map(item=>item.record);
@@ -966,6 +1334,9 @@ async function mountEcr(reportOnly=false){
     container.append(toolbar,scroll);
    }
    if(advisory){
+    const pairs=rows.map((c,i)=>({c,rec:records[i],cat:resolveClassCategory(c)}));
+    const academicPairs=pairs.filter(p=>p.cat==='ACADEMIC_SUBJECT');
+    const nonAcademicPairs=pairs.filter(p=>p.cat!=='ACADEMIC_SUBJECT');
     const advHead=el('header');advHead.className='ecr-subject';
     const advLead=el('div');advLead.className='ecr-subject-lead';
     const advIco=el('span');advIco.className='ecr-subject-icon';advIco.append(ecrIcon('bookOpen','ecr-ico-lg'));
@@ -982,26 +1353,40 @@ async function mountEcr(reportOnly=false){
     );
     advIdentity.append(advMeta,el('h2','Subject submissions'));
     advLead.append(advIco,advIdentity);
-    const submittedCount=records.filter(rec=>Boolean(rec.submitted)).length;
+    const submittedCount=academicPairs.filter(p=>Boolean(p.rec.submitted)).length;
     const advStatus=el('strong');advStatus.className='ecr-state';
-    advStatus.dataset.status=submittedCount===rows.length?'submitted':'draft';
-    advStatus.append(Object.assign(el('span'),{className:'ecr-state-dot'}),el('span',submittedCount+' of '+rows.length+' submitted'));
+    advStatus.dataset.status=academicPairs.length&&submittedCount===academicPairs.length?'submitted':'draft';
+    advStatus.append(Object.assign(el('span'),{className:'ecr-state-dot'}),el('span',submittedCount+' of '+academicPairs.length+' submitted'));
     advHead.append(advLead,advStatus);
     work.append(advHead);
     const advShell=el('div');
     const chips=el('div');chips.className='ecr-advisory-chips';
-    for(const [i,c] of rows.entries()){
-     const isSub=Boolean(records[i].submitted);
+    for(const {c,rec} of academicPairs){
+     const isSub=Boolean(rec.submitted);
      const chip=el('span');chip.className='ecr-advisory-chip';chip.dataset.submitted=String(isSub);
      chip.append(ecrIcon(isSub?'checkCircle':'clock','ecr-ico-sm'),el('span',c.subject+' · '+(isSub?'Submitted':'Awaiting grades')));
      chips.append(chip);
     }
     advShell.append(chips);
     work.append(advShell);
+    if(nonAcademicPairs.length){
+     const nonAcBox=el('section');nonAcBox.className='ecr-advisory-nonacademic';
+     nonAcBox.append(el('h3','Intervention & Guidance Programs (No regular academic grades required)'));
+     const nonAcChips=el('div');nonAcChips.className='ecr-advisory-chips';
+     for(const {c,cat} of nonAcademicPairs){
+      const chip=el('span');chip.className='ecr-advisory-chip';chip.dataset.submitted='true';
+      chip.append(makeCategoryBadge(cat),el('span',c.subject+' · '+(cat==='LEARNING_INTERVENTION'?'Progress monitoring':'Descriptive assessment')));
+      nonAcChips.append(chip);
+     }
+     nonAcBox.append(nonAcChips);
+     work.append(nonAcBox);
+    }
     addRosterControl();
-    const body=table(['Learner',...rows.map(c=>c.subject)]);
-    for(const s of r.roster){const tr=learnerRow(body,s);for(const record of records)tr.insertCell().textContent=record.submitted?.[s.id]??'—';}
-    attachScoreTable(work,groupTable(body).grid,'Submitted subject grades');
+    if(academicPairs.length){
+     const body=table(['Learner',...academicPairs.map(p=>p.c.subject)]);
+     for(const s of r.roster){const tr=learnerRow(body,s);for(const {rec} of academicPairs)tr.insertCell().textContent=rec.submitted?.[s.id]??'—';}
+     attachScoreTable(work,groupTable(body).grid,'Submitted subject grades');
+    }
     return;
    }
 

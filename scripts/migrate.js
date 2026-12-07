@@ -128,7 +128,8 @@ const REQUIRED_MIGRATIONS = [
   '119_sf9_comments_and_months.sql',
   '120_sf9_parent_review.sql',
   '121_jhs_rule_reference.sql',
-  '122_comprehensive_refinement_offline_and_policy_guards.sql'
+  '122_comprehensive_refinement_offline_and_policy_guards.sql',
+  '123_subject_classification_and_intervention_progress.sql'
 ];
 
 function checksum(content) {
