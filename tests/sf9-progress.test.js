@@ -64,20 +64,24 @@ test('mixed Tuvera advisory uses the learner program for the specified school ye
  assert.equal(await tuveraProgram(client,['another school',...args.slice(1)]),null);
 });
 
-test('program draft keeps term 3 blank and uses independent subject grades in Excel',async()=>{
+test('SPJ draft retains TLE and Journalism, excludes Advanced English and keeps term 3 blank in Excel',async()=>{
  const entries=[...complete().filter(x=>x.subject!=='TLE'),...programCourses];
  const report=tuveraProgress(entries,'spj',learningProgress);
  assert.equal(report.average,null);
  const book=new Excel.Workbook();
  await book.xlsx.load(await workbook({},report,[],[{month:6,days:16,present:16,absent:0}],'Adviser'));
  const sheet=book.worksheets[0];
- for(const [index,course] of programCourses.entries()){
-  const row=38+index;
-  const area=report.areas[row-32];
-  assert.deepEqual(area.terms,course.terms);
-  assert.equal(sheet.getCell('B'+row).value,area.label);
-  assert.deepEqual(['F','G','H','I'].map(col=>sheet.getCell(col+row).value),[...course.terms,null]);
- }
+ assert.equal(report.areas[6].label,'TLE');
+ assert.deepEqual(report.areas[6].terms,[null,null,null]);
+ assert.equal(sheet.getCell('B38').value,'TLE');
+ assert.deepEqual(['F','G','H','I'].map(col=>sheet.getCell(col+'38').value),[null,null,null,null]);
+ const journalism=report.areas[7];
+ assert.equal(journalism.label,'Journalism 8');
+ assert.deepEqual(journalism.terms,programCourses[0].terms);
+ assert.equal(sheet.getCell('B39').value,journalism.label);
+ assert.deepEqual(['F','G','H','I'].map(col=>sheet.getCell(col+'39').value),[...programCourses[0].terms,null]);
+ assert.equal(report.areas.some(a=>a.label==='Advanced English'),false);
+ for(let row=32;row<=43;row++)assert.notEqual(sheet.getCell('B'+row).value,'Advanced English');
  assert.equal(sheet.getCell('B43').value,'General Average');
  assert.equal(sheet.getCell('I43').value,null);
  assert.equal(sheet.getCell('R9').value,0);
@@ -103,7 +107,8 @@ test('Tuvera maps the two pilot English courses by catalog identity after a rena
  const entries=[english,advanced,{subject:'English 8',catalog_id:null,terms:[99,null,null]}];
  const report=tuveraProgress(entries,'spj',learningProgress);
  assert.deepEqual(report.areas.find(area=>area.label==='English').terms,english.terms);
- assert.deepEqual(report.areas.find(area=>area.label==='Advanced English').terms,advanced.terms);
+ assert.equal(report.areas.some(area=>area.label==='Advanced English'),false);
+ assert.deepEqual(advanced.terms,programCourses[1].terms,'the source academic record is not changed');
  assert.deepEqual(report.review,[entries[2]]);
  assert.equal(report.average,null);
 });
@@ -114,7 +119,7 @@ test('SPJ preview and main Excel sheet show scheduled program subjects before su
  const book=new Excel.Workbook();
  await book.xlsx.load(await workbook({},progress,[],[],'Adviser'));
  const sheet=book.worksheets[0];
- for(const [index,label] of ['Journalism 8','Advanced English'].entries()){
+ for(const [index,label] of ['TLE','Journalism 8'].entries()){
   const row=38+index;
   assert.equal(progress.areas[row-32].label,label);
   assert.equal(sheet.getCell('B'+row).value,label);
@@ -122,6 +127,17 @@ test('SPJ preview and main Excel sheet show scheduled program subjects before su
  }
  assert.deepEqual(progress.review,[]);
  assert.equal(progress.average,null);
+});
+
+test('SPJ draft preserves a submitted TLE grade while withholding an unresolved general average',()=>{
+ const entries=[...complete(),...programCourses];
+ const report=tuveraProgress(entries,'spj',learningProgress);
+ assert.deepEqual(report.areas.find(a=>a.label==='TLE').terms,[86,88,90]);
+ assert.equal(report.areas.find(a=>a.label==='TLE').final,88);
+ assert.ok(report.review.some(a=>a.subject==='TLE'));
+ assert.equal(report.areas.some(a=>a.label==='Advanced English'),false);
+ assert.equal(report.average,null);
+ assert.match(report.notice,/TLE/);
 });
 
 test('SF9 workbook uses the verified printed adviser and school-head fields without changing draft status',async()=>{

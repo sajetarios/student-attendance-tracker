@@ -280,7 +280,8 @@ test('SF9 reportProgress, General Average, Academic Honors, and Excel export exc
   assert.equal(spjProgress.notice, spjWithout.notice, 'Existing SPJ contextual-TLE notice is preserved');
   assert.equal(spjProgress.review.some(e => /\bARAL\b|Guidance/i.test(e.subject || '')), false);
   assert.ok(spjProgress.areas.some(a => a.label === 'Journalism 8' && a.final === 96), 'SPJ Journalism 8 must stay in SF9 areas');
-  assert.ok(spjProgress.areas.some(a => a.label === 'Advanced English' && a.final === 95), 'SPJ Advanced English must stay in SF9 areas');
+  assert.ok(spjProgress.areas.some(a => a.label === 'TLE'), 'SPJ must retain its TLE learning area');
+  assert.equal(spjProgress.areas.some(a => a.label === 'Advanced English'), false, 'Advanced English remains in ECR but is not a separate SPJ SF9 area');
   assert.equal(spjProgress.interventions.length, 1);
   assert.equal(spjProgress.guidancePrograms.length, 1);
 
@@ -324,6 +325,9 @@ test('SF9 reportProgress, General Average, Academic Honors, and Excel export exc
   const averageRow = 32 + regularWith.areas.length;
   assert.equal(regularBook.wb.worksheets[0].getCell('I' + averageRow).value, 93, 'Exported General Average must match the academic-only average');
   const spjBook = await workbookText(spjProgress);
+  assert.doesNotMatch(spjBook.joined, /Advanced English/i, 'Excluded program course must not enter the SPJ workbook');
+  assert.match(spjBook.joined, /Journalism 8/);
+  assert.equal(spjBook.wb.worksheets[0].getCell('B38').value,'TLE');
   assert.doesNotMatch(spjBook.joined, /ARAL Reading|ARAL Mathematics|Home Guidance|Homeroom Guidance/i, 'SPJ SF9 Excel must never include ARAL or Homeroom Guidance');
 });
 

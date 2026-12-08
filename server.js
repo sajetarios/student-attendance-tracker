@@ -113,7 +113,10 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
+  // Only existing first-party staff documents which explicitly use GPS may request it.
+  // The browser still asks permission; the attendance API remains authoritative.
+  const locationPage = ['/portal.html', '/principal.html', '/staff-lunch-checkin.html'].includes(req.path);
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=' + (locationPage ? '(self)' : '()'));
   if (req.secure || String(req.get('x-forwarded-proto') || '').split(',')[0].trim() === 'https') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }

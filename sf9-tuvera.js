@@ -44,11 +44,17 @@ function tuveraProgress(entries,program,regularProgress){
   for(const label of subjects.values()){
    const matches=programRows.get(label)||[];
    if(matches.length>1)report.review.push(...matches);
+   // Advanced English stays in the existing ECR and catalog, not as a separate SF9 area.
+   if(label==='Advanced English')continue;
    const terms=matches.length===1?matches[0].terms:[null,null,null];
    areas.push({label,terms,final:terms.every(Number.isInteger)?Math.round(terms.reduce((a,b)=>a+b,0)/3):null});
   }
   const tle=report.areas.findIndex(area=>area.label==='TLE');
-  const [contextualTle]=report.areas.splice(tle,1,...areas);
+  if(tle<0)throw new Error('SF9 draft requires the existing TLE learning area.');
+  const contextualTle=report.areas[tle];
+  // Retain the TLE row; Journalism is a distinct program area. No grade is
+  // inferred from another subject while the contextualized TLE policy is pending.
+  report.areas.splice(tle+1,0,...areas);
   if(contextualTle.terms.some(Number.isInteger))report.review.push({subject:'TLE',terms:contextualTle.terms});
   report.notice='SPJ report draft. Confirm how contextualized TLE is reported before issuing a general average.';
  }else if(program==='review'){
