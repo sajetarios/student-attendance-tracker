@@ -28,3 +28,6 @@ Baseline: Render v565, commit 9cf6027b1a4e5df1a3430bedb154a967deb31206, verified
 | Low | Feature polish | Only after safety, accuracy, recovery and capacity gates |
 
 Do not publish 95% maturity, deploy a partial candidate, bypass CI or change live school records. Require current baseline, exact-head CI, isolated staging, migration/recovery checks, physical-device and policy evidence for applicable gates; recheck production head before any merge. Keep unresolved work explicitly identified.
+
+## Dependency gate follow-up
+The initial candidate passed 13/14 workflows; the dependency gate failed on GHSA-2756-j7rr-9464 / CVE-2026-59972 (unzipper <=0.12.3). Pin the patched published 0.12.5 release and its required fs-extra 11.3.1 dependency without downgrading ExcelJS or weakening npm audit. Package metadata and SHA-512 lock entries cross-checked against published package metadata and multiple public lockfiles; local registry unavailable. Reproducible install, audit, streaming reader round-trip, and full exact-head CI remain required. The fix is candidate-only pending evidence.
