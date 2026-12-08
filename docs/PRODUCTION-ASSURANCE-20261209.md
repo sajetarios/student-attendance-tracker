@@ -31,3 +31,10 @@ Do not publish 95% maturity, deploy a partial candidate, bypass CI or change liv
 
 ## Dependency gate follow-up
 The initial candidate passed 13/14 workflows; the dependency gate failed on GHSA-2756-j7rr-9464 / CVE-2026-59972 (unzipper <=0.12.3). Pin the patched published 0.12.5 release and its required fs-extra 11.3.1 dependency without downgrading ExcelJS or weakening npm audit. Package metadata and SHA-512 lock entries cross-checked against published package metadata and multiple public lockfiles; local registry unavailable. Reproducible install, audit, streaming reader round-trip, and full exact-head CI remain required. The fix is candidate-only pending evidence.
+
+## Integrated assurance batch
+- Migration 124: 16 inspected application functions receive explicit search paths, no privilege escalation, no changes to applied migrations or data. Test clean and upgraded PostgreSQL before release.
+- Backup: independent HTTPS signed GET readback, bounded exact-length streaming, SHA-256 comparison, no redirects or overwrite of local verified archive; existing workflow restores the verified download when configured. Otherwise explicitly local evidence only. Owner must provide matching signed read access; full RTO/RPO remain unverified.
+- Reliability/performance: constant-memory aggregate latency histogram, p50/p95/p99 upper bounds and overflow count, actual observation window duration; no PII or fabricated percentiles. These metrics are not a capacity test.
+- Rechecked legacy Render free database expiration: 2026-12-11 07:56 UTC; do not delete or allow retirement based solely on the primary database identity. Inventory runtime/maintenance credentials and legacy recovery copies separately.
+- Security dependency gate passed on 5130e6a. New exact-head CI still mandatory; no prior passing workflow substitutes for combined verification. Physical devices, authoritative school curriculum, privileged MFA rollout, realistic isolated load, independent external recovery and any paid always-on plan remain release prerequisites. No destructive operation or production mutation authorized by this candidate.

@@ -84,13 +84,28 @@ jobs:
           chmod 700 /tmp/attendigo-backup-run
           node scripts/verified-database-backup.js backup /tmp/attendigo-backup-run/prod.attbk
 
+      - name: Independently retrieve and verify encrypted offsite archive when read access is configured
+        env:
+          ATTENDIGO_BACKUP_SIGNED_PUT_URL: ${{ secrets.ATTENDIGO_BACKUP_SIGNED_PUT_URL }}
+          ATTENDIGO_BACKUP_SIGNED_GET_URL: ${{ secrets.ATTENDIGO_BACKUP_SIGNED_GET_URL }}
+        run: |
+          if [ -n "$ATTENDIGO_BACKUP_SIGNED_GET_URL" ]; then
+            node scripts/verified-database-backup.js readback /tmp/attendigo-backup-run/prod.attbk /tmp/attendigo-backup-run/readback.attbk
+            echo "ATTENDIGO_DRILL_ARCHIVE=/tmp/attendigo-backup-run/readback.attbk" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Offsite read access not configured; local archive restore is not independent recovery evidence."
+            echo "ATTENDIGO_DRILL_ARCHIVE=/tmp/attendigo-backup-run/prod.attbk" >> "$GITHUB_ENV"
+          fi
+
       - name: Restore encrypted archive into isolated attendigo_restore_test database
         env:
           ATTENDIGO_BACKUP_KEY_BASE64: ${{ secrets.ATTENDIGO_BACKUP_KEY_BASE64 }}
           ATTENDIGO_RESTORE_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/attendigo_restore_test
           PG_RESTORE_BIN: /usr/lib/postgresql/17/bin/pg_restore
         run: |
-          node scripts/verified-database-backup.js restore-test /tmp/attendigo-backup-run/prod.attbk
+          started=$(date +%s)
+          node scripts/verified-database-backup.js restore-test "$ATTENDIGO_DRILL_ARCHIVE"
+          echo "Isolated database restoration elapsed seconds: $(($(date +%s)-started)); excludes full application recovery."
 
       - name: Verify aggregate integrity, SF2 SHA-256 checksums, and academic subject reconciliation (no PII)
         env:

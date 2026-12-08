@@ -45,7 +45,7 @@ const CHECKS = [
    older history keeps the latest actual observation per UTC hour. */
 function mergeObservationHistory(previous, current, at) {
  const HOUR=3600000,DAY=24*HOUR;
- const fields=['averageApiMs','dbLatencyMs','requests','errors','slow','processRssBytes','poolWaiting'];
+ const fields=['averageApiMs','apiP50UpperMs','apiP95UpperMs','apiP99UpperMs','apiLatencyOverflow','latencySamples','dbLatencyMs','requests','errors','slow','processRssBytes','poolWaiting'];
  const numeric=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null;
  const point=(report,t)=>({t,values:Object.fromEntries(fields.map(k=>[k,numeric(report.application[k])]))});
  const valid=p=>p&&Number.isFinite(p.t)&&p.t<=at&&p.t>=at-30*DAY&&p.values&&typeof p.values==='object';
@@ -67,8 +67,21 @@ function filterInput(q={}) {
  if ((severity&&!SEVERITIES.has(severity))||(status&&!STATUSES.has(status))||(category&&!CATEGORIES.has(category))||(schoolId&&!UUID.test(schoolId))||(from&&!date(from))||(to&&!date(to))||(from&&to&&from>to)) return null;
  return [severity||null,status||null,category||null,schoolId||null,from||null,to||null];
 }
+// Fixed-size histogram: constant memory even during high traffic. Report bucket upper
+// bounds, not falsely precise percentiles; overflow is unbounded, not zero.
+const LATENCY_BUCKETS=[50,100,200,300,500,750,1000,2000,5000,10000];
+function latencyBucket(ms){const index=LATENCY_BUCKETS.findIndex(bound=>ms<=bound);return index<0?LATENCY_BUCKETS.length:index;}
+function latencyPercentile(counts,p){
+ const total=counts.reduce((a,b)=>a+b,0);
+ if(!total)return null;
+ let seen=0;
+ for(let i=0;i<counts.length;i++){seen+=counts[i];if(seen>=Math.ceil(total*p))return LATENCY_BUCKETS[i]??null;}
+ return null;
+}
 function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Date.now(),interval=INTERVAL}={}) {
  let stats={requests:0,errors:0,slow:0,authDenied:0,latencySum:0};
+ const latencyCounts=Array(LATENCY_BUCKETS.length+1).fill(0);
+ let capturedSince=now();
  let flight=null,timer=null,lastAttempt=null,lastError=null,failures=0,ciCache=null;
  const reportLimit=new Map();
  const consecutive=new Map();
@@ -76,7 +89,7 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
  function middleware(req,res,next) {
   if(req.path.startsWith('/api/')&&!req.path.startsWith('/api/platform/reliability')&&req.path!=='/api/offline/reachability'&&req.path!=='/api/health'){
    const start=performance.now();
-   res.once('finish',()=>{const ms=performance.now()-start;stats.requests++;stats.latencySum+=ms;if(ms>2000)stats.slow++;if(res.statusCode>=500)stats.errors++;if([401,403,428].includes(res.statusCode))stats.authDenied++;});
+   res.once('finish',()=>{const ms=performance.now()-start;stats.requests++;stats.latencySum+=ms;latencyCounts[latencyBucket(ms)]++;if(ms>2000)stats.slow++;if(res.statusCode>=500)stats.errors++;if([401,403,428].includes(res.statusCode))stats.authDenied++;});
   }
   next();
  }
@@ -95,6 +108,7 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
  async function sample() {
   lastAttempt=new Date(now()).toISOString();
   const captured={...stats};
+  const capturedLatency=latencyCounts.slice(),capturedAt=now();
   const started=performance.now();
   let db;
   try {
@@ -121,7 +135,7 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
    }
    const findings=Object.values(integrity).reduce((a,b)=>a+b,0);
    const readinessFailures=readiness.filter(x=>x.status!=='READY').reduce((a,b)=>a+Number(b.reports),0);
-   const report={application:{status:'OBSERVED',dbAvailable:true,dbLatencyMs,requests:captured.requests,errors:captured.errors,slow:captured.slow,authDenied:captured.authDenied,averageApiMs:captured.requests?Math.round(captured.latencySum/captured.requests):null,processRssBytes:process.memoryUsage().rss,poolTotal:pool.totalCount??null,poolWaiting:pool.waitingCount??null,windowMs:interval},
+   const report={application:{status:'OBSERVED',dbAvailable:true,dbLatencyMs,requests:captured.requests,errors:captured.errors,slow:captured.slow,authDenied:captured.authDenied,averageApiMs:captured.requests?Math.round(captured.latencySum/captured.requests):null,processRssBytes:process.memoryUsage().rss,poolTotal:pool.totalCount??null,poolWaiting:pool.waitingCount??null,windowMs:Math.max(0,capturedAt-capturedSince),apiP50UpperMs:latencyPercentile(capturedLatency,0.50),apiP95UpperMs:latencyPercentile(capturedLatency,0.95),apiP99UpperMs:latencyPercentile(capturedLatency,0.99),apiLatencyOverflow:capturedLatency.at(-1),latencySamples:captured.requests},
     sync:{receipts,cloud,readiness,deviceQueue:'UNOBSERVABLE_WHILE_DISCONNECTED'},integrity,integrityBySchool,scope:'Recent records only; invariant checks are not a full historical DTR/SF2 recomputation.',
     recovery:{mechanism:'Existing offline lifecycle and synchronization retries are preserved. This worker only retries non-destructive diagnostics; CONDITION_CLEARED is not proof that a repair action occurred.',previousDiagnosticFailures:failures}};
    const items=classify({requests:captured.requests,errors:captured.errors,slow:captured.slow,queuedOld:Number(cloud.old_retry),integrity:findings,readinessFailures});
@@ -153,6 +167,8 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
    consecutive.clear();for(const [k,v] of next)consecutive.set(k,v);
    // Subtract captured values without losing requests arriving during the sample.
    for(const key of Object.keys(captured))stats[key]=Math.max(0,stats[key]-captured[key]);
+   for(let i=0;i<latencyCounts.length;i++)latencyCounts[i]=Math.max(0,latencyCounts[i]-capturedLatency[i]);
+   capturedSince=capturedAt;
    failures=0;lastError=null;return report;
   }catch(error){
    if(db)await db.query('ROLLBACK').catch(()=>{});
@@ -252,4 +268,4 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
  }
  return {middleware,register,start,run,release};
 }
-module.exports={createSystemReliability,classify,filterInput,releaseInfo,CHECKS,mergeObservationHistory};
+module.exports={createSystemReliability,classify,filterInput,releaseInfo,CHECKS,mergeObservationHistory,latencyBucket,latencyPercentile,LATENCY_BUCKETS};

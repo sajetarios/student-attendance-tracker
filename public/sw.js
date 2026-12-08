@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v565-dh-grading-rules";
+const CACHE = "attendigo-v566-production-assurance";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
