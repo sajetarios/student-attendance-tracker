@@ -455,7 +455,10 @@ test('offline snapshot keeps ARAL available for attendance scheduling while excl
 
   const pool = {
     async query(sql) {
-      if (sql.includes('FROM schools')) return { rows: [{ schoolId, schoolCode: 'MNCHS', schoolName: 'Test School', brandColor: '#1d4ed8', hasLogo: false }], rowCount: 1 };
+      if (sql.includes('FROM schools')) return { rows: [{
+        schoolId, schoolCode: 'MNCHS', schoolName: 'Test School', brandColor: '#1d4ed8',
+        hasLogo: false, calendarException: null, operatingDays: []
+      }], rowCount: 1 };
       if (sql.includes('FROM class_periods p') && sql.includes('authorizedToday')) {
         return {
           rows: [

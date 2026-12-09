@@ -94,9 +94,9 @@ test('GATE_KEEPER offline snapshot includes approved same-day OB/OOO, gate-safe 
   const pool = {
     async query(sql) {
       const ok = rows => ({ rows, rowCount: rows.length });
-      if (sql.includes('FROM schools')) return ok([{ schoolName: 'Sample NHS', schoolCode: 'SNHS' }]);
-      if (sql.includes('FROM school_calendar_exceptions')) return ok([]);
-      if (sql.includes('FROM school_operating_days')) return ok([]);
+      if (sql.includes('FROM schools')) return ok([{
+        schoolName: 'Sample NHS', schoolCode: 'SNHS', calendarException: null, operatingDays: []
+      }]);
       if (sql.includes('FROM school_memoranda')) return ok([]);
       if (sql.includes('FROM students s')) {
         return ok([{

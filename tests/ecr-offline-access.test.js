@@ -29,10 +29,11 @@ test('backend /api/offline/snapshot provisions complete teacher and department h
   const pool = {
     async query(sql, params = []) {
       if (sql.includes('FROM schools')) {
-        return { rows: [{ schoolId, schoolCode: 'MNCHS', schoolName: 'Mati National Comprehensive High School', brandColor: '#1d4ed8', hasLogo: false }], rowCount: 1 };
+        return { rows: [{
+          schoolId, schoolCode: 'MNCHS', schoolName: 'Mati National Comprehensive High School',
+          brandColor: '#1d4ed8', hasLogo: false, calendarException: null, operatingDays: []
+        }], rowCount: 1 };
       }
-      if (sql.includes('FROM school_calendar_exceptions')) return { rows: [], rowCount: 0 };
-      if (sql.includes('FROM school_operating_days')) return { rows: [], rowCount: 0 };
       if (sql.includes('FROM school_memoranda')) return { rows: [], rowCount: 0 };
       if (sql.includes('FROM class_periods p') && sql.includes('authorizedToday')) return { rows: [], rowCount: 0 };
       if (sql.includes('FROM class_adviser_assignments') && !sql.includes('class_periods')) {
