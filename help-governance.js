@@ -231,6 +231,70 @@ const WORKFLOW_CONTRACTS={
       "sf9GuideActions": "public/jhs-ecr-ui.js",
       "sf9GuideSharing": "public/jhs-ecr-ui.js"
     }
+  },
+  "dtr": {
+    "files": [
+      "staff-gate-dtr-routes.js",
+      "public/form48-report.js",
+      "public/portal.js"
+    ],
+    "dynamic": {}
+  },
+  "gate-scan": {
+    "files": [
+      "staff-gate-dtr-routes.js",
+      "public/portal.js"
+    ],
+    "dynamic": {}
+  },
+  "sf2": {
+    "files": [
+      "sf2-routes.js",
+      "public/portal.js"
+    ],
+    "dynamic": {}
+  },
+  "collect-sf2": {
+    "files": [
+      "sf2-routes.js",
+      "public/portal.js"
+    ],
+    "dynamic": {}
+  },
+  "lunch-qr-presenter": {
+    "files": [
+      "public/staff-lunch-ui.js",
+      "staff-lunch-routes.js",
+      "staff-lunch-presenter-self.js"
+    ],
+    "dynamic": {}
+  },
+  "lunch-self": {
+    "files": [
+      "public/staff-lunch-ui.js",
+      "staff-lunch-routes.js",
+      "staff-lunch-presenter-self.js"
+    ],
+    "dynamic": {}
+  },
+  "student-qr-confirm": {
+    "files": [
+      "public/student-portal.js",
+      "public/offline-qr-client.js",
+      "public/offline-attendance.js",
+      "class-qr-routes.js",
+      "offline-sync-routes.js"
+    ],
+    "dynamic": {}
+  },
+  "parent-grade-acknowledgement": {
+    "files": [
+      "public/parent-portal.js",
+      "public/parent-grade-review.js",
+      "sf9-report.js",
+      "parent-routes.js"
+    ],
+    "dynamic": {}
   }
 };
 const workflowCommon=["public/workspace-policy.js","public/attendigo-unified-navigation.js"];

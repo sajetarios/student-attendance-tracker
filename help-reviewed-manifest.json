@@ -1214,6 +1214,1125 @@
           "2fcdf5d0546ba2624df5578e25bbe52509806864"
         ]
       ]
+    ],
+    "gate-scan": [
+      {
+        "id": "gate-scan",
+        "title": "Review your staff gate scans",
+        "roles": [
+          "TEACHER",
+          "DEPARTMENT_HEAD",
+          "SCHOOL_ADMIN"
+        ],
+        "nav": "myGateAttendanceNav",
+        "keywords": [
+          "staff gate",
+          "gate attendance",
+          "teacher qr",
+          "qr badge",
+          "gate time in",
+          "gate time out",
+          "my gate",
+          "my qr",
+          "teacher badge",
+          "staff qr"
+        ],
+        "steps": [
+          "Open your personal gate records and DTR workspace.",
+          "Select the date range and review verified gate scans. Signing into Attendigo does not create a punch.",
+          "Report discrepancies through authorized review. Do not repeat a scan merely to fill a missing entry."
+        ],
+        "note": "Gate verification and official DTR punches are subject to their own rules.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "myGateAttendanceNav",
+              "label": "Review your staff gate scans",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#myGateFrom",
+              "label": "From date",
+              "instruction": "Choose the beginning of the period."
+            },
+            {
+              "selector": "#myGateTo",
+              "label": "To date",
+              "instruction": "Choose the last date."
+            },
+            {
+              "selector": "#myGateApply",
+              "label": "View attendance",
+              "instruction": "Review actual gate records and their verification state."
+            }
+          ]
+        ],
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "myGateAttendanceNav",
+              "label": "Review your staff gate scans",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#myGateFrom",
+              "label": "From date",
+              "instruction": "Choose the beginning of the period."
+            },
+            {
+              "selector": "#myGateTo",
+              "label": "To date",
+              "instruction": "Choose the last date."
+            },
+            {
+              "selector": "#myGateApply",
+              "label": "View attendance",
+              "instruction": "Review actual gate records and their verification state."
+            }
+          ]
+        ],
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "myGateAttendanceNav",
+              "label": "Review your staff gate scans",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#myGateFrom",
+              "label": "From date",
+              "instruction": "Choose the beginning of the period."
+            },
+            {
+              "selector": "#myGateTo",
+              "label": "To date",
+              "instruction": "Choose the last date."
+            },
+            {
+              "selector": "#myGateApply",
+              "label": "View attendance",
+              "instruction": "Review actual gate records and their verification state."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "myGateAttendanceNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"myGateAttendanceNav\" data-view=\"myGateAttendance\" title=\"Gate Attendance & DTR\" hidden href=\"/portal.html?view=myGateAttendance\">"
+          ]
+        ],
+        [
+          "myGateFrom",
+          [
+            "page",
+            "<input type=\"date\" id=\"myGateFrom\">"
+          ]
+        ],
+        [
+          "myGateTo",
+          [
+            "page",
+            "<input type=\"date\" id=\"myGateTo\">"
+          ]
+        ],
+        [
+          "myGateApply",
+          [
+            "page",
+            "<button type=\"button\" class=\"primary-button\" id=\"myGateApply\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/portal.js",
+          "a9cf61fd44c5f8ad96968f50a54e3f1fbb6ea43d"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "staff-gate-dtr-routes.js",
+          "3d4c6b8940e8fa3e39a504ae04816d19b5e5144c"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "a76c63415e34a4a73d67424e98ca01d4ac624dc0"
+        ],
+        [
+          "help-ai-routes.js",
+          "1405d93326bc8e550a291017c62f80338940aba4"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "dtr": [
+      {
+        "id": "dtr",
+        "title": "Review Daily Time Record (Form 48)",
+        "roles": [
+          "TEACHER",
+          "DEPARTMENT_HEAD",
+          "SCHOOL_ADMIN"
+        ],
+        "nav": "myGateAttendanceNav",
+        "keywords": [
+          "dtr",
+          "form 48",
+          "daily time record",
+          "my time record",
+          "time record",
+          "dtr print",
+          "print dtr",
+          "attendance remarks",
+          "late",
+          "undertime",
+          "absent"
+        ],
+        "steps": [
+          "Open your own authorized attendance and DTR workspace.",
+          "Choose the date range and view actual verified AM/PM punches, OB/leave remarks and missing punches.",
+          "Request authorized correction for discrepancies. A missing punch does not by itself establish absence."
+        ],
+        "note": "Staff gate events, DTR review and final Form 48 certification are distinct.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "myGateAttendanceNav",
+              "label": "Review Daily Time Record (Form 48)",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#myGateFrom",
+              "label": "From date",
+              "instruction": "Choose the first date."
+            },
+            {
+              "selector": "#myGateTo",
+              "label": "To date",
+              "instruction": "Choose the last date."
+            },
+            {
+              "selector": "#myGateApply",
+              "label": "View attendance",
+              "instruction": "Review the verified entries and remarks. Request correction instead of inventing a punch."
+            }
+          ]
+        ],
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "myGateAttendanceNav",
+              "label": "Review Daily Time Record (Form 48)",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#myGateFrom",
+              "label": "From date",
+              "instruction": "Choose the first date."
+            },
+            {
+              "selector": "#myGateTo",
+              "label": "To date",
+              "instruction": "Choose the last date."
+            },
+            {
+              "selector": "#myGateApply",
+              "label": "View attendance",
+              "instruction": "Review the verified entries and remarks. Request correction instead of inventing a punch."
+            }
+          ]
+        ],
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "myGateAttendanceNav",
+              "label": "Review Daily Time Record (Form 48)",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#myGateFrom",
+              "label": "From date",
+              "instruction": "Choose the first date."
+            },
+            {
+              "selector": "#myGateTo",
+              "label": "To date",
+              "instruction": "Choose the last date."
+            },
+            {
+              "selector": "#myGateApply",
+              "label": "View attendance",
+              "instruction": "Review the verified entries and remarks. Request correction instead of inventing a punch."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "myGateAttendanceNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"myGateAttendanceNav\" data-view=\"myGateAttendance\" title=\"Gate Attendance & DTR\" hidden href=\"/portal.html?view=myGateAttendance\">"
+          ]
+        ],
+        [
+          "myGateFrom",
+          [
+            "page",
+            "<input type=\"date\" id=\"myGateFrom\">"
+          ]
+        ],
+        [
+          "myGateTo",
+          [
+            "page",
+            "<input type=\"date\" id=\"myGateTo\">"
+          ]
+        ],
+        [
+          "myGateApply",
+          [
+            "page",
+            "<button type=\"button\" class=\"primary-button\" id=\"myGateApply\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/form48-report.js",
+          "33e1243fe15afdea2955d23f480cff059946c6ac"
+        ],
+        [
+          "public/portal.js",
+          "a9cf61fd44c5f8ad96968f50a54e3f1fbb6ea43d"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "staff-gate-dtr-routes.js",
+          "3d4c6b8940e8fa3e39a504ae04816d19b5e5144c"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "a76c63415e34a4a73d67424e98ca01d4ac624dc0"
+        ],
+        [
+          "help-ai-routes.js",
+          "1405d93326bc8e550a291017c62f80338940aba4"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "sf2": [
+      {
+        "id": "sf2",
+        "title": "Prepare SF2 or review subject attendance",
+        "roles": [
+          "TEACHER",
+          "DEPARTMENT_HEAD"
+        ],
+        "nav": "sf2Nav",
+        "keywords": [
+          "sf2",
+          "sf 2",
+          "school form 2",
+          "monthly attendance",
+          "attendance report",
+          "generate sf2",
+          "print sf2"
+        ],
+        "steps": [
+          "Select the month.",
+          "Choose an authorized grade.",
+          "Select an authorized section and report type.",
+          "Review class or advisory evidence. Gate scans alone do not establish absence; use the LIS-issued SF2 for official submission."
+        ],
+        "note": "Daily preparation uses class/advisory evidence, not gate scans alone. The school calendar excludes full-day closures and suspensions. Use the LIS-issued SF2 for official submission.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "sf2Nav",
+              "label": "Prepare SF2 or review subject attendance",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#sf2Month",
+              "label": "Reporting month",
+              "instruction": "Select the month."
+            },
+            {
+              "selector": "#sf2Grade",
+              "label": "Grade level",
+              "instruction": "Choose an authorized grade."
+            },
+            {
+              "selector": "#sf2Section",
+              "label": "Section",
+              "instruction": "Select an authorized section and report type."
+            },
+            {
+              "selector": "#sf2PreviewButton",
+              "label": "Preview attendance",
+              "instruction": "Review class or advisory evidence. Gate scans alone do not establish absence; use the LIS-issued SF2 for official submission."
+            }
+          ]
+        ],
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "sf2Nav",
+              "label": "Prepare SF2 or review subject attendance",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#sf2Month",
+              "label": "Reporting month",
+              "instruction": "Select the month."
+            },
+            {
+              "selector": "#sf2Grade",
+              "label": "Grade level",
+              "instruction": "Choose an authorized grade."
+            },
+            {
+              "selector": "#sf2Section",
+              "label": "Section",
+              "instruction": "Select an authorized section and report type."
+            },
+            {
+              "selector": "#sf2PreviewButton",
+              "label": "Preview attendance",
+              "instruction": "Review class or advisory evidence. Gate scans alone do not establish absence; use the LIS-issued SF2 for official submission."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "sf2Nav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"sf2Nav\" data-view=\"sf2\" title=\"SF2 Preparation &amp; Subject Attendance\" href=\"/portal.html?view=sf2\">"
+          ]
+        ],
+        [
+          "sf2Month",
+          [
+            "page",
+            "<input id=\"sf2Month\" type=\"month\" required>"
+          ]
+        ],
+        [
+          "sf2Grade",
+          [
+            "page",
+            "<select id=\"sf2Grade\" required>"
+          ]
+        ],
+        [
+          "sf2Section",
+          [
+            "page",
+            "<select id=\"sf2Section\" required disabled>"
+          ]
+        ],
+        [
+          "sf2PreviewButton",
+          [
+            "page",
+            "<button class=\"primary-button\" id=\"sf2PreviewButton\" type=\"button\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/portal.js",
+          "a9cf61fd44c5f8ad96968f50a54e3f1fbb6ea43d"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "sf2-routes.js",
+          "d87a2a56c5498d70ff43baeb67da73ccdbee66f7"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "a76c63415e34a4a73d67424e98ca01d4ac624dc0"
+        ],
+        [
+          "help-ai-routes.js",
+          "1405d93326bc8e550a291017c62f80338940aba4"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "collect-sf2": [
+      {
+        "id": "collect-sf2",
+        "title": "Review submitted SF2 worksheets",
+        "roles": [
+          "DEPARTMENT_HEAD"
+        ],
+        "nav": "sf2Nav",
+        "keywords": [
+          "collect sf2",
+          "sf2 submissions",
+          "sf2 awaiting collection",
+          "mark sf2 collected"
+        ],
+        "steps": [
+          "Choose Awaiting collection or Collected.",
+          "Review the Class Adviser’s supporting worksheet. Mark collected yourself only after verifying it.",
+          "Confirm the updated collection status."
+        ],
+        "note": "The collection action requires a live connection and uses the worksheet submitted by the Class Adviser.",
+        "workflow": true
+      },
+      [
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "sf2Nav",
+              "label": "Review submitted SF2 worksheets",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#sf2SubmissionStatus",
+              "label": "Submission status",
+              "instruction": "Choose Awaiting collection or Collected."
+            },
+            {
+              "selector": "#sf2SubmissionRows",
+              "label": "Submitted worksheets",
+              "instruction": "Review the Class Adviser’s supporting worksheet. Mark collected yourself only after verifying it."
+            },
+            {
+              "selector": "#refreshSf2Submissions",
+              "label": "Refresh submissions",
+              "instruction": "Confirm the updated collection status."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "sf2Nav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"sf2Nav\" data-view=\"sf2\" title=\"SF2 Preparation &amp; Subject Attendance\" href=\"/portal.html?view=sf2\">"
+          ]
+        ],
+        [
+          "sf2SubmissionStatus",
+          [
+            "page",
+            "<select id=\"sf2SubmissionStatus\">"
+          ]
+        ],
+        [
+          "sf2SubmissionRows",
+          [
+            "page",
+            "<tbody id=\"sf2SubmissionRows\">"
+          ]
+        ],
+        [
+          "refreshSf2Submissions",
+          [
+            "page",
+            "<button class=\"outline-button\" type=\"button\" id=\"refreshSf2Submissions\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/portal.js",
+          "a9cf61fd44c5f8ad96968f50a54e3f1fbb6ea43d"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "sf2-routes.js",
+          "d87a2a56c5498d70ff43baeb67da73ccdbee66f7"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "a76c63415e34a4a73d67424e98ca01d4ac624dc0"
+        ],
+        [
+          "help-ai-routes.js",
+          "1405d93326bc8e550a291017c62f80338940aba4"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "lunch-qr-presenter": [
+      {
+        "id": "lunch-qr-presenter",
+        "title": "Present a staff Lunch QR",
+        "roles": [
+          "TEACHER"
+        ],
+        "nav": "teacherLunchQrNav",
+        "keywords": [
+          "lunch qr",
+          "present lunch qr",
+          "generate lunch qr",
+          "lunch qr presenter"
+        ],
+        "steps": [
+          "Choose AM Out or PM In for your authorized presenter assignment.",
+          "Generate it yourself only when eligible. Other staff scan using their own signed-in accounts; this is not your own punch."
+        ],
+        "note": "Only assigned presenters may display codes. The guide does not generate, copy or expose QR tokens.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "teacherLunchQrNav",
+              "label": "Present a staff Lunch QR",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#staffLunchPresenterSlot",
+              "label": "DTR entry",
+              "instruction": "Choose AM Out or PM In for your authorized presenter assignment."
+            },
+            {
+              "selector": "#staffLunchIssueQr",
+              "label": "Generate secure QR",
+              "instruction": "Generate it yourself only when eligible. Other staff scan using their own signed-in accounts; this is not your own punch."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "teacherLunchQrNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"teacherLunchQrNav\" data-view=\"teacherLunchQr\" title=\"My lunch QR\" hidden href=\"/portal.html?view=teacherLunchQr\">"
+          ]
+        ],
+        [
+          "staffLunchPresenterSlot",
+          [
+            "page",
+            "<select id=\"staffLunchPresenterSlot\">"
+          ]
+        ],
+        [
+          "staffLunchIssueQr",
+          [
+            "page",
+            "<button id=\"staffLunchIssueQr\" type=\"button\" class=\"primary-button\" disabled>"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/staff-lunch-ui.js",
+          "185bb428888bfdfab542824e297059f0712dfc64"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "staff-lunch-presenter-self.js",
+          "814bb17377b12a575654900d4849eade88ea4318"
+        ],
+        [
+          "staff-lunch-routes.js",
+          "7c31e7e3ae9551f5bdeba9ed06cd72b507d85dbc"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "a76c63415e34a4a73d67424e98ca01d4ac624dc0"
+        ],
+        [
+          "help-ai-routes.js",
+          "1405d93326bc8e550a291017c62f80338940aba4"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "lunch-self": [
+      {
+        "id": "lunch-self",
+        "title": "Record your own lunch attendance as presenter",
+        "roles": [
+          "TEACHER"
+        ],
+        "nav": "teacherLunchQrNav",
+        "keywords": [
+          "my lunch attendance",
+          "record my lunch out",
+          "record my lunch in",
+          "presenter self attendance",
+          "presenter lunch attendance",
+          "presenter self attendance lunch"
+        ],
+        "steps": [
+          "Confirm your own AM Out only when eligible.",
+          "Confirm your own PM In only when eligible. Verify the recorded result; do not record both events at once."
+        ],
+        "note": "The guide never records punches or bypasses location validation.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "teacherLunchQrNav",
+              "label": "Record your own lunch attendance as presenter",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#staffLunchSelfOut",
+              "label": "Record My Lunch Out",
+              "instruction": "Confirm your own AM Out only when eligible."
+            },
+            {
+              "selector": "#staffLunchSelfIn",
+              "label": "Record My Lunch In",
+              "instruction": "Confirm your own PM In only when eligible. Verify the recorded result; do not record both events at once."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "teacherLunchQrNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"teacherLunchQrNav\" data-view=\"teacherLunchQr\" title=\"My lunch QR\" hidden href=\"/portal.html?view=teacherLunchQr\">"
+          ]
+        ],
+        [
+          "staffLunchSelfOut",
+          [
+            "page",
+            "<button id=\"staffLunchSelfOut\" type=\"button\" class=\"primary-button\" disabled>"
+          ]
+        ],
+        [
+          "staffLunchSelfIn",
+          [
+            "page",
+            "<button id=\"staffLunchSelfIn\" type=\"button\" class=\"outline-button\" disabled>"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/staff-lunch-ui.js",
+          "185bb428888bfdfab542824e297059f0712dfc64"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "staff-lunch-presenter-self.js",
+          "814bb17377b12a575654900d4849eade88ea4318"
+        ],
+        [
+          "staff-lunch-routes.js",
+          "7c31e7e3ae9551f5bdeba9ed06cd72b507d85dbc"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "a76c63415e34a4a73d67424e98ca01d4ac624dc0"
+        ],
+        [
+          "help-ai-routes.js",
+          "1405d93326bc8e550a291017c62f80338940aba4"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "student-qr-confirm": [
+      {
+        "id": "student-qr-confirm",
+        "title": "Scan, confirm and synchronize class attendance",
+        "roles": [
+          "STUDENT"
+        ],
+        "nav": "studentQrEntryTitle",
+        "keywords": [
+          "scan teacher qr",
+          "student qr",
+          "class check in",
+          "confirm attendance",
+          "offline attendance sync",
+          "pending check in"
+        ],
+        "start": "Start at Class Check-in with your signed-in student account.",
+        "workflow": true,
+        "steps": [
+          "Scan the current QR displayed by your assigned teacher.",
+          "Check the class and confirm yourself. Do not submit a duplicate if attendance is already recorded.",
+          "An offline check-in remains pending until accepted by the server.",
+          "Reconnect and synchronize if needed. Review confirmed records and any unresolved items."
+        ],
+        "note": "The guide is read-only. You choose each authorized action."
+      },
+      [
+        [
+          "STUDENT",
+          [
+            {
+              "nav": "studentQrEntryTitle",
+              "label": "Scan, confirm and synchronize class attendance",
+              "instruction": "Start at Class Check-in with your signed-in student account."
+            },
+            {
+              "selector": "#studentScanQr",
+              "label": "Scan teacher’s QR",
+              "instruction": "Scan the current QR displayed by your assigned teacher."
+            },
+            {
+              "selector": "#studentQrConfirm",
+              "label": "Confirm attendance",
+              "instruction": "Check the class and confirm yourself. Do not submit a duplicate if attendance is already recorded."
+            },
+            {
+              "selector": "#studentQrQueueStatus",
+              "label": "Sync status",
+              "instruction": "An offline check-in remains pending until accepted by the server."
+            },
+            {
+              "selector": "#studentQrSync",
+              "label": "Sync pending check-ins",
+              "instruction": "Reconnect and synchronize if needed. Review confirmed records and any unresolved items."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "studentQrEntryTitle",
+          [
+            "page",
+            "<h2 id=\"studentQrEntryTitle\">"
+          ]
+        ],
+        [
+          "studentScanQr",
+          [
+            "page",
+            "<button class=\"primary-button\" id=\"studentScanQr\" type=\"button\" disabled>"
+          ]
+        ],
+        [
+          "studentQrConfirm",
+          [
+            "page",
+            "<button class=\"primary-button\" type=\"button\" id=\"studentQrConfirm\" disabled>"
+          ]
+        ],
+        [
+          "studentQrQueueStatus",
+          [
+            "page",
+            "<p id=\"studentQrQueueStatus\" role=\"status\">"
+          ]
+        ],
+        [
+          "studentQrSync",
+          [
+            "page",
+            "<button class=\"outline-button\" type=\"button\" id=\"studentQrSync\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "class-qr-routes.js",
+          "bd35771628dd34e2e74a3674c0ebb9c75970ad26"
+        ],
+        [
+          "offline-sync-routes.js",
+          "99d42f4ccd38fa76c2f3d33055c8d7c1f58399c3"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/offline-attendance.js",
+          "9e792300a1d63e696e0e2b2c746f0b63d22535a0"
+        ],
+        [
+          "public/offline-qr-client.js",
+          "077fd519fdbc2ad6f78da1f454cd0edcdbf6d55e"
+        ],
+        [
+          "public/student-portal.js",
+          "41c7f28646ca93677e9820991f3441e85eb67b43"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "a76c63415e34a4a73d67424e98ca01d4ac624dc0"
+        ],
+        [
+          "help-ai-routes.js",
+          "1405d93326bc8e550a291017c62f80338940aba4"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "parent-grade-acknowledgement": [
+      {
+        "id": "parent-grade-acknowledgement",
+        "title": "Review and acknowledge shared grades",
+        "roles": [
+          "PARENT"
+        ],
+        "nav": "parentChildrenHeading",
+        "keywords": [
+          "grade reports",
+          "parent grades",
+          "acknowledge grades",
+          "review report card",
+          "grade acknowledgement",
+          "shared grades"
+        ],
+        "start": "Start at My children and select the approved linked learner.",
+        "workflow": true,
+        "steps": [
+          "Select the approved linked learner.",
+          "Review officially shared term grades, not an unsubmitted teacher draft.",
+          "Check subjects and report version. While connected, choose I have reviewed these grades yourself if appropriate. Previously acknowledged reports are read-only."
+        ],
+        "note": "The guide is read-only. You choose each authorized action."
+      },
+      [
+        [
+          "PARENT",
+          [
+            {
+              "nav": "parentChildrenHeading",
+              "label": "Review and acknowledge shared grades",
+              "instruction": "Start at My children and select the approved linked learner."
+            },
+            {
+              "selector": "#parentChildSelect",
+              "label": "Linked learner",
+              "instruction": "Select the approved linked learner."
+            },
+            {
+              "selector": "#gradeReviewTitle",
+              "label": "Grade reports",
+              "instruction": "Review officially shared term grades, not an unsubmitted teacher draft."
+            },
+            {
+              "selector": "#parentGradeReview",
+              "label": "Review and acknowledge",
+              "instruction": "Check subjects and report version. While connected, choose I have reviewed these grades yourself if appropriate. Previously acknowledged reports are read-only."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "parentChildrenHeading",
+          [
+            "page",
+            "<h2 id=\"parentChildrenHeading\">"
+          ]
+        ],
+        [
+          "parentChildSelect",
+          [
+            "page",
+            "<select id=\"parentChildSelect\" disabled>"
+          ]
+        ],
+        [
+          "gradeReviewTitle",
+          [
+            "page",
+            "<h2 id=\"gradeReviewTitle\">"
+          ]
+        ],
+        [
+          "parentGradeReview",
+          [
+            "page",
+            "<div id=\"parentGradeReview\" aria-live=\"polite\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "parent-routes.js",
+          "5e7fe38b5ee0c638903bb0c334f8556c14782a5e"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/parent-grade-review.js",
+          "8a0ad10b6a0c4ce02e3a509ca1135012ca9c7d57"
+        ],
+        [
+          "public/parent-portal.js",
+          "4612a0743154445423831540a04e042c2bdd9642"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "sf9-report.js",
+          "6afab718aeb1d621c0897466b15985a512a04b65"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "a76c63415e34a4a73d67424e98ca01d4ac624dc0"
+        ],
+        [
+          "help-ai-routes.js",
+          "1405d93326bc8e550a291017c62f80338940aba4"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
     ]
   }
 }

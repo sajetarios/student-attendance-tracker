@@ -1086,6 +1086,204 @@
           "Save the adviser comment, choose the term and share verified submitted grades yourself. Review acknowledgment status."
         ]
       ]
+    },
+    {
+      "id": "dtr",
+      "steps": [
+        "Open your own authorized attendance and DTR workspace.",
+        "Choose the date range and view actual verified AM/PM punches, OB/leave remarks and missing punches.",
+        "Request authorized correction for discrepancies. A missing punch does not by itself establish absence."
+      ],
+      "anchors": [
+        [
+          "myGateFrom",
+          "From date",
+          "Choose the first date."
+        ],
+        [
+          "myGateTo",
+          "To date",
+          "Choose the last date."
+        ],
+        [
+          "myGateApply",
+          "View attendance",
+          "Review the verified entries and remarks. Request correction instead of inventing a punch."
+        ]
+      ]
+    },
+    {
+      "id": "gate-scan",
+      "steps": [
+        "Open your personal gate records and DTR workspace.",
+        "Select the date range and review verified gate scans. Signing into Attendigo does not create a punch.",
+        "Report discrepancies through authorized review. Do not repeat a scan merely to fill a missing entry."
+      ],
+      "anchors": [
+        [
+          "myGateFrom",
+          "From date",
+          "Choose the beginning of the period."
+        ],
+        [
+          "myGateTo",
+          "To date",
+          "Choose the last date."
+        ],
+        [
+          "myGateApply",
+          "View attendance",
+          "Review actual gate records and their verification state."
+        ]
+      ]
+    },
+    {
+      "id": "sf2",
+      "anchors": [
+        [
+          "sf2Month",
+          "Reporting month",
+          "Select the month."
+        ],
+        [
+          "sf2Grade",
+          "Grade level",
+          "Choose an authorized grade."
+        ],
+        [
+          "sf2Section",
+          "Section",
+          "Select an authorized section and report type."
+        ],
+        [
+          "sf2PreviewButton",
+          "Preview attendance",
+          "Review class or advisory evidence. Gate scans alone do not establish absence; use the LIS-issued SF2 for official submission."
+        ]
+      ]
+    },
+    {
+      "id": "collect-sf2",
+      "anchors": [
+        [
+          "sf2SubmissionStatus",
+          "Submission status",
+          "Choose Awaiting collection or Collected."
+        ],
+        [
+          "sf2SubmissionRows",
+          "Submitted worksheets",
+          "Review the Class Adviser’s supporting worksheet. Mark collected yourself only after verifying it."
+        ],
+        [
+          "refreshSf2Submissions",
+          "Refresh submissions",
+          "Confirm the updated collection status."
+        ]
+      ]
+    },
+    {
+      "id": "lunch-qr-presenter",
+      "anchors": [
+        [
+          "staffLunchPresenterSlot",
+          "DTR entry",
+          "Choose AM Out or PM In for your authorized presenter assignment."
+        ],
+        [
+          "staffLunchIssueQr",
+          "Generate secure QR",
+          "Generate it yourself only when eligible. Other staff scan using their own signed-in accounts; this is not your own punch."
+        ]
+      ]
+    },
+    {
+      "id": "lunch-self",
+      "anchors": [
+        [
+          "staffLunchSelfOut",
+          "Record My Lunch Out",
+          "Confirm your own AM Out only when eligible."
+        ],
+        [
+          "staffLunchSelfIn",
+          "Record My Lunch In",
+          "Confirm your own PM In only when eligible. Verify the recorded result; do not record both events at once."
+        ]
+      ]
+    },
+    {
+      "id": "student-qr-confirm",
+      "title": "Scan, confirm and synchronize class attendance",
+      "roles": [
+        "STUDENT"
+      ],
+      "nav": "studentQrEntryTitle",
+      "keywords": [
+        "scan teacher qr",
+        "student qr",
+        "class check in",
+        "confirm attendance",
+        "offline attendance sync",
+        "pending check in"
+      ],
+      "start": "Start at Class Check-in with your signed-in student account.",
+      "anchors": [
+        [
+          "studentScanQr",
+          "Scan teacher’s QR",
+          "Scan the current QR displayed by your assigned teacher."
+        ],
+        [
+          "studentQrConfirm",
+          "Confirm attendance",
+          "Check the class and confirm yourself. Do not submit a duplicate if attendance is already recorded."
+        ],
+        [
+          "studentQrQueueStatus",
+          "Sync status",
+          "An offline check-in remains pending until accepted by the server."
+        ],
+        [
+          "studentQrSync",
+          "Sync pending check-ins",
+          "Reconnect and synchronize if needed. Review confirmed records and any unresolved items."
+        ]
+      ]
+    },
+    {
+      "id": "parent-grade-acknowledgement",
+      "title": "Review and acknowledge shared grades",
+      "roles": [
+        "PARENT"
+      ],
+      "nav": "parentChildrenHeading",
+      "keywords": [
+        "grade reports",
+        "parent grades",
+        "acknowledge grades",
+        "review report card",
+        "grade acknowledgement",
+        "shared grades"
+      ],
+      "start": "Start at My children and select the approved linked learner.",
+      "anchors": [
+        [
+          "parentChildSelect",
+          "Linked learner",
+          "Select the approved linked learner."
+        ],
+        [
+          "gradeReviewTitle",
+          "Grade reports",
+          "Review officially shared term grades, not an unsubmitted teacher draft."
+        ],
+        [
+          "parentGradeReview",
+          "Review and acknowledge",
+          "Check subjects and report version. While connected, choose I have reviewed these grades yourself if appropriate. Previously acknowledged reports are read-only."
+        ]
+      ]
     }
   ];
   const workflowAnchors={};
