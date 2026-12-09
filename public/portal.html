@@ -713,7 +713,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <link rel="stylesheet" href="/sf1-import-mobile.css?v=1">
   <link rel="stylesheet" href="/simplified-workspace.css?v=1">
   <link rel="stylesheet" href="/teacher-timetable-identities.css?v=6">
-  <link rel="stylesheet" href="/attendigo-help.css?v=8">
+  <link rel="stylesheet" href="/attendigo-help.css?v=9">
 <link rel="stylesheet" href="/gate-offline-review.css?v=1">
 <link rel="stylesheet" href="/school-memo-banner.css?v=9">
   <link rel="stylesheet" href="/class-attendance-mobile.css?v=1">
@@ -1074,6 +1074,14 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                   </div>
                 </section>
               </div>
+              <section id="adminOperationsLinks" class="admin-command-panel" aria-labelledby="adminOperationsHeading" hidden>
+                <h4 id="adminOperationsHeading">Attendance and coordination</h4>
+                <div class="admin-command-shortcuts">
+                  <button type="button" data-admin-nav="offlineScanReviewsNav" hidden>Offline scan reviews</button>
+                  <button type="button" data-admin-nav="form48ReportsNav" hidden>Form 48 DTR reports</button>
+                  <button type="button" data-admin-nav="principalSdoRequestsNav" hidden>Principal SDO requests</button>
+                </div>
+              </section>
               <details class="admin-command-more"><summary>Additional administration tools <span aria-hidden="true">⌄</span></summary>
                 <div class="admin-dashboard-actions">
                   <button type="button" class="admin-dashboard-action" data-admin-go="permissions"><span class="admin-action-icon" data-ui-icon="shield"></span><span><strong>Account access</strong><small>Manage account access and security controls</small></span><b>›</b></button>
@@ -2701,7 +2709,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
           <div class="platform-tab-panel" data-platform-tab="overview">
           <div class="platform-welcome surface-card">
             <div class="platform-icon">⌘</div>
-            <div><div class="eyebrow muted">PLATFORM OWNER</div><h2>Platform administration</h2><p>Manage school onboarding, account access, and cloud synchronization health.</p></div>
+            <div><div class="eyebrow muted">PLATFORM OWNER</div><h2 id="platformOverviewHeading">Platform administration</h2><p>Manage school onboarding, account access, and cloud synchronization health.</p></div>
           </div>
           <section class="surface-card section-card platform-help-center" id="platformHelpCenter" hidden aria-label="Help Intelligence Center">
             <div class="section-toolbar"><div><p class="eyebrow muted">KNOWLEDGE GOVERNANCE</p><h3>Help Intelligence Center</h3><p>Review release-aware guides, retire outdated answers, and control AI assistance.</p></div><button id="platformHelpReload" class="outline-button" type="button">Refresh</button></div>
@@ -2954,7 +2962,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/smart-mobile-header.js?v=4" defer></script>
 <script src="/attendigo-sidebar-adaptive.js?v=9" defer></script>
   <script src="/attendigo-unified-navigation.js?v=1" defer></script>
-<script src="/attendigo-role-workspaces.js?v=5" defer></script>
+<script src="/attendigo-role-workspaces.js?v=6" defer></script>
   <script src="/simplified-workspace.js?v=8" defer></script>
 <script defer src="/school-header-responsive.js?v=2"></script>
 <link rel="stylesheet" href="/staff-leave-ui.css?v=9">
@@ -2965,8 +2973,8 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <link rel="stylesheet" href="/missing-scan-ui.css?v=4">
   <script src="/missing-scan-ui.js?v=8" defer></script>
   <script src="/attendigo-presenter-nav.js?v=1" defer></script>
-  <script src="/attendigo-help-topics.js?v=7" defer></script>
-  <script src="/attendigo-help-guide.js?v=9" defer></script>
+  <script src="/attendigo-help-topics.js?v=8" defer></script>
+  <script src="/attendigo-help-guide.js?v=10" defer></script>
   <script src="/platform-help-center.js?v=2" defer></script>
 <script defer src="/school-memo-banner.js?v=11"></script>
 <script defer src="/document-branding.js?v=2"></script>

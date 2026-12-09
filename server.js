@@ -178,7 +178,7 @@ registerAuthRoutes(app, pool);
 const { authenticateSchoolClient, requireSchoolRoles, requireSchoolPermission, requireTeacherDesignations, requireSchoolClient, authenticatePlatform, requirePlatformAdmin } = createAuthMiddleware(pool);
 const { requireSchoolFeature } = require('./school-feature-guard');
 const helpGovernance=createHelpGovernance(pool);
-registerHelpAiRoutes(app, authenticateSchoolClient, helpGovernance);
+registerHelpAiRoutes(app, authenticateSchoolClient, helpGovernance, [authenticatePlatform, requirePlatformAdmin]);
 helpGovernance.register(app,{authenticatePlatform,requirePlatformAdmin},helpProviderConfig);
 // Feature checks are additive and preserve access for schools not yet assigned a plan.
 // Only selected feature endpoints are gated; attendance history and essential records remain accessible.

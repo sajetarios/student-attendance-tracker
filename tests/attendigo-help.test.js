@@ -36,11 +36,11 @@ test('teacher questions do not reveal restricted settings or assignment guidance
   assert.equal(topics.match('assign teacher','TEACHER'),null);
   assert.equal(topics.match('school settings','SCHOOL_ADMIN').id,'school-settings');
   assert.equal(topics.match('assign teacher','DEPARTMENT_HEAD').id,'teacher-assignment');
-  assert.ok(topics.forRole('STUDENT').length===0);
-  assert.ok(topics.forRole('PARENT').length===0);
+  assert.deepEqual(topics.forRole('STUDENT').map(topic=>topic.id),['workspace-student']);
+  assert.deepEqual(topics.forRole('PARENT').map(topic=>topic.id),['workspace-parent']);
 });
 test('guide has no autonomous record write operations or hardcoded privileged URLs',()=>{
-  assert.match(client,/window\.attendigoStaffIdentity\.then\(init\)/);
+  assert.match(client,/window\.attendigoStaffIdentity\.then\(identity=>init\(identity\)\)/);
   assert.match(client,/hasSensitiveData\(question\)/);
   assert.match(client,/allowedMenu\(response\.topic\)/);
   assert.match(client,/SpeechRecognition|webkitSpeechRecognition/);
@@ -60,7 +60,8 @@ test('AI endpoint is disabled until explicitly configured and is authenticated',
     post(path,...handlers){registered.post.set(path,handlers);}
   };
   const auth=(_req,_res,next)=>next();
-  registerHelpAiRoutes(app,auth);
+  const platformAdmin=(_req,_res,next)=>next();
+  registerHelpAiRoutes(app,auth,null,[auth,platformAdmin]);
   assert.ok(registered.get.has('/api/help/config'));
   assert.ok(registered.post.has('/api/help/ask'));
   const get=registered.get.get('/api/help/config');
@@ -73,7 +74,18 @@ test('AI endpoint is disabled until explicitly configured and is authenticated',
     status(value){status.code=value;return this;},
     json(value){status.body=value;return this;}
   };
-  get[1]({auth:{type:'STUDENT',role:'STUDENT'}},res,()=>{status.called=true;});
+  await get[1]({auth:{type:'STUDENT',role:'STUDENT'}},res);
+  assert.equal(status.body.aiEnabled,false);
+  assert.deepEqual(status.body.activeIds,['workspace-student']);
+  await get[1]({auth:{type:'SCHOOL_USER',role:'PARENT'}},res);
+  assert.deepEqual(status.body.activeIds,['workspace-parent']);
+  get[1]({auth:{type:'DEVICE',role:'STUDENT'}},res);
+  assert.equal(status.code,403);
+  const platform=registered.get.get('/api/platform/help/config');
+  assert.deepEqual(platform.slice(0,2),[auth,platformAdmin]);
+  await platform[2]({auth:{type:'PLATFORM_USER',role:'SUPER_ADMIN'}},res);
+  assert.equal(status.body.aiEnabled,false);
+  post[1]({auth:{type:'STUDENT',role:'STUDENT'}},res,()=>assert.fail('Student cannot use AI'));
   assert.equal(status.code,403);
   delete process.env.ATTENDIGO_HELP_AI_API_KEY;
   post[1]({auth:{type:'SCHOOL_USER',role:'TEACHER'}},res,()=>{status.called=true;});
@@ -88,13 +100,13 @@ test('AI prompt is role-scoped and contains no attendance records',()=>{
   assert.match(prompt,/Never fabricate/i);
   assert.match(prompt,/Review Daily Time Record/i);
   assert.doesNotMatch(prompt,/Manage school configuration/);
-  assert.match(server,/registerHelpAiRoutes\(app, authenticateSchoolClient, helpGovernance\)/);
+  assert.match(server,/registerHelpAiRoutes\(app, authenticateSchoolClient, helpGovernance, \[authenticatePlatform, requirePlatformAdmin\]\)/);
   assert.match(server,/microphone=\(self\)/);
 });
 
 test('animated help robot stays in sidebar Help & Support, never crowding the header or covering scan buttons',()=>{
   assert.ok(client.includes('robotMarkup()'));
-  assert.ok(client.includes("document.getElementById('sidebar')"));
+  assert.ok(client.includes("$('sidebar') || document.querySelector('[data-help-dock]')"));
   assert.ok(client.includes('sidebar.append(dock)'));
   assert.ok(client.includes("make('div', 'attendigo-help-dock')"));
   assert.ok(client.includes("getElementById('sidebarBackdrop')"));

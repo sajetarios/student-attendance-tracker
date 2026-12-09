@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v566-production-assurance";
+const CACHE = "attendigo-v566-portal-acceptance";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -18,7 +18,7 @@ const OFFLINE_REQUIRED = [
   "/offline-provisioning.js?v=2",
   "/offline-lifecycle.js?v=7",
   "/attendigo-experience.css?v=4",
-  "/attendigo-role-workspaces.js?v=5",
+  "/attendigo-role-workspaces.js?v=6",
   "/attendigo-signature.css?v=15",
   "/school-weather-widget.js?v=4",
   "/attendigo-layout-density.css?v=1",
@@ -93,13 +93,13 @@ const SHELL = [
   "/flicker-diagnostics.js?v=1",
   "/school-header-responsive.js?v=2",
   "/student-portal-refinement.css?v=4",
-  "/student-portal.js?v=32",
+  "/student-portal.js?v=33",
   "/student-qr-offline.js?v=5",
   "/student-qr-offline.html",
   "/student-qr-offline-page.js?v=5",
   "/vendor/html5-qrcode.min.js",
   "/student-qr-scanner.js?v=8",
-  "/parent-portal.js?v=7",
+  "/parent-portal.js?v=8",
   "/parent-subject.js?v=2",
   "/parent-subject.css?v=1",
   "/parent-push.js?v=4",
@@ -132,10 +132,10 @@ const SHELL = [
   "/attendigo-metric-icons.css?v=2",
   "/classroom-live-activities.js?v=7",
   "/classroom-live-activities.css?v=3",
-  "/attendigo-help-topics.js?v=7",
-  "/attendigo-help-guide.js?v=9",
+  "/attendigo-help-topics.js?v=8",
+  "/attendigo-help-guide.js?v=10",
   "/platform-help-center.js?v=2",
-  "/attendigo-help.css?v=8",
+  "/attendigo-help.css?v=9",
   "/staff-leave-ui.js?v=18",
   "/leave-approval-inbox.js?v=7",
   "/leave-approval-inbox.js?v=8",

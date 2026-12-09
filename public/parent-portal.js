@@ -235,6 +235,7 @@
       const dest=window.AttendanceLoginRouting?.destinationForRole?.(me.user.role)||(me.user.role==='PRINCIPAL'?'/principal.html':me.user.role==='STUDENT'?'/student-portal.html':'/portal.html');
       location.replace(dest);return;
     }
+    window.dispatchEvent(new CustomEvent('attendigo:help-identity-ready',{detail:{user:me.user}}));
     $('welcome').textContent='Welcome, '+(me.user.displayName||me.user.username);
     $('schoolLabel').textContent=me.user.schoolName||'PARENT PORTAL';
     window.ProfilePhotos?.mountSelf({token,role:'PARENT',container:'#parentProfilePhoto',displayName:me.user.displayName||me.user.username});

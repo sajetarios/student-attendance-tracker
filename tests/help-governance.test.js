@@ -46,6 +46,18 @@ test('provider settings are constrained and governance routes use both platform 
 });
 
 const {scopedSource}=require('../help-feature-contracts');
+test('each portal has a reviewed workspace tour and can retire it independently',()=>{
+ const roles=['SUPER_ADMIN','SCHOOL_ADMIN','PRINCIPAL','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER','STUDENT','PARENT'];
+ const workspaces=inventory.filter(topic=>topic.workspace);
+ assert.equal(workspaces.length,8);
+ for(const role of roles){
+  const own=workspaces.filter(topic=>topic.roles.includes(role));
+  assert.equal(own.length,1,role);
+  assert.equal(statusFor(own[0],defaultPolicy()),'active');
+  assert.ok(catalog.tourPlan(own[0].id,role).length>1);
+  assert.deepEqual(catalog.tourPlan(own[0].id,roles.find(other=>other!==role)),[]);
+ }
+});
 test('SF1 guide remains verified against its scoped workflow, not unrelated shared changes',()=>{
  const topic=inventory.find(t=>t.id==='sf1-import');
  assert.ok(topic.valid);assert.ok(topic.reviewed,topic.changed.join(', '));

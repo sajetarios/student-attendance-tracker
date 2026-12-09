@@ -63,16 +63,25 @@ function buildInstructions(role, question) {
     ...docs.map(item => item.title + ': ' + item.steps.join(' ') + ' Note: ' + item.note)
   ].join('\n');
 }
-function registerHelpAiRoutes(app, authenticateSchoolClient, governance=null) {
+function registerHelpAiRoutes(app, authenticateSchoolClient, governance=null, platformGuards=[]) {
   const staffPolicy=async role=>governance?governance.staff(role):{policy:null,version:0,revision:library.revision,activeIds:library.forRole(role).map(t=>t.id)};
-  app.get('/api/help/config', authenticateSchoolClient, allowed, async (req,res) => {
+  const configRoute = aiAllowed => async (req,res) => {
     res.set('Cache-Control','no-store, private');
     try{
       const state=await staffPolicy(req.auth.role);
-      const config=providerConfig(process.env,state.policy);
+      const config=aiAllowed&&ROLES.has(req.auth.role)?providerConfig(process.env,state.policy):null;
       return res.json({aiEnabled:Boolean(config),provider:config?.provider||null,revision:state.revision,policyVersion:state.version,activeIds:state.activeIds});
     }catch{return res.status(503).json({error:'Could not verify current help guides.'});}
+  };
+  const schoolConfig = configRoute(true);
+  app.get('/api/help/config', authenticateSchoolClient, (req,res) => {
+    const {type,role}=req.auth||{};
+    if ((type==='SCHOOL_USER'&&(ROLES.has(role)||role==='PARENT')) || (type==='STUDENT'&&role==='STUDENT')) {
+      return schoolConfig(req,res);
+    }
+    return res.status(403).json({error:'A school portal session is required.'});
   });
+  if(platformGuards.length===2)app.get('/api/platform/help/config',...platformGuards,configRoute(false));
   app.post('/api/help/ask', authenticateSchoolClient, allowed, async (req,res) => {
     res.set('Cache-Control','no-store, private');
     let state;

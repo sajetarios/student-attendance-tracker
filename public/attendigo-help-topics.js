@@ -738,6 +738,48 @@
   "note": "The guide never records punches or bypasses location validation."
 }
 ];
+  const WORKSPACE_TOURS = [
+    ['SUPER_ADMIN', 'platform', 'Platform administration', 'platformOverviewHeading', [
+      ['platformHelpCenter', 'Help Intelligence Center', 'Open Help Intelligence Center from the platform overview to review guide status and approvals.']
+    ]],
+    ['SCHOOL_ADMIN', 'school-admin', 'School administration workspace', 'dashboardNav', [
+      ['adminOverviewStudents', 'Active student records', 'Review the active learner total for your school.'],
+      ['adminOverviewRequests', 'Pending school requests', 'Review the pending total and open the relevant request through the priority inbox.'],
+      ['adminOperationsLinks', 'Attendance and coordination', 'Open the relevant attendance review, DTR, or Principal SDO workspace.']
+    ]],
+    ['PRINCIPAL', 'principal', 'Principal dashboard', 'refreshDashboard', [
+      ['reportDate', 'Report date', 'Choose the reporting date before interpreting the school overview.'],
+      ['principalMyWorkspace', 'My Workspace', 'Use the workspace menu for your QR badge or personal attendance, leave and Official Business.']
+    ]],
+    ['DEPARTMENT_HEAD', 'department-head', 'Department priorities', 'dashboardNav', [
+      ['departmentHeadOverview', 'Department overview', 'Review the department summary before opening an available staff or scheduling workspace.']
+    ]],
+    ['TEACHER', 'teacher', 'My teaching day', 'dashboardNav', [
+      ['axStaffDashboardTitle', 'Teaching dashboard', 'Review your assigned learners and confirmed class attendance.']
+    ]],
+    ['GATE_KEEPER', 'gatekeeper', 'Gate verification workspace', 'studentsNav', [
+      ['gateScannerHeading', 'Gate scanner', 'Choose the badge type and verify the registered photo before confirming the scan.']
+    ]],
+    ['STUDENT', 'student', 'Student class check-in', 'studentWelcome', [
+      ['studentQrEntryTitle', 'Class Check-in', 'Open Check-in and follow the directions shown for your teacher’s current QR code.'],
+      ['connectionStatus', 'Attendance Sync Center', 'Open the sync center to distinguish a pending check-in from a server-confirmed record.']
+    ]],
+    ['PARENT', 'parent', 'Linked learners and attendance', 'parentChildrenHeading', [
+      ['parentChildSelect', 'Linked learner', 'Select an approved linked learner to view their school information.'],
+      ['parentAttendanceDate', 'Attendance date', 'Use the date filter to review attendance for the selected learner.']
+    ]]
+  ];
+  const workspaceAnchors = {};
+  for (const [role, key, title, nav, fields] of WORKSPACE_TOURS) {
+    const id = 'workspace-' + key;
+    topics.push({
+      id, title, roles: [role], nav, workspace: true,
+      keywords: [title, key.replaceAll('-', ' ') + ' workspace'],
+      steps: ['Start from the highlighted workspace.', ...fields.map(([, , instruction]) => instruction)],
+      note: 'The guide highlights controls. You choose any action yourself.'
+    });
+    workspaceAnchors[id] = fields.map(([anchor, label, instruction]) => ['#' + anchor, label, instruction]);
+  }
   function normalize(input) {
     return String(input == null ? '' : input).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -824,6 +866,7 @@
 
   // Approved UI anchors only. No model-provided selectors, values, or actions.
   const TOUR_ANCHORS = Object.freeze({
+    ...workspaceAnchors,
     'sf1-import': [['#bulkImportStudentsButton','Import students / Bulk import','Open the import panel yourself. Class Advisers must have an assigned advisory class and active school year.'],['#studentImportFormat','Import source','Choose DepEd LIS School Form 1 (SF1) Excel or PDF.'],['#studentImportFile','Choose SF1 file','When connected, select the original LIS Excel file or a searchable PDF yourself. The preview checks the file before any save.'],['#studentImportSummary','Validation summary','Check the detected grade, counts and any errors. If a school year is required, ask your School Administrator to activate it.'],['#studentImportSf1Cards','Review learner records','Expand the review cards and verify matches, missing fields and warnings. Resolve all flagged records.'],['#confirmStudentImport','Confirm import','Only after reviewing every record, select the enabled Import / update button yourself if you intend to save. No guide action submits records.']],
     'dtr': [['#myGateFrom','From date','Choose the first date to review.'],['#myGateTo','To date','Choose the last date to review.'],['#myGateApply','View attendance','Use View attendance yourself to review verified entries.']],
     'gate-scan': [['#myGateFrom','From date','Choose the first date for your gate-record review.'],['#myGateTo','To date','Choose the last date.'],['#myGateApply','View attendance','Select View attendance to review the results.']],

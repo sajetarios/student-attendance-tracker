@@ -9,10 +9,10 @@ test('scanner is a visible primary action above attendance summary',()=>{
 async function init(mustChangePassword){
  const calls=[],els={},events=[];
  const document={getElementById(id){return els[id]??={hidden:false,disabled:true,textContent:'',addEventListener(){}};}};
- const window={addEventListener(){},StudentClassQrScanner:{enable(){events.push('enabled');document.getElementById('studentScanQr').disabled=false;}}};
+ const window={addEventListener(){},dispatchEvent(){},StudentClassQrScanner:{enable(){events.push('enabled');document.getElementById('studentScanQr').disabled=false;}}};
  const sessionStorage={setItem(){throw Error('storage unavailable');},removeItem(){}};
  const never=new Promise(()=>{});
- vm.runInNewContext(source,{document,window,sessionStorage,location:{replace(){throw Error('unexpected redirect');}},Headers:class{has(){return false;}set(){}},fetch:async url=>{calls.push(url);if(url==='/api/auth/me')return {ok:true,status:200,json:async()=>({user:{role:'STUDENT',mustChangePassword}})};return never;}});
+ vm.runInNewContext(source,{document,window,sessionStorage,CustomEvent:class {},location:{replace(){throw Error('unexpected redirect');}},Headers:class{has(){return false;}set(){}},fetch:async url=>{calls.push(url);if(url==='/api/auth/me')return {ok:true,status:200,json:async()=>({user:{role:'STUDENT',mustChangePassword}})};return never;}});
  for(let i=0;i<30;i++)await Promise.resolve();
  return {calls,els,events};
 }

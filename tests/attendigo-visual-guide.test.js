@@ -13,8 +13,10 @@ test('live guide plans are authorized and use real UI anchors',()=>{
   assert.equal(catalog.tourPlan('form48-admin','TEACHER').length,0);
   assert.equal(catalog.tourPlan('lunch-qr-presenter','STUDENT').length,0);
   assert.equal(catalog.tourPlan('dtr','TEACHER')[0].nav,'myGateAttendanceNav');
+  const standalone={PRINCIPAL:'principal.html',PARENT:'parent-portal.html',STUDENT:'student-portal.html'};
   for(const topic of catalog.topics) for(const role of topic.roles) for(const step of catalog.tourPlan(topic.id,role)){
-    if(step.selector?.match(/^#[a-zA-Z0-9]+$/)) assert.ok(html.includes('id="'+step.selector.slice(1)+'"'),step.selector);
+    const page=topic.workspace&&standalone[role]?fs.readFileSync('public/'+standalone[role],'utf8'):html;
+    if(step.selector?.match(/^#[a-zA-Z0-9_-]+$/)) assert.ok(page.includes('id="'+step.selector.slice(1)+'"'),step.selector);
     if(step.selector?.includes('data-tool=')){
       const id=step.selector.match(/data-tool="([^"]+)"/)[1];
       assert.ok(toolkit.includes("id: '"+id+"'"),id);

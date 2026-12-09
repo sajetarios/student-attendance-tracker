@@ -2,8 +2,7 @@
 (() => {
   'use strict';
   const library = window.AttendigoHelpTopics;
-  if (!library || !window.attendigoStaffIdentity) return;
-  const STAFF_ROLES = new Set(['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','GATE_KEEPER','SUPER_ADMIN']);
+  if (!library) return;
   const hasSensitiveData = value => /\b\d{12}\b|\b09\d{9}\b|\+63[\s-]?9\d{9}\b|[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(value);
   let user, open = false, busy = false, apiEnabled = false, lastFocus = null;
   let speaking = false, recognition = null, listening = false, abort = null;
@@ -11,18 +10,20 @@
   const policyValid=()=>Boolean(policy && policy.revision===library.revision && Date.now()<policy.expires);
   const topicActive=topic=>Boolean(topic && policyValid() && policy.activeIds.includes(topic.id));
   const policyKey='attendigo.help.verifiedPolicy.v1';
-  const identityScope=()=>user?.schoolId!=null&&user?.userId!=null?JSON.stringify([String(user.schoolId),String(user.userId),user.role]):'';
+  const identityScope=identity=>{
+    const account=identity?.studentAccountId??identity?.userId;
+    return identity?.schoolId!=null&&account!=null?JSON.stringify([String(identity.schoolId),String(account),identity.role]):'';
+  };
   function clearPolicyCache(){try{sessionStorage.removeItem(policyKey);}catch{}}
   function cachePolicy(){
-    const scope=identityScope();
+    const scope=identityScope(user);
     if(!scope||!policyValid())return;
     try{sessionStorage.setItem(policyKey,JSON.stringify({scope,policy}));}catch{}
   }
-  function restoreOfflinePolicy(){
-    const verified=window.__attendigoVerifiedSession;
-    const scope=identityScope();
+  function restoreOfflinePolicy(verified=window.__attendigoVerifiedSession){
+    const scope=identityScope(user);
     if(!scope||!verified?.offline||!verified.user||
-       JSON.stringify([String(verified.user.schoolId),String(verified.user.userId),verified.user.role])!==scope)return;
+       identityScope(verified.user)!==scope)return;
     try{
       const record=JSON.parse(sessionStorage.getItem(policyKey)||'null');
       const leaseExpires=Date.parse(verified.expiresAt);
@@ -190,8 +191,10 @@
       tour.renderedIndex = tour.index;
       tour.count.textContent = 'Step ' + (tour.index+1) + ' of ' + tour.steps.length;
       tour.title.textContent = step.nav ? menuLabel(nav,step.label) : step.label;
+      const instruction = step.nav && tour.topic.workspace && !nav.matches('a,button')
+        ? 'Start here, then choose Next to follow the highlights.' : step.instruction;
       tour.instruction.textContent = usable
-        ? step.instruction + (target.disabled ? ' This control is currently disabled; check the feature status.' : '')
+        ? instruction + (target.disabled ? ' This control is currently disabled; check the feature status.' : '')
         : step.instruction + ' This control is not visible yet. Complete the preceding step or check its current state; use Back or exit if unavailable.';
       tour.back.disabled = tour.index===0;
       tour.next.textContent = tour.index===tour.steps.length-1 ? 'Finish' : 'Next';
@@ -304,7 +307,7 @@
     const visual=make('section','ah-visual-guide');
     visual.append(make('strong','ah-visual-title','Visual guide'));
     const path=make('div','ah-visual-path');
-    if (menu) {
+    if (menu?.matches('a,button')) {
       const group=menu.closest('.nav-group')?.querySelector('.nav-group-toggle .nav-label')?.textContent?.trim();
       if (group) path.append(make('span','ah-visual-parent',group));
       const node=make('span','ah-visual-target',menuLabel(menu,response.topic.title));
@@ -482,14 +485,15 @@
     renderTourPicker();
   }
   async function checkAI() {
-    if (!user || user.role === 'SUPER_ADMIN') return;
-    if(navigator.onLine===false){apiEnabled=false;document.querySelectorAll('[data-help-topic]').forEach(chip=>{chip.hidden=!policyValid()||!policy.activeIds.includes(chip.dataset.helpTopic);});renderTourPicker();return;}
+    if (!user) return;
+    if(navigator.onLine===false||document.documentElement.dataset.attendigoOfflineMode==='true'){apiEnabled=false;document.querySelectorAll('[data-help-topic]').forEach(chip=>{chip.hidden=!policyValid()||!policy.activeIds.includes(chip.dataset.helpTopic);});renderTourPicker();return;}
     if(policyRequest)return policyRequest;
     policyRequest=(async()=>{
       const controller=new AbortController();
       const timer=setTimeout(()=>controller.abort(),5000);
       try {
-        const res=await fetch('/api/help/config',{credentials:'same-origin',cache:'no-store',signal:controller.signal});
+        const configPath=user.role==='SUPER_ADMIN'?'/api/platform/help/config':'/api/help/config';
+        const res=await fetch(configPath,{credentials:'same-origin',cache:'no-store',signal:controller.signal});
         if(!res.ok){
           policy=null;clearPolicyCache();apiEnabled=false;lastTopic=null;finishTour(false);$('attendigoHelpMessages')?.replaceChildren();
           setStatus('Unable to verify current help guides. Try again when the help service is available.',true);
@@ -505,10 +509,10 @@
     })();
     try{await policyRequest;}finally{policyRequest=null;}
   }
-  function init(identity) {
+  function init(identity,verified) {
+    if (identity?.mustChangePassword || !library.forRole(identity?.role).length || $('attendigoHelpLauncher')) return;
     user = identity;
-    restoreOfflinePolicy();
-    if (!STAFF_ROLES.has(user?.role) || user.role==='SUPER_ADMIN' || $('attendigoHelpLauncher')) return;
+    restoreOfflinePolicy(verified);
     const launcher = make('button', 'attendigo-help-launcher');
     launcher.innerHTML = robotMarkup() + '<span class="attendigo-help-label">Ask Attendigo</span>';
     launcher.id = 'attendigoHelpLauncher';
@@ -531,7 +535,7 @@
       <div class="ah-help-actions"><button id="attendigoHelpTourEntry" class="ah-visual-start ah-main-tour-entry" type="button" aria-controls="attendigoHelpTourPicker" aria-expanded="false"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="13" rx="2"/><path d="M8 21h8m-4-5v5m-2-15 6 3-3 1-1 3Z"/></svg><span>Guide me on my screen</span><span aria-hidden="true">›</span></button><small>Interactive highlights · No AI required</small></div>
       <section id="attendigoHelpTourPicker" class="ah-tour-picker" hidden aria-label="Choose an on-screen walkthrough">
         <div class="ah-picker-heading"><h3 id="attendigoHelpTourHeading" tabindex="-1">Choose a walkthrough</h3><button id="attendigoHelpTourBack" type="button" class="ah-tour-secondary">Back to chat</button></div>
-        <label for="attendigoHelpTourSearch">Find a feature</label><input id="attendigoHelpTourSearch" type="search" placeholder="DTR, Classroom Toolkit, SF2…" autocomplete="off">
+        <label for="attendigoHelpTourSearch">Find a feature</label><input id="attendigoHelpTourSearch" type="search" autocomplete="off">
         <p id="attendigoHelpTourNotice" role="status" aria-live="polite">Checking verified walkthroughs…</p>
         <div id="attendigoHelpTourList" class="ah-tour-list"></div>
         <button id="attendigoHelpTourRetry" type="button" class="ah-tour-secondary">Retry guide availability</button>
@@ -540,7 +544,7 @@
       <div class="attendigo-help-suggestions" id="attendigoHelpSuggestions" aria-label="Suggested questions"></div>
       <form class="attendigo-help-form" id="attendigoHelpForm">
         <label for="attendigoHelpQuestion">Ask how to use Attendigo</label>
-        <textarea id="attendigoHelpQuestion" rows="2" maxlength="320" placeholder="e.g. How do I import SF1?" required></textarea>
+        <textarea id="attendigoHelpQuestion" rows="2" maxlength="320" required></textarea>
         <div class="attendigo-help-controls">
           <select id="attendigoHelpLanguage" aria-label="Voice language"><option value="en">English</option><option value="fil">Filipino</option><option value="ceb">Cebuano (AI text)</option></select>
           <button id="attendigoHelpMic" type="button" aria-label="Ask by voice" aria-pressed="false" title="Voice question">🎙</button>
@@ -552,7 +556,7 @@
     // Keep the primary header uncluttered. Dock Help & Support in the existing
     // sidebar, after the main navigation so it works for every staff role.
     // The dock stays in normal sidebar flow: it never covers dashboard actions.
-    const sidebar = document.getElementById('sidebar');
+    const sidebar = $('sidebar') || document.querySelector('[data-help-dock]');
     if (!sidebar) return;
     const dock = make('div', 'attendigo-help-dock');
     dock.id = 'attendigoHelpDock';
@@ -602,7 +606,7 @@
       else if (open && event.key === 'Escape') { event.preventDefault(); togglePanel(false); }
     });
     document.addEventListener('click', event => {
-      if (!tour || !tour.steps[tour.index]?.nav || !tour.target?.contains(event.target)) return;
+      if (!tour || !tour.steps[tour.index]?.nav || !tour.target?.matches('a,button') || !tour.target.contains(event.target)) return;
       const active = tour;
       const selectedStep = active.index;
       setTimeout(() => {
@@ -627,7 +631,8 @@
       : user.role === 'GATE_KEEPER' ? ['gate-scan','technical','navigation']
       : ['schedule','teacher-assignment','sf2','leave','technical'];
     const topics = library.forRole(user.role);
-    picks.map(id => topics.find(topic => topic.id === id)).filter(Boolean).forEach(topic => {
+    const suggested = [...topics.filter(topic=>topic.workspace),...picks.map(id=>topics.find(topic=>topic.id===id)).filter(Boolean)];
+    suggested.forEach(topic => {
       const chip = make('button', 'attendigo-help-chip', topic.title);
       chip.type = 'button';chip.dataset.helpTopic=topic.id;chip.hidden=true;
       chip.addEventListener('click', () => ask(topic.title));
@@ -635,7 +640,19 @@
     });
     document.querySelectorAll('[data-help-topic]').forEach(chip=>{chip.hidden=!policyValid()||!policy.activeIds.includes(chip.dataset.helpTopic);});
     window.addEventListener('online',()=>{void checkAI();});
+    window.addEventListener('attendigo:connectivity-restored',()=>{void checkAI();});
     checkAI();
   }
-  window.attendigoStaffIdentity.then(init).catch(() => {});
+  if(window.attendigoStaffIdentity?.then)window.attendigoStaffIdentity.then(identity=>init(identity)).catch(()=>{});
+  else {
+    window.addEventListener('attendigo:session-verified',event=>init(event.detail?.user));
+    window.addEventListener('attendigo:help-identity-ready',event=>init(event.detail?.user));
+    if(window.__attendigoVerifiedSession?.user)init(window.__attendigoVerifiedSession.user);
+    const onOffline = context => {
+      if (!context?.user || !Number.isFinite(context.claims?.expiresAt)) return;
+      init(context.user,{user:context.user,offline:true,expiresAt:new Date(context.claims.expiresAt).toISOString()});
+    };
+    window.addEventListener('attendigo:native-offline-ready',event=>onOffline(event.detail));
+    onOffline(window.__attendigoOfflineContext);
+  }
 })();

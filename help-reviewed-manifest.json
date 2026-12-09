@@ -70,5 +70,15 @@
         "sf1-import-routes.js": "13e21db04495f76db6877c58b5a8cd8c54da943c"
       }
     }
+  },
+  "workspaceReviews": {
+    "workspace-platform": "909edd9ac7096fc8200aa7147fe37fadaee23747fa220e3d84f7b4566d36f2e6",
+    "workspace-school-admin": "a5aa8e007f9d748c21923ac003b4f45e4730ffe8de867abab3bfeb528cf490c6",
+    "workspace-principal": "5adb8cc56a07a210aaf3ed1df2b5b1d08cd655b3537e7d3b92efc553a1406be5",
+    "workspace-department-head": "40a5f81559567410defdd3309da48891577cea79911c9d75e81cc9970563c710",
+    "workspace-teacher": "40bcb3381a4e6cf40a7ca8be9f0bd14e6957a0405cfdb1aaccf7b258e9983145",
+    "workspace-gatekeeper": "75ea11afce842fef72e2b7a3a7a6a3c91d12395987a6a6e59204e1f01c0b74aa",
+    "workspace-student": "d3ae9f167d0690d6c67851146b4a3dea2dbe2cffd200857740cc73cc03311037",
+    "workspace-parent": "2439801001c974e6c8ebe8622cc3cced882f7b0df168568d2e839d51fc5ad08e"
   }
 }

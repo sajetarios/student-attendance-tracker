@@ -24,7 +24,9 @@ test('every help topic refers to a real live or dynamically generated menu and d
     assert.ok(topic.title && topic.steps.length>=2 && topic.note,'Missing steps or note: '+topic.id);
     assert.ok(topic.roles.length>0, 'Missing role '+topic.id);
     if (topic.nav) {
-      assert.ok(html.includes('id="'+topic.nav+'"') || leave.includes("id='"+topic.nav+"'"),
+      const standalone={PRINCIPAL:'principal.html',PARENT:'parent-portal.html',STUDENT:'student-portal.html'};
+      const page=topic.workspace&&standalone[topic.roles[0]]?read('public/'+standalone[topic.roles[0]]):html;
+      assert.ok(page.includes('id="'+topic.nav+'"') || leave.includes("id='"+topic.nav+"'"),
         'Unknown menu id '+topic.nav+' for '+topic.id);
     }
   }

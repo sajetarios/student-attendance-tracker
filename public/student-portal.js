@@ -587,6 +587,7 @@
       if (window.StudentClassQrScanner) window.StudentClassQrScanner.enable(currentUser);
       else $('studentQrReady').textContent = 'Scanner could not load. Reload this page to try again.';
     } else $('studentQrReady').textContent = 'Change your initial password below to use classroom QR attendance.';
+    window.dispatchEvent(new CustomEvent('attendigo:help-identity-ready',{detail:{user:currentUser}}));
     try {
       sessionStorage.setItem(userKey, JSON.stringify(currentUser));
       sessionStorage.removeItem('schoolAttendance.pendingClassQr');

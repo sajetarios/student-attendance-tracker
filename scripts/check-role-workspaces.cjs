@@ -2,6 +2,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const {chromium,webkit}=require('playwright');
+const helpTopics=require('../public/attendigo-help-topics');
 const read=n=>fs.readFileSync(path.join(__dirname,'..','public',n),'utf8');
 const staff=read('portal.html'),js=read('attendigo-role-workspaces.js');
 function styles(source){return [...source.split('</head>')[0].matchAll(/<link\b[^>]*href="\/([^"?]+\.css)(?:\?[^"]*)?"[^>]*>|<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(m=>m[1]?read(m[1]):m[2]);}
@@ -26,7 +27,7 @@ function fullSection(source,id){
 }
 const dashboards=['adminDashboardCard','departmentHeadOverview'].map(id=>fullSection(staff,id));
 const roles={SCHOOL_ADMIN:'School operations',DEPARTMENT_HEAD:'Department priorities',TEACHER:'My teaching day',GATE_KEEPER:'Gate verification'};
-(async()=>{for(const engine of [chromium,webkit]){
+(async()=>{for(const engine of [chromium,webkit].filter(engine=>!process.env.PLAYWRIGHT_BROWSER||engine.name()===process.env.PLAYWRIGHT_BROWSER)){
  const browser=await engine.launch({headless:true});
  try{
   for(const role of Object.keys(roles))for(const width of [320,390,768,1440]){
@@ -53,6 +54,20 @@ const roles={SCHOOL_ADMIN:'School operations',DEPARTMENT_HEAD:'Department priori
     assert.equal(await page.locator('#axSignatureDock [data-target="sidebarToggle"]').count(),1);
     const id=role==='SCHOOL_ADMIN'?'adminDashboardCard':role==='DEPARTMENT_HEAD'?'departmentHeadOverview':null;
     if(id)assert.equal(await page.locator('#axStaffDashboardIntro + *').getAttribute('id'),id);
+    if(role==='SCHOOL_ADMIN'){
+     const operation=page.locator('#adminOperationsLinks [data-admin-nav="form48ReportsNav"]');
+     await operation.waitFor({state:'hidden'});
+     await page.evaluate(()=>{
+      const route=document.getElementById('form48ReportsNav');
+      route.closest('.nav-group').hidden=false;
+      route.hidden=false;
+      route.addEventListener('click',event=>{event.preventDefault();route.dataset.clicked='true';});
+     });
+     await operation.click();
+     assert.equal(await page.locator('#form48ReportsNav').getAttribute('data-clicked'),'true');
+     await page.locator('#form48ReportsNav').evaluate(route=>{route.hidden=true;});
+     await operation.waitFor({state:'hidden'});
+    }
     if(role==='GATE_KEEPER')assert.equal(await page.locator('#studentScannerCard').getAttribute('data-ax-gate-workspace'),'true');
     if(role!=='GATE_KEEPER'){
      // Run the real legacy workspace script after the original role renderer,
@@ -138,6 +153,44 @@ const roles={SCHOOL_ADMIN:'School operations',DEPARTMENT_HEAD:'Department priori
     }finally{await page.close();}
    }
   }
-  console.log(engine.name()+' seven-role real navigation/header markup geometry and role-preserving presentation checks passed');
+  for(const topic of helpTopics.topics.filter(topic=>topic.workspace)){
+   const role=topic.roles[0];
+   const standalone={PRINCIPAL:'principal.html',STUDENT:'student-portal.html',PARENT:'parent-portal.html'}[role];
+   const page=await browser.newPage({viewport:{width:390,height:850}});
+   try{
+    const steps=helpTopics.tourPlan(topic.id,role);
+    const ids=steps.map(step=>step.nav||step.selector.slice(1));
+    const source=standalone?read(standalone):staff;
+    for(const id of ids)assert.ok(source.includes(`id="${id}"`),id);
+    await page.setContent(`<main ${standalone?'data-help-dock':'id="sidebar"'}></main>`+
+     ids.map((id,index)=>`<h2 id="${id}">${steps[index].label}</h2>`).join(''));
+    await page.addStyleTag({content:read('attendigo-help.css')});
+    await page.evaluate(({role,revision,id,standalone})=>{
+     window.helpFixtureCalls=[];
+     window.fetch=async (url,options)=>{
+      window.helpFixtureCalls.push([url,options.method||'GET']);
+      return {ok:true,json:async()=>({revision,activeIds:[id],policyVersion:'fixture',aiEnabled:false})};
+     };
+     if(!standalone)window.attendigoStaffIdentity=Promise.resolve({role});
+    },{role,revision:helpTopics.revision,id:topic.id,standalone});
+    await page.addScriptTag({content:read('attendigo-help-topics.js')});
+    await page.addScriptTag({content:read('attendigo-help-guide.js')});
+    if(standalone)await page.evaluate(role=>{
+     window.dispatchEvent(new CustomEvent(role==='PRINCIPAL'?'attendigo:session-verified':'attendigo:help-identity-ready',{detail:{user:{role}}}));
+    },role);
+    await page.locator('#attendigoHelpScreenLauncher').click();
+    await page.locator(`.ah-tour-choice[data-tour-topic="${topic.id}"]`).click();
+    assert.equal(await page.locator('.ah-tour-choice').count(),1);
+    for(let index=0;index<steps.length;index++){
+     await page.locator('.ah-tour-ring').waitFor({state:'visible'});
+     await page.getByRole('button',{name:index===steps.length-1?'Finish':'Next',exact:true}).click();
+    }
+    await page.locator('.ah-tour-coach').waitFor({state:'detached'});
+    const calls=await page.evaluate(()=>window.helpFixtureCalls);
+    assert.ok(calls.length>0);
+    for(const call of calls)assert.deepEqual(call,[role==='SUPER_ADMIN'?'/api/platform/help/config':'/api/help/config','GET']);
+   }finally{await page.close();}
+  }
+  console.log(engine.name()+' responsive navigation, authorized School Admin shortcuts and eight interactive workspace guides passed');
  }finally{await browser.close();}
 }})().catch(e=>{console.error(e);process.exitCode=1;});
