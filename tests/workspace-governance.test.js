@@ -77,17 +77,17 @@ test('portal declares one authorized entry, filter and versioned policy asset fo
   assertCachedAsset(html, worker, 'portal.js', {minimumVersion:269});
 });
 
-test('School Admin guides point to shipped monitoring and collection controls', () => {
+test('role-scoped guides point to shipped monitoring and collection controls', () => {
   const guide = require('../public/attendigo-help-topics');
   const html = fs.readFileSync('public/portal.html', 'utf8');
-  for (const [question, topic, selector] of [
-    ['class register completion', 'monitor-class-registers', '#classQrAttendanceFilter'],
-    ['collect sf2', 'collect-sf2', '#sf2SubmissionStatus']
+  for (const [question, topic, selector, role] of [
+    ['class register completion', 'monitor-class-registers', '#classQrAttendanceFilter', 'SCHOOL_ADMIN'],
+    ['collect sf2', 'collect-sf2', '#sf2SubmissionStatus', 'DEPARTMENT_HEAD']
   ]) {
-    assert.equal(guide.match(question, 'SCHOOL_ADMIN')?.id, topic);
-    assert.equal(guide.tourPlan(topic, 'SCHOOL_ADMIN')[1]?.selector, selector);
+    assert.equal(guide.match(question, role)?.id, topic);
+    assert.equal(guide.tourPlan(topic, role)[1]?.selector, selector);
     assert.ok(html.includes('id="' + selector.slice(1) + '"'));
-    for (const account of accounts.filter(account => account.role !== 'SCHOOL_ADMIN')) {
+    for (const account of accounts.filter(account => account.role !== role)) {
       assert.deepEqual(guide.tourPlan(topic, account.role), []);
     }
   }

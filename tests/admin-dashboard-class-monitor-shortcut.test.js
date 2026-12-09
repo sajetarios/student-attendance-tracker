@@ -12,12 +12,12 @@ const worker=read('public/sw.js');
 const teacher=read('public/class-qr-dashboard-link.js');
 const monitor=read('public/class-qr-monitor.js');
 
-test('School Admin indicators link to the matching attendance and submission filters', () => {
+test('School Admin indicators link to the matching attendance filters', () => {
   const card = html.match(/<section id="adminDashboardCard"[^>]*>([\s\S]*?)<\/section>/)?.[1] || '';
   for (const attendance of ['SCHEDULED', 'FINALIZED', 'PENDING', 'UNASSIGNED']) {
     assert.ok(card.includes('view=classQrMonitor&amp;attendance=' + attendance));
   }
-  assert.match(card, /view=sf2&amp;status=SUBMITTED/);
+  assert.doesNotMatch(card, /view=sf2/);
   assert.doesNotMatch(card, /class-qr-teacher\.html|data-admin-go/);
   assert.match(portal, /view === 'classQrMonitor' && role === 'SCHOOL_ADMIN'/);
   assert.match(monitor, /item\.registerStatus === selectedFilter/);

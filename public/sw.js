@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v568-workspace-governance";
+const CACHE = "attendigo-v569-sf2-department-head";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -126,14 +126,14 @@ const SHELL = [
   "/class-qr-monitor-embedded.css?v=2",
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
-  "/workspace-policy.js?v=1",
-  "/portal.js?v=270",
+  "/workspace-policy.js?v=2",
+  "/portal.js?v=271",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",
   "/classroom-live-activities.js?v=7",
   "/classroom-live-activities.css?v=3",
-  "/attendigo-help-topics.js?v=7",
+  "/attendigo-help-topics.js?v=8",
   "/attendigo-help-guide.js?v=7",
   "/platform-help-center.js?v=2",
   "/attendigo-help.css?v=7",

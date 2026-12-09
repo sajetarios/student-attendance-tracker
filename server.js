@@ -266,7 +266,7 @@ const { registerSf1ImportRoutes } = require('./sf1-import-routes');
 registerStudentManagementRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerSf1ImportRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 const registerSf2Routes = require('./sf2-routes');
-registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolUser, requireSchoolAdmin, requireSchoolAdminOrDepartmentHead });
+registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolUser });
 
 
 const isUuid = value => typeof value === 'string' &&

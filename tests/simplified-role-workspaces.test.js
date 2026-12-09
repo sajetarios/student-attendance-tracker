@@ -71,7 +71,7 @@ test('Search filters existing visible links without changing authorizations or h
 });
 
 test('Dashboard links to filtered records without repeating management shortcuts', () => {
-  for (const query of ['view=academic&amp;status=ENROLLED','attendance=FINALIZED','attendance=PENDING','status=SUBMITTED','panel=requests']) {
+  for (const query of ['view=academic&amp;status=ENROLLED','attendance=FINALIZED','attendance=PENDING','panel=requests']) {
     assert.ok(html.includes(query));
   }
   assert.doesNotMatch(html, /admin-command-shortcuts|data-admin-inbox=/);

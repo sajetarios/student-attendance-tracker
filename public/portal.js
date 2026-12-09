@@ -397,7 +397,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         teachers: ['Teachers & Staff', 'Review department teachers and staff, their designations, assigned sections, leave, schedules, and temporary coverage.'],
         planner: ['Planner', 'Organize departmental meetings, shared deadlines, and your own tasks without changing the official timetable.'],
         schedules: ['Department schedule management', 'View every department’s timetable and create or assign class schedules only within your own department.'],
-        sf2: ['SF2 monitoring', 'Preview official section reports. Department Heads cannot edit, submit, or collect SF2 reports.'],
+        sf2: ['SF2 monitoring', 'Preview official section reports. Review and collect worksheets submitted to your department.'],
         myGateAttendance: ['My Attendance / DTR & QR Badge', 'Review your own verified attendance and show your personal QR badge to the Gatekeeper.'],
         officialBusiness: ['Official Business · Department', 'Review department OB requests and approved class coverage. Your own OB request is a separate personal action; final authorization belongs to the Principal.']
       };
@@ -428,7 +428,6 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         parents: ['Parent Management', 'Manage parent accounts, registrations, and verified student relationships.'],
         schedules: ['School-wide timetable and class schedules', 'Configure school timetable templates, manage class schedules, and assign teachers across departments.'],
         teachers: ['User management', 'Create and update school accounts, assign role-based access, manage departments, and disable or restore account access.'],
-        sf2: ['SF2 submissions', 'Review and collect supporting worksheets submitted by Class Advisers.'],
         cloudSync: ['Cloud Sync', 'Forward accepted attendance records to your authenticated cloud server.'],
         schoolBranding: ['School identity', 'Manage the name, logo, and interface accent color for your school workspace.'],
         lunchQrAdmin: ['Lunch QR management', 'Assign authorized lunch QR presenters without changing teacher account access.'],
@@ -453,14 +452,9 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if (view === 'offlineScanReviews' && role === 'SCHOOL_ADMIN') document.dispatchEvent(new Event('attendigo:offline-reviews-open'));
     if (view === 'classQrMonitor' && role === 'SCHOOL_ADMIN') document.dispatchEvent(new Event('attendigo:class-qr-monitor-open'));
     if (view === 'form48Reports' && role === 'SCHOOL_ADMIN') document.dispatchEvent(new Event('attendigo:dtr-overview-open'));
-    if (role === 'SCHOOL_ADMIN') {
-      if (view === 'dashboard') void refreshAdminOperations();
-      if (view === 'sf2') {
-        const filter = $('sf2SubmissionStatus');
-        filter.value = new URLSearchParams(location.search).get('status') || '';
-        if (filter.selectedIndex === -1) filter.value = '';
-        void loadSf2Submissions().catch(error => showToast(error.message, true));
-      }
+    if (role === 'SCHOOL_ADMIN' && view === 'dashboard') void refreshAdminOperations();
+    if (role === 'DEPARTMENT_HEAD' && view === 'sf2' && !schoolWorkspaceOffline()) {
+      void loadSf2Submissions().catch(error => showToast(error.message, true));
     }
     if (view === 'classAttendance' && role === 'TEACHER') {
       loadTeacherClassAttendance().catch(error => {
@@ -477,7 +471,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if ($('teacherActionHeader')) $('teacherActionHeader').textContent = departmentHead ? 'Manage' : 'Account action';
     if ($('sf2ViewTitle')) $('sf2ViewTitle').textContent = departmentHead ? 'SF2 Monitoring' : 'SF2 Report Generator';
     if ($('sf2ViewDescription')) $('sf2ViewDescription').textContent = departmentHead
-      ? 'Preview section attendance preparation for LIS verification. This role has read-only access and cannot submit or collect reports.'
+      ? 'Preview section attendance for LIS verification. Collect worksheets submitted to your department.'
       : 'Review attendance for one assigned subject or reconcile daily attendance for the LIS-issued SF2, according to your teacher designations.';
     if (gateKeeper) {
       $('studentScopeText').textContent = 'Gate Keeper access: use QR lookup only. The full learner roster is not available to this account.';
@@ -766,10 +760,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if ($('studentForm')) $('studentForm').hidden = gateKeeper || departmentHead || $('studentForm').hidden;
     if ($('parentInviteModal')) $('parentInviteModal').hidden = true;
     if ($('schedulesNav')) $('schedulesNav').hidden = gateKeeper || (teacher && !(subjectTeacher || classAdviser));
-    if ($('sf2Nav')) {
-      $('sf2Nav').hidden = !allowedViewsForUser().includes('sf2');
-      if (admin) $('sf2Nav').querySelector('.nav-label').textContent = 'SF2 submissions';
-    }
+    if ($('sf2Nav')) $('sf2Nav').hidden = !allowedViewsForUser().includes('sf2');
     if ($('teachersNav')) {
       if ($('staffNavWrapper')) $('staffNavWrapper').hidden = !admin;
       $('teachersNav').hidden = !departmentHead;
@@ -794,8 +785,8 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if ($('adviserAssignmentForm') && !(admin || departmentHead)) $('adviserAssignmentForm').hidden = true;
     if ($('adviserAssignmentForm')) $('adviserAssignmentForm').closest('.adviser-assignments-card').hidden = !(admin || departmentHead);
     if ($('sf2PreparationCard')) $('sf2PreparationCard').hidden = admin;
-    if ($('sf2SubmissionStatusWrap')) $('sf2SubmissionStatusWrap').hidden = !admin;
-    if ($('sf2SubmissionsCard')) $('sf2SubmissionsCard').hidden = !(admin || departmentHead);
+    if ($('sf2SubmissionStatusWrap')) $('sf2SubmissionStatusWrap').hidden = !departmentHead;
+    if ($('sf2SubmissionsCard')) $('sf2SubmissionsCard').hidden = !departmentHead;
     if ($('sardoCard')) $('sardoCard').hidden = !(admin || departmentHead);
     if ($('learnerSummaryCard')) $('learnerSummaryCard').hidden = gateKeeper || admin || departmentHead;
     if ($('recentActivityCard')) $('recentActivityCard').hidden = gateKeeper || admin || departmentHead;
@@ -820,10 +811,9 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         else if (admin) { label.textContent = 'Manage class schedules'; if (detail) detail.textContent = 'Create periods and assign permanent teachers'; }
       }
       if (target === 'sf2' && label) {
-        if (departmentHead) { label.textContent = 'Monitor SF2 reports'; if (detail) detail.textContent = 'Preview official section reports; no collection actions'; }
+        if (departmentHead) { label.textContent = 'Monitor SF2 reports'; if (detail) detail.textContent = 'Review and collect submitted worksheets'; }
         else if (teacher && classAdviser) { label.textContent = 'My section SF2'; if (detail) detail.textContent = 'Submit official reports for your assigned advisory sections'; }
         else if (teacher) { label.textContent = 'My personal SF2 copy'; if (detail) detail.textContent = 'Generate a non-official copy from your subject records'; }
-        else if (admin) { label.textContent = 'SF2 submissions'; if (detail) detail.textContent = 'Review and collect official Class Adviser submissions'; }
       }
       if (departmentHead && target === 'students') button.hidden = false;
       if (teacher && target === 'students' && !classAdviser && !subjectTeacher) button.hidden = true;
@@ -891,7 +881,6 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       relocate('studentsNav', 'users');
       // Lunch QR management is no longer an Admin module.
       relocate('form48ReportsNav', 'reports');
-      relocate('sf2Nav', 'reports');
       relocate('cloudSyncNav', 'settings');
       relocate('smsNav', 'settings');
       relocate('schoolBrandingNav', 'settings');
@@ -1366,8 +1355,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
           for (const id of ['adminScheduledCount', 'adminFinalizedCount', 'adminPendingCount', 'adminUnassignedCount']) {
             $(id).textContent = 'Unavailable';
           }
-        }),
-        loadSf2Submissions()
+        })
       ]).finally(() => { adminOperationsFlight = null; });
     }
     return adminOperationsFlight;
@@ -5049,18 +5037,15 @@ let teacherActionMenuListenersInstalled = false;
 
   let sf2SubmissionsFlight;
   function loadSf2Submissions() {
+    if (user?.role !== 'DEPARTMENT_HEAD' || schoolWorkspaceOffline()) return Promise.resolve();
     if (!sf2SubmissionsFlight) {
       sf2SubmissionsFlight = api('/api/sf2/submissions').then(({ submissions }) => {
         if (!Array.isArray(submissions)) throw new Error('Unexpected SF2 submission data.');
         sf2Submissions = submissions;
         renderSf2Submissions();
-        if (user?.role === 'SCHOOL_ADMIN' && !schoolWorkspaceOffline()) {
-          $('adminSf2Count').textContent = String(submissions.filter(report => report.status === 'SUBMITTED').length);
-        }
       }).catch(error => {
         sf2Submissions = [];
         $('sf2SubmissionRows').innerHTML = '<tr><td colspan="6" class="empty-cell">SF2 submissions are unavailable. Refresh to retry.</td></tr>';
-        if (user?.role === 'SCHOOL_ADMIN' && !schoolWorkspaceOffline()) $('adminSf2Count').textContent = 'Unavailable';
         throw error;
       }).finally(() => { sf2SubmissionsFlight = null; });
     }
@@ -5070,13 +5055,13 @@ let teacherActionMenuListenersInstalled = false;
   function renderSf2Submissions() {
     const host = $('sf2SubmissionRows');
     if (!host) return;
-    const status = user?.role === 'SCHOOL_ADMIN' ? $('sf2SubmissionStatus')?.value : '';
+    const status = $('sf2SubmissionStatus')?.value;
     const submissions = status ? sf2Submissions.filter(item => item.status === status) : sf2Submissions;
     host.innerHTML = submissions.length ? submissions.map(item => `
       <tr><td>${esc(String(item.month || '').slice(0,10).slice(0,7))}</td><td>${esc(item.gradeLevel)} · ${esc(item.section)}</td>
       <td>${esc(item.submittedBy || '')}</td><td>${esc(item.revision)}</td><td><span class="status-tag ${item.status === 'COLLECTED' ? '' : 'neutral'}">${esc(item.status)}</span></td>
       <td><div class="action-row"><button type="button" class="outline-button compact-button" data-download-sf2="${esc(item.submissionId)}">Download</button>
-      ${item.status === 'SUBMITTED' && user?.role === 'SCHOOL_ADMIN' ? `<button type="button" class="primary-button compact-button" data-collect-sf2="${esc(item.submissionId)}">Mark collected</button>` : ''}</div></td></tr>`).join('')
+      ${item.status === 'SUBMITTED' && user?.role === 'DEPARTMENT_HEAD' ? `<button type="button" class="primary-button compact-button" data-collect-sf2="${esc(item.submissionId)}">Mark collected</button>` : ''}</div></td></tr>`).join('')
       : '<tr><td colspan="6" class="empty-cell">No SF2 submissions match this view.</td></tr>';
   }
 
@@ -6771,7 +6756,7 @@ let teacherActionMenuListenersInstalled = false;
             setTimeout(() => URL.revokeObjectURL(url), 10000);
           }
         } catch (error) { showToast(error.message, true); }
-      } else if (collect) {
+      } else if (collect && user?.role === 'DEPARTMENT_HEAD') {
         if (!await AppDialog.confirm('Mark this submitted SF2 as collected?', { title: 'Confirm SF2 collection', confirmText: 'Mark as collected' })) return;
         collect.disabled = true;
         try { await api(`/api/sf2/submissions/${encodeURIComponent(collect.dataset.collectSf2)}/collect`, { method: 'PATCH' }); await loadSf2Submissions(); showToast('SF2 marked as collected.'); }

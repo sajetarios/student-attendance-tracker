@@ -346,7 +346,7 @@
       "Open Reports → SF2 Attendance Report (teacher) or SF2 Monitoring (Department Head). Select month, grade and section. Select your report type before previewing.",
       "Only assigned Class Advisers may confirm full-day absences with a documented evidence review. Clear unresolved learner-days before submitting the supporting SF2 preparation worksheet for school verification against the LIS-issued SF2.",
       "Subject Teachers select one assigned subject and download its Subject Attendance Report. X means confirmed absence in that subject; gray means unrecorded, not absent. Subject attendance does not establish whole-day absence.",
-      "Department Heads monitor departmental attendance preparation and submissions with read-only privileges."
+      "Department Heads can preview section attendance and collect worksheets submitted to their department."
     ],
     "note": "Daily preparation uses class/advisory evidence, not gate scans alone. The school calendar excludes full-day closures and suspensions. Use the LIS-issued SF2 for official submission."
   },
@@ -366,11 +366,11 @@
   {
     "id": "collect-sf2",
     "title": "Review submitted SF2 worksheets",
-    "roles": ["SCHOOL_ADMIN"],
+    "roles": ["DEPARTMENT_HEAD"],
     "nav": "sf2Nav",
     "keywords": ["collect sf2", "sf2 submissions", "sf2 awaiting collection", "mark sf2 collected"],
     "steps": [
-      "Open Reports & Compliance → SF2 submissions.",
+      "Open Reports → SF2 Monitoring.",
       "Choose Awaiting collection in Submission status.",
       "Download the supporting worksheet and use Mark collected after reviewing the submission."
     ],

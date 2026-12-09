@@ -16,21 +16,22 @@ const sf2Routes = read('sf2-routes.js');
 const server = read('server.js');
 const permissions = read('role-permissions.js');
 
-test('School Administrator dashboard includes learner, staff, schedule, and SF2 management shortcuts', () => {
-  for (const view of ['students', 'teachers', 'schedules', 'sf2']) {
+test('School Administrator dashboard includes learner, staff and schedule shortcuts', () => {
+  for (const view of ['students', 'teachers', 'schedules']) {
     assert.match(portalHtml, new RegExp(`data-go="${view}"`));
   }
   assert.ok(allowedViews({ role: 'SCHOOL_ADMIN' }).includes('classQrMonitor'));
+  assert.ok(!allowedViews({ role: 'SCHOOL_ADMIN' }).includes('sf2'));
   assert.match(server, /app\.post\('\/api\/school-users', authenticateSchoolClient, requireSchoolAdmin/);
 });
 
-test('Department Head dashboard has school monitoring pages and read-only SF2 submission monitoring', () => {
+test('Department Head dashboard has school monitoring pages and department-owned SF2 submission monitoring', () => {
   assert.ok(['dashboard', 'planner', 'students', 'teachers', 'schedules', 'sf2', 'officialBusiness', 'myGateAttendance'].every(view => allowedViews({ role: 'DEPARTMENT_HEAD' }).includes(view)));
-  assert.match(portalJs, /sf2SubmissionsCard'\)\) \$\('sf2SubmissionsCard'\)\.hidden = !\(admin \|\| departmentHead\)/);
-  assert.match(portalJs, /item\.status === 'SUBMITTED' && user\?\.role === 'SCHOOL_ADMIN'/);
-  assert.match(sf2Routes, /app\.get\('\/api\/sf2\/submissions', authenticateSchoolClient, requireSchoolAdminOrDepartmentHead/);
-  assert.match(sf2Routes, /app\.patch\('\/api\/sf2\/submissions\/:submissionId\/collect', authenticateSchoolClient, requireSchoolAdmin/);
-  assert.match(server, /registerSf2Routes\(app, pool, \{ authenticateSchoolClient, requireSchoolUser, requireSchoolAdmin, requireSchoolAdminOrDepartmentHead \}\)/);
+  assert.match(portalJs, /sf2SubmissionsCard'\)\) \$\('sf2SubmissionsCard'\)\.hidden = !departmentHead/);
+  assert.match(portalJs, /item\.status === 'SUBMITTED' && user\?\.role === 'DEPARTMENT_HEAD'/);
+  assert.match(sf2Routes, /app\.get\('\/api\/sf2\/submissions', authenticateSchoolClient, requireSchoolUser, requireSf2Reviewer/);
+  assert.match(sf2Routes, /app\.patch\('\/api\/sf2\/submissions\/:submissionId\/collect', authenticateSchoolClient, requireSchoolUser, requireSf2Reviewer/);
+  assert.match(server, /registerSf2Routes\(app, pool, \{ authenticateSchoolClient, requireSchoolUser \}\)/);
 });
 
 test('Teacher dashboard scope is derived from Subject Teacher and Class Adviser designations', () => {
@@ -75,13 +76,6 @@ test('Platform Administrator workspace does not invent platform metrics', () => 
   assert.match(portalHtml, /id="platformSchoolCount">—/);
   assert.match(portalJs, /api\('\/api\/platform\/overview'\)/);
   assert.match(portalJs, /overview\.overview\.schoolCount/);
-});
-
-test('Department Head may view and download submitted SF2 reports but cannot collect them', () => {
-  assert.match(sf2Routes, /app\.get\('\/api\/sf2\/submissions', authenticateSchoolClient, requireSchoolAdminOrDepartmentHead/);
-  assert.match(sf2Routes, /!\['SCHOOL_ADMIN', 'DEPARTMENT_HEAD'\]\.includes\(req\.auth\.role\).*submittedByUserId/);
-  assert.match(sf2Routes, /app\.patch\('\/api\/sf2\/submissions\/:submissionId\/collect', authenticateSchoolClient, requireSchoolAdmin/);
-  assert.match(portalJs, /item\.status === 'SUBMITTED' && user\?\.role === 'SCHOOL_ADMIN'/);
 });
 
 test('Login screen clearly explains the School/Parent, Student, and Platform account types', () => {

@@ -7,7 +7,7 @@
 })(typeof window === 'undefined' ? null : window, function () {
   const viewsByRole = {
     SUPER_ADMIN: ['platform', 'platformSchools', 'platformOnboard', 'platformDocuments', 'platformPlans', 'platformSecurity', 'platformReliability'],
-    SCHOOL_ADMIN: ['dashboard', 'academic', 'students', 'studentAccounts', 'parents', 'teachers', 'schedules', 'sf2', 'myGateAttendance', 'form48Reports', 'classQrMonitor', 'offlineScanReviews', 'cloudSync', 'schoolBranding'],
+    SCHOOL_ADMIN: ['dashboard', 'academic', 'students', 'studentAccounts', 'parents', 'teachers', 'schedules', 'myGateAttendance', 'form48Reports', 'classQrMonitor', 'offlineScanReviews', 'cloudSync', 'schoolBranding'],
     PRINCIPAL: [],
     DEPARTMENT_HEAD: ['dashboard', 'planner', 'students', 'teachers', 'schedules', 'sf2', 'ecr', 'officialBusiness', 'myGateAttendance', 'lunchQrAdmin'],
     TEACHER: ['dashboard', 'planner', 'classroomToolkit', 'ecr', 'myGateAttendance', 'teacherLunchQr', 'officialBusiness', 'students', 'studentAccounts', 'classAttendance', 'schedules', 'sf2', 'sf9'],
@@ -22,7 +22,7 @@
     PARENT: '/parent-portal.html'
   });
   const teachingAssignmentViews = new Set(['students', 'studentAccounts', 'classAttendance', 'schedules', 'sf2']);
-  const onlineAdminViews = new Set(['academic', 'studentAccounts', 'parents', 'sf2', 'form48Reports', 'classQrMonitor', 'offlineScanReviews', 'cloudSync', 'schoolBranding']);
+  const onlineAdminViews = new Set(['academic', 'studentAccounts', 'parents', 'form48Reports', 'classQrMonitor', 'offlineScanReviews', 'cloudSync', 'schoolBranding']);
   const featureByView = Object.freeze({ planner: 'planner', schoolBranding: 'custom_branding' });
   const operationRoles = {
     'classQr.present': ['TEACHER'],

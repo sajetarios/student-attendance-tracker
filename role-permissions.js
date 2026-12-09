@@ -10,14 +10,14 @@ const ROLE_PERMISSIONS = Object.freeze({
   SCHOOL_ADMIN: Object.freeze([
     'dashboard.view.school', 'students.view.all', 'students.manage', 'students.accounts.manage',
     'schedules.view.all', 'schedules.manage', 'teachers.view', 'teachers.manage',
-    'class_advisers.manage', 'sf2.official.generate', 'sf2.submissions.collect',
+    'class_advisers.manage', 'sf2.official.generate',
     'parents.manage', 'attendance.corrections.manage', 'devices.manage'
   ]),
   DEPARTMENT_HEAD: Object.freeze([
     'dashboard.view.school', 'students.view.all', 'students.manage.department', 'schedules.view.all', 'schedules.manage.department',
     'teachers.view', 'teachers.assign.department', 'teachers.substitutions.manage',
     'teacher.coverage.view.school', 'attendance.view.school',
-    'reports.attendance.view', 'sf2.official.preview', 'sf2.submissions.view'
+    'reports.attendance.view', 'sf2.official.preview', 'sf2.submissions.view', 'sf2.submissions.collect'
   ]),
   TEACHER: Object.freeze([
     'dashboard.view.assigned', 'students.view.assigned', 'students.update.assigned',
