@@ -32,6 +32,8 @@ jobs:
     uses: ./.github/workflows/department-head-ci.yml
   principal:
     uses: ./.github/workflows/principal-leadership-ci.yml
+  school-memoranda:
+    uses: ./.github/workflows/school-memoranda-e2e.yml
   sf1:
     uses: ./.github/workflows/sf1-smart-import.yml
   ai-configuration:

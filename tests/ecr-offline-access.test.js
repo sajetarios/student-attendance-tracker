@@ -29,12 +29,14 @@ test('backend /api/offline/snapshot provisions complete teacher and department h
   const pool = {
     async query(sql, params = []) {
       if (sql.includes('FROM schools')) {
+        if (sql.includes('FROM school_memoranda')) {
+          throw Object.assign(new Error('Optional memorandum projection unavailable'), { code: '42703' });
+        }
         return { rows: [{
           schoolId, schoolCode: 'MNCHS', schoolName: 'Mati National Comprehensive High School',
           brandColor: '#1d4ed8', hasLogo: false, calendarException: null, operatingDays: []
         }], rowCount: 1 };
       }
-      if (sql.includes('FROM school_memoranda')) return { rows: [], rowCount: 0 };
       if (sql.includes('FROM class_periods p') && sql.includes('authorizedToday')) return { rows: [], rowCount: 0 };
       if (sql.includes('FROM class_adviser_assignments') && !sql.includes('class_periods')) {
         return { rows: [{ gradeLevel: 'Grade 8', section: 'Abueva' }], rowCount: 1 };

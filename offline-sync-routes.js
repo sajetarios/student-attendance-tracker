@@ -190,7 +190,8 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
     }
     const today = manilaDate();
     try {
-      const schoolContext = await pool.query(
+      const audience = ['STUDENT', 'PARENT'].includes(actor.role) ? ['ALL_USERS'] : ['ALL_USERS', 'SCHOOL_STAFF'];
+      const schoolContextSql = includeMemoranda =>
         `SELECT s.school_id AS "schoolId", s.school_code AS "schoolCode", s.school_name AS "schoolName",
                 s.brand_color AS "brandColor", (s.logo_data IS NOT NULL) AS "hasLogo",
                 (
@@ -215,12 +216,29 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                     SELECT weekday, is_operating_day AS "isOperatingDay"
                     FROM school_operating_days WHERE school_id=s.school_id
                   ) days
-                ), '[]'::json) AS "operatingDays"
-         FROM schools s WHERE s.school_id=$1 AND s.active=TRUE LIMIT 1`,
-        [actor.schoolId, today]
-      );
+                ), '[]'::json) AS "operatingDays"${includeMemoranda ? `,
+                COALESCE((
+                  SELECT json_agg(memo)
+                  FROM (
+                    SELECT m.memo_id AS "memoId", m.title, m.summary, m.category, m.audience,
+                           to_char(m.effective_date, 'YYYY-MM-DD') AS "effectiveDate",
+                           to_char(m.end_date, 'YYYY-MM-DD') AS "endDate",
+                           m.dtr_hours AS "dtrHours", m.class_period_minutes AS "classPeriodMinutes",
+                           to_char(m.published_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "publishedAt"
+                    FROM school_memoranda m
+                    WHERE m.school_id=s.school_id AND m.archived_at IS NULL
+                      AND m.audience=ANY($3::text[]) AND (m.end_date IS NULL OR m.end_date >= $2::date)
+                    ORDER BY m.published_at DESC, m.memo_id LIMIT 20
+                  ) memo
+                ), '[]'::json) AS "activeMemoranda"` : ''}
+         FROM schools s WHERE s.school_id=$1 AND s.active=TRUE LIMIT 1`;
+      const schoolContext = await pool.query(schoolContextSql(true), [actor.schoolId, today, audience]).catch(error => {
+        // Core scheduling remains available when an older schema lacks the optional memorandum projection.
+        if (!['42P01', '42703', '42501'].includes(error.code)) throw error;
+        return pool.query(schoolContextSql(false), [actor.schoolId, today]);
+      });
       if (!schoolContext.rowCount) return res.status(403).json({ error: 'School account is inactive.' });
-      const { calendarException, operatingDays, ...school } = schoolContext.rows[0];
+      const { calendarException, operatingDays, activeMemoranda = [], ...school } = schoolContext.rows[0];
       const todayWeekday = dayOfWeek(today);
       const opDayRow = operatingDays.find(d => Number(d.weekday) === todayWeekday);
       const hasOperatingDays = operatingDays.length > 0;
@@ -228,28 +246,12 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
       const exceptionPeriodSet = new Set((calendarException?.periodIds || []).map(String));
       const { evaluateClassSchedulePolicy } = require('./attendance-schedule-policy');
 
-      const audienceFilter = ['STUDENT', 'PARENT'].includes(actor.role) ? ['ALL_USERS'] : ['ALL_USERS', 'SCHOOL_STAFF'];
-      const memosRes = await pool.query(
-        `SELECT memo_id AS "memoId", title, summary, category, audience,
-                to_char(effective_date, 'YYYY-MM-DD') AS "effectiveDate",
-                to_char(end_date, 'YYYY-MM-DD') AS "endDate",
-                dtr_hours AS "dtrHours",
-                class_period_minutes AS "classPeriodMinutes",
-                published_at AS "publishedAt"
-         FROM school_memoranda
-         WHERE school_id=$1 AND archived_at IS NULL
-           AND audience = ANY($2::text[])
-           AND (end_date IS NULL OR end_date >= $3::date)
-         ORDER BY published_at DESC LIMIT 20`,
-        [actor.schoolId, audienceFilter, today]
-      ).catch(() => ({ rows: [] }));
-
       const data = {
         school,
         serverDate: today,
         calendarException,
         operatingDays,
-        activeMemoranda: memosRes.rows,
+        activeMemoranda,
         readOnly: !['GATE_KEEPER', 'TEACHER', 'STUDENT'].includes(actor.role)
       };
 
@@ -540,32 +542,34 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         }
         let marks = [], finalizations = [], qrMarks = [];
         if (periodIds.length) {
-          const m = await pool.query(
-            `SELECT period_id AS "periodId", student_id AS "studentId", status, note, revision::int AS revision
-             FROM manual_attendance_marks
-             WHERE school_id=$1 AND school_date=$2::date AND period_id = ANY($3::uuid[])`,
+          const attendance = await pool.query(
+            `WITH marks AS (
+               SELECT period_id AS "periodId", student_id AS "studentId", status, note, revision::int AS revision
+               FROM manual_attendance_marks
+               WHERE school_id=$1 AND school_date=$2::date AND period_id = ANY($3::uuid[])
+               ORDER BY period_id, student_id
+             ), finalizations AS (
+               SELECT period_id AS "periodId", finalized, roster_count AS "rosterCount",
+                      to_char(finalized_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "finalizedAt"
+               FROM class_attendance_finalizations
+               WHERE school_id=$1 AND school_date=$2::date AND period_id = ANY($3::uuid[])
+               ORDER BY period_id
+             ), qr_marks AS (
+               SELECT DISTINCT ON (e.period_id, e.student_id)
+                      e.period_id AS "periodId", e.student_id AS "studentId",
+                      CASE WHEN e.late THEN 'LATE' ELSE 'PRESENT' END AS status
+               FROM attendance_events e
+               WHERE e.school_id=$1 AND e.school_date=$2::date AND e.period_id = ANY($3::uuid[])
+                 AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
+                 AND COALESCE(e.sync_status, 'ACCEPTED')='ACCEPTED'
+               ORDER BY e.period_id, e.student_id, e.occurred_at_device ASC, e.event_id ASC
+             )
+             SELECT COALESCE((SELECT json_agg(marks) FROM marks), '[]'::json) AS marks,
+                    COALESCE((SELECT json_agg(finalizations) FROM finalizations), '[]'::json) AS finalizations,
+                    COALESCE((SELECT json_agg(qr_marks) FROM qr_marks), '[]'::json) AS "qrMarks"`,
             [actor.schoolId, today, periodIds]
           );
-          marks = m.rows;
-          const f = await pool.query(
-            `SELECT period_id AS "periodId", finalized, roster_count AS "rosterCount", finalized_at AS "finalizedAt"
-             FROM class_attendance_finalizations
-             WHERE school_id=$1 AND school_date=$2::date AND period_id = ANY($3::uuid[])`,
-            [actor.schoolId, today, periodIds]
-          );
-          finalizations = f.rows;
-          const q = await pool.query(
-            `SELECT DISTINCT ON (e.period_id, e.student_id)
-                    e.period_id AS "periodId", e.student_id AS "studentId",
-                    CASE WHEN e.late THEN 'LATE' ELSE 'PRESENT' END AS status
-             FROM attendance_events e
-             WHERE e.school_id=$1 AND e.school_date=$2::date AND e.period_id = ANY($3::uuid[])
-               AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
-               AND COALESCE(e.sync_status, 'ACCEPTED')='ACCEPTED'
-             ORDER BY e.period_id, e.student_id, e.occurred_at_device ASC, e.event_id ASC`,
-            [actor.schoolId, today, periodIds]
-          );
-          qrMarks = q.rows;
+          ({ marks, finalizations, qrMarks } = attendance.rows[0] || { marks, finalizations, qrMarks });
         }
         const finalizedMap = new Set(finalizations.filter(f => f.finalized).map(f => String(f.periodId)));
         const enrichedPeriods = periods.rows.map(p => ({
@@ -610,7 +614,8 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
             const { components } = require('./public/jhs-grade-policy');
             const { resolveEffectiveCategory, isAcademicSubject } = require('./public/subject-classification');
             const ecrClassRes = await pool.query(
-              `SELECT DISTINCT p.grade_level AS grade, p.section,
+              `SELECT DISTINCT scoped.* FROM (
+                 SELECT p.grade_level AS grade, p.section,
                       trim(coalesce(nullif(trim(p.subject_name),''), p.period_name)) AS subject,
                       p.department_id AS dept, p.subject_id::text AS "subjectId",
                       d.department_name AS "departmentName",
@@ -622,7 +627,9 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                LEFT JOIN school_subjects s ON s.school_id=p.school_id AND s.subject_id=p.subject_id
                WHERE p.school_id=$1 AND p.active=TRUE AND p.department_id IS NOT NULL
                  AND p.grade_level ~* '^(Grade *|G)?(7|8|9|10)$'
-               ORDER BY p.grade_level, p.section, subject`,
+               ) scoped
+               WHERE scoped.teaches OR scoped.advises
+               ORDER BY scoped.grade, scoped.section, scoped.subject`,
               [actor.schoolId, actor.accountId]
             );
             const dedupedClasses = [];
@@ -650,6 +657,8 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
             const ecrClasses = [];
             if (dedupedClasses.length) {
               const evidence = await loadSubjectEvidence(pool, actor.schoolId);
+              const rulesByGradeDepartment = new Map();
+              const recordsBySectionDepartment = new Map();
               for (const cls of dedupedClasses) {
                 const secKey = `${cls.grade}||${cls.section}`;
                 if (!ecrRosters[secKey]) {
@@ -683,10 +692,15 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                 }
                 let weights = null, catalogSubjectId = cls.subjectId || null, canonicalSubjectName = cls.subject;
                 try {
-                  const ruleRows = (await pool.query(
-                    'SELECT subject, weights, rule_name, guideline FROM jhs_grading_rules WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND department_id=$4',
-                    [actor.schoolId, activeYear.id, cls.grade, cls.dept]
-                  )).rows;
+                  const ruleScope = JSON.stringify([cls.grade, cls.dept]);
+                  if (!rulesByGradeDepartment.has(ruleScope)) {
+                    const rules = await pool.query(
+                      'SELECT subject, weights, rule_name, guideline FROM jhs_grading_rules WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND department_id=$4',
+                      [actor.schoolId, activeYear.id, cls.grade, cls.dept]
+                    );
+                    rulesByGradeDepartment.set(ruleScope, rules.rows);
+                  }
+                  const ruleRows = rulesByGradeDepartment.get(ruleScope);
                   const rm = resolveLedgerKey(evidence, cls, ruleRows);
                   catalogSubjectId = rm.id || catalogSubjectId;
                   canonicalSubjectName = rm.subject || canonicalSubjectName;
@@ -696,10 +710,15 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                   }
                   const stdWeights = [...new Map(rm.names.map(n => standard(n)).filter(Boolean).map(w => [JSON.stringify(w), w])).values()];
                   weights = activeYear.start === 2026 ? (rm.row?.weights || (stdWeights.length === 1 ? stdWeights[0] : null)) : null;
-                  const recRows = (await pool.query(
-                    'SELECT subject, term, activities, revision, submitted FROM jhs_class_records WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND section=$4 AND department_id=$5',
-                    [actor.schoolId, activeYear.id, cls.grade, cls.section, cls.dept]
-                  )).rows;
+                  const recordScope = JSON.stringify([cls.grade, cls.section, cls.dept]);
+                  if (!recordsBySectionDepartment.has(recordScope)) {
+                    const records = await pool.query(
+                      'SELECT subject, term, activities, revision, submitted FROM jhs_class_records WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND section=$4 AND department_id=$5',
+                      [actor.schoolId, activeYear.id, cls.grade, cls.section, cls.dept]
+                    );
+                    recordsBySectionDepartment.set(recordScope, records.rows);
+                  }
+                  const recRows = recordsBySectionDepartment.get(recordScope);
                   for (const term of [1, 2, 3]) {
                     const termRows = recRows.filter(x => Number(x.term) === term);
                     const recMatch = resolveLedgerKey(evidence, cls, termRows);

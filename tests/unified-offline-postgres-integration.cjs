@@ -211,6 +211,14 @@ async function main() {
     assert.equal((await call('/api/auth/offline-context', { token: superToken })).status, 403);
     assert.ok([401, 403].includes((await call('/api/offline/snapshot', { token: superToken })).status));
 
+    const publishedAt = '2026-01-01T00:00:00.123Z';
+    await pool.query(
+      `INSERT INTO school_memoranda(school_id,published_by,title,category,audience,published_at)
+       VALUES($1,$2,'Shared school notice','GENERAL','ALL_USERS',$3::timestamptz),
+             ($1,$2,'Staff-only school notice','GENERAL','SCHOOL_STAFF',$3::timestamptz)`,
+      [schoolA.schoolId, roles.SCHOOL_ADMIN.userId, publishedAt]
+    );
+
     // 3. All 7 school roles issue verified leases and receive role-scoped snapshots + ETag 304
     const deviceKeys = {};
     for (const [role, acct] of Object.entries(roles)) {
@@ -241,6 +249,10 @@ async function main() {
       assert.equal(snap1.json.role, role);
       assert.equal(snap1.json.data.calendarException, null);
       assert.deepEqual(snap1.json.data.operatingDays, []);
+      const memoranda = snap1.json.data.activeMemoranda;
+      assert.deepEqual(memoranda.map(memo => memo.audience).sort(),
+        ['STUDENT', 'PARENT'].includes(role) ? ['ALL_USERS'] : ['ALL_USERS', 'SCHOOL_STAFF']);
+      assert.ok(memoranda.every(memo => memo.publishedAt === publishedAt && !('content' in memo)));
       assert.ok(snap1.json.etag);
       const snap2 = await call('/api/offline/snapshot', {
         token: acct.token, headers: { 'If-None-Match': snap1.json.etag }
@@ -266,6 +278,7 @@ async function main() {
     assert.deepEqual(otherSnapshot.json.data.operatingDays, [
       { weekday: 0, isOperatingDay: false }, { weekday: 5, isOperatingDay: true }
     ]);
+    assert.deepEqual(otherSnapshot.json.data.activeMemoranda, [], 'school notices stay scoped to the current tenant');
 
     // 4. Teacher bounded offline Class QR grant + Student offline check-in + idempotency + finalized barrier
     const grantRes = await call('/api/class-qr/offline-grant', {
@@ -585,6 +598,11 @@ async function main() {
     assert.equal(catalogResponse.status, 200);
     const catalog = catalogResponse.json.data.teacher;
     assert.ok(catalog.periods.some(p => p.periodId === periodId), 'original Mathematics assignment remains visible');
+    const finalization = catalog.finalizations.find(item => item.periodId === periodId);
+    assert.ok(finalization?.finalized);
+    assert.equal(finalization.rosterCount, 2);
+    assert.equal(new Date(finalization.finalizedAt).toISOString(), finalization.finalizedAt);
+    assert.ok(catalog.todayQrMarks.some(mark => mark.periodId === periodId && mark.studentId === roles.STUDENT.studentId));
     const otherSubject = catalog.periods.find(p => p.periodId === otherSubjectId);
     assert.ok(otherSubject, 'another subject in the same section remains visible on a different weekday');
     assert.equal(otherSubject.scheduledToday, false);
@@ -602,6 +620,7 @@ async function main() {
       etagsByRole[rName] = (await call('/api/offline/snapshot', { token: roles[rName].token })).json.etag;
     }
     const roleList = Object.keys(etagsByRole);
+    const snapshotLatencies = Object.fromEntries(roleList.map(role => [role, []]));
     const latencies = { snapshot: [], reachability: [], qrReplay: [], gateReconcile: [] };
     const loadTasks = [];
     const cpuBefore = process.cpuUsage();
@@ -621,7 +640,9 @@ async function main() {
       loadTasks.push((async () => {
         const t0 = performance.now();
         const r = await call('/api/offline/snapshot', { token: roles[rName].token, headers: { 'If-None-Match': etagsByRole[rName] } });
-        latencies.snapshot.push(performance.now() - t0);
+        const duration = performance.now() - t0;
+        latencies.snapshot.push(duration);
+        snapshotLatencies[rName].push(duration);
         if (rName === 'SCHOOL_ADMIN') assert.ok(r.status === 304 || r.status === 200);
         else assert.equal(r.status, 304);
       })());
@@ -716,6 +737,8 @@ async function main() {
       ...percentiles(Object.values(latencies).flat()),
       latencyByOperationMs: Object.fromEntries(Object.entries(latencies).map(([operation, samples]) =>
         [operation, percentiles(samples)])),
+      snapshotLatencyByRoleMs: Object.fromEntries(Object.entries(snapshotLatencies).map(([role, samples]) =>
+        [role, percentiles(samples)])),
       cpuUserMs: Math.round(cpuDelta.user / 1000),
       cpuSystemMs: Math.round(cpuDelta.system / 1000),
       gateObservationsCommitted: gateObsCount,
