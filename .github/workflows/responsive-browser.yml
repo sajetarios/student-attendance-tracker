@@ -1,5 +1,6 @@
 name: Attendigo responsive browser geometry
 on:
+  workflow_call:
   push:
     branches:
       - fix/render-login-landing

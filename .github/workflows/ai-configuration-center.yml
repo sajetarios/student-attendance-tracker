@@ -1,5 +1,6 @@
 name: AI Configuration Center security and regression checks
 on:
+  workflow_call:
   pull_request:
     branches:
       - fix/render-login-landing

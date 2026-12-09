@@ -1,5 +1,6 @@
 name: Attendigo gate, OB and DTR regression
 on:
+  workflow_call:
   push:
     branches:
       - fix/render-login-landing

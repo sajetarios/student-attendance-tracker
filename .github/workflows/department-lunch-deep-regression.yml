@@ -1,5 +1,6 @@
 name: Department lunch deep regression (disposable DB)
 on:
+  workflow_call:
   pull_request:
     branches: [fix/render-login-landing, staging/school-day-dry-run-20261120]
   push:
@@ -93,6 +94,10 @@ jobs:
             sha: 8a3235da8e5e21a94f69b42dcb3ced5ea79ad425
           - name: existing-staging-source
             sha: ec6ce0d6e99247247bc5296dcb5398a3b03e99b7
+          - name: production-leave-coverage-hotfix
+            sha: 30c94e69dc605e195e4aba46e4787545f754b046
+          - name: hosted-staging-v564
+            sha: 18a8a37732dcda41e393179d54d37239a33183a6
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:

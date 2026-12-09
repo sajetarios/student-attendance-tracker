@@ -1,5 +1,6 @@
 name: Principal leadership oversight (isolated PostgreSQL)
 on:
+  workflow_call:
   pull_request:
     branches: [fix/render-login-landing]
     paths:

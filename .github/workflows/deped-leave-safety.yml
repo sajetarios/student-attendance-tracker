@@ -1,5 +1,6 @@
 name: DepEd Leave + DTR Safety
 on:
+  workflow_call:
   push:
     branches: [fix/render-login-landing, staging/school-day-dry-run-20261120]
   pull_request:

@@ -1,5 +1,6 @@
 name: Missing scan workflow checks
 on:
+  workflow_call:
   push:
     branches:
       - fix/render-login-landing
