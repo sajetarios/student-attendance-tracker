@@ -172,7 +172,7 @@ Required regression checks include scoped OB coverage routes and list payloads, 
 
 ### School Admin timetable and module audit
 
-The School Timetable uses `GET /api/periods`, `GET /api/schedule-adjustments`, and the operating-days configuration for the selected Philippine school week. The School Admin calendar response includes selected schedules for additional operating days and special classes. Daily entries resolve recurring weekdays, effective dates, standing substitutes, date adjustments, and school calendar restrictions. Assignment links open the existing recurring class record. Existing `POST /api/periods/:periodId/assignments`, date adjustment routes, and scheduling configuration writes remain authoritative. The Class Attendance Monitoring indicators continue to report class registers. Staffing opens today's school timetable with the unassigned filter.
+The School Timetable uses the existing recurring class directory, date change tools, and bell and calendar settings. The dashboard staffing alert filters the directory to the affected classes returned by today’s register summary. Existing assignment, date adjustment, and scheduling configuration routes remain authoritative.
 
 | School Admin entry point | Authority, scope and audit result |
 |---|---|
@@ -181,7 +181,7 @@ The School Timetable uses `GET /api/periods`, `GET /api/schedule-adjustments`, a
 | Student records and portal accounts | Student management and student-account routes serve school-scoped learner records and administrative account decisions. Both existing workflows are found under Students. Teacher requests continue to use teacher assignment scope. |
 | Parents & Guardians | Parent administration and guardian routes authorize access through approved school-scoped learner relationships. The native account list waits for verified School Admin identity and loads when opened. Category controls and search drive the same list. Registration review and subject notifications retain their existing authorities. |
 | Staff & Users | School account, department and security audit operations use the existing school-scoped staff routes. The account directory, account management, permissions and departments retain their own entry points. |
-| School Timetable | The School Admin view contains School week, Recurring classes, Date changes, and Bell & calendar settings. Teacher advisory/teaching indicators stay in the teacher view. Department Heads retain department-scoped schedule mutations and Teachers keep their assigned read scope. |
+| School Timetable | The School Admin view opens on Recurring classes, with Date changes, and Bell & calendar settings. Teacher advisory/teaching indicators stay in the teacher view. Department Heads retain department-scoped schedule mutations and Teachers keep their assigned read scope. |
 | My Account and Form 48 | The personal attendance and Official Business routes use the signed-in account. School-wide personnel reports and verification use the Form 48 workspace. Principal authorization and department coverage remain in their existing workflows. |
 | Class Attendance Monitoring and Offline Scan Review | Existing teacher QR submission, school admin monitoring, reason-required emergency closure, and offline review permissions apply to the school and selected record. |
 | Requests, Cloud Sync, SMS and School Identity | Existing approval, relay and entitlement-aware settings routes. The School Admin view retains the existing audit, connection and plan checks. |

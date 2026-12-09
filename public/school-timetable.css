@@ -1,4 +1,4 @@
-#schedulesView[data-schedule-role="SCHOOL_ADMIN"] :is(.schedule-overview,.weekly-timetable-controls,#scheduleAdvancedTools>summary),
+#schedulesView[data-schedule-role="SCHOOL_ADMIN"] :is(.schedule-overview,#weeklyTimetableWorkspace,#scheduleAdvancedTools>summary),
 #schedulesView[data-schedule-role="SCHOOL_ADMIN"]>.surface-card>.section-toolbar,
 #schedulesView[data-schedule-role="SCHOOL_ADMIN"]:not([data-schedule-tab="regular"]) #scheduleAdvancedTools{
  display:none!important;
@@ -8,31 +8,5 @@
 #schedulesView[data-schedule-role="SCHOOL_ADMIN"] .schedule-workspace-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));margin-top:0}
 .schedule-workspace-tabs button .schedule-tab-label{font-size:inherit}
 #adminTimetableWeekControls:not([hidden]){display:flex;align-items:end;flex-wrap:wrap;gap:8px;margin:0 0 14px}
-#adminTimetableWeekControls label,.admin-timetable-filters label{display:grid;gap:5px;min-width:0;font-weight:650;color:var(--ui-text)}
-#adminTimetableWeekControls :is(button,input),.admin-timetable-filters :is(button,input,select){min-height:44px;min-width:0;max-width:100%}
-.admin-timetable-filters:not([hidden]){display:flex;align-items:end;flex-wrap:wrap;gap:10px}
-.admin-timetable-filters:not([hidden]){margin-top:12px}
-.admin-timetable-metrics:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:8px;margin:16px 0 12px}
-.admin-timetable-metrics>div{padding:12px;border-radius:12px;border:1px solid var(--ui-line);background:var(--ui-panel-soft)}
-.admin-timetable-metrics dt{font-size:var(--type-secondary);color:var(--ui-muted)}
-.admin-timetable-metrics dd{margin:3px 0 0;font-weight:780;font-size:1.35rem;color:var(--ui-text);font-variant-numeric:tabular-nums}
-.admin-week-calendar{list-style:none;padding:0;margin:0 0 12px;display:grid;gap:5px}
-.admin-week-calendar li,.admin-week-empty{padding:10px 12px;background:var(--ui-panel-soft);color:var(--ui-text);border-radius:10px}
-.admin-week-calendar strong{margin-inline-end:6px}
-.admin-week-scroll{max-height:42rem;overflow:auto;overscroll-behavior:contain}
-.admin-week-table{width:100%;text-align:start}
-.admin-week-table thead th{position:sticky;top:0;background:var(--ui-panel-soft);z-index:1}
-.admin-week-table tbody th{text-align:start;font:inherit}
-.admin-week-table small{display:block;color:var(--ui-muted)}
-.admin-week-table :is(td,th){overflow-wrap:anywhere}
-.admin-week-status{display:inline-block;padding:4px 8px;border:1px solid var(--ui-line);border-radius:8px}
-.admin-week-status[data-attention="true"]{font-weight:750;background:var(--ui-hover);color:var(--ui-accent)}
-.admin-timetable-pagination:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;justify-content:end;gap:10px;margin-top:12px}
-@media(max-width:700px){
- .admin-week-scroll{max-height:none;overflow:visible}
- .admin-week-table,.admin-week-table tbody{display:block;min-width:0}
- .admin-week-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
- .admin-week-table tr{display:grid;gap:6px;margin-bottom:10px;padding:12px;border:1px solid var(--ui-line);border-radius:12px}
- .admin-week-table tr :is(td,th){display:block;border:0;padding:0}
- .admin-week-table tbody th{grid-row:1}
-}
+#adminTimetableWeekControls label{display:grid;gap:5px;min-width:0;font-weight:650;color:var(--ui-text)}
+#adminTimetableWeekControls :is(button,input){min-height:44px;min-width:0;max-width:100%}

@@ -398,7 +398,7 @@
     ],
     "steps": [
       "Open My Timetable (teacher), Department Schedules (Department Head) or School Timetable (School Admin).",
-      "School Admin: open School week and filter by department, grade, section, day or staffing status.",
+      "School Admin: open School Timetable → Recurring classes to search and manage schedules.",
       "Teacher or Department Head: use Class timetable or List view to check subjects, times and assignments.",
       "Use Date changes to review temporary coverage and cancellations for the selected week."
     ],
@@ -451,7 +451,7 @@
       "teacher schedule conflict"
     ],
     "steps": [
-      "School Admin: open School Timetable → School week, filter for classes without a teacher, and select Manage assignment beside a class.",
+      "School Admin: open Classes without a teacher on the dashboard or find the class under School Timetable → Recurring classes, then select a teacher and choose Assign.",
       "Department Head: open Department Schedules and select Assign teachers to choose unassigned classes in your department.",
       "Choose an eligible Subject Teacher, then save the assignment. Check the effective date and assigned name in the timetable."
     ],

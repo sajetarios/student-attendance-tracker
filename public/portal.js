@@ -285,16 +285,20 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       setAdminManagementTab(section);
     }
     if (view === 'schedules' && allowedViewsForUser().includes(view)) {
-      const unassigned = params.get('staffing') === 'unassigned';
-      $('weeklyStaffingFilter').value = unassigned ? 'unassigned' : '';
-      if (unassigned) {
-        for (const id of ['weeklyClassSearch','weeklyDepartmentFilter','weeklyGradeFilter','weeklySectionFilter']) $(id).value='';
-        $('weeklyDayFilter').value = String(new Date(dataSchoolDate()+'T12:00:00Z').getUTCDay());
-        $('weeklyScheduleAsOf').value = dataSchoolDate();
-        void loadScheduleAdjustments({refreshPeriods:true});
+      window.ScheduleWorkspaceUI?.setTab('regular');
+      const staffing = params.get('staffing') === 'unassigned';
+      const filterStaffing = ids => $('scheduleRows').dispatchEvent(
+        new CustomEvent('attendigo:filter-staffing', {detail:ids})
+      );
+      filterStaffing(staffing ? [] : null);
+      if (staffing) {
+        const requestedUrl = location.href;
+        void Promise.all([api('/api/class-qr/today'), loadScheduleAdjustments({refreshPeriods:true})])
+          .then(([result]) => {
+            if (location.href === requestedUrl) filterStaffing(result.classes.filter(row=>row.unassigned).map(row=>row.periodId));
+          })
+          .catch(error=>{if (location.href === requestedUrl) showToast(error.message,true);});
       }
-      window.ScheduleWorkspaceUI?.setTab('weekly');
-      renderWeeklyTimetable();
     }
     if (view === 'dashboard' && params.get('panel') === 'requests') document.dispatchEvent(new Event('attendigo:open-approval-inbox'));
 
@@ -442,7 +446,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         students: ['Student records', 'Search the school roster, update learner information, import LIS SF1 files, and print QR cards.'],
         studentAccounts: ['Student portal accounts', 'Review access requests, issue sign-in details, or restore an existing account.'],
         parents: ['Parents & guardians', 'Review pending registrations and verify which learners each account may access.'],
-        schedules: ['School Timetable', 'Review the school week, manage recurring classes, and set bell times and calendar dates.'],
+        schedules: ['School Timetable', 'Manage recurring classes, date changes, bell times, and calendar dates.'],
         teachers: ['Staff & user accounts', 'Manage staff profiles, departments, account access, and security audits.'],
         cloudSync: ['Cloud sync', 'Inspect queued deliveries and connection errors for accepted attendance records.'],
         schoolBranding: ['School identity', 'Manage the name, logo, and interface accent color for your school workspace.'],
@@ -1437,7 +1441,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     $('adminPendingDetail').textContent = !classes.length ? 'No scheduled classes to review.'
       : pending ? 'Open the registers still awaiting finalization.' : 'No ended classes have an open register.';
     $('adminUnassignedDetail').textContent = !classes.length ? 'No scheduled classes to review.'
-      : unassigned ? 'Open today’s timetable and assign a teacher.' : 'Every class register has an assigned teacher.';
+      : unassigned ? 'Review today’s unassigned classes and assign a teacher.' : 'Every class register has an assigned teacher.';
   }
 
   document.addEventListener('attendigo:dashboard-refresh', event => {
@@ -3724,31 +3728,15 @@ function coverageStatusLabel(status) {
     return scheduleAdjustments.find(a=>String(a.periodId)===String(periodId)&&a.date===date)||null;
   }
   let weeklyCalendarExceptions=[];
-  let adminWeekStatus = 'loading';
   let adminWeekRequest = 0;
-  let adminTimetablePage = 1;
-  function scheduleOnDay(period,date,viewer,overrides) {
+  function scheduleOnDay(period,date,viewer) {
     if(period.effectiveFrom&&String(period.effectiveFrom).slice(0,10)>date)return null;
     if(period.effectiveTo&&String(period.effectiveTo).slice(0,10)<date)return null;
     const weekday = new Date(date+'T00:00:00Z').getUTCDay();
     const recurring = period.weekdays?.map(Number).includes(weekday);
-    const a=overrides ? overrides.get(period.periodId+'|'+date) : scheduleDateOverride(period.periodId,date);
+    const a=scheduleDateOverride(period.periodId,date);
+    if (!recurring) return null;
     const exception=weeklyCalendarExceptions.find(e=>e.date===date);
-    const admin = viewer?.role === 'SCHOOL_ADMIN';
-    if (admin) {
-      adminTimetablePage = 1;
-      const special = ['OPEN','SPECIAL_CLASS'].includes(exception?.type);
-      const operating = schoolOperatingDays.find(day => Number(day.weekday) === weekday);
-      if (special ? !exception.periodIds?.includes(period.periodId) && !a :
-          !a && (!recurring || operating?.isOperatingDay === false)) return null;
-      const cover = period.weeklyCovers?.find(row => row.start <= date && date <= row.end);
-      period = {...period,
-        assignedTeacherUserId: a?.teacherUserId || cover?.teacherId || period.regularTeacherUserId,
-        assignedTeacherName: a?.teacherName || cover?.name || period.regularTeacherName,
-        temporaryCover: Boolean(cover),
-        specialDay: special
-      };
-    } else if (!recurring) return null;
     if (viewer?.role === 'TEACHER') {
       const cover = period.weeklyCovers?.find(row => row.start <= date && date <= row.end);
       const datedTeacher = a?.teacherUserId;
@@ -3778,7 +3766,6 @@ function coverageStatusLabel(status) {
     const admin = user.role === 'SCHOOL_ADMIN';
     const request = admin ? ++adminWeekRequest : 0;
     if (admin) {
-      adminWeekStatus = 'loading';
       $('datedScheduleList').textContent = 'Loading date changes…';
       renderWeeklyTimetable();
     }
@@ -3793,23 +3780,22 @@ function coverageStatusLabel(status) {
           !Array.isArray(daysResult.days) || (refreshPeriods && !Array.isArray(periodResult.periods)))) {
         throw new Error('The server returned incomplete timetable data.');
       }
-      if (periodResult) periods = periodResult.periods;
+      if (periodResult) {
+        periods = periodResult.periods;
+        populateAdjustmentPeriodOptions();
+        renderPeriods();
+      }
       if (daysResult) schoolOperatingDays = daysResult.days;
       scheduleAdjustments=result.adjustments||[];
       weeklyCalendarExceptions=result.calendarExceptions||[];
-      if (admin) adminWeekStatus = 'ready';
       renderAdjustmentList();
     }catch(error){
       if (admin && (request !== adminWeekRequest || user?.role !== 'SCHOOL_ADMIN')) return;
-      if (admin) adminWeekStatus = 'unavailable';
       scheduleAdjustments=[];
       weeklyCalendarExceptions=[];
       if($('datedScheduleList'))$('datedScheduleList').textContent=error.message;
     }
-    if (admin && adminWeekStatus === 'ready' && refreshPeriods) {
-      populateAdjustmentPeriodOptions();
-      renderPeriods();
-    } else renderWeeklyTimetable();
+    renderWeeklyTimetable();
   }
   function renderAdjustmentList() {
     const list=$('datedScheduleList');
@@ -3833,10 +3819,7 @@ function coverageStatusLabel(status) {
   function renderWeeklyTimetable() {
     const host = $('weeklyTimetableBoard');
     if (!host) return;
-    if (user?.role === 'SCHOOL_ADMIN') {
-      renderSchoolTimetable(host);
-      return;
-    }
+    if (user?.role === 'SCHOOL_ADMIN') return;
     const timetableHeading = $('weeklyTimetableWorkspace')?.querySelector('.weekly-timetable-toolbar strong');
     if(timetableHeading) timetableHeading.textContent=user.role==='TEACHER'?'My Teaching & Advisory Schedules':'Weekly timetable';
     const teacherWorkspace = user.role === 'TEACHER';
@@ -4064,86 +4047,6 @@ function coverageStatusLabel(status) {
     });
   }
 
-  function renderSchoolTimetable(host) {
-    const input = $('weeklyScheduleAsOf');
-    if (!input.value) input.value = dataSchoolDate();
-    const week = scheduleWeekDates(input.value);
-    const summary = $('weeklyTimetableSummary');
-    const metrics = $('adminTimetableMetrics');
-    const pagination = $('adminTimetablePagination');
-    $('adminTimetableRetry').hidden = adminWeekStatus !== 'unavailable';
-    host.setAttribute('aria-busy', String(adminWeekStatus === 'loading'));
-    if (adminWeekStatus !== 'ready') {
-      summary.textContent = adminWeekStatus === 'loading' ? 'Loading the school week…' : 'The school week could not be verified.';
-      metrics.hidden = true;
-      pagination.hidden = true;
-      host.replaceChildren();
-      return;
-    }
-
-    const unique = values => [...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
-    const populate = (id, all, choices) => {
-      const select = $(id), previous = select.value;
-      select.replaceChildren(new Option(all,''), ...choices.map(label => new Option(label,label)));
-      select.value = choices.includes(previous) ? previous : '';
-      return select.value;
-    };
-    const overrides = new Map(scheduleAdjustments.map(item=>[item.periodId+'|'+item.date,item]));
-    const weekRows = week.flatMap(date => periods.map(period => scheduleOnDay(period,date,user,overrides)).filter(Boolean)
-      .sort((a,b)=>a.startTime.localeCompare(b.startTime) || a.gradeLevel.localeCompare(b.gradeLevel,undefined,{numeric:true})));
-    const departmentNames = new Map(departments.map(item=>[item.departmentId,item.name]));
-    const department = row => departmentNames.get(row.adjustment?.subjectDepartmentId || row.scheduleDepartmentId) || row.departmentName || 'Unassigned';
-    const departmentName = populate('weeklyDepartmentFilter','All departments',unique(weekRows.map(department)));
-    const scoped = weekRows.filter(row=>!departmentName || department(row) === departmentName);
-    const grade = populate('weeklyGradeFilter','All grade levels',unique(scoped.map(row=>row.gradeLevel)));
-    const gradeRows = scoped.filter(row=>!grade || row.gradeLevel === grade);
-    const section = populate('weeklySectionFilter','All sections',unique(gradeRows.map(row=>row.section)));
-    const day = $('weeklyDayFilter').value;
-    const query = $('weeklyClassSearch').value.trim().toLocaleLowerCase();
-    const matching = gradeRows.filter(row=>(!section || row.section === section) &&
-      (!day || new Date(row.dayDate+'T00:00:00Z').getUTCDay() === Number(day)) &&
-      (!query || [row.subjectName,row.periodName,row.assignedTeacherName,row.classroom].some(value=>value?.toLocaleLowerCase().includes(query))));
-    const live = matching.filter(row=>!row.cancelled);
-    const needsTeacher = row=>!row.cancelled && !row.assignedTeacherUserId;
-    const unassigned = live.filter(needsTeacher).length;
-    $('adminTimetableSessions').textContent = live.length;
-    $('adminTimetableUnassigned').textContent = unassigned;
-    $('adminTimetableChanges').textContent = matching.filter(row=>row.adjustment || row.temporaryCover || row.specialDay).length;
-    metrics.hidden = false;
-    const formatDay = new Intl.DateTimeFormat('en-PH',{weekday:'short', month:'short', day:'numeric', timeZone:'UTC'});
-    const label = date=>formatDay.format(new Date(date+'T12:00:00Z'));
-    const rows = $('weeklyStaffingFilter').value === 'unassigned' ? matching.filter(needsTeacher) : matching;
-    const pageSize = 50;
-    const pages = Math.max(1, Math.ceil(rows.length / pageSize));
-    adminTimetablePage = Math.min(pages, adminTimetablePage);
-    const offset = (adminTimetablePage - 1) * pageSize;
-    pagination.hidden = pages === 1;
-    $('adminTimetablePageStatus').textContent = `${offset + 1}–${Math.min(offset + pageSize, rows.length)} of ${rows.length}`;
-    $('adminTimetablePreviousPage').disabled = adminTimetablePage === 1;
-    $('adminTimetableNextPage').disabled = adminTimetablePage === pages;
-    summary.textContent = `${label(week[0])} – ${label(week[6])}, ${week[6].slice(0,4)} · ${rows.length} ${rows.length === 1 ? 'entry' : 'entries'} · Philippine time`;
-    const calendar = weeklyCalendarExceptions.filter(exception=>!day || new Date(exception.date+'T00:00:00Z').getUTCDay() === Number(day));
-    const calendarNotes = calendar.length ? '<ul class="admin-week-calendar" aria-label="School calendar changes">'+
-      calendar.map(exception=>'<li><strong>'+esc(label(exception.date))+'</strong> '+esc(exception.title)+'</li>').join('')+'</ul>' : '';
-    host.innerHTML = calendarNotes + (rows.length ?
-      '<div class="admin-week-scroll table-scroll" tabindex="0" role="region" aria-label="Effective school timetable"><table class="admin-week-table">'+
-      '<thead><tr><th scope="col">Day and time</th><th scope="col">Class</th><th scope="col">Teacher and room</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead><tbody>'+
-      rows.slice(offset,offset + pageSize).map(row=>{
-        const status = row.calendarCancelled ? row.adjustment.reason : row.cancelled ? 'Cancelled' : needsTeacher(row) ? 'Needs teacher' :
-          ({SUBSTITUTE:'Teacher cover', REPLACE:'Replacement class', RESCHEDULE:'Time or room changed'}[row.adjustment?.type] ||
-            (row.temporaryCover ? 'Teacher cover' : row.specialDay ? 'Special operating day' : 'Scheduled'));
-        const action = needsTeacher(row) ?
-          '<button type="button" class="outline-button compact-button" data-admin-assign="'+esc(row.periodId)+'">Manage assignment</button>' :
-          (!row.calendarCancelled && row.dayDate >= dataSchoolDate() ? '<button type="button" class="outline-button compact-button" data-open-adjustment="'+
-            esc(row.periodId)+'" data-adjustment-date="'+esc(row.dayDate)+'">Change date</button>' : '—');
-        return '<tr><td data-label="Day and time"><strong>'+esc(label(row.dayDate))+'</strong><small>'+esc(row.startTime+'–'+row.endTime)+'</small></td>'+
-          '<th scope="row" data-label="Class"><strong>'+esc(row.subjectName || row.periodName)+'</strong><small>'+esc([row.gradeLevel,row.section || 'All sections',department(row)].join(' · '))+'</small></th>'+
-          '<td data-label="Teacher and room">'+esc(row.assignedTeacherName || '—')+'<small>'+esc(row.classroom || 'Room unspecified')+'</small></td>'+
-          '<td data-label="Status"><span class="admin-week-status" data-attention="'+needsTeacher(row)+'">'+esc(status)+'</span></td><td data-label="Action">'+action+'</td></tr>';
-      }).join('')+'</tbody></table></div>' : '<p class="admin-week-empty">'+($('weeklyStaffingFilter').value === 'unassigned'
-        ? 'No scheduled classes in this selection need a teacher.' : 'No timetable entries match this selection.')+'</p>');
-  }
-
   function setScheduleDisplay(mode) {
     activeScheduleDisplay = mode === 'list' ? 'list' : 'weekly';
     const weekly = activeScheduleDisplay === 'weekly';
@@ -4285,7 +4188,7 @@ function coverageStatusLabel(status) {
 
       $('scheduleScopeText').textContent = user.role === 'DEPARTMENT_HEAD'
         ? 'Create and edit classes in your department, assign Subject Teachers, and use school-approved timetable blocks.'
-        : 'Review the effective school week, manage recurring classes, and set bell times and calendar dates.';
+        : 'Manage recurring classes, date changes, bell times, and calendar dates.';
     }
 
     document.querySelectorAll('[data-select-period]').forEach(box => box.addEventListener('change', () => {
@@ -7837,7 +7740,10 @@ let teacherActionMenuListenersInstalled = false;
     const link=event.target.closest?.('.side-nav a.nav-item[data-view]');
     if(!link || event.defaultPrevented || event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)return;
     event.preventDefault();
-    setView(link.dataset.view);
+    if (link.dataset.view === 'schedules' && user?.role === 'SCHOOL_ADMIN' && allowedViewsForUser().includes('schedules')) {
+      if (link.href !== location.href) history.pushState({}, '', link.href);
+      restoreDestination();
+    } else setView(link.dataset.view);
     if(window.matchMedia('(max-width: 860px)').matches)closeMobileSidebar();
   });
   // Sidebar navigation uses delegated native links; do not bind legacy button handlers.
@@ -9282,29 +9188,9 @@ let teacherActionMenuListenersInstalled = false;
     else await loadScheduleAdjustments({refreshPeriods:user.role==='SCHOOL_ADMIN'});
   });
   $('scheduleAdvancedTools')?.addEventListener('toggle', () => setScheduleDisplay(activeScheduleDisplay));
-  for (const id of ['weeklyGradeFilter','weeklySectionFilter','weeklyDepartmentFilter','weeklyDayFilter','weeklyStaffingFilter']) {
-    $(id)?.addEventListener('change',()=>{adminTimetablePage=1;renderWeeklyTimetable();});
+  for (const id of ['weeklyGradeFilter','weeklySectionFilter']) {
+    $(id)?.addEventListener('change',renderWeeklyTimetable);
   }
-  $('weeklyClassSearch')?.addEventListener('input',()=>{adminTimetablePage=1;renderWeeklyTimetable();});
-  for (const [id,step] of [['adminTimetablePreviousPage',-1],['adminTimetableNextPage',1]]) {
-    $(id)?.addEventListener('click',()=>{
-      adminTimetablePage+=step;
-      renderWeeklyTimetable();
-      $('weeklyTimetableBoard')?.querySelector('.admin-week-scroll')?.focus();
-    });
-  }
-  $('adminTimetableReset')?.addEventListener('click',()=>{
-    for (const id of ['weeklyClassSearch','weeklyDepartmentFilter','weeklyDayFilter','weeklyStaffingFilter','weeklyGradeFilter','weeklySectionFilter']) $(id).value='';
-    adminTimetablePage=1;
-    renderWeeklyTimetable();
-  });
-  $('adminTimetableRetry')?.addEventListener('click',()=>loadScheduleAdjustments({refreshPeriods:true}));
-  $('weeklyTimetableBoard')?.addEventListener('click',event=>{
-    const target=event.target.closest('[data-admin-assign]');
-    if (!target || user?.role!=='SCHOOL_ADMIN') return;
-    window.ScheduleWorkspaceUI?.setTab('regular');
-    $('scheduleRows').dispatchEvent(new CustomEvent('attendigo:find-recurring-class',{detail:target.dataset.adminAssign}));
-  });
   $('scheduleRows')?.addEventListener('click', async event => {
     if (event.target.closest('[data-go-add-teacher]')) {
       openTeacherCreation();
