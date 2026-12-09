@@ -17,11 +17,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const OP_ID = /^[A-Za-z0-9_.:-]{8,160}$/;
 const ROLES = new Set(['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'PRINCIPAL', 'TEACHER', 'GATE_KEEPER', 'PARENT', 'STUDENT']);
 const OFFLINE_CHECKIN_GRACE_MS = 18 * 60 * 60 * 1000;
+const manilaDateFormat = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit'
+});
+let issuerKeyFingerprint;
+let issuerPublicKey = null;
 
 function manilaDate(date = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit'
-  }).formatToParts(date);
+  const parts = manilaDateFormat.formatToParts(date);
   const map = Object.fromEntries(parts.map(p => [p.type, p.value]));
   return `${map.year}-${map.month}-${map.day}`;
 }
@@ -36,15 +39,47 @@ function manilaTime(isoDate, hhmm) {
 
 function issuerPublicKeyJwk() {
   const encoded = process.env.ATTENDIGO_OFFLINE_SIGNING_KEY;
-  if (typeof encoded !== 'string' || !encoded || encoded.length > 4096) return null;
+  const validLength = typeof encoded === 'string' && encoded.length > 0 && encoded.length <= 4096;
+  const fingerprint = validLength ? crypto.createHash('sha256').update(encoded).digest('hex') : null;
+  if (fingerprint === issuerKeyFingerprint) return issuerPublicKey;
+  issuerKeyFingerprint = fingerprint;
+  issuerPublicKey = null;
+  if (!validLength) return null;
   try {
     const priv = crypto.createPrivateKey({ key: Buffer.from(encoded, 'base64'), format: 'der', type: 'pkcs8' });
     if (priv.asymmetricKeyType !== 'ec' || priv.asymmetricKeyDetails?.namedCurve !== 'prime256v1') return null;
     const jwk = crypto.createPublicKey(priv).export({ format: 'jwk' });
-    return { crv: jwk.crv, kty: jwk.kty, x: jwk.x, y: jwk.y };
+    issuerPublicKey = { crv: jwk.crv, kty: jwk.kty, x: jwk.x, y: jwk.y };
+    return issuerPublicKey;
   } catch {
     return null;
   }
+}
+
+async function findOfflineQrReceipt(db, schoolId, operationId) {
+  const found = await db.query(
+    'SELECT receipt_id, actor_type, actor_id, operation_type, payload_sha256, outcome, details, received_at FROM offline_sync_receipts WHERE school_id=$1 AND operation_id=$2',
+    [schoolId, operationId]
+  );
+  return found.rows[0];
+}
+
+function sendOfflineQrReplay(res, receipt, auth, operationId, payloadHash) {
+  if (receipt.actor_type !== 'STUDENT' || receipt.actor_id !== String(auth.studentAccountId) ||
+      receipt.operation_type !== 'STUDENT_OFFLINE_QR' || receipt.payload_sha256 !== payloadHash ||
+      !['ACCEPTED', 'DUPLICATE'].includes(receipt.outcome)) {
+    return res.status(409).json({ error: 'Operation ID was reused for different attendance data.' });
+  }
+  return res.json({
+    ok: true,
+    alreadyRecorded: true,
+    receiptId: receipt.receipt_id,
+    outcome: receipt.outcome,
+    status: receipt.details?.attendanceStatus || 'ACCEPTED',
+    receivedAt: receipt.received_at,
+    receipt: receiptProof(auth.schoolId, auth.studentAccountId, operationId,
+      'STUDENT_OFFLINE_QR', receipt.receipt_id, receipt.outcome, payloadHash)
+  });
 }
 
 async function isClassCalendarSuspended(db, schoolId, date) {
@@ -155,31 +190,37 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
     }
     const today = manilaDate();
     try {
-      const schoolRow = await pool.query(
-        'SELECT school_id AS "schoolId", school_code AS "schoolCode", school_name AS "schoolName", brand_color AS "brandColor", (logo_data IS NOT NULL) AS "hasLogo" FROM schools WHERE school_id=$1 AND active=TRUE LIMIT 1',
-        [actor.schoolId]
-      );
-      if (!schoolRow.rowCount) return res.status(403).json({ error: 'School account is inactive.' });
-      const school = schoolRow.rows[0];
-      const calendar = await pool.query(
-        `SELECT e.exception_type AS type, e.title,
-                to_char(e.dismissal_time, 'HH24:MI') AS "dismissalTime",
-                to_char(e.resumption_time,'HH24:MI') AS "resumptionTime", to_char(e.suspension_time, 'HH24:MI') AS "suspensionTime",
-                COALESCE(array_agg(ep.period_id) FILTER (WHERE ep.period_id IS NOT NULL), '{}') AS "periodIds"
-         FROM school_calendar_exceptions e
-         LEFT JOIN school_calendar_exception_periods ep
-           ON ep.school_id=e.school_id AND ep.exception_id=e.exception_id
-         WHERE e.school_id=$1 AND e.calendar_date=$2::date
-         GROUP BY e.exception_id, e.exception_type, e.title, e.dismissal_time, e.suspension_time, e.resumption_time
-         ORDER BY e.created_at DESC LIMIT 1`,
+      const schoolContext = await pool.query(
+        `SELECT s.school_id AS "schoolId", s.school_code AS "schoolCode", s.school_name AS "schoolName",
+                s.brand_color AS "brandColor", (s.logo_data IS NOT NULL) AS "hasLogo",
+                (
+                  SELECT row_to_json(calendar)
+                  FROM (
+                    SELECT e.exception_type AS type, e.title,
+                           to_char(e.dismissal_time, 'HH24:MI') AS "dismissalTime",
+                           to_char(e.resumption_time, 'HH24:MI') AS "resumptionTime",
+                           to_char(e.suspension_time, 'HH24:MI') AS "suspensionTime",
+                           COALESCE(array_agg(ep.period_id) FILTER (WHERE ep.period_id IS NOT NULL), '{}') AS "periodIds"
+                    FROM school_calendar_exceptions e
+                    LEFT JOIN school_calendar_exception_periods ep
+                      ON ep.school_id=e.school_id AND ep.exception_id=e.exception_id
+                    WHERE e.school_id=s.school_id AND e.calendar_date=$2::date
+                    GROUP BY e.exception_id, e.exception_type, e.title, e.dismissal_time, e.suspension_time, e.resumption_time
+                    ORDER BY e.created_at DESC LIMIT 1
+                  ) calendar
+                ) AS "calendarException",
+                COALESCE((
+                  SELECT json_agg(days ORDER BY days.weekday)
+                  FROM (
+                    SELECT weekday, is_operating_day AS "isOperatingDay"
+                    FROM school_operating_days WHERE school_id=s.school_id
+                  ) days
+                ), '[]'::json) AS "operatingDays"
+         FROM schools s WHERE s.school_id=$1 AND s.active=TRUE LIMIT 1`,
         [actor.schoolId, today]
       );
-      const opDaysRes = await pool.query(
-        'SELECT weekday, is_operating_day AS "isOperatingDay" FROM school_operating_days WHERE school_id=$1 ORDER BY weekday',
-        [actor.schoolId]
-      );
-      const calendarException = calendar.rows[0] || null;
-      const operatingDays = opDaysRes.rows;
+      if (!schoolContext.rowCount) return res.status(403).json({ error: 'School account is inactive.' });
+      const { calendarException, operatingDays, ...school } = schoolContext.rows[0];
       const todayWeekday = dayOfWeek(today);
       const opDayRow = operatingDays.find(d => Number(d.weekday) === todayWeekday);
       const hasOperatingDays = operatingDays.length > 0;
@@ -910,22 +951,17 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
           jhsEcr: deptJhsEcr
         };
       } else if (actor.role === 'SCHOOL_ADMIN') {
-        const counts = await pool.query(
+        const summary = await pool.query(
           `SELECT
              (SELECT COUNT(*)::int FROM students WHERE school_id=$1 AND active=TRUE) AS "activeStudents",
              (SELECT COUNT(*)::int FROM school_users WHERE school_id=$1 AND active=TRUE AND role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL','GATE_KEEPER')) AS "activeStaff",
-             (SELECT COUNT(*)::int FROM offline_gate_observations WHERE school_id=$1 AND status IN ('REVIEW_REQUIRED','INVALID_BADGE')) AS "pendingGateReviews"`,
-          [actor.schoolId]
-        );
-        const todayLearners = await pool.query(
-          `SELECT COUNT(DISTINCT student_id)::int AS count FROM attendance_events
-           WHERE school_id=$1 AND school_date=$2::date AND sync_status='ACCEPTED'`,
+             (SELECT COUNT(*)::int FROM offline_gate_observations WHERE school_id=$1 AND status IN ('REVIEW_REQUIRED','INVALID_BADGE')) AS "pendingGateReviews",
+             (SELECT COUNT(DISTINCT student_id)::int FROM attendance_events WHERE school_id=$1 AND school_date=$2::date AND sync_status='ACCEPTED') AS "learnersSeenToday"`,
           [actor.schoolId, today]
         );
         data.schoolAdmin = {
           displayName: req.auth.displayName || 'School Administrator',
-          ...(counts.rows[0] || {}),
-          learnersSeenToday: todayLearners.rows[0]?.count || 0
+          ...summary.rows[0]
         };
       } else if (actor.role === 'PRINCIPAL') {
         const summary = await pool.query(
@@ -1135,35 +1171,21 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
       .update(JSON.stringify({ grantPayload, grantSignature, tokenPayload, tokenSignature }))
       .digest('hex');
 
-    const client = await pool.connect();
+    let client;
     try {
+      // A committed receipt can be returned without taking the class write lock.
+      const committedReceipt = await findOfflineQrReceipt(pool, req.auth.schoolId, operationId);
+      if (committedReceipt) return sendOfflineQrReplay(res, committedReceipt, req.auth, operationId, payloadHash);
+
+      client = await pool.connect();
       await client.query('BEGIN');
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1::text), hashtext($2::text))',
         [String(req.auth.schoolId), grant.periodId + '|' + grant.schoolDate]);
-      // Idempotency receipt check inside the same transaction.
-      const priorReceipt = await client.query(
-        'SELECT receipt_id, actor_type, actor_id, operation_type, payload_sha256, outcome, details, received_at FROM offline_sync_receipts WHERE school_id=$1 AND operation_id=$2',
-        [req.auth.schoolId, operationId]
-      );
-      if (priorReceipt.rowCount) {
-        const pr = priorReceipt.rows[0];
-        if (pr.actor_type !== 'STUDENT' || pr.actor_id !== String(req.auth.studentAccountId) ||
-            pr.operation_type !== 'STUDENT_OFFLINE_QR' || pr.payload_sha256 !== payloadHash ||
-            !['ACCEPTED', 'DUPLICATE'].includes(pr.outcome)) {
-          await client.query('ROLLBACK');
-          return res.status(409).json({ error: 'Operation ID was reused for different attendance data.' });
-        }
+      // Another transaction may have committed after the first read.
+      const priorReceipt = await findOfflineQrReceipt(client, req.auth.schoolId, operationId);
+      if (priorReceipt) {
         await client.query('COMMIT');
-        return res.json({
-          ok: true,
-          alreadyRecorded: true,
-          receiptId: pr.receipt_id,
-          outcome: pr.outcome,
-          status: pr.details?.attendanceStatus || 'ACCEPTED',
-          receivedAt: pr.received_at,
-          receipt: receiptProof(req.auth.schoolId, req.auth.studentAccountId, operationId,
-            'STUDENT_OFFLINE_QR', pr.receipt_id, pr.outcome, payloadHash)
-        });
+        return sendOfflineQrReplay(res, priorReceipt, req.auth, operationId, payloadHash);
       }
 
       // Enforce finalized register barrier (never overwrite finalized registers).
@@ -1323,11 +1345,11 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
           'STUDENT_OFFLINE_QR', receipt.rows[0].receipt_id, outcome, payloadHash)
       });
     } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
+      if (client) await client.query('ROLLBACK').catch(() => {});
       console.error('Offline QR check-in error:', error.code || error.message);
       return res.status(503).json({ error: 'Unable to record offline check-in right now. Keep the pending scan on device.' });
     } finally {
-      client.release();
+      client?.release();
     }
   });
 }

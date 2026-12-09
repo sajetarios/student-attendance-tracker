@@ -1,6 +1,6 @@
 # Production assurance release — verification and no-go register
 
-Baseline: Render v565, commit 9cf6027b1a4e5df1a3430bedb154a967deb31206, verified 2026-12-09. This document records a work-in-progress candidate, not certification. Prior audit score 76.95%; do not rescore without new evidence.
+Production baseline at the 9 December 2026 branch check (Asia/Manila) is v565, commit `30c94e69dc605e195e4aba46e4787545f754b046` from PR #467. The previous weighted audit score was 76.95%.
 
 ## Candidate scope
 - Correct pilot SPJ draft report row visibility (TLE and Journalism; no separate Advanced English); preserve ECR, old reports, pending general average and contextualized TLE review.
@@ -79,4 +79,15 @@ PostgreSQL 17, four application pool connections, 64 concurrent authenticated re
 
 All four pool connections were in use at peaks, and up to 61 pool requests waited. The 128,000 first attempts produced zero missing or duplicate accepted records. A sampled check-in lookup used the existing index in 0.139 ms on loaded synthetic PostgreSQL. Live index and resource changes remain dependent on production measurements.
 
-Separate isolated checks verified 100, 500 and 1,000 concurrent staff lunch redemptions at p95 **667, 2,261 and 3,722 ms**, respectively. A 300-request reconnect burst preserved all accepted records with **1,992 ms p95** on the final server code. Neither phase met the latency target. Use an always-on web instance for a supervised pilot if approved, preserve the four-connection budget, and obtain mixed-load and hosted monitoring evidence before sizing additional instances or increasing database connections.
+Separate isolated checks verified 100, 500 and 1,000 concurrent staff lunch redemptions at p95 **667, 2,261 and 3,722 ms**, respectively. The 500 ms release gate remains open for both staff lunch and mixed reconnect load.
+
+### Reconnect optimization follow-up
+
+Five paired runs per pool size compared `0b1102e8` and the optimized candidate on the same disposable PostgreSQL 16 instance. Each run sent 100 conditional snapshots, 100 database-backed reachability probes, 50 committed student QR replays and 50 new legacy gate observations at once. The browser and wire contracts still use the v566 service worker namespace. The performance changes reuse Manila date formatters and the public signing key, reduce school-scoped snapshot queries, avoid write locks for committed QR receipts and combine each gate observation with its audit insert.
+
+| Database connections | Baseline median p95 (ms) | Candidate median p95 (ms) | Candidate range (ms) |
+|---:|---:|---:|---:|
+| 4 | 798.2 | 661.0 | 581.3–682.0 |
+| 12 | 701.5 | 554.2 | 539.2–727.5 |
+
+At four connections, median snapshot p95 was 665.5 ms, reachability 199.7 ms, QR replay 532.0 ms and gate reconciliation 462.8 ms. Every paired run preserved one receipt, one QR check-in and 51 distinct gate observations with 51 matching audit entries. There were zero fabricated DTR punches, duplicates or losses. Synthetic PostgreSQL and browser evidence improves confidence in offline readiness and integrity. The prior weighted score remains the operational baseline until hosted acceptance, external recovery, device and academic evidence support a rescore.

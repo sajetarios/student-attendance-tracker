@@ -45,7 +45,9 @@ async function main() {
   const prevSigningKey = process.env.ATTENDIGO_OFFLINE_SIGNING_KEY;
   process.env.ATTENDIGO_OFFLINE_SIGNING_KEY = signer.privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
 
-  const pool = new Pool({ connectionString: url, max: 12, connectionTimeoutMillis: 5000 });
+  const poolMax = Number(process.env.ATTENDIGO_RECONNECT_TEST_POOL_MAX || 12);
+  assert.ok(Number.isInteger(poolMax) && poolMax > 0, 'Provide a positive pool size');
+  const pool = new Pool({ connectionString: url, max: poolMax, connectionTimeoutMillis: 5000 });
   let server;
   try {
     const tag = crypto.randomBytes(5).toString('hex');
@@ -237,12 +239,33 @@ async function main() {
       const snap1 = await call('/api/offline/snapshot', { token: acct.token });
       assert.equal(snap1.status, 200, role + ' snapshot');
       assert.equal(snap1.json.role, role);
+      assert.equal(snap1.json.data.calendarException, null);
+      assert.deepEqual(snap1.json.data.operatingDays, []);
       assert.ok(snap1.json.etag);
       const snap2 = await call('/api/offline/snapshot', {
         token: acct.token, headers: { 'If-None-Match': snap1.json.etag }
       });
       assert.equal(snap2.status, 304, role + ' unchanged snapshot must return 304');
     }
+
+    // A different school has its own calendar projection and ordered operating days.
+    await pool.query(
+      "INSERT INTO school_calendar_exceptions(school_id,calendar_date,exception_type,title,dismissal_time) VALUES($1,$2,'SHORTENED_DAY','School B assembly','12:00')",
+      [schoolB.schoolId, today]
+    );
+    await pool.query(
+      'INSERT INTO school_operating_days(school_id,weekday,is_operating_day) VALUES($1,5,TRUE),($1,0,FALSE)',
+      [schoolB.schoolId]
+    );
+    const otherSnapshot = await call('/api/offline/snapshot', { token: otherSchoolStudent.token });
+    assert.equal(otherSnapshot.status, 200);
+    assert.deepEqual(otherSnapshot.json.data.calendarException, {
+      type: 'SHORTENED_DAY', title: 'School B assembly', dismissalTime: '12:00',
+      resumptionTime: null, suspensionTime: null, periodIds: []
+    });
+    assert.deepEqual(otherSnapshot.json.data.operatingDays, [
+      { weekday: 0, isOperatingDay: false }, { weekday: 5, isOperatingDay: true }
+    ]);
 
     // 4. Teacher bounded offline Class QR grant + Student offline check-in + idempotency + finalized barrier
     const grantRes = await call('/api/class-qr/offline-grant', {
@@ -254,7 +277,7 @@ async function main() {
     const signed1 = signDeviceToken({ grantPayload: grantRes.json.payload, devicePrivateKey: deviceKeys.TEACHER.privateKey });
 
     const op1 = crypto.randomUUID();
-    const checkin1 = await call('/api/class-qr/offline-check-in', {
+    const initialRequest = {
       method: 'POST',
       token: roles.STUDENT.token,
       body: {
@@ -267,27 +290,38 @@ async function main() {
         expectedStudentAccountId: roles.STUDENT.studentAccountId,
         expectedSchoolId: schoolA.schoolId
       }
-    });
-    assert.equal(checkin1.status, 201, 'first offline student check-in accepted');
+    };
+    const firstSubmissions = await Promise.all([
+      call('/api/class-qr/offline-check-in', initialRequest),
+      call('/api/class-qr/offline-check-in', initialRequest)
+    ]);
+    assert.deepEqual(firstSubmissions.map(result => result.status).sort(), [200, 201]);
+    const checkin1 = firstSubmissions.find(result => result.status === 201);
+    const concurrentReplay = firstSubmissions.find(result => result.status === 200);
     assert.equal(checkin1.json.ok, true);
     assert.ok(checkin1.json.receiptId);
+    assert.equal(concurrentReplay.json.alreadyRecorded, true);
+    assert.deepEqual(concurrentReplay.json.receipt, checkin1.json.receipt);
 
-    // Idempotent replay with same operationId -> 200 alreadyRecorded, zero duplicates
-    const replay1 = await call('/api/class-qr/offline-check-in', {
-      method: 'POST',
-      token: roles.STUDENT.token,
-      body: {
-        operationId: op1,
-        grantPayload: grantRes.json.payload,
-        grantSignature: grantRes.json.signature,
-        tokenPayload: signed1.tokenPayload,
-        tokenSignature: signed1.tokenSignature,
-        expectedStudentAccountId: roles.STUDENT.studentAccountId,
-        expectedSchoolId: schoolA.schoolId
-      }
-    });
+    // A committed receipt still requires a valid signature from the current issuer.
+    const rotatedSigner = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    try {
+      process.env.ATTENDIGO_OFFLINE_SIGNING_KEY = rotatedSigner.privateKey
+        .export({ format: 'der', type: 'pkcs8' }).toString('base64');
+      assert.equal((await call('/api/class-qr/offline-check-in', initialRequest)).status, 400);
+    } finally {
+      process.env.ATTENDIGO_OFFLINE_SIGNING_KEY = validKey;
+    }
+    const replay1 = await call('/api/class-qr/offline-check-in', initialRequest);
     assert.equal(replay1.status, 200);
     assert.equal(replay1.json.alreadyRecorded, true);
+    assert.equal(replay1.json.receivedAt, checkin1.json.receivedAt);
+    assert.deepEqual(replay1.json.receipt, checkin1.json.receipt);
+    const wrongOwner = await call('/api/class-qr/offline-check-in', {
+      ...initialRequest, token: student2.token,
+      body: { ...initialRequest.body, expectedStudentAccountId: student2.studentAccountId }
+    });
+    assert.equal(wrongOwner.status, 409);
 
     // Durable receipt lookup confirms server acceptance
     const receiptCheck = await call('/api/offline/receipts/' + op1, { token: roles.STUDENT.token });
@@ -568,7 +602,7 @@ async function main() {
       etagsByRole[rName] = (await call('/api/offline/snapshot', { token: roles[rName].token })).json.etag;
     }
     const roleList = Object.keys(etagsByRole);
-    const latencies = [];
+    const latencies = { snapshot: [], reachability: [], qrReplay: [], gateReconcile: [] };
     const loadTasks = [];
     const cpuBefore = process.cpuUsage();
     let probeQueries = 0;
@@ -587,7 +621,7 @@ async function main() {
       loadTasks.push((async () => {
         const t0 = performance.now();
         const r = await call('/api/offline/snapshot', { token: roles[rName].token, headers: { 'If-None-Match': etagsByRole[rName] } });
-        latencies.push(performance.now() - t0);
+        latencies.snapshot.push(performance.now() - t0);
         if (rName === 'SCHOOL_ADMIN') assert.ok(r.status === 304 || r.status === 200);
         else assert.equal(r.status, 304);
       })());
@@ -597,7 +631,7 @@ async function main() {
       loadTasks.push((async () => {
         const t0 = performance.now();
         const r = await call('/api/offline/reachability');
-        latencies.push(performance.now() - t0);
+        latencies.reachability.push(performance.now() - t0);
         assert.equal(r.status, 200);
         assert.equal(r.json.offlineSigningConfigured, true);
       })());
@@ -619,7 +653,7 @@ async function main() {
             expectedSchoolId: schoolA.schoolId
           }
         });
-        latencies.push(performance.now() - t0);
+        latencies.qrReplay.push(performance.now() - t0);
         assert.equal(r.status, 200);
         assert.equal(r.json.alreadyRecorded, true);
       })());
@@ -634,7 +668,7 @@ async function main() {
           token: roles.GATE_KEEPER.token,
           body: { events: [{ eventId: evId, qr: 'JHS:' + roles.STUDENT.qrToken, capturedAtDevice: new Date().toISOString() }] }
         });
-        latencies.push(performance.now() - t0);
+        latencies.gateReconcile.push(performance.now() - t0);
         assert.equal(r.status, 200);
         assert.equal(r.json.officialAttendance, false);
       })());
@@ -643,15 +677,28 @@ async function main() {
     await Promise.all(loadTasks);
     const loadElapsedMs = Math.round(performance.now() - loadStart);
     const cpuDelta = process.cpuUsage(cpuBefore);
-    latencies.sort((a, b) => a - b);
-    const pct = p => Math.round(latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * p))] * 10) / 10;
+    function percentiles(samples) {
+      samples.sort((a, b) => a - b);
+      const pct = p => Math.round(samples[Math.min(samples.length - 1, Math.floor(samples.length * p))] * 10) / 10;
+      return { p50LatencyMs: pct(0.5), p95LatencyMs: pct(0.95), p99LatencyMs: pct(0.99) };
+    }
 
     const gateObsCount = (await pool.query('SELECT COUNT(*)::int AS c FROM offline_gate_observations WHERE school_id=$1', [schoolA.schoolId])).rows[0].c;
     const qrCheckinCount = (await pool.query('SELECT COUNT(*)::int AS c FROM class_qr_checkins WHERE school_id=$1', [schoolA.schoolId])).rows[0].c;
     const receiptCount = (await pool.query('SELECT COUNT(*)::int AS c FROM offline_sync_receipts WHERE school_id=$1', [schoolA.schoolId])).rows[0].c;
     const finalDtrCount = (await pool.query('SELECT COUNT(*)::int AS c FROM staff_attendance_events WHERE school_id=$1', [schoolA.schoolId])).rows[0].c;
+    const { rows: [auditCoverage] } = await pool.query(
+      `SELECT count(*)::int AS total, count(DISTINCT o.event_id)::int AS observations
+       FROM audit_logs a
+       JOIN offline_gate_observations o ON o.school_id=a.school_id AND o.event_id::text=a.entity_id
+         AND o.gatekeeper_user_id=a.actor_user_id
+       WHERE a.school_id=$1 AND a.action='GATE_OFFLINE_OBSERVATION_RECEIVED'
+         AND a.entity_type='offline_gate_observation' AND a.details->>'timestampSource'='DEVICE_CAPTURE'`,
+      [schoolA.schoolId]
+    );
 
     assert.equal(gateObsCount, 51, 'Zero loss and zero duplicates across 50 concurrent gate uploads + 1 initial');
+    assert.deepEqual(auditCoverage, { total: gateObsCount, observations: gateObsCount });
     assert.equal(qrCheckinCount, 1, '50 concurrent duplicate QR retries must commit exactly 1 class_qr_checkins row');
     assert.equal(receiptCount, 1, '50 concurrent duplicate QR retries must commit exactly 1 offline_sync_receipts row');
     assert.equal(finalDtrCount, 0, 'Gatekeeper offline sync must never fabricate staff_attendance_events');
@@ -663,11 +710,12 @@ async function main() {
       signingProbeVerified: true,
       loadRequests: loadTasks.length,
       loadElapsedMs,
+      poolMax,
       probeQueries,
       peakConnections,
-      p50LatencyMs: pct(0.5),
-      p95LatencyMs: pct(0.95),
-      p99LatencyMs: pct(0.99),
+      ...percentiles(Object.values(latencies).flat()),
+      latencyByOperationMs: Object.fromEntries(Object.entries(latencies).map(([operation, samples]) =>
+        [operation, percentiles(samples)])),
       cpuUserMs: Math.round(cpuDelta.user / 1000),
       cpuSystemMs: Math.round(cpuDelta.system / 1000),
       gateObservationsCommitted: gateObsCount,

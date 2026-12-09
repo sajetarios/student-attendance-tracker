@@ -3,6 +3,9 @@ const {createHash}=require('node:crypto');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TOKEN=/^(JHS|TCH):([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
 const digest=value=>createHash('sha256').update(value.toLowerCase()).digest('hex');
+const manilaDateFormat = new Intl.DateTimeFormat('en-US', {
+ timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'
+});
 const validStamp=value=>{
  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value))return false;
  const ms=Date.parse(value);
@@ -12,7 +15,7 @@ const validStamp=value=>{
 };
 const manilaSchoolDate=value=>{
  const date=new Date(value);if(!Number.isFinite(date.getTime()))return null;
- const p=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
+ const p=manilaDateFormat.formatToParts(date);
  const part=k=>p.find(v=>v.type===k)?.value;
  return part('year')+'-'+part('month')+'-'+part('day');
 };
@@ -95,14 +98,22 @@ function registerGateOfflineRoutes(app,pool,{authenticateSchoolClient,requireSch
         reason='VERIFIED_GATE_RECORDED:'+outcome.eventType+':'+outcome.autoDtr.status+' — '+outcome.reason;
       }else reason=outcome.reason;
     }
-    await client.query('INSERT INTO offline_gate_observations('+
-      'event_id,school_id,gatekeeper_user_id,subject_kind,subject_reference,badge_sha256,'+
-      'captured_at_device,status,reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+    await client.query(
+      `WITH observation AS (
+         INSERT INTO offline_gate_observations(
+           event_id,school_id,gatekeeper_user_id,subject_kind,subject_reference,badge_sha256,
+           captured_at_device,status,reason
+         ) VALUES($1::text::uuid,$2,$3,$4,$5,$6,$7,$8,$9)
+         RETURNING school_id,gatekeeper_user_id
+       )
+       INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)
+       SELECT school_id,'SCHOOL',gatekeeper_user_id,'GATE_OFFLINE_OBSERVATION_RECEIVED','offline_gate_observation',$1::text,$10::jsonb
+       FROM observation`,
       [item.eventId,req.auth.schoolId,req.auth.userId,item.kind,subject?.id||null,
-       item.hash,item.timestamp,status,reason]);
-    await client.query("INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details) "+
-      "VALUES($1,'SCHOOL',$2,'GATE_OFFLINE_OBSERVATION_RECEIVED','offline_gate_observation',$3,$4::jsonb)",
-      [req.auth.schoolId,req.auth.userId,item.eventId,JSON.stringify({kind:item.kind,status,officialAttendance:outcome?.status==='GATE_RECORDED',timestampSource:'DEVICE_CAPTURE',autoDtr:outcome?.autoDtr||null})]);
+       item.hash,item.timestamp,status,reason,JSON.stringify({
+         kind:item.kind,status,officialAttendance:outcome?.status==='GATE_RECORDED',
+         timestampSource:'DEVICE_CAPTURE',autoDtr:outcome?.autoDtr||null
+       })]);
     results.push({eventId:item.eventId,status:outcome?.status==='GATE_RECORDED'?'GATE_RECORDED':status,officialAttendance:outcome?.status==='GATE_RECORDED',...(outcome?.status==='GATE_RECORDED'?{eventType:outcome.eventType,autoDtr:outcome.autoDtr}:{})});
    }
    await client.query('COMMIT');
