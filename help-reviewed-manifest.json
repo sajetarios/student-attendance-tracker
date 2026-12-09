@@ -55,5 +55,20 @@
     "staff-gate-dtr-routes.js": "f9e74dd4b0b5ca402600a59041cb09dd2880f08b",
     "staff-lunch-presenter-self.js": "814bb17377b12a575654900d4849eade88ea4318",
     "staff-lunch-routes.js": "8bce9e4f89a67f05bf96bcb837aa0f17702dadc2"
+  },
+  "scopedTopics": {
+    "sf1-import": {
+      "review": "2026-12-09: reviewed existing SF1 import modal, access gates, preview and explicit commit handlers, unchanged SF1 backend and role permission file, and authentication changes; scoped UI/source checks. Browser/device acceptance is still required before release.",
+      "files": {
+        "public/portal.html": "ea4c249fe0e982a0ea86d622696cd0914fde9371",
+        "public/portal.js": "83abce22a56342c0313a6312e2706d04dd1e0f93",
+        "public/attendigo-help-topics.js": "9afc2243763eb4318297b0b98975409e6e30620e",
+        "help-feature-contracts.js": "3b478d866daa917207252d73592702ae27c79857",
+        "auth-middleware.js": "2cc129b590965718afc7ba6a3f0e9ffd71943bc9",
+        "role-permissions.js": "84d882c6ca4fa79107084a964f235b1d7bc2b67b",
+        "public/attendigo-unified-navigation.js": "6a1b624f8425207064a6626b87eae2ec877abfee",
+        "sf1-import-routes.js": "13e21db04495f76db6877c58b5a8cd8c54da943c"
+      }
+    }
   }
 }

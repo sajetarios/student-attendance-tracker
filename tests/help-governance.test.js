@@ -44,3 +44,18 @@ test('provider settings are constrained and governance routes use both platform 
  assert.ok(!reviewedStaff.activeIds.includes('school-settings'));
  assert.match(fs.readFileSync('migrations/108_help_governance.sql','utf8'),/ENABLE ROW LEVEL SECURITY/);
 });
+
+const {scopedSource}=require('../help-feature-contracts');
+test('SF1 guide remains verified against its scoped workflow, not unrelated shared changes',()=>{
+ const topic=inventory.find(t=>t.id==='sf1-import');
+ assert.ok(topic.valid);assert.ok(topic.reviewed,topic.changed.join(', '));
+ assert.equal(statusFor(topic,defaultPolicy()),'active');
+ const html=fs.readFileSync('public/portal.html','utf8');
+ const js=fs.readFileSync('public/portal.js','utf8');
+ for(const [file,source] of [['public/portal.html',html],['public/portal.js',js]]){
+  assert.equal(scopedSource('sf1-import',file,source),scopedSource('sf1-import',file,source+'\n/* unrelated dashboard change */\n'));
+ }
+ assert.notEqual(scopedSource('sf1-import','public/portal.html',html),scopedSource('sf1-import','public/portal.html',html.replace('id="studentImportFile"','id="studentImportFileChanged"')));
+ assert.equal(scopedSource('sf1-import','public/portal.html',html.replace('id="studentImportModal"','id="oldImportModal"')),null);
+ assert.notEqual(scopedSource('sf1-import','public/portal.js',js),scopedSource('sf1-import','public/portal.js',js.replace('Only blank fields are filled;','Existing fields are overwritten;')));
+});

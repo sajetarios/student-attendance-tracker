@@ -280,6 +280,9 @@
       "sf1",
       "sf 1",
       "school form 1",
+      "import student",
+      "import students",
+      "import learners",
       "import",
       "upload students",
       "upload sf1",
@@ -290,12 +293,12 @@
       "mag import"
     ],
     "steps": [
-      "Open My Students / My Advisory Students (School Admin: Students) and select Import students or Bulk import.",
+      "Open My learners / My advisory section (School Admin: Students) and select Import students or Bulk import.",
       "Teachers need Class Adviser designation, an assigned advisory class and an active school year before uploading SF1.",
       "Choose LIS SF1. Upload the original .xls/.xlsx file or a searchable PDF, then review the detected LRN, learner name, sex, grade and labeled guardian/contact fields.",
-      "Resolve flagged records and review existing-record matches before Import / update. New learners start Unassigned; existing identity, section and attendance are preserved."
+      "Review the detected grade, learner review cards, missing fields and existing-record matches. Resolve flagged records before selecting Import / update yourself. New learners start Unassigned; existing identity, section and attendance are preserved."
     ],
-    "note": "SF1 limits: 5 MB and 2,000 learners. Scanned image-only PDFs may not be readable."
+    "note": "SF1 preview and saving require an internet connection. Limits: 5 MB and 2,000 learners. Scanned image-only PDFs are not supported. The walkthrough never uploads or imports a file."
   },
   {
     "id": "section",
@@ -821,6 +824,7 @@
 
   // Approved UI anchors only. No model-provided selectors, values, or actions.
   const TOUR_ANCHORS = Object.freeze({
+    'sf1-import': [['#bulkImportStudentsButton','Import students / Bulk import','Open the import panel yourself. Class Advisers must have an assigned advisory class and active school year.'],['#studentImportFormat','Import source','Choose DepEd LIS School Form 1 (SF1) Excel or PDF.'],['#studentImportFile','Choose SF1 file','When connected, select the original LIS Excel file or a searchable PDF yourself. The preview checks the file before any save.'],['#studentImportSummary','Validation summary','Check the detected grade, counts and any errors. If a school year is required, ask your School Administrator to activate it.'],['#studentImportSf1Cards','Review learner records','Expand the review cards and verify matches, missing fields and warnings. Resolve all flagged records.'],['#confirmStudentImport','Confirm import','Only after reviewing every record, select the enabled Import / update button yourself if you intend to save. No guide action submits records.']],
     'dtr': [['#myGateFrom','From date','Choose the first date to review.'],['#myGateTo','To date','Choose the last date to review.'],['#myGateApply','View attendance','Use View attendance yourself to review verified entries.']],
     'gate-scan': [['#myGateFrom','From date','Choose the first date for your gate-record review.'],['#myGateTo','To date','Choose the last date.'],['#myGateApply','View attendance','Select View attendance to review the results.']],
     'class-attendance': [['#mfPeriod','Class / Subject','Select your assigned class or subject.'],['#mfDate','Attendance date','Check the attendance date before recording anything.']],

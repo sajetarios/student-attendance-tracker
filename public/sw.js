@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v566-production-assurance";
+const CACHE = "attendigo-v566-production-assurance-help";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -132,10 +132,10 @@ const SHELL = [
   "/attendigo-metric-icons.css?v=2",
   "/classroom-live-activities.js?v=7",
   "/classroom-live-activities.css?v=3",
-  "/attendigo-help-topics.js?v=6",
-  "/attendigo-help-guide.js?v=7",
+  "/attendigo-help-topics.js?v=7",
+  "/attendigo-help-guide.js?v=8",
   "/platform-help-center.js?v=2",
-  "/attendigo-help.css?v=7",
+  "/attendigo-help.css?v=8",
   "/staff-leave-ui.js?v=18",
   "/leave-approval-inbox.js?v=7",
   "/leave-approval-inbox.js?v=8",

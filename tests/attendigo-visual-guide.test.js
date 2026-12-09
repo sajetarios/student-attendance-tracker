@@ -36,3 +36,19 @@ test('Cloudflare configuration is explicitly enabled; no paid fallback and no se
   assert.equal(providerConfig({...env,ATTENDIGO_HELP_CLOUDFLARE_MODEL:'../../unexpected'}),null);
   assert.equal(providerConfig({ATTENDIGO_HELP_AI_API_KEY:'legacy'}).provider,'openai');
 });
+
+test('SF1 is a read-only multi-control tour for authorized roles',()=>{
+ for(const role of ['TEACHER','SCHOOL_ADMIN']){
+  const plan=catalog.tourPlan('sf1-import',role);
+  assert.equal(plan[0].nav,'studentsNav');
+  assert.deepEqual(plan.slice(1).map(s=>s.selector),['#bulkImportStudentsButton','#studentImportFormat','#studentImportFile','#studentImportSummary','#studentImportSf1Cards','#confirmStudentImport']);
+  assert.ok(plan.every(step=>!step.action&&!step.value&&!step.url));
+ }
+ for(const role of ['DEPARTMENT_HEAD','STUDENT','PARENT','GATE_KEEPER'])assert.equal(catalog.tourPlan('sf1-import',role).length,0);
+ assert.equal(catalog.match('How to import student','TEACHER')?.id,'sf1-import');
+ assert.match(client,/attendigoHelpScreenLauncher/);
+ assert.match(client,/attendigoHelpTourEntry/);
+ assert.match(client,/restoreOfflinePolicy/);
+ assert.match(client,/attendigo:offline-authorization-expired/);
+ assert.doesNotMatch(client,/target\.click\(/);
+});

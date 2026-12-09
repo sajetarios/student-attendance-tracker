@@ -10,6 +10,34 @@
   let lastTopic = null, tour = null, policy = null;
   const policyValid=()=>Boolean(policy && policy.revision===library.revision && Date.now()<policy.expires);
   const topicActive=topic=>Boolean(topic && policyValid() && policy.activeIds.includes(topic.id));
+  const policyKey='attendigo.help.verifiedPolicy.v1';
+  const identityScope=()=>user?.schoolId!=null&&user?.userId!=null?JSON.stringify([String(user.schoolId),String(user.userId),user.role]):'';
+  function clearPolicyCache(){try{sessionStorage.removeItem(policyKey);}catch{}}
+  function cachePolicy(){
+    const scope=identityScope();
+    if(!scope||!policyValid())return;
+    try{sessionStorage.setItem(policyKey,JSON.stringify({scope,policy}));}catch{}
+  }
+  function restoreOfflinePolicy(){
+    const verified=window.__attendigoVerifiedSession;
+    const scope=identityScope();
+    if(!scope||!verified?.offline||!verified.user||
+       JSON.stringify([String(verified.user.schoolId),String(verified.user.userId),verified.user.role])!==scope)return;
+    try{
+      const record=JSON.parse(sessionStorage.getItem(policyKey)||'null');
+      const leaseExpires=Date.parse(verified.expiresAt);
+      if(record?.scope!==scope||!Number.isFinite(leaseExpires)||leaseExpires<=Date.now())return;
+      const saved=record.policy;
+      if(saved?.revision!==library.revision||!Array.isArray(saved.activeIds)||!Number.isFinite(saved.expires)||saved.expires<=Date.now())return;
+      policy={...saved,expires:Math.min(saved.expires,leaseExpires),
+        activeIds:saved.activeIds.filter(id=>library.forRole(user.role).some(t=>t.id===id))};
+      apiEnabled=false;
+    }catch{clearPolicyCache();}
+  }
+  function canTourTopic(topic){
+    return Boolean(topic?.roles.includes(user?.role)&&
+      !(topic.id==='sf1-import'&&user.role==='TEACHER'&&!user.teacherDesignations?.includes('CLASS_ADVISER')));
+  }
   const presenting = () => Boolean(document.fullscreenElement || document.querySelector('.ctk-classroom'));
   const visible = element => Boolean(element?.isConnected && !element.closest('[hidden],[inert],[aria-hidden="true"]') && element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden');
   const $ = id => document.getElementById(id);
@@ -25,7 +53,7 @@
   };
 
   function allowedMenu(topic) {
-    if (!topic?.nav) return null;
+    if (!topic?.nav || !topic.roles.includes(user?.role)) return null;
     const item = $(topic.nav);
     if (!item) return null;
     for (let parent = item; parent && parent !== document.body; parent = parent.parentElement) {
@@ -52,6 +80,13 @@
       mic.classList.remove('is-listening');
     }
   }
+  function closePicker() {
+    const picker=$('attendigoHelpTourPicker');
+    if(!picker)return;
+    picker.hidden=true;
+    $('attendigoHelpTourEntry').setAttribute('aria-expanded','false');
+    $('attendigoHelpPanel').classList.remove('ah-picker-open');
+  }
   function togglePanel(force) {
     if (force !== false && presenting()) return;
     if (force !== false && tour) finishTour(false);
@@ -64,8 +99,9 @@
     if (open) {
       checkAI();
       lastFocus = document.activeElement === trigger ? trigger : document.activeElement;
-      $('attendigoHelpQuestion').focus({preventScroll:true});
+      if($('attendigoHelpTourPicker')?.hidden!==false)$('attendigoHelpQuestion').focus({preventScroll:true});
     } else {
+      closePicker();
       abort?.abort();
       abort = null;
       stopListening();
@@ -125,7 +161,7 @@
   }
   function renderTour(scroll = false) {
     if (!tour) return;
-    if (presenting() || !topicActive(tour.topic) || !allowedMenu(tour.topic) || document.querySelector('dialog[open]')) { finishTour(false); return; }
+    if (presenting() || !topicActive(tour.topic) || !canTourTopic(tour.topic) || !allowedMenu(tour.topic) || document.querySelector('dialog[open]')) { finishTour(false); return; }
     const step = tour.steps[tour.index];
     if (!step) { finishTour(true); return; }
     const nav = allowedMenu(tour.topic);
@@ -142,7 +178,7 @@
       tour.title.textContent = step.nav ? menuLabel(nav,step.label) : step.label;
       tour.instruction.textContent = usable
         ? step.instruction + (target.disabled ? ' This control is currently disabled; check the feature status.' : '')
-        : 'This control is not visible yet. Open the authorized feature or check its current state; use Back or finish the guide if unavailable.';
+        : step.instruction + ' This control is not visible yet. Complete the preceding step or check its current state; use Back or exit if unavailable.';
       tour.back.disabled = tour.index===0;
       tour.next.textContent = tour.index===tour.steps.length-1 ? 'Finish' : 'Next';
       tour.next.disabled = Boolean(step.nav && tour.steps.length>1 && !inView);
@@ -167,16 +203,65 @@
     if (tour.steps[next].nav) revealMenu(tour.topic);
     renderTour(true);
   }
+
+  // A permanent entry point: users do not need to know the right search phrase
+  // or obtain an AI answer in order to launch a verified on-screen walkthrough.
+  function availableTours() {
+    if(!policyValid())return [];
+    const current = new URLSearchParams(location.search).get('view');
+    return library.forRole(user.role).filter(topic=>topicActive(topic)&&canTourTopic(topic)&&allowedMenu(topic)&&library.tourPlan(topic.id,user.role).length)
+      .sort((a,b)=>Number(allowedMenu(b)?.dataset.view===current)-Number(allowedMenu(a)?.dataset.view===current));
+  }
+  function renderTourPicker() {
+    const picker=$('attendigoHelpTourPicker');
+    if(!picker||picker.hidden)return;
+    const list=$('attendigoHelpTourList'), notice=$('attendigoHelpTourNotice');
+    const query=library.normalize($('attendigoHelpTourSearch').value);
+    list.replaceChildren();
+    if(!policyValid()){
+      notice.textContent='Unable to verify guides for this release. Reconnect or reload Attendigo, then select Retry.';
+      return;
+    }
+    const tours=availableTours();
+    const matches=tours.filter(topic=>!query||library.normalize([topic.title,...topic.keywords,menuLabel(allowedMenu(topic),'')].join(' ')).includes(query));
+    notice.textContent=!tours.length?'No active walkthroughs are available for your account. Check with your School Admin.':!matches.length?'No matching guide. Try another feature name.':'Choose a verified guide. Only features available to your account are shown.';
+    const current=new URLSearchParams(location.search).get('view');
+    for(const topic of matches){
+      const button=make('button','ah-tour-choice');button.type='button';button.dataset.tourTopic=topic.id;
+      const title=make('strong','',topic.title);
+      const detail=make('small','',menuLabel(allowedMenu(topic),topic.title)+(allowedMenu(topic)?.dataset.view===current?' · Current page':''));
+      button.append(title,detail,make('span','ah-tour-choice-arrow','›'));
+      button.addEventListener('click',()=>startTour(topic));
+      list.append(button);
+    }
+  }
+  async function showTourPicker() {
+    if(presenting())return;
+    if(!open)togglePanel(true);
+    const picker=$('attendigoHelpTourPicker');
+    picker.hidden=false;
+    $('attendigoHelpTourEntry').setAttribute('aria-expanded','true');
+    $('attendigoHelpPanel').classList.add('ah-picker-open');
+    $('attendigoHelpTourNotice').textContent='Checking verified walkthroughs…';
+    $('attendigoHelpTourList').replaceChildren();
+    $('attendigoHelpTourHeading').focus({preventScroll:true});
+    await checkAI();
+    renderTourPicker();
+  }
+
   async function startTour(topic) {
     await checkAI();
-    if (!topicActive(topic)) {setStatus('This guide is retired or has not been verified for this release.',true);return;}
-    if (presenting() || !allowedMenu(topic)) return;
+    if (!topicActive(topic)) {setStatus('This guide is retired or has not been verified for this release.',true);renderTourPicker();return;}
+    if (presenting())return;
+    if(!canTourTopic(topic)||!allowedMenu(topic)){setStatus('This feature is not available for your account.',true);renderTourPicker();return;}
     const steps=library.tourPlan(topic.id,user.role);
     if (!steps.length) return;
     finishTour(false);
     togglePanel(false);
     const focus=document.activeElement;
-    revealMenu(topic);
+    const menu=allowedMenu(topic),view=menu?.dataset.view;
+    const initialIndex=view&&visible($(view+'View'))&&steps.length>1?1:0;
+    if(initialIndex===0)revealMenu(topic);
     const ring=make('div','ah-tour-ring');
     ring.setAttribute('aria-hidden','true'); ring.hidden=true;
     const box=make('section','ah-tour-coach');
@@ -194,7 +279,7 @@
     back.addEventListener('click',()=>moveTour(-1));next.addEventListener('click',()=>moveTour(1));
     controls.append(back,next);box.append(top,title,instruction,controls);
     document.body.append(ring,box);
-    tour={topic,steps,index:0,box,ring,count,title,instruction,back,next,focus};
+    tour={topic,steps,index:initialIndex,box,ring,count,title,instruction,back,next,focus};
     renderTour(true);
     if (!tour) return;
     tour.timer=setInterval(()=>renderTour(false),250);
@@ -221,7 +306,7 @@
     });
     visual.append(steps);
     visual.append(make('small','ah-visual-caption','Interface map from the verified guide. No private screenshots.'));
-    if (menu && plan.length) {
+    if (menu && plan.length && canTourTopic(response.topic)) {
       const start=make('button','ah-visual-start','Guide me on my screen');start.type='button';
       start.addEventListener('click',()=>startTour(response.topic));
       visual.append(start);
@@ -277,6 +362,11 @@
     setStatus('Checking current verified guides…');
     await checkAI();
     if(!open){busy=false;$('attendigoHelpSend').disabled=false;return;}
+    if(/^(?:guide me(?: on my screen)?|show me on my screen|screen guide|start (?:a |the )?(?:tour|walkthrough))[?.!\s]*$/i.test(question)){
+      $('attendigoHelpQuestion').value='';busy=false;$('attendigoHelpSend').disabled=false;
+      if(lastTopic&&topicActive(lastTopic)&&allowedMenu(lastTopic)){await startTour(lastTopic);}else{await showTourPicker();}
+      return;
+    }
     addMessage('user', question);
     $('attendigoHelpQuestion').value = '';
     // Context is session-local; ambiguous new topics are never guessed.
@@ -287,7 +377,7 @@
     // designation or actual navigation link. Do not describe an unavailable
     // feature as if this account could use it.
     const inactive=Boolean(response.topic && !topicActive(response.topic));
-    if(inactive){response={topic:null,title:'This guide is not currently verified',steps:['Connect to the internet to check current guide availability.','If the topic has been retired or is awaiting validation, ask your School Admin for guidance.'],note:'I will not provide outdated or unverified steps.'};}
+    if(inactive){response={topic:null,title:policyValid()?'Guide awaiting review or unavailable':'Guide verification unavailable',steps:policyValid()?['This guide is not approved for the current release. Other verified walkthroughs are available from Guide me on my screen.','Contact your School Admin or platform support for the current instructions.']:['Reconnect or reload Attendigo to verify the current guides.','A previously verified guide can be used offline only while its verification and account authorization remain valid.'],note:'The guide will not guess outdated steps or bypass permissions.'};}
     const unavailable = Boolean(response.topic?.nav && !allowedMenu(response.topic));
     if (unavailable) {
       response = {
@@ -367,6 +457,7 @@
     const next={revision:data.revision,activeIds:Array.isArray(data.activeIds)?data.activeIds:[],version:data.policyVersion,expires:Date.now()+3600000};
     const changed=policy&&(policy.version!==next.version||policy.revision!==next.revision||JSON.stringify(policy.activeIds)!==JSON.stringify(next.activeIds));
     policy=next;
+    cachePolicy();
     if(changed){
       lastTopic=null;finishTour(false);
       $('attendigoHelpMessages')?.replaceChildren();
@@ -374,30 +465,35 @@
     }
     document.querySelectorAll('[data-help-topic]').forEach(chip=>{chip.hidden=!policyValid()||!policy.activeIds.includes(chip.dataset.helpTopic);});
     apiEnabled=Boolean(data.aiEnabled)&&policyValid();
+    renderTourPicker();
   }
   async function checkAI() {
     if (!user || user.role === 'SUPER_ADMIN') return;
+    if(navigator.onLine===false){apiEnabled=false;document.querySelectorAll('[data-help-topic]').forEach(chip=>{chip.hidden=!policyValid()||!policy.activeIds.includes(chip.dataset.helpTopic);});renderTourPicker();return;}
     if(policyRequest)return policyRequest;
     policyRequest=(async()=>{
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),5000);
       try {
-        const res=await fetch('/api/help/config',{credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(3500)});
+        const res=await fetch('/api/help/config',{credentials:'same-origin',cache:'no-store',signal:controller.signal});
         if(!res.ok){
-          policy=null;apiEnabled=false;lastTopic=null;finishTour(false);$('attendigoHelpMessages')?.replaceChildren();
+          policy=null;clearPolicyCache();apiEnabled=false;lastTopic=null;finishTour(false);$('attendigoHelpMessages')?.replaceChildren();
           setStatus('Unable to verify current help guides. Try again when the help service is available.',true);
           return;
         }
         const data=await res.json();
-        if(data.revision!==library.revision){policy=null;apiEnabled=false;lastTopic=null;finishTour(false);$('attendigoHelpMessages')?.replaceChildren();setStatus('Your guide is from another release. Reload Attendigo when connected.',true);return;}
+        if(data.revision!==library.revision){policy=null;clearPolicyCache();apiEnabled=false;lastTopic=null;finishTour(false);$('attendigoHelpMessages')?.replaceChildren();setStatus('Your guide is from another release. Reload Attendigo when connected.',true);return;}
         applyPolicy(data);
         const disclosure=$('attendigoHelpDisclosure');
         if(disclosure)disclosure.textContent=apiEnabled?'Optional AI explains approved guide content. Do not enter personal information.':'Verified built-in guides. No records are sent to AI.';
       }catch{apiEnabled=false;}
-      finally{if(!policyValid()){apiEnabled=false;document.querySelectorAll('[data-help-topic]').forEach(chip=>{chip.hidden=true;});}}
+      finally{clearTimeout(timer);if(!policyValid()){apiEnabled=false;document.querySelectorAll('[data-help-topic]').forEach(chip=>{chip.hidden=true;});}renderTourPicker();}
     })();
     try{await policyRequest;}finally{policyRequest=null;}
   }
   function init(identity) {
     user = identity;
+    restoreOfflinePolicy();
     if (!STAFF_ROLES.has(user?.role) || user.role==='SUPER_ADMIN' || $('attendigoHelpLauncher')) return;
     const launcher = make('button', 'attendigo-help-launcher');
     launcher.innerHTML = robotMarkup() + '<span class="attendigo-help-label">Ask Attendigo</span>';
@@ -418,6 +514,14 @@
         <div class="attendigo-help-brand">${robotMarkup()}<span><strong>Attendigo Guide</strong><small>Visual help · Interactive guides</small></span></div>
         <button id="attendigoHelpClose" type="button" aria-label="Close help assistant">×</button>
       </div>
+      <div class="ah-help-actions"><button id="attendigoHelpTourEntry" class="ah-visual-start ah-main-tour-entry" type="button" aria-controls="attendigoHelpTourPicker" aria-expanded="false"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="13" rx="2"/><path d="M8 21h8m-4-5v5m-2-15 6 3-3 1-1 3Z"/></svg><span>Guide me on my screen</span><span aria-hidden="true">›</span></button><small>Interactive highlights · No AI required</small></div>
+      <section id="attendigoHelpTourPicker" class="ah-tour-picker" hidden aria-label="Choose an on-screen walkthrough">
+        <div class="ah-picker-heading"><h3 id="attendigoHelpTourHeading" tabindex="-1">Choose a walkthrough</h3><button id="attendigoHelpTourBack" type="button" class="ah-tour-secondary">Back to chat</button></div>
+        <label for="attendigoHelpTourSearch">Find a feature</label><input id="attendigoHelpTourSearch" type="search" placeholder="DTR, Classroom Toolkit, SF2…" autocomplete="off">
+        <p id="attendigoHelpTourNotice" role="status" aria-live="polite">Checking verified walkthroughs…</p>
+        <div id="attendigoHelpTourList" class="ah-tour-list"></div>
+        <button id="attendigoHelpTourRetry" type="button" class="ah-tour-secondary">Retry guide availability</button>
+      </section>
       <div class="attendigo-help-messages" id="attendigoHelpMessages" aria-label="Help conversation" aria-live="polite" aria-relevant="additions"></div>
       <div class="attendigo-help-suggestions" id="attendigoHelpSuggestions" aria-label="Suggested questions"></div>
       <form class="attendigo-help-form" id="attendigoHelpForm">
@@ -442,6 +546,11 @@
     dock.setAttribute('aria-label', 'Help and Support');
     dock.append(make('span', 'attendigo-help-dock-title', 'HELP & SUPPORT'));
     dock.append(launcher);
+    const screenLauncher=make('button','attendigo-help-launcher ah-sidebar-tour');
+    screenLauncher.id='attendigoHelpScreenLauncher';screenLauncher.type='button';
+    screenLauncher.setAttribute('aria-label','Guide me on my screen');screenLauncher.title='Guide me on my screen';screenLauncher.setAttribute('aria-controls','attendigoHelpPanel');
+    screenLauncher.innerHTML='<svg class="ah-sidebar-tour-icon" aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="13" rx="2"/><path d="M8 21h8m-4-5v5m-2-15 6 3-3 1-1 3Z"/></svg><span class="attendigo-help-label">Guide me on my screen</span>';
+    dock.append(screenLauncher);
     sidebar.append(dock);
     document.body.append(panel);
     launcher.addEventListener('click', () => {
@@ -452,6 +561,14 @@
       }
       togglePanel();
     });
+    screenLauncher.addEventListener('click',()=>{
+      if(sidebar.classList.contains('open'))document.getElementById('sidebarBackdrop')?.click();
+      showTourPicker();
+    });
+    $('attendigoHelpTourEntry').addEventListener('click',()=>{$('attendigoHelpTourPicker').hidden?showTourPicker():closePicker();});
+    $('attendigoHelpTourBack').addEventListener('click',()=>{closePicker();$('attendigoHelpTourEntry').focus({preventScroll:true});});
+    $('attendigoHelpTourRetry').addEventListener('click',showTourPicker);
+    $('attendigoHelpTourSearch').addEventListener('input',renderTourPicker);
     $('attendigoHelpClose').addEventListener('click', () => togglePanel(false));
     $('attendigoHelpForm').addEventListener('submit', event => { event.preventDefault(); ask($('attendigoHelpQuestion').value); });
     $('attendigoHelpQuestion').addEventListener('keydown', event => {
@@ -467,6 +584,7 @@
     }
     document.addEventListener('keydown', event => {
       if (tour && event.key === 'Escape') { event.preventDefault(); finishTour(true); }
+      else if(open && event.key==='Escape' && $('attendigoHelpTourPicker')?.hidden===false){event.preventDefault();closePicker();$('attendigoHelpTourEntry').focus({preventScroll:true});}
       else if (open && event.key === 'Escape') { event.preventDefault(); togglePanel(false); }
     });
     document.addEventListener('click', event => {
@@ -476,6 +594,7 @@
     },true);
     const hideDuringPresentation = () => { if (presenting()) { finishTour(false); if (open) togglePanel(false); } };
     document.addEventListener('fullscreenchange',hideDuringPresentation);
+    window.addEventListener('attendigo:offline-authorization-expired',()=>{policy=null;clearPolicyCache();apiEnabled=false;lastTopic=null;finishTour(false);if(open)togglePanel(false);});
     const presentationWatch = new MutationObserver(hideDuringPresentation);
     const classroom = $('classroomToolkit');
     if (classroom) presentationWatch.observe(classroom,{childList:true,subtree:true});
@@ -495,6 +614,8 @@
       chip.addEventListener('click', () => ask(topic.title));
       suggestions.append(chip);
     });
+    document.querySelectorAll('[data-help-topic]').forEach(chip=>{chip.hidden=!policyValid()||!policy.activeIds.includes(chip.dataset.helpTopic);});
+    window.addEventListener('online',()=>{void checkAI();});
     checkAI();
   }
   window.attendigoStaffIdentity.then(init).catch(() => {});
