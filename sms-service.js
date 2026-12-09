@@ -1,4 +1,5 @@
 'use strict';
+const { diagnosticCode } = require('./db-connection-reliability');
 const API='https://api.semaphore.co/api/v4/messages';
 function normalizePhone(value){let p=String(value||'').replace(/[\s()+-]/g,'');if(/^09\d{9}$/.test(p))p='63'+p.slice(1);else if(/^9\d{9}$/.test(p))p='63'+p;return /^639\d{9}$/.test(p)?p:null;}
 function providerReady(env=process.env){return env.SMS_DELIVERY_ENABLED==='true'&&Boolean(env.SEMAPHORE_API_KEY?.trim());}
@@ -44,7 +45,7 @@ function startSmsWorker(pool,{env=process.env,fetchImpl=fetch,interval=5000,logg
    sent_at=CASE WHEN $2='SENT' THEN NOW() ELSE sent_at END,next_attempt_at=NOW()+($6*INTERVAL '1 second') WHERE id=$1`,
   [row.id,result.kind==='accepted'?'SENT':retry?'PENDING':'FAILED',result.id||null,result.status||null,result.error||null,result.delay||60]);
  }
- const launch=()=>{if(running||stopped)return running;running=tick().catch(e=>logger.error('SMS worker:',e.message)).finally(()=>{running=null;});return running;};
+ const launch=()=>{if(running||stopped)return running;running=tick().catch(e=>logger.error('SMS worker code='+diagnosticCode(e))).finally(()=>{running=null;});return running;};
  const timer=setInterval(launch,interval);timer.unref();launch();
  logger.log(providerReady(env)?'SMS delivery worker ready; school activation required.':'SMS delivery disabled: configure SEMAPHORE_API_KEY and SMS_DELIVERY_ENABLED=true.');
  return {stop:async()=>{stopped=true;clearInterval(timer);if(running)await running;},tick:launch};

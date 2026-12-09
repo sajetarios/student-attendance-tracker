@@ -97,11 +97,9 @@ async function runSupabasePreflight({
     return { status: 'trusted_ca_unavailable' };
   }
 
-  // pg-connection-string's sslmode/sslrootcert parser can replace an explicit
-  // ssl.ca value. Strip those two parameters and pass a verified CA directly.
+  // Use the validated URL authority with the verified CA.
   const parsed = new URL(connectionString);
-  parsed.searchParams.delete('sslmode');
-  parsed.searchParams.delete('sslrootcert');
+  parsed.search = '';
   let targetPool;
   try {
     targetPool = new PoolClass({

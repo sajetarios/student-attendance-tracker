@@ -1,6 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const {classify,filterInput,releaseInfo,CHECKS,createSystemReliability}=require('../system-reliability');
+const {createBackupEvidence}=require('../recovery-evidence');
 test('diagnostics distinguish ordinary inactivity from repeated server failure',()=>{
  const base={requests:1,errors:1,slow:1,queuedOld:0,integrity:0,readinessFailures:0};
  assert.equal(classify(base).some(x=>x.active),false);
@@ -63,4 +64,41 @@ test('bounded latency observations never invent a percentile for empty or overfl
  assert.equal(latencyPercentile(counts,.95),500);
  assert.equal(latencyPercentile(counts,.99),null);
  assert.equal(counts.at(-1),5);
+});
+
+const recoveryTime=Date.UTC(2026,11,9,10);
+const recoverySteps=['Run encrypted production backup & offsite upload','Independently retrieve and verify encrypted offsite archive','Restore encrypted archive into isolated attendigo_restore_test database','Verify aggregate integrity, SF2 SHA-256 checksums, and academic subject reconciliation (no PII)','Verify migration lineage on the restored copy'];
+const backupRun=(id,conclusion,branch='release/production-assurance-20261209')=>({id,conclusion,head_branch:branch,head_repository:{full_name:'sajetarios/student-attendance-tracker'},event:'workflow_dispatch',status:'completed',run_attempt:1,run_started_at:new Date(recoveryTime+id*60000).toISOString()});
+const completeRecovery=(id,stepNames=recoverySteps)=>({jobs:[{status:'completed',conclusion:'success',steps:stepNames.map((name,i)=>({name,conclusion:'success',started_at:new Date(recoveryTime+(id*60+i*6)*1000).toISOString(),completed_at:new Date(recoveryTime+(id*60+i*6+5)*1000).toISOString()}))}]});
+const recoveryEnv={ATTENDIGO_PRIMARY_DATABASE:'supabase',RENDER_SERVICE_ID:'srv-dbq25k6k1f9s73dd36i0'};
+
+test('backup evidence verifies the full drill and identifies a newer failed run without inferring RPO',async()=>{
+ const calls=[];
+ const evidence=createBackupEvidence({env:recoveryEnv,now:()=>recoveryTime+3600000,fetchImpl:async (url,opts)=>{
+  assert.equal(opts.redirect,'error');
+  calls.push(url);
+  const data=url.includes('/workflows/')?{workflow_runs:[backupRun(6,'success','some-other-branch'),backupRun(5,'failure'),backupRun(4,'success')]}:completeRecovery(4);
+  return {ok:true,json:async()=>data};
+ }});
+ const [a,b]=await Promise.all([evidence(),evidence()]);
+ assert.equal(a,b);
+ assert.equal(calls.length,2);
+ assert.match(calls[1],/runs\/4\/attempts\/1\/jobs/);
+ assert.equal(a.status,'REQUIRES_ATTENTION');
+ assert.equal(a.incidentActive,true);
+ assert.equal(a.runId,4);
+ assert.equal(a.latestRunId,5);
+ assert.equal(a.drillSeconds,23);
+ assert.equal(a.rpo,undefined);
+});
+
+test('skipped readback, stale evidence, and unavailable sources are distinguished',async()=>{
+ let now=recoveryTime+3600000;
+ const getEvidence=(job,env=recoveryEnv)=>createBackupEvidence({env,now:()=>now,fetchImpl:async url=>({ok:true,json:async()=>url.includes('/workflows/')?{workflow_runs:[backupRun(4,'success')]}:job})});
+ assert.equal((await getEvidence(completeRecovery(4,recoverySteps.filter((_,i)=>i!==1)))()).status,'NOT_VERIFIED');
+ assert.equal((await getEvidence(completeRecovery(4))()).status,'OBSERVED');
+ now+=48*3600000;
+ assert.equal((await getEvidence(completeRecovery(4))()).status,'STALE');
+ assert.equal((await getEvidence(completeRecovery(4),{...recoveryEnv,RENDER_SERVICE_ID:'srv-staging'})()).status,'NOT_CONFIGURED');
+ assert.equal((await createBackupEvidence({env:recoveryEnv,fetchImpl:async()=>{throw Error('network missing');}})()).status,'UNAVAILABLE');
 });

@@ -4,26 +4,7 @@
 require('dotenv').config();
 const { Pool } = require('pg');
 const { runMigrations } = require('./migrate');
-
-async function resolveMigrationPoolOptions(env=process.env,downloadCa){
- const mode=env.ATTENDIGO_PRIMARY_DATABASE||'render';
- if(!['render','supabase'].includes(mode))throw Error('Unknown Attendigo primary database mode.');
- if(mode==='render'){
-  if(!env.DATABASE_URL)throw Error('DATABASE_URL is required for the Render primary.');
-  return {connectionString:env.DATABASE_URL};
- }
- if(!env.SUPABASE_DATABASE_URL)throw Error('SUPABASE_DATABASE_URL is required for the Supabase primary.');
- const {inspectTarget,downloadOfficialRootCa}=require('./supabase-connection-preflight');
- if(inspectTarget(env.SUPABASE_DATABASE_URL).status!=='configured')
-  throw Error('Supabase migration refused: not the approved Attendigo database.');
- const ca=await (downloadCa||downloadOfficialRootCa)();
- if(!ca||!ca.startsWith('-----BEGIN CERTIFICATE-----'))
-  throw Error('Supabase migration refused: trusted database certificate unavailable.');
- const url=new URL(env.SUPABASE_DATABASE_URL);
- url.searchParams.delete('sslmode');
- url.searchParams.delete('sslrootcert');
- return {connectionString:url.toString(),ssl:{ca,rejectUnauthorized:true}};
-}
+const { resolvePrimaryPoolOptions: resolveMigrationPoolOptions } = require('../primary-database');
 async function main(){
  const options=await resolveMigrationPoolOptions();
  const pool=new Pool(options);

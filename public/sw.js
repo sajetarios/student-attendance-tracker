@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v575-comprehensive-assurance";
+const CACHE = "attendigo-v576-consolidated-assurance";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -127,7 +127,7 @@ const SHELL = [
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
   "/workspace-policy.js?v=4",
-  "/portal.js?v=275",
+  "/portal.js?v=276",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",

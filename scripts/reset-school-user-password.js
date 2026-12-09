@@ -5,7 +5,7 @@ require('dotenv').config();
 const { Pool } = require('pg');
 const readline = require('readline');
 const { hashPassword } = require('../auth-security');
-const { resolveMigrationPoolOptions } = require('./db-migrate');
+const { resolveWritablePrimaryPoolOptions } = require('../primary-database');
 
 let pool;
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -61,7 +61,7 @@ function askHidden(question) {
 }
 
 async function main() {
-  pool = new Pool(await resolveMigrationPoolOptions());
+  pool = new Pool(await resolveWritablePrimaryPoolOptions());
   console.log('Database selection: ' + (process.env.ATTENDIGO_PRIMARY_DATABASE === 'supabase' ? 'Supabase' : 'Render or explicit local PostgreSQL'));
   const username = await ask('School username to reset [sajeta]: ', 'sajeta');
   if (!username || username.length > 80) throw new Error('Enter a valid school username.');

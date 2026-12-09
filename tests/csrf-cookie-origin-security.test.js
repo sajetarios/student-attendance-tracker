@@ -48,5 +48,6 @@ test('cross-origin CSRF, null origin, and missing proof are rejected',()=>{
 test('security headers include frame, object and base restrictions without breaking legacy scripts',()=>{
  assert.match(source,/Content-Security-Policy'/);
  assert.match(source,/object-src 'none'; base-uri 'self'; frame-ancestors 'none'/);
+ assert.match(source,/frame-ancestors 'none'; form-action 'self'/);
  assert.match(source,/Content-Security-Policy-Report-Only/);
 });

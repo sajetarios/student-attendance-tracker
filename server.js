@@ -9,6 +9,7 @@ let smsWorker;
 let parentPushWorker;
 const { Pool } = require('pg');
 const { primaryPoolOptions, handleIdleClientErrors, singleFlight, createDatabaseReadiness } = require('./db-connection-reliability');
+const { primaryDatabaseMode, configuredPrimaryPool } = require('./primary-database');
 const { runMigrations } = require('./scripts/migrate');
 const { runSupabasePreflight } = require('./scripts/supabase-connection-preflight');
 const { nextStudentId } = require('./generated-record-ids');
@@ -71,28 +72,8 @@ const { registerStartupReadinessRoute } = require('./startup-readiness-route');
 
 const app = express();
 const migrationReadOnly = process.env.ATTENDIGO_MIGRATION_MODE === 'read_only';
-const supabasePrimary = process.env.ATTENDIGO_PRIMARY_DATABASE === 'supabase';
-function configurePrimaryDatabase() {
-  if (!supabasePrimary) return { connectionString: process.env.DATABASE_URL };
-  const ca = process.env.ATTENDIGO_VERIFIED_SUPABASE_ROOT_CA;
-  if (!ca || !ca.startsWith('-----BEGIN CERTIFICATE-----')) {
-    throw new Error('Supabase primary refused: verified certificate was not prepared.');
-  }
-  const { inspectTarget } = require('./scripts/supabase-connection-preflight');
-  const url = process.env.SUPABASE_DATABASE_URL;
-  if (inspectTarget(url).status !== 'configured') {
-    throw new Error('Supabase primary refused: target is not the approved Attendigo project.');
-  }
-  const parsed = new URL(url);
-  // pg-connection-string overwrites an explicit SSL config when URL has sslmode.
-  parsed.searchParams.delete('sslmode');
-  parsed.searchParams.delete('sslrootcert');
-  return {
-    connectionString: parsed.toString(),
-    ssl: { ca, rejectUnauthorized: true }
-  };
-}
-const pool = handleIdleClientErrors(new Pool(primaryPoolOptions(configurePrimaryDatabase(), { supabasePrimary })));
+const supabasePrimary = primaryDatabaseMode() === 'supabase';
+const pool = handleIdleClientErrors(new Pool(primaryPoolOptions(configuredPrimaryPool(), { supabasePrimary })));
 if (migrationReadOnly) {
   app.use((req, res, next) => {
     if (req.path === '/api/health') return next();
@@ -123,7 +104,7 @@ app.use((req, res, next) => {
   // Non-disruptive CSP baseline. Inline legacy scripts must be migrated to
   // external nonce-protected modules before strict script-src enforcement.
   res.setHeader('Content-Security-Policy',
-    "object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
+    "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
   res.setHeader('Content-Security-Policy-Report-Only',
     "default-src 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
 

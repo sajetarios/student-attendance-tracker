@@ -65,7 +65,8 @@ async function main() {
 
   const signer = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const signingKeyB64 = signer.privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
-  const engineName = process.env.PLAYWRIGHT_BROWSER === 'webkit' ? 'webkit' : 'chromium';
+  const engineName = process.env.PLAYWRIGHT_BROWSER || 'chromium';
+  assert.ok(['chromium', 'webkit', 'firefox'].includes(engineName), 'Choose a supported browser engine');
   const useTls = engineName === 'webkit';
   const port = 39100 + Math.floor(Math.random() * 500);
   const origin = `${useTls ? 'https' : 'http'}://localhost:${port}`;
@@ -275,14 +276,14 @@ async function main() {
 
   try {
     await waitForServer(`http://127.0.0.1:${appPort}`);
-    if (engineName === 'webkit') {
-      browser = await playwright.webkit.launch({ headless: true });
-    } else {
+    if (engineName === 'chromium') {
       browser = await playwright.chromium.launch({
         headless: true,
         ...(process.env.CI !== 'true' && fs.existsSync('/usr/bin/google-chrome') ? { executablePath: '/usr/bin/google-chrome' } : {}),
         args: ['--no-sandbox', '--disable-dev-shm-usage']
       });
+    } else {
+      browser = await playwright[engineName].launch({ headless: true, timeout: 45000 });
     }
 
     async function testRoleSeamlessOfflineFlow({ roleName, mode = 'school', username, expectedPath, waitExtraOnline, afterColdOffline }) {
@@ -501,6 +502,8 @@ async function main() {
     try {
       const platformPage = await platformContext.newPage();
       await platformPage.goto(origin + '/portal-login.html?mode=platform');
+      const loginHeaders=(await platformPage.request.get(origin + '/portal-login.html?mode=platform')).headers();
+      assert.match(loginHeaders['content-security-policy'], /(?:^|; )form-action 'self'(?:;|$)/);
       await platformPage.fill('#username', platformUsername);
       await platformPage.fill('#password', password);
       await platformPage.click('#signInButton');
@@ -622,7 +625,15 @@ async function main() {
         assert.equal(await page.locator('#principalMemoForm button[type="submit"]').first().isDisabled(), true, 'Principal online-only memo publish must be disabled offline');
       }
     });
-    // Online-but-503 server outage simulation while navigator.onLine === true
+    // Re-establish the verified lease and complete cache after the previous
+    // reconnect, then test a new 503 outage while navigator.onLine is true.
+    await principalRun.page.reload({ waitUntil: 'domcontentloaded' });
+    await principalRun.page.waitForFunction(async () => {
+      const readiness = window.AttendigoOfflineLifecycle?.getReadiness?.();
+      if (readiness?.status !== 'READY' || !readiness.shellCached) return false;
+      const claims = await window.AttendigoOfflineAuthorizationStore.authorize('PRINCIPAL');
+      return Boolean(claims && await window.AttendigoOfflineSnapshots.read(claims));
+    }, null, { timeout: 30000 });
     serverOutage = true;
     const outagePage = await principalRun.context.newPage();
     await outagePage.goto(origin + '/principal.html', { waitUntil: 'domcontentloaded' });

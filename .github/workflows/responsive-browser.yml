@@ -70,13 +70,13 @@ jobs:
       - run: node scripts/check-offline-browser-engines.cjs
 
   authenticated-offline:
-    name: Seven-portal authenticated offline (${{ matrix.engine }})
+    name: Eight-role authenticated access and school offline (${{ matrix.engine }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        engine: [chromium, webkit]
+        engine: [chromium, webkit, firefox]
     services:
       postgres:
         image: postgres:17

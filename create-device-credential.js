@@ -2,13 +2,15 @@
 require('dotenv').config();
 const { Pool } = require('pg');
 const { createOpaqueToken, hashToken } = require('./auth-security');
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const { resolveWritablePrimaryPoolOptions } = require('./primary-database');
+let pool;
 
 async function main() {
   const [schoolCode, deviceId, deviceName, entranceName] = process.argv.slice(2);
   if (![schoolCode, deviceId, deviceName, entranceName].every(v => typeof v === 'string' && v.trim())) {
     throw new Error('Usage: node create-device-credential.js SCHOOL-CODE DEVICE-ID DEVICE-NAME ENTRANCE-NAME');
   }
+  pool = new Pool(await resolveWritablePrimaryPoolOptions());
   const school = await pool.query(
     'SELECT school_id, school_name FROM schools WHERE lower(school_code)=lower($1) AND active=TRUE',
     [schoolCode.trim()]
@@ -36,14 +38,17 @@ async function main() {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query(
+    const device = await client.query(
       `INSERT INTO attendance_devices(device_id, device_name, entrance_name, active, school_id)
        VALUES($1,$2,$3,TRUE,$4)
        ON CONFLICT(device_id) DO UPDATE
          SET device_name=EXCLUDED.device_name, entrance_name=EXCLUDED.entrance_name,
-             active=TRUE`,
+             active=TRUE
+         WHERE attendance_devices.school_id=EXCLUDED.school_id
+       RETURNING device_id`,
       [deviceId.trim(), deviceName.trim(), entranceName.trim(), schoolId]
     );
+    if (!device.rowCount) throw new Error('That device ID is already registered to another school. Choose a different device ID.');
     await client.query(
       `INSERT INTO device_api_credentials(school_id, device_id, device_name, token_hash)
        VALUES($1,$2,$3,$4)`,
@@ -73,5 +78,5 @@ main().catch(err => {
   console.error('Device credential creation failed:', err.message);
   process.exitCode = 1;
 }).finally(async () => {
-  await pool.end();
+  await pool?.end();
 });
