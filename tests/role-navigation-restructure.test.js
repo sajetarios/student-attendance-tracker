@@ -94,3 +94,17 @@ test('No new attendance routes; assets match the current cache and mobile sideba
  assert.match(css,/overflow-y:auto/);
  assert.doesNotMatch(leave,/INSERT INTO|UPDATE staff_attendance_events|\/api\/gate\/record/);
 });
+
+test('Principal SDO coordination is a single School Admin attendance-management link',()=>{
+ const group=html.match(/<div class="nav-submenu" id="attendanceManagementNavChildren"[^>]*>([\s\S]*?)<\/div>/)?.[1];
+ assert.ok(group,'Attendance Management submenu exists');
+ assert.match(group, /<a\b[^>]*id="principalSdoRequestsNav"[^>]*href="\/admin-sdo-coordination\.html"[^>]*\bhidden\b/);
+ assert.match(group, /Principal’s SDO Requests/);
+ assert.equal((html.match(/href="\/admin-sdo-coordination\.html"/g)||[]).length,1);
+ assert.match(portal,/const admin = role === 'SCHOOL_ADMIN';/);
+ assert.match(portal,/if \(\$\('principalSdoRequestsNav'\)\) \$\('principalSdoRequestsNav'\)\.hidden = !admin;/);
+ assert.match(read('admin-sdo-coordination.html'),/<h1>Principal’s SDO Requests<\/h1>/);
+ assert.match(read('admin-sdo-coordination.js'),/user\?\.role!=='SCHOOL_ADMIN'/);
+ assertCachedAsset(html,sw,'portal.js',{minimumVersion:268});
+ assertCacheRevisionAtLeast(sw,566);
+});
