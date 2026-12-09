@@ -43,9 +43,9 @@ function harness(givenDefaults){
   throw Error('Unexpected request '+url);
  };
  vm.runInNewContext(script,{
-  window:{attendigoStaffIdentity:Promise.resolve({role:'SCHOOL_ADMIN'}),AppDialog:{confirm:async()=>true}},
+  window:{addEventListener(){},attendigoStaffIdentity:Promise.resolve({role:'SCHOOL_ADMIN'}),AppDialog:{confirm:async()=>true}},
   document:{getElementById:get,createElement:element,addEventListener(){}},fetch,Intl,Date,
-  URLSearchParams,console
+  URLSearchParams,console,navigator:{onLine:true},location:{search:''}
  },{filename:'smart-attendance-overview.js'});
  return {get,writes,latest:()=>defaults};
 }
