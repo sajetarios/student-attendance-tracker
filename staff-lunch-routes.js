@@ -602,6 +602,8 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
   const client=await pool.connect();
   try {
    await client.query('BEGIN');
+   // Redemptions only read the challenge. A share lock still excludes revocation or rotation
+   // while allowing different staff members to redeem the same valid challenge concurrently.
    const found=await client.query(`SELECT c.challenge_id,c.dtr_slot,
       c.school_date::text AS school_date,c.challenge_hash,
       c.issued_at,c.expires_at,c.revoked_at,c.presenter_user_id,
@@ -614,7 +616,7 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
      WHERE c.school_id=$1 AND c.challenge_id=$2
        AND c.issued_at<=NOW() AND c.expires_at>NOW()-INTERVAL '90 seconds'
        AND c.revoked_at IS NULL
-     FOR UPDATE OF c`,[req.auth.schoolId,challengeId]);
+     FOR SHARE OF c`,[req.auth.schoolId,challengeId]);
    const row=found.rows[0];
    const today=row?.server_today||manilaDate();
    const now=row?.server_now?new Date(row.server_now).getTime():Date.now();

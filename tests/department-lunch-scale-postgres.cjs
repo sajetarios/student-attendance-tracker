@@ -11,11 +11,13 @@ const {createAuthMiddleware}=require('../auth-middleware');
 const {registerStaffLunchRoutes,manilaDate}=require('../staff-lunch-routes');
 const dbUrl=process.env.DATABASE_URL;
 assert.ok(dbUrl && new URL(dbUrl).pathname==='/school_attendance_test','Refusing load test outside disposable school_attendance_test');
-const pool=new Pool({connectionString:dbUrl,max:24,connectionTimeoutMillis:30000});
+const poolMax=Number(process.env.ATTENDIGO_LUNCH_TEST_POOL_MAX||24);
+assert.ok(Number.isInteger(poolMax)&&poolMax>0,'Provide a positive pool size');
+const pool=new Pool({connectionString:dbUrl,max:poolMax,connectionTimeoutMillis:30000});
 const position=(lat=9,lon=125)=>({latitude:lat,longitude:lon,accuracyMeters:10,capturedAt:Date.now()});
 function stats(values){
  const a=[...values].sort((x,y)=>x-y);
- return {p50Ms:Math.round(a[Math.floor((a.length-1)*.50)]),p95Ms:Math.round(a[Math.floor((a.length-1)*.95)]),maxMs:Math.round(a[a.length-1])};
+ return {p50Ms:Math.round(a[Math.floor((a.length-1)*.50)]),p95Ms:Math.round(a[Math.floor((a.length-1)*.95)]),p99Ms:Math.round(a[Math.floor((a.length-1)*.99)]),maxMs:Math.round(a[a.length-1])};
 }
 async function main(){
  const app=express();app.use(express.json());
@@ -74,7 +76,7 @@ async function main(){
    assert.equal(overlap.status,403,'Overlapping geofence must not grant cross-department access');
    const results=await Promise.all(deps.flatMap((d,i)=>d.staff.map(u=>call('/redeem',{challengeId:issued[i].body.challengeId,token:issued[i].body.token,location:position(d.latitude,d.longitude)},u.token))));
    const verified=results.filter(r=>r.status===201&&r.body.status==='VERIFIED').length;
-   console.log(JSON.stringify({departments:count,presenters:count,concurrentRedemptions:count*10,verified,issuanceLatency:stats(issued.map(x=>x.ms)),redemptionLatency:stats(results.map(x=>x.ms)),failures:results.filter(r=>r.status!==201||r.body.status!=='VERIFIED').slice(0,3)}));
+   console.log(JSON.stringify({departments:count,presenters:count,poolMax,concurrentRedemptions:count*10,verified,issuanceLatency:stats(issued.map(x=>x.ms)),redemptionLatency:stats(results.map(x=>x.ms)),failures:results.filter(r=>r.status!==201||r.body.status!=='VERIFIED').slice(0,3)}));
    assert.equal(verified,count*10,'All valid redemptions must be verified within existing QR rules');
    const duplicates=await pool.query(`SELECT count(*)::int AS n FROM (
      SELECT staff_user_id,school_date,dtr_slot FROM staff_attendance_events WHERE school_id=$1 AND verification_status='VERIFIED'
