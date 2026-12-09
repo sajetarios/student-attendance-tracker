@@ -43,7 +43,7 @@ test('public shell is nonpersonal, fail-closed, and loads only allowlisted offli
     '/offline-authorization-store.js?v=1',
     '/offline-snapshot-store.js?v=1',
     '/offline-qr-client.js?v=1',
-    '/offline-attendance.js?v=6',
+    '/offline-attendance.js?v=7',
     '/offline-dashboard-runtime.js?v=6'
   ]);
   assert.doesNotMatch(html,/href="\/offline-welcome\.html"/);
@@ -173,7 +173,7 @@ test('credential query on Principal dashboard is redirected before network acces
   for(const name of ['portal.html','principal.html','student-portal.html','parent-portal.html']){
     const html=read(name);
     assert.match(html,/offline-inline\.js\?v=4/);
-    assert.match(html,/offline-lifecycle\.js\?v=6/);
+    assert.match(html,/offline-lifecycle\.js\?v=7/);
     assert.match(html,/attendance-sync-center\.js\?v=5/);
     assert.match(html,/id="connectionStatus"/);
   }

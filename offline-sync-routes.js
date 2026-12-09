@@ -6,6 +6,7 @@
 // - POST /api/class-qr/offline-grant     (server-signed bounded offline Teacher Class QR grant)
 // - POST /api/class-qr/offline-check-in  (authoritative Student offline QR check-in with cryptographic & policy checks)
 const crypto = require('node:crypto');
+const { receiptProof } = require('./offline-receipt');
 const {
   issueOfflineClassQrGrant,
   verifyOfflineClassQrToken,
@@ -985,6 +986,8 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
     try {
       const found = await pool.query(
         `SELECT receipt_id AS "receiptId", operation_id AS "operationId", operation_type AS "operationType",
+                CASE operation_type WHEN 'STUDENT_OFFLINE_QR' THEN payload_sha256
+                  WHEN 'JHS_ECR_ACTIVITY' THEN details->>'requestSha256' END AS "payloadSha256",
                 outcome, details, received_at AS "receivedAt"
          FROM offline_sync_receipts
          WHERE school_id=$1 AND operation_id=$2 AND actor_type=$3 AND actor_id=$4
@@ -992,7 +995,9 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         [actor.schoolId, operationId, actor.actorType, actor.accountId]
       );
       if (!found.rowCount) return res.json({ confirmed: false });
-      return res.json({ confirmed: true, receipt: found.rows[0] });
+      return res.json({ confirmed: true, receipt: {
+        ...found.rows[0], schoolId: actor.schoolId, accountId: actor.accountId
+      } });
     } catch (error) {
       console.error('Offline receipt lookup:', error.code || error.message);
       return res.status(503).json({ error: 'Unable to check server sync receipt.' });
@@ -1137,12 +1142,14 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         [String(req.auth.schoolId), grant.periodId + '|' + grant.schoolDate]);
       // Idempotency receipt check inside the same transaction.
       const priorReceipt = await client.query(
-        'SELECT receipt_id, actor_type, actor_id, payload_sha256, outcome, details, received_at FROM offline_sync_receipts WHERE school_id=$1 AND operation_id=$2',
+        'SELECT receipt_id, actor_type, actor_id, operation_type, payload_sha256, outcome, details, received_at FROM offline_sync_receipts WHERE school_id=$1 AND operation_id=$2',
         [req.auth.schoolId, operationId]
       );
       if (priorReceipt.rowCount) {
         const pr = priorReceipt.rows[0];
-        if (pr.actor_type !== 'STUDENT' || pr.actor_id !== String(req.auth.studentAccountId) || pr.payload_sha256 !== payloadHash) {
+        if (pr.actor_type !== 'STUDENT' || pr.actor_id !== String(req.auth.studentAccountId) ||
+            pr.operation_type !== 'STUDENT_OFFLINE_QR' || pr.payload_sha256 !== payloadHash ||
+            !['ACCEPTED', 'DUPLICATE'].includes(pr.outcome)) {
           await client.query('ROLLBACK');
           return res.status(409).json({ error: 'Operation ID was reused for different attendance data.' });
         }
@@ -1153,7 +1160,9 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
           receiptId: pr.receipt_id,
           outcome: pr.outcome,
           status: pr.details?.attendanceStatus || 'ACCEPTED',
-          receivedAt: pr.received_at
+          receivedAt: pr.received_at,
+          receipt: receiptProof(req.auth.schoolId, req.auth.studentAccountId, operationId,
+            'STUDENT_OFFLINE_QR', pr.receipt_id, pr.outcome, payloadHash)
         });
       }
 
@@ -1302,7 +1311,9 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         status: finalStatus,
         checkedInAt,
         receiptId: receipt.rows[0].receipt_id,
-        receivedAt: receipt.rows[0].received_at
+        receivedAt: receipt.rows[0].received_at,
+        receipt: receiptProof(req.auth.schoolId, req.auth.studentAccountId, operationId,
+          'STUDENT_OFFLINE_QR', receipt.rows[0].receipt_id, outcome, payloadHash)
       });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});

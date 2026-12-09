@@ -1,5 +1,6 @@
 'use strict';
 const crypto=require('node:crypto');
+const {draftReceiptHash,receiptProof}=require('./offline-receipt');
 const {rollbackTransaction,logSecurityError}=require('./auth-security');
 const {components,breakdown,evaluateSubmissionReadiness}=require('./public/jhs-grade-policy');
 const {loadSubjectEvidence,resolveLedgerKey}=require('./academic-subject-identity');
@@ -175,23 +176,27 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    if(operationId&&!OP_ID.test(operationId))reject(400,'Invalid offline operation identifier.');
    if((q.offlineDraft===true||operationId)&&q.submit)reject(400,'Official grade submission requires an online connection and cannot be queued offline.');
    if(q.policyVersion!==undefined&&q.policyVersion!==policyVersion)reject(409,'Grading policy changed since this draft was captured. Reopen the record before saving.','POLICY_CONFLICT');
-   let payloadHash=null;
+   let payloadHash=null,requestHash=null;
    if(operationId){
+    requestHash=draftReceiptHash(q);
     payloadHash=crypto.createHash('sha256').update(JSON.stringify({
      year:year.id,grade:row.grade,section:row.section,subject:recordMatch.subject,dept:row.dept,term,
      revision:q.revision,activity:q.activity||null
     })).digest('hex');
     const existingReceipt=await c.query(
      `SELECT receipt_id AS "receiptId",actor_type AS "actorType",actor_id AS "actorId",
-             operation_type AS "operationType",payload_sha256 AS "payloadSha256",outcome
+             operation_type AS "operationType",payload_sha256 AS "payloadSha256",
+             details->>'requestSha256' AS "requestSha256",outcome
       FROM offline_sync_receipts WHERE school_id=$1 AND operation_id=$2`,
      [schoolId,operationId]);
     if(existingReceipt.rowCount){
      const rcp=existingReceipt.rows[0];
-     if(rcp.actorType!=='SCHOOL_USER'||rcp.actorId!==String(userId)||rcp.operationType!=='JHS_ECR_ACTIVITY'||rcp.payloadSha256!==payloadHash){
+     if(rcp.actorType!=='SCHOOL_USER'||rcp.actorId!==String(userId)||rcp.operationType!=='JHS_ECR_ACTIVITY'||
+        rcp.outcome!=='ACCEPTED'||rcp.payloadSha256!==payloadHash||(rcp.requestSha256&&rcp.requestSha256!==requestHash)){
       reject(409,'Offline operation ID was reused for a different academic draft.','OPERATION_ID_CONFLICT');
      }
-     return await done({saved:true,duplicate:true,receiptId:rcp.receiptId,revision:rec.revision});
+     return await done({saved:true,duplicate:true,receiptId:rcp.receiptId,revision:rec.revision,
+      receipt:receiptProof(schoolId,userId,operationId,'JHS_ECR_ACTIVITY',rcp.receiptId,rcp.outcome,requestHash)});
     }
    }
    if(rec.submitted||q.revision!==rec.revision)reject(409,'This record changed or was submitted. Reopen it to review.',rec.submitted?'POLICY_CONFLICT':'REVISION_CONFLICT');
@@ -238,11 +243,13 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
       RETURNING receipt_id AS "receiptId"`,
      [schoolId,operationId,String(userId),payloadHash,JSON.stringify({
       year:year.id,grade:row.grade,section:row.section,subject:recordMatch.subject,dept:row.dept,term,
-      subjectId:recordMatch.id||null,revision:saved.rows[0]?.revision??(rec.revision+1)
+      subjectId:recordMatch.id||null,revision:saved.rows[0]?.revision??(rec.revision+1),requestSha256:requestHash
      })]);
     receiptId=recRow.rows[0]?.receiptId||null;
    }
-   await done({saved:true,revision:saved.rows[0]?.revision??(rec.revision+1),...(receiptId?{receiptId}:{})});
+   await done({saved:true,revision:saved.rows[0]?.revision??(rec.revision+1),...(receiptId?{
+    receiptId,receipt:receiptProof(schoolId,userId,operationId,'JHS_ECR_ACTIVITY',receiptId,'ACCEPTED',requestHash)
+   }:{})});
   }catch(e){
    if(!c)return res.status(503).json({error:'Class records are temporarily unavailable. Reconnect and reopen this record before retrying.'});
    c=await rollbackTransaction(c);

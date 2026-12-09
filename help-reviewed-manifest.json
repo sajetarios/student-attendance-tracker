@@ -58,13 +58,13 @@
   },
   "scopedTopics": {
     "sf1-import": {
-      "review": "2026-12-09: reviewed existing SF1 import modal, access gates, preview and explicit commit handlers, unchanged SF1 backend and role permission file, and authentication changes; scoped UI/source checks. Browser/device acceptance is still required before release.",
+      "review": "2026-12-09: reviewed SF1 import selectors, role restrictions, preview and explicit commit handlers. The platform-only session check is outside the SF1 authorization path. Physical-device acceptance is still required.",
       "files": {
         "public/portal.html": "ea4c249fe0e982a0ea86d622696cd0914fde9371",
         "public/portal.js": "83abce22a56342c0313a6312e2706d04dd1e0f93",
         "public/attendigo-help-topics.js": "9afc2243763eb4318297b0b98975409e6e30620e",
-        "help-feature-contracts.js": "3b478d866daa917207252d73592702ae27c79857",
-        "auth-middleware.js": "2cc129b590965718afc7ba6a3f0e9ffd71943bc9",
+        "help-feature-contracts.js": "da74075219b029d5c96e4b548570c3273dce281a",
+        "auth-middleware.js": "c849dd77b8021d3386519c362f5f9453bb641a34",
         "role-permissions.js": "84d882c6ca4fa79107084a964f235b1d7bc2b67b",
         "public/attendigo-unified-navigation.js": "6a1b624f8425207064a6626b87eae2ec877abfee",
         "sf1-import-routes.js": "13e21db04495f76db6877c58b5a8cd8c54da943c"

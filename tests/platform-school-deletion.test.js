@@ -47,6 +47,7 @@ function setup({ failSnapshot = false } = {}) {
   async function call(method, body = {}) {
     const res = {
       statusCode: 200,
+      set() { return this; },
       status(code) { this.statusCode = code; return this; },
       json(result) { this.body = result; return this; }
     };

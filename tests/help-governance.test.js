@@ -58,4 +58,7 @@ test('SF1 guide remains verified against its scoped workflow, not unrelated shar
  assert.notEqual(scopedSource('sf1-import','public/portal.html',html),scopedSource('sf1-import','public/portal.html',html.replace('id="studentImportFile"','id="studentImportFileChanged"')));
  assert.equal(scopedSource('sf1-import','public/portal.html',html.replace('id="studentImportModal"','id="oldImportModal"')),null);
  assert.notEqual(scopedSource('sf1-import','public/portal.js',js),scopedSource('sf1-import','public/portal.js',js.replace('Only blank fields are filled;','Existing fields are overwritten;')));
+ const auth=fs.readFileSync('auth-middleware.js','utf8');
+ assert.equal(scopedSource('sf1-import','auth-middleware.js',auth),scopedSource('sf1-import','auth-middleware.js',auth.replace('Platform authentication required.','Platform sign-in required.')));
+ assert.notEqual(scopedSource('sf1-import','auth-middleware.js',auth),scopedSource('sf1-import','auth-middleware.js',auth.replace('Authentication required.','School sign-in required.')));
 });

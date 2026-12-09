@@ -60,3 +60,46 @@ test('leave revision releases only linked future coverage without existing atten
  assert.match(q.sql,/class_attendance_finalizations/);
  assert.deepEqual(q.args,['school','Leave coverage '+row.request_id,'2027-01-04']);
 });
+
+test('coverage scope uses school-scoped teaching assignments, substitutes and existing coverage, not role names',()=>{
+ const {COVERAGE_SCOPE_SQL}=require('../staff-leave-coverage');
+ for(const table of ['teacher_period_assignments','teacher_period_substitutions','schedule_day_adjustments','staff_ob_class_coverage','class_coverage_offers'])
+  assert.ok(COVERAGE_SCOPE_SQL.includes(table));
+ assert.match(COVERAGE_SCOPE_SQL,/r\.start_date/);
+ assert.match(COVERAGE_SCOPE_SQL,/r\.end_date/);
+ assert.doesNotMatch(COVERAGE_SCOPE_SQL,/requester_role|SCHOOL_ADMIN|DEPARTMENT_HEAD/);
+});
+test('non-teaching leave preview skips timetable processing and returns explicit not applicable',async()=>{
+ const {registerStaffLeaveRoutes}=require('../staff-leave-routes');
+ const handlers=new Map();
+ const app={get:(path,...fns)=>handlers.set(path,fns.at(-1)),post:()=>{}};
+ const queries=[];
+ const db={query:async(sql,args)=>{queries.push({sql,args});return {rows:[{...row,requester_role:'SCHOOL_ADMIN',status:'PENDING_EXTERNAL',coverage_applicable:false}],rowCount:1};}};
+ registerStaffLeaveRoutes(app,db,{authenticateSchoolClient:()=>{},requireSchoolRoles:()=>()=>{}});
+ let response;
+ const res={set:()=>{},json:value=>{response=value;},status:code=>{throw Error('Unexpected status '+code);}};
+ await handlers.get('/api/staff-leave/requests/:id/coverage')({params:{id:a},auth:{schoolId:'school',userId:b,role:'SCHOOL_ADMIN'}},res);
+ assert.equal(response.applicable,false);
+ assert.equal(response.canPlan,false);
+ assert.deepEqual(response.coverage,[]);
+ assert.equal(queries.length,1);
+});
+test('shared approval inbox omits coverage for non-teaching personnel and preserves it for real assignments',async()=>{
+ const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+ function element(){return {hidden:false,removed:false,append(){},replaceChildren(){},addEventListener(){},remove(){this.removed=true;},querySelectorAll(){return [];}};}
+ const window={},document={createElement:element};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../public/leave-approval-inbox.js'),'utf8'),{window,document});
+ let calls=0;
+ const ctx={call:async()=>{calls++;return {applicable:false,coverage:[]};}};
+ const panel=window.AttendigoLeaveInbox.coveragePanel;
+ assert.equal(panel({coverageApplicable:false,staffRole:'SCHOOL_ADMIN'},ctx),null);
+ assert.equal(calls,0);
+ const relevant=panel({coverageApplicable:true,staffRole:'SCHOOL_ADMIN',requestId:a},ctx);
+ assert.ok(relevant);
+ await relevant.load();
+ assert.equal(calls,1);
+ assert.equal(relevant.panel.hidden,true);
+ assert.equal(relevant.panel.removed,true);
+ assert.ok(panel({coverageApplicable:true,staffRole:'DEPARTMENT_HEAD'},ctx));
+ assert.ok(panel({staffRole:'TEACHER'},ctx));
+});

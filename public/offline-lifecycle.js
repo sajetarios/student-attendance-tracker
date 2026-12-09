@@ -543,9 +543,9 @@
       '/offline-lease-crypto.js?v=1',
       '/offline-authorization-store.js?v=1',
       '/offline-snapshot-store.js?v=1',
-      '/offline-attendance.js?v=6',
+      '/offline-attendance.js?v=7',
       '/offline-inline.js?v=4',
-      '/offline-lifecycle.js?v=6',
+      '/offline-lifecycle.js?v=7',
       '/session-guard.js?v=10',
       '/attendance-sync-center.js?v=5',
       '/attendance-sync-center.css?v=5'

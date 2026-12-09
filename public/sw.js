@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v566-production-assurance-help-monitor-fix";
+const CACHE = "attendigo-v566-production-assurance";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -16,7 +16,7 @@ const OFFLINE_REQUIRED = [
   "/offline-inline.js?v=4",
   "/session-guard.js?v=10",
   "/offline-provisioning.js?v=2",
-  "/offline-lifecycle.js?v=6",
+  "/offline-lifecycle.js?v=7",
   "/attendigo-experience.css?v=4",
   "/attendigo-role-workspaces.js?v=5",
   "/attendigo-signature.css?v=15",
@@ -26,7 +26,7 @@ const OFFLINE_REQUIRED = [
   "/app-dialog.js?v=1",
   "/typography.css?v=1",
   "/offline-account-guard.js?v=2",
-  "/offline-attendance.js?v=6",
+  "/offline-attendance.js?v=7",
   "/offline-sheet.js?v=8",
   "/attendance-sync-center.js?v=5",
   "/attendance-sync-center.css?v=5",
@@ -126,7 +126,7 @@ const SHELL = [
   "/class-qr-monitor-embedded.css?v=2",
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
-  "/portal.js?v=267",
+  "/portal.js?v=268",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",
@@ -140,6 +140,7 @@ const SHELL = [
   "/leave-approval-inbox.js?v=7",
   "/leave-approval-inbox.js?v=8",
   "/leave-approval-inbox.js?v=9",
+  "/leave-approval-inbox.js?v=10",
   "/leave-approval-inbox.css?v=3",
   "/attendigo-presenter-nav.js?v=1",
   "/staff-leave-ui.css?v=9",
@@ -192,9 +193,9 @@ const SHELL = [
   "/sardo-monitor.css?v=1",
   "/schedule-form-layout.css?v=15",
   "/parent-dashboard.js?v=4",
-  "/offline-attendance.js?v=6",
+  "/offline-attendance.js?v=7",
   "/offline-provisioning.js?v=2",
-  "/offline-lifecycle.js?v=6",
+  "/offline-lifecycle.js?v=7",
   "/offline-sheet.html",
   "/gate-offline.html",
   "/gate-offline.js?v=10",
@@ -273,7 +274,7 @@ const SHELL = [
   "/weekly-list-mobile.css?v=1",
   "/platform-ai-ui.js?v=2",
   "/question-maker-ui.js?v=1",
-  "/platform-plans-ui.js?v=8",
+  "/platform-plans-ui.js?v=9",
   "/platform-school-health.js?v=2",
   "/jhs-grade-policy.js?v=aral-unified-1",
   "/jhs-ecr-ui.js?v=aral-unified-2",

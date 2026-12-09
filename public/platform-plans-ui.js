@@ -205,11 +205,14 @@ window.attendigoStaffIdentity.then(user => {
      if(button.disabled)return;button.disabled=true;
      if(!await window.AppDialog.confirm('Permanently erase the recovery snapshot for '+item.schoolName+' ('+item.schoolCode+')? This cannot be undone.',{title:'Erase recovery snapshot',confirmText:'Continue',variant:'danger'})){button.disabled=false;return;}
      const phrase='ERASE '+item.schoolCode;
-     const typed=await window.AppDialog.prompt('Final confirmation: type '+phrase+' exactly to permanently erase '+item.rowCount+' backed-up rows.','',{title:'Final confirmation',label:'Confirmation phrase',required:true,variant:'danger',confirmText:'Permanently erase'});
-     if(typed!==phrase){if(typed!==null)await window.AppDialog.alert('Confirmation phrase did not match. Nothing was erased.',{title:'Erasure canceled'});button.disabled=false;return;}
+     const confirmation=await window.AppDialog.form('Type '+phrase+' exactly to permanently erase '+item.rowCount+' backed-up rows.',[
+      {name:'confirmationPhrase',label:'Confirmation phrase',required:true,validate:value=>value===phrase?true:'Type exactly '+phrase},
+      {name:'currentPassword',label:'Current Super Admin password',inputType:'password',required:true,maxLength:256}
+     ],{title:'Final confirmation',variant:'danger',confirmText:'Permanently erase'});
+     if(confirmation?.confirmationPhrase!==phrase){button.disabled=false;return;}
      button.disabled=true;
      try{
-      await api('/api/platform/deleted-school-backups/'+encodeURIComponent(item.backupId),{method:'DELETE',body:JSON.stringify({confirmationPhrase:typed})});
+      await api('/api/platform/deleted-school-backups/'+encodeURIComponent(item.backupId),{method:'DELETE',body:JSON.stringify(confirmation)});
       message('Recovery snapshot for '+item.schoolCode+' permanently erased.');
       await loadDeletedSchoolBackups();
      }catch(error){await window.AppDialog.alert(error.message,{title:'Unable to erase snapshot'});button.disabled=false;}

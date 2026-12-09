@@ -9,6 +9,32 @@ const {queueCoverageOffer,getOffers}=require('./coverage-acknowledgment');
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const DATE=/^\d{4}-\d{2}-\d{2}$/;
 const MAX=300;
+// Conservative, school-scoped applicability check for request lists and approval.
+// A true result means possible coverage; affectedPeriods remains the authority
+// for the actual dates, calendar exceptions, session and substitute availability.
+// Keep existing coverage history and substitute obligations visible after edits.
+const COVERAGE_SCOPE_SQL=`(
+ EXISTS (SELECT 1 FROM teacher_period_assignments ta JOIN class_periods cp
+   ON cp.school_id=ta.school_id AND cp.period_id=ta.period_id
+   WHERE ta.school_id=r.school_id AND ta.teacher_user_id=r.staff_user_id
+   AND cp.active=TRUE AND (cp.effective_from IS NULL OR cp.effective_from<=r.end_date)
+   AND (cp.effective_to IS NULL OR cp.effective_to>=r.start_date))
+ OR EXISTS (SELECT 1 FROM teacher_period_substitutions ts JOIN class_periods cp
+   ON cp.school_id=ts.school_id AND cp.period_id=ts.period_id
+   WHERE ts.school_id=r.school_id AND ts.substitute_teacher_user_id=r.staff_user_id
+   AND ts.status='ACTIVE' AND ts.start_date<=r.end_date AND ts.end_date>=r.start_date
+   AND cp.active=TRUE AND (cp.effective_from IS NULL OR cp.effective_from<=r.end_date)
+   AND (cp.effective_to IS NULL OR cp.effective_to>=r.start_date))
+ OR EXISTS (SELECT 1 FROM schedule_day_adjustments da
+   WHERE da.school_id=r.school_id AND da.school_date BETWEEN r.start_date AND r.end_date
+   AND (da.teacher_user_id=r.staff_user_id OR (da.reason_type='LEAVE' AND da.notes='Leave coverage '||r.request_id::text)))
+ OR EXISTS (SELECT 1 FROM staff_ob_class_coverage oc
+   WHERE oc.school_id=r.school_id AND oc.substitute_user_id=r.staff_user_id
+   AND oc.status='SUBSTITUTE_ASSIGNED' AND oc.class_date BETWEEN r.start_date AND r.end_date)
+ OR EXISTS (SELECT 1 FROM class_coverage_offers co
+   WHERE co.school_id=r.school_id AND co.source='LEAVE' AND co.request_id=r.request_id)
+ OR r.head_user_id IS NOT NULL
+)`;
 function parseCoveragePlan(value){
  if(value===undefined)return [];
  if(!Array.isArray(value)||value.length>MAX)throw Error('Invalid coverage plan.');
@@ -222,4 +248,4 @@ async function removeUnusedCoverage(db,schoolId,row,endDate){
   AND NOT EXISTS(SELECT 1 FROM class_attendance_finalizations f WHERE f.school_id=a.school_id AND f.period_id=a.period_id AND f.school_date=a.school_date AND f.finalized=TRUE)
  RETURNING a.adjustment_id,a.teacher_user_id`,[schoolId,'Leave coverage '+row.request_id,endDate||null]);
 }
-module.exports={parseCoveragePlan,lockCoverage,affectedPeriods,availableTeachers,sessionFor,preview,validatePlan,applyPlan,removeUnusedCoverage};
+module.exports={COVERAGE_SCOPE_SQL,parseCoveragePlan,lockCoverage,affectedPeriods,availableTeachers,sessionFor,preview,validatePlan,applyPlan,removeUnusedCoverage};

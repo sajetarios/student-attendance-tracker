@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { webcrypto, generateKeyPairSync } = require('node:crypto');
+const { webcrypto, generateKeyPairSync, createHash } = require('node:crypto');
 const { offlineAuthorizationContext, issueOfflineLease } = require('../offline-authorization-lease');
 const { issueOfflineClassQrGrant, verifyOfflineClassQrToken } = require('../offline-qr-grant');
 
@@ -524,7 +524,14 @@ test('STUDENT_OFFLINE_QR recovers from interrupted server ack via /api/offline/r
       if (url === '/api/auth/me') return { ok: true, status: 200, json: async () => ({ user: studentUser }) };
       if (url === '/api/offline/receipts/' + opId) {
         receiptProbeCount += 1;
-        return { ok: true, status: 200, json: async () => ({ confirmed: true, outcome: 'ACCEPTED', receiptId: 'rcpt-recovered-1' }) };
+        const payloadSha256 = createHash('sha256').update(JSON.stringify({
+          grantPayload: 'gp', grantSignature: 'gs', tokenPayload: 'tp', tokenSignature: 'ts'
+        })).digest('hex');
+        return { ok: true, status: 200, json: async () => ({ confirmed: true, receipt: {
+          schoolId: studentUser.schoolId, accountId: studentUser.studentAccountId,
+          operationId: opId, operationType: 'STUDENT_OFFLINE_QR', outcome: 'ACCEPTED',
+          receiptId: 'rcpt-recovered-1', payloadSha256
+        } }) };
       }
       if (url === '/api/class-qr/offline-check-in') {
         postCount += 1;
@@ -538,6 +545,67 @@ test('STUDENT_OFFLINE_QR recovers from interrupted server ack via /api/offline/r
   assert.equal(postCount, 1, 'zero duplicate POSTs after receipt confirmation');
   assert.equal(recovered.confirmations[opId].status, 'ACCEPTED');
   assert.equal(mock.getStoreMap('attendigo-device-attendance-v1', 'events').size, 0);
+});
+
+test('academic draft dequeue requires a matching durable receipt on recovery and POST', async () => {
+  const mock = createMultiDbMock();
+  const user = { role: 'TEACHER', schoolId: 'school-1', userId: 'teacher-1' };
+  const opId = 'ecr-receipt-regression';
+  const payload = {
+    year: 'year-1', grade: 'Grade 8', section: 'A', subject: 'English', dept: 'dept-1',
+    subjectId: 'subject-1', term: 2, policyVersion: 'DO-015-2026', revision: 7,
+    activity: { id: 'assessment-1', title: 'Written work', kind: 0, max: 10, scores: { learner: 0 } }
+  };
+  const payloadSha256 = createHash('sha256').update(JSON.stringify([
+    'year-1', 'Grade 8', 'A', 'English', 'dept-1', 'subject-1', 2, 'DO-015-2026', 7, payload.activity
+  ])).digest('hex');
+  const receipt = {
+    schoolId: user.schoolId, accountId: user.userId, operationId: opId, operationType: 'JHS_ECR_ACTIVITY',
+    outcome: 'ACCEPTED', receiptId: 'durable-receipt-1', payloadSha256
+  };
+  const offline = bootBrowser(mock, { onLine: false, sessionUser: null });
+  await offline.window.AttendigoOffline.enqueueForVerifiedClaims(
+    { role: user.role, schoolId: user.schoolId, accountId: user.userId },
+    { type: 'JHS_ECR_ACTIVITY', operationId: opId, payload }
+  );
+  const outbox = mock.getStoreMap('attendigo-device-attendance-v1', 'events');
+  const connect = fetchImpl => bootBrowser(mock, {
+    onLine: true,
+    sessionUser: user,
+    fetchImpl: (url, options) => url === '/api/auth/me'
+      ? Promise.resolve({ ok: true, status: 200, json: async () => ({ user }) })
+      : fetchImpl(url, options)
+  }).window.AttendigoOffline.sync();
+  const reply = data => ({ ok: true, status: 200, json: async () => data });
+  const unverified = await connect(async url => {
+    assert.equal(url, '/api/jhs-ecr/record');
+    return reply({ saved: true });
+  });
+  assert.equal(Object.keys(unverified.confirmations).length, 0);
+  assert.equal(outbox.get(opId).attempts, 1);
+
+  for (const mismatch of [
+    { schoolId: 'other-school' }, { accountId: 'other-teacher' }, { operationId: 'other-operation' },
+    { operationType: 'STUDENT_OFFLINE_QR' }, { outcome: 'REVIEW_REQUIRED' },
+    { payloadSha256: '0'.repeat(64) }, { receiptId: '' }
+  ]) {
+    const wrongReceipt = { ...receipt, ...mismatch };
+    const result = await connect(async url => url.startsWith('/api/offline/receipts/')
+      ? reply({ confirmed: true, receipt: wrongReceipt })
+      : reply({ saved: true, receipt: wrongReceipt }));
+    assert.equal(Object.keys(result.confirmations).length, 0);
+    assert.equal(outbox.get(opId).status, 'PENDING');
+  }
+
+  let posts = 0;
+  const recovered = await connect(async url => {
+    if (url === '/api/offline/receipts/' + opId) return reply({ confirmed: true, receipt });
+    posts += 1;
+    throw Error('A confirmed draft must not be posted again');
+  });
+  assert.equal(posts, 0);
+  assert.equal(recovered.confirmations[opId].status, 'ACCEPTED');
+  assert.equal(outbox.size, 0);
 });
 
 test('offline-lifecycle consumes deferred session-guard handoff and hydrates sessionStorage on cookie-restored cold reopen', async () => {

@@ -131,11 +131,11 @@
     const req = store.get(id);
     req.onsuccess = () => done(req.result || null);
   });
-  async function saveReceipt(entry) {
+  async function saveReceipt(entry, required = false) {
     try {
       const db = await openReceiptsDb();
       try {
-        if (db.objectStoreNames && !db.objectStoreNames.contains(RECEIPTS)) return;
+        if (db.objectStoreNames && !db.objectStoreNames.contains(RECEIPTS)) throw Error('Receipts storage unavailable.');
         await new Promise((resolve, reject) => {
           const tx = db.transaction(RECEIPTS, 'readwrite');
           tx.oncomplete = resolve;
@@ -144,7 +144,10 @@
           tx.objectStore(RECEIPTS).put(entry);
         });
       } finally { db.close(); }
-    } catch { /* Graceful fallback when receipts store is absent in minimal test doubles. */ }
+    } catch (error) {
+      recordDiagError('receipts:write', error);
+      if (required) throw error;
+    }
   }
   async function readReceipts(id) {
     if (!id) return [];
@@ -456,6 +459,34 @@
       return dr !== 0 ? dr : (a.createdAt || 0) - (b.createdAt || 0);
     });
   }
+  async function receiptPayloadHash(type, body) {
+    const { grantPayload, grantSignature, tokenPayload, tokenSignature } = body;
+    const payload = type === 'STUDENT_OFFLINE_QR'
+      ? { grantPayload, grantSignature, tokenPayload, tokenSignature }
+      : [body.year, body.grade, body.section, body.subject, body.dept, body.subjectId ?? null,
+        Number(body.term), body.policyVersion ?? null, body.revision, body.activity];
+    const bytes = await crypto.subtle.digest('SHA-256', encoder.encode(JSON.stringify(payload)));
+    return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+  function matchesReceipt(receipt, record, type, expectedHash) {
+    return typeof receipt?.receiptId === 'string' && receipt.receiptId.length > 0 &&
+      receipt.operationId === record.id && receipt.operationType === type &&
+      String(receipt.schoolId) + ':' + String(receipt.accountId) === record.owner &&
+      receipt.payloadSha256 === expectedHash &&
+      (receipt.outcome === 'ACCEPTED' || (type === 'STUDENT_OFFLINE_QR' && receipt.outcome === 'DUPLICATE'));
+  }
+  async function recordReceiptAttempt(record) {
+    // Another tab may have confirmed and deleted this record while a request failed.
+    await transaction(STORE, 'readwrite', store => {
+      const req = store.get(record.id);
+      req.onsuccess = () => {
+        const current = req.result;
+        if (current?.owner === record.owner && current.status === 'PENDING') {
+          store.put({ ...current, attempts: (Number(current.attempts) || 0) + 1 });
+        }
+      };
+    });
+  }
   async function syncOwned(id) {
     const confirmations = {};
     if (syncing || !navigator.onLine || !id || owner() !== id) return { confirmations };
@@ -548,31 +579,47 @@
             : type === 'STUDENT_OFFLINE_QR' ? { ...payload, operationId: record.id }
             : type === 'JHS_ECR_ACTIVITY' ? { ...payload, submit: false, offlineDraft: true, operationId: record.id }
             : type === 'REGISTER_SIGNOFF' ? { ...payload, operationId: record.id } : payload;
+          const requiresReceipt = type === 'STUDENT_OFFLINE_QR' || type === 'JHS_ECR_ACTIVITY';
           try {
-            if ((type === 'STUDENT_OFFLINE_QR' || type === 'JHS_ECR_ACTIVITY') && (Number(record.attempts) || 0) > 0) {
+            const expectedHash = requiresReceipt ? await receiptPayloadHash(type, body) : null;
+            if (owner() !== id) break;
+            if (requiresReceipt && (Number(record.attempts) || 0) > 0) {
               const receiptRes = await fetch('/api/offline/receipts/' + encodeURIComponent(record.id), {
                 credentials: 'same-origin', cache: 'no-store', headers: ownerHeaders
               });
+              if ([401, 403, 428].includes(receiptRes.status)) {
+                syncMessage = 'School session or permissions need verification. Queued records retained.';
+                madeProgress = false;
+                break;
+              }
+              if (transientStatus(receiptRes.status)) {
+                deferUpload(id, receiptRes);
+                madeProgress = false;
+                break;
+              }
               if (receiptRes.ok) {
                 const receiptData = await receiptRes.json().catch(() => ({}));
-                if (receiptData.confirmed === true && owner() === id) {
-                  lastConfirmedAt = new Date().toISOString();
-                  const statusValue = receiptData.receipt?.outcome || receiptData.outcome || 'ACCEPTED';
+                const receipt = receiptData.receipt;
+                if (receiptData.confirmed === true && matchesReceipt(receipt, record, type, expectedHash) && owner() === id) {
+                  const confirmedAt = new Date().toISOString();
                   await saveReceipt({
-                    id: record.id, owner: id, type, status: statusValue,
-                    receiptId: receiptData.receipt?.receiptId || receiptData.receiptId || null, confirmedAt: lastConfirmedAt
-                  });
+                    id: record.id, owner: id, type, status: receipt.outcome,
+                    receiptId: receipt.receiptId, confirmedAt
+                  }, true);
+                  if (owner() !== id) break;
                   await remove(record.id);
+                  lastConfirmedAt = confirmedAt;
                   retryWindows.delete(id);
                   madeProgress = true;
                   syncMessage = type === 'JHS_ECR_ACTIVITY'
                     ? 'Confirmed by the server · Academic draft previously synchronized (not submitted).'
                     : 'Confirmed by the server · Attendance previously synchronized.';
-                  confirmations[record.id] = { status: statusValue, result: receiptData };
+                  confirmations[record.id] = { status: receipt.outcome, result: receiptData };
                   continue;
                 }
               }
             }
+            if (owner() !== id) break;
             const response = await fetch(endpoint, {
               method: 'POST', credentials:'same-origin', cache: 'no-store',
               headers: { ...ownerHeaders, 'Content-Type': 'application/json' },
@@ -580,9 +627,7 @@
             });
             if (response.status === 401 || response.status === 403 || response.status===428){syncMessage='School session or permissions need verification. Queued records retained.';madeProgress=false;break;}
             if (transientStatus(response.status)) {
-              if (type === 'STUDENT_OFFLINE_QR' || type === 'JHS_ECR_ACTIVITY') {
-                try { await put({ ...record, attempts: (Number(record.attempts) || 0) + 1 }); } catch {}
-              }
+              if (requiresReceipt) await recordReceiptAttempt(record);
               deferUpload(id, response);
               madeProgress = false;
               break;
@@ -592,8 +637,7 @@
             let acknowledged = response.ok && (
               type === 'QR_SCAN' ? (item?.eventId === record.id && ['ACCEPTED', 'ALREADY_SYNCED', 'DUPLICATE'].includes(item.status)) :
               type === 'GATE_OBSERVATION' ? (item?.eventId === record.id && ((item.officialAttendance === true && item.status === 'GATE_RECORDED') || (item.officialAttendance === false && ['REVIEW_REQUIRED', 'INVALID_BADGE', 'ALREADY_RECEIVED'].includes(item.status)))) :
-              type === 'STUDENT_OFFLINE_QR' ? Boolean(data.ok === true || data.alreadyRecorded) :
-              type === 'JHS_ECR_ACTIVITY' ? Boolean(data.saved === true) :
+              requiresReceipt ? matchesReceipt(data.receipt, record, type, expectedHash) :
               type === 'MANUAL_MARKS' ? data.saved === payload.marks?.length :
               data.finalized === (payload.action === 'FINALIZE')
             );
@@ -613,13 +657,16 @@
             }
             if (owner()!==id) { madeProgress = false; break; }
             if (acknowledged) {
-              lastConfirmedAt = new Date().toISOString();
-              const statusValue = (type === 'QR_SCAN' || type === 'GATE_OBSERVATION') ? item.status : (data.outcome || 'ACCEPTED');
+              const confirmedAt = new Date().toISOString();
+              const statusValue = requiresReceipt ? data.receipt.outcome
+                : (type === 'QR_SCAN' || type === 'GATE_OBSERVATION') ? item.status : (data.outcome || 'ACCEPTED');
               await saveReceipt({
                 id: record.id, owner: id, type, status: statusValue,
-                receiptId: data.receiptId || null, confirmedAt: lastConfirmedAt
-              });
+                receiptId: requiresReceipt ? data.receipt.receiptId : (data.receiptId || null), confirmedAt
+              }, requiresReceipt);
+              if (owner() !== id) break;
               await remove(record.id);
+              lastConfirmedAt = confirmedAt;
               retryWindows.delete(id);
               madeProgress = true;
               if ((type === 'MANUAL_MARKS' || type === 'QR_SCAN') && recClassKey) {
@@ -653,13 +700,15 @@
               madeProgress = false;
               break; // Keep queued for retry after temporary server failure.
             } else {
+              if (requiresReceipt) {
+                await recordReceiptAttempt(record);
+                deferUpload(id);
+              }
               madeProgress = false;
               break; // Incomplete or unverifiable acknowledgment: never discard.
             }
           } catch {
-            if (type === 'STUDENT_OFFLINE_QR' || type === 'JHS_ECR_ACTIVITY') {
-              try { await put({ ...record, attempts: (Number(record.attempts) || 0) + 1 }); } catch {}
-            }
+            if (requiresReceipt) { try { await recordReceiptAttempt(record); } catch {} }
             deferUpload(id);
             madeProgress = false;
             break;

@@ -37,6 +37,10 @@ test('visible staff sidebar destinations have native URLs before module scripts 
       assert.match(item, /hidden/);
       continue;
     }
+    if (item.includes('id="principalSdoRequestsNav"')) {
+      assert.match(item, /^<a\b[^>]*href="\/admin-sdo-coordination\.html"[^>]*\bhidden\b/);
+      continue;
+    }
     assert.match(item, /^<a\b/);
     assert.match(item, /href="\/(portal\.html\?view=|sms\.html)/);
   }

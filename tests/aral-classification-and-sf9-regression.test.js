@@ -527,7 +527,9 @@ test('frontend UI/UX, badges, and service worker asset parity cover all unified 
     assert.match(html, /\/subject-classification\.js\?v=1/, `${name} must load subject-classification.js?v=1`);
     assertCachedAsset(html, sw, 'subject-classification.js', { minimumVersion: 1 });
   }
-  assertCacheRevisionAtLeast(sw, 565);
+  assertCacheRevisionAtLeast(sw, 566);
+  assertCachedAsset(portalHtml, sw, 'leave-approval-inbox.js', { minimumVersion: 10 });
+  assertCachedAsset(read('public/principal.html'), sw, 'leave-approval-inbox.js', { minimumVersion: 10 });
   assert.match(sw, /"\/subject-classification\.js\?v=1"/);
   assert.match(sw, /'\/subject-classification\.js'/);
   assert.match(lifecycle, /\/subject-classification\.js\?v=1/);
