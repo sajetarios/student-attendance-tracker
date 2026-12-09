@@ -176,6 +176,9 @@
         {method:'POST',body:JSON.stringify({reason})});
       selected = null;
       $('overridePanel').hidden = true;
+      // A refresh started before the close may contain pre-close state.
+      // Complete it first, then retrieve the server-confirmed post-close state.
+      if (pendingRefresh) await pendingRefresh;
       const refreshed = await refresh();
       setMessage(refreshed ? 'Emergency close saved with an administrator audit record.' : 'Emergency close saved with an administrator audit record. QR activity could not be refreshed; use the workspace Refresh button.', refreshed ? 'success' : 'error');
     } catch (error) {

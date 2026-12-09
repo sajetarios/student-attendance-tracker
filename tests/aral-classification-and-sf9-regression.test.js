@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { assertCachedAsset, assertCacheRevisionAtLeast } = require('./support/asset-contract');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const ExcelJS = require('exceljs');
@@ -524,8 +525,9 @@ test('frontend UI/UX, badges, and service worker asset parity cover all unified 
 
   for (const [name, html] of [['portal.html', portalHtml], ['parent-portal.html', parentHtml], ['student-portal.html', studentHtml]]) {
     assert.match(html, /\/subject-classification\.js\?v=1/, `${name} must load subject-classification.js?v=1`);
+    assertCachedAsset(html, sw, 'subject-classification.js', { minimumVersion: 1 });
   }
-  assert.match(sw, /const CACHE = "attendigo-v565-dh-grading-rules"/);
+  assertCacheRevisionAtLeast(sw, 565);
   assert.match(sw, /"\/subject-classification\.js\?v=1"/);
   assert.match(sw, /'\/subject-classification\.js'/);
   assert.match(lifecycle, /\/subject-classification\.js\?v=1/);
