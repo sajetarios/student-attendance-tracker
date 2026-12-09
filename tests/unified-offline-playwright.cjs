@@ -1,5 +1,5 @@
 'use strict';
-// Real-browser Chromium/WebKit E2E test verifying Seamless Native Offline Dashboard Integration
+// Real-browser Chromium, WebKit and Firefox E2E test verifying Seamless Native Offline Dashboard Integration
 // across ALL SEVEN PORTAL ROLES:
 //   SCHOOL_ADMIN, DEPARTMENT_HEAD, PRINCIPAL, TEACHER, GATE_KEEPER, PARENT, STUDENT
 // Verifies:
@@ -65,8 +65,9 @@ async function main() {
 
   const signer = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const signingKeyB64 = signer.privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
-  const engineName = process.env.PLAYWRIGHT_BROWSER === 'webkit' ? 'webkit' : 'chromium';
-  const useTls = engineName === 'webkit';
+  const engineName = process.env.PLAYWRIGHT_BROWSER || 'chromium';
+  assert.ok(['chromium', 'webkit', 'firefox'].includes(engineName), 'Choose a supported browser engine');
+  const useTls = engineName !== 'chromium';
   const port = 39100 + Math.floor(Math.random() * 500);
   const origin = `${useTls ? 'https' : 'http'}://localhost:${port}`;
   const appPort = port + 600;
@@ -139,8 +140,8 @@ async function main() {
     [schoolId, parent.userId, studentId]
   );
 
-  // Synthetic registered photo (real image, not a network fixture or photo-presence flag).
-  const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jKioAAAAASUVORK5CYII=', 'base64');
+  // Valid PNG, including the IDAT checksum verified by the Firefox image decoder.
+  const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64');
   for (const [kind,id] of [['STAFF',teacher.userId],['STUDENT',studentId]]) {
     await pool.query(`INSERT INTO official_profile_photos(school_id,subject_kind,subject_id,original_data,image_data,thumb_data,original_mime,image_mime,modified_by_user_id)
       VALUES($1,$2,$3,$4,$4,$4,'image/png','image/png',$5)`,[schoolId,kind,id,photo,schoolAdmin.userId]);
@@ -275,18 +276,19 @@ async function main() {
 
   try {
     await waitForServer(`http://127.0.0.1:${appPort}`);
-    if (engineName === 'webkit') {
-      browser = await playwright.webkit.launch({ headless: true });
-    } else {
+    if (engineName === 'chromium') {
       browser = await playwright.chromium.launch({
         headless: true,
         ...(process.env.CI !== 'true' && fs.existsSync('/usr/bin/google-chrome') ? { executablePath: '/usr/bin/google-chrome' } : {}),
         args: ['--no-sandbox', '--disable-dev-shm-usage']
       });
+    } else {
+      browser = await playwright[engineName].launch({ headless: true, timeout: 45000 });
     }
 
     async function testRoleSeamlessOfflineFlow({ roleName, mode = 'school', username, expectedPath, waitExtraOnline, afterColdOffline }) {
       const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark', ignoreHTTPSErrors: useTls });
+      let phase = 'sign-in';
       try {
         const onlinePage = await context.newPage();
         await onlinePage.goto(origin + '/portal-login.html', { waitUntil: 'domcontentloaded' });
@@ -328,6 +330,7 @@ async function main() {
         }
         assert.ok(loginDurationMs < 6000, `${roleName} non-blocking sign-in took too long (${loginDurationMs}ms)`);
 
+        phase = 'service-worker setup';
         // Ensure the current Service Worker controls this origin and warms the native portal shell
         await onlinePage.evaluate(async () => {
           await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
@@ -355,6 +358,7 @@ async function main() {
         }
         assert.equal(swRelease, EXPECTED_SW_RELEASE, 'SW must match ' + EXPECTED_SW_RELEASE + ' for ' + roleName);
 
+        phase = 'verified lease, encrypted snapshot and cached shell';
         // Wait for verified cryptographic lease + complete encrypted snapshot + SW-confirmed cached native shell & assets
         await onlinePage.waitForFunction(async expectedRoute => {
           const readiness = window.AttendigoOfflineLifecycle?.getReadiness?.();
@@ -378,6 +382,7 @@ async function main() {
         // Wait for document to become visible (session-guard revealed native portal)
         await onlinePage.waitForFunction(() => document.documentElement.style.visibility !== 'hidden', null, { timeout: 15000 });
 
+        phase = 'role-scoped interactive help';
         const helpTopics = require('../public/attendigo-help-topics');
         const ownWorkspace = helpTopics.forRole(roleName).find(topic => topic.workspace);
         await onlinePage.locator('#attendigoHelpScreenLauncher').waitFor({ state: 'attached', timeout: 15000 });
@@ -391,6 +396,7 @@ async function main() {
         assert.deepEqual(workspaceIds, [ownWorkspace.id], roleName + ' only receives its own workspace tour');
         if (roleName === 'STUDENT' || roleName === 'PARENT') assert.equal(guidePolicy.aiEnabled, false);
 
+        phase = 'authenticated layout';
         // Check each authenticated role, not just the final Gatekeeper session.
         if (process.env.ATTENDIGO_UI_LAYOUT_AUDIT === '1') {
           const layoutAudit=require('./support/responsive-portal-geometry.cjs');
@@ -409,6 +415,7 @@ async function main() {
         assert.equal(onlineSig.syncCenterVisible, true, roleName + ' must display Attendance Sync Center');
         assert.equal(onlineSig.legacyReadinessHidden, true, roleName + ' must hide legacy readiness banner');
 
+        phase = 'online to offline transition';
         // 1) LIVE ONLINE -> OFFLINE TRANSITION + SIMULATED STANDBY/RESUME
         // Must NEVER replace the native dashboard DOM, hide the page, or reset scroll!
         transportOffline = true;
@@ -437,12 +444,23 @@ async function main() {
         assert.equal(await onlinePage.evaluate(() => window.__offlineInPageProbe), 'original-native-document',
           roleName + ' must retain the exact original document across offline/standby transitions');
 
+        phase = 'offline cold reopen and reconnect';
         // 2) TRUE COLD BROWSER / PWA REOPEN WHILE OFFLINE (tab closed, empty sessionStorage, opened from '/')
         await onlinePage.close();
         const coldPage = await context.newPage();
         await coldPage.goto(origin + '/', { waitUntil: 'domcontentloaded' });
         await coldPage.waitForURL(u => u.pathname === expectedPath, { timeout: 20000 });
-        await coldPage.waitForFunction(() => document.documentElement.style.visibility !== 'hidden', null, { timeout: 20000 });
+        const leaseRole = roleName === 'TEACHER_QR' ? 'TEACHER' : roleName;
+        await coldPage.waitForFunction(role => {
+          const context = window.__attendigoOfflineContext;
+          return document.documentElement.style.visibility !== 'hidden' && context?.claims?.role === role;
+        }, leaseRole, { timeout: 20000 });
+        if (roleName === 'PRINCIPAL') {
+          await coldPage.waitForFunction(title => {
+            return document.getElementById('schoolTitle')?.textContent === title &&
+              document.getElementById('generatedAt')?.textContent?.startsWith('Cached snapshot');
+          }, onlineSig.schoolTitle, { timeout: 10000 });
+        }
         await coldPage.waitForTimeout(400);
 
         const coldSig = await captureNativeSignature(coldPage);
@@ -473,9 +491,13 @@ async function main() {
         };
 
         let resultData = null;
-        if (afterColdOffline) resultData = await afterColdOffline(coldPage, context);
+        if (afterColdOffline) {
+          phase = 'offline role actions';
+          resultData = await afterColdOffline(coldPage, context);
+        }
 
         // 3) SEAMLESS RECONNECT: restores online connectivity in-place without replacing UI
+        phase = 'reconnection';
         await coldPage.evaluate(() => { window.__reconnectProbe = 'same-native-doc'; });
         transportOffline = false;
         if (engineName !== 'webkit') await context.setOffline(false);
@@ -490,7 +512,10 @@ async function main() {
         return { page: coldPage, context, resultData };
       } catch (err) {
         transportOffline = false;
-        console.error('Seamless native offline role failure:', roleName);
+        console.error('Seamless native offline role failure:', roleName, phase);
+        if (process.env.GITHUB_ACTIONS === 'true') {
+          console.error(`::error title=Offline role acceptance::${engineName} ${roleName} stopped during ${phase}`);
+        }
         await context.close();
         throw err;
       }
@@ -501,6 +526,8 @@ async function main() {
     try {
       const platformPage = await platformContext.newPage();
       await platformPage.goto(origin + '/portal-login.html?mode=platform');
+      const loginHeaders=(await platformPage.request.get(origin + '/portal-login.html?mode=platform')).headers();
+      assert.match(loginHeaders['content-security-policy'], /(?:^|; )form-action 'self'(?:;|$)/);
       await platformPage.fill('#username', platformUsername);
       await platformPage.fill('#password', password);
       await platformPage.click('#signInButton');
@@ -622,7 +649,15 @@ async function main() {
         assert.equal(await page.locator('#principalMemoForm button[type="submit"]').first().isDisabled(), true, 'Principal online-only memo publish must be disabled offline');
       }
     });
-    // Online-but-503 server outage simulation while navigator.onLine === true
+    // Re-establish the verified lease and complete cache after the previous
+    // reconnect, then test a new 503 outage while navigator.onLine is true.
+    await principalRun.page.reload({ waitUntil: 'domcontentloaded' });
+    await principalRun.page.waitForFunction(async () => {
+      const readiness = window.AttendigoOfflineLifecycle?.getReadiness?.();
+      if (readiness?.status !== 'READY' || !readiness.shellCached) return false;
+      const claims = await window.AttendigoOfflineAuthorizationStore.authorize('PRINCIPAL');
+      return Boolean(claims && await window.AttendigoOfflineSnapshots.read(claims));
+    }, null, { timeout: 30000 });
     serverOutage = true;
     const outagePage = await principalRun.context.newPage();
     await outagePage.goto(origin + '/principal.html', { waitUntil: 'domcontentloaded' });
@@ -784,17 +819,22 @@ async function main() {
       },
       afterColdOffline: async page => {
         await page.locator('#nativeGateOfflineBadge').waitFor({ state: 'visible', timeout: 10000 });
-        await page.fill('#nativeGateOfflineBadge', 'JHS:' + studentQr);
-        await page.click('#nativeGateOfflineSubmit');
         const modal = page.locator('dialog[aria-labelledby="offlineGateVerifyHeading"]');
-        await modal.waitFor({state:'visible',timeout:10000});
-        await modal.getByRole('button',{name:'Verify & Record IN',exact:true}).click({timeout:10000});
+        async function verifyGatePhoto(badge, label) {
+          await page.fill('#nativeGateOfflineBadge', badge);
+          await page.click('#nativeGateOfflineSubmit');
+          await modal.waitFor({state:'visible',timeout:10000});
+          const photo = modal.getByRole('img', { name: 'Registered identity photo' });
+          assert.equal(await photo.evaluate(async image => {
+            await image.decode();
+            return image.naturalWidth > 0;
+          }).catch(() => false), true, `${label} cached identity photo must decode`);
+          await modal.getByRole('button',{name:'Verify & Record IN',exact:true}).click({timeout:10000});
+        }
+        await verifyGatePhoto('JHS:' + studentQr, 'Learner');
         await page.waitForFunction(() => /VERIFIED IN SAVED OFFLINE/i.test(document.getElementById('nativeGateOfflinePreview')?.textContent || ''), null, { timeout: 10000 });
 
-        await page.fill('#nativeGateOfflineBadge', 'TCH:' + teacher.qrToken);
-        await page.click('#nativeGateOfflineSubmit');
-        await modal.waitFor({state:'visible',timeout:10000});
-        await modal.getByRole('button',{name:'Verify & Record IN',exact:true}).click({timeout:10000});
+        await verifyGatePhoto('TCH:' + teacher.qrToken, 'Staff');
         await page.waitForFunction(async () => {
           const s = await window.AttendigoOffline?.snapshot?.();
           return Number(s?.pending || 0) >= 2;
@@ -1037,4 +1077,11 @@ async function main() {
   }
 }
 
-main().catch(err => { console.error(err); process.exitCode = 1; });
+main().catch(err => {
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    const failure = String(err.message).split('\n')[0].slice(0, 300).replaceAll('%', '%25');
+    console.error(`::error title=Authenticated browser acceptance::${failure}`);
+  }
+  console.error(err);
+  process.exitCode = 1;
+});

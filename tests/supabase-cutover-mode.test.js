@@ -7,22 +7,28 @@ const path = require('node:path');
 const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 const starter = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'attendigo-start.js'), 'utf8');
 const pack = require('../package.json');
+const { configuredPrimaryPool, resolvePrimaryPoolOptions } = require('../primary-database');
+const PROJECT_REF = 'phnsdwinavsvhfuwltkw';
 
 test('Render stays authoritative unless an explicit Supabase cutover flag is set', () => {
-  assert.match(server, /ATTENDIGO_PRIMARY_DATABASE === 'supabase'/);
-  assert.match(server, /if \(!supabasePrimary\) return \{ connectionString: process\.env\.DATABASE_URL \}/);
-  assert.match(server, /SUPABASE_DATABASE_URL/);
-  assert.match(server, /inspectTarget\(url\)\.status !== 'configured'/);
+  const DATABASE_URL = 'postgres://local/test';
+  assert.deepEqual(configuredPrimaryPool({ DATABASE_URL }), { connectionString: DATABASE_URL });
+  assert.throws(() => configuredPrimaryPool({ ATTENDIGO_PRIMARY_DATABASE: 'supabse', DATABASE_URL }), /Unknown/);
+  assert.throws(() => configuredPrimaryPool({ ATTENDIGO_PRIMARY_DATABASE: 'supabase', DATABASE_URL }), /SUPABASE_DATABASE_URL/);
+  assert.match(server, /primaryPoolOptions\(configuredPrimaryPool\(\), \{ supabasePrimary \}\)/);
   assert.equal(pack.scripts.start, 'node scripts/attendigo-start.js');
 });
 
-test('Cutover refuses an unverified CA and never weakens certificate checks', () => {
+test('Cutover pins the approved target and rejects URL overrides of TLS or host', async () => {
   assert.match(starter, /await downloadOfficialRootCa\(\)/);
-  assert.match(server, /ATTENDIGO_VERIFIED_SUPABASE_ROOT_CA/);
-  assert.match(server, /ssl: \{ ca, rejectUnauthorized: true \}/);
-  assert.doesNotMatch(server + starter, /rejectUnauthorized\s*:\s*false/);
-  assert.doesNotMatch(server + starter, /process\.env\.NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*['\"]?0/);
-  assert.match(server, /parsed\.searchParams\.delete\('sslmode'\)/);
+  const ca = '-----BEGIN CERTIFICATE-----\ntest certificate';
+  const approved = `postgres://postgres:test@db.${PROJECT_REF}.supabase.co/postgres`;
+  const env = { ATTENDIGO_PRIMARY_DATABASE: 'supabase', SUPABASE_DATABASE_URL: approved + '?sslmode=disable&host=other.example&sslcert=other' };
+  assert.throws(() => configuredPrimaryPool(env), /trusted database certificate/);
+  const options = await resolvePrimaryPoolOptions(env, async () => ca);
+  assert.deepEqual(options, { connectionString: approved, ssl: { ca, rejectUnauthorized: true } });
+  assert.deepEqual(configuredPrimaryPool({ ...env, ATTENDIGO_VERIFIED_SUPABASE_ROOT_CA: ca }), options);
+  await assert.rejects(resolvePrimaryPoolOptions({ ...env, SUPABASE_DATABASE_URL: 'postgres://postgres:test@foreign.example/postgres' }, async () => ca), /approved Attendigo project/);
 });
 
 test('Maintenance freeze blocks API writes and suppresses background mutation workers', () => {

@@ -45,9 +45,37 @@ async function main(){
  traffic(200);assert.ok(await svc.run());
  const cleared=(await pool.query("SELECT status,history FROM system_reliability_incidents WHERE incident_key='api-5xx'")).rows[0];
  assert.equal(cleared.status,'RESOLVED');assert.ok(cleared.history.some(h=>h.action==='CONDITION_CLEARED'));
+ const steps=['Run encrypted production backup & offsite upload','Independently retrieve and verify encrypted offsite archive',
+  'Restore encrypted archive into isolated attendigo_restore_test database','Verify aggregate integrity, SF2 SHA-256 checksums, and academic subject reconciliation (no PII)',
+  'Verify migration lineage on the restored copy'];
+ const observed=Date.now(); let current=observed,conclusion='failure';
+ const provider=createSystemReliability(pool,{now:()=>current,env:{ATTENDIGO_PRIMARY_DATABASE:'supabase',RENDER_SERVICE_ID:'srv-dbq25k6k1f9s73dd36i0'},fetchBackupEvidence:async url=>{
+  if(conclusion==='unavailable')throw Error('simulated provider outage');
+  const run={id:100,run_attempt:1,head_branch:'main',head_repository:{full_name:'sajetarios/student-attendance-tracker'},event:'schedule',status:'completed',conclusion,run_started_at:new Date(observed-60000).toISOString()};
+  const job={status:'completed',conclusion:'success',steps:steps.map((name,i)=>({name,conclusion:'success',started_at:new Date(observed-50000+i*2000).toISOString(),completed_at:new Date(observed-49000+i*2000).toISOString()}))};
+  return {ok:true,json:async()=>url.includes('/workflows/')?{workflow_runs:[run]}:{jobs:[job]}};
+ }});
+ provider.register(app,{authenticatePlatform:guard,requirePlatformAdmin:guard,authenticateSchoolClient:guard});
+ const backupIncident=async()=>(await pool.query("SELECT status FROM system_reliability_incidents WHERE incident_key='production-backup-verification'")).rows[0].status;
+ const backupNotices=async()=>(await pool.query("SELECT count(*)::int n FROM user_notifications WHERE recipient_id=$1 AND recipient_kind='PLATFORM' AND event_key LIKE 'reliability:production-backup-verification:%'",[platform])).rows[0].n;
+ assert.ok(await provider.run()); assert.ok(await provider.run());
+ assert.equal(await backupIncident(),'OPEN'); assert.equal(await backupNotices(),1);
+ current+=360000; conclusion='unavailable'; assert.ok(await provider.run());
+ assert.equal(await backupIncident(),'OPEN');
+ current+=360000; conclusion='success'; assert.ok(await provider.run());
+ assert.equal(await backupIncident(),'RESOLVED');
+ const evidence=response(); await routes['/api/platform/reliability'].at(-1)({query:{}},evidence);
+ assert.equal(evidence.body.release.backup.status,'OBSERVED');
+ assert.equal(evidence.body.release.backup.scope,'Application public schema');
+ assert.equal(evidence.body.release.backup.rpo,null);
+ const migration=evidence.body.release.migration;
+ assert.equal(migration.version,124);
+ assert.equal(migration.status,'VERIFIED');
+ assert.equal(migration.verifiedFunctions,16);
+ assert.ok(migration.appliedAt instanceof Date);
  assert.equal((await pool.query("SELECT count(*)::int n FROM offline_sync_receipts WHERE school_id=$1",[school])).rows[0].n,3);
  const rls=await pool.query("SELECT relrowsecurity FROM pg_class WHERE relname IN ('system_reliability_snapshot','system_reliability_incidents','system_reliability_readiness')");
  assert.equal(rls.rowCount,3);assert.ok(rls.rows.every(x=>x.relrowsecurity));
- console.log(JSON.stringify({suite:'system-reliability-postgres',status:'PASS',deduplication:true,authenticatedReadiness:true,incidentAcknowledgment:true,recoveryObservation:true,receiptPreservation:true,rls:true}));
+ console.log(JSON.stringify({suite:'system-reliability-postgres',status:'PASS',deduplication:true,authenticatedReadiness:true,incidentAcknowledgment:true,recoveryObservation:true,backupFailureAndVerifiedRecovery:true,receiptPreservation:true,rls:true}));
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>pool.end());

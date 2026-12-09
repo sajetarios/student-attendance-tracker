@@ -47,6 +47,8 @@ function validateOrigin(rawOrigin) {
 
 async function main() {
   const origin = validateOrigin(process.env.STAGING_ORIGIN || 'https://attendigo-staging.onrender.com');
+  const expectedDeployment = process.env.STAGING_DEPLOYMENT_SHA;
+  if (expectedDeployment) assert.match(expectedDeployment, /^[a-f0-9]{40}$/, 'Use the full staging deployment commit');
   const schoolCode = String(process.env.STAGING_SCHOOL_CODE || '').trim();
   const rawAccounts = process.env.STAGING_ACCOUNTS_JSON || '';
   if (!schoolCode || !rawAccounts) {
@@ -80,7 +82,9 @@ async function main() {
   if (fs.existsSync('/usr/bin/google-chrome')) launchOpts.executablePath = '/usr/bin/google-chrome';
   const browser = await playwright.chromium.launch(launchOpts);
   const verifiedRoles = [];
+  let verifiedGuideSteps = 0;
   const helpTopics = require('../public/attendigo-help-topics');
+  let observedDeployment;
   let phase = '';
   try {
     for (const acct of accounts) {
@@ -112,6 +116,22 @@ async function main() {
         });
         assert.equal(actualRole, role, 'Authenticated role must match requested role');
 
+        phase = 'migration and deployment verification';
+        const reliability = await page.request.get(origin + '/api/platform/reliability', { maxRedirects: 0 });
+        if (platform) {
+          assert.equal(reliability.status(), 200, 'Super Admin must reach protected release diagnostics');
+          const { release } = await reliability.json();
+          assert.equal(release.release, expectedCache, 'Server must report the same release as the public worker');
+          if (expectedDeployment) assert.equal(release.commit, expectedDeployment, 'Server must report the exact staging deployment commit');
+          assert.equal(release.migration?.version, 124);
+          assert.equal(release.migration.status, 'VERIFIED', 'Migration 124 ledger, checksum and deployed search paths must agree');
+          assert.equal(release.migration.verifiedFunctions, 16);
+          assert.ok(Number.isFinite(Date.parse(release.migration.appliedAt)), 'Migration must have a recorded application time');
+          observedDeployment = { commit:release.commit, migration:release.migration };
+        } else {
+          assert.ok([401, 403].includes(reliability.status()), 'School accounts must not read platform release diagnostics');
+        }
+
         phase = 'workspace Help Guide';
         const helpConfigPath = platform ? '/api/platform/help/config' : '/api/help/config';
         const policyResponse = await page.request.get(origin + helpConfigPath, { maxRedirects: 0 });
@@ -126,8 +146,23 @@ async function main() {
         assert.ok([401, 403].includes(otherPolicy.status()), 'Other session scope must be rejected');
         await page.locator('#attendigoHelpScreenLauncher').click({ timeout: 15000 });
         await page.locator(`.ah-tour-choice[data-tour-topic="${ownGuide.id}"]`).click({ timeout: 15000 });
-        await page.locator('.ah-tour-coach').waitFor({ state: 'visible', timeout: 15000 });
-        await page.getByRole('button', { name: 'Exit on-screen guide' }).click();
+        const tour = page.locator('.ah-tour-coach');
+        const steps = helpTopics.tourPlan(ownGuide.id, role);
+        const counter = tour.locator('.ah-tour-count');
+        await counter.waitFor({ state: 'visible', timeout: 15000 });
+        // The launcher skips the navigation step when the relevant view is open.
+        if ((await counter.textContent())?.startsWith('Step 2 ')) {
+          await tour.getByRole('button', { name: 'Back', exact: true }).click();
+        }
+        for (const [index, step] of steps.entries()) {
+          await tour.getByText(`Step ${index + 1} of ${steps.length}`, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+          const target = page.locator(step.nav ? '#' + step.nav : step.selector);
+          await target.waitFor({ state: 'visible', timeout: 15000 });
+          await page.locator('.ah-tour-ring').waitFor({ state: 'visible', timeout: 15000 });
+          await tour.getByRole('button', { name: index === steps.length - 1 ? 'Finish' : 'Next', exact: true }).click({ timeout: 15000 });
+          verifiedGuideSteps++;
+        }
+        await tour.waitFor({ state: 'detached', timeout: 15000 });
         if (platform) {
           verifiedRoles.push(role);
           continue;
@@ -238,9 +273,11 @@ async function main() {
     suite: 'staging-authenticated-offline',
     origin,
     release: expectedCache,
+    deployment: observedDeployment,
     offlineSigningConfigured: true,
     rolesVerified: verifiedRoles,
     roleScopedHelpVerified: true,
+    verifiedGuideSteps,
     coldReopenVerified: true,
     signOutRevocationVerified: true
   }));

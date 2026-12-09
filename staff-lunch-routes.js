@@ -1,6 +1,7 @@
 'use strict';
 const { createLunchChallenge, validateLunchSlot, hashLunchChallenge, isLunchChallengeRedeemable } = require('./staff-lunch-challenge');
 const { randomUUID, timingSafeEqual } = require('node:crypto');
+const { logSecurityError } = require('./auth-security');
 const QRCode=require('qrcode');
 const {readWindows,localTime,withinWindow,officialScheduleDecision}=require('./staff-lunch-windows');
 const {validCampus,containsDepartment,campusById,trustedDepartmentPoint}=require('./staff-lunch-campus');
@@ -656,12 +657,12 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
       'This lunch DTR slot has already been recorded.':'Your lunch scan is pending review. Contact your Department Head.',
       alreadyRecorded:existing.rows[0].verification_status==='VERIFIED'});
    }
-   const config=await client.query('SELECT setting_value FROM school_settings WHERE school_id=$1 AND setting_key=$2',[req.auth.schoolId,configKey(row.department_id)]);
-   if(config.rows[0]?.setting_value?.enabled===false){await client.query('ROLLBACK');return res.status(410).json({error:'Lunch QR is disabled. Use Gatekeeper scanning.'});}
-   const pointRow=await client.query(`SELECT setting_value AS point FROM school_settings
-    WHERE school_id=$1 AND setting_key=$2`,
-    [req.auth.schoolId,locationKey(row.department_id)]);
-   const storedPoint=pointRow.rows[0]?.point;
+   const configName=configKey(row.department_id),pointName=locationKey(row.department_id);
+   const settings=await client.query(`SELECT setting_key,setting_value FROM school_settings
+    WHERE school_id=$1 AND setting_key=ANY($2::text[])`,[req.auth.schoolId,[configName,pointName]]);
+   const config=settings.rows.find(setting=>setting.setting_key===configName)?.setting_value;
+   if(config?.enabled===false){await client.query('ROLLBACK');return res.status(410).json({error:'Lunch QR is disabled. Use Gatekeeper scanning.'});}
+   const storedPoint=settings.rows.find(setting=>setting.setting_key===pointName)?.setting_value;
    const trustedPoint=await trustedDepartmentPoint(client,req.auth.schoolId,storedPoint);
    if((storedPoint?.campusId||storedPoint?.relocationPending)&&!trustedPoint){await client.query('ROLLBACK');return res.status(410).json({error:'The authorized campus is unavailable. Use supervised Gatekeeper scanning.'});}
    const presence=classifyDepartmentPresence(trustedPoint,req.body?.location,now);
@@ -669,7 +670,7 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
    if(now>=expires)reasons.push('LATE_DELIVERY');
    if(!presence.verified)reasons.push(presence.reason);
    if(row.presenter_user_id===req.auth.userId)reasons.push('SELF_SCAN_BY_PRESENTER');
-   const operationalWindows=config.rows[0]?.setting_value?.windows;
+   const operationalWindows=config?.windows;
    if(operationalWindows!=null){
     const time=localTime(new Date(now));
     if(!withinWindow(operationalWindows,row.dtr_slot,time))reasons.push('OUTSIDE_DEPARTMENT_QR_WINDOW');
@@ -679,36 +680,31 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
    // A DTR punch during an approved leave requires independent reconciliation.
    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',
     [req.auth.schoolId+':leave:'+req.auth.userId]);
-   const leave=await client.query(`SELECT 1,leave_session FROM staff_form48_approved_leaves
-    WHERE school_id=$1 AND staff_user_id=$2 AND revoked_at IS NULL
-    AND start_date<=$3::date AND end_date>=$3::date
-    UNION ALL SELECT 1,'FULL' AS leave_session FROM school_users WHERE school_id=$1 AND user_id=$2
-    AND teacher_status='ON_LEAVE' AND leave_start_date<=$3::date
-    AND expected_return_date>=$3::date LIMIT 1`,
+   const { rows: [policy] }=await client.query(`SELECT
+    (SELECT leave_session FROM staff_form48_approved_leaves
+      WHERE school_id=$1 AND staff_user_id=$2 AND revoked_at IS NULL AND start_date<=$3::date AND end_date>=$3::date
+      UNION ALL SELECT 'FULL' FROM school_users WHERE school_id=$1 AND user_id=$2
+        AND teacher_status='ON_LEAVE' AND leave_start_date<=$3::date AND expected_return_date>=$3::date LIMIT 1) AS leave_session,
+    EXISTS (SELECT 1 FROM staff_official_business_requests
+      WHERE school_id=$1 AND staff_user_id=$2 AND status='APPROVED' AND starts_at<=NOW()
+        AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END)>NOW()) AS on_ob,
+    EXISTS (SELECT 1 FROM school_calendar_exceptions
+      WHERE school_id=$1 AND calendar_date=$3::date AND exception_type='CLOSED') AS closed,
+    EXISTS (SELECT 1 FROM personnel_suspension($1,$2,$3)
+      WHERE (cutoff IS NULL OR cutoff<=(NOW() AT TIME ZONE 'Asia/Manila')::time)
+        AND (resumption IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila')::time<resumption)) AS suspended,
+    (SELECT day_reviews->>$3::text FROM staff_form48_monthly_reviews
+      WHERE school_id=$1 AND staff_user_id=$2 AND report_month=date_trunc('month',$3::date)::date) AS review_status`,
     [req.auth.schoolId,req.auth.userId,today]);
-   if(leave.rowCount&&!(['AM','PM'].includes(leave.rows[0]?.leave_session)&&await require('./staff-leave-sessions').partialDutySlotAllowed(client,req.auth.schoolId,req.auth.userId,today,row.dtr_slot)))reasons.push('APPROVED_LEAVE_CONFLICT');
-   const ob=await client.query(`SELECT 1 FROM staff_official_business_requests
-    WHERE school_id=$1 AND staff_user_id=$2 AND status='APPROVED'
-    AND starts_at<=NOW() AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END)>NOW() LIMIT 1`,
-    [req.auth.schoolId,req.auth.userId]);
-   if(ob.rowCount)reasons.push('APPROVED_OB_CONFLICT');
-   const closed=await client.query(`SELECT 1 FROM school_calendar_exceptions
-    WHERE school_id=$1 AND calendar_date=$2::date AND exception_type='CLOSED' LIMIT 1`,
-    [req.auth.schoolId,today]);
-   if(closed.rowCount)reasons.push('CLOSED_SCHOOL_DAY');
-   const suspended=await client.query(`SELECT arrangement FROM personnel_suspension($1,$2,$3)
-    WHERE (cutoff IS NULL OR cutoff<=(NOW() AT TIME ZONE 'Asia/Manila')::time)
-      AND (resumption IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila')::time<resumption)`,
-    [req.auth.schoolId,req.auth.userId,today]);
-   if(suspended.rows.length)reasons.push('PERSONNEL_SUSPENSION');
-   const reviewedDay=await client.query(`SELECT day_reviews->>$3 AS status FROM staff_form48_monthly_reviews
-    WHERE school_id=$1 AND staff_user_id=$2 AND report_month=date_trunc('month',$3::date)::date`,
-    [req.auth.schoolId,req.auth.userId,today]);
-   if(['ABSENT','EXCUSED'].includes(reviewedDay.rows[0]?.status))reasons.push('DAY_ALREADY_REVIEWED');
+   if(policy.leave_session&&!(['AM','PM'].includes(policy.leave_session)&&await require('./staff-leave-sessions').partialDutySlotAllowed(client,req.auth.schoolId,req.auth.userId,today,row.dtr_slot)))reasons.push('APPROVED_LEAVE_CONFLICT');
+   if(policy.on_ob)reasons.push('APPROVED_OB_CONFLICT');
+   if(policy.closed)reasons.push('CLOSED_SCHOOL_DAY');
+   if(policy.suspended)reasons.push('PERSONNEL_SUSPENSION');
+   if(['ABSENT','EXCUSED'].includes(policy.review_status))reasons.push('DAY_ALREADY_REVIEWED');
    const verification=reasons.length?'PENDING_VERIFICATION':'VERIFIED';
    const verificationMethod=reasons.length?null:'ROTATING_QR';
    const eventId=randomUUID(),clientKey=randomUUID();
-   const event=await client.query(`INSERT INTO staff_attendance_events
+   const event=await client.query(`WITH event AS (INSERT INTO staff_attendance_events
       (event_id,school_id,staff_user_id,event_kind,dtr_slot,school_date,
        occurred_at,source,verification_status,verification_method,actor_user_id,client_event_key,notes)
      SELECT $1,$2,$3,'DTR_SLOT',$4,$5,NOW(),'SELF_SERVICE',$6,$7,$3,$8,$10
@@ -718,26 +714,26 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
          AND dtr_slot=$4 AND revoked_at IS NULL AND issued_at<=NOW()
          AND expires_at>NOW()-INTERVAL '90 seconds'
      )
-     ON CONFLICT DO NOTHING RETURNING event_id,occurred_at`,
+     ON CONFLICT DO NOTHING RETURNING event_id,occurred_at),
+    redemption AS (INSERT INTO staff_attendance_challenge_redemptions
+      (school_id,challenge_id,staff_user_id,event_id) SELECT $2,$9,$3,event_id FROM event),
+    audit AS (INSERT INTO staff_attendance_audit
+      (school_id,actor_user_id,action,target_type,target_id,details)
+      SELECT $2,$3,$11,'STAFF_ATTENDANCE_EVENT',event_id,$12::jsonb FROM event)
+    SELECT event_id,occurred_at FROM event`,
     [eventId,req.auth.schoolId,req.auth.userId,row.dtr_slot,today,
      verification,verificationMethod,clientKey,challengeId,
-     reasons.length?'QR scan requires review: '+reasons.join(', '):null]);
-   if(!event.rowCount){
-    await client.query('ROLLBACK');
-    return res.status(409).json({error:'QR expired or this DTR slot was already recorded.',alreadyRecorded:false});
-   }
-   await client.query(`INSERT INTO staff_attendance_challenge_redemptions
-      (school_id,challenge_id,staff_user_id,event_id) VALUES($1,$2,$3,$4)`,
-    [req.auth.schoolId,challengeId,req.auth.userId,eventId]);
-   await client.query(`INSERT INTO staff_attendance_audit
-      (school_id,actor_user_id,action,target_type,target_id,details)
-     VALUES($1,$2,$3,'STAFF_ATTENDANCE_EVENT',$4,$5::jsonb)`,
-    [req.auth.schoolId,req.auth.userId,reasons.length?'LUNCH_SCAN_REVIEW_REQUIRED':'LUNCH_DTR_VERIFIED',eventId,
+     reasons.length?'QR scan requires review: '+reasons.join(', '):null,
+     reasons.length?'LUNCH_SCAN_REVIEW_REQUIRED':'LUNCH_DTR_VERIFIED',
      JSON.stringify({slot:row.dtr_slot,schoolDate:today,challengeId,presenterUserId:row.presenter_user_id,
        departmentId:row.department_id,presence:presence.reason,distanceMeters:presence.distanceMeters??null,
        accuracyMeters:presence.accuracyMeters??null,
        sampleCount:presence.sampleCount??null,
        locationConfidence:presence.confidence??null,flags:reasons})]);
+   if(!event.rowCount){
+    await client.query('ROLLBACK');
+    return res.status(409).json({error:'QR expired or this DTR slot was already recorded.',alreadyRecorded:false});
+   }
    await client.query('COMMIT');
    return res.status(201).json({eventId,slot:row.dtr_slot,schoolDate:today,
     occurredAt:event.rows[0].occurred_at,status:verification,
@@ -746,7 +742,7 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
   }catch(error){
    await client.query('ROLLBACK').catch(()=>{});
    if(error.code==='23505')return res.status(409).json({error:'This DTR slot was already recorded.',alreadyRecorded:true});
-   console.error('Staff lunch redemption failed:',error.message);
+   logSecurityError('Staff lunch redemption failed:',error);
    return res.status(503).json({error:'Unable to verify lunch attendance.'});
   }finally{client.release();}
  });

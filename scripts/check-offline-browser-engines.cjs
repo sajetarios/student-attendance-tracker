@@ -1,5 +1,5 @@
 'use strict';
-// Real Chromium + WebKit offline-first regression suite verifying:
+// Real browser offline-first regression suite verifying:
 // - Real Web Crypto non-extractable ECDSA P-256 + AES-GCM-256 IndexedDB persistence
 // - True cold tab close & reopen (empty sessionStorage) at canonical /portal.html
 // - Interrupted IndexedDB transaction recovery (WebKit AbortError simulation)
@@ -113,7 +113,7 @@ async function runEngine(engineName, origin, state) {
     if (process.env.CI !== 'true' && fs.existsSync('/usr/bin/google-chrome')) opts.executablePath = '/usr/bin/google-chrome';
     browser = await playwright.chromium.launch(opts);
   } else {
-    browser = await playwright.webkit.launch({ headless: true });
+    browser = await playwright[engineName].launch({ headless: true, timeout: 45000 });
   }
   try {
     const signer = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
@@ -383,10 +383,11 @@ async function runEngine(engineName, origin, state) {
 }
 
 async function main() {
-  const { server, state, origin } = await startOfflineTestServer();
   const engines = process.env.OFFLINE_ENGINES
     ? process.env.OFFLINE_ENGINES.split(',').map(s => s.trim()).filter(Boolean)
     : ['chromium', 'webkit'];
+  assert.ok(engines.length && engines.every(engine => ['chromium', 'webkit', 'firefox'].includes(engine)), 'Choose supported browser engines');
+  const { server, state, origin } = await startOfflineTestServer();
   try {
     for (const engine of engines) {
       await runEngine(engine, origin, state);

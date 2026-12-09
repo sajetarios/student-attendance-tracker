@@ -77,7 +77,7 @@
  }
  async function getSession(){
   const response=await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'});
-  if(response.status===401){await revokeAndRedirectToLogin();return null;}
+  if([401,403,428].includes(response.status)){await revokeAndRedirectToLogin();return null;}
   if(!response.ok)throw Error('Could not verify your staff session ('+response.status+').');
   const data=await response.json();
   if(data.user?.mustChangePassword){

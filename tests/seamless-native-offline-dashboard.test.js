@@ -350,6 +350,9 @@ test('native portal scripts support offline hydration and soft reconnect without
   assert.match(manualFolio, /genuinelyEmpty/);
   assert.doesNotMatch(manualFolio, /href="\/offline-sheet\.html"/);
   assert.match(principalJs, /hydrateFromOfflineContext/);
+  const principalHtml = read('public/principal.html');
+  assert.match(principalHtml, /<script src="\/offline-inline\.js\?v=\d+" defer><\/script>[\s\S]*<script src="\/principal-dashboard\.js\?v=\d+" defer><\/script>/,
+    'the Principal dashboard must start after its verified offline hydrator loads');
   assert.match(studentJs, /hydrateFromOfflineContext/);
   assert.match(studentScanner, /ATTENDIGO-OFFLINE-QR:v1:/);
   assert.match(studentScanner, /STUDENT_OFFLINE_QR/);

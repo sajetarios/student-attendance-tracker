@@ -170,7 +170,14 @@ window.attendigoStaffIdentity.then(user=>{
   const rec=card('Controlled recovery','Existing native synchronization and provisioning recovery remain unchanged. Diagnostic sampling is single-flight with bounded backoff.');
   metrics(rec,[['Prior diagnostic failures before successful sample',s?.recovery?.previousDiagnosticFailures],['Current diagnostic state',data.lastError|| (data.stale?'Not verified':'Recent sample')],['Attendance data mutation','None']]);
   const backups=card('Database backup & recovery',backup.note);
-  metrics(backups,[['Provider',release.provider],['Encrypted backup tooling',backup.encryptedBackupTool?'Present':'Not verified'],['Independent destination configured',backup.independentDestinationConfigured?'Configured; upload not verified':'Not verified'],['Last successful backup',date(backup.lastSuccessfulBackup)],['Retention',backup.retention],['Last restore test',date(backup.lastRestoreTest)],['RPO',backup.rpo],['RTO',backup.rto]]);
+  const backupStatus={OBSERVED:'Verified restore observed',STALE:'Restore evidence is older than 36 hours',REQUIRES_ATTENTION:'Latest backup run requires attention',UNAVAILABLE:'Evidence unavailable',NOT_CONFIGURED:'Production evidence source unavailable here',NOT_VERIFIED:'Awaiting verified recovery evidence'};
+  metrics(backups,[['Provider',release.provider],['Verification',backupStatus[backup.status]],['Last evidence check',date(backup.checkedAt)],['Latest workflow conclusion',backup.latestConclusion],['Last off-site backup',date(backup.lastSuccessfulBackup)],['Last isolated restore',date(backup.lastRestoreTest)],['Restore scope',backup.scope],['Drill duration',backup.drillSeconds==null?null:backup.drillSeconds+' s'],['Recovery point (RPO)',backup.rpo],['Production recovery time (RTO)',backup.rto],['Retention',backup.retention]]);
+  for (const [label,runId] of [['Latest backup workflow',backup.latestRunId],['Verified restore workflow',backup.runId===backup.latestRunId?null:backup.runId]]) {
+   if(!Number.isSafeInteger(runId)||runId<1)continue;
+   const link=el('a',label); link.href='https://github.com/sajetarios/student-attendance-tracker/actions/runs/'+runId;
+   link.style.color='var(--rh-blue)';
+   const row=el('p');row.append(link);backups.append(row);
+  }
   const ci=card('Regression and release verification',data.ci?.note||'Exact production commit workflow results when available.');
   metrics(ci,[['Verification status',data.ci?.status],['Last checked',date(data.ci?.checkedAt)],['Individual test counts','Not verified by this endpoint'],['Render deployment',data.infrastructure?.deployment?.liveCommit||'Not verified']]);
   table(ci,['Workflow','Status','Conclusion'],(data.ci?.workflows||[]).map(x=>[x.name,x.status,x.conclusion]));

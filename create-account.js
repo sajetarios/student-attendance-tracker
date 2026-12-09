@@ -2,8 +2,9 @@ require('dotenv').config();
 const { Pool } = require('pg');
 const readline = require('readline');
 const { hashPassword } = require('./auth-security');
+const { resolveWritablePrimaryPoolOptions } = require('./primary-database');
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+let pool;
 
 function ask(question) {
   return new Promise(resolve => rl.question(question, answer => resolve(answer.trim())));
@@ -60,6 +61,7 @@ async function main() {
       'Usage:\n  node create-account.js platform\n  node create-account.js school LEGACY-SCHOOL SCHOOL_ADMIN\n  node create-account.js school LEGACY-SCHOOL DEPARTMENT_HEAD\n  node create-account.js school LEGACY-SCHOOL GATE_KEEPER\n  node create-account.js school LEGACY-SCHOOL TEACHER'
     );
   }
+  pool = new Pool(await resolveWritablePrimaryPoolOptions());
   let role = null;
   let schoolId = null;
   if (kind === 'school') {
@@ -121,5 +123,5 @@ main().catch(err => {
   process.exitCode = 1;
 }).finally(async () => {
   rl.close();
-  await pool.end();
+  await pool?.end();
 });

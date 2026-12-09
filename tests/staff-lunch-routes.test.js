@@ -80,15 +80,13 @@ function redemptionFixture({role='TEACHER',school='school-a',tokenValid=true,dup
   }]};
   if(sql.includes('SELECT verification_status FROM staff_attendance_events'))return {
     rowCount:duplicate?1:0,rows:duplicate?[{verification_status:'VERIFIED'}]:[]};
-  if(sql.includes('SELECT setting_value AS point FROM school_settings'))return {
-    rowCount:1,rows:[{point:{latitude:9,longitude:125,radiusMeters:120}}]};
-  if(sql.includes('SELECT 1,leave_session FROM staff_form48_approved_leaves'))return {rowCount:leaveSession?1:0,rows:leaveSession?[{leave_session:leaveSession}]:[]};
+  if(sql.includes('setting_key=ANY($2::text[])'))return {
+    rowCount:1,rows:[{setting_key:params[1][1],setting_value:{latitude:9,longitude:125,radiusMeters:120}}]};
+  if(sql.includes('AS review_status'))return {rowCount:1,rows:[{leave_session:leaveSession,on_ob:false,closed:false,suspended:false,review_status:null}]};
   if(sql.includes('SELECT leave_session AS session'))return {rowCount:1,rows:[{session:leaveSession,start:'13:00',end:'17:00'}]};
   if(sql.includes('SELECT to_char(COALESCE($4::timestamptz,NOW())'))return {rowCount:1,rows:[{date:manilaDate(),time:'11:55',blocked:false}]};
   if(sql.includes('FROM staff_form48_monthly_reviews'))return {rowCount:1,rows:[{workdays:[0,1,2,3,4,5,6],regularHours:{AM_IN:'08:00',AM_OUT:'12:00',PM_IN:'13:00',PM_OUT:'17:00'},saturdayHours:{AM_IN:'08:00',AM_OUT:'12:00',PM_IN:'13:00',PM_OUT:'17:00'}}]};
   if(sql.includes('FROM staff_form48_school_defaults')||sql.includes('FROM staff_form48_employee_schedules')||sql.includes('FROM school_memoranda')||sql.includes('SELECT exception_type FROM school_calendar_exceptions'))return {rowCount:0,rows:[]};
-  if(sql.includes('SELECT 1 FROM staff_official_business_requests'))return {rowCount:0,rows:[]};
-  if(sql.includes('SELECT 1 FROM school_calendar_exceptions'))return {rowCount:0,rows:[]};
   if(sql.includes('INSERT INTO staff_attendance_events'))return {
     rowCount:1,rows:[{event_id:'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb',occurred_at:new Date()}]};
   return {rowCount:1,rows:[]};
@@ -107,8 +105,8 @@ test('redemption commits verified DTR, one redemption and audit atomically',asyn
  const event=f.queries.find(q=>q.sql.includes('INSERT INTO staff_attendance_events'));
  assert.equal(event.params[1],'school-a');
  assert.equal(event.params[2],'teacher-a');
- assert.ok(f.queries.some(q=>q.sql.includes('INSERT INTO staff_attendance_challenge_redemptions')));
- assert.ok(f.queries.some(q=>q.sql.includes('INSERT INTO staff_attendance_audit')));
+ assert.match(event.sql,/INSERT INTO staff_attendance_challenge_redemptions/);
+ assert.match(event.sql,/INSERT INTO staff_attendance_audit/);
  assert.equal(f.queries.at(-1).sql,'COMMIT');
 });
 test('wrong token and duplicate verified slot roll back without audit or redemption',async()=>{

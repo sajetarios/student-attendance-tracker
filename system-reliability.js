@@ -4,6 +4,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {performance} = require('node:perf_hooks');
+const { createBackupEvidence } = require('./recovery-evidence');
+const { readMigrationSet } = require('./scripts/migrate');
 const INTERVAL = 5 * 60 * 1000;
 const STALE = 15 * 60 * 1000;
 const ROLES = new Set(['SCHOOL_ADMIN','DEPARTMENT_HEAD','PRINCIPAL','TEACHER','GATE_KEEPER','STUDENT','PARENT']);
@@ -13,6 +15,35 @@ const STATUSES = new Set(['OPEN','ACKNOWLEDGED','INVESTIGATING','RESOLVED']);
 const SEVERITIES = new Set(['CRITICAL','HIGH','MEDIUM','INFORMATIONAL']);
 const CATEGORIES = new Set(['APPLICATION','SYNC','INTEGRITY','PROVISIONING','DIAGNOSTICS']);
 const REPORT_COLUMNS = 'incident_key,category,severity,school_id,description,status,first_seen,last_seen,resolved_at,observations,recurrence,history';
+const SEARCH_PATH_MIGRATION = '124_production_function_search_paths.sql';
+
+let searchPathManifest;
+async function migrationEvidence(pool, now) {
+ const evidence = { version:124, expectedFunctions:16, checkedAt:new Date(now()).toISOString() };
+ try {
+  searchPathManifest ??= readMigrationSet().then(migrations => {
+   const migration = migrations.find(entry => entry.name === SEARCH_PATH_MIGRATION);
+   const signatures = [...migration.raw.matchAll(/^ALTER FUNCTION (public\.[a-z_]+\([^)]*\)) SET search_path TO pg_catalog, public, pg_temp;$/gm)]
+    .map(match => match[1]);
+   if (signatures.length !== evidence.expectedFunctions || new Set(signatures).size !== signatures.length) {
+    throw Error('Reviewed search-path migration manifest is invalid.');
+   }
+   return { checksum:migration.hash, signatures };
+  });
+  const { checksum, signatures } = await searchPathManifest;
+  const { rows:[row] } = await pool.query(`SELECT migration.applied_at AS "appliedAt", migration.checksum = $2 AS "checksumMatches",
+   (SELECT count(*)::int FROM unnest($3::text[]) AS expected(signature)
+    JOIN pg_catalog.pg_proc p ON p.oid = pg_catalog.to_regprocedure(expected.signature)
+    WHERE NOT p.prosecdef AND 'search_path=pg_catalog, public, pg_temp' = ANY(p.proconfig)) AS "verifiedFunctions"
+   FROM (SELECT 1) check_target LEFT JOIN public.schema_migrations migration ON migration.migration_name = $1`,
+  [SEARCH_PATH_MIGRATION, checksum, signatures]);
+  const complete = row.checksumMatches === true && row.verifiedFunctions === evidence.expectedFunctions;
+  const status = row.appliedAt == null ? 'PENDING' : complete ? 'VERIFIED' : 'MISMATCH';
+  return { ...evidence, status, appliedAt:row.appliedAt, verifiedFunctions:row.verifiedFunctions };
+ } catch {
+  return { ...evidence, status:'UNAVAILABLE' };
+ }
+}
 
 function releaseInfo(env=process.env) {
  let release=null;
@@ -78,7 +109,7 @@ function latencyPercentile(counts,p){
  for(let i=0;i<counts.length;i++){seen+=counts[i];if(seen>=Math.ceil(total*p))return LATENCY_BUCKETS[i]??null;}
  return null;
 }
-function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Date.now(),interval=INTERVAL}={}) {
+function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Date.now(),interval=INTERVAL,fetchBackupEvidence=fetch}={}) {
  let stats={requests:0,errors:0,slow:0,authDenied:0,latencySum:0};
  const latencyCounts=Array(LATENCY_BUCKETS.length+1).fill(0);
  let capturedSince=now();
@@ -86,6 +117,7 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
  const reportLimit=new Map();
  const consecutive=new Map();
  const release=releaseInfo(env);
+ const backupEvidence=createBackupEvidence({env,now,fetchImpl:fetchBackupEvidence});
  function middleware(req,res,next) {
   if(req.path.startsWith('/api/')&&!req.path.startsWith('/api/platform/reliability')&&req.path!=='/api/offline/reachability'&&req.path!=='/api/health'){
    const start=performance.now();
@@ -109,9 +141,10 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
   lastAttempt=new Date(now()).toISOString();
   const captured={...stats};
   const capturedLatency=latencyCounts.slice(),capturedAt=now();
-  const started=performance.now();
   let db;
   try {
+   const backup=await backupEvidence();
+   const started=performance.now();
    db=await pool.connect();
    await db.query('BEGIN');
    await db.query("SET LOCAL statement_timeout='4000ms'");
@@ -148,6 +181,10 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
     const n=item.active?(next.get(item.key)||0)+1:0;
     next.set(item.key,n);
     if(!item.active||n>=2||item.category==='INTEGRITY') await observation(db,item,item.active);
+   }
+   if (backup.incidentActive != null) {
+    await observation(db,{key:'production-backup-verification',category:'DIAGNOSTICS',severity:'HIGH',
+     description:'The latest production backup recovery verification needs attention. Use the workflow record to investigate the failed step.'},backup.incidentActive);
    }
    const openIntegrity=(await db.query("SELECT incident_key,school_id FROM system_reliability_incidents WHERE category='INTEGRITY' AND status<>'RESOLVED'")).rows;
    for(const schoolId of Object.keys(integrityBySchool))await observation(db,{key:'integrity-'+schoolId,category:'INTEGRITY',severity:'HIGH',schoolId,description:'Recent read-only attendance invariant checks found records requiring authorized review. No attendance records were modified.'},true);
@@ -227,16 +264,16 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
    const params=filterInput(req.query);
    if(!params)return res.status(400).json({error:'Invalid reliability filter.'});
    try{
-    const [snapshot,incidents,ci,schools,incidentCounts,infrastructure]=await Promise.all([
+    const [snapshot,incidents,ci,schools,incidentCounts,infrastructure,backup,migration]=await Promise.all([
      pool.query('SELECT checked_at,report FROM system_reliability_snapshot WHERE singleton=true'),
      pool.query('SELECT '+REPORT_COLUMNS+' FROM system_reliability_incidents WHERE ($1::text IS NULL OR severity=$1) AND ($2::text IS NULL OR status=$2) AND ($3::text IS NULL OR category=$3) AND ($4::uuid IS NULL OR school_id=$4) AND ($5::date IS NULL OR last_seen >= $5::date) AND ($6::date IS NULL OR last_seen < $6::date + interval \'1 day\') ORDER BY CASE severity WHEN \'CRITICAL\' THEN 0 WHEN \'HIGH\' THEN 1 WHEN \'MEDIUM\' THEN 2 ELSE 3 END,last_seen DESC LIMIT 100',params),
      ciStatus(),
      pool.query('SELECT school_id,school_code,school_name FROM schools ORDER BY school_name,school_id LIMIT 1000'),
-     pool.query("SELECT severity,count(*)::int AS n FROM system_reliability_incidents WHERE status<>'RESOLVED' GROUP BY severity"),renderStatus()
+     pool.query("SELECT severity,count(*)::int AS n FROM system_reliability_incidents WHERE status<>'RESOLVED' GROUP BY severity"),renderStatus(),backupEvidence(),migrationEvidence(pool,now)
     ]);
     const row=snapshot.rows[0]||null;
     const stale=!row||now()-new Date(row.checked_at).getTime()>STALE||Boolean(lastError);
-    res.json({release,snapshot:row,stale,lastAttempt,lastError,incidents:incidents.rows,ci,infrastructure,schools:schools.rows,incidentCounts:incidentCounts.rows,limits:'Only connected/reported activity is observed. Render infrastructure, provider backups and physical devices require independent evidence.'});
+    res.json({release:{...release,backup:{...release.backup,...backup},migration},snapshot:row,stale,lastAttempt,lastError,incidents:incidents.rows,ci,infrastructure,schools:schools.rows,incidentCounts:incidentCounts.rows,limits:'Only connected/reported activity is observed. Render infrastructure, provider backups and physical devices require independent evidence.'});
    }catch{res.status(503).json({error:'Operational diagnostics unavailable. No healthy status can be inferred.'});}
   });
   app.patch('/api/platform/reliability/incidents/:key',...guard,async(req,res)=>{

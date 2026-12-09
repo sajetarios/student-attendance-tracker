@@ -1,5 +1,7 @@
 # Production assurance release — verification and no-go register
 
+See the [unified requirements checklist](COMPREHENSIVE-RELEASE-CHECKLIST.md) for current per-requirement status, cross-module acceptance and release freeze evidence.
+
 Production baseline at the 9 December 2026 branch check (Asia/Manila) is v565, commit `30c94e69dc605e195e4aba46e4787545f754b046` from PR #467. The previous weighted audit score was 76.95%.
 
 ## Candidate scope
@@ -111,3 +113,11 @@ The authenticated staging runner uses the checked-out worker digest, eight dedic
 The updated authenticated staging runner completed against a disposable PostgreSQL 17 fixture in Chromium. All eight accounts opened their role-scoped walkthroughs. All seven eligible school accounts reopened the native portal offline, reconnected in place, and lost the local authorization lease on sign-out. The production-code head `032282d5` passed [26 applicable GitHub CI jobs](https://github.com/sajetarios/student-attendance-tracker/actions/runs/48358917582). The 1,863 passing local tests excluded three official Annex E checks that require the pinned master PDF.
 
 The [fresh independent production backup drill](https://github.com/sajetarios/student-attendance-tracker/actions/runs/48358943251) passed encrypted object readback, checksum, isolated PostgreSQL 17 restore, aggregate integrity and migration-lineage checks. The restored archive contained 125 ledger rows, and only migration 124 was pending. The drill's scope covers the application public schema. A one-hour production recovery point and provider-level recovery still require operational evidence.
+
+## Consolidation reassessment, 10 December 2026 (Asia/Manila)
+
+Hosted staging subsequently served the exact worker bytes of `f71b3009`. A rerun passed the public stage check and completed all 11 workflows for that staged merge. The new work stays on PR #464. The production branch stayed on `c2db31bb`. The browser and both GitHub credentials could not change production branch protection. [Public staging check](https://github.com/sajetarios/student-attendance-tracker/actions/runs/48363640777)
+
+Four paired department-lunch trials compared the `0fc9379d` control with the consolidated route on disposable PostgreSQL using a four-connection pool. Median p95 moved from **714.5 to 415 ms** at 100 simultaneous redemptions, **2,349.5 to 1,831 ms** at 500, and **4,356 to 3,088 ms** at 1,000. The observed 100-scan candidate runs ranged from 391 to 661 ms. All valid redemptions committed exactly once in the harness. The 500 ms commercial gate remains open. The route retains the same locks, policy decisions, idempotency constraints and server time. Settings and policy reads are batched, and each event, redemption and audit record commits atomically.
+
+The new System Health recovery reader recognized the independently verified production workflow run from GitHub and exposed its application public schema scope. A disposable PostgreSQL rehearsal covered failure notification deduplication, a provider outage, and clearing the incident after verified recovery. Primary database selection, last-known backup evidence, and the form submission boundary now share the existing authorities recorded in the checklist.
