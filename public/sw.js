@@ -59,7 +59,7 @@ const SHELL = [
   "/attendigo-unified-workspace.css?v=1",
   "/attendigo-unified-navigation.js?v=1",
   "/simplified-workspace.js?v=9",
-  "/simplified-workspace.css?v=2",
+  "/simplified-workspace.css?v=3",
   "/teacher-timetable-identities.css?v=6",
   "/schedule-relationships.js?v=2",
   "/fonts/InterVariable.woff2",
