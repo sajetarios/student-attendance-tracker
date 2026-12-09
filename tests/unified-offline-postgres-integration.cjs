@@ -615,6 +615,13 @@ async function main() {
     assert.equal(catalog.periods.some(p => p.periodId === unassignedId), false, 'unassigned class must not leak');
 
     // 6. Synthetic simultaneous school-wide reconnect load test (300 concurrent requests across all roles & operation types)
+    for (const [table, role] of [['user_sessions', 'TEACHER'], ['student_sessions', 'STUDENT']]) {
+      const token = roles[role].token;
+      await pool.query(`UPDATE ${table} SET last_seen_at=NOW()-INTERVAL '6 minutes' WHERE token_hash=$1`, [hashToken(token)]);
+      assert.equal((await call('/api/offline/snapshot', { token })).status, 200);
+      const touched = await pool.query(`SELECT last_seen_at > NOW()-INTERVAL '1 minute' AS recent FROM ${table} WHERE token_hash=$1`, [hashToken(token)]);
+      assert.equal(touched.rows[0].recent, true, role + ' stale session activity is still recorded');
+    }
     const etagsByRole = {};
     for (const rName of ['TEACHER', 'PRINCIPAL', 'SCHOOL_ADMIN', 'PARENT', 'STUDENT']) {
       etagsByRole[rName] = (await call('/api/offline/snapshot', { token: roles[rName].token })).json.etag;
@@ -625,10 +632,12 @@ async function main() {
     const loadTasks = [];
     const cpuBefore = process.cpuUsage();
     let probeQueries = 0;
+    let sessionTouchQueries = 0;
     let peakConnections = 0;
     const query = pool.query.bind(pool);
     pool.query = (...args) => {
       if (args[0] === 'SELECT 1') probeQueries++;
+      if (/^UPDATE (?:user_sessions|student_sessions) SET last_seen_at/.test(args[0])) sessionTouchQueries++;
       peakConnections = Math.max(peakConnections, pool.totalCount);
       return query(...args);
     };
@@ -696,6 +705,7 @@ async function main() {
     }
 
     await Promise.all(loadTasks);
+    assert.equal(sessionTouchQueries, 0, 'recent sessions avoid redundant activity updates during reconnect');
     const loadElapsedMs = Math.round(performance.now() - loadStart);
     const cpuDelta = process.cpuUsage(cpuBefore);
     function percentiles(samples) {

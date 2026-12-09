@@ -1,17 +1,18 @@
 'use strict';
-// Opt-in authenticated 7-portal staging simulator for Unified Offline-First Attendance.
-// Refuses production origins unconditionally and never logs passwords or signing keys.
-// Usage (staging only, after v484 + ATTENDIGO_OFFLINE_SIGNING_KEY are deployed on Render staging):
+// Authenticated acceptance for all eight portals on the deployed candidate.
+// Supply the fixture school and dedicated accounts through the environment.
 //   STAGING_ORIGIN=https://attendigo-staging.onrender.com \
 //   STAGING_SCHOOL_CODE=<STAGING_CODE> \
 //   STAGING_ACCOUNTS_JSON='[{"role":"SCHOOL_ADMIN","username":"...","password":"..."}, ...]' \
 //   node scripts/verify-staging-authenticated-offline.cjs
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const ALLOWED_ORIGINS = new Set(['https://attendigo-staging.onrender.com']);
 const ROLE_ROUTES = {
+  SUPER_ADMIN: '/portal.html',
   SCHOOL_ADMIN: '/portal.html',
   DEPARTMENT_HEAD: '/portal.html',
   PRINCIPAL: '/principal.html',
@@ -23,9 +24,9 @@ const ROLE_ROUTES = {
 
 function validateAccounts(accounts) {
   const required = Object.keys(ROLE_ROUTES);
-  assert.ok(Array.isArray(accounts) && accounts.length === required.length, 'Exactly seven staging accounts are required');
+  assert.ok(Array.isArray(accounts) && accounts.length === required.length, 'Exactly eight staging accounts are required');
   const roles = accounts.map(acct => String(acct?.role || '').toUpperCase());
-  assert.deepEqual([...roles].sort(), [...required].sort(), 'Each of the seven roles must appear exactly once');
+  assert.deepEqual([...roles].sort(), [...required].sort(), 'Each of the eight roles must appear exactly once');
   for (const acct of accounts) {
     assert.ok(typeof acct.username === 'string' && acct.username.trim() && typeof acct.password === 'string' && acct.password.length, 'Each staging role requires credentials');
   }
@@ -65,7 +66,8 @@ async function main() {
 
   const swRes = await fetch(origin + '/sw.js', { cache: 'no-store', signal: AbortSignal.timeout(20000) });
   assert.equal(swRes.status, 200, 'sw.js must be reachable');
-  assert.ok((await swRes.text()).includes(`const CACHE = "${expectedCache}"`), 'staging must serve exact release ' + expectedCache);
+  const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+  assert.equal(sha256(Buffer.from(await swRes.arrayBuffer())), sha256(swSrc), 'staging must serve the checked-out worker bytes');
 
   const reachRes = await fetch(origin + '/api/offline/reachability', { cache: 'no-store', signal: AbortSignal.timeout(20000) });
   assert.equal(reachRes.status, 200, 'reachability must return 200');
@@ -78,20 +80,24 @@ async function main() {
   if (fs.existsSync('/usr/bin/google-chrome')) launchOpts.executablePath = '/usr/bin/google-chrome';
   const browser = await playwright.chromium.launch(launchOpts);
   const verifiedRoles = [];
+  const helpTopics = require('../public/attendigo-help-topics');
+  let phase = '';
   try {
     for (const acct of accounts) {
       const role = String(acct.role || '').toUpperCase();
       const expectedPath = ROLE_ROUTES[role];
+      const platform = role === 'SUPER_ADMIN';
       assert.ok(expectedPath, 'Unsupported role: ' + role);
       assert.ok(acct.username && acct.password, 'username and password required for ' + role);
 
       const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
       try {
         const page = await context.newPage();
-        await page.goto(origin + '/portal-login.html', { waitUntil: 'domcontentloaded', timeout: 60000 });
+        phase = 'sign-in';
+        await page.goto(origin + '/portal-login.html' + (platform ? '?mode=platform' : ''), { waitUntil: 'domcontentloaded', timeout: 60000 });
         await page.locator('#signInButton:not([disabled])').waitFor({ state: 'visible', timeout: 20000 });
         if (role === 'STUDENT') await page.click('#studentMode');
-        await page.fill('#schoolCode', schoolCode);
+        if (!platform) await page.fill('#schoolCode', schoolCode);
         await page.fill('#username', acct.username);
         await page.fill('#password', acct.password);
         await Promise.all([
@@ -106,6 +112,28 @@ async function main() {
         });
         assert.equal(actualRole, role, 'Authenticated role must match requested role');
 
+        phase = 'workspace Help Guide';
+        const helpConfigPath = platform ? '/api/platform/help/config' : '/api/help/config';
+        const policyResponse = await page.request.get(origin + helpConfigPath, { maxRedirects: 0 });
+        assert.equal(policyResponse.status(), 200, 'Help policy must authorize the verified role');
+        const policy = await policyResponse.json();
+        const ownGuide = helpTopics.forRole(role).find(topic => topic.workspace);
+        assert.equal(policy.revision, helpTopics.revision);
+        assert.deepEqual(policy.activeIds.filter(id => id.startsWith('workspace-')), [ownGuide.id]);
+        if (platform || role === 'STUDENT' || role === 'PARENT') assert.equal(policy.aiEnabled, false);
+        const otherConfigPath = platform ? '/api/help/config' : '/api/platform/help/config';
+        const otherPolicy = await page.request.get(origin + otherConfigPath, { maxRedirects: 0 });
+        assert.ok([401, 403].includes(otherPolicy.status()), 'Other session scope must be rejected');
+        await page.locator('#attendigoHelpScreenLauncher').click({ timeout: 15000 });
+        await page.locator(`.ah-tour-choice[data-tour-topic="${ownGuide.id}"]`).click({ timeout: 15000 });
+        await page.locator('.ah-tour-coach').waitFor({ state: 'visible', timeout: 15000 });
+        await page.getByRole('button', { name: 'Exit on-screen guide' }).click();
+        if (platform) {
+          verifiedRoles.push(role);
+          continue;
+        }
+
+        phase = 'offline provisioning';
         await page.evaluate(async () => {
           await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
           await navigator.serviceWorker.ready;
@@ -134,36 +162,51 @@ async function main() {
         await page.waitForTimeout(600);
 
         // True cold reopen offline (tab closed -> empty sessionStorage -> new tab at canonical route)
+        phase = 'offline cold reopen';
         await page.close();
         await context.setOffline(true);
         const coldPage = await context.newPage();
         await coldPage.goto(origin + '/', { waitUntil: 'domcontentloaded', timeout: 20000 });
-        await coldPage.locator('#offline-authorized-workspace').waitFor({ state: 'visible', timeout: 20000 });
-        assert.equal(await coldPage.evaluate(() => sessionStorage.length), 0, role + ' cold reopen must start with empty sessionStorage');
-        assert.equal(new URL(coldPage.url()).pathname, expectedPath, role + ' must remain at canonical route offline');
+        await coldPage.waitForURL(url => url.pathname === expectedPath, { timeout: 20000 });
+        await coldPage.waitForFunction(verifiedRole => {
+          return document.documentElement.style.visibility !== 'hidden' &&
+            window.__attendigoOfflineContext?.claims?.role === verifiedRole;
+        }, role, { timeout: 20000 });
+        assert.equal(await coldPage.evaluate(() => sessionStorage.getItem('schoolAttendance.accessToken')), null);
+        assert.equal(await coldPage.locator('#offline-authorized-workspace').isVisible(), false);
+        await coldPage.locator('#connectionStatus').waitFor({ state: 'visible', timeout: 15000 });
 
-        // Reconnect online -> automatic live reload
-        await Promise.all([
-          coldPage.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 25000 }).catch(() => {}),
-          context.setOffline(false)
-        ]);
-        await coldPage.waitForFunction(() => !document.getElementById('offline-authorized-workspace'), { timeout: 25000 });
+        phase = 'reconnection';
+        const nativePage = await coldPage.evaluateHandle(() => document);
+        await context.setOffline(false);
+        await coldPage.evaluate(() => window.AttendigoConnectivity.probe({ trigger: 'staging-acceptance' }));
+        await coldPage.waitForFunction(() => window.AttendigoConnectivity?.isOnline?.(), null, { timeout: 25000 });
+        assert.equal(await coldPage.evaluate(previous => document === previous, nativePage), true);
+        await nativePage.dispose();
 
         // Atomic sign-out revokes offline access
-        if (expectedPath === '/portal.html') {
-          await coldPage.locator('#accountMenuButton').click();
-        }
+        phase = 'sign-out and revocation';
+        await coldPage.reload({ waitUntil: 'domcontentloaded', timeout: 15000 });
+        await coldPage.waitForFunction(verifiedRole => {
+          const session = window.__attendigoVerifiedSession;
+          return session?.user?.role === verifiedRole && !session.offline && document.documentElement.style.visibility !== 'hidden';
+        }, role, { timeout: 15000 });
         const signOutSelector = role === 'PRINCIPAL' ? '#signOut' : role === 'STUDENT' ? '#studentLogout' : '#logoutButton';
         const signOutBtn = coldPage.locator(signOutSelector);
+        if (expectedPath === '/portal.html') {
+          if (!await signOutBtn.isVisible()) await coldPage.locator('#accountMenuButton').press('Enter');
+        } else if (role === 'STUDENT') {
+          if (!await signOutBtn.isVisible()) await coldPage.locator('#studentAccountTrigger').press('Enter');
+        }
         await signOutBtn.waitFor({ state: 'visible', timeout: 15000 });
         await Promise.all([
-          coldPage.waitForURL(u => u.pathname === '/portal-login.html', { timeout: 20000 }),
+          coldPage.waitForURL(u => u.pathname === '/portal-login.html', { waitUntil: 'commit', timeout: 20000 }),
           signOutBtn.click()
         ]);
         await context.setOffline(true);
         const lockedPage = await context.newPage();
         await lockedPage.goto(origin + expectedPath, { waitUntil: 'domcontentloaded', timeout: 15000 });
-        await lockedPage.locator('.workspace-status').waitFor({ state: 'visible', timeout: 15000 });
+        await lockedPage.locator('#attendigoOfflineLockNotice').waitFor({ state: 'visible', timeout: 15000 });
         const revoked = await lockedPage.evaluate(async role => {
           const store = window.AttendigoOfflineAuthorizationStore;
           if (!store || typeof store.authorize !== 'function') throw new Error('Offline authorization store unavailable');
@@ -172,6 +215,9 @@ async function main() {
         assert.equal(revoked, true, role + ' must have no authorized lease after sign-out');
         assert.equal(await lockedPage.locator('#offline-authorized-workspace').isVisible(), false, role + ' must fail closed offline after sign-out');
         verifiedRoles.push(role);
+      } catch (error) {
+        const scrubbed = error.message.replaceAll(acct.password, '[password]').replaceAll(acct.username, '[account]');
+        throw new Error(`${role} ${phase}: ${scrubbed}`);
       } finally {
         await context.close();
       }
@@ -187,6 +233,7 @@ async function main() {
     release: expectedCache,
     offlineSigningConfigured: true,
     rolesVerified: verifiedRoles,
+    roleScopedHelpVerified: true,
     coldReopenVerified: true,
     signOutRevocationVerified: true
   }));

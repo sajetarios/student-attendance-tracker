@@ -64,7 +64,7 @@
         "public/portal.js": "43f9a0ce2516ba28656f2123167e4d9a03e2287c",
         "public/attendigo-help-topics.js": "9afc2243763eb4318297b0b98975409e6e30620e",
         "help-feature-contracts.js": "da74075219b029d5c96e4b548570c3273dce281a",
-        "auth-middleware.js": "c849dd77b8021d3386519c362f5f9453bb641a34",
+        "auth-middleware.js": "aa8a14316884e363e07c57938f5900c82cd3162f",
         "role-permissions.js": "2fcdf5d0546ba2624df5578e25bbe52509806864",
         "public/attendigo-unified-navigation.js": "6a1b624f8425207064a6626b87eae2ec877abfee",
         "sf1-import-routes.js": "13e21db04495f76db6877c58b5a8cd8c54da943c",
@@ -73,13 +73,13 @@
     }
   },
   "workspaceReviews": {
-    "workspace-platform": "2de94dbdc2f74225c708466499402f65103a17ac04ff0fa2165d5325726f71b9",
-    "workspace-school-admin": "ab496349a801b637fab758e2b03e64477ad335ca5dd05878b6d2f8e11095121b",
-    "workspace-principal": "1873f029b7e9c45911f84a9c0491e26dad5a9cff087a04579e271d424d6fd64b",
-    "workspace-department-head": "201199b416a82e890a1e0c62a5efa09a6e02e22c8c2ca50aaade8c140147d662",
-    "workspace-teacher": "32972198b6721bd09772c78dc5ed6685e8821a20ce1187b1f6ab4622521b13a7",
-    "workspace-gatekeeper": "846d1e9489e1bdfcd15e827874f08260d89203e60540d5eda87fa4c25f5ae757",
-    "workspace-student": "210ca64da1c93c309e6cc21545722f2350f7943326cf983911fa30173362d091",
-    "workspace-parent": "bda5018c2676fb2294d8019cf74bde9ba2ba788b3975d9bbc180ce5a54215a09"
+    "workspace-platform": "b3e5d2ff9a3ed5f9a80a381c17c281dbb69f614a38b43c6f46b17f23ad390707",
+    "workspace-school-admin": "abf018971788796c450758058437bee428642e5e6b99533322ce98d69b36c0f8",
+    "workspace-principal": "c650b96062f611a7be4fcc3fbf441a6ada1bb0943667fb405309cc68e1093ebc",
+    "workspace-department-head": "a9dbde62aabbc8e727cfeded15fc52f74d306d46458dc8289dbaf03278d5fb0d",
+    "workspace-teacher": "0b78649b0680ab536ff71d356f429cd9d781c8c10b16e505a72182254335e631",
+    "workspace-gatekeeper": "e6e791bbae56e7d47b4c6aafa2692ef82cc21eabfa15ebf2cc2ba4f4d59c26a3",
+    "workspace-student": "d7e8291fbcab544d4ea972d8a1602d125b72f50d230668cc3e424a697d981860",
+    "workspace-parent": "caf4745a35b36b96c7912057c06f7e606447a58b44fe8376782aac910588e2bf"
   }
 }

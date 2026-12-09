@@ -58,6 +58,7 @@ function createAuthMiddleware(pool) {
     try {
       const session = await pool.query(
         `SELECT us.session_id, us.principal_type, us.school_id,
+                (us.last_seen_at IS NULL OR us.last_seen_at < NOW() - INTERVAL '5 minutes') AS needs_touch,
                 su.user_id, su.role, su.username, su.display_name, su.teacher_designations,
                 su.department_id, su.must_change_password, d.department_name, d.department_code,
                 s.school_code, s.school_name
@@ -79,7 +80,9 @@ function createAuthMiddleware(pool) {
       if (session.rowCount) {
         const row = session.rows[0];
         if(expectedOwner!==undefined && expectedOwner!==String(row.school_id)+':'+String(row.user_id))return res.status(401).json({error:'Sign in as the owner of these device records.'});
-        await pool.query("UPDATE user_sessions SET last_seen_at=NOW() WHERE session_id=$1 AND (last_seen_at IS NULL OR last_seen_at < NOW() - INTERVAL '5 minutes')", [row.session_id]);
+        // The authenticated read uses the database clock. Keep the update's
+        // time predicate so concurrent requests cannot both touch the row.
+        if (row.needs_touch) await pool.query("UPDATE user_sessions SET last_seen_at=NOW() WHERE session_id=$1 AND (last_seen_at IS NULL OR last_seen_at < NOW() - INTERVAL '5 minutes')", [row.session_id]);
         req.auth = {
           type: 'SCHOOL_USER',
           principalType: 'SCHOOL',
@@ -105,6 +108,7 @@ function createAuthMiddleware(pool) {
 
       const studentSession = await pool.query(
         `SELECT ss.session_id, ss.school_id, sa.student_account_id, sa.student_id,
+                (ss.last_seen_at IS NULL OR ss.last_seen_at < NOW() - INTERVAL '5 minutes') AS needs_touch,
                 sa.username, sa.must_change_password, st.full_name, st.grade_level, st.section,
                 s.school_code, s.school_name
          FROM student_sessions ss
@@ -130,7 +134,7 @@ function createAuthMiddleware(pool) {
         if (row.must_change_password && (expectedOwner !== undefined || !allowedBeforeStudentPasswordChange.has(req.path))) {
           return res.status(428).json({ error: 'Password update required before accessing this account.' });
         }
-        await pool.query("UPDATE student_sessions SET last_seen_at=NOW() WHERE session_id=$1 AND (last_seen_at IS NULL OR last_seen_at < NOW() - INTERVAL '5 minutes')", [row.session_id]);
+        if (row.needs_touch) await pool.query("UPDATE student_sessions SET last_seen_at=NOW() WHERE session_id=$1 AND (last_seen_at IS NULL OR last_seen_at < NOW() - INTERVAL '5 minutes')", [row.session_id]);
         req.auth = {
           type: 'STUDENT', principalType: 'STUDENT', schoolId: row.school_id,
           studentAccountId: row.student_account_id, studentId: row.student_id,
