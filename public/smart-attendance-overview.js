@@ -236,8 +236,15 @@
     if(token!==revision||selected!==date.value)return;
     latest=data;
     display(data);
-    if (live() && data.date===todayManila() && $('adminDtrPendingCount')) {
-     $('adminDtrPendingCount').textContent=Number.isSafeInteger(data.pendingCount) ? String(data.pendingCount) : 'Unavailable';
+    const dashboardDtr = $('adminDtrPendingCount');
+    if (live() && data.date === todayManila() && dashboardDtr) {
+     if (!Number.isSafeInteger(data.pendingCount) || !Number.isSafeInteger(data.scannedStaff)) {
+      dashboardDtr.textContent = 'Unavailable';
+     } else if (!data.scannedStaff) {
+      dashboardDtr.textContent = 'No staff scans';
+     } else {
+      dashboardDtr.textContent = String(data.pendingCount);
+     }
     }
    }catch(err){
     if(token!==revision)return;

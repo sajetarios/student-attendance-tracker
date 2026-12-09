@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v570-admin-operations";
+const CACHE = "attendigo-v571-admin-operations";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -165,7 +165,7 @@ const SHELL = [
   "/form48-report.css?v=23",
   "/smart-attendance-overview.css?v=5",
   "/role-controls-responsive.css?v=2",
-  "/smart-attendance-overview.js?v=9",
+  "/smart-attendance-overview.js?v=10",
   "/my-gate-insights.css?v=4",
   "/staff-lunch-ui.js?v=11",
   "/staff-precise-location.js?v=1",
