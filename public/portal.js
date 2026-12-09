@@ -442,7 +442,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         students: ['Student records', 'Search the school roster, update learner information, import LIS SF1 files, and print QR cards.'],
         studentAccounts: ['Student portal accounts', 'Review access requests, issue sign-in details, or restore an existing account.'],
         parents: ['Parents & guardians', 'Review pending registrations and verify which learners each account may access.'],
-        schedules: ['School Timetable', 'Set bell times and school calendar exceptions. Maintain the timetable used by each department.'],
+        schedules: ['School Timetable', 'Review the school week, manage recurring classes, and set bell times and calendar dates.'],
         teachers: ['Staff & user accounts', 'Manage staff profiles, departments, account access, and security audits.'],
         cloudSync: ['Cloud sync', 'Inspect queued deliveries and connection errors for accepted attendance records.'],
         schoolBranding: ['School identity', 'Manage the name, logo, and interface accent color for your school workspace.'],

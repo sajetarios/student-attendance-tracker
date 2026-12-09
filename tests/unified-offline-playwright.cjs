@@ -570,7 +570,10 @@ async function main() {
           assert.equal(await schoolWeek.locator('tbody tr').count(), 1);
           assert.equal(await page.locator('#teacherTimetableStats').isVisible(), false);
           assert.equal(await page.locator('#timetableSettings').isVisible(), false);
+          assert.equal(await page.locator('#adminTimetableFilters #weeklyGradeFilter').isVisible(), true);
+          assert.equal(await page.locator('#showScheduleForm').isVisible(), false);
           await schoolWeek.getByRole('button', {name:'Manage assignment'}).click();
+          assert.equal(await page.locator('#showScheduleForm').isVisible(), true);
           const recurring = page.locator(`tr[data-schedule-period-id="${openClass}"]`);
           const selectTeacher = recurring.getByRole('combobox');
           await selectTeacher.selectOption(staffingTeacher.userId);

@@ -3,7 +3,7 @@
 (function(){
  const $=id=>document.getElementById(id);
  const choices=[
-  {id:'weekly',label:'Class timetable',adminLabel:'School week',icon:'grid',panel:'weeklyTimetableWorkspace'},
+  {id:'weekly',label:'Class timetable',adminLabel:'School week',icon:'calendar',panel:'weeklyTimetableWorkspace'},
   {id:'regular',label:'Recurring classes',icon:'grid',panel:'scheduleAdvancedTools',adminOnly:true},
   {id:'changes',label:'Date-specific changes',adminLabel:'Date changes',icon:'swap',panel:'datedSchedulePanel'},
   {id:'settings',label:'Bell & calendar settings',icon:'settings',panel:'timetableSettings',adminOnly:true}
@@ -225,8 +225,8 @@
   const view=$('schedulesView');
   if(view) view.dataset.scheduleRole=role;
   const admin=role==='SCHOOL_ADMIN';
-  if ($('adminTimetableFilters')) $('adminTimetableFilters').hidden=!admin;
-  if ($('scheduleWorkspaceTitle')) $('scheduleWorkspaceTitle').textContent=admin?'Schedule management':'Class & subject schedules';
+  const filters=$('adminTimetableFilters');
+  if (filters) filters.hidden=!admin;
   const introText=view?.querySelector('.schedule-list-intro');
   if(introText){
     introText.querySelector('strong').textContent=admin?'Recurring class directory':'School-wide timetable';
@@ -240,12 +240,18 @@
   const weekControls=$('adminTimetableWeekControls');
   const dateInput=$('weeklyScheduleAsOf');
   const weekElements=[$('teacherTimetablePrevious'),dateInput?.closest('label'),$('teacherTimetableNext')].filter(Boolean);
+  const scopeFilters=[$('weeklyGradeFilter'),$('weeklySectionFilter')].map(select=>select?.closest('label')).filter(Boolean);
   const fallback=$('weeklyTimetableWorkspace')?.querySelector('.weekly-timetable-controls');
-  if(admin) {
+  const actionRow=$('schedulePrimaryActions');
+  if(admin && roleChanged) {
     if(!weekControls?.contains(dateInput))weekControls?.append(...weekElements);
     weekElements.filter(node=>node.tagName==='BUTTON').forEach(node=>{node.hidden=false;});
+    $('weeklyDepartmentFilter')?.closest('label')?.after(...scopeFilters);
+    if(actionRow)$('scheduleAdvancedTools')?.prepend(actionRow);
   } else if(roleChanged && weekControls?.contains(dateInput)) {
     fallback?.prepend(...weekElements);
+    fallback?.querySelector('.schedule-display-toggle')?.before(...scopeFilters);
+    if(actionRow)view?.querySelector(':scope > .surface-card > .section-toolbar')?.append(actionRow);
     weekControls.hidden=true;
   }
   if($('teacherTimetableStats')&&admin)$('teacherTimetableStats').hidden=true;
