@@ -3,12 +3,35 @@ window.attendigoStaffIdentity.then(user => {
   const card = document.getElementById('sardoCard');
   if (!card) return;
 
-  if (!['SCHOOL_ADMIN', 'DEPARTMENT_HEAD'].includes(user.role)) return;
+  const policy = window.AttendigoWorkspacePolicy;
+  if (!policy.rolesForOperation('sardo.monitor').includes(user.role)) return;
+  const canFollowUp = policy.rolesForOperation('sardo.followup').includes(user.role);
+  const adminDisclosure = user.role === 'SCHOOL_ADMIN' ? document.getElementById('adminSardoDisclosure') : null;
+  if (adminDisclosure) {
+    adminDisclosure.append(card);
+    adminDisclosure.hidden = false;
+  }
 
   const el = id => document.getElementById(id);
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const offline = () => {
+    const connectivity = window.AttendigoConnectivity?.getState?.();
+    return !navigator.onLine || Boolean(window.__attendigoVerifiedSession?.offline) ||
+      (connectivity?.lastCheckedAt != null && connectivity.online === false);
+  };
   let items = [], loading = false;
+  function clearRecords(status, message) {
+    items = [];
+    if (adminDisclosure) el('adminSardoStatus').textContent = status;
+    el('sardoStatus').textContent = status;
+    el('sardoStatus').dataset.state = 'error';
+    for (const id of ['sardoOpenCount', 'sardoResolvedCount', 'sardoConflictCount']) el(id).textContent = '—';
+    el('sardoMessage').textContent = message;
+    el('sardoMessage').hidden = false;
+    el('sardoRows').replaceChildren();
+  }
+  const clearOfflineRecords = () => clearRecords('Offline', 'Reconnect to verify current SARDO cases.');
   const statusLabel = { OPEN: 'Needs action', CONTACTED: 'Contacted', MONITORING: 'Monitoring', RESOLVED: 'Resolved' };
   async function api(path, options = {}) {
     const response = await fetch(path, { ...options, cache: 'no-store',
@@ -19,6 +42,7 @@ window.attendigoStaffIdentity.then(user => {
     return data;
   }
   function renderList() {
+    if (offline() || el('sardoStatus').dataset.state === 'error') return;
     const query = (el('sardoSearch')?.value || '').trim().toLowerCase();
     const showResolved = Boolean(el('sardoShowResolved')?.checked);
     const visible = items.filter(item => (showResolved || item.state !== 'RESOLVED')
@@ -38,27 +62,35 @@ window.attendigoStaffIdentity.then(user => {
           <span>${escape(item.streakStart)} to ${escape(item.streakEnd)}</span>
         </div>
         ${item.note ? `<p class="sardo-case-note">${escape(item.note)}</p>` : ''}
-        <div class="sardo-learner-actions">
+        ${canFollowUp ? `<div class="sardo-learner-actions">
           <button type="button" class="outline-button" data-sardo-action="review" data-sardo-id="${escape(item.studentId)}">Review SF2</button>
           ${item.state !== 'RESOLVED'
             ? `<button type="button" class="outline-button" data-sardo-action="contact" data-sardo-id="${escape(item.studentId)}">Record follow-up</button>
                <button type="button" class="outline-button" data-sardo-action="resolve" data-sardo-id="${escape(item.studentId)}">Resolve</button>`
             : `<button type="button" class="outline-button" data-sardo-action="reopen" data-sardo-id="${escape(item.studentId)}">Reopen case</button>`}
-        </div>
+        </div>` : ''}
       </article>`;
     }).join('') : `<div class="sardo-blank">${items.length
       ? 'No matching cases in this filter.' : 'No confirmed SARDO cases in the monitoring window.'}</div>`;
   }
   async function refresh() {
-    if (loading || card.hidden) return;
+    if (offline()) return clearOfflineRecords();
+    if (loading || card.hidden || el('dashboardView')?.hidden) return;
     loading = true;
     const refreshButton = el('sardoRefresh');
     if (refreshButton) refreshButton.disabled = true;
     try {
       const data = await api('/api/sardo');
+      if (offline()) return clearOfflineRecords();
+      if (!data.throughDate) {
+        clearRecords('No completed school days', 'SARDO counts are available after a completed school day.');
+        return;
+      }
       items = data.alerts || [];
       const flagged = Number(data.openAlerts || 0);
-      el('sardoStatus').textContent = flagged ? flagged + ' needs follow-up' : 'Monitoring active';
+      const summary = flagged ? flagged + (flagged === 1 ? ' open case' : ' open cases') : 'No confirmed open cases';
+      if (adminDisclosure) el('adminSardoStatus').textContent = summary;
+      el('sardoStatus').textContent = summary;
       el('sardoStatus').dataset.state = flagged ? 'alert' : 'ok';
       el('sardoOpenCount').textContent = String(flagged);
       el('sardoResolvedCount').textContent = String(data.resolvedAlerts || 0);
@@ -69,17 +101,15 @@ window.attendigoStaffIdentity.then(user => {
       el('sardoMessage').hidden = false;
       renderList();
     } catch (error) {
-      el('sardoStatus').textContent = 'Check connection';
-      el('sardoStatus').dataset.state = 'error';
-      el('sardoMessage').textContent = error.message;
-      el('sardoMessage').hidden = false;
-      el('sardoRows').textContent = 'Monitoring data is unavailable. Existing SF2 attendance remains unchanged.';
+      if (offline()) clearOfflineRecords();
+      else clearRecords('Unavailable', error.message);
     } finally {
       loading = false;
       if (refreshButton) refreshButton.disabled = false;
     }
   }
-  card.addEventListener('click', async event => {
+  if (canFollowUp) card.addEventListener('click', async event => {
+    if (offline()) return;
     const button = event.target.closest('[data-sardo-action]');
     if (!button) return;
     const item = items.find(row => row.studentId === button.dataset.sardoId);
@@ -111,7 +141,7 @@ window.attendigoStaffIdentity.then(user => {
         ? (String(value || '').length <= 1000 ? true : 'Limit notes to 1000 characters.')
         : 'A follow-up note is required.'
     });
-    if (note == null) return;
+    if (note == null || offline()) return;
     button.disabled = true;
     try {
       await api('/api/sardo/followup', { method: 'POST',
@@ -126,5 +156,13 @@ window.attendigoStaffIdentity.then(user => {
   el('sardoRefresh')?.addEventListener('click', refresh);
   el('sardoSearch')?.addEventListener('input', renderList);
   el('sardoShowResolved')?.addEventListener('change', renderList);
+  window.addEventListener('offline', clearOfflineRecords);
+  window.addEventListener('attendigo:connectivity-change', event => {
+    if (!event.detail?.online) clearOfflineRecords();
+  });
+  document.addEventListener('attendigo:portal-ready', refresh, { once: true });
+  document.addEventListener('attendigo:dashboard-refresh', event => {
+    event.detail?.tasks?.push(refresh());
+  });
   window.AttendigoSardo = { refresh };
 });

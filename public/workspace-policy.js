@@ -30,6 +30,8 @@
     'classQr.emergencyClose': ['SCHOOL_ADMIN'],
     'classAttendance.record': ['TEACHER'],
     'classroom.manage': ['TEACHER'],
+    'sardo.monitor': ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD'],
+    'sardo.followup': ['DEPARTMENT_HEAD'],
     'planner.manageOwn': ['TEACHER', 'DEPARTMENT_HEAD'],
     'enrollment.manage': ['SCHOOL_ADMIN']
   };

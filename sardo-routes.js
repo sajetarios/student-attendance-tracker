@@ -1,4 +1,5 @@
 'use strict';
+const { rolesForOperation } = require('./public/workspace-policy');
 
 /**
  * SARDO is based on adviser-confirmed whole-day SF2 absences, never on a missed
@@ -85,7 +86,8 @@ function computeAlerts(days, absenceRows, recentSchoolDays = RECENT_SCHOOL_DAYS)
 }
 
 function registerSardoRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles }) {
-  const monitor = [authenticateSchoolClient, requireSchoolRoles('SCHOOL_ADMIN', 'DEPARTMENT_HEAD')];
+  const monitor = [authenticateSchoolClient, requireSchoolRoles(...rolesForOperation('sardo.monitor'))];
+  const followup = [authenticateSchoolClient, requireSchoolRoles(...rolesForOperation('sardo.followup'))];
 
   async function readSardo(schoolId) {
     const today = manilaToday();
@@ -157,6 +159,7 @@ function registerSardoRoutes(app, pool, { authenticateSchoolClient, requireSchoo
 
   app.get('/api/sardo', ...monitor, async (req, res) => {
     try {
+      res.set('Cache-Control', 'private, no-store');
       return res.json(await readSardo(req.auth.schoolId));
     } catch (error) {
       console.error('SARDO monitoring read failed:', error.message);
@@ -164,7 +167,7 @@ function registerSardoRoutes(app, pool, { authenticateSchoolClient, requireSchoo
     }
   });
 
-  app.post('/api/sardo/followup', ...monitor, async (req, res) => {
+  app.post('/api/sardo/followup', ...followup, async (req, res) => {
     const { studentId, streakStart, state, note } = req.body || {};
     const normalizedState = String(state || '').toUpperCase();
     const message = String(note || '').trim();

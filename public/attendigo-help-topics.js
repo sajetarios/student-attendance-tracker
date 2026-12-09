@@ -358,10 +358,10 @@
     "keywords": ["class attendance monitoring", "class register completion", "registers awaiting finalization", "finalized registers", "classes without a teacher"],
     "steps": [
       "Open Attendance Management → Class Attendance Monitoring.",
-      "Use Class registers to filter today’s scheduled, finalized, pending or unassigned classes.",
+      "From School operations, select a count to jump to its class records. In Class Attendance Monitoring, use Class registers to switch between finalized, ended with open registers, upcoming or in progress, and unassigned classes.",
       "Review the register status and any verified QR check-ins shown for each class."
     ],
-    "note": "A pending register or a missing QR session provides no evidence of learner absence."
+    "note": "A register becomes pending when its class ends and the register is still open. Learner absences require separate confirmation."
   },
   {
     "id": "collect-sf2",

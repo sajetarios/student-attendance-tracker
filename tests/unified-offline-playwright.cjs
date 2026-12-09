@@ -504,6 +504,20 @@ async function main() {
       waitExtraOnline: async page => {
         await page.waitForFunction(() => document.getElementById('adminOverviewStudents').textContent === '1');
         await page.waitForFunction(() => document.getElementById('adminScheduledCount').textContent === '2');
+        const schedule = await (await page.request.get(origin + '/api/class-qr/today')).json();
+        const notDue = schedule.classes.filter(period => period.registerStatus === 'NOT_DUE').length;
+        assert.equal(await page.locator('#adminNotDueCount').textContent(), String(notDue));
+        assert.equal(await page.locator('#adminSardoDisclosure').isVisible(), true);
+        const sardo = await page.request.get(origin + '/api/sardo');
+        assert.equal(sardo.status(), 200);
+        assert.match(sardo.headers()['cache-control'], /no-store/);
+        const followup = await page.request.post(origin + '/api/sardo/followup', { data: {} });
+        assert.equal(followup.status(), 403);
+        await page.locator('#adminDashboardCard a[href*="attendance=NOT_DUE"]').click();
+        await page.waitForFunction(() => document.getElementById('message').dataset.state === 'success');
+        assert.equal(await page.locator('#classQrAttendanceFilter').inputValue(), 'NOT_DUE');
+        assert.equal(await page.locator('#classRows tr:has(.class-qr-status)').count(), notDue);
+        await page.locator('#dashboardNav').click();
         const yearResponse = await page.request.get(origin + '/api/school-years/active-enrollment');
         assert.deepEqual((await yearResponse.json()).enrollment, {schoolYearId:syId,label:'2026-2027-' + tag,enrolled:1});
         const forbidden = await page.request.get(origin + '/portal.html?view=classroomToolkit', {maxRedirects:0});
@@ -529,6 +543,8 @@ async function main() {
       afterColdOffline: async page => {
         assert.equal(await page.locator('#classQrAdminMonitorNav').isVisible(), false);
         assert.equal(await page.locator('#adminOverviewStudents').textContent(), 'Offline');
+        assert.equal(await page.locator('#adminNotDueCount').textContent(), 'Offline');
+        assert.equal(await page.locator('#adminSardoStatus').textContent(), 'Offline');
         const title = await page.locator('#schoolTitle').textContent();
         assert.match(title, /Playwright Offline High School/);
         assert.equal((await page.locator('#statStudents').textContent()).trim(), '1', 'School Admin offline snapshot must show activeStudents = 1');
@@ -564,7 +580,10 @@ async function main() {
     serverOutage = true;
     const outagePage = await principalRun.context.newPage();
     await outagePage.goto(origin + '/principal.html', { waitUntil: 'domcontentloaded' });
-    await outagePage.waitForFunction(() => document.documentElement.style.visibility !== 'hidden', null, { timeout: 15000 });
+    await outagePage.waitForFunction(() =>
+      document.documentElement.style.visibility !== 'hidden' &&
+      document.getElementById('schoolTitle')?.textContent === 'Playwright Offline High School',
+    null, { timeout: 15000 });
     const outageSig = await captureNativeSignature(outagePage);
     assert.equal(outageSig.hasOverlayReplacement, false, '503 outage must render native Principal portal, not overlay');
     assert.equal(outageSig.schoolTitle, 'Playwright Offline High School');

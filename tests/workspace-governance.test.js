@@ -46,6 +46,8 @@ test('role operations are explicit and undeclared actions fail closed', () => {
   assert.deepEqual(rolesForOperation('classroom.manage'), ['TEACHER']);
   assert.deepEqual(rolesForOperation('planner.manageOwn'), ['TEACHER', 'DEPARTMENT_HEAD']);
   assert.deepEqual(rolesForOperation('enrollment.manage'), ['SCHOOL_ADMIN']);
+  assert.deepEqual(rolesForOperation('sardo.monitor'), ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD']);
+  assert.deepEqual(rolesForOperation('sardo.followup'), ['DEPARTMENT_HEAD']);
   assert.throws(() => rolesForOperation('unknown'));
 });
 

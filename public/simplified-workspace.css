@@ -369,20 +369,26 @@
 /* Operations indicators link to the records used to calculate each value. */
 #adminDashboardCard.admin-operations {
   display: grid;
-  gap: .75rem;
+  gap: 1.25rem;
 }
 #adminDashboardCard.admin-operations[hidden] { display: none; }
-.admin-operations > p { margin: 0; }
+.admin-operations-date,
+.admin-operations-section > :is(h3, p) { margin: 0; }
+.admin-operations-date,
+.admin-operations-section > p { font-size: .9375rem; }
+.admin-operations-section { display: grid; gap: .625rem; }
+.admin-operations-section + .admin-operations-section,
+.admin-operations-enrollment { border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); padding-top: 1rem; }
 .admin-operations-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: .75rem;
 }
 .admin-operations-item {
   display: grid;
   align-content: start;
   gap: .375rem;
-  padding: 1rem;
+  padding: .75rem;
   border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
   border-radius: .75rem;
   color: inherit;
@@ -394,7 +400,29 @@
   outline-offset: 2px;
 }
 .admin-operations-item > strong { font-size: 1.375rem; font-variant-numeric: tabular-nums; }
-.admin-operations-item > small { font-size: .875rem; }
+.admin-operations-item > span { font-weight: 600; }
+.admin-operations-item > small { font-size: .9375rem; }
+.admin-operations-enrollment > a {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.admin-operations-enrollment > a > small { grid-row: 2; }
+.admin-operations-enrollment > a > strong { grid-row: span 2; }
+.admin-sardo-disclosure > summary {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: .875rem 1rem;
+  cursor: pointer;
+}
+.admin-sardo-disclosure > summary > span { font-weight: 600; }
+.admin-sardo-disclosure > summary > strong {
+  margin-inline-start: .5rem;
+  font-size: .9375rem;
+  font-weight: 500;
+}
+.admin-sardo-disclosure > .sardo-card { margin: 0; box-shadow: none; }
+.admin-sardo-disclosure .card-heading h3,
+.admin-sardo-disclosure #sardoStatus { display: none; }
 .class-qr-filter { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .75rem; }
 .class-qr-filter select { max-width: 100%; min-height: 2.75rem; font: inherit; }
 

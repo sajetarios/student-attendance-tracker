@@ -13,8 +13,8 @@ const teacher=read('public/class-qr-dashboard-link.js');
 const monitor=read('public/class-qr-monitor.js');
 
 test('School Admin indicators link to the matching attendance filters', () => {
-  const card = html.match(/<section id="adminDashboardCard"[^>]*>([\s\S]*?)<\/section>/)?.[1] || '';
-  for (const attendance of ['SCHEDULED', 'FINALIZED', 'PENDING', 'UNASSIGNED']) {
+  const card = html.slice(html.indexOf('<section id="adminDashboardCard"'), html.indexOf('<div class="stats-grid" id="statsGrid"'));
+  for (const attendance of ['SCHEDULED', 'FINALIZED', 'PENDING', 'NOT_DUE', 'UNASSIGNED']) {
     assert.ok(card.includes('view=classQrMonitor&amp;attendance=' + attendance));
   }
   assert.doesNotMatch(card, /view=sf2/);

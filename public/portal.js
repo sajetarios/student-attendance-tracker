@@ -452,7 +452,10 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if (view === 'offlineScanReviews' && role === 'SCHOOL_ADMIN') document.dispatchEvent(new Event('attendigo:offline-reviews-open'));
     if (view === 'classQrMonitor' && role === 'SCHOOL_ADMIN') document.dispatchEvent(new Event('attendigo:class-qr-monitor-open'));
     if (view === 'form48Reports' && role === 'SCHOOL_ADMIN') document.dispatchEvent(new Event('attendigo:dtr-overview-open'));
-    if (role === 'SCHOOL_ADMIN' && view === 'dashboard') void refreshAdminOperations();
+    if (view === 'dashboard') {
+      if (role === 'SCHOOL_ADMIN') void refreshAdminOperations();
+      window.AttendigoSardo?.refresh();
+    }
     if (role === 'DEPARTMENT_HEAD' && view === 'sf2' && !schoolWorkspaceOffline()) {
       void loadSf2Submissions().catch(error => showToast(error.message, true));
     }
@@ -1336,6 +1339,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
   });
 
   let adminOperationsFlight;
+  const adminScheduleCounts = ['adminScheduledCount', 'adminFinalizedCount', 'adminNotDueCount', 'adminPendingCount', 'adminUnassignedCount'];
   function refreshAdminOperations() {
     if (user?.role !== 'SCHOOL_ADMIN' || $('dashboardView')?.hidden) return;
     if (schoolWorkspaceOffline()) {
@@ -1348,24 +1352,31 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
           if (schoolWorkspaceOffline()) return;
           $('adminOverviewStudents').textContent = 'Unavailable';
           $('adminEnrollmentPeriod').textContent = 'Active school year';
+          $('adminEnrollmentLink').href = '/portal.html?view=academic&status=ENROLLED';
         }),
-        api('/api/class-qr/today').then(renderAdminSchedule, () => {
+        api('/api/class-qr/today').then(renderAdminSchedule).catch(() => {
           if (schoolWorkspaceOffline()) return;
-          $('adminOperationsDate').textContent = 'Today’s class schedule is unavailable.';
-          for (const id of ['adminScheduledCount', 'adminFinalizedCount', 'adminPendingCount', 'adminUnassignedCount']) {
-            $(id).textContent = 'Unavailable';
-          }
+          resetAdminSchedule('Unavailable', 'Today’s timetable and register status could not be verified.');
         })
       ]).finally(() => { adminOperationsFlight = null; });
     }
     return adminOperationsFlight;
   }
 
+  function resetAdminSchedule(status, message) {
+    for (const id of adminScheduleCounts) $(id).textContent = status;
+    $('adminOperationsDate').textContent = 'School day · Philippine time';
+    $('adminClassSummary').textContent = message;
+    $('adminPendingDetail').textContent = 'Register status could not be verified.';
+    $('adminUnassignedDetail').textContent = 'Teacher assignments could not be verified.';
+  }
+
   function resetAdminOperations(status) {
     for (const count of document.querySelectorAll('#adminDashboardCard .admin-operations-item strong')) {
       count.textContent = status;
     }
-    $('adminOperationsDate').textContent = 'Reconnect to verify current school operations.';
+    resetAdminSchedule(status, 'Reconnect to verify today’s timetable and registers.');
+    $('adminEnrollmentPeriod').textContent = 'Active school year';
   }
 
   function renderAdminEnrollment({ enrollment }) {
@@ -1379,16 +1390,30 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
 
   function renderAdminSchedule({ date, classes }) {
     if (schoolWorkspaceOffline()) return;
-    $('adminOperationsDate').textContent = new Intl.DateTimeFormat('en-PH', {
+    const schoolDay = new Intl.DateTimeFormat('en-PH', {
       timeZone: 'Asia/Manila', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
-    }).format(new Date(date + 'T12:00:00+08:00')) + ' · Philippine time';
+    }).format(new Date(date + 'T12:00:00+08:00'));
+    const checkedAt = new Intl.DateTimeFormat('en-PH', {
+      timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit'
+    }).format(new Date());
     const finalized = classes.filter(item => item.registerStatus === 'FINALIZED').length;
     const pending = classes.filter(item => item.registerStatus === 'PENDING').length;
+    const notDue = classes.filter(item => item.registerStatus === 'NOT_DUE').length;
+    if (finalized + pending + notDue !== classes.length) throw new Error('Unexpected class register status');
     const unassigned = classes.filter(item => item.unassigned).length;
+    $('adminOperationsDate').textContent = schoolDay + ' · Class records checked at ' + checkedAt + ' Philippine time';
+    $('adminClassSummary').textContent = classes.length
+      ? 'A register needs review after the class ends if it is still open.'
+      : 'No classes are scheduled for this school day.';
     $('adminScheduledCount').textContent = classes.length ? String(classes.length) : 'No classes';
-    $('adminFinalizedCount').textContent = classes.length ? finalized + ' / ' + classes.length : '—';
+    $('adminFinalizedCount').textContent = classes.length ? finalized + ' of ' + classes.length : '—';
+    $('adminNotDueCount').textContent = classes.length ? String(notDue) : '—';
     $('adminPendingCount').textContent = classes.length ? String(pending) : '—';
     $('adminUnassignedCount').textContent = classes.length ? String(unassigned) : '—';
+    $('adminPendingDetail').textContent = !classes.length ? 'No scheduled classes to review.'
+      : pending ? 'Open the registers still awaiting finalization.' : 'No ended classes have an open register.';
+    $('adminUnassignedDetail').textContent = !classes.length ? 'No scheduled classes to review.'
+      : unassigned ? 'Open the affected timetable entries.' : 'Every scheduled class has an assigned teacher.';
   }
 
   document.addEventListener('attendigo:dashboard-refresh', event => {
@@ -1433,7 +1458,6 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         ? 'Daily attendance is based on finalized subject records.'
         : 'This live summary counts accepted subject check-ins, not finalized daily attendance. Class Advisers confirm whole-day absences separately in SF2; pending confirmation is not an absence count.';
     }
-    if ((role === 'SCHOOL_ADMIN' || role === 'DEPARTMENT_HEAD') && !document.getElementById('sardoCard')?.hidden) window.AttendigoSardo?.refresh();
     if (isTeacher) {
       const recentCard = $('recentActivityCard');
       const hint = recentCard?.querySelector('.card-heading p');
@@ -7050,6 +7074,7 @@ let teacherActionMenuListenersInstalled = false;
           try { schoolEntitlements = await api('/api/school/entitlements'); } catch {}
           applyRoleNavigation();
           void refreshAdminOperations();
+          void window.AttendigoSardo?.refresh();
           await loadSchoolBranding();
           await loadSchoolData();
           await loadCloudSyncStatus();
