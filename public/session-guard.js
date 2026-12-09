@@ -27,6 +27,13 @@
     }
     document.documentElement.style.visibility = '';
   };
+  function sameScope(previous, current) {
+    const fields = ['role', 'schoolId', 'departmentId'];
+    if (fields.some(field => String(previous[field] ?? '') !== String(current[field] ?? ''))) return false;
+    const designations = user => Array.isArray(user.teacherDesignations) ? [...new Set(user.teacherDesignations)].sort() : [];
+    return JSON.stringify(designations(previous)) === JSON.stringify(designations(current)) &&
+      Boolean(previous.mustChangePassword) === Boolean(current.mustChangePassword);
+  }
   const redirect = () => { hide(); window.location.replace(login); };
   hide();
 
@@ -123,8 +130,10 @@
       const expected = document.documentElement.dataset.protectedRole;
       const role = payload?.user?.role;
       const nextUserId = payload?.user?.studentAccountId || payload?.user?.userId || payload?.user?.studentId || null;
-      if (verifiedUserId && nextUserId && String(verifiedUserId) !== String(nextUserId)) {
+      if ((verifiedUserId && nextUserId && String(verifiedUserId) !== String(nextUserId)) ||
+          (verifiedUser && payload?.user && !sameScope(verifiedUser, payload.user))) {
         hide();
+        window.__attendigoVerifiedSession = null;
         window.location.reload();
         return;
       }

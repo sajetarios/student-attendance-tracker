@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v567-workspace-governance";
+const CACHE = "attendigo-v568-workspace-governance";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -14,9 +14,9 @@ const OFFLINE_REQUIRED = [
   "/offline-qr-client.js?v=1",
   "/offline-dashboard-runtime.js?v=6",
   "/offline-inline.js?v=5",
-  "/session-guard.js?v=10",
+  "/session-guard.js?v=11",
   "/offline-provisioning.js?v=2",
-  "/offline-lifecycle.js?v=7",
+  "/offline-lifecycle.js?v=8",
   "/attendigo-experience.css?v=4",
   "/attendigo-role-workspaces.js?v=5",
   "/attendigo-signature.css?v=15",
@@ -89,7 +89,7 @@ const SHELL = [
   "/dashboard-polish.css?v=2",
   "/photo-editor.css?v=2",
   "/photo-editor.js?v=11",
-  "/session-guard.js?v=10",
+  "/session-guard.js?v=11",
   "/flicker-diagnostics.js?v=1",
   "/school-header-responsive.js?v=2",
   "/student-portal-refinement.css?v=4",
@@ -196,7 +196,7 @@ const SHELL = [
   "/parent-dashboard.js?v=4",
   "/offline-attendance.js?v=6",
   "/offline-provisioning.js?v=2",
-  "/offline-lifecycle.js?v=7",
+  "/offline-lifecycle.js?v=8",
   "/offline-sheet.html",
   "/gate-offline.html",
   "/gate-offline.js?v=10",
