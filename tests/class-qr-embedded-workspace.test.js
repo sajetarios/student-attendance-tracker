@@ -14,7 +14,7 @@ test('the administrator QR monitoring view lives in the primary workspace with o
  assert.match(html,/id="attendanceManagementNavChildren"[\s\S]*?id="classQrAdminMonitorNav"[\s\S]*?id="offlineScanReviewsNav"/);
  assert.match(html,/<section id="classQrMonitorView" class="view-panel"[^>]*hidden>/);
  assert.match(html,/id="monitorPage" hidden/);
- for(const field of ['refresh','schoolDate','scheduledCount','sessionCount','activeCount','checkinCount',
+ for(const field of ['scheduledCount','sessionCount','activeCount','checkinCount',
    'classRows','overridePanel','overrideForm','overrideConfirm','overrideCancel','overrideReason','message']){
   assert.equal(html.split('id="'+field+'"').length,2,'must have exactly one '+field);
  }
@@ -61,7 +61,7 @@ test('all original monitoring and audited emergency session close controls survi
  assert.match(routes,/app\.post\('\/api\/class-qr\/admin-override\/sessions\/:id\/close',authenticateSchoolClient,admin,/);
 });
 test('saved URLs redirect to the embedded view and signed-in roles remain protected',()=>{
- assert.match(legacy,/src="\/class-qr-monitor\.js\?v=3"/);
+ assert.match(legacy,/src="\/class-qr-monitor\.js\?v=4"/);
  assert.match(monitor,/location\.replace\('\/portal\.html\?view=classQrMonitor'\)/);
  assert.match(monitor,/if \(!embedded\) location\.replace\('\/portal\.html'\)/);
  assert.match(monitor,/if \(embedded && authorized && !\$\('classQrMonitorView'\)\.hidden\) refresh\(\)/);
@@ -76,9 +76,24 @@ test('embedded CSS is responsive and isolated from printed reports; all assets a
  assert.match(css,/@media screen and \(max-width:520px\)/);
  assert.doesNotMatch(css,/@page|@media print|#form48PrintArea/);
  for(const [path,version] of [
-  ['class-qr-monitor-embedded.css',1],['class-qr-monitor.js',3],
+  ['class-qr-monitor-embedded.css',2],['class-qr-monitor.js',4],
   ['portal.js',225],['class-qr-dashboard-link.js',12],['simplified-workspace.js',2]
  ])assertCachedAsset(html,sw,path,{minimumVersion:version});
  assertCacheRevisionAtLeast(sw,292);
  assert.match(sw,/\/class-qr-monitor-embedded\.css','\/class-qr-dashboard-link\.js'/);
+});
+
+test('monitor uses the existing workspace header and refresh without duplicated controls or misleading absence states',()=>{
+ const view=html.slice(html.indexOf('<section id="classQrMonitorView"'),html.indexOf('<section id="classAttendanceView"'));
+ assert.equal((html.match(/id="refreshButton"/g)||[]).length,1);
+ assert.doesNotMatch(view,/id="refresh"|id="schoolDate"|<h3>Class Attendance Monitoring/);
+ assert.match(view,/No QR session does not mean a learner is absent/);
+ assert.match(view,/data-has-actions="false"/);
+ assert.match(monitor,/attendigo:dashboard-refresh/);
+ assert.match(monitor,/event\.detail\.tasks\.push\(refresh\(\)/);
+ assert.match(monitor,/sessions\.some\(isOpen\)/);
+ assert.match(monitor,/Showing last retrieved records/);
+ assert.match(monitor,/if \(!pendingRefresh\)/);
+ assert.match(css,/table\[data-has-actions="false"\]/);
+ assert.match(css,/class-qr-status\[data-state="active"\]/);
 });
