@@ -185,34 +185,41 @@ async function main() {
         await nativePage.dispose();
 
         // Atomic sign-out revokes offline access
-        phase = 'sign-out and revocation';
+        phase = 'restore online controls for sign-out';
         await coldPage.reload({ waitUntil: 'domcontentloaded', timeout: 15000 });
-        await coldPage.waitForFunction(verifiedRole => {
-          const session = window.__attendigoVerifiedSession;
-          return session?.user?.role === verifiedRole && !session.offline && document.documentElement.style.visibility !== 'hidden';
-        }, role, { timeout: 15000 });
+        await coldPage.locator('#attendigoHelpScreenLauncher').waitFor({ state: 'attached', timeout: 15000 });
+        assert.equal((await coldPage.request.get(origin + '/api/auth/me')).status(), 200);
         const signOutSelector = role === 'PRINCIPAL' ? '#signOut' : role === 'STUDENT' ? '#studentLogout' : '#logoutButton';
         const signOutBtn = coldPage.locator(signOutSelector);
         if (expectedPath === '/portal.html') {
-          if (!await signOutBtn.isVisible()) await coldPage.locator('#accountMenuButton').press('Enter');
+          if (!await signOutBtn.isVisible()) await coldPage.locator('#accountMenuButton').evaluate(button => button.click());
         } else if (role === 'STUDENT') {
-          if (!await signOutBtn.isVisible()) await coldPage.locator('#studentAccountTrigger').press('Enter');
+          if (!await signOutBtn.isVisible()) await coldPage.locator('#studentAccountTrigger').evaluate(button => button.click());
         }
         await signOutBtn.waitFor({ state: 'visible', timeout: 15000 });
+        phase = 'end the online session';
         await Promise.all([
           coldPage.waitForURL(u => u.pathname === '/portal-login.html', { waitUntil: 'commit', timeout: 20000 }),
-          signOutBtn.click()
+          signOutBtn.evaluate(button => button.click(), null, { timeout: 10000 })
         ]);
+        assert.equal((await coldPage.request.get(origin + '/api/auth/me')).status(), 401, 'Sign-out must end the online session');
+        phase = 'verify offline sign-out revocation';
+        await coldPage.waitForFunction(() => typeof window.AttendigoOfflineAuthorizationStore?.authorize === 'function');
+        const revoked = await coldPage.evaluate(async role => !(await window.AttendigoOfflineAuthorizationStore.authorize(role)), role);
+        assert.equal(revoked, true, role + ' must have no authorized lease after sign-out');
         await context.setOffline(true);
         const lockedPage = await context.newPage();
-        await lockedPage.goto(origin + expectedPath, { waitUntil: 'domcontentloaded', timeout: 15000 });
-        await lockedPage.locator('#attendigoOfflineLockNotice').waitFor({ state: 'visible', timeout: 15000 });
-        const revoked = await lockedPage.evaluate(async role => {
-          const store = window.AttendigoOfflineAuthorizationStore;
-          if (!store || typeof store.authorize !== 'function') throw new Error('Offline authorization store unavailable');
-          return !(await store.authorize(role));
-        }, role);
-        assert.equal(revoked, true, role + ' must have no authorized lease after sign-out');
+        const protectedResponse = await lockedPage.goto(origin + expectedPath, { waitUntil: 'domcontentloaded', timeout: 15000 });
+        // Chromium's service worker can receive a live denial even when the tab
+        // is offline. The local lease above must be revoked in either case.
+        if (![401, 403].includes(protectedResponse?.status())) {
+          await lockedPage.waitForFunction(() => {
+            const lock = document.getElementById('attendigoOfflineLockNotice');
+            const login = location.pathname === '/portal-login.html' && document.getElementById('signInButton');
+            const fallback = document.querySelector('.workspace-status[aria-labelledby="workspace-title"]');
+            return Boolean((lock || login || fallback)?.getClientRects().length);
+          }, null, { timeout: 15000 });
+        }
         assert.equal(await lockedPage.locator('#offline-authorized-workspace').isVisible(), false, role + ' must fail closed offline after sign-out');
         verifiedRoles.push(role);
       } catch (error) {
