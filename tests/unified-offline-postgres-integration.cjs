@@ -316,6 +316,26 @@ async function main() {
     assert.equal(concurrentReplay.json.alreadyRecorded, true);
     assert.deepEqual(concurrentReplay.json.receipt, checkin1.json.receipt);
 
+    const parentSnapshot = await call('/api/offline/snapshot', { token: roles.PARENT.token });
+    const studentSnapshot = await call('/api/offline/snapshot', { token: roles.STUDENT.token });
+    assert.deepEqual(parentSnapshot.json.data.parent.children.map(c => c.studentId), [roles.STUDENT.studentId]);
+    const parentEvents = parentSnapshot.json.data.parent.recentEvents;
+    assert.ok(parentEvents.length > 0, 'approved parent receives the recorded attendance');
+    assert.deepEqual(parentEvents.map(({ studentId, ...event }) => event),
+      studentSnapshot.json.data.student.recentAttendance.map(({ eventId, ...event }) => event));
+    const linkScope = [schoolA.schoolId, roles.PARENT.userId, roles.STUDENT.studentId];
+    await pool.query("UPDATE parent_student_links SET status='REVOKED' WHERE school_id=$1 AND parent_user_id=$2 AND student_id=$3", linkScope);
+    try {
+      const revoked = await call('/api/offline/snapshot', {
+        token: roles.PARENT.token, headers: { 'If-None-Match': parentSnapshot.json.etag }
+      });
+      assert.equal(revoked.status, 200, 'a revoked link invalidates the earlier conditional snapshot');
+      assert.deepEqual(revoked.json.data.parent.children, []);
+      assert.deepEqual(revoked.json.data.parent.recentEvents, []);
+    } finally {
+      await pool.query("UPDATE parent_student_links SET status='APPROVED' WHERE school_id=$1 AND parent_user_id=$2 AND student_id=$3", linkScope);
+    }
+
     // A committed receipt still requires a valid signature from the current issuer.
     const rotatedSigner = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
     try {

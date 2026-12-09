@@ -487,6 +487,9 @@ test('offline snapshot keeps ARAL available for attendance scheduling while excl
           rowCount: 2
         };
       }
+      if (sql.includes('WITH learners AS MATERIALIZED')) {
+        return { rows: [{ rawKey: 'Grade 8||Abueva', students: [{ studentId: 'STU-1', fullName: 'DELA CRUZ, JUAN' }] }], rowCount: 1 };
+      }
       if (sql.includes('FROM student_enrollments')) return { rows: [{ id: 'STU-1', name: 'DELA CRUZ, JUAN', sex: 'MALE' }], rowCount: 1 };
       if (sql.includes('FROM jhs_grading_rules')) return { rows: [], rowCount: 0 };
       if (sql.includes('FROM jhs_class_records')) return { rows: [], rowCount: 0 };

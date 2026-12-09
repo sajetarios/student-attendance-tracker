@@ -6,6 +6,7 @@
 // - POST /api/class-qr/offline-grant     (server-signed bounded offline Teacher Class QR grant)
 // - POST /api/class-qr/offline-check-in  (authoritative Student offline QR check-in with cryptographic & policy checks)
 const crypto = require('node:crypto');
+const { types } = require('pg');
 const { receiptProof } = require('./offline-receipt');
 const {
   issueOfflineClassQrGrant,
@@ -502,10 +503,10 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         const rosterMeta = {};
         const uniqueLearnerIds = new Set();
         const qrSelect = canIncludeQrToken ? ', s.qr_token AS "qrToken"' : '';
-        for (const { gradeLevel: gl, section: sec, rawKey } of sectionEntries.values()) {
-          const gradeWide = !sec;
-          const students = await pool.query(
-            `SELECT s.student_id AS "studentId", s.full_name AS "fullName",
+        if (sectionEntries.size) {
+          const studentsBySection = await pool.query(
+            `WITH learners AS MATERIALIZED (
+               SELECT s.student_id AS "studentId", s.full_name AS "fullName",
                     s.last_name AS "lastName", s.first_name AS "firstName", s.middle_name AS "middleName",
                     COALESCE(ae.grade_level, s.grade_level) AS "gradeLevel",
                     COALESCE(ae.section, s.section) AS section,
@@ -519,26 +520,36 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                ORDER BY en.created_at DESC LIMIT 1
              ) ae ON TRUE
              WHERE s.school_id=$1 AND s.active=TRUE AND s.archived_at IS NULL
-               AND (
-                 LOWER(BTRIM(COALESCE(ae.grade_level, s.grade_level))) = LOWER(BTRIM($2))
-                 OR regexp_replace(LOWER(BTRIM(COALESCE(ae.grade_level, s.grade_level))), '^grade\\s*', '') = regexp_replace(LOWER(BTRIM($2)), '^grade\\s*', '')
-               )
-               ${gradeWide ? '' : `AND (
-                 LOWER(BTRIM(COALESCE(ae.section, s.section))) = LOWER(BTRIM($3))
-                 OR regexp_replace(LOWER(BTRIM(COALESCE(ae.section, s.section))), '[\\s._-]+', '', 'g') = regexp_replace(LOWER(BTRIM($3)), '[\\s._-]+', '', 'g')
-               )`}
-             ORDER BY COALESCE(NULLIF(s.last_name,''), s.full_name), COALESCE(NULLIF(s.first_name,''), s.full_name), s.student_id
-             LIMIT 1000`,
-            gradeWide ? [actor.schoolId, String(gl)] : [actor.schoolId, String(gl), sec]
+             )
+             SELECT wanted."rawKey", COALESCE(roster.students, '[]'::json) AS students
+             FROM ROWS FROM (jsonb_to_recordset($2::jsonb) AS ("rawKey" text, "gradeLevel" text, section text))
+             WITH ORDINALITY AS wanted
+             CROSS JOIN LATERAL (
+               SELECT json_agg(member) AS students FROM (
+                 SELECT learner.* FROM learners learner
+                 WHERE regexp_replace(LOWER(BTRIM(learner."gradeLevel")), '^grade\\s*', '') =
+                       regexp_replace(LOWER(BTRIM(wanted."gradeLevel")), '^grade\\s*', '')
+                   AND (wanted.section='' OR
+                        regexp_replace(LOWER(BTRIM(learner.section)), '[\\s._-]+', '', 'g') =
+                        regexp_replace(LOWER(BTRIM(wanted.section)), '[\\s._-]+', '', 'g'))
+                 ORDER BY COALESCE(NULLIF(learner."lastName",''), learner."fullName"),
+                          COALESCE(NULLIF(learner."firstName",''), learner."fullName"), learner."studentId"
+                 LIMIT 1000
+               ) member
+             ) roster
+             ORDER BY wanted.ordinality`,
+            [actor.schoolId, JSON.stringify([...sectionEntries.values()])]
           );
-          rosters[rawKey] = students.rows;
-          rosterMeta[rawKey] = {
-            provisioned: true,
-            enrolledCount: students.rows.length,
-            genuinelyEmpty: students.rows.length === 0,
-            gradeWide
-          };
-          for (const st of students.rows) uniqueLearnerIds.add(st.studentId);
+          for (const { rawKey, students } of studentsBySection.rows) {
+            rosters[rawKey] = students;
+            rosterMeta[rawKey] = {
+              provisioned: true,
+              enrolledCount: students.length,
+              genuinelyEmpty: students.length === 0,
+              gradeWide: !sectionEntries.get(rawKey).section
+            };
+            for (const st of students) uniqueLearnerIds.add(st.studentId);
+          }
         }
         let marks = [], finalizations = [], qrMarks = [];
         if (periodIds.length) {
@@ -818,8 +829,11 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
           offlineQrIssuerPublicKey: issuerPublicKeyJwk()
         };
       } else if (actor.role === 'PARENT') {
-        const children = await pool.query(
-          `SELECT s.student_id AS "studentId", s.full_name AS "fullName",
+        // Use one statement snapshot for the approved links and their attendance.
+        // A concurrently revoked link must never be used for a second read.
+        const parent = await pool.query(
+          `WITH children AS (
+             SELECT s.student_id AS "studentId", s.full_name AS "fullName",
                   COALESCE(ae.grade_level, s.grade_level) AS "gradeLevel",
                   COALESCE(ae.section, s.section) AS section,
                   l.relationship,
@@ -836,28 +850,31 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
              ORDER BY en.created_at DESC LIMIT 1
            ) ae ON TRUE
            WHERE l.school_id=$1 AND l.parent_user_id=$2 AND l.status='APPROVED'
-           ORDER BY s.full_name LIMIT 20`,
-          [actor.schoolId, actor.accountId, today]
-        );
-        const childIds = children.rows.map(c => c.studentId);
-        let events = [];
-        if (childIds.length) {
-          const ev = await pool.query(
-            `SELECT e.student_id AS "studentId", e.attendance_scope AS scope, e.event_type AS "eventType",
+           ORDER BY s.full_name, s.student_id LIMIT 20
+           ), events AS (
+             SELECT e.student_id AS "studentId", e.attendance_scope AS scope, e.event_type AS "eventType",
                     e.school_date AS "schoolDate", e.occurred_at_device AS "occurredAt",
                     e.late, p.subject_name AS "subjectName", p.period_name AS "periodName"
              FROM attendance_events e
+             JOIN children c ON c."studentId"=e.student_id
              LEFT JOIN class_periods p ON p.school_id=e.school_id AND p.period_id=e.period_id
-             WHERE e.school_id=$1 AND e.student_id = ANY($2::text[]) AND e.sync_status='ACCEPTED'
-             ORDER BY e.occurred_at_device DESC LIMIT 60`,
-            [actor.schoolId, childIds]
-          );
-          events = ev.rows;
-        }
+             WHERE e.school_id=$1 AND e.sync_status='ACCEPTED'
+             ORDER BY e.occurred_at_device DESC, e.event_id LIMIT 60
+           )
+           SELECT COALESCE((SELECT json_agg(children) FROM children), '[]'::json) AS children,
+                  COALESCE((SELECT json_agg(events) FROM events), '[]'::json) AS events`,
+          [actor.schoolId, actor.accountId, today]
+        );
+        const { children, events } = parent.rows[0];
+        const parseDate = types.getTypeParser(types.builtins.DATE);
         data.parent = {
           displayName: req.auth.displayName || 'Parent',
-          children: children.rows,
-          recentEvents: events
+          children,
+          recentEvents: events.map(event => ({
+            ...event,
+            schoolDate: parseDate(event.schoolDate),
+            occurredAt: new Date(event.occurredAt)
+          }))
         };
       } else if (actor.role === 'DEPARTMENT_HEAD') {
         const dept = actor.departmentId ? await pool.query(
@@ -988,23 +1005,21 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
              (SELECT COUNT(*)::int FROM students WHERE school_id=$1 AND active=TRUE) AS "activeStudents",
              (SELECT COUNT(*)::int FROM school_users WHERE school_id=$1 AND active=TRUE AND role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL','GATE_KEEPER')) AS "activeStaff",
              (SELECT COUNT(DISTINCT student_id)::int FROM attendance_events WHERE school_id=$1 AND school_date=$2::date AND sync_status='ACCEPTED') AS "learnersSeenToday",
-             (SELECT COUNT(*)::int FROM school_departments WHERE school_id=$1 AND active=TRUE) AS "activeDepartments"`,
+             (SELECT COUNT(*)::int FROM school_departments WHERE school_id=$1 AND active=TRUE) AS "activeDepartments",
+             COALESCE((SELECT json_agg(departments) FROM (
+               SELECT d.department_id AS "departmentId", d.department_name AS "departmentName",
+                      COUNT(su.user_id)::int AS "staffCount"
+               FROM school_departments d
+               LEFT JOIN school_users su ON su.school_id=d.school_id AND su.department_id=d.department_id AND su.active=TRUE
+               WHERE d.school_id=$1 AND d.active=TRUE
+               GROUP BY d.department_id, d.department_name
+               ORDER BY d.department_name, d.department_id LIMIT 100
+             ) departments), '[]'::json) AS departments`,
           [actor.schoolId, today]
-        );
-        const depts = await pool.query(
-          `SELECT d.department_id AS "departmentId", d.department_name AS "departmentName",
-                  COUNT(su.user_id)::int AS "staffCount"
-           FROM school_departments d
-           LEFT JOIN school_users su ON su.school_id=d.school_id AND su.department_id=d.department_id AND su.active=TRUE
-           WHERE d.school_id=$1 AND d.active=TRUE
-           GROUP BY d.department_id, d.department_name
-           ORDER BY d.department_name LIMIT 100`,
-          [actor.schoolId]
         );
         data.principal = {
           displayName: req.auth.displayName || 'Principal',
-          ...(summary.rows[0] || {}),
-          departments: depts.rows
+          ...summary.rows[0]
         };
       }
 

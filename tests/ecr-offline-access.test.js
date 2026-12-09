@@ -41,8 +41,11 @@ test('backend /api/offline/snapshot provisions complete teacher and department h
       if (sql.includes('FROM class_adviser_assignments') && !sql.includes('class_periods')) {
         return { rows: [{ gradeLevel: 'Grade 8', section: 'Abueva' }], rowCount: 1 };
       }
-      if (sql.includes('FROM students s') && sql.includes('student_enrollments en')) {
-        return { rows: [{ studentId: 'STU-1', fullName: 'DELA CRUZ, JUAN', gradeLevel: 'Grade 8', section: 'Abueva', sex: 'MALE', active: true, hasPhoto: false }], rowCount: 1 };
+      if (sql.includes('WITH learners AS MATERIALIZED')) {
+        assert.equal(params[0], schoolId);
+        assert.deepEqual(JSON.parse(params[1]), [{ gradeLevel: 'Grade 8', section: 'Abueva', rawKey: 'Grade 8||Abueva' }]);
+        const students = [{ studentId: 'STU-1', fullName: 'DELA CRUZ, JUAN', gradeLevel: 'Grade 8', section: 'Abueva', sex: 'MALE', active: true, hasPhoto: false }];
+        return { rows: [{ rawKey: 'Grade 8||Abueva', students }], rowCount: 1 };
       }
       if (sql.includes('FROM school_years')) {
         return { rows: [{ id: yearId, label: '2026-2027', start: 2026 }], rowCount: 1 };
