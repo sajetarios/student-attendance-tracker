@@ -36,8 +36,8 @@ test('teacher questions do not reveal restricted settings or assignment guidance
   assert.equal(topics.match('assign teacher','TEACHER'),null);
   assert.equal(topics.match('school settings','SCHOOL_ADMIN').id,'school-settings');
   assert.equal(topics.match('assign teacher','DEPARTMENT_HEAD').id,'teacher-assignment');
-  assert.deepEqual(topics.forRole('STUDENT').map(topic=>topic.id),['workspace-student']);
-  assert.deepEqual(topics.forRole('PARENT').map(topic=>topic.id),['workspace-parent']);
+  assert.deepEqual(topics.forRole('STUDENT').map(topic=>topic.id),['workspace-student','student-qr-confirm']);
+  assert.deepEqual(topics.forRole('PARENT').map(topic=>topic.id),['workspace-parent','parent-grade-acknowledgement']);
 });
 test('guide has no autonomous record write operations or hardcoded privileged URLs',()=>{
   assert.match(client,/window\.attendigoStaffIdentity\.then\(identity=>init\(identity\)\)/);
@@ -76,9 +76,9 @@ test('AI endpoint is disabled until explicitly configured and is authenticated',
   };
   await get[1]({auth:{type:'STUDENT',role:'STUDENT'}},res);
   assert.equal(status.body.aiEnabled,false);
-  assert.deepEqual(status.body.activeIds,['workspace-student']);
+  assert.deepEqual(status.body.activeIds,['workspace-student','student-qr-confirm']);
   await get[1]({auth:{type:'SCHOOL_USER',role:'PARENT'}},res);
-  assert.deepEqual(status.body.activeIds,['workspace-parent']);
+  assert.deepEqual(status.body.activeIds,['workspace-parent','parent-grade-acknowledgement']);
   get[1]({auth:{type:'DEVICE',role:'STUDENT'}},res);
   assert.equal(status.code,403);
   const platform=registered.get.get('/api/platform/help/config');

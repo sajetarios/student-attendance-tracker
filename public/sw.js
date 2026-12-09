@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v577-consolidated-assurance";
+const CACHE = "attendigo-v578-current-help-workflows";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -133,8 +133,8 @@ const SHELL = [
   "/attendigo-metric-icons.css?v=2",
   "/classroom-live-activities.js?v=7",
   "/classroom-live-activities.css?v=3",
-  "/attendigo-help-topics.js?v=11",
-  "/attendigo-help-guide.js?v=11",
+  "/attendigo-help-topics.js?v=12",
+  "/attendigo-help-guide.js?v=12",
   "/platform-help-center.js?v=2",
   "/attendigo-help.css?v=9",
   "/staff-leave-ui.js?v=18",
@@ -279,7 +279,7 @@ const SHELL = [
   "/platform-plans-ui.js?v=9",
   "/platform-school-health.js?v=2",
   "/jhs-grade-policy.js?v=aral-unified-1",
-  "/jhs-ecr-ui.js?v=aral-unified-3",
+  "/jhs-ecr-ui.js?v=aral-unified-4",
   "/jhs-ecr-portal.css?v=7",
   "/jhs-ecr-register.css?v=20"
 ];

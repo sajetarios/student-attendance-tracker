@@ -74,3 +74,24 @@ test('SF1 guide remains verified against its scoped workflow, not unrelated shar
  assert.equal(scopedSource('sf1-import','auth-middleware.js',auth),scopedSource('sf1-import','auth-middleware.js',auth.replace('Platform authentication required.','Platform sign-in required.')));
  assert.notEqual(scopedSource('sf1-import','auth-middleware.js',auth),scopedSource('sf1-import','auth-middleware.js',auth.replace('Authentication required.','School sign-in required.')));
 });
+
+
+test('reviewed module journeys use current role boundaries and exact source contracts',()=>{
+ const guides=inventory.filter(t=>t.workflow);
+ assert.equal(guides.length,19);
+ for(const topic of guides){
+  assert.ok(topic.valid,topic.id);
+  assert.equal(statusFor(topic,defaultPolicy()),'active',topic.id);
+  for(const role of topic.roles)assert.ok(catalog.tourPlan(topic.id,role).length>1,topic.id+' '+role);
+  const unauthorized=['TEACHER','SCHOOL_ADMIN','PRINCIPAL','DEPARTMENT_HEAD','STUDENT','PARENT','GATEKEEPER','SUPER_ADMIN'].find(role=>!topic.roles.includes(role));
+  if(unauthorized)assert.deepEqual(catalog.tourPlan(topic.id,unauthorized),[]);
+  assert.equal(statusFor({...topic,reviewed:false,fingerprint:'changed'},defaultPolicy()),'review');
+ }
+ assert.equal(catalog.match('How do I approve leave?','PRINCIPAL')?.id,'principal-leave-decision');
+ assert.equal(catalog.match('How do I approve leave?','TEACHER'),null);
+ assert.equal(catalog.match('Leave approvals','SCHOOL_ADMIN')?.id,'admin-leave-records');
+ assert.equal(catalog.match('Leave approvals','DEPARTMENT_HEAD')?.id,'leave-approvals');
+ assert.match(catalog.answer('class attendance','TEACHER').steps.join(' '),/learners scan the teacher/);
+ assert.equal(catalog.match('E-Class Record','TEACHER')?.id,'teacher-ecr-assessments');
+ assert.equal(catalog.match('SF9','TEACHER')?.id,'teacher-sf9-report');
+});
