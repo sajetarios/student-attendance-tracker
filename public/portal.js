@@ -746,6 +746,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if ($('studentAccountsNav')) $('studentAccountsNav').hidden = true; // Account requests now live inside My Students.
     if ($('adminStudentAccountsNav')) $('adminStudentAccountsNav').hidden = true; // Portal accounts now live inside Students.
     if ($('requestsApprovalsNav')) $('requestsApprovalsNav').hidden = !admin;
+    if ($('principalSdoRequestsNav')) $('principalSdoRequestsNav').hidden = !admin;
     if ($('studentsNav')) {
       $('studentsNav').hidden = !(admin || departmentHead || teacher || gateKeeper);
       if ($('showStudentForm')) $('showStudentForm').hidden = departmentHead || gateKeeper;
