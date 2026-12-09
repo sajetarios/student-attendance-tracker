@@ -3,7 +3,15 @@
   const root = document.getElementById('parentsView'); if (!root) return; const $ = id => root.querySelector('#' + id); const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
   async function api(url, options={}) { const headers = new Headers(options.headers||{});  if(options.body) headers.set('Content-Type','application/json'); const r=await fetch(url,{...options,headers,cache:'no-store'}); const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.error||`Request failed (${r.status})`); return d; }
-  async function init(){ const me=await api('/api/auth/me'); if(me.user.role!=='SCHOOL_ADMIN') return; /* Parent Management is admin-only; do not redirect other staff roles back to this same portal. */ await Promise.all([load(),loadSubjectNotificationSetting()]); }
+  let refreshInFlight;
+  async function refreshWorkspace() {
+    const user = await window.attendigoStaffIdentity;
+    if (user?.role !== 'SCHOOL_ADMIN' || root.hidden) return;
+    if (!refreshInFlight) {
+      refreshInFlight = Promise.all([load(),loadSubjectNotificationSetting()]).finally(()=>{refreshInFlight=null;});
+    }
+    return refreshInFlight;
+  }
 
   async function loadSubjectNotificationSetting() {
     const feedback=$('parentSubjectNoticeFeedback'), save=$('parentSubjectNoticeSave');
@@ -48,15 +56,18 @@
     const verified=parents.filter(x=>x.active && (x.children||[]).some(c=>c.status==='APPROVED')).length;
     const inactive=parents.filter(x=>!x.active).length;
     [['statTotal',parents.length],['statVerified',verified],['statPending',registrations.length],['statInactive',inactive],['tabAll',parents.length],['tabVerified',verified],['tabPending',registrations.length],['tabInactive',inactive]].forEach(([id,n])=>{const el=$(id);if(el)el.textContent=count(n)});
-    const q=($('parentSearch')?.value||'').toLowerCase().trim();const status=$('parentStatusFilter')?.value||'all';
-    root.querySelectorAll('#parentRows tr').forEach((tr,i)=>{const x=parents[i];if(!x)return;const verified=x.active&&(x.children||[]).some(c=>c.status==='APPROVED');const match=[x.displayName,x.username,x.mobile,...(x.children||[]).flatMap(c=>[c.fullName,c.studentId])].join(' ').toLowerCase().includes(q);tr.hidden=!(match&&(currentTab==='all'||currentTab==='verified'&&verified||currentTab==='inactive'&&!x.active)&&(status==='all'||status==='verified'&&verified||status==='inactive'&&!x.active));tr.querySelectorAll('td').forEach((td,j)=>td.dataset.label=['Parent','Mobile','Linked students','Status','Actions'][j]);});
+    const q=($('parentSearch')?.value||'').toLowerCase().trim();
+    root.querySelectorAll('#parentRows tr').forEach((tr,i)=>{const x=parents[i];if(!x)return;const verified=x.active&&(x.children||[]).some(c=>c.status==='APPROVED');const match=[x.displayName,x.username,x.mobile,...(x.children||[]).flatMap(c=>[c.fullName,c.studentId])].join(' ').toLowerCase().includes(q);tr.hidden=!(match&&(currentTab==='all'||currentTab==='verified'&&verified||currentTab==='inactive'&&!x.active));tr.querySelectorAll('td').forEach((td,j)=>td.dataset.label=['Parent','Mobile','Linked students','Status','Actions'][j]);});
     root.querySelectorAll('#pendingRows tr').forEach((tr,i)=>{const x=registrations[i];if(!x)return;tr.hidden=!([x.displayName,x.username,x.mobile,x.studentName,x.studentId].join(' ').toLowerCase().includes(q));tr.querySelectorAll('td').forEach((td,j)=>td.dataset.label=['Parent','Student','Submitted','Decision'][j]);});
-    $('pendingPanel').hidden=currentTab!=='pending';$('accountsPanel').hidden=currentTab==='pending';root.querySelectorAll('.parent-tab').forEach(b=>{const active=b.dataset.tab===currentTab;b.classList.toggle('selected',active);b.setAttribute('aria-selected',String(active));});
+    $('pendingPanel').hidden=currentTab!=='pending';$('accountsPanel').hidden=currentTab==='pending';root.querySelectorAll('.parent-tab').forEach(b=>{const active=b.dataset.tab===currentTab;b.classList.toggle('selected',active);b.setAttribute('aria-pressed',String(active));});
+    const rows = root.querySelectorAll(currentTab==='pending'?'#pendingRows tr':'#parentRows tr');
+    $('parentSearchFeedback').textContent = rows.length && [...rows].every(row=>row.hidden) ? 'No matches. Clear the search or choose another category.' : '';
   }
   async function load(){ try { const [p,r]=await Promise.all([api('/api/parents'),api('/api/parents/registrations')]);
     lastParents=p.parents||[];lastRegistrations=r.registrations||[];
     $('pendingRows').innerHTML=r.registrations.length?r.registrations.map(x=>`<tr><td><strong>${esc(x.displayName)}</strong><small class="table-subtext">${esc(x.username)} · ${esc(x.mobile)}</small></td><td>${esc(x.studentName)}<small class="table-subtext">${esc(x.studentId)} · ${esc(x.gradeLevel)} ${esc(x.section)}</small></td><td>${new Date(x.createdAt).toLocaleDateString('en-PH')}</td><td><div class="action-row"><button class="primary-button small-btn" data-approve="${esc(x.userId)}">Approve</button><button class="outline-button small-btn" data-reject="${esc(x.userId)}">Reject</button></div></td></tr>`).join(''):'<tr><td colspan="4" class="empty-cell">No pending registrations.</td></tr>';
     $('parentRows').innerHTML=p.parents.length?p.parents.map(x=>`<tr><td><strong>${esc(x.displayName)}</strong><small class="table-subtext">${esc(x.username)}</small></td><td>${esc(x.mobile||'—')}</td><td>${(x.children||[]).map(c=>`<div><strong>${esc(c.fullName||c.studentId)}</strong><small class="table-subtext">${esc(c.studentId)} · ${esc(c.relationship)} · ${esc(c.status)}</small>${c.status==='APPROVED'?`<button class="outline-button small-btn" data-unlink="${esc(x.userId)}" data-student="${esc(c.studentId)}">Revoke link</button>`:''}</div>`).join('')||'No linked children'}</td><td><span class="account-status ${x.active?'active':'inactive'}">${x.active?'Active':'Inactive'}</span></td><td><div class="action-row"><button class="outline-button small-btn" data-toggle="${esc(x.userId)}" data-active="${x.active?'false':'true'}">${x.active?'Deactivate':'Reactivate'}</button><button class="outline-button small-btn" data-link="${esc(x.userId)}">Link another child</button></div></td></tr>`).join(''):'<tr><td colspan="5" class="empty-cell">No parent accounts yet.</td></tr>';
+    $('pageFeedback').textContent='';$('pageFeedback').className='form-feedback';
     decorate();
   }catch(e){$('pageFeedback').textContent=e.message;$('pageFeedback').className='form-feedback error';}}
   $('createForm').addEventListener('submit',async e=>{e.preventDefault();$('createButton').disabled=true;try{await api('/api/parents',{method:'POST',body:JSON.stringify({username:$('username').value.trim(),displayName:$('displayName').value.trim(),mobile:$('mobile').value.trim(),studentId:$('studentId').value.trim(),relationship:$('relationship').value,password:$('password').value})});$('createForm').reset();$('createFeedback').textContent='Parent account created and child relationship approved.';await load();}catch(err){$('createFeedback').textContent=err.message;$('createFeedback').className='form-feedback error';}finally{$('createButton').disabled=false;}});
@@ -64,6 +75,8 @@
   $('openCreate').addEventListener('click',()=>{const panel=$('createPanel');panel.hidden=false;panel.scrollIntoView({behavior:'smooth',block:'start'});$('username').focus({preventScroll:true});});
   $('closeCreate').addEventListener('click',()=>{$('createPanel').hidden=true;});
   root.querySelectorAll('.parent-tab').forEach(b=>b.addEventListener('click',()=>{currentTab=b.dataset.tab;decorate();}));
-  $('parentSearch').addEventListener('input',decorate);$('parentStatusFilter').addEventListener('change',decorate);
-  $('parentRefreshButton').addEventListener('click',load);init().catch(e=>{ $('pageFeedback').textContent=e.message; $('pageFeedback').className='form-feedback error'; });
+  $('parentSearch').addEventListener('input',decorate);
+  $('parentRefreshButton').addEventListener('click',refreshWorkspace);
+  root.addEventListener('parent:open',refreshWorkspace);
+  if (!root.hidden) void refreshWorkspace();
 })();
