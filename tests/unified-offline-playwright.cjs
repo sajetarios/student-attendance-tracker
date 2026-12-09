@@ -114,6 +114,11 @@ async function main() {
   const gatekeeper = await mkStaff('GATE_KEEPER', 'pw_gate_' + tag);
   const parent = await mkStaff('PARENT', 'pw_parent_' + tag);
 
+  const adminOb = (await pool.query(`INSERT INTO staff_official_business_requests
+    (school_id,staff_user_id,department_id,purpose,destination,starts_at,ends_at,status)
+    VALUES($1,$2,$3,'Synthetic personal OB','School division office',NOW()+interval '60 days',NOW()+interval '60 days 1 hour','PENDING_ADMIN')
+    RETURNING request_id`,[schoolId,schoolAdmin.userId,deptId])).rows[0].request_id;
+
   // Enroll student with "Grade 7" while Period uses "7" to prove normalized grade matching works end-to-end!
   const studentId = 'PWSTU-' + tag;
   const studentQr = crypto.randomUUID();
@@ -507,6 +512,21 @@ async function main() {
         const schedule = await (await page.request.get(origin + '/api/class-qr/today')).json();
         const notDue = schedule.classes.filter(period => period.registerStatus === 'NOT_DUE').length;
         assert.equal(await page.locator('#adminNotDueCount').textContent(), String(notDue));
+        assert.equal(await page.locator('#schedulesNav .nav-label').textContent(), 'School Timetable');
+        const obApi = origin + '/api/staff-attendance/official-business';
+        const personalOb = await page.request.get(obApi + '?scope=department');
+        assert.equal(personalOb.status(), 200);
+        const payload = await personalOb.json();
+        assert.equal(payload.requests.length, 1);
+        assert.equal(payload.requests[0].requestId, adminOb);
+        assert.equal(Object.hasOwn(payload.requests[0], 'coverageSummary'), false);
+        assert.equal(Object.hasOwn(payload.summary, 'coverageRequired'), false);
+        assert.equal((await page.request.get(obApi + '/' + adminOb + '/coverage')).status(), 403);
+        assert.equal((await page.request.get(origin + '/api/gate/my-activity')).status(), 403);
+        await page.locator('#myGateAttendanceNav').evaluate(node => node.click());
+        await page.locator('#obList').getByText('Synthetic personal OB', {exact:true}).waitFor({state:'visible'});
+        assert.equal(await page.locator('#obSummaryGrid [data-ob-filter="coverage_required"]').count(), 0);
+        await page.locator('#dashboardNav').evaluate(node => node.click());
         assert.equal(await page.locator('#adminSardoDisclosure').isVisible(), true);
         const sardo = await page.request.get(origin + '/api/sardo');
         assert.equal(sardo.status(), 200);
@@ -558,6 +578,12 @@ async function main() {
       roleName: 'DEPARTMENT_HEAD',
       username: deptHead.username,
       expectedPath: '/portal.html',
+      waitExtraOnline: async page => {
+        await page.waitForFunction(() => /^\d+$/.test(document.getElementById('dhUncoveredClasses').textContent));
+        await page.locator('[data-dh-coverage-filter="UNCOVERED"]').click();
+        assert.equal(await page.locator('#departmentCoverageFilter').inputValue(), 'UNCOVERED');
+        assert.equal((await page.request.get(origin + '/api/sardo')).status(), 200);
+      },
       afterColdOffline: async page => {
         const title = await page.locator('#schoolTitle').textContent();
         assert.match(title, /Playwright Offline High School/);
@@ -727,6 +753,12 @@ async function main() {
       roleName: 'GATE_KEEPER',
       username: gatekeeper.username,
       expectedPath: '/portal.html',
+      waitExtraOnline: async page => {
+        const own = await page.request.get(origin + '/api/gate/my-activity?actorId=' + schoolAdmin.userId);
+        assert.equal(own.status(), 200);
+        assert.deepEqual(await own.json(), {schoolDate:today,learnerMovements:0,staffMovements:0});
+        await page.waitForFunction(() => document.getElementById('gateShiftStatus')?.textContent.includes('No accepted movements'));
+      },
       afterColdOffline: async page => {
         await page.locator('#nativeGateOfflineBadge').waitFor({ state: 'visible', timeout: 10000 });
         await page.fill('#nativeGateOfflineBadge', 'JHS:' + studentQr);

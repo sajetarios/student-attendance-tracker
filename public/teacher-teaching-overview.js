@@ -37,7 +37,7 @@
       '<button type="button" class="teacher-today-item" id="teacherTodayAttendance">',
       '<span class="teacher-today-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h4m-4 5 2 2 5-5"/></svg></span>',
       '<span class="teacher-today-copy"><strong>Attendance Requiring Attention</strong>',
-      '<small id="teacherTodayAttendanceValue">Checking verified records and this device…</small></span>',
+      '<small id="teacherTodayAttendanceValue">Checking today’s registers and device sync…</small></span>',
       '<span class="teacher-today-chevron" aria-hidden="true">›</span></button>',
       '<button type="button" class="teacher-today-item" id="teacherTodaySf2" hidden>',
       '<span class="teacher-today-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg></span>',
@@ -74,12 +74,15 @@
         };
       }catch{return {unknown:true,waiting:0};}
     }
+    const offline=()=>!navigator.onLine||window.__attendigoVerifiedSession?.offline===true||
+      window.AttendigoConnectivity?.getState?.()?.online===false;
     async function refresh(){
       const current=++requestNo;
       show('teacherTodayState','Checking');
 
       const queuePromise=localQueue();
       try{
+        if(offline())throw Error('Offline');
         const response=await fetch(API,{credentials:'same-origin',cache:'no-store'});
         if(!response.ok)throw Error('Overview temporarily unavailable');
         const data=await response.json();
@@ -96,12 +99,13 @@
             ' '+(next.section||'')+' · '+toTime(next.startTime)+'–'+toTime(next.endTime);
           show('teacherTodayScheduleValue',(next.inProgress?'In progress · ':'')+line);
         }else{
-          show('teacherTodayScheduleValue',data.scheduleMessage||'No upcoming assigned periods today.');
+          show('teacherTodayScheduleValue',data.scheduleMessage||'No remaining assigned periods today.');
         }
         const conflicts=Number(data.attendance?.verifiedConflictsToday||0);
         const unsigned=Number(data.attendance?.completedUnsignedToday||0);
         const local=await queuePromise;
         if(current!==requestNo||!card.isConnected)return;
+        if(offline())throw Error('Offline');
         const parts=[];
         if(conflicts>0)parts.push(conflicts+' QR/manual conflict'+(conflicts===1?'':'s'));
         if(unsigned>0)parts.push(unsigned+' completed register'+(unsigned===1?'':'s')+' awaiting sign-off');
@@ -126,9 +130,15 @@
         show('teacherTodayState','Updated');
       }catch{
         if(current!==requestNo||!card.isConnected)return;
-        show('teacherTodayState','Unavailable');
-        show('teacherTodayScheduleValue','Live timetable unavailable. Open My Timetable to verify.');
-        show('teacherTodayAttendanceValue','Unable to check verified records. Open Class Attendance to review.');
+        const local=await queuePromise;
+        if(current!==requestNo||!card.isConnected)return;
+        show('teacherTodayState',offline()?'Offline':'Unavailable');
+        show('teacherTodayScheduleValue','Live timetable unavailable. Open My Timetable for authorized records.');
+        show('teacherTodayAttendanceValue',local.waiting>0
+          ?local.waiting+' class items on this device awaiting sync'
+          :'Live register status unavailable.');
+        attentionTarget=local.waiting?'queue':'classAttendance';
+        attendance.disabled=local.waiting?!window.AttendigoOffline?.showQueue:!$('classAttendanceNav')||$('classAttendanceNav').hidden;
         sf2.hidden=true;
       }
     }
@@ -139,6 +149,8 @@
     };
     window.addEventListener('focus',retryIfVisible);
     window.addEventListener('online',retryIfVisible);
+    window.addEventListener('offline',retryIfVisible);
+    window.addEventListener('attendigo:connectivity-restored',retryIfVisible);
     document.addEventListener('visibilitychange',retryIfVisible);
     const dashboard=$('dashboardView');
     if(dashboard&&typeof MutationObserver!=='undefined'){

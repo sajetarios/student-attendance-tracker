@@ -22,7 +22,7 @@
     PARENT: '/parent-portal.html'
   });
   const teachingAssignmentViews = new Set(['students', 'studentAccounts', 'classAttendance', 'schedules', 'sf2']);
-  const onlineAdminViews = new Set(['academic', 'studentAccounts', 'parents', 'form48Reports', 'classQrMonitor', 'offlineScanReviews', 'cloudSync', 'schoolBranding']);
+  const onlineAdminViews = new Set(['academic', 'studentAccounts', 'parents', 'form48Reports', 'classQrMonitor', 'offlineScanReviews', 'cloudSync', 'schoolBranding', 'schedules']);
   const featureByView = Object.freeze({ planner: 'planner', schoolBranding: 'custom_branding' });
   const operationRoles = {
     'classQr.present': ['TEACHER'],
@@ -30,6 +30,7 @@
     'classQr.emergencyClose': ['SCHOOL_ADMIN'],
     'classAttendance.record': ['TEACHER'],
     'classroom.manage': ['TEACHER'],
+    'officialBusiness.coverageRead': ['TEACHER', 'DEPARTMENT_HEAD', 'PRINCIPAL'],
     'sardo.monitor': ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD'],
     'sardo.followup': ['DEPARTMENT_HEAD'],
     'planner.manageOwn': ['TEACHER', 'DEPARTMENT_HEAD'],

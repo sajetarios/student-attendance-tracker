@@ -80,9 +80,10 @@
   const m=/^Evidence reported:\s*([^|]+?)(?:\s*\|\s*Document reference:\s*(.*))?$/i.exec(raw);
   return m?{status:m[1].trim(),reference:(m[2]||'').trim()}:{status:'Reference provided',reference:raw};
  };
- const gateSummary=movements=>Array.isArray(movements)&&movements.length
-  ?movements.map(g=>(g.eventType==='TIME_OUT'?'Gate Out':'Gate In')+' '+date(g.occurredAt)).join(' · ')
-  :'No verified gate scans recorded on OB date(s)';
+ const gateSummary=(movements,unavailable=false)=>unavailable?'Gate evidence could not be verified.':
+  Array.isArray(movements)&&movements.length
+   ?movements.map(g=>(g.eventType==='TIME_OUT'?'Gate Out':'Gate In')+' '+date(g.occurredAt)).join(' · ')
+   :'No verified gate scans recorded on the OB dates';
  const coverageCategoryCopy=cat=>({
   UPCOMING_NEEDS_COVERAGE:['Unassigned','Assign an eligible department substitute before class starts.'],
   UNASSIGNED:['Unassigned','No substitute selected yet. Assign an eligible department substitute before class starts.'],
@@ -102,24 +103,25 @@
  async function init(user){
   if(!['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN'].includes(user?.role))return;
   const personalAdmin=user.role==='SCHOOL_ADMIN';
+  const canReadCoverage=window.AttendigoWorkspacePolicy.rolesForOperation('officialBusiness.coverageRead').includes(user.role);
   const dash=$(personalAdmin?'myGateAttendanceView':'officialBusinessView');if(!dash)return;
   const root=document.createElement('section');
   root.className='staff-lunch-panel staff-ob-panel';
-  root.setAttribute('aria-label','Official Business Management Center');
-  root.innerHTML=`<div class="section-toolbar"><div><h3>${personalAdmin?'My Official Business':'OB Management Center'}</h3>
-    <p>Department Heads recommend teacher requests; the Principal authorizes official business, affected class coverage is managed separately, and verified completions reconcile DTR records.</p></div>
+  root.setAttribute('aria-label',personalAdmin?'My Official Business':'Official Business requests');
+  root.innerHTML=`<div class="section-toolbar"><div><h3>${personalAdmin?'My Official Business':'Official Business requests'}</h3>
+    <p>${personalAdmin?'Track your own requests, Principal decisions and completion reports.':'Review requests and reported completions in the selected scope.'}</p></div>
     <button type="button" class="outline-button" id="obRefresh">Refresh</button></div>
     <div id="obScopeTabs" class="coverage-tabs" role="tablist" aria-label="Official Business request scope" hidden>
       <button type="button" class="coverage-tab" id="obMineTab" role="tab" aria-selected="false" aria-controls="obList">My OB Requests</button>
       <button type="button" class="coverage-tab is-active" id="obDepartmentTab" role="tab" aria-selected="true" aria-controls="obList">Department OB Requests</button>
     </div>
-    <div id="obSummaryGrid" class="ob-summary-grid" role="group" aria-label="Official Business status indicators">
-      <button type="button" class="ob-summary-card" data-ob-filter="pending_authorization" data-tone="auth" aria-pressed="false"><span>Pending authorization</span><strong id="obCountAuth">0</strong></button>
-      <button type="button" class="ob-summary-card" data-ob-filter="pending_recommendation" data-tone="rec" aria-pressed="false"><span>Pending recommendation</span><strong id="obCountRec">0</strong></button>
-      <button type="button" class="ob-summary-card" data-ob-filter="pending_completion" data-tone="comp" aria-pressed="false"><span>Pending completion verification</span><strong id="obCountComp">0</strong></button>
-      <button type="button" class="ob-summary-card" data-ob-filter="coverage_required" data-tone="coverage" aria-pressed="false"><span>Class coverage required</span><strong id="obCountCoverage">0</strong></button>
-      <button type="button" class="ob-summary-card" data-ob-filter="needs_resolution" data-tone="conflict" aria-pressed="false"><span>Schedule conflict</span><strong id="obCountConflict">0</strong></button>
-      <button type="button" class="ob-summary-card" data-ob-filter="completed" data-tone="done" aria-pressed="false"><span>Completed requests</span><strong id="obCountDone">0</strong></button>
+    <div id="obSummaryGrid" class="ob-summary-grid" role="group" hidden aria-label="Official Business status indicators">
+      <button type="button" class="ob-summary-card" data-ob-filter="pending_authorization" data-tone="auth" aria-pressed="false"><span>Awaiting Principal authorization</span><strong id="obCountAuth">—</strong></button>
+      <button type="button" class="ob-summary-card" data-ob-filter="pending_recommendation" data-tone="rec" aria-pressed="false"><span>Awaiting Department Head review</span><strong id="obCountRec">—</strong></button>
+      <button type="button" class="ob-summary-card" data-ob-filter="pending_completion" data-tone="comp" aria-pressed="false"><span>Awaiting Principal completion verification</span><strong id="obCountComp">—</strong></button>
+${canReadCoverage?`      <button type="button" class="ob-summary-card" data-ob-filter="coverage_required" data-tone="coverage" aria-pressed="false"><span>Requests with unresolved class coverage</span><strong id="obCountCoverage">—</strong></button>`:''}
+      <button type="button" class="ob-summary-card" data-ob-filter="needs_resolution" data-tone="conflict" aria-pressed="false"><span>Conflicts or returned completions</span><strong id="obCountConflict">—</strong></button>
+      <button type="button" class="ob-summary-card" data-ob-filter="completed" data-tone="done" aria-pressed="false"><span>Verified completions</span><strong id="obCountDone">—</strong></button>
     </div>
     <details id="obNew"><summary>Submit My Official Business request</summary>
       <form id="obForm" class="staff-ob-form">
@@ -134,7 +136,7 @@
     </details>
     <div class="staff-ob-filters">
       <label>Search requests<input id="obSearch" type="search" placeholder="Name, purpose, destination or date" autocomplete="off"></label>
-      <label>Status<select id="obFilter"><option value="all">All requests</option><option value="pending">All pending</option><option value="pending_recommendation">Pending recommendation</option><option value="pending_authorization">Pending authorization</option><option value="pending_completion">Pending completion verification</option><option value="coverage_required">Class coverage required</option><option value="needs_resolution">Schedule conflict</option><option value="approved">Approved</option><option value="completed">Completed</option><option value="closed">Disapproved / cancelled</option></select></label>
+      <label>Status<select id="obFilter"><option value="all">All requests</option><option value="pending">All pending</option><option value="pending_recommendation">Pending recommendation</option><option value="pending_authorization">Pending authorization</option><option value="pending_completion">Pending completion verification</option>${canReadCoverage?'<option value="coverage_required">Unresolved class coverage</option>':''}<option value="needs_resolution">Conflicts or returned completions</option><option value="approved">Approved</option><option value="completed">Completed</option><option value="closed">Disapproved / cancelled</option></select></label>
     </div>
     <p id="obStatus" role="status" aria-live="polite" class="staff-lunch-status">Loading requests…</p>
     <div id="obBannerHost"></div>
@@ -148,15 +150,10 @@
   let entries=[],page=0;
   let pendingAutoExpandFilter=null;
   const search=$('obSearch'),filter=$('obFilter'),pager=$('obPager');
-  function syncSummaryCards(summary){
-   const counts=summary||{
-    pendingAuthorization:entries.filter(({ob})=>matchesOb(ob,'pending_authorization','')).length,
-    pendingRecommendation:entries.filter(({ob})=>matchesOb(ob,'pending_recommendation','')).length,
-    pendingCompletion:entries.filter(({ob})=>matchesOb(ob,'pending_completion','')).length,
-    coverageRequired:entries.filter(({ob})=>matchesOb(ob,'coverage_required','')).length,
-    needsResolution:entries.filter(({ob})=>matchesOb(ob,'needs_resolution','')).length,
-    completed:entries.filter(({ob})=>matchesOb(ob,'completed','')).length
-   };
+  let verifiedSummary=null;
+  function syncSummaryCards(){
+   const counts=verifiedSummary||{};
+   $('obSummaryGrid').hidden=!verifiedSummary||entries.length===0;
    const map={
     pending_authorization:['obCountAuth',counts.pendingAuthorization],
     pending_recommendation:['obCountRec',counts.pendingRecommendation],
@@ -166,13 +163,14 @@
     completed:['obCountDone',counts.completed]
    };
    for(const [key,[id,val]] of Object.entries(map)){
-    const el=$(id);if(el)el.textContent=String(Number(val||0));
+    const el=$(id);if(el)el.textContent=Number.isSafeInteger(val)?String(val):'Unavailable';
     const btn=root.querySelector('#obSummaryGrid [data-ob-filter="'+key+'"]');
     if(btn){
      const active=filter.value===key;
      btn.classList.toggle('is-active',active);
      btn.setAttribute('aria-pressed',String(active));
-     btn.classList.toggle('has-items',Number(val||0)>0);
+     btn.disabled=!Number.isSafeInteger(val)||val===0;
+     btn.classList.toggle('has-items',val>0);
     }
    }
   }
@@ -199,6 +197,7 @@
    btn.addEventListener('click',()=>{
     const key=btn.dataset.obFilter;
     filter.value=filter.value===key?'all':key;
+    search.value='';
     page=0;
     pendingAutoExpandFilter=filter.value==='coverage_required'||filter.value==='needs_resolution'?filter.value:null;
     renderPage();
@@ -239,24 +238,36 @@
     approvals.closest('.nav-group')?.removeAttribute('hidden');
    }
   }
+  const online=()=>navigator.onLine&&!window.__attendigoVerifiedSession?.offline&&window.AttendigoConnectivity?.getState?.()?.online!==false;
+  function clearRecords(){
+   verifiedSummary=null;entries=[];list.replaceChildren();renderPage();
+  }
   async function refresh(){
    if(busy)return;
    const sequence=++refreshSequence;
-   const hadRows=entries.length>0;
-   say('Loading Official Business requests…');
+   clearRecords();
    bannerHost.replaceChildren();
+   if(!online()){
+    say('Offline. Reconnect to view or submit Official Business requests.');
+    return;
+   }
+   say('Loading Official Business requests…');
    try{
     const scopeQuery=selectedScope?'?scope='+encodeURIComponent(selectedScope):'';
     const result=await call(api+scopeQuery);
-    if(sequence!==refreshSequence)return;
-    list.replaceChildren();entries=[];
-    const requests=result.requests||[];
+    if(sequence!==refreshSequence||!online())return;
+    if(!Array.isArray(result.requests)||!result.summary)throw Error('The request list could not be verified.');
+    const requests=result.requests;
+    verifiedSummary=result.summary;
     if(!requests.length){
-     page=0;syncSummaryCards(result.summary);renderPage();
+     page=0;renderPage();
      say('No Official Business requests in '+(selectedScope==='mine'?'your personal OB history':selectedScope==='department'?'your department queue':'your authorized view')+'.');
      return;
     }
-    say(requests.length+' request(s) loaded in '+(selectedScope==='mine'?'your personal OB history':selectedScope==='department'?'your department queue':'your authorized view')+'.');
+    const scopeName=selectedScope==='department'?'Department requests':'My requests';
+    const count=requests.length;
+    const scopeLimit=count===result.historyLimit?'Most recent '+count:count;
+    say(scopeName+' · '+scopeLimit+' loaded · Philippine time');
     requests.forEach(ob=>{
      const conflicts=Array.isArray(ob.conflicts)&&ob.conflicts.length?ob.conflicts:(Array.isArray(ob.completionConflicts)?ob.completionConflicts:[]);
      const cov=ob.coverageSummary||{total:0,upcomingUncovered:0,elapsedUncovered:0,assigned:0,documented:0,noCoverageRequired:0,unresolvedCount:0,status:'NOT_APPLICABLE'};
@@ -294,7 +305,7 @@
      };
      const provSum=ob.provisionalCoverageSummary||null;
      addChip('Authorization',ob.status==='APPROVED'?'Approved':ob.status==='PENDING_ADMIN'||(ob.status==='PENDING_HEAD'&&ob.staffRole==='DEPARTMENT_HEAD')?'Awaiting Principal':ob.status==='PENDING_HEAD'?'Awaiting Dept. Head':String(ob.status||'').replaceAll('_',' '),ob.status==='APPROVED'?'is-done':ob.status==='REJECTED'||ob.status==='CANCELLED'?'is-danger':'');
-     addChip('Class coverage',ob.status==='APPROVED'
+     if(canReadCoverage) addChip('Class coverage',ob.status==='APPROVED'
       ?(!cov.total?'No scheduled classes affected':cov.unresolvedCount>0?(cov.upcomingUncovered?cov.upcomingUncovered+' upcoming classes need coverage':'')+(cov.upcomingUncovered&&cov.elapsedUncovered?' · ':'')+(cov.elapsedUncovered?cov.elapsedUncovered+' past classes to record':''):cov.assigned?'Confirmed coverage':cov.documented?'Past classes recorded':'Resolved')
       :(provSum?(!provSum.total?'No scheduled classes affected':provSum.total+' affected · '+provSum.accepted+' accepted · '+provSum.pending+' pending · '+provSum.uncovered+' uncovered'):ob.status==='PENDING_HEAD'?'Select on recommendation':'Not applicable'),
       (ob.status==='APPROVED'?cov.unresolvedCount>0:(provSum&&provSum.uncovered>0))?'is-warn':(ob.status==='APPROVED'||(provSum&&provSum.total>0&&provSum.accepted===provSum.total))?'is-done':'');
@@ -321,7 +332,7 @@
       addMeta('Return arrangement',ret.disposition+(ret.remarks?' · '+ret.remarks:''),true);
       addMeta('Supporting evidence',ev.status+(ev.reference?' · Ref: '+ev.reference:''),true);
      }
-     addMeta('Actual gate attendance (read-only)',gateSummary(ob.gateMovements),true);
+     addMeta('Actual gate attendance (read-only)',gateSummary(ob.gateMovements,ob.gateContextUnavailable),true);
      if(ob.decisionNote)addMeta('Decision note',ob.decisionNote,true);
      if(ob.completionHeadNote)addMeta('Department Head completion note',ob.completionHeadNote,true);
      if(ob.completionDecisionNote)addMeta('Principal completion note',ob.completionDecisionNote,true);
@@ -552,7 +563,7 @@
            {label:'Purpose',value:ob.purpose||'Official Business',fullWidth:true},
            {label:'Authorized period',value:dateRange(ob.startsAt,ob.endsAt),fullWidth:true},
            ...(ob.completionStatus==='REJECTED'?[{label:'Previous submitted completion',value:date(ob.completionAt),tone:'warn'},{label:'Correction instructions',value:ob.completionDecisionNote||ob.completionHeadNote||'Verify the actual end time',fullWidth:true}]:[]),
-           {label:'Actual gate scans (read-only)',value:gateSummary(ob.gateMovements),fullWidth:true}
+           {label:'Actual gate scans (read-only)',value:gateSummary(ob.gateMovements,ob.gateContextUnavailable),fullWidth:true}
           ],
           confirmText:'Submit for verification'
          });
@@ -678,12 +689,12 @@
        }
        finally{coverageLoading=false;}
       }
-      action(cov.unresolvedCount>0?'Affected classes ('+cov.unresolvedCount+' unresolved)':'Affected classes',()=>showApprovedCoverage());
-      openCoverage=()=>{if(!coverageLoaded&&!coverageLoading)void showApprovedCoverage(true);};
+      if(canReadCoverage)action(cov.unresolvedCount>0?'Affected classes ('+cov.unresolvedCount+' unresolved)':'Affected classes',()=>showApprovedCoverage());
+      if(canReadCoverage)openCoverage=()=>{if(!coverageLoaded&&!coverageLoading)void showApprovedCoverage(true);};
      }else if(provisionalManageMode){
       action(provSum&&provSum.uncovered>0?'Provisional coverage ('+provSum.uncovered+' uncovered)':'Provisional coverage',()=>showProvisionalCoverage());
       openCoverage=()=>{if(!coverageLoaded&&!coverageLoading)void showProvisionalCoverage(true);};
-     }else if(ob.status==='PENDING_ADMIN'&&Array.isArray(ob.provisionalCoverage)&&ob.provisionalCoverage.length){
+     }else if(canReadCoverage&&ob.status==='PENDING_ADMIN'&&Array.isArray(ob.provisionalCoverage)&&ob.provisionalCoverage.length){
       const renderReadOnlyProvisional=()=>{
        panel.hidden=false;panel.replaceChildren();
        const s=provSum||{total:ob.provisionalCoverage.length,accepted:0,pending:0,uncovered:ob.provisionalCoverage.length};
@@ -718,11 +729,11 @@
      });
      list.append(item);entries.push({ob,item});
     });
-    syncSummaryCards(result.summary);
     renderPage();
    }catch(e){
     if(sequence===refreshSequence){
-     const msg=hadRows?'Could not refresh Official Business requests ('+e.message+'). Previously loaded records remain visible below.':'Could not load Official Business requests: '+e.message;
+     clearRecords();
+     const msg='Could not load Official Business requests: '+e.message;
      say(msg,true);
      bannerHost.replaceChildren();
      const alert=document.createElement('div');alert.className='ob-row-feedback is-error';alert.setAttribute('role','status');
@@ -746,9 +757,12 @@
    page=0;
    refresh().catch(()=>{});
   });
+  window.addEventListener('offline',()=>{++refreshSequence;clearRecords();say('Offline. Reconnect to view or submit Official Business requests.');});
+  window.addEventListener('attendigo:connectivity-restored',()=>{if(!dash.hidden)void refresh();});
   $('obRefresh').addEventListener('click',refresh);
   $('obForm').addEventListener('submit',async(event)=>{
    event.preventDefault();
+   if(!online()){say('Reconnect to submit your request.',true);return;}
    const form=event.currentTarget;
    if(!form.reportValidity())return;
    const values=new FormData(form);
@@ -776,7 +790,7 @@
     }
    }
   });
-  await refresh();
+  if(!dash.hidden)await refresh();
  }
  window.attendigoStaffIdentity?.then(init).catch(()=>{});
 })();

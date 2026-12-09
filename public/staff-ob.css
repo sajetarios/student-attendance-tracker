@@ -103,6 +103,7 @@ html body .staff-ob-panel #obNew #obForm>button {grid-column:1/-1;min-height:44p
 }
 
 /* OB Management Center: shared across Principal, Department Head, Teacher and School Admin portals. */
+.ob-summary-grid[hidden]{display:none!important}
 .ob-summary-grid{
   display:grid;
   grid-template-columns:repeat(6,minmax(0,1fr));

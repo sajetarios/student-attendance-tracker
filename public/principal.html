@@ -16,9 +16,9 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <link rel="stylesheet" href="/attendance-sync-center.css?v=5">
 <script src="/locator-slip-ui.js?v=5" defer></script>
 <link rel="stylesheet" href="/leave-approval-inbox.css?v=3">
-<link rel="stylesheet" href="/staff-ob.css?v=7">
+<link rel="stylesheet" href="/staff-ob.css?v=8">
 <script src="/leave-approval-inbox.js?v=10" defer></script>
-<script src="/principal-dashboard.js?v=38" defer></script>
+<script src="/principal-dashboard.js?v=39" defer></script>
 <script src="/staff-precise-location.js?v=1" defer></script>
 <script src="/principal-trusted-campus.js?v=4" defer></script>
 <link rel="stylesheet" href="/campus-location-ui.css?v=1">
@@ -209,8 +209,8 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
  
    <div class="section-heading"><div><p class="eyebrow">AT A GLANCE</p><h2>School overview</h2><p>Verified records for the selected date.</p></div></div>
    <div class="metric-grid">
-    <button type="button" class="metric-card metric-blue" data-jump="staff"><span class="metric-icon" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M16 4a4 4 0 0 1 0 7 M22 21v-2a4 4 0 0 0-3-3.87"/></svg></span><span class="metric-label">Staff with verified DTR punch</span><strong id="withVerifiedPunch">—</strong><small id="staffTrackedDescription">Of — tracked active staff</small><span class="metric-action">Inspect staff records ↗</span></button>
-    <button type="button" class="metric-card metric-amber" data-jump="priorities"><span class="metric-icon" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20 M12 6v6l4 2"/></svg></span><span class="metric-label">Pending DTR slots</span><strong id="pendingDtrSlots">—</strong><small>Not certified · independent review needed</small><span class="metric-action">See exceptions ↗</span></button>
+    <button type="button" class="metric-card metric-blue" data-jump="staff" data-principal-staff-filter="verified"><span class="metric-icon" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M16 4a4 4 0 0 1 0 7 M22 21v-2a4 4 0 0 0-3-3.87"/></svg></span><span class="metric-label">Staff with verified DTR punch</span><strong id="withVerifiedPunch">—</strong><small id="staffTrackedDescription">Of — tracked active staff</small><span class="metric-action">Inspect staff records ↗</span></button>
+    <button type="button" class="metric-card metric-amber" data-jump="staff" data-principal-staff-filter="pending"><span class="metric-icon" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20 M12 6v6l4 2"/></svg></span><span class="metric-label">Pending DTR slots</span><strong id="pendingDtrSlots">—</strong><small>Not certified · independent review needed</small><span class="metric-action">See exceptions ↗</span></button>
     <div class="metric-card metric-violet"><span class="metric-icon" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 10l10-5 10 5-10 5-10-5Z M6 12v6l6 3 6-3v-6 M22 10v6"/></svg></span><span class="metric-label">Active student records</span><strong id="activeStudentRecords">—</strong><small>All-school roster · not an attendance rate</small></div>
     <div class="metric-card metric-teal"><span class="metric-icon" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M22 12a10 10 0 1 1-5.8-9.1 M8 12l3 3L22 4"/></svg></span><span class="metric-label">Accepted classroom QR check-ins</span><strong id="acceptedClassCheckins">—</strong><small>Unique learners · not official SF2 total</small></div>
    </div>
@@ -224,7 +224,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
    <section class="surface principal-class-overview" aria-labelledby="principalClassOverviewHeading">
     <div><p class="eyebrow">INSTRUCTIONAL CONTINUITY</p><h3 id="principalClassOverviewHeading">Classes still needing recorded coverage</h3>
      <p id="principalClassOverviewStatus" role="status">Checking approved leave and OB against the next seven days of class schedules…</p></div>
-    <button type="button" class="quiet-button" data-jump="priorities">Review class coverage</button>
+    <button type="button" class="quiet-button" data-jump="priorities" data-principal-focus="principalClassImpactTitle">Review class coverage</button>
    </section>
    <div class="principal-quick-links">
     <button type="button" class="quiet-button" data-jump="badge"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h3v3h-3z M21 14v3 M14 21h3 M21 21h.01 M19 19h2v2"/></svg><span>My QR badge</span></button>
@@ -351,7 +351,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
      <button type="button" class="ob-summary-card" data-ob-filter="pending_authorization" data-tone="auth" aria-pressed="false"><span>Needs approval</span><strong id="principalObCountAuth">—</strong></button>
      <button type="button" class="ob-summary-card" data-ob-filter="pending_recommendation" data-tone="rec" aria-pressed="false"><span>Awaiting recommendation</span><strong id="principalObCountRec">—</strong></button>
      <button type="button" class="ob-summary-card" data-ob-filter="pending_completion" data-tone="comp" aria-pressed="false"><span>End time to verify</span><strong id="principalObCountComp">—</strong></button>
-     <button type="button" class="ob-summary-card" data-ob-filter="coverage_required" data-tone="coverage" aria-pressed="false"><span>Classes to review</span><strong id="principalObCountCoverage">—</strong></button>
+     <button type="button" class="ob-summary-card" data-ob-filter="coverage_required" data-tone="coverage" aria-pressed="false"><span>OB requests with unresolved coverage</span><strong id="principalObCountCoverage">—</strong></button>
      <button type="button" class="ob-summary-card" data-ob-filter="needs_resolution" data-tone="conflict" aria-pressed="false"><span>Schedule conflicts</span><strong id="principalObCountConflict">—</strong></button>
      <button type="button" class="ob-summary-card" data-ob-filter="completed" data-tone="done" aria-pressed="false"><span>Completed</span><strong id="principalObCountDone">—</strong></button>
     </div>
@@ -574,7 +574,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <script src="/offline-authorization-store.js?v=1" defer></script>
 <script src="/offline-snapshot-store.js?v=1" defer></script>
 <script src="/offline-provisioning.js?v=2" defer></script>
-<script src="/offline-lifecycle.js?v=8" defer></script>
+<script src="/offline-lifecycle.js?v=9" defer></script>
 <script src="/offline-dashboard-policy.js?v=1" defer></script>
 <script src="/offline-qr-client.js?v=1" defer></script>
 <script src="/offline-dashboard-runtime.js?v=6" defer></script>

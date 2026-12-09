@@ -115,11 +115,12 @@
       }))
     }));
   }
-  function filterAttendance(records, {search='',scope='ALL',subject='ALL',date='LATEST'}={}) {
+  function filterAttendance(records, {search='',scope='ALL',subject='ALL',date='LATEST',late=false}={}) {
     const latest=records.map(dayKey).filter(Boolean).sort().at(-1);
     return records.filter(record=>{
       if(date!=='ALL' && dayKey(record)!==(date==='LATEST'?latest:date))return false;
       if(scope!=='ALL' && record.scope!==scope)return false;
+      if(late&&!record.late)return false;
       if(subject!=='ALL' && (record.scope!=='CLASS'||subjectKey(record)!==subject))return false;
       const terms=[record.schoolDate,formatDate(record.schoolDate),formatTime(record.occurredAt),record.scope==='SCHOOL'?'school gate':'subject class',record.subjectName,record.periodName,record.eventType,eventLabel(record),record.late?'late':'accepted',record.late?'late':'present',record.status||'',record.syncStatus||''].join(' ').toLocaleLowerCase();
       return terms.includes(search.trim().toLocaleLowerCase());
@@ -161,6 +162,7 @@
     let active = 0;
     if (($('studentAttendanceScopeFilter')?.value || 'ALL') !== 'ALL') active++;
     if (($('studentAttendanceSubject')?.value || 'ALL') !== 'ALL') active++;
+    if ($('studentLateFilter')?.checked) active++;
     badge.textContent = String(active);
     badge.hidden = active === 0;
   }
@@ -175,7 +177,7 @@
     subject.disabled=scope==='SCHOOL';
     if(subject.disabled)subject.value='ALL';
     updateFilterCountBadge();
-    const records=filterAttendance(attendanceRecords,{search:$('studentAttendanceSearch')?.value||'',scope,subject:subject.value||'ALL',date:$('studentAttendanceDate')?.value||'LATEST'});
+    const records=filterAttendance(attendanceRecords,{search:$('studentAttendanceSearch')?.value||'',scope,subject:subject.value||'ALL',date:$('studentAttendanceDate')?.value||'LATEST',late:$('studentLateFilter')?.checked===true});
     const days=groupAttendance(records);
     const totalPages=Math.max(1,Math.ceil(days.length/HISTORY_DAYS_PER_PAGE));
     historyPage=Math.min(historyPage,totalPages-1);
@@ -219,15 +221,27 @@
     if ($('studentLateCount')) $('studentLateCount').textContent = String(lateCount);
     const period = $('studentAttendanceSource');
     if (period) {
-      period.textContent = cached
-        ? (snapshotDate ? 'Cached attendance through ' + snapshotDate : 'Cached attendance')
-        : 'Recent verified attendance';
+      const dates = attendanceRecords.map(dayKey).filter(Boolean).sort();
+      const start = dates[0], end = dates.at(-1);
+      const range = !total ? 'No accepted records returned'
+        : start === end ? formatDate(end) : formatDate(start) + ' – ' + formatDate(end);
+      period.textContent = cached ? range + ' · Cached' + (snapshotDate ? ' on ' + formatDate(snapshotDate) : '')
+        : range + (total ? ' · Up to 200 accepted records' : '');
+
     }
   }
 
   async function loadAttendance() {
-    const result = await api('/api/student/attendance');
-    attendanceRecords = Array.isArray(result.attendance) ? result.attendance : [];
+    let result;
+    try {
+      result = await api('/api/student/attendance');
+      if (!Array.isArray(result.attendance)) throw Error('Attendance history could not be verified.');
+    } catch (error) {
+      const source = $('studentAttendanceSource');
+      if (source) source.textContent = attendanceRecords.length ? 'Last loaded records · Update unavailable' : 'Attendance records unavailable';
+      throw error;
+    }
+    attendanceRecords = result.attendance;
     updateSummaryMetrics();
     updateHistoryFilters();
     renderAttendance();
@@ -513,7 +527,18 @@
 
   const resetHistory = () => { historyPage = 0; renderAttendance(); };
   $('studentAttendanceSearch')?.addEventListener('input', resetHistory);
-  for (const id of ['studentAttendanceScopeFilter','studentAttendanceDate','studentAttendanceSubject']) $(id)?.addEventListener('change', resetHistory);
+  for (const id of ['studentAttendanceScopeFilter','studentAttendanceDate','studentAttendanceSubject','studentLateFilter']) $(id)?.addEventListener('change', resetHistory);
+  document.querySelectorAll?.('[data-student-history-metric]').forEach(link => {
+    link.addEventListener('click', () => {
+      const metric = link.dataset.studentHistoryMetric;
+      $('studentAttendanceDate').value = 'ALL';
+      $('studentAttendanceScopeFilter').value = ['CLASS','SCHOOL'].includes(metric) ? metric : 'ALL';
+      $('studentAttendanceSubject').value = 'ALL';
+      $('studentAttendanceSearch').value = '';
+      $('studentLateFilter').checked = metric === 'LATE';
+      resetHistory();
+    });
+  });
   $('studentHistoryPrevious')?.addEventListener('click', () => { historyPage = Math.max(0, historyPage - 1); renderAttendance(); });
   $('studentHistoryNext')?.addEventListener('click', () => { historyPage++; renderAttendance(); });
   $('studentRefresh')?.addEventListener('click', refresh);

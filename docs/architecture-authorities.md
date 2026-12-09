@@ -154,3 +154,18 @@ Required release checks include the role matrix, role-dependent deep links, two-
 - Teacher summaries distinguish a failed dashboard read from a confirmed zero. Department Head overview counts use the existing authenticated department scope; the existing school-wide coverage monitor remains available through its own tabs. Principal coverage shows its actual forecast dates. Super Admin metric data loads independently of the recovery directory. Parent daily totals use the authoritative school date and withhold stale cached counts, while Student history identifies the source as recent verified or cached data.
 
 - Restored pages and foreground revalidation also compare the verified role, school, department, teaching designations and password-reset state. A scope change clears the old verified session and hides the previous workspace until the authorized destination reloads.
+
+### Role dashboard and Official Business follow-through
+
+| Workspace | Authority, scope and offline behavior |
+|---|---|
+| School Admin | **School Timetable** uses the existing school scheduler and calendar. **My Official Business** shows only the account’s own requests and completion records. The shared OB list omits class coverage fields for School Admin, and the direct coverage route rejects the role. Incoming gate review counts reuse the pending-first school queue (up to 250 displayed observations); expired or offline reads do not supply a live count. |
+| Department Head | Today’s coverage links filter the authorized department’s effective timetable by uncovered teacher or missing check-in. SARDO follows the current section’s unique active adviser department; requests without a department fail closed. Live follow-up retains transaction and audit history. |
+| Principal | Staff evidence cards preserve the report date and department filters. The authorization link opens the existing Principal OB queue. Coverage links open the approved leave/OB impact records. |
+| Teacher | Current assigned-class, register and adviser SF2 indicators use the existing teacher overview endpoint. Live metrics are withheld offline; the local queue can report items awaiting server verification. |
+| Gatekeeper | The online personal gate counter reuses the admin monitoring query filtered by the authenticated staff account and school. It exposes aggregate accepted gate movements only, with no roster or other operator activity. Device sync remains separate. |
+| Student | Accepted attendance summaries describe the date range of the returned records and open the same filtered history. Cached summaries retain their source label and pending device captures remain separate. |
+| Parent | Today’s time-in totals are limited to approved linked children and a verified Philippine school date. Individual arrival messages and denominators use the same source; missing or stale totals are withheld. |
+| Super Admin | Registered and active schools open the matching school directory filters. Account and queue summaries remain platform aggregates from the existing overview route. |
+
+Required regression checks include scoped OB coverage routes and list payloads, legacy authorization stages, Department Head coverage and SARDO department boundaries, matching dashboard filters, and authenticated Chromium/WebKit walkthroughs on the exact candidate. No new attendance, grading, timetable or approval ledger is introduced.

@@ -89,19 +89,25 @@ function registerSardoRoutes(app, pool, { authenticateSchoolClient, requireSchoo
   const monitor = [authenticateSchoolClient, requireSchoolRoles(...rolesForOperation('sardo.monitor'))];
   const followup = [authenticateSchoolClient, requireSchoolRoles(...rolesForOperation('sardo.followup'))];
 
-  async function readSardo(schoolId) {
+  function authorizeDepartment(req, res, next) {
+    if (req.auth.role === 'DEPARTMENT_HEAD' && (!req.auth.departmentId || req.auth.departmentCode === 'UNASSIGNED'))
+      return res.status(403).json({ error: 'Department assignment required for SARDO monitoring.' });
+    return next();
+  }
+
+  async function readSardo({ schoolId, role, departmentId }, db = pool) {
     const today = manilaToday();
     const cutoff = new Date(today + 'T00:00:00Z');
     cutoff.setUTCDate(cutoff.getUTCDate() - LOOKBACK_CALENDAR_DAYS);
     const from = cutoff.toISOString().slice(0, 10);
     const [operating, exceptions, absences] = await Promise.all([
-      pool.query(`SELECT weekday, is_operating_day AS "isOperatingDay"
+      db.query(`SELECT weekday, is_operating_day AS "isOperatingDay"
                   FROM school_operating_days WHERE school_id=$1`, [schoolId]),
-      pool.query(`SELECT calendar_date::text AS date, exception_type AS type,to_char(resumption_time,'HH24:MI') AS "resumptionTime", to_char(suspension_time,'HH24:MI') AS "suspensionTime"
+      db.query(`SELECT calendar_date::text AS date, exception_type AS type,to_char(resumption_time,'HH24:MI') AS "resumptionTime", to_char(suspension_time,'HH24:MI') AS "suspensionTime"
                   FROM school_calendar_exceptions
                   WHERE school_id=$1 AND calendar_date >= $2::date AND calendar_date < $3::date`,
         [schoolId, from, today]),
-      pool.query(`SELECT o.student_id AS "studentId",o.school_date::text AS date,
+      db.query(`SELECT o.student_id AS "studentId",o.school_date::text AS date,
                         o.absence_type AS "absenceType",s.full_name AS "fullName",
                         COALESCE(en.grade_level,s.grade_level) AS "gradeLevel",
                         COALESCE(en.section,s.section) AS section,
@@ -129,15 +135,25 @@ function registerSardoRoutes(app, pool, { authenticateSchoolClient, requireSchoo
                    WHERE o.school_id=$1 AND o.status='ABSENT' AND s.active=TRUE
                      AND o.school_date >= $2::date AND o.school_date < $3::date
                      AND COALESCE(o.note, '') NOT ILIKE 'SYNTHETIC DEMO%'
-                   ORDER BY o.student_id,o.school_date`, [schoolId, from, today])
+                     AND ($4::uuid IS NULL OR EXISTS (
+                       SELECT 1 FROM class_adviser_assignments ca
+                       JOIN school_users adviser ON adviser.school_id=ca.school_id
+                         AND adviser.user_id=ca.adviser_user_id AND adviser.active=TRUE AND adviser.role='TEACHER'
+                       WHERE ca.school_id=o.school_id
+                         AND LOWER(BTRIM(ca.grade_level))=LOWER(BTRIM(COALESCE(en.grade_level,s.grade_level)))
+                         AND UPPER(BTRIM(ca.section))=UPPER(BTRIM(COALESCE(en.section,s.section)))
+                       HAVING COUNT(DISTINCT ca.adviser_user_id)=1
+                         AND bool_and(adviser.department_id IS NOT DISTINCT FROM $4::uuid)
+                     ))
+                   ORDER BY o.student_id,o.school_date`, [schoolId, from, today, role === 'DEPARTMENT_HEAD' ? departmentId : null])
     ]);
     const dates = schoolDays(today, operating.rows, exceptions.rows);
     const calculated = computeAlerts(dates, absences.rows);
     const followups = calculated.alerts.length
-      ? await pool.query(`SELECT student_id AS "studentId",streak_start::text AS "streakStart",
+      ? await db.query(`SELECT student_id AS "studentId",streak_start::text AS "streakStart",
                                state,note,updated_at AS "updatedAt"
-                         FROM sardo_followups WHERE school_id=$1 AND streak_start >= $2::date`,
-          [schoolId, from]) : { rows: [] };
+                         FROM sardo_followups WHERE school_id=$1 AND streak_start >= $2::date AND student_id=ANY($3::text[])`,
+          [schoolId, from, calculated.alerts.map(item => item.studentId)]) : { rows: [] };
     const followupMap = new Map(followups.rows.map(row => [row.studentId + '|' + row.streakStart, row]));
     const alerts = calculated.alerts.map(item => {
       const state = followupMap.get(item.studentId + '|' + item.streakStart);
@@ -157,17 +173,17 @@ function registerSardoRoutes(app, pool, { authenticateSchoolClient, requireSchoo
     };
   }
 
-  app.get('/api/sardo', ...monitor, async (req, res) => {
+  app.get('/api/sardo', ...monitor, authorizeDepartment, async (req, res) => {
     try {
       res.set('Cache-Control', 'private, no-store');
-      return res.json(await readSardo(req.auth.schoolId));
+      return res.json(await readSardo(req.auth));
     } catch (error) {
       console.error('SARDO monitoring read failed:', error.message);
       return res.status(503).json({ error: 'Could not load SARDO alerts. Please check the attendance database and try again.' });
     }
   });
 
-  app.post('/api/sardo/followup', ...followup, async (req, res) => {
+  app.post('/api/sardo/followup', ...followup, authorizeDepartment, async (req, res) => {
     const { studentId, streakStart, state, note } = req.body || {};
     const normalizedState = String(state || '').toUpperCase();
     const message = String(note || '').trim();
@@ -178,12 +194,14 @@ function registerSardoRoutes(app, pool, { authenticateSchoolClient, requireSchoo
       return res.status(400).json({ error: 'Choose a valid follow-up status and enter a note (1–1000 characters).' });
     }
     try {
-      const current = await readSardo(req.auth.schoolId);
-      if (!current.alerts.some(item => item.studentId === studentId && item.streakStart === streakStart))
-        return res.status(409).json({ error: 'This alert has changed. Refresh SARDO monitoring before saving a follow-up.' });
       const client = await pool.connect();
       try {
-        await client.query('BEGIN');
+        await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
+        const current = await readSardo(req.auth, client);
+        if (!current.alerts.some(item => item.studentId === studentId && item.streakStart === streakStart)) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({ error: 'This alert has changed or is outside your department.' });
+        }
         await client.query(`INSERT INTO sardo_followups
             (school_id,student_id,streak_start,state,note,updated_by_user_id)
           VALUES($1,$2,$3::date,$4,$5,$6)
@@ -202,6 +220,7 @@ function registerSardoRoutes(app, pool, { authenticateSchoolClient, requireSchoo
         throw error;
       } finally { client.release(); }
     } catch (error) {
+      if (error.code === '40001') return res.status(409).json({ error: 'SARDO changed during your review. Refresh and retry.' });
       console.error('SARDO follow-up save failed:', error.message);
       return res.status(500).json({ error: 'Could not save SARDO follow-up.' });
     }

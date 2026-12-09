@@ -397,7 +397,7 @@
       "advisory class"
     ],
     "steps": [
-      "Open My Timetable (teacher), Department Schedules (Department Head) or Class Schedules (School Admin).",
+      "Open My Timetable (teacher), Department Schedules (Department Head) or School Timetable (School Admin).",
       "Use Class timetable or the available List view to check assigned classes, subjects, times and weekdays.",
       "Look for advisory vs subject assignments, and confirm the correct school timetable period.",
       "Ask your Department Head or School Admin to correct missing or conflicting assignments."
@@ -426,7 +426,7 @@
       "schedule class"
     ],
     "steps": [
-      "Open Department Schedules (Department Head) or Class Schedules (School Admin).",
+      "Open Department Schedules (Department Head) or School Timetable (School Admin).",
       "Select + New department class or + New class schedule, then configure grade/section, subject, teacher, room and period/weekdays.",
       "Resolve class, teacher and classroom conflict warnings before saving.",
       "Department Heads can use Assign Subject Teachers for unassigned department classes with eligible teachers."
@@ -627,7 +627,7 @@
       "configure school"
     ],
     "steps": [
-      "Sign in as School Admin and open Class Schedules → Timetable settings.",
+      "Sign in as School Admin and open School Timetable → Timetable settings.",
       "Set Operating days and configure Daily timetable templates and period times.",
       "Review special calendar events, holidays, suspensions or shortened days as available.",
       "Save the settings and check affected class schedules."

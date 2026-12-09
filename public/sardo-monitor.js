@@ -165,4 +165,5 @@ window.attendigoStaffIdentity.then(user => {
     event.detail?.tasks?.push(refresh());
   });
   window.AttendigoSardo = { refresh };
+  if (offline()) clearOfflineRecords();
 });
