@@ -18,6 +18,14 @@ const {Pool}=require('pg');
   await q(fs.readFileSync(path.join(__dirname,'../migrations/074_deped_leave_vsc_workflow.sql'),'utf8'));
   await q(fs.readFileSync(path.join(__dirname,'../migrations/075_department_optional_for_leave_applicant.sql'),'utf8'));
   await q(fs.readFileSync(path.join(__dirname,'../migrations/101_staff_leave_sessions_and_revisions.sql'),'utf8'));
+  // Minimal scheduling projections used by the real, school-scoped leave coverage query.
+  // This isolated smoke database intentionally does not run the full school timetable migrations.
+  await q("CREATE TABLE class_periods (school_id uuid NOT NULL,period_id uuid NOT NULL,active bool NOT NULL,effective_from date,effective_to date,PRIMARY KEY(school_id,period_id))");
+  await q("CREATE TABLE teacher_period_assignments (school_id uuid NOT NULL,period_id uuid NOT NULL,teacher_user_id uuid NOT NULL)");
+  await q("CREATE TABLE teacher_period_substitutions (school_id uuid NOT NULL,period_id uuid NOT NULL,substitute_teacher_user_id uuid NOT NULL,status text NOT NULL,start_date date NOT NULL,end_date date NOT NULL)");
+  await q("CREATE TABLE schedule_day_adjustments (school_id uuid NOT NULL,school_date date NOT NULL,teacher_user_id uuid,reason_type text,notes text)");
+  await q("CREATE TABLE staff_ob_class_coverage (school_id uuid NOT NULL,substitute_user_id uuid,status text,class_date date NOT NULL)");
+  await q("CREATE TABLE class_coverage_offers (school_id uuid NOT NULL,source text NOT NULL,request_id uuid NOT NULL)");
   const optionalDepartment=await q("SELECT is_nullable FROM information_schema.columns WHERE table_name='staff_leave_requests' AND column_name='department_id'");
   assert.equal(optionalDepartment.rows[0].is_nullable,'YES');
   await q("INSERT INTO schools VALUES('00000000-0000-4000-8000-000000000001','Test School')");
@@ -53,6 +61,9 @@ const {Pool}=require('pg');
   assert.equal(adminInbox.reply.counts.action,1,'separate principal request visible to authorized admin');
   assert.equal(adminInbox.reply.requests.length,1);
   assert.equal(adminInbox.reply.requests[0].actions.recordOfficialDecision,true);
+  assert.equal(adminInbox.reply.requests[0].coverageApplicable,false,'principal without teaching assignments has no coverage panel');
+  await q("INSERT INTO class_periods VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000010',true,'2026-11-01','2026-11-30')");
+  await q("INSERT INTO teacher_period_assignments VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000010','00000000-0000-4000-8000-000000000003')");
   const headInbox=await inbox('DEPARTMENT_HEAD','00000000-0000-4000-8000-000000000006',
    '00000000-0000-4000-8000-000000000002','ACTION','Fictional');
   assert.equal(headInbox.code,200,JSON.stringify(headInbox.reply));
@@ -60,6 +71,29 @@ const {Pool}=require('pg');
   assert.equal(headInbox.reply.requests.length,1);
   assert.equal(headInbox.reply.requests[0].leaveType,null,'reviewer view excludes medical leave subtype');
   assert.equal(headInbox.reply.requests.some(x=>x.own),false);
+  assert.equal(headInbox.reply.requests[0].coverageApplicable,true,'teacher with an overlapping assignment retains coverage workflow');
+  // An administrator's role alone must not imply classroom duties, nor hide genuine assignments.
+  await q("INSERT INTO staff_leave_requests(school_id,staff_user_id,department_id,leave_type,credit_account,start_date,end_date,reason,status) VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000004','00000000-0000-4000-8000-000000000002','VACATION','NONE','2026-11-25','2026-11-26','Administrative leave','PENDING_EXTERNAL')");
+  const adminOwn=async()=>{
+   const result=await inbox('SCHOOL_ADMIN','00000000-0000-4000-8000-000000000004',null,'ALL','Fictional Administrator');
+   assert.equal(result.code,200,JSON.stringify(result.reply));
+   assert.equal(result.reply.requests.length,1);
+   return result.reply.requests[0];
+  };
+  assert.equal((await adminOwn()).coverageApplicable,false,'non-teaching administrator has no coverage panel');
+  await q("INSERT INTO class_periods VALUES('00000000-0000-4000-8000-000000000099','00000000-0000-4000-8000-000000000010',true,'2026-11-01','2026-11-30')");
+  await q("INSERT INTO teacher_period_assignments VALUES('00000000-0000-4000-8000-000000000099','00000000-0000-4000-8000-000000000010','00000000-0000-4000-8000-000000000004')");
+  assert.equal((await adminOwn()).coverageApplicable,false,'another school must not create local coverage duties');
+  await q("INSERT INTO teacher_period_substitutions VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000010','00000000-0000-4000-8000-000000000004','ACTIVE','2026-11-25','2026-11-26')");
+  assert.equal((await adminOwn()).coverageApplicable,true,'genuine temporary teaching duty remains visible');
+  await q("DELETE FROM teacher_period_substitutions");
+  await q("INSERT INTO teacher_period_assignments VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000010','00000000-0000-4000-8000-000000000004')");
+  assert.equal((await adminOwn()).coverageApplicable,true,'administrator with a real teaching load retains coverage workflow');
+  await q("UPDATE class_periods SET effective_to='2026-11-24' WHERE school_id='00000000-0000-4000-8000-000000000001'");
+  assert.equal((await adminOwn()).coverageApplicable,false,'expired teaching assignment does not create future duties');
+  await q("INSERT INTO class_coverage_offers SELECT school_id,'LEAVE',request_id FROM staff_leave_requests WHERE staff_user_id='00000000-0000-4000-8000-000000000004'");
+  assert.equal((await adminOwn()).coverageApplicable,true,'existing coverage history remains accessible after timetable changes');
+  console.log('School-scoped, assignment-aware leave coverage: PASS');
   console.log('Principal without department, school-scoped inbox, role actions and SQL search: PASS');
 
   await assert.rejects(q("UPDATE staff_leave_requests SET status='APPROVED'"),/staff_leave_final_evidence/i);
