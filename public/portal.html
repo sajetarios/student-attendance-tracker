@@ -904,6 +904,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
           </button>
           <div class="nav-submenu" id="attendanceManagementNavChildren" data-submenu="attendanceManagement">
             <a class="nav-item" id="classQrAdminMonitorNav" data-view="classQrMonitor" hidden href="/portal.html?view=classQrMonitor" title="School-wide class attendance monitoring"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-label">Class Attendance Monitoring</span></a>
+            <a class="nav-item" id="principalSdoRequestsNav" href="/admin-sdo-coordination.html" hidden title="Coordinate the principal’s OB and leave requests with SDO"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 9 9-6 9 6M3 9h18M5 10v8m7-8v8m7-8v8M3 19h18M2 22h20"/></svg></span><span class="nav-label">Principal’s SDO Requests</span></a>
             <a class="nav-item" id="offlineScanReviewsNav" href="/portal.html?view=offlineScanReviews" data-view="offlineScanReviews" title="Review offline Gatekeeper scans" hidden><span class="nav-icon">▤</span><span class="nav-label">Offline Scan Reviews</span><span class="request-side-count" id="offlineScanReviewsNavBadge" hidden aria-live="polite">0</span></a>
           </div>
         </div>
@@ -1037,7 +1038,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
               <div id="plannerDashboardPreview" class="planner-dashboard-preview" aria-live="polite">Open Planner to see your upcoming schedule.</div>
             </section>
             <section id="adminApprovalSidebarPanel" class="surface-card section-card admin-approval-workspace" aria-label="Administrative requests" hidden>
-              <div class="admin-approval-workspace-heading"><div><span class="admin-dashboard-kicker">SCHOOL ADMINISTRATION</span><h3>Administrative Requests</h3><p>Review account, guardian and photo requests. Actions retain the existing permission and audit checks.</p><a href="/admin-sdo-coordination.html" class="outline-button" style="display:inline-flex;margin-top:8px;min-height:40px;align-items:center;text-decoration:none">SDO request coordination ↗</a></div><button type="button" class="outline-button" id="adminApprovalSidebarClose">Close</button></div>
+              <div class="admin-approval-workspace-heading"><div><span class="admin-dashboard-kicker">SCHOOL ADMINISTRATION</span><h3>Administrative Requests</h3><p>Review account, guardian and photo requests. Actions retain the existing permission and audit checks.</p></div><button type="button" class="outline-button" id="adminApprovalSidebarClose">Close</button></div>
             </section>
             <section id="adminDashboardCard" class="surface-card section-card admin-dashboard-card admin-command-center" hidden>
               <div class="admin-command-hero">
@@ -2916,7 +2917,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/gate-offline-review.js?v=3" defer></script>
   <script src="/classroom-live-activities.js?v=7" defer></script>
   <script src="/classroom-toolkit.js?v=8" defer></script>
-  <script src="/portal.js?v=267" defer></script>
+  <script src="/portal.js?v=268" defer></script>
   <script src="/schedule-list-filters.js?v=1" defer></script>
   <script src="/staff-lunch-ui.js?v=11" defer></script>
   <script src="/staff-precise-location.js?v=1" defer></script>
