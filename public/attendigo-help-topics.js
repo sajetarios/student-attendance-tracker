@@ -806,6 +806,297 @@
     });
     workspaceAnchors[id] = fields.map(([anchor, label, instruction]) => ['#' + anchor, label, instruction]);
   }
+  // Independently source-reviewed module walkthroughs.
+  const WORKFLOW_TOURS = [
+    {
+      "id": "class-attendance",
+      "steps": [
+        "Open Class Attendance for your assigned subject or advisory section.",
+        "Choose the class and date. Record one verified status per learner. Accepted class QR check-ins fill unmarked cells; learners scan the teacher’s class QR, not the other way around.",
+        "Review synchronization, open Class Record to save or queue marks, and finalize only after all learners are accounted for.",
+        "Verify server-confirmed finalization; a queued sign-off is not official. Reopen only for authorized corrections."
+      ],
+      "anchors": [
+        [
+          "mfPeriod",
+          "Class / Subject",
+          "Choose the assigned class."
+        ],
+        [
+          "mfDate",
+          "Attendance date",
+          "Check the date."
+        ],
+        [
+          "mfRows",
+          "Attendance Sheet",
+          "Mark actual attendance. Unmarked is not absent; accepted class QR check-ins fill unmarked cells."
+        ],
+        [
+          "mfSyncStrip",
+          "Sync status",
+          "Distinguish saved on device, pending sync and server-confirmed attendance."
+        ],
+        [
+          "mfSync",
+          "Save attendance",
+          "Open Class Record yourself to save or securely queue marks."
+        ],
+        [
+          "mfFinalize",
+          "Finalize Day",
+          "Finalize only when every learner has a synced mark or accepted QR check-in. Verify the official result."
+        ]
+      ]
+    },
+    {
+      "id": "monitor-class-registers",
+      "anchors": [
+        [
+          "classQrAttendanceFilter",
+          "Class registers",
+          "Filter finalized, ended with open registers, upcoming or in progress, and unassigned classes."
+        ],
+        [
+          "classRows",
+          "Register status",
+          "Review actual register status and verified QR check-ins. No QR session does not mean absence."
+        ]
+      ]
+    },
+    {
+      "id": "gatekeeper-scan",
+      "steps": [
+        "Open Gate scanner with your authorized Gatekeeper account.",
+        "Select the badge type, scan, and verify the registered identity and photograph before confirming.",
+        "Check the recorded event and sync status. A pending offline observation is not a confirmed DTR entry.",
+        "If the result is uncertain, use the review workflow instead of repeating a scan."
+      ],
+      "anchors": [
+        [
+          "studentScannerToggle",
+          "Open scanner",
+          "Open the scanner yourself and permit camera access when necessary."
+        ],
+        [
+          "studentScannerPanel",
+          "Verify the badge",
+          "Select the badge type and verify the identity and registered photo before confirming. Check the actual result."
+        ]
+      ]
+    },
+    {
+      "id": "principal-leave-decision",
+      "title": "Review and decide staff leave",
+      "roles": [
+        "PRINCIPAL"
+      ],
+      "nav": "principalApprovalsNav",
+      "keywords": [
+        "leave approvals",
+        "approve leave",
+        "disapprove leave",
+        "principal leave approval",
+        "staff leave decision"
+      ],
+      "start": "Open Approvals to review staff leave.",
+      "anchors": [
+        [
+          "leaveApprovals",
+          "Leave approvals",
+          "Find staff requests awaiting your authorized decision."
+        ],
+        [
+          "principalLeaveInbox",
+          "Review and decide",
+          "Review the application and Department Head recommendation. Choose Approve leave or Disapprove leave and confirm yourself. Your own application is routed through SDO coordination."
+        ]
+      ]
+    },
+    {
+      "id": "principal-ob-decision",
+      "title": "Review Official Business approvals",
+      "roles": [
+        "PRINCIPAL"
+      ],
+      "nav": "principalApprovalsNav",
+      "keywords": [
+        "official business approvals",
+        "approve ob",
+        "authorize official business",
+        "ob management center",
+        "ob completion"
+      ],
+      "start": "Open Approvals and review the OB Management Center.",
+      "anchors": [
+        [
+          "principalObSummaryGrid",
+          "OB status",
+          "Review authorization, recommendation, end time verification and coverage separately."
+        ],
+        [
+          "principalObSearch",
+          "Find a request",
+          "Search the authorized queue."
+        ],
+        [
+          "principalObPending",
+          "Action queue",
+          "Review pending actions; use All history to review past decisions."
+        ],
+        [
+          "principalObApprovalList",
+          "Review the request",
+          "Check dates, coverage and conflicts. Sign the physical Locator Slip when required before authorization. Approval and completion are separate decisions."
+        ]
+      ]
+    },
+    {
+      "id": "teacher-ecr-assessments",
+      "title": "Record assessments and submit term grades",
+      "roles": [
+        "TEACHER"
+      ],
+      "nav": "ecrNav",
+      "keywords": [
+        "ecr",
+        "e class record",
+        "electronic class record",
+        "encode scores",
+        "add assessment",
+        "add quiz",
+        "submit term grades"
+      ],
+      "anchors": [
+        [
+          "ecrGuideClass",
+          "Assigned subject or advisory section",
+          "Select your assigned academic subject. Intervention and guidance use separate assessment workflows."
+        ],
+        [
+          "ecrGuideTerm",
+          "Grading period",
+          "Choose the correct term."
+        ],
+        [
+          "ecrGuideAssessmentTab",
+          "Assessments",
+          "Open Assessments. Use Add written work, Add task or the required examination component."
+        ],
+        [
+          "ecrGuideAddWritten",
+          "Add written work",
+          "Enter the assessment name, highest possible score and actual scores. Blank is not zero."
+        ],
+        [
+          "ecrGuideSaveAssessment",
+          "Save assessment",
+          "Review then save yourself. Offline drafts must synchronize before official submission."
+        ],
+        [
+          "ecrGuideGradeSheetTab",
+          "Grade sheet",
+          "Review weights, grades and incomplete results."
+        ],
+        [
+          "ecrGuideTermGradesTab",
+          "Term grades",
+          "Review submission readiness."
+        ],
+        [
+          "ecrGuideSubmit",
+          "Submit term grades",
+          "Submit only when all grades are ready and server-confirmed. Online submission locks the record."
+        ]
+      ]
+    },
+    {
+      "id": "dh-grading-rules",
+      "title": "Set the applicable JHS grading rule",
+      "roles": [
+        "DEPARTMENT_HEAD"
+      ],
+      "nav": "ecrNav",
+      "keywords": [
+        "jhs grading rules",
+        "grading rule",
+        "select grading rule",
+        "apply grading rule",
+        "program guideline",
+        "grading weights"
+      ],
+      "anchors": [
+        [
+          "ecrGuideClass",
+          "Assigned subject",
+          "Choose the subject in your department."
+        ],
+        [
+          "ecrGuideTerm",
+          "Grading period",
+          "Check the term and school year."
+        ],
+        [
+          "ecrGuideRuleChoice",
+          "Grading rule",
+          "If a rule is not set, choose the correct learning area or documented program guideline."
+        ],
+        [
+          "ecrGuideApplyRule",
+          "Apply grading rule",
+          "Verify the official reference and weights, then apply the rule yourself online. Do not invent or silently change confirmed rules."
+        ]
+      ]
+    },
+    {
+      "id": "teacher-sf9-report",
+      "title": "Prepare and share an SF9 report",
+      "roles": [
+        "TEACHER"
+      ],
+      "nav": "sf9Nav",
+      "keywords": [
+        "sf9",
+        "sf 9",
+        "learner progress report",
+        "report card",
+        "download sf9 excel",
+        "share grades",
+        "adviser comment"
+      ],
+      "anchors": [
+        [
+          "sf9GuideClass",
+          "Advisory section",
+          "Choose your assigned advisory section."
+        ],
+        [
+          "sf9GuideLearner",
+          "Learner",
+          "Select the learner and review submitted grades and attendance. Do not infer missing grades or unresolved TLE policy."
+        ],
+        [
+          "sf9GuideActions",
+          "Report actions",
+          "Review attendance preparation, then download SF9 Excel or Print / Save PDF. These are draft outputs for verification."
+        ],
+        [
+          "sf9GuideSharing",
+          "Parent grade review",
+          "Save the adviser comment, choose the term and share verified submitted grades yourself. Review acknowledgment status."
+        ]
+      ]
+    }
+  ];
+  const workflowAnchors={};
+  for(const spec of WORKFLOW_TOURS){
+    const {anchors,...definition}=spec;
+    const previous=topics.find(item=>item.id===definition.id);
+    const steps=definition.steps||anchors.map(([, , instruction])=>instruction);
+    const guide={...definition,workflow:true,steps:steps.length>1?steps:[definition.start||'Open the highlighted feature.',...steps],note:previous?.note||'The guide is read-only. You choose each authorized action.'};
+    if(previous)Object.assign(previous,guide);else topics.push(guide);
+    workflowAnchors[definition.id]=anchors.map(([id,label,instruction])=>['#'+id,label,instruction]);
+  }
   function normalize(input) {
     return String(input == null ? '' : input).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -818,11 +1109,11 @@
   // ordinary leave-application instructions).
   function restrictedAnswer(question, role) {
     const q = normalize(question), r = String(role || '');
-    if (!['DEPARTMENT_HEAD','SCHOOL_ADMIN'].includes(r) &&
+    if (!['PRINCIPAL','DEPARTMENT_HEAD','SCHOOL_ADMIN'].includes(r) &&
       /(?:approve|approval|recommend|official decision).{0,25}leave|leave approvals|leave approval inbox|review (?:department|staff|other|employee) leave/.test(q))
       return {title:'Leave approvals require an authorized reviewer',
         steps:['Teachers submit their own application in Leave Requests; they cannot approve it.',
-          'Department Heads can make authorized recommendations. School Admins handle school review and verified official decisions.',
+          'Department Heads recommend; the Principal decides staff leave. School Admin coordinates the Principal’s documented SDO decision.',
           'Ask School Admin about the status of your submitted request.'],
         note:'The assistant cannot grant approval authority.'};
     if (r !== 'SCHOOL_ADMIN' &&
@@ -906,12 +1197,13 @@
     'classroom-picker': [['#classroomToolkit .ctk-card-main[data-tool="picker"]','Recitation Picker','Open the Recitation Picker card.']],
     'classroom-toolkit': [['#classroomToolkit','Classroom Toolkit','Choose a tool in the gallery.']],
     'lunch-qr-presenter': [['#staffLunchPresenterSlot','DTR entry','Choose AM Out or PM In if authorized.'],['#staffLunchIssueQr','Generate secure QR','Only generate the QR yourself when the workspace confirms your authorization.']],
-    'lunch-self': [['#staffLunchSelfOut','Record My Lunch Out','Use this yourself only when you are authorized and eligible for AM Out.'],['#staffLunchSelfIn','Record My Lunch In','Use this yourself only when eligible for PM In; do not record both at once.']]
+    'lunch-self': [['#staffLunchSelfOut','Record My Lunch Out','Use this yourself only when you are authorized and eligible for AM Out.'],['#staffLunchSelfIn','Record My Lunch In','Use this yourself only when eligible for PM In; do not record both at once.']],
+    ...workflowAnchors
   });
   function tourPlan(id, role) {
     const topic = forRole(role).find(item => item.id === id);
     if (!topic || !topic.nav) return [];
-    return [{nav:topic.nav,label:topic.title,instruction:'Open the highlighted menu to reach the authorized feature.'},
+    return [{nav:topic.nav,label:topic.title,instruction:topic.start||'Open the highlighted menu to reach the authorized feature.'},
       ...(TOUR_ANCHORS[id] || []).map(([selector,label,instruction])=>({selector,label,instruction}))];
   }
   // Stable content revision for client/server/offline compatibility; not a security token.

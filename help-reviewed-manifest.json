@@ -62,7 +62,7 @@
       "files": {
         "public/portal.html": "ea4c249fe0e982a0ea86d622696cd0914fde9371",
         "public/portal.js": "43f9a0ce2516ba28656f2123167e4d9a03e2287c",
-        "public/attendigo-help-topics.js": "9afc2243763eb4318297b0b98975409e6e30620e",
+        "public/attendigo-help-topics.js": "8c6758bc43a5c30cc3ec344c94a6c628d835a713",
         "help-feature-contracts.js": "da74075219b029d5c96e4b548570c3273dce281a",
         "auth-middleware.js": "aa8a14316884e363e07c57938f5900c82cd3162f",
         "role-permissions.js": "2fcdf5d0546ba2624df5578e25bbe52509806864",
@@ -81,5 +81,1139 @@
     "workspace-gatekeeper": "e6e791bbae56e7d47b4c6aafa2692ef82cc21eabfa15ebf2cc2ba4f4d59c26a3",
     "workspace-student": "d7e8291fbcab544d4ea972d8a1602d125b72f50d230668cc3e424a697d981860",
     "workspace-parent": "caf4745a35b36b96c7912057c06f7e606447a58b44fe8376782aac910588e2bf"
+  },
+  "workflowReviews": {
+    "class-attendance": [
+      {
+        "id": "class-attendance",
+        "title": "Record class attendance",
+        "roles": [
+          "TEACHER"
+        ],
+        "nav": "classAttendanceNav",
+        "keywords": [
+          "class attendance",
+          "take attendance",
+          "record attendance",
+          "attendance qr",
+          "mag attendance",
+          "attendance ng klase",
+          "scan student",
+          "student qr",
+          "mark learners",
+          "present absent"
+        ],
+        "steps": [
+          "Open Class Attendance for your assigned subject or advisory section.",
+          "Choose the class and date. Record one verified status per learner. Accepted class QR check-ins fill unmarked cells; learners scan the teacher’s class QR, not the other way around.",
+          "Review synchronization, open Class Record to save or queue marks, and finalize only after all learners are accounted for.",
+          "Verify server-confirmed finalization; a queued sign-off is not official. Reopen only for authorized corrections."
+        ],
+        "note": "Student class attendance is separate from staff gate scans.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "classAttendanceNav",
+              "label": "Record class attendance",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#mfPeriod",
+              "label": "Class / Subject",
+              "instruction": "Choose the assigned class."
+            },
+            {
+              "selector": "#mfDate",
+              "label": "Attendance date",
+              "instruction": "Check the date."
+            },
+            {
+              "selector": "#mfRows",
+              "label": "Attendance Sheet",
+              "instruction": "Mark actual attendance. Unmarked is not absent; accepted class QR check-ins fill unmarked cells."
+            },
+            {
+              "selector": "#mfSyncStrip",
+              "label": "Sync status",
+              "instruction": "Distinguish saved on device, pending sync and server-confirmed attendance."
+            },
+            {
+              "selector": "#mfSync",
+              "label": "Save attendance",
+              "instruction": "Open Class Record yourself to save or securely queue marks."
+            },
+            {
+              "selector": "#mfFinalize",
+              "label": "Finalize Day",
+              "instruction": "Finalize only when every learner has a synced mark or accepted QR check-in. Verify the official result."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "classAttendanceNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"classAttendanceNav\" data-view=\"classAttendance\" title=\"Class attendance\" hidden href=\"/portal.html?view=classAttendance\">"
+          ]
+        ],
+        [
+          "mfPeriod",
+          [
+            "page",
+            "<select id=\"mfPeriod\" aria-label=\"Choose assigned class\">"
+          ]
+        ],
+        [
+          "mfDate",
+          [
+            "page",
+            "<input id=\"mfDate\" type=\"date\" aria-label=\"Attendance date\">"
+          ]
+        ],
+        [
+          "mfRows",
+          [
+            "page",
+            "<tbody id=\"mfRows\">"
+          ]
+        ],
+        [
+          "mfSyncStrip",
+          [
+            "page",
+            "<div id=\"mfSyncStrip\" class=\"manual-sync-strip\" aria-live=\"polite\">"
+          ]
+        ],
+        [
+          "mfSync",
+          [
+            "page",
+            "<button type=\"button\" class=\"manual-btn primary\" id=\"mfSync\" title=\"Save attendance to school records when online; queue securely when offline\">"
+          ]
+        ],
+        [
+          "mfFinalize",
+          [
+            "page",
+            "<button type=\"button\" class=\"manual-btn\" id=\"mfFinalize\" title=\"Verify complete attendance and sign off the daily register\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "class-finalization-routes.js",
+          "bc7444540ec17b5ccedc971c1c8713a7b6d4db11"
+        ],
+        [
+          "class-qr-routes.js",
+          "bd35771628dd34e2e74a3674c0ebb9c75970ad26"
+        ],
+        [
+          "manual-attendance-routes.js",
+          "9f9a67ac2bafab29e5958e6be525e60c8c8f0bb8"
+        ],
+        [
+          "offline-sync-routes.js",
+          "99d42f4ccd38fa76c2f3d33055c8d7c1f58399c3"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/manual-folio.js",
+          "eb17541da0828e15c303998f9f9045f8b23d6d6d"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "a76c63415e34a4a73d67424e98ca01d4ac624dc0"
+        ],
+        [
+          "help-ai-routes.js",
+          "1405d93326bc8e550a291017c62f80338940aba4"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "gatekeeper-scan": [
+      {
+        "id": "gatekeeper-scan",
+        "title": "Use the Gatekeeper QR scanner",
+        "roles": [
+          "GATE_KEEPER"
+        ],
+        "nav": "studentsNav",
+        "keywords": [
+          "scan a teacher qr",
+          "teacher qr",
+          "student qr",
+          "qr card",
+          "scan a teacher",
+          "scan qr",
+          "scan a student",
+          "gate scanner",
+          "gatekeeper",
+          "gate scan",
+          "scan teacher",
+          "student qr",
+          "scan student",
+          "qr verify",
+          "time in",
+          "time out",
+          "gate qr"
+        ],
+        "steps": [
+          "Open Gate scanner with your authorized Gatekeeper account.",
+          "Select the badge type, scan, and verify the registered identity and photograph before confirming.",
+          "Check the recorded event and sync status. A pending offline observation is not a confirmed DTR entry.",
+          "If the result is uncertain, use the review workflow instead of repeating a scan."
+        ],
+        "note": "Gatekeeper scans cannot approve leave/OB or alter official DTR reviews.",
+        "workflow": true
+      },
+      [
+        [
+          "GATE_KEEPER",
+          [
+            {
+              "nav": "studentsNav",
+              "label": "Use the Gatekeeper QR scanner",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#studentScannerToggle",
+              "label": "Open scanner",
+              "instruction": "Open the scanner yourself and permit camera access when necessary."
+            },
+            {
+              "selector": "#studentScannerPanel",
+              "label": "Verify the badge",
+              "instruction": "Select the badge type and verify the identity and registered photo before confirming. Check the actual result."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "studentsNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"studentsNav\" data-view=\"students\" title=\"Students\" href=\"/portal.html?view=students\">"
+          ]
+        ],
+        [
+          "studentScannerToggle",
+          [
+            "page",
+            "<button class=\"outline-button\" type=\"button\" id=\"studentScannerToggle\">"
+          ]
+        ],
+        [
+          "studentScannerPanel",
+          [
+            "page",
+            "<div id=\"studentScannerPanel\" hidden>"
+          ]
+        ]
+      ],
+      [
+        [
+          "gate-offline-routes.js",
+          "5e56b4e2ad3c9f7cb378a610798e0b145e74310c"
+        ],
+        [
+          "offline-sync-routes.js",
+          "99d42f4ccd38fa76c2f3d33055c8d7c1f58399c3"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/portal.js",
+          "a9cf61fd44c5f8ad96968f50a54e3f1fbb6ea43d"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "staff-gate-dtr-routes.js",
+          "3d4c6b8940e8fa3e39a504ae04816d19b5e5144c"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "a76c63415e34a4a73d67424e98ca01d4ac624dc0"
+        ],
+        [
+          "help-ai-routes.js",
+          "1405d93326bc8e550a291017c62f80338940aba4"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "monitor-class-registers": [
+      {
+        "id": "monitor-class-registers",
+        "title": "Review school-wide class register completion",
+        "roles": [
+          "SCHOOL_ADMIN"
+        ],
+        "nav": "classQrAdminMonitorNav",
+        "keywords": [
+          "class attendance monitoring",
+          "class register completion",
+          "registers awaiting finalization",
+          "finalized registers",
+          "classes without a teacher"
+        ],
+        "steps": [
+          "Filter finalized, ended with open registers, upcoming or in progress, and unassigned classes.",
+          "Review actual register status and verified QR check-ins. No QR session does not mean absence."
+        ],
+        "note": "A register becomes pending when its class ends and the register is still open. Learner absences require separate confirmation.",
+        "workflow": true
+      },
+      [
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "classQrAdminMonitorNav",
+              "label": "Review school-wide class register completion",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#classQrAttendanceFilter",
+              "label": "Class registers",
+              "instruction": "Filter finalized, ended with open registers, upcoming or in progress, and unassigned classes."
+            },
+            {
+              "selector": "#classRows",
+              "label": "Register status",
+              "instruction": "Review actual register status and verified QR check-ins. No QR session does not mean absence."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "classQrAdminMonitorNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"classQrAdminMonitorNav\" data-view=\"classQrMonitor\" hidden href=\"/portal.html?view=classQrMonitor\" title=\"School-wide class attendance monitoring\">"
+          ]
+        ],
+        [
+          "classQrAttendanceFilter",
+          [
+            "page",
+            "<select id=\"classQrAttendanceFilter\">"
+          ]
+        ],
+        [
+          "classRows",
+          [
+            "page",
+            "<tbody id=\"classRows\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "class-qr-routes.js",
+          "bd35771628dd34e2e74a3674c0ebb9c75970ad26"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/class-qr-monitor.js",
+          "06914e7022d75c7bc98983620395faef36a448da"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "a76c63415e34a4a73d67424e98ca01d4ac624dc0"
+        ],
+        [
+          "help-ai-routes.js",
+          "1405d93326bc8e550a291017c62f80338940aba4"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "principal-leave-decision": [
+      {
+        "id": "principal-leave-decision",
+        "title": "Review and decide staff leave",
+        "roles": [
+          "PRINCIPAL"
+        ],
+        "nav": "principalApprovalsNav",
+        "keywords": [
+          "leave approvals",
+          "approve leave",
+          "disapprove leave",
+          "principal leave approval",
+          "staff leave decision"
+        ],
+        "start": "Open Approvals to review staff leave.",
+        "workflow": true,
+        "steps": [
+          "Find staff requests awaiting your authorized decision.",
+          "Review the application and Department Head recommendation. Choose Approve leave or Disapprove leave and confirm yourself. Your own application is routed through SDO coordination."
+        ],
+        "note": "The guide is read-only. You choose each authorized action."
+      },
+      [
+        [
+          "PRINCIPAL",
+          [
+            {
+              "nav": "principalApprovalsNav",
+              "label": "Review and decide staff leave",
+              "instruction": "Open Approvals to review staff leave."
+            },
+            {
+              "selector": "#leaveApprovals",
+              "label": "Leave approvals",
+              "instruction": "Find staff requests awaiting your authorized decision."
+            },
+            {
+              "selector": "#principalLeaveInbox",
+              "label": "Review and decide",
+              "instruction": "Review the application and Department Head recommendation. Choose Approve leave or Disapprove leave and confirm yourself. Your own application is routed through SDO coordination."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "principalApprovalsNav",
+          [
+            "page",
+            "<button type=\"button\" class=\"tab\" id=\"principalApprovalsNav\" data-section=\"priorities\" aria-pressed=\"false\">"
+          ]
+        ],
+        [
+          "leaveApprovals",
+          [
+            "page",
+            "<section class=\"surface\" id=\"leaveApprovals\" aria-label=\"Leave approvals\">"
+          ]
+        ],
+        [
+          "principalLeaveInbox",
+          [
+            "page",
+            "<div id=\"principalLeaveInbox\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/leave-approval-inbox.js",
+          "817a790f387ed889477bc5d38ce8bca297da2902"
+        ],
+        [
+          "public/principal-dashboard.js",
+          "10464f56044aa260ea87eb1ca965a396f85aba7e"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "staff-leave-inbox-routes.js",
+          "fc986e3a4f65fcc913ce72c5b6882dc1455cd5bd"
+        ],
+        [
+          "staff-leave-policy.js",
+          "f4d2da6828f5896c58b9a3422e9983938a952622"
+        ],
+        [
+          "staff-leave-routes.js",
+          "76f67c5bafd72c2e3c6ba6ece73b0a4a60349961"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "a76c63415e34a4a73d67424e98ca01d4ac624dc0"
+        ],
+        [
+          "help-ai-routes.js",
+          "1405d93326bc8e550a291017c62f80338940aba4"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "principal-ob-decision": [
+      {
+        "id": "principal-ob-decision",
+        "title": "Review Official Business approvals",
+        "roles": [
+          "PRINCIPAL"
+        ],
+        "nav": "principalApprovalsNav",
+        "keywords": [
+          "official business approvals",
+          "approve ob",
+          "authorize official business",
+          "ob management center",
+          "ob completion"
+        ],
+        "start": "Open Approvals and review the OB Management Center.",
+        "workflow": true,
+        "steps": [
+          "Review authorization, recommendation, end time verification and coverage separately.",
+          "Search the authorized queue.",
+          "Review pending actions; use All history to review past decisions.",
+          "Check dates, coverage and conflicts. Sign the physical Locator Slip when required before authorization. Approval and completion are separate decisions."
+        ],
+        "note": "The guide is read-only. You choose each authorized action."
+      },
+      [
+        [
+          "PRINCIPAL",
+          [
+            {
+              "nav": "principalApprovalsNav",
+              "label": "Review Official Business approvals",
+              "instruction": "Open Approvals and review the OB Management Center."
+            },
+            {
+              "selector": "#principalObSummaryGrid",
+              "label": "OB status",
+              "instruction": "Review authorization, recommendation, end time verification and coverage separately."
+            },
+            {
+              "selector": "#principalObSearch",
+              "label": "Find a request",
+              "instruction": "Search the authorized queue."
+            },
+            {
+              "selector": "#principalObPending",
+              "label": "Action queue",
+              "instruction": "Review pending actions; use All history to review past decisions."
+            },
+            {
+              "selector": "#principalObApprovalList",
+              "label": "Review the request",
+              "instruction": "Check dates, coverage and conflicts. Sign the physical Locator Slip when required before authorization. Approval and completion are separate decisions."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "principalApprovalsNav",
+          [
+            "page",
+            "<button type=\"button\" class=\"tab\" id=\"principalApprovalsNav\" data-section=\"priorities\" aria-pressed=\"false\">"
+          ]
+        ],
+        [
+          "principalObSummaryGrid",
+          [
+            "page",
+            "<div id=\"principalObSummaryGrid\" class=\"ob-summary-grid\" role=\"group\" aria-label=\"Official Business status indicators\">"
+          ]
+        ],
+        [
+          "principalObSearch",
+          [
+            "page",
+            "<input type=\"search\" id=\"principalObSearch\" placeholder=\"Search employee, purpose, destination, department, or date…\" aria-label=\"Search Official Business requests\" autocomplete=\"off\">"
+          ]
+        ],
+        [
+          "principalObPending",
+          [
+            "page",
+            "<button type=\"button\" class=\"quiet-button\" id=\"principalObPending\" aria-pressed=\"true\">"
+          ]
+        ],
+        [
+          "principalObApprovalList",
+          [
+            "page",
+            "<div id=\"principalObApprovalList\" class=\"ob-center-list\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "principal-class-impact-routes.js",
+          "58a44a7167a64ef5732b5868ab0e2bb97c2ee6d6"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/locator-slip-ui.js",
+          "67ded2502cb11a65fab4a58218f2eb3f7f3676cb"
+        ],
+        [
+          "public/principal-dashboard.js",
+          "10464f56044aa260ea87eb1ca965a396f85aba7e"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "staff-ob-routes.js",
+          "cc0e03c4779051024d939678e5cee0f21219f632"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "a76c63415e34a4a73d67424e98ca01d4ac624dc0"
+        ],
+        [
+          "help-ai-routes.js",
+          "1405d93326bc8e550a291017c62f80338940aba4"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "teacher-ecr-assessments": [
+      {
+        "id": "teacher-ecr-assessments",
+        "title": "Record assessments and submit term grades",
+        "roles": [
+          "TEACHER"
+        ],
+        "nav": "ecrNav",
+        "keywords": [
+          "ecr",
+          "e class record",
+          "electronic class record",
+          "encode scores",
+          "add assessment",
+          "add quiz",
+          "submit term grades"
+        ],
+        "workflow": true,
+        "steps": [
+          "Select your assigned academic subject. Intervention and guidance use separate assessment workflows.",
+          "Choose the correct term.",
+          "Open Assessments. Use Add written work, Add task or the required examination component.",
+          "Enter the assessment name, highest possible score and actual scores. Blank is not zero.",
+          "Review then save yourself. Offline drafts must synchronize before official submission.",
+          "Review weights, grades and incomplete results.",
+          "Review submission readiness.",
+          "Submit only when all grades are ready and server-confirmed. Online submission locks the record."
+        ],
+        "note": "The guide is read-only. You choose each authorized action."
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "ecrNav",
+              "label": "Record assessments and submit term grades",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#ecrGuideClass",
+              "label": "Assigned subject or advisory section",
+              "instruction": "Select your assigned academic subject. Intervention and guidance use separate assessment workflows."
+            },
+            {
+              "selector": "#ecrGuideTerm",
+              "label": "Grading period",
+              "instruction": "Choose the correct term."
+            },
+            {
+              "selector": "#ecrGuideAssessmentTab",
+              "label": "Assessments",
+              "instruction": "Open Assessments. Use Add written work, Add task or the required examination component."
+            },
+            {
+              "selector": "#ecrGuideAddWritten",
+              "label": "Add written work",
+              "instruction": "Enter the assessment name, highest possible score and actual scores. Blank is not zero."
+            },
+            {
+              "selector": "#ecrGuideSaveAssessment",
+              "label": "Save assessment",
+              "instruction": "Review then save yourself. Offline drafts must synchronize before official submission."
+            },
+            {
+              "selector": "#ecrGuideGradeSheetTab",
+              "label": "Grade sheet",
+              "instruction": "Review weights, grades and incomplete results."
+            },
+            {
+              "selector": "#ecrGuideTermGradesTab",
+              "label": "Term grades",
+              "instruction": "Review submission readiness."
+            },
+            {
+              "selector": "#ecrGuideSubmit",
+              "label": "Submit term grades",
+              "instruction": "Submit only when all grades are ready and server-confirmed. Online submission locks the record."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "ecrNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"ecrNav\" data-view=\"ecr\" href=\"/portal.html?view=ecr\" title=\"Electronic Class Record\" hidden>"
+          ]
+        ],
+        [
+          "ecrGuideClass",
+          [
+            "public/jhs-ecr-ui.js",
+            "if(reportOnly)pick.id='sf9GuideClass';else pick.id='ecrGuideClass';"
+          ]
+        ],
+        [
+          "ecrGuideTerm",
+          [
+            "public/jhs-ecr-ui.js",
+            "if(!reportOnly)term.id='ecrGuideTerm';"
+          ]
+        ],
+        [
+          "ecrGuideAssessmentTab",
+          [
+            "public/jhs-ecr-ui.js",
+            "if(index===0)b.id='ecrGuideAssessmentTab';else if(index===1)b.id='ecrGuideGradeSheetTab';else b.id='ecrGuideTermGradesTab';"
+          ]
+        ],
+        [
+          "ecrGuideAddWritten",
+          [
+            "public/jhs-ecr-ui.js",
+            "addBtn.type='button';if(i===0)addBtn.id='ecrGuideAddWritten';addBtn.className='ecr-add-btn';"
+          ]
+        ],
+        [
+          "ecrGuideSaveAssessment",
+          [
+            "public/jhs-ecr-ui.js",
+            "saveBtn.type='button';saveBtn.id='ecrGuideSaveAssessment';"
+          ]
+        ],
+        [
+          "ecrGuideGradeSheetTab",
+          [
+            "public/jhs-ecr-ui.js",
+            "if(index===0)b.id='ecrGuideAssessmentTab';else if(index===1)b.id='ecrGuideGradeSheetTab';else b.id='ecrGuideTermGradesTab';"
+          ]
+        ],
+        [
+          "ecrGuideTermGradesTab",
+          [
+            "public/jhs-ecr-ui.js",
+            "if(index===0)b.id='ecrGuideAssessmentTab';else if(index===1)b.id='ecrGuideGradeSheetTab';else b.id='ecrGuideTermGradesTab';"
+          ]
+        ],
+        [
+          "ecrGuideSubmit",
+          [
+            "public/jhs-ecr-ui.js",
+            "submit.type='button';submit.id='ecrGuideSubmit';submit.className='ecr-submit-btn';"
+          ]
+        ]
+      ],
+      [
+        [
+          "jhs-ecr.js",
+          "4c1c2e1ed35d28a47e0fde9ef950910496eed91c"
+        ],
+        [
+          "offline-receipt.js",
+          "1cd3faf1181c9907d8708db6098611eb8ad967e9"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/jhs-ecr-ui.js",
+          "0b02d50c2c8e6a9942f32982f55672591cfc121b"
+        ],
+        [
+          "public/jhs-grade-policy.js",
+          "6b563e83c38500bb2f609325d2ef2ebb1268da5f"
+        ],
+        [
+          "public/subject-classification.js",
+          "a32bc825f2a355bb5a16c937fd98525d95233a36"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "a76c63415e34a4a73d67424e98ca01d4ac624dc0"
+        ],
+        [
+          "help-ai-routes.js",
+          "1405d93326bc8e550a291017c62f80338940aba4"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "dh-grading-rules": [
+      {
+        "id": "dh-grading-rules",
+        "title": "Set the applicable JHS grading rule",
+        "roles": [
+          "DEPARTMENT_HEAD"
+        ],
+        "nav": "ecrNav",
+        "keywords": [
+          "jhs grading rules",
+          "grading rule",
+          "select grading rule",
+          "apply grading rule",
+          "program guideline",
+          "grading weights"
+        ],
+        "workflow": true,
+        "steps": [
+          "Choose the subject in your department.",
+          "Check the term and school year.",
+          "If a rule is not set, choose the correct learning area or documented program guideline.",
+          "Verify the official reference and weights, then apply the rule yourself online. Do not invent or silently change confirmed rules."
+        ],
+        "note": "The guide is read-only. You choose each authorized action."
+      },
+      [
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "ecrNav",
+              "label": "Set the applicable JHS grading rule",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#ecrGuideClass",
+              "label": "Assigned subject",
+              "instruction": "Choose the subject in your department."
+            },
+            {
+              "selector": "#ecrGuideTerm",
+              "label": "Grading period",
+              "instruction": "Check the term and school year."
+            },
+            {
+              "selector": "#ecrGuideRuleChoice",
+              "label": "Grading rule",
+              "instruction": "If a rule is not set, choose the correct learning area or documented program guideline."
+            },
+            {
+              "selector": "#ecrGuideApplyRule",
+              "label": "Apply grading rule",
+              "instruction": "Verify the official reference and weights, then apply the rule yourself online. Do not invent or silently change confirmed rules."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "ecrNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"ecrNav\" data-view=\"ecr\" href=\"/portal.html?view=ecr\" title=\"Electronic Class Record\" hidden>"
+          ]
+        ],
+        [
+          "ecrGuideClass",
+          [
+            "public/jhs-ecr-ui.js",
+            "if(reportOnly)pick.id='sf9GuideClass';else pick.id='ecrGuideClass';"
+          ]
+        ],
+        [
+          "ecrGuideTerm",
+          [
+            "public/jhs-ecr-ui.js",
+            "if(!reportOnly)term.id='ecrGuideTerm';"
+          ]
+        ],
+        [
+          "ecrGuideRuleChoice",
+          [
+            "public/jhs-ecr-ui.js",
+            "const choice=select(ruleSection,'Which grading rule applies to '+rows[0].subject+'?',options);choice.id='ecrGuideRuleChoice';"
+          ]
+        ],
+        [
+          "ecrGuideApplyRule",
+          [
+            "public/jhs-ecr-ui.js",
+            "},'checkCircle');save.id='ecrGuideApplyRule';"
+          ]
+        ]
+      ],
+      [
+        [
+          "jhs-ecr.js",
+          "4c1c2e1ed35d28a47e0fde9ef950910496eed91c"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/jhs-ecr-ui.js",
+          "0b02d50c2c8e6a9942f32982f55672591cfc121b"
+        ],
+        [
+          "public/jhs-grade-policy.js",
+          "6b563e83c38500bb2f609325d2ef2ebb1268da5f"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "a76c63415e34a4a73d67424e98ca01d4ac624dc0"
+        ],
+        [
+          "help-ai-routes.js",
+          "1405d93326bc8e550a291017c62f80338940aba4"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "teacher-sf9-report": [
+      {
+        "id": "teacher-sf9-report",
+        "title": "Prepare and share an SF9 report",
+        "roles": [
+          "TEACHER"
+        ],
+        "nav": "sf9Nav",
+        "keywords": [
+          "sf9",
+          "sf 9",
+          "learner progress report",
+          "report card",
+          "download sf9 excel",
+          "share grades",
+          "adviser comment"
+        ],
+        "workflow": true,
+        "steps": [
+          "Choose your assigned advisory section.",
+          "Select the learner and review submitted grades and attendance. Do not infer missing grades or unresolved TLE policy.",
+          "Review attendance preparation, then download SF9 Excel or Print / Save PDF. These are draft outputs for verification.",
+          "Save the adviser comment, choose the term and share verified submitted grades yourself. Review acknowledgment status."
+        ],
+        "note": "The guide is read-only. You choose each authorized action."
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "sf9Nav",
+              "label": "Prepare and share an SF9 report",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#sf9GuideClass",
+              "label": "Advisory section",
+              "instruction": "Choose your assigned advisory section."
+            },
+            {
+              "selector": "#sf9GuideLearner",
+              "label": "Learner",
+              "instruction": "Select the learner and review submitted grades and attendance. Do not infer missing grades or unresolved TLE policy."
+            },
+            {
+              "selector": "#sf9GuideActions",
+              "label": "Report actions",
+              "instruction": "Review attendance preparation, then download SF9 Excel or Print / Save PDF. These are draft outputs for verification."
+            },
+            {
+              "selector": "#sf9GuideSharing",
+              "label": "Parent grade review",
+              "instruction": "Save the adviser comment, choose the term and share verified submitted grades yourself. Review acknowledgment status."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "sf9Nav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"sf9Nav\" data-view=\"sf9\" href=\"/portal.html?view=sf9\" title=\"SF9 Learner’s Progress Report\" hidden>"
+          ]
+        ],
+        [
+          "sf9GuideClass",
+          [
+            "public/jhs-ecr-ui.js",
+            "if(reportOnly)pick.id='sf9GuideClass';else pick.id='ecrGuideClass';"
+          ]
+        ],
+        [
+          "sf9GuideLearner",
+          [
+            "public/jhs-ecr-ui.js",
+            "const pick=select(tools,'Learner',roster.map(s=>s.name+' · '+s.id));pick.id='sf9GuideLearner';"
+          ]
+        ],
+        [
+          "sf9GuideActions",
+          [
+            "public/jhs-ecr-ui.js",
+            "const actions=el('div');actions.id='sf9GuideActions';actions.className='sf9-actions';tools.append(actions);"
+          ]
+        ],
+        [
+          "sf9GuideSharing",
+          [
+            "public/jhs-ecr-ui.js",
+            "const sharing=el('section');sharing.id='sf9GuideSharing';sharing.className='sf9-editor sf9-sharing';editor.after(sharing);"
+          ]
+        ]
+      ],
+      [
+        [
+          "jhs-ecr.js",
+          "4c1c2e1ed35d28a47e0fde9ef950910496eed91c"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/jhs-ecr-ui.js",
+          "0b02d50c2c8e6a9942f32982f55672591cfc121b"
+        ],
+        [
+          "public/jhs-grade-policy.js",
+          "6b563e83c38500bb2f609325d2ef2ebb1268da5f"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "sf9-report.js",
+          "6afab718aeb1d621c0897466b15985a512a04b65"
+        ],
+        [
+          "sf9-tuvera.js",
+          "4002e85294780a2b6e0e07269d8785250c901376"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "a76c63415e34a4a73d67424e98ca01d4ac624dc0"
+        ],
+        [
+          "help-ai-routes.js",
+          "1405d93326bc8e550a291017c62f80338940aba4"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ]
   }
 }
