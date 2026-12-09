@@ -29,11 +29,14 @@ test('backend /api/offline/snapshot provisions complete teacher and department h
   const pool = {
     async query(sql, params = []) {
       if (sql.includes('FROM schools')) {
-        return { rows: [{ schoolId, schoolCode: 'MNCHS', schoolName: 'Mati National Comprehensive High School', brandColor: '#1d4ed8', hasLogo: false }], rowCount: 1 };
+        if (sql.includes('FROM school_memoranda')) {
+          throw Object.assign(new Error('Optional memorandum projection unavailable'), { code: '42703' });
+        }
+        return { rows: [{
+          schoolId, schoolCode: 'MNCHS', schoolName: 'Mati National Comprehensive High School',
+          brandColor: '#1d4ed8', hasLogo: false, calendarException: null, operatingDays: []
+        }], rowCount: 1 };
       }
-      if (sql.includes('FROM school_calendar_exceptions')) return { rows: [], rowCount: 0 };
-      if (sql.includes('FROM school_operating_days')) return { rows: [], rowCount: 0 };
-      if (sql.includes('FROM school_memoranda')) return { rows: [], rowCount: 0 };
       if (sql.includes('FROM class_periods p') && sql.includes('authorizedToday')) return { rows: [], rowCount: 0 };
       if (sql.includes('FROM class_adviser_assignments') && !sql.includes('class_periods')) {
         return { rows: [{ gradeLevel: 'Grade 8', section: 'Abueva' }], rowCount: 1 };
@@ -634,6 +637,48 @@ test('offline ECR enforces strict account isolation and recovers cleanly on reco
   assert.ok(h.byId.ecrWork.textContent.includes('English 8'), 'reconnected ECR must load live class record');
 });
 
+
+test('Department Head opens rule-only records online and offline without learner rosters', async () => {
+  const year = { id: 'yr-2026', label: '2026-2027', start: 2026 };
+  const classes = [{ grade: 'Grade 8', section: 'Celerio', subject: 'English 8', dept: 'dept-eng', subjectId: 'subj-eng', subjectCategory: 'ACADEMIC_SUBJECT' }];
+  const staff = { schoolId: 'sch-1', userId: 'head-1', role: 'DEPARTMENT_HEAD' };
+  const claims = { schoolId: 'sch-1', accountId: 'head-1', role: 'DEPARTMENT_HEAD', epoch: 'ep-1', expiresAt: Date.now() + 3600000 };
+  const learningAreas = [{ name: 'English', weights: [20, 50, 30] }];
+  for (const online of [true, false]) {
+    for (const weights of [[20, 50, 30], null]) {
+      const record = { weights, ruleName: weights ? 'English' : null, guideline: weights ? 'Approved guideline' : null, subjectCategory: 'ACADEMIC_SUBJECT', requiresAcademicGrades: true };
+      const data = { year, classes, head: true, components: [], learningAreas };
+      const requests = [];
+      const snapshot = { data: { departmentHead: { jhsEcr: { ...data, records: { 'yr-2026|Grade 8|Celerio|dept-eng|subj-eng|1': record } } } } };
+      const h = createEcrHarness({
+        online, staff, claims, snapshot,
+        fetchImpl: async (url, options) => {
+          requests.push({ url, method: options.method });
+          return { ok: true, status: 200, json: async () => url.includes('/classes') ? data : record };
+        }
+      });
+      await h.flush();
+      const work = h.byId.ecrWork;
+      assert.ok(work.textContent.includes('English 8'), work.textContent);
+      assert.ok(!work.textContent.includes('Unable to load this class record'), work.textContent);
+      assert.equal(work.querySelectorAll('.ecr-meta-learners').length, 0);
+      assert.equal(work.querySelectorAll('.ecr-sync-chip').length, 0);
+      assert.ok(requests.every(r => r.method === 'GET' && !r.url.includes('rosterOnly')));
+      if (online) assert.ok(requests.length >= 2);
+      else assert.equal(requests.length, 0);
+      if (weights) {
+        assert.ok(work.textContent.includes('Grading rule set'), work.textContent);
+        assert.ok(work.textContent.includes('20%') && work.textContent.includes('50%') && work.textContent.includes('30%'));
+        assert.ok(work.textContent.includes('Approved guideline'));
+      } else {
+        assert.ok(work.textContent.includes('Select grading rule'), work.textContent);
+        assert.equal(work.textContent.includes('Apply grading rule'), online);
+        if (!online) assert.ok(work.textContent.includes('Cached rules are read-only'), work.textContent);
+      }
+    }
+  }
+});
+
 test('offline-lifecycle warms ECR register stylesheet & scripts and sw.js tracks ECR assets at v562+', () => {
   const lifecycle = read('public/offline-lifecycle.js');
   const sw = read('public/sw.js');
@@ -642,7 +687,7 @@ test('offline-lifecycle warms ECR register stylesheet & scripts and sw.js tracks
 
   assert.match(lifecycle, /\/subject-classification\.js\?v=1/);
   assert.match(lifecycle, /\/jhs-ecr-register\.css\?v=20/);
-  assert.match(lifecycle, /\/jhs-ecr-ui\.js\?v=aral-unified-1/);
+  assert.match(lifecycle, /\/jhs-ecr-ui\.js\?v=aral-unified-2/);
   assert.match(lifecycle, /\/jhs-ecr-portal\.css\?v=7/);
   assert.match(lifecycle, /\/jhs-grade-policy\.js\?v=aral-unified-1/);
 

@@ -1,5 +1,6 @@
 name: Department Head regression
 on:
+  workflow_call:
   push:
     branches:
       - staging/school-day-dry-run-20261120

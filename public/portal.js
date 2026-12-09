@@ -746,6 +746,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if ($('studentAccountsNav')) $('studentAccountsNav').hidden = true; // Account requests now live inside My Students.
     if ($('adminStudentAccountsNav')) $('adminStudentAccountsNav').hidden = true; // Portal accounts now live inside Students.
     if ($('requestsApprovalsNav')) $('requestsApprovalsNav').hidden = !admin;
+    if ($('principalSdoRequestsNav')) $('principalSdoRequestsNav').hidden = !admin;
     if ($('studentsNav')) {
       $('studentsNav').hidden = !(admin || departmentHead || teacher || gateKeeper);
       if ($('showStudentForm')) $('showStudentForm').hidden = departmentHead || gateKeeper;
@@ -7044,7 +7045,7 @@ let teacherActionMenuListenersInstalled = false;
       // The online-only platform diagnostics bundle is never loaded by any school role.
       if (!document.querySelector('script[data-platform-reliability]')) {
         const diagnostics = document.createElement('script');
-        diagnostics.src = '/platform-reliability.js?v=5';
+        diagnostics.src = '/platform-reliability.js?v=6';
         diagnostics.async = true;
         diagnostics.dataset.platformReliability = 'true';
         document.head.append(diagnostics);
@@ -7398,14 +7399,16 @@ let teacherActionMenuListenersInstalled = false;
         const warning='Delete '+school.schoolName+' ('+school.schoolCode+')?\n\nThis will remove '+counts.students+' student records, '+counts.accounts+' school accounts, '+counts.attendanceEvents+' attendance events, '+counts.sf2Submissions+' SF2 submissions, '+counts.manualMarks+' manual marks, and '+counts.manualNotes+' notes.\n\n'+(counts.pendingSync?'WARNING: '+counts.pendingSync+' cloud sync items are still pending.\n\n':'')+'All associated school data and logins will be removed. A recovery snapshot must be saved and verified in the database before deletion can finish. This is not an off-site backup.';
         if(!await AppDialog.confirm(warning,{title:'First confirmation · Delete school',confirmText:'Continue to final confirmation',variant:'danger'}))return;
         const expected='DELETE '+school.schoolCode;
-        const typed=await AppDialog.prompt('Final confirmation for '+school.schoolName+'. Type the exact phrase below to permanently remove the school from the active system:\n\n'+expected,'',{
-          title:'Final confirmation · Irreversible action',label:'Confirmation phrase',required:true,variant:'danger',confirmText:'Delete school',
-          validate:value=>value===expected?true:'Type exactly: '+expected
+        const confirmation=await AppDialog.form('Final confirmation for '+school.schoolName+'. Type the exact phrase below to permanently remove the school from the active system.\n\n'+expected,[
+          {name:'confirmationPhrase',label:'Confirmation phrase',required:true,validate:value=>value===expected?true:'Type exactly '+expected},
+          {name:'currentPassword',label:'Current Super Admin password',inputType:'password',required:true,maxLength:256}
+        ],{
+          title:'Final confirmation · Irreversible action',variant:'danger',confirmText:'Delete school'
         });
-        if(typed!==expected)return;
+        if(confirmation?.confirmationPhrase!==expected)return;
         if(feedback)feedback.textContent='Deleting school and saving recovery snapshot…';
         const result=await api('/api/platform/schools/'+encodeURIComponent(schoolId),{
-          method:'DELETE',body:JSON.stringify({previewToken:review.previewToken,confirmationPhrase:typed})
+          method:'DELETE',body:JSON.stringify({...confirmation,previewToken:review.previewToken})
         });
         if(result?.deleted!==true||result.schoolId!==schoolId)throw new Error('The server did not confirm deletion. Refresh the school directory before trying again.');
         const message=school.schoolName+' ('+school.schoolCode+') was deleted successfully. A database recovery snapshot and audit record were saved.';

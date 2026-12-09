@@ -1,6 +1,8 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { verifyPassword, logSecurityError } = require('./auth-security');
+const { createIpRateLimiter } = require('./request-limiter');
 
 const SCHOOL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PREVIEW_LIFETIME_MS = 5 * 60 * 1000;
@@ -39,6 +41,36 @@ async function purgeExpiredSchoolDeletionBackups(pool) {
 
 function registerPlatformSchoolDeletionRoutes(app, pool, { authenticatePlatform, requirePlatformAdmin }) {
   const guard = [authenticatePlatform, requirePlatformAdmin];
+  const limitPasswordAttempts = createIpRateLimiter({
+    windowMs: 15 * 60 * 1000, maxRequests: 5, countOnlyFailures: true,
+    keyForRequest: req => req.auth.userId,
+    message: 'Too many password confirmation attempts. Try again later.'
+  });
+
+  async function requireCurrentPassword(req, res, next) {
+    res.set('Cache-Control', 'private, no-store');
+    const { currentPassword } = req.body || {};
+    if (typeof currentPassword !== 'string' || !currentPassword.length || currentPassword.length > 256) {
+      return res.status(400).json({ error: 'Enter your current Super Admin password.' });
+    }
+    try {
+      const result = await pool.query(
+        `SELECT u.password_hash FROM platform_users u
+         JOIN user_sessions s ON s.platform_user_id=u.user_id AND s.principal_type='PLATFORM'
+         WHERE u.user_id=$1 AND u.active AND s.session_id=$2
+           AND s.revoked_at IS NULL AND s.expires_at>NOW()`,
+        [req.auth.userId, req.auth.sessionId]
+      );
+      if (!await verifyPassword(currentPassword, result.rows[0]?.password_hash)) {
+        return res.status(400).json({ error: 'Current password or session could not be verified.' });
+      }
+      return next();
+    } catch (error) {
+      logSecurityError('Platform password confirmation', error);
+      return res.status(503).json({ error: 'Password confirmation is temporarily unavailable.' });
+    }
+  }
+  const destructiveGuard = [...guard, limitPasswordAttempts, requireCurrentPassword];
 
   app.get('/api/platform/deleted-school-backups', ...guard, async (_req, res) => {
     try {
@@ -48,12 +80,12 @@ function registerPlatformSchoolDeletionRoutes(app, pool, { authenticatePlatform,
         FROM platform_school_deletion_backups ORDER BY created_at DESC LIMIT 100`);
       res.set('Cache-Control','no-store').json({retentionDays:BACKUP_RETENTION_DAYS,backups:result.rows});
     } catch (error) {
-      console.error('School backup list:',error.message);
+      logSecurityError('School backup list',error);
       res.status(500).json({error:'Could not load deleted school backups.'});
     }
   });
 
-  app.delete('/api/platform/deleted-school-backups/:backupId', ...guard, async (req,res) => {
+  app.delete('/api/platform/deleted-school-backups/:backupId', ...destructiveGuard, async (req,res) => {
     if (!SCHOOL_ID.test(req.params.backupId)) return res.status(400).json({error:'Invalid backup ID.'});
     const {confirmationPhrase} = req.body || {};
     const client = await pool.connect();
@@ -78,7 +110,7 @@ function registerPlatformSchoolDeletionRoutes(app, pool, { authenticatePlatform,
       return res.json({erased:true,rowsErased:backup.row_count});
     } catch (error) {
       await client.query('ROLLBACK').catch(()=>{});
-      console.error('School backup erasure:',error.message);
+      logSecurityError('School backup erasure',error);
       return res.status(500).json({error:'Could not permanently erase the recovery backup.'});
     } finally { client.release(); }
   });
@@ -96,19 +128,20 @@ function registerPlatformSchoolDeletionRoutes(app, pool, { authenticatePlatform,
       pendingPreviews.set(previewToken, {
         schoolId: school.schoolId,
         actorId: req.auth.userId,
+        sessionId: req.auth.sessionId,
         schoolCode: school.schoolCode,
         schoolName: school.schoolName,
         impact: JSON.stringify(school.impact),
         expiresAt: Date.now() + PREVIEW_LIFETIME_MS
       });
-      return res.json({ school, previewToken, expiresInSeconds: PREVIEW_LIFETIME_MS / 1000 });
+      return res.set('Cache-Control', 'private, no-store').json({ school, previewToken, expiresInSeconds: PREVIEW_LIFETIME_MS / 1000 });
     } catch (error) {
-      console.error('School deletion preview failed:', error.message);
+      logSecurityError('School deletion preview failed', error);
       return res.status(500).json({ error: 'Could not review the school for deletion.' });
     }
   });
 
-  app.delete('/api/platform/schools/:schoolId', ...guard, async (req, res) => {
+  app.delete('/api/platform/schools/:schoolId', ...destructiveGuard, async (req, res) => {
     const schoolId = req.params.schoolId;
     const { previewToken, confirmationPhrase } = req.body || {};
     if (!SCHOOL_ID.test(schoolId) || typeof previewToken !== 'string' ||
@@ -117,7 +150,7 @@ function registerPlatformSchoolDeletionRoutes(app, pool, { authenticatePlatform,
     }
     const preview = pendingPreviews.get(previewToken);
     if (!preview || preview.expiresAt <= Date.now() || preview.schoolId !== schoolId ||
-        preview.actorId !== req.auth.userId ||
+        preview.actorId !== req.auth.userId || preview.sessionId !== req.auth.sessionId ||
         confirmationPhrase !== 'DELETE ' + preview.schoolCode) {
       return res.status(409).json({ error: 'Deletion confirmation is invalid or expired. Review the school again.' });
     }
@@ -259,7 +292,7 @@ function registerPlatformSchoolDeletionRoutes(app, pool, { authenticatePlatform,
       return res.json({ deleted: true, schoolId, schoolCode: school.schoolCode, backupId, backedUpRows });
     } catch (error) {
       await client.query('ROLLBACK').catch(() => {});
-      console.error('Platform school deletion failed:', error.message);
+      logSecurityError('Platform school deletion failed', error);
       return res.status(500).json({ error: 'School was not deleted. The recovery snapshot or database checks failed; no partial deletion was committed.' });
     } finally {
       client.release();

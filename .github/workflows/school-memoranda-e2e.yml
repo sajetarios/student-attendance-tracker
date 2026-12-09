@@ -1,5 +1,6 @@
 name: School Memoranda end-to-end (isolated PostgreSQL)
 on:
+  workflow_call:
   push:
     branches: [fix/render-login-landing, staging/school-day-dry-run-20261120]
     paths:

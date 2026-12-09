@@ -53,3 +53,14 @@ test('provider metrics remain explicitly unconfigured without credentials',async
  assert.equal(data.infrastructure.status,'NOT_CONFIGURED');
  assert.equal(data.stale,true);
 });
+
+test('bounded latency observations never invent a percentile for empty or overflow samples',()=>{
+ const {latencyBucket,latencyPercentile,LATENCY_BUCKETS}=require('../system-reliability');
+ const counts=Array(LATENCY_BUCKETS.length+1).fill(0);
+ assert.equal(latencyPercentile(counts,.95),null);
+ for(const ms of [...Array(95).fill(499),...Array(5).fill(20000)])counts[latencyBucket(ms)]++;
+ assert.equal(latencyPercentile(counts,.50),500);
+ assert.equal(latencyPercentile(counts,.95),500);
+ assert.equal(latencyPercentile(counts,.99),null);
+ assert.equal(counts.at(-1),5);
+});

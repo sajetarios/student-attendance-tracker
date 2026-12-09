@@ -129,3 +129,28 @@ integration are not implemented. Developers must review the source and
 update the reviewed manifest when publishing revised guides; do not regenerate
 it merely to silence validation. The Super Admin can approve a structurally
 valid current guide after checking the real UI and permissions.
+
+
+## Consolidated walkthrough recovery (2026-12-09)
+
+The staff Help & Support dock and assistant provide a permanent searchable
+walkthrough entry. No AI response or paid provider is required. SF1 has a
+read-only navigation and six-control tour; only the user may choose a file,
+resolve warnings, or confirm an import. SF1 preview and saving stay online-only.
+
+The SF1 contract scopes the shared portal markup, portal code and help catalog
+to reviewed import-related regions, while retaining full-file checks for
+security, role permissions, unified navigation, SF1 routes and the scope code.
+Missing scope markers or changed reviewed content fail closed. The existing
+Node regression suite checks active SF1 review status, scoped dependencies and
+role-safe anchors. Other topics keep their conservative existing review rules
+until individually reviewed and migrated; do not bulk refresh their hashes.
+
+A successful role-scoped policy is cached in sessionStorage for up to the
+existing one-hour verification window. An offline reload may reuse it only
+with a verified same-account offline lease and matching catalog revision;
+its expiry is capped by the lease. No records, passwords, tokens or questions
+are cached. An online rejection, revision mismatch or offline-authorization
+expiry clears it. Offline guidance cannot learn about remote retirement until
+reconnection. Fresh sessions without a valid cache must reconnect. Browser
+and device acceptance, and review of remaining topics, remain release gates.

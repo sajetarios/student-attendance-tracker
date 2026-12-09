@@ -1,5 +1,6 @@
 name: Attendigo pilot hardening release gate
 on:
+  workflow_call:
   push:
     branches:
       - staging/school-day-dry-run-20261120

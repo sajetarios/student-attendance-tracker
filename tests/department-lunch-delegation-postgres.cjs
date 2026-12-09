@@ -67,7 +67,8 @@ async function main(){
   const base='http://127.0.0.1:'+server.address().port;
   async function post(path,body,token){
    const r=await fetch(base+path,{method:'POST',
-    headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)});
+    headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body),
+    signal:AbortSignal.timeout(10000)});
    return {status:r.status,body:await r.json()};
   }
   const teacher2=await makeUser(a,'TEACHER','lunch-backup-');
@@ -219,12 +220,20 @@ async function main(){
   const invalid=await post('/api/staff-attendance/lunch/redeem',{...qr,token:crypto.randomBytes(32).toString('base64url')},teacher.token);
   assert.equal(invalid.status,403,'Forged token must be rejected');
 
-  // Requests use different real PostgreSQL clients. Unique verified DTR slot
-  // constraint serializes the conflict and exactly one transaction commits.
-  const results=await Promise.all([
-   post('/api/staff-attendance/lunch/redeem',verifiedQr,teacher.token),
-   post('/api/staff-attendance/lunch/redeem',verifiedQr,teacher.token)
-  ]);
+  // Another reader cannot block redemptions. The per-staff lock still serializes duplicates.
+  const reader=await pool.connect();
+  let results;
+  try{
+   await reader.query('BEGIN');
+   await reader.query('SELECT 1 FROM staff_attendance_challenges WHERE school_id=$1 AND challenge_id=$2 FOR SHARE',
+    [a.school,qr.challengeId]);
+   results=await Promise.all([
+    post('/api/staff-attendance/lunch/redeem',verifiedQr,teacher.token),
+    post('/api/staff-attendance/lunch/redeem',verifiedQr,teacher.token)
+   ]);
+  }finally{
+   await reader.query('ROLLBACK').finally(()=>reader.release());
+  }
   assert.deepEqual(results.map(x=>x.status).sort((x,y)=>x-y),[201,409],
    'Exactly one of two simultaneous redemptions must succeed: '+JSON.stringify(results));
   const events=await pool.query(`SELECT event_id,verification_status,verification_method

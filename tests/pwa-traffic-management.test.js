@@ -48,7 +48,7 @@ test('shared PWA install keeps required offline tools ready with bounded network
     '/offline-inline.js?v=4',
     '/session-guard.js?v=10',
     '/offline-provisioning.js?v=2',
-    '/offline-lifecycle.js?v=6'
+    '/offline-lifecycle.js?v=7'
   ];
   for (const asset of nativeShell) assert.ok(requests.includes(asset), 'missing public native shell asset ' + asset);
   assert.ok(requests.filter(url => !nativeShell.includes(url)).length <= 32, 'no unrelated portal-wide precache');
@@ -61,7 +61,7 @@ test('shared PWA install keeps required offline tools ready with bounded network
     }
   }
   const shell = fs.readFileSync(path.join(publicDir, 'offline-dashboard.html'), 'utf8');
-  const shellAllowed = new Set([...nativeShell, '/offline-attendance.js?v=6']);
+  const shellAllowed = new Set([...nativeShell, '/offline-attendance.js?v=7']);
   for (const match of shell.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)=["'](\/[^"']+)["']/gi)) assert.ok(shellAllowed.has(match[1]), 'unexpected shell dependency ' + match[1]);
   assert.ok(requests.includes('/vendor/html5-qrcode.min.js'));
   assert.ok(!requests.some(url => /principal-dashboard|parent-admin|portal\.js/.test(url)));

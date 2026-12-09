@@ -74,7 +74,8 @@ test('account-scoped encrypted queue has inspect and authorized retry, not overw
   assert.match(queue, /async function retryReviewed\(operationId\)/);
   assert.match(queue, /record\.status !== 'REVIEW'/);
   assert.match(queue, /return sync\(\); \/\/ Server still checks revisions/);
-  assert.match(queue, /lastConfirmedAt = new Date\(\)\.toISOString\(\)/);
+  assert.match(queue, /const confirmedAt = new Date\(\)\.toISOString\(\)/);
+  assert.match(queue, /await remove\(record\.id\);\s*lastConfirmedAt = confirmedAt;/);
   assert.match(queue, /'attendigo-offline-status'/);
 });
 

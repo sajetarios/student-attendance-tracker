@@ -7,6 +7,8 @@ Updated 2026-11-22. This runbook does not certify production readiness or replac
 - Web application: Render service `srv-dbq25k6k1f9s73dd36i0`, production branch `fix/render-login-landing`.
 - Configured production primary: `ATTENDIGO_PRIMARY_DATABASE=supabase`; never infer the active database solely from a stale `DATABASE_URL`.
 - The standalone migration command now selects and verifies the same primary target before opening a connection.
+- The interactive `npm run account:reset-password` command uses the same database selector and shows the selected provider before asking for the account. In Supabase mode, missing or unexpected configuration stops the command before any password prompt.
+- Source inventory for legacy database retirement still includes explicitly targeted scripts such as `scripts/maintenance-reset-demo.js`, `scripts/check-flexible-schedule.js`, and the local installation/reset utilities. Check scheduled invocations and active connection bindings in Render and GitHub before retiring the legacy database. Source review alone cannot establish which credentials the operator has configured for those jobs.
 - Never point maintenance commands at an unknown database or use a production URL for test restore.
 - Never overwrite source data, archived migration copies, attendance records, or school accounts as part of a restore drill.
 
@@ -19,6 +21,8 @@ Required operator-managed secrets, supplied through a secure scheduler or secret
 - `ATTENDIGO_PRIMARY_DATABASE=supabase`
 - `ATTENDIGO_BACKUP_KEY_BASE64` — 32 random bytes base64-encoded. Store separately from the archived files; losing this key makes backups unreadable.
 - `ATTENDIGO_BACKUP_SIGNED_PUT_URL` — newly generated HTTPS pre-signed PUT URL for a **private, independent** object store. This URL can expire and must be regenerated for each scheduled run.
+- `ATTENDIGO_BACKUP_SIGNED_GET_URL` — an independently signed HTTPS read URL for the same private object. Automate rotation of both URLs with the storage provider before relying on the schedule.
+- The GitHub workflow can use the existing `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, and `BACKUP_S3_SECRET_ACCESS_KEY` secrets, with the configured `BACKUP_S3_ENDPOINT` and `BACKUP_S3_REGION` for compatible services. It signs PUT and GET separately for a new object under the existing `daily/` prefix. The Actions run and attempt identify the object so a manual drill or retry preserves earlier recovery points.
 - PostgreSQL client compatible with the source database major version.
 
 Run from a secure, isolated backup worker, **not** the Render Free web process:
@@ -32,8 +36,8 @@ The script verifies the PostgreSQL custom-format archive, encrypts it with AES-2
 Recommended retention policy (subject to the school's privacy policy): at least seven daily protected snapshots and four weekly snapshots; alert on any missing or failed job. Check available storage and ongoing costs. Never put the encryption key in the same storage bucket as the encrypted backup.
 
 **Automated scheduling & retention (`.github/workflows/production-encrypted-backup.yml`):**
-- Runs daily at `19:00 UTC` (`03:00 Asia/Manila`) once repository variable `ENABLE_SCHEDULED_PRODUCTION_BACKUP=true` and operator secrets (`SUPABASE_DATABASE_URL`, `ATTENDIGO_BACKUP_KEY_BASE64`, `ATTENDIGO_BACKUP_SIGNED_PUT_URL`) are configured in GitHub Actions Secrets, and supports manual `workflow_dispatch`.
-- Executes `scripts/verified-database-backup.js backup` (AES-256-GCM encrypted custom dump uploaded to private offsite storage), immediately restores into an isolated PostgreSQL 17 `attendigo_restore_test` container, verifies durable SF2 SHA-256 checksums, runs aggregate-only `scripts/reconcile-academic-subjects.sql` (no PII logged), and shreds local temporary files.
+- Runs daily at `03:00 Asia/Manila` once repository variable `ENABLE_SCHEDULED_PRODUCTION_BACKUP=true` and all four production backup secrets are present. GitHub schedules run from the repository default branch. Verify that it contains the same recovery workflow before relying on the schedule. The workflow also supports manual `workflow_dispatch`.
+- Encrypts and uploads the full custom dump, then retrieves it through the matching independent signed URL and verifies its SHA-256 digest. The portable drill authenticates and decrypts the retrieved bytes, then restores the application's `public` schema into disposable PostgreSQL 17 with its required `pgcrypto` extension. Provider-managed schemas remain in the full encrypted archive. The drill validates durable SF2 checksums and sizes, runs aggregate-only academic subject reconciliation, and removes local encrypted files. Its reported duration covers stored-object readback through database validation. Recovery of Supabase-managed services requires a separate provider-level exercise.
 - **Current external dependency:** Operator-managed off-site storage bucket with lifecycle retention (at least 7 daily + 4 weekly snapshots), separate key custody, and GitHub Actions Secrets provisioning are required to activate live scheduled backups. Until a real production snapshot is captured and restored into an isolated `_restore_test` database, live production recovery remains an operator-owned prerequisite.
 
 ## 3. Restore rehearsal

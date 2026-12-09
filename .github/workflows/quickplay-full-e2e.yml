@@ -1,6 +1,7 @@
 name: QuickPlay Quiz Battle authenticated full E2E (disposable DB)
 
 on:
+  workflow_call:
   pull_request:
     branches: [staging/school-day-dry-run-20261120, fix/render-login-landing]
     paths:

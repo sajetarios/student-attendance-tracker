@@ -55,6 +55,7 @@ function publicInboxRecord(r,auth){
   staffName:r.staff_name,
   departmentName:r.department_name||'',
   staffRole:r.requester_role,staffPosition:r.staff_position,calendarDays:r.calendar_days,
+   coverageApplicable:r.coverage_applicable!==false,
   ...(auth.role==='PRINCIPAL'||own?{reason:r.reason,details:r.details}:{}),
   routingIssue:r.routing_issue,headName:r.head_name,headPosition:r.head_position,headRecommendation:r.head_decision,
   headNote:r.head_note,officialName:r.external_approver,decisionTimestamp:r.verified_at,

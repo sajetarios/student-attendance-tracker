@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const { assertCachedAsset, assertCacheRevisionAtLeast } = require('./support/asset-contract');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const ExcelJS = require('exceljs');
@@ -25,6 +26,7 @@ const { register: registerSf9, reportProgress, workbook: buildSf9Workbook } = re
 const { registerSubjectManagementRoutes } = require('../subject-management-routes');
 const { registerInterventionProgressRoutes } = require('../intervention-progress-routes');
 const { registerOfflineSyncRoutes } = require('../offline-sync-routes');
+const { runMigrations } = require('../scripts/migrate');
 
 const root = path.join(__dirname, '..');
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -279,7 +281,8 @@ test('SF9 reportProgress, General Average, Academic Honors, and Excel export exc
   assert.equal(spjProgress.notice, spjWithout.notice, 'Existing SPJ contextual-TLE notice is preserved');
   assert.equal(spjProgress.review.some(e => /\bARAL\b|Guidance/i.test(e.subject || '')), false);
   assert.ok(spjProgress.areas.some(a => a.label === 'Journalism 8' && a.final === 96), 'SPJ Journalism 8 must stay in SF9 areas');
-  assert.ok(spjProgress.areas.some(a => a.label === 'Advanced English' && a.final === 95), 'SPJ Advanced English must stay in SF9 areas');
+  assert.ok(spjProgress.areas.some(a => a.label === 'TLE'), 'SPJ must retain its TLE learning area');
+  assert.equal(spjProgress.areas.some(a => a.label === 'Advanced English'), false, 'Advanced English remains in ECR but is not a separate SPJ SF9 area');
   assert.equal(spjProgress.interventions.length, 1);
   assert.equal(spjProgress.guidancePrograms.length, 1);
 
@@ -323,6 +326,9 @@ test('SF9 reportProgress, General Average, Academic Honors, and Excel export exc
   const averageRow = 32 + regularWith.areas.length;
   assert.equal(regularBook.wb.worksheets[0].getCell('I' + averageRow).value, 93, 'Exported General Average must match the academic-only average');
   const spjBook = await workbookText(spjProgress);
+  assert.doesNotMatch(spjBook.joined, /Advanced English/i, 'Excluded program course must not enter the SPJ workbook');
+  assert.match(spjBook.joined, /Journalism 8/);
+  assert.equal(spjBook.wb.worksheets[0].getCell('B38').value,'TLE');
   assert.doesNotMatch(spjBook.joined, /ARAL Reading|ARAL Mathematics|Home Guidance|Homeroom Guidance/i, 'SPJ SF9 Excel must never include ARAL or Homeroom Guidance');
 });
 
@@ -449,7 +455,10 @@ test('offline snapshot keeps ARAL available for attendance scheduling while excl
 
   const pool = {
     async query(sql) {
-      if (sql.includes('FROM schools')) return { rows: [{ schoolId, schoolCode: 'MNCHS', schoolName: 'Test School', brandColor: '#1d4ed8', hasLogo: false }], rowCount: 1 };
+      if (sql.includes('FROM schools')) return { rows: [{
+        schoolId, schoolCode: 'MNCHS', schoolName: 'Test School', brandColor: '#1d4ed8',
+        hasLogo: false, calendarException: null, operatingDays: []
+      }], rowCount: 1 };
       if (sql.includes('FROM class_periods p') && sql.includes('authorizedToday')) {
         return {
           rows: [
@@ -519,8 +528,11 @@ test('frontend UI/UX, badges, and service worker asset parity cover all unified 
 
   for (const [name, html] of [['portal.html', portalHtml], ['parent-portal.html', parentHtml], ['student-portal.html', studentHtml]]) {
     assert.match(html, /\/subject-classification\.js\?v=1/, `${name} must load subject-classification.js?v=1`);
+    assertCachedAsset(html, sw, 'subject-classification.js', { minimumVersion: 1 });
   }
-  assert.match(sw, /const CACHE = "attendigo-v564-aral-unified-classification"/);
+  assertCacheRevisionAtLeast(sw, 566);
+  assertCachedAsset(portalHtml, sw, 'leave-approval-inbox.js', { minimumVersion: 10 });
+  assertCachedAsset(read('public/principal.html'), sw, 'leave-approval-inbox.js', { minimumVersion: 10 });
   assert.match(sw, /"\/subject-classification\.js\?v=1"/);
   assert.match(sw, /'\/subject-classification\.js'/);
   assert.match(lifecycle, /\/subject-classification\.js\?v=1/);
@@ -537,8 +549,17 @@ test('frontend UI/UX, badges, and service worker asset parity cover all unified 
   assert.match(deptUi, /subjectCategory/);
 });
 
+const isLocalDisposableTestDb = (() => {
+  try {
+    const u = new URL(process.env.DATABASE_URL || '');
+    return ['localhost', '127.0.0.1'].includes(u.hostname) && /_test$/.test(u.pathname);
+  } catch {
+    return false;
+  }
+})();
+
 test('PostgreSQL 17 end-to-end integration: reconciliation, preservation of history, intervention progress, guidance ratings, and SF9 finalization', {
-  skip: !process.env.DATABASE_URL ? 'Set DATABASE_URL to run live PostgreSQL integration checks' : false
+  skip: !isLocalDisposableTestDb ? 'Set local disposable *_test DATABASE_URL to run live PostgreSQL integration checks' : false
 }, async () => {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const schoolId = crypto.randomUUID();
@@ -561,6 +582,7 @@ test('PostgreSQL 17 end-to-end integration: reconciliation, preservation of hist
   const spjStudentId = `SPJ-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 
   try {
+    await runMigrations(pool, { log: () => {}, warn: () => {} });
     // 1. Seed isolated test school + second tenant school
     await pool.query(
       `INSERT INTO schools(school_id, school_code, school_name, active) VALUES
@@ -730,6 +752,7 @@ test('PostgreSQL 17 end-to-end integration: reconciliation, preservation of hist
     registerInterventionProgressRoutes(app, pool, passAuth);
     registerEcr(app, pool, passAuth);
     registerSf9(app, pool, passAuth);
+    registerOfflineSyncRoutes(app, pool, passAuth);
 
     const adminAuth = { type: 'SCHOOL_USER', schoolId, userId: adminId, role: 'SCHOOL_ADMIN', departmentId: null };
     const teacherAuth = { type: 'SCHOOL_USER', schoolId, userId: teacherId, role: 'TEACHER', displayName: 'Teacher Adviser', departmentId: null };
@@ -936,6 +959,45 @@ test('PostgreSQL 17 end-to-end integration: reconciliation, preservation of hist
     );
     assert.equal(sf9Spj.body.progress.interventions.length, 1);
     assert.equal(sf9Spj.body.progress.guidancePrograms.length, 1);
+
+    // Open a clean synthetic record after checking all submitted-report fixtures.
+    await pool.query(`DELETE FROM jhs_class_records WHERE school_id=$1 AND year_id=$2
+      AND grade='Grade 8' AND section='Rizal' AND subject='English' AND term=3`, [schoolId, yearId]);
+    const draft = {
+      year: yearId, grade: 'Grade 8', section: 'Rizal', subject: 'English', dept: deptEngId,
+      subjectId: subjectIds.English.id, term: 3, revision: 0, policyVersion: 'DO-015-2026',
+      operationId: crypto.randomUUID(), offlineDraft: true, submit: false,
+      activity: {id: crypto.randomUUID(), title: 'Draft written work', kind: 0, max: 10, scores: {[studentId]: 0}}
+    };
+    const saved = await invoke('POST', '/api/jhs-ecr/record', {auth: teacherAuth, body: draft});
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const payloadSha256 = crypto.createHash('sha256').update(JSON.stringify([
+      yearId, 'Grade 8', 'Rizal', 'English', deptEngId, draft.subjectId, 3, 'DO-015-2026', 0, draft.activity
+    ])).digest('hex');
+    assert.deepEqual(saved.body.receipt, {
+      schoolId, accountId: teacherId, operationId: draft.operationId, operationType: 'JHS_ECR_ACTIVITY',
+      receiptId: saved.body.receiptId, outcome: 'ACCEPTED', payloadSha256
+    });
+    const lookup = auth => invoke('GET', '/api/offline/receipts/:operationId', {
+      auth, params: {operationId: draft.operationId}
+    });
+    const recovered = await lookup(teacherAuth);
+    assert.equal(recovered.body.confirmed, true);
+    for (const [field, value] of Object.entries(saved.body.receipt)) assert.equal(recovered.body.receipt[field], value);
+    assert.deepEqual((await lookup(adminAuth)).body, {confirmed: false});
+    assert.deepEqual((await lookup(otherTenantAuth)).body, {confirmed: false});
+    const replay = await invoke('POST', '/api/jhs-ecr/record', {auth: teacherAuth, body: draft});
+    assert.equal(replay.body.duplicate, true);
+    assert.deepEqual(replay.body.receipt, saved.body.receipt);
+    const changed = await invoke('POST', '/api/jhs-ecr/record', {
+      auth: teacherAuth, body: {...draft, activity: {...draft.activity, scores: {[studentId]: 10}}}
+    });
+    assert.equal(changed.status, 409);
+    const persisted = await pool.query(`SELECT revision,submitted,activities FROM jhs_class_records
+      WHERE school_id=$1 AND year_id=$2 AND grade='Grade 8' AND section='Rizal' AND subject='English' AND term=3`, [schoolId, yearId]);
+    assert.equal(persisted.rows[0].revision, 1);
+    assert.equal(persisted.rows[0].submitted, null);
+    assert.equal(persisted.rows[0].activities[0].scores[studentId], 0);
   } finally {
     await pool.query('DELETE FROM schools WHERE school_id = ANY($1::uuid[])', [[schoolId, otherSchoolId]]).catch(() => {});
     await pool.end();

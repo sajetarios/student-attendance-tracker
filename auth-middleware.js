@@ -31,7 +31,7 @@ function createAuthMiddleware(pool) {
       if (!result.rowCount) return res.status(401).json({ error: 'Platform session is invalid or expired.' });
       const row = result.rows[0];
       await pool.query("UPDATE user_sessions SET last_seen_at=NOW() WHERE session_id=$1 AND (last_seen_at IS NULL OR last_seen_at < NOW() - INTERVAL '5 minutes')", [row.session_id]);
-      req.auth = { type: 'PLATFORM_USER', principalType: 'PLATFORM', userId: row.user_id,
+      req.auth = { type: 'PLATFORM_USER', principalType: 'PLATFORM', userId: row.user_id, sessionId: row.session_id,
         username: row.username, displayName: row.display_name, role: 'SUPER_ADMIN' };
       return next();
     } catch (err) {

@@ -267,7 +267,9 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
     if(![1,2,3].includes(q.term))fail(400,'Choose a grading period.');
     const hasTermConflict=list=>list.some(entry=>Array.isArray(entry.terms)&&Number.isInteger(entry.terms[q.term-1]));
     if(hasTermConflict(identityReview)||program==='review'||(program&&progress.review.length)||hasTermConflict(progress.review))fail(409,'Review this learner’s program and subject mappings before sharing grades.');
-    const shareSource=progress.areas.some(a=>Number.isInteger(a.terms[q.term-1]))
+    // Never fall back to raw ECR entries for an SPJ draft: excluded courses
+    // (including Advanced English) must not leak into a parent report.
+    const shareSource=program==='spj'||progress.areas.some(a=>Number.isInteger(a.terms[q.term-1]))
       ? progress.areas.map(a=>({subject:a.label,terms:a.terms}))
       : entries;
     const grades=shareSource

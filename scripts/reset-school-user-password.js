@@ -5,13 +5,9 @@ require('dotenv').config();
 const { Pool } = require('pg');
 const readline = require('readline');
 const { hashPassword } = require('../auth-security');
+const { resolveMigrationPoolOptions } = require('./db-migrate');
 
-if (!process.env.DATABASE_URL) {
-  console.error('DATABASE_URL is missing. Copy your existing .env file into this project folder.');
-  process.exit(1);
-}
-
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+let pool;
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 
 function ask(question, defaultValue = '') {
@@ -65,6 +61,8 @@ function askHidden(question) {
 }
 
 async function main() {
+  pool = new Pool(await resolveMigrationPoolOptions());
+  console.log('Database selection: ' + (process.env.ATTENDIGO_PRIMARY_DATABASE === 'supabase' ? 'Supabase' : 'Render or explicit local PostgreSQL'));
   const username = await ask('School username to reset [sajeta]: ', 'sajeta');
   if (!username || username.length > 80) throw new Error('Enter a valid school username.');
 
@@ -143,10 +141,11 @@ async function main() {
 
 main()
   .catch(err => {
-    console.error(`\nPassword reset failed: ${err.message}`);
+    const details = err.code ? 'Database operation failed (' + err.code + ').' : err.message;
+    console.error(`\nPassword reset failed: ${details}`);
     process.exitCode = 1;
   })
   .finally(async () => {
     rl.close();
-    await pool.end();
+    await pool?.end();
   });

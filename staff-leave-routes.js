@@ -19,7 +19,7 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
  const audit=(c,req,action,id,details)=>c.query(
   'INSERT INTO staff_attendance_audit(school_id,actor_user_id,action,target_type,target_id,details) VALUES($1,$2,$3,$4,$5,$6::jsonb)',
   [req.auth.schoolId,req.auth.userId,action,'STAFF_LEAVE_REQUEST',id,JSON.stringify(details)]);
- const rosterSql='SELECT r.*,to_char(r.start_date,\'YYYY-MM-DD\') AS start_date,to_char(r.end_date,\'YYYY-MM-DD\') AS end_date,u.role AS requester_role,u.display_name AS staff_name, u.teacher_position AS staff_position, u.department_id AS current_department_id, s.school_name, d.department_name '+
+ const rosterSql='SELECT r.*,to_char(r.start_date,\'YYYY-MM-DD\') AS start_date,to_char(r.end_date,\'YYYY-MM-DD\') AS end_date,u.role AS requester_role,u.display_name AS staff_name, u.teacher_position AS staff_position, u.department_id AS current_department_id, s.school_name, d.department_name, '+coverage.COVERAGE_SCOPE_SQL+' AS coverage_applicable '+
   'FROM staff_leave_requests r JOIN school_users u ON u.school_id=r.school_id AND u.user_id=r.staff_user_id '+
   'JOIN schools s ON s.school_id=r.school_id LEFT JOIN school_departments d ON d.school_id=r.school_id AND d.department_id=r.department_id ';
  const find=async(c,req,id,lock=false)=>{
@@ -40,6 +40,7 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
  const printable=r=>({
   requestId:r.request_id,staffUserId:r.staff_user_id,staffName:r.staff_name,staffRole:r.requester_role,
   staffPosition:r.staff_position||'',departmentName:r.department_name||'',schoolName:r.school_name,
+  coverageApplicable:r.coverage_applicable!==false,
   leaveType:r.leave_type,creditAccount:r.credit_account,startDate:r.start_date,
   endDate:r.end_date,leaveSession:r.leave_session||'FULL',reason:r.reason,details:r.details,commutation:r.commutation,
   status:r.status,statusLabel:statusLabelFor(r),filingBasis:r.filing_basis||'STANDARD',submittedAt:r.submitted_at,headNote:r.head_note||'',
@@ -221,8 +222,9 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
   res.set('Cache-Control','no-store, private');
   try{
    const row=await getStaff(req,res,req.params.id);if(!row)return;
-   if(!['PENDING_HEAD','PENDING_ADMIN','PENDING_EXTERNAL','APPROVED'].includes(row.status))
-    return res.json({coverage:[],limited:false,summary:{affected:0,accepted:0,confirmed:0,provisionalAccepted:0,pending:0,uncovered:0},closed:true});
+   const closed=!['PENDING_HEAD','PENDING_ADMIN','PENDING_EXTERNAL','APPROVED'].includes(row.status);
+   if(closed||row.coverage_applicable===false)
+    return res.json({applicable:false,coverage:[],limited:false,summary:{affected:0,accepted:0,confirmed:0,provisionalAccepted:0,pending:0,uncovered:0},plannedCoverage:[],canPlan:false,closed});
    const canPlan=req.auth.role==='DEPARTMENT_HEAD'&&req.auth.departmentId===row.department_id&&
     req.auth.userId!==row.staff_user_id&&(['PENDING_ADMIN','PENDING_EXTERNAL','APPROVED'].includes(row.status)||allowReviewer(req.auth.role,req.auth.userId,req.auth.departmentId,row,'HEAD'));
    const result=await coverage.preview(pool,req.auth.schoolId,row,req.auth.userId,canPlan);
@@ -234,7 +236,8 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
      AND actor_user_id=$3 ORDER BY created_at DESC,audit_id DESC LIMIT 1`,[req.auth.schoolId,row.request_id,row.head_user_id]);
     plannedCoverage=Array.isArray(planned.rows[0]?.plan)?planned.rows[0].plan:[];
    }
-   return res.json({coverage:result.coverage,limited:result.limited,summary:result.summary,plannedCoverage,canPlan,provisional:row.status!=='APPROVED'});
+   const applicable=result.coverage.length>0||result.offers.length>0||plannedCoverage.length>0;
+   return res.json({applicable,coverage:result.coverage,limited:result.limited,summary:result.summary,plannedCoverage,canPlan:applicable&&canPlan,provisional:row.status!=='APPROVED'});
   }catch(e){return sqlErr(res,e);}
  });
  app.post('/api/staff-leave/requests/:id/coverage',...auth,async(req,res)=>{
@@ -249,6 +252,9 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
    const allowedPending=['PENDING_ADMIN','PENDING_EXTERNAL'].includes(row.status)&&(row.requester_role!=='TEACHER'||Boolean(row.head_user_id));
    if((row.status!=='APPROVED'&&!allowedPending)||row.department_id!==req.auth.departmentId||row.staff_user_id===req.auth.userId){
     await c.query('ROLLBACK');return res.status(403).json({error:'Recommended or approved leave in your department required.'});
+   }
+   if(row.coverage_applicable===false){
+    await c.query('ROLLBACK');return res.status(409).json({error:'No class coverage applies to this leave request.'});
    }
    await lockStaffAuthorization(c,req.auth.schoolId,row.staff_user_id);
    let plan;try{plan=await coverage.validatePlan(c,req.auth.schoolId,row,req.auth.userId,choices);}
@@ -461,7 +467,9 @@ function registerStaffLeaveRoutes(app,pool,{authenticateSchoolClient,requireScho
    await c.query('UPDATE staff_leave_requests SET status=\'APPROVED\',certified_working_days=$3,external_reference=$4,external_approver=$5,external_approver_position=$6,external_approved_on=$7,verified_by_user_id=$8,verified_at=now(),form48_leave_id=$9,credit_account=$10,revision=revision+1 WHERE school_id=$1 AND request_id=$2',
     [req.auth.schoolId,row.request_id,days,reference,approver,position,approvedOn,req.auth.userId,form48id,chargeAccount]);
    let coverageResult={assigned:0,pending:0,unavailable:0};
-   try{
+   // Skip coverage activation only when no teaching assignment, substitute
+   // obligation or existing coverage workflow is present. DTR remains separate.
+   if(row.coverage_applicable!==false)try{
     await c.query('SAVEPOINT leave_coverage_activation');
     await reopenAffectedSubstituteCoverages(c,{schoolId:req.auth.schoolId,teacherUserId:row.staff_user_id,
       fromDate:row.start_date,toDate:row.end_date,sessionStart:session?.start||null,sessionEnd:session?.end||null,causeLabel:'approved leave'});

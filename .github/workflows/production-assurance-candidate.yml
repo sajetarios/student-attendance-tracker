@@ -1,0 +1,42 @@
+name: AttendiGo production assurance candidate
+
+on:
+  push:
+    branches: [release/production-assurance-20261209]
+
+permissions:
+  contents: read
+
+jobs:
+  node-regression:
+    uses: ./.github/workflows/node-tests.yml
+  dependencies:
+    uses: ./.github/workflows/dependency-audit.yml
+  browser:
+    uses: ./.github/workflows/responsive-browser.yml
+  migrations-and-lunch:
+    uses: ./.github/workflows/department-lunch-deep-regression.yml
+  hardening:
+    uses: ./.github/workflows/hardening-pilot.yml
+  class-qr:
+    uses: ./.github/workflows/class-qr-ci.yml
+  leave:
+    uses: ./.github/workflows/deped-leave-safety.yml
+  gate-ob-dtr:
+    uses: ./.github/workflows/gate-ob-dtr-regression.yml
+  missing-scans:
+    uses: ./.github/workflows/missing-scan-checks.yml
+  lunch-security:
+    uses: ./.github/workflows/secure-department-lunch-ci.yml
+  department-head:
+    uses: ./.github/workflows/department-head-ci.yml
+  principal:
+    uses: ./.github/workflows/principal-leadership-ci.yml
+  school-memoranda:
+    uses: ./.github/workflows/school-memoranda-e2e.yml
+  sf1:
+    uses: ./.github/workflows/sf1-smart-import.yml
+  ai-configuration:
+    uses: ./.github/workflows/ai-configuration-center.yml
+  quickplay:
+    uses: ./.github/workflows/quickplay-full-e2e.yml

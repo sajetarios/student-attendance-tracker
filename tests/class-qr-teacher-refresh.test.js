@@ -65,15 +65,100 @@ test('teacher dropdown and QR expiry show 12-hour Philippine time',async()=>{
  assert.match(h.el('expiry').textContent,/accepted until 8:03 AM/);
  assert.match(h.el('expiry').textContent,/Session closes 9:00 AM/);
 });
-test('administrator monitoring displays scheduled and historical times in AM/PM',async()=>{
+async function monitorHarness({role='SCHOOL_ADMIN',visible=true,embedded=true}={}){
  const monitorSource=fs.readFileSync(require.resolve('../public/class-qr-monitor.js'),'utf8');
- const elements=new Map();
- const node=()=>({textContent:'',hidden:false,disabled:false,children:[],classList:{add(){}},append(child){this.children.push(child);},replaceChildren(){this.children=[];},addEventListener(){},setAttribute(){}});
+ const elements=new Map(),events={},redirects=[],requests=[];
+ const node=()=>({
+  textContent:'',value:'',hidden:false,disabled:false,dataset:{},children:[],handlers:{},
+  classList:{add(){}},append(child){this.children.push(child);child.parentNode=this;},
+  replaceChildren(...children){this.children=[];children.forEach(child=>this.append(child));},
+  addEventListener(type,fn){this.handlers[type]=fn;},setAttribute(){},focus(){},scrollIntoView(){},
+  closest(selector){return selector==='table'?table:null;}
+ });
+ const table=node();
  const el=id=>{if(!elements.has(id))elements.set(id,node());return elements.get(id);};
+ const get=id=>embedded&&['refresh','schoolDate'].includes(id)?null:!embedded&&id==='classQrMonitorView'?null:el(id);
+ el('classQrMonitorView').hidden=!visible;
+ el('monitorPage').hidden=true;
+ el('overridePanel').hidden=true;
  const schedule={date:'2026-12-01',classes:[{periodId:'scheduled',subjectName:'English',startTime:'15:15',endTime:'16:10'}]};
  const monitor={sessions:[{periodId:'historical',subjectName:'Journalism',startsAt:'2026-12-01T08:10:00Z',closesAt:'2026-12-01T09:00:00Z',closedAt:'2026-12-01T09:00:00Z',checkedIn:0,present:0,late:0}]};
- const fetch=async url=>({ok:true,json:async()=>url==='/api/auth/me'?{user:{role:'SCHOOL_ADMIN'}}:url==='/api/class-qr/today'?schedule:monitor});
- vm.runInNewContext(monitorSource,{document:{getElementById:el,createElement:node,addEventListener(){}},fetch,Date,Intl});
+ let fail=false,hold=null;
+ const fetch=async (url,options)=>{
+  requests.push({url,options});
+  if(url==='/api/auth/me')return {ok:true,json:async()=>({user:{role}})};
+  if(url.includes('/admin-override/')){const session=monitor.sessions.find(s=>url.includes(s.sessionId));if(session)session.closedAt=new Date().toISOString();return {ok:true,json:async()=>({ok:true})};}
+  if(hold)await hold;
+  if(fail)throw Error('Network disconnected');
+  return {ok:true,json:async()=>url==='/api/class-qr/today'?schedule:monitor};
+ };
+ vm.runInNewContext(monitorSource,{document:{getElementById:get,createElement:node,addEventListener(name,fn){events[name]=fn;}},fetch,Date,Intl,location:{replace(url){redirects.push(url);}}});
  await settle();
- assert.deepEqual(el('classRows').children.map(row=>row.children[1].textContent),['3:15 PM – 4:10 PM','4:10 PM – 5:00 PM']);
+ const refresh=()=>{const tasks=[];events['attendigo:dashboard-refresh']({detail:{tasks}});return tasks;};
+ return {el,table,schedule,monitor,requests,redirects,events,refresh,fail:value=>{fail=value;},hold:value=>{hold=value;}};
+}
+test('administrator monitoring displays scheduled and historical times in AM/PM',async()=>{
+ const h=await monitorHarness();
+ assert.deepEqual(h.el('classRows').children.map(row=>row.children[1].textContent),['3:15 PM – 4:10 PM','4:10 PM – 5:00 PM']);
+ assert.equal(h.el('monitorPage').hidden,false);
+ assert.equal(h.table.dataset.hasActions,'false');
+ assert.equal(h.el('classRows').children[0].children[2].children[0].textContent,'No QR session');
+ assert.equal(h.el('classRows').children[0].children[3].textContent,'—');
+ assert.equal(h.el('classRows').children[0].children[4].textContent,'—');
+ assert.match(h.el('message').textContent,/Updated at/);
+});
+test('workspace refresh coalesces requests and failed refresh preserves last retrieved rows',async()=>{
+ const h=await monitorHarness();
+ const before=h.requests.length;
+ let release;h.hold(new Promise(resolve=>{release=resolve;}));
+ const first=h.refresh(),second=h.refresh();
+ assert.equal(first.length,1);assert.equal(second.length,1);
+ assert.equal(h.requests.length,before+2,'one schedule and one monitor request for both refreshes');
+ release();h.hold(null);await Promise.all([...first,...second]);
+ const rows=h.el('classRows').children;
+ h.fail(true);
+ await assert.rejects(Promise.all(h.refresh()),/Showing last retrieved records/);
+ assert.equal(h.el('classRows').children,rows);
+ assert.equal(h.el('message').dataset.state,'error');
+ assert.match(h.el('message').textContent,/Network disconnected/);
+});
+test('monitor renders actual check-in counts and emergency actions only for eligible sessions',async()=>{
+ const h=await monitorHarness();
+ const now=Date.now();
+ h.monitor.sessions=[{sessionId:'session-active',periodId:'scheduled',startsAt:new Date(now-60000).toISOString(),closesAt:new Date(now+600000).toISOString(),checkedIn:3,present:2,late:1}];
+ await Promise.all(h.refresh());
+ let row=h.el('classRows').children[0];
+ assert.equal(h.table.dataset.hasActions,'true');
+ assert.equal(row.children[2].children[0].textContent,'Active');
+ assert.equal(row.children[3].textContent,'3');
+ assert.equal(row.children[4].textContent,'2 / 1');
+ assert.equal(row.children[5].children[0].textContent,'Emergency close');
+ row.children[5].children[0].handlers.click();
+ assert.equal(h.el('overridePanel').hidden,false);
+ h.el('overrideReason').value='An authorized emergency closure.';
+ await h.el('overrideForm').handlers.submit({preventDefault(){}});
+ const write=h.requests.find(r=>r.url.includes('/admin-override/'));
+ assert.equal(write.url,'/api/class-qr/admin-override/sessions/session-active/close');
+ assert.equal(JSON.parse(write.options.body).reason,'An authorized emergency closure.');
+ assert.equal(h.el('overridePanel').hidden,true);
+ assert.equal(h.table.dataset.hasActions,'false');
+ row=h.el('classRows').children[0];
+ assert.equal(row.children[2].children[0].textContent,'Closed');
+ assert.equal(row.children[3].textContent,'3');
+ assert.match(h.el('message').textContent,/administrator audit record/);
+});
+test('monitor cannot refresh when hidden or unauthorized; legacy link redirects',async()=>{
+ const teacher=await monitorHarness({role:'TEACHER'});
+ assert.equal(teacher.el('monitorPage').hidden,true);
+ assert.equal(teacher.refresh().length,0);
+ assert.equal(teacher.requests.length,1);
+ const hidden=await monitorHarness({visible:false});
+ assert.equal(hidden.requests.length,1);
+ assert.equal(hidden.refresh().length,0);
+ hidden.el('classQrMonitorView').hidden=false;
+ hidden.events['attendigo:class-qr-monitor-open']();await settle();
+ assert.equal(hidden.requests.length,3);
+ const legacy=await monitorHarness({embedded:false});
+ assert.deepEqual(legacy.redirects,['/portal.html?view=classQrMonitor']);
+ assert.equal(legacy.requests.length,1);
 });

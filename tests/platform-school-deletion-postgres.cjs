@@ -5,6 +5,8 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const express = require('express');
 const { Pool } = require('pg');
+const { createAuthMiddleware } = require('../auth-middleware');
+const { hashPassword, createOpaqueToken, hashToken } = require('../auth-security');
 const { registerPlatformSchoolDeletionRoutes } = require('../platform-school-deletion-routes');
 
 async function run() {
@@ -13,12 +15,19 @@ async function run() {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   const marker = crypto.randomBytes(6).toString('hex');
   const owner = 'platform-delete-' + marker;
+  const password = createOpaqueToken();
+  const tokens = [createOpaqueToken(), createOpaqueToken()];
   let platformId, targetId, otherId, backupId, server;
   try {
     const platform = await pool.query(
       'INSERT INTO platform_users(username,display_name,password_hash) VALUES($1,$2,$3) RETURNING user_id',
-      [owner,'Platform deletion regression admin','test-only-password-hash']);
+      [owner,'Platform deletion regression admin',await hashPassword(password)]);
     platformId = platform.rows[0].user_id;
+    for (const token of tokens) {
+      await pool.query(
+        "INSERT INTO user_sessions(token_hash,principal_type,platform_user_id,expires_at) VALUES($1,'PLATFORM',$2,NOW()+INTERVAL '1 hour')",
+        [hashToken(token),platformId]);
+    }
     const target = await pool.query(
       'INSERT INTO schools(school_code,school_name) VALUES($1,$2) RETURNING school_id',
       ['DEL'+marker,'Disposable deletion test school']);
@@ -60,32 +69,34 @@ async function run() {
 
     const app=express();
     app.use(express.json());
-    registerPlatformSchoolDeletionRoutes(app,pool,{
-      authenticatePlatform:(req,res,next)=>{req.auth={userId:platformId};next();},
-      requirePlatformAdmin:(_req,_res,next)=>next()
-    });
+    registerPlatformSchoolDeletionRoutes(app,pool,createAuthMiddleware(pool));
     server=await new Promise((resolve,reject)=>{
       const srv=app.listen(0,'127.0.0.1',()=>resolve(srv));
       srv.on('error',reject);
     });
     const url='http://127.0.0.1:'+server.address().port;
-    const previewResponse=await fetch(url+'/api/platform/schools/'+targetId+'/deletion-preview');
+    const headers = { 'Content-Type':'application/json', Authorization:'Bearer '+tokens[0] };
+    const schoolUrl=url+'/api/platform/schools/'+targetId;
+    const previewResponse=await fetch(schoolUrl+'/deletion-preview',{headers});
     assert.equal(previewResponse.status,200);
     const preview=await previewResponse.json();
     assert.equal(preview.school.schoolId,targetId);
 
-    const rejected=await fetch(url+'/api/platform/schools/'+targetId,{
-      method:'DELETE',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({previewToken:preview.previewToken,confirmationPhrase:'DELETE wrong-code'})
+    const body={previewToken:preview.previewToken,confirmationPhrase:'DELETE '+preview.school.schoolCode};
+    const deleteSchool=(fields,requestHeaders=headers)=>fetch(schoolUrl,{
+      method:'DELETE',headers:requestHeaders,body:JSON.stringify({...body,...fields})
     });
+    assert.equal((await deleteSchool({})).status,400,'Confirmation must include the current password');
+    assert.equal((await deleteSchool({currentPassword:'incorrect-password'})).status,400);
+    assert.equal((await deleteSchool({currentPassword:password},{
+      ...headers,Authorization:'Bearer '+tokens[1]
+    })).status,409,'The preview must belong to the same live session');
+    const rejected=await deleteSchool({confirmationPhrase:'DELETE wrong-code',currentPassword:password});
     assert.equal(rejected.status,409,'Wrong confirmation phrase cannot delete school');
     const stillPresent=await pool.query('SELECT 1 FROM schools WHERE school_id=$1',[targetId]);
     assert.equal(stillPresent.rowCount,1,'Rejected operation must not modify the target');
 
-    const response=await fetch(url+'/api/platform/schools/'+targetId,{
-      method:'DELETE',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({previewToken:preview.previewToken,confirmationPhrase:'DELETE '+preview.school.schoolCode})
-    });
+    const response=await deleteSchool({currentPassword:password});
     const data=await response.json();
     assert.equal(response.status,200,'Deletion should succeed with pilot archive foreign keys: '+JSON.stringify(data));
     assert.equal(data.deleted,true);
@@ -112,7 +123,16 @@ async function run() {
     assert.equal(archiveCounts.attendance_pilot_reset_runs,1,'Deleted pilot reset run must be in recovery snapshot');
     const snapshot=await pool.query('SELECT row_count FROM platform_school_deletion_backups WHERE backup_id=$1',[backupId]);
     assert.equal(snapshot.rows[0].row_count,data.backedUpRows,'Snapshot count must match actual archived rows');
-    process.stdout.write('PASS: pilot reset FK, two confirmations, verified recovery snapshot, other-school isolation.\\n');
+    const erase=fields=>fetch(url+'/api/platform/deleted-school-backups/'+backupId,{
+      method:'DELETE',headers,body:JSON.stringify({confirmationPhrase:'ERASE '+preview.school.schoolCode,...fields})
+    });
+    assert.equal((await erase({currentPassword:'incorrect-password'})).status,400);
+    assert.equal((await pool.query('SELECT 1 FROM platform_school_deletion_backups WHERE backup_id=$1',[backupId])).rowCount,1);
+    assert.equal((await erase({currentPassword:password})).status,200);
+    assert.equal((await pool.query('SELECT 1 FROM platform_school_deletion_backups WHERE backup_id=$1',[backupId])).rowCount,0);
+    const eraseAudit=await pool.query("SELECT 1 FROM audit_logs WHERE actor_user_id=$1 AND action='PLATFORM_ERASE_SCHOOL_BACKUP' AND entity_id=$2",[platformId,backupId]);
+    assert.equal(eraseAudit.rowCount,1,'Erasure remains auditable after the archive is gone');
+    console.log('PASS: current-password checks, same-session preview, verified recovery snapshot, audited erasure and other-school isolation.');
   } finally {
     if(server)await new Promise(resolve=>server.close(resolve));
     if(backupId)await pool.query('DELETE FROM platform_school_deletion_backups WHERE backup_id=$1',[backupId]).catch(()=>{});
@@ -123,6 +143,7 @@ async function run() {
     }
     if(platformId) {
       await pool.query("DELETE FROM audit_logs WHERE actor_type='PLATFORM' AND actor_user_id=$1",[platformId]).catch(()=>{});
+      await pool.query('DELETE FROM user_sessions WHERE platform_user_id=$1',[platformId]).catch(()=>{});
       await pool.query('DELETE FROM platform_users WHERE user_id=$1',[platformId]).catch(()=>{});
     }
     await pool.end();

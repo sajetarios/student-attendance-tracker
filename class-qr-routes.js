@@ -61,11 +61,18 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
  const admin=requireSchoolRoles('SCHOOL_ADMIN');
  const checkinAttempts=new Map();
  function checkinLimit(req,res,next){
-  const key=String(req.auth?.schoolId||'')+':'+String(req.auth?.studentId||req.ip||'');
-  const now=Date.now(),entry=checkinAttempts.get(key);
-  if(checkinAttempts.size>10000)for(const [k,v] of checkinAttempts)if(v.until<=now)checkinAttempts.delete(k);
-  if(entry&&entry.until>now&&entry.count>=12)return res.status(429).json({error:'Too many check-in attempts. Try again shortly.'});
-  checkinAttempts.set(key,{count:entry&&entry.until>now?entry.count+1:1,until:entry&&entry.until>now?entry.until:now+60000});
+  if(req.auth?.type!=='STUDENT'||req.auth.mustChangePassword)return next();
+  const key=String(req.auth.schoolId)+':'+String(req.auth.studentId);
+  const now=performance.now();
+  // Fixed windows have the same duration, so insertion order is expiration order.
+  for(const [id,attempt] of checkinAttempts){
+   if(attempt.until>now)break;
+   checkinAttempts.delete(id);
+  }
+  const entry=checkinAttempts.get(key);
+  if(entry?.count>=12)return res.status(429).json({error:'Too many check-in attempts. Try again shortly.'});
+  if(entry)entry.count++;
+  else checkinAttempts.set(key,{count:1,until:now+60000});
   next();
  }
  // Keep student portal and passwordless QR identity separate.

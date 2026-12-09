@@ -6,6 +6,7 @@ const path=require('node:path');
 const crypto=require('node:crypto');
 const catalog=require('./public/attendigo-help-topics');
 const baseline=require('./help-reviewed-manifest.json');
+const {scopedSource}=require('./help-feature-contracts');
 const COMMON=["public/attendigo-help-topics.js","public/portal.html","public/portal.js","role-permissions.js","auth-middleware.js","public/attendigo-unified-navigation.js"];
 const DEPENDENCIES={
   "class-attendance": [
@@ -40,7 +41,7 @@ const DEPENDENCIES={
     "public/staff-leave-ui.js"
   ],
   "sf1-import": [
-    "sf1-import-routes.js"
+    "sf1-import-routes.js", "help-feature-contracts.js"
   ],
   "section": [
     "sf1-import-routes.js"
@@ -119,10 +120,11 @@ function anchorsValid(topic){
 function describeTopic(topic){
  const deps=DEPENDENCIES[topic.id];
  const files=[...new Set([...COMMON,...(deps||[])])].sort();
- const digests=files.map(file=>[file,blobHash(sources.get(file))]);
+ const reviewFiles=baseline.scopedTopics?.[topic.id]?.files||baseline.files;
+ const digests=files.map(file=>{const source=sources.get(file);const scoped=scopedSource(topic.id,file,source?.toString('utf8'));return [file,scoped==null?null:blobHash(Buffer.from(scoped,'utf8'))];});
  const valid=Boolean(deps&&digests.every(([,sha])=>sha)&&anchorsValid(topic));
  const fingerprint=hash(JSON.stringify([topic,digests]));
- const changed=digests.filter(([file,sha])=>!sha||baseline.files[file]!==sha).map(([file])=>file);
+ const changed=digests.filter(([file,sha])=>!sha||reviewFiles[file]!==sha).map(([file])=>file);
  return {id:topic.id,title:topic.title,roles:topic.roles,nav:topic.nav,steps:topic.steps,note:topic.note,fingerprint,valid,changed,reviewed:valid&&baseline.topics.includes(topic.id)&&changed.length===0};
 }
 const inventory=catalog.topics.map(describeTopic);

@@ -9,6 +9,7 @@ const crypto=require('node:crypto');
 const {spawn}=require('node:child_process');
 const {Pool}=require('pg');
 const {pipeline}=require('node:stream/promises');
+const {Readable,Transform}=require('node:stream');
 const {createReadStream,createWriteStream}=require('node:fs');
 const HEADER=Buffer.from('ATTENDIGO-BACKUP-1\n');
 async function command(bin,args,env){
@@ -116,9 +117,54 @@ async function restorePoolOptions(env){
  return {host:env.PGHOST,port:Number(env.PGPORT),user:env.PGUSER,password:env.PGPASSWORD,
   database:env.PGDATABASE,ssl,max:1,connectionTimeoutMillis:10000};
 }
+function checkedReadbackUrls(put,get){
+ let p,g;
+ try{p=new URL(put);g=new URL(get);}catch{throw Error('Both signed backup URLs must be configured.');}
+ for(const u of [p,g]){
+  if(u.protocol!=='https:'||u.username||u.password||u.port||u.hash||!u.search||
+     /(^|\.)supabase\.(co|com)$/i.test(u.hostname))
+   throw Error('Independent signed HTTPS object URLs required.');
+ }
+ if(p.origin!==g.origin||p.pathname!==g.pathname)throw Error('Backup readback must reference the same independent object.');
+ return g;
+}
+async function fileDigest(file){
+ const hash=crypto.createHash('sha256');
+ for await(const chunk of createReadStream(file))hash.update(chunk);
+ return hash.digest();
+}
+async function readbackArchive({source,destination,putUrl,getUrl,fetcher=fetch}){
+ const url=checkedReadbackUrls(putUrl,getUrl);
+ const size=(await fs.stat(source)).size;
+ if(size<=HEADER.length+28)throw Error('Source archive is incomplete.');
+ const digest=await fileDigest(source);
+ const temporary=destination+'.'+crypto.randomUUID()+'.partial';
+ try{
+  let response;
+  try{response=await fetcher(url.href,{method:'GET',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(180000)});}
+  catch{throw Error('Independent encrypted archive download failed.');}
+  if(!response.ok||!response.body)throw Error('Independent encrypted archive download rejected.');
+  let received=0;
+  const bounded=new Transform({transform(chunk,_enc,callback){
+   received+=chunk.length;
+   callback(received>size?Error('Readback exceeds uploaded archive size.'):null,chunk);
+  }});
+  await pipeline(Readable.fromWeb(response.body),bounded,createWriteStream(temporary,{flags:'wx',mode:0o600}));
+  if(received!==size||!crypto.timingSafeEqual(await fileDigest(temporary),digest))
+   throw Error('Independent archive readback checksum mismatch.');
+  await publishVerifiedFile(temporary,destination);
+  return {status:'OFFSITE_READBACK_VERIFIED',bytes:size,sha256:digest.toString('hex')};
+ }finally{await fs.rm(temporary,{force:true});}
+}
 async function main(){
  const mode=process.argv[2];
- if(!['backup','restore-test'].includes(mode))throw Error('Usage: node scripts/verified-database-backup.js backup|restore-test [path]');
+ if(mode==='readback'){
+  if(!process.argv[3]||!process.argv[4])throw Error('Usage: readback [uploaded archive] [download destination]');
+  const result=await readbackArchive({source:process.argv[3],destination:process.argv[4],
+   putUrl:process.env.ATTENDIGO_BACKUP_SIGNED_PUT_URL,getUrl:process.env.ATTENDIGO_BACKUP_SIGNED_GET_URL});
+  console.log(JSON.stringify(result));return;
+ }
+ if(!['backup','restore-test'].includes(mode))throw Error('Usage: node scripts/verified-database-backup.js backup|readback|restore-test [path]');
  const key=secretKey();
  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'attendigo-archive-'));
  try{
@@ -138,7 +184,7 @@ async function main(){
    if(remote){
     const u=new URL(remote);
     if(u.protocol!=='https:')throw Error('Offsite backup URL must use HTTPS.');
-    const response=await fetch(u.toString(),{method:'PUT',body:createReadStream(destination),duplex:'half',
+    const response=await fetch(u.toString(),{method:'PUT',redirect:'error',body:createReadStream(destination),duplex:'half',
       headers:{'Content-Type':'application/octet-stream','Content-Length':String(encryptedSize)},signal:AbortSignal.timeout(120000)});
     if(!response.ok)throw Error('Encrypted offsite upload failed; status '+response.status);
    }
@@ -148,6 +194,9 @@ async function main(){
   }else{
    const encrypted=process.argv[3],target=process.env.ATTENDIGO_RESTORE_TEST_DATABASE_URL;
    if(!encrypted||!target)throw Error('Encrypted file and ATTENDIGO_RESTORE_TEST_DATABASE_URL are required.');
+   const options=process.argv.slice(4);
+   const publicOnly=options.length===1&&options[0]==='--public-schema';
+   if(options.length&&!publicOnly)throw Error('The only restore-test option is --public-schema.');
    const u=parseDb(target);
    if(!/_restore_test$/.test(decodeURIComponent(u.pathname.slice(1))))
     throw Error('Refusing to restore outside a dedicated *_restore_test database.');
@@ -156,8 +205,15 @@ async function main(){
    const pool=new Pool(await restorePoolOptions(env));
    try{
     await assertRestoreTargetEmpty(pool,env.PGDATABASE);
-    await command(process.env.PG_RESTORE_BIN||'pg_restore',['--no-owner','--no-acl','--exit-on-error','--single-transaction','--dbname='+env.PGDATABASE,archive],env);
+    // Supabase adds provider-managed schemas and extensions that vanilla PostgreSQL lacks.
+    // The portable drill restores the complete application schema from the verified full archive.
+    if(publicOnly)await pool.query('CREATE EXTENSION IF NOT EXISTS pgcrypto');
+    await command(process.env.PG_RESTORE_BIN||'pg_restore',[
+     ...(publicOnly?['--schema=public']:[]),
+     '--no-owner','--no-acl','--exit-on-error','--single-transaction','--dbname='+env.PGDATABASE,archive
+    ],env);
     console.log(JSON.stringify({status:'RESTORE_TEST_PASSED',target:'dedicated empty restore test database',transactional:true,
+      restoredSchema:publicOnly?'public':'all',
       validationOnly:true,promotionRequires:'Revoke restored sessions and device credentials before admitting real users; review password resets if compromise is suspected.'}));
    }finally{await pool.end();}
   }
@@ -169,4 +225,4 @@ if(require.main===module)main().catch(err=>{
  console.error('[Backup] '+err.message);
  process.exitCode=1;
 });
-module.exports={postgresEnv,parseDb,encryptArchive,decryptArchive,assertRestoreTargetEmpty,restorePoolOptions};
+module.exports={postgresEnv,parseDb,encryptArchive,decryptArchive,assertRestoreTargetEmpty,restorePoolOptions,checkedReadbackUrls,readbackArchive};

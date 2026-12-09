@@ -33,3 +33,28 @@ test('backup target parser accepts only explicit Postgres URLs and controls pass
  assert.equal(env.PGPASSWORD,'#secret');
  assert.equal(env.PGSSLMODE,'disable');
 });
+
+test('independent backup readback compares exact bytes and rejects unrelated destinations, corruption and overwrite',async()=>{
+ const {readbackArchive,checkedReadbackUrls}=require('../scripts/verified-database-backup');
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'attendigo-readback-'));
+ const bytes=crypto.randomBytes(4096),source=path.join(dir,'source.attbk'),destination=path.join(dir,'received.attbk');
+ const putUrl='https://private-storage.example/backup/unique.attbk?signature=put';
+ const getUrl='https://private-storage.example/backup/unique.attbk?signature=get';
+ try{
+  await fs.writeFile(source,bytes);
+  assert.throws(()=>checkedReadbackUrls(putUrl,'https://other.example/backup/unique.attbk?signature=get'),/same independent object/);
+  assert.throws(()=>checkedReadbackUrls(putUrl,'https://private-storage.example/backup/other.attbk?signature=get'),/same independent object/);
+  const base={source,destination,putUrl,getUrl};
+  await assert.rejects(readbackArchive({...base,fetcher:async()=>new Response(Buffer.alloc(bytes.length))}),/checksum mismatch/);
+  await assert.rejects(fs.stat(destination),{code:'ENOENT'});
+  await assert.rejects(readbackArchive({...base,fetcher:async()=>new Response(Buffer.alloc(bytes.length+1))}),/exceeds/);
+  const verified=await readbackArchive({...base,fetcher:async(url,options)=>{
+   assert.equal(url,getUrl);assert.equal(options.redirect,'error');
+   return new Response(bytes);
+  }});
+  assert.equal(verified.status,'OFFSITE_READBACK_VERIFIED');
+  assert.deepEqual(await fs.readFile(destination),bytes);
+  await assert.rejects(readbackArchive({...base,fetcher:async()=>new Response(bytes)}),{code:'EEXIST'});
+  assert.deepEqual(await fs.readFile(destination),bytes);
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
+});

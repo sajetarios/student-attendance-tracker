@@ -2,6 +2,13 @@
   'use strict';
   const $ = id => document.getElementById(id);
   let selected = null;
+  let pendingRefresh = null;
+  let hasLoaded = false;
+  function setMessage(text, state = "info") {
+    const message = $("message");
+    message.textContent = text;
+    message.dataset.state = state;
+  }
   const now = () => Date.now();
   const isActive = session => Boolean(session && !session.closedAt &&
     now() >= Date.parse(session.startsAt) && now() < Date.parse(session.closesAt));
@@ -52,10 +59,20 @@
     const row = document.createElement('tr');
     const title = (item.subjectName || 'Class') + ' · ' +
       String(item.gradeLevel || '') + ' ' + String(item.section || '');
-    cell(row, title, true);
+    const classCell = cell(row, item.subjectName || 'Class', true);
+    const section = document.createElement('small');
+    section.className = 'class-qr-section';
+    section.textContent = [item.gradeLevel, item.section].filter(Boolean).join(' ');
+    classCell.append(section);
     cell(row, displayTime(item.startTime) + ' – ' + displayTime(item.endTime));
-    const status = cell(row, sessionStatus(session));
+    const statusText = sessionStatus(session);
+    const status = cell(row, '');
     status.classList.add('status');
+    const badge = document.createElement('span');
+    badge.className = 'class-qr-status';
+    badge.dataset.state = statusText === 'Active' ? 'active' : statusText === 'No QR session' ? 'none' : statusText === 'Not started' ? 'pending' : 'closed';
+    badge.textContent = statusText;
+    status.append(badge);
     cell(row, session ? session.checkedIn : '—');
     cell(row, session ? (session.present + ' / ' + session.late) : '—');
     const actions = document.createElement('td');
@@ -80,9 +97,14 @@
     tbody.append(row);
   }
 
-  async function refresh() {
-    $('refresh').disabled = true;
-    $('message').textContent = 'Refreshing class QR activity…';
+  function refresh() {
+    if (!pendingRefresh) pendingRefresh = loadMonitoring().finally(() => { pendingRefresh = null; });
+    return pendingRefresh;
+  }
+  async function loadMonitoring() {
+    const localRefresh = $('refresh');
+    if (localRefresh) localRefresh.disabled = true;
+    setMessage('Refreshing QR activity…');
     try {
       const [schedule,monitor] = await Promise.all([
         api('/api/class-qr/today'),api('/api/class-qr/monitor')
@@ -92,6 +114,9 @@
       const byPeriod = new Map(sessions.map(s => [String(s.periodId),s]));
       const seen = new Set();
       const tbody = $('classRows');
+      const hasActions = sessions.some(isOpen);
+      const table = tbody.closest('table');
+      if (table) table.dataset.hasActions = String(hasActions);
       tbody.replaceChildren();
       for (const item of classes) {
         const key = String(item.periodId);
@@ -109,25 +134,29 @@
       if (!tbody.children.length) {
         const tr = document.createElement('tr');
         const td = cell(tr,'No scheduled classes or QR sessions for today.');
-        td.colSpan = 6;
+        td.colSpan = $('classQrMonitorView') && !hasActions ? 5 : 6;
         td.className = 'empty';
         tbody.append(tr);
       }
       const today = new Date(schedule.date + 'T12:00:00+08:00');
-      $('schoolDate').textContent = today.toLocaleDateString('en-PH',
+      const dateLabel = $('schoolDate');
+      if (dateLabel) dateLabel.textContent = today.toLocaleDateString('en-PH',
         {timeZone:'Asia/Manila',weekday:'long',month:'long',day:'numeric',year:'numeric'}) + ' · Philippine time';
       $('scheduledCount').textContent = String(classes.length);
       $('sessionCount').textContent = String(sessions.length);
       $('activeCount').textContent = String(sessions.filter(isActive).length);
       $('checkinCount').textContent = String(sessions.reduce((sum,s) => sum + (Number(s.checkedIn)||0),0));
-      $('message').textContent = 'Monitoring updated. Check-ins reflect verified QR records, not inferred absences.';
+      hasLoaded = true;
+      setMessage('Updated at ' + new Date().toLocaleTimeString('en-PH', {timeZone:'Asia/Manila',hour:'numeric',minute:'2-digit',hour12:true}), 'success');
+      return true;
     } catch (error) {
-      $('message').textContent = error.message;
+      setMessage('Could not refresh QR activity. ' + (hasLoaded ? 'Showing last retrieved records. ' : '') + error.message, 'error');
+      return false;
     } finally {
-      $('refresh').disabled = false;
+      if (localRefresh) localRefresh.disabled = false;
     }
   }
-  $('refresh').addEventListener('click',refresh);
+  $('refresh')?.addEventListener('click',refresh);
   $('overrideCancel').addEventListener('click', () => {
     selected = null;
     $('overridePanel').hidden = true;
@@ -137,7 +166,7 @@
     if (!selected) return;
     const reason = $('overrideReason').value.trim();
     if (reason.length < 12 || reason.length > 500) {
-      $('message').textContent = 'An emergency reason of 12–500 characters is required.';
+      setMessage('An emergency reason of 12–500 characters is required.', 'error');
       return;
     }
     $('overrideConfirm').disabled = true;
@@ -147,10 +176,13 @@
         {method:'POST',body:JSON.stringify({reason})});
       selected = null;
       $('overridePanel').hidden = true;
-      await refresh();
-      $('message').textContent = 'Emergency close saved with an administrator audit record.';
+      // A refresh started before the close may contain pre-close state.
+      // Complete it first, then retrieve the server-confirmed post-close state.
+      if (pendingRefresh) await pendingRefresh;
+      const refreshed = await refresh();
+      setMessage(refreshed ? 'Emergency close saved with an administrator audit record.' : 'Emergency close saved with an administrator audit record. QR activity could not be refreshed; use the workspace Refresh button.', refreshed ? 'success' : 'error');
     } catch (error) {
-      $('message').textContent = error.message;
+      setMessage(error.message, 'error');
     } finally {
       $('overrideConfirm').disabled = false;
     }
@@ -160,6 +192,11 @@
   let authorized = false;
   document.addEventListener('attendigo:class-qr-monitor-open', () => {
     if (embedded && authorized && !$('classQrMonitorView').hidden) refresh();
+  });
+  // The existing workspace Refresh control is the single refresh entry point.
+  document.addEventListener('attendigo:dashboard-refresh', event => {
+    if (!embedded || !authorized || $('classQrMonitorView').hidden || !Array.isArray(event.detail?.tasks)) return;
+    event.detail.tasks.push(refresh().then(ok => { if (!ok) throw Error($('message').textContent); }));
   });
   (async () => {
     try {

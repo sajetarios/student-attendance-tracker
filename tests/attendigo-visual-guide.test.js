@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const catalog=require('../public/attendigo-help-topics');
 const {providerConfig}=require('../help-ai-routes');
+const {assertCachedAsset}=require('./support/asset-contract');
 const html=fs.readFileSync('public/portal.html','utf8');
 const client=fs.readFileSync('public/attendigo-help-guide.js','utf8');
 const toolkit=fs.readFileSync('public/classroom-toolkit.js','utf8');
@@ -35,4 +36,23 @@ test('Cloudflare configuration is explicitly enabled; no paid fallback and no se
   assert.equal(providerConfig({...env,ATTENDIGO_CLOUDFLARE_AI_TOKEN:'',ATTENDIGO_HELP_AI_API_KEY:'legacy'}),null);
   assert.equal(providerConfig({...env,ATTENDIGO_HELP_CLOUDFLARE_MODEL:'../../unexpected'}),null);
   assert.equal(providerConfig({ATTENDIGO_HELP_AI_API_KEY:'legacy'}).provider,'openai');
+});
+
+test('SF1 is a read-only multi-control tour for authorized roles',()=>{
+ for(const role of ['TEACHER','SCHOOL_ADMIN']){
+  const plan=catalog.tourPlan('sf1-import',role);
+  assert.equal(plan[0].nav,'studentsNav');
+  assert.deepEqual(plan.slice(1).map(s=>s.selector),['#bulkImportStudentsButton','#studentImportFormat','#studentImportFile','#studentImportSummary','#studentImportSf1Cards','#confirmStudentImport']);
+  assert.ok(plan.every(step=>!step.action&&!step.value&&!step.url));
+ }
+ for(const role of ['DEPARTMENT_HEAD','STUDENT','PARENT','GATE_KEEPER'])assert.equal(catalog.tourPlan('sf1-import',role).length,0);
+ assert.equal(catalog.match('How to import student','TEACHER')?.id,'sf1-import');
+ assert.match(client,/attendigoHelpScreenLauncher/);
+ assert.match(client,/attendigoHelpTourEntry/);
+ assert.match(client,/restoreOfflinePolicy/);
+ assert.match(client,/attendigo:offline-authorization-expired/);
+ assert.match(client,/tour !== active \|\| tour\.index !== selectedStep/);
+ assert.match(client,/const host = sf1TourDialog\(tour\.topic\) \|\| document\.body/);
+ assertCachedAsset(html,fs.readFileSync('public/sw.js','utf8'),'attendigo-help-guide.js',{minimumVersion:9});
+ assert.doesNotMatch(client,/target\.click\(/);
 });

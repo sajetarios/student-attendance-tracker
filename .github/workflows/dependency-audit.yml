@@ -1,5 +1,6 @@
 name: Attendigo dependency security gate
 on:
+  workflow_call:
   push:
     branches: [fix/render-login-landing]
   pull_request:
