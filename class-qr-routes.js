@@ -1,4 +1,5 @@
 'use strict';
+const { rolesForOperation } = require('./public/workspace-policy');
 const crypto=require('node:crypto');
 const QRCode=require('qrcode');
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -57,8 +58,9 @@ async function saveAttendance(pool,s,studentId,method,actor,reason,verificationM
 }
 function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
  const staff=requireSchoolRoles('SCHOOL_ADMIN','TEACHER');
- const teacher=requireSchoolRoles('TEACHER');
- const admin=requireSchoolRoles('SCHOOL_ADMIN');
+ const teacher=requireSchoolRoles(...rolesForOperation('classQr.present'));
+ const admin=requireSchoolRoles(...rolesForOperation('classQr.monitor'));
+ const emergencyClose=requireSchoolRoles(...rolesForOperation('classQr.emergencyClose'));
  const checkinAttempts=new Map();
  function checkinLimit(req,res,next){
   const key=String(req.auth?.schoolId||'')+':'+String(req.auth?.studentId||req.ip||'');
@@ -260,8 +262,12 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     COALESCE(sub.subject_name,p.subject_name) AS subject_name,
     COALESCE(a.start_time,p.start_time) AS start_time,
     COALESCE(a.end_time,p.end_time) AS end_time,
-    COALESCE(a.teacher_user_id,cover.substitute_teacher_user_id,regular.teacher_user_id) AS teacher_user_id
+    COALESCE(a.teacher_user_id,cover.substitute_teacher_user_id,regular.teacher_user_id) AS teacher_user_id,
+    COALESCE(f.finalized,FALSE) AS finalized,
+    $2::date+COALESCE(a.end_time,p.end_time) <= NOW() AT TIME ZONE 'Asia/Manila' AS ended
     FROM class_periods p
+    LEFT JOIN class_attendance_finalizations f ON $4='SCHOOL_ADMIN'
+      AND f.school_id=p.school_id AND f.period_id=p.period_id AND f.school_date=$2::date
     LEFT JOIN LATERAL(SELECT teacher_user_id FROM teacher_period_assignments t
       WHERE t.school_id=p.school_id AND t.period_id=p.period_id ORDER BY assignment_id LIMIT 1) regular ON TRUE
     LEFT JOIN LATERAL(SELECT substitute_teacher_user_id FROM teacher_period_substitutions t
@@ -279,10 +285,32 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
           JOIN school_calendar_exception_periods cep ON cep.school_id=ce.school_id AND cep.exception_id=ce.exception_id
           WHERE ce.school_id=p.school_id AND ce.calendar_date=$2::date
             AND ce.exception_type IN ('OPEN','SPECIAL_CLASS') AND cep.period_id=p.period_id))
-      AND NOT EXISTS(SELECT 1 FROM school_calendar_exceptions ce WHERE ce.school_id=p.school_id AND ce.calendar_date=$2::date AND (ce.exception_type='CLOSED' OR (ce.exception_type='CLASS_SUSPENSION' AND (ce.resumption_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila')<ce.calendar_date+ce.resumption_time) AND (ce.suspension_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila')>=ce.calendar_date+ce.suspension_time))) )
+      AND ($4<>'SCHOOL_ADMIN' OR p.schedule_type IN ('CLASS','ADVISORY'))
+      AND NOT EXISTS(
+        SELECT 1 FROM school_calendar_exceptions ce
+        WHERE ce.school_id=p.school_id AND ce.calendar_date=$2::date AND (
+          ce.exception_type='CLOSED'
+          OR (ce.exception_type='CLASS_SUSPENSION' AND CASE WHEN $4='SCHOOL_ADMIN' THEN
+            (ce.suspension_time IS NULL OR COALESCE(a.end_time,p.end_time)>ce.suspension_time)
+            AND (ce.resumption_time IS NULL OR COALESCE(a.start_time,p.start_time)<ce.resumption_time)
+          ELSE
+            (ce.resumption_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila')<ce.calendar_date+ce.resumption_time)
+            AND (ce.suspension_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila')>=ce.calendar_date+ce.suspension_time)
+          END)
+          OR ($4='SCHOOL_ADMIN' AND ce.exception_type='SHORTENED_DAY'
+            AND COALESCE(a.end_time,p.end_time)>ce.dismissal_time)
+        )
+      )
       AND ($4='SCHOOL_ADMIN' OR COALESCE(a.teacher_user_id,cover.substitute_teacher_user_id,regular.teacher_user_id)=$5)
     ORDER BY start_time`,[req.auth.schoolId,date,dayOfWeek(date),req.auth.role,req.auth.userId]);
-   res.json({date,today,classes:result.rows.map(p=>({periodId:p.period_id,gradeLevel:p.grade_level,section:p.section,subjectName:p.subject_name,startTime:String(p.start_time).slice(0,5),endTime:String(p.end_time).slice(0,5)}))});
+   res.json({date,today,classes:result.rows.map(p=>({
+    periodId:p.period_id,gradeLevel:p.grade_level,section:p.section,subjectName:p.subject_name,
+    startTime:String(p.start_time).slice(0,5),endTime:String(p.end_time).slice(0,5),
+    ...(req.auth.role==='SCHOOL_ADMIN' ? {
+     registerStatus:p.finalized ? 'FINALIZED' : p.ended ? 'PENDING' : 'NOT_DUE',
+     unassigned:p.teacher_user_id==null
+    } : {})
+   }))});
   }catch(e){console.error('QR today:',e.message);res.status(500).json({error:'Could not load classes.'});}
  });
 
@@ -313,7 +341,7 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
 
  // A separately authorized, reason-required administrator emergency action.
  // This does not issue QR codes, create sessions, or modify checked-in students.
- app.post('/api/class-qr/admin-override/sessions/:id/close',authenticateSchoolClient,admin,async(req,res)=>{
+ app.post('/api/class-qr/admin-override/sessions/:id/close',authenticateSchoolClient,emergencyClose,async(req,res)=>{
   const sessionId=String(req.params.id||'');
   const reason=typeof req.body?.reason==='string'?req.body.reason.trim():'';
   if(!uuid.test(sessionId))return res.status(400).json({error:'Valid session required.'});
@@ -352,7 +380,7 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
    const s=(await pool.query('SELECT * FROM class_qr_sessions WHERE school_id=$1 AND session_id=$2',[req.auth.schoolId,req.params.id])).rows[0];
    if(!s)return res.sendStatus(404);
    if(s.closed_at||Date.now()<new Date(s.starts_at).getTime()||Date.now()>=new Date(s.closes_at).getTime()||await classCalendarSuspended(pool,s.school_id,s.school_date))return res.status(410).json({error:'Class attendance session is closed or suspended.'});
-   if(req.auth.role!=='SCHOOL_ADMIN'&&String(s.teacher_user_id)!==String(req.auth.userId))return res.sendStatus(403);
+   if(String(s.teacher_user_id)!==String(req.auth.userId))return res.sendStatus(403);
    const e=await pool.query(`SELECT 1 FROM students st WHERE st.school_id=$1 AND st.student_id=$2 AND st.active=TRUE
      AND EXISTS(SELECT 1 FROM student_enrollments en JOIN school_years sy ON sy.school_id=en.school_id
        AND sy.school_year_id=en.school_year_id WHERE en.school_id=st.school_id AND en.student_id=st.student_id

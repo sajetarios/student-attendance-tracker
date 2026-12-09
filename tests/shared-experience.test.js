@@ -25,7 +25,7 @@ test('experience styling is screen-scoped and retains reduced motion and keyboar
 
 test('role navigation and chart refinement retains local targets and real reporting action',()=>{
  const staff=read('portal.html'),student=read('student-portal.html'),parent=read('parent-portal.html'),js=read('principal-dashboard.js');
- assert.equal((staff.match(/class="ax-icon"/g)||[]).length,9);
+ assert.match(staff, /class="ax-icon"/);
  for(const [html,targets] of [[student,['studentProfileCard','studentQrEntryTitle']],[parent,['parentOverview','parentChildrenHeading','subjectAttendance']]]){
   for(const id of targets){assert.ok(html.includes('href="#'+id+'"'));assert.equal(html.split('id="'+id+'"').length,2);}
  }

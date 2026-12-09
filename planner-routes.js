@@ -1,10 +1,11 @@
 'use strict';
+const { rolesForOperation } = require('./public/workspace-policy');
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TYPES=new Set(['TASK','LESSON','MEETING','DEADLINE','REMINDER','ACTIVITY']);
 const PRIORITIES=new Set(['LOW','NORMAL','HIGH']);
 const STATUSES=new Set(['PLANNED','DONE','CANCELLED']);
 function registerPlannerRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles}) {
- const auth=[authenticateSchoolClient,requireSchoolRoles('TEACHER','DEPARTMENT_HEAD')];
+ const auth=[authenticateSchoolClient,requireSchoolRoles(...rolesForOperation('planner.manageOwn'))];
  async function actor(req){
    const a=await pool.query(`SELECT su.user_id AS "userId",su.department_id AS "departmentId",su.role,
        d.department_name AS "departmentName",

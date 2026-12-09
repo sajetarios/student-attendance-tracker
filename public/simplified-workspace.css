@@ -365,3 +365,35 @@
     html.attendigo-simple-workspace #sidebar .simple-nav-search { display: none !important; }
   }
 }
+
+/* Operations indicators link to the records used to calculate each value. */
+#adminDashboardCard.admin-operations {
+  display: grid;
+  gap: .75rem;
+}
+#adminDashboardCard.admin-operations[hidden] { display: none; }
+.admin-operations > p { margin: 0; }
+.admin-operations-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .75rem;
+}
+.admin-operations-item {
+  display: grid;
+  align-content: start;
+  gap: .375rem;
+  padding: 1rem;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-radius: .75rem;
+  color: inherit;
+  text-decoration: none;
+}
+.admin-operations-item:hover,
+.admin-operations-item:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.admin-operations-item > strong { font-size: 1.375rem; font-variant-numeric: tabular-nums; }
+.admin-operations-item > small { font-size: .875rem; }
+.class-qr-filter { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .75rem; }
+.class-qr-filter select { max-width: 100%; min-height: 2.75rem; font: inherit; }

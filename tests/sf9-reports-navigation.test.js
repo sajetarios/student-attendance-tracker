@@ -1,5 +1,6 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {allowedViews}=require('../public/workspace-policy');
 const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
 const portal=read('public/portal.js'),html=read('public/portal.html'),ui=read('public/jhs-ecr-ui.js'),sw=read('public/sw.js');
 test('SF9 link belongs to existing Reports group and has its own view panel',()=>{
@@ -15,7 +16,7 @@ test('only adviser designation permits SF9 navigation',()=>{
  const code=portal.slice(start,end)+'\nallowedViewsForUser()';
  for(const role of ['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','GATE_KEEPER','SUPER_ADMIN']){
   for(const designations of [[],['SUBJECT_TEACHER'],['CLASS_ADVISER'],['SUBJECT_TEACHER','CLASS_ADVISER']]){
-   const views=vm.runInNewContext(code,{user:{role,teacherDesignations:designations},teacherHas:d=>role==='TEACHER'&&designations.includes(d)});
+   const views=vm.runInNewContext(code,{user:{role,teacherDesignations:designations},window:{AttendigoWorkspacePolicy:{allowedViews}},schoolEntitlements:{},schoolWorkspaceOffline:()=>false});
    assert.equal(views.includes('sf9'),role==='TEACHER'&&designations.includes('CLASS_ADVISER'));
   }
  }

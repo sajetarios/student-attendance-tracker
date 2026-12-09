@@ -162,11 +162,8 @@
       displayName,
       username: displayName,
       mustChangePassword: false,
-      teacherDesignations: claims.role === 'TEACHER'
-        ? (Array.isArray(data.teacher?.teacherDesignations) && data.teacher.teacherDesignations.length
-            ? data.teacher.teacherDesignations
-            : ['SUBJECT_TEACHER', ...(data.teacher?.adviserAssignments?.length ? ['CLASS_ADVISER'] : [])])
-        : [],
+      teacherDesignations: claims.role === 'TEACHER' && Array.isArray(data.teacher?.teacherDesignations)
+        ? data.teacher.teacherDesignations : [],
       offlineVerified: true
     };
   }
@@ -256,12 +253,10 @@
     if (!claims || document.hidden || locked) return;
     const remainingMs = Number(claims.expiresAt) - Date.now();
     if (!Number.isFinite(remainingMs)) return;
-    if (remainingMs <= 0) {
-      void revalidateAuthorization({ trigger: 'lease-expiry', forceLockIfUnauthorized: true });
-      return;
-    }
-    // Chained timeout capped at MAX_OFFLINE_RECHECK_MS handles both exact expiry
-    // and extended offline operation / clock-offset / standby timer drift without setInterval.
+    // The verifier uses server-adjusted time. If the local expiry has passed
+    // while the verified grant is still live, schedule the next check after
+    // the current verification has settled.
+
     const nextCheckMs = Math.min(Math.max(remainingMs + 250, 250), MAX_OFFLINE_RECHECK_MS);
     leaseExpiryTimer = setTimeout(() => {
       leaseExpiryTimer = null;

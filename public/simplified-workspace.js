@@ -27,24 +27,11 @@
     if (!nav || role === 'GATE_KEEPER' || role === 'PARENT' || role === 'STUDENT') return;
 
     if (role === 'SCHOOL_ADMIN') {
-      move('studentsNav', 'users', true);
-      move('requestsApprovalsNav', 'users');
-      move(nav.querySelector('[data-staff-section="permissions"]'), 'settings');
-      move(nav.querySelector('[data-staff-section="departments"]'), 'settings');
-      move('offlineScanReviewsNav', 'attendanceManagement');
-      move('myGateAttendanceNav', 'attendanceManagement');
-      move('lunchQrAdminNav', 'attendanceManagement');
-      if ($('officialBusinessNav')) $('officialBusinessNav').hidden = true;
-      move('cloudSyncNav', 'settings');
-      move('smsNav', 'settings');
-      move('schoolSmsAccessNotice', 'settings');
-      label('users', 'People');
-      label('academics', 'Academics');
+      label('users', 'User Management');
+      label('academics', 'Academic Management');
       label('attendanceManagement', 'Attendance Management');
       label('settings', 'School Settings');
-      label('reports', 'Reports');
-      // Keep the role-priority order owned by the navigation renderer.
-      // This enhancement must not restore the previous order after portal-ready.
+      label('reports', 'Reports & Compliance');
     } else if (role === 'DEPARTMENT_HEAD') {
       move('myGateAttendanceNav', 'personalAttendance');
       move('officialBusinessNav', 'personalAttendance');
@@ -73,7 +60,7 @@
       if (next.some((node, index) => node !== existing[index])) next.forEach(node => container.append(node));
     };
     const priority = role === 'SCHOOL_ADMIN'
-      ? [$('dashboardNav'), group('attendanceManagement'), group('academics'), group('people'), group('users'), $('guardianApprovalsNav'), group('operations'), group('reports'), group('settings')]
+      ? []
       : role === 'DEPARTMENT_HEAD'
       ? [$('dashboardNav'), group('people'), group('operations'), group('personalAttendance'), group('reports'), group('academics'), group('settings')]
       : [$('dashboardNav'), group('people'), group('personalAttendance'), group('assignedDuties'), group('reports'), group('academics'), group('operations'), group('settings')];
@@ -85,9 +72,7 @@
       label('people', 'Department Management');
       orderChildren(menu('people'), ['schedulesNav','teachersNav','studentsNav','plannerNav'].map($));
     } else if (role === 'SCHOOL_ADMIN') {
-      label('users', 'People & Accounts');
-      orderChildren(menu('academics'), ['academicAdminNav','schedulesNav','plannerNav','sf2Nav'].map($));
-      orderChildren(menu('users'), [$('studentsNav'),nav.querySelector('[data-staff-section="directory"]'),nav.querySelector('[data-staff-section="accounts"]'),$('adminStudentAccountsNav'),$('parentsNav'),$('requestsApprovalsNav')]);
+      orderChildren(menu('users'), [$('studentsNav')]);
     }
     nav.dataset.axMenuOrganization = 'v56';
     // Hide only genuinely empty structural containers. Existing role-based
@@ -212,34 +197,6 @@
     return details;
   }
 
-  function simplifySchoolAdminDashboard() {
-    const card = $('adminDashboardCard');
-    if (!card || $('simpleAdminExtraShortcuts')) return;
-    const shortcuts = card.querySelector('.admin-command-shortcuts');
-    if (shortcuts) {
-      const extras = [...shortcuts.children].filter(button => !(
-        button.matches('[data-admin-view="students"]') ||
-        button.matches('[data-admin-view="schedules"]') ||
-        button.matches('[data-admin-go="accounts"]')
-      ));
-      detailsBlock('simpleAdminExtraShortcuts', 'More school tools', shortcuts.parentElement, extras);
-    }
-    const inbox = card.querySelector('.admin-command-action-list');
-    if (inbox) {
-      const details = detailsBlock('simpleAdminApprovalCategories',
-        'Review approval categories', inbox.parentElement, [inbox]);
-      const requests = $('adminOverviewRequests');
-      if (details && requests) {
-        const showIfNeeded = () => {
-          const count = Number(String(requests.textContent || '').trim());
-          if (Number.isFinite(count) && count > 0) details.open = true;
-        };
-        new MutationObserver(showIfNeeded).observe(requests, { childList: true, characterData: true, subtree: true });
-        showIfNeeded();
-      }
-    }
-  }
-
   function simplifyPlatformOverview() {
     const overview = document.querySelector('#platformWorkspace [data-platform-tab="overview"]');
     const storage = $('platformStorageCard');
@@ -291,7 +248,6 @@
     focusActiveGroup();
     setUpNavigationSearch();
     monitorRoleNavigation(role);
-    if (role === 'SCHOOL_ADMIN') simplifySchoolAdminDashboard();
   }
 
   let initialized = false;

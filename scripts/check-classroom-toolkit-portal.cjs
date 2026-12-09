@@ -26,7 +26,7 @@ function fixtureHtml() {
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
   const dependencies = ['app-dialog.js', 'dashboard-icons.js', 'dashboard-appearance.js',
     'schedule-relationships.js', 'timetable-grid.js', 'student-name-format.js',
-    'teacher-scanner-schedule.js', 'classroom-toolkit.js'];
+    'teacher-scanner-schedule.js', 'classroom-toolkit.js', 'workspace-policy.js'];
   const scripts = dependencies.map(name => '<script src="/' + name + '"></script>').join('\n');
   const capture = `<script>
     window.__toolkitContexts = [];

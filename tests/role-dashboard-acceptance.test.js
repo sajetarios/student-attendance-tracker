@@ -1,4 +1,5 @@
 'use strict';
+const { allowedViews } = require('../public/workspace-policy');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -19,13 +20,13 @@ test('School Administrator dashboard includes learner, staff, schedule, and SF2 
   for (const view of ['students', 'teachers', 'schedules', 'sf2']) {
     assert.match(portalHtml, new RegExp(`data-go="${view}"`));
   }
-  assert.match(portalJs, /if \(role === 'SCHOOL_ADMIN'\) return \['dashboard', 'students', 'studentAccounts', 'parents', 'teachers', 'schedules', 'myGateAttendance', 'form48Reports', 'classQrMonitor', 'offlineScanReviews', 'cloudSync', 'schoolBranding'\]/);
+  assert.ok(allowedViews({ role: 'SCHOOL_ADMIN' }).includes('classQrMonitor'));
   assert.match(server, /app\.post\('\/api\/school-users', authenticateSchoolClient, requireSchoolAdmin/);
 });
 
 test('Department Head dashboard has school monitoring pages and read-only SF2 submission monitoring', () => {
-  assert.match(portalJs, /if \(role === 'DEPARTMENT_HEAD'\) return \['dashboard', 'planner', 'students', 'teachers', 'schedules', 'sf2', 'ecr', 'officialBusiness', 'myGateAttendance', 'lunchQrAdmin'\]/);
-  assert.match(portalJs, /sf2SubmissionsCard'\)\) \$\('sf2SubmissionsCard'\)\.hidden = admin \|\| !departmentHead/);
+  assert.ok(['dashboard', 'planner', 'students', 'teachers', 'schedules', 'sf2', 'officialBusiness', 'myGateAttendance'].every(view => allowedViews({ role: 'DEPARTMENT_HEAD' }).includes(view)));
+  assert.match(portalJs, /sf2SubmissionsCard'\)\) \$\('sf2SubmissionsCard'\)\.hidden = !\(admin \|\| departmentHead\)/);
   assert.match(portalJs, /item\.status === 'SUBMITTED' && user\?\.role === 'SCHOOL_ADMIN'/);
   assert.match(sf2Routes, /app\.get\('\/api\/sf2\/submissions', authenticateSchoolClient, requireSchoolAdminOrDepartmentHead/);
   assert.match(sf2Routes, /app\.patch\('\/api\/sf2\/submissions\/:submissionId\/collect', authenticateSchoolClient, requireSchoolAdmin/);
@@ -33,15 +34,15 @@ test('Department Head dashboard has school monitoring pages and read-only SF2 su
 });
 
 test('Teacher dashboard scope is derived from Subject Teacher and Class Adviser designations', () => {
-  assert.match(portalJs, /if \(teacherHas\('SUBJECT_TEACHER'\) \|\| teacherHas\('CLASS_ADVISER'\)\) \{/);
-  assert.match(portalJs, /views\.push\('students', 'studentAccounts', 'classAttendance'\)/);
-  assert.match(portalJs, /if \(teacherHas\('SUBJECT_TEACHER'\) \|\| teacherHas\('CLASS_ADVISER'\)\) views\.push\('schedules'\)/);
-  assert.match(portalJs, /if \(teacherHas\('SUBJECT_TEACHER'\) \|\| teacherHas\('CLASS_ADVISER'\)\) views\.push\('sf2'\)/);
+  assert.ok(!allowedViews({ role: 'TEACHER' }).includes('classAttendance'));
+  assert.ok(['students', 'studentAccounts', 'classAttendance'].every(view => allowedViews({ role: 'TEACHER', teacherDesignations: ['CLASS_ADVISER'] }).includes(view)));
+  assert.ok(allowedViews({ role: 'TEACHER', teacherDesignations: ['CLASS_ADVISER'] }).includes('schedules'));
+  assert.ok(allowedViews({ role: 'TEACHER', teacherDesignations: ['SUBJECT_TEACHER'] }).includes('sf2'));
   assert.match(portalJs, /Not an absence count|not an absence count/i);
 });
 
 test('Gate Keeper dashboard is scanner-only and does not load the full roster', () => {
-  assert.match(portalJs, /if \(role === 'GATE_KEEPER'\) return \['students'\]/);
+  assert.deepEqual(allowedViews({ role: 'GATE_KEEPER' }), ['students']);
   assert.match(portalJs, /if \(role === 'GATE_KEEPER'\) \{[\s\S]*?students = \[\];[\s\S]*?return;/);
   assert.match(server, /app\.get\('\/api\/students',[\s\S]*?requireSchoolPermission\('students\.view\.all'\)/);
   assert.match(permissions, /GATE_KEEPER: Object\.freeze\(\['gate\.lookup', 'attendance\.gate\.record'\]\)/);

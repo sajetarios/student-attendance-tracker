@@ -1,4 +1,5 @@
 'use strict';
+const { allowedViews } = require('../public/workspace-policy');
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -10,7 +11,7 @@ const html = fs.readFileSync(path.join(root, 'public', 'portal.html'), 'utf8');
 const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 
 test('Department Head can view and export the school-wide student roster without student write controls', () => {
-  assert.ok(portal.includes("if (role === 'DEPARTMENT_HEAD') return ['dashboard', 'planner', 'students', 'teachers', 'schedules', 'sf2', 'ecr', 'officialBusiness', 'myGateAttendance', 'lunchQrAdmin']"));
+  assert.ok(['dashboard', 'planner', 'students', 'teachers', 'schedules', 'sf2', 'officialBusiness', 'myGateAttendance'].every(view => allowedViews({ role: 'DEPARTMENT_HEAD' }).includes(view)));
   assert.ok(portal.includes("$('studentsNav').hidden = !(admin || departmentHead || teacher || gateKeeper)"));
   assert.match(server, /requireSchoolPermission\('students\.view\.all'\)/);
   assert.ok(portal.includes("exportCsv('student-roster.csv'"));

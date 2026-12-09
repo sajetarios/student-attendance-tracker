@@ -45,6 +45,8 @@ const DEPENDENCIES={
   "section": [
     "sf1-import-routes.js"
   ],
+  "monitor-class-registers": ["class-qr-routes.js", "public/class-qr-monitor.js", "public/workspace-policy.js"],
+  "collect-sf2": ["sf2-routes.js", "public/workspace-policy.js"],
   "sf2": [
     "sf2-routes.js"
   ],

@@ -1,4 +1,5 @@
 'use strict';
+const { allowedViews } = require('../public/workspace-policy');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -64,7 +65,7 @@ test('Class Advisers load the schedules assigned to their advisory section', () 
   assert.match(portal, /const advisoryPeriods = periods\.filter\(period =>/);
   assert.match(portal, /hasAdviserRole && adviserAssignments\.some/);
   assert.match(portal, /renderWeeklyTimetable\(\)/);
-  assert.match(portal, /teacherHas\('SUBJECT_TEACHER'\) \|\| teacherHas\('CLASS_ADVISER'\)\) views\.push\('schedules'\)/);
+  assert.ok(allowedViews({ role: 'TEACHER', teacherDesignations: ['CLASS_ADVISER'] }).includes('schedules'));
   const start = server.indexOf("app.get('/api/periods'");
   const end = server.indexOf("app.post('/api/periods'", start);
   const route = server.slice(start, end);

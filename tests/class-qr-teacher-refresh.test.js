@@ -68,12 +68,12 @@ test('teacher dropdown and QR expiry show 12-hour Philippine time',async()=>{
 test('administrator monitoring displays scheduled and historical times in AM/PM',async()=>{
  const monitorSource=fs.readFileSync(require.resolve('../public/class-qr-monitor.js'),'utf8');
  const elements=new Map();
- const node=()=>({textContent:'',hidden:false,disabled:false,children:[],classList:{add(){}},append(child){this.children.push(child);},replaceChildren(){this.children=[];},addEventListener(){},setAttribute(){}});
+ const node=()=>({dataset:{},textContent:'',hidden:false,disabled:false,children:[],classList:{add(){}},closest(){return {dataset:{}};},append(child){this.children.push(child);},replaceChildren(){this.children=[];},addEventListener(){},setAttribute(){}});
  const el=id=>{if(!elements.has(id))elements.set(id,node());return elements.get(id);};
  const schedule={date:'2026-12-01',classes:[{periodId:'scheduled',subjectName:'English',startTime:'15:15',endTime:'16:10'}]};
- const monitor={sessions:[{periodId:'historical',subjectName:'Journalism',startsAt:'2026-12-01T08:10:00Z',closesAt:'2026-12-01T09:00:00Z',closedAt:'2026-12-01T09:00:00Z',checkedIn:0,present:0,late:0}]};
+ const monitor={date:schedule.date,sessions:[{periodId:'historical',subjectName:'Journalism',startsAt:'2026-12-01T08:10:00Z',closesAt:'2026-12-01T09:00:00Z',closedAt:'2026-12-01T09:00:00Z',checkedIn:0,present:0,late:0}]};
  const fetch=async url=>({ok:true,json:async()=>url==='/api/auth/me'?{user:{role:'SCHOOL_ADMIN'}}:url==='/api/class-qr/today'?schedule:monitor});
- vm.runInNewContext(monitorSource,{document:{getElementById:el,createElement:node,addEventListener(){}},fetch,Date,Intl});
+ vm.runInNewContext(monitorSource,{document:{getElementById:el,createElement:node,addEventListener(){}},fetch,Date,Intl,window:{attendigoStaffIdentity:Promise.resolve({role:'SCHOOL_ADMIN'})},location:{search:''},URLSearchParams});
  await settle();
  assert.deepEqual(el('classRows').children.map(row=>row.children[1].textContent),['3:15 PM – 4:10 PM','4:10 PM – 5:00 PM']);
 });

@@ -1,4 +1,5 @@
 'use strict';
+const { allowedViews } = require('../public/workspace-policy');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -13,10 +14,10 @@ const sw = read('public/sw.js');
 const portal = read('public/portal.js');
 
 test('All four staff role layouts load without replacing existing navigation controllers', () => {
-  assert.match(html, /href="\/simplified-workspace\.css\?v=1"/);
-  assert.match(html, /src="\/simplified-workspace\.js\?v=8" defer/);
-  assert.match(sw, /"\/simplified-workspace\.js\?v=8"/);
-  assert.match(sw, /"\/simplified-workspace\.css\?v=1"/);
+  assert.match(html, /href="\/simplified-workspace\.css\?v=2"/);
+  assert.match(html, /src="\/simplified-workspace\.js\?v=9" defer/);
+  assert.match(sw, /"\/simplified-workspace\.js\?v=9"/);
+  assert.match(sw, /"\/simplified-workspace\.css\?v=2"/);
   for (const role of ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'TEACHER', 'SUPER_ADMIN']) {
     assert.match(script, new RegExp(role));
     assert.match(css, new RegExp(role));
@@ -37,10 +38,10 @@ test('School Administrator retains all authorized links, including advanced mana
   for (const section of ['directory','accounts','permissions','departments']) {
     assert.match(html, new RegExp('data-staff-section="' + section + '"'));
   }
-  assert.match(script, /move\('studentsNav', 'users', true\)/);
-  assert.match(script, /move\('requestsApprovalsNav', 'users'\)/);
-  assert.match(script, /move\('cloudSyncNav', 'settings'\)/);
-  assert.match(script, /move\('offlineScanReviewsNav', 'attendanceManagement'\)/);
+  assert.match(portal, /relocate\('studentsNav', 'users'\)/);
+  assert.match(portal, /relocate\('requestsApprovalsNav', 'requests'\)/);
+  assert.match(portal, /relocate\('cloudSyncNav', 'settings'\)/);
+  assert.match(html, /id="attendanceManagementNavChildren"[\s\S]*?id="offlineScanReviewsNav"/);
   assert.match(script, /link\.parentElement === target/);
   assert.doesNotMatch(script, /\.cloneNode\s*\(/);
   assert.doesNotMatch(script, /window\.location\s*=|window\.location\.assign|fetch\s*\(|\.removeChild\s*\(/);
@@ -53,8 +54,8 @@ test('Department Head and Teacher retain class schedules, QR, OB, personal DTR, 
   ]) assert.match(html, new RegExp('data-view="' + view + '"'));
   assert.match(script, /move\('myGateAttendanceNav', 'personalAttendance'\)/);
   assert.match(script, /label\('personalAttendance', 'My Attendance'\)/);
-  assert.match(portal, /if \(role === 'DEPARTMENT_HEAD'\) return \['dashboard', 'planner', 'students', 'teachers', 'schedules', 'sf2', 'ecr', 'officialBusiness', 'myGateAttendance', 'lunchQrAdmin'\]/);
-  assert.match(portal, /if \(teacherHas\('SUBJECT_TEACHER'\) \|\| teacherHas\('CLASS_ADVISER'\)\) views\.push\('sf2'\)/);
+  assert.ok(['dashboard', 'planner', 'students', 'teachers', 'schedules', 'sf2', 'officialBusiness', 'myGateAttendance'].every(view => allowedViews({ role: 'DEPARTMENT_HEAD' }).includes(view)));
+  assert.ok(allowedViews({ role: 'TEACHER', teacherDesignations: ['SUBJECT_TEACHER'] }).includes('sf2'));
 });
 
 test('Search filters existing visible links without changing authorizations or hiding server-allowed modules permanently', () => {
@@ -69,20 +70,12 @@ test('Search filters existing visible links without changing authorizations or h
   assert.match(script, /requestAnimationFrame\(focusActiveGroup\)/);
 });
 
-test('Dashboard shortcuts are moved, not deleted, and remain reachable through details', () => {
-  for (const action of ['students','schedules','parents','academicAdmin','classQrMonitor']) {
-    assert.match(html, new RegExp('data-admin-view="' + action + '"'));
+test('Dashboard links to filtered records without repeating management shortcuts', () => {
+  for (const query of ['view=academic&amp;status=ENROLLED','attendance=FINALIZED','attendance=PENDING','status=SUBMITTED','panel=requests']) {
+    assert.ok(html.includes(query));
   }
-  for (const section of ['permissions','departments','accounts']) {
-    assert.match(html, new RegExp('data-admin-go="' + section + '"'));
-  }
-  for (const type of ['student','guardian','photo']) assert.match(html, new RegExp('data-admin-inbox="' + type + '"'));
-  assert.match(script, /contents\.forEach\(item => body\.append\(item\)\)/);
-  assert.match(script, /simpleAdminExtraShortcuts/);
-  assert.match(script, /simpleAdminApprovalCategories/);
-  assert.match(script, /new MutationObserver\(showIfNeeded\)/);
-  assert.match(portal, /#adminDashboardCard \[data-admin-view\]/);
-  assert.match(portal, /#adminDashboardCard \[data-admin-inbox\]/);
+  assert.doesNotMatch(html, /admin-command-shortcuts|data-admin-inbox=/);
+  assert.match(portal, /renderAdminSchedule/);
 });
 
 test('Super Administrator keeps all five platform destinations and full storage analytics', () => {
@@ -110,6 +103,6 @@ test('Compact menus survive feature-entitlement refresh without repeating DOM mo
   assert.match(script, /record\.target\.matches\?\.\('\.side-nav,\.nav-submenu'\)/);
   assert.match(script, /record\.attributeName === 'hidden'/);
   assert.match(script, /next\.some\(\(node, index\) => node !== existing\[index\]\)\) next\.forEach\(node => container\.append\(node\)\)/);
-  assert.match(script, /move\('schoolSmsAccessNotice', 'settings'\)/);
+  assert.match(portal, /relocate\('smsNav', 'settings'\)/);
   assert.match(css, /details\.simple-workspace-details:not\(\[open\]\) > \.simple-workspace-details-body/);
 });

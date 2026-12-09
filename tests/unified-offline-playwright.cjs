@@ -76,6 +76,9 @@ async function main() {
   const schoolCode = 'PWUOF_' + tag.toUpperCase();
   const password = 'OfflineTest!Password123';
   const passwordHash = await hashPassword(password);
+  const platformUsername = 'pw_platform_' + tag;
+  await pool.query('INSERT INTO platform_users(username, display_name, password_hash) VALUES($1,$2,$3)',
+    [platformUsername, 'Workspace test platform admin', passwordHash]);
   const today = manilaDate();
   const weekday = new Date(today + 'T00:00:00Z').getUTCDay();
 
@@ -289,8 +292,11 @@ async function main() {
         await onlinePage.fill('#password', password);
 
         // Verify non-blocking sign-in (navigates immediately, never displays "Preparing offline access…")
+        const signIn = onlinePage.locator('#signInButton');
+        const actionabilityStart = Date.now();
+        await signIn.click({ trial: true, timeout: 15000 });
         const loginStart = Date.now();
-        const loginPhases = {};
+        const loginPhases = { actionabilityWaitMs: loginStart - actionabilityStart };
         const isLogin = request => request.method()==='POST' && /^\/api\/auth\/(school|student)\/login$/.test(new URL(request.url()).pathname);
         const isDestination = request => request.isNavigationRequest() && new URL(request.url()).pathname===expectedPath;
         const onRequest = request => {
@@ -307,7 +313,7 @@ async function main() {
           await Promise.all([
             // Preserve the original strict six-second foreground navigation gate.
             onlinePage.waitForURL(u => u.pathname === expectedPath, { timeout: 20000, waitUntil: 'commit' }).then(()=>{loginPhases.navigationCommitMs=Date.now()-loginStart;}),
-            onlinePage.click('#signInButton', { noWaitAfter: true }).then(()=>{loginPhases.clickCompleteMs=Date.now()-loginStart;})
+            signIn.click({ noWaitAfter: true }).then(()=>{loginPhases.clickCompleteMs=Date.now()-loginStart;})
           ]);
           loginDurationMs=Date.now()-loginStart;
         } finally {
@@ -402,7 +408,13 @@ async function main() {
         assert.equal(liveOfflineSig.hasLockNotice, false, roleName + ' live offline must NOT lock an already-verified session');
         assert.equal(liveOfflineSig.syncCenterVisible, true, roleName + ' Sync Center must remain visible offline');
         assert.equal(liveOfflineSig.schoolTitle, onlineSig.schoolTitle, roleName + ' school branding title must remain identical');
-        assert.equal(liveOfflineSig.sidebarCount, onlineSig.sidebarCount, roleName + ' navigation count must remain identical');
+        if (roleName === 'SCHOOL_ADMIN') {
+          assert.equal(await onlinePage.locator('#classQrAdminMonitorNav').isVisible(), false);
+          assert.equal(await onlinePage.locator('#academicAdminNav').isVisible(), false);
+          assert.equal(await onlinePage.locator('#adminOverviewStudents').textContent(), 'Offline');
+        } else {
+          assert.equal(liveOfflineSig.sidebarCount, onlineSig.sidebarCount, roleName + ' navigation count must remain identical');
+        }
         assert.ok(Math.abs(liveOfflineSig.scrollY - onlineSig.scrollY) <= 4, roleName + ` scroll position must remain preserved (before=${onlineSig.scrollY}, after=${liveOfflineSig.scrollY})`);
         assert.equal(await onlinePage.evaluate(() => window.__offlineInPageProbe), 'original-native-document',
           roleName + ' must retain the exact original document across offline/standby transitions');
@@ -428,7 +440,7 @@ async function main() {
         if (onlineSig.schoolTitle) {
           assert.equal(coldSig.schoolTitle, onlineSig.schoolTitle, roleName + ' cold reopen must preserve school title');
         }
-        if (onlineSig.sidebarCount > 0) {
+        if (onlineSig.sidebarCount > 0 && roleName !== 'SCHOOL_ADMIN') {
           assert.equal(coldSig.sidebarCount, onlineSig.sidebarCount, roleName + ' cold reopen must preserve native navigation items');
         }
 
@@ -467,11 +479,52 @@ async function main() {
     }
 
     // 1. SCHOOL_ADMIN (native /portal.html)
+    const platformContext = await browser.newContext({ ignoreHTTPSErrors: useTls });
+    try {
+      const platformPage = await platformContext.newPage();
+      await platformPage.goto(origin + '/portal-login.html?mode=platform');
+      await platformPage.fill('#username', platformUsername);
+      await platformPage.fill('#password', password);
+      await platformPage.click('#signInButton');
+      await platformPage.locator('#platformWorkspace').waitFor({state:'visible'});
+      await platformPage.locator('#platformSchoolCount').waitFor({state:'visible'});
+      assert.equal((await platformPage.request.get(origin + '/api/school-years/active-enrollment')).status(), 401);
+      const forbidden = await platformPage.request.get(origin + '/portal.html?view=classroomToolkit', {maxRedirects:0});
+      assert.equal(forbidden.status(), 302);
+      assert.equal(forbidden.headers().location, '/portal.html');
+      console.log(engineName + ' authenticated Super Admin platform and school boundary passed');
+    } finally {
+      await platformContext.close();
+    }
+
     const adminRun = await testRoleSeamlessOfflineFlow({
       roleName: 'SCHOOL_ADMIN',
       username: schoolAdmin.username,
       expectedPath: '/portal.html',
+      waitExtraOnline: async page => {
+        await page.waitForFunction(() => document.getElementById('adminOverviewStudents').textContent === '1');
+        await page.waitForFunction(() => document.getElementById('adminScheduledCount').textContent === '2');
+        const yearResponse = await page.request.get(origin + '/api/school-years/active-enrollment');
+        assert.deepEqual((await yearResponse.json()).enrollment, {schoolYearId:syId,label:'2026-2027-' + tag,enrolled:1});
+        const forbidden = await page.request.get(origin + '/portal.html?view=classroomToolkit', {maxRedirects:0});
+        assert.equal(forbidden.status(), 302);
+        assert.equal(forbidden.headers().location, '/portal.html');
+        for (const id of ['classroomToolkitNav', 'plannerNav', 'classAttendanceNav', 'ecrNav', 'sf9Nav', 'teacherLunchQrNav']) {
+          assert.equal(await page.locator('#' + id).isVisible(), false, id + ' must be hidden for School Admin');
+        }
+        await page.goto(origin + '/portal.html?view=classQrMonitor&attendance=SCHEDULED', {waitUntil:'domcontentloaded'});
+        await page.waitForFunction(() => document.getElementById('message').dataset.state === 'success');
+        assert.equal(await page.locator('#classQrAttendanceFilter').inputValue(), 'SCHEDULED');
+        assert.equal(await page.locator('#classRows tr').count(), 2);
+        await page.goto(origin + '/portal.html?view=academic&status=ENROLLED&year=' + syId, {waitUntil:'domcontentloaded'});
+        await page.waitForFunction(expected => document.getElementById('academicEnrollmentRows').textContent.includes(expected), studentId);
+        assert.equal(await page.locator('#academicEnrollmentStatus').inputValue(), 'ENROLLED');
+        await page.goto(origin + '/portal.html', {waitUntil:'domcontentloaded'});
+        await page.waitForFunction(() => document.getElementById('adminOverviewStudents').textContent === '1');
+      },
       afterColdOffline: async page => {
+        assert.equal(await page.locator('#classQrAdminMonitorNav').isVisible(), false);
+        assert.equal(await page.locator('#adminOverviewStudents').textContent(), 'Offline');
         const title = await page.locator('#schoolTitle').textContent();
         assert.match(title, /Playwright Offline High School/);
         assert.equal((await page.locator('#statStudents').textContent()).trim(), '1', 'School Admin offline snapshot must show activeStudents = 1');

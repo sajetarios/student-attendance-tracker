@@ -53,6 +53,6 @@ test('Year setup guidance is admin-only and section update checkbox is explicitl
   assert.match(js,/await api\('\/api\/school-years'/);
   assert.match(js,/await api\('\/api\/school-years\/'.*\+'\/status'/);
   assert.match(js,/await previewStudentImport\(\)/);
-  assert.match(academic,/requireSchoolRoles\('SCHOOL_ADMIN'\)/);
+  assert.match(academic,/requireSchoolRoles\(\.\.\.rolesForOperation\('enrollment.manage'\)\)/);
   assert.match(academic,/app\.patch\('\/api\/school-years\/:id\/status'/);
 });

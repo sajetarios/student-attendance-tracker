@@ -15,7 +15,7 @@ test('lunch presenter and Form 48 reporting are separate from teacher accounts',
     assert.match(html,new RegExp('id="'+id+'"'));
   assert.match(portal,/relocate\('lunchQrAdminNav', 'operations'\)/);
   assert.match(portal,/relocate\('form48ReportsNav', 'reports'\)/);
-  assert.match(portal,/relocate\('myGateAttendanceNav', 'attendanceManagement'\)/);
+  assert.match(portal,/relocate\('myGateAttendanceNav', 'personalAttendance'\)/);
   assert.match(portal,/teacherLunchQr: \['My lunch QR'/);
   assert.match(lunch,/const view=\$\('teacherLunchQrView'\)/);
   assert.match(form,/AM_IN','AM_OUT','PM_IN','PM_OUT/);
