@@ -3,7 +3,7 @@
 (function(){
  const $=id=>document.getElementById(id);
  const choices=[
-  {id:'weekly',label:'Class timetable',adminLabel:'School week',icon:'calendar',panel:'weeklyTimetableWorkspace'},
+  {id:'weekly',label:'Class timetable',teacherSide:true,icon:'calendar',panel:'weeklyTimetableWorkspace'},
   {id:'regular',label:'Recurring classes',icon:'grid',panel:'scheduleAdvancedTools',adminOnly:true},
   {id:'changes',label:'Date-specific changes',adminLabel:'Date changes',icon:'swap',panel:'datedSchedulePanel'},
   {id:'settings',label:'Bell & calendar settings',icon:'settings',panel:'timetableSettings',adminOnly:true}
@@ -183,7 +183,7 @@
 
  function setTab(tab){
   const choice=choices.find(item=>item.id===tab);
-  if(!choice || (choice.adminOnly&&role!=='SCHOOL_ADMIN'))return;
+  if(!choice || (choice.adminOnly&&role!=='SCHOOL_ADMIN') || (choice.teacherSide&&role==='SCHOOL_ADMIN'))return;
   const view=$('schedulesView');if(!view||!role)return;
   active=tab;view.dataset.scheduleTab=tab;
   document.querySelectorAll('[data-schedule-workspace-tab]').forEach(button=>{
@@ -195,9 +195,9 @@
   if(role==='SCHOOL_ADMIN') {
     if($('scheduleAdvancedTools'))$('scheduleAdvancedTools').open=tab==='regular';
     if($('managerScheduleTableWrap'))$('managerScheduleTableWrap').hidden=tab!=='regular';
-    if($('adminTimetableWeekControls'))$('adminTimetableWeekControls').hidden=!['weekly','changes'].includes(tab);
+    if($('adminTimetableWeekControls'))$('adminTimetableWeekControls').hidden=tab!=='changes';
     if($('schedulePrimaryActions'))$('schedulePrimaryActions').hidden=tab!=='regular';
-    if($('weeklyTimetableBoard'))$('weeklyTimetableBoard').hidden=tab!=='weekly';
+    if($('weeklyTimetableBoard'))$('weeklyTimetableBoard').hidden=true;
   } else if(tab==='weekly') {
     // Wait until authenticated role data is loaded before rendering the timetable.
     document.querySelector('[data-schedule-display="weekly"]')?.click();
@@ -225,8 +225,6 @@
   const view=$('schedulesView');
   if(view) view.dataset.scheduleRole=role;
   const admin=role==='SCHOOL_ADMIN';
-  const filters=$('adminTimetableFilters');
-  if (filters) filters.hidden=!admin;
   const introText=view?.querySelector('.schedule-list-intro');
   if(introText){
     introText.querySelector('strong').textContent=admin?'Recurring class directory':'School-wide timetable';
@@ -234,23 +232,20 @@
   }
   document.querySelectorAll('[data-schedule-workspace-tab]').forEach(button=>{
     const choice=choices.find(item=>item.id===button.dataset.scheduleWorkspaceTab);
-    button.hidden=Boolean(choice.adminOnly&&!admin);
+    button.hidden=Boolean(choice.adminOnly&&!admin || choice.teacherSide&&admin);
     button.querySelector('.schedule-tab-label').textContent=admin ? choice.adminLabel || choice.label : choice.label;
   });
   const weekControls=$('adminTimetableWeekControls');
   const dateInput=$('weeklyScheduleAsOf');
   const weekElements=[$('teacherTimetablePrevious'),dateInput?.closest('label'),$('teacherTimetableNext')].filter(Boolean);
-  const scopeFilters=[$('weeklyGradeFilter'),$('weeklySectionFilter')].map(select=>select?.closest('label')).filter(Boolean);
   const fallback=$('weeklyTimetableWorkspace')?.querySelector('.weekly-timetable-controls');
   const actionRow=$('schedulePrimaryActions');
   if(admin && roleChanged) {
     if(!weekControls?.contains(dateInput))weekControls?.append(...weekElements);
     weekElements.filter(node=>node.tagName==='BUTTON').forEach(node=>{node.hidden=false;});
-    $('weeklyDepartmentFilter')?.closest('label')?.after(...scopeFilters);
     if(actionRow)$('scheduleAdvancedTools')?.prepend(actionRow);
   } else if(roleChanged && weekControls?.contains(dateInput)) {
     fallback?.prepend(...weekElements);
-    fallback?.querySelector('.schedule-display-toggle')?.before(...scopeFilters);
     if(actionRow)view?.querySelector(':scope > .surface-card > .section-toolbar')?.append(actionRow);
     weekControls.hidden=true;
   }
@@ -291,10 +286,10 @@
   const intro=$('scheduleScopeText');
   if(intro){
     intro.dataset.newCopy='1';
-    intro.textContent=role==='TEACHER'?'View your assigned classes and date-specific timetable changes.':role==='DEPARTMENT_HEAD'?'Create, edit and assign department classes within published school timetable rules.':'Review the effective school week, manage recurring classes, and set bell times and calendar dates.';
+    intro.textContent=role==='TEACHER'?'View your assigned classes and date-specific timetable changes.':role==='DEPARTMENT_HEAD'?'Create, edit and assign department classes within published school timetable rules.':'Manage recurring classes, date changes, bell times, and calendar dates.';
   }
   if(view) view.dataset.scheduleRoleReady='true';
-  if(roleChanged||!active)setTab('weekly');
+  if(roleChanged||!active)setTab(admin?'regular':'weekly');
   if(!initialized)return;
  }
  function initialize(){
@@ -365,7 +360,7 @@
   });
   overview.insertAdjacentElement('afterend',tabs);
   const weekControls=document.createElement('div');weekControls.id='adminTimetableWeekControls';
-  weekControls.setAttribute('role','group');weekControls.setAttribute('aria-label','School week');weekControls.hidden=true;
+  weekControls.setAttribute('role','group');weekControls.setAttribute('aria-label','Date changes week');weekControls.hidden=true;
   tabs.after(weekControls);
   tabs.addEventListener('keydown',event=>{
    if(!['ArrowRight','ArrowLeft','Home','End'].includes(event.key))return;
@@ -438,7 +433,7 @@
     week.insertAdjacentElement('afterend',advanced);
   }
   // update() will activate the tab only after the authenticated role is known.
-  if(role)setTab('weekly');
+  if(role)setTab(role==='SCHOOL_ADMIN'?'regular':'weekly');
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initialize,{once:true});
  else initialize();
