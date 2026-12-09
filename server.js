@@ -128,7 +128,7 @@ app.use((req, res, next) => {
       ['/', '/index.html', '/portal-login.html', '/parent-register.html', '/platform-setup.html',
        '/portal.html', '/principal.html', '/admin-sdo-coordination.html', '/student-portal.html', '/parent-portal.html',
        '/force-password-change.html', '/class-qr-checkin.html', '/student-qr-scanner.js', '/student-portal.js', '/portal-login.js', '/session-guard.js',
-       '/portal.js', '/schedule-form-layout.css', '/schedule-workspace-ui.js'].includes(req.path)) {
+       '/portal.js', '/schedule-form-layout.css', '/schedule-workspace-ui.js', '/sw.js'].includes(req.path)) {
     res.setHeader('Cache-Control', 'no-store, private');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
