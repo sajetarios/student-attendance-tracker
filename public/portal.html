@@ -709,7 +709,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   </style>
   <link rel="stylesheet" href="/mobile-overflow-repair.css?v=2">
   <link rel="stylesheet" href="/role-controls-responsive.css?v=2">
-  <link rel="stylesheet" href="/class-qr-monitor-embedded.css?v=1">
+  <link rel="stylesheet" href="/class-qr-monitor-embedded.css?v=2">
 <link rel="stylesheet" href="/sf1-import-mobile.css?v=1">
   <link rel="stylesheet" href="/simplified-workspace.css?v=1">
   <link rel="stylesheet" href="/teacher-timetable-identities.css?v=6">
@@ -1398,21 +1398,17 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
           </section>
           <section id="classQrMonitorView" class="view-panel" aria-label="Class Attendance Monitoring" hidden>
   <div class="class-qr-monitor" id="monitorPage" hidden>
-    <div class="class-qr-monitor-heading">
-      <div><h3>Class Attendance Monitoring</h3><p class="class-qr-muted">School-wide overview of scheduled classes and student QR check-ins. This page does not generate class QR codes.</p><p id="schoolDate" class="class-qr-muted"></p></div>
-      <button id="refresh" type="button" class="outline-button">↻ Refresh</button>
-    </div>
     <section class="class-qr-monitor-stats" aria-label="Today's attendance overview">
       <div class="class-qr-monitor-stat"><span class="class-qr-muted">Scheduled classes</span><strong id="scheduledCount">—</strong></div>
       <div class="class-qr-monitor-stat"><span class="class-qr-muted">QR sessions</span><strong id="sessionCount">—</strong></div>
-      <div class="class-qr-monitor-stat"><span class="class-qr-muted">Active QR sessions</span><strong id="activeCount">—</strong></div>
-      <div class="class-qr-monitor-stat"><span class="class-qr-muted">Recorded QR check-ins</span><strong id="checkinCount">—</strong></div>
+      <div class="class-qr-monitor-stat"><span class="class-qr-muted">Active now</span><strong id="activeCount">—</strong></div>
+      <div class="class-qr-monitor-stat"><span class="class-qr-muted">Verified QR check-ins</span><strong id="checkinCount">—</strong></div>
     </section>
     <section class="surface-card section-card class-qr-monitor-panel" aria-labelledby="scheduleTitle">
-      <h2 id="scheduleTitle">Today's class QR activity</h2>
-      <p class="class-qr-muted">No QR session does not mean a learner is absent. Refer to official class attendance records for verified marks.</p>
+      <h2 id="scheduleTitle">Today’s QR activity</h2>
+      <p class="class-qr-muted class-qr-note">No QR session does not mean a learner is absent. Use official class attendance records to verify attendance.</p>
       <div class="table-scroll class-qr-monitor-table-wrap" role="region" aria-label="School-wide class QR attendance sessions" tabindex="0">
-        <table><thead><tr><th>Class</th><th>Scheduled time</th><th>QR session</th><th>Recorded</th><th>Present / Late</th><th>Action</th></tr></thead><tbody id="classRows"><tr><td class="empty-cell" colspan="6">Loading classes…</td></tr></tbody></table>
+        <table data-has-actions="false"><thead><tr><th scope="col">Class</th><th scope="col">Scheduled time</th><th scope="col">QR status</th><th scope="col">Check-ins</th><th scope="col">Present / Late</th><th scope="col">Action</th></tr></thead><tbody id="classRows"><tr><td class="empty-cell" colspan="5">Loading classes…</td></tr></tbody></table>
       </div>
     </section>
     <section class="surface-card section-card class-qr-monitor-panel class-qr-monitor-override" id="overridePanel" hidden aria-labelledby="overrideTitle">
@@ -2891,7 +2887,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   </dialog>
   <script src="/app-dialog.js?v=5" defer></script>
 <script src="/class-qr-dashboard-link.js?v=14" defer></script>
-<script src="/class-qr-monitor.js?v=3" defer></script>
+<script src="/class-qr-monitor.js?v=4" defer></script>
   <script src="/sw-refresh.js?v=3" defer></script>
   <script src="/password-visibility.js" defer></script>
   <script src="/vendor/html5-qrcode.min.js" defer></script>

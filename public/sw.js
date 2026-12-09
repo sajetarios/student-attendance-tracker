@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v566-principal-sdo-navigation";
+const CACHE = "attendigo-v566-principal-sdo-qr-monitor";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -122,8 +122,8 @@ const SHELL = [
   "/learner-roster-view.js?v=1",
   "/student-name-format.js?v=2",
   "/class-qr-dashboard-link.js?v=14",
-  "/class-qr-monitor.js?v=3",
-  "/class-qr-monitor-embedded.css?v=1",
+  "/class-qr-monitor.js?v=4",
+  "/class-qr-monitor-embedded.css?v=2",
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
   "/portal.js?v=268",
