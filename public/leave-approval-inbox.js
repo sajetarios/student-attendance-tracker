@@ -41,6 +41,9 @@
   const b=make('button',cls,title);b.type='button';b.addEventListener('click',fn);return b;
  };
  function coveragePanel(request,ctx,{propose=false,assign=false,auto=false}={}){
+  // The server knows actual teaching assignments, including temporary coverage.
+  // Do not infer teaching duties from the viewer's role or from a leave status.
+  if(request.coverageApplicable===false)return null;
   const panel=make('details','leave-approval leave-inbox-action');
   panel.append(make('summary',null,'Class impact & substitute coverage'));
   const body=make('div','leave-inbox-review-form');
@@ -53,6 +56,8 @@
     const data=await ctx.call('/requests/'+encodeURIComponent(request.requestId)+'/coverage');
     const periods=Array.isArray(data.coverage)?data.coverage:[];
     loaded=true;body.replaceChildren();
+    // A successful authoritative empty check is not a failed network request.
+    if(data.applicable===false){panel.hidden=true;panel.remove();return;}
     const sum=data.summary||{
      affected:periods.length,
      accepted:periods.filter(p=>p.status==='COVERED'||p.status==='PROVISIONAL_ACCEPTED').length,
@@ -333,9 +338,11 @@
     assign:ctx.user.role==='DEPARTMENT_HEAD'&&['PENDING_ADMIN','PENDING_EXTERNAL','APPROVED'].includes(record.status)&&!record.own,
     auto:ctx.user.role==='PRINCIPAL'&&['PENDING_ADMIN','PENDING_EXTERNAL'].includes(record.status)
    });
-   article.append(classCoverage.panel);
-   if(ctx.user.role==='PRINCIPAL'&&['PENDING_ADMIN','PENDING_EXTERNAL'].includes(record.status))void classCoverage.load();
-   if(decisionForm)decisionForm.onDecisionChange=decision=>{if(decision==='REJECT')classCoverage.panel.open=false;};
+   if(classCoverage){
+    article.append(classCoverage.panel);
+    if(ctx.user.role==='PRINCIPAL'&&['PENDING_ADMIN','PENDING_EXTERNAL'].includes(record.status))void classCoverage.load();
+    if(decisionForm)decisionForm.onDecisionChange=decision=>{if(decision==='REJECT')classCoverage.panel.open=false;};
+   }
   }
   if(record.actions?.revise){const details=make('details','leave-approval leave-inbox-action');details.append(make('summary',null,'Record authorized cancellation / amendment'),revisionForm(record,ctx));article.append(details);}
   return article;
