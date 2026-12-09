@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const catalog=require('../public/attendigo-help-topics');
 const {providerConfig}=require('../help-ai-routes');
+const {assertCachedAsset}=require('./support/asset-contract');
 const html=fs.readFileSync('public/portal.html','utf8');
 const client=fs.readFileSync('public/attendigo-help-guide.js','utf8');
 const toolkit=fs.readFileSync('public/classroom-toolkit.js','utf8');
@@ -50,5 +51,8 @@ test('SF1 is a read-only multi-control tour for authorized roles',()=>{
  assert.match(client,/attendigoHelpTourEntry/);
  assert.match(client,/restoreOfflinePolicy/);
  assert.match(client,/attendigo:offline-authorization-expired/);
+ assert.match(client,/tour !== active \|\| tour\.index !== selectedStep/);
+ assert.match(client,/const host = sf1TourDialog\(tour\.topic\) \|\| document\.body/);
+ assertCachedAsset(html,fs.readFileSync('public/sw.js','utf8'),'attendigo-help-guide.js',{minimumVersion:9});
  assert.doesNotMatch(client,/target\.click\(/);
 });

@@ -139,6 +139,10 @@
   function menuLabel(menu, fallback) {
     return menu?.querySelector('.nav-label')?.textContent?.trim() || menu?.getAttribute('title') || fallback;
   }
+  function sf1TourDialog(topic) {
+    const modal = topic.id === 'sf1-import' ? $('studentImportModal') : null;
+    return visible(modal) ? modal : null;
+  }
   function finishTour(reopen = false) {
     if (!tour) return;
     const old = tour;
@@ -146,6 +150,14 @@
     clearInterval(old.timer);
     old.box.remove();
     old.ring.remove();
+    const modal = sf1TourDialog(old.topic);
+    if (modal) {
+      const target = old.target;
+      const focus = modal.contains(target) && visible(target) && !target.disabled
+        ? target : $('closeStudentImport');
+      focus?.focus({preventScroll:true});
+      return;
+    }
     if (reopen && !presenting()) togglePanel(true);
     else if (!presenting() && old.focus?.isConnected && visible(old.focus)) old.focus.focus({preventScroll:true});
   }
@@ -164,6 +176,8 @@
     if (presenting() || !topicActive(tour.topic) || !canTourTopic(tour.topic) || !allowedMenu(tour.topic) || document.querySelector('dialog[open]')) { finishTour(false); return; }
     const step = tour.steps[tour.index];
     if (!step) { finishTour(true); return; }
+    const host = sf1TourDialog(tour.topic) || document.body;
+    if (tour.box.parentElement !== host) host.append(tour.ring,tour.box);
     const nav = allowedMenu(tour.topic);
     const view = nav?.dataset.view;
     const inView = !view || visible($(view + 'View'));
@@ -590,7 +604,12 @@
     document.addEventListener('click', event => {
       if (!tour || !tour.steps[tour.index]?.nav || !tour.target?.contains(event.target)) return;
       const active = tour;
-      setTimeout(()=>{if(tour===active){if(tour.steps.length===1)finishTour(false);else moveTour(1);}},160);
+      const selectedStep = active.index;
+      setTimeout(() => {
+        if (tour !== active || tour.index !== selectedStep) return;
+        if (tour.steps.length === 1) finishTour(false);
+        else moveTour(1);
+      }, 160);
     },true);
     const hideDuringPresentation = () => { if (presenting()) { finishTour(false); if (open) togglePanel(false); } };
     document.addEventListener('fullscreenchange',hideDuringPresentation);

@@ -7,6 +7,8 @@ Updated 2026-11-22. This runbook does not certify production readiness or replac
 - Web application: Render service `srv-dbq25k6k1f9s73dd36i0`, production branch `fix/render-login-landing`.
 - Configured production primary: `ATTENDIGO_PRIMARY_DATABASE=supabase`; never infer the active database solely from a stale `DATABASE_URL`.
 - The standalone migration command now selects and verifies the same primary target before opening a connection.
+- The interactive `npm run account:reset-password` command uses the same database selector and shows the selected provider before asking for the account. In Supabase mode, missing or unexpected configuration stops the command before any password prompt.
+- Source inventory for legacy database retirement still includes explicitly targeted scripts such as `scripts/maintenance-reset-demo.js`, `scripts/check-flexible-schedule.js`, and the local installation/reset utilities. Check scheduled invocations and active connection bindings in Render and GitHub before retiring the legacy database. Source review alone cannot establish which credentials the operator has configured for those jobs.
 - Never point maintenance commands at an unknown database or use a production URL for test restore.
 - Never overwrite source data, archived migration copies, attendance records, or school accounts as part of a restore drill.
 
