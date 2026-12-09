@@ -140,8 +140,8 @@ async function main() {
     [schoolId, parent.userId, studentId]
   );
 
-  // Synthetic registered photo (real image, not a network fixture or photo-presence flag).
-  const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jKioAAAAASUVORK5CYII=', 'base64');
+  // Valid PNG, including the IDAT checksum verified by the Firefox image decoder.
+  const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64');
   for (const [kind,id] of [['STAFF',teacher.userId],['STUDENT',studentId]]) {
     await pool.query(`INSERT INTO official_profile_photos(school_id,subject_kind,subject_id,original_data,image_data,thumb_data,original_mime,image_mime,modified_by_user_id)
       VALUES($1,$2,$3,$4,$4,$4,'image/png','image/png',$5)`,[schoolId,kind,id,photo,schoolAdmin.userId]);
@@ -491,9 +491,13 @@ async function main() {
         };
 
         let resultData = null;
-        if (afterColdOffline) resultData = await afterColdOffline(coldPage, context);
+        if (afterColdOffline) {
+          phase = 'offline role actions';
+          resultData = await afterColdOffline(coldPage, context);
+        }
 
         // 3) SEAMLESS RECONNECT: restores online connectivity in-place without replacing UI
+        phase = 'reconnection';
         await coldPage.evaluate(() => { window.__reconnectProbe = 'same-native-doc'; });
         transportOffline = false;
         if (engineName !== 'webkit') await context.setOffline(false);
@@ -815,17 +819,22 @@ async function main() {
       },
       afterColdOffline: async page => {
         await page.locator('#nativeGateOfflineBadge').waitFor({ state: 'visible', timeout: 10000 });
-        await page.fill('#nativeGateOfflineBadge', 'JHS:' + studentQr);
-        await page.click('#nativeGateOfflineSubmit');
         const modal = page.locator('dialog[aria-labelledby="offlineGateVerifyHeading"]');
-        await modal.waitFor({state:'visible',timeout:10000});
-        await modal.getByRole('button',{name:'Verify & Record IN',exact:true}).click({timeout:10000});
+        async function verifyGatePhoto(badge, label) {
+          await page.fill('#nativeGateOfflineBadge', badge);
+          await page.click('#nativeGateOfflineSubmit');
+          await modal.waitFor({state:'visible',timeout:10000});
+          const photo = modal.getByRole('img', { name: 'Registered identity photo' });
+          assert.equal(await photo.evaluate(async image => {
+            await image.decode();
+            return image.naturalWidth > 0;
+          }).catch(() => false), true, `${label} cached identity photo must decode`);
+          await modal.getByRole('button',{name:'Verify & Record IN',exact:true}).click({timeout:10000});
+        }
+        await verifyGatePhoto('JHS:' + studentQr, 'Learner');
         await page.waitForFunction(() => /VERIFIED IN SAVED OFFLINE/i.test(document.getElementById('nativeGateOfflinePreview')?.textContent || ''), null, { timeout: 10000 });
 
-        await page.fill('#nativeGateOfflineBadge', 'TCH:' + teacher.qrToken);
-        await page.click('#nativeGateOfflineSubmit');
-        await modal.waitFor({state:'visible',timeout:10000});
-        await modal.getByRole('button',{name:'Verify & Record IN',exact:true}).click({timeout:10000});
+        await verifyGatePhoto('TCH:' + teacher.qrToken, 'Staff');
         await page.waitForFunction(async () => {
           const s = await window.AttendigoOffline?.snapshot?.();
           return Number(s?.pending || 0) >= 2;

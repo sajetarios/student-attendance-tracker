@@ -78,6 +78,22 @@
   }
   body:has(.principal-content) :is(.brand > span > small,.footer,#overviewPanel .section-heading .eyebrow,
     #overviewPanel .trend-date,#principalWatchCount) {color:var(--ax-muted);}
+
+  html[data-ui-theme="dark"] :is(#platformHelpCenter,.dh-command-intro) .primary-button {
+    background:#275d88; color:#f2f7ff; border-color:#5681a4;
+  }
+  html[data-ui-theme="dark"] #studentScannerCard[data-ax-gate-workspace] :is(.gate-scan-help,.gate-scan-help-item,.gate-scan-advanced > summary) {
+    background:#233850; color:#f2f7ff;
+  }
+  html[data-ui-theme="dark"] #gateScanHelp :is(p,span,strong) {color:var(--ax-muted);}
+  html[data-theme="dark"] body:has(.principal-content) :is(.card-heading .eyebrow,.dept-card .nums > span,.principal-theme-label) {
+    color:var(--ax-muted);
+  }
+  html[data-theme="dark"] body:has(.principal-content) :is(.top-actions #connectionStatus,.top-actions #themePreference,
+    .top-actions .quiet-button,#principalBriefing .quiet-button) {
+    background:#233850; color:#f2f7ff; border-color:#526a86;
+  }
+  html[data-theme="dark"] body:has(.principal-content) .top-actions #connectionStatus #syncHeaderLabel {color:inherit;}
 }
 @media screen and (max-width:700px) {
   body.portal-page :is(.student-header,.parent-head,.student-history-filters,.parent-history-filters),
