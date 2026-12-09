@@ -59,7 +59,6 @@
       makeAction(teachers[0], teacherNav, 'Open authorized department teacher records');
       makeAction(teachers[1], teacherNav, 'Open active department teacher records');
       makeAction(teachers[2], overview.querySelector('[data-dh-coverage]'), 'Open teacher coverage monitor');
-      makeAction(teachers[3], overview.querySelector('[data-dh-coverage]'), 'Review classes needing coverage');
     }
     // Reuse original cards, values, and handlers. No duplicate SARDO or planner data.
     function addToggle(container, heading, targets, label, defaultOpen = true) {

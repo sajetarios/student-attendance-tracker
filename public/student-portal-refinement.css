@@ -8,6 +8,8 @@ html body.student-portal-body {
   --sp-navy-soft: #1b3674;
   --sp-teal: #0d9488;
   --sp-teal-hover: #0f766e;
+  --sp-scan-action: #0f766e;
+  --sp-scan-action-hover: #115e59;
   --sp-teal-bright: #00c4b4;
   --sp-teal-soft: #ecfdf5;
   --sp-teal-border: #99f6e4;
@@ -738,7 +740,7 @@ html body.student-portal-body #studentScanQr {
   padding: 13px 20px;
   border: 0 !important;
   border-radius: 13px !important;
-  background: var(--sp-teal) !important;
+  background: var(--sp-scan-action) !important;
   color: #ffffff !important;
   font-size: 16.5px !important;
   font-weight: 700 !important;
@@ -751,7 +753,7 @@ html body.student-portal-body #studentScanQr {
   transition: background 0.16s var(--sp-ease), transform 0.14s var(--sp-ease), box-shadow 0.16s var(--sp-ease);
 }
 html body.student-portal-body #studentScanQr:hover:not(:disabled) {
-  background: var(--sp-teal-hover) !important;
+  background: var(--sp-scan-action-hover) !important;
   transform: translateY(-1px);
   box-shadow: 0 6px 18px rgba(13, 148, 136, 0.34) !important;
 }
@@ -2102,7 +2104,7 @@ html body.student-portal-body .student-bottom-nav {
     right: -4px;
   }
   html body.student-portal-body .student-bottom-scan {
-    background: var(--sp-teal);
+    background: var(--sp-scan-action);
     color: #ffffff;
     box-shadow: 0 4px 12px rgba(13, 148, 136, 0.32);
     border-radius: 14px;

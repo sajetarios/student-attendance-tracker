@@ -653,24 +653,25 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 #platformWorkspace .platform-storage-card{margin-top:16px;padding:20px}
 #platformWorkspace .platform-storage-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
 #platformWorkspace .platform-storage-heading h3{margin:4px 0;font-size:19px}
-#platformWorkspace .platform-storage-heading p{margin:0;color:var(--text-secondary,#718198);font-size:13px}
+#platformWorkspace .platform-storage-heading .eyebrow,#platformWorkspace .platform-storage-heading p{color:var(--ax-muted,#52647b)}
+#platformWorkspace .platform-storage-heading p{margin:0;font-size:13px}
 #platformWorkspace .platform-storage-content{display:flex;align-items:center;gap:30px;padding:20px 0 2px}
 #platformWorkspace .platform-storage-ring{--storage-pct:0%;--storage-color:#2687c9;width:164px;height:164px;flex:0 0 164px;border-radius:50%;background:conic-gradient(var(--storage-color) var(--storage-pct),var(--border-color,#dbe5ef) 0);display:grid;place-items:center;transition:background 650ms ease;position:relative}
 #platformWorkspace .platform-storage-ring:before{content:"";position:absolute;inset:14px;border-radius:50%;background:var(--surface-color,#fff)}
 #platformWorkspace .platform-storage-ring-center{position:relative;text-align:center;display:grid;gap:3px}
 #platformWorkspace .platform-storage-ring-center strong{font-size:29px;font-variant-numeric:tabular-nums}
-#platformWorkspace .platform-storage-ring-center small{font-size:12px;color:var(--text-secondary,#718198)}
+#platformWorkspace .platform-storage-ring-center small{font-size:12px;color:var(--ax-muted,#52647b)}
 #platformWorkspace .platform-storage-details{flex:1;min-width:0;display:grid;gap:10px}
 #platformWorkspace .platform-storage-details>div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--border-color,#e5ebf3);padding-bottom:8px;font-size:13px}
 #platformWorkspace .platform-storage-details strong{font-variant-numeric:tabular-nums}
-#platformWorkspace .platform-storage-details p{margin:0;font-size:12px;color:var(--text-secondary,#718198)}
-#platformWorkspace .platform-storage-details small{color:var(--text-secondary,#718198)}
+#platformWorkspace .platform-storage-details p{margin:0;font-size:12px;color:var(--ax-muted,#52647b)}
+#platformWorkspace .platform-storage-details small{color:var(--ax-muted,#52647b)}
 #platformWorkspace .platform-storage-source{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 0 0;font-size:12px}
 #platformWorkspace .platform-storage-source strong{color:var(--text-primary,inherit)}
-#platformWorkspace .platform-storage-source span{color:var(--text-secondary,#718198)}
+#platformWorkspace .platform-storage-source span{color:var(--ax-muted,#52647b)}
 #platformWorkspace .platform-storage-meter{height:10px;background:var(--border-color,#dbe5ef);border-radius:99px;overflow:hidden}
 #platformWorkspace .platform-storage-meter-fill{height:100%;width:0;border-radius:inherit;background:var(--primary-color,#2687c9);transition:width 1000ms cubic-bezier(.2,.8,.2,1)}
-#platformWorkspace .platform-storage-details .platform-storage-exact{border:0;padding:0;font-size:12px;color:var(--text-secondary,#718198)}
+#platformWorkspace .platform-storage-details .platform-storage-exact{border:0;padding:0;font-size:12px;color:var(--ax-muted,#52647b)}
 #platformWorkspace .platform-storage-details .platform-storage-exact strong{font-weight:600;color:inherit}
 
 @media(max-width:620px){#platformWorkspace .platform-storage-content{flex-direction:column;align-items:stretch;gap:18px}#platformWorkspace .platform-storage-ring{align-self:center;width:146px;height:146px;flex-basis:146px}#platformWorkspace .platform-storage-heading{flex-wrap:wrap}}
@@ -724,7 +725,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <link rel="stylesheet" href="/attendigo-layout-density.css?v=1">
 <link rel="stylesheet" href="/document-branding.css?v=8">
 <link rel="stylesheet" href="/attendigo-install.css?v=6">
-<link rel="stylesheet" href="/attendigo-experience.css?v=4">
+<link rel="stylesheet" href="/attendigo-experience.css?v=5">
 <link rel="stylesheet" href="/attendigo-signature.css?v=15">
 <link rel="stylesheet" href="/classroom-toolkit.css?v=4">
 <link rel="stylesheet" href="/classroom-live-activities.css?v=3">
@@ -2974,7 +2975,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/class-coverage-requests.js?v=4" defer></script>
   <link rel="stylesheet" href="/class-coverage-requests.css?v=3">
   <script src="/department-workspace.js?v=8" defer></script>
-  <script src="/department-dashboard-v2.js?v=2" defer></script>
+  <script src="/department-dashboard-v2.js?v=3" defer></script>
   <script src="/teacher-dashboard.js?v=1" defer></script>
   <script src="/jhs-grade-policy.js?v=aral-unified-1" defer></script>
   <script src="/jhs-ecr-ui.js?v=aral-unified-3" defer></script>

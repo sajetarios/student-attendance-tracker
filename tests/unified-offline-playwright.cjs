@@ -450,7 +450,17 @@ async function main() {
         const coldPage = await context.newPage();
         await coldPage.goto(origin + '/', { waitUntil: 'domcontentloaded' });
         await coldPage.waitForURL(u => u.pathname === expectedPath, { timeout: 20000 });
-        await coldPage.waitForFunction(() => document.documentElement.style.visibility !== 'hidden', null, { timeout: 20000 });
+        const leaseRole = roleName === 'TEACHER_QR' ? 'TEACHER' : roleName;
+        await coldPage.waitForFunction(role => {
+          const context = window.__attendigoOfflineContext;
+          return document.documentElement.style.visibility !== 'hidden' && context?.claims?.role === role;
+        }, leaseRole, { timeout: 20000 });
+        if (roleName === 'PRINCIPAL') {
+          await coldPage.waitForFunction(title => {
+            return document.getElementById('schoolTitle')?.textContent === title &&
+              document.getElementById('generatedAt')?.textContent?.startsWith('Cached snapshot');
+          }, onlineSig.schoolTitle, { timeout: 10000 });
+        }
         await coldPage.waitForTimeout(400);
 
         const coldSig = await captureNativeSignature(coldPage);

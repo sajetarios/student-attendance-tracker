@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v576-consolidated-assurance";
+const CACHE = "attendigo-v577-consolidated-assurance";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -17,7 +17,7 @@ const OFFLINE_REQUIRED = [
   "/session-guard.js?v=11",
   "/offline-provisioning.js?v=2",
   "/offline-lifecycle.js?v=10",
-  "/attendigo-experience.css?v=4",
+  "/attendigo-experience.css?v=5",
   "/attendigo-role-workspaces.js?v=5",
   "/attendigo-signature.css?v=15",
   "/school-weather-widget.js?v=4",
@@ -92,7 +92,7 @@ const SHELL = [
   "/session-guard.js?v=11",
   "/flicker-diagnostics.js?v=1",
   "/school-header-responsive.js?v=2",
-  "/student-portal-refinement.css?v=4",
+  "/student-portal-refinement.css?v=5",
   "/student-portal.js?v=36",
   "/student-qr-offline.js?v=5",
   "/student-qr-offline.html",
@@ -150,7 +150,7 @@ const SHELL = [
   "/department-workspace.js?v=8",
   "/department-monitor-refresh.css?v=1",
   "/department-dashboard-v2.css?v=2",
-  "/department-dashboard-v2.js?v=2",
+  "/department-dashboard-v2.js?v=3",
   "/teacher-dashboard.css?v=1",
   "/teacher-dashboard.js?v=1",
   "/teacher-shortcuts-compact.css?v=1",
@@ -256,6 +256,7 @@ const SHELL = [
   "/principal-dashboard.js?v=35",
   "/principal-dashboard.js?v=36",
   "/principal-dashboard.js?v=39",
+  "/principal-dashboard.js?v=40",
   "/principal-trusted-campus.js?v=4",
   "/campus-location-ui.css?v=1",
   "/principal-dashboard.css?v=18",

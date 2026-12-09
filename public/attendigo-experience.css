@@ -62,6 +62,22 @@
   body.portal-page :is(.stat-card,.student-summary-item,.parent-stat) strong,
   #main .metric-card strong {font-variant-numeric:tabular-nums;}
   :is(body.portal-page,body:has(>main#main)) :is(.table-scroll,.table-wrap) {max-inline-size:100%; overscroll-behavior-inline:contain;}
+  body.portal-page .content-wrap :is(#schoolCodeLabel,.platform-welcome .eyebrow,.platform-welcome p,.content-footer,
+    .planner-dashboard-kicker,.planner-dashboard-empty,#gateScannerDescription,#gateScanHelp > p) {
+    color:var(--ax-muted);
+  }
+  body.portal-page #departmentHeadOverview :is(.dh-panel-heading p,.dh-attention-row small,.dh-shortcut .dh-shortcut-copy small,
+    .dh-scope-note,.sardo-metrics span,#sardoMessage) {
+    color:var(--ax-muted);
+  }
+  body.portal-page #platformHelpSettings label:has(#platformHelpAi) {
+    display:flex; align-items:center; gap:8px; min-block-size:32px;
+  }
+  body.portal-page #platformHelpSettings #platformHelpAi {
+    inline-size:24px; block-size:24px; flex:none; margin:0;
+  }
+  body:has(.principal-content) :is(.brand > span > small,.footer,#overviewPanel .section-heading .eyebrow,
+    #overviewPanel .trend-date,#principalWatchCount) {color:var(--ax-muted);}
 }
 @media screen and (max-width:700px) {
   body.portal-page :is(.student-header,.parent-head,.student-history-filters,.parent-history-filters),
