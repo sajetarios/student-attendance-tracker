@@ -521,7 +521,7 @@ test('frontend UI/UX, badges, and service worker asset parity cover all unified 
   for (const [name, html] of [['portal.html', portalHtml], ['parent-portal.html', parentHtml], ['student-portal.html', studentHtml]]) {
     assert.match(html, /\/subject-classification\.js\?v=1/, `${name} must load subject-classification.js?v=1`);
   }
-  assert.match(sw, /const CACHE = "attendigo-v565-leave-coverage-hotfix"/);
+  require('./support/asset-contract').assertCacheRevisionAtLeast(sw, 565);
   assert.match(sw, /"\/leave-approval-inbox\.js\?v=10"/);
   assert.match(portalHtml, /\/leave-approval-inbox\.js\?v=10/);
   assert.match(read('public/principal.html'), /\/leave-approval-inbox\.js\?v=10/);

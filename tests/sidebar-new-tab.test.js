@@ -38,6 +38,11 @@ test('visible staff sidebar destinations have native URLs before module scripts 
       continue;
     }
     assert.match(item, /^<a\b/);
+    if (item.includes('id="principalSdoRequestsNav"')) {
+      assert.match(item, /href="\/admin-sdo-coordination\.html"/);
+      assert.match(item, /\bhidden\b/);
+      continue;
+    }
     assert.match(item, /href="\/(portal\.html\?view=|sms\.html)/);
   }
 });
