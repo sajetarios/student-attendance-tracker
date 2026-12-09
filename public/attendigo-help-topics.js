@@ -378,7 +378,7 @@
   },
   {
     "id": "schedule",
-    "title": "Find your teaching timetable",
+    "title": "Find the class timetable",
     "roles": [
       "TEACHER",
       "DEPARTMENT_HEAD",
@@ -398,9 +398,9 @@
     ],
     "steps": [
       "Open My Timetable (teacher), Department Schedules (Department Head) or School Timetable (School Admin).",
-      "Use Class timetable or the available List view to check assigned classes, subjects, times and weekdays.",
-      "Look for advisory vs subject assignments, and confirm the correct school timetable period.",
-      "Ask your Department Head or School Admin to correct missing or conflicting assignments."
+      "School Admin: open School week and filter by department, grade, section, day or staffing status.",
+      "Teacher or Department Head: use Class timetable or List view to check subjects, times and assignments.",
+      "Use Date changes to review temporary coverage and cancellations for the selected week."
     ],
     "note": "Teachers view their own assigned schedules; timetable settings require School Admin permission."
   },
@@ -427,7 +427,8 @@
     ],
     "steps": [
       "Open Department Schedules (Department Head) or School Timetable (School Admin).",
-      "Select + New department class or + New class schedule, then configure grade/section, subject, teacher, room and period/weekdays.",
+      "School Admin: open Recurring classes and select New class schedule. Department Head: select New department class.",
+      "Choose the grade, section, subject, teacher, room, meeting days and time before saving.",
       "Resolve class, teacher and classroom conflict warnings before saving.",
       "Department Heads can use Assign Subject Teachers for unassigned department classes with eligible teachers."
     ],
@@ -450,10 +451,9 @@
       "teacher schedule conflict"
     ],
     "steps": [
-      "Open Department Schedules and choose Unassigned Classes or the available Assign Subject Teachers control.",
-      "Select one or more unassigned classes from your department and an eligible Subject Teacher from that department.",
-      "Check the proposed classes and select Assign teacher; the system validates permissions and conflicts.",
-      "Recheck the weekly timetable after saving, or ask School Admin to correct missing designations."
+      "School Admin: open School Timetable → School week, filter for classes without a teacher, and select Manage assignment beside a class.",
+      "Department Head: open Department Schedules and select Assign teachers to choose unassigned classes in your department.",
+      "Choose an eligible Subject Teacher, then save the assignment. Check the effective date and assigned name in the timetable."
     ],
     "note": "Department Heads cannot assign across department boundaries."
   },
@@ -627,7 +627,7 @@
       "configure school"
     ],
     "steps": [
-      "Sign in as School Admin and open School Timetable → Timetable settings.",
+      "Sign in as School Admin and open School Timetable → Bell & calendar settings.",
       "Set Operating days and configure Daily timetable templates and period times.",
       "Review special calendar events, holidays, suspensions or shortened days as available.",
       "Save the settings and check affected class schedules."

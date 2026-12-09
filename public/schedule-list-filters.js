@@ -44,7 +44,7 @@
     const get=id=>document.getElementById('slf'+id);
     const fields=['Department','Grade','Day','Section','Teacher','Subject','Classroom'];
     const key={Department:'department',Grade:'grade',Day:'day',Section:'section',Teacher:'teacher',Subject:'subject',Classroom:'classroom'};
-    let page=1, updating=false, original=new WeakMap(), savedRows=[];
+    let page=1, updating=false, savedRows=[], focusedPeriod='';
     const text=el=>(el?.textContent||'').trim().replace(/\s+/g,' ');
     function extract(row,index){
       const cell=name=>row.querySelector('[data-label="'+name+'"]');
@@ -73,6 +73,7 @@
       const q=get('Search').value.trim().toLocaleLowerCase();
       const match=rows.filter(item=>{
         const d=item.data;
+        if(focusedPeriod)return item.row.dataset.schedulePeriodId===focusedPeriod;
         return (!q||d.search.includes(q))&&fields.every(id=>{
           const v=get(id).value;
           return !v||(id==='Day'?d.day.toLowerCase().includes(v.toLowerCase()):d[key[id]]===v);
@@ -85,7 +86,8 @@
       page=Math.max(1,Math.min(page,pages));
       const showing=new Set(match.slice((page-1)*size,page*size).map(x=>x.row));
       rows.forEach(item=>{item.row.hidden=!showing.has(item.row);item.row.style.display=showing.has(item.row)?'':'none';});
-      get('Count').textContent='Showing '+(match.length?(page-1)*size+1:0)+'–'+Math.min(page*size,match.length)+' of '+match.length+' matching schedules ('+rows.length+' total)';
+      get('Count').textContent=focusedPeriod?'Showing the recurring class selected from the school week. Use Clear filters to browse all classes.':
+        'Showing '+(match.length?(page-1)*size+1:0)+'–'+Math.min(page*size,match.length)+' of '+match.length+' matching schedules ('+rows.length+' total)';
       get('Page').textContent='Page '+page+' / '+pages;
       get('Prev').disabled=page===1;get('Next').disabled=page===pages;
       let empty=document.getElementById('slfEmpty');
@@ -105,10 +107,17 @@
       } finally {updating=false;}
       apply();
     }
-    fields.forEach(id=>get(id).addEventListener('change',()=>{page=1;apply();}));
-    ['Type','Sort','Size'].forEach(id=>get(id).addEventListener('change',()=>{page=1;apply();}));
-    get('Search').addEventListener('input',()=>{page=1;apply();});
-    get('Clear').addEventListener('click',()=>{get('Search').value='';fields.concat(['Type','Sort','Size']).forEach(id=>get(id).selectedIndex=0);page=1;apply();});
+    function applyNewFilter(){focusedPeriod='';page=1;apply();}
+    fields.concat(['Type','Sort','Size']).forEach(id=>get(id).addEventListener('change',applyNewFilter));
+    get('Search').addEventListener('input',applyNewFilter);
+    get('Clear').addEventListener('click',()=>{get('Search').value='';fields.concat(['Type','Sort','Size']).forEach(id=>get(id).selectedIndex=0);applyNewFilter();});
+    tbody.addEventListener('attendigo:find-recurring-class',event=>{
+      focusedPeriod=event.detail;
+      page=1;
+      apply();
+      const row=savedRows.find(item=>item.row.dataset.schedulePeriodId===focusedPeriod)?.row;
+      (row?.querySelector('[data-list-teacher], [data-go-add-teacher]') || get('Clear')).focus();
+    });
     get('Prev').addEventListener('click',()=>{page--;apply();});
     get('Next').addEventListener('click',()=>{page++;apply();});
     get('Toggle').addEventListener('click',()=>{const open=get('Advanced').hidden;get('Advanced').hidden=!open;get('Toggle').setAttribute('aria-expanded',String(open));get('Toggle').textContent=open?'Fewer filters':'More filters';});

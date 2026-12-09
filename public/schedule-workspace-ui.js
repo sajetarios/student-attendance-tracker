@@ -3,9 +3,10 @@
 (function(){
  const $=id=>document.getElementById(id);
  const choices=[
-  {id:'weekly',label:'Class timetable',icon:'grid'},
-  {id:'changes',label:'Date-specific changes',icon:'swap'},
-  {id:'settings',label:'Timetable settings',icon:'settings'}
+  {id:'weekly',label:'Class timetable',adminLabel:'School week',icon:'grid',panel:'weeklyTimetableWorkspace'},
+  {id:'regular',label:'Recurring classes',icon:'grid',panel:'scheduleAdvancedTools',adminOnly:true},
+  {id:'changes',label:'Date-specific changes',adminLabel:'Date changes',icon:'swap',panel:'datedSchedulePanel'},
+  {id:'settings',label:'Bell & calendar settings',icon:'settings',panel:'timetableSettings',adminOnly:true}
  ];
  let active='weekly',role='',initialized=false,focusedBeforeDrawer=null,activeDrawer=null;
 
@@ -181,7 +182,8 @@
  }
 
  function setTab(tab){
-  if(!choices.some(c=>c.id===tab)|| (tab==='settings'&&role!=='SCHOOL_ADMIN'))return;
+  const choice=choices.find(item=>item.id===tab);
+  if(!choice || (choice.adminOnly&&role!=='SCHOOL_ADMIN'))return;
   const view=$('schedulesView');if(!view||!role)return;
   active=tab;view.dataset.scheduleTab=tab;
   document.querySelectorAll('[data-schedule-workspace-tab]').forEach(button=>{
@@ -190,12 +192,29 @@
    button.setAttribute('aria-selected',String(selected));
    button.tabIndex=selected?0:-1;
   });
-  if(tab==='weekly' && role) {
+  if(role==='SCHOOL_ADMIN') {
+    if($('scheduleAdvancedTools'))$('scheduleAdvancedTools').open=tab==='regular';
+    if($('managerScheduleTableWrap'))$('managerScheduleTableWrap').hidden=tab!=='regular';
+    if($('adminTimetableWeekControls'))$('adminTimetableWeekControls').hidden=!['weekly','changes'].includes(tab);
+    if($('schedulePrimaryActions'))$('schedulePrimaryActions').hidden=tab!=='regular';
+    if($('weeklyTimetableBoard'))$('weeklyTimetableBoard').hidden=tab!=='weekly';
+  } else if(tab==='weekly') {
     // Wait until authenticated role data is loaded before rendering the timetable.
     document.querySelector('[data-schedule-display="weekly"]')?.click();
   }
+  choices.forEach(item=>{
+    const panel=$(item.panel);
+    if(!panel)return;
+    if(role==='SCHOOL_ADMIN'){
+      panel.setAttribute('role','tabpanel');
+      panel.setAttribute('aria-labelledby',item.id==='settings'?'scheduleSettingsTab':'scheduleTab'+item.id);
+    } else {
+      panel.removeAttribute('role');
+      if(item.id!=='changes')panel.removeAttribute('aria-labelledby');
+      else panel.setAttribute('aria-labelledby','datedScheduleTitle');
+    }
+  });
   window.TimetableGrid?.close?.(false);
-  if(tab==='settings')$('timetableSettings')?.scrollIntoView({block:'nearest',behavior:'smooth'});
  }
  function update(data){
   if(!initialized)initialize();
@@ -205,6 +224,32 @@
   role=authorizedRole;
   const view=$('schedulesView');
   if(view) view.dataset.scheduleRole=role;
+  const admin=role==='SCHOOL_ADMIN';
+  if ($('adminTimetableFilters')) $('adminTimetableFilters').hidden=!admin;
+  if ($('scheduleWorkspaceTitle')) $('scheduleWorkspaceTitle').textContent=admin?'Schedule management':'Class & subject schedules';
+  const introText=view?.querySelector('.schedule-list-intro');
+  if(introText){
+    introText.querySelector('strong').textContent=admin?'Recurring class directory':'School-wide timetable';
+    introText.querySelector('span').textContent=admin?'Find a recurring class to assign a teacher, edit meeting times, or deactivate it.':'Schedules from every department appear here. Only your department records can be managed.';
+  }
+  document.querySelectorAll('[data-schedule-workspace-tab]').forEach(button=>{
+    const choice=choices.find(item=>item.id===button.dataset.scheduleWorkspaceTab);
+    button.hidden=Boolean(choice.adminOnly&&!admin);
+    button.querySelector('.schedule-tab-label').textContent=admin ? choice.adminLabel || choice.label : choice.label;
+  });
+  const weekControls=$('adminTimetableWeekControls');
+  const dateInput=$('weeklyScheduleAsOf');
+  const weekElements=[$('teacherTimetablePrevious'),dateInput?.closest('label'),$('teacherTimetableNext')].filter(Boolean);
+  const fallback=$('weeklyTimetableWorkspace')?.querySelector('.weekly-timetable-controls');
+  if(admin) {
+    if(!weekControls?.contains(dateInput))weekControls?.append(...weekElements);
+    weekElements.filter(node=>node.tagName==='BUTTON').forEach(node=>{node.hidden=false;});
+  } else if(roleChanged && weekControls?.contains(dateInput)) {
+    fallback?.prepend(...weekElements);
+    weekControls.hidden=true;
+  }
+  if($('teacherTimetableStats')&&admin)$('teacherTimetableStats').hidden=true;
+  if($('weeklyTimetableHint'))$('weeklyTimetableHint').hidden=admin;
   const periods=Array.isArray(data.periods)?data.periods:[];
   assignmentContext={periods,teachers:Array.isArray(data.teachers)?data.teachers:[],departmentId:data.departmentId||null,onAssign:data.onAssign};
   if($('teacherAssignmentOverlay')&&!$('teacherAssignmentOverlay').hidden&&!assignmentSaving)renderAssignmentDialog();
@@ -227,25 +272,23 @@
     unassignedCard.classList.toggle('is-actionable',canAssign);
     unassignedCard.dataset.assignmentEnabled=String(canAssign);
   }
-  if($('scheduleSettingsTab'))$('scheduleSettingsTab').hidden=role!=='SCHOOL_ADMIN';
-  if($('scheduleSettingsShortcut'))$('scheduleSettingsShortcut').hidden=role!=='SCHOOL_ADMIN';
   if($('scheduleMetricScope'))$('scheduleMetricScope').textContent=role==='TEACHER'?'Your assigned classes':role==='DEPARTMENT_HEAD'?'Department timetable':'School-wide timetable';
   const manager=role==='SCHOOL_ADMIN'||role==='DEPARTMENT_HEAD';
-  if($('scheduleAdjustmentShortcut'))$('scheduleAdjustmentShortcut').hidden=!manager;
+  if($('scheduleAdjustmentShortcut'))$('scheduleAdjustmentShortcut').hidden=admin||!manager;
   if($('scheduleAssignmentShortcut'))$('scheduleAssignmentShortcut').hidden=role!=='DEPARTMENT_HEAD';
   if($('scheduleAdvancedTools'))$('scheduleAdvancedTools').hidden=!manager;
   if($('showScheduleForm')) {
     $('showScheduleForm').hidden=role!=='SCHOOL_ADMIN'&&role!=='DEPARTMENT_HEAD';
     $('showScheduleForm').textContent=role==='DEPARTMENT_HEAD'?'＋ New department class':'＋ New class schedule';
   }
-  if($('schedulePrimaryActions'))$('schedulePrimaryActions').hidden=!manager;
+  if($('schedulePrimaryActions'))$('schedulePrimaryActions').hidden=!manager||(admin&&active!=='regular');
   const intro=$('scheduleScopeText');
   if(intro){
     intro.dataset.newCopy='1';
-    intro.textContent=role==='TEACHER'?'View your assigned classes and date-specific timetable changes.':role==='DEPARTMENT_HEAD'?'Create, edit and assign department classes within published school timetable rules.':'Create school-wide schedules, including unassigned classes, and manage timetable settings.';
+    intro.textContent=role==='TEACHER'?'View your assigned classes and date-specific timetable changes.':role==='DEPARTMENT_HEAD'?'Create, edit and assign department classes within published school timetable rules.':'Review the effective school week, manage recurring classes, and set bell times and calendar dates.';
   }
   if(view) view.dataset.scheduleRoleReady='true';
-  if(roleChanged||!active||active==='settings'&&role!=='SCHOOL_ADMIN')setTab('weekly');
+  if(roleChanged||!active)setTab('weekly');
   if(!initialized)return;
  }
  function initialize(){
@@ -275,9 +318,6 @@
       $('toggleScheduleAdjustmentForm')?.click();
     });
     actionRow.appendChild(change);
-    const settings=document.createElement('button');settings.type='button';settings.id='scheduleSettingsShortcut';settings.className='outline-button';settings.textContent='⚙ Timetable settings';
-    settings.hidden=true;
-    settings.addEventListener('click',()=>setTab('settings'));actionRow.appendChild(settings);
   }
   const overview=document.createElement('div');
   overview.className='schedule-overview';
@@ -306,8 +346,9 @@
    const button=document.createElement('button');button.type='button';
    button.id=choice.id==='settings'?'scheduleSettingsTab':'scheduleTab'+choice.id;
    button.setAttribute('role','tab');button.dataset.scheduleWorkspaceTab=choice.id;button.setAttribute('aria-selected',String(choice.id==='weekly'));
-   if(choice.id==='settings')button.hidden=true;
-   button.innerHTML='<span data-ui-icon="'+choice.icon+'" aria-hidden="true"></span>'+choice.label;
+   if(choice.adminOnly)button.hidden=true;
+   button.setAttribute('aria-controls',choice.panel);
+   button.innerHTML='<span data-ui-icon="'+choice.icon+'" aria-hidden="true"></span><span class="schedule-tab-label">'+choice.label+'</span>';
    button.addEventListener('click',()=>{
     // Close previous drawer before switching task.
     if(!$('scheduleForm')?.hidden)$('cancelScheduleForm')?.click();
@@ -317,12 +358,16 @@
    tabs.appendChild(button);
   });
   overview.insertAdjacentElement('afterend',tabs);
+  const weekControls=document.createElement('div');weekControls.id='adminTimetableWeekControls';
+  weekControls.setAttribute('role','group');weekControls.setAttribute('aria-label','School week');weekControls.hidden=true;
+  tabs.after(weekControls);
   tabs.addEventListener('keydown',event=>{
-   if(!['ArrowRight','ArrowLeft'].includes(event.key))return;
+   if(!['ArrowRight','ArrowLeft','Home','End'].includes(event.key))return;
    const visible=[...tabs.querySelectorAll('[role="tab"]')].filter(b=>!b.hidden);
    const index=visible.indexOf(document.activeElement);if(index<0)return;
    event.preventDefault();const direction=event.key==='ArrowRight'?1:-1;
-   const next=visible[(index+direction+visible.length)%visible.length];next.focus();next.click();
+   const next=event.key==='Home'?visible[0]:event.key==='End'?visible.at(-1):visible[(index+direction+visible.length)%visible.length];
+   next.focus();next.click();
   });
   const guide=view.querySelector('.schedule-workflow-guide');
   if(guide)guide.hidden=true;
@@ -336,7 +381,7 @@
    if(openForm){
     if(!focusedBeforeDrawer)focusedBeforeDrawer=document.activeElement;
     openForm.setAttribute('role','dialog');openForm.setAttribute('aria-modal','true');
-    const title=openForm===form?'School Admin class schedule':'Temporary schedule change';
+    const title=openForm===form?'Create class schedule':'Temporary schedule change';
     openForm.setAttribute('aria-label',title);
     if(activeDrawer!==openForm){
       activeDrawer=openForm;

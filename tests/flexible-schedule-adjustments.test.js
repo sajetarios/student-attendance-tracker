@@ -99,6 +99,23 @@ test('UI shows dated changes and exact weekdays rather than one repeated timeles
  assert.doesNotMatch(migration,/DROP TABLE|TRUNCATE|DELETE FROM students|DELETE FROM attendance_events/i);
 });
 
+test('School Admin calendar reads include selected classes for special dates without widening other roles',async()=>{
+ const routes={};
+ const app={get(path,...handlers){routes[path]=handlers.at(-1);},post(){},delete(){}};
+ const calls=[];
+ const pool={query:async(sql,values)=>{calls.push({sql,values});return {rows:[]};}};
+ registerFlexibleScheduleRoutes(app,pool,{authenticateSchoolClient(){},requireSchoolRoles:()=>()=>{}});
+ const get=routes['/api/schedule-adjustments'];
+ for (const role of ['SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER']) {
+  await get({auth:{role,schoolId:'TEST-SCHOOL',userId:'TEST-STAFF'},query:{from:'2026-12-07',to:'2026-12-13'}},
+   {json(result){assert.deepEqual(result,{adjustments:[],calendarExceptions:[]});}});
+  const calendar=calls.at(-1);
+  assert.deepEqual(calendar.values,['TEST-SCHOOL','2026-12-07','2026-12-13',role==='SCHOOL_ADMIN']);
+  assert.match(calendar.sql,/p\.school_id=e\.school_id AND p\.exception_id=e\.exception_id/);
+  assert.match(calendar.sql,/e\.school_id=\$1/);
+ }
+});
+
 test('ongoing class end changes preserve attendance identity and reject historical or completed changes',()=>{
  const {canChangeActiveEnd}=require('../flexible-schedule-routes');
  const date='2026-11-25',current={startTime:'09:00',endTime:'09:55',teacherUserId:'t',subjectId:'s',subjectName:'English',classroom:'101'};
