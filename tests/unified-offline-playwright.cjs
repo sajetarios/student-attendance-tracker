@@ -508,6 +508,12 @@ async function main() {
     const outagePage = await principalRun.context.newPage();
     await outagePage.goto(origin + '/principal.html', { waitUntil: 'domcontentloaded' });
     await outagePage.waitForFunction(() => document.documentElement.style.visibility !== 'hidden', null, { timeout: 15000 });
+    // Revealing the native page can precede hydration of its cached branding.
+    await outagePage.waitForFunction(
+      title => document.getElementById('schoolTitle')?.textContent.trim() === title,
+      'Playwright Offline High School',
+      { timeout: 15000 }
+    );
     const outageSig = await captureNativeSignature(outagePage);
     assert.equal(outageSig.hasOverlayReplacement, false, '503 outage must render native Principal portal, not overlay');
     assert.equal(outageSig.schoolTitle, 'Playwright Offline High School');
