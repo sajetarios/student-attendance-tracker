@@ -263,7 +263,7 @@
     "steps": [
       "The Leave Requests window is for filing and tracking leave, not viewing or awarding credits.",
       "For an official credit balance or correction, request the certified record from authorized DepEd HR or the school's authorized personnel.",
-      "Authorized school reviewers may open Leave Approvals, then expand Official leave-record verification to document verified source records.",
+      "Authorized Department Heads use Leave Approvals; School Admins use Leave Records. Use official record verification only where authorized; credit balances remain external to Attendigo.",
       "Only official records and separately authorized certification establish credit entitlements."
     ],
     "note": "Attendigo does not itself grant or certify credits. Absence of a recorded balance must not be treated as zero credits."
@@ -1282,6 +1282,104 @@
           "parentGradeReview",
           "Review and acknowledge",
           "Check subjects and report version. While connected, choose I have reviewed these grades yourself if appropriate. Previously acknowledged reports are read-only."
+        ]
+      ]
+    },
+    {
+      "id": "leave",
+      "title": "File and track your own leave application",
+      "roles": [
+        "TEACHER",
+        "DEPARTMENT_HEAD",
+        "SCHOOL_ADMIN"
+      ],
+      "nav": "staffLeaveNav",
+      "dialog": "staffLeaveDialog",
+      "dialogClose": "leaveClose",
+      "keywords": [
+        "apply for leave",
+        "leave request",
+        "file leave",
+        "my leave",
+        "leave status",
+        "csc form 6",
+        "sick leave",
+        "vacation leave",
+        "half day leave"
+      ],
+      "start": "Open your Leave Requests entry. School Admins use Leave Records → My Leave.",
+      "steps": [
+        "Open Leave Requests; School Admins open Leave Records and choose My Leave.",
+        "Open New Leave Request and complete the actual leave type, dates, applicable session and required details. Review before submitting yourself.",
+        "After saving, use Print prefilled CSC Form No. 6 on the application. Track the recorded recommendation and official decision; filing alone is not approval.",
+        "An official credit balance comes from authorized HR records, not an inferred Attendigo balance."
+      ],
+      "anchors": [
+        [
+          "leaveBody",
+          "Personal leave applications",
+          "Use New Leave Request and complete the application. After saving, use Print prefilled CSC Form No. 6 and track its status. School Admins first choose My Leave. The guide does not submit or approve anything."
+        ]
+      ]
+    },
+    {
+      "id": "leave-approvals",
+      "title": "Recommend department leave requests",
+      "roles": [
+        "DEPARTMENT_HEAD"
+      ],
+      "nav": "staffLeaveReviewNav",
+      "dialog": "staffLeaveDialog",
+      "dialogClose": "leaveClose",
+      "keywords": [
+        "leave approvals",
+        "recommend leave",
+        "review leave",
+        "department leave",
+        "pending leave"
+      ],
+      "start": "Open Leave Approvals in your Department Head workspace.",
+      "steps": [
+        "Open the department Leave Approvals queue.",
+        "Review the authorized request and applicable coverage. Record a positive recommendation or documented decline yourself.",
+        "A positive recommendation goes to the Principal for a final decision. A Department Head cannot approve their own leave."
+      ],
+      "anchors": [
+        [
+          "leaveBody",
+          "Department leave queue",
+          "Review the request, applicable coverage and recommendation controls. Recommend or document a decline yourself. The Principal makes the final staff leave decision."
+        ]
+      ]
+    },
+    {
+      "id": "admin-leave-records",
+      "title": "Review school leave records",
+      "roles": [
+        "SCHOOL_ADMIN"
+      ],
+      "nav": "staffLeaveNav",
+      "dialog": "staffLeaveDialog",
+      "dialogClose": "leaveClose",
+      "keywords": [
+        "leave approvals",
+        "leave records",
+        "school leave",
+        "principal leave",
+        "official decision",
+        "staff leave status"
+      ],
+      "start": "Open Leave Records, then School Records.",
+      "steps": [
+        "Open Leave Records under your school attendance management and select School Records.",
+        "Review the recorded leave status and decisions. The Principal decides staff leave; the School Admin coordinates the Principal’s own SDO request and records documented official evidence where authorized.",
+        "Use My Leave for your own application. A School Admin review or forwarding action is not an independent final approval."
+      ],
+      "anchors": [
+        [
+          "leaveBody",
+          "School Records",
+          "Review the current staff leave records and documented decisions. For the Principal’s own request, use the authorized SDO coordination workflow. My Leave is for your personal application."
         ]
       ]
     }

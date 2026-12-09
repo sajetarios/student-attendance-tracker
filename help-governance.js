@@ -295,6 +295,51 @@ const WORKFLOW_CONTRACTS={
       "parent-routes.js"
     ],
     "dynamic": {}
+  },
+  "leave": {
+    "files": [
+      "public/staff-leave-ui.js",
+      "public/leave-approval-inbox.js",
+      "staff-leave-routes.js",
+      "staff-leave-inbox-routes.js",
+      "staff-leave-policy.js"
+    ],
+    "dynamic": {
+      "staffLeaveNav": "public/staff-leave-ui.js",
+      "staffLeaveDialog": "public/staff-leave-ui.js",
+      "leaveClose": "public/staff-leave-ui.js",
+      "leaveBody": "public/staff-leave-ui.js"
+    }
+  },
+  "leave-approvals": {
+    "files": [
+      "public/staff-leave-ui.js",
+      "public/leave-approval-inbox.js",
+      "staff-leave-routes.js",
+      "staff-leave-inbox-routes.js",
+      "staff-leave-policy.js"
+    ],
+    "dynamic": {
+      "staffLeaveReviewNav": "public/staff-leave-ui.js",
+      "staffLeaveDialog": "public/staff-leave-ui.js",
+      "leaveClose": "public/staff-leave-ui.js",
+      "leaveBody": "public/staff-leave-ui.js"
+    }
+  },
+  "admin-leave-records": {
+    "files": [
+      "public/staff-leave-ui.js",
+      "public/leave-approval-inbox.js",
+      "staff-leave-routes.js",
+      "staff-leave-inbox-routes.js",
+      "staff-leave-policy.js"
+    ],
+    "dynamic": {
+      "staffLeaveNav": "public/staff-leave-ui.js",
+      "staffLeaveDialog": "public/staff-leave-ui.js",
+      "leaveClose": "public/staff-leave-ui.js",
+      "leaveBody": "public/staff-leave-ui.js"
+    }
   }
 };
 const workflowCommon=["public/workspace-policy.js","public/attendigo-unified-navigation.js"];
@@ -306,7 +351,7 @@ function workflowAnchor(page,id,contract){
  const file=contract.dynamic[id];
  if(!file||!contract.files.includes(file))return null;
  const source=String(readSource(file)||'');
- const dynamic=source.split('\n').filter(line=>new RegExp('\\.id\\s*=\\s*[\'"]'+id+'[\'"]').test(line)).map(line=>line.trim());
+ const dynamic=[...tags(source),...source.split('\n').filter(line=>new RegExp('\\.id\\s*=\\s*[\'"]'+id+'[\'"]').test(line)).map(line=>line.trim())];
  return dynamic.length===1?[file,dynamic[0]]:null;
 }
 function describeWorkflow(topic){
@@ -316,7 +361,7 @@ function describeWorkflow(topic){
  const plans=topic.roles.map(role=>[role,catalog.tourPlan(topic.id,role)]);
  const pages=new Set(topic.roles.map(role=>workspacePages[role]||'portal.html'));
  const page=workspaceSources.get([...pages][0])||'';
- const ids=[...new Set(plans.flatMap(([,steps])=>steps.map(step=>step.nav||/^#([a-zA-Z0-9_-]+)$/.exec(step.selector)?.[1])))];
+ const ids=[...new Set([...plans.flatMap(([,steps])=>steps.map(step=>step.nav||/^#([a-zA-Z0-9_-]+)$/.exec(step.selector)?.[1])),...[topic.dialog,topic.dialogClose].filter(Boolean)])];
  const anchors=ids.map(id=>[id,id?workflowAnchor(page,id,contract):null]);
  const evidence=[topic,plans,anchors,digests,workspaceEngine];
  const valid=Boolean(contract.files.length&&pages.size===1&&topic.roles.length&&plans.every(([,steps])=>steps.length>1)&&anchors.every(([,anchor])=>anchor)&&digests.every(([,sha])=>sha)&&workspaceEngine.every(([,sha])=>sha));

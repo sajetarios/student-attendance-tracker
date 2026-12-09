@@ -58,7 +58,7 @@
   },
   "scopedTopics": {
     "sf1-import": {
-      "review": "2026-12-10: rechecked the merged Students navigation, workspace access policy and Class Adviser checks. SF2 submission collection moved to Department Heads. SF1 preview and explicit commit rules are unchanged.",
+      "review": "2026-12-10: rechecked the merged Students navigation, workspace access policy and Class Adviser checks. SF2 submission collection moved to Department Heads. SF1 preview and explicit commit rules are unchanged. Current leave routing and independently reviewed module plans updated without changing SF1 controls.",
       "files": {
         "public/portal.html": "ea4c249fe0e982a0ea86d622696cd0914fde9371",
         "public/portal.js": "43f9a0ce2516ba28656f2123167e4d9a03e2287c",
@@ -2313,6 +2313,410 @@
         [
           "sf9-report.js",
           "6afab718aeb1d621c0897466b15985a512a04b65"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+        ],
+        [
+          "help-ai-routes.js",
+          "1405d93326bc8e550a291017c62f80338940aba4"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "leave": [
+      {
+        "id": "leave",
+        "title": "File and track your own leave application",
+        "roles": [
+          "TEACHER",
+          "DEPARTMENT_HEAD",
+          "SCHOOL_ADMIN"
+        ],
+        "nav": "staffLeaveNav",
+        "keywords": [
+          "apply for leave",
+          "leave request",
+          "file leave",
+          "my leave",
+          "leave status",
+          "csc form 6",
+          "sick leave",
+          "vacation leave",
+          "half day leave"
+        ],
+        "steps": [
+          "Open Leave Requests; School Admins open Leave Records and choose My Leave.",
+          "Open New Leave Request and complete the actual leave type, dates, applicable session and required details. Review before submitting yourself.",
+          "After saving, use Print prefilled CSC Form No. 6 on the application. Track the recorded recommendation and official decision; filing alone is not approval.",
+          "An official credit balance comes from authorized HR records, not an inferred Attendigo balance."
+        ],
+        "note": "Teachers cannot certify leave credits or approve their own leave; verified decisions are reflected in attendance and DTR records.",
+        "dialog": "staffLeaveDialog",
+        "dialogClose": "leaveClose",
+        "start": "Open your Leave Requests entry. School Admins use Leave Records → My Leave.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "staffLeaveNav",
+              "label": "File and track your own leave application",
+              "instruction": "Open your Leave Requests entry. School Admins use Leave Records → My Leave."
+            },
+            {
+              "selector": "#leaveBody",
+              "label": "Personal leave applications",
+              "instruction": "Use New Leave Request and complete the application. After saving, use Print prefilled CSC Form No. 6 and track its status. School Admins first choose My Leave. The guide does not submit or approve anything."
+            }
+          ]
+        ],
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "staffLeaveNav",
+              "label": "File and track your own leave application",
+              "instruction": "Open your Leave Requests entry. School Admins use Leave Records → My Leave."
+            },
+            {
+              "selector": "#leaveBody",
+              "label": "Personal leave applications",
+              "instruction": "Use New Leave Request and complete the application. After saving, use Print prefilled CSC Form No. 6 and track its status. School Admins first choose My Leave. The guide does not submit or approve anything."
+            }
+          ]
+        ],
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "staffLeaveNav",
+              "label": "File and track your own leave application",
+              "instruction": "Open your Leave Requests entry. School Admins use Leave Records → My Leave."
+            },
+            {
+              "selector": "#leaveBody",
+              "label": "Personal leave applications",
+              "instruction": "Use New Leave Request and complete the application. After saving, use Print prefilled CSC Form No. 6 and track its status. School Admins first choose My Leave. The guide does not submit or approve anything."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "staffLeaveNav",
+          [
+            "public/staff-leave-ui.js",
+            "const button=document.createElement('button');button.id='staffLeaveNav';button.type='button';"
+          ]
+        ],
+        [
+          "leaveBody",
+          [
+            "public/staff-leave-ui.js",
+            "<div class=\"leave-body\" id=\"leaveBody\">"
+          ]
+        ],
+        [
+          "staffLeaveDialog",
+          [
+            "public/staff-leave-ui.js",
+            "const dialog=document.createElement('dialog');dialog.id='staffLeaveDialog';"
+          ]
+        ],
+        [
+          "leaveClose",
+          [
+            "public/staff-leave-ui.js",
+            "<button class=\"leave-close\" id=\"leaveClose\" type=\"button\" aria-label=\"Close Leave Requests\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/leave-approval-inbox.js",
+          "817a790f387ed889477bc5d38ce8bca297da2902"
+        ],
+        [
+          "public/staff-leave-ui.js",
+          "90904552f314ed9b1d89b95e2c243fd574933f1b"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "staff-leave-inbox-routes.js",
+          "fc986e3a4f65fcc913ce72c5b6882dc1455cd5bd"
+        ],
+        [
+          "staff-leave-policy.js",
+          "f4d2da6828f5896c58b9a3422e9983938a952622"
+        ],
+        [
+          "staff-leave-routes.js",
+          "76f67c5bafd72c2e3c6ba6ece73b0a4a60349961"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+        ],
+        [
+          "help-ai-routes.js",
+          "1405d93326bc8e550a291017c62f80338940aba4"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "leave-approvals": [
+      {
+        "id": "leave-approvals",
+        "title": "Recommend department leave requests",
+        "roles": [
+          "DEPARTMENT_HEAD"
+        ],
+        "nav": "staffLeaveReviewNav",
+        "keywords": [
+          "leave approvals",
+          "recommend leave",
+          "review leave",
+          "department leave",
+          "pending leave"
+        ],
+        "steps": [
+          "Open the department Leave Approvals queue.",
+          "Review the authorized request and applicable coverage. Record a positive recommendation or documented decline yourself.",
+          "A positive recommendation goes to the Principal for a final decision. A Department Head cannot approve their own leave."
+        ],
+        "note": "The approval history shows the stages that apply to each request.",
+        "dialog": "staffLeaveDialog",
+        "dialogClose": "leaveClose",
+        "start": "Open Leave Approvals in your Department Head workspace.",
+        "workflow": true
+      },
+      [
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "staffLeaveReviewNav",
+              "label": "Recommend department leave requests",
+              "instruction": "Open Leave Approvals in your Department Head workspace."
+            },
+            {
+              "selector": "#leaveBody",
+              "label": "Department leave queue",
+              "instruction": "Review the request, applicable coverage and recommendation controls. Recommend or document a decline yourself. The Principal makes the final staff leave decision."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "staffLeaveReviewNav",
+          [
+            "public/staff-leave-ui.js",
+            "reviewerNav.id='staffLeaveReviewNav';"
+          ]
+        ],
+        [
+          "leaveBody",
+          [
+            "public/staff-leave-ui.js",
+            "<div class=\"leave-body\" id=\"leaveBody\">"
+          ]
+        ],
+        [
+          "staffLeaveDialog",
+          [
+            "public/staff-leave-ui.js",
+            "const dialog=document.createElement('dialog');dialog.id='staffLeaveDialog';"
+          ]
+        ],
+        [
+          "leaveClose",
+          [
+            "public/staff-leave-ui.js",
+            "<button class=\"leave-close\" id=\"leaveClose\" type=\"button\" aria-label=\"Close Leave Requests\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/leave-approval-inbox.js",
+          "817a790f387ed889477bc5d38ce8bca297da2902"
+        ],
+        [
+          "public/staff-leave-ui.js",
+          "90904552f314ed9b1d89b95e2c243fd574933f1b"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "staff-leave-inbox-routes.js",
+          "fc986e3a4f65fcc913ce72c5b6882dc1455cd5bd"
+        ],
+        [
+          "staff-leave-policy.js",
+          "f4d2da6828f5896c58b9a3422e9983938a952622"
+        ],
+        [
+          "staff-leave-routes.js",
+          "76f67c5bafd72c2e3c6ba6ece73b0a4a60349961"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+        ],
+        [
+          "help-ai-routes.js",
+          "1405d93326bc8e550a291017c62f80338940aba4"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "admin-leave-records": [
+      {
+        "id": "admin-leave-records",
+        "title": "Review school leave records",
+        "roles": [
+          "SCHOOL_ADMIN"
+        ],
+        "nav": "staffLeaveNav",
+        "dialog": "staffLeaveDialog",
+        "dialogClose": "leaveClose",
+        "keywords": [
+          "leave approvals",
+          "leave records",
+          "school leave",
+          "principal leave",
+          "official decision",
+          "staff leave status"
+        ],
+        "start": "Open Leave Records, then School Records.",
+        "steps": [
+          "Open Leave Records under your school attendance management and select School Records.",
+          "Review the recorded leave status and decisions. The Principal decides staff leave; the School Admin coordinates the Principal’s own SDO request and records documented official evidence where authorized.",
+          "Use My Leave for your own application. A School Admin review or forwarding action is not an independent final approval."
+        ],
+        "workflow": true,
+        "note": "The guide is read-only. You choose each authorized action."
+      },
+      [
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "staffLeaveNav",
+              "label": "Review school leave records",
+              "instruction": "Open Leave Records, then School Records."
+            },
+            {
+              "selector": "#leaveBody",
+              "label": "School Records",
+              "instruction": "Review the current staff leave records and documented decisions. For the Principal’s own request, use the authorized SDO coordination workflow. My Leave is for your personal application."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "staffLeaveNav",
+          [
+            "public/staff-leave-ui.js",
+            "const button=document.createElement('button');button.id='staffLeaveNav';button.type='button';"
+          ]
+        ],
+        [
+          "leaveBody",
+          [
+            "public/staff-leave-ui.js",
+            "<div class=\"leave-body\" id=\"leaveBody\">"
+          ]
+        ],
+        [
+          "staffLeaveDialog",
+          [
+            "public/staff-leave-ui.js",
+            "const dialog=document.createElement('dialog');dialog.id='staffLeaveDialog';"
+          ]
+        ],
+        [
+          "leaveClose",
+          [
+            "public/staff-leave-ui.js",
+            "<button class=\"leave-close\" id=\"leaveClose\" type=\"button\" aria-label=\"Close Leave Requests\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/leave-approval-inbox.js",
+          "817a790f387ed889477bc5d38ce8bca297da2902"
+        ],
+        [
+          "public/staff-leave-ui.js",
+          "90904552f314ed9b1d89b95e2c243fd574933f1b"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "staff-leave-inbox-routes.js",
+          "fc986e3a4f65fcc913ce72c5b6882dc1455cd5bd"
+        ],
+        [
+          "staff-leave-policy.js",
+          "f4d2da6828f5896c58b9a3422e9983938a952622"
+        ],
+        [
+          "staff-leave-routes.js",
+          "76f67c5bafd72c2e3c6ba6ece73b0a4a60349961"
         ]
       ],
       [
