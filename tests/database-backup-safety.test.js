@@ -17,7 +17,9 @@ const integration = (name, fn) => test(name, { skip: !process.env.TEST_DATABASE_
 integration('native encrypted backup restores database-backed photos, SF2 and ledger; unsafe targets remain unchanged', async t => {
   const source = await database(t, 'backup');
   const target = await database(t, 'restore', { restore: true });
+  const portableTarget = await database(t, 'portable', { restore: true });
   await runMigrations(source.pool, { log() {} });
+  await source.pool.query('CREATE SCHEMA provider_fixture; CREATE TABLE provider_fixture.managed_setting(id int PRIMARY KEY)');
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'attendigo-backup-drill-'));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
   const archive = path.join(directory, 'synthetic.attbk');
@@ -53,4 +55,13 @@ integration('native encrypted backup restores database-backed photos, SF2 and le
   assert.deepEqual((await runMigrations(target.pool, { log() {} })).applied, []);
   await assert.rejects(execute(process.execPath, [script, 'restore-test', archive], { env }), error => /not empty/.test(error.stderr));
   assert.deepEqual((await target.pool.query('SELECT file_bytes FROM sf2_submissions WHERE school_id=$1', [schoolId])).rows[0].file_bytes, workbook);
+  assert.equal((await target.pool.query("SELECT to_regclass('provider_fixture.managed_setting') IS NOT NULL AS restored")).rows[0].restored, true);
+
+  const portable = await execute(process.execPath, [script, 'restore-test', archive, '--public-schema'], {
+    env: { ...env, ATTENDIGO_RESTORE_TEST_DATABASE_URL: portableTarget.url }
+  });
+  assert.equal(JSON.parse(portable.stdout).restoredSchema, 'public');
+  assert.deepEqual((await portableTarget.pool.query('SELECT * FROM schema_migrations ORDER BY migration_name')).rows, ledger);
+  assert.deepEqual((await portableTarget.pool.query('SELECT file_bytes FROM sf2_submissions WHERE school_id=$1', [schoolId])).rows[0].file_bytes, workbook);
+  assert.equal((await portableTarget.pool.query("SELECT to_regnamespace('provider_fixture') IS NULL AS excluded")).rows[0].excluded, true);
 });

@@ -194,6 +194,9 @@ async function main(){
   }else{
    const encrypted=process.argv[3],target=process.env.ATTENDIGO_RESTORE_TEST_DATABASE_URL;
    if(!encrypted||!target)throw Error('Encrypted file and ATTENDIGO_RESTORE_TEST_DATABASE_URL are required.');
+   const options=process.argv.slice(4);
+   const publicOnly=options.length===1&&options[0]==='--public-schema';
+   if(options.length&&!publicOnly)throw Error('The only restore-test option is --public-schema.');
    const u=parseDb(target);
    if(!/_restore_test$/.test(decodeURIComponent(u.pathname.slice(1))))
     throw Error('Refusing to restore outside a dedicated *_restore_test database.');
@@ -202,8 +205,15 @@ async function main(){
    const pool=new Pool(await restorePoolOptions(env));
    try{
     await assertRestoreTargetEmpty(pool,env.PGDATABASE);
-    await command(process.env.PG_RESTORE_BIN||'pg_restore',['--no-owner','--no-acl','--exit-on-error','--single-transaction','--dbname='+env.PGDATABASE,archive],env);
+    // Supabase adds provider-managed schemas and extensions that vanilla PostgreSQL lacks.
+    // The portable drill restores the complete application schema from the verified full archive.
+    if(publicOnly)await pool.query('CREATE EXTENSION IF NOT EXISTS pgcrypto');
+    await command(process.env.PG_RESTORE_BIN||'pg_restore',[
+     ...(publicOnly?['--schema=public']:[]),
+     '--no-owner','--no-acl','--exit-on-error','--single-transaction','--dbname='+env.PGDATABASE,archive
+    ],env);
     console.log(JSON.stringify({status:'RESTORE_TEST_PASSED',target:'dedicated empty restore test database',transactional:true,
+      restoredSchema:publicOnly?'public':'all',
       validationOnly:true,promotionRequires:'Revoke restored sessions and device credentials before admitting real users; review password resets if compromise is suspected.'}));
    }finally{await pool.end();}
   }

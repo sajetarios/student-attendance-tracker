@@ -158,7 +158,7 @@ jobs:
           ATTENDIGO_RESTORE_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/attendigo_restore_test
           PG_RESTORE_BIN: /usr/lib/postgresql/17/bin/pg_restore
         run: |
-          node scripts/verified-database-backup.js restore-test /tmp/attendigo-backup-run/readback.attbk
+          node scripts/verified-database-backup.js restore-test /tmp/attendigo-backup-run/readback.attbk --public-schema
 
       - name: Verify aggregate integrity, SF2 SHA-256 checksums, and academic subject reconciliation (no PII)
         env:
