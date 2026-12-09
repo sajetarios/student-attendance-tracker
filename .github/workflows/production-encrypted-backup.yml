@@ -50,14 +50,24 @@ jobs:
           cache: npm
 
       - name: Verify required operator secrets (fail closed)
+        id: storage
         env:
           HAS_DB: ${{ secrets.SUPABASE_DATABASE_URL != '' }}
           HAS_KEY: ${{ secrets.ATTENDIGO_BACKUP_KEY_BASE64 != '' }}
           HAS_PUT: ${{ secrets.ATTENDIGO_BACKUP_SIGNED_PUT_URL != '' }}
           HAS_GET: ${{ secrets.ATTENDIGO_BACKUP_SIGNED_GET_URL != '' }}
+          HAS_S3: ${{ secrets.BACKUP_S3_BUCKET != '' && secrets.BACKUP_S3_ACCESS_KEY_ID != '' && secrets.BACKUP_S3_SECRET_ACCESS_KEY != '' }}
         run: |
-          if [ "$HAS_DB" != "true" ] || [ "$HAS_KEY" != "true" ] || [ "$HAS_PUT" != "true" ] || [ "$HAS_GET" != "true" ]; then
-            echo "::error::Production recovery verification requires the database and encryption secrets plus a matching signed PUT and GET for the private backup object."
+          if [ "$HAS_DB" != "true" ] || [ "$HAS_KEY" != "true" ]; then
+            echo "::error::Production recovery verification requires the database connection and backup encryption key."
+            exit 1
+          fi
+          if [ "$HAS_S3" = "true" ]; then
+            echo "mode=s3" >> "$GITHUB_OUTPUT"
+          elif [ "$HAS_PUT" = "true" ] && [ "$HAS_GET" = "true" ]; then
+            echo "mode=signed" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Configure private S3-compatible backup storage or matching signed PUT and GET URLs."
             exit 1
           fi
 
@@ -72,6 +82,52 @@ jobs:
 
       - run: npm ci --ignore-scripts
 
+      - name: Sign upload and download for a new private backup object
+        if: steps.storage.outputs.mode == 's3'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ secrets.BACKUP_S3_REGION || 'auto' }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+        run: |
+          sudo apt-get install -y -qq python3-boto3
+          /usr/bin/python3 - <<'PY'
+          import os
+          from datetime import datetime
+          from urllib.parse import urlsplit
+          from zoneinfo import ZoneInfo
+
+          import boto3
+          from botocore.config import Config
+
+          bucket = os.environ["BACKUP_S3_BUCKET"]
+          endpoint = os.environ.get("BACKUP_S3_ENDPOINT") or None
+          style = "virtual"
+          if endpoint:
+              url = urlsplit(endpoint)
+              if (url.scheme != "https" or not url.hostname or url.username or url.password
+                      or url.port is not None or url.path not in ("", "/") or url.query or url.fragment
+                      or url.hostname in ("supabase.co", "supabase.com")
+                      or url.hostname.endswith((".supabase.co", ".supabase.com"))):
+                  raise SystemExit("A private HTTPS S3 endpoint independent of Supabase is required.")
+              if url.hostname.startswith(bucket + "."):
+                  endpoint = "https://" + url.hostname[len(bucket) + 1:]
+              else:
+                  style = "path"
+          s3 = boto3.client("s3", endpoint_url=endpoint, config=Config(
+              signature_version="s3v4", s3={"addressing_style": style}
+          ))
+          date = datetime.now(ZoneInfo("Asia/Manila")).date().isoformat()
+          run = os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"]
+          params = {"Bucket": bucket, "Key": f"daily/attendigo-{date}-{run}.attbk"}
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
+              for method in ("PUT", "GET"):
+                  signed = s3.generate_presigned_url(method.lower() + "_object", Params=params, ExpiresIn=1500)
+                  print(f"::add-mask::{signed}")
+                  output.write(f"ATTENDIGO_BACKUP_RUN_{method}_URL={signed}\n")
+          PY
+
       - name: Run encrypted production backup & offsite upload
         env:
           ATTENDIGO_PRIMARY_DATABASE: supabase
@@ -83,6 +139,7 @@ jobs:
         run: |
           mkdir -p /tmp/attendigo-backup-run
           chmod 700 /tmp/attendigo-backup-run
+          export ATTENDIGO_BACKUP_SIGNED_PUT_URL="${ATTENDIGO_BACKUP_RUN_PUT_URL:-$ATTENDIGO_BACKUP_SIGNED_PUT_URL}"
           node scripts/verified-database-backup.js backup /tmp/attendigo-backup-run/prod.attbk
 
       - name: Independently retrieve and verify encrypted offsite archive
@@ -91,6 +148,8 @@ jobs:
           ATTENDIGO_BACKUP_SIGNED_GET_URL: ${{ secrets.ATTENDIGO_BACKUP_SIGNED_GET_URL }}
         run: |
           echo "ATTENDIGO_DRILL_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+          export ATTENDIGO_BACKUP_SIGNED_PUT_URL="${ATTENDIGO_BACKUP_RUN_PUT_URL:-$ATTENDIGO_BACKUP_SIGNED_PUT_URL}"
+          export ATTENDIGO_BACKUP_SIGNED_GET_URL="${ATTENDIGO_BACKUP_RUN_GET_URL:-$ATTENDIGO_BACKUP_SIGNED_GET_URL}"
           node scripts/verified-database-backup.js readback /tmp/attendigo-backup-run/prod.attbk /tmp/attendigo-backup-run/readback.attbk
 
       - name: Restore encrypted archive into isolated attendigo_restore_test database

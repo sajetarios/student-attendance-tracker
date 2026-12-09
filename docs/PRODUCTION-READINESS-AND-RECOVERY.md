@@ -22,6 +22,7 @@ Required operator-managed secrets, supplied through a secure scheduler or secret
 - `ATTENDIGO_BACKUP_KEY_BASE64` — 32 random bytes base64-encoded. Store separately from the archived files; losing this key makes backups unreadable.
 - `ATTENDIGO_BACKUP_SIGNED_PUT_URL` — newly generated HTTPS pre-signed PUT URL for a **private, independent** object store. This URL can expire and must be regenerated for each scheduled run.
 - `ATTENDIGO_BACKUP_SIGNED_GET_URL` — an independently signed HTTPS read URL for the same private object. Automate rotation of both URLs with the storage provider before relying on the schedule.
+- The GitHub workflow can use the existing `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, and `BACKUP_S3_SECRET_ACCESS_KEY` secrets, with the configured `BACKUP_S3_ENDPOINT` and `BACKUP_S3_REGION` for compatible services. It signs PUT and GET separately for a new object under the existing `daily/` prefix. The Actions run and attempt identify the object so a manual drill or retry preserves earlier recovery points.
 - PostgreSQL client compatible with the source database major version.
 
 Run from a secure, isolated backup worker, **not** the Render Free web process:
