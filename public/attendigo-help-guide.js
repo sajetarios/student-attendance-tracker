@@ -37,7 +37,7 @@
   }
   function canTourTopic(topic){
     return Boolean(topic?.roles.includes(user?.role)&&
-      !(topic.id==='sf1-import'&&user.role==='TEACHER'&&!user.teacherDesignations?.includes('CLASS_ADVISER')));
+      !(['sf1-import','teacher-sf9-report'].includes(topic.id)&&user.role==='TEACHER'&&!user.teacherDesignations?.includes('CLASS_ADVISER')));
   }
   const presenting = () => Boolean(document.fullscreenElement || document.querySelector('.ctk-classroom'));
   const visible = element => Boolean(element?.isConnected && !element.closest('[hidden],[inert],[aria-hidden="true"]') && element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden');
@@ -144,6 +144,15 @@
     const modal = topic.id === 'sf1-import' ? $('studentImportModal') : null;
     return visible(modal) ? modal : null;
   }
+  function tourDialog(topic){
+    const modal=topic.dialog?$(topic.dialog):sf1TourDialog(topic);
+    return visible(modal)?modal:null;
+  }
+  function currentFeature(menu){
+    if(menu?.dataset.view)return visible($(menu.dataset.view+'View'));
+    if(menu?.dataset.section)return visible($(menu.dataset.section+'Panel'));
+    return false;
+  }
   function finishTour(reopen = false) {
     if (!tour) return;
     const old = tour;
@@ -151,11 +160,11 @@
     clearInterval(old.timer);
     old.box.remove();
     old.ring.remove();
-    const modal = sf1TourDialog(old.topic);
+    const modal = tourDialog(old.topic);
     if (modal) {
       const target = old.target;
       const focus = modal.contains(target) && visible(target) && !target.disabled
-        ? target : $('closeStudentImport');
+        ? target : $(old.topic.dialogClose||'closeStudentImport');
       focus?.focus({preventScroll:true});
       return;
     }
@@ -174,14 +183,16 @@
   }
   function renderTour(scroll = false) {
     if (!tour) return;
-    if (presenting() || !topicActive(tour.topic) || !canTourTopic(tour.topic) || !allowedMenu(tour.topic) || document.querySelector('dialog[open]')) { finishTour(false); return; }
+    const expectedDialog=tourDialog(tour.topic);
+    const foreignDialog=[...document.querySelectorAll('dialog[open]')].some(dialog=>dialog!==expectedDialog);
+    if (presenting() || !topicActive(tour.topic) || !canTourTopic(tour.topic) || !allowedMenu(tour.topic) || foreignDialog) { finishTour(false); return; }
     const step = tour.steps[tour.index];
     if (!step) { finishTour(true); return; }
-    const host = sf1TourDialog(tour.topic) || document.body;
+    const host = expectedDialog || document.body;
     if (tour.box.parentElement !== host) host.append(tour.ring,tour.box);
     const nav = allowedMenu(tour.topic);
     const view = nav?.dataset.view;
-    const inView = !view || visible($(view + 'View'));
+    const inView = (!view&&!nav?.dataset.section)||currentFeature(nav);
     const target = step.nav ? nav : inView ? document.querySelector(step.selector) : null;
     const usable = visible(target);
     const changed = tour.target !== target || tour.usable !== usable || tour.renderedIndex !== tour.index;
@@ -227,7 +238,7 @@
     if(!policyValid())return [];
     const current = new URLSearchParams(location.search).get('view');
     return library.forRole(user.role).filter(topic=>topicActive(topic)&&canTourTopic(topic)&&allowedMenu(topic)&&library.tourPlan(topic.id,user.role).length)
-      .sort((a,b)=>Number(allowedMenu(b)?.dataset.view===current)-Number(allowedMenu(a)?.dataset.view===current));
+      .sort((a,b)=>Number(currentFeature(allowedMenu(b)))-Number(currentFeature(allowedMenu(a))) || Number(Boolean(b.workflow))-Number(Boolean(a.workflow)));
   }
   function renderTourPicker() {
     const picker=$('attendigoHelpTourPicker');
@@ -246,7 +257,7 @@
     for(const topic of matches){
       const button=make('button','ah-tour-choice');button.type='button';button.dataset.tourTopic=topic.id;
       const title=make('strong','',topic.title);
-      const detail=make('small','',menuLabel(allowedMenu(topic),topic.title)+(allowedMenu(topic)?.dataset.view===current?' · Current page':''));
+      const detail=make('small','',menuLabel(allowedMenu(topic),topic.title)+(currentFeature(allowedMenu(topic))?' · Current page':''));
       button.append(title,detail,make('span','ah-tour-choice-arrow','›'));
       button.addEventListener('click',()=>startTour(topic));
       list.append(button);
@@ -277,7 +288,7 @@
     togglePanel(false);
     const focus=document.activeElement;
     const menu=allowedMenu(topic),view=menu?.dataset.view;
-    const initialIndex=view&&visible($(view+'View'))&&steps.length>1?1:0;
+    const initialIndex=currentFeature(menu)&&steps.length>1?1:0;
     if(initialIndex===0)revealMenu(topic);
     const ring=make('div','ah-tour-ring');
     ring.setAttribute('aria-hidden','true'); ring.hidden=true;
