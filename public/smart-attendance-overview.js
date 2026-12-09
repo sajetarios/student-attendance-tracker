@@ -43,6 +43,8 @@
   const customDays=[0,1,2,3,4,5,6].map(value=>({value,control:$('smartHoursDay'+value)}));
   const customDaysPanel=$('smartHoursCustomDays'),saturdayPanel=$('smartHoursSaturday');
   const reviewJump=$('smartAttendanceReviewJump');
+  const filter=$('smartAttendanceStatusFilter');
+  let latest, pendingRead;
   const presets={'6-3':['06:00','11:00','12:00','15:00'],
    '7-4':['07:00','12:00','13:00','16:00'],
    '8-5':['08:00','12:00','13:00','17:00']};
@@ -176,8 +178,10 @@
    $('smartAttendancePendingCount').textContent=String(data.pendingCount||0);
    items.replaceChildren();otherItems.replaceChildren();
    const rows=Array.isArray(data.items)?data.items:[];
-   const urgent=rows.filter(x=>x.status==='review').concat(rows.filter(x=>x.status==='pending'));
-   const notes=rows.filter(x=>x.status==='info');
+   const pendingOnly=filter?.value==='PENDING';
+   const urgent=pendingOnly ? rows.filter(x=>x.status==='pending')
+    : rows.filter(x=>x.status==='review').concat(rows.filter(x=>x.status==='pending'));
+   const notes=pendingOnly ? [] : rows.filter(x=>x.status==='info');
    if(urgent.length){
     let shown=0;
     const more=document.createElement('button');
@@ -197,7 +201,7 @@
    }else{
     const empty=document.createElement('p');
     empty.className='smart-attendance-all-clear';
-    empty.textContent='No urgent scan exceptions found in the recorded evidence for this date.';
+    empty.textContent=pendingOnly ? 'No personnel records with missing times for this date.' : 'No urgent scan exceptions found in the recorded evidence for this date.';
     items.append(empty);
    }
    other.hidden=!notes.length;
@@ -208,19 +212,37 @@
     say('Checked '+data.date+'. Review only the outstanding items.');
    }
   }
+  function live() {
+   const state=window.AttendigoConnectivity?.getState?.();
+   return navigator.onLine && !window.__attendigoVerifiedSession?.offline && (state?.lastCheckedAt==null || state.online);
+  }
+  function readOverview(selected) {
+   if(pendingRead?.date===selected)return pendingRead.request;
+   const flight={date:selected};
+   flight.request=api('/api/staff-attendance/admin/smart-overview?'+new URLSearchParams({date:selected}))
+    .finally(()=>{if(pendingRead===flight)pendingRead=null;});
+   pendingRead=flight;
+   return flight.request;
+  }
   async function load(){
+   if(!live())return;
    if(!validDate(date.value)||date.value>todayManila()){
     say('Choose a valid school date up to today.',true);return;
    }
    const token=++revision,selected=date.value;
    refresh.disabled=true;say('Checking verified attendance scans and existing DTR records…');
    try{
-    const data=await api('/api/staff-attendance/admin/smart-overview?'+new URLSearchParams({date:selected}));
+    const data=await readOverview(selected);
     if(token!==revision||selected!==date.value)return;
+    latest=data;
     display(data);
+    if (live() && data.date===todayManila() && $('adminDtrPendingCount')) {
+     $('adminDtrPendingCount').textContent=Number.isSafeInteger(data.pendingCount) ? String(data.pendingCount) : 'Unavailable';
+    }
    }catch(err){
     if(token!==revision)return;
-    items.replaceChildren();other.hidden=true;
+    items.replaceChildren();other.hidden=true;latest=null;
+    if (live() && selected===todayManila() && $('adminDtrPendingCount')) $('adminDtrPendingCount').textContent='Unavailable';
     say(err.message||'Unable to load attendance overview.',true);
    }finally{if(token===revision)refresh.disabled=false;}
   }
@@ -352,8 +374,26 @@
   document.addEventListener('attendigo:dtr-verified',load);
   document.addEventListener('attendigo:requests-changed',()=>{if(insights?.open)void load();});
   insights?.addEventListener('toggle',()=>{if(insights.open)void load();});
+  function readDeepLink(){
+   if (!filter) return;
+   const pending = new URLSearchParams(location.search).get('dtr')==='PENDING';
+   filter.value=pending?'PENDING':'';
+   if (pending && insights) {
+    insights.open=true;
+    date.value=todayManila();
+    if (latest?.date===date.value) display(latest);
+    else void load();
+   }
+  }
+  filter?.addEventListener('change',()=>{if(latest?.date===date.value)display(latest);});
+  document.addEventListener('attendigo:dtr-overview-open',readDeepLink);
+  document.addEventListener('attendigo:dashboard-refresh',event=>{
+   if (!$('dashboardView')?.hidden && date.value===todayManila()) event.detail?.tasks?.push(load());
+  });
+  window.addEventListener('attendigo:connectivity-restored',()=>{if(date.value===todayManila())void load();});
   refresh.addEventListener('click',load);
   date.addEventListener('change',load);
+  readDeepLink();
   loadDefaults();load();
  }
  window.attendigoStaffIdentity?.then(init).catch(()=>{});

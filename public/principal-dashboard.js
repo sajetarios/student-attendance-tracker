@@ -1051,7 +1051,7 @@
    const message='No approved leave/OB class periods without recorded coverage from '+
     data.fromDate+' through '+data.throughDate+'.';
    scope.textContent=message;
-   overview.textContent='No uncovered class periods found in the recorded timetable for the next seven days.';
+   overview.textContent='No uncovered class periods from '+data.fromDate+' through '+data.throughDate+'.';
    detail.append(make('div','principal-class-covered','No unresolved class coverage was found. Department-managed requests do not generate a Principal alert.'));
   }else{
    scope.textContent='Only approved leave/OB periods without recorded substitutes or valid timetable adjustments are shown. '+

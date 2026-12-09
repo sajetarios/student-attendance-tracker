@@ -512,14 +512,18 @@ async function main() {
         for (const id of ['classroomToolkitNav', 'plannerNav', 'classAttendanceNav', 'ecrNav', 'sf9Nav', 'teacherLunchQrNav']) {
           assert.equal(await page.locator('#' + id).isVisible(), false, id + ' must be hidden for School Admin');
         }
-        await page.goto(origin + '/portal.html?view=classQrMonitor&attendance=SCHEDULED', {waitUntil:'domcontentloaded'});
+        const monitor = '/portal.html?view=classQrMonitor&attendance=SCHEDULED';
+        assert.equal((await page.request.get(origin + monitor, {maxRedirects:0})).status(), 200);
+        await page.locator('#adminDashboardCard a[href*="attendance=SCHEDULED"]').click();
+        assert.equal(new URL(page.url()).searchParams.get('attendance'), 'SCHEDULED');
         await page.waitForFunction(() => document.getElementById('message').dataset.state === 'success');
         assert.equal(await page.locator('#classQrAttendanceFilter').inputValue(), 'SCHEDULED');
         assert.equal(await page.locator('#classRows tr').count(), 2);
-        await page.goto(origin + '/portal.html?view=academic&status=ENROLLED&year=' + syId, {waitUntil:'domcontentloaded'});
+        await page.locator('#dashboardNav').click();
+        await page.locator('#adminEnrollmentLink').click();
         await page.waitForFunction(expected => document.getElementById('academicEnrollmentRows').textContent.includes(expected), studentId);
         assert.equal(await page.locator('#academicEnrollmentStatus').inputValue(), 'ENROLLED');
-        await page.goto(origin + '/portal.html', {waitUntil:'domcontentloaded'});
+        await page.locator('#dashboardNav').click();
         await page.waitForFunction(() => document.getElementById('adminOverviewStudents').textContent === '1');
       },
       afterColdOffline: async page => {

@@ -1065,6 +1065,9 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 <a class="admin-operations-item" href="/portal.html?view=classQrMonitor&amp;attendance=UNASSIGNED">
                   <span>Classes without a teacher</span><strong id="adminUnassignedCount">Loading…</strong><small>Today’s effective timetable assignments</small>
                 </a>
+                <a class="admin-operations-item" href="/portal.html?view=form48Reports&amp;dtr=PENDING#form48DailyInsights">
+                  <span>Personnel records with missing times</span><strong id="adminDtrPendingCount">Loading…</strong><small>Today’s recorded evidence and unverified DTR slots</small>
+                </a>
                 <a class="admin-operations-item" href="/portal.html?view=dashboard&amp;panel=requests">
                   <span>Pending administrative requests</span><strong id="adminOverviewRequests">Loading…</strong><small>Student accounts, guardians, profile photos and programs</small>
                 </a>
@@ -2219,6 +2222,9 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                   <button type="button" id="smartAttendanceReviewJump" class="smart-attendance-review-jump" aria-controls="smartAttendanceItems" disabled><span>Attendance records to review</span><strong id="smartAttendanceReviewCount">—</strong><small>View reasons ↓</small></button>
                   <div><span>Staff with missing times</span><strong id="smartAttendancePendingCount">—</strong></div>
                 </div>
+                <label class="class-qr-filter" for="smartAttendanceStatusFilter">Show
+                  <select id="smartAttendanceStatusFilter"><option value="">All exceptions</option><option value="PENDING">Missing times</option></select>
+                </label>
                 <p id="smartAttendanceStatus" role="status" aria-live="polite">Loading today's verified attendance…</p>
                 <div id="smartAttendanceItems" class="smart-attendance-items" aria-live="polite"></div>
                 <details id="smartAttendanceOther" class="smart-attendance-other" hidden>
@@ -2918,7 +2924,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/classroom-live-activities.js?v=7" defer></script>
   <script src="/classroom-toolkit.js?v=8" defer></script>
   <script src="/workspace-policy.js?v=1" defer></script>
-  <script src="/portal.js?v=269" defer></script>
+  <script src="/portal.js?v=270" defer></script>
   <script src="/class-qr-monitor.js?v=5" defer></script>
   <script src="/schedule-list-filters.js?v=1" defer></script>
   <script src="/staff-lunch-ui.js?v=11" defer></script>
@@ -2938,7 +2944,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/teacher-teaching-overview.js?v=4" defer></script>
   <script src="/form48-report.js?v=28" defer></script>
   <script src="/form48-intelligence.js?v=6" defer></script>
-  <script src="/smart-attendance-overview.js?v=8" defer></script>
+  <script src="/smart-attendance-overview.js?v=9" defer></script>
   <script src="/form48-bulk-ui.js?v=7" defer></script>
   <script src="/teacher-roster-popover.js?v=2" defer></script>
   <script src="/sardo-monitor.js?v=2" defer></script><script src="/parent-dashboard.js?v=4" defer></script>

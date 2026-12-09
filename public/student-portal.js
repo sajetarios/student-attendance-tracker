@@ -208,7 +208,7 @@
     if(count)count.textContent=records.length?'Showing '+visible.reduce((sum,day)=>sum+day.groups.reduce((n,g)=>n+g.records.length,0),0)+' of '+records.length+' matching accepted events':'';
   }
 
-  function updateSummaryMetrics() {
+  function updateSummaryMetrics({cached = false, snapshotDate} = {}) {
     const total = attendanceRecords.length;
     const classCount = attendanceRecords.filter(record => record.scope === 'CLASS').length;
     const gateCount = attendanceRecords.filter(record => record.scope === 'SCHOOL').length;
@@ -217,6 +217,12 @@
     if ($('studentSubjectCount')) $('studentSubjectCount').textContent = String(classCount);
     if ($('studentGateCount')) $('studentGateCount').textContent = String(gateCount);
     if ($('studentLateCount')) $('studentLateCount').textContent = String(lateCount);
+    const period = $('studentAttendanceSource');
+    if (period) {
+      period.textContent = cached
+        ? (snapshotDate ? 'Cached attendance through ' + snapshotDate : 'Cached attendance')
+        : 'Recent verified attendance';
+    }
   }
 
   async function loadAttendance() {
@@ -542,7 +548,7 @@
     $('studentAttendanceSummary').hidden = false;
     $('studentAttendanceCard').hidden = false;
     attendanceRecords = Array.isArray(studentData.recentAttendance) ? studentData.recentAttendance : [];
-    updateSummaryMetrics();
+    updateSummaryMetrics({cached:true, snapshotDate:ctx.snapshot?.serverDate});
     updateHistoryFilters();
     renderAttendance();
     if (window.StudentClassQrScanner) window.StudentClassQrScanner.enable(currentUser);

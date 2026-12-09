@@ -129,6 +129,19 @@
       throw error;
     }finally{if(request===historyRequest){historyLoading=false;setHistoryControls(false);}}
   }
+  function showArrivalMetrics(dataDate, cached = false) {
+    const today = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Manila'}).format(new Date());
+    const hasData = dataDate === today && linkedChildren.length > 0 &&
+      linkedChildren.every(child => Number.isSafeInteger(Number(child.todayTimeIns)) && child.todayTimeIns != null);
+    $('parentTodayTimeIns').textContent = hasData
+      ? String(linkedChildren.reduce((sum, child) => sum + Number(child.todayTimeIns), 0)) : '—';
+    $('parentChildrenArrived').textContent = hasData
+      ? String(linkedChildren.filter(child => Number(child.todayTimeIns) > 0).length) : '—';
+    $('parentSummaryPeriod').textContent = cached
+      ? (hasData ? 'Cached for ' + dataDate + ' · Philippine time' : 'No cached figures for today')
+      : (hasData ? 'Today · Philippine time' : linkedChildren.length ? 'Today’s totals are unavailable' : 'No approved linked children');
+  }
+
   async function load(){
     const request=++childrenRequest;
     const data=await api('/api/parent/children');
@@ -142,8 +155,7 @@
     select.value=selectedId;select.disabled=!linkedChildren.length;
     select.dispatchEvent(new CustomEvent('attendigo:parent-child-loaded'));
     $('parentChildCount').textContent=String(linkedChildren.length);
-    $('parentTodayTimeIns').textContent=String(linkedChildren.reduce((sum,c)=>sum+(Number(c.todayTimeIns)||0),0));
-    $('parentChildrenArrived').textContent=String(linkedChildren.filter(c=>Number(c.todayTimeIns)>0).length);
+    showArrivalMetrics(linkedChildren[0]?.schoolDate);
     renderChild();
     const tasks=[loadHistory(selectedId,{reset:before!==selectedId})];
     tasks.push(api('/api/special-programs/mine').then(membership=>{
@@ -182,8 +194,7 @@
     select.value = selectedId;
     select.disabled = !linkedChildren.length;
     $('parentChildCount').textContent = String(linkedChildren.length);
-    $('parentTodayTimeIns').textContent = String(linkedChildren.reduce((sum, c) => sum + (Number(c.todayTimeIns) || 0), 0));
-    $('parentChildrenArrived').textContent = String(linkedChildren.filter(c => Number(c.todayTimeIns) > 0).length);
+    showArrivalMetrics(ctx.snapshot?.serverDate, true);
     renderChild();
     if (selectedId) renderOfflineHistoryForChild(selectedId);
     if ($('subjectFeedback')) {
