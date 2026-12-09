@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v578-current-help-workflows";
+const CACHE = "attendigo-v578-help-regression-repair";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -16,7 +16,7 @@ const OFFLINE_REQUIRED = [
   "/offline-inline.js?v=5",
   "/session-guard.js?v=11",
   "/offline-provisioning.js?v=2",
-  "/offline-lifecycle.js?v=10",
+  "/offline-lifecycle.js?v=11",
   "/attendigo-experience.css?v=5",
   "/attendigo-role-workspaces.js?v=5",
   "/attendigo-signature.css?v=15",
@@ -133,7 +133,7 @@ const SHELL = [
   "/attendigo-metric-icons.css?v=2",
   "/classroom-live-activities.js?v=7",
   "/classroom-live-activities.css?v=3",
-  "/attendigo-help-topics.js?v=12",
+  "/attendigo-help-topics.js?v=13",
   "/attendigo-help-guide.js?v=12",
   "/platform-help-center.js?v=2",
   "/attendigo-help.css?v=9",
@@ -196,7 +196,7 @@ const SHELL = [
   "/parent-dashboard.js?v=4",
   "/offline-attendance.js?v=7",
   "/offline-provisioning.js?v=2",
-  "/offline-lifecycle.js?v=10",
+  "/offline-lifecycle.js?v=11",
   "/offline-sheet.html",
   "/gate-offline.html",
   "/gate-offline.js?v=10",

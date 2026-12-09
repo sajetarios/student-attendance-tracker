@@ -1139,6 +1139,12 @@
     },
     {
       "id": "sf2",
+      "steps": [
+        "Open Reports → SF2 Attendance Report (Teacher) or SF2 Monitoring (Department Head). Select the month, authorized grade, section and report type before previewing.",
+        "Only assigned Class Advisers confirm full-day absences after reviewing the supporting evidence. Resolve unrecorded learner-days before submitting the SF2 preparation worksheet for school verification against the LIS-issued SF2.",
+        "Subject Teachers choose an assigned subject and download its Subject Attendance Report. X means confirmed absence in that subject; gray means unrecorded, not absent. Subject attendance alone does not establish whole-day absence.",
+        "Department Heads review attendance in their authorized scope and collect submitted Class Adviser worksheets. They do not submit the adviser's preparation."
+      ],
       "anchors": [
         [
           "sf2Month",
@@ -1158,7 +1164,7 @@
         [
           "sf2PreviewButton",
           "Preview attendance",
-          "Review class or advisory evidence. Gate scans alone do not establish absence; use the LIS-issued SF2 for official submission."
+          "Review the authorized class or advisory evidence. Class Advisers reconcile learner-days; Subject Teachers review only their selected subject. Gray means unrecorded, not absent. Department Heads monitor and collect, not submit for the adviser. Gate scans alone do not establish absence; use the LIS-issued SF2 for official submission."
         ]
       ]
     },

@@ -1587,10 +1587,10 @@
           "print sf2"
         ],
         "steps": [
-          "Select the month.",
-          "Choose an authorized grade.",
-          "Select an authorized section and report type.",
-          "Review class or advisory evidence. Gate scans alone do not establish absence; use the LIS-issued SF2 for official submission."
+          "Open Reports → SF2 Attendance Report (Teacher) or SF2 Monitoring (Department Head). Select the month, authorized grade, section and report type before previewing.",
+          "Only assigned Class Advisers confirm full-day absences after reviewing the supporting evidence. Resolve unrecorded learner-days before submitting the SF2 preparation worksheet for school verification against the LIS-issued SF2.",
+          "Subject Teachers choose an assigned subject and download its Subject Attendance Report. X means confirmed absence in that subject; gray means unrecorded, not absent. Subject attendance alone does not establish whole-day absence.",
+          "Department Heads review attendance in their authorized scope and collect submitted Class Adviser worksheets. They do not submit the adviser's preparation."
         ],
         "note": "Daily preparation uses class/advisory evidence, not gate scans alone. The school calendar excludes full-day closures and suspensions. Use the LIS-issued SF2 for official submission.",
         "workflow": true
@@ -1622,7 +1622,7 @@
             {
               "selector": "#sf2PreviewButton",
               "label": "Preview attendance",
-              "instruction": "Review class or advisory evidence. Gate scans alone do not establish absence; use the LIS-issued SF2 for official submission."
+              "instruction": "Review the authorized class or advisory evidence. Class Advisers reconcile learner-days; Subject Teachers review only their selected subject. Gray means unrecorded, not absent. Department Heads monitor and collect, not submit for the adviser. Gate scans alone do not establish absence; use the LIS-issued SF2 for official submission."
             }
           ]
         ],
@@ -1652,7 +1652,7 @@
             {
               "selector": "#sf2PreviewButton",
               "label": "Preview attendance",
-              "instruction": "Review class or advisory evidence. Gate scans alone do not establish absence; use the LIS-issued SF2 for official submission."
+              "instruction": "Review the authorized class or advisory evidence. Class Advisers reconcile learner-days; Subject Teachers review only their selected subject. Gray means unrecorded, not absent. Department Heads monitor and collect, not submit for the adviser. Gate scans alone do not establish absence; use the LIS-issued SF2 for official submission."
             }
           ]
         ]
