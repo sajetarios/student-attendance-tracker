@@ -1,4 +1,5 @@
 'use strict';
+const { rolesForOperation } = require('./public/workspace-policy');
 
 const { randomUUID } = require('node:crypto');
 const { manilaToday } = require('./sardo-routes');
@@ -154,7 +155,7 @@ async function transaction(pool, callback) {
 }
 
 function registerClassroomActivityRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles, teacherStudentScope }) {
-  const teacher = requireSchoolRoles('TEACHER');
+  const teacher = requireSchoolRoles(...rolesForOperation('classroom.manage'));
   const student = (req, res, next) => req.auth?.type === 'STUDENT'
     ? next() : res.status(403).json({ error: 'A Student Portal session is required.' });
   const teach = '/api/teacher/classroom-toolkit';

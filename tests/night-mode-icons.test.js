@@ -28,12 +28,12 @@ test('dark styles cover the previously white School Admin shortcuts and dark tex
  assert.match(css,/var\(--brand/);
  assert.doesNotMatch(css,/style\.setProperty\('--brand'/);
 });
-test('reusable SVGs replace placeholder glyphs on actionable School Admin cards',()=>{
+test('School Admin metric cards expose labels and real links alongside the shared icon library',()=>{
  const markup=source('portal.html'),icons=source('dashboard-icons.js');
  for(const name of ['users','shield','building','graduation','calendar','report','chevron']){
    assert.ok(icons.includes(name+":"),name);
  }
- assert.match(markup,/admin-action-icon" data-ui-icon="shield"/);
- assert.match(markup,/admin-action-icon" data-ui-icon="building"/);
+ assert.match(markup,/class="admin-operations-item"[^>]*href=/);
+ assert.match(markup,/aria-label="School operations indicators"/);
  assert.match(icons,/querySelectorAll\('\.admin-dashboard-action\[data-admin-go\]'\)/);
 });

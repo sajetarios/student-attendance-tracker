@@ -4,8 +4,7 @@
  const $=id=>document.getElementById(id);
  const wrap=$('adminNotificationWrap'), bell=$('adminNotificationBell'),panel=$('adminNotificationPanel');
  if(!wrap||!bell||!panel)return;
- const getUser=()=>{try{return JSON.parse(sessionStorage.getItem('schoolAttendance.user')||'null');}catch{return null;}};
- const isAdmin=()=>getUser()?.role==='SCHOOL_ADMIN';
+ const isAdmin=()=>window.__attendigoVerifiedSession?.user?.role==='SCHOOL_ADMIN';
  const api=async path=>{
 
    const response=await fetch(path,{cache:'no-store'});
@@ -32,7 +31,7 @@
      : 'All caught up — no pending requests.';
  }
  function refresh(){
-   if(!isAdmin())return;
+   if(!isAdmin() || window.__attendigoVerifiedSession?.offline || !navigator.onLine)return;
    if(!pendingRefresh)pendingRefresh=loadRequests().finally(()=>{pendingRefresh=null;});
    return pendingRefresh;
  }
@@ -59,6 +58,10 @@
      else errors.push('Program requests unavailable');
      render();
      if(errors.length)$('adminNotificationFoot').textContent=errors.join(' · ')+'. Tap ↻ to retry.';
+     const metric=$('adminOverviewRequests');
+     if(metric && navigator.onLine && !window.__attendigoVerifiedSession?.offline) {
+       metric.textContent=errors.length?'Unavailable':String(studentPending+guardianPending+photoPending+programPending);
+     }
    }finally{if(trigger)trigger.disabled=false;}
  }
  const close=()=>{panel.hidden=true;bell.setAttribute('aria-expanded','false');if(inboxHost)inboxHost.hidden=true;};
@@ -146,7 +149,7 @@
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!panel.hidden){close();bell.focus();}});
  document.addEventListener('attendigo:requests-changed',refresh);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
- window.addEventListener('focus',refresh);
+ window.addEventListener('attendigo:connectivity-restored',refresh);
  const inboxHost=$('adminApprovalSidebarPanel');
  const closeInbox=()=>{
    panel.hidden=true;
@@ -154,7 +157,7 @@
    inboxHost?.setAttribute('hidden','');
  };
  const openInbox=()=>{
-   if(!isAdmin()||!inboxHost)return;
+   if(!isAdmin()||!inboxHost||window.__attendigoVerifiedSession?.offline||!navigator.onLine)return;
    if(document.getElementById('dashboardView')?.hidden){
      document.querySelector('.nav-item[data-view="dashboard"]')?.click();
    }
@@ -174,8 +177,10 @@
    // Keep the original secure review panel and polling, but do not display a second header icon.
    wrap.classList.add('admin-approval-sidebar-owned');
    wrap.hidden=true;
-   panel.hidden=true;
-   bell.setAttribute('aria-expanded','false');
+   if(inboxHost?.hidden!==false) {
+     panel.hidden=true;
+     bell.setAttribute('aria-expanded','false');
+   }
    refresh();
    if(location.hash==='#photoApprovals')$('adminPhotoRequestsShortcut')?.click();
    window.setInterval(()=>{if(!document.hidden)refresh();},45000);

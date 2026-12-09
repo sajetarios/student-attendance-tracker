@@ -13,9 +13,13 @@ async function load(){
  try{
   const observation=new URLSearchParams(location.search).get('observation');
   const result=await api('/api/gate/offline/review'+(observation?'?observation='+encodeURIComponent(observation):''));host.replaceChildren();
-  const items=Array.isArray(result.items)?result.items:[];
-  const pending=items.filter(item=>['REVIEW_REQUIRED','INVALID_BADGE'].includes(item.status)).length;
-  $('offlineReviewSummaryCount').textContent=String(pending);
+  if(!Array.isArray(result.items))throw Error('The review records could not be verified.');
+  const pendingItems=result.items.filter(item=>['REVIEW_REQUIRED','INVALID_BADGE'].includes(item.status));
+  const pendingOnly=new URLSearchParams(location.search).get('review')==='PENDING';
+  const items=pendingOnly?pendingItems:result.items;
+  const pending=pendingItems.length;
+  $('offlineReviewFilterNote').hidden=!pendingOnly;
+  $('offlineReviewSummaryCount').textContent=pending===250?'250+':String(pending);
   $('offlineReviewSummaryLabel').textContent=pending===1?'Pending observation':'Pending observations';
   $('offlineReviewSummaryMeta').textContent=items.length+' synchronized observation'+(items.length===1?'':'s');
   $('offlineReviewMessage').textContent='';
@@ -58,6 +62,7 @@ async function load(){
       try{
        await api('/api/gate/offline/review/'+encodeURIComponent(item.eventId),
         {method:'POST',body:JSON.stringify({status:choice[0],note:note.value.trim()})});
+       document.dispatchEvent(new Event('attendigo:offline-review-completed'));
        await load();
       }catch(e){$('offlineReviewMessage').textContent=e.message;button.disabled=false;}
      });actions.append(button);

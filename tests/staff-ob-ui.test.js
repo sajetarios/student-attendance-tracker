@@ -142,7 +142,8 @@ test('OB Management Center, conflict resolution UI, clickable DH KPIs, and curre
  assert.match(ui,/official-business:focus/);
  assert.match(ui,/ob-conflict-card/);
  assert.match(ui,/Record class outcome/);
- assert.match(ui,/Previously loaded records remain visible below/);
+ assert.match(ui,/clearRecords\(\);\s*const msg='Could not load Official Business requests/);
+ assert.match(ui,/canReadCoverage.*officialBusiness\.coverageRead/);
  // Clickable Department Head KPI cards
  assert.match(dhJs,/id="dhPendingObCard"/);
  assert.match(dhJs,/id="dhUncoveredClassesCard"/);

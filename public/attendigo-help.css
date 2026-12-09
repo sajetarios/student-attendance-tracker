@@ -8,6 +8,9 @@
   cursor:pointer;white-space:nowrap;
 }
 .attendigo-help-launcher:hover{background:#075d89;transform:translateY(-1px)}
+[data-help-dock] .attendigo-help-dock{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-block:.75rem}
+[data-help-dock] .attendigo-help-dock-title{font-size:.75rem;font-weight:700}
+[data-help-dock] .attendigo-help-launcher{position:static;min-height:44px;white-space:normal;box-shadow:none}
 .attendigo-help-launcher:focus-visible,.attendigo-help-panel button:focus-visible,
 .attendigo-help-panel textarea:focus-visible,.attendigo-help-panel select:focus-visible{
  outline:3px solid #f6b641;outline-offset:2px

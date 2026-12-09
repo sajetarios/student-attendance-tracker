@@ -15,8 +15,8 @@
 | Role | Required operational journey |
 |---|---|
 | Super Admin | Sign in → create isolated school → inspect status → manage school safely → logout |
-| School Admin | Sign in → school year → teacher account → subject/class → timetable → register/import learners → monitor SF2 and Form 48 → logout |
-| Department Head | Sign in → only assigned department → assign teacher, section and class → verify conflict denial → monitoring → logout |
+| School Admin | Sign in → school year → teacher account → subject/class → timetable → register/import learners → monitor Form 48 → logout |
+| Department Head | Sign in → only assigned department → assign teacher, section and class → verify conflict denial → review department SF2 submissions → logout |
 | Subject Teacher | Sign in → assigned schedule → assigned learners → class check-in → finalize/reopen as authorized → SF2 personal copy → logout |
 | Class Adviser | Sign in → advisory subjects, including other subject teachers → assigned roster → confirm absences/excusals → SARDO threshold → logout |
 | Gatekeeper | Sign in → registered photo match → learner/staff badge → gate IN/OUT → OB departure/return → duplicate blocking → logout |

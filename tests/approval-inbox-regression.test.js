@@ -36,7 +36,7 @@ test('School Admin gets request bell with protected student and guardian counts'
  assert.match(html,/id="adminStudentRequestsShortcut"/);
  assert.match(html,/id="adminGuardianRequestsShortcut"/);
  assert.match(html,/id="adminNotificationCount"/);
- assert.match(script,/getUser\(\)\?\.role==='SCHOOL_ADMIN'/);
+ assert.match(script,/__attendigoVerifiedSession\?\.user\?\.role==='SCHOOL_ADMIN'/);
  assert.match(script,/api\('\/api\/student-portal\/requests'\)/);
  assert.match(script,/api\('\/api\/guardians\/requests'\)/);
  assert.match(script,/filter\(r=>r\.status==='PENDING'\)/);

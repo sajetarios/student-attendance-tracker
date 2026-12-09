@@ -258,28 +258,23 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     toolkit.setVisible(!$('classroomToolkitView')?.hidden);
   }
 
+  function schoolWorkspaceOffline() {
+    const connectivity = window.AttendigoConnectivity?.getState?.();
+    return window.__attendigoVerifiedSession?.offline === true || !navigator.onLine ||
+      (connectivity?.lastCheckedAt != null && connectivity.online === false);
+  }
+
   function allowedViewsForUser() {
-    const role = user?.role;
-    if (role === 'SCHOOL_ADMIN') return ['dashboard', 'students', 'studentAccounts', 'parents', 'teachers', 'schedules', 'myGateAttendance', 'form48Reports', 'classQrMonitor', 'offlineScanReviews', 'cloudSync', 'schoolBranding'];
-    if (role === 'DEPARTMENT_HEAD') return ['dashboard', 'planner', 'students', 'teachers', 'schedules', 'sf2', 'ecr', 'officialBusiness', 'myGateAttendance', 'lunchQrAdmin'];
-    if (role === 'TEACHER') {
-      const views = ['dashboard', 'planner', 'classroomToolkit', 'ecr', 'myGateAttendance', 'teacherLunchQr', 'officialBusiness'];
-      if (teacherHas('SUBJECT_TEACHER') || teacherHas('CLASS_ADVISER')) {
-        views.push('students', 'studentAccounts', 'classAttendance');
-      }
-      if (teacherHas('SUBJECT_TEACHER') || teacherHas('CLASS_ADVISER')) views.push('schedules');
-      if (teacherHas('SUBJECT_TEACHER') || teacherHas('CLASS_ADVISER')) views.push('sf2');
-      if (teacherHas('CLASS_ADVISER')) views.push('sf9');
-      return views;
-    }
-    if (role === 'GATE_KEEPER') return ['students']; // scanner-only workspace; roster panel is hidden.
-    return [];
+    return window.AttendigoWorkspacePolicy.allowedViews(user, {
+      features: schoolEntitlements?.features,
+      offline: schoolWorkspaceOffline()
+    });
   }
 
   function restoreDestination() {
     const params = new URLSearchParams(location.search);
     const view = params.get('view');
-    if (user.role === 'SCHOOL_ADMIN' && view === 'academic') {
+    if (view === 'academic' && allowedViewsForUser().includes(view)) {
       document.dispatchEvent(new Event('attendigo:open-academic'));
       return;
     }
@@ -297,19 +292,21 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
   function setView(view) {
     // Preserve deep links and back/forward navigation without generating history loops.
     if (user && !restoringHistory && location.pathname === '/portal.html') {
-      const permitted = user.role === 'SUPER_ADMIN'
-        ? ['platform','platformSchools','platformOnboard','platformDocuments','platformPlans','platformSecurity','platformReliability']
-        : allowedViewsForUser();
+      const permitted = allowedViewsForUser();
       if (permitted.includes(view) && new URLSearchParams(location.search).get('view') !== view) {
         const current = new URL(location.href);
         current.searchParams.set('view',view);
         current.searchParams.delete('section');
         current.searchParams.delete('panel');
+        for (const key of ['attendance', 'status', 'year', 'dtr']) current.searchParams.delete(key);
         history.pushState({view},'',current.pathname+current.search+current.hash);
       }
     }
     const academicPanel = $('academicAdminWorkspace');
     if (academicPanel) academicPanel.hidden = true;
+    if (view !== 'dashboard' || new URLSearchParams(location.search).get('panel') !== 'requests') {
+      if ($('adminApprovalSidebarPanel')) $('adminApprovalSidebarPanel').hidden = true;
+    }
     const isPlatform = user?.role === 'SUPER_ADMIN';
     if (isPlatform) {
       window.AttendigoClassroomToolkit?.setVisible(false);
@@ -324,7 +321,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         platformSecurity: ['security', 'Account security', 'School Admin recovery center'],
         platformReliability: ['reliability', 'System Health & Reliability', 'Operational diagnostics and preventive monitoring']
       };
-      if (!pages[view]) view = 'platform';
+      if (!allowedViewsForUser().includes(view)) view = 'platform';
       const [panel, heading, description] = pages[view];
       document.querySelectorAll('#platformWorkspace .platform-tab-panel').forEach(item => {
         item.hidden = item.dataset.platformTab !== panel;
@@ -341,7 +338,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       document.querySelector('.sidebar')?.classList.remove('mobile-open');
       return;
     }
-    const allowedViews = allowedViewsForUser().filter(name => (name !== 'planner' || schoolEntitlements?.features?.planner !== false) && (name !== 'schoolBranding' || schoolEntitlements?.features?.custom_branding !== false));
+    const allowedViews = allowedViewsForUser();
     const departmentHead = user?.role === 'DEPARTMENT_HEAD';
     // Department Heads may view the school-wide roster; write access remains restricted.
     if (!allowedViews.includes(view)) view = allowedViews.includes('dashboard') ? 'dashboard' : (allowedViews[0] || 'dashboard');
@@ -400,7 +397,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         teachers: ['Teachers & Staff', 'Review department teachers and staff, their designations, assigned sections, leave, schedules, and temporary coverage.'],
         planner: ['Planner', 'Organize departmental meetings, shared deadlines, and your own tasks without changing the official timetable.'],
         schedules: ['Department schedule management', 'View every department’s timetable and create or assign class schedules only within your own department.'],
-        sf2: ['SF2 monitoring', 'Preview official section reports. Department Heads cannot edit, submit, or collect SF2 reports.'],
+        sf2: ['SF2 monitoring', 'Preview official section reports. Review and collect worksheets submitted to your department.'],
         myGateAttendance: ['My Attendance / DTR & QR Badge', 'Review your own verified attendance and show your personal QR badge to the Gatekeeper.'],
         officialBusiness: ['Official Business · Department', 'Review department OB requests and approved class coverage. Your own OB request is a separate personal action; final authorization belongs to the Principal.']
       };
@@ -429,9 +426,8 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         students: ['Students', 'Manage learner records, enrollment, photos, and QR cards. Use Portal Accounts for sign-in access.'],
         studentAccounts: ['Students', 'Issue student logins, review teacher requests, and manage existing portal access.'],
         parents: ['Parent Management', 'Manage parent accounts, registrations, and verified student relationships.'],
-        schedules: ['School-wide timetable and class schedules', 'Configure school timetable templates, manage class schedules, and assign teachers across departments.'],
+        schedules: ['School Timetable', 'Set bell times and school calendar exceptions. Maintain the timetable used by each department.'],
         teachers: ['User management', 'Create and update school accounts, assign role-based access, manage departments, and disable or restore account access.'],
-        sf2: ['SF2 Report Generator', 'Prepare monthly daily attendance, verify it against the LIS-issued SF2, and collect supporting worksheets submitted by Class Advisers.'],
         cloudSync: ['Cloud Sync', 'Forward accepted attendance records to your authenticated cloud server.'],
         schoolBranding: ['School identity', 'Manage the name, logo, and interface accent color for your school workspace.'],
         lunchQrAdmin: ['Lunch QR management', 'Assign authorized lunch QR presenters without changing teacher account access.'],
@@ -455,6 +451,14 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     }
     if (view === 'offlineScanReviews' && role === 'SCHOOL_ADMIN') document.dispatchEvent(new Event('attendigo:offline-reviews-open'));
     if (view === 'classQrMonitor' && role === 'SCHOOL_ADMIN') document.dispatchEvent(new Event('attendigo:class-qr-monitor-open'));
+    if (view === 'form48Reports' && role === 'SCHOOL_ADMIN') document.dispatchEvent(new Event('attendigo:dtr-overview-open'));
+    if (view === 'dashboard') {
+      if (role === 'SCHOOL_ADMIN') void refreshAdminOperations();
+      window.AttendigoSardo?.refresh();
+    }
+    if (role === 'DEPARTMENT_HEAD' && view === 'sf2' && !schoolWorkspaceOffline()) {
+      void loadSf2Submissions().catch(error => showToast(error.message, true));
+    }
     if (view === 'classAttendance' && role === 'TEACHER') {
       loadTeacherClassAttendance().catch(error => {
         if ($('teacherAttendanceFeedback')) {
@@ -470,7 +474,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if ($('teacherActionHeader')) $('teacherActionHeader').textContent = departmentHead ? 'Manage' : 'Account action';
     if ($('sf2ViewTitle')) $('sf2ViewTitle').textContent = departmentHead ? 'SF2 Monitoring' : 'SF2 Report Generator';
     if ($('sf2ViewDescription')) $('sf2ViewDescription').textContent = departmentHead
-      ? 'Preview section attendance preparation for LIS verification. This role has read-only access and cannot submit or collect reports.'
+      ? 'Preview section attendance for LIS verification. Collect worksheets submitted to your department.'
       : 'Review attendance for one assigned subject or reconcile daily attendance for the LIS-issued SF2, according to your teacher designations.';
     if (gateKeeper) {
       $('studentScopeText').textContent = 'Gate Keeper access: use QR lookup only. The full learner roster is not available to this account.';
@@ -488,27 +492,35 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
   async function refreshOfflineReviewBadge(force = false) {
     const badge = $('offlineScanReviewsNavBadge');
     if (!badge) return;
+    const count = $('adminOfflineReviewCount');
     if (user?.role !== 'SCHOOL_ADMIN') { badge.hidden = true; return; }
+    if (schoolWorkspaceOffline()) {
+      badge.hidden = true;
+      if (count) count.textContent = 'Offline';
+      return;
+    }
     // Avoid repeated network requests during entitlements and view updates.
     if (offlineReviewBadgeInFlight || (!force && Date.now() - offlineReviewBadgeLastCheck < 120000)) return;
     offlineReviewBadgeInFlight = true;
     offlineReviewBadgeLastCheck = Date.now();
     try {
       const data = await api('/api/gate/offline/review');
-      if (user?.role !== 'SCHOOL_ADMIN') { badge.hidden = true; return; }
-      const pending = Array.isArray(data.items)
-        ? data.items.filter(item => item.status === 'REVIEW_REQUIRED' || item.status === 'INVALID_BADGE').length
-        : 0;
+      if (user?.role !== 'SCHOOL_ADMIN' || schoolWorkspaceOffline()) { badge.hidden = true; return; }
+      if (!Array.isArray(data.items)) throw Error('Offline scan review records are unavailable.');
+      const pending = data.items.filter(item => item.status === 'REVIEW_REQUIRED' || item.status === 'INVALID_BADGE').length;
+      if (count) count.textContent = pending === 250 ? '250+' : String(pending);
       badge.textContent = pending > 99 ? '99+' : String(pending);
       badge.setAttribute('aria-label', pending + ' pending offline scan reviews');
       badge.hidden = pending === 0;
     } catch (_) {
       // A failed count must never expose records or block the rest of the portal.
       badge.hidden = true;
+      if (count && !schoolWorkspaceOffline()) count.textContent = 'Unavailable';
     } finally {
       offlineReviewBadgeInFlight = false;
     }
   }
+  document.addEventListener('attendigo:offline-review-completed', () => void refreshOfflineReviewBadge(true));
   const navigationFingerprint = data => JSON.stringify({
     planner: data?.features?.planner,
     sms: data?.features?.sms_notifications,
@@ -654,7 +666,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       !teacher || $('teacherLunchQrNav').dataset.presenterAuthorized !== 'true';
     if ($('myGateAttendanceNav')) {
       $('myGateAttendanceNav').hidden = !(teacher || admin || departmentHead);
-      $('myGateAttendanceNav').querySelector('.nav-label').textContent = departmentHead ? 'My Attendance / DTR' : 'Gate Attendance & DTR';
+      $('myGateAttendanceNav').querySelector('.nav-label').textContent = admin ? 'Personal Attendance & DTR' : departmentHead ? 'My Attendance / DTR' : 'Gate Attendance & DTR';
     }
     if ($('adminStaffBadgeCard')) $('adminStaffBadgeCard').hidden = !(admin || teacher || departmentHead);
     if ($('myGateHeading')) $('myGateHeading').textContent = 'Daily DTR & Gate Records';
@@ -759,7 +771,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if ($('studentForm')) $('studentForm').hidden = gateKeeper || departmentHead || $('studentForm').hidden;
     if ($('parentInviteModal')) $('parentInviteModal').hidden = true;
     if ($('schedulesNav')) $('schedulesNav').hidden = gateKeeper || (teacher && !(subjectTeacher || classAdviser));
-    if ($('sf2Nav')) $('sf2Nav').hidden = admin || gateKeeper || (!departmentHead && !teacher);
+    if ($('sf2Nav')) $('sf2Nav').hidden = !allowedViewsForUser().includes('sf2');
     if ($('teachersNav')) {
       if ($('staffNavWrapper')) $('staffNavWrapper').hidden = !admin;
       $('teachersNav').hidden = !departmentHead;
@@ -783,7 +795,9 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if ($('staffUserRows')) $('staffUserRows').closest('.staff-accounts-card').hidden = !admin;
     if ($('adviserAssignmentForm') && !(admin || departmentHead)) $('adviserAssignmentForm').hidden = true;
     if ($('adviserAssignmentForm')) $('adviserAssignmentForm').closest('.adviser-assignments-card').hidden = !(admin || departmentHead);
-    if ($('sf2SubmissionsCard')) $('sf2SubmissionsCard').hidden = admin || !departmentHead;
+    if ($('sf2PreparationCard')) $('sf2PreparationCard').hidden = admin;
+    if ($('sf2SubmissionStatusWrap')) $('sf2SubmissionStatusWrap').hidden = !departmentHead;
+    if ($('sf2SubmissionsCard')) $('sf2SubmissionsCard').hidden = !departmentHead;
     if ($('sardoCard')) $('sardoCard').hidden = !(admin || departmentHead);
     if ($('learnerSummaryCard')) $('learnerSummaryCard').hidden = gateKeeper || admin || departmentHead;
     if ($('recentActivityCard')) $('recentActivityCard').hidden = gateKeeper || admin || departmentHead;
@@ -808,10 +822,9 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         else if (admin) { label.textContent = 'Manage class schedules'; if (detail) detail.textContent = 'Create periods and assign permanent teachers'; }
       }
       if (target === 'sf2' && label) {
-        if (departmentHead) { label.textContent = 'Monitor SF2 reports'; if (detail) detail.textContent = 'Preview official section reports; no collection actions'; }
+        if (departmentHead) { label.textContent = 'Monitor SF2 reports'; if (detail) detail.textContent = 'Review and collect submitted worksheets'; }
         else if (teacher && classAdviser) { label.textContent = 'My section SF2'; if (detail) detail.textContent = 'Submit official reports for your assigned advisory sections'; }
         else if (teacher) { label.textContent = 'My personal SF2 copy'; if (detail) detail.textContent = 'Generate a non-official copy from your subject records'; }
-        else if (admin) { label.textContent = 'SF2 submissions'; if (detail) detail.textContent = 'Review and collect official Class Adviser submissions'; }
       }
       if (departmentHead && target === 'students') button.hidden = false;
       if (teacher && target === 'students' && !classAdviser && !subjectTeacher) button.hidden = true;
@@ -849,6 +862,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       if ($('classAttendanceNav') && !$('classAttendanceNav').hidden)
         $('classAttendanceNav').querySelector('.nav-label').textContent = 'Class Attendance';
     } else if ($('teachersNav')) {
+      if (admin && $('schedulesNav')) $('schedulesNav').querySelector('.nav-label').textContent = 'School Timetable';
       $('teachersNav').querySelector('.nav-label').textContent = 'Staff & Users';
     }
     // Put the most-used teaching and scheduling actions before reporting.
@@ -873,12 +887,17 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       // Keep enrollment first, followed by existing class scheduling.
       const academicMenu = document.querySelector('.nav-submenu[data-submenu="academics"]');
       if (academicMenu && $('academicAdminNav') && academicMenu.firstElementChild !== $('academicAdminNav')) academicMenu.prepend($('academicAdminNav'));
-      relocate('myGateAttendanceNav', 'attendanceManagement');
+      relocate('myGateAttendanceNav', 'personalAttendance');
+      relocate('principalSdoRequestsNav', 'requests');
+      relocate('requestsApprovalsNav', 'requests');
+      relocate('studentsNav', 'users');
       // Lunch QR management is no longer an Admin module.
       relocate('form48ReportsNav', 'reports');
-      relocate('cloudSyncNav', 'operations');
-      relocate('smsNav', 'operations');
+      relocate('cloudSyncNav', 'settings');
+      relocate('smsNav', 'settings');
       relocate('schoolBrandingNav', 'settings');
+      const personalLabel = $('personalAttendanceNavGroup')?.querySelector('.nav-label');
+      if (personalLabel) personalLabel.textContent = 'My Account';
     } else if (teacher) {
       // Move the existing authorized links, preserving hrefs, element IDs,
       // event handlers and server-side role/assignment checks.
@@ -926,8 +945,8 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       orderNavigation(navigation, ['dashboardNav','studentRecordsNavGroup','operationsNavGroup','personalAttendanceNavGroup','reportsNavGroup','academicNavigationGroup','settingsNavGroup']);
       orderNavigation($('peopleNavChildren'), ['schedulesNav','teachersNav','studentsNav','plannerNav']);
     } else if (admin) {
-      orderNavigation(navigation, ['dashboardNav','attendanceManagementNavGroup','academicNavigationGroup','studentRecordsNavGroup','staffNavWrapper','guardianApprovalsNav','operationsNavGroup','reportsNavGroup','settingsNavGroup']);
-      orderNavigation($('academicNavChildren'), ['academicAdminNav','schedulesNav','plannerNav','sf2Nav']);
+      orderNavigation(navigation, ['dashboardNav','academicNavigationGroup','staffNavWrapper','attendanceManagementNavGroup','requestsNavGroup','reportsNavGroup','settingsNavGroup','personalAttendanceNavGroup']);
+      orderNavigation($('academicNavChildren'), ['academicAdminNav','schedulesNav']);
     }
     if (navigation) navigation.dataset.axMenuOrganization = 'v55';
     // Visibility is recalculated AFTER relocation, including planner-only teachers.
@@ -936,17 +955,20 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       const submenu = document.querySelector('[data-submenu="' + group + '"]');
       const wrapper = toggle?.closest('.nav-group');
       if (wrapper && submenu && group !== 'operations' && group !== 'reports' && group !== 'settings') {
-        wrapper.hidden = (group === 'personalAttendance' && !(teacher || departmentHead)) ||
+        wrapper.hidden = (group === 'personalAttendance' && !(teacher || departmentHead || admin)) ||
           (group === 'assignedDuties' && !teacher) ||
           !Array.from(submenu.children).some(item => !item.hidden);
       }
     }
-    ['attendanceManagement', 'operations', 'reports', 'settings'].forEach(group => {
+    ['attendanceManagement', 'requests', 'operations', 'reports', 'settings'].forEach(group => {
       const container = document.getElementById(group + 'NavGroup');
       const submenu = document.querySelector('[data-submenu="' + group + '"]');
       if (container && submenu) container.hidden = !Array.from(submenu.children).some(item => !item.hidden);
     });
-    if (admin) refreshOfflineReviewBadge();
+    if (admin) {
+      applyOfflineOnlineOnlyGuards(schoolWorkspaceOffline());
+      refreshOfflineReviewBadge();
+    }
     if (gateKeeper || teacher) configureScannerScopeForRole({reset:true});
     // Preserve the requested directory section when entitlements/branding load asynchronously.
     const requestedSection = new URLSearchParams(location.search).get('section');
@@ -1009,6 +1031,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         current.searchParams.set('view','teachers');
         current.searchParams.set('section',activeTab);
         current.searchParams.delete('panel');
+        for (const key of ['attendance', 'status', 'year', 'dtr']) current.searchParams.delete(key);
         history.replaceState({view:'teachers',section:activeTab},'',current.pathname+current.search+current.hash);
       }
     }
@@ -1298,65 +1321,115 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     });
   });
 
-  // Admin dashboard shortcuts reuse existing navigation and approval handlers.
-  // No new permissions or duplicate data sources are introduced.
-  document.querySelectorAll('#adminDashboardCard [data-admin-view]').forEach(button => {
-    button.addEventListener('click', () => {
-      if (user?.role !== 'SCHOOL_ADMIN') return;
-      const view = button.dataset.adminView;
-      if (view === 'academicAdmin') {
-        $('academicAdminNav')?.click();
-      } else if (view === 'classQrMonitor') {
-        // Reuse the current Administrator workspace rather than a separate page.
-        setView('classQrMonitor');
-      } else if (view === 'schoolBranding') {
-        $('schoolBrandingNav')?.click();
-      } else {
-        const nav = document.querySelector('.nav-item[data-view="' + view + '"]');
-        if (nav && !nav.hidden) nav.click();
-      }
-    });
-  });
   $('requestsApprovalsNav')?.addEventListener('click', event => {
     if (user?.role !== 'SCHOOL_ADMIN') return;
-    // Keep approvals in the sidebar. The existing panel and API remain authoritative.
     event.preventDefault();
+    if (schoolWorkspaceOffline()) return;
+    if (new URLSearchParams(location.search).get('panel') !== 'requests') {
+      history.pushState({view:'dashboard'}, '', event.currentTarget.href);
+    }
     setView('dashboard');
     document.dispatchEvent(new Event('attendigo:open-approval-inbox'));
   });
-  document.querySelectorAll('#adminDashboardCard [data-admin-inbox]').forEach(button => {
-    button.addEventListener('click', () => {
-      if (user?.role !== 'SCHOOL_ADMIN') return;
-      const shortcutId = {
-        student:'adminStudentRequestsShortcut',
-        guardian:'adminGuardianRequestsShortcut',
-        photo:'adminPhotoRequestsShortcut'
-      }[button.dataset.adminInbox];
-      const shortcut = shortcutId ? $(shortcutId) : null;
-      if (shortcut && !shortcut.hidden) {
-        shortcut.click();
-      } else {
-        document.dispatchEvent(new Event('attendigo:open-approval-inbox'));
-      }
-    });
+
+  $('adminDashboardCard')?.addEventListener('click', event => {
+    const link = event.target.closest('a.admin-operations-item');
+    if (!link || user?.role !== 'SCHOOL_ADMIN' || event.button !== 0 ||
+        event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const destination = new URL(link.href);
+    if (!allowedViewsForUser().includes(destination.searchParams.get('view')) ||
+        (schoolWorkspaceOffline() && destination.searchParams.get('panel') === 'requests')) {
+      event.preventDefault();
+      return;
+    }
+    event.preventDefault();
+    if (destination.href !== location.href) history.pushState({}, '', destination);
+    restoreDestination();
   });
 
-  // Mirror the already-authorized approval badge, without extra API calls.
-  const adminRequestBadge = $('adminNotificationCount');
-  const adminRequestTotal = $('adminOverviewRequests');
-  if (adminRequestBadge && adminRequestTotal) {
-    const syncAdminRequestTotal = () => {
-      if (user?.role !== 'SCHOOL_ADMIN') return;
-      const foot = $('adminNotificationFoot')?.textContent || '';
-      if (/checking requests/i.test(foot) && adminRequestBadge.hidden) return;
-      const value = Number.parseInt(adminRequestBadge.textContent || '0', 10);
-      adminRequestTotal.textContent = String(Number.isFinite(value) ? value : 0);
-    };
-    new MutationObserver(syncAdminRequestTotal).observe(adminRequestBadge,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['hidden']});
-    const foot = $('adminNotificationFoot');
-    if (foot) new MutationObserver(syncAdminRequestTotal).observe(foot,{childList:true,characterData:true,subtree:true});
-    syncAdminRequestTotal();
+  let adminOperationsFlight;
+  const adminScheduleCounts = ['adminScheduledCount', 'adminFinalizedCount', 'adminNotDueCount', 'adminPendingCount', 'adminUnassignedCount'];
+  function refreshAdminOperations() {
+    if (user?.role !== 'SCHOOL_ADMIN' || $('dashboardView')?.hidden) return;
+    if (schoolWorkspaceOffline()) {
+      resetAdminOperations('Offline');
+      return;
+    }
+    if (!adminOperationsFlight) {
+      adminOperationsFlight = Promise.allSettled([
+        api('/api/school-years/active-enrollment').then(renderAdminEnrollment, () => {
+          if (schoolWorkspaceOffline()) return;
+          $('adminOverviewStudents').textContent = 'Unavailable';
+          $('adminEnrollmentPeriod').textContent = 'Active school year';
+          $('adminEnrollmentLink').href = '/portal.html?view=academic&status=ENROLLED';
+        }),
+        api('/api/class-qr/today').then(renderAdminSchedule).catch(() => {
+          if (schoolWorkspaceOffline()) return;
+          resetAdminSchedule('Unavailable', 'Today’s timetable and register status could not be verified.');
+        })
+      ]).finally(() => { adminOperationsFlight = null; });
+    }
+    return adminOperationsFlight;
   }
+
+  function resetAdminSchedule(status, message) {
+    for (const id of adminScheduleCounts) $(id).textContent = status;
+    $('adminOperationsDate').textContent = 'School day · Philippine time';
+    $('adminClassSummary').textContent = message;
+    $('adminPendingDetail').textContent = 'Register status could not be verified.';
+    $('adminUnassignedDetail').textContent = 'Teacher assignments could not be verified.';
+  }
+
+  function resetAdminOperations(status) {
+    for (const count of document.querySelectorAll('#adminDashboardCard .admin-operations-item strong')) {
+      count.textContent = status;
+    }
+    resetAdminSchedule(status, 'Reconnect to verify today’s timetable and registers.');
+    if ($('adminSardoStatus')) $('adminSardoStatus').textContent = status;
+    $('adminEnrollmentPeriod').textContent = 'Active school year';
+  }
+
+  function renderAdminEnrollment({ enrollment }) {
+    if (schoolWorkspaceOffline()) return;
+    $('adminOverviewStudents').textContent = enrollment ? Number(enrollment.enrolled).toLocaleString('en-PH') : '—';
+    $('adminEnrollmentPeriod').textContent = enrollment?.label || 'No active school year';
+    const link = new URL('/portal.html?view=academic&status=ENROLLED', location.origin);
+    if (enrollment) link.searchParams.set('year', enrollment.schoolYearId);
+    $('adminEnrollmentLink').href = link.pathname + link.search;
+  }
+
+  function renderAdminSchedule({ date, classes }) {
+    if (schoolWorkspaceOffline()) return;
+    const schoolDay = new Intl.DateTimeFormat('en-PH', {
+      timeZone: 'Asia/Manila', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
+    }).format(new Date(date + 'T12:00:00+08:00'));
+    const checkedAt = new Intl.DateTimeFormat('en-PH', {
+      timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit'
+    }).format(new Date());
+    const finalized = classes.filter(item => item.registerStatus === 'FINALIZED').length;
+    const pending = classes.filter(item => item.registerStatus === 'PENDING').length;
+    const notDue = classes.filter(item => item.registerStatus === 'NOT_DUE').length;
+    if (finalized + pending + notDue !== classes.length) throw new Error('Unexpected class register status');
+    const unassigned = classes.filter(item => item.unassigned).length;
+    $('adminOperationsDate').textContent = schoolDay + ' · Class records checked at ' + checkedAt + ' Philippine time';
+    $('adminClassSummary').textContent = classes.length
+      ? 'A register needs review after the class ends if it is still open.'
+      : 'No classes are scheduled for this school day.';
+    $('adminScheduledCount').textContent = classes.length ? String(classes.length) : 'No classes';
+    $('adminFinalizedCount').textContent = classes.length ? finalized + ' of ' + classes.length : '—';
+    $('adminNotDueCount').textContent = classes.length ? String(notDue) : '—';
+    $('adminPendingCount').textContent = classes.length ? String(pending) : '—';
+    $('adminUnassignedCount').textContent = classes.length ? String(unassigned) : '—';
+    $('adminPendingDetail').textContent = !classes.length ? 'No scheduled classes to review.'
+      : pending ? 'Open the registers still awaiting finalization.' : 'No ended classes have an open register.';
+    $('adminUnassignedDetail').textContent = !classes.length ? 'No scheduled classes to review.'
+      : unassigned ? 'Open the affected timetable entries.' : 'Every scheduled class has an assigned teacher.';
+  }
+
+  document.addEventListener('attendigo:dashboard-refresh', event => {
+    const refresh = refreshAdminOperations();
+    if (refresh) event.detail?.tasks?.push(refresh);
+  });
 
   function renderStats(data) {
     const role = user?.role;
@@ -1365,22 +1438,21 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     const statLabels = [...document.querySelectorAll('.stat-card .stat-top span:first-child')];
     const statNotes = [...document.querySelectorAll('.stat-card small')];
 
-    $('statStudents').textContent = data.students?.active ?? 0;
-    if ($('adminOverviewStudents') && user?.role === 'SCHOOL_ADMIN') $('adminOverviewStudents').textContent = data.students?.active ?? (Array.isArray(students)?students.filter(s=>s.active!==false).length:'—');
-    $('statClasses').textContent = data.today?.class_checkins ?? 0;
+    $('statStudents').textContent = data.students?.active ?? '—';
+    $('statClasses').textContent = data.today?.class_checkins ?? '—';
     if (isTeacher) {
-      $('statArrivals').textContent = learner.confirmedPresentToday ?? 0;
-      $('statLate').textContent = learner.pendingConfirmationToday ?? 0;
+      $('statArrivals').textContent = learner.confirmedPresentToday ?? '—';
+      $('statLate').textContent = learner.pendingConfirmationToday ?? '—';
       ['Assigned learners', 'Present today', 'Pending confirmation', 'My subject check-ins'].forEach((label, i) => { if (statLabels[i]) statLabels[i].textContent = label; });
       ['Learners in your assigned classes', 'At least one accepted subject check-in', 'Not confirmed; this is not an absence count', 'Accepted time-ins in your assigned periods'].forEach((label, i) => { if (statNotes[i]) statNotes[i].textContent = label; });
     } else if (role === 'DEPARTMENT_HEAD') {
-      $('statArrivals').textContent = data.today?.school_arrivals ?? 0;
-      $('statLate').textContent = data.today?.late_arrivals ?? 0;
+      $('statArrivals').textContent = data.today?.school_arrivals ?? '—';
+      $('statLate').textContent = data.today?.late_arrivals ?? '—';
       ['Active learners', 'Gate arrivals', 'Late gate arrivals', 'Subject check-ins'].forEach((label, i) => { if (statLabels[i]) statLabels[i].textContent = label; });
       ['Active learner records', 'Accepted school gate time-ins today', 'Arrivals after the gate grace period', 'Accepted subject time-ins today'].forEach((label, i) => { if (statNotes[i]) statNotes[i].textContent = label; });
     } else {
-      $('statArrivals').textContent = data.today?.school_arrivals ?? 0;
-      $('statLate').textContent = data.today?.late_arrivals ?? 0;
+      $('statArrivals').textContent = data.today?.school_arrivals ?? '—';
+      $('statLate').textContent = data.today?.late_arrivals ?? '—';
       ['Active students', 'School arrivals', 'Late arrivals', 'Class check-ins'].forEach((label, i) => { if (statLabels[i]) statLabels[i].textContent = label; });
       ['Active learner profiles', 'Accepted school time-ins today', 'Arrivals after the grace period', 'Accepted subject time-ins today'].forEach((label, i) => { if (statNotes[i]) statNotes[i].textContent = label; });
     }
@@ -1390,11 +1462,12 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if ($('learnerPending')) $('learnerPending').textContent = learner.pendingConfirmationToday ?? '—';
     if ($('learnerMonthDays')) $('learnerMonthDays').textContent = learner.confirmedLearnerDaysMonth ?? '—';
     if ($('learnerSummaryNote')) {
-      $('learnerSummaryNote').textContent = learner.absenceFinalizationAvailable
+      $('learnerSummaryNote').textContent = data.recentLoadFailed
+        ? 'Class attendance could not be verified. Refresh to retry.'
+        : learner.absenceFinalizationAvailable
         ? 'Daily attendance is based on finalized subject records.'
         : 'This live summary counts accepted subject check-ins, not finalized daily attendance. Class Advisers confirm whole-day absences separately in SF2; pending confirmation is not an absence count.';
     }
-    if ((role === 'SCHOOL_ADMIN' || role === 'DEPARTMENT_HEAD') && !document.getElementById('sardoCard')?.hidden) window.AttendigoSardo?.refresh();
     if (isTeacher) {
       const recentCard = $('recentActivityCard');
       const hint = recentCard?.querySelector('.card-heading p');
@@ -1470,21 +1543,50 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if (expanded) card.scrollIntoView({behavior:'smooth',block:'start'});
   });
 
+  const departmentCoverageStatuses = {
+    UNCOVERED: ['NO_TEACHER', 'ON_LEAVE_UNCOVERED', 'TEACHER_INACTIVE'],
+    CHECK_IN: ['CHECK_IN_NOT_RECORDED', 'COVERAGE_CHECK_IN_NOT_RECORDED']
+  };
+  let coverageDate;
+  document.querySelectorAll('[data-dh-coverage-filter]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (user?.role !== 'DEPARTMENT_HEAD' || !coverageMonitorInitialized || schoolWorkspaceOffline()) return;
+      activeCoverageTab = 'MY_DEPARTMENT';
+      $('departmentCoverageFilter').value = button.dataset.dhCoverageFilter;
+      renderTeacherCoverage();
+      $('teacherCoverageCard').classList.add('dh-coverage-expanded');
+      $('departmentHeadOverview').querySelector('[data-dh-coverage]').textContent = 'Hide teacher coverage monitor ↑';
+      $('departmentCoverageFilter').focus();
+    });
+  });
+  $('departmentCoverageFilter')?.addEventListener('change', renderTeacherCoverage);
+
   function renderDepartmentHeadOverview() {
     if (user?.role !== 'DEPARTMENT_HEAD' || !$('departmentHeadOverview')) return;
+    const departmentTeachers = teachers.filter(item =>
+      (!item.role || item.role === 'TEACHER') && user.departmentId && String(item.departmentId) === String(user.departmentId));
+    const departmentCoverage = teacherCoverage.filter(item => item.departmentScope === 'MY_DEPARTMENT');
     const statusOf = teacher => String(teacher.teacherStatus ?? teacher.teacher_status ?? '').trim().toUpperCase();
-    const onLeave = teachers.filter(teacher => statusOf(teacher) === 'ON_LEAVE' || (!teacher.active && Boolean(teacher.leaveType)));
-    const active = teachers.filter(teacher => teacher.active && statusOf(teacher) !== 'ON_LEAVE');
+    const onLeave = departmentTeachers.filter(teacher => statusOf(teacher) === 'ON_LEAVE' || (!teacher.active && Boolean(teacher.leaveType)));
+    const active = departmentTeachers.filter(teacher => teacher.active && statusOf(teacher) !== 'ON_LEAVE');
     const coverIds = new Set();
-    teachers.forEach(teacher => (teacher.substitutionAssignments || []).forEach(item => {
+    departmentTeachers.forEach(teacher => (teacher.substitutionAssignments || []).forEach(item => {
       if (item.relationship === 'SUBSTITUTE' && item.substitutionId) coverIds.add(String(item.substitutionId));
     }));
-    $('dhTeacherTotal').textContent = String(teachers.length);
+    $('dhTeacherTotal').textContent = String(departmentTeachers.length);
     $('dhTeacherActive').textContent = String(active.length);
     $('dhTeacherLeave').textContent = String(onLeave.length);
-    $('dhTeacherCovers').textContent = String(coverIds.size);
-    if ($('dhUncoveredClasses')) $('dhUncoveredClasses').textContent = String(teacherCoverage.filter(item => ['NO_TEACHER','ON_LEAVE_UNCOVERED'].includes(item.coverageStatus)).length);
-    if ($('dhCoverageAlerts')) $('dhCoverageAlerts').textContent = String(teacherCoverage.filter(item => ['CHECK_IN_NOT_RECORDED','COVERAGE_CHECK_IN_NOT_RECORDED'].includes(item.coverageStatus)).length);
+    $('dhTeacherCovers').textContent = schoolWorkspaceOffline() ? '—' : String(coverIds.size);
+    const liveCoverage = coverageMonitorInitialized && !schoolWorkspaceOffline();
+    if ($('dhCoverageDate')) $('dhCoverageDate').textContent = liveCoverage
+      ? 'Class coverage on ' + coverageDate + ' · Philippine time'
+      : schoolWorkspaceOffline() ? 'Offline · live class coverage unavailable' : 'Current class coverage unavailable';
+    for (const [id, filter] of [['dhUncoveredClasses','UNCOVERED'],['dhCoverageAlerts','CHECK_IN']]) {
+      if ($(id)) $(id).textContent = liveCoverage
+        ? String(departmentCoverage.filter(row => departmentCoverageStatuses[filter].includes(row.coverageStatus)).length)
+        : '—';
+    }
+
   }
 
   function renderDepartments() {
@@ -1607,9 +1709,11 @@ function coverageStatusLabel(status) {
     const notice = $('coverageOtherDepartmentsNotice');
     if (notice) notice.hidden = showingMyDepartment;
 
-    const rows = showingMyDepartment ? myRows : otherRows;
+    const records = showingMyDepartment ? myRows : otherRows;
+    const statuses = departmentCoverageStatuses[$('departmentCoverageFilter')?.value];
+    const rows = statuses ? records.filter(row => statuses.includes(row.coverageStatus)) : records;
     if (!rows.length) {
-      host.innerHTML = showingMyDepartment
+      host.innerHTML = statuses ? '<div class="coverage-empty">No classes match the selected coverage status.</div>' : showingMyDepartment
         ? '<div class="coverage-empty"><strong>No schedules in your department</strong><span>Active class schedules assigned to your department will appear here.</span></div>'
         : '<div class="coverage-empty"><strong>No other department schedules</strong><span>There are currently no schedules outside your department to monitor.</span></div>';
       return;
@@ -1677,8 +1781,19 @@ function coverageStatusLabel(status) {
 
   async function loadTeacherCoverage(notifyNew = false) {
     if (user?.role !== 'DEPARTMENT_HEAD') return;
-    const data = await api('/api/admin/teacher-coverage');
-    const nextRows = data.coverage || [];
+    let data;
+    try {
+      data = await api('/api/admin/teacher-coverage');
+      if (!Array.isArray(data.coverage) || !data.schoolDate) throw Error('Class coverage could not be verified.');
+    } catch (error) {
+      coverageMonitorInitialized = false;
+      $('teacherCoverageRows').textContent = 'Class coverage could not be verified. Refresh to retry.';
+      $('coverageAlertCount').textContent = 'Unavailable';
+      renderDepartmentHeadOverview();
+      throw error;
+    }
+    const nextRows = data.coverage;
+    coverageDate = data.schoolDate;
     teacherCoverageSummary = data.summary || null;
     const nextAlerts = new Set(nextRows.filter(coverageNeedsAction).map(row => `${data.schoolDate}:${row.periodId}:${row.coverageStatus}`));
     const newAlerts = coverageMonitorInitialized && notifyNew
@@ -3351,6 +3466,7 @@ function coverageStatusLabel(status) {
           ...(scan.confirmedMissingReturnExit ? {confirmedMissingReturnExit:true} : {}),
           ...(scan.expectedGateEventType ? { expectedGateEventType:scan.expectedGateEventType } : {}) })
       });
+      void refreshGateShift();
       const name = scannedTeacher.fullName;
       const label = result.event?.eventType === 'TIME_IN' ? 'time-in' : 'time-out';
       const verifiedDtr = result.autoDtr?.status === 'AUTO_RECORDED';
@@ -3416,6 +3532,7 @@ function coverageStatusLabel(status) {
         method: 'POST',
         body: JSON.stringify({ teacherUserId: scannedTeacher.userId, eventType, photoVerified: true })
       });
+      void refreshGateShift();
       const savedName = scannedTeacher.fullName;
       const label = eventType === 'TIME_IN' ? 'time-in' : 'time-out';
       $('studentScanFeedback').textContent = `${savedName}: teacher ${label} recorded successfully.`;
@@ -3496,6 +3613,7 @@ function coverageStatusLabel(status) {
       const result=await api('/api/sync/events',{method:'POST',body:JSON.stringify({events:[event]})});
       const status=result.results?.[0];
       if(!['ACCEPTED','ALREADY_SYNCED'].includes(status?.status))throw new Error(status?.reason||'Gate event was not recorded.');
+      void refreshGateShift();
       const direction=status.eventType==='TIME_IN'?'arrival':'departure';
       const message=student.fullName+': verified gate '+direction+' recorded.';
       $('studentScanFeedback').textContent=message;
@@ -3562,6 +3680,7 @@ function coverageStatusLabel(status) {
       const result = submission.result;
       const status = result.results?.[0]?.status;
       if (status !== 'ACCEPTED' && status !== 'ALREADY_SYNCED') throw new Error(result.results?.[0]?.reason || `Attendance was not accepted (${status || 'unknown'}).`);
+      void refreshGateShift();
       const savedName = scannedStudent.fullName;
       const savedMessage = `${savedName}: ${eventType.replace('_', ' ')} recorded${result.results[0].late ? ' (LATE)' : ''}.`;
       $('studentScanFeedback').textContent = savedMessage;
@@ -4993,21 +5112,34 @@ let teacherActionMenuListenersInstalled = false;
     }
   }
 
-  async function loadSf2Submissions() {
-    const data = await api('/api/sf2/submissions');
-    sf2Submissions = data.submissions || [];
-    renderSf2Submissions();
+  let sf2SubmissionsFlight;
+  function loadSf2Submissions() {
+    if (user?.role !== 'DEPARTMENT_HEAD' || schoolWorkspaceOffline()) return Promise.resolve();
+    if (!sf2SubmissionsFlight) {
+      sf2SubmissionsFlight = api('/api/sf2/submissions').then(({ submissions }) => {
+        if (!Array.isArray(submissions)) throw new Error('Unexpected SF2 submission data.');
+        sf2Submissions = submissions;
+        renderSf2Submissions();
+      }).catch(error => {
+        sf2Submissions = [];
+        $('sf2SubmissionRows').innerHTML = '<tr><td colspan="6" class="empty-cell">SF2 submissions are unavailable. Refresh to retry.</td></tr>';
+        throw error;
+      }).finally(() => { sf2SubmissionsFlight = null; });
+    }
+    return sf2SubmissionsFlight;
   }
 
   function renderSf2Submissions() {
     const host = $('sf2SubmissionRows');
     if (!host) return;
-    host.innerHTML = sf2Submissions.length ? sf2Submissions.map(item => `
+    const status = $('sf2SubmissionStatus')?.value;
+    const submissions = status ? sf2Submissions.filter(item => item.status === status) : sf2Submissions;
+    host.innerHTML = submissions.length ? submissions.map(item => `
       <tr><td>${esc(String(item.month || '').slice(0,10).slice(0,7))}</td><td>${esc(item.gradeLevel)} · ${esc(item.section)}</td>
       <td>${esc(item.submittedBy || '')}</td><td>${esc(item.revision)}</td><td><span class="status-tag ${item.status === 'COLLECTED' ? '' : 'neutral'}">${esc(item.status)}</span></td>
       <td><div class="action-row"><button type="button" class="outline-button compact-button" data-download-sf2="${esc(item.submissionId)}">Download</button>
-      ${item.status === 'SUBMITTED' && user?.role === 'SCHOOL_ADMIN' ? `<button type="button" class="primary-button compact-button" data-collect-sf2="${esc(item.submissionId)}">Mark collected</button>` : ''}</div></td></tr>`).join('')
-      : '<tr><td colspan="6" class="empty-cell">No SF2 preparation submissions have been received yet.</td></tr>';
+      ${item.status === 'SUBMITTED' && user?.role === 'DEPARTMENT_HEAD' ? `<button type="button" class="primary-button compact-button" data-collect-sf2="${esc(item.submissionId)}">Mark collected</button>` : ''}</div></td></tr>`).join('')
+      : '<tr><td colspan="6" class="empty-cell">No SF2 submissions match this view.</td></tr>';
   }
 
   function renderGateKeeperMonitoring() {
@@ -5818,6 +5950,30 @@ let teacherActionMenuListenersInstalled = false;
   }
   wireScheduleAdjustments();
 
+  let gateActivityRequest = 0;
+  async function refreshGateShift() {
+    if (user?.role !== 'GATE_KEEPER') return;
+    const request = ++gateActivityRequest;
+    $('gateShiftSummary').hidden = false;
+    if (schoolWorkspaceOffline()) {
+      $('gateShiftStatus').textContent = 'Offline · review device sync for captures awaiting verification.';
+      return;
+    }
+    try {
+      const data = await api('/api/gate/my-activity');
+      if (request !== gateActivityRequest || schoolWorkspaceOffline()) return;
+      if (!Number.isSafeInteger(data.learnerMovements) || !Number.isSafeInteger(data.staffMovements)) throw Error('Invalid gate totals');
+      const count = data.learnerMovements + data.staffMovements;
+      $('gateShiftStatus').textContent = data.schoolDate + ' · Philippine time · ' + (count
+        ? data.learnerMovements + ' learner movements and ' + data.staffMovements + ' staff movements accepted'
+        : 'No accepted movements recorded by your account today');
+    } catch {
+      if (request === gateActivityRequest) $('gateShiftStatus').textContent = 'Your verified gate activity is unavailable.';
+    }
+  }
+  $('gateShiftQueue')?.addEventListener('click', () => $('connectionStatus')?.click());
+  window.addEventListener('offline', () => void refreshGateShift());
+
   function configureScannerScopeForRole({reset = false} = {}) {
     const scope = $('scanSetupScope');
     if (!scope || !user) return;
@@ -5968,6 +6124,7 @@ let teacherActionMenuListenersInstalled = false;
       dashboardData = null;
       configureScannerScopeForRole({reset:true});
       if ($('studentRosterPanel')) $('studentRosterPanel').hidden = true;
+      void refreshGateShift();
       return;
     }
 
@@ -6642,6 +6799,7 @@ let teacherActionMenuListenersInstalled = false;
     }
   }
 
+  $('sf2SubmissionStatus')?.addEventListener('change', renderSf2Submissions);
   if ($('sf2Month')) {
     $('sf2Month').value = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }).slice(0, 7);
     $('sf2PreviewButton').addEventListener('click', loadSf2Preview);
@@ -6700,7 +6858,7 @@ let teacherActionMenuListenersInstalled = false;
             setTimeout(() => URL.revokeObjectURL(url), 10000);
           }
         } catch (error) { showToast(error.message, true); }
-      } else if (collect) {
+      } else if (collect && user?.role === 'DEPARTMENT_HEAD') {
         if (!await AppDialog.confirm('Mark this submitted SF2 as collected?', { title: 'Confirm SF2 collection', confirmText: 'Mark as collected' })) return;
         collect.disabled = true;
         try { await api(`/api/sf2/submissions/${encodeURIComponent(collect.dataset.collectSf2)}/collect`, { method: 'PATCH' }); await loadSf2Submissions(); showToast('SF2 marked as collected.'); }
@@ -6786,6 +6944,21 @@ let teacherActionMenuListenersInstalled = false;
         if (btn.title === 'Unavailable offline — reconnect to submit changes') btn.title = '';
       }
     });
+    if (user?.role === 'SCHOOL_ADMIN') {
+      if (isOffline) resetAdminOperations('Offline');
+      for (const link of document.querySelectorAll('#sidebar [data-view], #academicAdminNav, #requestsApprovalsNav, #principalSdoRequestsNav')) {
+        const view = link.dataset.view || (link.id === 'academicAdminNav' ? 'academic' : 'parents');
+        if (isOffline && !window.AttendigoWorkspacePolicy.allowedViews(user, { offline: true }).includes(view)) {
+          if (!link.hidden) {
+            link.hidden = true;
+            link.dataset.offlineHidden = '1';
+          }
+        } else if (!isOffline && link.dataset.offlineHidden) {
+          link.hidden = !allowedViewsForUser().includes(view);
+          delete link.dataset.offlineHidden;
+        }
+      }
+    }
     if (user?.role === 'GATE_KEEPER') ensureNativeGateOfflineControls();
   }
 
@@ -6807,11 +6980,8 @@ let teacherActionMenuListenersInstalled = false;
       displayName: claims.displayName || cachedUser.displayName || claims.username || claims.role,
       schoolName: schoolSnap.schoolName || cachedUser.schoolName || 'School workspace',
       schoolCode: schoolSnap.schoolCode || cachedUser.schoolCode || 'SCHOOL WORKSPACE',
-      teacherDesignations: Array.isArray(teacherSnap.teacherDesignations) && teacherSnap.teacherDesignations.length
-        ? teacherSnap.teacherDesignations
-        : (Array.isArray(cachedUser.teacherDesignations) && cachedUser.teacherDesignations.length
-            ? cachedUser.teacherDesignations
-            : (claims.role === 'TEACHER' ? ['SUBJECT_TEACHER'] : []))
+      teacherDesignations: claims.role === 'TEACHER' && Array.isArray(teacherSnap.teacherDesignations)
+        ? teacherSnap.teacherDesignations : []
     };
     window.__attendigoVerifiedSession = { user, expiresAt: claims.expiresAt ? new Date(claims.expiresAt).toISOString() : null, offline: true };
     if ($('createScheduleSection')) $('createScheduleSection').hidden = !['SCHOOL_ADMIN', 'DEPARTMENT_HEAD'].includes(user.role);
@@ -6842,6 +7012,7 @@ let teacherActionMenuListenersInstalled = false;
     appliedNavigationFingerprint = navigationFingerprint(schoolEntitlements);
 
     if (user.role === 'GATE_KEEPER') {
+      void refreshGateShift();
       if ($('studentsNav')) $('studentsNav').hidden = false;
       if ($('studentsNav')?.querySelector('.nav-label')) $('studentsNav').querySelector('.nav-label').textContent = 'Gate scanner';
       document.querySelectorAll('.quick-action[data-go]').forEach(button => { button.hidden = true; });
@@ -6928,14 +7099,10 @@ let teacherActionMenuListenersInstalled = false;
         };
         departments = Array.isArray(snap.departments) ? snap.departments
           : (dh.department ? [dh.department] : []);
-        teachers = Array.isArray(dh.staff) ? dh.staff
+        teachers = Array.isArray(dh.staff) ? dh.staff.map(staff => ({...staff, departmentId:claims.departmentId}))
           : (Array.isArray(snap.staff) ? snap.staff : []);
         renderStats(dashboardData);
-        if ($('adminOverviewTeachers') && (sa.activeStaff != null || dh.staffCount != null || counts.teachers != null)) {
-          $('adminOverviewTeachers').textContent = String(sa.activeStaff ?? dh.staffCount ?? counts.teachers);
-        }
-        if ($('adminOverviewSchedules') && counts.activePeriods != null) $('adminOverviewSchedules').textContent = String(counts.activePeriods);
-        if ($('adminOverviewStudents') && activeStudentsCount != null) $('adminOverviewStudents').textContent = String(activeStudentsCount);
+
         try { renderDepartments(); } catch {}
         try { renderTeachers(); } catch {}
         if (user.role === 'DEPARTMENT_HEAD') { try { renderDepartmentHeadOverview(); } catch {} }
@@ -6959,12 +7126,23 @@ let teacherActionMenuListenersInstalled = false;
     window.addEventListener('attendigo:connectivity-change', event => {
       const online = Boolean(event?.detail?.online);
       applyOfflineOnlineOnlyGuards(!online);
+      if (!online) void refreshGateShift();
     });
     window.addEventListener('attendigo:connectivity-restored', async () => {
       const savedScrollY = window.scrollY;
       try {
         const me = await api('/api/auth/me');
         if (!me?.user) return;
+        if (['role', 'schoolId', 'userId', 'departmentId'].some(key =>
+          String(user?.[key] ?? '') !== String(me.user[key] ?? '')) ||
+          ['SUBJECT_TEACHER', 'CLASS_ADVISER'].some(designation =>
+            teacherHas(designation) !== (me.user.role === 'TEACHER' && (me.user.teacherDesignations || []).includes(designation)))) {
+          $('schoolWorkspace').hidden = true;
+          $('platformWorkspace').hidden = true;
+          document.querySelector('.sidebar')?.setAttribute('hidden', '');
+          location.replace(window.AttendigoWorkspacePolicy.destinationForRole(me.user.role) || '/portal-login.html');
+          return;
+        }
         user = me.user;
         classroomToolkitStatus = { loading: true, error: '', offline: false };
         syncClassroomToolkit();
@@ -6974,6 +7152,10 @@ let teacherActionMenuListenersInstalled = false;
         applyOfflineOnlineOnlyGuards(false);
         if (user.role !== 'SUPER_ADMIN') {
           try { schoolEntitlements = await api('/api/school/entitlements'); } catch {}
+          applyRoleNavigation();
+          void refreshAdminOperations();
+          if (user.role === 'SCHOOL_ADMIN') void refreshOfflineReviewBadge(true);
+          void window.AttendigoSardo?.refresh();
           await loadSchoolBranding();
           await loadSchoolData();
           await loadCloudSyncStatus();
@@ -7017,7 +7199,8 @@ let teacherActionMenuListenersInstalled = false;
     // Reveal section creation as soon as the authenticated role is known; do not wait for dashboard API loading.
     if ($('createScheduleSection')) $('createScheduleSection').hidden = !['SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user.role);
     if (user.mustChangePassword) { window.location.replace('/force-password-change.html'); return; }
-    if (user.role === 'PRINCIPAL') { window.location.replace('/principal.html'); return; }
+    const destination = window.AttendigoWorkspacePolicy.destinationForRole(user.role);
+    if (destination && destination !== '/portal.html') { location.replace(destination); return; }
     sessionStorage.setItem(userKey, JSON.stringify(user));
     resolveStaffIdentityOnce(user);
     $('userDisplay').textContent = user.displayName || user.username;
@@ -7031,15 +7214,6 @@ let teacherActionMenuListenersInstalled = false;
     $('dateLabel').textContent = new Date().toLocaleDateString('en-PH', {
       timeZone: 'Asia/Manila', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
     });
-
-    if (user.role === 'PARENT') {
-      window.location.replace('/parent-portal.html');
-      return;
-    }
-    if (user.role === 'STUDENT') {
-      window.location.replace('/student-portal.html');
-      return;
-    }
 
     if (user.role === 'SUPER_ADMIN') {
       // The online-only platform diagnostics bundle is never loaded by any school role.
@@ -7302,10 +7476,25 @@ let teacherActionMenuListenersInstalled = false;
   }
   $('platformStorageRefresh')?.addEventListener('click',loadPlatformStorage);
 
+  let platformDirectory;
+  $('platformDirectoryFilter')?.addEventListener('change', renderPlatformDirectory);
+  document.querySelectorAll('[data-platform-school-filter]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (user?.role !== 'SUPER_ADMIN') return;
+      setView('platformSchools');
+      $('platformDirectoryFilter').value = button.dataset.platformSchoolFilter;
+      renderPlatformDirectory();
+      $('platformDirectoryFilter').focus();
+    });
+  });
   async function loadPlatformData() {
-    const [overview, schools, recovery] = await Promise.all([api('/api/platform/overview'),api('/api/platform/schools'),api('/api/platform/recovery/school-admins')]);
+    const [overviewResult, schoolsResult, recoveryResult] = await Promise.allSettled([
+      api('/api/platform/overview'), api('/api/platform/schools'), api('/api/platform/recovery/school-admins')
+    ]);
+    const overview = { overview: overviewResult.value?.overview || {} };
     const selection=$('platformRecoveryAdmin');
     if(selection){
+      const recovery = recoveryResult.value || { administrators:[] };
       const previous=selection.value;
       selection.replaceChildren(new Option('Select an active School Admin',''));
       for(const entry of recovery.administrators){
@@ -7314,19 +7503,33 @@ let teacherActionMenuListenersInstalled = false;
       }
       if([...selection.options].some(option=>option.value===previous))selection.value=previous;
     }
-    $('platformSchoolCount').textContent=String(overview.overview.schoolCount||0);
-    $('platformActiveSchools').textContent=String(overview.overview.activeSchoolCount||0);
-    $('platformActiveAccounts').textContent=String(overview.overview.activeAccountCount||0);
-    $('platformQueuedSync').textContent=String(overview.overview.queuedSyncCount||0);
-    await loadPlatformStorage();
-    const rows=$('platformSchoolRows');
-    rows.innerHTML=schools.schools.length?schools.schools.map(s=>`<tr>
+    $('platformSchoolCount').textContent=String(overview.overview.schoolCount ?? 'Unavailable');
+    $('platformActiveSchools').textContent=String(overview.overview.activeSchoolCount ?? 'Unavailable');
+    $('platformActiveAccounts').textContent=String(overview.overview.activeAccountCount ?? 'Unavailable');
+    $('platformQueuedSync').textContent=String(overview.overview.queuedSyncCount ?? 'Unavailable');
+    void loadPlatformStorage();
+    $('platformOverviewStatus').textContent = overviewResult.status === 'fulfilled'
+      ? 'Platform records checked at ' + new Date().toLocaleTimeString('en-PH', {timeZone:'Asia/Manila',hour:'numeric',minute:'2-digit'}) + ' Philippine time'
+      : 'Platform totals are unavailable.';
+    platformDirectory = schoolsResult.value?.schools;
+    renderPlatformDirectory();
+  }
+
+  function renderPlatformDirectory() {
+    const rows = $('platformSchoolRows');
+    if (!Array.isArray(platformDirectory)) {
+      rows.innerHTML = '<tr><td colspan="7" class="empty-cell">School directory is unavailable.</td></tr>';
+      return;
+    }
+    const activeOnly = $('platformDirectoryFilter')?.value === 'active';
+    const schools = activeOnly ? platformDirectory.filter(school => school.active) : platformDirectory;
+    rows.innerHTML=schools.length?schools.map(s=>`<tr>
       <td><strong>${esc(s.schoolName)}</strong></td><td>${esc(s.schoolCode)}</td>
       <td>${esc(s.activeAccounts)}</td><td>${esc(s.activeLearners)}</td>
       <td>${s.cloudSyncEnabled?'Enabled':'—'}${s.cloudSyncError?`<small class="table-subtext">${esc(s.cloudSyncError)}</small>`:''}</td>
       <td><span class="status-tag ${s.active?'':'late'}">${s.active?'Active':'Inactive'}</span></td>
       <td><div class="platform-school-actions"><button class="outline-button compact-button" type="button" data-platform-school="${esc(s.schoolId)}" data-next-active="${!s.active}">${s.active?'Deactivate':'Activate'}</button><button class="outline-button compact-button platform-delete-button" type="button" data-platform-school-delete="${esc(s.schoolId)}" aria-label="Delete ${esc(s.schoolName)}">Delete</button></div></td>
-    </tr>`).join(''):'<tr><td colspan="7" class="empty-cell">No schools registered yet.</td></tr>';
+    </tr>`).join(''):'<tr><td colspan="7" class="empty-cell">No schools match this view.</td></tr>';
   }
 
   $('platformRecoveryForm')?.addEventListener('submit',async event=>{

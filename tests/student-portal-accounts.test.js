@@ -1,4 +1,5 @@
 'use strict';
+const { allowedViews } = require('../public/workspace-policy');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -112,7 +113,7 @@ test('Portal navigation and account modal are connected to the new API',()=>{
   const portal=fs.readFileSync(path.join(root,'public','portal.js'),'utf8');
   const html=fs.readFileSync(path.join(root,'public','portal.html'),'utf8');
   const ui=fs.readFileSync(path.join(root,'public','student-portal-accounts.js'),'utf8');
-  assert.match(portal,/SCHOOL_ADMIN'\) return \['dashboard', 'students', 'studentAccounts'/);
+  assert.ok(['students', 'studentAccounts'].every(view => allowedViews({ role: 'SCHOOL_ADMIN' }).includes(view)));
   assert.match(portal,/studentAccountsNav/);
   assert.match(html,/id="studentAccountsView"/);
   for(const id of ['sapRequestModal','sapReviewModal','sapSecretModal','sapRows','sapRequestRows']) {

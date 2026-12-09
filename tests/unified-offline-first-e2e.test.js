@@ -709,7 +709,7 @@ test('auth-middleware enforces exact X-Attendigo-Queue-Owner matching for STUDEN
 
 test('staging authenticated offline simulator refuses production origins and reconciled de9de13e OB layout CSS is present', () => {
   const { validateOrigin, ROLE_ROUTES } = require('../scripts/verify-staging-authenticated-offline.cjs');
-  assert.equal(Object.keys(ROLE_ROUTES).length, 7);
+  assert.equal(Object.keys(ROLE_ROUTES).length, 8);
   assert.equal(validateOrigin('https://attendigo-staging.onrender.com'), 'https://attendigo-staging.onrender.com');
   assert.equal(validateOrigin('http://localhost:39123'), 'http://localhost:39123');
   assert.throws(() => validateOrigin('https://attendigo.tech'), /production origin/i);
@@ -723,9 +723,9 @@ test('authenticated staging simulator fails closed on missing, duplicate, unexpe
   const { validateAccounts, ROLE_ROUTES } = require('../scripts/verify-staging-authenticated-offline.cjs');
   const accounts = Object.keys(ROLE_ROUTES).map(role => ({role, username: 'synthetic-'+role, password: 'synthetic-test-only'}));
   assert.equal(validateAccounts(accounts), accounts);
-  assert.throws(() => validateAccounts(accounts.slice(0, 6)), /Exactly seven/);
-  assert.throws(() => validateAccounts([...accounts.slice(0, 6), accounts[0]]), /exactly once/);
-  assert.throws(() => validateAccounts([...accounts.slice(0, 6), {...accounts[6], role: 'SUPER_ADMIN'}]), /exactly once/);
+  assert.throws(() => validateAccounts(accounts.slice(0, 7)), /Exactly eight/);
+  assert.throws(() => validateAccounts([...accounts.slice(0, 7), accounts[0]]), /exactly once/);
+  assert.throws(() => validateAccounts([...accounts.slice(0, 7), {...accounts[7], role: 'DEVICE'}]), /exactly once/);
   assert.throws(() => validateAccounts(accounts.map((a,i) => i===0 ? {...a,password:''} : a)), /requires credentials/);
 });
 

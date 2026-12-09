@@ -1,6 +1,7 @@
 'use strict';
 const {randomUUID}=require('node:crypto');
 const express=require('express');
+const {rolesForOperation}=require('./public/workspace-policy');
 const {approvedObConflicts}=require('./attendance-authorization-conflicts');
 const {queueCoverageOffer,getOffers,closeStale,cancelPendingOffers,flushExpiredIfNeeded,activateOffer,registerCoverageResponses}=require('./coverage-acknowledgment');
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -65,7 +66,7 @@ function normalizeCoverageSummary(row){
  }
  return {total,upcomingUncovered,elapsedUncovered,assigned,documented,noCoverageRequired,rescheduled,cancelled,unresolvedCount,status};
 }
-function classifyObWorkflow(ob,now=Date.now()){
+function classifyObWorkflow(ob,now=Date.now(),{includeCoverage=true}={}){
  const conflicts=Array.isArray(ob.conflicts)?ob.conflicts:(Array.isArray(ob.completionConflicts)?ob.completionConflicts:[]);
  const hasConflict=conflicts.length>0;
  const coverageSummary=ob.coverageSummary||normalizeCoverageSummary(ob);
@@ -79,7 +80,7 @@ function classifyObWorkflow(ob,now=Date.now()){
    :'OB authorization interval overlaps an approved authorization. Reconcile before approval.';
  }else if(status==='PENDING_HEAD'&&role!=='DEPARTMENT_HEAD'){
   primaryStatusCode='PENDING_RECOMMENDATION';primaryStatus='Pending Department Head';stageStep=2;
-  stageExplanation='Awaiting Department Head recommendation and affected-class coverage review.';
+  stageExplanation=includeCoverage?'Awaiting Department Head recommendation and affected-class coverage review.':'Awaiting Department Head recommendation.';
  }else if(status==='PENDING_ADMIN'||(status==='PENDING_HEAD'&&role==='DEPARTMENT_HEAD')){
   primaryStatusCode='PENDING_AUTHORIZATION';primaryStatus='Pending Principal authorization';stageStep=3;
   stageExplanation='Awaiting Principal authorization after physical Locator Slip verification.';
@@ -102,7 +103,7 @@ function classifyObWorkflow(ob,now=Date.now()){
   }else if(completionStatus==='REJECTED'){
    primaryStatusCode='COMPLETION_CORRECTION_NEEDED';primaryStatus='Completion correction needed';stageStep=5;
    stageExplanation='Authorized OB; completion report was returned to the employee for correction.';
-  }else if(coverageSummary.unresolvedCount>0){
+  }else if(includeCoverage&&coverageSummary.unresolvedCount>0){
    primaryStatusCode='COVERAGE_REQUIRED';
    primaryStatus=coverageSummary.upcomingUncovered>0?'Coverage required':'Elapsed coverage undocumented';
    stageStep=4;
@@ -120,8 +121,7 @@ function classifyObWorkflow(ob,now=Date.now()){
  return {
   authorizationStatus:status,
   completionStatus,
-  coverageStatus:coverageSummary.status,
-  coverageSummary,
+  ...(includeCoverage?{coverageStatus:coverageSummary.status,coverageSummary}:{}),
   hasConflict,
   primaryStatusCode,
   primaryStatus,
@@ -142,7 +142,8 @@ function summarizeObRequests(requests){
   if(isPendingRec)counts.pendingRecommendation++;
   if(isPendingComp)counts.pendingCompletion++;
   if(hasCoverageGap)counts.coverageRequired++;
-  if(needsRes)counts.needsResolution++;
+  if(r.conflictCheckUnavailable)counts.needsResolution=null;
+  else if(needsRes&&counts.needsResolution!==null)counts.needsResolution++;
   if(isCompleted)counts.completed++;
   if(isPendingAuth||isPendingRec||isPendingComp)counts.allPending++;
  }
@@ -387,7 +388,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
   }
   return out;
  }
- async function enrichObRequests(db,schoolId,requests,{excludeStaffUserId=null}={}){
+ async function enrichObRequests(db,schoolId,requests,{excludeStaffUserId=null,includeCoverage=true}={}){
   const activeIds=requests
    .filter(r=>uuid.test(r.requestId)&&(r.status==='PENDING_HEAD'||r.status==='PENDING_ADMIN'||(r.status==='APPROVED'&&['PENDING_HEAD','PENDING_PRINCIPAL'].includes(r.completionStatus))))
    .map(r=>r.requestId);
@@ -404,14 +405,14 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     conflictUnavailable=true;
    }
   }
-  let gateMap=new Map();
+  let gateMap=new Map(),gateContextUnavailable=false;
   const gateIds=requests.filter(r=>uuid.test(r.requestId)&&uuid.test(r.staffUserId));
   if(gateIds.length){
    try{gateMap=await loadObGateTimestamps(db,schoolId,gateIds);}
-   catch(e){console.error('OB gate context preview:',e.message);}
+   catch(e){gateContextUnavailable=true;console.error('OB gate context preview:',e.message);}
   }
   let provisionalMap=new Map();
-  try{provisionalMap=await loadPendingObCoverageStatus(db,schoolId,requests);}
+  try{if(includeCoverage)provisionalMap=await loadPendingObCoverageStatus(db,schoolId,requests);}
   catch(e){console.error('OB provisional coverage preview:',e.message);}
   return requests.map(row=>{
    const coverageSummary=normalizeCoverageSummary(row);
@@ -420,14 +421,15 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
    const prov=provisionalMap.get(row.requestId);
    const enriched={
     ...row,
-    coverageSummary,
+    ...(includeCoverage?{coverageSummary}:{}),
     ...(prov?{provisionalCoverage:prov.items,provisionalCoverageSummary:prov.summary}:{}),
     conflicts,
     completionConflicts,
     ...(conflictUnavailable&&activeIds.includes(row.requestId)?{completionConflictCheckUnavailable:true,conflictCheckUnavailable:true}:{}),
-    gateMovements:gateMap.get(row.requestId)||[]
+    gateMovements:gateMap.get(row.requestId)||[],
+    ...(gateContextUnavailable?{gateContextUnavailable:true}:{})
    };
-   const workflow=classifyObWorkflow(enriched);
+   const workflow=classifyObWorkflow(enriched,Date.now(),{includeCoverage});
    delete enriched.coverageTotal;delete enriched.coverageUpcomingUncovered;delete enriched.coverageElapsedUncovered;
    delete enriched.coverageAssigned;delete enriched.coverageDocumented;delete enriched.coverageNoRequired;
    delete enriched.coverageRescheduled;delete enriched.coverageCancelled;
@@ -438,6 +440,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
  app.get('/api/staff-attendance/official-business',...auth,async(req,res)=>{
   res.set('Cache-Control','no-store, private');
   if(req.auth.role==='DEPARTMENT_HEAD'&&!req.auth.departmentId&&!ownScope(req))return res.status(403).json({error:'Department assignment required.'});
+  const includeCoverage=rolesForOperation('officialBusiness.coverageRead').includes(req.auth.role);
   try{
    const result=await pool.query(`SELECT o.request_id AS "requestId",o.staff_user_id AS "staffUserId",
     u.display_name AS "staffName",u.role AS "staffRole",o.department_id AS "departmentId",
@@ -449,17 +452,19 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     o.completion_head_note AS "completionHeadNote",o.completion_decision_note AS "completionDecisionNote",
     o.completion_decided_at AS "completionDecidedAt",o.completion_submitted_at AS "completionSubmittedAt",
     ${completionHeadTimestampExpr},
-    o.head_decided_at AS "headDecidedAt",o.admin_decided_at AS "decidedAt",
-    ${coverageSubquerySelect}
+    o.head_decided_at AS "headDecidedAt",o.admin_decided_at AS "decidedAt"
+    ${includeCoverage?", "+coverageSubquerySelect:""}
     FROM staff_official_business_requests o
     JOIN school_users u ON u.school_id=o.school_id AND u.user_id=o.staff_user_id
     LEFT JOIN school_departments d ON d.school_id=o.school_id AND d.department_id=o.department_id
-    ${coverageLateralJoin}
+    ${includeCoverage?coverageLateralJoin:""}
     WHERE o.school_id=$1${scoped(req)}
     ORDER BY o.submitted_at DESC LIMIT 100`,params(req));
-   if(!result.rows.length)return res.json({requests:[],summary:summarizeObRequests([])});
-   const requests=await enrichObRequests(pool,req.auth.schoolId,result.rows);
-   return res.json({requests,summary:summarizeObRequests(requests)});
+   const requests=result.rows.length
+    ?await enrichObRequests(pool,req.auth.schoolId,result.rows,{includeCoverage}):[];
+   const summary=summarizeObRequests(requests);
+   if(!includeCoverage)delete summary.coverageRequired;
+   return res.json({requests,summary,historyLimit:100});
   }catch(e){return respondError(res,e);}
  });
  // PENDING_ADMIN is the legacy persisted school-authorization stage. The
@@ -845,7 +850,7 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
   finally{client.release();}
  });
  app.get('/api/staff-attendance/official-business/:id/coverage',authenticateSchoolClient,
-  requireSchoolRoles('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL'),async(req,res)=>{
+  requireSchoolRoles(...rolesForOperation('officialBusiness.coverageRead')),async(req,res)=>{
   res.set('Cache-Control','no-store, private');
   if(!uuid.test(req.params.id))return res.status(400).json({error:'Valid OB request required.'});
   if(req.auth.role==='DEPARTMENT_HEAD'&&!req.auth.departmentId)
@@ -871,10 +876,11 @@ function registerStaffObRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
     LEFT JOIN school_users du ON du.school_id=c.school_id AND du.user_id=c.documented_by_user_id
     LEFT JOIN schedule_day_adjustments ca ON ca.school_id=c.school_id AND ca.period_id=c.period_id AND ca.school_date=c.class_date AND ca.teacher_user_id=c.substitute_user_id
     WHERE c.school_id=$1 AND c.request_id=$2
-      AND ($3='PRINCIPAL' OR ($3='SCHOOL_ADMIN' AND o.staff_user_id=$5) OR ($3='DEPARTMENT_HEAD' AND o.department_id=$4)
+      AND ($3='PRINCIPAL' OR ($3='DEPARTMENT_HEAD' AND o.department_id=$4)
         OR ($3='TEACHER' AND o.staff_user_id=$5))
     ORDER BY c.class_date,p.start_time LIMIT 300`,
     [req.auth.schoolId,req.params.id,req.auth.role,req.auth.departmentId||null,req.auth.userId]);
+   if(!result.rows.length)return res.json({coverage:[]});
    const offers=await getOffers(pool,req.auth.schoolId,'OB',req.params.id);
    await flushExpiredIfNeeded(pool,req.auth.schoolId,offers);
    const coverage=result.rows.map(row=>{

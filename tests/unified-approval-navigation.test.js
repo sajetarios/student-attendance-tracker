@@ -36,7 +36,7 @@ test('sidebar remains school admin-only; deep links and notification center stay
  assert.match(portal,/if \(user\?\.role !== 'SCHOOL_ADMIN'\) return;/);
  assert.match(portal,/params\.get\('panel'\) === 'requests'/);
  assert.match(universal,/\/api\/notifications/);
- assert.match(admin,/getUser\(\)\?\.role==='SCHOOL_ADMIN'/);
+ assert.match(admin,/__attendigoVerifiedSession\?\.user\?\.role==='SCHOOL_ADMIN'/);
 });
 test('no permission, attendance or OB logic changes in this UI release',()=>{
  assert.doesNotThrow(()=>new vm.Script(admin));
@@ -47,7 +47,7 @@ test('no permission, attendance or OB logic changes in this UI release',()=>{
 });
 test('PWA cache and page assets updated coherently',()=>{
  assertCachedAsset(html,sw,'portal.js',{minimumVersion:209});
- for(const asset of ['admin-request-notifications.js?v=7','admin-approval-navigation.css?v=1']){
+ for(const asset of ['admin-request-notifications.js?v=8','admin-approval-navigation.css?v=1']){
   assert.ok(html.includes(asset),asset+' in page');
   assert.ok(sw.includes(asset),asset+' in service worker');
  }

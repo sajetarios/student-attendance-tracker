@@ -82,7 +82,7 @@ async function monitorHarness({role='SCHOOL_ADMIN',visible=true,embedded=true}={
  el('monitorPage').hidden=true;
  el('overridePanel').hidden=true;
  const schedule={date:'2026-12-01',classes:[{periodId:'scheduled',subjectName:'English',startTime:'15:15',endTime:'16:10'}]};
- const monitor={sessions:[{periodId:'historical',subjectName:'Journalism',startsAt:'2026-12-01T08:10:00Z',closesAt:'2026-12-01T09:00:00Z',closedAt:'2026-12-01T09:00:00Z',checkedIn:0,present:0,late:0}]};
+ const monitor={date:schedule.date,sessions:[{periodId:'historical',subjectName:'Journalism',startsAt:'2026-12-01T08:10:00Z',closesAt:'2026-12-01T09:00:00Z',closedAt:'2026-12-01T09:00:00Z',checkedIn:0,present:0,late:0}]};
  let fail=false,hold=null;
  const fetch=async (url,options)=>{
   requests.push({url,options});
@@ -92,7 +92,7 @@ async function monitorHarness({role='SCHOOL_ADMIN',visible=true,embedded=true}={
   if(fail)throw Error('Network disconnected');
   return {ok:true,json:async()=>url==='/api/class-qr/today'?schedule:monitor};
  };
- vm.runInNewContext(monitorSource,{document:{getElementById:get,createElement:node,addEventListener(name,fn){events[name]=fn;}},fetch,Date,Intl,location:{replace(url){redirects.push(url);}}});
+ vm.runInNewContext(monitorSource,{document:{getElementById:get,createElement:node,addEventListener(name,fn){events[name]=fn;}},fetch,Date,Intl,URLSearchParams,window:{attendigoStaffIdentity:Promise.resolve({role})},location:{replace(url){redirects.push(url);}}});
  await settle();
  const refresh=()=>{const tasks=[];events['attendigo:dashboard-refresh']({detail:{tasks}});return tasks;};
  return {el,table,schedule,monitor,requests,redirects,events,refresh,fail:value=>{fail=value;},hold:value=>{hold=value;}};
@@ -151,13 +151,13 @@ test('monitor cannot refresh when hidden or unauthorized; legacy link redirects'
  const teacher=await monitorHarness({role:'TEACHER'});
  assert.equal(teacher.el('monitorPage').hidden,true);
  assert.equal(teacher.refresh().length,0);
- assert.equal(teacher.requests.length,1);
+ assert.equal(teacher.requests.length,0);
  const hidden=await monitorHarness({visible:false});
- assert.equal(hidden.requests.length,1);
+ assert.equal(hidden.requests.length,0);
  assert.equal(hidden.refresh().length,0);
  hidden.el('classQrMonitorView').hidden=false;
  hidden.events['attendigo:class-qr-monitor-open']();await settle();
- assert.equal(hidden.requests.length,3);
+ assert.equal(hidden.requests.length,2);
  const legacy=await monitorHarness({embedded:false});
  assert.deepEqual(legacy.redirects,['/portal.html?view=classQrMonitor']);
  assert.equal(legacy.requests.length,1);

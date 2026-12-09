@@ -178,7 +178,7 @@ registerAuthRoutes(app, pool);
 const { authenticateSchoolClient, requireSchoolRoles, requireSchoolPermission, requireTeacherDesignations, requireSchoolClient, authenticatePlatform, requirePlatformAdmin } = createAuthMiddleware(pool);
 const { requireSchoolFeature } = require('./school-feature-guard');
 const helpGovernance=createHelpGovernance(pool);
-registerHelpAiRoutes(app, authenticateSchoolClient, helpGovernance);
+registerHelpAiRoutes(app, authenticateSchoolClient, helpGovernance, [authenticatePlatform, requirePlatformAdmin]);
 helpGovernance.register(app,{authenticatePlatform,requirePlatformAdmin},helpProviderConfig);
 // Feature checks are additive and preserve access for schools not yet assigned a plan.
 // Only selected feature endpoints are gated; attendance history and essential records remain accessible.
@@ -269,7 +269,7 @@ const { registerSf1ImportRoutes } = require('./sf1-import-routes');
 registerStudentManagementRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerSf1ImportRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 const registerSf2Routes = require('./sf2-routes');
-registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolUser, requireSchoolAdmin, requireSchoolAdminOrDepartmentHead });
+registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolUser });
 
 
 const isUuid = value => typeof value === 'string' &&
@@ -704,8 +704,7 @@ app.get('/api/admin/security/audit', authenticateSchoolClient, requireSchoolAdmi
 
 // Gate Keeper monitoring is available to the School Administrator only.
 // This summary counts actual gate events recorded by each Gate Keeper, not login activity.
-app.get('/api/admin/gatekeeper-monitoring', authenticateSchoolClient, requireSchoolAdmin, async (req, res) => {
-  try {
+async function readGatekeeperActivity(schoolId, actorId = null) {
     const result = await pool.query(
       `SELECT su.user_id AS "userId", su.username, su.display_name AS "displayName", su.active,
               COALESCE((SELECT COUNT(*)::int FROM attendance_events e
@@ -730,13 +729,34 @@ app.get('/api/admin/gatekeeper-monitoring', authenticateSchoolClient, requireSch
               ) AS "lastActivityAt"
        FROM school_users su
        WHERE su.school_id=$1 AND su.role='GATE_KEEPER'
+         AND ($2::uuid IS NULL OR su.user_id=$2::uuid)
        ORDER BY su.active DESC, su.display_name, su.username`,
-      [req.auth.schoolId]
+      [schoolId, actorId]
     );
-    return res.json({ gateKeepers: result.rows, schoolDate: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date()) });
+  return result.rows;
+}
+app.get('/api/admin/gatekeeper-monitoring', authenticateSchoolClient, requireSchoolAdmin, async (req, res) => {
+  try {
+    const gateKeepers = await readGatekeeperActivity(req.auth.schoolId);
+    return res.json({ gateKeepers, schoolDate: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date()) });
   } catch (err) {
     console.error('Gate Keeper monitoring failed:', err.message);
     return res.status(500).json({ error: 'Could not load Gate Keeper monitoring.' });
+  }
+});
+
+app.get('/api/gate/my-activity', authenticateSchoolClient, requireSchoolRoles('GATE_KEEPER'), async (req, res) => {
+  try {
+    const [activity] = await readGatekeeperActivity(req.auth.schoolId, req.auth.userId);
+    if (!activity) return res.status(404).json({ error: 'Gate account is unavailable.' });
+    return res.set('Cache-Control', 'private, no-store').json({
+      schoolDate: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date()),
+      learnerMovements: activity.studentScansToday,
+      staffMovements: activity.teacherPunchesToday
+    });
+  } catch (err) {
+    console.error('Gate Keeper personal activity failed:', err.message);
+    return res.status(503).json({ error: 'Could not verify your gate activity.' });
   }
 });
 

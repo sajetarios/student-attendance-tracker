@@ -41,11 +41,13 @@ const DEPENDENCIES={
     "public/staff-leave-ui.js"
   ],
   "sf1-import": [
-    "sf1-import-routes.js", "help-feature-contracts.js"
+    "sf1-import-routes.js", "help-feature-contracts.js", "public/workspace-policy.js"
   ],
   "section": [
     "sf1-import-routes.js"
   ],
+  "monitor-class-registers": ["class-qr-routes.js", "public/class-qr-monitor.js", "public/workspace-policy.js"],
+  "collect-sf2": ["sf2-routes.js", "public/workspace-policy.js"],
   "sf2": [
     "sf2-routes.js"
   ],
@@ -106,6 +108,25 @@ const sources=new Map([...new Set([...COMMON,...Object.values(DEPENDENCIES).flat
 const html=String(sources.get('public/portal.html')||'');
 const leave=String(sources.get('public/staff-leave-ui.js')||'');
 const toolkit=String(sources.get('public/classroom-toolkit.js')||'');
+const workspacePages={PRINCIPAL:'principal.html',PARENT:'parent-portal.html',STUDENT:'student-portal.html'};
+const workspaceSources=new Map(['portal.html',...Object.values(workspacePages)].map(file=>[file,String(readSource('public/'+file)||'')]));
+const workspaceEngine=['public/attendigo-help-guide.js','help-ai-routes.js','auth-middleware.js','role-permissions.js']
+ .map(file=>[file,blobHash(readSource(file))]);
+function describeWorkspace(topic){
+ const role=topic.roles[0];
+ const page=workspaceSources.get(workspacePages[role]||'portal.html');
+ const steps=catalog.tourPlan(topic.id,role);
+ const anchors=steps.map(step=>{
+  const id=step.nav||/^#([a-zA-Z0-9_-]+)$/.exec(step.selector)?.[1];
+  if(!id||!/^[a-zA-Z0-9_-]+$/.test(id))return null;
+  const matches=page.match(new RegExp('<[^<>]+\\bid="'+id+'"[^<>]*>','g'));
+  return matches?.length===1?matches[0]:null;
+ });
+ const valid=topic.roles.length===1&&steps.length>1&&anchors.every(Boolean)&&workspaceEngine.every(([,sha])=>sha);
+ const fingerprint=hash(JSON.stringify([topic,steps,anchors,workspaceEngine]));
+ const reviewed=valid&&baseline.workspaceReviews?.[topic.id]===fingerprint;
+ return {...topic,fingerprint,valid,reviewed,changed:reviewed?[]:['workspace-contract']};
+}
 function anchorsValid(topic){
  if(topic.nav&&!html.includes('id="'+topic.nav+'"')&&!leave.includes("id='"+topic.nav+"'"))return false;
  for(const role of topic.roles)for(const step of catalog.tourPlan(topic.id,role)){
@@ -118,6 +139,7 @@ function anchorsValid(topic){
  return true;
 }
 function describeTopic(topic){
+ if(topic.workspace)return describeWorkspace(topic);
  const deps=DEPENDENCIES[topic.id];
  const files=[...new Set([...COMMON,...(deps||[])])].sort();
  const reviewFiles=baseline.scopedTopics?.[topic.id]?.files||baseline.files;

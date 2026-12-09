@@ -57,7 +57,7 @@
       "staff qr"
     ],
     "steps": [
-      "Open My Attendance → Gate Attendance & DTR (Department Head: My Attendance / DTR; School Admin: own staff attendance under Attendance Management).",
+      "Open My Attendance → Gate Attendance & DTR (Department Head: My Attendance / DTR; School Admin: My Account → Personal Attendance & DTR).",
       "Present your staff QR badge to the authorized Gatekeeper. The Gatekeeper must verify the identity and event before saving.",
       "Check the confirmed scan in your personal gate record and DTR. Logging in to Attendigo does not mark you present.",
       "Report disputed punches for authorized review instead of rescanning without checking."
@@ -121,7 +121,7 @@
       "absent"
     ],
     "steps": [
-      "Open My Attendance → Gate Attendance & DTR (Department Heads may see My Attendance / DTR). School Admins open their personal DTR from Attendance Management.",
+      "Open My Attendance → Gate Attendance & DTR (Department Heads may see My Attendance / DTR). School Admins open Personal Attendance & DTR from My Account.",
       "Select the date range and use View attendance to review verified staff punches, gate evidence and remarks.",
       "Check approved OB/leave dates alongside the DTR; a missing punch alone is not proof of absence.",
       "Ask for an authorized correction if an entry is missing or incorrect. Do not treat a draft as officially certified."
@@ -151,7 +151,7 @@
       "form 48 reports"
     ],
     "steps": [
-      "Open Reports → Form 48 DTR reports (School Admin only), not your personal Gate Attendance & DTR.",
+      "Open Reports & Compliance → Form 48 DTR reports.",
       "Select the employee and reporting month and generate the preview from verified DTR records.",
       "Review official hours, punches, OB/leave remarks, missing evidence and authorized adjustment or certification status.",
       "Use the provided Print / Save PDF control when the review is ready. The print document is formatted as two copies on one A4 portrait page."
@@ -349,9 +349,35 @@
       "Open Reports → SF2 Attendance Report (teacher) or SF2 Monitoring (Department Head). Select month, grade and section. Select your report type before previewing.",
       "Only assigned Class Advisers may confirm full-day absences with a documented evidence review. Clear unresolved learner-days before submitting the supporting SF2 preparation worksheet for school verification against the LIS-issued SF2.",
       "Subject Teachers select one assigned subject and download its Subject Attendance Report. X means confirmed absence in that subject; gray means unrecorded, not absent. Subject attendance does not establish whole-day absence.",
-      "Department Heads monitor departmental attendance preparation and submissions with read-only privileges."
+      "Department Heads can preview section attendance and collect worksheets submitted to their department."
     ],
     "note": "Daily preparation uses class/advisory evidence, not gate scans alone. The school calendar excludes full-day closures and suspensions. Use the LIS-issued SF2 for official submission."
+  },
+  {
+    "id": "monitor-class-registers",
+    "title": "Review school-wide class register completion",
+    "roles": ["SCHOOL_ADMIN"],
+    "nav": "classQrAdminMonitorNav",
+    "keywords": ["class attendance monitoring", "class register completion", "registers awaiting finalization", "finalized registers", "classes without a teacher"],
+    "steps": [
+      "Open Attendance Management → Class Attendance Monitoring.",
+      "From School operations, select a count to jump to its class records. In Class Attendance Monitoring, use Class registers to switch between finalized, ended with open registers, upcoming or in progress, and unassigned classes.",
+      "Review the register status and any verified QR check-ins shown for each class."
+    ],
+    "note": "A register becomes pending when its class ends and the register is still open. Learner absences require separate confirmation."
+  },
+  {
+    "id": "collect-sf2",
+    "title": "Review submitted SF2 worksheets",
+    "roles": ["DEPARTMENT_HEAD"],
+    "nav": "sf2Nav",
+    "keywords": ["collect sf2", "sf2 submissions", "sf2 awaiting collection", "mark sf2 collected"],
+    "steps": [
+      "Open Reports → SF2 Monitoring.",
+      "Choose Awaiting collection in Submission status.",
+      "Download the supporting worksheet and use Mark collected after reviewing the submission."
+    ],
+    "note": "The collection action requires a live connection and uses the worksheet submitted by the Class Adviser."
   },
   {
     "id": "schedule",
@@ -374,7 +400,7 @@
       "advisory class"
     ],
     "steps": [
-      "Open My Timetable (teacher), Department Schedules (Department Head) or Class Schedules (School Admin).",
+      "Open My Timetable (teacher), Department Schedules (Department Head) or School Timetable (School Admin).",
       "Use Class timetable or the available List view to check assigned classes, subjects, times and weekdays.",
       "Look for advisory vs subject assignments, and confirm the correct school timetable period.",
       "Ask your Department Head or School Admin to correct missing or conflicting assignments."
@@ -403,7 +429,7 @@
       "schedule class"
     ],
     "steps": [
-      "Open Department Schedules (Department Head) or Class Schedules (School Admin).",
+      "Open Department Schedules (Department Head) or School Timetable (School Admin).",
       "Select + New department class or + New class schedule, then configure grade/section, subject, teacher, room and period/weekdays.",
       "Resolve class, teacher and classroom conflict warnings before saving.",
       "Department Heads can use Assign Subject Teachers for unassigned department classes with eligible teachers."
@@ -604,7 +630,7 @@
       "configure school"
     ],
     "steps": [
-      "Sign in as School Admin and open Class Schedules → Timetable settings.",
+      "Sign in as School Admin and open School Timetable → Timetable settings.",
       "Set Operating days and configure Daily timetable templates and period times.",
       "Review special calendar events, holidays, suspensions or shortened days as available.",
       "Save the settings and check affected class schedules."
@@ -738,6 +764,48 @@
   "note": "The guide never records punches or bypasses location validation."
 }
 ];
+  const WORKSPACE_TOURS = [
+    ['SUPER_ADMIN', 'platform', 'Platform administration', 'platformOverviewHeading', [
+      ['platformHelpCenter', 'Help Intelligence Center', 'Open Help Intelligence Center from the platform overview to review guide status and approvals.']
+    ]],
+    ['SCHOOL_ADMIN', 'school-admin', 'School administration workspace', 'dashboardNav', [
+      ['adminFollowupHeading', 'Needs review', 'Open the relevant pending register, DTR, offline scan or approval queue. For Principal SDO coordination, use Administrative Requests in the menu.'],
+      ['adminClassHeading', 'Today’s class attendance', 'The counters open the corresponding filtered class register list for the Philippine school date.'],
+      ['adminEnrollmentLink', 'Enrolled learners', 'Open the enrollment list for your school’s active school year.']
+    ]],
+    ['PRINCIPAL', 'principal', 'Principal dashboard', 'refreshDashboard', [
+      ['reportDate', 'Report date', 'Choose the reporting date before interpreting the school overview.'],
+      ['principalMyWorkspace', 'My Workspace', 'Use the workspace menu for your QR badge or personal attendance, leave and Official Business.']
+    ]],
+    ['DEPARTMENT_HEAD', 'department-head', 'Department priorities', 'dashboardNav', [
+      ['departmentHeadOverview', 'Department overview', 'Review the department summary before opening an available staff or scheduling workspace.']
+    ]],
+    ['TEACHER', 'teacher', 'My teaching day', 'dashboardNav', [
+      ['axStaffDashboardTitle', 'Teaching dashboard', 'Review your assigned learners and confirmed class attendance.']
+    ]],
+    ['GATE_KEEPER', 'gatekeeper', 'Gate verification workspace', 'studentsNav', [
+      ['gateScannerHeading', 'Gate scanner', 'Choose the badge type and verify the registered photo before confirming the scan.']
+    ]],
+    ['STUDENT', 'student', 'Student class check-in', 'studentWelcome', [
+      ['studentQrEntryTitle', 'Class Check-in', 'Open Check-in and follow the directions shown for your teacher’s current QR code.'],
+      ['connectionStatus', 'Attendance Sync Center', 'Open the sync center to distinguish a pending check-in from a server-confirmed record.']
+    ]],
+    ['PARENT', 'parent', 'Linked learners and attendance', 'parentChildrenHeading', [
+      ['parentChildSelect', 'Linked learner', 'Select an approved linked learner to view their school information.'],
+      ['parentAttendanceDate', 'Attendance date', 'Use the date filter to review attendance for the selected learner.']
+    ]]
+  ];
+  const workspaceAnchors = {};
+  for (const [role, key, title, nav, fields] of WORKSPACE_TOURS) {
+    const id = 'workspace-' + key;
+    topics.push({
+      id, title, roles: [role], nav, workspace: true,
+      keywords: [title, key.replaceAll('-', ' ') + ' workspace'],
+      steps: ['Start from the highlighted workspace.', ...fields.map(([, , instruction]) => instruction)],
+      note: 'The guide highlights controls. You choose any action yourself.'
+    });
+    workspaceAnchors[id] = fields.map(([anchor, label, instruction]) => ['#' + anchor, label, instruction]);
+  }
   function normalize(input) {
     return String(input == null ? '' : input).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -824,10 +892,13 @@
 
   // Approved UI anchors only. No model-provided selectors, values, or actions.
   const TOUR_ANCHORS = Object.freeze({
+    ...workspaceAnchors,
     'sf1-import': [['#bulkImportStudentsButton','Import students / Bulk import','Open the import panel yourself. Class Advisers must have an assigned advisory class and active school year.'],['#studentImportFormat','Import source','Choose DepEd LIS School Form 1 (SF1) Excel or PDF.'],['#studentImportFile','Choose SF1 file','When connected, select the original LIS Excel file or a searchable PDF yourself. The preview checks the file before any save.'],['#studentImportSummary','Validation summary','Check the detected grade, counts and any errors. If a school year is required, ask your School Administrator to activate it.'],['#studentImportSf1Cards','Review learner records','Expand the review cards and verify matches, missing fields and warnings. Resolve all flagged records.'],['#confirmStudentImport','Confirm import','Only after reviewing every record, select the enabled Import / update button yourself if you intend to save. No guide action submits records.']],
     'dtr': [['#myGateFrom','From date','Choose the first date to review.'],['#myGateTo','To date','Choose the last date to review.'],['#myGateApply','View attendance','Use View attendance yourself to review verified entries.']],
     'gate-scan': [['#myGateFrom','From date','Choose the first date for your gate-record review.'],['#myGateTo','To date','Choose the last date.'],['#myGateApply','View attendance','Select View attendance to review the results.']],
     'class-attendance': [['#mfPeriod','Class / Subject','Select your assigned class or subject.'],['#mfDate','Attendance date','Check the attendance date before recording anything.']],
+    'monitor-class-registers': [['#classQrAttendanceFilter','Class registers','Choose the set of scheduled classes you need to review.']],
+    'collect-sf2': [['#sf2SubmissionStatus','Submission status','Choose Awaiting collection to see submitted worksheets.']],
     'student-account': [['#studentAccountsTab','Portal Accounts','Open Portal Accounts to see the actions available to your role.']],
     'sf2': [['#sf2Month','Reporting month','Choose your reporting month.'],['#sf2Grade','Grade level','Choose the authorized grade.'],['#sf2Section','Section','Choose the assigned section.'],['#sf2PreviewButton','Preview attendance','Review the preview yourself before any submission.']],
     'classroom-timer': [['#classroomToolkit .ctk-card-main[data-tool="timer"]','Timer & Stopwatch','Open the Timer & Stopwatch card.']],

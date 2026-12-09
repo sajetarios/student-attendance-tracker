@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" data-protected-role="STUDENT">
 <head><script src="/attendigo-install.js?v=5"></script><script src="/offline-account-guard.js?v=2"></script>
-  <script src="/session-guard.js?v=10"></script>
+  <script src="/session-guard.js?v=11"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0e2053">
@@ -49,6 +49,7 @@
     html body.student-portal-body #studentAttendanceSummary[hidden],
     html body.student-portal-body #studentAttendanceCard[hidden]{display:none!important}
   </style>
+<link rel="stylesheet" href="/attendigo-help.css?v=9">
 </head>
 <body class="portal-page student-portal-body">
   <a class="ax-skip-link" href="#studentWelcome">Skip to main content</a>
@@ -73,6 +74,7 @@
         <a href="#studentLiveActivity" data-student-nav="activities">Activities<span class="student-nav-live-dot" hidden aria-hidden="true"></span></a>
         <a href="#studentProfileCard" data-student-nav="profile">Profile</a>
       </nav>
+  <div data-help-dock></div>
 
       <div class="student-security-note" aria-label="Account privacy status">Private account</div>
     </div>
@@ -267,7 +269,7 @@
       </details>
     </section>
 
-    <section class="student-summary-grid" id="studentAttendanceSummary" aria-label="Attendance overview" hidden>
+    <section class="student-summary-grid" id="studentAttendanceSummary" aria-label="Attendance overview" aria-describedby="studentAttendanceSource" hidden>
       <article class="student-summary-item" data-metric="class">
         <div class="student-summary-top">
           <span>Class attendance</span>
@@ -276,7 +278,8 @@
           </span>
         </div>
         <strong id="studentSubjectCount">—</strong>
-        <small>Recorded class check-ins</small>
+        <small id="studentAttendanceSource">Checking accepted attendance records…</small>
+        <a href="#studentAttendanceCard" data-student-history-metric="CLASS">View class records</a>
       </article>
 
       <article class="student-summary-item" data-metric="late">
@@ -287,7 +290,8 @@
           </span>
         </div>
         <strong id="studentLateCount">—</strong>
-        <small>Marked late in recent log</small>
+        <small>Marked late in the recent record window</small>
+        <a href="#studentAttendanceCard" data-student-history-metric="LATE">View late records</a>
       </article>
 
       <article class="student-summary-item" data-metric="gate">
@@ -298,7 +302,8 @@
           </span>
         </div>
         <strong id="studentGateCount">—</strong>
-        <small>Campus gate entries &amp; exits</small>
+        <small>Accepted campus entries and exits</small>
+        <a href="#studentAttendanceCard" data-student-history-metric="SCHOOL">View gate records</a>
       </article>
 
       <article class="student-summary-item" data-metric="total">
@@ -309,7 +314,8 @@
           </span>
         </div>
         <strong id="studentRecordCount">—</strong>
-        <small id="studentRecordSubtext">Verified in latest log</small>
+        <small id="studentRecordSubtext">Class and gate events in the recent record window</small>
+        <a href="#studentAttendanceCard" data-student-history-metric="ALL">View all recent records</a>
       </article>
 
       <article class="student-summary-item is-pending" id="studentPendingSummaryCard" data-metric="pending" hidden>
@@ -385,6 +391,7 @@
             <input type="search" id="studentAttendanceSearch" placeholder="Subject, date, or status" autocomplete="off">
           </label>
           <div class="student-history-advanced" id="studentHistoryAdvancedFilters">
+            <label><span>Show only late records</span><input type="checkbox" id="studentLateFilter"></label>
             <label for="studentAttendanceScopeFilter">
               <span>Attendance area</span>
               <select id="studentAttendanceScopeFilter">
@@ -470,19 +477,21 @@
   <script src="/offline-snapshot-store.js?v=1" defer></script>
   <script src="/offline-provisioning.js?v=2" defer></script>
   <script src="/offline-attendance.js?v=7" defer></script>
-  <script src="/offline-lifecycle.js?v=7" defer></script>
+  <script src="/offline-lifecycle.js?v=10" defer></script>
   <script src="/offline-dashboard-policy.js?v=1" defer></script>
   <script src="/offline-qr-client.js?v=1" defer></script>
   <script src="/offline-dashboard-runtime.js?v=6" defer></script>
-  <script src="/offline-inline.js?v=4" defer></script>
+  <script src="/offline-inline.js?v=5" defer></script>
   <script src="/attendance-sync-center.js?v=5" defer></script>
   <script src="/student-qr-offline.js?v=5" defer></script>
   <script src="/student-qr-scanner.js?v=8" defer></script>
   <script src="/classroom-live-activities.js?v=7" defer></script>
   <script src="/subject-classification.js?v=1" defer></script>
-  <script src="/student-portal.js?v=32" defer></script>
+  <script src="/attendigo-help-topics.js?v=11" defer></script>
+  <script src="/attendigo-help-guide.js?v=11" defer></script>
+  <script src="/student-portal.js?v=36" defer></script>
   <script src="/quickplay-student-staging.js?v=4" defer></script>
   <script src="/universal-notifications.js?v=17" defer></script>
-  <script defer src="/school-memo-banner.js?v=11"></script>
+  <script defer src="/school-memo-banner.js?v=13"></script>
 </body>
 </html>

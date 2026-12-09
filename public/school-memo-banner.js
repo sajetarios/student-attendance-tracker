@@ -404,9 +404,11 @@
   const host=getHost();
   const dashboard=document.querySelector('[data-school-memo-dashboard]');
   if(!host||!dashboard)return false;
+  const operations=state.role==='SCHOOL_ADMIN' ? dashboard.querySelector('#adminDashboardCard') : null;
+  const mountStrip=()=>{if(operations)operations.after(strip);else dashboard.prepend(strip);};
   if(strip&&panel){
    if(!panel.isConnected)host.prepend(panel);
-   if(!strip.isConnected)dashboard.prepend(strip);
+   if(!strip.isConnected||(operations&&operations.nextElementSibling!==strip))mountStrip();
    return true;
   }
   strip=make('aside','attendigo-memo-banner');strip.dataset.schoolMemoBanner='true';
@@ -459,7 +461,7 @@
   panel.append(heading,back,toolbar,status,repositoryTools,list,repositoryNav,allButton,footer);
   // The launcher follows dashboard visibility. Notifications can open the dialog from any view.
   host.prepend(panel);
-  dashboard.prepend(strip);
+  mountStrip();
   banner();return true;
  }
  async function open(id){
@@ -478,6 +480,7 @@
   fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'})
    .then(r=>r.ok?r.json():null).then(d=>{
     state.role=d?.user?.mustChangePassword?'':(d?.user?.role||'');
+    if(state.role==='SCHOOL_ADMIN')build();
     syncManager();ensureArchiveFilter();
     if(state.open)render();else banner();
    }).catch(()=>{});

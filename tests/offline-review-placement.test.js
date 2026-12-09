@@ -22,7 +22,7 @@ test('offline scan reviews live under School Admin Attendance Management, not on
 
 test('review navigation is only visible for School Admin and uses the existing authenticated route', () => {
   assert.ok(navigation.includes("if ($('offlineScanReviewsNav')) $('offlineScanReviewsNav').hidden = !admin;"));
-  assert.ok(navigation.includes("['attendanceManagement', 'operations', 'reports', 'settings'].forEach(group => {"));
+  assert.ok(navigation.includes("['attendanceManagement', 'requests', 'operations', 'reports', 'settings'].forEach(group => {"));
   assert.ok(iconMap.includes("attendanceManagementNavGroup:'clock',offlineScanReviewsNav:'clipboard'"));
   assert.match(review, /\/api\/gate\/offline\/review/);
   assert.match(review, /School Admin access required/);

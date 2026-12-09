@@ -1,4 +1,5 @@
 'use strict';
+const { allowedViews } = require('../public/workspace-policy');
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -16,10 +17,10 @@ test('Official Business has a dedicated navigable portal view',()=>{
  assert.match(js,/officialBusinessNav'\)\.hidden = !\(teacher \|\| departmentHead\)/);
 });
 test('Admin has personal OB only; teachers and heads retain the dedicated module',()=>{
- assert.doesNotMatch(js,/if \(role === 'SCHOOL_ADMIN'\) return \[[^\n]*'officialBusiness'/);
+ assert.ok(!allowedViews({ role: 'SCHOOL_ADMIN' }).includes('officialBusiness'));
  assert.match(ob,/personalAdmin\?'myGateAttendanceView':'officialBusinessView'/);
- assert.match(js,/if \(role === 'DEPARTMENT_HEAD'\) return \[[^\n]*'officialBusiness'/);
- assert.match(js,/const views = \[[^\n]*'officialBusiness'/);
+ assert.ok(allowedViews({ role: 'DEPARTMENT_HEAD' }).includes('officialBusiness'));
+ assert.ok(allowedViews({ role: 'TEACHER' }).includes('officialBusiness'));
  assert.match(ob,/\['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN'\]/);
 });
 test('OB endpoints registered and cached without changing student access',()=>{
@@ -30,5 +31,5 @@ test('OB endpoints registered and cached without changing student access',()=>{
  const obCss=portal.match(/staff-ob\.css\?v=(\d+)/);
  assert.ok(obCss&&Number(obCss[1])>=2);
  assert.ok(sw.includes('/'+obCss[0]));
- assert.match(js,/if \(role === 'GATE_KEEPER'\) return \['students'\]/);
+ assert.deepEqual(allowedViews({ role: 'GATE_KEEPER' }), ['students']);
 });

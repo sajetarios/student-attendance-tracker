@@ -1,4 +1,5 @@
 'use strict';
+const { allowedViews } = require('../public/workspace-policy');
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -24,10 +25,10 @@ test('the administrator QR monitoring view lives in the primary workspace with o
  assert.match(shortcut,/link\.href = '\/class-qr-teacher\.html'/);
 });
 test('history and dashboard shortcuts use the existing role-guarded view controller',()=>{
- assert.match(controller,/if \(role === 'SCHOOL_ADMIN'\) return \[[^\n]*'classQrMonitor'/);
+ assert.ok(allowedViews({ role: 'SCHOOL_ADMIN' }).includes('classQrMonitor'));
  assert.match(controller,/\'classAttendance\', 'classQrMonitor\', 'myGateAttendance\'/);
  assert.match(controller,/classQrMonitor: \['Class Attendance Monitoring'/);
- assert.match(controller,/view === 'classQrMonitor'[\s\S]{0,170}setView\('classQrMonitor'\)/);
+ assert.match(html,/view=classQrMonitor&amp;attendance=SCHEDULED/);
  assert.match(controller,/view === 'classQrMonitor' && role === 'SCHOOL_ADMIN'/);
  assert.match(controller,/new Event\('attendigo:class-qr-monitor-open'\)/);
  const teacherAllow=controller.match(/if \(role === 'TEACHER'\) \{([\s\S]*?)\n    \}/)?.[1]||'';
@@ -36,15 +37,14 @@ test('history and dashboard shortcuts use the existing role-guarded view control
  assert.doesNotMatch(deptAllow,/classQrMonitor/);
  assert.doesNotMatch(controller,/window\.location\.assign\('\/class-qr-monitor\.html'\)/);
 });
-test('the simplified School Admin menu groups monitoring and existing attendance tools in Attendance Management',()=>{
- for(const link of ['offlineScanReviewsNav','myGateAttendanceNav','lunchQrAdminNav'])
-  assert.ok(sidebar.includes("move('"+link+"', 'attendanceManagement')"),link+' is lost');
- assert.ok(sidebar.includes("$('officialBusinessNav').hidden = true"),'Admin must not have an OB approval module');
- assert.match(sidebar,/label\('attendanceManagement', 'Attendance Management'\)/);
- assert.match(sidebar,/group\('attendanceManagement'\)[^\n]*group\('operations'\)/);
- assert.doesNotMatch(sidebar,/\.cloneNode\(/);
- assert.match(sidebar,/authorizedChildren\(wrapper\)/);
+test('School Admin monitoring is separate from personal DTR and personnel requests', () => {
+  assert.match(controller, /relocate\('myGateAttendanceNav', 'personalAttendance'\)/);
+  assert.match(controller, /relocate\('principalSdoRequestsNav', 'requests'\)/);
+  assert.match(controller, /officialBusinessNav[\s\S]{0,80}hidden = !\(teacher \|\| departmentHead\)/);
+  assert.match(sidebar, /label\('attendanceManagement', 'Attendance Management'\)/);
+  assert.doesNotMatch(sidebar, /\.cloneNode\(/);
 });
+
 test('all original monitoring and audited emergency session close controls survive without a second API implementation',()=>{
  for(const endpoint of ['/api/class-qr/today','/api/class-qr/monitor','/api/class-qr/admin-override/sessions/'])
   assert.ok(monitor.includes(endpoint));
@@ -58,10 +58,10 @@ test('all original monitoring and audited emergency session close controls survi
  assert.match(monitor,/if \(!\$\('classQrMonitorView'\)\.hidden\) await refresh\(\)/);
  const routes=read('class-qr-routes.js');
  assert.match(routes,/app\.get\('\/api\/class-qr\/monitor',authenticateSchoolClient,admin,/);
- assert.match(routes,/app\.post\('\/api\/class-qr\/admin-override\/sessions\/:id\/close',authenticateSchoolClient,admin,/);
+ assert.match(routes,/app\.post\('\/api\/class-qr\/admin-override\/sessions\/:id\/close',authenticateSchoolClient,emergencyClose,/);
 });
 test('saved URLs redirect to the embedded view and signed-in roles remain protected',()=>{
- assert.match(legacy,/src="\/class-qr-monitor\.js\?v=5"/);
+ assertCachedAsset(legacy,sw,'class-qr-monitor.js',{minimumVersion:6});
  assert.match(monitor,/location\.replace\('\/portal\.html\?view=classQrMonitor'\)/);
  assert.match(monitor,/if \(!embedded\) location\.replace\('\/portal\.html'\)/);
  assert.match(monitor,/if \(embedded && authorized && !\$\('classQrMonitorView'\)\.hidden\) refresh\(\)/);
@@ -91,7 +91,7 @@ test('monitor uses the existing workspace header and refresh without duplicated 
  assert.match(view,/data-has-actions="false"/);
  assert.match(monitor,/attendigo:dashboard-refresh/);
  assert.match(monitor,/event\.detail\.tasks\.push\(refresh\(\)/);
- assert.match(monitor,/sessions\.some\(isOpen\)/);
+ assert.match(monitor,/rows\.some\(\(\[, session\]\) => isOpen\(session\)\)/);
  assert.match(monitor,/Showing last retrieved records/);
  assert.match(monitor,/if \(!pendingRefresh\)/);
  assert.match(css,/table\[data-has-actions="false"\]/);

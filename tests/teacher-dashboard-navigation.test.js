@@ -1,4 +1,5 @@
 'use strict';
+const { allowedViews } = require('../public/workspace-policy');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -35,7 +36,7 @@ test('teacher regrouping moves links rather than recreating permission-bearing c
   ]) assert.ok(js.includes("relocate('" + id + "', '" + destination + "')"));
   assert.ok(js.includes("if (role === 'TEACHER')"));
   assert.ok(js.includes("teacherHas('SUBJECT_TEACHER') || teacherHas('CLASS_ADVISER')"));
-  assert.ok(js.includes("if (role === 'GATE_KEEPER') return ['students']"));
+  assert.deepEqual(allowedViews({ role: 'GATE_KEEPER' }), ['students']);
   assert.ok(js.includes("relocate('lunchQrAdminNav', 'operations')"), 'Department Head operational navigation');
   assert.ok(js.includes("relocate('form48ReportsNav', 'reports')"), 'Admin Form 48 reporting unchanged');
   assert.ok(js.includes("relocate('sf2Nav', 'reports')"), 'Reports remain available to eligible roles');

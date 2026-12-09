@@ -19,6 +19,7 @@ Baseline inspected: production commit de366f913085f5fbd954a3012595a4dd9815c4fd (
 | Parent | parent_student_links, guardian routes, sf9_parent_reports, sf9_parent_receipts, sf9-parent-review.js |
 | DTR, OB, leave, suspension | existing gate/DTR services, staff exception routes, suspension-policy.js |
 | Offline | existing authorization leases, receipt ledger and sync; unified-offline-first-release-acceptance.md |
+| Interactive help | `help-governance.js`, `help-reviewed-manifest.json`, `help-ai-routes.js`, and the shared `attendigo-help-topics.js` and `attendigo-help-guide.js` |
 | Release and recovery | docs/jhs-release-readiness.md, docs/PRODUCTION-READINESS-AND-RECOVERY.md, scripts/migrate.js, existing CI and Render |
 
 ## Boundaries
@@ -155,3 +156,45 @@ Every active module is explicitly classified under the single unified offline ar
 - The existing leave inbox uses school-scoped timetable assignments, substitutions, adjustments and coverage history to decide whether to show the coverage panel. The existing timetable service determines affected periods. The School Admin's Principal SDO link opens the existing authorized online coordination route. Review and authorization stay with the existing approvers. Test non-teaching staff, overlapping and expired assignments, coverage history, and denied cross-school access.
 - Authenticated classroom QR check-in keeps the same per-learner attempt limit and expiration window. Expired entries are removed in order instead of rescanning the active set for each request. The capacity harness uses only its dedicated local database and measures the existing HTTP route and receipt-free online attendance transaction under load.
 - The existing System Health console displays measured p50/p95/p99 histogram upper bounds, sample counts and overflow. The production backup workflow restores only the checksum-verified readback from the private object store. Database fixtures and local backup checks remain isolated from the production schedule.
+
+### Role workspace governance candidate
+
+| Workspace change | Authority, access and offline policy |
+|---|---|
+| Staff destination and view policy | `public/workspace-policy.js` provides explicit role, designation, feature and offline view rules. `auth-routes.js` checks the authenticated role on online portal documents and staff deep links. The verified lease and snapshots remain authoritative for offline hydration. A reconnect with a changed role, tenant, department, identity or teaching designation reloads the authorized workspace. |
+| Classroom operations | Teacher presentation, classroom activities and manual attendance use explicit operation roles from the workspace policy. Existing school, assignment, calendar and write checks remain in the owning routes. The QR monitoring read and the reason-required emergency close are separate School Admin operations. Planner retains its existing individual Teacher and Department Head permissions. |
+| Enrollment indicator | `GET /api/school-years/active-enrollment` counts enrollment rows with status `ENROLLED` for the authenticated school’s active year. An unconfigured active year is returned as null. The linked enrollment view uses the same year and status predicate. This metric requires a live server response. |
+| Class-register indicators | The School Admin response from `GET /api/class-qr/today` extends the existing effective timetable with the current register finalization and assignment status. Suspended class slots and slots extending beyond an authorized early dismissal are excluded using existing calendar rules. The finalized denominator is all displayed scheduled classes for the school day in Asia/Manila. An ended, unfinalized class is pending. Future and ongoing unfinalized classes are shown under Upcoming or in progress and open the NOT_DUE filter. Unassigned uses the effective teacher assignment. The dashboard and detail filters use these same records. No learner absence or SARDO case is inferred. |
+| SARDO monitoring | School Admin has an online, read-only monitoring summary and case list. Department Head retains existing follow-up actions. The follow-up endpoint checks the same role declaration used by the case controls. SARDO continues to use adviser-confirmed absence records and the school calendar. |
+| Requests and SF2 | The requests indicator uses the verified approval inbox data and withholds the total if any source fails. The SF2 submission queue is online-only. Department Heads can list, download and collect current submissions from advisers in their current school department. Class Advisers retain submission and access to their own workbooks. SF2 payloads, revision history, file integrity checks and school isolation are preserved. Regression coverage includes role permissions, cross-department restrictions and adviser download access. |
+| Offline School Admin workspace | The general shell retains its signed account scope. Enrollment, live class monitoring and other online administrative views are unavailable offline. Personal attendance stays under My Account. The dashboard labels live indicators offline instead of merging them with cached roster counts. |
+
+Required release checks include the role matrix, role-dependent deep links, two-school isolation, the authenticated browser/offline suite, restored-schema rehearsal and verified production backup and rollback.
+
+- Offline lease revalidation schedules a follow-up after the current verifier settles when local time reaches expiry before server-adjusted time. Snapshot teacher designations are required for designation-restricted staff views. Missing designation evidence grants no teaching scope.
+
+- Personnel exceptions extend the existing School Admin smart attendance overview. The dashboard shows the authoritative count of personnel records in the pending state for the current Philippine school date. The Form 48 daily review link opens that same status and date. The display excludes employees without recorded evidence from the pending count and grants no DTR certification or correction privileges.
+- Teacher summaries distinguish a failed dashboard read from a confirmed zero. Department Head overview counts use the existing authenticated department scope; the existing school-wide coverage monitor remains available through its own tabs. Principal coverage shows its actual forecast dates. Super Admin metric data loads independently of the recovery directory. Parent daily totals use the authoritative school date and withhold stale cached counts, while Student history identifies the source as recent verified or cached data.
+
+- Restored pages and foreground revalidation also compare the verified role, school, department, teaching designations and password-reset state. A scope change clears the old verified session and hides the previous workspace until the authorized destination reloads.
+
+### Role dashboard and Official Business follow-through
+
+| Workspace | Authority, scope and offline behavior |
+|---|---|
+| School Admin | **School Timetable** uses the existing school scheduler and calendar. **My Official Business** shows only the account’s own requests and completion records. The shared OB list omits class coverage fields for School Admin, and the direct coverage route rejects the role. Incoming gate review counts reuse the pending-first school queue (up to 250 displayed observations); expired or offline reads do not supply a live count. |
+| Department Head | Today’s coverage links filter the authorized department’s effective timetable by uncovered teacher or missing check-in. SARDO follows the current section’s unique active adviser department; requests without a department fail closed. Live follow-up retains transaction and audit history. |
+| Principal | Staff evidence cards preserve the report date and department filters. The authorization link opens the existing Principal OB queue. Coverage links open the approved leave/OB impact records. |
+| Teacher | Current assigned-class, register and adviser SF2 indicators use the existing teacher overview endpoint. Live metrics are withheld offline; the local queue can report items awaiting server verification. |
+| Gatekeeper | The online personal gate counter reuses the admin monitoring query filtered by the authenticated staff account and school. It exposes aggregate accepted gate movements only, with no roster or other operator activity. Device sync remains separate. |
+| Student | Accepted attendance summaries describe the date range of the returned records and open the same filtered history. Cached summaries retain their source label and pending device captures remain separate. |
+| Parent | Today’s time-in totals are limited to approved linked children and a verified Philippine school date. Individual arrival messages and denominators use the same source; missing or stale totals are withheld. |
+| Super Admin | Registered and active schools open the matching school directory filters. Account and queue summaries remain platform aggregates from the existing overview route. |
+
+Required regression checks include scoped OB coverage routes and list payloads, legacy authorization stages, Department Head coverage and SARDO department boundaries, matching dashboard filters, and authenticated Chromium/WebKit walkthroughs on the exact candidate. No new attendance, grading, timetable or approval ledger is introduced.
+
+### Integrated workspace help and School Admin acceptance
+
+- School Admin uses the existing Philippine school-day indicators and authenticated attendance, DTR, offline review, approval, and enrollment workflows. Principal SDO coordination is a single entry in Administrative Requests. The class QR monitor retains register filters, historical sessions, a shared refresh request, and a fresh server read after emergency close. Offline administrative controls follow the existing workspace policy.
+- All eight portals share a client runtime and review catalog. `GET /api/help/config` uses verified school identities. `GET /api/platform/help/config` uses the existing platform session and platform administrator check. Both return reviewed topic IDs for the verified role. Student, Parent and Super Admin use built-in guidance with AI disabled. A cached school policy is scoped to the verified account, school and role and expires with its offline lease.
+- School and student session authentication checks the existing activity threshold in the authoritative session lookup using the PostgreSQL clock. It submits the guarded activity update only when due. Each request still checks session expiry, revocation, active accounts, tenant scope, and device queue ownership.

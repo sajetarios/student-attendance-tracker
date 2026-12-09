@@ -33,10 +33,10 @@ test('Department Head gets a separate reviewer queue while preserving personal O
  assert.match(leave,/r\.staffRole==='PRINCIPAL'/);
 });
 test('School Admin keeps management queues separate from physical attendance',()=>{
- assert.match(workspace,/move\('requestsApprovalsNav', 'users'\)/);
- assert.match(workspace,/move\('myGateAttendanceNav', 'attendanceManagement'\)/);
- assert.match(workspace,/move\('lunchQrAdminNav', 'attendanceManagement'\)/);
- assert.match(workspace,/\$\('officialBusinessNav'\)\.hidden = true/);
+ assert.match(portal,/relocate\('requestsApprovalsNav', 'requests'\)/);
+ assert.match(portal,/relocate\('myGateAttendanceNav', 'personalAttendance'\)/);
+ assert.match(portal,/lunchQrAdminNav'\)\.hidden = !departmentHead/);
+ assert.match(portal,/officialBusinessNav'\)\.hidden = !\(teacher \|\| departmentHead\)/);
  assert.match(workspace,/label\('settings', 'School Settings'\)/);
  assert.match(leave,/const visibleRequests=reviewOnly\?/);
  assert.match(leave,/reviewerNav\?\.addEventListener\('click',\(\)=>openLeave\(true\)\)/);
@@ -95,9 +95,9 @@ test('No new attendance routes; assets match the current cache and mobile sideba
  assert.doesNotMatch(leave,/INSERT INTO|UPDATE staff_attendance_events|\/api\/gate\/record/);
 });
 
-test('Principal SDO coordination is a single School Admin attendance-management link',()=>{
- const group=html.match(/<div class="nav-submenu" id="attendanceManagementNavChildren"[^>]*>([\s\S]*?)<\/div>/)?.[1];
- assert.ok(group,'Attendance Management submenu exists');
+test('Principal SDO coordination is a single School Admin administrative requests link',()=>{
+ const group=html.match(/<div class="nav-submenu" id="requestsNavChildren"[^>]*>([\s\S]*?)<\/div>/)?.[1];
+ assert.ok(group,'Administrative Requests submenu exists');
  assert.match(group, /<a\b[^>]*id="principalSdoRequestsNav"[^>]*href="\/admin-sdo-coordination\.html"[^>]*\bhidden\b/);
  assert.match(group, /Principal’s SDO Requests/);
  assert.equal((html.match(/href="\/admin-sdo-coordination\.html"/g)||[]).length,1);

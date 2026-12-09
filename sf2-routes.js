@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
 const { publicSf2Failure } = require('./sf2-error-guard');
 const { lockLearnerDays, schoolDateKey } = require('./attendance-write-integrity');
 const { rollbackTransaction, logSecurityError } = require('./auth-security');
+const { hasPermission } = require('./role-permissions');
 const { readLegacyReport, attachmentName } = require('./private-report-files');
 const MAX_OFFICIAL_SF2_BYTES = 8 * 1024 * 1024;
 const TEMPLATE = path.join(__dirname, 'templates', 'School Form 2 (SF2) Daily Attendance Report of Learners.xlsx');
@@ -45,7 +46,10 @@ function teacherHas(req, designation) {
     req.auth.teacherDesignations.includes(designation);
 }
 
-function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolUser, requireSchoolAdmin, requireSchoolAdminOrDepartmentHead }) {
+function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolUser }) {
+  const canReviewSubmissions = auth => Boolean(auth.departmentId && hasPermission(auth.role, 'sf2.submissions.view'));
+  const requireSf2Reviewer = (req, res, next) => canReviewSubmissions(req.auth)
+    ? next() : res.status(403).json({ error: 'An assigned Department Head is required to review SF2 submissions.' });
   async function getSectionAccess(req, gradeLevel, section, requestedMode = '', db = pool) {
     if (req.auth.role === 'SCHOOL_ADMIN') return { allowed: true, mode: 'OFFICIAL', canEditSex: true, canConfirmAbsence: false, canSubmit: false };
     if (req.auth.role === 'DEPARTMENT_HEAD') return { allowed: true, mode: 'OFFICIAL', readOnly: true, canEditSex: false, canConfirmAbsence: false, canSubmit: false };
@@ -840,7 +844,7 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
     const { month, gradeLevel, section } = req.query;
     try {
       const { access, data } = await getAccessAndData(req, month, gradeLevel, section, String(req.query.mode || '').toUpperCase());
-      if (req.auth.role === 'DEPARTMENT_HEAD' || (access.readOnly && access.mode !== 'PERSONAL')) return res.status(403).json({ error: 'Department Head access is view-only. The School Administrator collects official SF2 submissions.' });
+      if (req.auth.role === 'DEPARTMENT_HEAD' || (access.readOnly && access.mode !== 'PERSONAL')) return res.status(403).json({ error: 'Department Heads can download the workbooks submitted to their department.' });
       let buffer;
       let filename;
       if (access.mode === 'PERSONAL') {
@@ -933,7 +937,7 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
     }
   });
 
-  app.get('/api/sf2/submissions', authenticateSchoolClient, requireSchoolAdminOrDepartmentHead, async (req, res) => {
+  app.get('/api/sf2/submissions', authenticateSchoolClient, requireSchoolUser, requireSf2Reviewer, async (req, res) => {
     try {
       const result = await pool.query(
         `SELECT sub.submission_id AS "submissionId",sub.reporting_month AS month,
@@ -943,9 +947,9 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
                 sub.summary
          FROM sf2_submissions sub
          JOIN school_users su ON su.school_id=sub.school_id AND su.user_id=sub.submitted_by_user_id
-         WHERE sub.school_id=$1 AND sub.is_current=TRUE
+         WHERE sub.school_id=$1 AND sub.is_current=TRUE AND su.department_id=$2
          ORDER BY sub.reporting_month DESC,sub.grade_level,sub.section`,
-        [req.auth.schoolId]
+        [req.auth.schoolId, req.auth.departmentId]
       );
       return res.json({ submissions: result.rows });
     } catch (err) {
@@ -954,22 +958,27 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
     }
   });
 
-  app.patch('/api/sf2/submissions/:submissionId/collect', authenticateSchoolClient, requireSchoolAdmin, async (req, res) => {
+  app.patch('/api/sf2/submissions/:submissionId/collect', authenticateSchoolClient, requireSchoolUser, requireSf2Reviewer, async (req, res) => {
+    if (!hasPermission(req.auth.role, 'sf2.submissions.collect')) {
+      return res.status(403).json({ error: 'SF2 collection requires Department Head permission.' });
+    }
     let client;
     try {
       client = await pool.connect();
       await client.query('BEGIN');
       const result = await client.query(
-        `UPDATE sf2_submissions
+        `UPDATE sf2_submissions sub
          SET status='COLLECTED',collected_by_user_id=$3,collected_at=NOW()
-         WHERE school_id=$1 AND submission_id=$2 AND is_current=TRUE AND status='SUBMITTED'
+         WHERE sub.school_id=$1 AND sub.submission_id=$2 AND sub.is_current=TRUE AND sub.status='SUBMITTED'
+           AND EXISTS (SELECT 1 FROM school_users su WHERE su.school_id=sub.school_id
+             AND su.user_id=sub.submitted_by_user_id AND su.department_id=$4)
          RETURNING submission_id AS "submissionId",status,collected_at AS "collectedAt"`,
-        [req.auth.schoolId, req.params.submissionId, req.auth.userId]
+        [req.auth.schoolId, req.params.submissionId, req.auth.userId, req.auth.departmentId]
       );
       if (!result.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Current submitted SF2 was not found or has already been collected.' }); }
       await client.query(
         `INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)
-         VALUES($1,'SCHOOL',$2,'SCHOOL_ADMIN_COLLECT_SF2','sf2_submission',$3,'{}'::jsonb)`,
+         VALUES($1,'SCHOOL',$2,'DEPARTMENT_HEAD_COLLECT_SF2','sf2_submission',$3,'{}'::jsonb)`,
         [req.auth.schoolId, req.auth.userId, req.params.submissionId]
       );
       await client.query('COMMIT');
@@ -982,15 +991,19 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
   });
 
   app.get('/api/sf2/submissions/:submissionId/download', authenticateSchoolClient, requireSchoolUser, async (req, res) => {
+    const reviewer = canReviewSubmissions(req.auth);
+    if (!reviewer && req.auth.role !== 'TEACHER') return res.status(403).json({ error: 'Only the submitting adviser or an assigned Department Head may download this workbook.' });
     try {
       const result = await pool.query(
-        `SELECT file_name AS "fileName",file_path AS "filePath",submitted_by_user_id AS "submittedByUserId",
-                file_bytes AS "fileBytes",file_sha256 AS "fileSha256",file_size AS "fileSize"
-         FROM sf2_submissions WHERE school_id=$1 AND submission_id=$2 AND is_current=TRUE`,
-        [req.auth.schoolId, req.params.submissionId]
+        `SELECT sub.file_name AS "fileName",sub.file_path AS "filePath",
+                sub.file_bytes AS "fileBytes",sub.file_sha256 AS "fileSha256",sub.file_size AS "fileSize"
+         FROM sf2_submissions sub
+         JOIN school_users su ON su.school_id=sub.school_id AND su.user_id=sub.submitted_by_user_id
+         WHERE sub.school_id=$1 AND sub.submission_id=$2 AND sub.is_current=TRUE
+           AND (CASE WHEN $3::boolean THEN su.department_id=$4 ELSE sub.submitted_by_user_id=$5 END)`,
+        [req.auth.schoolId, req.params.submissionId, reviewer, req.auth.departmentId || null, req.auth.userId]
       );
       if (!result.rowCount) return res.status(404).json({ error: 'Submitted SF2 file not found.' });
-      if (!['SCHOOL_ADMIN', 'DEPARTMENT_HEAD'].includes(req.auth.role) && String(result.rows[0].submittedByUserId) !== String(req.auth.userId)) return res.status(403).json({ error: 'You may download only the SF2 reports you submitted.' });
       if (result.rows[0].fileBytes) {
         const {fileBytes,fileSha256,fileSize}=result.rows[0];
         const verified=Buffer.isBuffer(fileBytes)&&fileBytes.length===fileSize&&

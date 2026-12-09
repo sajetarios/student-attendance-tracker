@@ -37,8 +37,8 @@ async function setup(role='SCHOOL_ADMIN',initial={}){
  };
  const context={
   document:{getElementById:id=>elements[id],createElement:()=>mockElement(),addEventListener(){}},
-  window:{attendigoStaffIdentity:Promise.resolve({role}),AppDialog:{confirm:async()=>true}},
-  fetch,Date,Intl,URLSearchParams
+  window:{addEventListener(){},attendigoStaffIdentity:Promise.resolve({role}),AppDialog:{confirm:async()=>true}},
+  fetch,Date,Intl,URLSearchParams,navigator:{onLine:true},location:{search:''}
  };
  vm.runInNewContext(src,context);
  for(let i=0;i<4;i++)await new Promise(resolve=>setImmediate(resolve));

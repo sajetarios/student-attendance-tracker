@@ -4,6 +4,8 @@
   let selected = null;
   let pendingRefresh = null;
   let hasLoaded = false;
+  let latest;
+  const filter = $('classQrAttendanceFilter');
   function setMessage(text, state = "info") {
     const message = $("message");
     message.textContent = text;
@@ -73,6 +75,20 @@
     badge.dataset.state = statusText === 'Active' ? 'active' : statusText === 'No QR session' ? 'none' : statusText === 'Not started' ? 'pending' : 'closed';
     badge.textContent = statusText;
     status.append(badge);
+    if (item.registerStatus) {
+      const register = document.createElement('small');
+      register.className = 'class-qr-section';
+      register.textContent = {
+        FINALIZED: 'Register finalized', PENDING: 'Register awaiting finalization', NOT_DUE: 'Register not due'
+      }[item.registerStatus];
+      status.append(register);
+    }
+    if (item.unassigned) {
+      const assignment = document.createElement('small');
+      assignment.className = 'class-qr-section';
+      assignment.textContent = 'No assigned teacher';
+      classCell.append(assignment);
+    }
     cell(row, session ? session.checkedIn : '—');
     cell(row, session ? (session.present + ' / ' + session.late) : '—');
     const actions = document.createElement('td');
@@ -111,33 +127,9 @@
       ]);
       const classes = Array.isArray(schedule.classes) ? schedule.classes : [];
       const sessions = Array.isArray(monitor.sessions) ? monitor.sessions : [];
-      const byPeriod = new Map(sessions.map(s => [String(s.periodId),s]));
-      const seen = new Set();
-      const tbody = $('classRows');
-      const hasActions = sessions.some(isOpen);
-      const table = tbody.closest('table');
-      if (table) table.dataset.hasActions = String(hasActions);
-      tbody.replaceChildren();
-      for (const item of classes) {
-        const key = String(item.periodId);
-        seen.add(key);
-        addRow(tbody,item,byPeriod.get(key));
-      }
-      // Keep historical QR check-ins visible if the current timetable changed.
-      for (const session of sessions) {
-        if (seen.has(String(session.periodId))) continue;
-        addRow(tbody,{
-          subjectName:session.subjectName,gradeLevel:session.gradeLevel,
-          section:session.section,startTime:session.startsAt,endTime:session.closesAt
-        },session);
-      }
-      if (!tbody.children.length) {
-        const tr = document.createElement('tr');
-        const td = cell(tr,'No scheduled classes or QR sessions for today.');
-        td.colSpan = $('classQrMonitorView') && !hasActions ? 5 : 6;
-        td.className = 'empty';
-        tbody.append(tr);
-      }
+      if (schedule.date !== monitor.date) throw new Error('The school day changed. Refresh for the current day.');
+      latest = { classes, sessions };
+      renderRows();
       const today = new Date(schedule.date + 'T12:00:00+08:00');
       const dateLabel = $('schoolDate');
       if (dateLabel) dateLabel.textContent = today.toLocaleDateString('en-PH',
@@ -156,6 +148,54 @@
       if (localRefresh) localRefresh.disabled = false;
     }
   }
+  function renderRows() {
+    if (!latest) return;
+    const { classes, sessions } = latest;
+    const selectedFilter = filter?.value;
+    const byPeriod = new Map(sessions.map(session => [String(session.periodId), session]));
+    const seen = new Set(classes.map(item => String(item.periodId)));
+    const rows = classes.filter(item => {
+      if (!selectedFilter || selectedFilter === 'SCHEDULED') return true;
+      if (selectedFilter === 'UNASSIGNED') return item.unassigned;
+      return item.registerStatus === selectedFilter;
+    }).map(item => [item, byPeriod.get(String(item.periodId))]);
+    if (!selectedFilter) {
+      // Preserve QR history when a timetable changes after check-ins.
+      for (const session of sessions) {
+        if (!seen.has(String(session.periodId))) {
+          rows.push([{ ...session, startTime: session.startsAt, endTime: session.closesAt }, session]);
+        }
+      }
+    }
+    const tbody = $('classRows');
+    const hasActions = rows.some(([, session]) => isOpen(session));
+    const table = tbody.closest('table');
+    if (table) table.dataset.hasActions = String(hasActions);
+    tbody.replaceChildren();
+    for (const [item, session] of rows) addRow(tbody, item, session);
+    if (!rows.length) {
+      const row = document.createElement('tr');
+      const td = cell(row, selectedFilter ? 'No classes match this filter.' : 'No scheduled classes or QR sessions for today.');
+      td.colSpan = $('classQrMonitorView') && !hasActions ? 5 : 6;
+      td.className = 'empty';
+      tbody.append(row);
+    }
+  }
+
+  function readFilter() {
+    if (!filter) return;
+    filter.value = new URLSearchParams(location.search).get('attendance') || '';
+    if (filter.selectedIndex === -1) filter.value = '';
+  }
+
+  filter?.addEventListener('change', () => {
+    const url = new URL(location.href);
+    if (filter.value) url.searchParams.set('attendance', filter.value);
+    else url.searchParams.delete('attendance');
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+    renderRows();
+  });
+
   $('refresh')?.addEventListener('click',refresh);
   $('overrideCancel').addEventListener('click', () => {
     selected = null;
@@ -191,6 +231,7 @@
   const embedded = Boolean($('classQrMonitorView'));
   let authorized = false;
   document.addEventListener('attendigo:class-qr-monitor-open', () => {
+    readFilter();
     if (embedded && authorized && !$('classQrMonitorView').hidden) refresh();
   });
   // The existing workspace Refresh control is the single refresh entry point.
@@ -200,7 +241,7 @@
   });
   (async () => {
     try {
-      const {user} = await api('/api/auth/me');
+      const user = embedded ? await window.attendigoStaffIdentity : (await api('/api/auth/me')).user;
       if (user?.role !== 'SCHOOL_ADMIN') {
         if (!embedded) location.replace('/portal.html');
         return;
@@ -211,6 +252,7 @@
         return;
       }
       authorized = true;
+      readFilter();
       $('monitorPage').hidden = false;
       if (!$('classQrMonitorView').hidden) await refresh();
     } catch (error) {

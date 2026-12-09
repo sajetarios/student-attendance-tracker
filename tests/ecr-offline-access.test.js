@@ -687,7 +687,7 @@ test('offline-lifecycle warms ECR register stylesheet & scripts and sw.js tracks
 
   assert.match(lifecycle, /\/subject-classification\.js\?v=1/);
   assert.match(lifecycle, /\/jhs-ecr-register\.css\?v=20/);
-  assert.match(lifecycle, /\/jhs-ecr-ui\.js\?v=aral-unified-2/);
+  assert.match(lifecycle, /\/jhs-ecr-ui\.js\?v=aral-unified-3/);
   assert.match(lifecycle, /\/jhs-ecr-portal\.css\?v=7/);
   assert.match(lifecycle, /\/jhs-grade-policy\.js\?v=aral-unified-1/);
 
