@@ -93,9 +93,19 @@
 
   let linkedChildren=[],programs=new Map(),selectedId='',historyRequest=0,childrenRequest=0,historyLoading=false;
   function selectedChild(){return linkedChildren.find(c=>String(c.studentId)===selectedId);}
+  const todayInManila=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila'}).format(new Date());
+  let arrivalsDate='', arrivalsCached=false;
+  function childArrivalStatus(child){
+    if(arrivalsDate!==todayInManila()||(!arrivalsCached&&child.schoolDate!==arrivalsDate)||
+      child.todayTimeIns==null||!Number.isSafeInteger(Number(child.todayTimeIns)))
+      return 'Today’s time-ins are unavailable';
+    const total=Number(child.todayTimeIns);
+    return (total?total+' accepted time-in'+(total===1?'':'s')+' today':'No accepted time-ins recorded today')+
+      (arrivalsCached?' · Cached':'');
+  }
   function renderChild(){
     const child=selectedChild();
-    $('children').innerHTML=child?`<div class="parent-child-identity"><div class="parent-child-initial" aria-hidden="true">${esc(String(child.fullName||'?').charAt(0).toUpperCase())}</div><div><h3>${esc(child.fullName)}</h3><p>${esc(child.studentId)} · ${esc(child.gradeLevel)} · ${esc(child.section)}</p><p>${esc(child.relationship)} · ${Number(child.todayTimeIns)||0} accepted time-ins today</p></div></div><details class="parent-child-settings"><summary>Child information &amp; photo</summary><p>Primary special program: <strong>${esc(programs.get(child.studentId)||'Not assigned for active school year')}</strong></p><button type="button" class="outline-button" data-photo-child="${esc(child.studentId)}">Request official photo replacement</button><p class="parent-help">The existing official photo stays until the school approves a change.</p></details>`:'<p class="parent-help">No approved child relationships are linked. Contact the school office if this is incorrect.</p>';
+    $('children').innerHTML=child?`<div class="parent-child-identity"><div class="parent-child-initial" aria-hidden="true">${esc(String(child.fullName||'?').charAt(0).toUpperCase())}</div><div><h3>${esc(child.fullName)}</h3><p>${esc(child.studentId)} · ${esc(child.gradeLevel)} · ${esc(child.section)}</p><p>${esc(child.relationship)} · ${esc(childArrivalStatus(child))}</p></div></div><details class="parent-child-settings"><summary>Child information &amp; photo</summary><p>Primary special program: <strong>${esc(programs.get(child.studentId)||'Not assigned for active school year')}</strong></p><button type="button" class="outline-button" data-photo-child="${esc(child.studentId)}">Request official photo replacement</button><p class="parent-help">The existing official photo stays until the school approves a change.</p></details>`:'<p class="parent-help">No approved child relationships are linked. Contact the school office if this is incorrect.</p>';
   }
   function resetHistory(){
     historyPage=0;attendanceRecords=[];
@@ -129,11 +139,32 @@
       throw error;
     }finally{if(request===historyRequest){historyLoading=false;setHistoryControls(false);}}
   }
+  function showArrivalMetrics(dataDate, cached = false) {
+    arrivalsDate=dataDate||'';
+    arrivalsCached=cached;
+    const hasData = arrivalsDate === todayInManila() && linkedChildren.length > 0 &&
+      linkedChildren.every(child => (cached||child.schoolDate===arrivalsDate) && Number.isSafeInteger(Number(child.todayTimeIns)) && child.todayTimeIns != null);
+    $('parentTodayTimeIns').textContent = hasData
+      ? String(linkedChildren.reduce((sum, child) => sum + Number(child.todayTimeIns), 0)) : '—';
+    $('parentChildrenArrived').textContent = hasData
+      ? linkedChildren.filter(child => Number(child.todayTimeIns) > 0).length+' of '+linkedChildren.length : '—';
+    $('parentSummaryPeriod').textContent = cached
+      ? (hasData ? 'Cached for ' + dataDate + ' · Philippine time' : 'No cached figures for today')
+      : (hasData ? 'Today · Philippine time' : linkedChildren.length ? 'Today’s totals are unavailable' : 'No approved linked children');
+  }
+
   async function load(){
     const request=++childrenRequest;
-    const data=await api('/api/parent/children');
+    let data;
+    try{
+      data=await api('/api/parent/children');
+      if(!Array.isArray(data.children))throw Error('Linked children could not be verified.');
+    }catch(error){
+      if(request===childrenRequest){showArrivalMetrics();renderChild();}
+      throw error;
+    }
     if(request!==childrenRequest)return;
-    linkedChildren=Array.isArray(data.children)?data.children:[];
+    linkedChildren=data.children;
     const before=selectedId;
     const target=!before&&location.hash.startsWith('#subjectAttendance?')?new URLSearchParams(location.hash.slice('#subjectAttendance?'.length)).get('child'):before;
     selectedId=linkedChildren.some(c=>String(c.studentId)===target)?target:String(linkedChildren[0]?.studentId??'');
@@ -142,8 +173,7 @@
     select.value=selectedId;select.disabled=!linkedChildren.length;
     select.dispatchEvent(new CustomEvent('attendigo:parent-child-loaded'));
     $('parentChildCount').textContent=String(linkedChildren.length);
-    $('parentTodayTimeIns').textContent=String(linkedChildren.reduce((sum,c)=>sum+(Number(c.todayTimeIns)||0),0));
-    $('parentChildrenArrived').textContent=String(linkedChildren.filter(c=>Number(c.todayTimeIns)>0).length);
+    showArrivalMetrics(linkedChildren[0]?.schoolDate);
     renderChild();
     const tasks=[loadHistory(selectedId,{reset:before!==selectedId})];
     tasks.push(api('/api/special-programs/mine').then(membership=>{
@@ -182,8 +212,7 @@
     select.value = selectedId;
     select.disabled = !linkedChildren.length;
     $('parentChildCount').textContent = String(linkedChildren.length);
-    $('parentTodayTimeIns').textContent = String(linkedChildren.reduce((sum, c) => sum + (Number(c.todayTimeIns) || 0), 0));
-    $('parentChildrenArrived').textContent = String(linkedChildren.filter(c => Number(c.todayTimeIns) > 0).length);
+    showArrivalMetrics(ctx.snapshot?.serverDate, true);
     renderChild();
     if (selectedId) renderOfflineHistoryForChild(selectedId);
     if ($('subjectFeedback')) {

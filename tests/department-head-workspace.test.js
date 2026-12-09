@@ -1,4 +1,5 @@
 'use strict';
+const { allowedViews } = require('../public/workspace-policy');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -165,7 +166,7 @@ test('Department Head DTR and QR require backend role permission and physical ph
   assert.match(server, /teacher_qr_token=\$2 AND role IN \('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL'\)/);
   assert.match(dtr, /my\/dtr-history'[\s\S]{0,110}requireSchoolRoles\('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL'\)/);
   assert.match(dtr, /photoVerified!==true/);
-  assert.match(frontend, /if \(role === 'DEPARTMENT_HEAD'\) return \[[^\]]*'myGateAttendance'/);
+  assert.ok(allowedViews({ role: 'DEPARTMENT_HEAD' }).includes('myGateAttendance'));
 });
 
 test('Department Head navigation stays separated and other roles keep their routes', () => {

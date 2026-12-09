@@ -1,4 +1,5 @@
 'use strict';
+const { rolesForOperation } = require('./public/workspace-policy');
 const {queueCloudOperation} = require('./cloud-mixed-operations');
 const {checkServerClassSchedulePolicy} = require('./attendance-schedule-policy');
 const validDate = value => {
@@ -7,7 +8,7 @@ const validDate = value => {
   return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
 };
 function registerManualAttendanceRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles}) {
- const auth=[authenticateSchoolClient,requireSchoolRoles('TEACHER')];
+ const auth=[authenticateSchoolClient,requireSchoolRoles(...rolesForOperation('classAttendance.record'))];
  async function authorizedPeriod(client,req,periodId,date) {
    const q=await client.query(`
       SELECT p.period_id,p.grade_level,p.section,p.subject_name,p.period_name

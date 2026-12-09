@@ -10,17 +10,17 @@ test('all attendance-tracker roles are defined', () => {
   }
 });
 
-test('School Administrator can manage official SF2 collection', () => {
+test('School Administrator can generate an official SF2 workbook', () => {
   assert.equal(hasPermission('SCHOOL_ADMIN', 'sf2.official.generate'), true);
-  assert.equal(hasPermission('SCHOOL_ADMIN', 'sf2.submissions.collect'), true);
+  assert.equal(hasPermission('SCHOOL_ADMIN', 'sf2.submissions.collect'), false);
   assert.equal(hasPermission('SCHOOL_ADMIN', 'sf2.official.submit'), false);
   assert.equal(hasPermission('SCHOOL_ADMIN', 'schedules.manage'), true);
 });
 
-test('Department Head is a monitor, not an SF2 collector', () => {
+test('Department Head can monitor and collect SF2 submissions', () => {
   assert.equal(hasPermission('DEPARTMENT_HEAD', 'attendance.view.school'), true);
   assert.equal(hasPermission('DEPARTMENT_HEAD', 'teachers.view'), true);
-  assert.equal(hasPermission('DEPARTMENT_HEAD', 'sf2.submissions.collect'), false);
+  assert.equal(hasPermission('DEPARTMENT_HEAD', 'sf2.submissions.collect'), true);
   assert.equal(hasPermission('DEPARTMENT_HEAD', 'teachers.manage'), false);
   assert.equal(hasPermission('DEPARTMENT_HEAD', 'students.view.all'), true);
   assert.equal(hasPermission('DEPARTMENT_HEAD', 'students.manage.department'), true);

@@ -1,3 +1,4 @@
+const workspacePolicy = require('./public/workspace-policy');
 const { hashPassword, verifyPassword, createOpaqueToken, hashToken, rollbackTransaction, logSecurityError } = require('./auth-security');
 const { createIpRateLimiter } = require('./request-limiter');
 const { canonicalStudentLoginUsername } = require('./generated-record-ids');
@@ -426,11 +427,12 @@ function registerAuthRoutes(app, pool) {
     }
   });
 
-  async function currentSession(req, res) {
+  async function currentSession(req, res, onIdentity) {
     const issuingLease = req.method === 'POST';
     const requestingContext = req.path === '/api/auth/offline-context';
     if (issuingLease || requestingContext) res.setHeader('Cache-Control','no-store, private');
     function respond(user, expiresAt, sessionId) {
+      if (onIdentity) return onIdentity(user);
       if (!issuingLease && !requestingContext) return res.json({ expiresAt, user });
       res.setHeader('Cache-Control','no-store, private');
       try {
@@ -494,7 +496,7 @@ function registerAuthRoutes(app, pool) {
         );
         if (!studentSession.rowCount) return res.status(401).json({ error: 'Session is invalid or expired.' });
         const student = studentSession.rows[0];
-        await pool.query('UPDATE student_sessions SET last_seen_at=NOW() WHERE session_id=$1', [student.session_id]);
+        await pool.query("UPDATE student_sessions SET last_seen_at=NOW() WHERE session_id=$1 AND (last_seen_at IS NULL OR last_seen_at < NOW() - INTERVAL '5 minutes')", [student.session_id]);
         return respond({
           userId: student.student_account_id, studentAccountId: student.student_account_id,
           studentId: student.student_id, username: student.username, displayName: student.full_name,
@@ -504,15 +506,15 @@ function registerAuthRoutes(app, pool) {
         },new Date(student.expires_at).toISOString(),student.session_id);
       }
       const row = result.rows[0];
-      await pool.query('UPDATE user_sessions SET last_seen_at=NOW() WHERE session_id=$1', [row.session_id]);
+      await pool.query("UPDATE user_sessions SET last_seen_at=NOW() WHERE session_id=$1 AND (last_seen_at IS NULL OR last_seen_at < NOW() - INTERVAL '5 minutes')", [row.session_id]);
       if (row.principal_type === 'PLATFORM') {
         if (issuingLease || requestingContext) return res.status(403).json({error:'Platform accounts are not eligible for offline authorization.'});
-        return res.json({ user: {
+        return respond({
           userId: row.platform_user_id,
           username: row.platform_username,
           displayName: row.platform_display_name,
           role: 'SUPER_ADMIN'
-        }});
+        });
       }
       return respond({
         userId: row.school_user_id,
@@ -533,9 +535,27 @@ function registerAuthRoutes(app, pool) {
       return res.status(500).json({ error: 'Session service unavailable.' });
     }
   }
-  app.get('/api/auth/me', currentSession);
-  app.post('/api/auth/offline-lease', currentSession);
-  app.get('/api/auth/offline-context', currentSession);
+  app.get('/api/auth/me', (req, res) => currentSession(req, res));
+  app.post('/api/auth/offline-lease', (req, res) => currentSession(req, res));
+  app.get('/api/auth/offline-context', (req, res) => currentSession(req, res));
+
+  // Shared HTML is an offline shell. An online request for a workspace route
+  // must first pass the same role view policy used by the staff controller.
+  app.get(['/portal.html', '/student-portal.html', '/parent-portal.html'], (req, res, next) => {
+    if (!staffCookieToken(req) && !cookieToken(req) && !bearerToken(req)) {
+      return res.redirect(302, '/portal-login.html');
+    }
+    return currentSession(req, res, user => {
+      if (user.mustChangePassword) return res.redirect(302, '/force-password-change.html');
+      const destination = workspacePolicy.destinationForRole(user.role);
+      if (destination !== req.path) return res.redirect(302, destination || '/portal-login.html');
+      if (req.path === '/portal.html' && req.query.view !== undefined &&
+          !workspacePolicy.allowedViews(user).includes(req.query.view)) {
+        return res.redirect(302, destination);
+      }
+      return next();
+    });
+  });
 
   app.post('/api/auth/logout', async (req, res) => {
     const tokens = [...new Set([bearerToken(req),staffCookieToken(req),cookieToken(req)].filter(Boolean))];

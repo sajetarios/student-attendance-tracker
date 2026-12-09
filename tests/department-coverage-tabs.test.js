@@ -27,7 +27,7 @@ test('Coverage department grouping is derived by the backend from authenticated 
 test('Other Departments remains read-only and own-department actions require server-confirmed scope', () => {
   assert.match(html, /These schedules belong to other departments[\s\S]*?only their respective Department Heads can manage assignments/);
   assert.match(portal, /const canManageRow = showingMyDepartment && row\.departmentScope === 'MY_DEPARTMENT'/);
-  assert.match(portal, /const rows = showingMyDepartment \? myRows : otherRows/);
+  assert.match(portal, /const records = showingMyDepartment \? myRows : otherRows/);
   assert.match(portal, /departmentScope !== 'MY_DEPARTMENT'/);
 });
 

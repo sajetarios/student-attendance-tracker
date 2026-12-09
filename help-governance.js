@@ -41,11 +41,13 @@ const DEPENDENCIES={
     "public/staff-leave-ui.js"
   ],
   "sf1-import": [
-    "sf1-import-routes.js", "help-feature-contracts.js"
+    "sf1-import-routes.js", "help-feature-contracts.js", "public/workspace-policy.js"
   ],
   "section": [
     "sf1-import-routes.js"
   ],
+  "monitor-class-registers": ["class-qr-routes.js", "public/class-qr-monitor.js", "public/workspace-policy.js"],
+  "collect-sf2": ["sf2-routes.js", "public/workspace-policy.js"],
   "sf2": [
     "sf2-routes.js"
   ],

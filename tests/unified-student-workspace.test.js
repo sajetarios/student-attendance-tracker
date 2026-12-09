@@ -1,4 +1,5 @@
 'use strict';
+const { allowedViews } = require('../public/workspace-policy');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {assertCachedAsset}=require('./support/asset-contract');
@@ -28,9 +29,9 @@ test('Students and Portal Accounts are a single reachable workspace with preserv
   assert.match(ui, /view === 'studentAccounts' && button.id === 'studentsNav'/);
   assert.match(ui, /sidebarView = view === 'studentAccounts' \? 'students' : view/);
   assert.match(ui, /if \(tab && allowedViewsForUser\(\).includes\(tab.dataset.studentTab\)\)/);
-  assert.match(ui, /SCHOOL_ADMIN'\) return \['dashboard', 'students', 'studentAccounts'/);
-  assert.match(ui, /views.push\('students', 'studentAccounts', 'classAttendance'\)/);
-  assert.match(ui, /DEPARTMENT_HEAD'\) return \['dashboard', 'planner', 'students', 'teachers', 'schedules', 'sf2', 'ecr', 'officialBusiness', 'myGateAttendance', 'lunchQrAdmin'\]/);
+  assert.ok(['students', 'studentAccounts'].every(view => allowedViews({ role: 'SCHOOL_ADMIN' }).includes(view)));
+  assert.ok(['students', 'studentAccounts', 'classAttendance'].every(view => allowedViews({role:'TEACHER',teacherDesignations:['CLASS_ADVISER']}).includes(view)));
+  assert.ok(allowedViews({role:'DEPARTMENT_HEAD'}).includes('students'));
 });
 
 test('One Students sidebar destination, with role-specific labels and no admin account shortcut', () => {

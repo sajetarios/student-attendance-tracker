@@ -76,6 +76,9 @@ async function main() {
   const schoolCode = 'PWUOF_' + tag.toUpperCase();
   const password = 'OfflineTest!Password123';
   const passwordHash = await hashPassword(password);
+  const platformUsername = 'pw_platform_' + tag;
+  await pool.query('INSERT INTO platform_users(username, display_name, password_hash) VALUES($1,$2,$3)',
+    [platformUsername, 'Workspace test platform admin', passwordHash]);
   const today = manilaDate();
   const weekday = new Date(today + 'T00:00:00Z').getUTCDay();
 
@@ -110,6 +113,11 @@ async function main() {
   const teacher = await mkStaff('TEACHER', 'pw_teacher_' + tag);
   const gatekeeper = await mkStaff('GATE_KEEPER', 'pw_gate_' + tag);
   const parent = await mkStaff('PARENT', 'pw_parent_' + tag);
+
+  const adminOb = (await pool.query(`INSERT INTO staff_official_business_requests
+    (school_id,staff_user_id,department_id,purpose,destination,starts_at,ends_at,status)
+    VALUES($1,$2,$3,'Synthetic personal OB','School division office',NOW()+interval '60 days',NOW()+interval '60 days 1 hour','PENDING_ADMIN')
+    RETURNING request_id`,[schoolId,schoolAdmin.userId,deptId])).rows[0].request_id;
 
   // Enroll student with "Grade 7" while Period uses "7" to prove normalized grade matching works end-to-end!
   const studentId = 'PWSTU-' + tag;
@@ -370,6 +378,19 @@ async function main() {
         // Wait for document to become visible (session-guard revealed native portal)
         await onlinePage.waitForFunction(() => document.documentElement.style.visibility !== 'hidden', null, { timeout: 15000 });
 
+        const helpTopics = require('../public/attendigo-help-topics');
+        const ownWorkspace = helpTopics.forRole(roleName).find(topic => topic.workspace);
+        await onlinePage.locator('#attendigoHelpScreenLauncher').waitFor({ state: 'attached', timeout: 15000 });
+        const guidePolicy = await onlinePage.evaluate(async () => {
+          const response = await fetch('/api/help/config', { cache: 'no-store' });
+          return { status: response.status, ...(await response.json()) };
+        });
+        assert.equal(guidePolicy.status, 200, roleName + ' help policy authentication');
+        assert.equal(guidePolicy.revision, helpTopics.revision, roleName + ' help catalog revision');
+        const workspaceIds = guidePolicy.activeIds.filter(id => id.startsWith('workspace-'));
+        assert.deepEqual(workspaceIds, [ownWorkspace.id], roleName + ' only receives its own workspace tour');
+        if (roleName === 'STUDENT' || roleName === 'PARENT') assert.equal(guidePolicy.aiEnabled, false);
+
         // Check each authenticated role, not just the final Gatekeeper session.
         if (process.env.ATTENDIGO_UI_LAYOUT_AUDIT === '1') {
           const layoutAudit=require('./support/responsive-portal-geometry.cjs');
@@ -405,7 +426,13 @@ async function main() {
         assert.equal(liveOfflineSig.hasLockNotice, false, roleName + ' live offline must NOT lock an already-verified session');
         assert.equal(liveOfflineSig.syncCenterVisible, true, roleName + ' Sync Center must remain visible offline');
         assert.equal(liveOfflineSig.schoolTitle, onlineSig.schoolTitle, roleName + ' school branding title must remain identical');
-        assert.equal(liveOfflineSig.sidebarCount, onlineSig.sidebarCount, roleName + ' navigation count must remain identical');
+        if (roleName === 'SCHOOL_ADMIN') {
+          assert.equal(await onlinePage.locator('#classQrAdminMonitorNav').isVisible(), false);
+          assert.equal(await onlinePage.locator('#academicAdminNav').isVisible(), false);
+          assert.equal(await onlinePage.locator('#adminOverviewStudents').textContent(), 'Offline');
+        } else {
+          assert.equal(liveOfflineSig.sidebarCount, onlineSig.sidebarCount, roleName + ' navigation count must remain identical');
+        }
         assert.ok(Math.abs(liveOfflineSig.scrollY - onlineSig.scrollY) <= 4, roleName + ` scroll position must remain preserved (before=${onlineSig.scrollY}, after=${liveOfflineSig.scrollY})`);
         assert.equal(await onlinePage.evaluate(() => window.__offlineInPageProbe), 'original-native-document',
           roleName + ' must retain the exact original document across offline/standby transitions');
@@ -431,7 +458,7 @@ async function main() {
         if (onlineSig.schoolTitle) {
           assert.equal(coldSig.schoolTitle, onlineSig.schoolTitle, roleName + ' cold reopen must preserve school title');
         }
-        if (onlineSig.sidebarCount > 0) {
+        if (onlineSig.sidebarCount > 0 && roleName !== 'SCHOOL_ADMIN') {
           assert.equal(coldSig.sidebarCount, onlineSig.sidebarCount, roleName + ' cold reopen must preserve native navigation items');
         }
 
@@ -470,11 +497,94 @@ async function main() {
     }
 
     // 1. SCHOOL_ADMIN (native /portal.html)
+    const platformContext = await browser.newContext({ ignoreHTTPSErrors: useTls });
+    try {
+      const platformPage = await platformContext.newPage();
+      await platformPage.goto(origin + '/portal-login.html?mode=platform');
+      await platformPage.fill('#username', platformUsername);
+      await platformPage.fill('#password', password);
+      await platformPage.click('#signInButton');
+      await platformPage.locator('#platformWorkspace').waitFor({state:'visible'});
+      await platformPage.locator('#platformSchoolCount').waitFor({state:'visible'});
+      await platformPage.locator('#attendigoHelpScreenLauncher').waitFor({state:'attached',timeout:15000});
+      const guideResponse = await platformPage.request.get(origin + '/api/platform/help/config');
+      assert.equal(guideResponse.status(), 200);
+      const guidePolicy = await guideResponse.json();
+      assert.deepEqual(guidePolicy.activeIds, ['workspace-platform']);
+      assert.equal(guidePolicy.aiEnabled, false);
+      assert.equal((await platformPage.request.get(origin + '/api/help/config')).status(), 401);
+      assert.equal((await platformPage.request.get(origin + '/api/school-years/active-enrollment')).status(), 401);
+      const forbidden = await platformPage.request.get(origin + '/portal.html?view=classroomToolkit', {maxRedirects:0});
+      assert.equal(forbidden.status(), 302);
+      assert.equal(forbidden.headers().location, '/portal.html');
+      console.log(engineName + ' authenticated Super Admin platform and school boundary passed');
+    } finally {
+      await platformContext.close();
+    }
+
     const adminRun = await testRoleSeamlessOfflineFlow({
       roleName: 'SCHOOL_ADMIN',
       username: schoolAdmin.username,
       expectedPath: '/portal.html',
+      waitExtraOnline: async page => {
+        await page.waitForFunction(() => document.getElementById('adminOverviewStudents').textContent === '1');
+        await page.waitForFunction(() => document.getElementById('adminScheduledCount').textContent === '2');
+        const schedule = await (await page.request.get(origin + '/api/class-qr/today')).json();
+        const notDue = schedule.classes.filter(period => period.registerStatus === 'NOT_DUE').length;
+        assert.equal(await page.locator('#adminNotDueCount').textContent(), String(notDue));
+        assert.equal(await page.locator('#schedulesNav .nav-label').textContent(), 'School Timetable');
+        const obApi = origin + '/api/staff-attendance/official-business';
+        const personalOb = await page.request.get(obApi + '?scope=department');
+        assert.equal(personalOb.status(), 200);
+        const payload = await personalOb.json();
+        assert.equal(payload.requests.length, 1);
+        assert.equal(payload.requests[0].requestId, adminOb);
+        assert.equal(Object.hasOwn(payload.requests[0], 'coverageSummary'), false);
+        assert.equal(Object.hasOwn(payload.summary, 'coverageRequired'), false);
+        assert.equal((await page.request.get(obApi + '/' + adminOb + '/coverage')).status(), 403);
+        assert.equal((await page.request.get(origin + '/api/gate/my-activity')).status(), 403);
+        await page.locator('#myGateAttendanceNav').evaluate(node => node.click());
+        await page.locator('#obList').getByText('Synthetic personal OB', {exact:true}).waitFor({state:'visible'});
+        assert.equal(await page.locator('#obSummaryGrid [data-ob-filter="coverage_required"]').count(), 0);
+        await page.locator('#dashboardNav').evaluate(node => node.click());
+        assert.equal(await page.locator('#adminSardoDisclosure').isVisible(), true);
+        const sardo = await page.request.get(origin + '/api/sardo');
+        assert.equal(sardo.status(), 200);
+        assert.match(sardo.headers()['cache-control'], /no-store/);
+        const followup = await page.request.post(origin + '/api/sardo/followup', { data: {} });
+        assert.equal(followup.status(), 403);
+        await page.locator('#adminDashboardCard a[href*="attendance=NOT_DUE"]').click();
+        await page.waitForFunction(() => document.getElementById('message').dataset.state === 'success');
+        assert.equal(await page.locator('#classQrAttendanceFilter').inputValue(), 'NOT_DUE');
+        assert.equal(await page.locator('#classRows tr:has(.class-qr-status)').count(), notDue);
+        await page.locator('#dashboardNav').click();
+        const yearResponse = await page.request.get(origin + '/api/school-years/active-enrollment');
+        assert.deepEqual((await yearResponse.json()).enrollment, {schoolYearId:syId,label:'2026-2027-' + tag,enrolled:1});
+        const forbidden = await page.request.get(origin + '/portal.html?view=classroomToolkit', {maxRedirects:0});
+        assert.equal(forbidden.status(), 302);
+        assert.equal(forbidden.headers().location, '/portal.html');
+        for (const id of ['classroomToolkitNav', 'plannerNav', 'classAttendanceNav', 'ecrNav', 'sf9Nav', 'teacherLunchQrNav']) {
+          assert.equal(await page.locator('#' + id).isVisible(), false, id + ' must be hidden for School Admin');
+        }
+        const monitor = '/portal.html?view=classQrMonitor&attendance=SCHEDULED';
+        assert.equal((await page.request.get(origin + monitor, {maxRedirects:0})).status(), 200);
+        await page.locator('#adminDashboardCard a[href*="attendance=SCHEDULED"]').click();
+        assert.equal(new URL(page.url()).searchParams.get('attendance'), 'SCHEDULED');
+        await page.waitForFunction(() => document.getElementById('message').dataset.state === 'success');
+        assert.equal(await page.locator('#classQrAttendanceFilter').inputValue(), 'SCHEDULED');
+        assert.equal(await page.locator('#classRows tr').count(), 2);
+        await page.locator('#dashboardNav').click();
+        await page.locator('#adminEnrollmentLink').click();
+        await page.waitForFunction(expected => document.getElementById('academicEnrollmentRows').textContent.includes(expected), studentId);
+        assert.equal(await page.locator('#academicEnrollmentStatus').inputValue(), 'ENROLLED');
+        await page.locator('#dashboardNav').click();
+        await page.waitForFunction(() => document.getElementById('adminOverviewStudents').textContent === '1');
+      },
       afterColdOffline: async page => {
+        assert.equal(await page.locator('#classQrAdminMonitorNav').isVisible(), false);
+        assert.equal(await page.locator('#adminOverviewStudents').textContent(), 'Offline');
+        assert.equal(await page.locator('#adminNotDueCount').textContent(), 'Offline');
+        assert.equal(await page.locator('#adminSardoStatus').textContent(), 'Offline');
         const title = await page.locator('#schoolTitle').textContent();
         assert.match(title, /Playwright Offline High School/);
         assert.equal((await page.locator('#statStudents').textContent()).trim(), '1', 'School Admin offline snapshot must show activeStudents = 1');
@@ -488,6 +598,12 @@ async function main() {
       roleName: 'DEPARTMENT_HEAD',
       username: deptHead.username,
       expectedPath: '/portal.html',
+      waitExtraOnline: async page => {
+        await page.waitForFunction(() => /^\d+$/.test(document.getElementById('dhUncoveredClasses').textContent));
+        await page.locator('[data-dh-coverage-filter="UNCOVERED"]').click();
+        assert.equal(await page.locator('#departmentCoverageFilter').inputValue(), 'UNCOVERED');
+        assert.equal((await page.request.get(origin + '/api/sardo')).status(), 200);
+      },
       afterColdOffline: async page => {
         const title = await page.locator('#schoolTitle').textContent();
         assert.match(title, /Playwright Offline High School/);
@@ -660,6 +776,12 @@ async function main() {
       roleName: 'GATE_KEEPER',
       username: gatekeeper.username,
       expectedPath: '/portal.html',
+      waitExtraOnline: async page => {
+        const own = await page.request.get(origin + '/api/gate/my-activity?actorId=' + schoolAdmin.userId);
+        assert.equal(own.status(), 200);
+        assert.deepEqual(await own.json(), {schoolDate:today,learnerMovements:0,staffMovements:0});
+        await page.waitForFunction(() => document.getElementById('gateShiftStatus')?.textContent.includes('No accepted movements'));
+      },
       afterColdOffline: async page => {
         await page.locator('#nativeGateOfflineBadge').waitFor({ state: 'visible', timeout: 10000 });
         await page.fill('#nativeGateOfflineBadge', 'JHS:' + studentQr);

@@ -91,24 +91,6 @@
   // button; the new header is a compact date/title line, not a second banner.
   const heading=$('axStaffDashboardDescription');if(heading)heading.textContent='Your classes, attendance and school updates.';
  }
- function connectAdminOperations(layout){
-  const links=$('adminOperationsLinks'),nav=layout.querySelector('.side-nav');
-  if(!links||!nav||links.dataset.observed)return;
-  links.dataset.observed='true';
-  const available=target=>target&&nav.contains(target)&&!target.hidden&&
-   !target.closest('.nav-group[hidden],[inert],[aria-hidden="true"]')&&target.getAttribute('aria-disabled')!=='true';
-  const buttons=[...links.querySelectorAll('[data-admin-nav]')];
-  const refresh=()=>{
-   for(const button of buttons)button.hidden=!available($(button.dataset.adminNav));
-   links.hidden=buttons.every(button=>button.hidden);
-  };
-  for(const button of buttons)button.addEventListener('click',()=>{
-   const target=$(button.dataset.adminNav);
-   if(layout.getAttribute('data-attendigo-role')==='SCHOOL_ADMIN'&&available(target))target.click();
-  });
-  new MutationObserver(refresh).observe(nav,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','inert','aria-hidden','aria-disabled']});
-  refresh();
- }
  function init(user){
   const role=user?.role,config=roles[role],layout=document.querySelector('.portal-layout');
   if(!config||!layout||layout.getAttribute('data-attendigo-role')!==role)return;
@@ -122,7 +104,6 @@
   const card=$(config.first),intro=$('axStaffDashboardIntro');
   if(card&&intro&&card.parentElement===intro.parentElement&&intro.nextElementSibling!==card)intro.after(card);
   makeDock(layout,role);
-  if(role==='SCHOOL_ADMIN')connectAdminOperations(layout);
   addAdvisory(role);
   if(role==='TEACHER'){addTeachingProgress();arrangeTeachingDay();}
   if(role==='GATE_KEEPER'){

@@ -21,16 +21,18 @@ function createGuardHarness() {
     addEventListener: (name, fn) => listeners.set('document:' + name, fn)
   };
   const redirects = [];
+  let reloads = 0;
   const win = {
-    location: { replace: url => redirects.push(url) },
+    location: { replace: url => redirects.push(url), reload: () => { reloads++; } },
     addEventListener: (name, fn) => listeners.set('window:' + name, fn)
   };
+  let user = {role:'DEPARTMENT_HEAD', userId:'test-user', schoolId:'test-school', departmentId:'science'};
   let responses = 0;
   let postpone = null;
   const fetch = async () => {
     responses += 1;
     if (postpone) await postpone;
-    return { ok: true, status: 200, json: async () => ({ user: { role: 'DEPARTMENT_HEAD' } }) };
+    return { ok: true, status: 200, json: async () => ({ user }) };
   };
   vm.runInNewContext(guardSource, {
     document: doc, window: win, fetch,
@@ -40,7 +42,7 @@ function createGuardHarness() {
     }
   });
   const emit = (name, arg = {}) => listeners.get(name)(arg);
-  return { doc, emit, redirects, session, get requests() { return responses; }, delay: promise => { postpone = promise; } };
+  return { doc, emit, redirects, session, get reloads() { return reloads; }, get requests() { return responses; }, changeScope: patch => { user = {...user,...patch}; }, delay: promise => { postpone = promise; } };
 }
 
 test('role switching does not reveal a generic admin dashboard before department navigation is ready', async () => {
@@ -73,6 +75,24 @@ test('history-restored dashboard is hidden and redirected when an account has lo
   h.emit('window:pageshow', { persisted: true });
   assert.equal(h.doc.documentElement.style.visibility, 'hidden');
   assert.deepEqual(h.redirects, ['/portal-login.html']);
+});
+
+test('focus revalidation blanks the prior workspace when an existing account loses its scope', async () => {
+  for (const patch of [
+    {role:'TEACHER'},
+    {departmentId:'math'},
+    {schoolId:'other-school'}
+  ]) {
+    const h = createGuardHarness();
+    h.emit('window:pageshow');
+    await new Promise(resolve => setImmediate(resolve));
+    h.emit('document:attendigo:portal-ready');
+    h.changeScope(patch);
+    h.emit('document:visibilitychange');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(h.doc.documentElement.style.visibility, 'hidden');
+    assert.equal(h.reloads, 1);
+  }
 });
 
 test('school header is not resized by a scroll listener', () => {

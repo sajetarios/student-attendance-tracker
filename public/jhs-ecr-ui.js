@@ -936,7 +936,7 @@ async function mountEcr(reportOnly=false){
 
      if(singleCategory==='LEARNING_INTERVENTION'){
       if(!subjId){
-       shell.append(el('p','This Learning Intervention schedule is missing a linked catalog subject ID. Ask the School Admin to link it in Class Schedules before recording progress.'));
+       shell.append(el('p','This Learning Intervention schedule is missing a linked catalog subject ID. Ask the School Admin to link it in School Timetable before recording progress.'));
        return;
       }
       if(isOfflineNow()){
@@ -1140,7 +1140,7 @@ async function mountEcr(reportOnly=false){
 
      if(singleCategory==='GUIDANCE_PROGRAM'){
       if(!subjId){
-       shell.append(el('p','This Homeroom Guidance schedule is missing a linked catalog subject ID. Ask the School Admin to link it in Class Schedules first.'));
+       shell.append(el('p','This Homeroom Guidance schedule is missing a linked catalog subject ID. Ask the School Admin to link it in School Timetable first.'));
        return;
       }
       if(isOfflineNow()){

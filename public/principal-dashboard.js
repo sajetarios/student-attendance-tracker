@@ -165,31 +165,38 @@
   const path=document.createElementNS(ns,'path');path.setAttribute('d',principalIconPaths[key]||principalIconPaths.alert);
   svg.append(path);holder.append(svg);return holder;
  }
- function addAttention(host,title,details,count,target,icon){
+ function addAttention(host,title,details,count,target,icon,focus){
   const item=make('div','attention-item');
   const mark=principalIcon('mark',({'!':'alert','⌖':'pin','▤':'calendar','◷':'clock'})[icon]||'alert');
   const label=make('span');
   label.append(make('strong',null,title),make('small',null,details));
-  item.append(mark,label,make('b',null,fmt(count)));
+  item.append(mark,label,make('b',null,count==null?'Open':fmt(count)));
   host.append(item);
   if(target){
    item.tabIndex=0;item.setAttribute('role','button');
    item.setAttribute('aria-label',title+'; open '+target);
-   item.addEventListener('click',()=>switchSection(target));
-   item.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();switchSection(target);}});
+   const open=()=>{switchSection(target);focus?.();};
+   item.addEventListener('click',open);
+   item.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}});
   }
  }
  function renderAttention(data){
   const host=$('attentionList');host.replaceChildren();
   const m=data.metrics||{},loc=data.locationSetup||{};
-  addAttention(host,'DTR events pending verification','Selected school date · not part of certified Form 48',m.pendingDtrSlots,'staff','!');
+  addAttention(host,'DTR slots awaiting verification','Selected report date and department filter',m.pendingDtrSlots,'staff','!',()=>{
+   $('staffStatus').value='pending';$('staffSearch').value='';renderStaff();
+  });
+  addAttention(host,'Official Business decisions','Open the school-wide Principal authorization queue',
+   null,'priorities','▤',()=>{
+    selectObApprovalScope('pending_authorization');$('principalObCenter')?.scrollIntoView({block:'start'});
+   });
   // Never escalate routine leave or OB workflow stages as Principal alerts.
   if(classImpact&&(classImpact.limited||numeric(classImpact.unresolvedCount)>0))
    addAttention(host,'Classes without recorded coverage',
     'Approved leave/OB · substitute or schedule adjustment not yet documented',
     classImpact.limited?(classImpact.atLeast||classImpact.cases?.length||0):classImpact.unresolvedCount,
-    'priorities','!');
-  addAttention(host,'Department locations awaiting approval','Pending QR location configuration',loc.pending,'priorities','⌖');
+    'priorities','!',()=>$('principalClassImpactTitle')?.scrollIntoView({block:'start'}));
+  addAttention(host,'Department locations awaiting approval','Pending QR location configuration',loc.pending,'departments','⌖');
  }
  function departmentCard(dep){
   const btn=make('button','dept-card');btn.type='button';
@@ -1051,7 +1058,7 @@
    const message='No approved leave/OB class periods without recorded coverage from '+
     data.fromDate+' through '+data.throughDate+'.';
    scope.textContent=message;
-   overview.textContent='No uncovered class periods found in the recorded timetable for the next seven days.';
+   overview.textContent='No uncovered class periods from '+data.fromDate+' through '+data.throughDate+'.';
    detail.append(make('div','principal-class-covered','No unresolved class coverage was found. Department-managed requests do not generate a Principal alert.'));
   }else{
    scope.textContent='Only approved leave/OB periods without recorded substitutes or valid timetable adjustments are shown. '+
@@ -1125,7 +1132,7 @@
      impacted?'Department has not yet recorded substitute coverage for the flagged classes.':
       'No unresolved class coverage is recorded. Resolved departmental actions stay off the Principal alert list.',
     action:'Inspect class coverage',kind:!classImpact?'neutral':impacted?'attention':'stable',
-    click:()=>switchSection('priorities')
+    click:()=>{switchSection('priorities');$('principalClassImpactTitle')?.scrollIntoView({block:'start'});}
    },
    {
     icon:'clock',name:'Attendance evidence',value:fmt(pendingDtr)+' pending',
@@ -1289,6 +1296,9 @@
   }catch(error){
    if(error.name==='AbortError'||current!==sequence)return;
    latest=null;
+   $('attentionList').replaceChildren(make('p','source-note','Current review counts are unavailable.'));
+   $('briefingActions').replaceChildren();
+   $('briefingSummary').textContent='School records could not be verified.';
    $('earlyArrivalsList').replaceChildren(make('p','source-note','Early-arrival records are currently unavailable; no recognition can be verified.'));
    $('earlyArrivalsCount').textContent='Unavailable';
    $('principalWatchNomineeList').replaceChildren(make('p','source-note','Watch nomination records are unavailable; no candidate can be verified.'));
@@ -1938,7 +1948,14 @@
   $('personalDate').addEventListener('change',()=>void loadPersonal());
   document.addEventListener('visibilitychange',()=>{if(document.hidden)hideBadge();});
   $('reportDate').value=today;$('reportDate').max=today;$('reportDate').min=minDate;
-  document.querySelectorAll('[data-jump]').forEach(b=>b.addEventListener('click',()=>switchSection(b.dataset.jump)));
+  document.querySelectorAll('[data-jump]').forEach(b=>b.addEventListener('click',()=>{
+   switchSection(b.dataset.jump);
+   if(b.dataset.principalStaffFilter){
+    $('staffStatus').value=b.dataset.principalStaffFilter;
+    $('staffSearch').value='';renderStaff();
+   }
+   if(b.dataset.principalFocus)$(b.dataset.principalFocus)?.scrollIntoView({block:'start'});
+  }));
   for(const b of buttons)b.addEventListener('click',()=>switchSection(b.dataset.section));
   for(const id of ['principalMyWorkspace','principalMore']){
    $(id).addEventListener('change',()=>{if(sectionMap[$(id).value])switchSection($(id).value);});

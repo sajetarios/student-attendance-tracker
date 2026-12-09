@@ -1,4 +1,5 @@
 'use strict';
+const { allowedViews } = require('../public/workspace-policy');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -87,7 +88,7 @@ test('School Admin dashboard must fetch the real school roster, not an empty pla
   assert.doesNotMatch(source,/isSchoolAdmin\s*\?\s*Promise\.resolve\(\{ students: \[\] \}\)/);
   assert.match(source,/const roster = await api\(isSchoolAdmin \? '\/api\/students\?includeInactive=true' : '\/api\/students'\)/);
   assert.match(source,/\$\('showStudentPortalHelp'\)\?\.addEventListener\('click', \(\) => \{[\s\S]*?setView\('studentAccounts'\)/);
-  assert.match(source,/SCHOOL_ADMIN'\) return \['dashboard', 'students', 'studentAccounts'/);
+  assert.ok(['students', 'studentAccounts'].every(view => allowedViews({ role: 'SCHOOL_ADMIN' }).includes(view)));
 });
 
 test('Student roster route and account directory retain school-specific access checks',()=>{

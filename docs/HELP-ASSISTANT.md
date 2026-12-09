@@ -1,10 +1,11 @@
-# Attendigo Guide — staff in-app help
+# Attendigo Guide
 
-## What teachers see
-The floating **✦ Ask Attendigo** button is available after a staff member
-authenticates in the main portal. The responsive chat guides staff through
-class attendance, QR scanning, Form 48 DTR, leave, Official Business,
-SF1/SF2, rosters, sections and timetables.
+## Find help in your portal
+
+**Ask Attendigo** and **Guide me on my screen** are available from Help &
+Support after sign-in. The main portal uses the sidebar. The Principal,
+Student and Parent portals place both entries near their navigation.
+Each portal has a reviewed walkthrough for its primary workspace.
 
 - Questions may be typed in English or Filipino.
 - In browsers supporting SpeechRecognition, the user may press the microphone
@@ -79,11 +80,11 @@ If a target is unavailable, the guide states that instead of guessing. The
 guide hides in Classroom Toolkit Focus Mode. No live user screenshots,
 field values or records are collected or sent to AI.
 
-The first release supports real multi-step anchors for personal DTR, class
-attendance, SF2, student Portal Accounts, Lunch QR and three Classroom
-Toolkit tools. Remaining approved topics have guided navigation and written
-steps. Existing voice and offline catalog are retained. Student/parent
-portal integration, screenshot assets and Super Admin editing remain follow-ups.
+The catalog contains multi-step anchors for personal DTR, class attendance,
+SF2, student Portal Accounts, Lunch QR and three Classroom Toolkit tools.
+Guide availability depends on review status for the current release and the
+signed-in account's permissions. Use Help Intelligence Center to review the
+catalog and publish revised walkthroughs.
 
 For optional Cloudflare AI, set these server-side production secrets:
 - ATTENDIGO_HELP_AI_PROVIDER=cloudflare
@@ -119,16 +120,13 @@ fallback is used when Cloudflare is selected; provider account limits still
 determine billing. Existing OpenAI credentials may be selected explicitly.
 No credentials are accepted in the browser.
 
-Offline help uses the last verified policy in the open staff session for up
-to one hour; it cannot learn remote retirement while disconnected. A fresh
-offline session must reconnect before using role-specific guides. When the
-catalog revision differs, online answers are withheld until reload.
-Historical/retired guide bodies, screenshot authoring, unrestricted AI
-generation, full semantic change discovery and student/parent portal
-integration are not implemented. Developers must review the source and
-update the reviewed manifest when publishing revised guides; do not regenerate
-it merely to silence validation. The Super Admin can approve a structurally
-valid current guide after checking the real UI and permissions.
+Offline help uses the last verified school-account policy in the current tab
+for up to one hour. Remote retirement takes effect when the tab reconnects.
+A fresh offline session must reconnect before using role-specific guides.
+A catalog revision mismatch requires reloading Attendigo. Developers review
+the exact source and update the reviewed manifest when publishing changed
+guides. A Super Admin can approve a structurally valid guide after checking
+its controls and role permissions.
 
 
 ## Consolidated walkthrough recovery (2026-12-09)
@@ -154,3 +152,18 @@ are cached. An online rejection, revision mismatch or offline-authorization
 expiry clears it. Offline guidance cannot learn about remote retirement until
 reconnection. Fresh sessions without a valid cache must reconnect. Browser
 and device acceptance, and review of remaining topics, remain release gates.
+
+## Workspace walkthroughs in the coordinated candidate
+
+Super Admin, School Admin, Principal, Department Head, Teacher, Gatekeeper,
+Student and Parent share one Help Guide runtime, catalog and review policy.
+The workspace review binds each guide's opening tags and instructions to the
+role checks and runtime. A changed contract requires review. The School Admin
+walkthrough follows the existing Needs review, Today's class attendance, and
+active-year enrollment controls. Principal SDO coordination uses the existing
+Administrative Requests menu.
+
+Super Admin help uses the platform session and requires a connection. Student
+and Parent guides use built-in instructions with AI disabled. Local guidance
+for a verified school account is limited to the same account, school and role,
+and to the expiry of its verified offline lease.

@@ -17,12 +17,12 @@ test('role-based hidden navigation wins against expanded and collapsed display o
   assert.match(html, /attendigo-sidebar-adaptive\.css\?v=20/);
 });
 
-test('School Admin keeps administration menus, not the teacher-only class attendance or SF2', () => {
+test('School Admin keeps administration menus, with collection separated from classroom preparation', () => {
   assert.match(portal, /\$\('classAttendanceNav'\)\.hidden = !\(teacher && \(subjectTeacher \|\| classAdviser\)\)/);
-  assert.match(portal, /\$\('sf2Nav'\)\.hidden = admin \|\| gateKeeper/);
+  assert.match(portal, /\$\('sf2PreparationCard'\)\.hidden = admin/);
   assert.match(portal, /\$\('myGateAttendanceNav'\)\.hidden = !\(teacher \|\| admin \|\| departmentHead\)/);
-  assert.match(portal, /relocate\('myGateAttendanceNav', 'attendanceManagement'\)/);
-  assert.match(portal, /\$\('myGateAttendanceNav'\)\.querySelector\('\.nav-label'\)\.textContent = departmentHead \? 'My Attendance \/ DTR' : 'Gate Attendance & DTR'/);
+  assert.match(portal, /relocate\('myGateAttendanceNav', 'personalAttendance'\)/);
+  assert.match(portal, /\$\('myGateAttendanceNav'\)\.querySelector\('\.nav-label'\)\.textContent = admin \? 'Personal Attendance & DTR' : departmentHead \? 'My Attendance \/ DTR' : 'Gate Attendance & DTR'/);
   assert.match(portal, /role === 'SCHOOL_ADMIN'[\s\S]*?'myGateAttendance'/);
 });
 
