@@ -1269,12 +1269,12 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         if (inserted.rowCount) {
           checkedInAt = inserted.rows[0].checked_in_at;
           const eventId = crypto.randomUUID();
-          await client.query(
+          const event = await client.query(
             `INSERT INTO attendance_events
                (event_id, school_id, device_id, student_id, attendance_scope, period_id, event_type,
                 occurred_at_device, school_date, late, sync_status, metadata)
              VALUES($1,$2,'OFFLINE_CLASS_QR',$3,'CLASS',$4,'TIME_IN',$5,$6::date,$7,'ACCEPTED',$8::jsonb)
-             ON CONFLICT DO NOTHING`,
+             ON CONFLICT DO NOTHING RETURNING event_id`,
             [
               eventId, req.auth.schoolId, req.auth.studentId, grant.periodId,
               new Date(token.issuedAt), grant.schoolDate, attendanceStatus === 'LATE',
@@ -1288,6 +1288,13 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
               })
             ]
           );
+          if (!event.rowCount) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({
+              error: 'A different attendance entry already exists. Show this pending scan to your teacher for review.',
+              code: 'POLICY_CONFLICT'
+            });
+          }
         } else {
           outcome = 'DUPLICATE';
         }

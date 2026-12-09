@@ -19,6 +19,7 @@ Required operator-managed secrets, supplied through a secure scheduler or secret
 - `ATTENDIGO_PRIMARY_DATABASE=supabase`
 - `ATTENDIGO_BACKUP_KEY_BASE64` — 32 random bytes base64-encoded. Store separately from the archived files; losing this key makes backups unreadable.
 - `ATTENDIGO_BACKUP_SIGNED_PUT_URL` — newly generated HTTPS pre-signed PUT URL for a **private, independent** object store. This URL can expire and must be regenerated for each scheduled run.
+- `ATTENDIGO_BACKUP_SIGNED_GET_URL` — an independently signed HTTPS read URL for the same private object. Automate rotation of both URLs with the storage provider before relying on the schedule.
 - PostgreSQL client compatible with the source database major version.
 
 Run from a secure, isolated backup worker, **not** the Render Free web process:
@@ -32,8 +33,8 @@ The script verifies the PostgreSQL custom-format archive, encrypts it with AES-2
 Recommended retention policy (subject to the school's privacy policy): at least seven daily protected snapshots and four weekly snapshots; alert on any missing or failed job. Check available storage and ongoing costs. Never put the encryption key in the same storage bucket as the encrypted backup.
 
 **Automated scheduling & retention (`.github/workflows/production-encrypted-backup.yml`):**
-- Runs daily at `19:00 UTC` (`03:00 Asia/Manila`) once repository variable `ENABLE_SCHEDULED_PRODUCTION_BACKUP=true` and operator secrets (`SUPABASE_DATABASE_URL`, `ATTENDIGO_BACKUP_KEY_BASE64`, `ATTENDIGO_BACKUP_SIGNED_PUT_URL`) are configured in GitHub Actions Secrets, and supports manual `workflow_dispatch`.
-- Executes `scripts/verified-database-backup.js backup` (AES-256-GCM encrypted custom dump uploaded to private offsite storage), immediately restores into an isolated PostgreSQL 17 `attendigo_restore_test` container, verifies durable SF2 SHA-256 checksums, runs aggregate-only `scripts/reconcile-academic-subjects.sql` (no PII logged), and shreds local temporary files.
+- Runs daily at `03:00 Asia/Manila` once repository variable `ENABLE_SCHEDULED_PRODUCTION_BACKUP=true` and all four production backup secrets are present. GitHub schedules run from the repository default branch. Verify that it contains the same recovery workflow before relying on the schedule. The workflow also supports manual `workflow_dispatch`.
+- Encrypts and uploads the custom dump, retrieves it through the matching independent signed URL, verifies its SHA-256 digest, and restores the retrieved bytes into disposable PostgreSQL 17 using authenticated decryption. It validates durable SF2 checksums and sizes in the database, runs aggregate-only academic subject reconciliation, and removes local encrypted files. Failed steps annotate the run with the failed recovery stage. The reported duration covers stored-object readback through database validation.
 - **Current external dependency:** Operator-managed off-site storage bucket with lifecycle retention (at least 7 daily + 4 weekly snapshots), separate key custody, and GitHub Actions Secrets provisioning are required to activate live scheduled backups. Until a real production snapshot is captured and restored into an isolated `_restore_test` database, live production recovery remains an operator-owned prerequisite.
 
 ## 3. Restore rehearsal

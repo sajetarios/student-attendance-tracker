@@ -36,10 +36,20 @@ window.attendigoStaffIdentity.then(user=>{
  const status=el('div',null,'rh-status'),statusCopy=el('div',null,'rh-status-copy'),statusLine=el('div',null,'rh-status-line'),dot=el('span',null,'rh-dot'),statusText=el('span','Waiting for evidence'),statusTime=el('small','No sample loaded');
  dot.setAttribute('aria-hidden','true');statusLine.append(dot,statusText);statusCopy.append(statusLine,statusTime);
  const autoLabel=el('label',null,'rh-auto'),auto=el('input');auto.type='checkbox';auto.checked=true;autoLabel.append(auto,el('span','Auto-refresh every 60 seconds'));status.append(statusCopy,autoLabel);holder.before(status);
- let samples=[],sampleScope='',metric='averageApiMs',lastSampleTime=null,metricChosen=false,rangeHours=24;
- const metricOptions=[['averageApiMs','Average API latency','ms'],['dbLatencyMs','Database probe','ms'],['requests','API requests',''],['errors','API 5xx responses',''],['slow','Slow API responses','']];
+ let samples=[],sampleScope='',metric='apiP95UpperMs',lastSampleTime=null,metricChosen=false,rangeHours=24;
+ const metricOptions=[
+  ['apiP95UpperMs','API p95 upper bound','ms'],['apiP50UpperMs','API p50 upper bound','ms'],
+  ['apiP99UpperMs','API p99 upper bound','ms'],['averageApiMs','Average API latency','ms'],
+  ['dbLatencyMs','Database probe','ms'],['requests','API requests',''],
+  ['errors','API 5xx responses',''],['slow','Slow API responses','']
+ ];
  const number=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))&&Number(v)>=0?Number(v):null;
  const displayNumber=v=>number(v)===null?'Not verified':new Intl.NumberFormat('en-PH',{maximumFractionDigits:1}).format(v);
+ function apiLatency(app,key){
+  const bound=number(app?.[key]);
+  if(bound!==null)return '≤ '+displayNumber(bound)+' ms';
+  return app?.latencySamples>0&&app?.apiLatencyOverflow>0?'Above the measured range':'Unavailable';
+ }
  const visible=()=>!panel.hidden&&panel.getClientRects().length>0&&!document.hidden;
  function setState(state,label,stamp){dot.dataset.state=state;dot.dataset.auto=String(auto.checked&&visible());statusText.textContent=label;statusTime.textContent=stamp;}
  function kpi(parent,label,value,note,tone){const item=el('div',null,'rh-kpi');if(tone)item.dataset.tone=tone;const top=el('div',null,'rh-kpi-top'),icon=el('span',null,'rh-kpi-icon');icon.setAttribute('aria-hidden','true');const paths={'Database':'M3 6c0-2 4-3 9-3s9 1 9 3-4 3-9 3-9-1-9-3M3 6v12c0 2 4 3 9 3s9-1 9-3V6M3 12c0 2 4 3 9 3s9-1 9-3','API latency':'M3 12a9 9 0 1 1 18 0M12 12l5-5M5 18h14','API 5xx':'M3 12h4l3-7 4 14 3-7h4','Critical incidents':'M12 3 3 20h18L12 3zM12 9v5m0 3h.01','High-priority incidents':'M12 3v11m-4-4 4 4 4-4M5 18h14','Cloud queue':'M7 18h11a4 4 0 0 0 0-8 6 6 0 0 0-11-2 5 5 0 0 0 0 10z'};const svg=svgEl('svg',{viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':1.7,'stroke-linecap':'round','stroke-linejoin':'round'});svg.append(svgEl('path',{d:paths[label]||paths['API 5xx']}));icon.append(svg);top.append(icon,el('span',label,'rh-kpi-label'));const v=el('strong',value,'rh-kpi-value'+(/^[A-Za-z]/.test(String(value))?' rh-text-value':''));item.append(top,v,el('small',note));parent.append(item);}
@@ -68,11 +78,13 @@ window.attendigoStaffIdentity.then(user=>{
   const fresh=current&&Number.isFinite(ts)&&ts!==lastSampleTime;
   if(Array.isArray(s?.history)){samples=s.history.filter(p=>Number.isFinite(p?.t)&&p.values&&typeof p.values==='object').sort((x,y)=>x.t-y.t).slice(-1050);}
   if(fresh){const values={};for(const [key] of metricOptions)values[key]=number(a[key]);samples=[...samples.filter(p=>p.t!==ts),{t:ts,values}].sort((x,y)=>x.t-y.t).slice(-1050);lastSampleTime=ts;}
-  if(!metricChosen&&current&&number(a.averageApiMs)===null&&number(a.dbLatencyMs)!==null)metric='dbLatencyMs';
+  if(!metricChosen&&current){
+   metric=['apiP95UpperMs','averageApiMs','dbLatencyMs'].find(key=>number(a[key])!==null)||'apiP95UpperMs';
+  }
   setState(current?'observed':'stale',current?'Recent diagnostic sample':'Evidence unavailable or stale','Last server sample: '+date(data.snapshot?.checked_at));
   const cards=el('div',null,'rh-kpis');
   kpi(cards,'Database',current?(a.dbAvailable===true?'Connected':a.dbAvailable===false?'Unavailable':'Not verified'):'Not verified','Latest database probe',current&&a.dbAvailable===true?'good':current&&a.dbAvailable===false?'critical':'warning');
-  kpi(cards,'API latency',current&&number(a.averageApiMs)!==null?displayNumber(a.averageApiMs)+' ms':'Not verified','Sample average');
+  kpi(cards,'API latency',current?apiLatency(a,'apiP95UpperMs'):'Unavailable','95th percentile');
   kpi(cards,'API 5xx',current?displayNumber(a.errors):'Not verified','Responses in sample',current&&number(a.errors)>0?'critical':'');
   kpi(cards,'Critical incidents',current?displayNumber(count('CRITICAL')):'Not verified','Reported open incidents',current&&number(count('CRITICAL'))>0?'critical':'');
   kpi(cards,'High-priority incidents',current?displayNumber(count('HIGH')):'Not verified','Reported open incidents',current&&number(count('HIGH'))>0?'warning':'');
@@ -140,6 +152,9 @@ window.attendigoStaffIdentity.then(user=>{
   }
   const summary=card('Operational overview',data.stale?'Unavailable or stale — no healthy status inferred.':'Recent server observation. Infrastructure and offline devices may not be fully observable.');
   metrics(summary,[['Last successful sample',date(data.snapshot?.checked_at)],['Open critical incidents',data.stale?null:count('CRITICAL')],['Open high-priority incidents',data.stale?null:count('HIGH')],['Database connectivity',data.stale||a?.dbAvailable==null?'Not currently verified':a.dbAvailable?'Connected':'Unavailable'],['Database probe (ms)',a?.dbLatencyMs],['API requests in sample',a?.requests],['API 5xx responses',a?.errors],['API responses over 2s',a?.slow],['Average API latency (ms)',a?.averageApiMs],['Session denials (not necessarily errors)',a?.authDenied],['Process memory (MiB)',a?Math.round(a.processRssBytes/1048576):null],['Pool waiting',a?.poolWaiting],['Production release',release.release],['Commit',release.commit],['Provider',release.provider],['Last worker attempt',date(data.lastAttempt)],['Render infrastructure health',data.infrastructure?.status||'Not verified']]);
+  const latency=card('API latency percentiles','Histogram bounds and measurement counts for the latest server sample.');
+  metrics(latency,[['p50',apiLatency(a,'apiP50UpperMs')],['p95',apiLatency(a,'apiP95UpperMs')],['p99',apiLatency(a,'apiP99UpperMs')],
+   ['Observed requests',a?.latencySamples],['Requests above the measured range',a?.apiLatencyOverflow]]);
   const inc=card('Operational incidents','Latest 100 matching incidents. Acknowledgment is not resolution. Condition-cleared events are verified observations, not claimed repair actions.');
   table(inc,['Reference','School','Severity','Category','Finding','Status','Last observed','Observations','Action'],(data.incidents||[]).map(x=>[x.incident_key,x.school_id?(schoolNames.get(x.school_id)||'Previously registered school'):'Platform-wide',x.severity,x.category,x.description,x.status,date(x.last_seen),x.observations,action(x)]));
   const history=card('Incident and recovery history','Most recent journal entries per incident (maximum 50).');

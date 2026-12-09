@@ -45,6 +45,28 @@ test('missing component submissions leave the affected term and final pending',(
  assert.equal(report.average,null);
 });
 
+test('fixed three-term SF9 reference is stable under subject reorder and intervention additions',()=>{
+ const entries=complete().map(row=>({...row,terms:[92,94,96]}));
+ entries.find(row=>row.subject==='English').terms=[87,75,100];
+ entries.find(row=>row.subject==='Mathematics').terms=[81,94,92];
+ entries.push(
+  {subject:'ARAL Reading',subjectCategory:'LEARNING_INTERVENTION',terms:[60,60,60]},
+  {subject:'Homeroom Guidance',subjectCategory:'GUIDANCE_PROGRAM',terms:[60,60,60]}
+ );
+ const report=learningProgress(entries.toReversed());
+ assert.deepEqual(report.areas.slice(0,8).map(area=>area.final),[94,87,89,94,94,94,94,94]);
+ assert.equal(report.average,93);
+ assert.equal(report.honors.eligible,true);
+ assert.equal(report.honors.lowestAcademicGrade,87);
+ assert.deepEqual(report.review,[]);
+ entries.find(row=>row.subject==='English').terms[1]=null;
+ const incomplete=learningProgress(entries);
+ assert.deepEqual(incomplete.areas[1].terms,[87,null,100]);
+ assert.equal(incomplete.areas[1].final,null);
+ assert.equal(incomplete.average,null);
+ assert.equal(incomplete.honors.status,'PENDING');
+});
+
 const {tuveraProgram,tuveraProgress}=require('../sf9-tuvera');
 const programCourses=[
  {subject:'Journalism 8',catalog_id:'5f1214e4-37ba-4778-a933-b922b3dadd4a',terms:[84,80,null]},

@@ -33,3 +33,21 @@ test('workbook rounds percentages and weighted components before transmutation',
  assert.equal(result.initialGrade,82.98);
  assert.equal(result.grade,86);
 });
+
+test('three independent 20/50/30 workbook examples produce the expected term grades',()=>{
+ const weights=[20,50,30];
+ const terms=[
+  {scores:[[17,20],[53,60],[25,40],[30,40],[45,50]],points:[17,44.17,23.18],initial:84.35,grade:87},
+  {scores:[[7,10],[21,30],[14,20],[35,50],[28,40]],points:[14,35,21],initial:70,grade:75},
+  {scores:[[10,10],[30,30],[20,20],[50,50],[40,40]],points:[20,50,30],initial:100,grade:100},
+  {scores:[[0,10],[0,30],[0,20],[0,50],[0,40]],points:[0,0,0],initial:0,grade:60}
+ ];
+ for(const {scores,points,initial,grade} of terms){
+  const rows=scores.map(([score,max],kind)=>activity(kind,score,max));
+  const result=breakdown(rows.toReversed(),'learner',weights);
+  assert.deepEqual(result.points,points);
+  assert.equal(result.initialGrade,initial);
+  assert.equal(result.grade,grade);
+  assert.equal(breakdown(rows.map(row=>row.kind===3?{...row,scores:{}}:row),'learner',weights),null);
+ }
+});

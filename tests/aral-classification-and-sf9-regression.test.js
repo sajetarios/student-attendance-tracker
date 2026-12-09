@@ -749,6 +749,7 @@ test('PostgreSQL 17 end-to-end integration: reconciliation, preservation of hist
     registerInterventionProgressRoutes(app, pool, passAuth);
     registerEcr(app, pool, passAuth);
     registerSf9(app, pool, passAuth);
+    registerOfflineSyncRoutes(app, pool, passAuth);
 
     const adminAuth = { type: 'SCHOOL_USER', schoolId, userId: adminId, role: 'SCHOOL_ADMIN', departmentId: null };
     const teacherAuth = { type: 'SCHOOL_USER', schoolId, userId: teacherId, role: 'TEACHER', displayName: 'Teacher Adviser', departmentId: null };
@@ -955,6 +956,45 @@ test('PostgreSQL 17 end-to-end integration: reconciliation, preservation of hist
     );
     assert.equal(sf9Spj.body.progress.interventions.length, 1);
     assert.equal(sf9Spj.body.progress.guidancePrograms.length, 1);
+
+    // Open a clean synthetic record after checking all submitted-report fixtures.
+    await pool.query(`DELETE FROM jhs_class_records WHERE school_id=$1 AND year_id=$2
+      AND grade='Grade 8' AND section='Rizal' AND subject='English' AND term=3`, [schoolId, yearId]);
+    const draft = {
+      year: yearId, grade: 'Grade 8', section: 'Rizal', subject: 'English', dept: deptEngId,
+      subjectId: subjectIds.English.id, term: 3, revision: 0, policyVersion: 'DO-015-2026',
+      operationId: crypto.randomUUID(), offlineDraft: true, submit: false,
+      activity: {id: crypto.randomUUID(), title: 'Draft written work', kind: 0, max: 10, scores: {[studentId]: 0}}
+    };
+    const saved = await invoke('POST', '/api/jhs-ecr/record', {auth: teacherAuth, body: draft});
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const payloadSha256 = crypto.createHash('sha256').update(JSON.stringify([
+      yearId, 'Grade 8', 'Rizal', 'English', deptEngId, draft.subjectId, 3, 'DO-015-2026', 0, draft.activity
+    ])).digest('hex');
+    assert.deepEqual(saved.body.receipt, {
+      schoolId, accountId: teacherId, operationId: draft.operationId, operationType: 'JHS_ECR_ACTIVITY',
+      receiptId: saved.body.receiptId, outcome: 'ACCEPTED', payloadSha256
+    });
+    const lookup = auth => invoke('GET', '/api/offline/receipts/:operationId', {
+      auth, params: {operationId: draft.operationId}
+    });
+    const recovered = await lookup(teacherAuth);
+    assert.equal(recovered.body.confirmed, true);
+    for (const [field, value] of Object.entries(saved.body.receipt)) assert.equal(recovered.body.receipt[field], value);
+    assert.deepEqual((await lookup(adminAuth)).body, {confirmed: false});
+    assert.deepEqual((await lookup(otherTenantAuth)).body, {confirmed: false});
+    const replay = await invoke('POST', '/api/jhs-ecr/record', {auth: teacherAuth, body: draft});
+    assert.equal(replay.body.duplicate, true);
+    assert.deepEqual(replay.body.receipt, saved.body.receipt);
+    const changed = await invoke('POST', '/api/jhs-ecr/record', {
+      auth: teacherAuth, body: {...draft, activity: {...draft.activity, scores: {[studentId]: 10}}}
+    });
+    assert.equal(changed.status, 409);
+    const persisted = await pool.query(`SELECT revision,submitted,activities FROM jhs_class_records
+      WHERE school_id=$1 AND year_id=$2 AND grade='Grade 8' AND section='Rizal' AND subject='English' AND term=3`, [schoolId, yearId]);
+    assert.equal(persisted.rows[0].revision, 1);
+    assert.equal(persisted.rows[0].submitted, null);
+    assert.equal(persisted.rows[0].activities[0].scores[studentId], 0);
   } finally {
     await pool.query('DELETE FROM schools WHERE school_id = ANY($1::uuid[])', [[schoolId, otherSchoolId]]).catch(() => {});
     await pool.end();

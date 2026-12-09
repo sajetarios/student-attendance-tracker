@@ -293,6 +293,9 @@ async function main() {
     const receiptCheck = await call('/api/offline/receipts/' + op1, { token: roles.STUDENT.token });
     assert.equal(receiptCheck.status, 200);
     assert.equal(receiptCheck.json.confirmed, true);
+    for (const [field, value] of Object.entries(checkin1.json.receipt)) assert.equal(receiptCheck.json.receipt[field], value);
+    assert.deepEqual((await call('/api/offline/receipts/' + op1, {token: student2.token})).json, {confirmed: false});
+    assert.deepEqual((await call('/api/offline/receipts/' + op1, {token: otherSchoolStudent.token})).json, {confirmed: false});
 
     // Reusing op1 with different token payload returns 409 Conflict
     const signedDifferent = signDeviceToken({ grantPayload: grantRes.json.payload, devicePrivateKey: deviceKeys.TEACHER.privateKey });
@@ -326,6 +329,28 @@ async function main() {
       }
     });
     assert.equal(crossSchool.status, 400);
+
+    // An independently recorded class punch must not produce a false new receipt.
+    const previousEventId = crypto.randomUUID();
+    await pool.query(`INSERT INTO attendance_events
+      (event_id,school_id,device_id,student_id,attendance_scope,period_id,event_type,occurred_at_device,school_date)
+      VALUES($1,$2,'SYNTHETIC_OTHER_CAPTURE',$3,'CLASS',$4,'TIME_IN',now(),$5::date)`,
+    [previousEventId, schoolA.schoolId, student2.studentId, periodId, today]);
+    const competingOp = crypto.randomUUID();
+    const competing = await call('/api/class-qr/offline-check-in', {
+      method: 'POST', token: student2.token,
+      body: {
+        operationId: competingOp, grantPayload: grantRes.json.payload, grantSignature: grantRes.json.signature,
+        tokenPayload: signedDifferent.tokenPayload, tokenSignature: signedDifferent.tokenSignature
+      }
+    });
+    assert.equal(competing.status, 409);
+    assert.equal(competing.json.code, 'POLICY_CONFLICT');
+    assert.deepEqual((await call('/api/offline/receipts/' + competingOp, {token: student2.token})).json, {confirmed: false});
+    assert.equal((await pool.query('SELECT 1 FROM class_qr_checkins WHERE school_id=$1 AND student_id=$2',
+      [schoolA.schoolId, student2.studentId])).rowCount, 0);
+    assert.equal((await pool.query('SELECT 1 FROM attendance_events WHERE event_id=$1',[previousEventId])).rowCount, 1);
+    await pool.query('DELETE FROM attendance_events WHERE event_id=$1',[previousEventId]);
 
     // Finalized register blocks subsequent offline check-ins without overwriting
     await pool.query(

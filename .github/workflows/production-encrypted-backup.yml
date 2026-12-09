@@ -54,9 +54,10 @@ jobs:
           HAS_DB: ${{ secrets.SUPABASE_DATABASE_URL != '' }}
           HAS_KEY: ${{ secrets.ATTENDIGO_BACKUP_KEY_BASE64 != '' }}
           HAS_PUT: ${{ secrets.ATTENDIGO_BACKUP_SIGNED_PUT_URL != '' }}
+          HAS_GET: ${{ secrets.ATTENDIGO_BACKUP_SIGNED_GET_URL != '' }}
         run: |
-          if [ "$HAS_DB" != "true" ] || [ "$HAS_KEY" != "true" ] || [ "$HAS_PUT" != "true" ]; then
-            echo "::error::Missing required production backup secrets. Configure SUPABASE_DATABASE_URL, ATTENDIGO_BACKUP_KEY_BASE64, and ATTENDIGO_BACKUP_SIGNED_PUT_URL in GitHub Actions Secrets, then set variable ENABLE_SCHEDULED_PRODUCTION_BACKUP=true."
+          if [ "$HAS_DB" != "true" ] || [ "$HAS_KEY" != "true" ] || [ "$HAS_PUT" != "true" ] || [ "$HAS_GET" != "true" ]; then
+            echo "::error::Production recovery verification requires the database and encryption secrets plus a matching signed PUT and GET for the private backup object."
             exit 1
           fi
 
@@ -84,18 +85,13 @@ jobs:
           chmod 700 /tmp/attendigo-backup-run
           node scripts/verified-database-backup.js backup /tmp/attendigo-backup-run/prod.attbk
 
-      - name: Independently retrieve and verify encrypted offsite archive when read access is configured
+      - name: Independently retrieve and verify encrypted offsite archive
         env:
           ATTENDIGO_BACKUP_SIGNED_PUT_URL: ${{ secrets.ATTENDIGO_BACKUP_SIGNED_PUT_URL }}
           ATTENDIGO_BACKUP_SIGNED_GET_URL: ${{ secrets.ATTENDIGO_BACKUP_SIGNED_GET_URL }}
         run: |
-          if [ -n "$ATTENDIGO_BACKUP_SIGNED_GET_URL" ]; then
-            node scripts/verified-database-backup.js readback /tmp/attendigo-backup-run/prod.attbk /tmp/attendigo-backup-run/readback.attbk
-            echo "ATTENDIGO_DRILL_ARCHIVE=/tmp/attendigo-backup-run/readback.attbk" >> "$GITHUB_ENV"
-          else
-            echo "::warning::Offsite read access not configured; local archive restore is not independent recovery evidence."
-            echo "ATTENDIGO_DRILL_ARCHIVE=/tmp/attendigo-backup-run/prod.attbk" >> "$GITHUB_ENV"
-          fi
+          echo "ATTENDIGO_DRILL_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+          node scripts/verified-database-backup.js readback /tmp/attendigo-backup-run/prod.attbk /tmp/attendigo-backup-run/readback.attbk
 
       - name: Restore encrypted archive into isolated attendigo_restore_test database
         env:
@@ -103,9 +99,7 @@ jobs:
           ATTENDIGO_RESTORE_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/attendigo_restore_test
           PG_RESTORE_BIN: /usr/lib/postgresql/17/bin/pg_restore
         run: |
-          started=$(date +%s)
-          node scripts/verified-database-backup.js restore-test "$ATTENDIGO_DRILL_ARCHIVE"
-          echo "Isolated database restoration elapsed seconds: $(($(date +%s)-started)); excludes full application recovery."
+          node scripts/verified-database-backup.js restore-test /tmp/attendigo-backup-run/readback.attbk
 
       - name: Verify aggregate integrity, SF2 SHA-256 checksums, and academic subject reconciliation (no PII)
         env:
@@ -120,27 +114,30 @@ jobs:
               (SELECT count(*) FROM attendance_events) AS attendance_events,
               (SELECT count(*) FROM staff_attendance_events) AS staff_attendance_events,
               (SELECT count(*) FROM sf2_submissions) AS sf2_submissions,
-              (SELECT count(*) FROM jhs_class_records) AS jhs_class_records;
+              (SELECT count(*) FROM jhs_class_records) AS jhs_class_records,
+              (SELECT count(*) FROM official_profile_photos) AS official_profile_photos,
+              (SELECT count(*) FROM offline_sync_receipts) AS offline_receipts;
           "
           psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f scripts/reconcile-academic-subjects.sql
-          node -e '
-            const crypto = require("node:crypto");
-            const { Pool } = require("pg");
-            (async () => {
-              const pool = new Pool({ connectionString: process.env.RESTORE_URL });
-              try {
-                const r = await pool.query("SELECT submission_id, file_bytes, file_sha256 FROM sf2_submissions WHERE file_bytes IS NOT NULL");
-                let mismatches = 0;
-                for (const row of r.rows) {
-                  const digest = crypto.createHash("sha256").update(row.file_bytes).digest("hex");
-                  if (row.file_sha256 && digest !== row.file_sha256) mismatches++;
-                }
-                console.log(JSON.stringify({ sf2DurableChecked: r.rows.length, checksumMismatches: mismatches }));
-                if (mismatches > 0) process.exit(1);
-              } finally { await pool.end(); }
-            })();
-          '
+          mismatches=$(psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -Atc "
+            SELECT count(*) FROM sf2_submissions
+            WHERE file_bytes IS NOT NULL AND
+              (file_sha256 IS DISTINCT FROM encode(sha256(file_bytes),'hex')
+               OR file_size IS DISTINCT FROM octet_length(file_bytes));
+          ")
+          if [ "$mismatches" != "0" ]; then
+            echo "::error::Restored SF2 archive has $mismatches workbook integrity mismatches."
+            exit 1
+          fi
+          elapsed=$(($(date +%s)-ATTENDIGO_DRILL_STARTED_AT))
+          echo "Stored object readback, database restore and aggregate validation completed in ${elapsed}s." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Shred temporary encrypted archive
+      - name: Surface backup or recovery verification failure
+        if: failure()
+        run: |
+          echo "::error::Production backup recovery verification failed. Inspect the failed step and retain the most recent verified recovery point."
+          echo "Production backup recovery verification failed. Retain the most recent verified recovery point." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove temporary encrypted archives
         if: always()
         run: rm -rf /tmp/attendigo-backup-run
