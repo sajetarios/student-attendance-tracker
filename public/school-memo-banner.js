@@ -408,7 +408,7 @@
   const mountStrip=()=>{if(operations)operations.after(strip);else dashboard.prepend(strip);};
   if(strip&&panel){
    if(!panel.isConnected)host.prepend(panel);
-   if(!strip.isConnected)mountStrip();
+   if(!strip.isConnected||(operations&&operations.nextElementSibling!==strip))mountStrip();
    return true;
   }
   strip=make('aside','attendigo-memo-banner');strip.dataset.schoolMemoBanner='true';
@@ -480,6 +480,7 @@
   fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'})
    .then(r=>r.ok?r.json():null).then(d=>{
     state.role=d?.user?.mustChangePassword?'':(d?.user?.role||'');
+    if(state.role==='SCHOOL_ADMIN')build();
     syncManager();ensureArchiveFilter();
     if(state.open)render();else banner();
    }).catch(()=>{});

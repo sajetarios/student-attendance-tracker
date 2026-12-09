@@ -402,6 +402,18 @@
 .admin-operations-item > strong { font-size: 1.375rem; font-variant-numeric: tabular-nums; }
 .admin-operations-item > span { font-weight: 600; }
 .admin-operations-item > small { font-size: .9375rem; }
+@media (max-width: 480px) {
+  .admin-operations-attention { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+  .admin-operations-attention > a {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+  .admin-operations-attention > a > small { grid-column: 1 / -1; }
+  .admin-operations-attention > a > strong {
+    max-width: 7rem;
+    text-align: end;
+  }
+}
 .admin-operations-enrollment > a {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;

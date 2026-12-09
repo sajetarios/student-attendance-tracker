@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v571-admin-operations";
+const CACHE = "attendigo-v572-admin-operations";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -59,7 +59,7 @@ const SHELL = [
   "/attendigo-unified-workspace.css?v=1",
   "/attendigo-unified-navigation.js?v=1",
   "/simplified-workspace.js?v=9",
-  "/simplified-workspace.css?v=4",
+  "/simplified-workspace.css?v=5",
   "/teacher-timetable-identities.css?v=6",
   "/schedule-relationships.js?v=2",
   "/fonts/InterVariable.woff2",
@@ -261,7 +261,7 @@ const SHELL = [
   "/principal-dashboard.css?v=18",
   "/principal-dashboard.css?v=19",
   "/school-memo-banner.js?v=9",
-  "/school-memo-banner.js?v=12",
+  "/school-memo-banner.js?v=13",
   "/school-memo-banner.css?v=9",
   "/school-memos-redirect.js?v=1",
   "/responsive.css?v=0.8.3",
