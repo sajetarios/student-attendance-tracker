@@ -289,8 +289,11 @@ async function main() {
         await onlinePage.fill('#password', password);
 
         // Verify non-blocking sign-in (navigates immediately, never displays "Preparing offline access…")
+        const signIn = onlinePage.locator('#signInButton');
+        const actionabilityStart = Date.now();
+        await signIn.click({ trial: true, timeout: 15000 });
         const loginStart = Date.now();
-        const loginPhases = {};
+        const loginPhases = { actionabilityWaitMs: loginStart - actionabilityStart };
         const isLogin = request => request.method()==='POST' && /^\/api\/auth\/(school|student)\/login$/.test(new URL(request.url()).pathname);
         const isDestination = request => request.isNavigationRequest() && new URL(request.url()).pathname===expectedPath;
         const onRequest = request => {
@@ -307,7 +310,7 @@ async function main() {
           await Promise.all([
             // Preserve the original strict six-second foreground navigation gate.
             onlinePage.waitForURL(u => u.pathname === expectedPath, { timeout: 20000, waitUntil: 'commit' }).then(()=>{loginPhases.navigationCommitMs=Date.now()-loginStart;}),
-            onlinePage.click('#signInButton', { noWaitAfter: true }).then(()=>{loginPhases.clickCompleteMs=Date.now()-loginStart;})
+            signIn.click({ noWaitAfter: true }).then(()=>{loginPhases.clickCompleteMs=Date.now()-loginStart;})
           ]);
           loginDurationMs=Date.now()-loginStart;
         } finally {

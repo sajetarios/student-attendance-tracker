@@ -635,6 +635,8 @@ async function checkTransitionCancellation(browser, fixture) {
     await back(page);
 
     await open(page, 'picker'); await chooseClass(page, '7', 'B');
+    // Keep the shuffle in progress while Playwright changes surfaces on busy runners.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
     await action(page, 'picker-pick').click();
     assert.equal(await action(page, 'picker-pick').isDisabled(), true);
     await action(page, 'classroom').click();
@@ -643,6 +645,7 @@ async function checkTransitionCancellation(browser, fixture) {
     await settle(page);
     assert.equal(await page.locator('.ctk-content [data-picker-name]').getAttribute('data-student'), '',
       'An interrupted shuffle never emits a late pick');
+    await page.clock.resume();
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await action(page, 'picker-pick').click();
     const prior = await page.locator('.ctk-content [data-picker-name]').getAttribute('data-student');

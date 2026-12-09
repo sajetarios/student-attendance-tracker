@@ -191,6 +191,33 @@ jobs:
           elapsed=$(($(date +%s)-ATTENDIGO_DRILL_STARTED_AT))
           echo "Stored object readback, database restore and aggregate validation completed in ${elapsed}s." >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Verify migration lineage on the restored copy
+        env:
+          RESTORE_URL: postgres://postgres:postgres@127.0.0.1:5432/attendigo_restore_test
+        run: |
+          node - <<'JS'
+          const { Pool } = require('pg');
+          const { readMigrationSet, validateHistory, OPTIONAL_DEMO_MIGRATIONS } = require('./scripts/migrate');
+          (async () => {
+            const url = new URL(process.env.RESTORE_URL);
+            if (url.hostname !== '127.0.0.1' || url.pathname !== '/attendigo_restore_test') {
+              throw Error('Only the isolated restore database can be checked here.');
+            }
+            const pool = new Pool({ connectionString: url.href, max: 1 });
+            try {
+              const ledger = (await pool.query('SELECT migration_name, checksum FROM public.schema_migrations ORDER BY migration_name')).rows;
+              const migrations = await readMigrationSet();
+              const recorded = validateHistory(migrations, ledger, { strictLedger: true });
+              const pending = migrations
+                .map(migration => migration.name)
+                .filter(name => !recorded.has(name) && !OPTIONAL_DEMO_MIGRATIONS.has(name));
+              console.log(JSON.stringify({ ledgerRows: ledger.length, matchingMigrationRows: recorded.size, pending }));
+            } finally {
+              await pool.end();
+            }
+          })().catch(error => { console.error(error.message); process.exitCode = 1; });
+          JS
+
       - name: Surface backup or recovery verification failure
         if: failure()
         run: |
