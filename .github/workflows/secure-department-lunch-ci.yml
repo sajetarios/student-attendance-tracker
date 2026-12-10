@@ -72,4 +72,11 @@ jobs:
       - name: Validate real lunch QR, location, independent review and Gatekeeper flows
         run: node tests/department-lunch-delegation-postgres.cjs
       - name: Multi-campus concurrent load and duplicate prevention
-        run: node tests/department-lunch-scale-postgres.cjs
+        env:
+          ATTENDIGO_LUNCH_TEST_POOL_MAX: 4
+          ATTENDIGO_LUNCH_TEST_BACKLOG: 2048
+        run: |
+          for trial in 1 2 3; do
+            echo "Lunch QR latency trial $trial"
+            node tests/department-lunch-scale-postgres.cjs || exit
+          done
