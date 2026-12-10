@@ -167,3 +167,26 @@ Super Admin help uses the platform session and requires a connection. Student
 and Parent guides use built-in instructions with AI disabled. Local guidance
 for a verified school account is limited to the same account, school and role,
 and to the expiry of its verified offline lease.
+
+## Current module walkthroughs (v578 candidate)
+
+Nineteen module-specific walkthroughs supplement the eight role workspace
+introductions and the independently scoped SF1 tour. Each module walkthrough
+binds its actual control anchors, relevant feature source, current navigation,
+role permissions and review evidence. Leave filing, department recommendation,
+Principal decisions and School Admin records/SDO coordination are distinct
+journeys. Class attendance follows the learner-scans-teacher model, keeps
+unmarked learners distinct from absences, and distinguishes pending offline
+work from confirmed records. ECR, SF9, grading rules, class register monitoring,
+DTR, SF2, lunch attendance, gate verification, student QR and parent grade
+acknowledgment use the current workflow rather than obsolete instructions.
+
+The runtime prioritizes a reviewed guide for the active module, respects
+adviser eligibility, and can highlight controls in the explicitly scoped
+leave dialog. Foreign dialogs end the tour. All steps remain advisory; only
+the user can submit, approve or change records. Existing retirement, review,
+account-bound offline policy, and authorization checks remain in force.
+
+These are source-reviewed candidate changes with regression coverage added.
+Exact-head CI, hosted authenticated walkthroughs and device acceptance still
+require execution. Unreviewed legacy topics are not bulk-approved.

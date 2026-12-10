@@ -36,8 +36,8 @@ test('Class Adviser-only accounts can open the schedule but cannot create class 
  const js=read('public/portal.js'),server=read('server.js');
  assert.match(js,/teacher && !\(subjectTeacher \|\| classAdviser\)/);
  assert.ok(allowedViews({ role: 'TEACHER', teacherDesignations: ['CLASS_ADVISER'] }).includes('schedules'));
- assert.match(js,/\$\('showScheduleForm'\)\.hidden = !\(admin \|\| \(departmentHead&&user\.departmentId&&user\.departmentCode!=='UNASSIGNED'\)\)/);
- assert.match(server,/app\.post\('\/api\/periods', authenticateSchoolClient, requireSchoolRoles\('SCHOOL_ADMIN', 'DEPARTMENT_HEAD'\)/);
+ assert.match(js,/\$\('showScheduleForm'\)\.hidden = !\(departmentHead&&user\.departmentId&&user\.departmentCode!=='UNASSIGNED'\)/);
+ assert.match(server,/app\.post\('\/api\/periods', authenticateSchoolClient, requireSchoolRoles\('DEPARTMENT_HEAD'\)/);
 });
 
 test('teacher timetable uses accessible vector summary icons and spacious responsive cards',()=>{

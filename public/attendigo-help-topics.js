@@ -263,7 +263,7 @@
     "steps": [
       "The Leave Requests window is for filing and tracking leave, not viewing or awarding credits.",
       "For an official credit balance or correction, request the certified record from authorized DepEd HR or the school's authorized personnel.",
-      "Authorized school reviewers may open Leave Approvals, then expand Official leave-record verification to document verified source records.",
+      "Authorized Department Heads use Leave Approvals; School Admins use Leave Records. Use official record verification only where authorized; credit balances remain external to Attendigo.",
       "Only official records and separately authorized certification establish credit entitlements."
     ],
     "note": "Attendigo does not itself grant or certify credits. Absence of a recorded balance must not be treated as zero credits."
@@ -381,7 +381,7 @@
   },
   {
     "id": "schedule",
-    "title": "Find your teaching timetable",
+    "title": "Find the class timetable",
     "roles": [
       "TEACHER",
       "DEPARTMENT_HEAD",
@@ -400,10 +400,10 @@
       "advisory class"
     ],
     "steps": [
-      "Open My Timetable (teacher), Department Schedules (Department Head) or School Timetable (School Admin).",
-      "Use Class timetable or the available List view to check assigned classes, subjects, times and weekdays.",
-      "Look for advisory vs subject assignments, and confirm the correct school timetable period.",
-      "Ask your Department Head or School Admin to correct missing or conflicting assignments."
+      "Open My Timetable (teacher), Department Schedules (Department Head) or School Schedule Settings (School Admin).",
+      "School Admin: open School Schedule Settings → Staffing queue to resolve staffing gaps.",
+      "Teacher or Department Head: use Class timetable or List view to check subjects, times and assignments.",
+      "Use Date changes to review temporary coverage and cancellations for the selected week."
     ],
     "note": "Teachers view their own assigned schedules; timetable settings require School Admin permission."
   },
@@ -411,8 +411,7 @@
     "id": "schedule-create",
     "title": "Create a class schedule",
     "roles": [
-      "DEPARTMENT_HEAD",
-      "SCHOOL_ADMIN"
+      "DEPARTMENT_HEAD"
     ],
     "nav": "schedulesNav",
     "keywords": [
@@ -429,8 +428,8 @@
       "schedule class"
     ],
     "steps": [
-      "Open Department Schedules (Department Head) or School Timetable (School Admin).",
-      "Select + New department class or + New class schedule, then configure grade/section, subject, teacher, room and period/weekdays.",
+      "Open Department Schedules and select New department class.",
+      "Choose the grade, section, subject, teacher, room, meeting days and time before saving.",
       "Resolve class, teacher and classroom conflict warnings before saving.",
       "Department Heads can use Assign Subject Teachers for unassigned department classes with eligible teachers."
     ],
@@ -453,10 +452,9 @@
       "teacher schedule conflict"
     ],
     "steps": [
-      "Open Department Schedules and choose Unassigned Classes or the available Assign Subject Teachers control.",
-      "Select one or more unassigned classes from your department and an eligible Subject Teacher from that department.",
-      "Check the proposed classes and select Assign teacher; the system validates permissions and conflicts.",
-      "Recheck the weekly timetable after saving, or ask School Admin to correct missing designations."
+      "School Admin: open Classes without a teacher on the dashboard or find the class under School Schedule Settings → Staffing queue, then select a teacher, choose Assign, and document the override reason.",
+      "Department Head: open Department Schedules and select Assign teachers to choose unassigned classes in your department.",
+      "Choose an eligible Subject Teacher, then save the assignment. Check the effective date and assigned name in the timetable."
     ],
     "note": "Department Heads cannot assign across department boundaries."
   },
@@ -630,7 +628,7 @@
       "configure school"
     ],
     "steps": [
-      "Sign in as School Admin and open School Timetable → Timetable settings.",
+      "Sign in as School Admin and open School Schedule Settings → Bell & calendar settings.",
       "Set Operating days and configure Daily timetable templates and period times.",
       "Review special calendar events, holidays, suspensions or shortened days as available.",
       "Save the settings and check affected class schedules."
@@ -806,6 +804,698 @@
     });
     workspaceAnchors[id] = fields.map(([anchor, label, instruction]) => ['#' + anchor, label, instruction]);
   }
+  // Independently source-reviewed module walkthroughs.
+  const WORKFLOW_TOURS = [
+    {
+      ...topics.find(topic => topic.id === 'form48-admin'),
+      anchors: [
+        ['form48Employee', 'Individual employee', 'Select the employee whose Form 48 you are authorized to review.'],
+        ['form48Month', 'Report month', 'Select the reporting month and choose Preview individual.'],
+        ['form48SummaryStrip', 'Monthly DTR summary', 'Review verified punches and incomplete days. Use Review attendance & work schedule or Scan evidence when a date needs investigation.'],
+        ['form48Print', 'Print / Save PDF', 'Check the prepared report before printing both copies. Leave missing evidence unresolved until authorized review.']
+      ]
+    },
+    {
+      ...topics.find(topic => topic.id === 'student-account'),
+      followView: 'studentAccounts',
+      anchors: [
+        ['studentAccountsTab', 'Portal Accounts', 'Select Portal Accounts within the Students workspace.'],
+        ['sapSearch', 'Find a learner', 'Search for the learner and verify their class and account status.'],
+        ['sapRows', 'Account directory', 'Choose the action offered for this learner. Teachers submit requests. School Admins manage authorized accounts. Confirm the learner and action in the dialog before proceeding.'],
+        ['sapRequestRows', 'Account requests', 'Check pending requests and Request history. A teacher request does not issue a password.']
+      ]
+    },
+    {
+      ...topics.find(topic => topic.id === 'official-business'),
+      roles: ['TEACHER','DEPARTMENT_HEAD'],
+      start: 'Open Official Business or Department OB Requests in My Attendance.',
+      anchors: [
+        ['obNew', 'Submit My Official Business request', 'Expand the request form for your own Official Business.'],
+        ['obForm', 'Request details', 'Enter Purpose, Destination and both start and end dates and times in Philippine time. Check them before selecting Submit OB request yourself.'],
+        ['obList', 'Requests and decisions', 'Use My OB Requests if you are a Department Head. Check recommendation, Principal authorization and completion in the request record.']
+      ]
+    },
+    {
+      id: 'school-admin-personal-ob',
+      title: 'Request personal Official Business',
+      roles: ['SCHOOL_ADMIN'],
+      nav: 'myGateAttendanceNav',
+      keywords: ['official business','ob request','my official business','personal ob'],
+      start: 'Open Personal Attendance & DTR, then find My Official Business.',
+      anchors: [
+        ['obNew', 'Submit My Official Business request', 'Expand the application in your personal attendance workspace.'],
+        ['obForm', 'Request details', 'Enter Purpose, Destination and the Philippine start and end dates and times before selecting Submit OB request yourself.'],
+        ['obList', 'My Official Business', 'Review your own Principal decisions and completion status. Use the applicable gate verification procedure for approved OB.']
+      ]
+    },
+    {
+      id: 'platform-reliability',
+      title: 'Review System Health and recovery evidence',
+      roles: ['SUPER_ADMIN'],
+      nav: 'platformReliabilityNav',
+      keywords: ['system health', 'reliability', 'backup evidence', 'incidents'],
+      anchors: [
+        ['platformReliabilityFiltersToggle', 'Filters & date range', 'Open this panel to show the incident and date filters.'],
+        ['platformReliability_status', 'Incident status', 'Choose Open to focus on active incidents, or keep All statuses to include resolved incidents.'],
+        ['platformReliability_schoolId', 'School filter', 'Optionally select a school and observed date range, then select Apply filters.'],
+        ['platformReliabilityResults', 'Operational evidence', 'Review observation timestamps and recovery evidence. Check whether independent retrieval and isolated restore were verified before treating the archive as recoverable.']
+      ]
+    },
+    {
+      id: 'platform-schools',
+      title: 'Find a registered school',
+      roles: ['SUPER_ADMIN'],
+      nav: 'platformSchoolsNav',
+      keywords: ['school directory', 'registered school', 'school status'],
+      anchors: [
+        ['platformDirectoryFilter', 'School status', 'Select All schools or Active schools to filter the directory.'],
+        ['platformSchoolRows', 'School directory', 'Check the school name, code and status before choosing any action. Deactivation and permanent deletion are separate actions.']
+      ]
+    },
+    {
+      ...topics.find(topic => topic.id === 'school-settings'),
+      start: 'Open School Schedule Settings.',
+      anchors: [
+        ['scheduleSettingsTab', 'Bell & calendar settings', 'Open Bell & calendar settings to review school-wide hours, templates and special operating dates.'],
+        ['operatingDaysForm', 'Operating days', 'Review and save the usual operating days before editing one-off calendar dates.'],
+        ['timetableTemplateForm', 'Daily timetable template', 'Give the template a name, add class periods and check their ordering and times before saving.'],
+        ['calendarExceptionForm', 'Special calendar date', 'Select the date and exception type. For special classes, select the schedules that operate on that date. Learner suspension requires a published Principal memorandum.'],
+        ['calendarExceptionList', 'Saved calendar dates', 'Verify that the date and exception appear after saving.']
+      ]
+    },
+    {
+      ...topics.find(topic => topic.id === 'schedule-create'),
+      start: 'Open Department Schedules for your department.',
+      anchors: [
+        ['showScheduleForm', 'New department class', 'Open New department class to start a recurring schedule within your department.'],
+        ['periodName', 'Schedule label', 'Choose a saved timetable block or enter the label and the start and end times.'],
+        ['periodSubject', 'Subject', 'Choose the subject, then verify the grade, section, meeting days and any teacher assignment.'],
+        ['saveScheduleButton', 'Save class schedule', 'Review the form and choose Save class schedule yourself. Resolve any conflict shown by the server before retrying.']
+      ]
+    },
+    {
+      id: 'school-admin-staffing',
+      title: 'Resolve an unassigned class in the Staffing queue',
+      roles: ['SCHOOL_ADMIN'],
+      nav: 'schedulesNav',
+      keywords: ['staffing queue', 'classes without a teacher', 'staffing override', 'assign teacher'],
+      start: 'Open School Schedule Settings or use Classes without a teacher on the operations dashboard.',
+      anchors: [
+        ['adminStaffingStatus', 'Today’s staffing status', 'Check that the list has loaded for the Philippine school day. The queue shows today’s unassigned classes.'],
+        ['scheduleRows', 'Staffing queue', 'Select an eligible Subject Teacher and choose Assign. In Confirm staffing override, enter a reason of 10–500 characters and select Assign teacher yourself. Verify that the assigned class leaves the queue.']
+      ]
+    },
+    {
+      "id": "class-attendance",
+      "steps": [
+        "Open Class Attendance for your assigned subject or advisory section.",
+        "Choose the class and date. Record one verified status per learner. Accepted class QR check-ins fill unmarked cells; learners scan the teacher’s class QR, not the other way around.",
+        "Review synchronization, open Class Record to save or queue marks, and finalize only after all learners are accounted for.",
+        "Verify server-confirmed finalization; a queued sign-off is not official. Reopen only for authorized corrections."
+      ],
+      "anchors": [
+        [
+          "mfPeriod",
+          "Class / Subject",
+          "Choose the assigned class."
+        ],
+        [
+          "mfDate",
+          "Attendance date",
+          "Check the date."
+        ],
+        [
+          "mfRows",
+          "Attendance Sheet",
+          "Mark actual attendance. Unmarked is not absent; accepted class QR check-ins fill unmarked cells."
+        ],
+        [
+          "mfSyncStrip",
+          "Sync status",
+          "Distinguish saved on device, pending sync and server-confirmed attendance."
+        ],
+        [
+          "mfSync",
+          "Save attendance",
+          "Open Class Record yourself to save or securely queue marks."
+        ],
+        [
+          "mfFinalize",
+          "Finalize Day",
+          "Finalize only when every learner has a synced mark or accepted QR check-in. Verify the official result."
+        ]
+      ]
+    },
+    {
+      "id": "monitor-class-registers",
+      "anchors": [
+        [
+          "classQrAttendanceFilter",
+          "Class registers",
+          "Filter finalized, ended with open registers, upcoming or in progress, and unassigned classes."
+        ],
+        [
+          "classRows",
+          "Register status",
+          "Review actual register status and verified QR check-ins. No QR session does not mean absence."
+        ]
+      ]
+    },
+    {
+      "id": "gatekeeper-scan",
+      "steps": [
+        "Open Gate scanner with your authorized Gatekeeper account.",
+        "Select the badge type, scan, and verify the registered identity and photograph before confirming.",
+        "Check the recorded event and sync status. A pending offline observation is not a confirmed DTR entry.",
+        "If the result is uncertain, use the review workflow instead of repeating a scan."
+      ],
+      "anchors": [
+        [
+          "studentScannerToggle",
+          "Open scanner",
+          "Open the scanner yourself and permit camera access when necessary."
+        ],
+        [
+          "studentScannerPanel",
+          "Verify the badge",
+          "Select the badge type and verify the identity and registered photo before confirming. Check the actual result."
+        ]
+      ]
+    },
+    {
+      "id": "principal-leave-decision",
+      "title": "Review and decide staff leave",
+      "roles": [
+        "PRINCIPAL"
+      ],
+      "nav": "principalApprovalsNav",
+      "keywords": [
+        "leave approvals",
+        "approve leave",
+        "disapprove leave",
+        "principal leave approval",
+        "staff leave decision"
+      ],
+      "start": "Open Approvals to review staff leave.",
+      "anchors": [
+        [
+          "leaveApprovals",
+          "Leave approvals",
+          "Find staff requests awaiting your authorized decision."
+        ],
+        [
+          "principalLeaveInbox",
+          "Review and decide",
+          "Review the application and Department Head recommendation. Choose Approve leave or Disapprove leave and confirm yourself. Your own application is routed through SDO coordination."
+        ]
+      ]
+    },
+    {
+      "id": "principal-ob-decision",
+      "title": "Review Official Business approvals",
+      "roles": [
+        "PRINCIPAL"
+      ],
+      "nav": "principalApprovalsNav",
+      "keywords": [
+        "official business approvals",
+        "approve ob",
+        "authorize official business",
+        "ob management center",
+        "ob completion"
+      ],
+      "start": "Open Approvals and review the OB Management Center.",
+      "anchors": [
+        [
+          "principalObSummaryGrid",
+          "OB status",
+          "Review authorization, recommendation, end time verification and coverage separately."
+        ],
+        [
+          "principalObSearch",
+          "Find a request",
+          "Search the authorized queue."
+        ],
+        [
+          "principalObPending",
+          "Action queue",
+          "Review pending actions; use All history to review past decisions."
+        ],
+        [
+          "principalObApprovalList",
+          "Review the request",
+          "Check dates, coverage and conflicts. Sign the physical Locator Slip when required before authorization. Approval and completion are separate decisions."
+        ]
+      ]
+    },
+    {
+      "id": "teacher-ecr-assessments",
+      "title": "Record assessments and submit term grades",
+      "roles": [
+        "TEACHER"
+      ],
+      "nav": "ecrNav",
+      "keywords": [
+        "ecr",
+        "e class record",
+        "electronic class record",
+        "encode scores",
+        "add assessment",
+        "add quiz",
+        "submit term grades"
+      ],
+      "anchors": [
+        [
+          "ecrGuideClass",
+          "Assigned subject or advisory section",
+          "Select your assigned academic subject. Intervention and guidance use separate assessment workflows."
+        ],
+        [
+          "ecrGuideTerm",
+          "Grading period",
+          "Choose the correct term."
+        ],
+        [
+          "ecrGuideAssessmentTab",
+          "Assessments",
+          "Open Assessments. Use Add written work, Add task or the required examination component."
+        ],
+        [
+          "ecrGuideAddWritten",
+          "Add written work",
+          "Enter the assessment name, highest possible score and actual scores. Blank is not zero."
+        ],
+        [
+          "ecrGuideSaveAssessment",
+          "Save assessment",
+          "Review then save yourself. Offline drafts must synchronize before official submission."
+        ],
+        [
+          "ecrGuideGradeSheetTab",
+          "Grade sheet",
+          "Review weights, grades and incomplete results."
+        ],
+        [
+          "ecrGuideTermGradesTab",
+          "Term grades",
+          "Review submission readiness."
+        ],
+        [
+          "ecrGuideSubmit",
+          "Submit term grades",
+          "Submit only when all grades are ready and server-confirmed. Online submission locks the record."
+        ]
+      ]
+    },
+    {
+      "id": "dh-grading-rules",
+      "title": "Set the applicable JHS grading rule",
+      "roles": [
+        "DEPARTMENT_HEAD"
+      ],
+      "nav": "ecrNav",
+      "keywords": [
+        "jhs grading rules",
+        "grading rule",
+        "select grading rule",
+        "apply grading rule",
+        "program guideline",
+        "grading weights"
+      ],
+      "anchors": [
+        [
+          "ecrGuideClass",
+          "Assigned subject",
+          "Choose the subject in your department."
+        ],
+        [
+          "ecrGuideTerm",
+          "Grading period",
+          "Check the term and school year."
+        ],
+        [
+          "ecrGuideRuleChoice",
+          "Grading rule",
+          "If a rule is not set, choose the correct learning area or documented program guideline."
+        ],
+        [
+          "ecrGuideApplyRule",
+          "Apply grading rule",
+          "Verify the official reference and weights, then apply the rule yourself online. Do not invent or silently change confirmed rules."
+        ]
+      ]
+    },
+    {
+      "id": "teacher-sf9-report",
+      "title": "Prepare and share an SF9 report",
+      "roles": [
+        "TEACHER"
+      ],
+      "nav": "sf9Nav",
+      "keywords": [
+        "sf9",
+        "sf 9",
+        "learner progress report",
+        "report card",
+        "download sf9 excel",
+        "share grades",
+        "adviser comment"
+      ],
+      "anchors": [
+        [
+          "sf9GuideClass",
+          "Advisory section",
+          "Choose your assigned advisory section."
+        ],
+        [
+          "sf9GuideLearner",
+          "Learner",
+          "Select the learner and review submitted grades and attendance. Do not infer missing grades or unresolved TLE policy."
+        ],
+        [
+          "sf9GuideActions",
+          "Report actions",
+          "Review attendance preparation, then download SF9 Excel or Print / Save PDF. These are draft outputs for verification."
+        ],
+        [
+          "sf9GuideSharing",
+          "Parent grade review",
+          "Save the adviser comment, choose the term and share verified submitted grades yourself. Review acknowledgment status."
+        ]
+      ]
+    },
+    {
+      "id": "dtr",
+      "steps": [
+        "Open your own authorized attendance and DTR workspace.",
+        "Choose the date range and view actual verified AM/PM punches, OB/leave remarks and missing punches.",
+        "Request authorized correction for discrepancies. A missing punch does not by itself establish absence."
+      ],
+      "anchors": [
+        [
+          "myGateFrom",
+          "From date",
+          "Choose the first date."
+        ],
+        [
+          "myGateTo",
+          "To date",
+          "Choose the last date."
+        ],
+        [
+          "myGateApply",
+          "View attendance",
+          "Review the verified entries and remarks. Request correction instead of inventing a punch."
+        ]
+      ]
+    },
+    {
+      "id": "gate-scan",
+      "steps": [
+        "Open your personal gate records and DTR workspace.",
+        "Select the date range and review verified gate scans. Signing into Attendigo does not create a punch.",
+        "Report discrepancies through authorized review. Do not repeat a scan merely to fill a missing entry."
+      ],
+      "anchors": [
+        [
+          "myGateFrom",
+          "From date",
+          "Choose the beginning of the period."
+        ],
+        [
+          "myGateTo",
+          "To date",
+          "Choose the last date."
+        ],
+        [
+          "myGateApply",
+          "View attendance",
+          "Review actual gate records and their verification state."
+        ]
+      ]
+    },
+    {
+      "id": "sf2",
+      "steps": [
+        "Open Reports → SF2 Attendance Report (Teacher) or SF2 Monitoring (Department Head). Select the month, authorized grade, section and report type before previewing.",
+        "Only assigned Class Advisers confirm full-day absences after reviewing the supporting evidence. Resolve unrecorded learner-days before submitting the SF2 preparation worksheet for school verification against the LIS-issued SF2.",
+        "Subject Teachers choose an assigned subject and download its Subject Attendance Report. X means confirmed absence in that subject; gray means unrecorded, not absent. Subject attendance alone does not establish whole-day absence.",
+        "Department Heads review attendance in their authorized scope and collect submitted Class Adviser worksheets. They do not submit the adviser's preparation."
+      ],
+      "anchors": [
+        [
+          "sf2Month",
+          "Reporting month",
+          "Select the month."
+        ],
+        [
+          "sf2Grade",
+          "Grade level",
+          "Choose an authorized grade."
+        ],
+        [
+          "sf2Section",
+          "Section",
+          "Select an authorized section and report type."
+        ],
+        [
+          "sf2PreviewButton",
+          "Preview attendance",
+          "Review the authorized class or advisory evidence. Class Advisers reconcile learner-days; Subject Teachers review only their selected subject. Gray means unrecorded, not absent. Department Heads monitor and collect, not submit for the adviser. Gate scans alone do not establish absence; use the LIS-issued SF2 for official submission."
+        ]
+      ]
+    },
+    {
+      "id": "collect-sf2",
+      "anchors": [
+        [
+          "sf2SubmissionStatus",
+          "Submission status",
+          "Choose Awaiting collection or Collected."
+        ],
+        [
+          "sf2SubmissionRows",
+          "Submitted worksheets",
+          "Review the Class Adviser’s supporting worksheet. Mark collected yourself only after verifying it."
+        ],
+        [
+          "refreshSf2Submissions",
+          "Refresh submissions",
+          "Confirm the updated collection status."
+        ]
+      ]
+    },
+    {
+      "id": "lunch-qr-presenter",
+      "anchors": [
+        [
+          "staffLunchPresenterSlot",
+          "DTR entry",
+          "Choose AM Out or PM In for your authorized presenter assignment."
+        ],
+        [
+          "staffLunchIssueQr",
+          "Generate secure QR",
+          "Generate it yourself only when eligible. Other staff scan using their own signed-in accounts; this is not your own punch."
+        ]
+      ]
+    },
+    {
+      "id": "lunch-self",
+      "anchors": [
+        [
+          "staffLunchSelfOut",
+          "Record My Lunch Out",
+          "Confirm your own AM Out only when eligible."
+        ],
+        [
+          "staffLunchSelfIn",
+          "Record My Lunch In",
+          "Confirm your own PM In only when eligible. Verify the recorded result; do not record both events at once."
+        ]
+      ]
+    },
+    {
+      "id": "student-qr-confirm",
+      "title": "Scan, confirm and synchronize class attendance",
+      "roles": [
+        "STUDENT"
+      ],
+      "nav": "studentQrEntryTitle",
+      "keywords": [
+        "scan teacher qr",
+        "student qr",
+        "class check in",
+        "confirm attendance",
+        "offline attendance sync",
+        "pending check in"
+      ],
+      "start": "Start at Class Check-in with your signed-in student account.",
+      "anchors": [
+        [
+          "studentScanQr",
+          "Scan teacher’s QR",
+          "Scan the current QR displayed by your assigned teacher."
+        ],
+        [
+          "studentQrConfirm",
+          "Confirm attendance",
+          "Check the class and confirm yourself. Do not submit a duplicate if attendance is already recorded."
+        ],
+        [
+          "studentQrQueueStatus",
+          "Sync status",
+          "An offline check-in remains pending until accepted by the server."
+        ],
+        [
+          "studentQrSync",
+          "Sync pending check-ins",
+          "Reconnect and synchronize if needed. Review confirmed records and any unresolved items."
+        ]
+      ]
+    },
+    {
+      "id": "parent-grade-acknowledgement",
+      "title": "Review and acknowledge shared grades",
+      "roles": [
+        "PARENT"
+      ],
+      "nav": "parentChildrenHeading",
+      "keywords": [
+        "grade reports",
+        "parent grades",
+        "acknowledge grades",
+        "review report card",
+        "grade acknowledgement",
+        "shared grades"
+      ],
+      "start": "Start at My children and select the approved linked learner.",
+      "anchors": [
+        [
+          "parentChildSelect",
+          "Linked learner",
+          "Select the approved linked learner."
+        ],
+        [
+          "gradeReviewTitle",
+          "Grade reports",
+          "Review officially shared term grades, not an unsubmitted teacher draft."
+        ],
+        [
+          "parentGradeReview",
+          "Review and acknowledge",
+          "Check subjects and report version. While connected, choose I have reviewed these grades yourself if appropriate. Previously acknowledged reports are read-only."
+        ]
+      ]
+    },
+    {
+      "id": "leave",
+      "title": "File and track your own leave application",
+      "roles": [
+        "TEACHER",
+        "DEPARTMENT_HEAD",
+        "SCHOOL_ADMIN"
+      ],
+      "nav": "staffLeaveNav",
+      "dialog": "staffLeaveDialog",
+      "dialogClose": "leaveClose",
+      "keywords": [
+        "apply for leave",
+        "leave request",
+        "file leave",
+        "my leave",
+        "leave status",
+        "csc form 6",
+        "sick leave",
+        "vacation leave",
+        "half day leave"
+      ],
+      "start": "Open your Leave Requests entry. School Admins use Leave Records → My Leave.",
+      "steps": [
+        "Open Leave Requests; School Admins open Leave Records and choose My Leave.",
+        "Open New Leave Request and complete the actual leave type, dates, applicable session and required details. Review before submitting yourself.",
+        "After saving, use Print prefilled CSC Form No. 6 on the application. Track the recorded recommendation and official decision; filing alone is not approval.",
+        "An official credit balance comes from authorized HR records, not an inferred Attendigo balance."
+      ],
+      "anchors": [
+        [
+          "leaveBody",
+          "Personal leave applications",
+          "Use New Leave Request and complete the application. After saving, use Print prefilled CSC Form No. 6 and track its status. School Admins first choose My Leave. The guide does not submit or approve anything."
+        ]
+      ]
+    },
+    {
+      "id": "leave-approvals",
+      "title": "Recommend department leave requests",
+      "roles": [
+        "DEPARTMENT_HEAD"
+      ],
+      "nav": "staffLeaveReviewNav",
+      "dialog": "staffLeaveDialog",
+      "dialogClose": "leaveClose",
+      "keywords": [
+        "leave approvals",
+        "recommend leave",
+        "review leave",
+        "department leave",
+        "pending leave"
+      ],
+      "start": "Open Leave Approvals in your Department Head workspace.",
+      "steps": [
+        "Open the department Leave Approvals queue.",
+        "Review the authorized request and applicable coverage. Record a positive recommendation or documented decline yourself.",
+        "A positive recommendation goes to the Principal for a final decision. A Department Head cannot approve their own leave."
+      ],
+      "anchors": [
+        [
+          "leaveBody",
+          "Department leave queue",
+          "Review the request, applicable coverage and recommendation controls. Recommend or document a decline yourself. The Principal makes the final staff leave decision."
+        ]
+      ]
+    },
+    {
+      "id": "admin-leave-records",
+      "title": "Review school leave records",
+      "roles": [
+        "SCHOOL_ADMIN"
+      ],
+      "nav": "staffLeaveNav",
+      "dialog": "staffLeaveDialog",
+      "dialogClose": "leaveClose",
+      "keywords": [
+        "leave approvals",
+        "leave records",
+        "school leave",
+        "principal leave",
+        "official decision",
+        "staff leave status"
+      ],
+      "start": "Open Leave Records, then School Records.",
+      "steps": [
+        "Open Leave Records under your school attendance management and select School Records.",
+        "Review the recorded leave status and decisions. The Principal decides staff leave; the School Admin coordinates the Principal’s own SDO request and records documented official evidence where authorized.",
+        "Use My Leave for your own application. A School Admin review or forwarding action is not an independent final approval."
+      ],
+      "anchors": [
+        [
+          "leaveBody",
+          "School Records",
+          "Review the current staff leave records and documented decisions. For the Principal’s own request, use the authorized SDO coordination workflow. My Leave is for your personal application."
+        ]
+      ]
+    }
+  ];
+  const workflowAnchors={};
+  for(const spec of WORKFLOW_TOURS){
+    const {anchors,...definition}=spec;
+    const previous=topics.find(item=>item.id===definition.id);
+    const steps=definition.steps||anchors.map(([, , instruction])=>instruction);
+    const guide={...definition,workflow:true,steps:steps.length>1?steps:[definition.start||'Open the highlighted feature.',...steps],note:previous?.note||'The guide is read-only. You choose each authorized action.'};
+    if(previous)Object.assign(previous,guide);else topics.push(guide);
+    workflowAnchors[definition.id]=anchors.map(([id,label,instruction])=>['#'+id,label,instruction]);
+  }
   function normalize(input) {
     return String(input == null ? '' : input).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -818,11 +1508,11 @@
   // ordinary leave-application instructions).
   function restrictedAnswer(question, role) {
     const q = normalize(question), r = String(role || '');
-    if (!['DEPARTMENT_HEAD','SCHOOL_ADMIN'].includes(r) &&
+    if (!['PRINCIPAL','DEPARTMENT_HEAD','SCHOOL_ADMIN'].includes(r) &&
       /(?:approve|approval|recommend|official decision).{0,25}leave|leave approvals|leave approval inbox|review (?:department|staff|other|employee) leave/.test(q))
       return {title:'Leave approvals require an authorized reviewer',
         steps:['Teachers submit their own application in Leave Requests; they cannot approve it.',
-          'Department Heads can make authorized recommendations. School Admins handle school review and verified official decisions.',
+          'Department Heads recommend; the Principal decides staff leave. School Admin coordinates the Principal’s documented SDO decision.',
           'Ask School Admin about the status of your submitted request.'],
         note:'The assistant cannot grant approval authority.'};
     if (r !== 'SCHOOL_ADMIN' &&
@@ -906,20 +1596,34 @@
     'classroom-picker': [['#classroomToolkit .ctk-card-main[data-tool="picker"]','Recitation Picker','Open the Recitation Picker card.']],
     'classroom-toolkit': [['#classroomToolkit','Classroom Toolkit','Choose a tool in the gallery.']],
     'lunch-qr-presenter': [['#staffLunchPresenterSlot','DTR entry','Choose AM Out or PM In if authorized.'],['#staffLunchIssueQr','Generate secure QR','Only generate the QR yourself when the workspace confirms your authorization.']],
-    'lunch-self': [['#staffLunchSelfOut','Record My Lunch Out','Use this yourself only when you are authorized and eligible for AM Out.'],['#staffLunchSelfIn','Record My Lunch In','Use this yourself only when eligible for PM In; do not record both at once.']]
+    'lunch-self': [['#staffLunchSelfOut','Record My Lunch Out','Use this yourself only when you are authorized and eligible for AM Out.'],['#staffLunchSelfIn','Record My Lunch In','Use this yourself only when eligible for PM In; do not record both at once.']],
+    ...workflowAnchors
   });
   function tourPlan(id, role) {
     const topic = forRole(role).find(item => item.id === id);
     if (!topic || !topic.nav) return [];
-    return [{nav:topic.nav,label:topic.title,instruction:'Open the highlighted menu to reach the authorized feature.'},
+    return [{nav:topic.nav,label:topic.title,instruction:topic.start||'Open the highlighted menu to reach the authorized feature.'},
       ...(TOUR_ANCHORS[id] || []).map(([selector,label,instruction])=>({selector,label,instruction}))];
   }
-  // Stable content revision for client/server/offline compatibility; not a security token.
-  const revision = (() => {
-    const source=JSON.stringify([topics,TOUR_ANCHORS]);
-    let n=2166136261;
-    for(let i=0;i<source.length;i++){n=Math.imul(n^source.charCodeAt(i),16777619);}
-    return 'help-'+(n>>>0).toString(16).padStart(8,'0');
-  })();
-  return Object.freeze({ topics, forRole, match, answer, normalize, tourPlan, revision });
+  // Stable content revision for client/server/offline compatibility.
+  // These content revisions detect mismatched assets; server policy still authorizes every topic.
+  function contentRevision(value) {
+    const source = JSON.stringify(value);
+    let hash = 2166136261;
+    for (let i = 0; i < source.length; i++) hash = Math.imul(hash ^ source.charCodeAt(i), 16777619);
+    return 'help-' + (hash >>> 0).toString(16).padStart(8, '0');
+  }
+  const revision = contentRevision([topics, TOUR_ANCHORS]);
+  const topicRevisions = Object.freeze(Object.fromEntries(topics.map(topic =>
+    [topic.id, contentRevision([topic, topic.roles.map(role => tourPlan(topic.id, role))])])));
+  function compatibleTopicIds(policy, role) {
+    if (!Array.isArray(policy?.activeIds)) return [];
+    const allowed = new Set(policy.activeIds);
+    const revisions = policy.topicRevisions;
+    if (revisions == null && policy.revision !== revision) return [];
+    if (revisions != null && (typeof revisions !== 'object' || Array.isArray(revisions))) return [];
+    return forRole(role).filter(topic => allowed.has(topic.id) &&
+      (revisions == null || revisions[topic.id] === topicRevisions[topic.id])).map(topic => topic.id);
+  }
+  return Object.freeze({ topics, forRole, match, answer, normalize, tourPlan, revision, topicRevisions, compatibleTopicIds });
 });

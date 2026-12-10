@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v577-consolidated-assurance";
+const CACHE = "attendigo-v582-integrated-assurance";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -16,7 +16,7 @@ const OFFLINE_REQUIRED = [
   "/offline-inline.js?v=5",
   "/session-guard.js?v=11",
   "/offline-provisioning.js?v=2",
-  "/offline-lifecycle.js?v=10",
+  "/offline-lifecycle.js?v=11",
   "/attendigo-experience.css?v=5",
   "/attendigo-role-workspaces.js?v=5",
   "/attendigo-signature.css?v=15",
@@ -108,7 +108,9 @@ const SHELL = [
   "/dashboard-appearance.js?v=3",
   "/subject-classification.js?v=1",
   "/timetable-grid.js?v=12",
-  "/schedule-workspace-ui.js?v=9",
+  "/schedule-workspace-ui.js?v=14",
+  "/schedule-list-filters.js?v=4",
+  "/school-timetable.css?v=4",
   "/teacher-assignment-modal.css?v=1",
   "/portal-login.html",
   "/offline-welcome.html",
@@ -127,14 +129,14 @@ const SHELL = [
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
   "/workspace-policy.js?v=4",
-  "/portal.js?v=276",
+  "/portal.js?v=280",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",
   "/classroom-live-activities.js?v=7",
   "/classroom-live-activities.css?v=3",
-  "/attendigo-help-topics.js?v=11",
-  "/attendigo-help-guide.js?v=11",
+  "/attendigo-help-topics.js?v=17",
+  "/attendigo-help-guide.js?v=15",
   "/platform-help-center.js?v=2",
   "/attendigo-help.css?v=9",
   "/staff-leave-ui.js?v=18",
@@ -193,10 +195,10 @@ const SHELL = [
   "/sardo-monitor.js?v=4",
   "/sardo-monitor.css?v=1",
   "/schedule-form-layout.css?v=15",
-  "/parent-dashboard.js?v=4",
+  "/parent-dashboard.js?v=5",
   "/offline-attendance.js?v=7",
   "/offline-provisioning.js?v=2",
-  "/offline-lifecycle.js?v=10",
+  "/offline-lifecycle.js?v=11",
   "/offline-sheet.html",
   "/gate-offline.html",
   "/gate-offline.js?v=10",
@@ -279,7 +281,7 @@ const SHELL = [
   "/platform-plans-ui.js?v=9",
   "/platform-school-health.js?v=2",
   "/jhs-grade-policy.js?v=aral-unified-1",
-  "/jhs-ecr-ui.js?v=aral-unified-3",
+  "/jhs-ecr-ui.js?v=aral-unified-4",
   "/jhs-ecr-portal.css?v=7",
   "/jhs-ecr-register.css?v=20"
 ];

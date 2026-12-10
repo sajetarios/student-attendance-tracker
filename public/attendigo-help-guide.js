@@ -7,7 +7,7 @@
   let user, open = false, busy = false, apiEnabled = false, lastFocus = null;
   let speaking = false, recognition = null, listening = false, abort = null;
   let lastTopic = null, tour = null, policy = null;
-  const policyValid=()=>Boolean(policy && policy.revision===library.revision && Date.now()<policy.expires);
+  const policyValid=()=>Boolean(policy && Date.now()<policy.expires);
   const topicActive=topic=>Boolean(topic && policyValid() && policy.activeIds.includes(topic.id));
   const policyKey='attendigo.help.verifiedPolicy.v1';
   const identityScope=identity=>{
@@ -29,15 +29,15 @@
       const leaseExpires=Date.parse(verified.expiresAt);
       if(record?.scope!==scope||!Number.isFinite(leaseExpires)||leaseExpires<=Date.now())return;
       const saved=record.policy;
-      if(saved?.revision!==library.revision||!Array.isArray(saved.activeIds)||!Number.isFinite(saved.expires)||saved.expires<=Date.now())return;
+      if(!Number.isFinite(saved?.expires)||saved.expires<=Date.now())return;
       policy={...saved,expires:Math.min(saved.expires,leaseExpires),
-        activeIds:saved.activeIds.filter(id=>library.forRole(user.role).some(t=>t.id===id))};
+        activeIds:library.compatibleTopicIds(saved,user.role)};
       apiEnabled=false;
     }catch{clearPolicyCache();}
   }
   function canTourTopic(topic){
     return Boolean(topic?.roles.includes(user?.role)&&
-      !(topic.id==='sf1-import'&&user.role==='TEACHER'&&!user.teacherDesignations?.includes('CLASS_ADVISER')));
+      !(['sf1-import','teacher-sf9-report'].includes(topic.id)&&user.role==='TEACHER'&&!user.teacherDesignations?.includes('CLASS_ADVISER')));
   }
   const presenting = () => Boolean(document.fullscreenElement || document.querySelector('.ctk-classroom'));
   const visible = element => Boolean(element?.isConnected && !element.closest('[hidden],[inert],[aria-hidden="true"]') && element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden');
@@ -144,6 +144,18 @@
     const modal = topic.id === 'sf1-import' ? $('studentImportModal') : null;
     return visible(modal) ? modal : null;
   }
+  function tourDialog(topic){
+    const modal=topic.dialog?$(topic.dialog):sf1TourDialog(topic);
+    return visible(modal)?modal:null;
+  }
+  function currentFeature(menu, topic){
+    if(menu?.dataset.view){
+      if(user?.role==='SUPER_ADMIN')return menu.getAttribute('aria-current')==='page'&&visible($('platformWorkspace'));
+      return visible($(menu.dataset.view+'View'))||Boolean(topic?.followView&&visible($(topic.followView+'View')));
+    }
+    if(menu?.dataset.section)return visible($(menu.dataset.section+'Panel'));
+    return false;
+  }
   function finishTour(reopen = false) {
     if (!tour) return;
     const old = tour;
@@ -151,11 +163,11 @@
     clearInterval(old.timer);
     old.box.remove();
     old.ring.remove();
-    const modal = sf1TourDialog(old.topic);
+    const modal = tourDialog(old.topic);
     if (modal) {
       const target = old.target;
       const focus = modal.contains(target) && visible(target) && !target.disabled
-        ? target : $('closeStudentImport');
+        ? target : $(old.topic.dialogClose||'closeStudentImport');
       focus?.focus({preventScroll:true});
       return;
     }
@@ -174,14 +186,16 @@
   }
   function renderTour(scroll = false) {
     if (!tour) return;
-    if (presenting() || !topicActive(tour.topic) || !canTourTopic(tour.topic) || !allowedMenu(tour.topic) || document.querySelector('dialog[open]')) { finishTour(false); return; }
+    const expectedDialog=tourDialog(tour.topic);
+    const foreignDialog=[...document.querySelectorAll('dialog[open]')].some(dialog=>dialog!==expectedDialog);
+    if (presenting() || !topicActive(tour.topic) || !canTourTopic(tour.topic) || !allowedMenu(tour.topic) || foreignDialog) { finishTour(false); return; }
     const step = tour.steps[tour.index];
     if (!step) { finishTour(true); return; }
-    const host = sf1TourDialog(tour.topic) || document.body;
+    const host = expectedDialog || document.body;
     if (tour.box.parentElement !== host) host.append(tour.ring,tour.box);
     const nav = allowedMenu(tour.topic);
     const view = nav?.dataset.view;
-    const inView = !view || visible($(view + 'View'));
+    const inView = (!view&&!nav?.dataset.section)||currentFeature(nav,tour.topic);
     const target = step.nav ? nav : inView ? document.querySelector(step.selector) : null;
     const usable = visible(target);
     const changed = tour.target !== target || tour.usable !== usable || tour.renderedIndex !== tour.index;
@@ -227,7 +241,7 @@
     if(!policyValid())return [];
     const current = new URLSearchParams(location.search).get('view');
     return library.forRole(user.role).filter(topic=>topicActive(topic)&&canTourTopic(topic)&&allowedMenu(topic)&&library.tourPlan(topic.id,user.role).length)
-      .sort((a,b)=>Number(allowedMenu(b)?.dataset.view===current)-Number(allowedMenu(a)?.dataset.view===current));
+      .sort((a,b)=>Number(currentFeature(allowedMenu(b),b))-Number(currentFeature(allowedMenu(a),a)) || Number(Boolean(b.workflow))-Number(Boolean(a.workflow)));
   }
   function renderTourPicker() {
     const picker=$('attendigoHelpTourPicker');
@@ -246,7 +260,7 @@
     for(const topic of matches){
       const button=make('button','ah-tour-choice');button.type='button';button.dataset.tourTopic=topic.id;
       const title=make('strong','',topic.title);
-      const detail=make('small','',menuLabel(allowedMenu(topic),topic.title)+(allowedMenu(topic)?.dataset.view===current?' · Current page':''));
+      const detail=make('small','',menuLabel(allowedMenu(topic),topic.title)+(currentFeature(allowedMenu(topic))?' · Current page':''));
       button.append(title,detail,make('span','ah-tour-choice-arrow','›'));
       button.addEventListener('click',()=>startTour(topic));
       list.append(button);
@@ -277,7 +291,7 @@
     togglePanel(false);
     const focus=document.activeElement;
     const menu=allowedMenu(topic),view=menu?.dataset.view;
-    const initialIndex=view&&visible($(view+'View'))&&steps.length>1?1:0;
+    const initialIndex=currentFeature(menu,topic)&&steps.length>1?1:0;
     if(initialIndex===0)revealMenu(topic);
     const ring=make('div','ah-tour-ring');
     ring.setAttribute('aria-hidden','true'); ring.hidden=true;
@@ -471,12 +485,13 @@
   }
   let policyRequest=null;
   function applyPolicy(data) {
-    const next={revision:data.revision,activeIds:Array.isArray(data.activeIds)?data.activeIds:[],version:data.policyVersion,expires:Date.now()+3600000};
-    const changed=policy&&(policy.version!==next.version||policy.revision!==next.revision||JSON.stringify(policy.activeIds)!==JSON.stringify(next.activeIds));
+    const next={revision:data.revision,topicRevisions:data.topicRevisions,activeIds:library.compatibleTopicIds(data,user.role),version:data.policyVersion,expires:Date.now()+3600000};
+    const invalidated=policy&&policy.activeIds.some(id=>!next.activeIds.includes(id));
     policy=next;
     cachePolicy();
-    if(changed){
-      lastTopic=null;finishTour(false);
+    if(invalidated){
+      if(lastTopic&&!topicActive(lastTopic))lastTopic=null;
+      if(tour&&!topicActive(tour.topic))finishTour(false);
       $('attendigoHelpMessages')?.replaceChildren();
       if($('attendigoHelpMessages'))addMessage('assistant','Help guides have been updated. Ask your question again for the current instructions.');
     }
@@ -500,7 +515,7 @@
           return;
         }
         const data=await res.json();
-        if(data.revision!==library.revision){policy=null;clearPolicyCache();apiEnabled=false;lastTopic=null;finishTour(false);$('attendigoHelpMessages')?.replaceChildren();setStatus('Your guide is from another release. Reload Attendigo when connected.',true);return;}
+        if(data.topicRevisions==null&&data.revision!==library.revision){policy=null;clearPolicyCache();apiEnabled=false;lastTopic=null;finishTour(false);$('attendigoHelpMessages')?.replaceChildren();setStatus('Your guide is from another release. Reload Attendigo when connected.',true);return;}
         applyPolicy(data);
         const disclosure=$('attendigoHelpDisclosure');
         if(disclosure)disclosure.textContent=apiEnabled?'Optional AI explains approved guide content. Do not enter personal information.':'Verified built-in guides. No records are sent to AI.';

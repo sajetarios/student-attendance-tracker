@@ -219,7 +219,15 @@ function registerFlexibleScheduleRoutes(app,pool,auth) {
     'ORDER BY a.school_date,p.start_time,p.section'
    ].join(' ');
    const found=await pool.query(sql,[req.auth.schoolId,from,to,req.auth.role==='TEACHER',req.auth.userId]);
-   const calendar=await pool.query(`SELECT to_char(calendar_date,'YYYY-MM-DD') AS date, exception_type AS type,title,to_char(resumption_time,'HH24:MI') AS "resumptionTime", to_char(suspension_time,'HH24:MI') AS "suspensionTime",to_char(dismissal_time,'HH24:MI') AS "dismissalTime" FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date BETWEEN $2::date AND $3::date AND exception_type IN ('CLASS_SUSPENSION','CLOSED','SHORTENED_DAY') UNION ALL SELECT calendar_date::text,'CLASS_SUSPENSION',title,to_char(resumption_time,'HH24:MI'),to_char(suspension_time,'HH24:MI'),NULL FROM learner_suspension_days($1,$2,$3)`,[req.auth.schoolId,from,to]);
+   const calendar=await pool.query(`SELECT to_char(e.calendar_date,'YYYY-MM-DD') AS date, e.exception_type AS type,e.title,
+     to_char(e.resumption_time,'HH24:MI') AS "resumptionTime",to_char(e.suspension_time,'HH24:MI') AS "suspensionTime",
+     to_char(e.dismissal_time,'HH24:MI') AS "dismissalTime",ARRAY(SELECT p.period_id
+       FROM school_calendar_exception_periods p WHERE p.school_id=e.school_id AND p.exception_id=e.exception_id) AS "periodIds"
+     FROM school_calendar_exceptions e WHERE e.school_id=$1 AND e.calendar_date BETWEEN $2::date AND $3::date
+       AND ($4::boolean OR e.exception_type IN ('CLASS_SUSPENSION','CLOSED','SHORTENED_DAY'))
+     UNION ALL SELECT calendar_date::text,'CLASS_SUSPENSION',title,to_char(resumption_time,'HH24:MI'),
+       to_char(suspension_time,'HH24:MI'),NULL,ARRAY[]::uuid[] FROM learner_suspension_days($1,$2,$3)`,
+     [req.auth.schoolId,from,to,req.auth.role==='SCHOOL_ADMIN']);
    res.json({adjustments:found.rows,calendarExceptions:calendar.rows});
   } catch(err){console.error('Schedule adjustment read:',err.message);res.status(500).json({error:'Unable to load schedule adjustments.'});}
  });

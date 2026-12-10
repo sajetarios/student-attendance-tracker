@@ -25,8 +25,10 @@ test('every help topic refers to a real live or dynamically generated menu and d
     assert.ok(topic.roles.length>0, 'Missing role '+topic.id);
     if (topic.nav) {
       const standalone={PRINCIPAL:'principal.html',PARENT:'parent-portal.html',STUDENT:'student-portal.html'};
-      const page=topic.workspace&&standalone[topic.roles[0]]?read('public/'+standalone[topic.roles[0]]):html;
-      assert.ok(page.includes('id="'+topic.nav+'"') || leave.includes("id='"+topic.nav+"'"),
+      const page=(topic.workspace||topic.workflow)&&standalone[topic.roles[0]]?read('public/'+standalone[topic.roles[0]]):html;
+      const platformMenu = topic.roles.length===1 && topic.roles[0]==='SUPER_ADMIN' &&
+        portal.includes("button.id = '"+topic.nav+"'");
+      assert.ok(page.includes('id="'+topic.nav+'"') || leave.includes("id='"+topic.nav+"'") || platformMenu,
         'Unknown menu id '+topic.nav+' for '+topic.id);
     }
   }
@@ -47,7 +49,8 @@ test('teachers get the actual SF1 import prerequisites and review behavior',()=>
 
 test('leave requests, leave approvals and certified balances do not share authority',()=>{
   assert.equal(guide.match('How do I apply for leave?','TEACHER')?.id,'leave');
-  assert.equal(guide.match('Leave approvals','SCHOOL_ADMIN')?.id,'leave-approvals');
+  assert.equal(guide.match('Leave approvals','SCHOOL_ADMIN')?.id,'admin-leave-records');
+  assert.equal(guide.match('How do I approve leave?','PRINCIPAL')?.id,'principal-leave-decision');
   assert.equal(guide.match('Leave approvals','DEPARTMENT_HEAD')?.id,'leave-approvals');
   assert.equal(guide.match('How do I approve leave?','TEACHER'),null);
   assert.match(guide.answer('How do I approve leave?','TEACHER').title,/authorized reviewer/);
@@ -104,8 +107,9 @@ test('OB, timetables and other restricted actions use current UI labels',()=>{
   assert.ok(ob.includes('Track your own requests, Principal decisions and completion reports.'));
   assert.equal(guide.match('school timetable settings','TEACHER'),null);
   assert.equal(guide.match('school timetable settings','SCHOOL_ADMIN')?.id,'school-settings');
-  assert.match(guide.answer('school timetable settings','SCHOOL_ADMIN').steps.join(' '),/School Timetable/);
-  assert.ok(schedule.includes("label:'Timetable settings'"));
+  assert.match(guide.answer('school timetable settings','SCHOOL_ADMIN').steps.join(' '),/School Schedule Settings/);
+  assert.match(guide.answer('school timetable settings','SCHOOL_ADMIN').steps.join(' '),/Bell & calendar settings/);
+  assert.ok(schedule.includes("label:'Bell & calendar settings'"));
   assert.ok(schedule.includes('New department class'));
 });
 

@@ -138,7 +138,283 @@ function anchorsValid(topic){
  }
  return true;
 }
+
+const WORKFLOW_CONTRACTS={
+  'form48-admin': {
+    files: ['public/form48-report.js', 'public/form48-bulk-ui.js', 'staff-gate-dtr-routes.js', 'form48-review-routes.js'],
+    dynamic: {}
+  },
+  'student-account': {
+    files: ['public/student-portal-accounts.js', 'student-portal-account-routes.js', 'public/portal.js'],
+    dynamic: {}
+  },
+  'official-business': {
+    files: ['public/staff-ob-ui.js', 'staff-ob-routes.js', 'public/locator-slip-ui.js', 'public/portal.js'],
+    dynamic: {obNew: 'public/staff-ob-ui.js', obForm: 'public/staff-ob-ui.js', obList: 'public/staff-ob-ui.js'}
+  },
+  'school-admin-personal-ob': {
+    files: ['public/staff-ob-ui.js', 'staff-ob-routes.js', 'public/portal.js'],
+    dynamic: {obNew: 'public/staff-ob-ui.js', obForm: 'public/staff-ob-ui.js', obList: 'public/staff-ob-ui.js'}
+  },
+  'platform-reliability': {
+    files: ['public/portal.js', 'public/platform-reliability.js', 'system-reliability.js'],
+    dynamic: {
+      platformReliabilityNav: 'public/portal.js',
+      platformReliabilityFiltersToggle: 'public/platform-reliability.js'
+    }
+  },
+  'platform-schools': {
+    files: ['public/portal.js', 'platform-routes.js'],
+    dynamic: {platformSchoolsNav: 'public/portal.js'}
+  },
+  'school-settings': {
+    files: ['public/schedule-workspace-ui.js', 'public/portal.js', 'flexible-schedule-routes.js'],
+    dynamic: {scheduleSettingsTab: 'public/schedule-workspace-ui.js'}
+  },
+  'school-admin-staffing': {
+    files: ['public/schedule-workspace-ui.js', 'public/portal.js', 'public/app-dialog.js', 'class-qr-routes.js', 'server.js'],
+    dynamic: {}
+  },
+  'schedule-create': {
+    files: ['public/schedule-workspace-ui.js', 'public/portal.js', 'server.js'],
+    dynamic: {}
+  },
+  "class-attendance": {
+    "files": [
+      "public/manual-folio.js",
+      "manual-attendance-routes.js",
+      "class-finalization-routes.js",
+      "class-qr-routes.js",
+      "offline-sync-routes.js"
+    ],
+    "dynamic": {}
+  },
+  "monitor-class-registers": {
+    "files": [
+      "class-qr-routes.js",
+      "public/class-qr-monitor.js"
+    ],
+    "dynamic": {}
+  },
+  "gatekeeper-scan": {
+    "files": [
+      "public/portal.js",
+      "staff-gate-dtr-routes.js",
+      "gate-offline-routes.js",
+      "offline-sync-routes.js"
+    ],
+    "dynamic": {}
+  },
+  "principal-leave-decision": {
+    "files": [
+      "public/principal-dashboard.js",
+      "public/leave-approval-inbox.js",
+      "staff-leave-routes.js",
+      "staff-leave-inbox-routes.js",
+      "staff-leave-policy.js"
+    ],
+    "dynamic": {}
+  },
+  "principal-ob-decision": {
+    "files": [
+      "public/principal-dashboard.js",
+      "staff-ob-routes.js",
+      "principal-class-impact-routes.js",
+      "public/locator-slip-ui.js"
+    ],
+    "dynamic": {}
+  },
+  "teacher-ecr-assessments": {
+    "files": [
+      "public/jhs-ecr-ui.js",
+      "jhs-ecr.js",
+      "public/jhs-grade-policy.js",
+      "public/subject-classification.js",
+      "offline-receipt.js"
+    ],
+    "dynamic": {
+      "ecrGuideClass": "public/jhs-ecr-ui.js",
+      "ecrGuideTerm": "public/jhs-ecr-ui.js",
+      "ecrGuideAssessmentTab": "public/jhs-ecr-ui.js",
+      "ecrGuideAddWritten": "public/jhs-ecr-ui.js",
+      "ecrGuideSaveAssessment": "public/jhs-ecr-ui.js",
+      "ecrGuideGradeSheetTab": "public/jhs-ecr-ui.js",
+      "ecrGuideTermGradesTab": "public/jhs-ecr-ui.js",
+      "ecrGuideSubmit": "public/jhs-ecr-ui.js"
+    }
+  },
+  "dh-grading-rules": {
+    "files": [
+      "public/jhs-ecr-ui.js",
+      "jhs-ecr.js",
+      "public/jhs-grade-policy.js"
+    ],
+    "dynamic": {
+      "ecrGuideClass": "public/jhs-ecr-ui.js",
+      "ecrGuideTerm": "public/jhs-ecr-ui.js",
+      "ecrGuideRuleChoice": "public/jhs-ecr-ui.js",
+      "ecrGuideApplyRule": "public/jhs-ecr-ui.js"
+    }
+  },
+  "teacher-sf9-report": {
+    "files": [
+      "public/jhs-ecr-ui.js",
+      "sf9-report.js",
+      "sf9-tuvera.js",
+      "jhs-ecr.js",
+      "public/jhs-grade-policy.js"
+    ],
+    "dynamic": {
+      "sf9GuideClass": "public/jhs-ecr-ui.js",
+      "sf9GuideLearner": "public/jhs-ecr-ui.js",
+      "sf9GuideActions": "public/jhs-ecr-ui.js",
+      "sf9GuideSharing": "public/jhs-ecr-ui.js"
+    }
+  },
+  "dtr": {
+    "files": [
+      "staff-gate-dtr-routes.js",
+      "public/form48-report.js",
+      "public/portal.js"
+    ],
+    "dynamic": {}
+  },
+  "gate-scan": {
+    "files": [
+      "staff-gate-dtr-routes.js",
+      "public/portal.js"
+    ],
+    "dynamic": {}
+  },
+  "sf2": {
+    "files": [
+      "sf2-routes.js",
+      "public/portal.js"
+    ],
+    "dynamic": {}
+  },
+  "collect-sf2": {
+    "files": [
+      "sf2-routes.js",
+      "public/portal.js"
+    ],
+    "dynamic": {}
+  },
+  "lunch-qr-presenter": {
+    "files": [
+      "public/staff-lunch-ui.js",
+      "staff-lunch-routes.js",
+      "staff-lunch-presenter-self.js"
+    ],
+    "dynamic": {}
+  },
+  "lunch-self": {
+    "files": [
+      "public/staff-lunch-ui.js",
+      "staff-lunch-routes.js",
+      "staff-lunch-presenter-self.js"
+    ],
+    "dynamic": {}
+  },
+  "student-qr-confirm": {
+    "files": [
+      "public/student-portal.js",
+      "public/offline-qr-client.js",
+      "public/offline-attendance.js",
+      "class-qr-routes.js",
+      "offline-sync-routes.js"
+    ],
+    "dynamic": {}
+  },
+  "parent-grade-acknowledgement": {
+    "files": [
+      "public/parent-portal.js",
+      "public/parent-grade-review.js",
+      "sf9-report.js",
+      "parent-routes.js"
+    ],
+    "dynamic": {}
+  },
+  "leave": {
+    "files": [
+      "public/staff-leave-ui.js",
+      "public/leave-approval-inbox.js",
+      "staff-leave-routes.js",
+      "staff-leave-inbox-routes.js",
+      "staff-leave-policy.js"
+    ],
+    "dynamic": {
+      "staffLeaveNav": "public/staff-leave-ui.js",
+      "staffLeaveDialog": "public/staff-leave-ui.js",
+      "leaveClose": "public/staff-leave-ui.js",
+      "leaveBody": "public/staff-leave-ui.js"
+    }
+  },
+  "leave-approvals": {
+    "files": [
+      "public/staff-leave-ui.js",
+      "public/leave-approval-inbox.js",
+      "staff-leave-routes.js",
+      "staff-leave-inbox-routes.js",
+      "staff-leave-policy.js"
+    ],
+    "dynamic": {
+      "staffLeaveReviewNav": "public/staff-leave-ui.js",
+      "staffLeaveDialog": "public/staff-leave-ui.js",
+      "leaveClose": "public/staff-leave-ui.js",
+      "leaveBody": "public/staff-leave-ui.js"
+    }
+  },
+  "admin-leave-records": {
+    "files": [
+      "public/staff-leave-ui.js",
+      "public/leave-approval-inbox.js",
+      "staff-leave-routes.js",
+      "staff-leave-inbox-routes.js",
+      "staff-leave-policy.js"
+    ],
+    "dynamic": {
+      "staffLeaveNav": "public/staff-leave-ui.js",
+      "staffLeaveDialog": "public/staff-leave-ui.js",
+      "leaveClose": "public/staff-leave-ui.js",
+      "leaveBody": "public/staff-leave-ui.js"
+    }
+  }
+};
+const workflowCommon=["public/workspace-policy.js","public/attendigo-unified-navigation.js"];
+function workflowAnchor(page,id,contract){
+ if(!/^[a-zA-Z0-9_-]+$/.test(id))return null;
+ const tags=source=>[...source.matchAll(new RegExp('<[^<>]+\\bid="'+id+'"[^<>]*>','g'))].map(m=>m[0]);
+ const direct=tags(page);
+ if(direct.length)return direct.length===1?['page',direct[0]]:null;
+ const file=contract.dynamic[id];
+ if(!file||!contract.files.includes(file))return null;
+ const source=String(readSource(file)||'');
+ const dynamic=[...tags(source),...source.split('\n').filter(line=>new RegExp('\\.id\\s*=\\s*[\'"]'+id+'[\'"]').test(line)).map(line=>line.trim())];
+ return dynamic.length===1?[file,dynamic[0]]:null;
+}
+function describeWorkflow(topic){
+ const contract=WORKFLOW_CONTRACTS[topic.id]||{files:[],dynamic:{}};
+ const files=[...new Set([...workflowCommon,...contract.files])].sort();
+ const digests=files.map(file=>{
+  const source=readSource(file);
+  const scoped=scopedSource(topic.id,file,source?.toString('utf8'));
+  return [file,scoped==null?null:blobHash(Buffer.from(scoped,'utf8'))];
+ });
+ const plans=topic.roles.map(role=>[role,catalog.tourPlan(topic.id,role)]);
+ const pages=new Set(topic.roles.map(role=>workspacePages[role]||'portal.html'));
+ const page=workspaceSources.get([...pages][0])||'';
+ const ids=[...new Set([...plans.flatMap(([,steps])=>steps.map(step=>step.nav||/^#([a-zA-Z0-9_-]+)$/.exec(step.selector)?.[1])),...[topic.dialog,topic.dialogClose,topic.followView&&topic.followView+'View'].filter(Boolean)])];
+ const anchors=ids.map(id=>[id,id?workflowAnchor(page,id,contract):null]);
+ const evidence=[topic,plans,anchors,digests,workspaceEngine];
+ const valid=Boolean(contract.files.length&&pages.size===1&&topic.roles.length&&plans.every(([,steps])=>steps.length>1)&&anchors.every(([,anchor])=>anchor)&&digests.every(([,sha])=>sha)&&workspaceEngine.every(([,sha])=>sha));
+ const fingerprint=hash(JSON.stringify(evidence));
+ const reviewed=valid&&JSON.stringify(baseline.workflowReviews?.[topic.id])===JSON.stringify(evidence);
+ return {...topic,fingerprint,valid,reviewed,changed:reviewed?[]:['workflow-contract']};
+}
+
 function describeTopic(topic){
+ if(topic.workflow)return describeWorkflow(topic);
  if(topic.workspace)return describeWorkspace(topic);
  const deps=DEPENDENCIES[topic.id];
  const files=[...new Set([...COMMON,...(deps||[])])].sort();

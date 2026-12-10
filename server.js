@@ -112,7 +112,7 @@ app.use((req, res, next) => {
       ['/', '/index.html', '/portal-login.html', '/parent-register.html', '/platform-setup.html',
        '/portal.html', '/principal.html', '/admin-sdo-coordination.html', '/student-portal.html', '/parent-portal.html',
        '/force-password-change.html', '/class-qr-checkin.html', '/student-qr-scanner.js', '/student-portal.js', '/portal-login.js', '/session-guard.js',
-       '/portal.js', '/schedule-form-layout.css', '/schedule-workspace-ui.js'].includes(req.path)) {
+       '/portal.js', '/schedule-form-layout.css', '/schedule-workspace-ui.js', '/sw.js'].includes(req.path)) {
     res.setHeader('Cache-Control', 'no-store, private');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
@@ -1917,6 +1917,11 @@ app.post('/api/periods/bulk-assignments', authenticateSchoolClient, requireSchoo
 
 app.post('/api/periods/:periodId/assignments', authenticateSchoolClient, requireSchoolRoles('SCHOOL_ADMIN', 'DEPARTMENT_HEAD'), async (req, res) => {
   const { teacherUserId } = req.body || {};
+  const admin = req.auth.role === 'SCHOOL_ADMIN';
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+  if (admin && (reason.length < 10 || reason.length > 500)) {
+    return res.status(400).json({error:'Enter a staffing override reason of 10–500 characters.'});
+  }
   if (!isUuid(req.params.periodId) || !isUuid(teacherUserId)) {
     return res.status(400).json({ error: 'A valid schedule ID and teacher account ID are required.' });
   }
@@ -2023,7 +2028,7 @@ app.post('/api/periods/:periodId/assignments', authenticateSchoolClient, require
       [req.auth.schoolId, req.auth.userId,
        req.auth.role === 'DEPARTMENT_HEAD' ? 'DEPARTMENT_HEAD_ASSIGN_TEACHER_PERIOD' : 'SCHOOL_ADMIN_ASSIGN_TEACHER_PERIOD',
        `${teacherUserId}:${req.params.periodId}`,
-       JSON.stringify({ teacherUsername: teacher.rows[0].username, periodName: period.rows[0].period_name, departmentId: period.rows[0].department_id })]
+       JSON.stringify({ teacherUsername: teacher.rows[0].username, periodName: period.rows[0].period_name, departmentId: period.rows[0].department_id, ...(admin && {reason}) })]
     );
     await client.query('COMMIT');
     return res.status(201).json({
@@ -3672,7 +3677,7 @@ app.get('/api/periods', authenticateSchoolClient, requireSchoolRoles('SCHOOL_ADM
 
 // School Administrators own official class schedules; Department Heads assign teachers and manage temporary changes.
 
-app.patch('/api/periods/:periodId', authenticateSchoolClient, requireSchoolRoles('SCHOOL_ADMIN', 'DEPARTMENT_HEAD'), async (req,res) => {
+app.patch('/api/periods/:periodId', authenticateSchoolClient, requireSchoolRoles('DEPARTMENT_HEAD'), async (req,res) => {
   if (!isUuid(req.params.periodId)) return res.status(400).json({error:'Invalid schedule ID.'});
   const {periodName,startTime,endTime} = req.body || {};
   const classroom = typeof req.body?.classroom === 'string' ? req.body.classroom.trim() : '';
@@ -3755,7 +3760,7 @@ app.patch('/api/periods/:periodId', authenticateSchoolClient, requireSchoolRoles
   finally{client.release();}
 });
 
-app.delete('/api/periods/:periodId', authenticateSchoolClient, requireSchoolRoles('SCHOOL_ADMIN', 'DEPARTMENT_HEAD'), async (req, res) => {
+app.delete('/api/periods/:periodId', authenticateSchoolClient, requireSchoolRoles('DEPARTMENT_HEAD'), async (req, res) => {
   if (!isUuid(req.params.periodId)) return res.status(400).json({ error: 'Invalid schedule ID.' });
   const password = req.body?.password;
   if (typeof password !== 'string' || !password) return res.status(400).json({ error: 'Confirm your password to delete this schedule.' });
@@ -3788,7 +3793,7 @@ app.delete('/api/periods/:periodId', authenticateSchoolClient, requireSchoolRole
   finally { client.release(); }
 });
 
-app.post('/api/periods', authenticateSchoolClient, requireSchoolRoles('SCHOOL_ADMIN', 'DEPARTMENT_HEAD'), async (req, res) => {
+app.post('/api/periods', authenticateSchoolClient, requireSchoolRoles('DEPARTMENT_HEAD'), async (req, res) => {
   const isTeacher = req.auth.role === 'TEACHER';
   const isDepartmentHead = req.auth.role === 'DEPARTMENT_HEAD';
   const teacherUserId = isTeacher ? req.auth.userId : (req.body?.teacherUserId || null);

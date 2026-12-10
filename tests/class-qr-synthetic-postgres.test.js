@@ -76,6 +76,7 @@ test('Class monitoring works on realistic synthetic class and check-in data, wit
    'CREATE TEMP TABLE schedule_day_adjustments (school_id uuid,period_id uuid,school_date date,teacher_user_id uuid,start_time time,end_time time,subject_id uuid,adjustment_type text)',
    'CREATE TEMP TABLE school_subjects (school_id uuid,subject_id uuid,subject_name text)',
    'CREATE TEMP TABLE class_period_days (school_id uuid,period_id uuid,weekday int)',
+   'CREATE TEMP TABLE school_operating_days (school_id uuid,weekday int,is_operating_day boolean)',
    'CREATE TEMP TABLE school_calendar_exceptions (exception_id uuid DEFAULT gen_random_uuid(),school_id uuid,calendar_date date,exception_type text,suspension_time time,resumption_time time,dismissal_time time)',
    'CREATE TEMP TABLE school_calendar_exception_periods (school_id uuid,exception_id uuid,period_id uuid)',
    'CREATE TEMP TABLE class_attendance_finalizations (school_id uuid,period_id uuid,school_date date,finalized boolean)',
@@ -144,6 +145,14 @@ test('Class monitoring works on realistic synthetic class and check-in data, wit
   assert.equal(suspended.statusCode,200);
   assert.deepEqual(suspended.body.classes.map(p=>p.periodId),[A_ENGLISH,A_MATH],
    'A partial suspension must preserve earlier scheduled and finalized classes');
+  await db.query("UPDATE school_calendar_exceptions SET exception_type='SPECIAL_CLASS' WHERE school_id=$1",[SCHOOL_A]);
+  await db.query('INSERT INTO school_calendar_exception_periods SELECT school_id,exception_id,$2 FROM school_calendar_exceptions WHERE school_id=$1',[SCHOOL_A,A_SCIENCE]);
+  const special=await hit('GET','/api/class-qr/today',admin);
+  assert.deepEqual(special.body.classes.map(p=>p.periodId),[A_SCIENCE], 'The selected special classes replace the usual weekday list');
+  await db.query('DELETE FROM school_calendar_exceptions WHERE school_id=$1',[SCHOOL_A]);
+  await db.query('INSERT INTO school_operating_days VALUES($1,$2,FALSE)',[SCHOOL_A,weekday]);
+  const nonOperating=await hit('GET','/api/class-qr/today',admin);
+  assert.deepEqual(nonOperating.body.classes,[], 'An ordinary non-operating day has no active class registers');
   for(const role of [teacher,department,student]) {
    assert.equal((await hit('GET','/api/class-qr/monitor',role)).statusCode,403);
   }

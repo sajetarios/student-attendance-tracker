@@ -26,7 +26,7 @@ function registerPlatformRoutes(app, pool, { authenticatePlatform, requirePlatfo
   // (which may contain database credentials) to the Super Admin client.
   function storageProvider() {
     try {
-      const hostname = new URL(process.env.DATABASE_URL || '').hostname.toLowerCase();
+      const hostname = new URL(pool.options?.connectionString || '').hostname.toLowerCase();
       if (hostname.endsWith('.supabase.co') || hostname.endsWith('.supabase.com')) return 'Supabase';
       if (hostname.endsWith('.render.com') || hostname.startsWith('dpg-')) return 'Render';
     } catch (_) { /* Connection host unavailable or invalid. */ }

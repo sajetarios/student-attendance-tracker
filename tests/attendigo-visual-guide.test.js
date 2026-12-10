@@ -8,6 +8,7 @@ const {assertCachedAsset}=require('./support/asset-contract');
 const html=fs.readFileSync('public/portal.html','utf8');
 const client=fs.readFileSync('public/attendigo-help-guide.js','utf8');
 const toolkit=fs.readFileSync('public/classroom-toolkit.js','utf8');
+const reviewedManifest=require('../help-reviewed-manifest.json');
 
 test('live guide plans are authorized and use real UI anchors',()=>{
   assert.equal(catalog.tourPlan('form48-admin','TEACHER').length,0);
@@ -15,8 +16,21 @@ test('live guide plans are authorized and use real UI anchors',()=>{
   assert.equal(catalog.tourPlan('dtr','TEACHER')[0].nav,'myGateAttendanceNav');
   const standalone={PRINCIPAL:'principal.html',PARENT:'parent-portal.html',STUDENT:'student-portal.html'};
   for(const topic of catalog.topics) for(const role of topic.roles) for(const step of catalog.tourPlan(topic.id,role)){
-    const page=topic.workspace&&standalone[role]?fs.readFileSync('public/'+standalone[role],'utf8'):html;
-    if(step.selector?.match(/^#[a-zA-Z0-9_-]+$/)) assert.ok(page.includes('id="'+step.selector.slice(1)+'"'),step.selector);
+    const page=standalone[role]?fs.readFileSync('public/'+standalone[role],'utf8'):html;
+    if(step.selector?.match(/^#[a-zA-Z0-9_-]+$/)){
+      const id=step.selector.slice(1);
+      if(topic.workflow){
+        const reviewed=reviewedManifest.workflowReviews[topic.id];
+        const entry=reviewed?.[2]?.find(([anchor])=>anchor===id);
+        assert.ok(entry&&entry[1],topic.id+' lacks reviewed anchor '+id);
+        const [source,tag]=entry[1];
+        const content=source==='page'?page:fs.readFileSync(source,'utf8');
+        if(source!=='page')assert.ok(reviewed[3].some(([file])=>file===source),source+' not bound to workflow review');
+        assert.equal(content.split(tag).length-1,1,topic.id+' '+id+' must resolve to one reviewed control');
+        const normalizedTag=tag.replace(/\s*=\s*/g,'=');
+        assert.ok(normalizedTag.includes('id="'+id+'"')||normalizedTag.includes(".id='"+id+"'"),id);
+      }else assert.ok(page.includes('id="'+id+'"'),step.selector);
+    }
     if(step.selector?.includes('data-tool=')){
       const id=step.selector.match(/data-tool="([^"]+)"/)[1];
       assert.ok(toolkit.includes("id: '"+id+"'"),id);
@@ -54,7 +68,11 @@ test('SF1 is a read-only multi-control tour for authorized roles',()=>{
  assert.match(client,/restoreOfflinePolicy/);
  assert.match(client,/attendigo:offline-authorization-expired/);
  assert.match(client,/tour !== active \|\| tour\.index !== selectedStep/);
- assert.match(client,/const host = sf1TourDialog\(tour\.topic\) \|\| document\.body/);
+ assert.match(client,/const modal=topic\.dialog\?\$\(topic\.dialog\):sf1TourDialog\(topic\)/);
+ assert.match(client,/const expectedDialog=tourDialog\(tour\.topic\)/);
+ assert.match(client,/const host = expectedDialog \|\| document\.body/);
+ assert.match(client,/dialog!==expectedDialog/);
+ assert.match(client,/foreignDialog\) \{ finishTour\(false\); return; \}/);
  assertCachedAsset(html,fs.readFileSync('public/sw.js','utf8'),'attendigo-help-guide.js',{minimumVersion:9});
  assert.doesNotMatch(client,/target\.click\(/);
 });

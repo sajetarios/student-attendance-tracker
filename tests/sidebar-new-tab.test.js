@@ -6,11 +6,13 @@ const vm = require('node:vm');
 
 const asset = name => fs.readFileSync(path.join(__dirname, '../public', name), 'utf8');
 
-test('opening Student List with empty tab storage lets the server identify the browser session', async () => {
+test('native parent management waits for verified staff identity and makes no parent requests for a teacher', async () => {
   const requests = [];
   const redirects = [];
   const element = {addEventListener() {}, querySelector() { return element; }, querySelectorAll() { return []; }};
+  let identify;
   vm.runInNewContext(asset('parent-dashboard.js'), {
+    window: {attendigoStaffIdentity: new Promise(resolve => { identify = resolve; })},
     sessionStorage: {getItem: () => null},
     location: {replace: url => redirects.push(url)},
     document: {getElementById: () => element},
@@ -21,9 +23,11 @@ test('opening Student List with empty tab storage lets the server identify the b
       return {ok: true, json: async () => ({user: {role: 'TEACHER'}})};
     }
   });
+  assert.deepEqual(requests, []);
+  identify({role:'TEACHER'});
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(redirects, []);
-  assert.deepEqual(requests, ['/api/auth/me']);
+  assert.deepEqual(requests, []);
 });
 
 test('visible staff sidebar destinations have native URLs before module scripts execute', () => {

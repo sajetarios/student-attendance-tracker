@@ -2,6 +2,7 @@
 // Authenticated acceptance for all eight portals on the deployed candidate.
 // Supply the fixture school and dedicated accounts through the environment.
 //   STAGING_ORIGIN=https://attendigo-staging.onrender.com \
+//   STAGING_DEPLOYMENT_SHA=<FULL_CANDIDATE_SHA> \
 //   STAGING_SCHOOL_CODE=<STAGING_CODE> \
 //   STAGING_ACCOUNTS_JSON='[{"role":"SCHOOL_ADMIN","username":"...","password":"..."}, ...]' \
 //   node scripts/verify-staging-authenticated-offline.cjs
@@ -20,6 +21,17 @@ const ROLE_ROUTES = {
   GATE_KEEPER: '/portal.html',
   PARENT: '/parent-portal.html',
   STUDENT: '/student-portal.html'
+};
+
+const MODULE_GUIDES = {
+  SUPER_ADMIN: 'platform-reliability',
+  SCHOOL_ADMIN: 'monitor-class-registers',
+  DEPARTMENT_HEAD: 'schedule-create',
+  PRINCIPAL: 'principal-ob-decision',
+  TEACHER: 'class-attendance',
+  GATE_KEEPER: 'gatekeeper-scan',
+  PARENT: 'parent-grade-acknowledgement',
+  STUDENT: 'student-qr-confirm'
 };
 
 function validateAccounts(accounts) {
@@ -48,7 +60,9 @@ function validateOrigin(rawOrigin) {
 async function main() {
   const origin = validateOrigin(process.env.STAGING_ORIGIN || 'https://attendigo-staging.onrender.com');
   const expectedDeployment = process.env.STAGING_DEPLOYMENT_SHA;
-  if (expectedDeployment) assert.match(expectedDeployment, /^[a-f0-9]{40}$/, 'Use the full staging deployment commit');
+  if (ALLOWED_ORIGINS.has(origin) || expectedDeployment) {
+    assert.match(expectedDeployment || '', /^[a-f0-9]{40}$/, 'STAGING_DEPLOYMENT_SHA must identify the full staging deployment commit');
+  }
   const schoolCode = String(process.env.STAGING_SCHOOL_CODE || '').trim();
   const rawAccounts = process.env.STAGING_ACCOUNTS_JSON || '';
   if (!schoolCode || !rawAccounts) {
@@ -83,6 +97,7 @@ async function main() {
   const browser = await playwright.chromium.launch(launchOpts);
   const verifiedRoles = [];
   let verifiedGuideSteps = 0;
+  const verifiedModuleAnchors = [];
   const helpTopics = require('../public/attendigo-help-topics');
   let observedDeployment;
   let phase = '';
@@ -127,7 +142,15 @@ async function main() {
           assert.equal(release.migration.status, 'VERIFIED', 'Migration 124 ledger, checksum and deployed search paths must agree');
           assert.equal(release.migration.verifiedFunctions, 16);
           assert.ok(Number.isFinite(Date.parse(release.migration.appliedAt)), 'Migration must have a recorded application time');
-          observedDeployment = { commit:release.commit, migration:release.migration };
+          let databaseProvider;
+          if (ALLOWED_ORIGINS.has(origin)) {
+            assert.equal(release.provider, 'Supabase', 'Hosted staging must be configured for Supabase');
+            const measurement = await page.request.get(origin + '/api/platform/storage', { maxRedirects: 0 });
+            assert.equal(measurement.status(), 200, 'Super Admin must reach the measured database diagnostics');
+            databaseProvider = (await measurement.json()).storage?.provider;
+            assert.equal(databaseProvider, 'Supabase', 'Hosted staging must measure its active Supabase pool');
+          }
+          observedDeployment = { commit:release.commit, migration:release.migration, databaseProvider };
         } else {
           assert.ok([401, 403].includes(reliability.status()), 'School accounts must not read platform release diagnostics');
         }
@@ -163,6 +186,29 @@ async function main() {
           verifiedGuideSteps++;
         }
         await tour.waitFor({ state: 'detached', timeout: 15000 });
+
+        phase = 'module Help Guide';
+        const moduleId = MODULE_GUIDES[role];
+        assert.ok(policy.activeIds.includes(moduleId), 'The module guide must be approved for this role');
+        assert.equal(policy.topicRevisions[moduleId], helpTopics.topicRevisions[moduleId]);
+        const [entry, firstControl] = helpTopics.tourPlan(moduleId, role);
+        assert.ok(firstControl?.selector, 'The guide must highlight a module control');
+        await page.locator('#attendigoHelpTourEntry').click({ timeout: 15000 });
+        await page.locator(`.ah-tour-choice[data-tour-topic="${moduleId}"]`).click({ timeout: 15000 });
+        await counter.waitFor({ state: 'visible', timeout: 15000 });
+        if ((await counter.textContent())?.startsWith('Step 1 ')) {
+          const target = page.locator('#' + entry.nav);
+          if (await target.evaluate(element => element.matches('a,button'))) {
+            await target.click({ timeout: 15000 });
+          } else {
+            await tour.getByRole('button', { name: 'Next', exact: true }).click({ timeout: 15000 });
+          }
+        }
+        await tour.locator('.ah-tour-title').getByText(firstControl.label, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+        await page.locator(firstControl.selector).waitFor({ state: 'visible', timeout: 15000 });
+        await page.locator('.ah-tour-ring').waitFor({ state: 'visible', timeout: 15000 });
+        await tour.getByRole('button', { name: 'Exit on-screen guide', exact: true }).click();
+        verifiedModuleAnchors.push({role,topic:moduleId,selector:firstControl.selector});
         if (platform) {
           verifiedRoles.push(role);
           continue;
@@ -278,6 +324,7 @@ async function main() {
     rolesVerified: verifiedRoles,
     roleScopedHelpVerified: true,
     verifiedGuideSteps,
+    verifiedModuleAnchors,
     coldReopenVerified: true,
     signOutRevocationVerified: true
   }));

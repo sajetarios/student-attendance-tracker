@@ -637,6 +637,7 @@ async function mountEcr(reportOnly=false){
  const mode=select(controls,'Workspace',modes),area=el('span');area.className='ecr-class-field';controls.append(area);
  if(reportOnly)mode.parentElement.hidden=true;
  const term=select(controls,'Grading period',['Term 1','Term 2','Term 3']);
+ if(!reportOnly)term.id='ecrGuideTerm';
  let sequence=0,dirty=false;
  let grouped=false;
  try{grouped=sessionStorage.getItem(viewStorageKey)==='sex';}catch{}
@@ -669,8 +670,8 @@ async function mountEcr(reportOnly=false){
   shell.append(el('p','Review submitted term grades and reconciled daily attendance for the Learner’s Progress Report Card. Drafts are for school verification, not official issuance.'));
   if(!roster.length){shell.append(el('p','No enrolled learners. Check School Years & Enrollment.'));return;}
   const tools=el('div');tools.className='sf9-toolbar';shell.append(tools);
-  const pick=select(tools,'Learner',roster.map(s=>s.name+' · '+s.id));
-  const actions=el('div');actions.className='sf9-actions';tools.append(actions);
+  const pick=select(tools,'Learner',roster.map(s=>s.name+' · '+s.id));pick.id='sf9GuideLearner';
+  const actions=el('div');actions.id='sf9GuideActions';actions.className='sf9-actions';tools.append(actions);
   const attendance=new Map();let loading=false;
   const dateParts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).filter(p=>p.type!=='literal').map(p=>[p.type,p.value]));
   const today=dateParts.year+'-'+dateParts.month+'-'+dateParts.day;
@@ -777,7 +778,7 @@ async function mountEcr(reportOnly=false){
   const editor=el('div');editor.className='sf9-editor';desk.append(editor);editor.append(el('h3','Adviser comment'));
   const commentTerm=select(editor,'Grading period',['Term 1','Term 2','Term 3']);
   const remark=field(editor,'Comment',el('textarea'));remark.maxLength=400;remark.rows=3;
-  const sharing=el('section');sharing.className='sf9-editor sf9-sharing';editor.after(sharing);
+  const sharing=el('section');sharing.id='sf9GuideSharing';sharing.className='sf9-editor sf9-sharing';editor.after(sharing);
   sharing.append(el('h3','Parent grade review'));
   const receipt=el('p');receipt.setAttribute('role','status');sharing.append(receipt);
   let reports=[];
@@ -883,6 +884,7 @@ async function mountEcr(reportOnly=false){
     return {label:duplicate?label+' · '+(c.departmentName||'Assigned department'):label,rows:[c]};
    });
   const pick=select(area,advisory?'Advisory section':'Assigned subject',choices.map(choice=>choice.label));
+  if(reportOnly)pick.id='sf9GuideClass';else pick.id='ecrGuideClass';
   let lastAutoRefreshAt=0,needsAutoRefresh=false;
   async function load(){
    const seq=++sequence;
@@ -1572,7 +1574,7 @@ async function mountEcr(reportOnly=false){
     }
     const ruleSection=el('section');ruleSection.className='assessment-section';ruleSection.style.padding='1rem';
     const options=['Choose a rule',...learningAreas.map(area=>area.name),'Program guideline'];
-    const choice=select(ruleSection,'Which grading rule applies to '+rows[0].subject+'?',options);
+    const choice=select(ruleSection,'Which grading rule applies to '+rows[0].subject+'?',options);choice.id='ecrGuideRuleChoice';
     const info=el('p'),custom=el('div');ruleSection.append(info,custom);
     const reference=field(custom,'Program guideline or memorandum',input('text',''));reference.maxLength=250;
     const fields=labels.map(l=>field(custom,l+' (%)',input('number','')));
@@ -1581,7 +1583,7 @@ async function mountEcr(reportOnly=false){
      const ruleName=options[choice.value];
      const payload=ruleName==='Program guideline'?{guideline:reference.value,weights:fields.map(f=>Number(f.value))}:{};
      await api('record',{...base,ruleName,...payload});await load();
-    },'checkCircle');
+    },'checkCircle');save.id='ecrGuideApplyRule';
     function preview(){
      const areaItem=learningAreas[Number(choice.value)-1];
      custom.hidden=options[choice.value]!=='Program guideline';save.disabled=choice.value==='0';
@@ -2030,6 +2032,7 @@ async function mountEcr(reportOnly=false){
     ];
     const switches=tabSpecs.map((tab,index)=>{
      const b=el('button');b.type='button';
+     if(index===0)b.id='ecrGuideAssessmentTab';else if(index===1)b.id='ecrGuideGradeSheetTab';else b.id='ecrGuideTermGradesTab';
      const lbl=el('span',tab.label);lbl.className='ecr-tab-label';
      const countEl=el('span',tab.count);countEl.className='ecr-tab-count';
      b.append(ecrIcon(tab.icon,'ecr-ico-sm'),lbl,countEl);
@@ -2087,7 +2090,7 @@ async function mountEcr(reportOnly=false){
      headingBar.append(titleArea);
      if(i<2){
       const addBtn=button(headingBar,meta.addLabel,()=>edit(i),'plus');
-      addBtn.type='button';addBtn.className='ecr-add-btn';
+      addBtn.type='button';if(i===0)addBtn.id='ecrGuideAddWritten';addBtn.className='ecr-add-btn';
      }
      group.append(headingBar);assessmentPane.append(group);return group;
     });
@@ -2220,7 +2223,7 @@ async function mountEcr(reportOnly=false){
      await api('record',{...base,revision:r.revision,submit:true});await load();
      setMessage('Term grades submitted and locked as official.','success');
     },'send');
-    submit.type='button';submit.className='ecr-submit-btn';
+    submit.type='button';submit.id='ecrGuideSubmit';submit.className='ecr-submit-btn';
     submit.disabled=!isConfirmedReady||r.roster.some(s=>r.grades[s.id]==null);
     if(submit.disabled){submit.style.opacity='.48';submit.style.cursor='default';}
     termPane.append(termActions);
@@ -2395,7 +2398,7 @@ async function mountEcr(reportOnly=false){
       inlineStatus.textContent=err?.message||'Unable to save this assessment.';
      }
     },'save');
-    saveBtn.type='button';
+    saveBtn.type='button';saveBtn.id='ecrGuideSaveAssessment';
     saveBtn.dataset.ecrSave='true';
     // Opening an editor must not summon the large iPad keyboard before a field is tapped.
     if(!navigator.maxTouchPoints&&!window.matchMedia('(pointer: coarse)').matches)title.focus();

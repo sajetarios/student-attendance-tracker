@@ -70,7 +70,8 @@ function registerHelpAiRoutes(app, authenticateSchoolClient, governance=null, pl
     try{
       const state=await staffPolicy(req.auth.role);
       const config=aiAllowed&&ROLES.has(req.auth.role)?providerConfig(process.env,state.policy):null;
-      return res.json({aiEnabled:Boolean(config),provider:config?.provider||null,revision:state.revision,policyVersion:state.version,activeIds:state.activeIds});
+      return res.json({aiEnabled:Boolean(config),provider:config?.provider||null,revision:state.revision,policyVersion:state.version,activeIds:state.activeIds,
+        topicRevisions:Object.fromEntries(state.activeIds.map(id=>[id,library.topicRevisions[id]]))});
     }catch{return res.status(503).json({error:'Could not verify current help guides.'});}
   };
   const schoolConfig = configRoute(true);

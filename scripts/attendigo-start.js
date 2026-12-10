@@ -6,8 +6,8 @@ async function main() {
     if (!process.env.SUPABASE_DATABASE_URL) {
       throw new Error('Supabase cutover refused: database connection not configured');
     }
-    const { inspectTarget, downloadOfficialRootCa } = require('./supabase-connection-preflight');
-    if (inspectTarget(process.env.SUPABASE_DATABASE_URL).status !== 'configured') {
+    const { approvedSupabasePrimaryProject, inspectTarget, downloadOfficialRootCa } = require('./supabase-connection-preflight');
+    if (inspectTarget(process.env.SUPABASE_DATABASE_URL, approvedSupabasePrimaryProject()).status !== 'configured') {
       throw new Error('Supabase cutover refused: unexpected database connection target');
     }
     // Verify the official CA using HTTPS and X.509 checks before loading the app.

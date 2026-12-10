@@ -73,4 +73,58 @@ test('SF1 guide remains verified against its scoped workflow, not unrelated shar
  const auth=fs.readFileSync('auth-middleware.js','utf8');
  assert.equal(scopedSource('sf1-import','auth-middleware.js',auth),scopedSource('sf1-import','auth-middleware.js',auth.replace('Platform authentication required.','Platform sign-in required.')));
  assert.notEqual(scopedSource('sf1-import','auth-middleware.js',auth),scopedSource('sf1-import','auth-middleware.js',auth.replace('Authentication required.','School sign-in required.')));
+ const permissionFile='role-permissions.js';
+ const permissions=fs.readFileSync(permissionFile,'utf8');
+ const permissionScope=source=>scopedSource('sf1-import',permissionFile,source);
+ assert.equal(permissionScope(permissions),permissionScope(permissions.replace('schedules.configure.school','schedules.configure.calendar')));
+ assert.notEqual(permissionScope(permissions),permissionScope(permissions.replace('students.manage','students.manage.example')));
+});
+
+
+test('reviewed module journeys use current role boundaries and exact source contracts',()=>{
+ assert.deepEqual(catalog.tourPlan('schedule-create','SCHOOL_ADMIN'),[]);
+ assert.equal(catalog.match('Staffing queue','SCHOOL_ADMIN')?.id,'school-admin-staffing');
+ const guides=inventory.filter(t=>t.workflow);
+ assert.equal(guides.length,28);
+ for(const id of ['platform-reliability','platform-schools','school-settings','schedule-create','form48-admin','student-account','official-business','school-admin-personal-ob']) {
+  assert.ok(guides.some(topic=>topic.id===id),id);
+ }
+ for(const topic of guides){
+  assert.ok(topic.valid,topic.id);
+  assert.equal(statusFor(topic,defaultPolicy()),'active',topic.id);
+  for(const role of topic.roles)assert.ok(catalog.tourPlan(topic.id,role).length>1,topic.id+' '+role);
+  const unauthorized=['TEACHER','SCHOOL_ADMIN','PRINCIPAL','DEPARTMENT_HEAD','STUDENT','PARENT','GATEKEEPER','SUPER_ADMIN'].find(role=>!topic.roles.includes(role));
+  if(unauthorized)assert.deepEqual(catalog.tourPlan(topic.id,unauthorized),[]);
+  assert.equal(statusFor({...topic,reviewed:false,fingerprint:'changed'},defaultPolicy()),'review');
+ }
+ assert.equal(catalog.match('How do I approve leave?','PRINCIPAL')?.id,'principal-leave-decision');
+ assert.equal(catalog.match('How do I approve leave?','TEACHER'),null);
+ assert.equal(catalog.match('Leave approvals','SCHOOL_ADMIN')?.id,'admin-leave-records');
+ assert.equal(catalog.match('Leave approvals','DEPARTMENT_HEAD')?.id,'leave-approvals');
+ assert.match(catalog.answer('class attendance','TEACHER').steps.join(' '),/learners scan the teacher/);
+ assert.equal(catalog.match('E-Class Record','TEACHER')?.id,'teacher-ecr-assessments');
+ assert.equal(catalog.match('SF9','TEACHER')?.id,'teacher-sf9-report');
+});
+
+test('an unrelated catalog revision preserves matching guides for the verified role', () => {
+ const activeIds=['dtr','class-attendance','platform-schools'];
+ const topicRevisions={
+  dtr:catalog.topicRevisions.dtr,
+  'class-attendance':'changed',
+  'platform-schools':catalog.topicRevisions['platform-schools']
+ };
+ assert.deepEqual(catalog.compatibleTopicIds({revision:'another-release',activeIds,topicRevisions},'TEACHER'),['dtr']);
+ assert.deepEqual(catalog.compatibleTopicIds({revision:'another-release',activeIds},'TEACHER'),[]);
+ assert.deepEqual(catalog.compatibleTopicIds({revision:catalog.revision,activeIds:['dtr']},'TEACHER'),['dtr']);
+});
+
+test('staff-only QR monitoring changes do not invalidate the student check-in guide', () => {
+ const file='class-qr-routes.js';
+ const source=fs.readFileSync(file,'utf8');
+ const fingerprint=value=>scopedSource('student-qr-confirm',file,value);
+ const staffRoute="app.get('/api/class-qr/monitor'";
+ const studentRoute="app.post('/api/class-qr/check-in'";
+ assert.ok(source.includes(staffRoute)&&source.includes(studentRoute));
+ assert.equal(fingerprint(source),fingerprint(source.replace(staffRoute, "app.get('/api/class-qr/admin-monitor'")));
+ assert.notEqual(fingerprint(source),fingerprint(source.replace(studentRoute, "app.post('/api/class-qr/confirm'")));
 });

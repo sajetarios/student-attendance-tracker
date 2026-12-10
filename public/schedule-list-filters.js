@@ -44,7 +44,7 @@
     const get=id=>document.getElementById('slf'+id);
     const fields=['Department','Grade','Day','Section','Teacher','Subject','Classroom'];
     const key={Department:'department',Grade:'grade',Day:'day',Section:'section',Teacher:'teacher',Subject:'subject',Classroom:'classroom'};
-    let page=1, updating=false, original=new WeakMap(), savedRows=[];
+    let page=1, updating=false, savedRows=[];
     const text=el=>(el?.textContent||'').trim().replace(/\s+/g,' ');
     function extract(row,index){
       const cell=name=>row.querySelector('[data-label="'+name+'"]');
@@ -105,10 +105,10 @@
       } finally {updating=false;}
       apply();
     }
-    fields.forEach(id=>get(id).addEventListener('change',()=>{page=1;apply();}));
-    ['Type','Sort','Size'].forEach(id=>get(id).addEventListener('change',()=>{page=1;apply();}));
-    get('Search').addEventListener('input',()=>{page=1;apply();});
-    get('Clear').addEventListener('click',()=>{get('Search').value='';fields.concat(['Type','Sort','Size']).forEach(id=>get(id).selectedIndex=0);page=1;apply();});
+    function applyNewFilter(){page=1;apply();}
+    fields.concat(['Type','Sort','Size']).forEach(id=>get(id).addEventListener('change',applyNewFilter));
+    get('Search').addEventListener('input',applyNewFilter);
+    get('Clear').addEventListener('click',()=>{get('Search').value='';fields.concat(['Type','Sort','Size']).forEach(id=>get(id).selectedIndex=0);applyNewFilter();});
     get('Prev').addEventListener('click',()=>{page--;apply();});
     get('Next').addEventListener('click',()=>{page++;apply();});
     get('Toggle').addEventListener('click',()=>{const open=get('Advanced').hidden;get('Advanced').hidden=!open;get('Toggle').setAttribute('aria-expanded',String(open));get('Toggle').textContent=open?'Fewer filters':'More filters';});

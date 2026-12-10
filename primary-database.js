@@ -1,6 +1,6 @@
 'use strict';
 
-const { inspectTarget, downloadOfficialRootCa } = require('./scripts/supabase-connection-preflight');
+const { approvedSupabasePrimaryProject, inspectTarget, downloadOfficialRootCa } = require('./scripts/supabase-connection-preflight');
 
 function primaryDatabaseMode(env = process.env) {
   const mode = env.ATTENDIGO_PRIMARY_DATABASE || 'render';
@@ -13,13 +13,14 @@ function configuredPrimaryPool(env = process.env) {
     if (!env.DATABASE_URL) throw Error('DATABASE_URL is required for the Render primary.');
     return { connectionString: env.DATABASE_URL };
   }
-  requireSupabaseTarget(env.SUPABASE_DATABASE_URL);
+  requireSupabaseTarget(env);
   return supabasePoolOptions(env.SUPABASE_DATABASE_URL, env.ATTENDIGO_VERIFIED_SUPABASE_ROOT_CA);
 }
 
-function requireSupabaseTarget(value) {
+function requireSupabaseTarget(env) {
+  const value = env.SUPABASE_DATABASE_URL;
   if (!value) throw Error('SUPABASE_DATABASE_URL is required for the Supabase primary.');
-  if (inspectTarget(value).status !== 'configured') throw Error('Supabase primary refused: target is not the approved Attendigo project.');
+  if (inspectTarget(value, approvedSupabasePrimaryProject(env)).status !== 'configured') throw Error('Supabase primary refused: target is not the approved Attendigo project.');
 }
 
 function supabasePoolOptions(connectionString, ca) {
@@ -34,7 +35,7 @@ function supabasePoolOptions(connectionString, ca) {
 
 async function resolvePrimaryPoolOptions(env = process.env, downloadCa = downloadOfficialRootCa) {
   if (primaryDatabaseMode(env) === 'render') return configuredPrimaryPool(env);
-  requireSupabaseTarget(env.SUPABASE_DATABASE_URL);
+  requireSupabaseTarget(env);
   return supabasePoolOptions(env.SUPABASE_DATABASE_URL, await downloadCa());
 }
 
