@@ -77,6 +77,8 @@ jobs:
 
       - name: Validate complete PostgreSQL migration chain
         run: npm run db:migrate
+      - name: Verify privileged authenticator enrollment, replay and recovery
+        run: node tests/privileged-mfa-postgres.cjs
       - name: Verify operational monitoring, incident lifecycle and receipt preservation
         run: node tests/system-reliability-postgres.cjs
       - name: Verify JHS/SHS level isolation and tracks against temporary PostgreSQL

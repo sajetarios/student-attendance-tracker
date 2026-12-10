@@ -7274,6 +7274,8 @@ let teacherActionMenuListenersInstalled = false;
     if ($('userRole')) $('userRole').textContent = user.role.replaceAll('_', ' ');
     $('accountMenuName').textContent = user.displayName || user.username;
     $('accountMenuRole').textContent = user.role.replaceAll('_', ' ');
+    const authenticatorLink = $('privilegedMfaLink');
+    if (authenticatorLink) authenticatorLink.hidden = !['SUPER_ADMIN','SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user.role);
     $('userAvatar').replaceChildren(Object.assign(document.createElement('img'), { src: defaultPhoto, alt: 'Attendigo default profile logo' }));
     window.ProfilePhotos?.mountSelf({token,role:user.role,container:'#accountProfileDialog',displayName:user.displayName||user.username});
     window.ProfilePhotos?.mountReviews({token,role:user.role,designations:user.teacherDesignations||[]});

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Two-step sign-in | AttendiGo</title>
+  <link rel="icon" href="/assets/attendigo-favicon.png?v=3" type="image/png">
+  <link rel="stylesheet" href="/typography.css?v=1">
+  <link rel="stylesheet" href="/account-authenticator.css?v=1">
+  <script src="/account-authenticator.js?v=1" defer></script>
+</head>
+<body>
+  <main>
+    <a id="mfaBack" href="/portal-login.html">Back to sign-in</a>
+    <h1>Two-step sign-in</h1>
+    <p id="mfaStatus" role="status" aria-live="polite">Checking account security…</p>
+    <form id="mfaBegin" method="post" hidden>
+      <p>Confirm your password before setting up a new authenticator. Finish syncing pending attendance on any shared device before continuing. Completing setup signs out existing sessions.</p>
+      <label for="mfaPassword">Current password</label>
+      <input id="mfaPassword" type="password" autocomplete="current-password" required maxlength="256">
+      <button type="submit">Continue</button>
+    </form>
+    <form id="mfaConfirm" method="post" hidden>
+      <h2>Set up your authenticator</h2>
+      <p>Add a time-based account in your authenticator app and enter this setup key.</p>
+      <p id="mfaManualKey" class="code"></p>
+      <h2>Save your recovery codes</h2>
+      <p>Keep these codes in an approved password manager or secure offline location. Each works once. Store them apart from your normal sign-in credentials.</p>
+      <ul id="mfaRecoveryCodes" class="code"></ul>
+      <label class="check"><input id="mfaCodesSaved" type="checkbox" required> I saved the recovery codes</label>
+      <label for="mfaCode">Six-digit authenticator code</label>
+      <input id="mfaCode" type="text" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
+      <label for="mfaConfirmPassword">Current password</label>
+      <input id="mfaConfirmPassword" type="password" autocomplete="current-password" required maxlength="256">
+      <button type="submit">Activate two-step sign-in</button>
+      <button id="mfaCancel" type="button">Cancel setup</button>
+    </form>
+    <a id="mfaSignIn" href="/portal-login.html" hidden>Sign in with your authenticator</a>
+  </main>
+</body>
+</html>

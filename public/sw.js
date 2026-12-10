@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v584-contextual-help-assurance";
+const CACHE = "attendigo-v585-contextual-help-mfa";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -129,7 +129,7 @@ const SHELL = [
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
   "/workspace-policy.js?v=4",
-  "/portal.js?v=280",
+  "/portal.js?v=281",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",
@@ -249,7 +249,7 @@ const SHELL = [
   "/password-visibility.css",
   "/password-visibility.js",
   "/portal-login.js?v=19",
-  "/portal-login.js?v=20",
+  "/portal-login.js?v=21",
   "/login-routing.js",
   "/principal-dashboard.js?v=31",
   "/principal-dashboard.js?v=32",
@@ -332,7 +332,7 @@ self.addEventListener("message", event => {
       return;
     }
     const rawAssets = Array.isArray(event.data.assets) ? event.data.assets : [];
-    const safeAssets = [...new Set([route, "/portal-login.html", "/login-routing.js", "/portal-login.js?v=20", "/attendigo-install.js?v=6", ...rawAssets])]
+    const safeAssets = [...new Set([route, "/portal-login.html", "/login-routing.js", "/portal-login.js?v=21", "/attendigo-install.js?v=6", ...rawAssets])]
       .filter(u => {
         if (typeof u !== "string" || !u.startsWith("/") || u.startsWith("//") || u.startsWith("/api/")) return false;
         const cleanPath = u.split("?")[0].split("#")[0];
@@ -694,6 +694,11 @@ self.addEventListener("fetch", event => {
         return (await caches.match(request)) || (await caches.match(request, { ignoreSearch: true })) || Response.error();
       }
     })());
+    return;
+  }
+
+  if (request.mode === "navigate" && url.pathname === '/account-authenticator.html') {
+    event.respondWith(fetch(request).catch(() => offlineNavigationFallback(undefined, false)));
     return;
   }
 

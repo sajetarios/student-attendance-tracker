@@ -54,6 +54,12 @@ Treat these as release gates, not as a claim that all are implemented or tested.
 - The verified offline Help policy remains bounded by the signed identity lease and matching topic versions. Highlighting a control neither queues a write nor authorizes an offline transaction. Certified leave credits are maintained by authorized personnel outside Attendigo.
 - Regression coverage checks reviewed controls, advisory and department boundaries, and the independent timetable and assignment route fingerprints. Verify both highlighted controls and actual authorized writes during staging acceptance.
 
+### Privileged authenticator enrollment and recovery
+
+- The existing school and platform login endpoints issue sessions only after the enrolled factor is accepted. Migration 125 adds encrypted authenticator state to the existing user records and a version marker to existing sessions. Both account guards and `/api/auth/me` require the active version. Student and Parent permission boundaries remain their existing account types.
+- School Admin, Principal and Department Head use `/api/auth/school/mfa`. Super Admin uses `/api/auth/platform/mfa`. Setup requires the current password and a code from the new authenticator. Replacement requires a recent sign-in with the existing factor or a recovery code. The transaction revokes older sessions and records the enrollment or replacement in the audit log. Recovery codes are one-time and appear only during setup.
+- Setup, replacement and second-factor verification require the server. Existing encrypted queues and record reconciliation stay in the offline subsystem. Regression coverage must exercise ordinary sign-in, cross-role denial, replay, successful recovery, factor replacement and pre-enrollment session revocation.
+
 ### Pending architecture reconciliation
 
 - ECR records and rules still contain subject-name keys. Resolve them against stable existing catalog identifiers using tenant-scoped, read-only reconciliation first. Ambiguous mappings must remain reviewable; preserve historical names, prior submissions and revisions. No migration in this initial candidate.

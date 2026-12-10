@@ -1,6 +1,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
+const {assertCachedAsset}=require('./support/asset-contract');
 const {platform,installed}=require('../public/attendigo-install.js');
 test('install guide detects embedded browsers before OS and handles iPad desktop UA',()=>{
  assert.equal(platform({userAgent:'Android Chrome'}),'android');
@@ -174,5 +175,7 @@ test('public login defers worker setup during credential entry and starts a sing
  const client=fs.readFileSync('public/portal-login.js','utf8');
  assert.doesNotMatch(client,/serviceWorker\.register\(/);
  const sw=fs.readFileSync('public/sw.js','utf8');
- for(const asset of ['/portal-login.js?v=20','/attendigo-install.js?v=6'])assert.ok(sw.includes(JSON.stringify(asset)));
+ const loginHtml=fs.readFileSync('public/portal-login.html','utf8');
+ assertCachedAsset(loginHtml,sw,'portal-login.js',{minimumVersion:20});
+ assertCachedAsset(loginHtml,sw,'attendigo-install.js',{minimumVersion:6});
 });

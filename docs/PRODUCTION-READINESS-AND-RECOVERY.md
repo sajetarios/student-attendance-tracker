@@ -14,6 +14,13 @@ Updated 2026-11-22. This runbook does not certify production readiness or replac
 - Never point maintenance commands at an unknown database or use a production URL for test restore.
 - Never overwrite source data, archived migration copies, attendance records, or school accounts as part of a restore drill.
 
+### Privileged authenticator rollout and recovery
+
+- Provision `ATTENDIGO_MFA_KEY_BASE64` as 32 random bytes encoded in standard base64 through the environment's credential store. Give staging and production different keys. Keep a recoverable protected copy separate from database archives.
+- Set `ATTENDIGO_ENABLE_MFA_ENROLLMENT=true` when the operator is ready to enroll named privileged accounts. Existing accounts sign in under their current policy until enrollment. Disabling enrollment does not turn off an already enrolled factor. Maintain independent operator access and test recovery in staging before enabling production enrollment.
+- Confirm that the operator saves the recovery codes before activating MFA. If the enrolled device is unavailable, use a saved recovery code and replace the factor from the new session. Replacement revokes all prior sessions and invalidates the old recovery codes. School Admin password recovery leaves the enrolled second factor in place.
+- A database restore needs the corresponding authenticator key. Once anyone enrolls, a rollback build must preserve MFA enforcement or the operator must restrict affected privileged sign-ins. Test the rollback path before activating enrollment on production.
+
 ## 2. Independent encrypted backups
 
 The production free database plan must **not** be assumed to include recoverable daily backups. Backup creation and retention require an independent protected off-site destination.

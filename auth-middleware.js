@@ -26,6 +26,7 @@ function createAuthMiddleware(pool) {
          JOIN platform_users pu ON pu.user_id=us.platform_user_id AND pu.active=TRUE
          WHERE us.token_hash=$1 AND us.principal_type='PLATFORM'
            AND us.revoked_at IS NULL AND us.expires_at>NOW()
+           AND us.mfa_version::text IS NOT DISTINCT FROM (pu.privileged_mfa->>'version')
          LIMIT 1`, [hashToken(token)]
       );
       if (!result.rowCount) return res.status(401).json({ error: 'Platform session is invalid or expired.' });
@@ -74,6 +75,7 @@ function createAuthMiddleware(pool) {
            AND us.principal_type = 'SCHOOL'
            AND us.revoked_at IS NULL
            AND us.expires_at > NOW()
+           AND us.mfa_version::text IS NOT DISTINCT FROM (su.privileged_mfa->>'version')
          LIMIT 1`,
         [tokenHash]
       );
@@ -86,6 +88,7 @@ function createAuthMiddleware(pool) {
         req.auth = {
           type: 'SCHOOL_USER',
           principalType: 'SCHOOL',
+          sessionId: row.session_id,
           mustChangePassword: Boolean(row.must_change_password),
           schoolId: row.school_id,
           userId: row.user_id,
