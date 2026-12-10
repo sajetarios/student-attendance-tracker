@@ -91,7 +91,7 @@ jobs:
           ATTENDIGO_LUNCH_TEST_BACKLOG: 2048
           ATTENDIGO_LUNCH_MAX_FRESH_P95_MS: ${{ inputs.max_fresh_p95_ms || 0 }}
           ATTENDIGO_LUNCH_PROFILE: '1'
-          GOMAXPROCS: '2'
+          GOMAXPROCS: '1'
         run: |
           result=0
           for trial in 1 2 3; do

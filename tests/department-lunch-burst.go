@@ -1,14 +1,17 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -40,21 +43,40 @@ type redemption struct {
 }
 
 type result struct {
-	Status          int             `json:"status"`
-	Body            json.RawMessage `json:"body"`
-	StartedAt       float64         `json:"startedAt"`
-	Ms              float64         `json:"ms"`
-	ResponseStartMs float64         `json:"responseStartMs"`
+	Status            int             `json:"status"`
+	Body              json.RawMessage `json:"body"`
+	StartedAt         float64         `json:"startedAt"`
+	Ms                float64         `json:"ms"`
+	ResponseStartMs   float64         `json:"responseStartMs"`
+	ServerReceivedAt  float64         `json:"serverReceivedAt,omitempty"`
+	ServerRespondedAt float64         `json:"serverRespondedAt,omitempty"`
+	ClientReceivedAt  float64         `json:"clientReceivedAt"`
 }
 
-func submit(client *http.Client, req *http.Request, releasedAt time.Time) (result, error) {
+type preparedRequest struct {
+	request *http.Request
+	wire    []byte
+}
+
+func submit(dialer net.Dialer, prepared preparedRequest, releasedAt time.Time) (result, error) {
 	start := time.Now()
-	res, err := client.Do(req)
+	conn, err := dialer.Dial("tcp", prepared.request.URL.Host)
+	if err != nil {
+		return result{}, err
+	}
+	defer conn.Close()
+	if err := conn.SetDeadline(releasedAt.Add(30 * time.Second)); err != nil {
+		return result{}, err
+	}
+	if _, err := conn.Write(prepared.wire); err != nil {
+		return result{}, err
+	}
+	res, err := http.ReadResponse(bufio.NewReader(conn), prepared.request)
 	if err != nil {
 		return result{}, err
 	}
 	defer res.Body.Close()
-	responseStart := time.Since(releasedAt)
+	received := time.Now()
 	body, err := io.ReadAll(io.LimitReader(res.Body, 8193))
 	if err != nil {
 		return result{}, err
@@ -62,9 +84,15 @@ func submit(client *http.Client, req *http.Request, releasedAt time.Time) (resul
 	if len(body) > 8192 || !json.Valid(body) {
 		return result{}, errors.New("invalid redemption response")
 	}
-	return result{res.StatusCode, body, float64(start.UnixNano()) / 1e6,
-		float64(time.Since(releasedAt)) / float64(time.Millisecond),
-		float64(responseStart) / float64(time.Millisecond)}, nil
+	serverReceivedAt, _ := strconv.ParseFloat(res.Header.Get("X-Lunch-Test-Received-Ms"), 64)
+	serverRespondedAt, _ := strconv.ParseFloat(res.Header.Get("X-Lunch-Test-Response-Ms"), 64)
+	return result{
+		Status: res.StatusCode, Body: body, StartedAt: float64(start.UnixNano()) / 1e6,
+		Ms:               float64(time.Since(releasedAt)) / float64(time.Millisecond),
+		ResponseStartMs:  float64(received.Sub(releasedAt)) / float64(time.Millisecond),
+		ServerReceivedAt: serverReceivedAt, ServerRespondedAt: serverRespondedAt,
+		ClientReceivedAt: float64(received.UnixNano()) / 1e6,
+	}, nil
 }
 
 func run() error {
@@ -81,7 +109,7 @@ func run() error {
 		return errors.New("expected 1 to 1,000 scans")
 	}
 	origin.Path = "/api/staff-attendance/lunch/redeem"
-	requests := make([]*http.Request, len(workload.Scans))
+	requests := make([]preparedRequest, len(workload.Scans))
 	for i, scan := range workload.Scans {
 		body, err := json.Marshal(redemption{scan.ChallengeID, scan.ChallengeToken,
 			position{scan.Latitude, scan.Longitude, 10, time.Now().UnixMilli()}})
@@ -94,12 +122,17 @@ func run() error {
 		}
 		req.Header.Set("Authorization", "Bearer "+scan.SessionToken)
 		req.Header.Set("Content-Type", "application/json")
-		requests[i] = req
+		req.Close = true
+		var wire bytes.Buffer
+		if err := req.Write(&wire); err != nil {
+			return err
+		}
+		requests[i] = preparedRequest{request: req, wire: wire.Bytes()}
 	}
 
-	transport := &http.Transport{DisableKeepAlives: true, DisableCompression: true}
-	client := &http.Client{Transport: transport, Timeout: 30 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	// The HTTP request is prepared before the barrier. Each worker opens one
+	// TCP connection and receives one complete response without a client pool.
+	dialer := net.Dialer{Timeout: 30 * time.Second}
 	start := make(chan struct{})
 	var ready, finished sync.WaitGroup
 	ready.Add(len(requests))
@@ -108,11 +141,11 @@ func run() error {
 	failures := make([]error, len(requests))
 	var releasedAt time.Time
 	for i, req := range requests {
-		go func(i int, req *http.Request) {
+		go func(i int, req preparedRequest) {
 			defer finished.Done()
 			ready.Done()
 			<-start
-			results[i], failures[i] = submit(client, req, releasedAt)
+			results[i], failures[i] = submit(dialer, req, releasedAt)
 		}(i, req)
 	}
 	ready.Wait()

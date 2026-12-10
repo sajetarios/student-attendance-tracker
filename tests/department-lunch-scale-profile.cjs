@@ -66,6 +66,12 @@ function createLunchProfile(pool, stats) {
       if (sink && req.path === redemption) {
         const started = performance.now();
         requests.set(req, started);
+        res.setHeader('X-Lunch-Test-Received-Ms', String(performance.timeOrigin + started));
+        const writeHead = res.writeHead.bind(res);
+        res.writeHead = (...args) => {
+          res.setHeader('X-Lunch-Test-Response-Ms', String(performance.timeOrigin + performance.now()));
+          return writeHead(...args);
+        };
         res.once('finish', () => record(sink, 'server', performance.now() - started));
       }
       return next();
@@ -86,9 +92,11 @@ function createLunchProfile(pool, stats) {
     finish(results) {
       const snapshot = samples;
       samples = undefined;
-      for (const { dispatchMs, responseStartMs } of results) {
+      for (const { dispatchMs, responseStartMs, startedAt, serverReceivedAt, serverRespondedAt, clientReceivedAt } of results) {
         if (dispatchMs !== undefined) record(snapshot, 'httpDispatch', dispatchMs);
         if (responseStartMs !== undefined) record(snapshot, 'responseStart', responseStartMs);
+        if (serverReceivedAt > 0) record(snapshot, 'requestToHandler', serverReceivedAt - startedAt);
+        if (serverRespondedAt > 0) record(snapshot, 'responseToClient', clientReceivedAt - serverRespondedAt);
       }
       return Object.fromEntries([...snapshot].map(([name, values]) => [name, {
         count: values.length, ...stats(values)
