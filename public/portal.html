@@ -248,7 +248,7 @@
   <link rel="stylesheet" href="/app-dialog.css?v=7">
   <link rel="stylesheet" href="/form-system.css?v=1">
   <link rel="stylesheet" href="/dashboard-ui.css?v=wide11">
-  <link rel="stylesheet" href="/school-timetable.css?v=3">
+  <link rel="stylesheet" href="/school-timetable.css?v=4">
   <link rel="stylesheet" href="/dashboard-night.css?v=1">
   <link rel="stylesheet" href="/dashboard-polish.css?v=2">
   <link rel="stylesheet" href="/sardo-monitor.css?v=1">
@@ -2173,7 +2173,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                   <div class="form-grid schedule-location-fields"><div class="field-group" id="scheduleGraceGroup"><label for="graceMinutes">Grace period (minutes)</label><input id="graceMinutes" type="number" min="0" max="240" value="5"><small class="field-hint">Used when checking late class time-ins.</small></div></div></section><section class="schedule-form-section schedule-review-section"><div class="form-section-heading"><strong>4. Review &amp; save</strong><small>Confirm the class details before saving.</small></div><div class="schedule-form-readiness" id="scheduleReadiness" hidden><div class="schedule-readiness-top"><strong id="scheduleReadinessText">Complete the class information</strong><span id="scheduleReadinessCount">0 of 5 ready</span></div><div id="scheduleReadinessBar" class="schedule-readiness-bar" role="progressbar" aria-label="Class schedule form completion" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0"><span id="scheduleReadinessFill"></span></div><small id="scheduleReadinessHint">Choose a class and an approved time block to continue.</small></div><p id="scheduleReviewSummary" class="schedule-review-summary" role="status" aria-live="polite">Choose a subject, section, and time to preview this schedule.</p></section>
                 <div class="form-actions"><button class="primary-button" type="submit" id="saveScheduleButton">Save class schedule</button><button class="outline-button schedule-save-new-button" type="submit" id="saveAndCreateScheduleButton" hidden>Save &amp; Create New</button><button class="outline-button" type="button" id="cancelScheduleForm">Cancel</button><span id="scheduleFormFeedback" class="inline-feedback" role="status"></span></div>
               </form>
-              <div class="schedule-list-intro"><strong>School-wide timetable</strong><span>Schedules from every department appear here. Only your department records can be managed.</span></div><div id="managerScheduleTableWrap" class="table-scroll"><table><thead><tr><th id="periodSelectHeader" hidden>Select</th><th>Schedule</th><th>Subject</th><th>Department</th><th>Grade</th><th>Section</th><th>Classroom</th><th>Days</th><th>Time</th><th>Assigned teacher</th><th>Actions</th></tr></thead><tbody id="scheduleRows"><tr><td colspan="8" class="empty-cell">Loading schedules…</td></tr></tbody></table></div>
+              <div class="schedule-list-intro"><strong>School-wide timetable</strong><span>Schedules from every department appear here. Only your department records can be managed.</span></div><p id="adminStaffingStatus" role="status"></p><div id="managerScheduleTableWrap" class="table-scroll"><table><thead><tr><th id="periodSelectHeader" hidden>Select</th><th>Schedule</th><th>Subject</th><th>Department</th><th>Grade</th><th>Section</th><th>Classroom</th><th>Days</th><th>Time</th><th>Assigned teacher</th><th>Actions</th></tr></thead><tbody id="scheduleRows"><tr><td colspan="8" class="empty-cell">Loading schedules…</td></tr></tbody></table></div>
               <div id="teacherScheduleOverview" class="teacher-schedule-overview" hidden>
                 <details id="myAdvisoryScheduleCard" class="surface-card section-card teacher-advisory-details" hidden>
                   <summary class="teacher-advisory-summary"><span><strong>My Advisory Section</strong><small>View all subjects and Subject Teachers handling your official advisory section(s).</small></span><span class="teacher-advisory-toggle" aria-hidden="true">▾</span></summary>
@@ -2943,7 +2943,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/schedule-relationships.js?v=2" defer></script>
   <script src="/subject-classification.js?v=1" defer></script>
   <script src="/timetable-grid.js?v=12" defer></script>
-  <script src="/schedule-workspace-ui.js?v=12" defer></script>
+  <script src="/schedule-workspace-ui.js?v=14" defer></script>
   <script src="/photo-editor.js?v=11" defer></script>
   <script src="/offline-lease-crypto.js?v=1" defer></script>
   <script src="/offline-authorization-store.js?v=1" defer></script>
@@ -2963,9 +2963,9 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/classroom-live-activities.js?v=7" defer></script>
   <script src="/classroom-toolkit.js?v=8" defer></script>
   <script src="/workspace-policy.js?v=4" defer></script>
-  <script src="/portal.js?v=279" defer></script>
+  <script src="/portal.js?v=280" defer></script>
   <script src="/class-qr-monitor.js?v=6" defer></script>
-  <script src="/schedule-list-filters.js?v=3" defer></script>
+  <script src="/schedule-list-filters.js?v=4" defer></script>
   <script src="/staff-lunch-ui.js?v=11" defer></script>
   <script src="/staff-precise-location.js?v=1" defer></script>
   <script src="/staff-department-location.js?v=8" defer></script>
@@ -3016,7 +3016,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <link rel="stylesheet" href="/missing-scan-ui.css?v=4">
   <script src="/missing-scan-ui.js?v=8" defer></script>
   <script src="/attendigo-presenter-nav.js?v=1" defer></script>
-  <script src="/attendigo-help-topics.js?v=16" defer></script>
+  <script src="/attendigo-help-topics.js?v=17" defer></script>
   <script src="/attendigo-help-guide.js?v=15" defer></script>
   <script src="/platform-help-center.js?v=2" defer></script>
 <script defer src="/school-memo-banner.js?v=13"></script>

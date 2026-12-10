@@ -107,7 +107,7 @@ test('OB, timetables and other restricted actions use current UI labels',()=>{
   assert.ok(ob.includes('Track your own requests, Principal decisions and completion reports.'));
   assert.equal(guide.match('school timetable settings','TEACHER'),null);
   assert.equal(guide.match('school timetable settings','SCHOOL_ADMIN')?.id,'school-settings');
-  assert.match(guide.answer('school timetable settings','SCHOOL_ADMIN').steps.join(' '),/School Timetable/);
+  assert.match(guide.answer('school timetable settings','SCHOOL_ADMIN').steps.join(' '),/School Schedule Settings/);
   assert.match(guide.answer('school timetable settings','SCHOOL_ADMIN').steps.join(' '),/Bell & calendar settings/);
   assert.ok(schedule.includes("label:'Bell & calendar settings'"));
   assert.ok(schedule.includes('New department class'));

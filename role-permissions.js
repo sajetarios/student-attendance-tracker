@@ -9,7 +9,7 @@ const ROLE_PERMISSIONS = Object.freeze({
   ]),
   SCHOOL_ADMIN: Object.freeze([
     'dashboard.view.school', 'students.view.all', 'students.manage', 'students.accounts.manage',
-    'schedules.view.all', 'schedules.manage', 'teachers.view', 'teachers.manage',
+    'schedules.view.all', 'schedules.configure.school', 'schedules.assign.override', 'teachers.view', 'teachers.manage',
     'class_advisers.manage', 'sf2.official.generate',
     'parents.manage', 'attendance.corrections.manage', 'devices.manage'
   ]),

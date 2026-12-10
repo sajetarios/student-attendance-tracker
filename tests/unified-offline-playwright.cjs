@@ -576,7 +576,7 @@ async function main() {
         const schedule = await (await page.request.get(origin + '/api/class-qr/today')).json();
         const notDue = schedule.classes.filter(period => period.registerStatus === 'NOT_DUE').length;
         assert.equal(await page.locator('#adminNotDueCount').textContent(), String(notDue));
-        assert.equal(await page.locator('#schedulesNav .nav-label').textContent(), 'School Timetable');
+        assert.equal(await page.locator('#schedulesNav .nav-label').textContent(), 'School Schedule Settings');
         const obApi = origin + '/api/staff-attendance/official-business';
         const personalOb = await page.request.get(obApi + '?scope=department');
         assert.equal(personalOb.status(), 200);
@@ -629,15 +629,26 @@ async function main() {
           await page.locator('#scheduleTabregular').waitFor({state:'visible'});
           assert.equal(await page.locator('#scheduleTabweekly').isVisible(), false);
           assert.equal(await page.locator('#weeklyTimetableWorkspace').isVisible(), false);
-          assert.equal(await page.locator('#showScheduleForm').isVisible(), true);
+          assert.equal(await page.locator('#showScheduleForm').isVisible(), false);
           const recurring = page.locator(`tr[data-schedule-period-id="${openClass}"]`);
           const selectTeacher = recurring.getByRole('combobox');
           await selectTeacher.selectOption(staffingTeacher.userId);
+          assert.equal(await recurring.locator('[data-edit-period], [data-delete-period]').count(), 0);
+          const reason = 'Department Head unavailable for this fixture';
+          const originHeaders = {origin};
+          const assignment = origin + '/api/periods/' + openClass + '/assignments';
+          assert.equal((await page.request.post(assignment,{headers:originHeaders,data:{teacherUserId:staffingTeacher.userId}})).status(),400);
+          assert.equal((await page.request.patch(origin + '/api/periods/' + openClass,{headers:originHeaders,data:{}})).status(),403);
+          await recurring.getByRole('button',{name:'Assign',exact:true}).click();
+          const override = page.getByRole('dialog',{name:'Confirm staffing override'});
+          await override.getByLabel('Reason').fill(reason);
           await Promise.all([
             page.waitForResponse(response => response.url().endsWith(`/api/periods/${openClass}/assignments`) && response.request().method() === 'POST' && response.ok()),
-            recurring.getByRole('button',{name:'Assign',exact:true}).click()
+            override.getByRole('button',{name:'Assign teacher',exact:true}).click()
           ]);
-          await recurring.locator('[data-label="Assigned teacher"]').getByText('TEACHER User', {exact:true}).waitFor();
+          await recurring.waitFor({state:'detached'});
+          const audit = await pool.query("SELECT details FROM audit_logs WHERE school_id=$1 AND entity_id=$2 AND action='SCHOOL_ADMIN_ASSIGN_TEACHER_PERIOD'",[schoolId,staffingTeacher.userId+':'+openClass]);
+          assert.equal(audit.rows[0].details.reason,reason);
           await page.locator('#scheduleTabregular').focus();
           await page.keyboard.press('End');
           await page.locator('#timetableTemplateForm').waitFor();

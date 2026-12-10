@@ -73,12 +73,19 @@ test('SF1 guide remains verified against its scoped workflow, not unrelated shar
  const auth=fs.readFileSync('auth-middleware.js','utf8');
  assert.equal(scopedSource('sf1-import','auth-middleware.js',auth),scopedSource('sf1-import','auth-middleware.js',auth.replace('Platform authentication required.','Platform sign-in required.')));
  assert.notEqual(scopedSource('sf1-import','auth-middleware.js',auth),scopedSource('sf1-import','auth-middleware.js',auth.replace('Authentication required.','School sign-in required.')));
+ const permissionFile='role-permissions.js';
+ const permissions=fs.readFileSync(permissionFile,'utf8');
+ const permissionScope=source=>scopedSource('sf1-import',permissionFile,source);
+ assert.equal(permissionScope(permissions),permissionScope(permissions.replace('schedules.configure.school','schedules.configure.calendar')));
+ assert.notEqual(permissionScope(permissions),permissionScope(permissions.replace('students.manage','students.manage.example')));
 });
 
 
 test('reviewed module journeys use current role boundaries and exact source contracts',()=>{
+ assert.deepEqual(catalog.tourPlan('schedule-create','SCHOOL_ADMIN'),[]);
+ assert.equal(catalog.match('Staffing queue','SCHOOL_ADMIN')?.id,'school-admin-staffing');
  const guides=inventory.filter(t=>t.workflow);
- assert.equal(guides.length,27);
+ assert.equal(guides.length,28);
  for(const id of ['platform-reliability','platform-schools','school-settings','schedule-create','form48-admin','student-account','official-business','school-admin-personal-ob']) {
   assert.ok(guides.some(topic=>topic.id===id),id);
  }

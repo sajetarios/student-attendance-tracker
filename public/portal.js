@@ -286,22 +286,29 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     }
     if (view === 'schedules' && allowedViewsForUser().includes(view)) {
       window.ScheduleWorkspaceUI?.setTab('regular');
-      const staffing = params.get('staffing') === 'unassigned';
-      const filterStaffing = ids => $('scheduleRows').dispatchEvent(
-        new CustomEvent('attendigo:filter-staffing', {detail:ids})
-      );
-      filterStaffing(staffing ? [] : null);
-      if (staffing) {
-        const requestedUrl = location.href;
-        void Promise.all([api('/api/class-qr/today'), loadScheduleAdjustments({refreshPeriods:true})])
-          .then(([result]) => {
-            if (location.href === requestedUrl) filterStaffing(result.classes.filter(row=>row.unassigned).map(row=>row.periodId));
-          })
-          .catch(error=>{if (location.href === requestedUrl) showToast(error.message,true);});
-      }
+      void loadAdminStaffingQueue();
     }
     if (view === 'dashboard' && params.get('panel') === 'requests') document.dispatchEvent(new Event('attendigo:open-approval-inbox'));
 
+  }
+
+  let adminStaffingPeriods = new Set();
+  let adminStaffingRequest = 0;
+  async function loadAdminStaffingQueue() {
+    const request = ++adminStaffingRequest;
+    const status = $('adminStaffingStatus');
+    status.textContent = 'Checking today’s classes…';
+    adminStaffingPeriods = new Set();
+    renderPeriods();
+    try {
+      const [result] = await Promise.all([api('/api/class-qr/today'), loadScheduleAdjustments({refreshPeriods:true})]);
+      if (request !== adminStaffingRequest || user?.role !== 'SCHOOL_ADMIN') return;
+      adminStaffingPeriods = new Set(result.classes.filter(row=>row.unassigned).map(row=>row.periodId));
+      status.textContent = adminStaffingPeriods.size ? 'Today’s classes without a teacher' : 'No classes need a teacher today.';
+      renderPeriods();
+    } catch (error) {
+      if (request === adminStaffingRequest) status.textContent = 'Could not verify today’s staffing. Reopen the page to retry.';
+    }
   }
 
   let restoringHistory = false;
@@ -446,7 +453,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         students: ['Student records', 'Search the school roster, update learner information, import LIS SF1 files, and print QR cards.'],
         studentAccounts: ['Student portal accounts', 'Review access requests, issue sign-in details, or restore an existing account.'],
         parents: ['Parents & guardians', 'Review pending registrations and verify which learners each account may access.'],
-        schedules: ['School Timetable', 'Manage recurring classes, date changes, bell times, and calendar dates.'],
+        schedules: ['School Schedule Settings', 'Resolve staffing gaps and manage date changes, bell times, and calendar dates.'],
         teachers: ['Staff & user accounts', 'Manage staff profiles, departments, account access, and security audits.'],
         cloudSync: ['Cloud sync', 'Inspect queued deliveries and connection errors for accepted attendance records.'],
         schoolBranding: ['School identity', 'Manage the name, logo, and interface accent color for your school workspace.'],
@@ -800,7 +807,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if ($('manageParentsFromStudents')) { $('manageParentsFromStudents').hidden = !admin; $('manageParentsFromStudents').style.display = admin ? 'inline-flex' : 'none'; }
     if ($('showStudentPortalHelp')) $('showStudentPortalHelp').hidden = true; // The Portal Accounts tab replaces this duplicate action.
     if ($('showStudentForm')) $('showStudentForm').hidden = !(admin || (teacher && classAdviser));
-    if ($('showScheduleForm')) $('showScheduleForm').hidden = !(admin || (departmentHead&&user.departmentId&&user.departmentCode!=='UNASSIGNED'));
+    if ($('showScheduleForm')) $('showScheduleForm').hidden = !(departmentHead&&user.departmentId&&user.departmentCode!=='UNASSIGNED');
     if ($('dashboardAddStudent')) $('dashboardAddStudent').hidden = !(admin || (teacher && classAdviser));
     if ($('showTeacherForm')) {
       const canCreateTeacher = admin || (departmentHead && user.departmentId && user.departmentCode !== 'UNASSIGNED');
@@ -880,7 +887,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       if ($('classAttendanceNav') && !$('classAttendanceNav').hidden)
         $('classAttendanceNav').querySelector('.nav-label').textContent = 'Class Attendance';
     } else if ($('teachersNav')) {
-      if (admin && $('schedulesNav')) $('schedulesNav').querySelector('.nav-label').textContent = 'School Timetable';
+      if (admin && $('schedulesNav')) $('schedulesNav').querySelector('.nav-label').textContent = 'School Schedule Settings';
       $('teachersNav').querySelector('.nav-label').textContent = 'Staff & Users';
     }
     // Put the most-used teaching and scheduling actions before reporting.
@@ -4148,7 +4155,10 @@ function coverageStatusLabel(status) {
     } else {
       if ($('managerScheduleTableWrap')) $('managerScheduleTableWrap').hidden = false;
       if ($('teacherScheduleOverview')) $('teacherScheduleOverview').hidden = true;
-      $('scheduleRows').innerHTML = periods.length ? periods.map(period => {
+      const queue = user.role === 'SCHOOL_ADMIN';
+      const visiblePeriods = queue ? periods.filter(period=>adminStaffingPeriods.has(period.periodId) &&
+        !period.regularTeacherUserId && !period.regularTeacherName) : periods;
+      $('scheduleRows').innerHTML = visiblePeriods.length ? visiblePeriods.map(period => {
         const admin = user.role === 'SCHOOL_ADMIN';
         const teacherName = admin && Object.hasOwn(period,'regularTeacherName') ? period.regularTeacherName : period.assignedTeacherName;
         const teacherId = admin && Object.hasOwn(period,'regularTeacherUserId') ? period.regularTeacherUserId : period.assignedTeacherUserId;
@@ -4159,13 +4169,13 @@ function coverageStatusLabel(status) {
               (selectedPeriodIds.has(String(period.periodId)) ? 'checked' : '') + ' aria-label="Select ' + esc(period.periodName) + '">'
             : '—') + '</td>'
           : '';
-        const canEditPeriod = admin || (user.role==='DEPARTMENT_HEAD'&&user.departmentCode!=='UNASSIGNED'&&String(period.scheduleDepartmentId)===String(user.departmentId));
-        const canAssignPeriod = canEditPeriod && !teacherId && !teacherName;
+        const canEditPeriod = (user.role==='DEPARTMENT_HEAD'&&user.departmentCode!=='UNASSIGNED'&&String(period.scheduleDepartmentId)===String(user.departmentId));
+        const canAssignPeriod = (admin || canEditPeriod) && !teacherId && !teacherName;
         const matchingTeachers = eligibleTeachers.filter(teacher => String(teacher.departmentId) === String(period.scheduleDepartmentId || period.departmentId));
         const inlineAssign = !canAssignPeriod ? '' : matchingTeachers.length
           ? `<div class="schedule-quick-assign"><select data-list-teacher="${esc(period.periodId)}" aria-label="Subject Teacher for ${esc(period.periodName)}"><option value="">Choose teacher</option>${matchingTeachers.map(teacher => '<option value="' + esc(teacher.userId) + '">' + esc(teacher.displayName) + '</option>').join('')}</select><button type="button" class="primary-button compact-button" data-list-assign="${esc(period.periodId)}">Assign</button></div>`
           : '<button type="button" class="outline-button compact-button" data-go-add-teacher>＋ Add Subject Teacher</button>';
-        const deleteAction = canEditPeriod ? `<div class="schedule-row-actions">${inlineAssign}<button type="button" class="outline-button compact-button" data-edit-period="${esc(period.periodId)}">Edit</button><button type="button" class="outline-button compact-button danger-button" data-delete-period="${esc(period.periodId)}">Delete</button></div>` : '—';
+        const deleteAction = canEditPeriod ? `<div class="schedule-row-actions">${inlineAssign}<button type="button" class="outline-button compact-button" data-edit-period="${esc(period.periodId)}">Edit</button><button type="button" class="outline-button compact-button danger-button" data-delete-period="${esc(period.periodId)}">Delete</button></div>` : inlineAssign || '—';
         const catPill = period.subjectCategory === 'LEARNING_INTERVENTION'
           ? ' <span class="subject-category-pill" data-category="LEARNING_INTERVENTION">Learning Intervention</span>'
           : period.subjectCategory === 'GUIDANCE_PROGRAM'
@@ -4180,7 +4190,7 @@ function coverageStatusLabel(status) {
           <td data-label="Days">${esc(formatScheduleDays(period.weekdays))}</td><td data-label="Time">${esc(period.startTime)}–${esc(period.endTime)}</td>
           <td data-label="Assigned teacher">${esc(teacherName || 'Unassigned')}</td><td data-label="Actions">${deleteAction}</td>
         </tr>`;
-      }).join('') : '<tr><td colspan="' + (canBulkAssign ? 11 : 10) + '" class="empty-cell">No class schedules are available yet.</td></tr>';
+      }).join('') : '<tr><td colspan="' + (canBulkAssign ? 11 : 10) + '" class="empty-cell">'+(queue?'No classes to assign.':'No class schedules are available yet.')+'</td></tr>';
 
       if (user.role === 'SCHOOL_ADMIN') window.ScheduleWorkspaceUI?.update?.({role:user.role, periods, scheduleAdjustments, teachers});
       renderWeeklyTimetable();
@@ -4196,7 +4206,7 @@ function coverageStatusLabel(status) {
       updatePeriodBatchUi();
     }));
 
-    const canCreate = user.role==='SCHOOL_ADMIN' || (user.role==='DEPARTMENT_HEAD'&&user.departmentId&&user.departmentCode!=='UNASSIGNED');
+    const canCreate = user.role==='DEPARTMENT_HEAD'&&user.departmentId&&user.departmentCode!=='UNASSIGNED';
     $('showScheduleForm').hidden = !canCreate;
     $('showScheduleForm').textContent = user.role==='DEPARTMENT_HEAD'?'＋ New department class':'＋ Create class schedule';
     if (user.role === 'DEPARTMENT_HEAD' && (!user.departmentId || user.departmentCode === 'UNASSIGNED')) {
@@ -9216,12 +9226,20 @@ let teacherActionMenuListenersInstalled = false;
       select?.focus();
       return;
     }
+    const admin = user.role === 'SCHOOL_ADMIN';
+    const reason = admin ? await AppDialog.prompt(
+      'Explain why School Admin needs to assign this teacher instead of the Department Head.', '',
+      {title:'Confirm staffing override',label:'Reason',required:true,confirmText:'Assign teacher',
+        validate:value=>String(value).trim().length >= 10 && String(value).trim().length <= 500 || 'Enter a reason of 10–500 characters.'}
+    ) : null;
+    if (admin && !reason) return;
     button.disabled = true;
     try {
       const result = await api('/api/periods/' + encodeURIComponent(periodId) + '/assignments', {
-        method: 'POST', body: JSON.stringify({ teacherUserId: select.value })
+        method: 'POST', body: JSON.stringify({ teacherUserId: select.value, ...(admin && {reason}) })
       });
       await loadSchoolData();
+      if (admin) await loadAdminStaffingQueue();
       showToast('Schedule assigned to ' + (result.teacher?.displayName || 'the selected teacher') + '.');
     } catch (error) {
       button.disabled = false;

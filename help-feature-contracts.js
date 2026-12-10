@@ -19,6 +19,8 @@ function scopedSource(topicId,file,source){
   parts=[uniqueSlice(text,'  function teacherHas(designation) {','  function classroomToolkitOwner() {'),uniqueSlice(text,'    // Keep the entry point discoverable for every teacher.','    if ($(\'studentStatusFilterWrap\'))'),uniqueSlice(text,'  function prepareStudentImportAdvisoryScope() {','  function availableStudentBatchSections() {'),matchingLines(text,/studentsNav|adviserAssignments|teacherDesignations/)];
  }else if(file==='public/attendigo-help-topics.js'){
   parts=[uniqueSlice(text,'  {\n    "id": "sf1-import",','  {\n    "id": "section",'),matchingLines(text,/^\s*'sf1-import': \[\[/),uniqueSlice(text,'  function normalize(input) {','  // Approved UI anchors only.'),uniqueSlice(text,'  function tourPlan(id, role) {','  // Stable content revision')];
+ }else if(file==='role-permissions.js'){
+  return text.replace(/'schedules\.[a-z.]+',\s*/g,'');
  }else if(file==='auth-middleware.js'){
   const platformAuth=uniqueSlice(text,'  async function authenticatePlatform(','  function requirePlatformAdmin(');
   return platformAuth===null?null:text.replace(platformAuth,'');

@@ -169,6 +169,10 @@ const WORKFLOW_CONTRACTS={
   },
   'school-settings': {
     files: ['public/schedule-workspace-ui.js', 'public/portal.js', 'flexible-schedule-routes.js'],
+    dynamic: {scheduleSettingsTab: 'public/schedule-workspace-ui.js'}
+  },
+  'school-admin-staffing': {
+    files: ['public/schedule-workspace-ui.js', 'public/portal.js', 'public/app-dialog.js', 'class-qr-routes.js', 'server.js'],
     dynamic: {}
   },
   'schedule-create': {

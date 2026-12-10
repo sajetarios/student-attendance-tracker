@@ -14,7 +14,9 @@ test('School Administrator can generate an official SF2 workbook', () => {
   assert.equal(hasPermission('SCHOOL_ADMIN', 'sf2.official.generate'), true);
   assert.equal(hasPermission('SCHOOL_ADMIN', 'sf2.submissions.collect'), false);
   assert.equal(hasPermission('SCHOOL_ADMIN', 'sf2.official.submit'), false);
-  assert.equal(hasPermission('SCHOOL_ADMIN', 'schedules.manage'), true);
+  assert.equal(hasPermission('SCHOOL_ADMIN', 'schedules.manage'), false);
+  assert.equal(hasPermission('SCHOOL_ADMIN', 'schedules.configure.school'), true);
+  assert.equal(hasPermission('SCHOOL_ADMIN', 'schedules.assign.override'), true);
 });
 
 test('Department Head can monitor and collect SF2 submissions', () => {
