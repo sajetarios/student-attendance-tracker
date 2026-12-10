@@ -85,7 +85,8 @@ test('reviewed module journeys use current role boundaries and exact source cont
  assert.deepEqual(catalog.tourPlan('schedule-create','SCHOOL_ADMIN'),[]);
  assert.equal(catalog.match('Staffing queue','SCHOOL_ADMIN')?.id,'school-admin-staffing');
  const guides=inventory.filter(t=>t.workflow);
- assert.equal(guides.length,33);
+ assert.equal(guides.length,39);
+ assert.ok(inventory.every(topic=>topic.valid&&topic.reviewed), 'Every published guide needs a reviewed contract');
  for(const id of ['platform-reliability','platform-schools','school-settings','schedule-create','form48-admin','student-account','official-business','school-admin-personal-ob','section','schedule','teacher-assignment','guardian','leave-credits']) {
   assert.ok(guides.some(topic=>topic.id===id),id);
  }
@@ -138,4 +139,13 @@ test('teacher assignment and timetable fingerprint their own backend contracts',
  assert.notEqual(source,changed);
  assert.notEqual(scopedSource('teacher-assignment','server.js',source),scopedSource('teacher-assignment','server.js',changed));
  assert.equal(scopedSource('schedule','server.js',source),scopedSource('schedule','server.js',changed));
+});
+
+test('Toolkit helper contracts do not invalidate unrelated tools', () => {
+ const file='public/classroom-toolkit.js';
+ const source=fs.readFileSync(file,'utf8');
+ const changed=source.replace('aria-label="Timer type"','aria-label="Clock mode"');
+ assert.notEqual(scopedSource('classroom-timer',file,source),scopedSource('classroom-timer',file,changed));
+ assert.equal(scopedSource('classroom-groups',file,source),scopedSource('classroom-groups',file,changed));
+ assert.equal(scopedSource('classroom-picker',file,source),scopedSource('classroom-picker',file,changed));
 });

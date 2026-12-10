@@ -19,7 +19,6 @@
     "student-account",
     "guardian",
     "password",
-    "navigation",
     "technical",
     "school-settings",
     "classroom-toolkit",
@@ -61,7 +60,7 @@
       "review": "2026-12-10: rechecked the merged Students navigation, workspace access policy and Class Adviser checks. SF2 submission collection moved to Department Heads. SF1 preview and explicit commit rules are unchanged. Current leave routing and independently reviewed module plans updated without changing SF1 controls.",
       "files": {
         "auth-middleware.js": "aa8a14316884e363e07c57938f5900c82cd3162f",
-        "help-feature-contracts.js": "1b20d9186058639ea0f31cb8f43dc26de959dc75",
+        "help-feature-contracts.js": "cc91cbcce41c7ca07d58c390d3e5fa488fe847d9",
         "public/attendigo-help-topics.js": "89c10fb9c5c01a2b06931ab68de6f3c6f361aab3",
         "public/attendigo-unified-navigation.js": "6a1b624f8425207064a6626b87eae2ec877abfee",
         "public/portal.html": "ea4c249fe0e982a0ea86d622696cd0914fde9371",
@@ -73,14 +72,14 @@
     }
   },
   "workspaceReviews": {
-    "workspace-platform": "346269ff67fc84aa090034013641f157324e3fe67cc6b1bce2fd45ae2ae30de2",
-    "workspace-school-admin": "2881adc9cd7ebc59d4c1352f182b7d0f13642f6684d8f34d6f3ca275ae7a623a",
-    "workspace-principal": "95ea9a9c2c3447067938122d243b2ebce7a110d40259ebf2718f9df552214db7",
-    "workspace-department-head": "61914c5f0f5b181478391a3de0f2fdc893acaaf498975cbbca17d2a37245a258",
-    "workspace-teacher": "4d07fff7a8e65f85fb8a40c3e1e1545ed16d4bf7460654d2c0399af64f57c844",
-    "workspace-gatekeeper": "40b07b28ae4d2e2085b219e35a2968aa2e01d79e4515815d7a9da2eb12e6241d",
-    "workspace-student": "7cfade239ad05d613a781ef976c8944139f695a0f2cf973c3eb2aa8bd76feea0",
-    "workspace-parent": "ad1b651e40bdb0610d5967257a3311e6980b5967506f4e5d864cc24963c9609f"
+    "workspace-platform": "943843f824717e697e3925d6fa8b8d432e802aeb8c5f735c01952ec4d4be7779",
+    "workspace-school-admin": "f565f635c93d5df2372e02a79b5b7daca57cd65686d1c6b08e30a013d4fe2dd8",
+    "workspace-principal": "aab3ad0ee960f41bfaa722edc6a4e768489e43ecb4975b47a0c6863bb5e42d66",
+    "workspace-department-head": "1f8f00cda1da374feb8b2545141fa723bb662ca257448d2c8847eb813c4ada5c",
+    "workspace-teacher": "679be218273899b8e25dafe0abc783d34d1a1f35c6ab26699a84599ae6eaafcc",
+    "workspace-gatekeeper": "92590028bbcae6b9f39eac90d1bbb8e29a842fc5de136769c3b3ce2e347d407f",
+    "workspace-student": "72b1097eebc8eeff5dbff373a0f96d6afc1aa307da683be31c78a1dc5c936436",
+    "workspace-parent": "ecde3d7a95de249f7d3b6a01a3145ecd0dfe95a2a10efe5f82c913d123190e86"
   },
   "workflowReviews": {
     "class-attendance": [
@@ -4381,12 +4380,11 @@
           "advisory class"
         ],
         "steps": [
-          "Open My Timetable (teacher), Department Schedules (Department Head) or School Schedule Settings (School Admin).",
-          "School Admin: open School Schedule Settings → Staffing queue to resolve staffing gaps.",
-          "Teacher or Department Head: use Class timetable or List view to check subjects, times and assignments.",
-          "Use Date changes to review temporary coverage and cancellations for the selected week."
+          "Open My Timetable as a Teacher or Department Schedules as a Department Head.",
+          "Choose a date in the week you need. Use Class timetable, Weekly view or List view to check subjects, times and assignments.",
+          "Open Date-specific changes to review temporary coverage and cancellations for the selected week."
         ],
-        "note": "Teachers view their own assigned schedules; timetable settings require School Admin permission.",
+        "note": "Teachers view their authorized schedules. Department Heads manage classes in their own department.",
         "workflow": true
       },
       [
@@ -4546,9 +4544,8 @@
           "teacher schedule conflict"
         ],
         "steps": [
-          "School Admin: open Classes without a teacher on the dashboard or find the class under School Schedule Settings → Staffing queue, then select a teacher, choose Assign, and document the override reason.",
           "Department Head: open Department Schedules and select Assign teachers to choose unassigned classes in your department.",
-          "Choose an eligible Subject Teacher, then save the assignment. Check the effective date and assigned name in the timetable."
+          "Choose an eligible Subject Teacher and select Assign teacher. Check the saved result and teacher name in the timetable."
         ],
         "note": "Department Heads cannot assign across department boundaries.",
         "dialog": "teacherAssignmentOverlay",
@@ -4832,6 +4829,996 @@
         [
           "public/guardian-ui.js",
           "cf7a2095b3b747b124a84f019a9ad6fc2c18f426"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "password": [
+      {
+        "id": "password",
+        "title": "Sign in and account security",
+        "roles": [
+          "TEACHER",
+          "DEPARTMENT_HEAD",
+          "SCHOOL_ADMIN",
+          "GATE_KEEPER"
+        ],
+        "nav": "accountMenuButton",
+        "keywords": [
+          "password",
+          "login",
+          "log in",
+          "cannot sign in",
+          "account locked",
+          "forgot password",
+          "change password",
+          "profile",
+          "security",
+          "sign out"
+        ],
+        "steps": [
+          "Open your account menu and choose Change password.",
+          "Enter your current and new passwords in the Change password form, then check the result after saving.",
+          "For an inaccessible account, follow the available recovery instructions or contact the School Admin.",
+          "Never share a password, QR private token or recovery code with the help assistant."
+        ],
+        "note": "The assistant cannot see or reset passwords or bypass security checks.",
+        "dialog": "accountProfileDialog",
+        "dialogClose": "closeAccountProfile",
+        "start": "Open your account menu using the highlighted control.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "accountMenuButton",
+              "label": "Sign in and account security",
+              "instruction": "Open your account menu using the highlighted control."
+            },
+            {
+              "selector": "#settingsMenuButton",
+              "label": "Change password",
+              "instruction": "Choose Change password to open your own account profile."
+            },
+            {
+              "selector": "#accountCurrentPassword",
+              "label": "Current password",
+              "instruction": "Enter your current password privately in the form."
+            },
+            {
+              "selector": "#accountNewPassword",
+              "label": "New password",
+              "instruction": "Enter a new password of at least 12 characters."
+            },
+            {
+              "selector": "#accountPasswordForm",
+              "label": "Update password",
+              "instruction": "Use Update password yourself and read the result. Changing your password signs out your other sessions."
+            }
+          ]
+        ],
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "accountMenuButton",
+              "label": "Sign in and account security",
+              "instruction": "Open your account menu using the highlighted control."
+            },
+            {
+              "selector": "#settingsMenuButton",
+              "label": "Change password",
+              "instruction": "Choose Change password to open your own account profile."
+            },
+            {
+              "selector": "#accountCurrentPassword",
+              "label": "Current password",
+              "instruction": "Enter your current password privately in the form."
+            },
+            {
+              "selector": "#accountNewPassword",
+              "label": "New password",
+              "instruction": "Enter a new password of at least 12 characters."
+            },
+            {
+              "selector": "#accountPasswordForm",
+              "label": "Update password",
+              "instruction": "Use Update password yourself and read the result. Changing your password signs out your other sessions."
+            }
+          ]
+        ],
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "accountMenuButton",
+              "label": "Sign in and account security",
+              "instruction": "Open your account menu using the highlighted control."
+            },
+            {
+              "selector": "#settingsMenuButton",
+              "label": "Change password",
+              "instruction": "Choose Change password to open your own account profile."
+            },
+            {
+              "selector": "#accountCurrentPassword",
+              "label": "Current password",
+              "instruction": "Enter your current password privately in the form."
+            },
+            {
+              "selector": "#accountNewPassword",
+              "label": "New password",
+              "instruction": "Enter a new password of at least 12 characters."
+            },
+            {
+              "selector": "#accountPasswordForm",
+              "label": "Update password",
+              "instruction": "Use Update password yourself and read the result. Changing your password signs out your other sessions."
+            }
+          ]
+        ],
+        [
+          "GATE_KEEPER",
+          [
+            {
+              "nav": "accountMenuButton",
+              "label": "Sign in and account security",
+              "instruction": "Open your account menu using the highlighted control."
+            },
+            {
+              "selector": "#settingsMenuButton",
+              "label": "Change password",
+              "instruction": "Choose Change password to open your own account profile."
+            },
+            {
+              "selector": "#accountCurrentPassword",
+              "label": "Current password",
+              "instruction": "Enter your current password privately in the form."
+            },
+            {
+              "selector": "#accountNewPassword",
+              "label": "New password",
+              "instruction": "Enter a new password of at least 12 characters."
+            },
+            {
+              "selector": "#accountPasswordForm",
+              "label": "Update password",
+              "instruction": "Use Update password yourself and read the result. Changing your password signs out your other sessions."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "accountMenuButton",
+          [
+            "page",
+            "<button class=\"account-trigger\" id=\"accountMenuButton\" aria-haspopup=\"true\" aria-expanded=\"false\">"
+          ]
+        ],
+        [
+          "settingsMenuButton",
+          [
+            "page",
+            "<button class=\"account-menu-item\" id=\"settingsMenuButton\" type=\"button\">"
+          ]
+        ],
+        [
+          "accountCurrentPassword",
+          [
+            "page",
+            "<input id=\"accountCurrentPassword\" type=\"password\" autocomplete=\"current-password\" required>"
+          ]
+        ],
+        [
+          "accountNewPassword",
+          [
+            "page",
+            "<input id=\"accountNewPassword\" type=\"password\" minlength=\"12\" maxlength=\"256\" autocomplete=\"new-password\" required>"
+          ]
+        ],
+        [
+          "accountPasswordForm",
+          [
+            "page",
+            "<form id=\"accountPasswordForm\" class=\"account-password-form\" method=\"post\">"
+          ]
+        ],
+        [
+          "accountProfileDialog",
+          [
+            "page",
+            "<dialog id=\"accountProfileDialog\" class=\"account-profile-dialog\" aria-labelledby=\"accountProfileTitle\">"
+          ]
+        ],
+        [
+          "closeAccountProfile",
+          [
+            "page",
+            "<button type=\"button\" class=\"dialog-close\" id=\"closeAccountProfile\" aria-label=\"Close\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "account-routes.js",
+          "d2768ad12fad7b7030e4534bb9957c357dcbf98b"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/portal-login.js",
+          "f9f58e099723369d396391df9850498ec540456e"
+        ],
+        [
+          "public/portal.js",
+          "48192ac8386792ef4b7feb3f7571de011bcb3b98"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "school-admin-recovery-routes.js",
+          "9365e4e4bfb7118bc7e707b426fbde33d1a75225"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "technical": [
+      {
+        "id": "technical",
+        "title": "Troubleshoot a screen or error",
+        "roles": [
+          "TEACHER",
+          "DEPARTMENT_HEAD",
+          "SCHOOL_ADMIN",
+          "GATE_KEEPER"
+        ],
+        "nav": "connectionStatus",
+        "keywords": [
+          "error",
+          "blank",
+          "not showing",
+          "loading",
+          "does not work",
+          "refresh",
+          "internet",
+          "offline",
+          "sync issue",
+          "bug",
+          "stuck",
+          "failed",
+          "hindi gumagana",
+          "problema"
+        ],
+        "steps": [
+          "Check the connection status and any warning shown by Attendigo.",
+          "Open Attendance Sync Center and check This device for waiting, review or confirmed work.",
+          "Use Refresh status to check the connection. When connected, use Sync this device to send pending work and check the acknowledgement.",
+          "Record the exact error message and the affected menu, then report it to your School Admin or support."
+        ],
+        "note": "Do not paste learner records, passwords or private QR tokens into the help chat.",
+        "dialog": "attendanceSyncDialog",
+        "dialogClose": "ascClose",
+        "start": "Open Attendance Sync Center from the connection control.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "connectionStatus",
+              "label": "Troubleshoot a screen or error",
+              "instruction": "Open Attendance Sync Center from the connection control."
+            },
+            {
+              "selector": "#ascNetwork",
+              "label": "Server connection",
+              "instruction": "Check whether this device can reach the school server and review its offline readiness."
+            },
+            {
+              "selector": "#ascRefresh",
+              "label": "Refresh status",
+              "instruction": "Use Refresh status to check for a current server response."
+            },
+            {
+              "selector": "#ascQueueList",
+              "label": "This device",
+              "instruction": "Check which records are waiting or need review. Compare with your existing attendance before retrying a scan."
+            },
+            {
+              "selector": "#ascSyncNow",
+              "label": "Sync this device",
+              "instruction": "When connected, send pending records yourself, then check the server acknowledgement and any review items."
+            }
+          ]
+        ],
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "connectionStatus",
+              "label": "Troubleshoot a screen or error",
+              "instruction": "Open Attendance Sync Center from the connection control."
+            },
+            {
+              "selector": "#ascNetwork",
+              "label": "Server connection",
+              "instruction": "Check whether this device can reach the school server and review its offline readiness."
+            },
+            {
+              "selector": "#ascRefresh",
+              "label": "Refresh status",
+              "instruction": "Use Refresh status to check for a current server response."
+            },
+            {
+              "selector": "#ascQueueList",
+              "label": "This device",
+              "instruction": "Check which records are waiting or need review. Compare with your existing attendance before retrying a scan."
+            },
+            {
+              "selector": "#ascSyncNow",
+              "label": "Sync this device",
+              "instruction": "When connected, send pending records yourself, then check the server acknowledgement and any review items."
+            }
+          ]
+        ],
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "connectionStatus",
+              "label": "Troubleshoot a screen or error",
+              "instruction": "Open Attendance Sync Center from the connection control."
+            },
+            {
+              "selector": "#ascNetwork",
+              "label": "Server connection",
+              "instruction": "Check whether this device can reach the school server and review its offline readiness."
+            },
+            {
+              "selector": "#ascRefresh",
+              "label": "Refresh status",
+              "instruction": "Use Refresh status to check for a current server response."
+            },
+            {
+              "selector": "#ascQueueList",
+              "label": "This device",
+              "instruction": "Check which records are waiting or need review. Compare with your existing attendance before retrying a scan."
+            },
+            {
+              "selector": "#ascSyncNow",
+              "label": "Sync this device",
+              "instruction": "When connected, send pending records yourself, then check the server acknowledgement and any review items."
+            }
+          ]
+        ],
+        [
+          "GATE_KEEPER",
+          [
+            {
+              "nav": "connectionStatus",
+              "label": "Troubleshoot a screen or error",
+              "instruction": "Open Attendance Sync Center from the connection control."
+            },
+            {
+              "selector": "#ascNetwork",
+              "label": "Server connection",
+              "instruction": "Check whether this device can reach the school server and review its offline readiness."
+            },
+            {
+              "selector": "#ascRefresh",
+              "label": "Refresh status",
+              "instruction": "Use Refresh status to check for a current server response."
+            },
+            {
+              "selector": "#ascQueueList",
+              "label": "This device",
+              "instruction": "Check which records are waiting or need review. Compare with your existing attendance before retrying a scan."
+            },
+            {
+              "selector": "#ascSyncNow",
+              "label": "Sync this device",
+              "instruction": "When connected, send pending records yourself, then check the server acknowledgement and any review items."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "connectionStatus",
+          [
+            "page",
+            "<button type=\"button\" class=\"connection-chip local-only asc-header-trigger\" id=\"connectionStatus\" aria-label=\"Open Attendance Sync Center\" aria-haspopup=\"dialog\" aria-controls=\"attendanceSyncDialog\" title=\"Open Attendance Sync Center\">"
+          ]
+        ],
+        [
+          "ascNetwork",
+          [
+            "public/attendance-sync-center.js",
+            "<div class=\"asc-banner\" id=\"ascNetwork\" role=\"status\">"
+          ]
+        ],
+        [
+          "ascRefresh",
+          [
+            "public/attendance-sync-center.js",
+            "<button class=\"asc-secondary\" type=\"button\" id=\"ascRefresh\">"
+          ]
+        ],
+        [
+          "ascQueueList",
+          [
+            "public/attendance-sync-center.js",
+            "<div id=\"ascQueueList\" class=\"asc-queue\" aria-live=\"polite\">"
+          ]
+        ],
+        [
+          "ascSyncNow",
+          [
+            "public/attendance-sync-center.js",
+            "<button class=\"asc-primary\" type=\"button\" id=\"ascSyncNow\">"
+          ]
+        ],
+        [
+          "attendanceSyncDialog",
+          [
+            "public/attendance-sync-center.js",
+            "dialog.id = 'attendanceSyncDialog';"
+          ]
+        ],
+        [
+          "ascClose",
+          [
+            "public/attendance-sync-center.js",
+            "<button class=\"asc-icon-button\" type=\"button\" id=\"ascClose\" aria-label=\"Close Sync Center\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "offline-sync-routes.js",
+          "3991a10ed2e452b66a98924a3594b21fbdb181ae"
+        ],
+        [
+          "public/attendance-sync-center.js",
+          "34473d631fe786545367feb545120d99a3b46b39"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/offline-lifecycle.js",
+          "25d40eaa7076be7488bcfdb58fd97d2b456c81f6"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "classroom-toolkit": [
+      {
+        "id": "classroom-toolkit",
+        "title": "Find and use the Classroom Toolkit",
+        "roles": [
+          "TEACHER"
+        ],
+        "nav": "classroomToolkitNav",
+        "keywords": [
+          "classroom toolkit",
+          "classroom tools",
+          "classroom view",
+          "focus mode",
+          "classroom presentation"
+        ],
+        "steps": [
+          "Open Classroom Toolkit under Teaching & Classes.",
+          "Choose a tool from the gallery. For classroom activities, choose an assigned class when prompted.",
+          "Use the tool's own controls. Focus Mode projects the selected tool; exit Focus Mode to change tools.",
+          "Check the lesson and participants before starting a live activity."
+        ],
+        "note": "Guide assistance is hidden during Focus Mode. It never starts a live activity or changes attendance.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "classroomToolkitNav",
+              "label": "Find and use the Classroom Toolkit",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#classroomToolkit .ctk-catalogue",
+              "label": "Classroom tools",
+              "instruction": "Filter or search the gallery and open the tool you want to use. Use All tools inside a tool to return to the gallery."
+            },
+            {
+              "selector": "#classroomToolkit [data-field=\"class\"]",
+              "label": "Class for this activity",
+              "instruction": "Choose an assigned class for tools that use a roster. Confirm the class and participants before opening any live activity."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "classroomToolkitNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"classroomToolkitNav\" data-view=\"classroomToolkit\" title=\"Classroom Toolkit\" hidden href=\"/portal.html?view=classroomToolkit\">"
+          ]
+        ],
+        [
+          "#classroomToolkit .ctk-catalogue",
+          [
+            "public/classroom-toolkit.js",
+            "<section class=\"ctk-catalogue\" aria-label=\"Classroom tools\">"
+          ]
+        ],
+        [
+          "#classroomToolkit [data-field=\"class\"]",
+          [
+            "public/classroom-toolkit.js",
+            "data-field=\"class\" data-focus=\"class\""
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/classroom-toolkit.js",
+          "ecc7f41f33be139ec7a1071c5b156b37fa8a519d"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "classroom-timer": [
+      {
+        "id": "classroom-timer",
+        "title": "Use Timer & Stopwatch",
+        "roles": [
+          "TEACHER"
+        ],
+        "nav": "classroomToolkitNav",
+        "keywords": [
+          "timer",
+          "stopwatch",
+          "countdown",
+          "classroom timer"
+        ],
+        "steps": [
+          "Open Classroom Toolkit.",
+          "Choose Timer & Stopwatch.",
+          "Choose a countdown or stopwatch and use its start, pause and reset controls."
+        ],
+        "note": "The teacher controls the timer. The guide never starts it.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "classroomToolkitNav",
+              "label": "Use Timer & Stopwatch",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#classroomToolkit .ctk-card-main[data-tool=\"timer\"]",
+              "label": "Timer & Stopwatch",
+              "instruction": "Open Timer & Stopwatch. Use All tools to return to the gallery if another tool is open."
+            },
+            {
+              "selector": "#classroomToolkit .ctk-timer-panel [aria-label=\"Timer type\"]",
+              "label": "Timer type",
+              "instruction": "Choose Countdown or Stopwatch. For a countdown, select a preset or set a custom duration."
+            },
+            {
+              "selector": "#classroomToolkit .ctk-timer-panel [data-action=\"timer-start\"]",
+              "label": "Start or pause",
+              "instruction": "Start or pause the clock yourself. Use Reset to start over."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "classroomToolkitNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"classroomToolkitNav\" data-view=\"classroomToolkit\" title=\"Classroom Toolkit\" hidden href=\"/portal.html?view=classroomToolkit\">"
+          ]
+        ],
+        [
+          "#classroomToolkit .ctk-card-main[data-tool=\"timer\"]",
+          [
+            "public/classroom-toolkit.js",
+            "{ id: 'timer',"
+          ]
+        ],
+        [
+          "#classroomToolkit .ctk-timer-panel [aria-label=\"Timer type\"]",
+          [
+            "public/classroom-toolkit.js",
+            "<div class=\"ctk-segmented\" aria-label=\"Timer type\">",
+            "timerMarkup"
+          ]
+        ],
+        [
+          "#classroomToolkit .ctk-timer-panel [data-action=\"timer-start\"]",
+          [
+            "public/classroom-toolkit.js",
+            "timer.finished ? 'Restart' : 'Start', 'timer-start'"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/classroom-toolkit.js",
+          "287a73433c899bf735de84a770a60c9fe2d943ec"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "classroom-groups": [
+      {
+        "id": "classroom-groups",
+        "title": "Use Quick Group Maker",
+        "roles": [
+          "TEACHER"
+        ],
+        "nav": "classroomToolkitNav",
+        "keywords": [
+          "group maker",
+          "quick group maker",
+          "random groups",
+          "make teams",
+          "make pairs"
+        ],
+        "steps": [
+          "Open Classroom Toolkit and choose Quick Group Maker or Group Maker.",
+          "Select the correct class meeting and review eligible participants. With live class integration, only learners marked present are grouped.",
+          "Choose Teams or Pairs and review the generated groups."
+        ],
+        "note": "The guide never changes attendance or generates groups automatically.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "classroomToolkitNav",
+              "label": "Use Quick Group Maker",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#classroomToolkit .ctk-card-main[data-tool=\"groups\"]",
+              "label": "Quick Group Maker",
+              "instruction": "Open the group tool. Use All tools to return to the gallery if another tool is open."
+            },
+            {
+              "selector": "#classroomToolkit [data-field=\"class\"]",
+              "label": "Class for this activity",
+              "instruction": "Choose an assigned class and its meeting. When attendance is connected, refresh the register if needed. Only learners marked present are grouped."
+            },
+            {
+              "selector": "#classroomToolkit .ctk-workspace [data-field=\"group-mode\"]",
+              "label": "Create Teams or Pairs",
+              "instruction": "Choose Teams or Pairs. For teams, review the available size setting and check who is included."
+            },
+            {
+              "selector": "#classroomToolkit .ctk-workspace [data-action=\"groups-make\"]",
+              "label": "Make groups",
+              "instruction": "Create the groups yourself and review who was assigned to each group."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "classroomToolkitNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"classroomToolkitNav\" data-view=\"classroomToolkit\" title=\"Classroom Toolkit\" hidden href=\"/portal.html?view=classroomToolkit\">"
+          ]
+        ],
+        [
+          "#classroomToolkit .ctk-card-main[data-tool=\"groups\"]",
+          [
+            "public/classroom-toolkit.js",
+            "{ id: 'groups',"
+          ]
+        ],
+        [
+          "#classroomToolkit [data-field=\"class\"]",
+          [
+            "public/classroom-toolkit.js",
+            "data-field=\"class\" data-focus=\"class\""
+          ]
+        ],
+        [
+          "#classroomToolkit .ctk-workspace [data-field=\"group-mode\"]",
+          [
+            "public/classroom-toolkit.js",
+            "data-field=\"group-mode\" data-focus=\"group-mode\"><option",
+            "groupsMarkup"
+          ]
+        ],
+        [
+          "#classroomToolkit .ctk-workspace [data-action=\"groups-make\"]",
+          [
+            "public/classroom-toolkit.js",
+            "'Make groups  ↻', 'groups-make'",
+            "groupsMarkup"
+          ]
+        ]
+      ],
+      [
+        [
+          "classroom-activity-routes.js",
+          "8007ae085f5115d416f1c15668a3e454a3a07d2b"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/classroom-live-activities.js",
+          "9fa0c7b388165393a65d18546bc1418f7be20162"
+        ],
+        [
+          "public/classroom-toolkit.js",
+          "8a57f9623a0bb562bc0a4c0af6cb03aa5779cdeb"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "classroom-picker": [
+      {
+        "id": "classroom-picker",
+        "title": "Use Smart Recitation Picker",
+        "roles": [
+          "TEACHER"
+        ],
+        "nav": "classroomToolkitNav",
+        "keywords": [
+          "smart recitation picker",
+          "recitation picker",
+          "name picker",
+          "spin the wheel",
+          "student picker"
+        ],
+        "steps": [
+          "Open Classroom Toolkit and choose Smart Recitation Picker or Name Picker.",
+          "Select the correct class and, when the register is available, its meeting. Check which learners are eligible.",
+          "Use the picker to choose a learner and review the result. Start a new round to make earlier selections eligible again."
+        ],
+        "note": "The guide never chooses learners or changes records.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "classroomToolkitNav",
+              "label": "Use Smart Recitation Picker",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#classroomToolkit .ctk-card-main[data-tool=\"picker\"]",
+              "label": "Smart Recitation Picker",
+              "instruction": "Open the picker. Use All tools to return to the gallery if another tool is open."
+            },
+            {
+              "selector": "#classroomToolkit [data-field=\"class\"]",
+              "label": "Class for this activity",
+              "instruction": "Choose the assigned class. When the class register is available, select the correct meeting and check who is eligible."
+            },
+            {
+              "selector": "#classroomToolkit .ctk-workspace [data-action=\"picker-pick\"]",
+              "label": "Pick a learner",
+              "instruction": "Use Spin the wheel or Pick a name to draw a learner yourself. Check the result and the remaining count."
+            },
+            {
+              "selector": "#classroomToolkit .ctk-workspace [data-action=\"picker-reset\"]",
+              "label": "Start a new round",
+              "instruction": "Use Start a new round when you want to make earlier selections eligible again."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "classroomToolkitNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"classroomToolkitNav\" data-view=\"classroomToolkit\" title=\"Classroom Toolkit\" hidden href=\"/portal.html?view=classroomToolkit\">"
+          ]
+        ],
+        [
+          "#classroomToolkit .ctk-card-main[data-tool=\"picker\"]",
+          [
+            "public/classroom-toolkit.js",
+            "{ id: 'picker',"
+          ]
+        ],
+        [
+          "#classroomToolkit [data-field=\"class\"]",
+          [
+            "public/classroom-toolkit.js",
+            "data-field=\"class\" data-focus=\"class\""
+          ]
+        ],
+        [
+          "#classroomToolkit .ctk-workspace [data-action=\"picker-pick\"]",
+          [
+            "public/classroom-toolkit.js",
+            "'Pick a name  ↻', 'picker-pick', { className: 'ctk-primary', disabled: !remaining.length || picker.busy || this.state.loading"
+          ]
+        ],
+        [
+          "#classroomToolkit .ctk-workspace [data-action=\"picker-reset\"]",
+          [
+            "public/classroom-toolkit.js",
+            "'Start a new round', 'picker-reset'",
+            "pickerMarkup"
+          ]
+        ]
+      ],
+      [
+        [
+          "classroom-activity-routes.js",
+          "8007ae085f5115d416f1c15668a3e454a3a07d2b"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/classroom-live-activities.js",
+          "9fa0c7b388165393a65d18546bc1418f7be20162"
+        ],
+        [
+          "public/classroom-toolkit.js",
+          "74c9f9e3eeb6d73e96459b742134936cdd77b93a"
         ],
         [
           "public/workspace-policy.js",

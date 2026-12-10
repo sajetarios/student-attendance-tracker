@@ -6,7 +6,7 @@ const path=require('node:path');
 const crypto=require('node:crypto');
 const catalog=require('./public/attendigo-help-topics');
 const baseline=require('./help-reviewed-manifest.json');
-const {scopedSource}=require('./help-feature-contracts');
+const {scopedSource,toolkitMethod}=require('./help-feature-contracts');
 const COMMON=["public/attendigo-help-topics.js","public/portal.html","public/portal.js","role-permissions.js","auth-middleware.js","public/attendigo-unified-navigation.js"];
 const DEPENDENCIES={
   "class-attendance": [
@@ -139,7 +139,58 @@ function anchorsValid(topic){
  return true;
 }
 
+const toolkitFile='public/classroom-toolkit.js';
+const toolkitClassSelector='#classroomToolkit [data-field="class"]';
+const toolkitClass=[toolkitFile,'data-field="class" data-focus="class"'];
+const toolkitCard=tool=>[toolkitFile,`{ id: '${tool}',`];
 const WORKFLOW_CONTRACTS={
+  'password': {
+    files: ['public/portal.js','account-routes.js','public/portal-login.js','school-admin-recovery-routes.js'], dynamic: {}
+  },
+  'technical': {
+    files: ['public/attendance-sync-center.js','public/offline-lifecycle.js','offline-sync-routes.js'],
+    dynamic: {
+      attendanceSyncDialog: 'public/attendance-sync-center.js',
+      ascClose: 'public/attendance-sync-center.js',
+      ascNetwork: 'public/attendance-sync-center.js',
+      ascRefresh: 'public/attendance-sync-center.js',
+      ascQueueList: 'public/attendance-sync-center.js',
+      ascSyncNow: 'public/attendance-sync-center.js'
+    }
+  },
+  'classroom-toolkit': {
+    files: [toolkitFile], dynamic: {},
+    selectors: {
+      '#classroomToolkit .ctk-catalogue': [toolkitFile,'<section class="ctk-catalogue" aria-label="Classroom tools">'],
+      [toolkitClassSelector]: toolkitClass
+    }
+  },
+  'classroom-timer': {
+    files: [toolkitFile], dynamic: {},
+    selectors: {
+      '#classroomToolkit .ctk-card-main[data-tool="timer"]': toolkitCard('timer'),
+      '#classroomToolkit .ctk-timer-panel [aria-label="Timer type"]': [toolkitFile,'<div class="ctk-segmented" aria-label="Timer type">','timerMarkup'],
+      '#classroomToolkit .ctk-timer-panel [data-action="timer-start"]': [toolkitFile,"timer.finished ? 'Restart' : 'Start', 'timer-start'"]
+    }
+  },
+  'classroom-groups': {
+    files: [toolkitFile,'public/classroom-live-activities.js','classroom-activity-routes.js'], dynamic: {},
+    selectors: {
+      '#classroomToolkit .ctk-card-main[data-tool="groups"]': toolkitCard('groups'),
+      [toolkitClassSelector]: toolkitClass,
+      '#classroomToolkit .ctk-workspace [data-field="group-mode"]': [toolkitFile,'data-field="group-mode" data-focus="group-mode"><option','groupsMarkup'],
+      '#classroomToolkit .ctk-workspace [data-action="groups-make"]': [toolkitFile,"'Make groups  ↻', 'groups-make'",'groupsMarkup']
+    }
+  },
+  'classroom-picker': {
+    files: [toolkitFile,'public/classroom-live-activities.js','classroom-activity-routes.js'], dynamic: {},
+    selectors: {
+      '#classroomToolkit .ctk-card-main[data-tool="picker"]': toolkitCard('picker'),
+      [toolkitClassSelector]: toolkitClass,
+      '#classroomToolkit .ctk-workspace [data-action="picker-pick"]': [toolkitFile,"'Pick a name  ↻', 'picker-pick', { className: 'ctk-primary', disabled: !remaining.length || picker.busy || this.state.loading"],
+      '#classroomToolkit .ctk-workspace [data-action="picker-reset"]': [toolkitFile,"'Start a new round', 'picker-reset'",'pickerMarkup']
+    }
+  },
   'section': {
     files: ['public/portal.js', 'student-management-routes.js'],
     dynamic: {}
@@ -421,6 +472,13 @@ const WORKFLOW_CONTRACTS={
 };
 const workflowCommon=["public/workspace-policy.js","public/attendigo-unified-navigation.js"];
 function workflowAnchor(page,id,contract){
+ const selector=contract.selectors?.[id];
+ if(selector){
+  const [file,marker,method]=selector;
+  const source=String(readSource(file)||'');
+  const scope=method?toolkitMethod(source,method):source;
+  return contract.files.includes(file)&&scope?.split(marker).length===2?selector:null;
+ }
  if(!/^[a-zA-Z0-9_-]+$/.test(id))return null;
  const tags=source=>[...source.matchAll(new RegExp('<[^<>]+\\bid="'+id+'"[^<>]*>','g'))].map(m=>m[0]);
  const direct=tags(page);
@@ -442,7 +500,7 @@ function describeWorkflow(topic){
  const plans=topic.roles.map(role=>[role,catalog.tourPlan(topic.id,role)]);
  const pages=new Set(topic.roles.map(role=>workspacePages[role]||'portal.html'));
  const page=workspaceSources.get([...pages][0])||'';
- const ids=[...new Set([...plans.flatMap(([,steps])=>steps.map(step=>step.nav||/^#([a-zA-Z0-9_-]+)$/.exec(step.selector)?.[1])),...[topic.dialog,topic.dialogClose,topic.followView&&topic.followView+'View'].filter(Boolean)])];
+ const ids=[...new Set([...plans.flatMap(([,steps])=>steps.map(step=>step.nav||/^#([a-zA-Z0-9_-]+)$/.exec(step.selector)?.[1]||step.selector)),...[topic.dialog,topic.dialogClose,topic.followView&&topic.followView+'View'].filter(Boolean)])];
  const anchors=ids.map(id=>[id,id?workflowAnchor(page,id,contract):null]);
  const evidence=[topic,plans,anchors,digests,workspaceEngine];
  const valid=Boolean(contract.files.length&&pages.size===1&&topic.roles.length&&plans.every(([,steps])=>steps.length>1)&&anchors.every(([,anchor])=>anchor)&&digests.every(([,sha])=>sha)&&workspaceEngine.every(([,sha])=>sha));

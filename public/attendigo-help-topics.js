@@ -400,12 +400,11 @@
       "advisory class"
     ],
     "steps": [
-      "Open My Timetable (teacher), Department Schedules (Department Head) or School Schedule Settings (School Admin).",
-      "School Admin: open School Schedule Settings → Staffing queue to resolve staffing gaps.",
-      "Teacher or Department Head: use Class timetable or List view to check subjects, times and assignments.",
-      "Use Date changes to review temporary coverage and cancellations for the selected week."
+      "Open My Timetable as a Teacher or Department Schedules as a Department Head.",
+      "Choose a date in the week you need. Use Class timetable, Weekly view or List view to check subjects, times and assignments.",
+      "Open Date-specific changes to review temporary coverage and cancellations for the selected week."
     ],
-    "note": "Teachers view their own assigned schedules; timetable settings require School Admin permission."
+    "note": "Teachers view their authorized schedules. Department Heads manage classes in their own department."
   },
   {
     "id": "schedule-create",
@@ -452,9 +451,8 @@
       "teacher schedule conflict"
     ],
     "steps": [
-      "School Admin: open Classes without a teacher on the dashboard or find the class under School Schedule Settings → Staffing queue, then select a teacher, choose Assign, and document the override reason.",
       "Department Head: open Department Schedules and select Assign teachers to choose unassigned classes in your department.",
-      "Choose an eligible Subject Teacher, then save the assignment. Check the effective date and assigned name in the timetable."
+      "Choose an eligible Subject Teacher and select Assign teacher. Check the saved result and teacher name in the timetable."
     ],
     "note": "Department Heads cannot assign across department boundaries."
   },
@@ -518,10 +516,9 @@
       "TEACHER",
       "DEPARTMENT_HEAD",
       "SCHOOL_ADMIN",
-      "GATE_KEEPER",
-      "SUPER_ADMIN"
+      "GATE_KEEPER"
     ],
-    "nav": null,
+    "nav": "accountMenuButton",
     "keywords": [
       "password",
       "login",
@@ -535,44 +532,12 @@
       "sign out"
     ],
     "steps": [
-      "Check that you are using the correct Attendigo sign-in page and your own account.",
-      "To update an active profile or password, open the profile/account menu in the top bar.",
+      "Open your account menu and choose Change password.",
+      "Enter your current and new passwords in the Change password form, then check the result after saving.",
       "For an inaccessible account, follow the available recovery instructions or contact the School Admin.",
       "Never share a password, QR private token or recovery code with the help assistant."
     ],
     "note": "The assistant cannot see or reset passwords or bypass security checks."
-  },
-  {
-    "id": "navigation",
-    "title": "Find a feature on the menu",
-    "roles": [
-      "TEACHER",
-      "DEPARTMENT_HEAD",
-      "SCHOOL_ADMIN",
-      "GATE_KEEPER",
-      "SUPER_ADMIN"
-    ],
-    "nav": "dashboardNav",
-    "keywords": [
-      "menu",
-      "navigation",
-      "sidebar",
-      "dashboard",
-      "where can i find",
-      "where is",
-      "paano gamitin",
-      "paano mag",
-      "how do i use",
-      "how to use",
-      "help"
-    ],
-    "steps": [
-      "Open the sidebar; its groups and labels change with your school role and assignments.",
-      "Teachers use Teaching & Classes, My Attendance and Reports; Department Heads and School Admins have additional Requests & Approvals or Operations items.",
-      "Only available features are shown. A missing item may mean your designation, class assignment or role is not authorized.",
-      "Ask a specific question such as How do I import SF1? or Where are student account requests?"
-    ],
-    "note": "The assistant only opens currently authorized navigation."
   },
   {
     "id": "technical",
@@ -581,10 +546,9 @@
       "TEACHER",
       "DEPARTMENT_HEAD",
       "SCHOOL_ADMIN",
-      "GATE_KEEPER",
-      "SUPER_ADMIN"
+      "GATE_KEEPER"
     ],
-    "nav": null,
+    "nav": "connectionStatus",
     "keywords": [
       "error",
       "blank",
@@ -603,8 +567,8 @@
     ],
     "steps": [
       "Check the connection status and any warning shown by Attendigo.",
-      "Refresh the page once after any pending form submission has been confirmed.",
-      "For scanning or attendance, check existing events before scanning again to avoid duplicate attempts.",
+      "Open Attendance Sync Center and check This device for waiting, review or confirmed work.",
+      "Use Refresh status to check the connection. When connected, use Sync this device to send pending work and check the acknowledgement.",
       "Record the exact error message and the affected menu, then report it to your School Admin or support."
     ],
     "note": "Do not paste learner records, passwords or private QR tokens into the help chat."
@@ -714,8 +678,8 @@
   ],
   "steps": [
     "Open Classroom Toolkit and choose Smart Recitation Picker or Name Picker.",
-    "Select the correct class meeting and review eligible participants and no-repeat settings.",
-    "Use the picker to choose a learner and review the result."
+    "Select the correct class and, when the register is available, its meeting. Check which learners are eligible.",
+    "Use the picker to choose a learner and review the result. Start a new round to make earlier selections eligible again."
   ],
   "note": "The guide never chooses learners or changes records."
 },
@@ -798,7 +762,7 @@
     const id = 'workspace-' + key;
     topics.push({
       id, title, roles: [role], nav, workspace: true,
-      keywords: [title, key.replaceAll('-', ' ') + ' workspace'],
+      keywords: [title, key.replaceAll('-', ' ') + ' workspace', 'sidebar menu', 'navigation', 'find a feature'],
       steps: ['Start from the highlighted workspace.', ...fields.map(([, , instruction]) => instruction)],
       note: 'The guide highlights controls. You choose any action yourself.'
     });
@@ -806,6 +770,63 @@
   }
   // Independently source-reviewed module walkthroughs.
   const WORKFLOW_TOURS = [
+    {
+      ...topics.find(topic => topic.id === 'password'),
+      dialog: 'accountProfileDialog',
+      dialogClose: 'closeAccountProfile',
+      start: 'Open your account menu using the highlighted control.',
+      anchors: [
+        ['settingsMenuButton', 'Change password', 'Choose Change password to open your own account profile.'],
+        ['accountCurrentPassword', 'Current password', 'Enter your current password privately in the form.'],
+        ['accountNewPassword', 'New password', 'Enter a new password of at least 12 characters.'],
+        ['accountPasswordForm', 'Update password', 'Use Update password yourself and read the result. Changing your password signs out your other sessions.']
+      ]
+    },
+    {
+      ...topics.find(topic => topic.id === 'technical'),
+      dialog: 'attendanceSyncDialog',
+      dialogClose: 'ascClose',
+      start: 'Open Attendance Sync Center from the connection control.',
+      anchors: [
+        ['ascNetwork', 'Server connection', 'Check whether this device can reach the school server and review its offline readiness.'],
+        ['ascRefresh', 'Refresh status', 'Use Refresh status to check for a current server response.'],
+        ['ascQueueList', 'This device', 'Check which records are waiting or need review. Compare with your existing attendance before retrying a scan.'],
+        ['ascSyncNow', 'Sync this device', 'When connected, send pending records yourself, then check the server acknowledgement and any review items.']
+      ]
+    },
+    {
+      ...topics.find(topic => topic.id === 'classroom-toolkit'),
+      anchors: [
+        ['#classroomToolkit .ctk-catalogue', 'Classroom tools', 'Filter or search the gallery and open the tool you want to use. Use All tools inside a tool to return to the gallery.'],
+        ['#classroomToolkit [data-field="class"]', 'Class for this activity', 'Choose an assigned class for tools that use a roster. Confirm the class and participants before opening any live activity.']
+      ]
+    },
+    {
+      ...topics.find(topic => topic.id === 'classroom-timer'),
+      anchors: [
+        ['#classroomToolkit .ctk-card-main[data-tool="timer"]', 'Timer & Stopwatch', 'Open Timer & Stopwatch. Use All tools to return to the gallery if another tool is open.'],
+        ['#classroomToolkit .ctk-timer-panel [aria-label="Timer type"]', 'Timer type', 'Choose Countdown or Stopwatch. For a countdown, select a preset or set a custom duration.'],
+        ['#classroomToolkit .ctk-timer-panel [data-action="timer-start"]', 'Start or pause', 'Start or pause the clock yourself. Use Reset to start over.']
+      ]
+    },
+    {
+      ...topics.find(topic => topic.id === 'classroom-groups'),
+      anchors: [
+        ['#classroomToolkit .ctk-card-main[data-tool="groups"]', 'Quick Group Maker', 'Open the group tool. Use All tools to return to the gallery if another tool is open.'],
+        ['#classroomToolkit [data-field="class"]', 'Class for this activity', 'Choose an assigned class and its meeting. When attendance is connected, refresh the register if needed. Only learners marked present are grouped.'],
+        ['#classroomToolkit .ctk-workspace [data-field="group-mode"]', 'Create Teams or Pairs', 'Choose Teams or Pairs. For teams, review the available size setting and check who is included.'],
+        ['#classroomToolkit .ctk-workspace [data-action="groups-make"]', 'Make groups', 'Create the groups yourself and review who was assigned to each group.']
+      ]
+    },
+    {
+      ...topics.find(topic => topic.id === 'classroom-picker'),
+      anchors: [
+        ['#classroomToolkit .ctk-card-main[data-tool="picker"]', 'Smart Recitation Picker', 'Open the picker. Use All tools to return to the gallery if another tool is open.'],
+        ['#classroomToolkit [data-field="class"]', 'Class for this activity', 'Choose the assigned class. When the class register is available, select the correct meeting and check who is eligible.'],
+        ['#classroomToolkit .ctk-workspace [data-action="picker-pick"]', 'Pick a learner', 'Use Spin the wheel or Pick a name to draw a learner yourself. Check the result and the remaining count.'],
+        ['#classroomToolkit .ctk-workspace [data-action="picker-reset"]', 'Start a new round', 'Use Start a new round when you want to make earlier selections eligible again.']
+      ]
+    },
     {
       ...topics.find(topic => topic.id === 'section'),
       adviserOnly: true,
@@ -1550,7 +1571,7 @@
     const steps=definition.steps||anchors.map(([, , instruction])=>instruction);
     const guide={...definition,workflow:true,steps:steps.length>1?steps:[definition.start||'Open the highlighted feature.',...steps],note:previous?.note||'The guide is read-only. You choose each authorized action.'};
     if(previous)Object.assign(previous,guide);else topics.push(guide);
-    workflowAnchors[definition.id]=anchors.map(([id,label,instruction])=>['#'+id,label,instruction]);
+    workflowAnchors[definition.id]=anchors.map(([id,label,instruction])=>[id.startsWith('#')?id:'#'+id,label,instruction]);
   }
   function normalize(input) {
     return String(input == null ? '' : input).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -1652,10 +1673,6 @@
     'collect-sf2': [['#sf2SubmissionStatus','Submission status','Choose Awaiting collection to see submitted worksheets.']],
     'student-account': [['#studentAccountsTab','Portal Accounts','Open Portal Accounts to see the actions available to your role.']],
     'sf2': [['#sf2Month','Reporting month','Choose your reporting month.'],['#sf2Grade','Grade level','Choose the authorized grade.'],['#sf2Section','Section','Choose the assigned section.'],['#sf2PreviewButton','Preview attendance','Review the preview yourself before any submission.']],
-    'classroom-timer': [['#classroomToolkit .ctk-card-main[data-tool="timer"]','Timer & Stopwatch','Open the Timer & Stopwatch card.']],
-    'classroom-groups': [['#classroomToolkit .ctk-card-main[data-tool="groups"]','Group Maker','Open the Group Maker card.']],
-    'classroom-picker': [['#classroomToolkit .ctk-card-main[data-tool="picker"]','Recitation Picker','Open the Recitation Picker card.']],
-    'classroom-toolkit': [['#classroomToolkit','Classroom Toolkit','Choose a tool in the gallery.']],
     'lunch-qr-presenter': [['#staffLunchPresenterSlot','DTR entry','Choose AM Out or PM In if authorized.'],['#staffLunchIssueQr','Generate secure QR','Only generate the QR yourself when the workspace confirms your authorization.']],
     'lunch-self': [['#staffLunchSelfOut','Record My Lunch Out','Use this yourself only when you are authorized and eligible for AM Out.'],['#staffLunchSelfIn','Record My Lunch In','Use this yourself only when eligible for PM In; do not record both at once.']],
     ...workflowAnchors

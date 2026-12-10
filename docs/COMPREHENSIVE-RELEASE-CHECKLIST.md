@@ -22,6 +22,7 @@ Use this checklist for the original Enterprise Readiness and Production Assuranc
 
 - The previous candidate `bd57217a` passed 27 CI jobs. The hosted-account job skipped. Staging commit `7364a94a` had the same Git tree and served the matching worker when the [hosted smoke](https://github.com/sajetarios/student-attendance-tracker/actions/runs/48467687261) passed. The eight-role authenticated procedure also passed on an isolated PostgreSQL fixture. The new candidate requires fresh exact-head and hosted authenticated acceptance.
 - Five further guides now cover learner section moves, the Teacher and Department Head timetable, Department Head teacher assignment, guardian changes, and access to personal leave history. The server and browser share the Class Adviser visibility check for restricted guides. The assignment and timetable guides fingerprint separate backend routes. The leave guide directs users to the official HR source for certified credits.
+- The reviewed Help catalog now includes Classroom Toolkit, Timer & Stopwatch, Quick Group Maker, Smart Recitation Picker, staff password changes and Attendance Sync Center troubleshooting. The generic navigation article was replaced by the current role's workspace guide. The timer, groups and picker fingerprint their own controls.
 
 ## Baseline and status
 
@@ -125,7 +126,7 @@ Mark a workflow verified only when its normal role entry point reaches the autho
 | Student | Credential/setup, assigned class QR, attendance, pending/receipt state, help and logout | Partial. Isolated role/QR/offline verified. Need actual devices and hosted fixture. |
 | Parent | Linked-learner history, arrival context, authorized report acknowledgment, notices, help and logout | Partial. Isolated guardian scope verified. Need hosted approved sharing and real push delivery evidence. |
 | All eight | Responsive phone/tablet/desktop, light/dark, keyboard, touch, headings, statuses, clear errors/empty states, no overlapping controls, WCAG 2.2 AA | Partial. Authenticated dashboard scans identified contrast, a small checkbox and a nested coverage action. The shared contrast styles and existing controls were corrected. Retest the exact build. Formal accessibility and complete authenticated journey acceptance remain open. |
-| All eight Help | Screen highlighting; permission-scoped guides; reviewed SF1 controls; independent fingerprints; offline access without paid AI | Partial. Eight workspace tours, 33 source-reviewed module walkthroughs, and the scoped SF1 tour share the runtime and version checks. Account help, navigation, troubleshooting and four Toolkit topics still require individual review. Exact-head CI and hosted authenticated acceptance remain pending. |
+| All eight Help | Screen highlighting; permission-scoped guides; reviewed SF1 controls; independent fingerprints; offline access without paid AI | Partial. The catalog contains 48 reviewed interactive entries across eight roles, including 39 module guides, eight workspace tours and the scoped SF1 tour. The module inventory and source contracts are verified locally. Exact-head CI and hosted authenticated acceptance remain pending. |
 
 ## Final evidence gate · §§17–19
 
