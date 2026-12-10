@@ -10,6 +10,7 @@ const {createOpaqueToken,hashToken}=require('../auth-security');
 const {createAuthMiddleware}=require('../auth-middleware');
 const {registerStaffLunchRoutes,manilaDate}=require('../staff-lunch-routes');
 const {call,submit}=require('./department-lunch-scale-driver.cjs');
+const {createLunchProfile}=require('./department-lunch-scale-profile.cjs');
 const dbUrl=process.env.DATABASE_URL;
 const target=dbUrl&&new URL(dbUrl);
 assert.ok(target&&['127.0.0.1','localhost','[::1]'].includes(target.hostname)&&
@@ -66,9 +67,12 @@ function stats(values){
  return {p50Ms:Math.round(a[Math.floor((a.length-1)*.50)]),p95Ms:Math.round(a[Math.floor((a.length-1)*.95)]),p99Ms:Math.round(a[Math.floor((a.length-1)*.99)]),maxMs:Math.round(a[a.length-1])};
 }
 async function main(){
- const app=express();app.use(express.json());
+ const app=express();
+ const profile=process.env.ATTENDIGO_LUNCH_PROFILE==='1'?createLunchProfile(pool,stats):null;
+ if(profile)app.use(profile.request);
+ app.use(express.json());
  const {authenticateSchoolClient,requireSchoolRoles}=createAuthMiddleware(pool);
- registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles});
+ registerStaffLunchRoutes(app,pool,{authenticateSchoolClient:profile?profile.authenticate(authenticateSchoolClient):authenticateSchoolClient,requireSchoolRoles});
  const listen=()=>new Promise((resolve,reject)=>{
   const listener=app.listen(0,'127.0.0.1',listenBacklog,()=>resolve(listener));
   listener.once('error',reject);
@@ -134,8 +138,10 @@ async function main(){
    const samplePool=setInterval(()=>{peakPoolWaiters=Math.max(peakPoolWaiters,pool.waitingCount);},10);
    const scans=deps.flatMap((d,i)=>d.staff.map(u=>({ staffId:u.id, token:u.token, challengeId:issued[i].body.challengeId,
     challengeToken:issued[i].body.token, latitude:d.latitude, longitude:d.longitude })));
+   profile?.start();
    const results=await submitCold(coldOrigin,scans)
     .finally(async()=>{clearInterval(samplePool);await close(coldServer);});
+   const timings=profile?.finish(results);
    assert.equal(coldConnections,results.length,'Every timed scan must use a newly accepted connection');
    const verified=results.filter(r=>r.status===201&&r.body.status==='VERIFIED').length;
    assert.equal(verified,count*10,'All valid redemptions must be verified within existing QR rules');
@@ -162,7 +168,7 @@ async function main(){
    const launchSpreadMs=Math.round(Math.max(...started)-Math.min(...started));
    const redemptionLatency=stats(results.map(x=>x.ms));
    console.log(JSON.stringify({departments:count,poolMax,listenBacklog,driver:sharedDriver?'shared-fetch':fetchDriver?'separate-fetch':'four-http-clients',launchSpreadMs,peakPoolWaiters,coldConnections,concurrentRedemptions:count*10,verified,committed,
-    duplicateVerifiedSlots:duplicates.rows[0].n,issuanceLatency:stats(issued.map(x=>x.ms)),redemptionLatency}));
+    duplicateVerifiedSlots:duplicates.rows[0].n,issuanceLatency:stats(issued.map(x=>x.ms)),redemptionLatency,timings}));
    if(count===100&&maxFreshP95){
     assert.ok(redemptionLatency.p95Ms<maxFreshP95,
      `Cold Lunch QR p95 was ${redemptionLatency.p95Ms} ms. Release requires less than ${maxFreshP95} ms.`);

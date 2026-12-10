@@ -7,6 +7,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 
 const api = '/api/staff-attendance/lunch';
 const timestamp = () => performance.timeOrigin + performance.now();
+const profile = process.env.ATTENDIGO_LUNCH_PROFILE === '1';
 
 async function call(origin, path, body, token) {
   const start = timestamp();
@@ -45,20 +46,23 @@ function prepareHttpBurst(origin, scans) {
   });
   function post({ options, payload }) {
     const startedAt = timestamp();
+    let dispatchMs;
     return new Promise((resolve, reject) => {
       const req = request(options, response => {
+        const responseStartMs = profile ? timestamp() - startedAt : undefined;
         const chunks = [];
         response.on('data', chunk => chunks.push(chunk));
         response.once('error', reject);
         response.once('end', () => {
           try {
             const body = JSON.parse(Buffer.concat(chunks));
-            resolve({ status: response.statusCode, body, startedAt, ms: timestamp() - startedAt });
+            resolve({ status: response.statusCode, body, startedAt, ms: timestamp() - startedAt, dispatchMs, responseStartMs });
           } catch (error) { reject(error); }
         });
       });
       req.once('error', reject);
       req.once('timeout', () => req.destroy(new Error('Cold request timed out')));
+      if (profile) req.once('finish', () => { dispatchMs = timestamp() - startedAt; });
       req.end(payload);
     });
   }
