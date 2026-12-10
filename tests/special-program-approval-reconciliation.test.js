@@ -37,7 +37,7 @@ test('School Admin direct bulk set primary skips unchanged learners; row action 
 });
 test('pending approvals are prominent, already-set statuses are marked, and reviewed batches collapse into history',()=>{
   assert.ok(portal.indexOf('id="specialProgramReviewPanel"')<portal.indexOf('id="academicSelectedYear"'));
-  assert.match(portal,/1 · Pending special-program approvals/);
+  assert.match(portal,/id="specialProgramReviewPanel"[\s\S]*?<h3>Special-program approvals<\/h3>/);
   assert.match(batchUi,/currentProgramTypeId===item\.programTypeId/);
   assert.match(batchUi,/Already set/);
   assert.match(batchUi,/special-program-reviewed-history/);
