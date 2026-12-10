@@ -41,8 +41,11 @@ async function submitCold(origin,scans){
   client.once('exit',code=>failed(new Error('Cold Lunch QR client exited ('+code+')')));
   client.on('message',message=>{
    if(message.ready)ready[index].resolve();
-   else if(message.error)failed(new Error(message.error));
-   else resolve(message.results);
+   else{
+    client.send({acknowledged:true},error=>{if(error)failed(error);});
+    if(message.error)failed(new Error(message.error));
+    else resolve(message.results);
+   }
   });
   client.send({origin,scans:shards[index],http:!fetchDriver},error=>{if(error)failed(error);});
  }));

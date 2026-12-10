@@ -19,27 +19,34 @@ async function call(origin, path, body, token) {
   return { status: response.status, body: payload, startedAt: start, ms: timestamp() - start };
 }
 
-function submit(origin, scans, send = call) {
-  return Promise.all(scans.map(({ token, challengeId, challengeToken, latitude, longitude }) =>
-    send(origin, '/redeem', {
-      challengeId, token: challengeToken,
-      location: { latitude, longitude, accuracyMeters: 10, capturedAt: Date.now() }
-    }, token)));
+function redemptionBody({ challengeId, challengeToken, latitude, longitude }) {
+  return {
+    challengeId, token: challengeToken,
+    location: { latitude, longitude, accuracyMeters: 10, capturedAt: Date.now() }
+  };
 }
 
-async function submitHttp(origin, scans) {
+function submit(origin, scans) {
+  return Promise.all(scans.map(scan => call(origin, '/redeem', redemptionBody(scan), scan.token)));
+}
+
+function prepareHttpBurst(origin, scans) {
   const agent = new Agent({ keepAlive: false });
-  function post(base, path, body, credential) {
+  const { hostname, port } = new URL(origin);
+  const prepared = scans.map(scan => {
+    const payload = Buffer.from(JSON.stringify(redemptionBody(scan)));
+    return { payload, options: {
+      hostname, port, path: api + '/redeem', method: 'POST', agent, timeout: 30000,
+      headers: {
+        Connection: 'close', Authorization: 'Bearer ' + scan.token,
+        'Content-Type': 'application/json', 'Content-Length': payload.length
+      }
+    } };
+  });
+  function post({ options, payload }) {
     const startedAt = timestamp();
-    const payload = Buffer.from(JSON.stringify(body));
     return new Promise((resolve, reject) => {
-      const req = request(base + api + path, {
-        method: 'POST', agent, timeout: 30000,
-        headers: {
-          Connection: 'close', Authorization: 'Bearer ' + credential,
-          'Content-Type': 'application/json', 'Content-Length': payload.length
-        }
-      }, response => {
+      const req = request(options, response => {
         const chunks = [];
         response.on('data', chunk => chunks.push(chunk));
         response.once('error', reject);
@@ -55,24 +62,37 @@ async function submitHttp(origin, scans) {
       req.end(payload);
     });
   }
-  try {
-    return await submit(origin, scans, post);
-  } finally {
-    agent.destroy();
-  }
+  return async () => {
+    try {
+      return await Promise.all(prepared.map(post));
+    } finally {
+      agent.destroy();
+    }
+  };
 }
 
 if (require.main === module) {
   process.once('message', async ({ origin, scans, http }) => {
+    let outcome;
     try {
+      const run = http ? prepareHttpBurst(origin, scans) : () => submit(origin, scans);
       const start = once(process, 'message');
       process.send({ ready: true });
       const [{ startAt }] = await start;
       await delay(Math.max(0, startAt - Date.now()));
-      const results = await (http ? submitHttp : submit)(origin, scans);
-      process.send({ results }, () => process.disconnect());
+      outcome = { results: await run() };
     } catch {
-      process.send({ error: 'Cold Lunch QR request failed' }, () => process.disconnect());
+      outcome = { error: 'Cold Lunch QR request failed' };
+    }
+    // With a large IPC message, the parent's exit event can arrive before it
+    // has read the result. Keep the child alive until receipt is acknowledged.
+    try {
+      if (!process.connected) return;
+      const received = Promise.race([once(process, 'message'), once(process, 'disconnect')]);
+      process.send(outcome);
+      await received;
+    } finally {
+      if (process.connected) process.disconnect();
     }
   });
 }
