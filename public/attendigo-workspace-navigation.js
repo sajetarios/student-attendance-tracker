@@ -1,7 +1,7 @@
 'use strict';
 
 (() => {
-  function launch() {
+  function launch(user) {
     const sidebar = document.getElementById('sidebar');
     const nav = sidebar?.querySelector('.side-nav');
     if (!nav) return;
@@ -15,10 +15,13 @@
       children.hidden = !expanded;
     }
 
-    for (const group of groups) {
-      const current = group.closest('.nav-group')?.querySelector('[aria-current="page"]');
-      setExpanded(group, Boolean(current && !current.hidden));
-    }
+    const current = nav.querySelector('.nav-item[aria-current="page"]:not([hidden])')
+      || nav.querySelector('.nav-item.active:not([hidden])');
+    const currentGroup = current?.closest('.nav-group')?.querySelector('.nav-group-toggle');
+    const teachingGroup = user?.role === 'TEACHER' && (!current || current.id === 'dashboardNav')
+      ? nav.querySelector('.nav-group-toggle[data-nav-group="people"]')
+      : null;
+    for (const group of groups) setExpanded(group, group === (currentGroup || teachingGroup));
 
     new MutationObserver(records => {
       if (search?.value.trim()) return;
@@ -31,6 +34,6 @@
   }
 
   document.addEventListener('attendigo:portal-ready', () => {
-    window.attendigoStaffIdentity?.then(() => requestAnimationFrame(launch));
+    window.attendigoStaffIdentity?.then(user => requestAnimationFrame(() => launch(user)));
   }, {once:true});
 })();
