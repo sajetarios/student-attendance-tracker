@@ -115,6 +115,7 @@ async function main() {
         phase = 'sign-in';
         await page.goto(origin + '/portal-login.html' + (platform ? '?mode=platform' : ''), { waitUntil: 'domcontentloaded', timeout: 60000 });
         await page.locator('#signInButton:not([disabled])').waitFor({ state: 'visible', timeout: 20000 });
+        assert.equal(await page.locator('#loginFactorGroup').isVisible(), false, 'Second-factor entry is hidden before a verified challenge');
         if (role === 'STUDENT') await page.click('#studentMode');
         if (!platform) await page.fill('#schoolCode', schoolCode);
         await page.fill('#username', acct.username);
@@ -142,6 +143,10 @@ async function main() {
           assert.equal(release.migration.status, 'VERIFIED', 'Migration 124 ledger, checksum and deployed search paths must agree');
           assert.equal(release.migration.verifiedFunctions, 16);
           assert.ok(Number.isFinite(Date.parse(release.migration.appliedAt)), 'Migration must have a recorded application time');
+          assert.equal(release.authenticatorMigration?.version, 125);
+          assert.equal(release.authenticatorMigration.status, 'VERIFIED', 'Authenticator migration ledger and live access boundaries must agree');
+          assert.equal(release.authenticatorMigration.verifiedColumns, 3);
+          assert.equal(release.authenticatorMigration.clientAccessRestricted, true);
           let databaseProvider;
           if (ALLOWED_ORIGINS.has(origin)) {
             assert.equal(release.provider, 'Supabase', 'Hosted staging must be configured for Supabase');
@@ -150,7 +155,7 @@ async function main() {
             databaseProvider = (await measurement.json()).storage?.provider;
             assert.equal(databaseProvider, 'Supabase', 'Hosted staging must measure its active Supabase pool');
           }
-          observedDeployment = { commit:release.commit, migration:release.migration, databaseProvider };
+          observedDeployment = { commit:release.commit, migration:release.migration, authenticatorMigration:release.authenticatorMigration, databaseProvider };
         } else {
           assert.ok([401, 403].includes(reliability.status()), 'School accounts must not read platform release diagnostics');
         }

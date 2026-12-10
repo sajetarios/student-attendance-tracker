@@ -16,6 +16,7 @@ const SEVERITIES = new Set(['CRITICAL','HIGH','MEDIUM','INFORMATIONAL']);
 const CATEGORIES = new Set(['APPLICATION','SYNC','INTEGRITY','PROVISIONING','DIAGNOSTICS']);
 const REPORT_COLUMNS = 'incident_key,category,severity,school_id,description,status,first_seen,last_seen,resolved_at,observations,recurrence,history';
 const SEARCH_PATH_MIGRATION = '124_production_function_search_paths.sql';
+const AUTHENTICATOR_MIGRATION = '125_privileged_authenticator.sql';
 
 let searchPathManifest;
 async function migrationEvidence(pool, now) {
@@ -42,6 +43,31 @@ async function migrationEvidence(pool, now) {
   return { ...evidence, status, appliedAt:row.appliedAt, verifiedFunctions:row.verifiedFunctions };
  } catch {
   return { ...evidence, status:'UNAVAILABLE' };
+ }
+}
+
+let authenticatorManifest;
+async function authenticatorMigrationEvidence(pool, now) {
+ const evidence = {version:125,expectedColumns:3,checkedAt:new Date(now()).toISOString()};
+ try {
+  authenticatorManifest ??= readMigrationSet().then(files=>files.find(file=>file.name===AUTHENTICATOR_MIGRATION).hash);
+  const {rows:[row]}=await pool.query(`WITH expected(table_name,column_name,data_type) AS (VALUES
+    ('school_users','privileged_mfa','jsonb'),('platform_users','privileged_mfa','jsonb'),('user_sessions','mfa_version','uuid'))
+   SELECT migration.applied_at AS "appliedAt",migration.checksum=$2 AS "checksumMatches",
+    (SELECT count(*)::int FROM expected e JOIN information_schema.columns c
+      ON c.table_schema='public' AND c.table_name=e.table_name AND c.column_name=e.column_name AND c.data_type=e.data_type) AS "verifiedColumns",
+    NOT EXISTS (SELECT 1 FROM expected e JOIN pg_catalog.pg_class t ON t.oid=pg_catalog.to_regclass('public.'||e.table_name)
+      JOIN pg_catalog.pg_attribute a ON a.attrelid=t.oid AND a.attname=e.column_name AND NOT a.attisdropped
+      JOIN pg_catalog.pg_roles r ON r.rolname IN ('anon','authenticated')
+      WHERE pg_catalog.has_table_privilege(r.oid,t.oid,'SELECT,INSERT,UPDATE,DELETE')
+        OR pg_catalog.has_column_privilege(r.oid,t.oid,a.attnum,'SELECT,INSERT,UPDATE')) AS "clientAccessRestricted"
+   FROM (SELECT 1) target LEFT JOIN public.schema_migrations migration ON migration.migration_name=$1`,
+  [AUTHENTICATOR_MIGRATION,await authenticatorManifest]);
+  const {appliedAt,verifiedColumns,clientAccessRestricted}=row;
+  const complete=row.checksumMatches===true&&verifiedColumns===evidence.expectedColumns&&clientAccessRestricted===true;
+  return {...evidence,appliedAt,verifiedColumns,clientAccessRestricted,status:appliedAt==null?'PENDING':complete?'VERIFIED':'MISMATCH'};
+ } catch {
+  return {...evidence,status:'UNAVAILABLE'};
  }
 }
 
@@ -264,16 +290,16 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
    const params=filterInput(req.query);
    if(!params)return res.status(400).json({error:'Invalid reliability filter.'});
    try{
-    const [snapshot,incidents,ci,schools,incidentCounts,infrastructure,backup,migration]=await Promise.all([
+    const [snapshot,incidents,ci,schools,incidentCounts,infrastructure,backup,migration,authenticatorMigration]=await Promise.all([
      pool.query('SELECT checked_at,report FROM system_reliability_snapshot WHERE singleton=true'),
      pool.query('SELECT '+REPORT_COLUMNS+' FROM system_reliability_incidents WHERE ($1::text IS NULL OR severity=$1) AND ($2::text IS NULL OR status=$2) AND ($3::text IS NULL OR category=$3) AND ($4::uuid IS NULL OR school_id=$4) AND ($5::date IS NULL OR last_seen >= $5::date) AND ($6::date IS NULL OR last_seen < $6::date + interval \'1 day\') ORDER BY CASE severity WHEN \'CRITICAL\' THEN 0 WHEN \'HIGH\' THEN 1 WHEN \'MEDIUM\' THEN 2 ELSE 3 END,last_seen DESC LIMIT 100',params),
      ciStatus(),
      pool.query('SELECT school_id,school_code,school_name FROM schools ORDER BY school_name,school_id LIMIT 1000'),
-     pool.query("SELECT severity,count(*)::int AS n FROM system_reliability_incidents WHERE status<>'RESOLVED' GROUP BY severity"),renderStatus(),backupEvidence(),migrationEvidence(pool,now)
+     pool.query("SELECT severity,count(*)::int AS n FROM system_reliability_incidents WHERE status<>'RESOLVED' GROUP BY severity"),renderStatus(),backupEvidence(),migrationEvidence(pool,now),authenticatorMigrationEvidence(pool,now)
     ]);
     const row=snapshot.rows[0]||null;
     const stale=!row||now()-new Date(row.checked_at).getTime()>STALE||Boolean(lastError);
-    res.json({release:{...release,backup:{...release.backup,...backup},migration},snapshot:row,stale,lastAttempt,lastError,incidents:incidents.rows,ci,infrastructure,schools:schools.rows,incidentCounts:incidentCounts.rows,limits:'Only connected/reported activity is observed. Render infrastructure, provider backups and physical devices require independent evidence.'});
+    res.json({release:{...release,backup:{...release.backup,...backup},migration,authenticatorMigration},snapshot:row,stale,lastAttempt,lastError,incidents:incidents.rows,ci,infrastructure,schools:schools.rows,incidentCounts:incidentCounts.rows,limits:'Only connected/reported activity is observed. Render infrastructure, provider backups and physical devices require independent evidence.'});
    }catch{res.status(503).json({error:'Operational diagnostics unavailable. No healthy status can be inferred.'});}
   });
   app.patch('/api/platform/reliability/incidents/:key',...guard,async(req,res)=>{

@@ -73,6 +73,11 @@ async function main(){
  assert.equal(migration.status,'VERIFIED');
  assert.equal(migration.verifiedFunctions,16);
  assert.ok(migration.appliedAt instanceof Date);
+ const authenticator=evidence.body.release.authenticatorMigration;
+ assert.equal(authenticator.version,125);
+ assert.equal(authenticator.status,'VERIFIED');
+ assert.equal(authenticator.verifiedColumns,3);
+ assert.equal(authenticator.clientAccessRestricted,true);
  assert.equal((await pool.query("SELECT count(*)::int n FROM offline_sync_receipts WHERE school_id=$1",[school])).rows[0].n,3);
  const rls=await pool.query("SELECT relrowsecurity FROM pg_class WHERE relname IN ('system_reliability_snapshot','system_reliability_incidents','system_reliability_readiness')");
  assert.equal(rls.rowCount,3);assert.ok(rls.rows.every(x=>x.relrowsecurity));

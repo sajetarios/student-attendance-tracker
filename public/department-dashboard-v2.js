@@ -38,11 +38,10 @@
         node.innerHTML = '<svg class="ui-icon dh-v2-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + iconPaths[index] + '</svg>';
       });
       const teachers = metrics.querySelectorAll('.dh-command-metric');
-      function makeAction(card, source, name) {
+      function makeAction(card, source) {
         if (!card || !source) return;
         card.setAttribute('role', 'button');
         card.setAttribute('tabindex', '0');
-        card.setAttribute('aria-label', name);
         card.classList.add('dh-actionable-metric');
         const activate = () => {
           if (source.hidden || source.disabled) return;
@@ -56,9 +55,9 @@
         });
       }
       const teacherNav = overview.querySelector('[data-dh-go="teachers"]');
-      makeAction(teachers[0], teacherNav, 'Open authorized department teacher records');
-      makeAction(teachers[1], teacherNav, 'Open active department teacher records');
-      makeAction(teachers[2], overview.querySelector('[data-dh-coverage]'), 'Open teacher coverage monitor');
+      makeAction(teachers[0], teacherNav);
+      makeAction(teachers[1], teacherNav);
+      makeAction(teachers[2], overview.querySelector('[data-dh-coverage]'));
     }
     // Reuse original cards, values, and handlers. No duplicate SARDO or planner data.
     function addToggle(container, heading, targets, label, defaultOpen = true) {

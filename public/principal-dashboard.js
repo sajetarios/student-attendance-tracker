@@ -133,10 +133,8 @@
    const selected=day.date===$('reportDate').value;
    btn.classList.toggle('is-selected',selected);
    btn.setAttribute('aria-pressed',String(selected));
-   btn.setAttribute('aria-label',day.date+': '+countLabel(day.verified,'verified DTR slots')+
-     ', '+countLabel(day.pending,'pending DTR slots')+'. Select this report date.');
    btn.title=day.date+' · '+countLabel(day.verified,'verified DTR slots')+' · '+countLabel(day.pending,'pending DTR slots');
-   const count=make('span','trend-count',numeric(day.verified)||numeric(day.pending)?numeric(day.verified)+numeric(day.pending):'0');
+   const count=make('span','trend-count',numeric(day.verified)+numeric(day.pending));
    const bars=make('span','trend-bars');
    const verified=make('i','verified'),pending=make('i','pending');
    verified.style.height=(numeric(day.verified)/peak*100)+'%';
@@ -144,6 +142,7 @@
    bars.append(verified,pending);
    const date=make('span','trend-date',day.date.slice(5));
    btn.append(count,bars,date);
+   btn.setAttribute('aria-label',count.textContent+' '+date.textContent+' · '+btn.title);
    btn.addEventListener('click',()=>{
     $('reportDate').value=day.date;
     void load();
@@ -174,7 +173,6 @@
   host.append(item);
   if(target){
    item.tabIndex=0;item.setAttribute('role','button');
-   item.setAttribute('aria-label',title+'; open '+target);
    const open=()=>{switchSection(target);focus?.();};
    item.addEventListener('click',open);
    item.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}});
@@ -209,8 +207,6 @@
   nums.append(make('span',null,fmt(dep.withVerifiedPunch)+' with verified punch'),
    make('span',null,fmt(dep.withPendingPunch)+' with pending punch'));
   btn.append(nums);
-  btn.setAttribute('aria-label',dep.name+': '+fmt(dep.withVerifiedPunch)+
-   ' staff with a verified punch; filter this department');
   btn.addEventListener('click',()=>{
    $('departmentFilter').value=dep.departmentId;
    switchSection('overview');
@@ -1169,9 +1165,11 @@
     make('strong',null,item.name));
    const count=make('span','briefing-item-value',item.value);
    const description=make('span','briefing-item-description',item.text);
-   const action=make('span','briefing-item-link',item.action+' ↗');
+   const action=make('span','briefing-item-link',item.action);
+   const arrow=make('span',null,' ↗');
+   arrow.setAttribute('aria-hidden','true');
+   action.append(arrow);
    button.append(heading,count,description,action);
-   button.setAttribute('aria-label',item.name+': '+item.value+'. '+item.text+' '+item.action);
    button.addEventListener('click',item.click);
    host.append(button);
   }
@@ -1987,7 +1985,7 @@
    if(presentation){
     presentation.setAttribute('aria-pressed',String(enabled));
     presentation.textContent=enabled?'Exit':'Present';
-    presentation.setAttribute('aria-label',enabled?'Exit presentation mode':'Enter presentation mode');
+    presentation.setAttribute('aria-label',enabled?'Exit presentation mode':'Present dashboard');
     presentation.title=enabled?'Exit presentation mode':'Enter larger-text presentation mode';
    }
   }

@@ -12,7 +12,7 @@
 try { const preference = localStorage.getItem('attendigo.principal.theme'); document.documentElement.dataset.theme = ['dark','light','system'].includes(preference) ? preference : 'light'; }
 catch (_) { document.documentElement.dataset.theme = 'light'; }
 </script>
-<link rel="stylesheet" href="/principal-dashboard.css?v=19">
+<link rel="stylesheet" href="/principal-dashboard.css?v=20">
 <link rel="stylesheet" href="/attendance-sync-center.css?v=5">
 <script src="/locator-slip-ui.js?v=5" defer></script>
 <link rel="stylesheet" href="/leave-approval-inbox.css?v=3">
@@ -41,9 +41,9 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <a class="skip" href="#main">Skip to school overview</a>
 <div class="shell">
  <header class="topbar">
-  <a class="brand" href="/principal.html" aria-label="Attendigo Principal Dashboard">
+  <a class="brand" href="/principal.html" aria-labelledby="principalBrandName">
    <img src="/assets/attendigo-symbol-transparent.svg?v=5" alt="" width="44" height="44">
-   <span><strong>Attendigo</strong><small>Principal Workspace</small></span>
+   <span id="principalBrandName"><strong>Attendigo</strong><small>Principal Workspace</small></span>
   </a>
   <div class="top-actions">
    <button type="button" class="connection-chip local-only asc-header-trigger" id="connectionStatus" aria-label="Open Attendance Sync Center" aria-haspopup="dialog" aria-controls="attendanceSyncDialog" title="Open Attendance Sync Center">
@@ -58,7 +58,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
    </label>
    <span id="roleBadge" class="role-badge">Principal workspace</span>
    <a class="quiet-button" href="/account-authenticator.html">Two-step sign-in</a>
-   <button type="button" id="presentationToggle" class="quiet-button" aria-pressed="false" title="Enter larger-text presentation mode" aria-label="Enter presentation mode">Present</button>
+   <button type="button" id="presentationToggle" class="quiet-button" aria-pressed="false" title="Enter larger-text presentation mode" aria-label="Present dashboard">Present</button>
    
    <button type="button" id="signOut" class="quiet-button" aria-label="Sign out" title="Sign out"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 17l5-5-5-5 M15 12H3 M14 4h6v16h-6"/></svg><span>Sign out</span></button>
   </div>
@@ -585,7 +585,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <script src="/offline-inline.js?v=5" defer></script>
 <script src="/offline-attendance.js?v=7" defer></script>
 <script src="/attendance-sync-center.js?v=5" defer></script>
-<script src="/principal-dashboard.js?v=40" defer></script>
+<script src="/principal-dashboard.js?v=41" defer></script>
 <script defer src="/school-memo-banner.js?v=13"></script>
 </body>
 </html>
