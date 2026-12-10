@@ -162,8 +162,9 @@ test('Principal compact header preserves one control per action and accessible m
   assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1);
  assert.ok(html.includes('aria-label="Dashboard appearance"'));
  assert.ok(html.includes('aria-label="Sign out"'));
- assert.ok(html.includes('aria-label="Enter presentation mode"'));
- assert.ok(js.includes("presentation.setAttribute('aria-label',enabled?'Exit presentation mode':'Enter presentation mode')"));
+ const presentation=html.match(/<button\b[^>]*id="presentationToggle"[^>]*aria-label="([^"]+)"[^>]*>([^<]+)<\/button>/);
+ assert.ok(presentation&&presentation[1].startsWith(presentation[2]),'Accessible presentation name must include its visible label');
+ assert.ok(js.includes("presentation.setAttribute('aria-label',enabled?'Exit presentation mode':'Present dashboard')"));
  assert.ok(css.includes('grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) 44px'));
  assert.ok(css.includes('.top-actions > .universal-notifications{grid-column:1;grid-row:1}'));
  assert.ok(css.includes('min-height:44px;height:44px'));

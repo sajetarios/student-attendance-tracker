@@ -142,7 +142,7 @@
    bars.append(verified,pending);
    const date=make('span','trend-date',day.date.slice(5));
    btn.append(count,bars,date);
-   btn.setAttribute('aria-label',count.textContent+' '+date.textContent+' · '+btn.title);
+   btn.setAttribute('aria-description',btn.title);
    btn.addEventListener('click',()=>{
     $('reportDate').value=day.date;
     void load();
