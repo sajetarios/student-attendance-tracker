@@ -756,7 +756,7 @@ button.priority-department-row:focus-visible,.priority-reset:focus-visible{
  padding:6px 11px;border-radius:999px;white-space:normal;
 }
 .principal-recognition .recognition-count[data-state="empty"]{
- background:#eef4f7;color:#547488;border-color:#dce8ee;
+ background:#eef4f7;color:#36566a;border-color:#dce8ee;
 }
 .principal-recognition .principal-recognition-watch .recognition-count{
  background:#fff0ce;border-color:#f4e0b3;color:#906320;

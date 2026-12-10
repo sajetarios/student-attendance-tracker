@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v586-integrated-admin-assurance";
+const CACHE = "attendigo-v588-accessible-assurance";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -132,7 +132,7 @@ const SHELL = [
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
   "/workspace-policy.js?v=4",
-  "/portal.js?v=284",
+  "/portal.js?v=285",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",
@@ -155,7 +155,7 @@ const SHELL = [
   "/department-workspace.js?v=8",
   "/department-monitor-refresh.css?v=1",
   "/department-dashboard-v2.css?v=2",
-  "/department-dashboard-v2.js?v=3",
+  "/department-dashboard-v2.js?v=4",
   "/teacher-dashboard.css?v=1",
   "/teacher-dashboard.js?v=1",
   "/teacher-shortcuts-compact.css?v=1",
@@ -261,11 +261,11 @@ const SHELL = [
   "/principal-dashboard.js?v=35",
   "/principal-dashboard.js?v=36",
   "/principal-dashboard.js?v=39",
-  "/principal-dashboard.js?v=40",
+  "/principal-dashboard.js?v=42",
   "/principal-trusted-campus.js?v=4",
   "/campus-location-ui.css?v=1",
   "/principal-dashboard.css?v=18",
-  "/principal-dashboard.css?v=19",
+  "/principal-dashboard.css?v=20",
   "/school-memo-banner.js?v=9",
   "/school-memo-banner.js?v=13",
   "/school-memo-banner.css?v=9",

@@ -743,7 +743,6 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         academicsSubmenu.prepend(enrollmentNav);
       }
       enrollmentNav.hidden = !admin;
-      enrollmentNav.setAttribute('aria-label', 'School Years and Enrollment');
     }
     if ($('staffBulkDepartmentToolbar')) $('staffBulkDepartmentToolbar').hidden = !admin;
     const gateKeeper = role === 'GATE_KEEPER';
@@ -8018,8 +8017,9 @@ let teacherActionMenuListenersInstalled = false;
     if (control) {
       control.setAttribute('aria-expanded', String(!nextCollapsed));
       control.setAttribute('aria-pressed', String(nextCollapsed));
-      control.setAttribute('aria-label', nextCollapsed ? 'Expand sidebar' : 'Collapse sidebar');
-      control.title = nextCollapsed ? 'Expand sidebar' : 'Collapse sidebar';
+      const action = nextCollapsed ? 'Expand menu' : 'Collapse menu';
+      control.setAttribute('aria-label', action);
+      control.title = action;
       const arrow = control.querySelector('.sidebar-toggle-glyph');
       if (arrow) {
         const name = nextCollapsed ? 'panel-expand' : 'panel-collapse';
@@ -8027,7 +8027,7 @@ let teacherActionMenuListenersInstalled = false;
         else arrow.innerHTML = window.DashboardIcons?.html(name) || (nextCollapsed ? '›' : '‹');
       }
       const label = control.querySelector('.collapse-control-label');
-      if (label) label.textContent = nextCollapsed ? 'Expand menu' : 'Collapse menu';
+      if (label) label.textContent = action;
     }
     // Collapse is an optional temporary view, not a sticky browser preference.
   }
