@@ -219,6 +219,18 @@
     if ($('studentSubjectCount')) $('studentSubjectCount').textContent = String(classCount);
     if ($('studentGateCount')) $('studentGateCount').textContent = String(gateCount);
     if ($('studentLateCount')) $('studentLateCount').textContent = String(lateCount);
+    if ($('studentActivityInsight')) {
+      $('studentActivityInsight').hidden = false;
+      const days = groupAttendance(attendanceRecords).slice(0, 7).reverse();
+      window.AttendigoInsights?.draw('studentActivityInsight', {
+        state: !days.length ? 'empty' : cached ? 'cached' : 'ready',
+        message: cached && days.length ? 'Offline snapshot' + (snapshotDate ? ' · ' + formatDate(snapshotDate) : '') : undefined,
+        rows: days.map(day => ({
+          label: formatDate(day.date),
+          value: day.groups.reduce((sum, group) => sum + group.records.length, 0)
+        }))
+      });
+    }
     const period = $('studentAttendanceSource');
     if (period) {
       const dates = attendanceRecords.map(dayKey).filter(Boolean).sort();
@@ -239,6 +251,7 @@
     } catch (error) {
       const source = $('studentAttendanceSource');
       if (source) source.textContent = attendanceRecords.length ? 'Last loaded records · Update unavailable' : 'Attendance records unavailable';
+      window.AttendigoInsights?.draw('studentActivityInsight', {state: 'error'});
       throw error;
     }
     attendanceRecords = result.attendance;
@@ -625,7 +638,11 @@
     } catch {}
     // Load the rest of the dashboard independently so an unavailable profile does not hide the scanner.
     const tasks = [loadProfile()];
-    if (!currentUser.mustChangePassword) tasks.push(loadAttendance());
+    if (!currentUser.mustChangePassword) {
+      $('studentActivityInsight').hidden = false;
+      window.AttendigoInsights?.watch('studentActivityInsight', loadAttendance);
+      tasks.push(loadAttendance());
+    }
     const results = await Promise.allSettled(tasks);
     document.querySelector?.('.student-page')?.removeAttribute('data-loading');
     const failed = results.find(result => result.status === 'rejected');

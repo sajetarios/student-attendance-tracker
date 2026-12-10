@@ -42,7 +42,7 @@ const roles={SCHOOL_ADMIN:'School operations',DEPARTMENT_HEAD:'Department priori
      const before=await page.locator('#sidebar .nav-item').evaluateAll(nodes=>nodes.map(n=>[n.id,n.getAttribute('href'),n.hidden]).sort());
      await page.addScriptTag({content:'(()=>{const $=id=>document.getElementById(id);const teacher='+String(role==='TEACHER')+',departmentHead='+String(role==='DEPARTMENT_HEAD')+',admin='+String(role==='SCHOOL_ADMIN')+';'+menuCode+'})();'});
      const first=await page.locator('#sidebar .side-nav > *').evaluateAll(nodes=>nodes.slice(0,3).map(n=>n.id));
-     assert.deepEqual(first,role==='SCHOOL_ADMIN'?['dashboardNav','academicNavigationGroup','staffNavWrapper']:role==='DEPARTMENT_HEAD'?['dashboardNav','studentRecordsNavGroup','operationsNavGroup']:['dashboardNav','studentRecordsNavGroup','personalAttendanceNavGroup']);
+     assert.deepEqual(first,role==='SCHOOL_ADMIN'?['dashboardNav','academicNavigationGroup','staffNavWrapper']:role==='DEPARTMENT_HEAD'?['dashboardNav','studentRecordsNavGroup','operationsNavGroup']:['dashboardNav','studentRecordsNavGroup','academicNavigationGroup']);
      assert.deepEqual(await page.locator('#sidebar .nav-item').evaluateAll(nodes=>nodes.map(n=>[n.id,n.getAttribute('href'),n.hidden]).sort()),before,'menu reordering must preserve every route and hidden state');
     }
     await page.addScriptTag({content:js});
@@ -68,16 +68,20 @@ const roles={SCHOOL_ADMIN:'School operations',DEPARTMENT_HEAD:'Department priori
      await page.evaluate(()=>document.dispatchEvent(new Event('attendigo:portal-ready')));
      await page.waitForFunction(()=>document.querySelector('#sidebar .side-nav')?.dataset.axMenuOrganization==='v56');
      const finalOrder=await page.locator('#sidebar .side-nav > *').evaluateAll(nodes=>nodes.slice(0,3).map(n=>n.id));
-     assert.deepEqual(finalOrder,role==='SCHOOL_ADMIN'?['dashboardNav','academicNavigationGroup','staffNavWrapper']:role==='DEPARTMENT_HEAD'?['dashboardNav','studentRecordsNavGroup','operationsNavGroup']:['dashboardNav','studentRecordsNavGroup','personalAttendanceNavGroup']);
+     assert.deepEqual(finalOrder,role==='SCHOOL_ADMIN'?['dashboardNav','academicNavigationGroup','staffNavWrapper']:role==='DEPARTMENT_HEAD'?['dashboardNav','studentRecordsNavGroup','operationsNavGroup']:['dashboardNav','studentRecordsNavGroup','academicNavigationGroup']);
      assert.equal(await page.locator('#sidebar #academicAdminNav').getAttribute('hidden'),'');
      assert.equal(await page.locator('#simpleNavSearch').count(),1);
     }
-    // Verify the help dock shares the school-colored sidebar on light and dark branding.
+    // Verify the help dock inherits readable sidebar colors across themes.
     await page.evaluate(()=>{const dock=document.createElement('div');dock.className='attendigo-help-dock';dock.innerHTML='<span class="attendigo-help-dock-title">Help &amp; Support</span><button class="attendigo-help-launcher">Ask Attendigo</button>';document.querySelector('#sidebar').append(dock);});
-    for(const [bg,ink] of [['#064324','#ffffff'],['#c8f29b','#101827']]){
-     const help=await page.evaluate(([bg,ink])=>{document.documentElement.style.setProperty('--ap-nav',bg);document.documentElement.style.setProperty('--ap-nav-ink',ink);const dock=document.querySelector('.attendigo-help-dock'),button=dock.querySelector('button');return {dock:getComputedStyle(dock).backgroundColor,button:getComputedStyle(button).backgroundColor,image:getComputedStyle(button).backgroundImage,ink:getComputedStyle(button).color};},[bg,ink]);
-     assert.equal(help.dock,'rgba(0, 0, 0, 0)');assert.equal(help.button,'rgba(0, 0, 0, 0)');assert.equal(help.image,'none');assert.equal(help.ink,ink==='#ffffff'?'rgb(255, 255, 255)':'rgb(16, 24, 39)');
+    for(const [theme,brand,ink,expectedSurface,expectedInk] of [
+     ['light','#782655','#ffffff','rgb(120, 38, 85)','rgb(255, 255, 255)'],
+     ['dark','#edcc84','#101827','rgb(237, 204, 132)','rgb(16, 24, 39)']
+    ]){
+     const help=await page.evaluate(([theme,brand,ink])=>{const root=document.documentElement;root.dataset.theme=theme;root.style.setProperty('--ap-nav',brand);root.style.setProperty('--ap-nav-ink',ink);const dock=document.querySelector('.attendigo-help-dock'),button=dock.querySelector('button');return {dock:getComputedStyle(dock).backgroundColor,button:getComputedStyle(button).backgroundColor,image:getComputedStyle(button).backgroundImage,ink:getComputedStyle(button).color,nav:getComputedStyle(document.getElementById('sidebar')).backgroundColor};},[theme,brand,ink]);
+     assert.equal(help.dock,'rgba(0, 0, 0, 0)');assert.equal(help.button,'rgba(0, 0, 0, 0)');assert.equal(help.image,'none');assert.equal(help.ink,expectedInk);assert.equal(help.nav,expectedSurface);
     }
+    await page.evaluate(()=>delete document.documentElement.dataset.theme);
     if(role==='TEACHER'){
      // Render the real CTA and teaching hero with all production styles, not just the navigation.
      await page.evaluate(({scan,summary,quick})=>{

@@ -58,41 +58,59 @@ window.attendigoStaffIdentity.then(user => {
  }
  function renderStats(){
    const c=counts();
-   el('mfStats').innerHTML=[['TOTAL','👥','Total'],['PRESENT','✓','Present'],['LATE','◷','Late'],['ABSENT','✕','Absent'],['EXCUSED','!','Excused'],['UNMARKED','○','Unmarked']].map(([k,icon,label])=>`<div class="manual-stat"><strong>${icon} ${c[k]}</strong><span>${label}</span></div>`).join('');
+   el('mfSummaryCoverage').textContent=c.TOTAL
+     ? (c.TOTAL-c.UNMARKED)+' of '+c.TOTAL+' learners marked'
+     : 'No learners to summarize';
+   el('mfStats').innerHTML=c.TOTAL ? [...statuses,'UNMARKED'].map(status=>`<li data-mark="${status}">
+     <span>${names[status]||'Unmarked'}</span><span class="register-chart-track" aria-hidden="true"><span style="width:${c[status]/c.TOTAL*100}%"></span></span>
+     <strong>${c[status]}</strong></li>`).join('') : '';
    const sex=window.AttendigoRoster.counts(roster());
    if(el('mfSexSummary'))el('mfSexSummary').textContent='Male '+sex.MALE+' · Female '+sex.FEMALE+(sex.UNSPECIFIED?' · Not set '+sex.UNSPECIFIED:'')+' · Total '+sex.TOTAL;
  }
+ function visibleLearners(){
+   const query=el('mfLearnerSearch').value.trim().toLocaleLowerCase('en-PH');
+   const filter=el('mfMarkFilter').value;
+   return roster().filter(learner=>{
+     const status=effectiveMark(learner.studentId)||'UNMARKED';
+     return (!filter||filter===status)&&
+       (!query||String(learner.fullName??'').toLocaleLowerCase('en-PH').includes(query)||String(learner.studentId).toLocaleLowerCase('en-PH').includes(query));
+   });
+ }
  function renderRows(){
-   const shown=window.AttendigoRoster.numberLearners(roster(),state.rosterView==='grouped');
+   const ordered=window.AttendigoRoster.numberLearners(roster(),state.rosterView==='grouped');
+   const visibleIds=new Set(visibleLearners().map(learner=>learner.studentId));
+   const shown=ordered.filter(({learner})=>visibleIds.has(learner.studentId));
    el('mfSelectAll').checked=shown.length>0&&shown.every(({learner})=>selected(learner.studentId));
    el('mfSelectAll').indeterminate=shown.some(({learner})=>selected(learner.studentId))&&!el('mfSelectAll').checked;
-   el('mfSelectAll').disabled=shown.length===0;
-   if(el('mfSelectedCount'))el('mfSelectedCount').textContent=state.selected.size+' selected in this class';
+   el('mfSelectAll').disabled=state.finalized||shown.length===0;
+   el('mfSelectedCount').textContent=state.selected.size+' selected in this class';
    let previousSex=null;
-   const entryInfo=shown.length?null:periodRosterEntry();
-   const emptyCopy=!state.period
-     ?'Select an assigned class to view enrolled learners.'
-     :(entryInfo?.meta?.genuinelyEmpty===true)
-       ?'No learners are currently enrolled in this class section.'
-       :(!isOnlineNow()&&(!entryInfo?.found||(state.snapshot?.data?.teacher?.rosterMeta&&entryInfo?.meta?.provisioned!==true)))
-         ?'Class roster has not finished caching for offline use. Reconnect to download the class roster.'
-         :'No students in this selected class.';
-   el('mfRows').innerHTML=shown.length?shown.map(entry=>{
-     const s=entry.learner;
-     const mark=state.marks[s.studentId]||{};
-     const group=entry.sex;
-     const heading=state.rosterView==='grouped'&&group!==previousSex
-       ? '<tr class="manual-sex-group"><th colspan="5" scope="rowgroup">'+esc(window.AttendigoRoster.sexLabels[group])+'</th></tr>' : '';
-     previousSex=group;
-     const status=effectiveMark(s.studentId)||'';const cardStatus=status==='ABSENT'?'ABSENT':'PRESENT';
-     const extras=status==='LATE'||status==='EXCUSED';
-     return heading+`<tr class="manual-attendance-row">
-     <td><input type="checkbox" data-select="${esc(s.studentId)}" ${selected(s.studentId)?'checked':''} aria-label="Select ${esc(s.fullName)}"></td>
-     <td class="manual-learner"><strong>${entry.number}. ${esc(s.fullName)}</strong><small>${esc(s.studentId)}</small></td>
-     <td class="manual-flip-cell"><button type="button" class="manual-flip-card" data-flip-id="${esc(s.studentId)}" data-face="${cardStatus}" data-unmarked="${!status}" data-extra="${extras}" aria-label="${status?names[status]:'Unmarked'} for ${esc(s.fullName)}. Tap to flip between Present and Absent" aria-pressed="${status==='ABSENT'}"><span class="manual-flip-inner"><span class="manual-flip-face manual-flip-present"><b aria-hidden="true">✓</b><small>Present</small><span class="manual-flip-placeholder">Tap to mark</span><span class="manual-flip-change">Change</span></span><span class="manual-flip-face manual-flip-absent"><b aria-hidden="true">✕</b><small>Absent</small></span></span></button></td>
-     <td class="manual-other-status"><button type="button" class="manual-extra-status" data-id="${esc(s.studentId)}" data-status="LATE" data-active="${status==='LATE'}" aria-pressed="${status==='LATE'}" aria-label="Late for ${esc(s.fullName)}">L</button><button type="button" class="manual-extra-status" data-id="${esc(s.studentId)}" data-status="EXCUSED" data-active="${status==='EXCUSED'}" aria-pressed="${status==='EXCUSED'}" aria-label="Excused for ${esc(s.fullName)}">E</button>${extras?'<small class="manual-other-label">'+esc(names[status])+'</small>':''}</td>
-     <td><button class="manual-note-btn" type="button" data-note="${esc(s.studentId)}" data-has-note="${Boolean(mark.note)}" aria-label="Note for ${esc(s.fullName)}" title="Student note"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z"/></svg></button></td></tr>`}).join(''):'<tr><td colspan="5" class="manual-empty">'+esc(emptyCopy)+'</td></tr>';
-
+   const entryInfo=ordered.length?null:periodRosterEntry();
+   const emptyCopy=ordered.length ? 'No learners match these filters.'
+     : !state.period ? 'Select an assigned class to view enrolled learners.'
+     : entryInfo?.meta?.genuinelyEmpty===true ? 'No learners are currently enrolled in this class section.'
+     : !isOnlineNow()&&(!entryInfo?.found||(state.snapshot?.data?.teacher?.rosterMeta&&entryInfo?.meta?.provisioned!==true))
+       ? 'Class roster has not finished caching for offline use. Reconnect to download the class roster.'
+       : 'No students in this selected class.';
+   const locked=state.finalized?'disabled':'';
+   el('mfRows').innerHTML=shown.length?shown.map(({learner,number,sex})=>{
+     const id=learner.studentId;
+     const heading=state.rosterView==='grouped'&&sex!==previousSex
+       ? '<h4 class="register-group-heading">'+esc(window.AttendigoRoster.sexLabels[sex])+'</h4>' : '';
+     previousSex=sex;
+     const status=effectiveMark(id)||'';
+     const qrDefault=state.qrMarks[id]?.status;
+     const unmarked=qrDefault ? 'Use accepted QR mark' : 'Unmarked';
+     const options=[['',unmarked],...statuses.map(key=>[key,names[key]])];
+     return heading+`<article class="register-learner" data-mark="${esc(status)}">
+       <div class="register-learner-head">
+        <input type="checkbox" data-select="${esc(id)}" ${selected(id)?'checked':''} ${locked} aria-label="Select ${esc(learner.fullName)}">
+        <div class="register-learner-name"><strong>${number}. ${esc(learner.fullName)}</strong><small>${esc(id)}</small></div>
+        <button class="manual-note-btn" type="button" data-note="${esc(id)}" data-has-note="${Boolean(state.marks[id]?.note)}" ${locked} aria-label="Note for ${esc(learner.fullName)}" title="Student note"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z"/></svg></button>
+       </div>
+       <select data-mark-learner="${esc(id)}" aria-label="Attendance for ${esc(learner.fullName)}" ${locked}>${options.map(([value,label])=>`<option value="${value}"${value===status?' selected':''}>${label}</option>`).join('')}</select>
+     </article>`;
+   }).join(''):'<p class="manual-empty">'+esc(emptyCopy)+'</p>';
  }
  function renderDetails(){
    const c=counts(),marked=c.TOTAL-c.UNMARKED;
@@ -416,7 +434,25 @@ window.attendigoStaffIdentity.then(user => {
      return false;
    }
  }
- function setMark(id,status){if(state.finalized)return notice('Reopen the finalized register to edit marks.',true);const prev=state.marks[id]||{};state.marks[id]=prev.status===status?{...prev,status:null}:{...prev,status};draftSave();render();}
+ function setMark(control){
+   const id=control.dataset.markLearner;
+   if(state.finalized||!state.period||!roster().some(learner=>String(learner.studentId)===id))return;
+   const status=control.value;
+   if(status&&!statuses.includes(status))return;
+   state.marks[id]={...state.marks[id],status:status||null};
+   draftSave();
+   if(!visibleLearners().some(learner=>String(learner.studentId)===id)){
+     state.selected.delete(id);
+     renderRows();
+     el('mfMarkFilter').focus();
+   }else{
+     const mark=effectiveMark(id)||'';
+     control.value=mark;
+     control.closest('.register-learner').dataset.mark=mark;
+   }
+   renderStats();
+   renderDetails();
+ }
  async function sync(){
    if(state.finalized){notice('Reopen this finalized register before changing marks.',true);return false;}
    if(!state.period){notice('Choose a class first.',true);return false;}
@@ -424,7 +460,7 @@ window.attendigoStaffIdentity.then(user => {
      const policy=getOfflinePolicyForCurrentPeriod();
      if(policy&&!policy.eligible){notice(policy.reason||'Attendance cannot be recorded for this class today.',true);return false;}
    }
-   const allowed=new Set(roster().map(s=>s.studentId));
+   const allowed=new Set(visibleLearners().map(s=>s.studentId));
    const marks=Object.entries(state.marks).filter(([id,m])=>allowed.has(id)&&statuses.includes(m.status))
      .map(([studentId,m])=>({studentId,status:m.status,note:m.note||'',expectedRevision:Number(state.synced[studentId]?.revision||0)}));
    if(!marks.length){notice('No manually marked learners to synchronize.');return true;}
@@ -512,22 +548,9 @@ window.attendigoStaffIdentity.then(user => {
  }
  host.addEventListener('click',async event=>{
    const b=event.target.closest('button');if(!b)return;
-   if(state.finalized&&(b.dataset.flipId||b.dataset.batch||b.dataset.note||b.dataset.status)){
+   if(state.finalized&&(b.dataset.batch||b.dataset.note)){
     notice('This register is finalized. Reopen it before editing.',true);return;
    }
-   if(b.dataset.flipId){
-     const id=b.dataset.flipId,current=state.marks[id]?.status;
-     const next=current==='ABSENT'?'PRESENT':current==='PRESENT'?'ABSENT':'PRESENT';
-     state.marks[id]={...state.marks[id],status:next};draftSave();
-     // Preserve this DOM card so its 300ms CSS rotation can actually finish.
-     b.dataset.face=next;b.dataset.unmarked='false';b.dataset.extra='false';
-     b.setAttribute('aria-label',names[next]+' for '+(roster().find(s=>s.studentId===id)?.fullName||'learner')+'. Tap to flip between Present and Absent');
-     b.setAttribute('aria-pressed',String(next==='ABSENT'));
-     const row=b.closest('tr');row?.querySelectorAll('.manual-extra-status').forEach(extra=>{extra.dataset.active='false';extra.setAttribute('aria-pressed','false')});
-     row?.querySelector('.manual-other-label')?.remove();
-     renderStats();renderDetails();return;
-   }
-   if(b.dataset.id&&b.dataset.status){setMark(b.dataset.id,b.dataset.status);return}
    if(b.dataset.editNote!==undefined)return noteAction(b.dataset.editNote,'edit');
    if(b.dataset.archiveNote!==undefined){const entry=state.noteItems.find(n=>n.noteId===b.dataset.archiveNote);return noteAction(b.dataset.archiveNote,entry?.archivedAt?'restore':'archive')}
    if(b.dataset.deleteNote!==undefined)return noteAction(b.dataset.deleteNote,'delete');
@@ -553,7 +576,9 @@ window.attendigoStaffIdentity.then(user => {
  host.addEventListener('change',event=>{
    if(event.target.id==='mfPeriod')changeClass();
    if(event.target.id==='mfDate'){state.date=event.target.value;initialize()}
-   if(event.target.id==='mfSelectAll'){roster().forEach(s=>event.target.checked?state.selected.add(s.studentId):state.selected.delete(s.studentId));renderRows()}
+   if(event.target.id==='mfSelectAll'){visibleLearners().forEach(s=>event.target.checked?state.selected.add(s.studentId):state.selected.delete(s.studentId));renderRows()}
+   if(event.target.dataset.markLearner)setMark(event.target);
+   if(event.target.id==='mfMarkFilter'){state.selected.clear();renderRows()}
    if(event.target.id==='mfRosterView'){
      state.rosterView=event.target.value==='alphabetical'?'alphabetical':'grouped';
      try{localStorage.setItem('attendigo.attendance.roster.view',state.rosterView)}catch{}
@@ -561,6 +586,7 @@ window.attendigoStaffIdentity.then(user => {
    }
    if(event.target.dataset.select){event.target.checked?state.selected.add(event.target.dataset.select):state.selected.delete(event.target.dataset.select);renderRows()}
  });
+ el('mfLearnerSearch').addEventListener('input',()=>{state.selected.clear();renderRows()});
  el('mfTeacherNotes').addEventListener('input',e=>{state.notes=e.target.value.slice(0,2000);draftSave()});
  el('mfSaveNote').addEventListener('click',saveNote);
  el('mfImportNotes').addEventListener('click',importOlderDeviceNotes);

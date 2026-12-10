@@ -10,7 +10,7 @@ const guardian = fs.readFileSync('public/guardian-ui.js','utf8');
 const css = fs.readFileSync('public/user-nav-reorg.css','utf8');
 const worker = fs.readFileSync('public/sw.js','utf8');
 
-test('school admin has a unified account menu and admission requests have a separate group', () => {
+test('school admin groups staff accounts, learner records and approval requests by task', () => {
   const start = html.indexOf('id="staffNavWrapper"');
   const end = html.indexOf('id="guardianApprovalsNav"',start);
   assert.ok(start > 0 && end > start,'account navigation and compatible hidden legacy control exist');
@@ -23,7 +23,8 @@ test('school admin has a unified account menu and admission requests have a sepa
   assert.ok(html.includes('id="studentWorkspaceTabs"'), 'student account access belongs inside Students');
   assert.match(js, /showStudentTabs = \['students', 'studentAccounts'\]/);
   assert.match(js, /user\?\.role === 'SCHOOL_ADMIN'/);
-  assert.match(js, /relocate\('studentsNav', 'users'\)/);
+  assert.match(js, /relocate\('studentsNav', 'people'\)/);
+  assert.match(js, /relocate\('parentsNav', 'people'\)/);
   assert.match(html, /id="requestsNavChildren"[\s\S]*?id="requestsApprovalsNav"/);
   assert.ok(html.includes('id="studentAccountsNav"'), 'teacher keeps own authorized student account shortcut');
   assert.match(html,/data-nav-group="users"/);

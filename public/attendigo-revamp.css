@@ -1,0 +1,844 @@
+/* Screen layouts and data graphics share the installed Attendigo font and brand. */
+@media screen {
+  :root {
+    --workspace-paper: #fff;
+    --workspace-ink: #132940;
+    --workspace-muted: #496379;
+    --workspace-edge: #d2e0ec;
+    --workspace-wash: #edf5fb;
+    --workspace-canvas: #eaf1f7;
+    --workspace-navy: #102745;
+    --workspace-blue: #165ca9;
+    --workspace-focus: #007f87;
+    --workspace-teal: #057e74;
+    --workspace-gold: #a96112;
+    --workspace-type: "Inter", system-ui, sans-serif;
+    --workspace-radius: 16px;
+    --module-primary: var(--ap-primary, #165ca9);
+    --module-on-primary: var(--ap-primary-ink, #fff);
+    --module-tint: var(--ap-tint, #edf5fb);
+    --module-nav: var(--ap-nav, #2463a5);
+    --module-on-nav: var(--ap-nav-ink, #fff);
+    --module-nav-depth: var(--ap-nav-depth, #173650);
+    --module-banner: linear-gradient(120deg, var(--module-primary), color-mix(in srgb, var(--module-primary) 78%, #102745));
+  }
+
+  html:is([data-theme="dark"], [data-ui-theme="dark"]) {
+    --workspace-paper: #172c42;
+    --workspace-ink: #f0f6ff;
+    --workspace-muted: #bccdde;
+    --workspace-edge: #40576e;
+    --workspace-wash: #203951;
+    --workspace-canvas: #122237;
+    --workspace-blue: #76b5ff;
+    --workspace-focus: #6fe0d3;
+    --workspace-teal: #52cebd;
+    --workspace-gold: #ffbd69;
+    --module-tint: var(--ap-dark-tint, #203951);
+  }
+
+  :is(body.portal-page, body.login-page, body:has(> .shell > #main)) {
+    font-family: var(--workspace-type);
+  }
+
+  :is(.main-area, .parent-page, .student-page, #main > .principal-content) {
+    background-color: var(--workspace-canvas);
+  }
+
+  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] {
+    --side-ink: var(--module-on-nav);
+    --side-border: color-mix(in srgb, var(--module-on-nav) 24%, transparent);
+    --ax-rail-hover: color-mix(in srgb, var(--module-on-nav) 10%, transparent);
+    --ax-rail-line: var(--side-border);
+    background-color: var(--module-nav) !important;
+    background-image: linear-gradient(160deg, var(--module-nav) 20%, var(--module-nav-depth)) !important;
+    border-inline-end: 1px solid var(--side-border) !important;
+    color: var(--module-on-nav) !important;
+  }
+
+  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] :is(.attendigo-brand, .sidebar-product-wordmark) {
+    color: var(--module-on-nav) !important;
+  }
+
+  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .sidebar-brand {
+    background: var(--ax-rail-hover) !important;
+    border: 1px solid var(--side-border) !important;
+    color: var(--module-on-nav) !important;
+    padding: 12px 14px !important;
+    border-radius: 12px !important;
+  }
+
+  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .sidebar-brand :is(span, strong) { color: var(--module-on-nav) !important; }
+
+  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] :is(.sidebar-school-name, .sidebar-school-meta, .sidebar-section-label, .simple-nav-search-caption) {
+    color: var(--module-on-nav) !important;
+  }
+
+  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] #simpleNavSearch {
+    background: var(--workspace-wash) !important;
+    border-color: var(--workspace-edge) !important;
+    color: var(--workspace-ink) !important;
+  }
+
+  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] #simpleNavSearch::placeholder {
+    color: var(--workspace-muted) !important;
+    opacity: 1;
+  }
+
+  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .side-nav :is(.nav-item, .nav-group-toggle) {
+    color: var(--module-on-nav) !important;
+    border-radius: 10px !important;
+    font: 650 .875rem/1.35 var(--workspace-type) !important;
+    min-block-size: 44px;
+  }
+
+  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .side-nav > .nav-group {
+    border-block-start: 1px solid var(--workspace-edge);
+    margin-block-start: 7px;
+    padding-block-start: 6px;
+  }
+
+  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .side-nav :is(.nav-item, .nav-group-toggle) .nav-icon {
+    inline-size: 20px;
+    block-size: 20px;
+    align-self: center;
+  }
+
+  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .side-nav :is(.nav-item, .nav-group-toggle) .nav-icon svg {
+    inline-size: 19px;
+    block-size: 19px;
+    stroke-width: 1.75;
+  }
+
+  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .side-nav .nav-item.active:not([hidden]):is([aria-current], .active) {
+    --ax-cutout-ink: var(--module-on-nav);
+    background: var(--module-nav-depth) !important;
+    box-shadow: inset 3px 0 var(--module-on-nav) !important;
+    color: var(--module-on-nav) !important;
+    border-radius: 10px !important;
+  }
+
+  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .side-nav .nav-item.active:not([hidden]):is([aria-current], .active)::before,
+  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .side-nav .nav-item.active:not([hidden]):is([aria-current], .active)::after {
+    content: none !important;
+    display: none !important;
+  }
+
+  #sidebar .side-nav .nav-group:has(.nav-item[aria-current="page"]) > .nav-group-toggle .nav-label {
+    color: var(--module-on-nav);
+    font-weight: 800;
+  }
+
+
+  @media (min-width: 861px) {
+    html body.portal-page .portal-layout[data-attendigo-role]:not(.sidebar-collapsed) {
+      background: var(--workspace-canvas) !important;
+    }
+
+    html body.portal-page .portal-layout[data-attendigo-role]:not(.sidebar-collapsed) > .main-area {
+      background: var(--workspace-canvas) !important;
+      border-radius: 0 !important;
+    }
+
+    html body.portal-page .portal-layout[data-attendigo-role]:not(.sidebar-collapsed) #sidebar#sidebar.sidebar[class] {
+      padding-inline: 12px !important;
+    }
+  }
+
+  #sidebar .sidebar-mobile-close {
+    background: var(--workspace-wash);
+    color: var(--workspace-ink);
+    border-color: var(--workspace-edge);
+  }
+
+  body :is(.app-dialog-card, .workspace-insight) { font-family: var(--workspace-type); }
+
+  .app-dialog-card {
+    color: var(--workspace-ink);
+    background: var(--workspace-paper);
+    border-color: var(--workspace-edge);
+  }
+  .app-dialog-card .app-dialog-heading h2 { color: var(--workspace-ink); }
+  .app-dialog-card :is(.app-dialog-message, .app-dialog-eyebrow, .app-dialog-close) { color: var(--workspace-muted); }
+
+  #dashboardView .learner-metric > :is(strong, span) { color: #142944 !important; }
+
+  #main > .principal-navigation {
+    background-color: var(--module-nav) !important;
+    background-image: linear-gradient(158deg, var(--module-nav), var(--module-nav-depth)) !important;
+    border-color: transparent !important;
+    color: var(--module-on-nav) !important;
+  }
+
+  #main > .principal-navigation :is(.principal-nav-heading, .principal-menu-label, .tab) { color: var(--module-on-nav) !important; }
+  #main > .principal-navigation .tab.is-active {
+    background: var(--module-nav-depth) !important;
+    color: var(--module-on-nav) !important;
+    box-shadow: inset 3px 0 var(--module-on-nav);
+  }
+
+  html body.portal-page.parent-portal-body .parent-site-header,
+  html body.portal-page.student-portal-body .student-site-header {
+    background: var(--workspace-paper) !important;
+    color: var(--workspace-ink) !important;
+    border-bottom: 1px solid var(--workspace-edge);
+  }
+
+  html body.portal-page.parent-portal-body .parent-page .parent-head,
+  html body.portal-page.student-portal-body .student-page .student-header {
+    background: var(--module-primary) !important;
+    color: var(--module-on-primary) !important;
+    border: 1px solid transparent !important;
+  }
+
+  html body.portal-page.parent-portal-body .parent-page .parent-head :is(h1, p, .eyebrow),
+  html body.portal-page.student-portal-body .student-page .student-header :is(h1, p, .eyebrow) {
+    color: var(--module-on-primary) !important;
+  }
+
+  :is(.parent-page, .student-page) [data-help-dock] {
+    padding-block: 10px 22px;
+  }
+
+  #parentOverview #parentArrivalsInsight,
+  #studentAttendanceCard #studentActivityInsight {
+    background: var(--workspace-wash);
+    box-shadow: none;
+  }
+
+  :is(.parent-page .ax-page-links, .student-top-nav) {
+    background: var(--workspace-paper) !important;
+    border-color: var(--workspace-edge) !important;
+    color: var(--workspace-ink);
+  }
+
+  :is(.parent-page .ax-page-links, .student-top-nav) a {
+    color: var(--workspace-ink);
+    border-radius: 9px;
+    border: 1px solid transparent;
+  }
+
+  :is(.parent-page .ax-page-links, .student-top-nav) a:is(:hover, [aria-current="page"]) {
+    color: var(--workspace-blue);
+    background: var(--workspace-wash);
+    border-color: var(--workspace-edge);
+  }
+
+  .workspace-insight {
+    min-inline-size: 0;
+    color: var(--workspace-ink);
+    background: var(--workspace-paper);
+    border: 1px solid var(--workspace-edge);
+    border-radius: var(--workspace-radius);
+    padding: clamp(14px, 2vw, 23px);
+    margin-block: 14px;
+    box-shadow: 0 8px 22px #1027450b;
+    overflow-wrap: anywhere;
+  }
+
+  #dashboardView #teacherCheckInInsight { grid-column: 1 / -1; order: -7; }
+
+  #dashboardView #teacherCheckInInsight[hidden],
+  #studentActivityInsight[hidden],
+  .workspace-insight .insight-bars[hidden] { display: none !important; }
+
+
+
+  #gateActivityInsight { margin-block: 12px 0; }
+
+  .insight-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 5px 14px;
+  }
+
+  .workspace-insight .insight-title {
+    color: inherit;
+    margin: 0;
+    font: 750 clamp(1rem, 2vw, 1.35rem)/1.25 var(--workspace-type);
+  }
+
+  .workspace-insight :is(.insight-status, .insight-note) {
+    font: 500 .8125rem/1.45 var(--workspace-type);
+    color: var(--workspace-muted);
+    margin: 0;
+  }
+
+  .workspace-insight .insight-note { margin-block-start: 12px; }
+
+  .insight-bars {
+    list-style: none;
+    display: grid;
+    gap: 12px;
+    margin: 14px 0 0;
+    padding: 0;
+  }
+
+  .insight-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    align-items: baseline;
+    min-inline-size: 0;
+    font: 620 .875rem/1.4 var(--workspace-type);
+  }
+
+  .insight-count { font-variant-numeric: tabular-nums; }
+  .insight-track {
+    grid-column: 1 / -1;
+    block-size: 9px;
+    background: var(--workspace-wash);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .insight-fill {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    border-radius: inherit;
+    background: var(--workspace-blue);
+    transform: scaleX(var(--insight-value));
+    transform-origin: left;
+  }
+
+  .insight-fill[data-tone="positive"] { background: var(--workspace-teal); }
+  .insight-fill[data-tone="attention"] { background: var(--workspace-gold); }
+
+  #main .trend-chart .trend-bars i { border-start-start-radius: 5px; border-start-end-radius: 5px; }
+  #main .trend-chart .trend-day:focus-visible { outline: 2px solid var(--workspace-focus); outline-offset: 2px; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .insight-fill { animation: attendigo-bar-growth 540ms cubic-bezier(.2,.75,.25,1) both; }
+    #main .trend-bars i { animation: attendigo-trend-growth 440ms cubic-bezier(.2,.75,.25,1) both; transform-origin: bottom; }
+    #main .trend-day:nth-child(3n + 2) .trend-bars i { animation-delay: 35ms; }
+    #main .trend-day:nth-child(3n) .trend-bars i { animation-delay: 70ms; }
+
+    :is(body.portal-page, body.login-page, body:has(> .shell > #main)) :is(.primary-button, .outline-button, .refresh-button, .admin-workspace-shortcuts a, .app-dialog-button, .dashboard-open-scanner):not(:disabled) {
+      transition: transform 160ms cubic-bezier(.25,.75,.25,1), box-shadow 160ms ease, background-color 160ms ease;
+    }
+
+    @media (hover: hover) {
+      :is(body.portal-page, body.login-page, body:has(> .shell > #main)) :is(.primary-button, .outline-button, .refresh-button, .admin-workspace-shortcuts a, .app-dialog-button, .dashboard-open-scanner):not(:disabled):hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 13px #10274522;
+      }
+    }
+
+    :is(body.portal-page, body.login-page, body:has(> .shell > #main)) :is(.primary-button, .outline-button, .refresh-button, .app-dialog-button, .dashboard-open-scanner):not(:disabled):active {
+      transform: translateY(0) scale(.98);
+    }
+  }
+
+  @keyframes attendigo-bar-growth {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(var(--insight-value)); }
+  }
+
+  @keyframes attendigo-trend-growth {
+    from { transform: scaleY(0); }
+    to { transform: scaleY(1); }
+  }
+}
+
+/* Module screens share the same structure in each school palette. */
+@media screen {
+  :is([data-staff-module], .portal-layout[data-school-admin-view]) .admin-module-header:not([hidden]) {
+    border: 1px solid var(--workspace-edge);
+    border-radius: var(--workspace-radius);
+    box-shadow: 0 12px 28px #10274513;
+    margin-bottom: clamp(12px, 2vw, 22px);
+    overflow: clip;
+  }
+
+  .admin-module-header:not([hidden]) .admin-module-heading {
+    background: var(--module-primary);
+    border-bottom: 4px solid var(--module-nav);
+    color: var(--module-on-primary);
+    align-items: center;
+  }
+
+  .admin-module-header:not([hidden]) :is(.admin-module-copy h1, .admin-module-copy p, #adminModuleGroup) {
+    color: var(--module-on-primary);
+  }
+
+  .admin-module-header:not([hidden]) .admin-module-icon {
+    background: color-mix(in srgb, var(--module-on-primary) 15%, transparent);
+    color: var(--module-on-primary);
+  }
+
+  .admin-module-header:not([hidden]) .admin-module-links {
+    background: var(--workspace-paper);
+    flex-wrap: wrap;
+    padding-block: 8px;
+    gap: 4px;
+  }
+
+  .admin-module-header:not([hidden]) .admin-module-links a {
+    flex: 0 1 auto;
+    line-height: 1.25;
+    min-height: 44px;
+    white-space: normal;
+  }
+
+  .admin-module-header:not([hidden]) .admin-module-links a[aria-current="page"] {
+    box-shadow: inset 0 -3px var(--module-nav);
+    background: var(--module-tint);
+    color: var(--workspace-ink);
+  }
+
+  [data-staff-module] :is(.content-wrap > .school-heading, #schoolWorkspace > .view-heading, #platformWorkspace > .platform-welcome) {
+    display: none !important;
+  }
+
+  .module-section-nav:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    padding: 5px 12px;
+    margin-block: 0 14px;
+    border: 1px solid var(--workspace-edge);
+    border-inline-start: 4px solid var(--module-nav);
+    background: var(--workspace-paper);
+    border-radius: 10px;
+    color: var(--workspace-ink);
+  }
+
+  .module-section-nav span {
+    font-size: .78rem;
+    font-weight: 750;
+    color: var(--workspace-muted);
+  }
+
+  .module-section-nav a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    color: var(--workspace-ink);
+    font-weight: 650;
+    text-decoration: underline;
+    text-decoration-color: var(--module-nav);
+    text-underline-offset: .3em;
+  }
+
+  .module-section-nav a[hidden] { display: none; }
+
+  :is([data-module-surface], .parent-portal-body, .student-portal-body) :is(section[id], form[id], h2[id], h3[id], .admin-module-header) {
+    scroll-margin-block-start: 6rem;
+  }
+
+  [data-module-surface] :is(.section-toolbar, .manual-page-header),
+  .principal-content [data-module-surface] > .section-heading {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 0 0 14px;
+    border-bottom: 1px solid var(--workspace-edge);
+  }
+
+  [data-module-surface] :is(.section-toolbar, .manual-page-header) :is(h2, h3, h4) {
+    font-size: clamp(1.08rem, 1.8vw, 1.45rem);
+    letter-spacing: -.025em;
+    overflow-wrap: anywhere;
+  }
+
+  [data-module-surface] :is(.table-scroll, .table-wrap, .manual-table-wrap),
+  .student-portal-body #studentAttendanceCard .attendance-table-wrap {
+    border: 1px solid var(--workspace-edge);
+    border-radius: 12px;
+    max-inline-size: 100%;
+  }
+
+  [data-module-surface] :is(.table-scroll, .table-wrap, .manual-table-wrap) table thead th {
+    color: var(--workspace-ink);
+    background: var(--module-tint);
+    box-shadow: inset 0 -1px var(--workspace-edge);
+    padding-block: 11px;
+    line-height: 1.35;
+  }
+
+  :is([data-module-surface], .principal-content, .parent-page, .student-page)
+    :is(#manualFolio .manual-controls, .student-filter-row, .user-directory-search, .staff-filters, .parent-subject-controls) {
+    border-radius: 12px;
+    gap: 10px;
+    padding: clamp(10px, 2vw, 16px);
+    background: var(--module-tint);
+    min-inline-size: 0;
+  }
+
+  #studentsView[data-module-surface] #studentRosterPanel .student-filter-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
+    align-items: end;
+  }
+  #studentsView[data-module-surface] .student-name-filter { grid-column: span 2; }
+  #studentsView[data-module-surface] .student-roster-viewbar { margin-block-start: 12px; }
+
+  [data-module-surface] :is(.section-toolbar, .manual-bottom, .school-identity-save) .primary-button:not(:disabled) {
+    background: var(--module-primary);
+    border-color: var(--module-primary);
+    color: var(--module-on-primary);
+  }
+
+  #classAttendanceView[data-module-surface] .manual-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 15px;
+  }
+
+  #classAttendanceView[data-module-surface] :is(.manual-tabs, .manual-history-tabs) button[aria-selected="true"] {
+    background: var(--module-primary);
+    border-color: var(--module-primary);
+    color: var(--module-on-primary);
+  }
+
+  #classAttendanceView[data-module-surface] .manual-book {
+    background: var(--workspace-paper);
+    box-shadow: 0 8px 24px #10274513;
+  }
+  #classAttendanceView[data-module-surface] .manual-book::before { display: none; }
+  #classAttendanceView[data-module-surface] .manual-bottom {
+    background: var(--module-tint);
+    border-color: var(--workspace-edge);
+  }
+
+  #main .principal-content[data-current-module]:not([data-current-module="overview"]) > .hero {
+    padding-block: 12px;
+    border: 1px solid var(--workspace-edge);
+  }
+
+  .principal-content [data-module-surface] > .section-heading {
+    background: var(--module-primary);
+    color: var(--module-on-primary);
+    border-inline-start: 5px solid var(--module-nav);
+    border-radius: 14px;
+    margin-bottom: 12px;
+    padding: clamp(14px, 2vw, 24px);
+  }
+  .principal-content [data-module-surface] > .section-heading :is(h2, p) { color: inherit; }
+
+  html body.portal-page.parent-portal-body .parent-page > .ax-page-links[aria-label],
+  html body.student-portal-body :is(.student-top-nav, .student-bottom-nav) {
+    background: var(--module-nav) !important;
+    border-color: transparent !important;
+    color: var(--module-on-nav);
+  }
+
+  html body.portal-page.parent-portal-body .parent-page > .ax-page-links[aria-label] > a,
+  html body.portal-page.student-portal-body :is(.student-top-nav, .student-bottom-nav) a {
+    color: var(--module-on-nav) !important;
+    background: transparent !important;
+  }
+
+  html body.portal-page.parent-portal-body .parent-page > .ax-page-links[aria-label] > a:is(:hover, [aria-current="location"]),
+  html body.portal-page.student-portal-body :is(.student-top-nav, .student-bottom-nav) a:is(:hover, [aria-current="page"], .is-active) {
+    color: var(--workspace-ink) !important;
+    background: var(--workspace-paper) !important;
+  }
+
+  html body:is(.parent-portal-body, .student-portal-body) :is(
+    #subjectAttendance, #parentGrades, #parentAttendanceCard, #studentAttendanceCard, #studentProfileCard
+  ) {
+    border-block-start: 4px solid var(--module-nav);
+    border-radius: var(--workspace-radius);
+    background: var(--workspace-paper);
+  }
+
+  :is(#subjectAttendance, #parentGrades, #parentAttendanceCard, #studentAttendanceCard, #studentProfileCard)
+    :is(.parent-subject-head, .parent-history-head, .student-card-heading) {
+    padding-block-end: 12px;
+    border-block-end: 1px solid var(--workspace-edge);
+    margin-block-end: 12px;
+  }
+
+  .school-palette-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .school-palette-controls input[type="color"] { width: 55px; min-height: 44px; }
+
+  @media (max-width: 660px) {
+    #classAttendanceView[data-module-surface] .manual-head { grid-template-columns: minmax(0, 1fr); }
+    #classAttendanceView[data-module-surface] .manual-head .manual-controls { margin-top: 0; display: grid; }
+    #studentsView[data-module-surface] .student-name-filter { grid-column: 1 / -1; }
+    .module-section-nav span { flex-basis: 100%; }
+  }
+}
+
+@media screen {
+  /* School-colored navigation and role-specific cards, following Design B. */
+  html body.portal-page.parent-portal-body .parent-page .parent-head,
+  html body.portal-page.student-portal-body .student-page .student-header,
+  #platformWorkspace .platform-welcome,
+  #adminDashboardCard .admin-operations-hero,
+  #main .principal-content > .hero,
+  .admin-module-header:not([hidden]) .admin-module-heading,
+  .principal-content [data-module-surface] > .section-heading {
+    background-color: var(--module-primary) !important;
+    background-image: var(--module-banner) !important;
+    color: var(--module-on-primary) !important;
+  }
+
+  #main .principal-content > .hero :is(h1, p, .eyebrow, .hero-meta, .hero-meta span) {
+    color: var(--module-on-primary) !important;
+  }
+
+  #main .principal-content > .hero .hero-right {
+    border: 1px solid color-mix(in srgb, var(--module-on-primary) 34%, transparent);
+  }
+
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #dashboardView #adminDashboardCard.admin-operations:not([hidden]) {
+    grid-template-columns: minmax(0,1.65fr) minmax(0,1fr);
+    grid-template-areas: "hero hero" "queue registers" "queue enrollment";
+    align-items: start;
+    row-gap: 14px;
+    grid-template-rows: auto auto 1fr;
+  }
+
+  #adminDashboardCard .admin-operations-hero { grid-area: hero; min-height: 0; }
+  #adminDashboardCard .admin-register-section { grid-area: registers; border-top: 4px solid var(--module-nav); }
+  #adminDashboardCard .admin-operations-enrollment { grid-area: enrollment; }
+  #adminDashboardCard .admin-operations-section[aria-labelledby="adminFollowupHeading"] { grid-area: queue; }
+  #adminDashboardCard .admin-operations-attention {
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,190px),1fr));
+    margin-top: 14px;
+    gap: 9px;
+  }
+
+  #adminDashboardCard .admin-operations-attention > a {
+    grid-template-columns: minmax(0,1fr) auto;
+    grid-template-rows: auto 1fr auto;
+    align-items: start;
+    gap: 8px;
+    border: 1px solid var(--workspace-edge);
+    border-radius: 13px;
+    background: var(--workspace-paper);
+    padding: 12px;
+  }
+
+  #adminDashboardCard .admin-operations-attention > a[data-has-open-items="true"] {
+    background: color-mix(in srgb, var(--module-tint) 52%, var(--workspace-paper));
+  }
+
+  #adminDashboardCard .admin-operations-attention > a:hover { border-color: var(--module-nav); }
+  #adminDashboardCard .admin-operations-attention .admin-operations-label { grid-column: 1 / -1; }
+  #adminDashboardCard .admin-operations-attention > a > small { grid-column: 1 / -1; grid-row: 2; margin: 0; padding-inline-start: 0; }
+  #adminDashboardCard .admin-operations-attention > a > strong { grid-column: 1 / -1; grid-row: 3; justify-self: end; }
+
+  #adminRegisterChart { display: block; }
+  #adminRegisterChart .admin-register-total {
+    position: static;
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    background: var(--module-tint);
+    border-radius: 10px;
+    padding: 9px 12px;
+    text-align: start;
+    margin-block: 12px;
+    color: var(--workspace-ink);
+  }
+  #adminRegisterChart .admin-register-total strong { font-size: clamp(1rem,3vw,1.8rem); }
+  #adminRegisterChart .admin-register-legend a {
+    grid-template-columns: minmax(0,1fr) auto;
+    padding: 7px 10px;
+    gap: 6px 10px;
+    min-height: 44px;
+  }
+
+  .admin-register-progress,.register-chart-track {
+    display: block;
+    background: var(--workspace-edge);
+    border-radius: 8px;
+    block-size: 7px;
+    overflow: hidden;
+  }
+
+  .admin-register-progress { grid-column: 1 / -1; }
+  .admin-chart-empty .admin-register-progress { display: none; }
+  .admin-register-progress > span,.register-chart-track > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--register-color,var(--workspace-blue));
+  }
+
+  [data-register-status="finalized"] { --register-color: var(--workspace-teal); }
+  [data-register-status="pending"] { --register-color: var(--workspace-gold); }
+  [data-register-status="finalized"] .admin-register-progress > span { width: var(--register-finalized,0%); }
+  [data-register-status="pending"] .admin-register-progress > span { width: var(--register-pending,0%); }
+  [data-register-status="upcoming"] .admin-register-progress > span { width: var(--register-upcoming,0%); }
+
+  .leadership-workbench,.register-workbench {
+    display: grid;
+    grid-template-columns: minmax(0,1.6fr) minmax(0,1fr);
+    align-items: start;
+    gap: 14px;
+  }
+  .leadership-decisions,.leadership-summary,.register-work { min-width: 0; }
+  .leadership-decisions > .surface,.leadership-summary > .surface { margin-block: 0 14px; }
+  .leadership-summary .insights-surface,.register-summary {
+    border-top: 4px solid var(--module-nav);
+  }
+  #overviewPanel .leadership-workbench .briefing-actions {
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr));
+    gap: 8px;
+  }
+  #overviewPanel .leadership-workbench .briefing-item {
+    background: var(--module-tint);
+    border-color: var(--workspace-edge);
+    box-shadow: none;
+  }
+  #overviewPanel .leadership-workbench .briefing-item:hover { border-color: var(--module-nav); }
+
+  #manualFolio .register-summary {
+    grid-column: 2;
+    grid-row: 1;
+    border-radius: var(--workspace-radius);
+    background: var(--workspace-paper);
+    color: var(--workspace-ink);
+    padding: 14px;
+    box-shadow: 0 8px 22px #10274510;
+  }
+  #manualFolio .register-work { grid-column: 1; grid-row: 1; }
+  .register-summary-header h3 { margin: 0; }
+  .register-summary-header p { margin: 5px 0 0; color: var(--workspace-muted); font-size: .8rem; }
+  .register-chart { display: grid; gap: 12px; margin: 12px 0 4px; padding: 0; list-style: none; }
+  .register-chart li {
+    display: grid;
+    grid-template-columns: 65px minmax(0,1fr) max-content;
+    gap: 7px;
+    align-items: center;
+    min-width: 0;
+    font-size: .76rem;
+  }
+  .register-chart strong { font-variant-numeric: tabular-nums; text-align: right; }
+  .register-chart [data-mark="PRESENT"] { --register-color: var(--workspace-teal); }
+  .register-chart [data-mark="LATE"] { --register-color: var(--workspace-gold); }
+  .register-chart [data-mark="ABSENT"] { --register-color: #b34666; }
+  .register-chart [data-mark="EXCUSED"] { --register-color: #8665bc; }
+  .register-chart [data-mark="UNMARKED"] { --register-color: var(--workspace-muted); }
+
+  #classAttendanceView[data-module-surface] .manual-head {
+    grid-template-columns: minmax(0,1fr) max-content;
+    align-items: stretch;
+    margin-block-end: 12px;
+  }
+  #classAttendanceView[data-module-surface] .manual-head > .manual-controls { margin: 0; }
+  #classAttendanceView[data-module-surface] .manual-head .manual-qr-inline { align-self: center; }
+  @media (max-width:740px) {
+    #classAttendanceView[data-module-surface] .manual-head { grid-template-columns:minmax(0,1fr); }
+  }
+
+  #classAttendanceView #manualFolio #mfBook:not(.summary-mode) { display: block; min-height: 0; }
+  #classAttendanceView #manualFolio #mfBook[hidden] { display: none; }
+  #manualFolio #mfSheet { width: 100%; min-width: 0; padding: clamp(10px,2vw,18px); }
+  #manualFolio #mfSheet .manual-toolbar { gap: 8px 12px; }
+  #manualFolio #mfSheet .manual-quick { margin-block-start: 14px; }
+  #manualFolio .register-filters {
+    display: grid;
+    grid-template-columns: minmax(0,1.5fr) minmax(0,1fr);
+    gap: 9px;
+    background: var(--module-tint);
+    padding: 10px;
+    border-radius: 10px;
+  }
+  #manualFolio .register-filters label { display: grid; gap: 5px; min-width: 0; }
+  #manualFolio .register-filters :is(input,select) { width: 100%; min-width: 0; min-height: 44px; }
+  #manualFolio .register-learner-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,190px),1fr));
+    gap: 8px;
+  }
+  #manualFolio :is(.register-group-heading,.register-learner-grid > .manual-empty) { grid-column: 1 / -1; }
+  #manualFolio .register-group-heading { margin: 6px 0 0; font-size: .85rem; color: var(--workspace-muted); }
+  #manualFolio .register-learner {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    border: 1px solid var(--workspace-edge);
+    border-radius: 12px;
+    background: color-mix(in srgb,var(--module-tint) 35%,var(--workspace-paper));
+    color: var(--workspace-ink);
+    padding: 9px;
+  }
+  #manualFolio .register-learner-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  #manualFolio .register-learner-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: .85rem; }
+  #manualFolio .register-learner-name small { display: block; font-size: .7rem; color: var(--workspace-muted); }
+  #manualFolio .register-learner select {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    color: var(--workspace-ink);
+    background: var(--workspace-paper);
+    border: 1px solid var(--workspace-edge);
+    border-radius: 8px;
+    padding-inline: 7px;
+  }
+  #manualFolio .register-learner[data-mark="PRESENT"] select { border-inline-start: 4px solid var(--workspace-teal); }
+  #manualFolio .register-learner[data-mark="LATE"] select { border-inline-start: 4px solid var(--workspace-gold); }
+  #manualFolio .register-learner[data-mark="ABSENT"] select { border-inline-start: 4px solid #b34666; }
+  #manualFolio .register-learner[data-mark="EXCUSED"] select { border-inline-start: 4px solid #8665bc; }
+  #manualFolio .register-learner .manual-note-btn { width: 44px; height: 44px; flex: 0 0 44px; }
+  #manualFolio .register-learner input[type="checkbox"] { width: 17px !important; margin: 4px; flex: 0 0 auto; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .admin-register-progress > span,.register-chart-track > span {
+      animation: register-fill .36s ease-out both;
+      transform-origin: left;
+    }
+    @keyframes register-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  }
+
+  .leadership-review { grid-template-columns: minmax(0,1.8fr) minmax(0,1fr); }
+  .leadership-review-side { min-width: 0; }
+  .leadership-review-side > .surface { margin-bottom: 12px; }
+
+  #main .principal-content > .hero { min-height: 0; padding-block: clamp(13px,2vw,24px); }
+  #main .principal-content > .hero .hero-right { padding-block: 12px; }
+  #main .principal-navigation .attendigo-help-dock { display: grid; gap: 5px; }
+  #main .principal-navigation .attendigo-help-dock-title { color: var(--module-on-nav); }
+  #main .principal-navigation .attendigo-help-dock > button { max-width: 100%; }
+  @media (min-width:1060px) {
+    #main .principal-content > .controls {
+      grid-template-columns: repeat(3,minmax(0,1fr)) max-content !important;
+      align-items: end;
+    }
+  }
+
+  @media (min-width:361px) and (max-width:600px) {
+    #manualFolio .register-learner-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    #manualFolio .register-learner-head {
+      display: grid;
+      grid-template-columns: minmax(0,1fr) auto;
+      grid-template-areas: "name name" "select note";
+    }
+    #manualFolio .register-learner-name { grid-area: name; }
+    #manualFolio .register-learner-head input { grid-area: select; }
+    #manualFolio .register-learner-head button { grid-area: note; }
+  }
+  @media (max-width:1270px) {
+    .leadership-review { grid-template-columns: minmax(0,1fr); }
+  }
+
+  @media (max-width: 1020px) {
+    .leadership-workbench,.register-workbench { grid-template-columns: minmax(0,1fr); }
+    #manualFolio .register-summary { grid-area: 1 / 1; }
+    #manualFolio .register-work { grid-area: 2 / 1; }
+    #manualFolio .register-chart { grid-template-columns: repeat(auto-fit,minmax(min(100%,160px),1fr)); }
+    .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #dashboardView #adminDashboardCard.admin-operations:not([hidden]) {
+      grid-template-columns: minmax(0,1fr);
+      grid-template-areas: "hero" "queue" "registers" "enrollment";
+      grid-template-rows: auto;
+    }
+  }
+}

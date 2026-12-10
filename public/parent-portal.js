@@ -144,13 +144,27 @@
     arrivalsCached=cached;
     const hasData = arrivalsDate === todayInManila() && linkedChildren.length > 0 &&
       linkedChildren.every(child => (cached||child.schoolDate===arrivalsDate) && Number.isSafeInteger(Number(child.todayTimeIns)) && child.todayTimeIns != null);
+    const arrivals = hasData ? linkedChildren.filter(child => Number(child.todayTimeIns) > 0).length : null;
+    const meter = $('parentArrivalProgress');
+    meter.hidden = !hasData;
+    if (hasData) {
+      meter.max = linkedChildren.length;
+      meter.value = arrivals;
+    } else {
+      meter.removeAttribute('value');
+    }
     $('parentTodayTimeIns').textContent = hasData
       ? String(linkedChildren.reduce((sum, child) => sum + Number(child.todayTimeIns), 0)) : '—';
-    $('parentChildrenArrived').textContent = hasData
-      ? linkedChildren.filter(child => Number(child.todayTimeIns) > 0).length+' of '+linkedChildren.length : '—';
+    $('parentChildrenArrived').textContent = hasData ? arrivals + ' of ' + linkedChildren.length : '—';
+    const checkedAt = new Intl.DateTimeFormat('en-PH', {timeZone:'Asia/Manila', hour:'numeric', minute:'2-digit'}).format(new Date());
     $('parentSummaryPeriod').textContent = cached
-      ? (hasData ? 'Cached for ' + dataDate + ' · Philippine time' : 'No cached figures for today')
-      : (hasData ? 'Today · Philippine time' : linkedChildren.length ? 'Today’s totals are unavailable' : 'No approved linked children');
+      ? (hasData ? 'Offline snapshot for ' + dataDate : 'No cached figures for today')
+      : (hasData ? 'Checked at ' + checkedAt + ' PHT' : linkedChildren.length ? 'Today’s totals are unavailable' : 'No approved linked children');
+    window.AttendigoInsights?.draw('parentArrivalsInsight', {
+      state: hasData ? (cached ? 'cached' : 'ready') : cached ? 'offline' : linkedChildren.length ? 'error' : 'empty',
+      message: hasData && cached ? 'Offline snapshot for ' + dataDate : undefined,
+      rows: hasData ? linkedChildren.map(child => ({label: child.fullName, value: Number(child.todayTimeIns)})) : []
+    });
   }
 
   async function load(){
@@ -160,7 +174,12 @@
       data=await api('/api/parent/children');
       if(!Array.isArray(data.children))throw Error('Linked children could not be verified.');
     }catch(error){
-      if(request===childrenRequest){showArrivalMetrics();renderChild();}
+      if(request===childrenRequest){
+        showArrivalMetrics();
+        $('parentSummaryPeriod').textContent = 'Today’s records could not be refreshed';
+        window.AttendigoInsights?.draw('parentArrivalsInsight', {state: 'error'});
+        renderChild();
+      }
       throw error;
     }
     if(request!==childrenRequest)return;
@@ -271,6 +290,10 @@
     const note=$('parentProfilePhoto').querySelector('.my-photo-copy p');
     if(note)note.textContent='Manage your parent account photo.';
     window.ProfilePhotos?.mountParentStudentRequests(token);
+    window.AttendigoInsights?.watch('parentArrivalsInsight', () => {
+      if ($('refreshButton').disabled || document.activeElement === $('parentChildSelect')) return;
+      return load();
+    });
     await load();
   }
   window.addEventListener('attendigo:connectivity-restored', () => {
@@ -279,5 +302,17 @@
   });
   $('refreshButton').addEventListener('click',async()=>{const button=$('refreshButton');if(button.disabled)return;button.disabled=true;document.dispatchEvent(new Event('attendigo:requests-changed'));try{await load();$('feedback').textContent='Information refreshed.';}catch(e){$('feedback').textContent=e.message;}finally{button.disabled=false;}});
   $('logoutButton').addEventListener('click',async()=>{const button=$('logoutButton');if(button.disabled)return;button.disabled=true;++historyRequest;try{await window.AttendigoOfflineLifecycle?.signOut?.();}catch{}try{await api('/api/auth/logout',{method:'POST'});}catch{}sessionStorage.removeItem('schoolAttendance.accessToken');sessionStorage.removeItem('schoolAttendance.user');sessionStorage.removeItem('schoolAttendance.expiresAt');location.replace('/portal-login.html');});
+  function highlightWorkspaceLink() {
+    const fragment = location.hash.split('?')[0];
+    const links = [...document.querySelectorAll('.parent-page > .ax-page-links a')];
+    const current = links.find(link => link.hash === fragment) || (!fragment && links[0]);
+    for (const link of links) {
+      if (link === current) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    }
+  }
+
+  window.addEventListener('hashchange', highlightWorkspaceLink);
+  highlightWorkspaceLink();
   init().catch(e=>$('feedback').textContent=e.message);
 })();

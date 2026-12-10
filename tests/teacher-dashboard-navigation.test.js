@@ -27,9 +27,9 @@ test('teacher navigation keeps existing destinations and introduces accessible p
 
 test('teacher regrouping moves links rather than recreating permission-bearing controls', () => {
   assert.match(js, /teacher \? 'Teaching & Classes'/);
-  assert.match(js, /teacher \? 'Planning'/);
+  assert.match(js, /teacher \? 'Planning & Grading'/);
   for (const [id, destination] of [
-    ['classAttendanceNav', 'people'], ['schedulesNav', 'people'], ['plannerNav', 'people'],
+    ['classAttendanceNav', 'people'], ['schedulesNav', 'people'], ['plannerNav', 'academics'], ['ecrNav', 'academics'],
     ['myGateAttendanceNav', 'personalAttendance'],
     ['officialBusinessNav', 'personalAttendance'],
     ['teacherLunchQrNav', 'assignedDuties'], ['sf2Nav', 'reports']
@@ -37,7 +37,7 @@ test('teacher regrouping moves links rather than recreating permission-bearing c
   assert.ok(js.includes("if (role === 'TEACHER')"));
   assert.ok(js.includes("teacherHas('SUBJECT_TEACHER') || teacherHas('CLASS_ADVISER')"));
   assert.deepEqual(allowedViews({ role: 'GATE_KEEPER' }), ['students']);
-  assert.ok(js.includes("relocate('lunchQrAdminNav', 'operations')"), 'Department Head operational navigation');
+  assert.ok(js.includes("relocate('lunchQrAdminNav', 'attendanceManagement')"), 'Department Head operational navigation');
   assert.ok(js.includes("relocate('form48ReportsNav', 'reports')"), 'Admin Form 48 reporting unchanged');
   assert.ok(js.includes("relocate('sf2Nav', 'reports')"), 'Reports remain available to eligible roles');
 });

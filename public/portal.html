@@ -730,7 +730,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <link rel="stylesheet" href="/attendigo-signature.css?v=15">
 <link rel="stylesheet" href="/classroom-toolkit.css?v=4">
 <link rel="stylesheet" href="/classroom-live-activities.css?v=3">
-<script src="/attendigo-adaptive-palette.js?v=3" defer></script>
+<script src="/attendigo-adaptive-palette.js?v=5" defer></script>
 <script src="/school-weather-widget.js?v=4" defer></script>
 <link rel="stylesheet" href="/attendigo-metric-icons.css?v=2">
   <style id="teacher-timetable-week-control-repair">
@@ -841,6 +841,11 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 </style>
 <link rel="stylesheet" href="/jhs-ecr-portal.css?v=7">
 <link rel="stylesheet" href="/school-admin-workspace.css?v=6">
+<link rel="stylesheet" href="/attendigo-portal-layout.css?v=3">
+<script src="/attendigo-insights.js?v=1" defer></script>
+<script src="/attendigo-workspace-navigation.js?v=2" defer></script>
+<script defer src="/attendigo-module-layout.js?v=2"></script>
+<link rel="stylesheet" href="/attendigo-revamp.css?v=3">
 </head>
 <body class="portal-page">
   <a class="ax-skip-link" href="#portalMain">Skip to main content</a>
@@ -1044,6 +1049,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 </button>
               </div>
             </section>
+            <div id="teacherCheckInInsight" class="workspace-insight" data-insight-title="Class check-ins today" data-insight-note="Confirmed and pending counts for your assigned learners." hidden></div>
             <section id="plannerDashboardWidget" class="surface-card planner-dashboard-widget" hidden aria-label="Planner shortcuts">
               <div class="planner-dashboard-intro">
                 <span class="planner-dashboard-icon" aria-hidden="true">▦</span>
@@ -1069,29 +1075,13 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                   <div><p class="admin-hero-school" id="adminHeroSchool"></p><h2>School operations</h2><p id="adminOperationsDate" class="admin-operations-date" role="status">Loading the school day…</p></div>
                 </div>
                 <button class="outline-button" id="adminOperationsRefresh" type="button" aria-label="Refresh school operations" data-preserve-icon-color><span data-ui-icon="refresh"></span><span class="admin-refresh-label">Refresh</span></button>
+                <nav class="admin-workspace-shortcuts" aria-label="School Administrator shortcuts">
+                  <a href="/portal.html?view=students"><span data-ui-icon="graduation"></span>Student records</a>
+                  <a href="/portal.html?view=teachers&amp;section=accounts"><span data-ui-icon="users"></span>Staff accounts</a>
+                  <a href="/portal.html?view=academic"><span data-ui-icon="book"></span>Enrollment</a>
+                  <a href="/portal.html?view=form48Reports"><span data-ui-icon="file-chart"></span>Form 48</a>
+                </nav>
               </header>
-              <nav class="admin-workspace-shortcuts" aria-label="School Administrator shortcuts">
-                <a href="/portal.html?view=students"><span data-ui-icon="graduation"></span>Student records</a>
-                <a href="/portal.html?view=teachers&amp;section=accounts"><span data-ui-icon="users"></span>Staff accounts</a>
-                <a href="/portal.html?view=academic"><span data-ui-icon="book"></span>Enrollment</a>
-                <a href="/portal.html?view=form48Reports"><span data-ui-icon="file-chart"></span>Form 48</a>
-              </nav>
-              <section class="admin-operations-section admin-register-section" aria-labelledby="adminClassHeading">
-                <div class="admin-register-heading">
-                  <div><h3 id="adminClassHeading">Class registers</h3><p id="adminClassSummary" role="status">Checking today’s registers…</p></div>
-                  <a class="admin-register-all admin-operations-item" href="/portal.html?view=classQrMonitor&amp;attendance=SCHEDULED" aria-label="View all scheduled registers"><span>View all</span><span data-ui-icon="arrow"></span></a>
-                </div>
-                <div id="adminRegisterChart" class="admin-register-chart admin-chart-empty">
-                  <div class="admin-register-donut">
-                    <div class="admin-register-total"><strong id="adminScheduledCount">—</strong><span id="adminRegisterChartMetric">scheduled</span></div>
-                  </div>
-                  <div class="admin-register-legend">
-                    <a class="admin-operations-item" data-register-status="finalized" href="/portal.html?view=classQrMonitor&amp;attendance=FINALIZED"><span class="admin-register-dot"></span><span>Finalized</span><strong id="adminFinalizedCount" data-register-count="finalized">—</strong></a>
-                    <a class="admin-operations-item" data-register-status="pending" href="/portal.html?view=classQrMonitor&amp;attendance=PENDING"><span class="admin-register-dot"></span><span>Needs review</span><strong data-register-count="pending">—</strong></a>
-                    <a class="admin-operations-item" data-register-status="upcoming" href="/portal.html?view=classQrMonitor&amp;attendance=NOT_DUE"><span class="admin-register-dot"></span><span>Upcoming or in progress</span><strong id="adminNotDueCount" data-register-count="upcoming">—</strong></a>
-                  </div>
-                </div>
-              </section>
               <section class="admin-operations-section" aria-labelledby="adminFollowupHeading">
                 <div class="admin-queue-heading">
                   <h3 id="adminFollowupHeading">Review queue</h3>
@@ -1118,6 +1108,20 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                   </a>
                 </div>
                 <p id="adminReviewEmpty" role="status" hidden>No verified items need review.</p>
+              </section>
+              <section class="admin-operations-section admin-register-section" aria-labelledby="adminClassHeading">
+                <div class="admin-register-heading">
+                  <div><h3 id="adminClassHeading">Class registers</h3><p id="adminClassSummary" role="status">Checking today’s registers…</p></div>
+                  <a class="admin-register-all admin-operations-item" href="/portal.html?view=classQrMonitor&amp;attendance=SCHEDULED" aria-label="View all scheduled registers"><span>View all</span><span data-ui-icon="arrow"></span></a>
+                </div>
+                <div id="adminRegisterChart" class="admin-register-chart admin-chart-empty">
+                  <div class="admin-register-total"><strong id="adminScheduledCount">—</strong><span id="adminRegisterChartMetric">Scheduled classes</span></div>
+                  <div class="admin-register-legend">
+                    <a class="admin-operations-item" data-register-status="finalized" href="/portal.html?view=classQrMonitor&amp;attendance=FINALIZED"><span>Finalized</span><strong id="adminFinalizedCount" data-register-count="finalized">—</strong><span class="admin-register-progress" aria-hidden="true"><span></span></span></a>
+                    <a class="admin-operations-item" data-register-status="pending" href="/portal.html?view=classQrMonitor&amp;attendance=PENDING"><span>Needs review</span><strong data-register-count="pending">—</strong><span class="admin-register-progress" aria-hidden="true"><span></span></span></a>
+                    <a class="admin-operations-item" data-register-status="upcoming" href="/portal.html?view=classQrMonitor&amp;attendance=NOT_DUE"><span>Upcoming or in progress</span><strong id="adminNotDueCount" data-register-count="upcoming">—</strong><span class="admin-register-progress" aria-hidden="true"><span></span></span></a>
+                  </div>
+                </div>
               </section>
               <div class="admin-operations-enrollment">
                 <a class="admin-operations-item" id="adminEnrollmentLink" href="/portal.html?view=academic&amp;status=ENROLLED">
@@ -1157,6 +1161,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 <article class="dh-command-metric"><span class="dh-metric-icon" aria-hidden="true"><svg class="ax-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18 M8 15h8"/></svg></span><span>Temporary covers</span><strong id="dhTeacherCovers">—</strong><small>Recorded substitute assignments</small></article>
                 <article class="dh-command-metric dh-metric-attention"><span class="dh-metric-icon" aria-hidden="true"><svg class="ax-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10.3 3.5 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.5a2 2 0 0 0-3.4 0Z M12 9v4 M12 17h.01"/></svg></span><span>Classes needing coverage</span><strong id="dhUncoveredClasses">—</strong><small>Today’s classes without an assigned or covering teacher</small><button type="button" class="outline-button compact-button" data-dh-coverage-filter="UNCOVERED">Open uncovered classes</button></article>
               </div>
+              <section class="workspace-insight" id="coverageActivityInsight" data-insight-title="Department coverage today" data-insight-note="Class alerts are scoped to your department."></section>
               <div class="dh-command-columns">
                 <section class="dh-command-panel">
                   <div class="dh-panel-heading"><span class="dh-eyebrow">DAILY PRIORITIES</span><h4>Needs attention</h4><p>Coverage indicators are for follow-up, not automatic absence decisions.</p></div>
@@ -1316,7 +1321,9 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
               <div class="section-toolbar"><div><h3>School branding</h3><p>Name, official emblem and workspace accent.</p></div></div>
               <form id="schoolBrandingForm" class="form-grid" method="post">
                 <div class="field-group"><label for="schoolBrandingName">School name</label><input id="schoolBrandingName" maxlength="200" required></div>
-                <div class="field-group"><label for="schoolBrandColor">Interface accent color</label><input id="schoolBrandColor" type="color" value="#2463a5"><small class="field-hint">Used for buttons, selected navigation, and highlights.</small></div>
+                <div class="field-group"><label for="schoolBrandColor">Navigation color</label>
+                  <div class="school-palette-controls"><input id="schoolBrandColor" type="color" value="#2463a5"><button class="outline-button" id="matchSchoolLogoColor" type="button" disabled>Match logo color</button></div>
+                  <small class="field-hint">Attendigo matches the navigation and module accents to this color.</small></div>
                 <div class="school-identity-logo-row span-2"><div class="school-logo-preview" id="schoolLogoPreview">S</div><div class="school-identity-logo-tools"><label for="schoolLogoFile">Official school logo</label><input id="schoolLogoFile" type="file" accept="image/png,image/jpeg,image/webp"><small class="field-hint">PNG, JPG or WebP. Crop or reposition without changing the emblem’s proportions.</small><div class="school-identity-actions"><button class="outline-button" id="uploadSchoolLogo" type="button">Upload logo</button><button class="outline-button" id="removeSchoolLogo" type="button">Remove logo</button></div></div></div>
                 <div class="form-actions school-identity-save span-2"><button class="primary-button" type="submit">Save school identity</button></div>
               </form>
@@ -1490,20 +1497,27 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 
           <section id="classAttendanceView" class="view-panel" hidden>
             <div id="manualFolio" class="manual-folio" hidden>
- <header class="manual-head"><div><h2>Class Attendance</h2><p>Interactive class register · flip a card to record attendance. Your entries save on this device and sync to school records when connected.</p></div>
+ <header class="manual-head" aria-label="Class and date">
  <div class="manual-controls"><label>Class / Subject<select id="mfPeriod" aria-label="Choose assigned class"></select></label><label>Attendance date<input id="mfDate" type="date" aria-label="Attendance date"></label></div></header>
+ <div class="register-workbench">
+ <aside class="register-summary" aria-labelledby="mfSummaryTitle"><div class="register-summary-header"><div><h3 id="mfSummaryTitle">Session summary</h3><p id="mfSummaryCoverage" role="status"></p></div></div>
+ <ul id="mfStats" class="register-chart" aria-label="Attendance marks"></ul></aside>
+ <div class="register-work">
  <div id="mfSyncStrip" class="manual-sync-strip" aria-live="polite">
    <div class="manual-sync-left"><span id="mfSyncPill" class="manual-sync-pill" data-state="local">Saved on device</span>
    <span id="mfSyncExplanation" class="manual-sync-description">Your draft is on this device; the school server has not yet confirmed changes.</span></div>
    <button type="button" id="mfOpenSyncCenter" class="asc-secondary">Open Sync Center</button>
  </div>
- <div id="mfStats" class="manual-stats" aria-live="polite"></div>
  <div class="manual-roster-options"><label for="mfRosterView">Register view <select id="mfRosterView" aria-label="Attendance learner ordering"><option value="grouped">Grouped by sex</option><option value="alphabetical">Alphabetical list</option></select></label><span id="mfSexSummary" aria-live="polite">Learner counts loading…</span></div>
  <nav class="manual-tabs" aria-label="Attendance sections"><button type="button" data-mf-tab="sheet" aria-selected="true">Attendance Sheet</button><button type="button" data-mf-tab="daily" aria-selected="false">Daily View</button><button type="button" data-mf-tab="record" aria-selected="false">Class Record</button><button type="button" data-mf-tab="history" aria-selected="false">Attendance History</button><button type="button" data-mf-tab="notes" aria-selected="false">Notes</button></nav>
  <div class="manual-book" id="mfBook">
- <section class="manual-page" id="mfSheet"><div class="manual-page-header"><div><h3>Interactive attendance sheet</h3><p>Choose one status per learner. Entries are saved automatically on this device.</p></div></div>
- <div class="manual-toolbar"><label><input id="mfSelectAll" type="checkbox"> Select all learners</label><strong id="mfSelectedCount" aria-live="polite">0 selected</strong><span>Select individual learners or the whole class before applying a batch mark.</span></div>
- <div class="manual-table-wrap" role="region" aria-label="Scrollable learner attendance register" tabindex="0"><table class="manual-table"><thead><tr><th></th><th>Student Name</th><th>Attendance</th><th>Late / Excused</th><th>Notes</th></tr></thead><tbody id="mfRows"></tbody></table></div>
+ <section class="manual-page" id="mfSheet"><div class="manual-page-header"><div><h3>Learner register</h3><p>Marks are drafted on this device as you work.</p></div></div>
+ <div class="register-filters">
+  <label for="mfLearnerSearch">Find a learner<input id="mfLearnerSearch" type="search" placeholder="Search name or student ID" autocomplete="off"></label>
+  <label for="mfMarkFilter">Attendance status<select id="mfMarkFilter"><option value="">All statuses</option><option value="UNMARKED">Unmarked</option><option value="PRESENT">Present</option><option value="LATE">Late</option><option value="ABSENT">Absent</option><option value="EXCUSED">Excused</option></select></label>
+ </div>
+ <div class="manual-toolbar"><label><input id="mfSelectAll" type="checkbox"> Select all shown</label><strong id="mfSelectedCount" role="status">0 selected</strong></div>
+ <div class="register-learner-grid" id="mfRows" aria-label="Learner attendance"></div>
  <div class="manual-quick" aria-label="Batch attendance"><button type="button" class="manual-btn" data-batch="PRESENT">✓ Selected Present</button><button type="button" class="manual-btn" data-batch="LATE">◷ Selected Late</button><button type="button" class="manual-btn" data-batch="ABSENT">✕ Selected Absent</button><button type="button" class="manual-btn" data-batch="EXCUSED">! Selected Excused</button></div></section>
  <section class="manual-page" id="mfRight"><div class="manual-page-header"><h3>Attendance Details</h3><span class="manual-sync-note">Daily summary</span></div><div id="mfDetails"></div><div id="mfTeacherNotesWrap"><label for="mfTeacherNotes"><strong>Dated teacher notes</strong></label>
 <textarea id="mfTeacherNotes" maxlength="2000" placeholder="Teacher observations, reasons for absence, paper-sheet remarks…"></textarea>
@@ -1511,8 +1525,8 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <h4 class="manual-notes-heading">Notes from all dates</h4><div class="manual-notes-filter"><label><input type="checkbox" id="mfShowArchived"> Show archived notes</label></div>
 <div id="mfNotesList" class="manual-notes-list" aria-live="polite"></div></div></section>
  <section class="manual-page" id="mfRecord" hidden></section>
- </div><div class="manual-bottom"><span id="mfFeedback" class="manual-sync-note" role="status" aria-live="polite">Offline-ready attendance. Unsynced marks stay on this device.</span><div class="manual-controls"><button type="button" class="manual-btn primary" id="mfSync" title="Save attendance to school records when online; queue securely when offline">▣ Save Attendance</button><button type="button" class="manual-btn" id="mfFinalize" title="Verify complete attendance and sign off the daily register">✓ Finalize Day</button><span id="mfFinalizationState" class="manual-sync-note" role="status"></span></div></div>
- </div>
+ </div><div class="manual-bottom" id="classRegisterActions"><span id="mfFeedback" class="manual-sync-note" role="status" aria-live="polite">Offline-ready attendance. Unsynced marks stay on this device.</span><div class="manual-controls"><button type="button" class="manual-btn primary" id="mfSync" title="Save attendance to school records when online; queue securely when offline">▣ Save Attendance</button><button type="button" class="manual-btn" id="mfFinalize" title="Verify complete attendance and sign off the daily register">✓ Finalize Day</button><span id="mfFinalizationState" class="manual-sync-note" role="status"></span></div></div>
+ </div></div></div>
             <div id="mfHistoryPanel" class="surface-card section-card" hidden>
 <nav class="manual-history-tabs" aria-label="Attendance history sources"><button type="button" data-mf-history="manual" aria-selected="true">Manual records</button><button type="button" data-mf-history="qr" aria-selected="false">QR records</button><button type="button" data-mf-history="conflicts" aria-selected="false">Conflict review</button></nav><div class="manual-history-folio" id="mfManualHistoryPanel">
 <div class="manual-history-toolbar"><div><h3>Manual Attendance History</h3><p>Dated, teacher-confirmed manual marks. Flip through 10 entries at a time.</p></div>
@@ -1702,6 +1716,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                   <strong>My recorded gate activity</strong>
                   <p id="gateShiftStatus" role="status">Checking your verified scans…</p>
                   <button class="outline-button compact-button" type="button" id="gateShiftQueue">Review device sync</button>
+                  <section class="workspace-insight" id="gateActivityInsight" data-insight-title="Verified movements this shift" data-insight-note="Movement counts include only records accepted from your account."></section>
                 </div>
                 <p id="gateOfflineReadiness" class="scan-setup-description" role="status" hidden></p>
                 <div id="gateScanHelp" class="gate-scan-help" hidden>
@@ -2799,6 +2814,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
             <details><summary>Recent governance audit</summary><ol id="platformHelpAudit"></ol></details>
           </section>
           <p id="platformOverviewStatus" role="status">Checking platform records…</p>
+          <section class="workspace-insight" id="platformSchoolsInsight" data-insight-title="School activation" data-insight-note="Registered schools grouped by current account status."></section>
           <div class="stats-grid platform-stat-grid">
             <article class="stat-card"><span class="stat-top">Registered schools</span><strong id="platformSchoolCount">—</strong><button type="button" class="outline-button compact-button" data-platform-school-filter="all">View all schools</button></article>
             <article class="stat-card"><span class="stat-top">Active schools</span><strong id="platformActiveSchools">—</strong><button type="button" class="outline-button compact-button" data-platform-school-filter="active">View active schools</button></article>
@@ -2996,7 +3012,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/classroom-live-activities.js?v=7" defer></script>
   <script src="/classroom-toolkit.js?v=8" defer></script>
   <script src="/workspace-policy.js?v=4" defer></script>
-  <script src="/portal.js?v=288" defer></script>
+  <script src="/portal.js?v=292" defer></script>
   <script src="/class-qr-monitor.js?v=6" defer></script>
   <script src="/schedule-list-filters.js?v=4" defer></script>
   <script src="/staff-lunch-ui.js?v=11" defer></script>
@@ -3025,7 +3041,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/platform-plans-ui.js?v=9" defer></script>
   <script src="/platform-school-health.js?v=2" defer></script>
   <script src="/planner.js?v=5" defer></script>
-  <script src="/manual-folio.js?v=22" defer></script>
+  <script src="/manual-folio.js?v=23" defer></script>
   <script src="/student-portal-accounts.js?v=11" defer></script>
   <script src="/account-directory.js?v=2" defer></script>
   <script src="/guardian-ui.js?v=8" defer></script>
@@ -3039,7 +3055,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <script src="/attendigo-sidebar-adaptive.js?v=9" defer></script>
   <script src="/attendigo-unified-navigation.js?v=1" defer></script>
 <script src="/attendigo-role-workspaces.js?v=8" defer></script>
-  <script src="/simplified-workspace.js?v=9" defer></script>
+  <script src="/simplified-workspace.js?v=11" defer></script>
 <script defer src="/school-header-responsive.js?v=2"></script>
 <link rel="stylesheet" href="/staff-leave-ui.css?v=9">
 <link rel="stylesheet" href="/leave-approval-inbox.css?v=3">
@@ -3052,7 +3068,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/attendigo-help-topics.js?v=20" defer></script>
   <script src="/attendigo-help-guide.js?v=16" defer></script>
   <script src="/platform-help-center.js?v=2" defer></script>
-<script defer src="/school-memo-banner.js?v=13"></script>
+<script defer src="/school-memo-banner.js?v=14"></script>
 <script defer src="/document-branding.js?v=2"></script>
 <script defer src="/locator-template-library.js?v=2"></script>
 <script defer src="/locator-table-suggest.js?v=2"></script>

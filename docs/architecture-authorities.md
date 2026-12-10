@@ -1,6 +1,8 @@
 # AttendiGo authoritative architecture registry
 
 The staging acceptance workflow uses the existing online sign-in and read-only reliability APIs for each authorized fixture role. Dedicated staging credentials come from the GitHub staging environment. The runner confirms the live revision, Supabase provider, and migration evidence, then exercises the existing signed leases, encrypted snapshots and sign-out revocation. The migration history check reads the existing ledger and never applies or adopts a migration.
+
+With strict migration validation enabled, the designated Render staging service inspects the ledger before the migration runner starts. When the inspection fails, the deployment logs list well-formed unregistered migration filenames, checksums and any matching current SQL files, and startup stops. The approved staging ledger recognizes 11 exact historical filename and checksum pairs matched to Git SQL blobs. It requires each corresponding current migration to be recorded and verifies the affected tables, access grants, indexes, columns, constraints and triggers before the migration runner writes. The runner repeats those checks under its migration lock. This check has no API or offline behavior. Test that unknown entries, mismatched checksums, missing current migrations and schema drift stop the release without rewriting any ledger rows.
 Baseline inspected: production commit de366f913085f5fbd954a3012595a4dd9815c4fd (2026-12-05). Reinspect current code before edits; update this registry when ownership changes. The following supplemental inventory is a source review, not a certification of all workflows.
 
 | Domain | Existing authoritative records / implementation |
@@ -23,6 +25,29 @@ Baseline inspected: production commit de366f913085f5fbd954a3012595a4dd9815c4fd (
 | Offline | existing authorization leases, receipt ledger and sync; unified-offline-first-release-acceptance.md |
 | Interactive help | `help-governance.js`, `help-reviewed-manifest.json`, `help-ai-routes.js`, and the shared `attendigo-help-topics.js` and `attendigo-help-guide.js` |
 | Release and recovery | docs/jhs-release-readiness.md, docs/PRODUCTION-READINESS-AND-RECOVERY.md, scripts/migrate.js, existing CI and Render |
+
+## Portal navigation and dashboard charts
+
+Staff navigation keeps existing role decisions, URLs and route handlers. It groups teaching, planning and grading, personal attendance, requests, and school operations around staff tasks. The current link opens its section, and the existing search and on-screen guide can reveal authorized menu items. The shared visual stylesheet and existing AppDialog keyboard and focus handling apply to dashboards and secondary screens, including cached portal shells.
+
+School navigation uses the saved `schools.brand_color` via the existing school branding and Principal overview responses. The browser computes compatible accents and readable text from that color. Offline shells use branding supplied with their authorized snapshot when available. School Admins with custom branding access can sample a color from their displayed logo into the existing form. The authorized branding save request applies the change school-wide. The sampler does not upload or persist an image.
+
+Module headings and related links reuse the active role's permitted route and view state. Section links focus existing visible controls in the active module, including class registers and history, staff and student records, timetable settings, Form 48, and Principal approvals. Class assignments, enrollment and reporting remain governed by the existing timetable, attendance and school records APIs. Mobile and desktop acceptance covers school colors and contrast, filtered and unavailable sections, copied links, browser history and the original module actions.
+
+The card register projects the same assigned roster and effective marks used by the manual attendance controller. Teacher edits use the existing draft storage, signed offline queue and authenticated save path. Accepted QR marks still prefill unmarked learners. The displayed session summary counts current effective marks, including unsubmitted edits, and uses the separate sync status for confirmation. Batch actions include only explicitly selected learners in the filtered roster. Finalization, reopening, and conflict review remain subject to server validation. The School Admin uses the existing register feed to link each chart bar to the corresponding monitor filter. The Principal uses the authorized overview and class-impact response to put evidence, approvals and trends together.
+
+| Portal | Read-only chart authority and permission |
+|---|---|
+| School Admin | `/api/class-qr/today` provides register status for the signed-in school and retains review links. |
+| Department Head | `/api/admin/teacher-coverage` provides class periods, with chart values scoped to the user's department. |
+| Teacher | `/api/admin/dashboard` provides attendance counts for assigned learners. Pending confirmation does not count as absence. |
+| Gatekeeper | `/api/gate/my-activity` counts accepted movements attributed to the signed-in account. |
+| Principal | `/api/principal/overview` provides verified and pending DTR slot trends for the selected date, period, and authorized department. |
+| Platform Admin | `/api/platform/overview` provides aggregate school status to the authorized platform role. |
+| Parent | `/api/parent/children` provides today's time-ins for approved child relationships only. |
+| Student | `/api/student/attendance` provides accepted events for the signed-in student. The chart shows up to seven recorded dates. |
+
+Charts show when their data was checked and suppress numbers for unavailable sources. Only existing verified parent or student snapshots can supply offline chart values and they are labeled as cached. Live charts reuse the existing request handlers and server authorization. Check empty, offline, stale and failed sources, role access and deep links, unchanged underlying reports, and reduced motion. Verify menus, dialogs and charts on phone, tablet and desktop.
 
 ## Boundaries
 The ECR consumes existing subjects, enrolled learners and teacher assignments; SF9 is a derived report, not an independent grade-entry ledger. Parent snapshots are versioned records with immutable acknowledgment history. Do not create a competing catalog, enrollment workflow or report system. Stable subject references must preserve legacy names, scores, revisions and submitted grades. Historical transfer, schedule deactivation, subject rename and same-named cross-department subjects require explicit compatibility checks. Verify approved program and MAPEH treatment; do not invent curriculum rules. Preserve official grading weights and separate projections.
@@ -262,6 +287,16 @@ The admin presentation starts from the production School Admin workspace. Existi
 The School Administrator dashboard renders the register status breakdown from the existing authenticated `GET /api/class-qr/today` counts for the current Philippine school date. The chart links to the existing Class Attendance Monitoring filters. The dashboard rechecks while open and online, and labels offline, unavailable and empty states. No privileged data is added to the offline cache. Other roles continue to use their existing workspace and permission policies.
 
 The School Administrator module headers and contextual navigation reuse the existing portal destination and entitlement checks. The review queue filters already displayed verified counts in the browser. SMS continues to use its protected standalone settings and message history routes. The visual refresh adds no writes or new authorization paths.
+
+### Shared portal layout and task navigation
+
+The role-aware portal shell still uses `workspace-policy.js`, the verified identity, and the existing entitlement and feature checks. School Admin navigation groups learner records and guardians together and puts staff and access controls together. Department Head Lunch QR management sits under Attendance Management, separate from approval queues and personal requests. These menu changes move existing elements and reuse their destinations. No API contracts, data writes, or server authorization rules change.
+
+The Parent Portal's time-in meter uses the current Philippine school-day counts returned by the existing school- and guardian-scoped `GET /api/parent/children`. The client shows when it checked the live figures and identifies offline snapshots by date. Missing and failed reads withhold the meter. A recorded time-in does not establish daily attendance. The presentation stylesheet applies to online and cached offline shells and does not grant offline access. Verify the existing unauthorized route behavior, subject attendance, verified offline identity, and protected snapshot policy across the release.
+
+Dialogs continue to use the existing `app-dialog.js` focus and dismissal behavior. The shared screen styles apply to the portal shells and workflows without changing printed report layouts. Release checks cover the current-page link, route and visibility parity, mobile controls, keyboard dismissal and focus restoration, reduced motion, and old-to-new service worker asset versions.
+
+The redesigned dashboards place School Administrator shortcuts in the operations header, show the Teacher timetable and check-in actions ahead of the attendance figures, and put the selected child beside the Parent attendance overview on wide screens. These layouts reuse the existing links, selectors, data requests and offline authorities. Verify the first visible actions, responsive reflow, and the existing destination and role checks on each workspace.
 
 ### Enterprise readiness candidate
 

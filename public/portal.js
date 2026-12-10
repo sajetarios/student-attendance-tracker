@@ -265,8 +265,10 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
   }
 
   const schoolAdminAreas = [
-    { name: 'People', icon: 'users', entries: [
-      ['students', 'Student records'], ['studentAccounts', 'Portal accounts'], ['parents', 'Parents & guardians'],
+    { name: 'Learners & families', icon: 'users', entries: [
+      ['students', 'Student records'], ['studentAccounts', 'Portal accounts'], ['parents', 'Parents & guardians']
+    ] },
+    { name: 'Staff & access', icon: 'users', entries: [
       ['teachers&section=directory', 'Directory'], ['teachers&section=accounts', 'Staff accounts'],
       ['teachers&section=permissions', 'Account access'], ['teachers&section=departments', 'Departments']
     ] },
@@ -275,8 +277,9 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     ] },
     { name: 'Attendance & compliance', icon: 'clipboard-check', entries: [
       ['classQrMonitor', 'Class monitoring'], ['offlineScanReviews', 'Offline scans'],
-      ['form48Reports', 'Form 48'], ['myGateAttendance', 'My attendance']
+      ['form48Reports', 'Form 48']
     ] },
+    { name: 'My attendance', icon: 'clock', entries: [['myGateAttendance', 'My attendance']] },
     { name: 'School settings', icon: 'settings', entries: [
       ['schoolBranding', 'School identity'], ['cloudSync', 'Cloud sync']
     ] }
@@ -299,9 +302,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
 
     const current = section ? `${view}&section=${section}` : view;
     const allowed = allowedViewsForUser();
-    const peers = area.name === 'People' && view !== 'teachers'
-      ? area.entries.filter(([url]) => !url.startsWith('teachers&') || url.endsWith('=directory'))
-      : area.name === 'People' ? area.entries.filter(([url]) => url.startsWith('teachers&')) : area.entries;
+    const peers = area.entries;
     const links = peers.filter(([url]) => allowed.includes(url.split('&')[0])).map(([url, label]) => {
       const link = document.createElement('a');
       link.href = '/portal.html?view=' + url;
@@ -319,14 +320,51 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     }
   }
 
+  function renderStaffModule(view, [title, description], platformPanel) {
+    window.AttendigoModuleLayout?.staff(view, platformPanel);
+    const layout = document.querySelector('.portal-layout');
+    const header = $('adminModuleHeader');
+    if (user?.role === 'SCHOOL_ADMIN') {
+      renderSchoolAdminModule(view, title, description);
+      return;
+    }
+    const secondary = !['dashboard', 'platform'].includes(view) && user?.role !== 'GATE_KEEPER';
+    layout.toggleAttribute('data-staff-module', secondary);
+    header.hidden = !secondary;
+    if (!secondary) return;
+    const sidebar = $('sidebar');
+    const active = sidebar.querySelector('.nav-item[aria-current="page"]');
+    const group = active?.closest('.nav-group');
+    $('adminModuleGroup').textContent = group?.querySelector('.nav-group-toggle .nav-label')?.textContent
+      || $('axStaffWorkspaceName')?.textContent || 'Workspace';
+    $('adminModuleTitle').textContent = title;
+    $('adminModuleDescription').textContent = description;
+    $('adminModuleIcon').dataset.uiIcon = active?.querySelector('[data-ui-icon]')?.dataset.uiIcon || 'grid';
+    $('adminModuleRefresh').hidden = true;
+
+    const allowed = allowedViewsForUser();
+    const items = (group || (platformPanel && sidebar))?.querySelectorAll('a.nav-item[data-view]:not([hidden])') || [];
+    const links = [...items].filter(item => allowed.includes(item.dataset.view)).map(item => {
+      const link = document.createElement('a');
+      link.href = item.href;
+      link.textContent = item.querySelector('.nav-label')?.textContent || item.textContent.trim();
+      if (item === active) link.setAttribute('aria-current', 'page');
+      return link;
+    });
+    const linkGroup = $('adminModuleLinks');
+    linkGroup.replaceChildren(...links);
+    linkGroup.hidden = links.length < 2;
+  }
+
   document.addEventListener('attendigo:open-academic', () => {
     if (!allowedViewsForUser().includes('academic')) return;
     renderSchoolAdminModule('academic', 'School years & enrollment', 'Manage school years, learner enrollment, and special programs.');
+    requestAnimationFrame(() => window.AttendigoModuleLayout?.staff('academic'));
   });
 
   function openSchoolAdminLink(event) {
     const link = event.target.closest('a');
-    if (user?.role !== 'SCHOOL_ADMIN' || !link || event.button !== 0 ||
+    if (!user || !link || event.button !== 0 ||
         event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const destination = new URL(link.href);
     if (!allowedViewsForUser().includes(destination.searchParams.get('view'))) return;
@@ -434,7 +472,9 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       $('breadcrumbCurrent').textContent = heading;
       if ($('pageTitle')) $('pageTitle').textContent = heading;
       if ($('pageSubtitle')) $('pageSubtitle').textContent = description;
+      renderStaffModule(view, [heading, description], document.querySelector('#platformWorkspace [data-platform-tab="' + panel + '"]'));
       document.querySelector('.sidebar')?.classList.remove('mobile-open');
+      $('sidebar').classList.remove('open');
       return;
     }
     const allowedViews = allowedViewsForUser();
@@ -539,11 +579,12 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         myGateAttendance: ['My attendance & requests', 'Review your own gate scans and Form 48 entries, or file a personal Official Business request.']
       };
     }
-    const title = view==='lunchQrAdmin'&&role==='DEPARTMENT_HEAD'?['Lunch QR Management','Manage your department QR availability, location, presenter duties and pending scans.']:titles[view] || ['Dashboard', 'Attendance overview.'];
+    const publicModuleTitle = $('sidebar')?.querySelector('[aria-current="page"] .nav-label')?.textContent;
+    const title = view==='lunchQrAdmin'&&role==='DEPARTMENT_HEAD'?['Lunch QR Management','Manage your department QR availability, location, presenter duties and pending scans.']:titles[view] || [publicModuleTitle || 'Workspace', ''];
     $('viewTitle').textContent = title[0];
     $('viewDescription').textContent = title[1];
     $('breadcrumbCurrent').textContent = title[0];
-    renderSchoolAdminModule(view, ...title);
+    renderStaffModule(view, title);
     if (view === 'parents') $('parentsView')?.dispatchEvent(new Event('parent:open'));
     if (view === 'planner') $('plannerView')?.dispatchEvent(new Event('planner:open'));
     if (view === 'officialBusiness') $('officialBusinessView')?.dispatchEvent(new Event('official-business:open'));
@@ -711,7 +752,6 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       $('smsNav').hidden = !enabled;
       $('smsNav').setAttribute('aria-hidden', String(!enabled));
     }
-    if (admin) updateSmsAccessNotice();
     // A group hidden while SMS was restricted must become visible again when re-enabled.
     for (const group of ['operations', 'settings']) {
       const container = $(group + 'NavGroup');
@@ -948,13 +988,13 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if ($('peopleGroupLabel')) $('peopleGroupLabel').textContent =
       departmentHead ? 'My Department' : teacher ? 'Teaching & Classes' : 'Student Records';
     if ($('academicsGroupLabel')) $('academicsGroupLabel').textContent =
-      departmentHead ? 'Schedules & Monitoring' : teacher ? 'Planning' : 'Academic Management';
+      departmentHead ? 'Schedules & Monitoring' : teacher ? 'Planning & Grading' : 'Academic Management';
     if (departmentHead) {
       if ($('studentsNav')) $('studentsNav').querySelector('.nav-label').textContent = 'Department Students';
       if ($('teachersNav')) $('teachersNav').querySelector('.nav-label').textContent = 'Department Teachers';
       if ($('schedulesNav')) $('schedulesNav').querySelector('.nav-label').textContent = 'Department Schedules';
       if ($('sf2Nav')) $('sf2Nav').querySelector('.nav-label').textContent = 'SF2 Monitoring';
-      if ($('officialBusinessNav')) $('officialBusinessNav').querySelector('.nav-label').textContent = 'Department OB Requests';
+      if ($('officialBusinessNav')) $('officialBusinessNav').querySelector('.nav-label').textContent = 'My Official Business Requests';
     } else if (teacher) {
       if ($('studentsNav')) $('studentsNav').querySelector('.nav-label').textContent =
         classAdviser && !subjectTeacher ? 'My Advisory Students' : 'My Students';
@@ -991,11 +1031,13 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       relocate('myGateAttendanceNav', 'personalAttendance');
       relocate('principalSdoRequestsNav', 'requests');
       relocate('requestsApprovalsNav', 'requests');
-      relocate('studentsNav', 'users');
+      relocate('studentsNav', 'people');
+      relocate('parentsNav', 'people');
       // Lunch QR management is no longer an Admin module.
       relocate('form48ReportsNav', 'reports');
       relocate('cloudSyncNav', 'settings');
       relocate('smsNav', 'settings');
+      updateSmsAccessNotice();
       relocate('schoolBrandingNav', 'settings');
       const personalLabel = $('personalAttendanceNavGroup')?.querySelector('.nav-label');
       if (personalLabel) personalLabel.textContent = 'My Account';
@@ -1004,9 +1046,9 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       // event handlers and server-side role/assignment checks.
       relocate('classAttendanceNav', 'people');
       relocate('schedulesNav', 'people');
-      relocate('plannerNav', 'people');
+      relocate('plannerNav', 'academics');
       relocate('classroomToolkitNav', 'people');
-      relocate('ecrNav', 'people');
+      relocate('ecrNav', 'academics');
       relocate('myGateAttendanceNav', 'personalAttendance');
       relocate('officialBusinessNav', 'personalAttendance');
       relocate('teacherLunchQrNav', 'assignedDuties');
@@ -1014,7 +1056,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       if ($('teacherLunchQrNav')) $('teacherLunchQrNav').title = 'Assigned lunch QR presenter';
       relocate('sf2Nav', 'reports');
     } else if (departmentHead) {
-      relocate('lunchQrAdminNav', 'operations');
+      relocate('lunchQrAdminNav', 'attendanceManagement');
       // Keep official personal DTR separate from departmental decisions.
       relocate('myGateAttendanceNav', 'personalAttendance');
       relocate('officialBusinessNav', 'personalAttendance');
@@ -1038,15 +1080,16 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if (academicGroup && !academicGroup.id) academicGroup.id = 'academicNavigationGroup';
     const navigation = document.querySelector('#sidebar .side-nav');
     if (teacher) {
-      orderNavigation(navigation, ['dashboardNav','studentRecordsNavGroup','personalAttendanceNavGroup','assignedDutiesNavGroup','reportsNavGroup','academicNavigationGroup','operationsNavGroup','settingsNavGroup']);
-      orderNavigation($('peopleNavChildren'), ['schedulesNav','classAttendanceNav','ecrNav','classroomToolkitNav','studentsNav','plannerNav','studentAccountsNav']);
+      orderNavigation(navigation, ['dashboardNav','studentRecordsNavGroup','academicNavigationGroup','personalAttendanceNavGroup','assignedDutiesNavGroup','reportsNavGroup','operationsNavGroup','settingsNavGroup']);
+      orderNavigation($('peopleNavChildren'), ['schedulesNav','classAttendanceNav','classroomToolkitNav','studentsNav','studentAccountsNav']);
+      orderNavigation($('academicNavChildren'), ['plannerNav','ecrNav']);
       orderNavigation($('reportsNavChildren'), ['sf2Nav','sf9Nav']);
       orderNavigation($('personalAttendanceNavChildren'), ['myGateAttendanceNav','officialBusinessNav']);
     } else if (departmentHead) {
-      orderNavigation(navigation, ['dashboardNav','studentRecordsNavGroup','operationsNavGroup','personalAttendanceNavGroup','reportsNavGroup','academicNavigationGroup','settingsNavGroup']);
+      orderNavigation(navigation, ['dashboardNav','studentRecordsNavGroup','operationsNavGroup','attendanceManagementNavGroup','personalAttendanceNavGroup','reportsNavGroup','academicNavigationGroup','settingsNavGroup']);
       orderNavigation($('peopleNavChildren'), ['schedulesNav','teachersNav','studentsNav','plannerNav']);
     } else if (admin) {
-      orderNavigation(navigation, ['dashboardNav','academicNavigationGroup','staffNavWrapper','attendanceManagementNavGroup','requestsNavGroup','reportsNavGroup','settingsNavGroup','personalAttendanceNavGroup']);
+      orderNavigation(navigation, ['dashboardNav','academicNavigationGroup','staffNavWrapper','studentRecordsNavGroup','attendanceManagementNavGroup','requestsNavGroup','reportsNavGroup','settingsNavGroup','personalAttendanceNavGroup']);
       orderNavigation($('academicNavChildren'), ['academicAdminNav','schedulesNav']);
     }
     if (navigation) navigation.dataset.axMenuOrganization = 'v55';
@@ -1547,6 +1590,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       chart.querySelector(`[data-register-count="${key}"]`).textContent = status || count.toLocaleString('en-PH');
     }
     $('adminRegisterChartMetric').hidden = Boolean(status);
+
   }
 
   document.addEventListener('attendigo:dashboard-refresh', event => {
@@ -1584,6 +1628,16 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if ($('learnerPresent')) $('learnerPresent').textContent = learner.confirmedPresentToday ?? '—';
     if ($('learnerPending')) $('learnerPending').textContent = learner.pendingConfirmationToday ?? '—';
     if ($('learnerMonthDays')) $('learnerMonthDays').textContent = learner.confirmedLearnerDaysMonth ?? '—';
+    if (isTeacher && $('teacherCheckInInsight')) {
+      $('teacherCheckInInsight').hidden = false;
+      window.AttendigoInsights?.draw('teacherCheckInInsight', {
+        state: schoolWorkspaceOffline() ? 'offline' : data.recentLoadFailed ? 'error' : learner.activeLearners === 0 ? 'empty' : 'ready',
+        rows: [
+          { label: 'Confirmed check-ins', value: learner.confirmedPresentToday, tone: 'positive' },
+          { label: 'Pending confirmation', value: learner.pendingConfirmationToday, tone: 'attention' }
+        ]
+      });
+    }
     if ($('learnerSummaryNote')) {
       $('learnerSummaryNote').textContent = data.recentLoadFailed
         ? 'Class attendance could not be verified. Refresh to retry.'
@@ -1709,6 +1763,13 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         ? String(departmentCoverage.filter(row => departmentCoverageStatuses[filter].includes(row.coverageStatus)).length)
         : '—';
     }
+    window.AttendigoInsights?.draw('coverageActivityInsight', {
+      state: schoolWorkspaceOffline() ? 'offline' : !liveCoverage ? 'error' : !departmentCoverage.length ? 'empty' : 'ready',
+      rows: [
+        { label: 'Uncovered periods', value: departmentCoverage.filter(row => departmentCoverageStatuses.UNCOVERED.includes(row.coverageStatus)).length, tone: 'attention' },
+        { label: 'Check-in alerts', value: departmentCoverage.filter(row => departmentCoverageStatuses.CHECK_IN.includes(row.coverageStatus)).length }
+      ]
+    });
 
   }
 
@@ -6122,6 +6183,7 @@ let teacherActionMenuListenersInstalled = false;
     $('gateShiftSummary').hidden = false;
     if (schoolWorkspaceOffline()) {
       $('gateShiftStatus').textContent = 'Offline · review device sync for captures awaiting verification.';
+      window.AttendigoInsights?.draw('gateActivityInsight', {state: 'offline'});
       return;
     }
     try {
@@ -6129,11 +6191,21 @@ let teacherActionMenuListenersInstalled = false;
       if (request !== gateActivityRequest || schoolWorkspaceOffline()) return;
       if (!Number.isSafeInteger(data.learnerMovements) || !Number.isSafeInteger(data.staffMovements)) throw Error('Invalid gate totals');
       const count = data.learnerMovements + data.staffMovements;
+      window.AttendigoInsights?.draw('gateActivityInsight', {
+        state: count ? 'ready' : 'empty',
+        rows: [
+          { label: 'Learner movements', value: data.learnerMovements, tone: 'positive' },
+          { label: 'Staff movements', value: data.staffMovements }
+        ]
+      });
       $('gateShiftStatus').textContent = data.schoolDate + ' · Philippine time · ' + (count
         ? data.learnerMovements + ' learner movements and ' + data.staffMovements + ' staff movements accepted'
         : 'No accepted movements recorded by your account today');
     } catch {
-      if (request === gateActivityRequest) $('gateShiftStatus').textContent = 'Your verified gate activity is unavailable.';
+      if (request === gateActivityRequest) {
+        $('gateShiftStatus').textContent = 'Your verified gate activity is unavailable.';
+        window.AttendigoInsights?.draw('gateActivityInsight', {state: 'error'});
+      }
     }
   }
   $('gateShiftQueue')?.addEventListener('click', () => $('connectionStatus')?.click());
@@ -6704,6 +6776,7 @@ let teacherActionMenuListenersInstalled = false;
     if ($('schoolBrandColor')) $('schoolBrandColor').value = color;
     const preview = $('schoolLogoPreview');
     if (preview && !data.logoUrl) preview.textContent = name.trim().charAt(0).toUpperCase();
+    if ($('matchSchoolLogoColor')) $('matchSchoolLogoColor').disabled = !data.logoUrl || !preview?.querySelector('img');
   }
 
   async function loadSchoolBranding() {
@@ -6732,6 +6805,7 @@ let teacherActionMenuListenersInstalled = false;
               image.alt = `${data.branding.schoolName} logo`;
               node.replaceChildren(image);
             }
+            $('matchSchoolLogoColor').disabled = false;
             if (previousLogoUrl) URL.revokeObjectURL(previousLogoUrl);
           } catch (error) {
             URL.revokeObjectURL(nextLogoUrl);
@@ -6745,6 +6819,17 @@ let teacherActionMenuListenersInstalled = false;
       $('schoolBrandingFeedback').textContent = error.message;
     }
   }
+
+  $('matchSchoolLogoColor')?.addEventListener('click', () => {
+    if (user?.role !== 'SCHOOL_ADMIN' || !allowedViewsForUser().includes('schoolBranding')) return;
+    let candidate;
+    try {
+      candidate = window.AttendigoPalette?.colorFromLogo($('schoolLogoPreview')?.querySelector('img'));
+    } catch {}
+    const feedback = $('schoolBrandingFeedback');
+    if (candidate) $('schoolBrandColor').value = candidate;
+    feedback.textContent = candidate ? 'Logo color selected. Save school identity to apply it.' : 'No distinct logo color found. Choose a navigation color.';
+  });
 
   $('schoolBrandingForm')?.addEventListener('submit', async event => {
     event.preventDefault();
@@ -7421,6 +7506,7 @@ let teacherActionMenuListenersInstalled = false;
     });
 
     if (user.role === 'SUPER_ADMIN') {
+      document.querySelector('.portal-layout').dataset.attendigoRole = user.role;
       // The online-only platform diagnostics bundle is never loaded by any school role.
       if (!document.querySelector('script[data-platform-reliability]')) {
         const diagnostics = document.createElement('script');
@@ -7720,12 +7806,29 @@ let teacherActionMenuListenersInstalled = false;
     $('platformActiveSchools').textContent=String(overview.overview.activeSchoolCount ?? 'Unavailable');
     $('platformActiveAccounts').textContent=String(overview.overview.activeAccountCount ?? 'Unavailable');
     $('platformQueuedSync').textContent=String(overview.overview.queuedSyncCount ?? 'Unavailable');
+    renderPlatformInsight(overviewResult.value?.overview);
     void loadPlatformStorage();
     $('platformOverviewStatus').textContent = overviewResult.status === 'fulfilled'
       ? 'Platform records checked at ' + new Date().toLocaleTimeString('en-PH', {timeZone:'Asia/Manila',hour:'numeric',minute:'2-digit'}) + ' Philippine time'
       : 'Platform totals are unavailable.';
     platformDirectory = schoolsResult.value?.schools;
     renderPlatformDirectory();
+  }
+
+  async function loadPlatformInsight() {
+    const {overview} = await api('/api/platform/overview');
+    renderPlatformInsight(overview);
+  }
+
+  function renderPlatformInsight(overview) {
+    const {schoolCount, activeSchoolCount} = overview || {};
+    window.AttendigoInsights?.draw('platformSchoolsInsight', {
+      state: !overview ? 'error' : schoolCount === 0 ? 'empty' : 'ready',
+      rows: [
+        { label: 'Active schools', value: activeSchoolCount, tone: 'positive' },
+        { label: 'Inactive schools', value: schoolCount - activeSchoolCount }
+      ]
+    });
   }
 
   function renderPlatformDirectory() {
@@ -10705,6 +10808,17 @@ $('teacherCoverageCard')?.addEventListener('click', event => {
 
   init().then(() => {
     if ($('studentForm') && !$('studentForm').hidden) loadSectionsForGrade($('newGrade').value);
+    const insights = window.AttendigoInsights;
+    if (user?.role === 'TEACHER') {
+      insights?.watch('teacherCheckInInsight', async () => {
+        if (schoolWorkspaceOffline()) return;
+        const data = await api('/api/admin/dashboard');
+        dashboardData = data;
+        renderStats(data);
+      });
+    }
+    if (user?.role === 'GATE_KEEPER') insights?.watch('gateActivityInsight', refreshGateShift);
+    if (user?.role === 'SUPER_ADMIN') insights?.watch('platformSchoolsInsight', loadPlatformInsight);
     if (user?.role === 'DEPARTMENT_HEAD') {
       window.setInterval(() => {
         if (document.visibilityState !== 'visible') return;

@@ -27,7 +27,8 @@
     if (!nav || role === 'GATE_KEEPER' || role === 'PARENT' || role === 'STUDENT') return;
 
     if (role === 'SCHOOL_ADMIN') {
-      label('users', 'User Management');
+      label('people', 'Learners & Families');
+      label('users', 'Staff & Access');
       label('academics', 'Academic Management');
       label('attendanceManagement', 'Attendance Management');
       label('settings', 'School Settings');
@@ -42,7 +43,9 @@
       label('operations', 'Requests & Approvals');
       label('reports', 'Reports');
     } else if (role === 'TEACHER') {
-      move('plannerNav', 'people');
+      move('plannerNav', 'academics');
+      move('ecrNav', 'academics');
+      label('academics', 'Planning & Grading');
       move('teacherLunchQrNav', 'assignedDuties');
       label('people', 'My Classes');
       label('personalAttendance', 'My Attendance');
@@ -62,17 +65,18 @@
     const priority = role === 'SCHOOL_ADMIN'
       ? []
       : role === 'DEPARTMENT_HEAD'
-      ? [$('dashboardNav'), group('people'), group('operations'), group('personalAttendance'), group('reports'), group('academics'), group('settings')]
-      : [$('dashboardNav'), group('people'), group('personalAttendance'), group('assignedDuties'), group('reports'), group('academics'), group('operations'), group('settings')];
+      ? [$('dashboardNav'), group('people'), group('operations'), group('attendanceManagement'), group('personalAttendance'), group('reports'), group('academics'), group('settings')]
+      : [$('dashboardNav'), group('people'), group('academics'), group('personalAttendance'), group('assignedDuties'), group('reports'), group('operations'), group('settings')];
     orderChildren(nav, priority);
     if (role === 'TEACHER') {
       label('people', 'Teaching & Classes');
-      orderChildren(menu('people'), ['schedulesNav','classAttendanceNav','classroomToolkitNav','studentsNav','plannerNav','studentAccountsNav'].map($));
+      orderChildren(menu('people'), ['schedulesNav','classAttendanceNav','classroomToolkitNav','studentsNav','studentAccountsNav'].map($));
+      orderChildren(menu('academics'), [$('plannerNav'), $('ecrNav')]);
     } else if (role === 'DEPARTMENT_HEAD') {
       label('people', 'Department Management');
       orderChildren(menu('people'), ['schedulesNav','teachersNav','studentsNav','plannerNav'].map($));
     } else if (role === 'SCHOOL_ADMIN') {
-      orderChildren(menu('users'), [$('studentsNav')]);
+      orderChildren(menu('people'), [$('studentsNav'), $('parentsNav')]);
     }
     nav.dataset.axMenuOrganization = 'v56';
     // Hide only genuinely empty structural containers. Existing role-based
