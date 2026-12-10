@@ -26,6 +26,23 @@ Baseline inspected: production commit de366f913085f5fbd954a3012595a4dd9815c4fd (
 | Interactive help | `help-governance.js`, `help-reviewed-manifest.json`, `help-ai-routes.js`, and the shared `attendigo-help-topics.js` and `attendigo-help-guide.js` |
 | Release and recovery | docs/jhs-release-readiness.md, docs/PRODUCTION-READINESS-AND-RECOVERY.md, scripts/migrate.js, existing CI and Render |
 
+## Portal navigation and dashboard charts
+
+Staff navigation keeps existing role decisions, URLs and route handlers. It groups teaching, planning and grading, personal attendance, requests, and school operations around staff tasks. The current link opens its section, and the existing search and on-screen guide can reveal authorized menu items. The shared visual stylesheet and existing AppDialog keyboard and focus handling apply to dashboards and secondary screens, including cached portal shells.
+
+| Portal | Read-only chart authority and permission |
+|---|---|
+| School Admin | `/api/class-qr/today` provides register status for the signed-in school and retains review links. |
+| Department Head | `/api/admin/teacher-coverage` provides class periods, with chart values scoped to the user's department. |
+| Teacher | `/api/admin/dashboard` provides attendance counts for assigned learners. Pending confirmation does not count as absence. |
+| Gatekeeper | `/api/gate/my-activity` counts accepted movements attributed to the signed-in account. |
+| Principal | `/api/principal/overview` provides verified and pending DTR slot trends for the selected date, period, and authorized department. |
+| Platform Admin | `/api/platform/overview` provides aggregate school status to the authorized platform role. |
+| Parent | `/api/parent/children` provides today's time-ins for approved child relationships only. |
+| Student | `/api/student/attendance` provides accepted events for the signed-in student. The chart shows up to seven recorded dates. |
+
+Charts show when their data was checked and suppress numbers for unavailable sources. Only existing verified parent or student snapshots can supply offline chart values and they are labeled as cached. Live charts reuse the existing request handlers and server authorization. Check empty, offline, stale and failed sources, role access and deep links, unchanged underlying reports, and reduced motion. Verify menus, dialogs and charts on phone, tablet and desktop.
+
 ## Boundaries
 The ECR consumes existing subjects, enrolled learners and teacher assignments; SF9 is a derived report, not an independent grade-entry ledger. Parent snapshots are versioned records with immutable acknowledgment history. Do not create a competing catalog, enrollment workflow or report system. Stable subject references must preserve legacy names, scores, revisions and submitted grades. Historical transfer, schedule deactivation, subject rename and same-named cross-department subjects require explicit compatibility checks. Verify approved program and MAPEH treatment; do not invent curriculum rules. Preserve official grading weights and separate projections.
 

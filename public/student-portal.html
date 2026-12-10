@@ -51,6 +51,8 @@
   </style>
 <link rel="stylesheet" href="/attendigo-help.css?v=9">
 <link rel="stylesheet" href="/attendigo-portal-layout.css?v=3">
+<script src="/attendigo-insights.js?v=1" defer></script>
+<link rel="stylesheet" href="/attendigo-revamp.css?v=1">
 </head>
 <body class="portal-page student-portal-body">
   <a class="ax-skip-link" href="#studentWelcome">Skip to main content</a>
@@ -75,7 +77,6 @@
         <a href="#studentLiveActivity" data-student-nav="activities">Activities<span class="student-nav-live-dot" hidden aria-hidden="true"></span></a>
         <a href="#studentProfileCard" data-student-nav="profile">Profile</a>
       </nav>
-  <div data-help-dock></div>
 
       <div class="student-security-note" aria-label="Account privacy status">Private account</div>
     </div>
@@ -367,6 +368,7 @@
 
     <div class="student-main-grid student-attendance-workspace">
       <section class="student-card" id="studentAttendanceCard" hidden>
+        <section class="workspace-insight" id="studentActivityInsight" data-insight-title="Your recent check-ins" data-insight-note="Most recent dates with accepted attendance events." hidden></section>
         <div class="student-attendance-head">
           <div>
             <h2>My attendance</h2>
@@ -442,6 +444,7 @@
     </div>
 
     <p class="student-feedback" id="studentPortalFeedback" role="status" aria-live="polite"></p>
+    <div data-help-dock></div>
   </main>
 
   <nav class="student-bottom-nav" id="studentBottomNav" aria-label="Mobile student navigation">
@@ -490,7 +493,7 @@
   <script src="/subject-classification.js?v=1" defer></script>
   <script src="/attendigo-help-topics.js?v=20" defer></script>
   <script src="/attendigo-help-guide.js?v=16" defer></script>
-  <script src="/student-portal.js?v=36" defer></script>
+  <script src="/student-portal.js?v=37" defer></script>
   <script src="/quickplay-student-staging.js?v=4" defer></script>
   <script src="/universal-notifications.js?v=17" defer></script>
   <script defer src="/school-memo-banner.js?v=13"></script>

@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v593-portal-workspaces";
+const CACHE = "attendigo-v594-dashboard-revamp";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -19,6 +19,7 @@ const OFFLINE_REQUIRED = [
   "/offline-lifecycle.js?v=11",
   "/attendigo-experience.css?v=5",
   "/attendigo-portal-layout.css?v=3",
+  "/attendigo-revamp.css?v=1",
   "/attendigo-role-workspaces.js?v=8",
   "/attendigo-signature.css?v=15",
   "/school-weather-widget.js?v=4",
@@ -59,7 +60,9 @@ const SHELL = [
   "/attendigo-workspace-density-theme.css?v=1",
   "/attendigo-unified-workspace.css?v=1",
   "/attendigo-unified-navigation.js?v=1",
-  "/simplified-workspace.js?v=10",
+  "/attendigo-insights.js?v=1",
+  "/attendigo-workspace-navigation.js?v=1",
+  "/simplified-workspace.js?v=11",
   "/simplified-workspace.css?v=6",
   "/school-admin-workspace.css?v=6",
   "/assets/admin-campus.webp?v=1",
@@ -97,13 +100,13 @@ const SHELL = [
   "/flicker-diagnostics.js?v=1",
   "/school-header-responsive.js?v=2",
   "/student-portal-refinement.css?v=5",
-  "/student-portal.js?v=36",
+  "/student-portal.js?v=37",
   "/student-qr-offline.js?v=5",
   "/student-qr-offline.html",
   "/student-qr-offline-page.js?v=5",
   "/vendor/html5-qrcode.min.js",
   "/student-qr-scanner.js?v=8",
-  "/parent-portal.js?v=11",
+  "/parent-portal.js?v=12",
   "/parent-subject.js?v=2",
   "/parent-subject.css?v=1",
   "/parent-push.js?v=4",
@@ -133,7 +136,7 @@ const SHELL = [
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
   "/workspace-policy.js?v=4",
-  "/portal.js?v=288",
+  "/portal.js?v=289",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",
@@ -262,7 +265,7 @@ const SHELL = [
   "/principal-dashboard.js?v=35",
   "/principal-dashboard.js?v=36",
   "/principal-dashboard.js?v=39",
-  "/principal-dashboard.js?v=42",
+  "/principal-dashboard.js?v=43",
   "/principal-trusted-campus.js?v=4",
   "/campus-location-ui.css?v=1",
   "/principal-dashboard.css?v=18",

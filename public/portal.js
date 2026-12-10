@@ -948,7 +948,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if ($('peopleGroupLabel')) $('peopleGroupLabel').textContent =
       departmentHead ? 'My Department' : teacher ? 'Teaching & Classes' : 'Student Records';
     if ($('academicsGroupLabel')) $('academicsGroupLabel').textContent =
-      departmentHead ? 'Schedules & Monitoring' : teacher ? 'Planning' : 'Academic Management';
+      departmentHead ? 'Schedules & Monitoring' : teacher ? 'Planning & Grading' : 'Academic Management';
     if (departmentHead) {
       if ($('studentsNav')) $('studentsNav').querySelector('.nav-label').textContent = 'Department Students';
       if ($('teachersNav')) $('teachersNav').querySelector('.nav-label').textContent = 'Department Teachers';
@@ -1006,9 +1006,9 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       // event handlers and server-side role/assignment checks.
       relocate('classAttendanceNav', 'people');
       relocate('schedulesNav', 'people');
-      relocate('plannerNav', 'people');
+      relocate('plannerNav', 'academics');
       relocate('classroomToolkitNav', 'people');
-      relocate('ecrNav', 'people');
+      relocate('ecrNav', 'academics');
       relocate('myGateAttendanceNav', 'personalAttendance');
       relocate('officialBusinessNav', 'personalAttendance');
       relocate('teacherLunchQrNav', 'assignedDuties');
@@ -1040,8 +1040,9 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if (academicGroup && !academicGroup.id) academicGroup.id = 'academicNavigationGroup';
     const navigation = document.querySelector('#sidebar .side-nav');
     if (teacher) {
-      orderNavigation(navigation, ['dashboardNav','studentRecordsNavGroup','personalAttendanceNavGroup','assignedDutiesNavGroup','reportsNavGroup','academicNavigationGroup','operationsNavGroup','settingsNavGroup']);
-      orderNavigation($('peopleNavChildren'), ['schedulesNav','classAttendanceNav','ecrNav','classroomToolkitNav','studentsNav','plannerNav','studentAccountsNav']);
+      orderNavigation(navigation, ['dashboardNav','studentRecordsNavGroup','academicNavigationGroup','personalAttendanceNavGroup','assignedDutiesNavGroup','reportsNavGroup','operationsNavGroup','settingsNavGroup']);
+      orderNavigation($('peopleNavChildren'), ['schedulesNav','classAttendanceNav','classroomToolkitNav','studentsNav','studentAccountsNav']);
+      orderNavigation($('academicNavChildren'), ['plannerNav','ecrNav']);
       orderNavigation($('reportsNavChildren'), ['sf2Nav','sf9Nav']);
       orderNavigation($('personalAttendanceNavChildren'), ['myGateAttendanceNav','officialBusinessNav']);
     } else if (departmentHead) {
@@ -1549,6 +1550,14 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       chart.querySelector(`[data-register-count="${key}"]`).textContent = status || count.toLocaleString('en-PH');
     }
     $('adminRegisterChartMetric').hidden = Boolean(status);
+    window.AttendigoInsights?.draw('registerActivityInsight', {
+      state: status === 'Offline' ? 'offline' : status ? 'error' : !total ? 'empty' : 'ready',
+      rows: [
+        { label: 'Finalized', value: finalized, tone: 'positive' },
+        { label: 'Needs review', value: pending, tone: 'attention' },
+        { label: 'Upcoming or in progress', value: notDue }
+      ]
+    });
   }
 
   document.addEventListener('attendigo:dashboard-refresh', event => {
@@ -1586,6 +1595,16 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if ($('learnerPresent')) $('learnerPresent').textContent = learner.confirmedPresentToday ?? '—';
     if ($('learnerPending')) $('learnerPending').textContent = learner.pendingConfirmationToday ?? '—';
     if ($('learnerMonthDays')) $('learnerMonthDays').textContent = learner.confirmedLearnerDaysMonth ?? '—';
+    if (isTeacher && $('teacherCheckInInsight')) {
+      $('teacherCheckInInsight').hidden = false;
+      window.AttendigoInsights?.draw('teacherCheckInInsight', {
+        state: schoolWorkspaceOffline() ? 'offline' : data.recentLoadFailed ? 'error' : learner.activeLearners === 0 ? 'empty' : 'ready',
+        rows: [
+          { label: 'Confirmed check-ins', value: learner.confirmedPresentToday, tone: 'positive' },
+          { label: 'Pending confirmation', value: learner.pendingConfirmationToday, tone: 'attention' }
+        ]
+      });
+    }
     if ($('learnerSummaryNote')) {
       $('learnerSummaryNote').textContent = data.recentLoadFailed
         ? 'Class attendance could not be verified. Refresh to retry.'
@@ -1711,6 +1730,13 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         ? String(departmentCoverage.filter(row => departmentCoverageStatuses[filter].includes(row.coverageStatus)).length)
         : '—';
     }
+    window.AttendigoInsights?.draw('coverageActivityInsight', {
+      state: schoolWorkspaceOffline() ? 'offline' : !liveCoverage ? 'error' : !departmentCoverage.length ? 'empty' : 'ready',
+      rows: [
+        { label: 'Uncovered periods', value: departmentCoverage.filter(row => departmentCoverageStatuses.UNCOVERED.includes(row.coverageStatus)).length, tone: 'attention' },
+        { label: 'Check-in alerts', value: departmentCoverage.filter(row => departmentCoverageStatuses.CHECK_IN.includes(row.coverageStatus)).length }
+      ]
+    });
 
   }
 
@@ -6124,6 +6150,7 @@ let teacherActionMenuListenersInstalled = false;
     $('gateShiftSummary').hidden = false;
     if (schoolWorkspaceOffline()) {
       $('gateShiftStatus').textContent = 'Offline · review device sync for captures awaiting verification.';
+      window.AttendigoInsights?.draw('gateActivityInsight', {state: 'offline'});
       return;
     }
     try {
@@ -6131,11 +6158,21 @@ let teacherActionMenuListenersInstalled = false;
       if (request !== gateActivityRequest || schoolWorkspaceOffline()) return;
       if (!Number.isSafeInteger(data.learnerMovements) || !Number.isSafeInteger(data.staffMovements)) throw Error('Invalid gate totals');
       const count = data.learnerMovements + data.staffMovements;
+      window.AttendigoInsights?.draw('gateActivityInsight', {
+        state: count ? 'ready' : 'empty',
+        rows: [
+          { label: 'Learner movements', value: data.learnerMovements, tone: 'positive' },
+          { label: 'Staff movements', value: data.staffMovements }
+        ]
+      });
       $('gateShiftStatus').textContent = data.schoolDate + ' · Philippine time · ' + (count
         ? data.learnerMovements + ' learner movements and ' + data.staffMovements + ' staff movements accepted'
         : 'No accepted movements recorded by your account today');
     } catch {
-      if (request === gateActivityRequest) $('gateShiftStatus').textContent = 'Your verified gate activity is unavailable.';
+      if (request === gateActivityRequest) {
+        $('gateShiftStatus').textContent = 'Your verified gate activity is unavailable.';
+        window.AttendigoInsights?.draw('gateActivityInsight', {state: 'error'});
+      }
     }
   }
   $('gateShiftQueue')?.addEventListener('click', () => $('connectionStatus')?.click());
@@ -7689,12 +7726,29 @@ let teacherActionMenuListenersInstalled = false;
     $('platformActiveSchools').textContent=String(overview.overview.activeSchoolCount ?? 'Unavailable');
     $('platformActiveAccounts').textContent=String(overview.overview.activeAccountCount ?? 'Unavailable');
     $('platformQueuedSync').textContent=String(overview.overview.queuedSyncCount ?? 'Unavailable');
+    renderPlatformInsight(overviewResult.value?.overview);
     void loadPlatformStorage();
     $('platformOverviewStatus').textContent = overviewResult.status === 'fulfilled'
       ? 'Platform records checked at ' + new Date().toLocaleTimeString('en-PH', {timeZone:'Asia/Manila',hour:'numeric',minute:'2-digit'}) + ' Philippine time'
       : 'Platform totals are unavailable.';
     platformDirectory = schoolsResult.value?.schools;
     renderPlatformDirectory();
+  }
+
+  async function loadPlatformInsight() {
+    const {overview} = await api('/api/platform/overview');
+    renderPlatformInsight(overview);
+  }
+
+  function renderPlatformInsight(overview) {
+    const {schoolCount, activeSchoolCount} = overview || {};
+    window.AttendigoInsights?.draw('platformSchoolsInsight', {
+      state: !overview ? 'error' : schoolCount === 0 ? 'empty' : 'ready',
+      rows: [
+        { label: 'Active schools', value: activeSchoolCount, tone: 'positive' },
+        { label: 'Inactive schools', value: schoolCount - activeSchoolCount }
+      ]
+    });
   }
 
   function renderPlatformDirectory() {
@@ -10674,6 +10728,17 @@ $('teacherCoverageCard')?.addEventListener('click', event => {
 
   init().then(() => {
     if ($('studentForm') && !$('studentForm').hidden) loadSectionsForGrade($('newGrade').value);
+    const insights = window.AttendigoInsights;
+    if (user?.role === 'TEACHER') {
+      insights?.watch('teacherCheckInInsight', async () => {
+        if (schoolWorkspaceOffline()) return;
+        const data = await api('/api/admin/dashboard');
+        dashboardData = data;
+        renderStats(data);
+      });
+    }
+    if (user?.role === 'GATE_KEEPER') insights?.watch('gateActivityInsight', refreshGateShift);
+    if (user?.role === 'SUPER_ADMIN') insights?.watch('platformSchoolsInsight', loadPlatformInsight);
     if (user?.role === 'DEPARTMENT_HEAD') {
       window.setInterval(() => {
         if (document.visibilityState !== 'visible') return;

@@ -160,6 +160,11 @@
     $('parentSummaryPeriod').textContent = cached
       ? (hasData ? 'Offline snapshot for ' + dataDate : 'No cached figures for today')
       : (hasData ? 'Checked at ' + checkedAt + ' PHT' : linkedChildren.length ? 'Today’s totals are unavailable' : 'No approved linked children');
+    window.AttendigoInsights?.draw('parentArrivalsInsight', {
+      state: hasData ? (cached ? 'cached' : 'ready') : cached ? 'offline' : linkedChildren.length ? 'error' : 'empty',
+      message: hasData && cached ? 'Offline snapshot for ' + dataDate : undefined,
+      rows: hasData ? linkedChildren.map(child => ({label: child.fullName, value: Number(child.todayTimeIns)})) : []
+    });
   }
 
   async function load(){
@@ -172,6 +177,7 @@
       if(request===childrenRequest){
         showArrivalMetrics();
         $('parentSummaryPeriod').textContent = 'Today’s records could not be refreshed';
+        window.AttendigoInsights?.draw('parentArrivalsInsight', {state: 'error'});
         renderChild();
       }
       throw error;
@@ -284,6 +290,10 @@
     const note=$('parentProfilePhoto').querySelector('.my-photo-copy p');
     if(note)note.textContent='Manage your parent account photo.';
     window.ProfilePhotos?.mountParentStudentRequests(token);
+    window.AttendigoInsights?.watch('parentArrivalsInsight', () => {
+      if ($('refreshButton').disabled || document.activeElement === $('parentChildSelect')) return;
+      return load();
+    });
     await load();
   }
   window.addEventListener('attendigo:connectivity-restored', () => {

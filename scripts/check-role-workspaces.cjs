@@ -42,7 +42,7 @@ const roles={SCHOOL_ADMIN:'School operations',DEPARTMENT_HEAD:'Department priori
      const before=await page.locator('#sidebar .nav-item').evaluateAll(nodes=>nodes.map(n=>[n.id,n.getAttribute('href'),n.hidden]).sort());
      await page.addScriptTag({content:'(()=>{const $=id=>document.getElementById(id);const teacher='+String(role==='TEACHER')+',departmentHead='+String(role==='DEPARTMENT_HEAD')+',admin='+String(role==='SCHOOL_ADMIN')+';'+menuCode+'})();'});
      const first=await page.locator('#sidebar .side-nav > *').evaluateAll(nodes=>nodes.slice(0,3).map(n=>n.id));
-     assert.deepEqual(first,role==='SCHOOL_ADMIN'?['dashboardNav','academicNavigationGroup','staffNavWrapper']:role==='DEPARTMENT_HEAD'?['dashboardNav','studentRecordsNavGroup','operationsNavGroup']:['dashboardNav','studentRecordsNavGroup','personalAttendanceNavGroup']);
+     assert.deepEqual(first,role==='SCHOOL_ADMIN'?['dashboardNav','academicNavigationGroup','staffNavWrapper']:role==='DEPARTMENT_HEAD'?['dashboardNav','studentRecordsNavGroup','operationsNavGroup']:['dashboardNav','studentRecordsNavGroup','academicNavigationGroup']);
      assert.deepEqual(await page.locator('#sidebar .nav-item').evaluateAll(nodes=>nodes.map(n=>[n.id,n.getAttribute('href'),n.hidden]).sort()),before,'menu reordering must preserve every route and hidden state');
     }
     await page.addScriptTag({content:js});
@@ -68,16 +68,17 @@ const roles={SCHOOL_ADMIN:'School operations',DEPARTMENT_HEAD:'Department priori
      await page.evaluate(()=>document.dispatchEvent(new Event('attendigo:portal-ready')));
      await page.waitForFunction(()=>document.querySelector('#sidebar .side-nav')?.dataset.axMenuOrganization==='v56');
      const finalOrder=await page.locator('#sidebar .side-nav > *').evaluateAll(nodes=>nodes.slice(0,3).map(n=>n.id));
-     assert.deepEqual(finalOrder,role==='SCHOOL_ADMIN'?['dashboardNav','academicNavigationGroup','staffNavWrapper']:role==='DEPARTMENT_HEAD'?['dashboardNav','studentRecordsNavGroup','operationsNavGroup']:['dashboardNav','studentRecordsNavGroup','personalAttendanceNavGroup']);
+     assert.deepEqual(finalOrder,role==='SCHOOL_ADMIN'?['dashboardNav','academicNavigationGroup','staffNavWrapper']:role==='DEPARTMENT_HEAD'?['dashboardNav','studentRecordsNavGroup','operationsNavGroup']:['dashboardNav','studentRecordsNavGroup','academicNavigationGroup']);
      assert.equal(await page.locator('#sidebar #academicAdminNav').getAttribute('hidden'),'');
      assert.equal(await page.locator('#simpleNavSearch').count(),1);
     }
-    // Verify the help dock shares the school-colored sidebar on light and dark branding.
+    // Verify the help dock inherits readable sidebar colors across themes.
     await page.evaluate(()=>{const dock=document.createElement('div');dock.className='attendigo-help-dock';dock.innerHTML='<span class="attendigo-help-dock-title">Help &amp; Support</span><button class="attendigo-help-launcher">Ask Attendigo</button>';document.querySelector('#sidebar').append(dock);});
-    for(const [bg,ink] of [['#064324','#ffffff'],['#c8f29b','#101827']]){
-     const help=await page.evaluate(([bg,ink])=>{document.documentElement.style.setProperty('--ap-nav',bg);document.documentElement.style.setProperty('--ap-nav-ink',ink);const dock=document.querySelector('.attendigo-help-dock'),button=dock.querySelector('button');return {dock:getComputedStyle(dock).backgroundColor,button:getComputedStyle(button).backgroundColor,image:getComputedStyle(button).backgroundImage,ink:getComputedStyle(button).color};},[bg,ink]);
-     assert.equal(help.dock,'rgba(0, 0, 0, 0)');assert.equal(help.button,'rgba(0, 0, 0, 0)');assert.equal(help.image,'none');assert.equal(help.ink,ink==='#ffffff'?'rgb(255, 255, 255)':'rgb(16, 24, 39)');
+    for(const [theme,expectedInk] of [['light','rgb(19, 41, 64)'],['dark','rgb(240, 246, 255)']]){
+     const help=await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;const dock=document.querySelector('.attendigo-help-dock'),button=dock.querySelector('button');return {dock:getComputedStyle(dock).backgroundColor,button:getComputedStyle(button).backgroundColor,image:getComputedStyle(button).backgroundImage,ink:getComputedStyle(button).color};},theme);
+     assert.equal(help.dock,'rgba(0, 0, 0, 0)');assert.equal(help.button,'rgba(0, 0, 0, 0)');assert.equal(help.image,'none');assert.equal(help.ink,expectedInk);
     }
+    await page.evaluate(()=>delete document.documentElement.dataset.theme);
     if(role==='TEACHER'){
      // Render the real CTA and teaching hero with all production styles, not just the navigation.
      await page.evaluate(({scan,summary,quick})=>{
@@ -134,8 +135,8 @@ const roles={SCHOOL_ADMIN:'School operations',DEPARTMENT_HEAD:'Department priori
      if(name==='parent-portal.html'){
       // Exercise the real page scope and navigation rather than the bare header.
       await page.evaluate(nav=>{document.body.classList.add('parent-portal-body');const main=document.querySelector('main');main.classList.add('parent-page');main.insertAdjacentHTML('beforeend',nav);document.getElementById('schoolLabel').textContent='Mati National Comprehensive High School';document.getElementById('welcome').textContent='Welcome, Parent';document.documentElement.style.setProperty('--ap-primary','#25744c');document.documentElement.style.setProperty('--ap-primary-ink','#ffffff');},slice(source,'<nav class="ax-page-links"','</nav>'));
-      const state=await page.evaluate(()=>{const h=document.querySelector('.parent-head'),p=h.querySelector('.parent-welcome p'),nav=document.querySelector('.ax-page-links');return {ink:getComputedStyle(p).color,bg:getComputedStyle(h).backgroundColor,navWidth:nav.clientWidth,navScroll:nav.scrollWidth};});
-      assert.equal(state.ink,'rgb(255, 255, 255)');assert.equal(state.bg,'rgb(37, 116, 76)');assert.ok(state.navScroll<=state.navWidth+1,JSON.stringify(state));
+      const state=await page.evaluate(()=>{const h=document.querySelector('.parent-head'),p=h.querySelector('.parent-welcome p'),nav=document.querySelector('.ax-page-links');return {ink:getComputedStyle(p).color,bg:getComputedStyle(h).backgroundImage,navWidth:nav.clientWidth,navScroll:nav.scrollWidth};});
+      assert.equal(state.ink,'rgb(255, 255, 255)');assert.match(state.bg,/linear-gradient/);assert.ok(state.navScroll<=state.navWidth+1,JSON.stringify(state));
       assert.ok(source.indexOf('id="parentOverview"')<source.indexOf('id="parentChildSelect"'));
       assert.ok(source.indexOf('id="subjectAttendance"')<source.indexOf('id="pushNotifications"'));
       assert.ok(source.indexOf('id="pushNotifications"')<source.indexOf('id="parentProfilePhoto"'));

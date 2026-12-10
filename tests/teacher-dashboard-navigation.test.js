@@ -27,9 +27,9 @@ test('teacher navigation keeps existing destinations and introduces accessible p
 
 test('teacher regrouping moves links rather than recreating permission-bearing controls', () => {
   assert.match(js, /teacher \? 'Teaching & Classes'/);
-  assert.match(js, /teacher \? 'Planning'/);
+  assert.match(js, /teacher \? 'Planning & Grading'/);
   for (const [id, destination] of [
-    ['classAttendanceNav', 'people'], ['schedulesNav', 'people'], ['plannerNav', 'people'],
+    ['classAttendanceNav', 'people'], ['schedulesNav', 'people'], ['plannerNav', 'academics'], ['ecrNav', 'academics'],
     ['myGateAttendanceNav', 'personalAttendance'],
     ['officialBusinessNav', 'personalAttendance'],
     ['teacherLunchQrNav', 'assignedDuties'], ['sf2Nav', 'reports']

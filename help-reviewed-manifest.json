@@ -64,7 +64,7 @@
         "public/attendigo-help-topics.js": "ff2620a929ec687daaaf350d2fd550223586d4d0",
         "public/attendigo-unified-navigation.js": "6a1b624f8425207064a6626b87eae2ec877abfee",
         "public/portal.html": "ea4c249fe0e982a0ea86d622696cd0914fde9371",
-        "public/portal.js": "3da41dd7d4691d8b7f4a250132ff593bdde351be",
+        "public/portal.js": "1cc4284055a520e9a01dc1066c88693f8d215ad7",
         "public/workspace-policy.js": "aae513fbad3ea911b79d9aac21ce52b4102a7f4a",
         "role-permissions.js": "78ae6f4dc5c6604cd69d2dbe401eb54eb9fd23b8",
         "sf1-import-routes.js": "13e21db04495f76db6877c58b5a8cd8c54da943c"
@@ -349,7 +349,7 @@
         ],
         [
           "public/portal.js",
-          "0854bb1409615cbc751b3984a96e1541f2269506"
+          "564217447b82a152d78970e4e3b113a86e7d5073"
         ],
         [
           "public/workspace-policy.js",
@@ -562,7 +562,7 @@
         ],
         [
           "public/principal-dashboard.js",
-          "dc1d3832b48d66070b73f7e45f1a56cc50033a8d"
+          "097e6c5c2effe31dfd6b78d12c3e67e4a5a9b3d8"
         ],
         [
           "public/workspace-policy.js",
@@ -709,7 +709,7 @@
         ],
         [
           "public/principal-dashboard.js",
-          "dc1d3832b48d66070b73f7e45f1a56cc50033a8d"
+          "097e6c5c2effe31dfd6b78d12c3e67e4a5a9b3d8"
         ],
         [
           "public/workspace-policy.js",
@@ -1358,7 +1358,7 @@
         ],
         [
           "public/portal.js",
-          "0854bb1409615cbc751b3984a96e1541f2269506"
+          "564217447b82a152d78970e4e3b113a86e7d5073"
         ],
         [
           "public/workspace-policy.js",
@@ -1537,7 +1537,7 @@
         ],
         [
           "public/portal.js",
-          "0854bb1409615cbc751b3984a96e1541f2269506"
+          "564217447b82a152d78970e4e3b113a86e7d5073"
         ],
         [
           "public/workspace-policy.js",
@@ -1700,7 +1700,7 @@
         ],
         [
           "public/portal.js",
-          "0854bb1409615cbc751b3984a96e1541f2269506"
+          "564217447b82a152d78970e4e3b113a86e7d5073"
         ],
         [
           "public/workspace-policy.js",
@@ -1816,7 +1816,7 @@
         ],
         [
           "public/portal.js",
-          "0854bb1409615cbc751b3984a96e1541f2269506"
+          "564217447b82a152d78970e4e3b113a86e7d5073"
         ],
         [
           "public/workspace-policy.js",
@@ -2180,7 +2180,7 @@
         ],
         [
           "public/student-portal.js",
-          "41c7f28646ca93677e9820991f3441e85eb67b43"
+          "8b3a149913240b5886a611b46a258f0ff905db9e"
         ],
         [
           "public/workspace-policy.js",
@@ -2303,7 +2303,7 @@
         ],
         [
           "public/parent-portal.js",
-          "fae1e34b7587c74990a067299e11c64005dbea6d"
+          "46b7202a5bc7df2a8bc11c122938f9abb2f0560a"
         ],
         [
           "public/workspace-policy.js",
@@ -2844,7 +2844,7 @@
         ],
         [
           "public/portal.js",
-          "0854bb1409615cbc751b3984a96e1541f2269506"
+          "564217447b82a152d78970e4e3b113a86e7d5073"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -2999,7 +2999,7 @@
         ],
         [
           "public/portal.js",
-          "0854bb1409615cbc751b3984a96e1541f2269506"
+          "564217447b82a152d78970e4e3b113a86e7d5073"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -3132,7 +3132,7 @@
         ],
         [
           "public/portal.js",
-          "0854bb1409615cbc751b3984a96e1541f2269506"
+          "564217447b82a152d78970e4e3b113a86e7d5073"
         ],
         [
           "public/workspace-policy.js",
@@ -3238,7 +3238,7 @@
         ],
         [
           "public/portal.js",
-          "0854bb1409615cbc751b3984a96e1541f2269506"
+          "564217447b82a152d78970e4e3b113a86e7d5073"
         ],
         [
           "public/workspace-policy.js",
@@ -3533,7 +3533,7 @@
         ],
         [
           "public/portal.js",
-          "0854bb1409615cbc751b3984a96e1541f2269506"
+          "564217447b82a152d78970e4e3b113a86e7d5073"
         ],
         [
           "public/staff-ob-ui.js",
@@ -3715,7 +3715,7 @@
         ],
         [
           "public/portal.js",
-          "0854bb1409615cbc751b3984a96e1541f2269506"
+          "564217447b82a152d78970e4e3b113a86e7d5073"
         ],
         [
           "public/student-portal-accounts.js",
@@ -3836,7 +3836,7 @@
         ],
         [
           "public/portal.js",
-          "0854bb1409615cbc751b3984a96e1541f2269506"
+          "564217447b82a152d78970e4e3b113a86e7d5073"
         ],
         [
           "public/staff-ob-ui.js",
@@ -3952,7 +3952,7 @@
         ],
         [
           "public/portal.js",
-          "0854bb1409615cbc751b3984a96e1541f2269506"
+          "564217447b82a152d78970e4e3b113a86e7d5073"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -4336,7 +4336,7 @@
         ],
         [
           "public/portal.js",
-          "0854bb1409615cbc751b3984a96e1541f2269506"
+          "564217447b82a152d78970e4e3b113a86e7d5073"
         ],
         [
           "public/workspace-policy.js",

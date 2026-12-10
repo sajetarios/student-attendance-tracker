@@ -124,8 +124,12 @@
   $('acceptedClassCheckins').textContent=fmt(m.acceptedClassCheckins);
  }
  function renderTrend(data){
-  const host=$('trendChart');host.replaceChildren();
+  const host=$('trendChart');
   const rows=Array.isArray(data.trends)?data.trends:[];
+  const signature=JSON.stringify([$('reportDate').value,rows]);
+  if(host.dataset.signature===signature && host.childElementCount)return;
+  host.dataset.signature=signature;
+  host.replaceChildren();
   const peak=Math.max(1,...rows.flatMap(r=>[numeric(r.verified),numeric(r.pending)]));
   for(const day of rows){
    const btn=make('button','trend-day');
@@ -2081,6 +2085,9 @@
     const form=$(id);
     if(form)form.querySelectorAll('button[type="submit"]').forEach(b=>{b.disabled=!online;});
    }
+  });
+  window.AttendigoInsights?.watch('trendChart', () => {
+   if (!$('refreshDashboard').disabled && !document.activeElement?.closest('.trend-day')) return load();
   });
   await load();
  }
