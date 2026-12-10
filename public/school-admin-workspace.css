@@ -10,12 +10,14 @@
     --admin-soft: #dfefef;
     --admin-line: #dce6ec;
     --admin-navy: #102744;
-    --ap-nav: color-mix(in srgb, var(--admin-navy), var(--brand, #2460a0) 17%);
-    --ap-nav-ink: #e6f2fc;
     --admin-shadow: 0 8px 24px #1c3b5410;
     --admin-finalized: #198572;
     --admin-review: #bc6819;
     --admin-upcoming: #397bc0;
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"][data-school-admin-brand="default"] {
+    --ap-nav: color-mix(in srgb, var(--admin-navy), var(--brand, #2460a0) 17%);
+    --ap-nav-ink: #e6f2fc;
   }
   html[data-ui-theme="dark"] .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] {
     --admin-canvas: #101b2b;
@@ -40,7 +42,7 @@
     max-width: 1500px;
     padding-inline: clamp(12px, 2.3vw, 30px);
   }
-  html body.portal-page .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #sidebar#sidebar.sidebar {
+  html body.portal-page .portal-layout[data-attendigo-role="SCHOOL_ADMIN"][data-school-admin-brand="default"] #sidebar#sidebar.sidebar {
     background: linear-gradient(165deg, #102744, #102b48 62%, #133b4a) !important;
     border-color: #2d4c60;
   }

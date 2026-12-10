@@ -6681,6 +6681,10 @@ let teacherActionMenuListenersInstalled = false;
     if ($('schoolCodeLabel').textContent !== schoolCode) $('schoolCodeLabel').textContent = schoolCode;
     if ($('sidebarSchoolName').textContent !== name) $('sidebarSchoolName').textContent = name;
     const color = /^#[0-9a-f]{6}$/i.test(data.brandColor || '') ? data.brandColor : '#2463a5';
+    if (user?.role === 'SCHOOL_ADMIN') {
+      document.querySelector('.portal-layout').dataset.schoolAdminBrand =
+        color.toLowerCase() === '#2463a5' ? 'default' : 'custom';
+    }
     document.documentElement.style.setProperty('--brand', color);
     const rgb = color.match(/[0-9a-f]{2}/gi).map(part => parseInt(part, 16));
     const darker = '#' + rgb.map(value => Math.round(value * 0.76).toString(16).padStart(2, '0')).join('');
