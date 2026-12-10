@@ -1,4 +1,5 @@
 'use strict';
+const { assertCachedAsset } = require('./support/asset-contract');
 const { allowedViews } = require('../public/workspace-policy');
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -14,10 +15,9 @@ const sw = read('public/sw.js');
 const portal = read('public/portal.js');
 
 test('All four staff role layouts load without replacing existing navigation controllers', () => {
-  assert.match(html, /href="\/simplified-workspace\.css\?v=5"/);
+  assertCachedAsset(html, sw, 'simplified-workspace.css', { minimumVersion: 6 });
   assert.match(html, /src="\/simplified-workspace\.js\?v=9" defer/);
   assert.match(sw, /"\/simplified-workspace\.js\?v=9"/);
-  assert.match(sw, /"\/simplified-workspace\.css\?v=5"/);
   for (const role of ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'TEACHER', 'SUPER_ADMIN']) {
     assert.match(script, new RegExp(role));
     assert.match(css, new RegExp(role));

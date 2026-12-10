@@ -39,28 +39,63 @@
     building:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 7h2m4 0h2M8 12h2m4 0h2M9 21v-5h6v5"/>',
     arrow:'<path d="M5 12h14m-6-6 6 6-6 6"/>',
     chevron:'<path d="m9 18 6-6-6-6"/>',
+    camera:'<path d="M4 6h4l2-3h4l2 3h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/>',
+    cloud:'<path d="M7 18a5 5 0 1 1 .4-10 6 6 0 0 1 11.4 1.5A4.3 4.3 0 0 1 18 18H7Z"/>',
+    briefcase:'<rect x="3" y="7" width="18" height="14" rx="3"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18m-9-1v3"/>',
+    'file-text':'<path d="M14 2H5v20h14V7Zm0 0v5h5M8 11h8m-8 4h8m-8 4h5"/>',
+    'school-plus':'<path d="M3 21h13M5 21V8l7-5 7 5v5M9 21v-7h5m5 1v6m-3-3h6"/>',
+    'credit-card':'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
+    activity:'<path d="M2 12h5l3-7 4 14 3-7h5"/>',
     'panel-collapse':'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16m7-11-3 3 3 3"/>',
     'panel-expand':'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16m4-11 3 3-3 3"/>'
   };
-  function html(name) { return '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+(paths[name]||paths.calendar)+'</svg>'; }
+  const aliases = { 'layout-dashboard': 'grid', 'shield-check': 'shield' };
+  function html(name) { return '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+(paths[aliases[name] || name] || paths.grid)+'</svg>'; }
   const controls={refreshDashboard:'refresh',refreshButton:'refresh',logoutButton:'logout',platformRefreshButton:'refresh',studentRefresh:'refresh',studentLogout:'logout',showScheduleForm:'plus',scheduleAdjustmentShortcut:'swap',scheduleSettingsShortcut:'settings',saveScheduleButton:'check',backButton:'swap',saveScheduleAdjustment:'check'};
-  const nav={dashboardNav:'grid',studentsNav:'graduation',studentAccountsNav:'id-card',adminStudentAccountsNav:'id-card',teachersNav:'users',parentsNav:'users',requestsApprovalsNav:'clipboard-check',guardianApprovalsNav:'shield',classAttendanceNav:'clipboard-check',sf2Nav:'file-chart',plannerNav:'calendar',schedulesNav:'calendar',academicAdminNav:'book',cloudSyncNav:'swap',smsNav:'mail',schoolBrandingNav:'school'};
-  const views={dashboard:'grid',students:'graduation',studentAccounts:'id-card',teachers:'users',parents:'users',
+  const defaultNav={dashboardNav:'grid',studentsNav:'graduation',studentAccountsNav:'id-card',adminStudentAccountsNav:'id-card',teachersNav:'users',parentsNav:'users',requestsApprovalsNav:'clipboard-check',guardianApprovalsNav:'shield',classAttendanceNav:'clipboard-check',sf2Nav:'file-chart',plannerNav:'calendar',schedulesNav:'calendar',academicAdminNav:'book',cloudSyncNav:'swap',smsNav:'mail',schoolBrandingNav:'school'};
+  const defaultViews={dashboard:'grid',students:'graduation',studentAccounts:'id-card',teachers:'users',parents:'users',
     classAttendance:'clipboard-check',sf2:'file-chart',schedules:'calendar',planner:'calendar',cloudSync:'swap',
     schoolBranding:'school',platform:'shield'};
-  const groups={users:'users',people:'graduation',academics:'book',operations:'settings',reports:'file-chart',settings:'settings'};
-  const staff={staffNavToggle:'users',directory:'id-card',accounts:'users',permissions:'shield',departments:'building'};
+  const defaultGroups={users:'users',people:'graduation',academics:'book',operations:'settings',reports:'file-chart',settings:'settings'};
+  const defaultStaff={staffNavToggle:'users',directory:'id-card',accounts:'users',permissions:'shield',departments:'building'};
+  const nav = {
+    dashboardNav: 'grid', studentsNav: 'graduation', studentAccountsNav: 'id-card',
+    adminStudentAccountsNav: 'id-card', teachersNav: 'users', parentsNav: 'users',
+    requestsApprovalsNav: 'clipboard-check', guardianApprovalsNav: 'shield',
+    academicAdminNav: 'book', principalSdoRequestsNav: 'building', smsNav: 'mail',
+    staffLeaveNav: 'calendar', staffLeaveReviewNav: 'clipboard-check',
+    obDepartmentReviewNav: 'clipboard-check', missingScanHeadNav: 'clock',
+    missingScanPolicyNav: 'settings'
+  };
+  const views = {
+    classAttendance: 'clipboard-check', lunchQrAdmin: 'scan', form48Reports: 'file-chart',
+    teacherLunchQr: 'scan', myGateAttendance: 'clock', officialBusiness: 'briefcase',
+    sf2: 'file-chart', planner: 'calendar', ecr: 'book-user', classroomToolkit: 'briefcase',
+    schedules: 'calendar', cloudSync: 'swap', schoolBranding: 'school',
+    classQrMonitor: 'clipboard-check', offlineScanReviews: 'scan', sf9: 'file-chart'
+  };
+  const groups = {
+    users: 'users', people: 'graduation', academics: 'book', personalAttendance: 'clock',
+    attendanceManagement: 'clock', requests: 'clipboard-check', operations: 'settings',
+    assignedDuties: 'briefcase', reports: 'file-chart', settings: 'settings'
+  };
+  const staff = { directory: 'id-card', accounts: 'users', permissions: 'shield', departments: 'building' };
   const actionIcons={accounts:'users',permissions:'shield',departments:'building'};
   const shortIcons={students:'graduation',teachers:'users',schedules:'calendar',sf2:'report'};
+  function setIcon(host, name) {
+    if (!host || !name || (host.dataset.iconName === name && host.querySelector('.ui-icon'))) return;
+    host.innerHTML = html(name);
+    host.dataset.iconName = name;
+  }
   function render(){
-    document.querySelectorAll('.sidebar .nav-item,.sidebar .nav-group-toggle').forEach(button=>{
-      const glyph=button.querySelector('.nav-icon');
-      const symbol=staff[button.id]||staff[button.dataset.staffSection]||nav[button.id]||views[button.dataset.view]||groups[button.dataset.navGroup];
-      // Replace inconsistent text glyphs and older line art with a single icon vocabulary.
-      if(glyph&&symbol&&glyph.dataset.iconName!==symbol){
-        glyph.innerHTML=html(symbol);
-        glyph.dataset.iconName=symbol;
-      }
+    const admin = Boolean(document.querySelector('.portal-layout[data-attendigo-role="SCHOOL_ADMIN"]'));
+    document.querySelectorAll('.sidebar .nav-item,.sidebar .nav-group-toggle').forEach(item => {
+      const glyph = item.querySelector(':scope > .nav-icon');
+      const name = glyph?.dataset.uiIcon || (admin
+        ? staff[item.dataset.staffSection] || nav[item.id] || views[item.dataset.view] || groups[item.dataset.navGroup]
+        : defaultStaff[item.id] || defaultStaff[item.dataset.staffSection] || defaultNav[item.id] ||
+          defaultViews[item.dataset.view] || defaultGroups[item.dataset.navGroup]);
+      setIcon(glyph, name);
     });
     document.querySelectorAll('.admin-dashboard-action[data-admin-go]').forEach(button=>{
       const icon=button.querySelector('.admin-action-icon');
@@ -76,11 +111,7 @@
       const arrow=button.querySelector(':scope > b');
       if(arrow&&!arrow.querySelector('.ui-icon'))arrow.innerHTML=html('chevron');
     });
-    for(const [id,name] of Object.entries(nav)){
-      const el=document.querySelector('#'+id+' .nav-icon');
-      if(el&&!el.querySelector('.ui-icon'))el.innerHTML=html(name);
-    }
-    document.querySelectorAll('[data-ui-icon]').forEach(el=>{if(!el.querySelector('.ui-icon'))el.innerHTML=html(el.dataset.uiIcon);});
+    document.querySelectorAll('[data-ui-icon]').forEach(el => setIcon(el, el.dataset.uiIcon));
     for(const [id,name] of Object.entries(controls)){
       const el=document.getElementById(id);if(!el)continue;
       if(name==='refresh'){
@@ -96,6 +127,6 @@
     }
   }
   window.DashboardIcons={html,render};
-  function init(){const style=document.createElement('style');style.textContent='#refreshButton::before,#refreshButton::after,#platformRefreshButton::before,#platformRefreshButton::after,#studentRefresh::before,#studentRefresh::after,#refreshDashboard::before,#refreshDashboard::after{content:none!important;display:none!important}';document.head.append(style);render();new MutationObserver(render).observe(document.body,{childList:true,subtree:true});}
+  function init(){const style=document.createElement('style');style.textContent='#refreshButton::before,#refreshButton::after,#platformRefreshButton::before,#platformRefreshButton::after,#studentRefresh::before,#studentRefresh::after,#refreshDashboard::before,#refreshDashboard::after{content:none!important;display:none!important}';document.head.append(style);render();new MutationObserver(render).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['data-ui-icon','data-attendigo-role']});}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
