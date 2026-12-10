@@ -4,7 +4,7 @@ const { performance } = require('node:perf_hooks');
 
 const redemption = '/api/staff-attendance/lunch/redeem';
 const statements = [
-  ['WITH authorized AS MATERIALIZED', 'sessionLookupAndTouch'],
+  ['SELECT us.token_hash AS lookup_hash', 'sessionLookup'],
   ['WITH challenges AS MATERIALIZED', 'challengeAndStaffLocks'],
   ['WITH scan AS MATERIALIZED', 'attendancePolicy'],
   ['WITH input AS (', 'writeAttendance'],

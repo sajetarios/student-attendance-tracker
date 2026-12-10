@@ -105,7 +105,7 @@ function createAuthMiddleware(pool) {
       return new Map(rows.map(row => [row.lookup_hash, row]));
     }, options);
   }
-  function sessionActivity(table) {
+  function sessionActivity(table, batchOptions) {
     const stale = "last_seen_at IS NULL OR last_seen_at < NOW() - INTERVAL '5 minutes'";
     const batch = batchSessionWork(async ids => {
       await pool.query(`WITH due AS (
@@ -114,28 +114,20 @@ function createAuthMiddleware(pool) {
          ORDER BY session_id FOR UPDATE
       )
       UPDATE ${table} s SET last_seen_at=NOW() FROM due WHERE s.session_id=due.session_id`, [ids]);
-    });
+    }, batchOptions);
     return (sessionId, burst) => burst ? batch(sessionId)
       : pool.query(`UPDATE ${table} SET last_seen_at=NOW() WHERE session_id=$1 AND (${stale})`, [sessionId]);
   }
   const schoolSessionBatch = batchLookup(schoolSessionSql(true));
   const studentSessionBatch = batchLookup(studentSessionSql(true));
-  // Lunch redemptions without an outbox owner check can read the current
-  // session and refresh stale activity in one database statement.
-  // Keep excess work in the batching queue so it can share a read when a
-  // connection becomes available instead of queuing many small pool requests.
-  const lunchSessionBatch = batchLookup(`WITH authorized AS MATERIALIZED (
-    ${schoolSessionSql(true)}
-  ), due AS (
-    SELECT s.session_id FROM user_sessions s JOIN authorized a USING (session_id)
-    WHERE a.needs_touch AND (s.last_seen_at IS NULL OR s.last_seen_at < NOW() - INTERVAL '5 minutes')
-    ORDER BY s.session_id FOR UPDATE OF s
-  ), touched AS (
-    UPDATE user_sessions s SET last_seen_at=NOW() FROM due WHERE s.session_id=due.session_id
-  )
-  SELECT * FROM authorized`, { maxSize: 128, delayMs: 9, maxInFlight: 2, maxPending: 2048 });
+  // Read the live session in a bounded batch. A successful Lunch QR scan
+  // refreshes stale session activity in its existing attendance transaction.
+  const lunchSessionBatch = batchLookup(schoolSessionSql(true), {
+    maxSize: 128, delayMs: 9, maxInFlight: 2, maxPending: 2048
+  });
   const touchSchoolSession = sessionActivity('user_sessions');
   const touchStudentSession = sessionActivity('student_sessions');
+  const touchRejectedLunchSession = sessionActivity('user_sessions', { maxInFlight: 1, maxPending: 2048 });
   const staffBrowserToken=req=>{const item=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-attendigo-staff='));return item?item.slice('__Host-attendigo-staff='.length):'';};
   const studentBrowserToken=req=>{const item=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-attendigo-student='));return item?item.slice('__Host-attendigo-student='.length):'';};
   const staffBrowserMismatch=(req)=>{const browser=staffBrowserToken(req),bearer=bearerToken(req);return Boolean(browser&&bearer&&browser!==bearer);};
@@ -183,8 +175,8 @@ function createAuthMiddleware(pool) {
     const tokenHash = hashToken(token);
     try {
       const burst = burstSessionPaths.has(req.path);
-      const touchedWithLookup = req.path === '/api/staff-attendance/lunch/redeem' && expectedOwner === undefined;
-      const schoolRow = touchedWithLookup ? await lunchSessionBatch(tokenHash)
+      const lunchRedemption = req.path === '/api/staff-attendance/lunch/redeem' && expectedOwner === undefined;
+      const schoolRow = lunchRedemption ? await lunchSessionBatch(tokenHash)
         : burst ? await schoolSessionBatch(tokenHash)
           : (await pool.query(schoolSessionSql(false), [tokenHash])).rows[0];
       if (schoolRow) {
@@ -192,11 +184,20 @@ function createAuthMiddleware(pool) {
         if(expectedOwner!==undefined && expectedOwner!==String(row.school_id)+':'+String(row.user_id))return res.status(401).json({error:'Sign in as the owner of these device records.'});
         // The authenticated read uses the database clock. Keep the update's
         // time predicate so concurrent requests cannot both touch the row.
-        if (row.needs_touch && !touchedWithLookup) await touchSchoolSession(row.session_id, burst);
+        if (row.needs_touch && !lunchRedemption) await touchSchoolSession(row.session_id, burst);
+        if (row.needs_touch && lunchRedemption) {
+          // Rejected scans have no ledger transaction to record activity.
+          res.once('finish', () => {
+            if (res.statusCode !== 201) {
+              void touchRejectedLunchSession(row.session_id, true).catch(error => logSecurityError('Lunch session activity update failed:', error));
+            }
+          });
+        }
         req.auth = {
           type: 'SCHOOL_USER',
           principalType: 'SCHOOL',
           sessionId: row.session_id,
+          touchLunchSession: lunchRedemption && row.needs_touch === true,
           mustChangePassword: Boolean(row.must_change_password),
           schoolId: row.school_id,
           userId: row.user_id,

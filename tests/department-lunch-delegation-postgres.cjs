@@ -280,6 +280,11 @@ async function main(){
    assert.match(evidence.rows[0].notes,/PERSONNEL_SUSPENSION/);
    assert.equal(essential.status,201);
    assert.equal(essential.body.status,'VERIFIED','An exempt employee keeps their verified scan during a suspension');
+   const activity=await pool.query(`SELECT count(*)::int AS refreshed FROM user_sessions
+    WHERE school_id=$1 AND token_hash=ANY($2::text[])
+      AND last_seen_at>NOW()-INTERVAL '1 minute'`,
+   [a.school,[hashToken(suspendedTeacher.token),hashToken(essentialTeacher.token)]]);
+   assert.equal(activity.rows[0].refreshed,2,'Both accepted scans commit their session activity before acknowledgement');
   }finally{
    await pool.query('DELETE FROM school_memoranda WHERE school_id=$1 AND memo_id=$2',[a.school,suspension.memo_id]);
   }

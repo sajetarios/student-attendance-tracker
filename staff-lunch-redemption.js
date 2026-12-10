@@ -158,7 +158,7 @@ async function recordScans(client, schoolId, scans) {
   const { rows } = await client.query(`WITH input AS (
       SELECT * FROM jsonb_to_recordset($2::jsonb) AS scanned(
         event_id uuid,user_id uuid,challenge_id uuid,school_date date,slot text,
-        verification text,method text,client_key uuid,notes text,action text,details jsonb
+        verification text,method text,client_key uuid,notes text,action text,details jsonb,activity_session_id uuid
       )
     ), event AS (INSERT INTO staff_attendance_events
       (event_id,school_id,staff_user_id,event_kind,dtr_slot,school_date,occurred_at,
@@ -172,7 +172,16 @@ async function recordScans(client, schoolId, scans) {
       SELECT $1,i.challenge_id,i.user_id,e.event_id FROM event e JOIN input i USING(event_id)),
     audit AS (INSERT INTO staff_attendance_audit
       (school_id,actor_user_id,action,target_type,target_id,details)
-      SELECT $1,i.user_id,i.action,'STAFF_ATTENDANCE_EVENT',e.event_id,i.details FROM event e JOIN input i USING(event_id))
+      SELECT $1,i.user_id,i.action,'STAFF_ATTENDANCE_EVENT',e.event_id,i.details FROM event e JOIN input i USING(event_id)),
+    due_activity AS MATERIALIZED (
+      SELECT s.session_id FROM input i JOIN event e USING(event_id)
+      JOIN user_sessions s ON s.session_id=i.activity_session_id AND s.school_id=$1 AND s.school_user_id=i.user_id
+      WHERE s.principal_type='SCHOOL' AND s.revoked_at IS NULL AND s.expires_at>NOW()
+        AND (s.last_seen_at IS NULL OR s.last_seen_at<NOW()-INTERVAL '5 minutes')
+      ORDER BY s.session_id FOR UPDATE OF s
+    ), activity AS (
+      UPDATE user_sessions s SET last_seen_at=NOW() FROM due_activity d WHERE s.session_id=d.session_id
+    )
     SELECT event_id,occurred_at FROM event`, [schoolId, JSON.stringify(scans)]);
   return new Map(rows.map(row => [row.event_id, row.occurred_at]));
 }
@@ -181,6 +190,7 @@ function scanRecord(request, challenge, presence, reasons) {
   const needsReview = reasons.length > 0;
   return {
     event_id: randomUUID(), user_id: request.userId, challenge_id: request.challengeId,
+    activity_session_id: request.activitySessionId,
     school_date: challenge.school_date, slot: challenge.dtr_slot,
     verification: needsReview ? 'PENDING_VERIFICATION' : 'VERIFIED',
     method: needsReview ? null : 'ROTATING_QR', client_key: randomUUID(),
