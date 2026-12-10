@@ -182,6 +182,10 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
     }
   });
 
+  // Share simultaneous reads of identical school context. Each request still
+  // authenticates independently and loads its account-scoped snapshot.
+  const pendingSchoolContexts = new Map();
+
   // Role-scoped minimum-necessary read-only offline snapshot for all seven school roles.
   app.get('/api/offline/snapshot', authenticateSchoolClient, async (req, res) => {
     res.set('Cache-Control', 'no-store, private');
@@ -233,11 +237,17 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                   ) memo
                 ), '[]'::json) AS "activeMemoranda"` : ''}
          FROM schools s WHERE s.school_id=$1 AND s.active=TRUE LIMIT 1`;
-      const schoolContext = await pool.query(schoolContextSql(true), [actor.schoolId, today, audience]).catch(error => {
-        // Core scheduling remains available when an older schema lacks the optional memorandum projection.
-        if (!['42P01', '42703', '42501'].includes(error.code)) throw error;
-        return pool.query(schoolContextSql(false), [actor.schoolId, today]);
-      });
+      const contextKey = JSON.stringify([actor.schoolId, today, audience]);
+      let contextRequest = pendingSchoolContexts.get(contextKey);
+      if (!contextRequest) {
+        contextRequest = pool.query(schoolContextSql(true), [actor.schoolId, today, audience]).catch(error => {
+          // Core scheduling remains available on older schemas without the memorandum projection.
+          if (!['42P01', '42703', '42501'].includes(error.code)) throw error;
+          return pool.query(schoolContextSql(false), [actor.schoolId, today]);
+        }).finally(() => pendingSchoolContexts.delete(contextKey));
+        pendingSchoolContexts.set(contextKey, contextRequest);
+      }
+      const schoolContext = await contextRequest;
       if (!schoolContext.rowCount) return res.status(403).json({ error: 'School account is inactive.' });
       const { calendarException, operatingDays, activeMemoranda = [], ...school } = schoolContext.rows[0];
       const todayWeekday = dayOfWeek(today);

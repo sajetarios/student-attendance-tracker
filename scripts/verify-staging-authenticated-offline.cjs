@@ -182,7 +182,7 @@ async function main() {
         assert.equal(policy.topicRevisions[moduleId], helpTopics.topicRevisions[moduleId]);
         const [entry, firstControl] = helpTopics.tourPlan(moduleId, role);
         assert.ok(firstControl?.selector, 'The guide must highlight a module control');
-        await page.locator('#attendigoHelpScreenLauncher').click({ timeout: 15000 });
+        await page.locator('#attendigoHelpTourEntry').click({ timeout: 15000 });
         await page.locator(`.ah-tour-choice[data-tour-topic="${moduleId}"]`).click({ timeout: 15000 });
         await counter.waitFor({ state: 'visible', timeout: 15000 });
         if ((await counter.textContent())?.startsWith('Step 1 ')) {

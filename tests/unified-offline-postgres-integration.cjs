@@ -683,11 +683,14 @@ async function main() {
     const cpuBefore = process.cpuUsage();
     let probeQueries = 0;
     let sessionTouchQueries = 0;
+    let schoolContextQueries = 0;
     let peakConnections = 0;
     const query = pool.query.bind(pool);
     pool.query = (...args) => {
-      if (args[0] === 'SELECT 1') probeQueries++;
-      if (/^UPDATE (?:user_sessions|student_sessions) SET last_seen_at/.test(args[0])) sessionTouchQueries++;
+      const sql = typeof args[0] === 'string' ? args[0] : args[0]?.text || '';
+      if (sql === 'SELECT 1') probeQueries++;
+      if (sql.includes('AS "calendarException"') && sql.includes('FROM schools s WHERE')) schoolContextQueries++;
+      if (/^UPDATE (?:user_sessions|student_sessions) SET last_seen_at/.test(sql)) sessionTouchQueries++;
       peakConnections = Math.max(peakConnections, pool.totalCount);
       return query(...args);
     };
@@ -756,6 +759,8 @@ async function main() {
 
     await Promise.all(loadTasks);
     assert.equal(sessionTouchQueries, 0, 'recent sessions avoid redundant activity updates during reconnect');
+    assert.ok(schoolContextQueries > 0 && schoolContextQueries < latencies.snapshot.length,
+      'concurrent snapshots should share school context reads without serving a cached result');
     const loadElapsedMs = Math.round(performance.now() - loadStart);
     const cpuDelta = process.cpuUsage(cpuBefore);
     function percentiles(samples) {
@@ -793,6 +798,7 @@ async function main() {
       loadElapsedMs,
       poolMax,
       probeQueries,
+      schoolContextQueries,
       peakConnections,
       ...percentiles(Object.values(latencies).flat()),
       latencyByOperationMs: Object.fromEntries(Object.entries(latencies).map(([operation, samples]) =>
