@@ -16,8 +16,7 @@ const portal = read('public/portal.js');
 
 test('All four staff role layouts load without replacing existing navigation controllers', () => {
   assertCachedAsset(html, sw, 'simplified-workspace.css', { minimumVersion: 6 });
-  assert.match(html, /src="\/simplified-workspace\.js\?v=9" defer/);
-  assert.match(sw, /"\/simplified-workspace\.js\?v=9"/);
+  assertCachedAsset(html, sw, 'simplified-workspace.js', { minimumVersion: 10 });
   for (const role of ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'TEACHER', 'SUPER_ADMIN']) {
     assert.match(script, new RegExp(role));
     assert.match(css, new RegExp(role));
@@ -38,7 +37,7 @@ test('School Administrator retains all authorized links, including advanced mana
   for (const section of ['directory','accounts','permissions','departments']) {
     assert.match(html, new RegExp('data-staff-section="' + section + '"'));
   }
-  assert.match(portal, /relocate\('studentsNav', 'users'\)/);
+  assert.match(portal, /relocate\('studentsNav', 'people'\)/);
   assert.match(portal, /relocate\('requestsApprovalsNav', 'requests'\)/);
   assert.match(portal, /relocate\('cloudSyncNav', 'settings'\)/);
   assert.match(html, /id="attendanceManagementNavChildren"[\s\S]*?id="offlineScanReviewsNav"/);

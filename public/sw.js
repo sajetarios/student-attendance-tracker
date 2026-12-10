@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v590-batch-release-assurance";
+const CACHE = "attendigo-v591-portal-workspaces";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -18,6 +18,7 @@ const OFFLINE_REQUIRED = [
   "/offline-provisioning.js?v=2",
   "/offline-lifecycle.js?v=11",
   "/attendigo-experience.css?v=5",
+  "/attendigo-portal-layout.css?v=1",
   "/attendigo-role-workspaces.js?v=8",
   "/attendigo-signature.css?v=15",
   "/school-weather-widget.js?v=4",
@@ -58,7 +59,7 @@ const SHELL = [
   "/attendigo-workspace-density-theme.css?v=1",
   "/attendigo-unified-workspace.css?v=1",
   "/attendigo-unified-navigation.js?v=1",
-  "/simplified-workspace.js?v=9",
+  "/simplified-workspace.js?v=10",
   "/simplified-workspace.css?v=6",
   "/school-admin-workspace.css?v=6",
   "/assets/admin-campus.webp?v=1",
@@ -102,7 +103,7 @@ const SHELL = [
   "/student-qr-offline-page.js?v=5",
   "/vendor/html5-qrcode.min.js",
   "/student-qr-scanner.js?v=8",
-  "/parent-portal.js?v=10",
+  "/parent-portal.js?v=11",
   "/parent-subject.js?v=2",
   "/parent-subject.css?v=1",
   "/parent-push.js?v=4",
@@ -132,7 +133,7 @@ const SHELL = [
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
   "/workspace-policy.js?v=4",
-  "/portal.js?v=286",
+  "/portal.js?v=287",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",

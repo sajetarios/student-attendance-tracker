@@ -40,6 +40,7 @@ test('shared PWA install keeps required offline tools ready with bounded network
   const nativeShell = [
     '/offline-dashboard.html',
     '/offline-dashboard-shell.css?v=2',
+    assertCachedAsset(fs.readFileSync(path.join(publicDir, 'offline-dashboard.html'), 'utf8'), worker, 'attendigo-portal-layout.css', {minimumVersion:1}),
     '/offline-dashboard-policy.js?v=1',
     '/offline-lease-crypto.js?v=1',
     '/offline-authorization-store.js?v=1',

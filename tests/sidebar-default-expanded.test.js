@@ -35,7 +35,6 @@ test('Desktop and mobile menus are independent, not a one-at-a-time accordion', 
 
 test('The new scripts are both versioned in the portal and PWA shell', () => {
   assertCachedAsset(html,worker,'portal.js',{minimumVersion:235});
-  assert.match(html, /src="\/simplified-workspace\.js\?v=9" defer/);
-  assert.ok(worker.includes('"/simplified-workspace.js?v=9"'));
+  assertCachedAsset(html,worker,'simplified-workspace.js',{minimumVersion:10});
   assertCacheRevisionAtLeast(worker,311);
 });

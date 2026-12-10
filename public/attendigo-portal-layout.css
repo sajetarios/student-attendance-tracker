@@ -1,0 +1,208 @@
+/* Shared portal surfaces. Screen-only so report printing keeps its own layout. */
+@media screen {
+  :root {
+    --portal-canvas: var(--ag-bg, #eef4f7);
+    --portal-panel: var(--ag-surface, #fff);
+    --portal-ink: var(--ag-reading, #16304c);
+    --portal-line: var(--ag-border, #cbdce5);
+    --portal-accent: var(--ap-primary, #135d78);
+    --portal-on-accent: var(--ap-primary-ink, #fff);
+    --portal-radius: 18px;
+    --portal-gutter: clamp(14px, 3vw, 36px);
+  }
+
+  html:is([data-theme="dark"], [data-ui-theme="dark"]) {
+    --portal-canvas: var(--ag-bg, #111e30);
+    --portal-panel: var(--ag-surface, #182a40);
+    --portal-ink: var(--ag-reading, #eaf3ff);
+    --portal-line: var(--ag-border, #3b5169);
+  }
+
+  :is(.main-area, .student-page, .parent-page, .principal-content) {
+    background-color: var(--portal-canvas);
+  }
+
+  :is(.student-page, .parent-page) {
+    padding-inline: var(--portal-gutter);
+  }
+
+  :is(.parent-head, .student-header, .platform-welcome, .hero, .ax-workspace-intro, .admin-operations-hero, .admin-module-header) {
+    border-radius: var(--portal-radius);
+    border-inline-start: 5px solid var(--portal-accent);
+    overflow-wrap: anywhere;
+  }
+
+  :is(.parent-head, .student-header, .platform-welcome, .principal-content > .hero) {
+    position: relative;
+    isolation: isolate;
+    background: var(--portal-panel);
+    color: var(--portal-ink);
+    padding: clamp(18px, 3.5vw, 40px);
+  }
+
+  :is(.parent-head, .student-header, .platform-welcome, .principal-content > .hero)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    background: radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--portal-accent) 14%, transparent), transparent 64%);
+  }
+
+  :is(.parent-head, .student-header, .platform-welcome, .principal-content > .hero) :is(h1, h2, p) {
+    color: var(--portal-ink);
+  }
+
+  :is(.parent-head, .student-header, .platform-welcome, .principal-content > .hero) :is(h1, h2) {
+    font-size: clamp(1.6rem, 2.8vw, 2.6rem);
+    line-height: 1.12;
+    letter-spacing: -.035em;
+  }
+
+  :is(.view-panel > .section-card, .student-card, .parent-card, .principal-content .metric-card, .platform-stat-grid .stat-card) {
+    border-radius: var(--portal-radius);
+    border-color: var(--portal-line);
+  }
+
+  :is(.parent-summary-grid .student-profile-item, .student-summary-item, .platform-stat-grid .stat-card, .department-overview .stat-card) {
+    border-block-start: 3px solid var(--portal-accent);
+  }
+
+  #sidebar .nav-group:has(.nav-item[aria-current="page"]) > .nav-group-toggle .nav-label {
+    text-decoration: underline;
+    text-underline-offset: .28em;
+  }
+
+  :is(.section-toolbar, .form-actions, .toolbar-actions, .action-row, .filter-actions) {
+    flex-wrap: wrap;
+    min-inline-size: 0;
+    gap: 8px 12px;
+  }
+
+  :is(.field-group, .app-dialog-field, .form-actions, .table-scroll) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  :is(.field-group, .app-dialog-field) :is(input, select, textarea) {
+    box-sizing: border-box;
+    max-inline-size: 100%;
+    min-inline-size: 0;
+  }
+
+  :is(.section-toolbar, .form-actions, .toolbar-actions, .action-row, .filter-actions) > :is(button, a) {
+    max-inline-size: 100%;
+    min-block-size: 44px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .table-scroll { overflow-x: auto; }
+  .table-scroll:focus-visible { outline-offset: -2px; }
+
+  .app-dialog-card {
+    border-radius: var(--portal-radius);
+    border-block-start: 4px solid var(--portal-accent);
+    scroll-padding-block: 16px 76px;
+  }
+
+  .app-dialog-actions {
+    gap: 8px;
+  }
+
+  .app-dialog-actions .app-dialog-button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .parent-arrival-meter {
+    display: block;
+    inline-size: 100%;
+    block-size: .65rem;
+    margin-block-start: .4rem;
+    border: 0;
+    border-radius: 999px;
+    overflow: hidden;
+    appearance: none;
+    background: var(--portal-line);
+  }
+
+  .parent-arrival-meter[hidden] { display: none; }
+  .parent-arrival-meter::-webkit-progress-bar { background: var(--portal-line); }
+  .parent-arrival-meter::-webkit-progress-value { background: var(--portal-accent); }
+  .parent-arrival-meter::-moz-progress-bar { background: var(--portal-accent); }
+
+  .content-wrap > .school-heading,
+  #schoolWorkspace > .view-heading,
+  .student-page > .student-card > .student-card-heading {
+    padding-block-end: 12px;
+    border-block-end: 1px solid var(--portal-line);
+  }
+
+  #main .principal-content > .hero :is(.eyebrow, .hero-meta, .hero-right span, .hero-right small) {
+    color: var(--portal-ink);
+  }
+
+  #main .principal-content > .hero .hero-right {
+    background: color-mix(in srgb, var(--portal-accent) 8%, var(--portal-panel));
+    border-color: var(--portal-line);
+  }
+
+  .parent-page #parentOverview {
+    display: grid;
+    gap: 12px;
+  }
+
+  .parent-page #parentOverview > :is(h2, p) { margin-block: 0; }
+  .parent-page #parentOverview > a { justify-self: start; }
+
+  .parent-page #parentOverview .parent-summary-grid {
+    gap: 12px;
+  }
+
+  .portal-layout[data-attendigo-role="GATE_KEEPER"] #studentsView > .surface-card {
+    max-inline-size: 860px;
+    margin-inline: auto;
+  }
+
+  .login-page .login-panel {
+    box-shadow: 0 18px 52px rgb(20 43 69 / 13%);
+    border-radius: var(--portal-radius);
+  }
+
+  .login-page .login-panel-inner {
+    padding-inline: clamp(16px, 4vw, 38px);
+  }
+
+  #studentsView [data-ax-gate-workspace] {
+    border-block-start: 4px solid var(--portal-accent);
+    border-radius: var(--portal-radius);
+  }
+
+  .side-nav .nav-group-toggle .nav-label {
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 670px) {
+    :is(.parent-head, .student-header) {
+      align-items: start;
+    }
+
+    :is(.section-toolbar, .action-row, .form-actions) > * {
+      min-inline-size: 0;
+      max-inline-size: 100%;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :is(.primary-button, .outline-button, .app-dialog-button, .refresh-button):not(:disabled) {
+      transition: translate 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+    }
+
+    :is(.primary-button, .outline-button, .app-dialog-button, .refresh-button):not(:disabled):active {
+      translate: 0 1px;
+    }
+  }
+}

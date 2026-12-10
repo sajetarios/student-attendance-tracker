@@ -144,13 +144,22 @@
     arrivalsCached=cached;
     const hasData = arrivalsDate === todayInManila() && linkedChildren.length > 0 &&
       linkedChildren.every(child => (cached||child.schoolDate===arrivalsDate) && Number.isSafeInteger(Number(child.todayTimeIns)) && child.todayTimeIns != null);
+    const arrivals = hasData ? linkedChildren.filter(child => Number(child.todayTimeIns) > 0).length : null;
+    const meter = $('parentArrivalProgress');
+    meter.hidden = !hasData;
+    if (hasData) {
+      meter.max = linkedChildren.length;
+      meter.value = arrivals;
+    } else {
+      meter.removeAttribute('value');
+    }
     $('parentTodayTimeIns').textContent = hasData
       ? String(linkedChildren.reduce((sum, child) => sum + Number(child.todayTimeIns), 0)) : '—';
-    $('parentChildrenArrived').textContent = hasData
-      ? linkedChildren.filter(child => Number(child.todayTimeIns) > 0).length+' of '+linkedChildren.length : '—';
+    $('parentChildrenArrived').textContent = hasData ? arrivals + ' of ' + linkedChildren.length : '—';
+    const checkedAt = new Intl.DateTimeFormat('en-PH', {timeZone:'Asia/Manila', hour:'numeric', minute:'2-digit'}).format(new Date());
     $('parentSummaryPeriod').textContent = cached
-      ? (hasData ? 'Cached for ' + dataDate + ' · Philippine time' : 'No cached figures for today')
-      : (hasData ? 'Today · Philippine time' : linkedChildren.length ? 'Today’s totals are unavailable' : 'No approved linked children');
+      ? (hasData ? 'Offline snapshot for ' + dataDate : 'No cached figures for today')
+      : (hasData ? 'Checked at ' + checkedAt + ' PHT' : linkedChildren.length ? 'Today’s totals are unavailable' : 'No approved linked children');
   }
 
   async function load(){
@@ -160,7 +169,11 @@
       data=await api('/api/parent/children');
       if(!Array.isArray(data.children))throw Error('Linked children could not be verified.');
     }catch(error){
-      if(request===childrenRequest){showArrivalMetrics();renderChild();}
+      if(request===childrenRequest){
+        showArrivalMetrics();
+        $('parentSummaryPeriod').textContent = 'Today’s records could not be refreshed';
+        renderChild();
+      }
       throw error;
     }
     if(request!==childrenRequest)return;

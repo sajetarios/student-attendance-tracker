@@ -265,8 +265,10 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
   }
 
   const schoolAdminAreas = [
-    { name: 'People', icon: 'users', entries: [
-      ['students', 'Student records'], ['studentAccounts', 'Portal accounts'], ['parents', 'Parents & guardians'],
+    { name: 'Learners & families', icon: 'users', entries: [
+      ['students', 'Student records'], ['studentAccounts', 'Portal accounts'], ['parents', 'Parents & guardians']
+    ] },
+    { name: 'Staff & access', icon: 'users', entries: [
       ['teachers&section=directory', 'Directory'], ['teachers&section=accounts', 'Staff accounts'],
       ['teachers&section=permissions', 'Account access'], ['teachers&section=departments', 'Departments']
     ] },
@@ -275,8 +277,9 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     ] },
     { name: 'Attendance & compliance', icon: 'clipboard-check', entries: [
       ['classQrMonitor', 'Class monitoring'], ['offlineScanReviews', 'Offline scans'],
-      ['form48Reports', 'Form 48'], ['myGateAttendance', 'My attendance']
+      ['form48Reports', 'Form 48']
     ] },
+    { name: 'My attendance', icon: 'clock', entries: [['myGateAttendance', 'My attendance']] },
     { name: 'School settings', icon: 'settings', entries: [
       ['schoolBranding', 'School identity'], ['cloudSync', 'Cloud sync']
     ] }
@@ -299,9 +302,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
 
     const current = section ? `${view}&section=${section}` : view;
     const allowed = allowedViewsForUser();
-    const peers = area.name === 'People' && view !== 'teachers'
-      ? area.entries.filter(([url]) => !url.startsWith('teachers&') || url.endsWith('=directory'))
-      : area.name === 'People' ? area.entries.filter(([url]) => url.startsWith('teachers&')) : area.entries;
+    const peers = area.entries;
     const links = peers.filter(([url]) => allowed.includes(url.split('&')[0])).map(([url, label]) => {
       const link = document.createElement('a');
       link.href = '/portal.html?view=' + url;
@@ -954,7 +955,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       if ($('teachersNav')) $('teachersNav').querySelector('.nav-label').textContent = 'Department Teachers';
       if ($('schedulesNav')) $('schedulesNav').querySelector('.nav-label').textContent = 'Department Schedules';
       if ($('sf2Nav')) $('sf2Nav').querySelector('.nav-label').textContent = 'SF2 Monitoring';
-      if ($('officialBusinessNav')) $('officialBusinessNav').querySelector('.nav-label').textContent = 'Department OB Requests';
+      if ($('officialBusinessNav')) $('officialBusinessNav').querySelector('.nav-label').textContent = 'My Official Business Requests';
     } else if (teacher) {
       if ($('studentsNav')) $('studentsNav').querySelector('.nav-label').textContent =
         classAdviser && !subjectTeacher ? 'My Advisory Students' : 'My Students';
@@ -991,7 +992,8 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       relocate('myGateAttendanceNav', 'personalAttendance');
       relocate('principalSdoRequestsNav', 'requests');
       relocate('requestsApprovalsNav', 'requests');
-      relocate('studentsNav', 'users');
+      relocate('studentsNav', 'people');
+      relocate('parentsNav', 'people');
       // Lunch QR management is no longer an Admin module.
       relocate('form48ReportsNav', 'reports');
       relocate('cloudSyncNav', 'settings');
@@ -1014,7 +1016,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       if ($('teacherLunchQrNav')) $('teacherLunchQrNav').title = 'Assigned lunch QR presenter';
       relocate('sf2Nav', 'reports');
     } else if (departmentHead) {
-      relocate('lunchQrAdminNav', 'operations');
+      relocate('lunchQrAdminNav', 'attendanceManagement');
       // Keep official personal DTR separate from departmental decisions.
       relocate('myGateAttendanceNav', 'personalAttendance');
       relocate('officialBusinessNav', 'personalAttendance');
@@ -1043,10 +1045,10 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       orderNavigation($('reportsNavChildren'), ['sf2Nav','sf9Nav']);
       orderNavigation($('personalAttendanceNavChildren'), ['myGateAttendanceNav','officialBusinessNav']);
     } else if (departmentHead) {
-      orderNavigation(navigation, ['dashboardNav','studentRecordsNavGroup','operationsNavGroup','personalAttendanceNavGroup','reportsNavGroup','academicNavigationGroup','settingsNavGroup']);
+      orderNavigation(navigation, ['dashboardNav','studentRecordsNavGroup','operationsNavGroup','attendanceManagementNavGroup','personalAttendanceNavGroup','reportsNavGroup','academicNavigationGroup','settingsNavGroup']);
       orderNavigation($('peopleNavChildren'), ['schedulesNav','teachersNav','studentsNav','plannerNav']);
     } else if (admin) {
-      orderNavigation(navigation, ['dashboardNav','academicNavigationGroup','staffNavWrapper','attendanceManagementNavGroup','requestsNavGroup','reportsNavGroup','settingsNavGroup','personalAttendanceNavGroup']);
+      orderNavigation(navigation, ['dashboardNav','academicNavigationGroup','staffNavWrapper','studentRecordsNavGroup','attendanceManagementNavGroup','requestsNavGroup','reportsNavGroup','settingsNavGroup','personalAttendanceNavGroup']);
       orderNavigation($('academicNavChildren'), ['academicAdminNav','schedulesNav']);
     }
     if (navigation) navigation.dataset.axMenuOrganization = 'v55';
