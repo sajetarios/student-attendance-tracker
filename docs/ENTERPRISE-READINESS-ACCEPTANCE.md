@@ -35,3 +35,28 @@ The Lunch QR follow-up removes the repeat lookup of locked challenges and evalua
 ## Legacy Render recovery
 
 The [legacy archive run](https://github.com/sajetarios/student-attendance-tracker/actions/runs/48594515538) verified the encrypted object by independent download and restored it in isolated PostgreSQL 18. The restored database matched the source across 92 tables, 1,208 constraints and 73 migrations. Read-only reconciliation found records retained only in the archive. Their operational disposition still requires review.
+
+## Coordinated production release
+
+The live baseline for this follow-up is `23c10678d2c2e8059bbffa6edc9ba6c14d838117`. On December 10, the public health probe verified database reachability, offline signing, five authentication boundaries and byte-for-byte service-worker parity. The production service uses Render Free, which can suspend an idle instance. [Live deployment](https://dashboard.render.com/web/srv-dbq25k6k1f9s73dd36i0/deploys/dep-dcdfvt8473hc73e6j590) · [Render Free limits](https://render.com/docs/free#spinning-down-on-idle)
+
+| Enhancement | Evidence and outstanding acceptance |
+| --- | --- |
+| Legacy encrypted backup | Independent download and isolated PostgreSQL 18 restore passed. [Archive run](https://github.com/sajetarios/student-attendance-tracker/actions/runs/48594515538) |
+| Legacy historical reconciliation | Aggregate comparison identified archive-only records. The records owner must decide which records to retain only in the archive and which require reviewed mapping to the current system. |
+| Lunch QR optimization | Live. Exact-revision cold trials measured 377, 494 and 438 ms p95 with 1,000 verified and uniquely committed scans per trial. [Lunch QR CI](https://github.com/sajetarios/student-attendance-tracker/actions/runs/48625221938/job/149433990141) |
+| Production-scale performance | Render returned no Lunch QR request-count or latency samples for the observed post-deploy window. Representative combined traffic, service capacity and database saturation remain unverified. |
+| Reconnect optimization | The existing local 300-request fixture on disposable PostgreSQL 16 measured 224.1 ms p95 with a 12-connection limit, no duplicates and no losses. Preserve this scope when comparing with the earlier four-connection results. |
+| Privileged MFA | Enrolled factors are enforced. A coordinated rollout needs a named operator, key custody, verified enrollment and tested emergency access before broader enforcement. |
+| Security hardening | Exact-revision role, tenancy and dependency checks passed. Confirm production configuration, staged CSP and rollout controls against the approved security scope. |
+| Independent security assessment | Requires evidence from the independent reviewer. |
+| Predictive intelligence | Existing attendance and SARDO rules require approved reference outcomes or labeled cases to validate predictions. |
+| Substitute recommendations | The candidate prioritizes already-eligible staff with a current assignment to the same catalog subject when reviewing leave coverage. Verify the full reviewer journey and separate Official Business workflow. |
+| Automated recovery | Existing bounded retries and health alerts run. Validate recovery actions from representative faults and confirm incident ownership. |
+| Help Intelligence | Run the role-scoped catalog and versioned guide checks for the candidate. Complete the outstanding workflow reviews with their authorized roles. |
+| Physical devices | Requires real iPhone, iPad and Android camera, location, offline restart and queued-work upgrade evidence. |
+| Academic policy | Requires approved policy, effective dates and reference workbooks for grading, attendance, and official reports. |
+| Accessibility | Full WCAG 2.2 AA acceptance requires manual keyboard and assistive-technology evidence for the complete role journeys. |
+| Disaster recovery | The live revision's encrypted backup passed independent readback and isolated restore. The restored ledger matched 126 current migrations with zero pending. Full provider recovery, operator custody and measured service RTO/RPO still need evidence. [Current revision drill](https://github.com/sajetarios/student-attendance-tracker/actions/runs/48635804816) |
+| Always-on hosting | Render reports Free. The paid plan needs an approved budget and measured capacity. |
+| Formal readiness | Apply the criteria above to the release evidence. The historical 76.95% and CI pass rate are distinct measures. |

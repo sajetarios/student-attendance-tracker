@@ -24,6 +24,8 @@ Baseline inspected: production commit de366f913085f5fbd954a3012595a4dd9815c4fd (
 | Interactive help | `help-governance.js`, `help-reviewed-manifest.json`, `help-ai-routes.js`, and the shared `attendigo-help-topics.js` and `attendigo-help-guide.js` |
 | Release and recovery | docs/jhs-release-readiness.md, docs/PRODUCTION-READINESS-AND-RECOVERY.md, scripts/migrate.js, existing CI and Render |
 
+The online staff leave coverage preview flags eligible substitutes with a current teaching assignment to the affected class's linked subject in the same school and department. It uses the existing catalog ID and dated timetable assignments. The preview presents those teachers first. The existing reviewer permission, availability checks, explicit offer and teacher acceptance govern every assignment. Regression coverage should verify subject matches, missing catalog links, department isolation, and an availability change between preview and assignment.
+
 ## Boundaries
 The ECR consumes existing subjects, enrolled learners and teacher assignments; SF9 is a derived report, not an independent grade-entry ledger. Parent snapshots are versioned records with immutable acknowledgment history. Do not create a competing catalog, enrollment workflow or report system. Stable subject references must preserve legacy names, scores, revisions and submitted grades. Historical transfer, schedule deactivation, subject rename and same-named cross-department subjects require explicit compatibility checks. Verify approved program and MAPEH treatment; do not invent curriculum rules. Preserve official grading weights and separate projections.
 
