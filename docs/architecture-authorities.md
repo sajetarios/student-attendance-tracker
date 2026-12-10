@@ -54,6 +54,11 @@ Treat these as release gates, not as a claim that all are implemented or tested.
 - The verified offline Help policy remains bounded by the signed identity lease and matching topic versions. Highlighting a control neither queues a write nor authorizes an offline transaction. Certified leave credits are maintained by authorized personnel outside Attendigo.
 - Regression coverage checks reviewed controls, advisory and department boundaries, and the independent timetable and assignment route fingerprints. Verify both highlighted controls and actual authorized writes during staging acceptance.
 
+### Online Lunch QR redemption
+
+- `POST /api/staff-attendance/lunch/redeem` derives staff identity and department from the current school session. The existing slot lock precedes the tenant-scoped duplicate and settings read. Campus validation and leave reconciliation use the existing records and locks. The verified event, redemption and audit commit before the response.
+- A database connection error returns a temporary service failure. A connection whose rollback fails is discarded. The offline queue and signed grants have their own existing reconciliation workflow. Regression coverage exercises unavailable connections, concurrent duplicates, school and campus denial, leave conflicts and exact event, redemption and audit totals under load. The approved presenter and self-service Help guides were reviewed against this route change.
+
 ### Privileged authenticator enrollment and recovery
 
 - The existing school and platform login endpoints issue sessions only after the enrolled factor is accepted. Migration 125 adds encrypted authenticator state to the existing user records and a version marker to existing sessions. Both account guards and `/api/auth/me` require the active version. Student and Parent permission boundaries remain their existing account types.

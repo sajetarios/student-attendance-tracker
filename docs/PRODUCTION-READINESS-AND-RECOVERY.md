@@ -66,6 +66,15 @@ After restoration, confirm: migration count, school/learner and staff totals, DT
 
 The repository CI runs a synthetic backup+restore against an isolated PostgreSQL 16/17 service and contains no production records.
 
+### Legacy Render export before expiry
+
+Render reports `student-tracker-db` on Free PostgreSQL 18.7 with expiry at 07:56:48 UTC on 11 December 2026. Run the existing archive command from an authorized backup host with PostgreSQL 18 client tools. Bind the Render external connection as `DATABASE_URL`, select `ATTENDIGO_PRIMARY_DATABASE=render`, and set `PGSSLROOTCERT` to a trusted CA bundle usable for the Render hostname. Supply a separate protected archive object, its signed PUT and GET URLs, and `ATTENDIGO_BACKUP_KEY_BASE64` through approved secret storage. Keep the archive scope and key custody distinct from the daily Supabase backup.
+
+1. Run `node scripts/verified-database-backup.js backup <private-encrypted-archive>` and record the capture time and encrypted-object ID. Keep the object private.
+2. Retrieve and verify the encrypted bytes using `node scripts/verified-database-backup.js readback <private-encrypted-archive> <independent-download>` with the scoped signed GET URL.
+3. Bind an empty, isolated PostgreSQL 18 target in `ATTENDIGO_RESTORE_TEST_DATABASE_URL` and run `node scripts/verified-database-backup.js restore-test <independent-download>`. Use the full schema restore for Render. Keep credentials and real database records out of logs and chat.
+4. Compare catalog objects, migration filenames and checksums, aggregate table counts, constraints and application integrity with the source and its archive scope. Record UTC timestamps, verified digest, safe totals and discrepancies. If source activity changes between snapshot and counts, record that timing before drawing a conclusion. Record elapsed retrieval and restore time independently of production service recovery.
+
 ## 4. SF2 document durability
 
 From migration 072 onward, new official SF2 submissions store the complete XLSX as `sf2_submissions.file_bytes`, the size and a SHA-256 integrity checksum in the same transaction. New downloads re-check the checksum before returning a workbook. This no longer depends on Render's temporary filesystem.

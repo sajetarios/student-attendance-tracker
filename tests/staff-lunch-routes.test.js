@@ -65,23 +65,24 @@ test('redeem uses transaction, tenant-bound challenge lookup and constant-time t
  assert.match(src,/error.code==='23505'/);
 });
 
-function redemptionFixture({role='TEACHER',school='school-a',tokenValid=true,duplicate=false,expired=false,leaveSession=null}={}){
+function redemptionFixture({role='TEACHER',school='school-a',tokenValid=true,duplicate=false,expired=false,leaveSession=null,poolUnavailable=false}={}){
  const {createLunchChallenge}=require('../staff-lunch-challenge');
  const {manilaDate}=require('../staff-lunch-routes');
  const challenge=createLunchChallenge({slot:'AM_OUT'});
  const challengeId='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
  const queries=[],routes=new Map();
- const pool={async connect(){return {async query(sql,params){
+ const pool={async connect(){
+  if(poolUnavailable)throw new Error('Connection pool unavailable');
+  return {async query(sql,params){
   queries.push({sql,params});
   if(sql.trimStart().startsWith('SELECT c.challenge_id,c.dtr_slot'))return {rowCount:expired?0:1,rows:expired?[]:[{
    challenge_id:challengeId,dtr_slot:'AM_OUT',school_date:manilaDate(),challenge_hash:challenge.challengeHash,
    issued_at:challenge.issuedAt,expires_at:challenge.expiresAt,revoked_at:null,
    presenter_user_id:'presenter-a',presenter_role:'TEACHER',department_id:'cccccccc-cccc-4ccc-accc-cccccccccccc'
   }]};
-  if(sql.includes('SELECT verification_status FROM staff_attendance_events'))return {
-    rowCount:duplicate?1:0,rows:duplicate?[{verification_status:'VERIFIED'}]:[]};
-  if(sql.includes('setting_key=ANY($2::text[])'))return {
-    rowCount:1,rows:[{setting_key:params[1][1],setting_value:{latitude:9,longitude:125,radiusMeters:120}}]};
+  if(sql.includes('AS existing_status'))return {rowCount:1,rows:[{
+   existing_status:duplicate?'VERIFIED':null,config:null,point:{latitude:9,longitude:125,radiusMeters:120}
+  }]};
   if(sql.includes('AS review_status'))return {rowCount:1,rows:[{leave_session:leaveSession,on_ob:false,closed:false,suspended:false,review_status:null}]};
   if(sql.includes('SELECT leave_session AS session'))return {rowCount:1,rows:[{session:leaveSession,start:'13:00',end:'17:00'}]};
   if(sql.includes('SELECT to_char(COALESCE($4::timestamptz,NOW())'))return {rowCount:1,rows:[{date:manilaDate(),time:'11:55',blocked:false}]};
@@ -126,6 +127,15 @@ test('redemption rejects student and invalid challenge IDs without database acce
  invalid.req.body.challengeId='invalid';
  assert.equal((await execute(invalid)).code,400);
  assert.equal(invalid.queries.length,0);
+});
+
+test('redemption returns a retryable failure when the database pool is unavailable',async()=>{
+ const f=redemptionFixture({poolUnavailable:true});
+ const res=await execute(f);
+ assert.equal(res.code,503);
+ assert.equal(res.headers['Cache-Control'],'no-store, private');
+ assert.deepEqual(res.body,{error:'Unable to verify lunch attendance.'});
+ assert.equal(f.queries.length,0);
 });
 
 test('database insert rechecks challenge validity against database clock to prevent expiry race',async()=>{

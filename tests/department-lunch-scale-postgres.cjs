@@ -13,6 +13,9 @@ const dbUrl=process.env.DATABASE_URL;
 assert.ok(dbUrl && new URL(dbUrl).pathname==='/school_attendance_test','Refusing load test outside disposable school_attendance_test');
 const poolMax=Number(process.env.ATTENDIGO_LUNCH_TEST_POOL_MAX||24);
 assert.ok(Number.isInteger(poolMax)&&poolMax>0,'Provide a positive pool size');
+const departmentCounts=(process.env.ATTENDIGO_LUNCH_TEST_DEPARTMENT_COUNTS||'10,50,100').split(',').map(Number);
+assert.ok(departmentCounts.every(count=>Number.isInteger(count)&&count>=3&&count<=100),
+ 'Provide between 3 and 100 departments per disposable trial');
 const pool=new Pool({connectionString:dbUrl,max:poolMax,connectionTimeoutMillis:30000});
 const position=(lat=9,lon=125)=>({latitude:lat,longitude:lon,accuracyMeters:10,capturedAt:Date.now()});
 function stats(values){
@@ -31,7 +34,7 @@ async function main(){
   return {status:r.status,body:await r.json(),ms:performance.now()-start};
  }
  try{
-  for(const count of [10,50,100]){
+  for(const count of departmentCounts){
    const school=randomUUID(),suffix=school.slice(0,8),deps=[],users=[],sessions=[],assignments=[],settings=[];
    await pool.query('INSERT INTO schools(school_id,school_code,school_name) VALUES($1,$2,$3)',[school,'SCALE_'+suffix,'Synthetic isolated scale '+count]);
    for(let i=0;i<count;i++){
@@ -74,16 +77,23 @@ async function main(){
    assert.equal(cross.status,403,'Cross-campus redemption must be denied');
    const overlap=await call('/redeem',{challengeId:issued[0].body.challengeId,token:issued[0].body.token,location:position(deps[2].latitude,deps[2].longitude)},deps[2].staff[0].token);
    assert.equal(overlap.status,403,'Overlapping geofence must not grant cross-department access');
-   const results=await Promise.all(deps.flatMap((d,i)=>d.staff.map(u=>call('/redeem',{challengeId:issued[i].body.challengeId,token:issued[i].body.token,location:position(d.latitude,d.longitude)},u.token))));
+   let peakPoolWaiters=0;
+   const samplePool=setInterval(()=>{peakPoolWaiters=Math.max(peakPoolWaiters,pool.waitingCount);},10);
+   const results=await Promise.all(deps.flatMap((d,i)=>d.staff.map(u=>call('/redeem',{challengeId:issued[i].body.challengeId,token:issued[i].body.token,location:position(d.latitude,d.longitude)},u.token))))
+    .finally(()=>clearInterval(samplePool));
    const verified=results.filter(r=>r.status===201&&r.body.status==='VERIFIED').length;
-   console.log(JSON.stringify({departments:count,presenters:count,poolMax,concurrentRedemptions:count*10,verified,issuanceLatency:stats(issued.map(x=>x.ms)),redemptionLatency:stats(results.map(x=>x.ms)),failures:results.filter(r=>r.status!==201||r.body.status!=='VERIFIED').slice(0,3)}));
    assert.equal(verified,count*10,'All valid redemptions must be verified within existing QR rules');
    const duplicates=await pool.query(`SELECT count(*)::int AS n FROM (
      SELECT staff_user_id,school_date,dtr_slot FROM staff_attendance_events WHERE school_id=$1 AND verification_status='VERIFIED'
      GROUP BY staff_user_id,school_date,dtr_slot HAVING count(*)>1) x`,[school]);
    assert.equal(duplicates.rows[0].n,0);
-   const total=await pool.query("SELECT count(*)::int AS n FROM staff_attendance_events WHERE school_id=$1 AND verification_status='VERIFIED'",[school]);
-   assert.equal(total.rows[0].n,count*10);
+   const {rows:[committed]}=await pool.query(`SELECT
+    (SELECT count(*)::int FROM staff_attendance_events WHERE school_id=$1 AND verification_status='VERIFIED') AS events,
+    (SELECT count(*)::int FROM staff_attendance_challenge_redemptions WHERE school_id=$1) AS redemptions,
+    (SELECT count(*)::int FROM staff_attendance_audit WHERE school_id=$1 AND action='LUNCH_DTR_VERIFIED') AS audits`,[school]);
+   assert.deepEqual(committed,{events:count*10,redemptions:count*10,audits:count*10});
+   console.log(JSON.stringify({departments:count,poolMax,peakPoolWaiters,concurrentRedemptions:count*10,verified,committed,
+    issuanceLatency:stats(issued.map(x=>x.ms)),redemptionLatency:stats(results.map(x=>x.ms))}));
   }
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await pool.end();}
 }
