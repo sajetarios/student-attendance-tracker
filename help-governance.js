@@ -140,6 +140,44 @@ function anchorsValid(topic){
 }
 
 const WORKFLOW_CONTRACTS={
+  'section': {
+    files: ['public/portal.js', 'student-management-routes.js'],
+    dynamic: {}
+  },
+  'schedule': {
+    files: ['public/schedule-workspace-ui.js', 'public/timetable-grid.js', 'server.js'],
+    dynamic: {}
+  },
+  'teacher-assignment': {
+    files: ['public/schedule-workspace-ui.js', 'server.js'],
+    dynamic: {
+      scheduleAssignmentShortcut: 'public/schedule-workspace-ui.js',
+      teacherAssignmentOverlay: 'public/schedule-workspace-ui.js',
+      teacherAssignmentClose: 'public/schedule-workspace-ui.js',
+      teacherAssignmentClasses: 'public/schedule-workspace-ui.js',
+      teacherAssignmentTeacher: 'public/schedule-workspace-ui.js',
+      teacherAssignmentSave: 'public/schedule-workspace-ui.js'
+    }
+  },
+  'guardian': {
+    files: ['public/guardian-ui.js', 'guardian-routes.js'],
+    dynamic: {
+      guardianStudentDialog: 'public/guardian-ui.js',
+      guardianDialogClose: 'public/guardian-ui.js',
+      guardianContacts: 'public/guardian-ui.js',
+      guardianRequestTab: 'public/guardian-ui.js',
+      guardianChangeForm: 'public/guardian-ui.js'
+    }
+  },
+  'leave-credits': {
+    files: ['public/staff-leave-ui.js', 'staff-leave-routes.js'],
+    dynamic: {
+      staffLeaveNav: 'public/staff-leave-ui.js',
+      staffLeaveDialog: 'public/staff-leave-ui.js',
+      leaveClose: 'public/staff-leave-ui.js',
+      leaveBody: 'public/staff-leave-ui.js'
+    }
+  },
   'form48-admin': {
     files: ['public/form48-report.js', 'public/form48-bulk-ui.js', 'staff-gate-dtr-routes.js', 'form48-review-routes.js'],
     dynamic: {}

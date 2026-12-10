@@ -36,8 +36,7 @@
     }catch{clearPolicyCache();}
   }
   function canTourTopic(topic){
-    return Boolean(topic?.roles.includes(user?.role)&&
-      !(['sf1-import','teacher-sf9-report'].includes(topic.id)&&user.role==='TEACHER'&&!user.teacherDesignations?.includes('CLASS_ADVISER')));
+    return library.availableTo(topic,user);
   }
   const presenting = () => Boolean(document.fullscreenElement || document.querySelector('.ctk-classroom'));
   const visible = element => Boolean(element?.isConnected && !element.closest('[hidden],[inert],[aria-hidden="true"]') && element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden');

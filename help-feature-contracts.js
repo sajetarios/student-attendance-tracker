@@ -6,6 +6,10 @@ function matchingLines(source,pattern){const lines=source.split('\n').filter(lin
 function scopedSource(topicId,file,source){
  if(source==null)return source;
  const text=String(source);
+ if(file==='server.js'){
+  if(topicId==='schedule')return uniqueSlice(text,"app.get('/api/periods',", "app.patch('/api/periods/:periodId',");
+  if(topicId==='teacher-assignment')return uniqueSlice(text,"app.post('/api/periods/bulk-assignments',", "app.post('/api/periods/:periodId/assignments',");
+ }
  if(topicId==='student-qr-confirm'&&file==='class-qr-routes.js'){
   // The staff schedule, monitoring and emergency-close routes do not implement student check-in.
   const staffRoutes=uniqueSlice(text," app.get('/api/class-qr/today'", " app.post('/api/class-qr/sessions/:id/manual'");

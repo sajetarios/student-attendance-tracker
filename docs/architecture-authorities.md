@@ -48,6 +48,12 @@ Treat these as release gates, not as a claim that all are implemented or tested.
 | Calendar, timetable and DTR | suspension-policy.js, scheduling and Form 48 reconciliation services | Existing principal/DH/teacher/gatekeeper scopes | Only provisioned, authorized offline data is eligible; verify current policy and last sync. No offline privileged approval. |
 | Other dashboards, toolkit and reports | Existing role shell, classroom activity routes, report generators | Existing role and feature grants | Offline behavior is unverified for individual new tools; do not advertise it until tested. Live activities, account and permission changes require server confirmation. |
 
+### Help guides for learner management, timetables and leave
+
+- The Help catalog and `/api/help/config` share the Class Adviser eligibility check for the learner section, guardian, SF1 and SF9 guides. Help has read-only access to its catalog. The existing roster batch, guardian request, timetable and leave endpoints still authorize and perform their own operations using the current school, department and advisory scope. The School Admin staffing override retains its separate audited workflow.
+- The verified offline Help policy remains bounded by the signed identity lease and matching topic versions. Highlighting a control neither queues a write nor authorizes an offline transaction. Certified leave credits are maintained by authorized personnel outside Attendigo.
+- Regression coverage checks reviewed controls, advisory and department boundaries, and the independent timetable and assignment route fingerprints. Verify both highlighted controls and actual authorized writes during staging acceptance.
+
 ### Pending architecture reconciliation
 
 - ECR records and rules still contain subject-name keys. Resolve them against stable existing catalog identifiers using tenant-scoped, read-only reconciliation first. Ambiguous mappings must remain reviewable; preserve historical names, prior submissions and revisions. No migration in this initial candidate.

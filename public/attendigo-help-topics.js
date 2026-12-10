@@ -807,6 +807,62 @@
   // Independently source-reviewed module walkthroughs.
   const WORKFLOW_TOURS = [
     {
+      ...topics.find(topic => topic.id === 'section'),
+      adviserOnly: true,
+      dialog: 'studentBatchModal',
+      dialogClose: 'closeStudentBatch',
+      anchors: [
+        ['studentRows', 'Learner roster', 'Filter the roster and select the specific learners you intend to move.'],
+        ['studentBatchAction', 'Move to an existing grade / section', 'Choose Move to an existing grade / section, then select Apply to open the batch dialog.'],
+        ['batchGrade', 'Destination grade', 'Check the selected learners in the dialog and choose the authorized grade.'],
+        ['batchSection', 'Destination section', 'Choose the destination section available within your scope.'],
+        ['confirmStudentBatch', 'Review and apply changes', 'Review the learner list and destination before applying. Check the refreshed roster after the server confirms the move.']
+      ]
+    },
+    {
+      ...topics.find(topic => topic.id === 'schedule'),
+      roles: ['TEACHER','DEPARTMENT_HEAD'],
+      anchors: [
+        ['weeklyScheduleAsOf', 'Week containing', 'Choose a date in the school week you want to see.'],
+        ['weeklyGradeFilter', 'Grade level', 'Filter by grade and section if needed.'],
+        ['weeklyTimetableWorkspace', 'Weekly timetable', 'Use Weekly view or List view to check the subject, section and time. Teachers see their own authorized assignments.'],
+        ['datedScheduleList', 'Changes for the selected week', 'Open Date-specific changes to see temporary coverage, time changes or cancellations for this week.']
+      ]
+    },
+    {
+      ...topics.find(topic => topic.id === 'teacher-assignment'),
+      roles: ['DEPARTMENT_HEAD'],
+      dialog: 'teacherAssignmentOverlay',
+      dialogClose: 'teacherAssignmentClose',
+      anchors: [
+        ['scheduleAssignmentShortcut', 'Assign teachers', 'Open Assign teachers from Department Schedules.'],
+        ['teacherAssignmentClasses', 'Unassigned class schedules', 'Select the unassigned classes in your department that need the same teacher.'],
+        ['teacherAssignmentTeacher', 'Subject Teacher', 'Choose an eligible Subject Teacher.'],
+        ['teacherAssignmentSave', 'Assign teacher', 'Review the selection, then assign the classes yourself. Check the server result and the assigned teacher in the timetable.']
+      ]
+    },
+    {
+      ...topics.find(topic => topic.id === 'guardian'),
+      roles: ['TEACHER','SCHOOL_ADMIN'],
+      adviserOnly: true,
+      dialog: 'guardianStudentDialog',
+      dialogClose: 'guardianDialogClose',
+      anchors: [
+        ['studentRows', 'Learner roster', 'Find the learner, open Actions on their row, then select Manage guardians.'],
+        ['guardianContacts', 'Guardian contacts', 'Review the approved contacts and check History for prior requests.'],
+        ['guardianRequestTab', 'Request change', 'Open Request change and select the applicable request type.'],
+        ['guardianChangeForm', 'Guardian change request', 'Enter the name, mobile number, relationship and reason. Submit the request yourself and check History for a decision before using the proposed contact.']
+      ]
+    },
+    {
+      ...topics.find(topic => topic.id === 'leave-credits'),
+      dialog: 'staffLeaveDialog',
+      dialogClose: 'leaveClose',
+      anchors: [
+        ['leaveBody', 'Leave records', 'Use My Leave, or the personal leave list if it is already open, to check application status. Request your certified credit balance from authorized DepEd HR or school personnel.']
+      ]
+    },
+    {
       ...topics.find(topic => topic.id === 'form48-admin'),
       anchors: [
         ['form48Employee', 'Individual employee', 'Select the employee whose Form 48 you are authorized to review.'],
@@ -1503,6 +1559,11 @@
   function forRole(role) {
     return topics.filter(topic => topic.roles.includes(String(role || '')));
   }
+  function availableTo(topic, identity) {
+    if (!topic?.roles.includes(identity?.role)) return false;
+    const adviserOnly = topic.adviserOnly || ['sf1-import','teacher-sf9-report'].includes(topic.id);
+    return !adviserOnly || identity.role !== 'TEACHER' || Boolean(identity.teacherDesignations?.includes('CLASS_ADVISER'));
+  }
   // High-risk instructions must never fall through to a similar, lower-
   // privilege topic (e.g. a Teacher asking to approve leave must not get
   // ordinary leave-application instructions).
@@ -1625,5 +1686,5 @@
     return forRole(role).filter(topic => allowed.has(topic.id) &&
       (revisions == null || revisions[topic.id] === topicRevisions[topic.id])).map(topic => topic.id);
   }
-  return Object.freeze({ topics, forRole, match, answer, normalize, tourPlan, revision, topicRevisions, compatibleTopicIds });
+  return Object.freeze({ topics, forRole, availableTo, match, answer, normalize, tourPlan, revision, topicRevisions, compatibleTopicIds });
 });

@@ -60,27 +60,27 @@
     "sf1-import": {
       "review": "2026-12-10: rechecked the merged Students navigation, workspace access policy and Class Adviser checks. SF2 submission collection moved to Department Heads. SF1 preview and explicit commit rules are unchanged. Current leave routing and independently reviewed module plans updated without changing SF1 controls.",
       "files": {
+        "auth-middleware.js": "aa8a14316884e363e07c57938f5900c82cd3162f",
+        "help-feature-contracts.js": "1b20d9186058639ea0f31cb8f43dc26de959dc75",
+        "public/attendigo-help-topics.js": "89c10fb9c5c01a2b06931ab68de6f3c6f361aab3",
+        "public/attendigo-unified-navigation.js": "6a1b624f8425207064a6626b87eae2ec877abfee",
         "public/portal.html": "ea4c249fe0e982a0ea86d622696cd0914fde9371",
         "public/portal.js": "43f9a0ce2516ba28656f2123167e4d9a03e2287c",
-        "public/attendigo-help-topics.js": "8c6758bc43a5c30cc3ec344c94a6c628d835a713",
-        "help-feature-contracts.js": "634d746f63bbc697bcd1b4baa539474fa3dc6b74",
-        "auth-middleware.js": "aa8a14316884e363e07c57938f5900c82cd3162f",
+        "public/workspace-policy.js": "aae513fbad3ea911b79d9aac21ce52b4102a7f4a",
         "role-permissions.js": "78ae6f4dc5c6604cd69d2dbe401eb54eb9fd23b8",
-        "public/attendigo-unified-navigation.js": "6a1b624f8425207064a6626b87eae2ec877abfee",
-        "sf1-import-routes.js": "13e21db04495f76db6877c58b5a8cd8c54da943c",
-        "public/workspace-policy.js": "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        "sf1-import-routes.js": "13e21db04495f76db6877c58b5a8cd8c54da943c"
       }
     }
   },
   "workspaceReviews": {
-    "workspace-platform": "9a2db7ab81f980b796917951d9800f0cb6cf8f70805b6b30dfa73c5c8e210f78",
-    "workspace-school-admin": "32a9a3caab79ed0339f444c8c14c999e68ca0429a32c865310b69ca4d7ec3cab",
-    "workspace-principal": "c9cd66121479e04de821ecedd3101c1b5f0eb1f9b462ab41b00229278f4c1276",
-    "workspace-department-head": "84302a34881c198743250d0244161c05a333dc2e00b9bf6a3da40debdbb0f47f",
-    "workspace-teacher": "dc0abc53da7bfa4271e7aeb7fe3b2f2b06a30f9e20d2f56175946c338788243a",
-    "workspace-gatekeeper": "269b0cf82b1b8eb6c9205990585a28d0e52387d77e0e21c42f835609fcd56070",
-    "workspace-student": "3ef4b952302445cc91d06987367e09ed47ec5e502cdc32f7e78105cfe83f274b",
-    "workspace-parent": "4fbb68d31fdbf5161cc6317ffa2d6979a231eade328b25fc973a78ccb05bed17"
+    "workspace-platform": "346269ff67fc84aa090034013641f157324e3fe67cc6b1bce2fd45ae2ae30de2",
+    "workspace-school-admin": "2881adc9cd7ebc59d4c1352f182b7d0f13642f6684d8f34d6f3ca275ae7a623a",
+    "workspace-principal": "95ea9a9c2c3447067938122d243b2ebce7a110d40259ebf2718f9df552214db7",
+    "workspace-department-head": "61914c5f0f5b181478391a3de0f2fdc893acaaf498975cbbca17d2a37245a258",
+    "workspace-teacher": "4d07fff7a8e65f85fb8a40c3e1e1545ed16d4bf7460654d2c0399af64f57c844",
+    "workspace-gatekeeper": "40b07b28ae4d2e2085b219e35a2968aa2e01d79e4515815d7a9da2eb12e6241d",
+    "workspace-student": "7cfade239ad05d613a781ef976c8944139f695a0f2cf973c3eb2aa8bd76feea0",
+    "workspace-parent": "ad1b651e40bdb0610d5967257a3311e6980b5967506f4e5d864cc24963c9609f"
   },
   "workflowReviews": {
     "class-attendance": [
@@ -238,11 +238,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -364,11 +364,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -468,11 +468,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -585,11 +585,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -724,11 +724,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -920,11 +920,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -1055,11 +1055,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -1199,11 +1199,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -1373,11 +1373,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -1552,11 +1552,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -1715,11 +1715,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -1831,11 +1831,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -1938,11 +1938,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -2047,11 +2047,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -2191,11 +2191,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -2318,11 +2318,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -2477,11 +2477,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -2599,11 +2599,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -2722,11 +2722,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -2863,11 +2863,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -3014,11 +3014,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -3147,11 +3147,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -3249,11 +3249,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -3395,11 +3395,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -3552,11 +3552,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -3727,11 +3727,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -3848,11 +3848,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
@@ -3964,11 +3964,888 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "leave-credits": [
+      {
+        "id": "leave-credits",
+        "title": "Where to check official leave credits",
+        "roles": [
+          "TEACHER",
+          "DEPARTMENT_HEAD",
+          "SCHOOL_ADMIN"
+        ],
+        "nav": "staffLeaveNav",
+        "keywords": [
+          "leave credits",
+          "my credits",
+          "hr credits",
+          "service credits",
+          "vsc credits",
+          "credit balance",
+          "leave balance",
+          "who sets leave credits"
+        ],
+        "steps": [
+          "The Leave Requests window is for filing and tracking leave, not viewing or awarding credits.",
+          "For an official credit balance or correction, request the certified record from authorized DepEd HR or the school's authorized personnel.",
+          "Authorized Department Heads use Leave Approvals; School Admins use Leave Records. Use official record verification only where authorized; credit balances remain external to Attendigo.",
+          "Only official records and separately authorized certification establish credit entitlements."
+        ],
+        "note": "Attendigo does not itself grant or certify credits. Absence of a recorded balance must not be treated as zero credits.",
+        "dialog": "staffLeaveDialog",
+        "dialogClose": "leaveClose",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "staffLeaveNav",
+              "label": "Where to check official leave credits",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#leaveBody",
+              "label": "Leave records",
+              "instruction": "Use My Leave, or the personal leave list if it is already open, to check application status. Request your certified credit balance from authorized DepEd HR or school personnel."
+            }
+          ]
+        ],
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "staffLeaveNav",
+              "label": "Where to check official leave credits",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#leaveBody",
+              "label": "Leave records",
+              "instruction": "Use My Leave, or the personal leave list if it is already open, to check application status. Request your certified credit balance from authorized DepEd HR or school personnel."
+            }
+          ]
+        ],
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "staffLeaveNav",
+              "label": "Where to check official leave credits",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#leaveBody",
+              "label": "Leave records",
+              "instruction": "Use My Leave, or the personal leave list if it is already open, to check application status. Request your certified credit balance from authorized DepEd HR or school personnel."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "staffLeaveNav",
+          [
+            "public/staff-leave-ui.js",
+            "const button=document.createElement('button');button.id='staffLeaveNav';button.type='button';"
+          ]
+        ],
+        [
+          "leaveBody",
+          [
+            "public/staff-leave-ui.js",
+            "<div class=\"leave-body\" id=\"leaveBody\">"
+          ]
+        ],
+        [
+          "staffLeaveDialog",
+          [
+            "public/staff-leave-ui.js",
+            "const dialog=document.createElement('dialog');dialog.id='staffLeaveDialog';"
+          ]
+        ],
+        [
+          "leaveClose",
+          [
+            "public/staff-leave-ui.js",
+            "<button class=\"leave-close\" id=\"leaveClose\" type=\"button\" aria-label=\"Close Leave Requests\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/staff-leave-ui.js",
+          "90904552f314ed9b1d89b95e2c243fd574933f1b"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "staff-leave-routes.js",
+          "76f67c5bafd72c2e3c6ba6ece73b0a4a60349961"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "section": [
+      {
+        "id": "section",
+        "title": "Assign learners to a section",
+        "roles": [
+          "TEACHER",
+          "DEPARTMENT_HEAD",
+          "SCHOOL_ADMIN"
+        ],
+        "nav": "studentsNav",
+        "keywords": [
+          "assign section",
+          "batch action",
+          "bulk assign",
+          "section",
+          "grade level",
+          "create section",
+          "move student",
+          "advisory",
+          "homeroom"
+        ],
+        "steps": [
+          "Open My Students, Department Students or Students, and filter the learner roster.",
+          "Select learners and use the permitted batch action Move grade / section.",
+          "Choose an existing authorized section. Class Advisers can create a missing section in the batch dialog when the control is shown; Department Heads have a separate Add class section workflow.",
+          "Review the selected learners and confirm; refresh the roster to check the result."
+        ],
+        "note": "Only assigned Class Advisers, Department Heads or School Admins may use their scoped batch actions.",
+        "adviserOnly": true,
+        "dialog": "studentBatchModal",
+        "dialogClose": "closeStudentBatch",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "studentsNav",
+              "label": "Assign learners to a section",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#studentRows",
+              "label": "Learner roster",
+              "instruction": "Filter the roster and select the specific learners you intend to move."
+            },
+            {
+              "selector": "#studentBatchAction",
+              "label": "Move to an existing grade / section",
+              "instruction": "Choose Move to an existing grade / section, then select Apply to open the batch dialog."
+            },
+            {
+              "selector": "#batchGrade",
+              "label": "Destination grade",
+              "instruction": "Check the selected learners in the dialog and choose the authorized grade."
+            },
+            {
+              "selector": "#batchSection",
+              "label": "Destination section",
+              "instruction": "Choose the destination section available within your scope."
+            },
+            {
+              "selector": "#confirmStudentBatch",
+              "label": "Review and apply changes",
+              "instruction": "Review the learner list and destination before applying. Check the refreshed roster after the server confirms the move."
+            }
+          ]
+        ],
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "studentsNav",
+              "label": "Assign learners to a section",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#studentRows",
+              "label": "Learner roster",
+              "instruction": "Filter the roster and select the specific learners you intend to move."
+            },
+            {
+              "selector": "#studentBatchAction",
+              "label": "Move to an existing grade / section",
+              "instruction": "Choose Move to an existing grade / section, then select Apply to open the batch dialog."
+            },
+            {
+              "selector": "#batchGrade",
+              "label": "Destination grade",
+              "instruction": "Check the selected learners in the dialog and choose the authorized grade."
+            },
+            {
+              "selector": "#batchSection",
+              "label": "Destination section",
+              "instruction": "Choose the destination section available within your scope."
+            },
+            {
+              "selector": "#confirmStudentBatch",
+              "label": "Review and apply changes",
+              "instruction": "Review the learner list and destination before applying. Check the refreshed roster after the server confirms the move."
+            }
+          ]
+        ],
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "studentsNav",
+              "label": "Assign learners to a section",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#studentRows",
+              "label": "Learner roster",
+              "instruction": "Filter the roster and select the specific learners you intend to move."
+            },
+            {
+              "selector": "#studentBatchAction",
+              "label": "Move to an existing grade / section",
+              "instruction": "Choose Move to an existing grade / section, then select Apply to open the batch dialog."
+            },
+            {
+              "selector": "#batchGrade",
+              "label": "Destination grade",
+              "instruction": "Check the selected learners in the dialog and choose the authorized grade."
+            },
+            {
+              "selector": "#batchSection",
+              "label": "Destination section",
+              "instruction": "Choose the destination section available within your scope."
+            },
+            {
+              "selector": "#confirmStudentBatch",
+              "label": "Review and apply changes",
+              "instruction": "Review the learner list and destination before applying. Check the refreshed roster after the server confirms the move."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "studentsNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"studentsNav\" data-view=\"students\" title=\"Students\" href=\"/portal.html?view=students\">"
+          ]
+        ],
+        [
+          "studentRows",
+          [
+            "page",
+            "<tbody id=\"studentRows\">"
+          ]
+        ],
+        [
+          "studentBatchAction",
+          [
+            "page",
+            "<select id=\"studentBatchAction\" aria-label=\"Batch action\">"
+          ]
+        ],
+        [
+          "batchGrade",
+          [
+            "page",
+            "<select id=\"batchGrade\">"
+          ]
+        ],
+        [
+          "batchSection",
+          [
+            "page",
+            "<select id=\"batchSection\">"
+          ]
+        ],
+        [
+          "confirmStudentBatch",
+          [
+            "page",
+            "<button type=\"submit\" class=\"primary-button\" id=\"confirmStudentBatch\">"
+          ]
+        ],
+        [
+          "studentBatchModal",
+          [
+            "page",
+            "<div id=\"studentBatchModal\" class=\"student-edit-overlay\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"studentBatchTitle\" hidden>"
+          ]
+        ],
+        [
+          "closeStudentBatch",
+          [
+            "page",
+            "<button type=\"button\" class=\"outline-button\" id=\"closeStudentBatch\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/portal.js",
+          "4a1a8a5f2e1e392780b90cbe0c8cd81decae9bb9"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "student-management-routes.js",
+          "874698d20f5f5bc675fbc41a5686b48f0eb88ef8"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "schedule": [
+      {
+        "id": "schedule",
+        "title": "Find the class timetable",
+        "roles": [
+          "TEACHER",
+          "DEPARTMENT_HEAD"
+        ],
+        "nav": "schedulesNav",
+        "keywords": [
+          "timetable",
+          "weekly timetable",
+          "teaching schedule",
+          "class schedule",
+          "schedules",
+          "lesson period",
+          "where is my class",
+          "subject schedule",
+          "advisory class"
+        ],
+        "steps": [
+          "Open My Timetable (teacher), Department Schedules (Department Head) or School Schedule Settings (School Admin).",
+          "School Admin: open School Schedule Settings → Staffing queue to resolve staffing gaps.",
+          "Teacher or Department Head: use Class timetable or List view to check subjects, times and assignments.",
+          "Use Date changes to review temporary coverage and cancellations for the selected week."
+        ],
+        "note": "Teachers view their own assigned schedules; timetable settings require School Admin permission.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "schedulesNav",
+              "label": "Find the class timetable",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#weeklyScheduleAsOf",
+              "label": "Week containing",
+              "instruction": "Choose a date in the school week you want to see."
+            },
+            {
+              "selector": "#weeklyGradeFilter",
+              "label": "Grade level",
+              "instruction": "Filter by grade and section if needed."
+            },
+            {
+              "selector": "#weeklyTimetableWorkspace",
+              "label": "Weekly timetable",
+              "instruction": "Use Weekly view or List view to check the subject, section and time. Teachers see their own authorized assignments."
+            },
+            {
+              "selector": "#datedScheduleList",
+              "label": "Changes for the selected week",
+              "instruction": "Open Date-specific changes to see temporary coverage, time changes or cancellations for this week."
+            }
+          ]
+        ],
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "schedulesNav",
+              "label": "Find the class timetable",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#weeklyScheduleAsOf",
+              "label": "Week containing",
+              "instruction": "Choose a date in the school week you want to see."
+            },
+            {
+              "selector": "#weeklyGradeFilter",
+              "label": "Grade level",
+              "instruction": "Filter by grade and section if needed."
+            },
+            {
+              "selector": "#weeklyTimetableWorkspace",
+              "label": "Weekly timetable",
+              "instruction": "Use Weekly view or List view to check the subject, section and time. Teachers see their own authorized assignments."
+            },
+            {
+              "selector": "#datedScheduleList",
+              "label": "Changes for the selected week",
+              "instruction": "Open Date-specific changes to see temporary coverage, time changes or cancellations for this week."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "schedulesNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"schedulesNav\" data-view=\"schedules\" title=\"Class schedules\" href=\"/portal.html?view=schedules\">"
+          ]
+        ],
+        [
+          "weeklyScheduleAsOf",
+          [
+            "page",
+            "<input id=\"weeklyScheduleAsOf\" type=\"date\" aria-label=\"Show schedules for the week containing this date\">"
+          ]
+        ],
+        [
+          "weeklyGradeFilter",
+          [
+            "page",
+            "<select id=\"weeklyGradeFilter\">"
+          ]
+        ],
+        [
+          "weeklyTimetableWorkspace",
+          [
+            "page",
+            "<section id=\"weeklyTimetableWorkspace\" class=\"weekly-timetable-workspace\">"
+          ]
+        ],
+        [
+          "datedScheduleList",
+          [
+            "page",
+            "<div id=\"datedScheduleList\" class=\"dated-schedule-list\" aria-live=\"polite\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/schedule-workspace-ui.js",
+          "91b87184348a0a1915cfd214b9358de613a9dff2"
+        ],
+        [
+          "public/timetable-grid.js",
+          "4bd7ace1a664e350017e3563a525f8ef768ebab3"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "server.js",
+          "099572ec952ed5ab466976d48d276a1832843013"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "teacher-assignment": [
+      {
+        "id": "teacher-assignment",
+        "title": "Assign a teacher to a class",
+        "roles": [
+          "DEPARTMENT_HEAD"
+        ],
+        "nav": "schedulesNav",
+        "keywords": [
+          "assign teacher",
+          "unassigned class",
+          "class assignment",
+          "teacher coverage",
+          "manage class",
+          "teacher schedule conflict"
+        ],
+        "steps": [
+          "School Admin: open Classes without a teacher on the dashboard or find the class under School Schedule Settings → Staffing queue, then select a teacher, choose Assign, and document the override reason.",
+          "Department Head: open Department Schedules and select Assign teachers to choose unassigned classes in your department.",
+          "Choose an eligible Subject Teacher, then save the assignment. Check the effective date and assigned name in the timetable."
+        ],
+        "note": "Department Heads cannot assign across department boundaries.",
+        "dialog": "teacherAssignmentOverlay",
+        "dialogClose": "teacherAssignmentClose",
+        "workflow": true
+      },
+      [
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "schedulesNav",
+              "label": "Assign a teacher to a class",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#scheduleAssignmentShortcut",
+              "label": "Assign teachers",
+              "instruction": "Open Assign teachers from Department Schedules."
+            },
+            {
+              "selector": "#teacherAssignmentClasses",
+              "label": "Unassigned class schedules",
+              "instruction": "Select the unassigned classes in your department that need the same teacher."
+            },
+            {
+              "selector": "#teacherAssignmentTeacher",
+              "label": "Subject Teacher",
+              "instruction": "Choose an eligible Subject Teacher."
+            },
+            {
+              "selector": "#teacherAssignmentSave",
+              "label": "Assign teacher",
+              "instruction": "Review the selection, then assign the classes yourself. Check the server result and the assigned teacher in the timetable."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "schedulesNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"schedulesNav\" data-view=\"schedules\" title=\"Class schedules\" href=\"/portal.html?view=schedules\">"
+          ]
+        ],
+        [
+          "scheduleAssignmentShortcut",
+          [
+            "public/schedule-workspace-ui.js",
+            "assignment.type='button';assignment.id='scheduleAssignmentShortcut';"
+          ]
+        ],
+        [
+          "teacherAssignmentClasses",
+          [
+            "public/schedule-workspace-ui.js",
+            "<div id=\"teacherAssignmentClasses\" class=\"teacher-assignment-classes\">"
+          ]
+        ],
+        [
+          "teacherAssignmentTeacher",
+          [
+            "public/schedule-workspace-ui.js",
+            "<select id=\"teacherAssignmentTeacher\" aria-describedby=\"teacherAssignmentNoTeachers\">"
+          ]
+        ],
+        [
+          "teacherAssignmentSave",
+          [
+            "public/schedule-workspace-ui.js",
+            "<button type=\"button\" id=\"teacherAssignmentSave\" class=\"primary-button\" disabled>"
+          ]
+        ],
+        [
+          "teacherAssignmentOverlay",
+          [
+            "public/schedule-workspace-ui.js",
+            "const overlay=document.createElement('div');overlay.id='teacherAssignmentOverlay';"
+          ]
+        ],
+        [
+          "teacherAssignmentClose",
+          [
+            "public/schedule-workspace-ui.js",
+            "<button type=\"button\" id=\"teacherAssignmentClose\" class=\"teacher-assignment-close\" aria-label=\"Close assignment dialog\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/schedule-workspace-ui.js",
+          "91b87184348a0a1915cfd214b9358de613a9dff2"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "server.js",
+          "37f8adc1cb4685184dc6f4c4e2608bc1dcea4454"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "guardian": [
+      {
+        "id": "guardian",
+        "title": "Review guardian information",
+        "roles": [
+          "TEACHER",
+          "SCHOOL_ADMIN"
+        ],
+        "nav": "studentsNav",
+        "keywords": [
+          "guardian",
+          "parent",
+          "mother",
+          "father",
+          "parent contact",
+          "guardian contact",
+          "guardian phone",
+          "guardian details",
+          "family details"
+        ],
+        "steps": [
+          "Open an authorized student roster and find the learner.",
+          "Choose Manage guardians on the learner row to view approved Guardian contacts and Request history.",
+          "Select Request change, then Add secondary guardian, Change primary guardian or Correct primary contact; provide the requested information and reason.",
+          "Submit the request for authorized review before assuming the guardian change is effective."
+        ],
+        "note": "SF1 family information, student primary contact, approved guardians and parent portal accounts are not interchangeable.",
+        "adviserOnly": true,
+        "dialog": "guardianStudentDialog",
+        "dialogClose": "guardianDialogClose",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "studentsNav",
+              "label": "Review guardian information",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#studentRows",
+              "label": "Learner roster",
+              "instruction": "Find the learner, open Actions on their row, then select Manage guardians."
+            },
+            {
+              "selector": "#guardianContacts",
+              "label": "Guardian contacts",
+              "instruction": "Review the approved contacts and check History for prior requests."
+            },
+            {
+              "selector": "#guardianRequestTab",
+              "label": "Request change",
+              "instruction": "Open Request change and select the applicable request type."
+            },
+            {
+              "selector": "#guardianChangeForm",
+              "label": "Guardian change request",
+              "instruction": "Enter the name, mobile number, relationship and reason. Submit the request yourself and check History for a decision before using the proposed contact."
+            }
+          ]
+        ],
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "studentsNav",
+              "label": "Review guardian information",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#studentRows",
+              "label": "Learner roster",
+              "instruction": "Find the learner, open Actions on their row, then select Manage guardians."
+            },
+            {
+              "selector": "#guardianContacts",
+              "label": "Guardian contacts",
+              "instruction": "Review the approved contacts and check History for prior requests."
+            },
+            {
+              "selector": "#guardianRequestTab",
+              "label": "Request change",
+              "instruction": "Open Request change and select the applicable request type."
+            },
+            {
+              "selector": "#guardianChangeForm",
+              "label": "Guardian change request",
+              "instruction": "Enter the name, mobile number, relationship and reason. Submit the request yourself and check History for a decision before using the proposed contact."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "studentsNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"studentsNav\" data-view=\"students\" title=\"Students\" href=\"/portal.html?view=students\">"
+          ]
+        ],
+        [
+          "studentRows",
+          [
+            "page",
+            "<tbody id=\"studentRows\">"
+          ]
+        ],
+        [
+          "guardianContacts",
+          [
+            "public/guardian-ui.js",
+            "list.id='guardianContacts';"
+          ]
+        ],
+        [
+          "guardianRequestTab",
+          [
+            "public/guardian-ui.js",
+            "tabButtons.request.id='guardianRequestTab';"
+          ]
+        ],
+        [
+          "guardianChangeForm",
+          [
+            "public/guardian-ui.js",
+            "form.id='guardianChangeForm';"
+          ]
+        ],
+        [
+          "guardianStudentDialog",
+          [
+            "public/guardian-ui.js",
+            "dialog.id='guardianStudentDialog';"
+          ]
+        ],
+        [
+          "guardianDialogClose",
+          [
+            "public/guardian-ui.js",
+            "close.id='guardianDialogClose';"
+          ]
+        ]
+      ],
+      [
+        [
+          "guardian-routes.js",
+          "d705be0bc7146d0b8dfd5b139fdeafc37992fc59"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/guardian-ui.js",
+          "cf7a2095b3b747b124a84f019a9ad6fc2c18f426"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",

@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const guide = require('../public/attendigo-help-topics');
+const {registerHelpAiRoutes} = require('../help-ai-routes');
 const read = path => fs.readFileSync(path,'utf8');
 const portal = read('public/portal.js');
 const html = read('public/portal.html');
@@ -113,13 +114,31 @@ test('OB, timetables and other restricted actions use current UI labels',()=>{
   assert.ok(schedule.includes('New department class'));
 });
 
-test('unverified/unauthorized questions never become guessed generative guidance',async()=>{
+test('unverified/unauthorized questions never become guessed generative guidance',async t=>{
   assert.equal(guide.match('Please make a payroll deduction','TEACHER'),null);
   assert.match(guide.answer('Please make a payroll deduction','TEACHER').note,/will not guess/i);
   assert.ok(client.includes('response.topic && !unavailable'));
   assert.ok(client.includes('This feature is not available to your account'));
-  assert.ok(aiRoutes.includes('if (!library.match(question, req.auth.role))'));
-  assert.ok(aiRoutes.includes("status(422)"));
+  t.mock.method(globalThis,'fetch',()=>assert.fail('Unverified guidance reached the provider'));
+  const routes=new Map();
+  const app={get(){},post(path,...handlers){routes.set(path,handlers.at(-1));}};
+  const governance={staff:async()=>({policy:{aiEnabled:true,provider:'cloudflare'},activeIds:['guardian']})};
+  const originalAccount=process.env.ATTENDIGO_CLOUDFLARE_ACCOUNT_ID;
+  const originalToken=process.env.ATTENDIGO_CLOUDFLARE_AI_TOKEN;
+  t.after(()=>{
+    if(originalAccount===undefined)delete process.env.ATTENDIGO_CLOUDFLARE_ACCOUNT_ID;
+    else process.env.ATTENDIGO_CLOUDFLARE_ACCOUNT_ID=originalAccount;
+    if(originalToken===undefined)delete process.env.ATTENDIGO_CLOUDFLARE_AI_TOKEN;
+    else process.env.ATTENDIGO_CLOUDFLARE_AI_TOKEN=originalToken;
+  });
+  process.env.ATTENDIGO_CLOUDFLARE_ACCOUNT_ID='a'.repeat(32);
+  process.env.ATTENDIGO_CLOUDFLARE_AI_TOKEN='synthetic-fixture';
+  registerHelpAiRoutes(app,()=>{},governance);
+  for(const question of ['Please make a payroll deduction','How do I manage a guardian contact?','Where is my DTR?']){
+    const res={set(){},status(code){this.code=code;return this;},json(){}};
+    await routes.get('/api/help/ask')({auth:{role:'TEACHER',teacherDesignations:['SUBJECT_TEACHER']},body:{question}},res);
+    assert.equal(res.code,422,question);
+  }
   assert.ok(aiRoutes.includes('Do not add any steps or UI names not stated'));
   assertCacheRevisionAtLeast(sw,311);
   assertCachedAsset(html,sw,'attendigo-help-topics.js',{minimumVersion:4});
