@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v591-enterprise-readiness";
+const CACHE = "attendigo-v592-leave-coverage-guidance";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -147,6 +147,7 @@ const SHELL = [
   "/leave-approval-inbox.js?v=8",
   "/leave-approval-inbox.js?v=9",
   "/leave-approval-inbox.js?v=10",
+  "/leave-approval-inbox.js?v=11",
   "/leave-approval-inbox.css?v=3",
   "/attendigo-presenter-nav.js?v=1",
   "/staff-leave-ui.css?v=9",

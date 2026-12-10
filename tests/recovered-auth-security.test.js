@@ -31,7 +31,8 @@ test('Lunch authentication bounds pool work and reads a repeated session again a
  const reads=[];
  const {authenticateSchoolClient}=createAuthMiddleware({
   query(sql,[hashes]) {
-   if(!sql.startsWith('WITH authorized AS MATERIALIZED')) return Promise.resolve({rows:[],rowCount:0});
+   if(!sql.includes('FROM user_sessions us')) return Promise.resolve({rows:[],rowCount:0});
+   assert.doesNotMatch(sql,/UPDATE user_sessions/);
    const {promise,resolve}=Promise.withResolvers();
    reads.push({hashes,resolve});
    return promise;

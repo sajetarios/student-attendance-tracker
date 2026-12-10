@@ -602,6 +602,7 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
    return res.status(400).json({error:'Invalid lunch QR challenge.'});
   const result=await redeemLunch({
    schoolId:req.auth.schoolId,userId:req.auth.userId,departmentId:ownDepartment(req),
+   activitySessionId:req.auth.touchLunchSession?req.auth.sessionId:null,
    challengeId:String(challengeId).toLowerCase(),token,location:req.body?.location
   });
   return res.status(result.status).json(result.body);

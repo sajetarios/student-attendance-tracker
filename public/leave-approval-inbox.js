@@ -98,7 +98,8 @@
       select.setAttribute('aria-label','Substitute for '+p.periodName+' on '+p.classDate);
       const empty=make('option',null,'Not assigned');empty.value='';select.append(empty);
       for(const candidate of p.substitutes||[]){
-       const option=make('option',null,candidate.displayName);option.value=candidate.userId;select.append(option);
+       const label=candidate.displayName+(candidate.teachesSubject===true?' · Teaches this subject':'');
+       const option=make('option',null,label);option.value=candidate.userId;select.append(option);
       }
       if(select.options.length===1)select.disabled=true;
       row.append(select);

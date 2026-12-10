@@ -8,11 +8,11 @@ const row={request_id:a,staff_user_id:b,department_id:c,start_date:'2027-01-05',
 const choice={periodId:a,classDate:'2027-01-05',substituteUserId:d};
 const period={periodId:a,classDate:choice.classDate,startTime:'08:00',endTime:'09:00',effectiveTeacherId:b,originalTeacherId:b,canAssign:true};
 const candidates=[{userId:d,displayName:'Substitute'}];
-function fakeDb({available=true,write=true,periods=[period]}={}){
+function fakeDb({available=true,write=true,periods=[period],teachers=candidates}={}){
  const seen=[];return {seen,query:async(sql,args)=>{
   seen.push({sql,args});
   if(sql.includes('WITH effective AS'))return {rows:periods,rowCount:periods.length};
-  if(sql.includes('SELECT u.user_id AS "userId"'))return {rows:available?candidates:[],rowCount:available?1:0};
+  if(sql.includes('SELECT u.user_id AS "userId"'))return {rows:available?teachers:[],rowCount:available?teachers.length:0};
   if(sql.includes('INSERT INTO class_coverage_offers'))return {rows:write?[{offer_id:a}]:[],rowCount:write?1:0};
   if(sql.includes('INSERT INTO schedule_day_adjustments'))return {rows:write?[{adjustment_id:a}]:[],rowCount:write?1:0};
   return {rows:[],rowCount:0};
@@ -32,6 +32,20 @@ test('provisional coverage is read-only and lists candidates',async()=>{
  const plan=await validatePlan(db,'school',row,c,[choice]);
  assert.equal(plan[0].substituteName,'Substitute');
  assert.equal(plan[0].startTime,'08:00');
+});
+test('leave coverage suggests eligible teachers assigned to the linked subject',async()=>{
+ const teachers=[
+  {userId:c,displayName:'First by name',teachesSubject:false},
+  {userId:d,displayName:'Same subject',teachesSubject:true}
+ ];
+ const db=fakeDb({teachers});
+ const result=await preview(db,'school',row,c,true);
+ assert.deepEqual(result.coverage[0].substitutes,[teachers[1],teachers[0]]);
+ const lookup=db.seen.find(query=>query.sql.includes('AS "teachesSubject"'));
+ assert.equal(lookup.args[8],period.periodId);
+ assert.match(lookup.sql,/assigned\.subject_id=target\.subject_id/);
+ assert.match(lookup.sql,/teaching\.school_id=assigned\.school_id/);
+ assert.deepEqual((await preview(db,'school',row,c,false)).coverage[0].substitutes,[]);
 });
 test('a stale or unavailable substitute never changes the timetable',async()=>{
  const db=fakeDb({available:false});

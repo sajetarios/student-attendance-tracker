@@ -12,6 +12,7 @@ const {registerStaffLeaveInboxRoutes}=require('../staff-leave-inbox-routes');
 const {registerForm48ReviewRoutes}=require('../form48-review-routes');
 const {partialDutySlotAllowed}=require('../staff-leave-sessions');
 const {registerGateOfflineRoutes,manilaSchoolDate}=require('../gate-offline-routes');
+const {availableTeachers}=require('../staff-leave-coverage');
 async function main(){
  const url=new URL(process.env.DATABASE_URL||'postgres://invalid/invalid');
  assert.ok(['localhost','127.0.0.1'].includes(url.hostname)&&url.pathname==='/school_attendance_test',
@@ -37,6 +38,27 @@ async function main(){
   }
   const a=await school('LEAVE_A_'),b=await school('LEAVE_B_');
   const teacher=await staff(a,'TEACHER','teacher'),head=await staff(a,'DEPARTMENT_HEAD','head'),principal=await staff(a,'PRINCIPAL','principal'),admin=await staff(a,'SCHOOL_ADMIN','admin'),outsider=await staff(b,'PRINCIPAL','outsider');
+  const sameSubject=await staff(a,'TEACHER','Same subject');
+  const otherSubject=await staff(a,'TEACHER','Available teacher');
+  const subjectId=(await pool.query(`INSERT INTO school_subjects(school_id,department_id,subject_name)
+   VALUES($1,$2,'Synthetic linked subject') RETURNING subject_id`,[a.id,a.dep])).rows[0].subject_id;
+  async function coveragePeriod(subject){
+   return (await pool.query(`INSERT INTO class_periods
+    (period_id,school_id,department_id,subject_id,period_name,grade_level,start_time,end_time)
+    VALUES(gen_random_uuid(),$1,$2,$3,'Synthetic period','Grade 7','10:00','11:00') RETURNING period_id`,[a.id,a.dep,subject])).rows[0].period_id;
+  }
+  const targetId=await coveragePeriod(subjectId);
+  const assignmentId=await coveragePeriod(subjectId);
+  const unlinkedId=await coveragePeriod(null);
+  await pool.query(`INSERT INTO teacher_period_assignments(school_id,period_id,teacher_user_id)
+   VALUES($1,$2,$3)`,[a.id,assignmentId,sameSubject.id]);
+  const period={periodId:targetId,classDate:'2027-03-01',startTime:'08:00',endTime:'09:00',canAssign:true};
+  const requester={department_id:a.dep,staff_user_id:teacher.id};
+  const previewCandidates=await availableTeachers(pool,a.id,requester,period,head.id,null,{subjectHints:true});
+  assert.deepEqual(previewCandidates.map(({userId,teachesSubject})=>[userId,teachesSubject]),
+   [[otherSubject.id,false],[sameSubject.id,true]]);
+  const unlinkedCandidates=await availableTeachers(pool,a.id,requester,{...period,periodId:unlinkedId},head.id,null,{subjectHints:true});
+  assert.ok(unlinkedCandidates.every(candidate=>candidate.teachesSubject===false));
   const hours={AM_IN:'08:00',AM_OUT:'12:00',PM_IN:'13:00',PM_OUT:'17:00'};
   await pool.query("INSERT INTO staff_form48_school_defaults(school_id,workdays,regular_hours,saturday_hours,updated_by_user_id) VALUES($1,ARRAY[0,1,2,3,4,5,6]::smallint[],$2::jsonb,$2::jsonb,$3)",[a.id,JSON.stringify(hours),admin.id]);
   await pool.query("INSERT INTO staff_leave_credit_schemes(school_id,staff_user_id,leave_scheme,hr_reference,certified_by_user_id) VALUES($1,$2,'TEACHING_VSC','TEST-HR',$3)",[a.id,teacher.id,admin.id]);

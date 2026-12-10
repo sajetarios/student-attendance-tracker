@@ -2,7 +2,7 @@
 // Disposable PostgreSQL only. Synthetic schools, overlapping department circles,
 // distinct department-bound presenter grants and real authenticated HTTP redemption.
 const assert=require('node:assert/strict');
-const {fork}=require('node:child_process');
+const {execFile,fork}=require('node:child_process');
 const {randomUUID}=require('node:crypto');
 const express=require('express');
 const {Pool}=require('pg');
@@ -29,8 +29,17 @@ const pool=new Pool({connectionString:dbUrl,max:poolMax,connectionTimeoutMillis:
 const position=(lat=9,lon=125)=>({latitude:lat,longitude:lon,accuracyMeters:10,capturedAt:Date.now()});
 const sharedDriver=process.env.ATTENDIGO_LUNCH_TEST_SHARED_DRIVER==='1';
 const fetchDriver=sharedDriver||process.env.ATTENDIGO_LUNCH_TEST_FETCH_DRIVER==='1';
+const burstClient=process.env.ATTENDIGO_LUNCH_BURST_CLIENT;
 async function submitCold(origin,scans){
  if(sharedDriver)return submit(origin,scans);
+ if(burstClient&&!fetchDriver)return new Promise((resolve,reject)=>{
+  const client=execFile(burstClient,{maxBuffer:1024*1024,timeout:35000},(error,stdout)=>{
+   if(error)return reject(error);
+   try{resolve(JSON.parse(stdout));}catch(parseError){reject(parseError);}
+  });
+  client.stdin.on('error',reject);
+  client.stdin.end(JSON.stringify({origin,scans}));
+ });
  const workerCount=fetchDriver?1:4;
  const shards=Array.from({length:workerCount},()=>[]);
  scans.forEach((scan,index)=>shards[index%workerCount].push(scan));
@@ -142,6 +151,7 @@ async function main(){
    const results=await submitCold(coldOrigin,scans)
     .finally(async()=>{clearInterval(samplePool);await close(coldServer);});
    const timings=profile?.finish(results);
+   assert.equal(results.length,scans.length,'Every scan must receive a timed HTTP response');
    assert.equal(coldConnections,results.length,'Every timed scan must use a newly accepted connection');
    const verified=results.filter(r=>r.status===201&&r.body.status==='VERIFIED').length;
    assert.equal(verified,count*10,'All valid redemptions must be verified within existing QR rules');
@@ -167,7 +177,7 @@ async function main(){
    const started=results.map(result=>result.startedAt);
    const launchSpreadMs=Math.round(Math.max(...started)-Math.min(...started));
    const redemptionLatency=stats(results.map(x=>x.ms));
-   console.log(JSON.stringify({departments:count,poolMax,listenBacklog,driver:sharedDriver?'shared-fetch':fetchDriver?'separate-fetch':'four-http-clients',launchSpreadMs,peakPoolWaiters,coldConnections,concurrentRedemptions:count*10,verified,committed,
+   console.log(JSON.stringify({departments:count,poolMax,listenBacklog,driver:sharedDriver?'shared-fetch':fetchDriver?'separate-fetch':burstClient?'parallel-http':'four-http-clients',launchSpreadMs,peakPoolWaiters,coldConnections,concurrentRedemptions:count*10,verified,committed,
     duplicateVerifiedSlots:duplicates.rows[0].n,issuanceLatency:stats(issued.map(x=>x.ms)),redemptionLatency,timings}));
    if(count===100&&maxFreshP95){
     assert.ok(redemptionLatency.p95Ms<maxFreshP95,

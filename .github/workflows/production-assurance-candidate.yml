@@ -5,6 +5,7 @@ on:
     branches:
       - release/production-assurance-20261209
       - release/enterprise-readiness-20261210
+      - release/full-enhancement-20261210
 
 permissions:
   contents: read

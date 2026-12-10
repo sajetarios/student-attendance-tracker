@@ -93,11 +93,22 @@ async function affectedPeriods(db,schoolId,row,session){
   [schoolId,row.staff_user_id,row.start_date,row.end_date,session?.start||null,session?.end||null,row.department_id,'Leave coverage '+row.request_id]);
  return {periods:r.rows.slice(0,MAX),limited:r.rows.length>MAX};
 }
-async function availableTeachers(db,schoolId,row,p,reviewerId,excludeOfferId=null){
+async function availableTeachers(db,schoolId,row,p,reviewerId,excludeOfferId=null,{subjectHints=false}={}){
  if(!p.canAssign)return [];
  // Effective times and assignments, including date-specific changes and active substitutes.
  const q=await db.query(`
- SELECT u.user_id AS "userId",u.display_name AS "displayName"
+ SELECT u.user_id AS "userId",u.display_name AS "displayName",
+   CASE WHEN $9::uuid IS NOT NULL THEN EXISTS (
+    SELECT 1
+    FROM class_periods target
+    JOIN class_periods assigned ON assigned.school_id=target.school_id
+      AND assigned.subject_id=target.subject_id AND assigned.department_id=target.department_id
+    JOIN teacher_period_assignments teaching ON teaching.school_id=assigned.school_id
+      AND teaching.period_id=assigned.period_id AND teaching.teacher_user_id=u.user_id
+    WHERE target.school_id=u.school_id AND target.period_id=$9 AND target.department_id=u.department_id
+      AND assigned.active=TRUE AND (assigned.effective_from IS NULL OR assigned.effective_from<=$5::date)
+      AND (assigned.effective_to IS NULL OR assigned.effective_to>=$5::date)
+   ) END AS "teachesSubject"
  FROM school_users u
  WHERE u.school_id=$1 AND u.department_id=$2 AND u.active=TRUE AND u.role='TEACHER'
  AND 'SUBJECT_TEACHER'=ANY(u.teacher_designations) AND COALESCE(u.teacher_status,'ACTIVE')='ACTIVE'
@@ -124,7 +135,7 @@ async function availableTeachers(db,schoolId,row,p,reviewerId,excludeOfferId=nul
     AND (EXISTS(SELECT 1 FROM teacher_period_assignments ta WHERE ta.school_id=p.school_id AND ta.period_id=p.period_id AND ta.teacher_user_id=u.user_id)
      OR EXISTS(SELECT 1 FROM teacher_period_substitutions ts WHERE ts.school_id=p.school_id AND ts.period_id=p.period_id AND ts.substitute_teacher_user_id=u.user_id AND ts.status='ACTIVE' AND $5::date BETWEEN ts.start_date AND ts.end_date))))
  )
- ORDER BY u.display_name,u.user_id LIMIT 150`,[schoolId,row.department_id,row.staff_user_id,reviewerId||row.staff_user_id,p.classDate,p.startTime,p.endTime,excludeOfferId||null]);
+ ORDER BY u.display_name,u.user_id LIMIT 150`,[schoolId,row.department_id,row.staff_user_id,reviewerId||row.staff_user_id,p.classDate,p.startTime,p.endTime,excludeOfferId||null,subjectHints?p.periodId:null]);
  return q.rows;
 }
 async function sessionFor(db,schoolId,row){
@@ -166,11 +177,17 @@ async function preview(db,schoolId,row,reviewerId,includeCandidates){
   else if(offer?.status==='EXPIRED'||!upcoming){status='REVIEW_REQUIRED';coverageStatusLabel='Expired';}
   else if(offer?.status==='CANCELLED'){status=p.canAssign?'NEEDS_COVERAGE':'REVIEW_REQUIRED';coverageStatusLabel='Cancelled';}
   else {status=p.canAssign?'NEEDS_COVERAGE':'REVIEW_REQUIRED';coverageStatusLabel='Unassigned';}
+  const substitutes=includeCandidates&&p.canAssign&&!hasActiveOffer&&!pendingLegacy
+   ?await availableTeachers(db,schoolId,row,p,reviewerId,null,{subjectHints:true}):[];
+  // Keep the current eligible set. Prefer teachers already assigned to the
+  // linked subject without choosing a substitute on the reviewer's behalf.
+  const orderedSubstitutes=[...substitutes].sort((left,right)=>
+   Number(right.teachesSubject===true)-Number(left.teachesSubject===true));
   coverage.push({...p,status,coverageStatusLabel,
     acknowledged,offerId:offer?.offerId||null,offerStatus:offer?.status||(pendingLegacy?'PENDING':null),
     offeredSubstituteName:offer?.substituteName||(pendingLegacy?p.effectiveTeacherName:null),
     canAssign:!!p.canAssign&&!hasActiveOffer&&!pendingLegacy,
-    substitutes:includeCandidates&&p.canAssign&&!hasActiveOffer&&!pendingLegacy?await availableTeachers(db,schoolId,row,p,reviewerId):[]});
+    substitutes:orderedSubstitutes});
  }
  const summary={
   affected:coverage.length,
