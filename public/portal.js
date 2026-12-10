@@ -320,14 +320,51 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     }
   }
 
+  function renderStaffModule(view, [title, description], platformPanel) {
+    window.AttendigoModuleLayout?.staff(view, platformPanel);
+    const layout = document.querySelector('.portal-layout');
+    const header = $('adminModuleHeader');
+    if (user?.role === 'SCHOOL_ADMIN') {
+      renderSchoolAdminModule(view, title, description);
+      return;
+    }
+    const secondary = !['dashboard', 'platform'].includes(view) && user?.role !== 'GATE_KEEPER';
+    layout.toggleAttribute('data-staff-module', secondary);
+    header.hidden = !secondary;
+    if (!secondary) return;
+    const sidebar = $('sidebar');
+    const active = sidebar.querySelector('.nav-item[aria-current="page"]');
+    const group = active?.closest('.nav-group');
+    $('adminModuleGroup').textContent = group?.querySelector('.nav-group-toggle .nav-label')?.textContent
+      || $('axStaffWorkspaceName')?.textContent || 'Workspace';
+    $('adminModuleTitle').textContent = title;
+    $('adminModuleDescription').textContent = description;
+    $('adminModuleIcon').dataset.uiIcon = active?.querySelector('[data-ui-icon]')?.dataset.uiIcon || 'grid';
+    $('adminModuleRefresh').hidden = true;
+
+    const allowed = allowedViewsForUser();
+    const items = (group || (platformPanel && sidebar))?.querySelectorAll('a.nav-item[data-view]:not([hidden])') || [];
+    const links = [...items].filter(item => allowed.includes(item.dataset.view)).map(item => {
+      const link = document.createElement('a');
+      link.href = item.href;
+      link.textContent = item.querySelector('.nav-label')?.textContent || item.textContent.trim();
+      if (item === active) link.setAttribute('aria-current', 'page');
+      return link;
+    });
+    const linkGroup = $('adminModuleLinks');
+    linkGroup.replaceChildren(...links);
+    linkGroup.hidden = links.length < 2;
+  }
+
   document.addEventListener('attendigo:open-academic', () => {
     if (!allowedViewsForUser().includes('academic')) return;
     renderSchoolAdminModule('academic', 'School years & enrollment', 'Manage school years, learner enrollment, and special programs.');
+    requestAnimationFrame(() => window.AttendigoModuleLayout?.staff('academic'));
   });
 
   function openSchoolAdminLink(event) {
     const link = event.target.closest('a');
-    if (user?.role !== 'SCHOOL_ADMIN' || !link || event.button !== 0 ||
+    if (!user || !link || event.button !== 0 ||
         event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const destination = new URL(link.href);
     if (!allowedViewsForUser().includes(destination.searchParams.get('view'))) return;
@@ -435,7 +472,9 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       $('breadcrumbCurrent').textContent = heading;
       if ($('pageTitle')) $('pageTitle').textContent = heading;
       if ($('pageSubtitle')) $('pageSubtitle').textContent = description;
+      renderStaffModule(view, [heading, description], document.querySelector('#platformWorkspace [data-platform-tab="' + panel + '"]'));
       document.querySelector('.sidebar')?.classList.remove('mobile-open');
+      $('sidebar').classList.remove('open');
       return;
     }
     const allowedViews = allowedViewsForUser();
@@ -540,11 +579,12 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         myGateAttendance: ['My attendance & requests', 'Review your own gate scans and Form 48 entries, or file a personal Official Business request.']
       };
     }
-    const title = view==='lunchQrAdmin'&&role==='DEPARTMENT_HEAD'?['Lunch QR Management','Manage your department QR availability, location, presenter duties and pending scans.']:titles[view] || ['Dashboard', 'Attendance overview.'];
+    const publicModuleTitle = $('sidebar')?.querySelector('[aria-current="page"] .nav-label')?.textContent;
+    const title = view==='lunchQrAdmin'&&role==='DEPARTMENT_HEAD'?['Lunch QR Management','Manage your department QR availability, location, presenter duties and pending scans.']:titles[view] || [publicModuleTitle || 'Workspace', ''];
     $('viewTitle').textContent = title[0];
     $('viewDescription').textContent = title[1];
     $('breadcrumbCurrent').textContent = title[0];
-    renderSchoolAdminModule(view, ...title);
+    renderStaffModule(view, title);
     if (view === 'parents') $('parentsView')?.dispatchEvent(new Event('parent:open'));
     if (view === 'planner') $('plannerView')?.dispatchEvent(new Event('planner:open'));
     if (view === 'officialBusiness') $('officialBusinessView')?.dispatchEvent(new Event('official-business:open'));
@@ -6743,6 +6783,7 @@ let teacherActionMenuListenersInstalled = false;
     if ($('schoolBrandColor')) $('schoolBrandColor').value = color;
     const preview = $('schoolLogoPreview');
     if (preview && !data.logoUrl) preview.textContent = name.trim().charAt(0).toUpperCase();
+    if ($('matchSchoolLogoColor')) $('matchSchoolLogoColor').disabled = !data.logoUrl || !preview?.querySelector('img');
   }
 
   async function loadSchoolBranding() {
@@ -6771,6 +6812,7 @@ let teacherActionMenuListenersInstalled = false;
               image.alt = `${data.branding.schoolName} logo`;
               node.replaceChildren(image);
             }
+            $('matchSchoolLogoColor').disabled = false;
             if (previousLogoUrl) URL.revokeObjectURL(previousLogoUrl);
           } catch (error) {
             URL.revokeObjectURL(nextLogoUrl);
@@ -6784,6 +6826,17 @@ let teacherActionMenuListenersInstalled = false;
       $('schoolBrandingFeedback').textContent = error.message;
     }
   }
+
+  $('matchSchoolLogoColor')?.addEventListener('click', () => {
+    if (user?.role !== 'SCHOOL_ADMIN' || !allowedViewsForUser().includes('schoolBranding')) return;
+    let candidate;
+    try {
+      candidate = window.AttendigoPalette?.colorFromLogo($('schoolLogoPreview')?.querySelector('img'));
+    } catch {}
+    const feedback = $('schoolBrandingFeedback');
+    if (candidate) $('schoolBrandColor').value = candidate;
+    feedback.textContent = candidate ? 'Logo color selected. Save school identity to apply it.' : 'No distinct logo color found. Choose a navigation color.';
+  });
 
   $('schoolBrandingForm')?.addEventListener('submit', async event => {
     event.preventDefault();
@@ -7427,6 +7480,7 @@ let teacherActionMenuListenersInstalled = false;
     });
 
     if (user.role === 'SUPER_ADMIN') {
+      document.querySelector('.portal-layout').dataset.attendigoRole = user.role;
       // The online-only platform diagnostics bundle is never loaded by any school role.
       if (!document.querySelector('script[data-platform-reliability]')) {
         const diagnostics = document.createElement('script');

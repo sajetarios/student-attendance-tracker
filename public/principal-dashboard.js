@@ -46,6 +46,7 @@
    button.setAttribute('aria-pressed',String(selected));
   }
   for(const [key,id] of Object.entries(sectionMap))$(id).hidden=key!==name;
+  window.AttendigoModuleLayout?.principal(name,$(sectionMap[name]));
   for(const id of ['principalMyWorkspace','principalMore']){
    const select=$(id);
    if(select)select.value=Array.from(select.options).some(o=>o.value===name)?name:'';

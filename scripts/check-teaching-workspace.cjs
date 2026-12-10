@@ -55,6 +55,7 @@ const styles=[...html.split('</head>')[0].matchAll(/<link\b[^>]*href="\/([^"?]+\
   return {before,after:getComputedStyle(card).backgroundImage,sidebar:getComputedStyle(document.getElementById('sidebar')).backgroundColor};
  });
  assert.notEqual(changed.before,changed.after);
- assert.equal(changed.sidebar,result.railBg);
+ assert.equal(changed.sidebar,'rgb(163, 42, 112)');
+ assert.notEqual(changed.sidebar,result.railBg);
  }finally{await page.close();}
  }}finally{await browser.close();}console.log(engine.name()+' teaching dashboard colors, menu contrast, responsive cards and live data bindings passed');}})().catch(e=>{console.error(e);process.exitCode=1;});

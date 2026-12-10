@@ -730,7 +730,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <link rel="stylesheet" href="/attendigo-signature.css?v=15">
 <link rel="stylesheet" href="/classroom-toolkit.css?v=4">
 <link rel="stylesheet" href="/classroom-live-activities.css?v=3">
-<script src="/attendigo-adaptive-palette.js?v=3" defer></script>
+<script src="/attendigo-adaptive-palette.js?v=4" defer></script>
 <script src="/school-weather-widget.js?v=4" defer></script>
 <link rel="stylesheet" href="/attendigo-metric-icons.css?v=2">
   <style id="teacher-timetable-week-control-repair">
@@ -844,7 +844,8 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <link rel="stylesheet" href="/attendigo-portal-layout.css?v=3">
 <script src="/attendigo-insights.js?v=1" defer></script>
 <script src="/attendigo-workspace-navigation.js?v=2" defer></script>
-<link rel="stylesheet" href="/attendigo-revamp.css?v=1">
+<script defer src="/attendigo-module-layout.js?v=1"></script>
+<link rel="stylesheet" href="/attendigo-revamp.css?v=2">
 </head>
 <body class="portal-page">
   <a class="ax-skip-link" href="#portalMain">Skip to main content</a>
@@ -1323,7 +1324,9 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
               <div class="section-toolbar"><div><h3>School branding</h3><p>Name, official emblem and workspace accent.</p></div></div>
               <form id="schoolBrandingForm" class="form-grid" method="post">
                 <div class="field-group"><label for="schoolBrandingName">School name</label><input id="schoolBrandingName" maxlength="200" required></div>
-                <div class="field-group"><label for="schoolBrandColor">Interface accent color</label><input id="schoolBrandColor" type="color" value="#2463a5"><small class="field-hint">Used for buttons, selected navigation, and highlights.</small></div>
+                <div class="field-group"><label for="schoolBrandColor">Navigation color</label>
+                  <div class="school-palette-controls"><input id="schoolBrandColor" type="color" value="#2463a5"><button class="outline-button" id="matchSchoolLogoColor" type="button" disabled>Match logo color</button></div>
+                  <small class="field-hint">Attendigo matches the navigation and module accents to this color.</small></div>
                 <div class="school-identity-logo-row span-2"><div class="school-logo-preview" id="schoolLogoPreview">S</div><div class="school-identity-logo-tools"><label for="schoolLogoFile">Official school logo</label><input id="schoolLogoFile" type="file" accept="image/png,image/jpeg,image/webp"><small class="field-hint">PNG, JPG or WebP. Crop or reposition without changing the emblem’s proportions.</small><div class="school-identity-actions"><button class="outline-button" id="uploadSchoolLogo" type="button">Upload logo</button><button class="outline-button" id="removeSchoolLogo" type="button">Remove logo</button></div></div></div>
                 <div class="form-actions school-identity-save span-2"><button class="primary-button" type="submit">Save school identity</button></div>
               </form>
@@ -1518,7 +1521,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <h4 class="manual-notes-heading">Notes from all dates</h4><div class="manual-notes-filter"><label><input type="checkbox" id="mfShowArchived"> Show archived notes</label></div>
 <div id="mfNotesList" class="manual-notes-list" aria-live="polite"></div></div></section>
  <section class="manual-page" id="mfRecord" hidden></section>
- </div><div class="manual-bottom"><span id="mfFeedback" class="manual-sync-note" role="status" aria-live="polite">Offline-ready attendance. Unsynced marks stay on this device.</span><div class="manual-controls"><button type="button" class="manual-btn primary" id="mfSync" title="Save attendance to school records when online; queue securely when offline">▣ Save Attendance</button><button type="button" class="manual-btn" id="mfFinalize" title="Verify complete attendance and sign off the daily register">✓ Finalize Day</button><span id="mfFinalizationState" class="manual-sync-note" role="status"></span></div></div>
+ </div><div class="manual-bottom" id="classRegisterActions"><span id="mfFeedback" class="manual-sync-note" role="status" aria-live="polite">Offline-ready attendance. Unsynced marks stay on this device.</span><div class="manual-controls"><button type="button" class="manual-btn primary" id="mfSync" title="Save attendance to school records when online; queue securely when offline">▣ Save Attendance</button><button type="button" class="manual-btn" id="mfFinalize" title="Verify complete attendance and sign off the daily register">✓ Finalize Day</button><span id="mfFinalizationState" class="manual-sync-note" role="status"></span></div></div>
  </div>
             <div id="mfHistoryPanel" class="surface-card section-card" hidden>
 <nav class="manual-history-tabs" aria-label="Attendance history sources"><button type="button" data-mf-history="manual" aria-selected="true">Manual records</button><button type="button" data-mf-history="qr" aria-selected="false">QR records</button><button type="button" data-mf-history="conflicts" aria-selected="false">Conflict review</button></nav><div class="manual-history-folio" id="mfManualHistoryPanel">
@@ -3005,7 +3008,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/classroom-live-activities.js?v=7" defer></script>
   <script src="/classroom-toolkit.js?v=8" defer></script>
   <script src="/workspace-policy.js?v=4" defer></script>
-  <script src="/portal.js?v=289" defer></script>
+  <script src="/portal.js?v=290" defer></script>
   <script src="/class-qr-monitor.js?v=6" defer></script>
   <script src="/schedule-list-filters.js?v=4" defer></script>
   <script src="/staff-lunch-ui.js?v=11" defer></script>

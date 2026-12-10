@@ -74,9 +74,12 @@ const roles={SCHOOL_ADMIN:'School operations',DEPARTMENT_HEAD:'Department priori
     }
     // Verify the help dock inherits readable sidebar colors across themes.
     await page.evaluate(()=>{const dock=document.createElement('div');dock.className='attendigo-help-dock';dock.innerHTML='<span class="attendigo-help-dock-title">Help &amp; Support</span><button class="attendigo-help-launcher">Ask Attendigo</button>';document.querySelector('#sidebar').append(dock);});
-    for(const [theme,expectedInk] of [['light','rgb(19, 41, 64)'],['dark','rgb(240, 246, 255)']]){
-     const help=await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;const dock=document.querySelector('.attendigo-help-dock'),button=dock.querySelector('button');return {dock:getComputedStyle(dock).backgroundColor,button:getComputedStyle(button).backgroundColor,image:getComputedStyle(button).backgroundImage,ink:getComputedStyle(button).color};},theme);
-     assert.equal(help.dock,'rgba(0, 0, 0, 0)');assert.equal(help.button,'rgba(0, 0, 0, 0)');assert.equal(help.image,'none');assert.equal(help.ink,expectedInk);
+    for(const [theme,brand,ink,expectedSurface,expectedInk] of [
+     ['light','#782655','#ffffff','rgb(120, 38, 85)','rgb(255, 255, 255)'],
+     ['dark','#edcc84','#101827','rgb(237, 204, 132)','rgb(16, 24, 39)']
+    ]){
+     const help=await page.evaluate(([theme,brand,ink])=>{const root=document.documentElement;root.dataset.theme=theme;root.style.setProperty('--ap-nav',brand);root.style.setProperty('--ap-nav-ink',ink);const dock=document.querySelector('.attendigo-help-dock'),button=dock.querySelector('button');return {dock:getComputedStyle(dock).backgroundColor,button:getComputedStyle(button).backgroundColor,image:getComputedStyle(button).backgroundImage,ink:getComputedStyle(button).color,nav:getComputedStyle(document.getElementById('sidebar')).backgroundColor};},[theme,brand,ink]);
+     assert.equal(help.dock,'rgba(0, 0, 0, 0)');assert.equal(help.button,'rgba(0, 0, 0, 0)');assert.equal(help.image,'none');assert.equal(help.ink,expectedInk);assert.equal(help.nav,expectedSurface);
     }
     await page.evaluate(()=>delete document.documentElement.dataset.theme);
     if(role==='TEACHER'){
@@ -135,8 +138,8 @@ const roles={SCHOOL_ADMIN:'School operations',DEPARTMENT_HEAD:'Department priori
      if(name==='parent-portal.html'){
       // Exercise the real page scope and navigation rather than the bare header.
       await page.evaluate(nav=>{document.body.classList.add('parent-portal-body');const main=document.querySelector('main');main.classList.add('parent-page');main.insertAdjacentHTML('beforeend',nav);document.getElementById('schoolLabel').textContent='Mati National Comprehensive High School';document.getElementById('welcome').textContent='Welcome, Parent';document.documentElement.style.setProperty('--ap-primary','#25744c');document.documentElement.style.setProperty('--ap-primary-ink','#ffffff');},slice(source,'<nav class="ax-page-links"','</nav>'));
-      const state=await page.evaluate(()=>{const h=document.querySelector('.parent-head'),p=h.querySelector('.parent-welcome p'),nav=document.querySelector('.ax-page-links');return {ink:getComputedStyle(p).color,bg:getComputedStyle(h).backgroundImage,navWidth:nav.clientWidth,navScroll:nav.scrollWidth};});
-      assert.equal(state.ink,'rgb(255, 255, 255)');assert.match(state.bg,/linear-gradient/);assert.ok(state.navScroll<=state.navWidth+1,JSON.stringify(state));
+      const state=await page.evaluate(()=>{const h=document.querySelector('.parent-head'),p=h.querySelector('.parent-welcome p'),nav=document.querySelector('.ax-page-links');return {ink:getComputedStyle(p).color,bg:getComputedStyle(h).backgroundColor,navWidth:nav.clientWidth,navScroll:nav.scrollWidth};});
+      assert.equal(state.ink,'rgb(255, 255, 255)');assert.equal(state.bg,'rgb(37, 116, 76)');assert.ok(state.navScroll<=state.navWidth+1,JSON.stringify(state));
       assert.ok(source.indexOf('id="parentOverview"')<source.indexOf('id="parentChildSelect"'));
       assert.ok(source.indexOf('id="subjectAttendance"')<source.indexOf('id="pushNotifications"'));
       assert.ok(source.indexOf('id="pushNotifications"')<source.indexOf('id="parentProfilePhoto"'));

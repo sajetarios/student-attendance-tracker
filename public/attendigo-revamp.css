@@ -14,6 +14,11 @@
     --workspace-gold: #a96112;
     --workspace-type: "Inter", system-ui, sans-serif;
     --workspace-radius: 16px;
+    --module-primary: var(--ap-primary, #165ca9);
+    --module-on-primary: var(--ap-primary-ink, #fff);
+    --module-tint: var(--ap-tint, #edf5fb);
+    --module-nav: var(--ap-nav, #2463a5);
+    --module-on-nav: var(--ap-nav-ink, #fff);
   }
 
   html:is([data-theme="dark"], [data-ui-theme="dark"]) {
@@ -27,6 +32,7 @@
     --workspace-focus: #6fe0d3;
     --workspace-teal: #52cebd;
     --workspace-gold: #ffbd69;
+    --module-tint: var(--ap-dark-tint, #203951);
   }
 
   :is(body.portal-page, body.login-page, body:has(> .shell > #main)) {
@@ -38,38 +44,31 @@
   }
 
   html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] {
-    --side-ink: var(--workspace-ink);
-    --side-border: var(--workspace-edge);
-    --ax-cutout-ink: var(--workspace-blue);
-    --ap-nav-ink: var(--workspace-ink);
-    --ax-rail-hover: var(--workspace-wash);
-    --ax-rail-line: var(--workspace-edge);
-    background: var(--workspace-paper) !important;
-    background-image: none !important;
-    border-inline-end: 1px solid var(--workspace-edge) !important;
-    color: var(--workspace-ink) !important;
+    --side-ink: var(--module-on-nav);
+    --side-border: color-mix(in srgb, var(--module-on-nav) 24%, transparent);
+    --ax-rail-hover: color-mix(in srgb, var(--module-on-nav) 10%, transparent);
+    --ax-rail-line: var(--side-border);
+    background: var(--module-nav) !important;
+    border-inline-end: 1px solid var(--side-border) !important;
+    color: var(--module-on-nav) !important;
   }
 
-  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .attendigo-brand {
-    color: var(--workspace-ink) !important;
-  }
-
-  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .sidebar-product-wordmark {
-    color: var(--workspace-ink) !important;
+  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] :is(.attendigo-brand, .sidebar-product-wordmark) {
+    color: var(--module-on-nav) !important;
   }
 
   html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .sidebar-brand {
-    background: var(--workspace-navy) !important;
-    border-inline-start: 4px solid var(--ap-primary, #40a6a0) !important;
-    color: #fff !important;
+    background: var(--ax-rail-hover) !important;
+    border: 1px solid var(--side-border) !important;
+    color: var(--module-on-nav) !important;
     padding: 12px 14px !important;
     border-radius: 12px !important;
   }
 
-  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .sidebar-brand :is(span, strong) { color: #fff !important; }
+  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .sidebar-brand :is(span, strong) { color: var(--module-on-nav) !important; }
 
   html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] :is(.sidebar-school-name, .sidebar-school-meta, .sidebar-section-label, .simple-nav-search-caption) {
-    color: var(--workspace-muted) !important;
+    color: var(--module-on-nav) !important;
   }
 
   html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] #simpleNavSearch {
@@ -78,8 +77,13 @@
     color: var(--workspace-ink) !important;
   }
 
+  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] #simpleNavSearch::placeholder {
+    color: var(--workspace-muted) !important;
+    opacity: 1;
+  }
+
   html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .side-nav :is(.nav-item, .nav-group-toggle) {
-    color: var(--workspace-ink) !important;
+    color: var(--module-on-nav) !important;
     border-radius: 10px !important;
     font: 650 .875rem/1.35 var(--workspace-type) !important;
     min-block-size: 44px;
@@ -104,9 +108,10 @@
   }
 
   html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .side-nav .nav-item.active:not([hidden]):is([aria-current], .active) {
-    --ax-cutout-ink: var(--workspace-blue);
-    background: var(--workspace-wash) !important;
-    box-shadow: inset 3px 0 var(--workspace-blue) !important;
+    --ax-cutout-ink: var(--workspace-ink);
+    background: var(--workspace-paper) !important;
+    box-shadow: inset 4px 0 var(--module-primary) !important;
+    color: var(--workspace-ink) !important;
     border-radius: 10px !important;
   }
 
@@ -117,8 +122,8 @@
   }
 
   #sidebar .side-nav .nav-group:has(.nav-item[aria-current="page"]) > .nav-group-toggle .nav-label {
-    text-decoration: none;
-    color: var(--workspace-blue);
+    color: var(--module-on-nav);
+    font-weight: 800;
   }
 
 
@@ -156,16 +161,16 @@
   #dashboardView .learner-metric > :is(strong, span) { color: #142944 !important; }
 
   #main > .principal-navigation {
-    background: var(--workspace-paper) !important;
-    border: 1px solid var(--workspace-edge) !important;
-    color: var(--workspace-ink) !important;
+    background: var(--module-nav) !important;
+    border-color: transparent !important;
+    color: var(--module-on-nav) !important;
   }
 
-  #main > .principal-navigation :is(.principal-nav-heading, .principal-menu-label, .tab) { color: var(--workspace-ink) !important; }
+  #main > .principal-navigation :is(.principal-nav-heading, .principal-menu-label, .tab) { color: var(--module-on-nav) !important; }
   #main > .principal-navigation .tab.is-active {
-    background: var(--workspace-wash) !important;
-    color: var(--workspace-blue) !important;
-    box-shadow: inset 3px 0 var(--workspace-blue);
+    background: var(--workspace-paper) !important;
+    color: var(--workspace-ink) !important;
+    box-shadow: inset 3px 0 var(--module-primary);
   }
 
   html body.portal-page.parent-portal-body .parent-site-header,
@@ -177,14 +182,14 @@
 
   html body.portal-page.parent-portal-body .parent-page .parent-head,
   html body.portal-page.student-portal-body .student-page .student-header {
-    background: linear-gradient(125deg, var(--workspace-navy) 15%, #17556b) !important;
-    color: #fff !important;
-    border: 1px solid #24566a !important;
+    background: var(--module-primary) !important;
+    color: var(--module-on-primary) !important;
+    border: 1px solid transparent !important;
   }
 
   html body.portal-page.parent-portal-body .parent-page .parent-head :is(h1, p, .eyebrow),
   html body.portal-page.student-portal-body .student-page .student-header :is(h1, p, .eyebrow) {
-    color: #fff !important;
+    color: var(--module-on-primary) !important;
   }
 
   :is(.parent-page, .student-page) [data-help-dock] {
@@ -339,5 +344,236 @@
   @keyframes attendigo-trend-growth {
     from { transform: scaleY(0); }
     to { transform: scaleY(1); }
+  }
+}
+
+/* Module screens share the same structure in each school palette. */
+@media screen {
+  :is([data-staff-module], .portal-layout[data-school-admin-view]) .admin-module-header:not([hidden]) {
+    border: 1px solid var(--workspace-edge);
+    border-radius: var(--workspace-radius);
+    box-shadow: 0 12px 28px #10274513;
+    margin-bottom: clamp(12px, 2vw, 22px);
+    overflow: clip;
+  }
+
+  .admin-module-header:not([hidden]) .admin-module-heading {
+    background: var(--module-primary);
+    border-bottom: 4px solid var(--module-nav);
+    color: var(--module-on-primary);
+    align-items: center;
+  }
+
+  .admin-module-header:not([hidden]) :is(.admin-module-copy h1, .admin-module-copy p, #adminModuleGroup) {
+    color: var(--module-on-primary);
+  }
+
+  .admin-module-header:not([hidden]) .admin-module-icon {
+    background: color-mix(in srgb, var(--module-on-primary) 15%, transparent);
+    color: var(--module-on-primary);
+  }
+
+  .admin-module-header:not([hidden]) .admin-module-links {
+    background: var(--workspace-paper);
+    flex-wrap: wrap;
+    padding-block: 8px;
+    gap: 4px;
+  }
+
+  .admin-module-header:not([hidden]) .admin-module-links a {
+    flex: 0 1 auto;
+    line-height: 1.25;
+    min-height: 44px;
+    white-space: normal;
+  }
+
+  .admin-module-header:not([hidden]) .admin-module-links a[aria-current="page"] {
+    box-shadow: inset 0 -3px var(--module-nav);
+    background: var(--module-tint);
+    color: var(--workspace-ink);
+  }
+
+  [data-staff-module] :is(.content-wrap > .school-heading, #schoolWorkspace > .view-heading, #platformWorkspace > .platform-welcome) {
+    display: none !important;
+  }
+
+  .module-section-nav:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    padding: 5px 12px;
+    margin-block: 0 14px;
+    border: 1px solid var(--workspace-edge);
+    border-inline-start: 4px solid var(--module-nav);
+    background: var(--workspace-paper);
+    border-radius: 10px;
+    color: var(--workspace-ink);
+  }
+
+  .module-section-nav span {
+    font-size: .78rem;
+    font-weight: 750;
+    color: var(--workspace-muted);
+  }
+
+  .module-section-nav a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    color: var(--workspace-ink);
+    font-weight: 650;
+    text-decoration: underline;
+    text-decoration-color: var(--module-nav);
+    text-underline-offset: .3em;
+  }
+
+  .module-section-nav a[hidden] { display: none; }
+
+  :is([data-module-surface], .parent-portal-body, .student-portal-body) :is(section[id], form[id], h2[id], h3[id], .admin-module-header) {
+    scroll-margin-block-start: 6rem;
+  }
+
+  [data-module-surface] :is(.section-toolbar, .manual-page-header),
+  .principal-content [data-module-surface] > .section-heading {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 0 0 14px;
+    border-bottom: 1px solid var(--workspace-edge);
+  }
+
+  [data-module-surface] :is(.section-toolbar, .manual-page-header) :is(h2, h3, h4) {
+    font-size: clamp(1.08rem, 1.8vw, 1.45rem);
+    letter-spacing: -.025em;
+    overflow-wrap: anywhere;
+  }
+
+  [data-module-surface] :is(.table-scroll, .table-wrap, .manual-table-wrap),
+  .student-portal-body #studentAttendanceCard .attendance-table-wrap {
+    border: 1px solid var(--workspace-edge);
+    border-radius: 12px;
+    max-inline-size: 100%;
+  }
+
+  [data-module-surface] :is(.table-scroll, .table-wrap, .manual-table-wrap) table thead th {
+    color: var(--workspace-ink);
+    background: var(--module-tint);
+    box-shadow: inset 0 -1px var(--workspace-edge);
+    padding-block: 11px;
+    line-height: 1.35;
+  }
+
+  :is([data-module-surface], .principal-content, .parent-page, .student-page)
+    :is(#manualFolio .manual-controls, .student-filter-row, .user-directory-search, .staff-filters, .parent-subject-controls) {
+    border-radius: 12px;
+    gap: 10px;
+    padding: clamp(10px, 2vw, 16px);
+    background: var(--module-tint);
+    min-inline-size: 0;
+  }
+
+  #studentsView[data-module-surface] #studentRosterPanel .student-filter-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
+    align-items: end;
+  }
+  #studentsView[data-module-surface] .student-name-filter { grid-column: span 2; }
+  #studentsView[data-module-surface] .student-roster-viewbar { margin-block-start: 12px; }
+
+  [data-module-surface] :is(.section-toolbar, .manual-bottom, .school-identity-save) .primary-button:not(:disabled) {
+    background: var(--module-primary);
+    border-color: var(--module-primary);
+    color: var(--module-on-primary);
+  }
+
+  #classAttendanceView[data-module-surface] .manual-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 15px;
+  }
+
+  #classAttendanceView[data-module-surface] :is(.manual-tabs, .manual-history-tabs) button[aria-selected="true"] {
+    background: var(--module-primary);
+    border-color: var(--module-primary);
+    color: var(--module-on-primary);
+  }
+
+  #classAttendanceView[data-module-surface] .manual-book {
+    background: var(--workspace-paper);
+    box-shadow: 0 8px 24px #10274513;
+  }
+  #classAttendanceView[data-module-surface] .manual-book::before { display: none; }
+  #classAttendanceView[data-module-surface] .manual-bottom {
+    background: var(--module-tint);
+    border-color: var(--workspace-edge);
+  }
+
+  #main .principal-content[data-current-module]:not([data-current-module="overview"]) > .hero {
+    padding-block: 12px;
+    border: 1px solid var(--workspace-edge);
+  }
+
+  .principal-content [data-module-surface] > .section-heading {
+    background: var(--module-primary);
+    color: var(--module-on-primary);
+    border-inline-start: 5px solid var(--module-nav);
+    border-radius: 14px;
+    margin-bottom: 12px;
+    padding: clamp(14px, 2vw, 24px);
+  }
+  .principal-content [data-module-surface] > .section-heading :is(h2, p) { color: inherit; }
+
+  html body.portal-page.parent-portal-body .parent-page > .ax-page-links[aria-label],
+  html body.student-portal-body :is(.student-top-nav, .student-bottom-nav) {
+    background: var(--module-nav) !important;
+    border-color: transparent !important;
+    color: var(--module-on-nav);
+  }
+
+  html body.portal-page.parent-portal-body .parent-page > .ax-page-links[aria-label] > a,
+  html body.portal-page.student-portal-body :is(.student-top-nav, .student-bottom-nav) a {
+    color: var(--module-on-nav) !important;
+    background: transparent !important;
+  }
+
+  html body.portal-page.parent-portal-body .parent-page > .ax-page-links[aria-label] > a:is(:hover, [aria-current="location"]),
+  html body.portal-page.student-portal-body :is(.student-top-nav, .student-bottom-nav) a:is(:hover, [aria-current="page"], .is-active) {
+    color: var(--workspace-ink) !important;
+    background: var(--workspace-paper) !important;
+  }
+
+  html body:is(.parent-portal-body, .student-portal-body) :is(
+    #subjectAttendance, #parentGrades, #parentAttendanceCard, #studentAttendanceCard, #studentProfileCard
+  ) {
+    border-block-start: 4px solid var(--module-nav);
+    border-radius: var(--workspace-radius);
+    background: var(--workspace-paper);
+  }
+
+  :is(#subjectAttendance, #parentGrades, #parentAttendanceCard, #studentAttendanceCard, #studentProfileCard)
+    :is(.parent-subject-head, .parent-history-head, .student-card-heading) {
+    padding-block-end: 12px;
+    border-block-end: 1px solid var(--workspace-edge);
+    margin-block-end: 12px;
+  }
+
+  .school-palette-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .school-palette-controls input[type="color"] { width: 55px; min-height: 44px; }
+
+  @media (max-width: 660px) {
+    #classAttendanceView[data-module-surface] .manual-head { grid-template-columns: minmax(0, 1fr); }
+    #classAttendanceView[data-module-surface] .manual-head .manual-controls { margin-top: 0; display: grid; }
+    #studentsView[data-module-surface] .student-name-filter { grid-column: 1 / -1; }
+    .module-section-nav span { flex-basis: 100%; }
   }
 }

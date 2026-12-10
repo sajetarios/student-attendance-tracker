@@ -302,5 +302,17 @@
   });
   $('refreshButton').addEventListener('click',async()=>{const button=$('refreshButton');if(button.disabled)return;button.disabled=true;document.dispatchEvent(new Event('attendigo:requests-changed'));try{await load();$('feedback').textContent='Information refreshed.';}catch(e){$('feedback').textContent=e.message;}finally{button.disabled=false;}});
   $('logoutButton').addEventListener('click',async()=>{const button=$('logoutButton');if(button.disabled)return;button.disabled=true;++historyRequest;try{await window.AttendigoOfflineLifecycle?.signOut?.();}catch{}try{await api('/api/auth/logout',{method:'POST'});}catch{}sessionStorage.removeItem('schoolAttendance.accessToken');sessionStorage.removeItem('schoolAttendance.user');sessionStorage.removeItem('schoolAttendance.expiresAt');location.replace('/portal-login.html');});
+  function highlightWorkspaceLink() {
+    const fragment = location.hash.split('?')[0];
+    const links = [...document.querySelectorAll('.parent-page > .ax-page-links a')];
+    const current = links.find(link => link.hash === fragment) || (!fragment && links[0]);
+    for (const link of links) {
+      if (link === current) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    }
+  }
+
+  window.addEventListener('hashchange', highlightWorkspaceLink);
+  highlightWorkspaceLink();
   init().catch(e=>$('feedback').textContent=e.message);
 })();

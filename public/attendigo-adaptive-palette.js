@@ -33,7 +33,32 @@
   const primary=color(hue,.52,.30);
   return {nav,navInk:ink(nav),primary,primaryInk:ink(primary),cards,cardInk:cards.map(ink),tint:color(hue,.52,.96),darkTint:color(hue,.25,.14)};
  }
- if(typeof module!=='undefined'&&module.exports){module.exports={build,contrast,ink,iconTone};return;}
+ // Pick the most represented chromatic family, ignoring transparent pixels
+ // and near-white backgrounds. Return a real color from that family.
+ function logoColor(pixels){
+  const hues = Array.from({length:12}, () => ({weight:0, color:null, strongest:0}));
+  for(let i=0;i<pixels.length;i+=4){
+   if(pixels[i+3]<128)continue;
+   const sample=hex([pixels[i],pixels[i+1],pixels[i+2]].map(value=>value/255));
+   const [h,s,l]=hsl(sample);
+   if(s<.2||l<.11||l>.91)continue;
+   const bin=hues[Math.floor((h+15)%360/30)];
+   const weight=s*(1-Math.abs(l-.50));
+   bin.weight+=weight;
+   if(weight>bin.strongest){bin.strongest=weight;bin.color=sample;}
+  }
+  return hues.reduce((best,bin)=>bin.weight>best.weight?bin:best).color;
+ }
+ function colorFromLogo(image){
+  if(!image?.complete||!image.naturalWidth)return null;
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=36;
+  const context=canvas.getContext('2d',{willReadFrequently:true});
+  if(!context)return null;
+  context.drawImage(image,0,0,36,36);
+  return logoColor(context.getImageData(0,0,36,36).data);
+ }
+ if(typeof module!=='undefined'&&module.exports){module.exports={build,contrast,ink,iconTone,logoColor};return;}
  const root=document.documentElement;let current=null;
  function apply(input){
   const p=build(input);if(current===p.nav)return;current=p.nav;
@@ -42,7 +67,7 @@
   for(const [name,value] of Object.entries(vars))root.style.setProperty(name,value);
   root.dataset.adaptivePalette='true';
  }
- window.AttendigoPalette={apply,build};apply();
+ window.AttendigoPalette={apply,build,colorFromLogo};apply();
  // Scope to navigation and control/metric glyphs, never images, logos,
  // QR canvases, charts, official emblems or semantic status icons.
  const iconSelector='.nav-icon,.principal-nav-icon,.principal-action-icon,.teacher-v3-metric-icon,.metric-icon,.student-summary-icon,.quick-action-icon,.admin-action-icon,.admin-shortcut-icon,.ui-icon,.ax-signature-dock svg,.ax-weather-refresh svg';
