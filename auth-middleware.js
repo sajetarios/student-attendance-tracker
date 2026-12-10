@@ -10,7 +10,101 @@ function bearerToken(req) {
   return match ? match[1] : '';
 }
 
+const burstSessionPaths = new Set([
+  '/api/staff-attendance/lunch/redeem',
+  '/api/offline/snapshot',
+  '/api/class-qr/offline-check-in',
+  '/api/gate/offline/reconcile'
+]);
+
+// Collect a bounded group before the database read starts. A request arriving
+// after dispatch always joins a new read and observes current session state.
+function batchSessionWork(work) {
+  let pending = new Map();
+  let scheduled;
+  async function flush() {
+    clearTimeout(scheduled);
+    scheduled = undefined;
+    const group = pending;
+    pending = new Map();
+    try {
+      const results = await work([...group.keys()]);
+      for (const [key, query] of group) query.resolve(results?.get(key) || null);
+    } catch (error) {
+      for (const query of group.values()) query.reject(error);
+    }
+  }
+  return key => {
+    const existing = pending.get(key);
+    if (existing) return existing.promise;
+    let resolve, reject;
+    const promise = new Promise((onSuccess, onFailure) => {
+      resolve = onSuccess;
+      reject = onFailure;
+    });
+    pending.set(key, { promise, resolve, reject });
+    if (pending.size >= 64) void flush();
+    else if (!scheduled) scheduled = setTimeout(() => { void flush(); }, 6);
+    return promise;
+  };
+}
+
+const schoolSessionSql = batch => `SELECT us.token_hash AS lookup_hash, us.session_id, us.principal_type, us.school_id,
+         (us.last_seen_at IS NULL OR us.last_seen_at < NOW() - INTERVAL '5 minutes') AS needs_touch,
+         su.user_id, su.role, su.username, su.display_name, su.teacher_designations,
+         su.department_id, su.must_change_password, d.department_name, d.department_code,
+         s.school_code, s.school_name
+  FROM user_sessions us
+  JOIN school_users su
+    ON su.user_id = us.school_user_id
+   AND su.school_id = us.school_id
+   AND su.active = TRUE
+  JOIN schools s ON s.school_id = us.school_id AND s.active = TRUE
+  LEFT JOIN school_departments d
+    ON d.school_id=su.school_id AND d.department_id=su.department_id
+  WHERE us.token_hash ${batch ? '= ANY($1::text[])' : '= $1'}
+    AND us.principal_type = 'SCHOOL'
+    AND us.revoked_at IS NULL
+    AND us.expires_at > NOW()
+    AND us.mfa_version::text IS NOT DISTINCT FROM (su.privileged_mfa->>'version')
+  ${batch ? '' : 'LIMIT 1'}`;
+
+const studentSessionSql = batch => `SELECT ss.token_hash AS lookup_hash, ss.session_id, ss.school_id, sa.student_account_id, sa.student_id,
+         (ss.last_seen_at IS NULL OR ss.last_seen_at < NOW() - INTERVAL '5 minutes') AS needs_touch,
+         sa.username, sa.must_change_password, st.full_name, st.grade_level, st.section,
+         s.school_code, s.school_name
+  FROM student_sessions ss
+  JOIN student_accounts sa ON sa.school_id=ss.school_id AND sa.student_account_id=ss.student_account_id AND sa.active=TRUE
+  JOIN students st ON st.school_id=sa.school_id AND st.student_id=sa.student_id AND st.active=TRUE
+  JOIN schools s ON s.school_id=ss.school_id AND s.active=TRUE
+  WHERE ss.token_hash ${batch ? '= ANY($1::text[])' : '= $1'}
+    AND ss.revoked_at IS NULL AND ss.expires_at>NOW()
+  ${batch ? '' : 'LIMIT 1'}`;
+
 function createAuthMiddleware(pool) {
+  function batchLookup(sql) {
+    return batchSessionWork(async hashes => {
+      const { rows } = await pool.query(sql, [hashes]);
+      return new Map(rows.map(row => [row.lookup_hash, row]));
+    });
+  }
+  function sessionActivity(table) {
+    const stale = "last_seen_at IS NULL OR last_seen_at < NOW() - INTERVAL '5 minutes'";
+    const batch = batchSessionWork(async ids => {
+      await pool.query(`WITH due AS (
+        SELECT session_id FROM ${table}
+         WHERE session_id=ANY($1::uuid[]) AND (${stale})
+         ORDER BY session_id FOR UPDATE
+      )
+      UPDATE ${table} s SET last_seen_at=NOW() FROM due WHERE s.session_id=due.session_id`, [ids]);
+    });
+    return (sessionId, burst) => burst ? batch(sessionId)
+      : pool.query(`UPDATE ${table} SET last_seen_at=NOW() WHERE session_id=$1 AND (${stale})`, [sessionId]);
+  }
+  const schoolSessionBatch = batchLookup(schoolSessionSql(true));
+  const studentSessionBatch = batchLookup(studentSessionSql(true));
+  const touchSchoolSession = sessionActivity('user_sessions');
+  const touchStudentSession = sessionActivity('student_sessions');
   const staffBrowserToken=req=>{const item=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-attendigo-staff='));return item?item.slice('__Host-attendigo-staff='.length):'';};
   const studentBrowserToken=req=>{const item=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-attendigo-student='));return item?item.slice('__Host-attendigo-student='.length):'';};
   const staffBrowserMismatch=(req)=>{const browser=staffBrowserToken(req),bearer=bearerToken(req);return Boolean(browser&&bearer&&browser!==bearer);};
@@ -57,34 +151,15 @@ function createAuthMiddleware(pool) {
     }
     const tokenHash = hashToken(token);
     try {
-      const session = await pool.query(
-        `SELECT us.session_id, us.principal_type, us.school_id,
-                (us.last_seen_at IS NULL OR us.last_seen_at < NOW() - INTERVAL '5 minutes') AS needs_touch,
-                su.user_id, su.role, su.username, su.display_name, su.teacher_designations,
-                su.department_id, su.must_change_password, d.department_name, d.department_code,
-                s.school_code, s.school_name
-         FROM user_sessions us
-         JOIN school_users su
-           ON su.user_id = us.school_user_id
-          AND su.school_id = us.school_id
-          AND su.active = TRUE
-         JOIN schools s ON s.school_id = us.school_id AND s.active = TRUE
-         LEFT JOIN school_departments d
-           ON d.school_id=su.school_id AND d.department_id=su.department_id
-         WHERE us.token_hash = $1
-           AND us.principal_type = 'SCHOOL'
-           AND us.revoked_at IS NULL
-           AND us.expires_at > NOW()
-           AND us.mfa_version::text IS NOT DISTINCT FROM (su.privileged_mfa->>'version')
-         LIMIT 1`,
-        [tokenHash]
-      );
-      if (session.rowCount) {
-        const row = session.rows[0];
+      const burst = burstSessionPaths.has(req.path);
+      const schoolRow = burst ? await schoolSessionBatch(tokenHash)
+        : (await pool.query(schoolSessionSql(false), [tokenHash])).rows[0];
+      if (schoolRow) {
+        const row = schoolRow;
         if(expectedOwner!==undefined && expectedOwner!==String(row.school_id)+':'+String(row.user_id))return res.status(401).json({error:'Sign in as the owner of these device records.'});
         // The authenticated read uses the database clock. Keep the update's
         // time predicate so concurrent requests cannot both touch the row.
-        if (row.needs_touch) await pool.query("UPDATE user_sessions SET last_seen_at=NOW() WHERE session_id=$1 AND (last_seen_at IS NULL OR last_seen_at < NOW() - INTERVAL '5 minutes')", [row.session_id]);
+        if (row.needs_touch) await touchSchoolSession(row.session_id, burst);
         req.auth = {
           type: 'SCHOOL_USER',
           principalType: 'SCHOOL',
@@ -109,20 +184,10 @@ function createAuthMiddleware(pool) {
         return next();
       }
 
-      const studentSession = await pool.query(
-        `SELECT ss.session_id, ss.school_id, sa.student_account_id, sa.student_id,
-                (ss.last_seen_at IS NULL OR ss.last_seen_at < NOW() - INTERVAL '5 minutes') AS needs_touch,
-                sa.username, sa.must_change_password, st.full_name, st.grade_level, st.section,
-                s.school_code, s.school_name
-         FROM student_sessions ss
-         JOIN student_accounts sa ON sa.school_id=ss.school_id AND sa.student_account_id=ss.student_account_id AND sa.active=TRUE
-         JOIN students st ON st.school_id=sa.school_id AND st.student_id=sa.student_id AND st.active=TRUE
-         JOIN schools s ON s.school_id=ss.school_id AND s.active=TRUE
-         WHERE ss.token_hash=$1 AND ss.revoked_at IS NULL AND ss.expires_at>NOW()
-         LIMIT 1`, [tokenHash]
-      );
-      if (studentSession.rowCount) {
-        const row = studentSession.rows[0];
+      const studentRow = burst ? await studentSessionBatch(tokenHash)
+        : (await pool.query(studentSessionSql(false), [tokenHash])).rows[0];
+      if (studentRow) {
+        const row = studentRow;
         if (expectedOwner !== undefined && expectedOwner !== String(row.school_id) + ':' + String(row.student_account_id)) {
           return res.status(401).json({ error: 'Sign in as the owner of these device records.' });
         }
@@ -137,7 +202,7 @@ function createAuthMiddleware(pool) {
         if (row.must_change_password && (expectedOwner !== undefined || !allowedBeforeStudentPasswordChange.has(req.path))) {
           return res.status(428).json({ error: 'Password update required before accessing this account.' });
         }
-        if (row.needs_touch) await pool.query("UPDATE student_sessions SET last_seen_at=NOW() WHERE session_id=$1 AND (last_seen_at IS NULL OR last_seen_at < NOW() - INTERVAL '5 minutes')", [row.session_id]);
+        if (row.needs_touch) await touchStudentSession(row.session_id, burst);
         req.auth = {
           type: 'STUDENT', principalType: 'STUDENT', schoolId: row.school_id,
           studentAccountId: row.student_account_id, studentId: row.student_id,

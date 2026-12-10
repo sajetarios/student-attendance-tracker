@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const read=file=>fs.readFileSync(file,'utf8');
 const routes=read('staff-lunch-routes.js');
+const redemption=read('staff-lunch-redemption.js');
 const portal=read('public/portal.html');
 const ui=read('public/staff-lunch-ui.js');
 const departmentLocationUi=read('public/staff-department-location.js');
@@ -109,9 +110,9 @@ test('lunch confirmation hides unavailable controls and restores auth on browser
 
 test('department check-in requires location evidence before official DTR approval',()=>{
  assert.match(routes,/classifyDepartmentPresence/);
- assert.match(routes,/LUNCH_SCAN_REVIEW_REQUIRED/);
+ assert.match(redemption,/LUNCH_SCAN_REVIEW_REQUIRED/);
  assert.match(routes,/verification_status='PENDING_VERIFICATION'/);
- assert.match(routes,/staff_form48_approved_leaves/);
+ assert.match(redemption,/staff_form48_approved_leaves/);
  assert.match(routes,/LUNCH_DTR_MANUAL_VERIFIED/);
  assert.match(departmentLocationUi,/staffLunchHeadSubmit/);
  assert.match(departmentLocationUi,/staffLunchHeadCampus/);
@@ -152,9 +153,9 @@ test('GPS sampling is bounded and routes uncertainty to review without changing 
  assert.match(preciseLocation,/MAX_SAMPLES=5/);
  assert.doesNotMatch(preciseLocation,/localStorage|sessionStorage/);
  assert.match(routes,/assessLocationEvidence/);
- assert.match(routes,/sampleCount:presence.sampleCount/);
- assert.match(routes,/locationConfidence:presence.confidence/);
- assert.ok(routes.includes("verification=reasons.length?'PENDING_VERIFICATION':'VERIFIED'"));
+ assert.match(redemption,/sampleCount:\s*presence\.sampleCount/);
+ assert.match(redemption,/locationConfidence:\s*presence\.confidence/);
+ assert.match(redemption,/verification:\s*needsReview \? 'PENDING_VERIFICATION' : 'VERIFIED'/);
 });
 
 

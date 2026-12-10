@@ -38,7 +38,7 @@ test('DTR, suspension, and OB safeguards: multi-day cutoff scoped to effective_d
   const susp = read('suspension-policy.js');
   const review = read('staff-gate-dtr-review-routes.js');
   const gateDtr = read('staff-gate-dtr-routes.js');
-  const lunch = read('staff-lunch-routes.js');
+  const lunch = read('staff-lunch-redemption.js');
   const obRemarks = read('ob-dtr-remarks.js');
 
   assert.match(mig122, /CASE WHEN p_date = m\.effective_date THEN m\.suspension_start END/);
@@ -48,7 +48,7 @@ test('DTR, suspension, and OB safeguards: multi-day cutoff scoped to effective_d
   assert.match(susp, /SET suspension_time=CASE WHEN calendar_date=\$4::date THEN \$3::time ELSE NULL END/);
   assert.match(review, /AND notes IS DISTINCT FROM 'OFFLINE_DEVICE_SIGNED_CAPTURE'/);
   assert.match(gateDtr, /personnel_suspension\(\$1,\$2,\$3\)/);
-  assert.match(lunch, /personnel_suspension\(\$1,\$2,\$3\)/);
+  assert.match(lunch, /personnel_suspension\(\$1,input\.user_id,input\.school_date\)/);
   assert.match(lunch, /DAY_ALREADY_REVIEWED/);
   assert.match(obRemarks, /GREATEST\(ends_at,completion_at\)/);
 });

@@ -10,12 +10,16 @@ const {createOpaqueToken,hashToken}=require('../auth-security');
 const {createAuthMiddleware}=require('../auth-middleware');
 const {registerStaffLunchRoutes,manilaDate}=require('../staff-lunch-routes');
 const dbUrl=process.env.DATABASE_URL;
-assert.ok(dbUrl && new URL(dbUrl).pathname==='/school_attendance_test','Refusing load test outside disposable school_attendance_test');
+const target=dbUrl&&new URL(dbUrl);
+assert.ok(target&&['127.0.0.1','localhost','[::1]'].includes(target.hostname)&&
+ target.pathname==='/school_attendance_test','Refusing load test outside disposable local school_attendance_test');
 const poolMax=Number(process.env.ATTENDIGO_LUNCH_TEST_POOL_MAX||24);
 assert.ok(Number.isInteger(poolMax)&&poolMax>0,'Provide a positive pool size');
 const departmentCounts=(process.env.ATTENDIGO_LUNCH_TEST_DEPARTMENT_COUNTS||'10,50,100').split(',').map(Number);
 assert.ok(departmentCounts.every(count=>Number.isInteger(count)&&count>=3&&count<=100),
  'Provide between 3 and 100 departments per disposable trial');
+const listenBacklog=Number(process.env.ATTENDIGO_LUNCH_TEST_BACKLOG||511);
+assert.ok(Number.isInteger(listenBacklog)&&listenBacklog>0,'Provide a positive listen backlog');
 const pool=new Pool({connectionString:dbUrl,max:poolMax,connectionTimeoutMillis:30000});
 const position=(lat=9,lon=125)=>({latitude:lat,longitude:lon,accuracyMeters:10,capturedAt:Date.now()});
 function stats(values){
@@ -26,7 +30,7 @@ async function main(){
  const app=express();app.use(express.json());
  const {authenticateSchoolClient,requireSchoolRoles}=createAuthMiddleware(pool);
  registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles});
- const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});
+ const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',listenBacklog,()=>resolve(s));});
  const base='http://127.0.0.1:'+server.address().port,api='/api/staff-attendance/lunch';
  async function call(path,body,token){
   const start=performance.now();
@@ -92,7 +96,7 @@ async function main(){
     (SELECT count(*)::int FROM staff_attendance_challenge_redemptions WHERE school_id=$1) AS redemptions,
     (SELECT count(*)::int FROM staff_attendance_audit WHERE school_id=$1 AND action='LUNCH_DTR_VERIFIED') AS audits`,[school]);
    assert.deepEqual(committed,{events:count*10,redemptions:count*10,audits:count*10});
-   console.log(JSON.stringify({departments:count,poolMax,peakPoolWaiters,concurrentRedemptions:count*10,verified,committed,
+   console.log(JSON.stringify({departments:count,poolMax,listenBacklog,peakPoolWaiters,concurrentRedemptions:count*10,verified,committed,
     issuanceLatency:stats(issued.map(x=>x.ms)),redemptionLatency:stats(results.map(x=>x.ms))}));
   }
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await pool.end();}

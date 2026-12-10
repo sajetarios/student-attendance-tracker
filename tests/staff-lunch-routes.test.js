@@ -54,18 +54,18 @@ test('redeem endpoint requires staff session and rejects malformed QR before que
  assert.doesNotMatch(src,/req.body.staffUserId/);
 });
 test('redeem uses transaction, tenant-bound challenge lookup and constant-time token comparison',()=>{
- const src=fs.readFileSync('staff-lunch-routes.js','utf8');
- assert.match(src,/c.school_id=\$1 AND c.challenge_id=\$2/);
+ const src=fs.readFileSync('staff-lunch-redemption.js','utf8');
+ assert.match(src,/c.school_id=\$1 AND c.challenge_id=ANY\(\$2::uuid\[\]\)/);
  assert.match(src,/c.expires_at>NOW\(\)-INTERVAL '90 seconds'/);
- assert.match(src,/FOR UPDATE/);
- assert.match(src,/timingSafeEqual\(expected,received\)/);
+ assert.match(src,/FOR SHARE OF c/);
+ assert.match(src,/timingSafeEqual\(expected, received\)/);
  assert.match(src,/ON CONFLICT DO NOTHING RETURNING event_id,occurred_at/);
  assert.match(src,/INSERT INTO staff_attendance_challenge_redemptions/);
  assert.match(src,/INSERT INTO staff_attendance_audit/);
- assert.match(src,/error.code==='23505'/);
+ assert.match(src,/rollbackTransaction\(client\)/);
 });
 
-function redemptionFixture({role='TEACHER',school='school-a',tokenValid=true,duplicate=false,expired=false,leaveSession=null,poolUnavailable=false}={}){
+function redemptionFixture({role='TEACHER',school='school-a',tokenValid=true,duplicate=false,expired=false,leaveSession=null,poolUnavailable=false,commitFailure=false}={}){
  const {createLunchChallenge}=require('../staff-lunch-challenge');
  const {manilaDate}=require('../staff-lunch-routes');
  const challenge=createLunchChallenge({slot:'AM_OUT'});
@@ -75,21 +75,23 @@ function redemptionFixture({role='TEACHER',school='school-a',tokenValid=true,dup
   if(poolUnavailable)throw new Error('Connection pool unavailable');
   return {async query(sql,params){
   queries.push({sql,params});
-  if(sql.trimStart().startsWith('SELECT c.challenge_id,c.dtr_slot'))return {rowCount:expired?0:1,rows:expired?[]:[{
+  if(sql.startsWith('SELECT c.challenge_id,c.dtr_slot'))return {rowCount:expired?0:1,rows:expired?[]:[{
    challenge_id:challengeId,dtr_slot:'AM_OUT',school_date:manilaDate(),challenge_hash:challenge.challengeHash,
    issued_at:challenge.issuedAt,expires_at:challenge.expiresAt,revoked_at:null,
+   server_now:new Date(),server_today:manilaDate(),presenter_assigned:true,
    presenter_user_id:'presenter-a',presenter_role:'TEACHER',department_id:'cccccccc-cccc-4ccc-accc-cccccccccccc'
   }]};
   if(sql.includes('AS existing_status'))return {rowCount:1,rows:[{
-   existing_status:duplicate?'VERIFIED':null,config:null,point:{latitude:9,longitude:125,radiusMeters:120}
+   user_id:'teacher-a',existing_status:duplicate?'VERIFIED':null,config:null,point:{latitude:9,longitude:125,radiusMeters:120}
   }]};
-  if(sql.includes('AS review_status'))return {rowCount:1,rows:[{leave_session:leaveSession,on_ob:false,closed:false,suspended:false,review_status:null}]};
+  if(sql.includes('AS review_status'))return {rowCount:1,rows:[{user_id:'teacher-a',leave_session:leaveSession,on_ob:false,closed:false,suspended:false,review_status:null}]};
   if(sql.includes('SELECT leave_session AS session'))return {rowCount:1,rows:[{session:leaveSession,start:'13:00',end:'17:00'}]};
   if(sql.includes('SELECT to_char(COALESCE($4::timestamptz,NOW())'))return {rowCount:1,rows:[{date:manilaDate(),time:'11:55',blocked:false}]};
   if(sql.includes('FROM staff_form48_monthly_reviews'))return {rowCount:1,rows:[{workdays:[0,1,2,3,4,5,6],regularHours:{AM_IN:'08:00',AM_OUT:'12:00',PM_IN:'13:00',PM_OUT:'17:00'},saturdayHours:{AM_IN:'08:00',AM_OUT:'12:00',PM_IN:'13:00',PM_OUT:'17:00'}}]};
   if(sql.includes('FROM staff_form48_school_defaults')||sql.includes('FROM staff_form48_employee_schedules')||sql.includes('FROM school_memoranda')||sql.includes('SELECT exception_type FROM school_calendar_exceptions'))return {rowCount:0,rows:[]};
   if(sql.includes('INSERT INTO staff_attendance_events'))return {
-    rowCount:1,rows:[{event_id:'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb',occurred_at:new Date()}]};
+    rowCount:1,rows:[{event_id:JSON.parse(params[1])[0].event_id,occurred_at:new Date()}]};
+  if(sql==='COMMIT'&&commitFailure)throw Object.assign(new Error('Fixture commit failure'),{code:'08006'});
   return {rowCount:1,rows:[]};
  },release(){}};}};
  const auth=(req,res,next)=>next();
@@ -104,8 +106,8 @@ test('redemption commits verified DTR, one redemption and audit atomically',asyn
  assert.equal(res.code,201);
  assert.equal(res.body.status,'VERIFIED');
  const event=f.queries.find(q=>q.sql.includes('INSERT INTO staff_attendance_events'));
- assert.equal(event.params[1],'school-a');
- assert.equal(event.params[2],'teacher-a');
+ assert.equal(event.params[0],'school-a');
+ assert.equal(JSON.parse(event.params[1])[0].user_id,'teacher-a');
  assert.match(event.sql,/INSERT INTO staff_attendance_challenge_redemptions/);
  assert.match(event.sql,/INSERT INTO staff_attendance_audit/);
  assert.equal(f.queries.at(-1).sql,'COMMIT');
@@ -138,16 +140,24 @@ test('redemption returns a retryable failure when the database pool is unavailab
  assert.equal(f.queries.length,0);
 });
 
+test('redemption acknowledges no scan when commit fails',async()=>{
+ const f=redemptionFixture({commitFailure:true});
+ const res=await execute(f);
+ assert.equal(res.code,503);
+ assert.equal(res.body.eventId,undefined);
+ assert.deepEqual(f.queries.slice(-2).map(q=>q.sql),['COMMIT','ROLLBACK']);
+});
+
 test('database insert rechecks challenge validity against database clock to prevent expiry race',async()=>{
  const f=redemptionFixture(),res=await execute(f);
  assert.equal(res.code,201);
  const insert=f.queries.find(q=>q.sql.includes('INSERT INTO staff_attendance_events'));
  assert.match(insert.sql,/WHERE EXISTS \(/);
- assert.match(insert.sql,/school_id=\$2 AND challenge_id=\$9/);
+ assert.match(insert.sql,/c.school_id=\$1 AND c.challenge_id=i.challenge_id/);
  assert.match(insert.sql,/issued_at<=NOW\(\)/);
  assert.match(insert.sql,/expires_at>NOW\(\)-INTERVAL '90 seconds'/);
  assert.match(insert.sql,/ON CONFLICT DO NOTHING/);
- assert.equal(insert.params[8],f.req.body.challengeId);
+ assert.equal(JSON.parse(insert.params[1])[0].challenge_id,f.req.body.challengeId);
 });
 
 test('missing department location produces a reviewable scan, never a verified DTR',async()=>{
@@ -157,8 +167,8 @@ test('missing department location produces a reviewable scan, never a verified D
  assert.equal(res.code,201);
  assert.equal(res.body.status,'PENDING_VERIFICATION');
  const insert=f.queries.find(q=>q.sql.includes('INSERT INTO staff_attendance_events'));
- assert.equal(insert.params[5],'PENDING_VERIFICATION');
- assert.equal(insert.params[6],null);
+ assert.equal(JSON.parse(insert.params[1])[0].verification,'PENDING_VERIFICATION');
+ assert.equal(JSON.parse(insert.params[1])[0].method,null);
  assert.ok(f.queries.some(q=>q.sql.includes('INSERT INTO staff_attendance_audit')));
 });
 

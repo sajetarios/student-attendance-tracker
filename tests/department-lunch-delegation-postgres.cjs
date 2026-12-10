@@ -350,6 +350,19 @@ async function main(){
   const windowEvidence=await pool.query('SELECT notes,verification_status FROM staff_attendance_events WHERE school_id=$1 AND event_id=$2',[a.school,pendingWindowScan.body.eventId]);
   assert.match(windowEvidence.rows[0].notes,/OFFICIAL_SCHEDULE_UNAVAILABLE/);
   assert.equal(windowEvidence.rows[0].verification_status,'PENDING_VERIFICATION');
+  const {officialScheduleDecisions}=require('../staff-lunch-windows');
+  await pool.query(`INSERT INTO staff_form48_employee_schedules
+    (school_id,staff_user_id,workdays,regular_hours,updated_by_user_id)
+    VALUES($1,$2,ARRAY[1,2,3,4,5]::smallint[],$3::jsonb,$4)`,
+  [a.school,sameSchoolOther.id,JSON.stringify({AM_IN:'08:00',AM_OUT:'12:00',PM_IN:'13:00',PM_OUT:'17:00'}),admin.id]);
+  const fixedScan={date:'2026-11-25',slot:'PM_IN',time:'13:00'};
+  const scheduleResults=await officialScheduleDecisions(pool,a.school,[
+   {...fixedScan,staffUserId:sameSchoolOther.id},{...fixedScan,staffUserId:relocatedPresenter.id}
+  ]);
+  assert.equal(scheduleResults.get(sameSchoolOther.id),null);
+  assert.equal(scheduleResults.get(relocatedPresenter.id),'OFFICIAL_SCHEDULE_UNAVAILABLE');
+  const outsideSchool=await officialScheduleDecisions(pool,b.school,[{...fixedScan,staffUserId:sameSchoolOther.id}]);
+  assert.equal(outsideSchool.get(sameSchoolOther.id),'OFFICIAL_SCHEDULE_UNAVAILABLE');
   const gatePath='/api/staff-attendance/gatekeeper/dtr';
   const gateBody={teacherQrToken,slot:'PM_OUT',photoVerified:true};
   assert.equal((await post(gatePath,gateBody,teacher.token)).status,403,

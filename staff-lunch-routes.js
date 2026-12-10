@@ -1,13 +1,12 @@
 'use strict';
-const { createLunchChallenge, validateLunchSlot, hashLunchChallenge, isLunchChallengeRedeemable } = require('./staff-lunch-challenge');
-const { randomUUID, timingSafeEqual } = require('node:crypto');
-const { logSecurityError } = require('./auth-security');
+const { createLunchChallenge, validateLunchSlot } = require('./staff-lunch-challenge');
+const { randomUUID } = require('node:crypto');
+const { createLunchRedemption } = require('./staff-lunch-redemption');
 const QRCode=require('qrcode');
-const {readWindows,localTime,withinWindow,officialScheduleDecision}=require('./staff-lunch-windows');
+const {readWindows,localTime,withinWindow}=require('./staff-lunch-windows');
 const {validCampus,containsDepartment,campusById,trustedDepartmentPoint}=require('./staff-lunch-campus');
 const {validateDepartmentPoint,classifyDepartmentPresence,assessLocationEvidence,distanceMeters}=require('./staff-lunch-location');
 const UUID=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const LATE_DELIVERY_GRACE_MS=90_000;
 const MIN_ROTATION_MS=20_000;
 const MAX_ACTIVE_QR_MS=60_000;
 const locationKey=departmentId=>'staff_lunch_geo_'+departmentId;
@@ -29,6 +28,7 @@ function manilaDate(now = new Date()) {
 }
 function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles}) {
  const presenter=requireSchoolRoles('TEACHER');
+ const redeemLunch=createLunchRedemption(pool);
 
  // Department Heads authorize multiple teachers within their own active department.
  // Each presenter's challenges rotate independently and grants are audited.
@@ -600,153 +600,11 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
    return res.status(403).json({error:'Authenticated school staff required.'});
   if(!UUID.test(String(challengeId||''))||typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))
    return res.status(400).json({error:'Invalid lunch QR challenge.'});
-  let client;
-  let discardClient=false;
-  try {
-   client=await pool.connect();
-   await client.query('BEGIN');
-   // Redemptions only read the challenge. A share lock still excludes revocation or rotation
-   // while allowing different staff members to redeem the same valid challenge concurrently.
-   const found=await client.query(`SELECT c.challenge_id,c.dtr_slot,
-      c.school_date::text AS school_date,c.challenge_hash,
-      c.issued_at,c.expires_at,c.revoked_at,c.presenter_user_id,
-      c.department_id,p.role AS presenter_role,
-      clock_timestamp() AS server_now,
-      to_char(clock_timestamp() AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS server_today
-     FROM staff_attendance_challenges c
-     JOIN school_users p ON p.school_id=c.school_id AND p.user_id=c.presenter_user_id AND p.active=TRUE AND p.department_id=c.department_id
-     JOIN school_departments d ON d.school_id=c.school_id AND d.department_id=c.department_id AND d.active=TRUE AND d.department_code<>'UNASSIGNED'
-     WHERE c.school_id=$1 AND c.challenge_id=$2
-       AND c.issued_at<=NOW() AND c.expires_at>NOW()-INTERVAL '90 seconds'
-       AND c.revoked_at IS NULL
-     FOR SHARE OF c`,[req.auth.schoolId,challengeId]);
-   const row=found.rows[0];
-   const today=row?.server_today||manilaDate();
-   const now=row?.server_now?new Date(row.server_now).getTime():Date.now();
-   const issued=Date.parse(row?.issued_at),expires=Date.parse(row?.expires_at);
-   if(!row||row.school_date!==today||!Number.isFinite(issued)||!Number.isFinite(expires)||
-      expires<=issued||expires-issued>5*60_000||now<issued||
-      now>=expires+LATE_DELIVERY_GRACE_MS){
-    await client.query('ROLLBACK');
-    return res.status(410).json({error:'Lunch QR expired. Scan the currently displayed QR or use the Gatekeeper fallback.'});
-   }
-   const expected=Buffer.from(row.challenge_hash,'hex');
-   const received=Buffer.from(hashLunchChallenge(token),'hex');
-   if(expected.length!==32||!timingSafeEqual(expected,received)){
-    await client.query('ROLLBACK');return res.status(403).json({error:'Invalid lunch QR.'});
-   }
-   if(row.presenter_role!=='TEACHER'){await client.query('ROLLBACK');return res.status(410).json({error:'Presenter is no longer authorized.'});}
-   if(!ownDepartment(req)||String(row.department_id)!==ownDepartment(req)){await client.query('ROLLBACK');return res.status(403).json({error:'Use your own department QR or Gatekeeper scanning.'});}
-   {
-    const permission=await client.query(`SELECT 1 FROM staff_lunch_presenter_assignments
-       WHERE school_id=$1 AND presenter_user_id=$2 AND school_date=$3::date
-       AND dtr_slot=$4 AND department_id=$5 AND revoked_at IS NULL LIMIT 1`,
-      [req.auth.schoolId,row.presenter_user_id,today,row.dtr_slot,row.department_id]);
-    if(!permission.rowCount){await client.query('ROLLBACK');return res.status(410).json({error:'Presenter is no longer authorized.'});}
-   }
-   // Serialize duplicates from concurrent scans without changing existing DTR
-   // calculation or the unique verified-slot database constraint.
-   await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',
-    [req.auth.schoolId+':lunch:'+req.auth.userId+':'+today+':'+row.dtr_slot]);
-   const {rows:[scan]}=await client.query(`SELECT
-    (SELECT verification_status FROM staff_attendance_events
-      WHERE school_id=$1 AND staff_user_id=$2 AND school_date=$3::date
-      AND dtr_slot=$4 AND event_kind='DTR_SLOT'
-      AND verification_status IN ('VERIFIED','PENDING_VERIFICATION') LIMIT 1) AS existing_status,
-    (SELECT setting_value FROM school_settings WHERE school_id=$1 AND setting_key=$5) AS config,
-    (SELECT setting_value FROM school_settings WHERE school_id=$1 AND setting_key=$6) AS point`,
-    [req.auth.schoolId,req.auth.userId,today,row.dtr_slot,configKey(row.department_id),locationKey(row.department_id)]);
-   if(scan.existing_status){
-    await client.query('ROLLBACK');
-    const alreadyRecorded=scan.existing_status==='VERIFIED';
-    return res.status(409).json({error:alreadyRecorded?
-      'This lunch DTR slot has already been recorded.':'Your lunch scan is pending review. Contact your Department Head.',
-      alreadyRecorded});
-   }
-   const {config,point:storedPoint}=scan;
-   if(config?.enabled===false){await client.query('ROLLBACK');return res.status(410).json({error:'Lunch QR is disabled. Use Gatekeeper scanning.'});}
-   const trustedPoint=await trustedDepartmentPoint(client,req.auth.schoolId,storedPoint);
-   if((storedPoint?.campusId||storedPoint?.relocationPending)&&!trustedPoint){await client.query('ROLLBACK');return res.status(410).json({error:'The authorized campus is unavailable. Use supervised Gatekeeper scanning.'});}
-   const presence=classifyDepartmentPresence(trustedPoint,req.body?.location,now);
-   const reasons=[];
-   if(now>=expires)reasons.push('LATE_DELIVERY');
-   if(!presence.verified)reasons.push(presence.reason);
-   if(row.presenter_user_id===req.auth.userId)reasons.push('SELF_SCAN_BY_PRESENTER');
-   const operationalWindows=config?.windows;
-   if(operationalWindows!=null){
-    const time=localTime(new Date(now));
-    if(!withinWindow(operationalWindows,row.dtr_slot,time))reasons.push('OUTSIDE_DEPARTMENT_QR_WINDOW');
-    const officialReason=await officialScheduleDecision(client,{schoolId:req.auth.schoolId,staffUserId:req.auth.userId,date:today,slot:row.dtr_slot,time});
-    if(officialReason)reasons.push(officialReason);
-   }
-   // A DTR punch during an approved leave requires independent reconciliation.
-   await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',
-    [req.auth.schoolId+':leave:'+req.auth.userId]);
-   const { rows: [policy] }=await client.query(`SELECT
-    (SELECT leave_session FROM staff_form48_approved_leaves
-      WHERE school_id=$1 AND staff_user_id=$2 AND revoked_at IS NULL AND start_date<=$3::date AND end_date>=$3::date
-      UNION ALL SELECT 'FULL' FROM school_users WHERE school_id=$1 AND user_id=$2
-        AND teacher_status='ON_LEAVE' AND leave_start_date<=$3::date AND expected_return_date>=$3::date LIMIT 1) AS leave_session,
-    EXISTS (SELECT 1 FROM staff_official_business_requests
-      WHERE school_id=$1 AND staff_user_id=$2 AND status='APPROVED' AND starts_at<=NOW()
-        AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END)>NOW()) AS on_ob,
-    EXISTS (SELECT 1 FROM school_calendar_exceptions
-      WHERE school_id=$1 AND calendar_date=$3::date AND exception_type='CLOSED') AS closed,
-    EXISTS (SELECT 1 FROM personnel_suspension($1,$2,$3)
-      WHERE (cutoff IS NULL OR cutoff<=(NOW() AT TIME ZONE 'Asia/Manila')::time)
-        AND (resumption IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila')::time<resumption)) AS suspended,
-    (SELECT day_reviews->>$3::text FROM staff_form48_monthly_reviews
-      WHERE school_id=$1 AND staff_user_id=$2 AND report_month=date_trunc('month',$3::date)::date) AS review_status`,
-    [req.auth.schoolId,req.auth.userId,today]);
-   if(policy.leave_session&&!(['AM','PM'].includes(policy.leave_session)&&await require('./staff-leave-sessions').partialDutySlotAllowed(client,req.auth.schoolId,req.auth.userId,today,row.dtr_slot)))reasons.push('APPROVED_LEAVE_CONFLICT');
-   if(policy.on_ob)reasons.push('APPROVED_OB_CONFLICT');
-   if(policy.closed)reasons.push('CLOSED_SCHOOL_DAY');
-   if(policy.suspended)reasons.push('PERSONNEL_SUSPENSION');
-   if(['ABSENT','EXCUSED'].includes(policy.review_status))reasons.push('DAY_ALREADY_REVIEWED');
-   const verification=reasons.length?'PENDING_VERIFICATION':'VERIFIED';
-   const verificationMethod=reasons.length?null:'ROTATING_QR';
-   const eventId=randomUUID(),clientKey=randomUUID();
-   const event=await client.query(`WITH event AS (INSERT INTO staff_attendance_events
-      (event_id,school_id,staff_user_id,event_kind,dtr_slot,school_date,
-       occurred_at,source,verification_status,verification_method,actor_user_id,client_event_key,notes)
-     SELECT $1,$2,$3,'DTR_SLOT',$4,$5,NOW(),'SELF_SERVICE',$6,$7,$3,$8,$10
-     WHERE EXISTS (
-       SELECT 1 FROM staff_attendance_challenges
-       WHERE school_id=$2 AND challenge_id=$9 AND school_date=$5::date
-         AND dtr_slot=$4 AND revoked_at IS NULL AND issued_at<=NOW()
-         AND expires_at>NOW()-INTERVAL '90 seconds'
-     )
-     ON CONFLICT DO NOTHING RETURNING event_id,occurred_at),
-    redemption AS (INSERT INTO staff_attendance_challenge_redemptions
-      (school_id,challenge_id,staff_user_id,event_id) SELECT $2,$9,$3,event_id FROM event),
-    audit AS (INSERT INTO staff_attendance_audit
-      (school_id,actor_user_id,action,target_type,target_id,details)
-      SELECT $2,$3,$11,'STAFF_ATTENDANCE_EVENT',event_id,$12::jsonb FROM event)
-    SELECT event_id,occurred_at FROM event`,
-    [eventId,req.auth.schoolId,req.auth.userId,row.dtr_slot,today,
-     verification,verificationMethod,clientKey,challengeId,
-     reasons.length?'QR scan requires review: '+reasons.join(', '):null,
-     reasons.length?'LUNCH_SCAN_REVIEW_REQUIRED':'LUNCH_DTR_VERIFIED',
-     JSON.stringify({slot:row.dtr_slot,schoolDate:today,challengeId,presenterUserId:row.presenter_user_id,
-       departmentId:row.department_id,presence:presence.reason,distanceMeters:presence.distanceMeters??null,
-       accuracyMeters:presence.accuracyMeters??null,
-       sampleCount:presence.sampleCount??null,
-       locationConfidence:presence.confidence??null,flags:reasons})]);
-   if(!event.rowCount){
-    await client.query('ROLLBACK');
-    return res.status(409).json({error:'QR expired or this DTR slot was already recorded.',alreadyRecorded:false});
-   }
-   await client.query('COMMIT');
-   return res.status(201).json({eventId,slot:row.dtr_slot,schoolDate:today,
-    occurredAt:event.rows[0].occurred_at,status:verification,
-    message:reasons.length?'Scan received; Independent attendance review is required. This is not yet a verified DTR entry.':
-      'Lunch DTR verified.'});
-  }catch(error){
-   if(client) await client.query('ROLLBACK').catch(()=>{discardClient=true;});
-   if(error.code==='23505')return res.status(409).json({error:'This DTR slot was already recorded.',alreadyRecorded:true});
-   logSecurityError('Staff lunch redemption failed:',error);
-   return res.status(503).json({error:'Unable to verify lunch attendance.'});
-  }finally{client?.release(discardClient);}
+  const result=await redeemLunch({
+   schoolId:req.auth.schoolId,userId:req.auth.userId,departmentId:ownDepartment(req),
+   challengeId:String(challengeId).toLowerCase(),token,location:req.body?.location
+  });
+  return res.status(result.status).json(result.body);
  });
 
 }

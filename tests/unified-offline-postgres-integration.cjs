@@ -698,7 +698,7 @@ async function main() {
       if (sql.includes('AS "calendarException"') && sql.includes('FROM schools s WHERE')) schoolContextQueries++;
       if (sql.includes('AS "authorizedToday"') && sql.includes('FROM class_periods p')) teacherProjectionQueries++;
       if (sql.startsWith('SELECT receipt_id, actor_type, actor_id') && sql.includes('FROM offline_sync_receipts')) qrReceiptQueries++;
-      if (/^UPDATE (?:user_sessions|student_sessions) SET last_seen_at/.test(sql)) sessionTouchQueries++;
+      if (/UPDATE (?:user_sessions|student_sessions)(?: s)? SET last_seen_at/.test(sql)) sessionTouchQueries++;
       peakConnections = Math.max(peakConnections, pool.totalCount);
       return query(...args);
     };
@@ -881,6 +881,46 @@ async function main() {
     assert.deepEqual((await getOptions(otherHead.token)).json.sections, []);
     assert.equal((await preview('Narwhal', otherHead.token)).status, 403);
     console.log('SF2 Department Head read-only preview and options enforce adviser department and school scope.');
+
+    const gateA = roles.GATE_KEEPER;
+    const gateB = await createStaff(schoolB, 'GATE_KEEPER', 'uof_gate_b_');
+    const [snapshotA, snapshotB] = await Promise.all([
+      call('/api/offline/snapshot', { token: gateA.token }),
+      call('/api/offline/snapshot', { token: gateB.token })
+    ]);
+    assert.equal(snapshotA.status, 200);
+    assert.equal(snapshotB.status, 200);
+    assert.equal(snapshotA.json.schoolId, schoolA.schoolId);
+    assert.equal(snapshotB.json.schoolId, schoolB.schoolId);
+    const gateEvent = qrToken => ({
+      eventId: crypto.randomUUID(), qr: 'JHS:' + qrToken, capturedAtDevice: new Date().toISOString()
+    });
+    const sendGateEvent = (token, event) => call('/api/gate/offline/reconcile', {
+      method: 'POST', token, body: { events: [event] }
+    });
+    const previous = gateEvent(otherSchoolStudent.qrToken);
+    assert.equal((await sendGateEvent(gateB.token, previous)).status, 200);
+    const fresh = gateEvent(roles.STUDENT.qrToken);
+    const [denied, acceptedGate] = await Promise.all([
+      sendGateEvent(gateA.token, previous), sendGateEvent(gateA.token, fresh)
+    ]);
+    assert.equal(denied.status, 409);
+    assert.equal(acceptedGate.status, 200);
+    assert.equal(acceptedGate.json.results[0].eventId, fresh.eventId);
+    assert.equal(acceptedGate.json.officialAttendance, false);
+    const { rows: [acceptedGateAudit] } = await pool.query(
+      "SELECT count(*)::int AS n FROM audit_logs WHERE school_id=$1 AND action='GATE_OFFLINE_OBSERVATION_RECEIVED' AND entity_id=$2",
+      [schoolA.schoolId, fresh.eventId]
+    );
+    assert.equal(acceptedGateAudit.n, 1);
+    await pool.query('UPDATE user_sessions SET revoked_at=NOW() WHERE token_hash=$1', [hashToken(gateB.token)]);
+    const [valid, revoked] = await Promise.all([
+      call('/api/offline/snapshot', { token: gateA.token }),
+      call('/api/offline/snapshot', { token: gateB.token })
+    ]);
+    assert.equal(valid.status, 200);
+    assert.equal(revoked.status, 401);
+    console.log('Batched authentication and Gatekeeper reconciliation preserve tenant, event and revocation boundaries.');
   } finally {
     if (prevSigningKey === undefined) delete process.env.ATTENDIGO_OFFLINE_SIGNING_KEY;
     else process.env.ATTENDIGO_OFFLINE_SIGNING_KEY = prevSigningKey;
