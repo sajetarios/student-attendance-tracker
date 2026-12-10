@@ -284,6 +284,7 @@ test('second-pass 8-role UI/UX, dark mode, auth routing, accessibility, and SW v
 test('post-deployment operations: fail-closed scheduled backup/restore workflow and live health monitor', () => {
   const backupWf = read('.github/workflows/production-encrypted-backup.yml');
   const healthWf = read('.github/workflows/production-health-monitor.yml');
+  const healthCheck = read('scripts/check-production-health.js');
   const runbook = read('docs/PRODUCTION-READINESS-AND-RECOVERY.md');
 
   assert.match(backupWf, /cron: '0 19 \* \* \*'/);
@@ -294,9 +295,10 @@ test('post-deployment operations: fail-closed scheduled backup/restore workflow 
   assert.match(backupWf, /ENABLE_SCHEDULED_PRODUCTION_BACKUP/);
 
   assert.match(healthWf, /https:\/\/attendigo\.tech/);
-  assert.match(healthWf, /strict-transport-security/);
-  assert.match(healthWf, /\/api\/offline\/reachability/);
-  assert.match(healthWf, /\/api\/school\/entitlements/);
+  assert.match(healthWf, /node scripts\/check-production-health\.js/);
+  assert.match(healthCheck, /strict-transport-security/);
+  assert.match(healthCheck, /\/api\/offline\/reachability/);
+  assert.match(healthCheck, /\/api\/school\/entitlements/);
 
   assert.match(runbook, /healthCheckPath: "\/health"/);
   assert.match(runbook, /production-encrypted-backup\.yml/);

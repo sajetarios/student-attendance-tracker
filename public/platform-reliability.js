@@ -46,7 +46,9 @@ window.attendigoStaffIdentity.then(user=>{
   ['apiP95UpperMs','API p95 upper bound','ms'],['apiP50UpperMs','API p50 upper bound','ms'],
   ['apiP99UpperMs','API p99 upper bound','ms'],['averageApiMs','Average API latency','ms'],
   ['dbLatencyMs','Database probe','ms'],['requests','API requests',''],
-  ['errors','API 5xx responses',''],['slow','Slow API responses','']
+  ['errors','API 5xx responses',''],['slow','Slow API responses',''],
+  ['poolWaiting','Waiting for a database connection',''],['poolUtilizationPercent','Application pool utilization','%'],
+  ['processCpuCores','Average application CPU','cores']
  ];
  const number=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))&&Number(v)>=0?Number(v):null;
  const displayNumber=v=>number(v)===null?'Not verified':new Intl.NumberFormat('en-PH',{maximumFractionDigits:1}).format(v);
@@ -156,7 +158,7 @@ window.attendigoStaffIdentity.then(user=>{
    else provider.append(el('p',label+' measurements: '+(metric?.status||infra.status||'NOT_VERIFIED'),'muted'));
   }
   const summary=card('Operational overview',data.stale?'Unavailable or stale — no healthy status inferred.':'Recent server observation. Infrastructure and offline devices may not be fully observable.');
-  metrics(summary,[['Last successful sample',date(data.snapshot?.checked_at)],['Open critical incidents',data.stale?null:count('CRITICAL')],['Open high-priority incidents',data.stale?null:count('HIGH')],['Database connectivity',data.stale||a?.dbAvailable==null?'Not currently verified':a.dbAvailable?'Connected':'Unavailable'],['Database probe (ms)',a?.dbLatencyMs],['API requests in sample',a?.requests],['API 5xx responses',a?.errors],['API responses over 2s',a?.slow],['Average API latency (ms)',a?.averageApiMs],['Session denials (not necessarily errors)',a?.authDenied],['Process memory (MiB)',a?Math.round(a.processRssBytes/1048576):null],['Pool waiting',a?.poolWaiting],['Production release',release.release],['Commit',release.commit],['Provider',release.provider],['Last worker attempt',date(data.lastAttempt)],['Render infrastructure health',data.infrastructure?.status||'Not verified']]);
+  metrics(summary,[['Last successful sample',date(data.snapshot?.checked_at)],['Open critical incidents',data.stale?null:count('CRITICAL')],['Open high-priority incidents',data.stale?null:count('HIGH')],['Database connectivity',data.stale||a?.dbAvailable==null?'Not currently verified':a.dbAvailable?'Connected':'Unavailable'],['Database probe (ms)',a?.dbLatencyMs],['API requests in sample',a?.requests],['API 5xx responses',a?.errors],['API responses over 2s',a?.slow],['Average API latency (ms)',a?.averageApiMs],['Session denials (not necessarily errors)',a?.authDenied],['Process memory (MiB)',a?Math.round(a.processRssBytes/1048576):null],['Application CPU (average cores)',a?.processCpuCores],['Pool connections in use',a?.poolBusy],['Pool connection limit',a?.poolLimit],['Pool waiting',a?.poolWaiting],['Production release',release.release],['Commit',release.commit],['Provider',release.provider],['Last worker attempt',date(data.lastAttempt)],['Render infrastructure health',data.infrastructure?.status||'Not verified']]);
   const latency=card('API latency percentiles','Histogram bounds and measurement counts for the latest server sample.');
   metrics(latency,[['p50',apiLatency(a,'apiP50UpperMs')],['p95',apiLatency(a,'apiP95UpperMs')],['p99',apiLatency(a,'apiP99UpperMs')],
    ['Observed requests',a?.latencySamples],['Requests above the measured range',a?.apiLatencyOverflow]]);

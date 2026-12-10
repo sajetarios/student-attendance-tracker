@@ -7,7 +7,7 @@ const path = require('node:path');
 const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 const starter = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'attendigo-start.js'), 'utf8');
 const pack = require('../package.json');
-const { configuredPrimaryPool, resolvePrimaryPoolOptions } = require('../primary-database');
+const { configuredPrimaryPool, requirePostgresMaintenanceMode, resolvePrimaryPoolOptions } = require('../primary-database');
 const PROJECT_REF = 'phnsdwinavsvhfuwltkw';
 
 test('the selector preserves explicit local PostgreSQL and validates Supabase configuration', () => {
@@ -65,4 +65,15 @@ test('the approved staging service must select its own Supabase project', async 
   assert.throws(() => configuredPrimaryPool({ ...staging, ATTENDIGO_STAGING_SUPABASE_PROJECT_REF: PROJECT_REF }), /separate Supabase project/);
   assert.throws(() => configuredPrimaryPool({ ...staging, SUPABASE_DATABASE_URL: `postgres://postgres:fixture@db.${PROJECT_REF}.supabase.co/postgres` }), /approved Attendigo project/);
   assert.throws(() => configuredPrimaryPool({ ...staging, RENDER_SERVICE_ID: 'srv-dbq25k6k1f9s73dd36i0' }), /only allowed on the approved staging service/);
+});
+
+test('standalone PostgreSQL maintenance refuses hosted and Supabase fallback paths', () => {
+  const DATABASE_URL = 'postgres://legacy.example/disposable_test';
+  assert.doesNotThrow(() => requirePostgresMaintenanceMode({ DATABASE_URL }));
+  assert.throws(() => requirePostgresMaintenanceMode({
+    ATTENDIGO_PRIMARY_DATABASE: 'supabase', DATABASE_URL
+  }), /cannot use DATABASE_URL in Supabase mode/);
+  assert.throws(() => requirePostgresMaintenanceMode({
+    RENDER_SERVICE_ID: 'srv-dbq25k6k1f9s73dd36i0', DATABASE_URL
+  }), /requires ATTENDIGO_PRIMARY_DATABASE=supabase/);
 });

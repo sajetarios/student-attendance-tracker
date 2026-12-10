@@ -7,6 +7,7 @@ test('diagnostics distinguish ordinary inactivity from repeated server failure',
  assert.equal(classify(base).some(x=>x.active),false);
  assert.equal(classify({...base,requests:30,errors:5}).find(x=>x.key==='api-5xx').active,true);
  assert.equal(classify({...base,queuedOld:1}).find(x=>x.key==='cloud-retry-old').active,true);
+ assert.equal(classify({...base,poolWaiting:2}).find(x=>x.key==='database-pool-wait').active,true);
 });
 test('filters reject untrusted values; backup status never assumes a successful backup',()=>{
  assert.equal(filterInput({severity:"HIGH' OR 1=1"}),null);

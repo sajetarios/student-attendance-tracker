@@ -4,6 +4,8 @@
 // Execute: CONFIRM_DEMO_RESET=DEMO001 node scripts/maintenance-reset-demo.js --school=DEMO001 --execute
 require('dotenv').config();
 const {Pool}=require('pg');
+const {requirePostgresMaintenanceMode}=require('../primary-database');
+requirePostgresMaintenanceMode();
 const schoolCode=process.argv.find(x=>x.startsWith('--school='))?.split('=')[1];
 const execute=process.argv.includes('--execute');
 if(!schoolCode || !/^[A-Za-z0-9_-]{2,40}$/.test(schoolCode)) throw Error('Specify --school=EXACT_SCHOOL_CODE');

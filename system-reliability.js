@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {performance} = require('node:perf_hooks');
 const { createBackupEvidence } = require('./recovery-evidence');
+const { rollbackTransaction } = require('./auth-security');
 const { readMigrationSet } = require('./scripts/migrate');
 const INTERVAL = 5 * 60 * 1000;
 const STALE = 15 * 60 * 1000;
@@ -80,10 +81,11 @@ function releaseInfo(env=process.env) {
    encryptedBackupTool:true,independentDestinationConfigured:Boolean(env.ATTENDIGO_BACKUP_SIGNED_PUT_URL&&env.ATTENDIGO_BACKUP_KEY_BASE64),
    note:'Configuration is not proof of a successful backup. Provider retention and an actual restore must be independently verified.'}};
 }
-function classify({requests,errors,slow,queuedOld,integrity,readinessFailures}) {
+function classify({requests,errors,slow,queuedOld,integrity,readinessFailures,poolWaiting}) {
  return [
   {key:'api-5xx',category:'APPLICATION',severity:'HIGH',active:requests>=10&&errors>=3&&errors/requests>=0.1,description:'At least 3 server errors and 10% of API requests failed in the observation window.'},
   {key:'api-slow',category:'APPLICATION',severity:'MEDIUM',active:requests>=10&&slow>=3&&slow/requests>=0.2,description:'At least 20% of observed API requests exceeded two seconds.'},
+  {key:'database-pool-wait',category:'DIAGNOSTICS',severity:'HIGH',active:poolWaiting>0,description:'Requests were waiting for an application database connection in two consecutive diagnostic samples. Review connection usage and long-running queries.'},
   {key:'cloud-retry-old',category:'SYNC',severity:'HIGH',active:queuedOld>0,description:'Server-observed cloud operations have repeated retries and are older than one hour.'},
   {key:'attendance-invariants',category:'INTEGRITY',severity:'HIGH',active:integrity>0,description:'Read-only integrity checks found records requiring authorized review. No school records were changed.'},
   {key:'readiness-reports',category:'PROVISIONING',severity:'MEDIUM',active:readinessFailures>=10,description:'At least 10 incomplete readiness reports in the last hour; counts are reports, not devices.'}
@@ -102,7 +104,7 @@ const CHECKS = [
    older history keeps the latest actual observation per UTC hour. */
 function mergeObservationHistory(previous, current, at) {
  const HOUR=3600000,DAY=24*HOUR;
- const fields=['averageApiMs','apiP50UpperMs','apiP95UpperMs','apiP99UpperMs','apiLatencyOverflow','latencySamples','dbLatencyMs','requests','errors','slow','processRssBytes','poolWaiting'];
+ const fields=['averageApiMs','apiP50UpperMs','apiP95UpperMs','apiP99UpperMs','apiLatencyOverflow','latencySamples','dbLatencyMs','requests','errors','slow','processRssBytes','processCpuCores','poolWaiting','poolUtilizationPercent'];
  const numeric=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null;
  const point=(report,t)=>({t,values:Object.fromEntries(fields.map(k=>[k,numeric(report.application[k])]))});
  const valid=p=>p&&Number.isFinite(p.t)&&p.t<=at&&p.t>=at-30*DAY&&p.values&&typeof p.values==='object';
@@ -139,6 +141,7 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
  let stats={requests:0,errors:0,slow:0,authDenied:0,latencySum:0};
  const latencyCounts=Array(LATENCY_BUCKETS.length+1).fill(0);
  let capturedSince=now();
+ let cpuSince=process.cpuUsage(), cpuWindowStart=performance.now();
  let flight=null,timer=null,lastAttempt=null,lastError=null,failures=0,ciCache=null;
  const reportLimit=new Map();
  const consecutive=new Map();
@@ -167,9 +170,19 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
   lastAttempt=new Date(now()).toISOString();
   const captured={...stats};
   const capturedLatency=latencyCounts.slice(),capturedAt=now();
+  const cpuAt=performance.now(), cpu=process.cpuUsage();
+  const cpuWindowMs=cpuAt-cpuWindowStart;
+  const cpuMicros=cpu.user-cpuSince.user+cpu.system-cpuSince.system;
+  const processCpuCores=cpuWindowMs>=1000 ? Math.round(cpuMicros/cpuWindowMs/10)/100 : null;
   let db;
   try {
    const backup=await backupEvidence();
+   const poolTotal=pool.totalCount??null;
+   const poolIdle=pool.idleCount??null;
+   const poolWaiting=pool.waitingCount??null;
+   const poolLimit=pool.options?.max??null;
+   const poolBusy=poolTotal==null||poolIdle==null ? null : Math.max(0,poolTotal-poolIdle);
+   const poolUtilizationPercent=poolBusy!=null&&poolLimit>0 ? Math.round(100*poolBusy/poolLimit) : null;
    const started=performance.now();
    db=await pool.connect();
    await db.query('BEGIN');
@@ -194,15 +207,16 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
    }
    const findings=Object.values(integrity).reduce((a,b)=>a+b,0);
    const readinessFailures=readiness.filter(x=>x.status!=='READY').reduce((a,b)=>a+Number(b.reports),0);
-   const report={application:{status:'OBSERVED',dbAvailable:true,dbLatencyMs,requests:captured.requests,errors:captured.errors,slow:captured.slow,authDenied:captured.authDenied,averageApiMs:captured.requests?Math.round(captured.latencySum/captured.requests):null,processRssBytes:process.memoryUsage().rss,poolTotal:pool.totalCount??null,poolWaiting:pool.waitingCount??null,windowMs:Math.max(0,capturedAt-capturedSince),apiP50UpperMs:latencyPercentile(capturedLatency,0.50),apiP95UpperMs:latencyPercentile(capturedLatency,0.95),apiP99UpperMs:latencyPercentile(capturedLatency,0.99),apiLatencyOverflow:capturedLatency.at(-1),latencySamples:captured.requests},
+   const report={application:{status:'OBSERVED',dbAvailable:true,dbLatencyMs,requests:captured.requests,errors:captured.errors,slow:captured.slow,authDenied:captured.authDenied,averageApiMs:captured.requests?Math.round(captured.latencySum/captured.requests):null,processRssBytes:process.memoryUsage().rss,processCpuCores,poolTotal,poolWaiting,poolLimit,poolBusy,poolUtilizationPercent,windowMs:Math.max(0,capturedAt-capturedSince),apiP50UpperMs:latencyPercentile(capturedLatency,0.50),apiP95UpperMs:latencyPercentile(capturedLatency,0.95),apiP99UpperMs:latencyPercentile(capturedLatency,0.99),apiLatencyOverflow:capturedLatency.at(-1),latencySamples:captured.requests},
     sync:{receipts,cloud,readiness,deviceQueue:'UNOBSERVABLE_WHILE_DISCONNECTED'},integrity,integrityBySchool,scope:'Recent records only; invariant checks are not a full historical DTR/SF2 recomputation.',
     recovery:{mechanism:'Existing offline lifecycle and synchronization retries are preserved. This worker only retries non-destructive diagnostics; CONDITION_CLEARED is not proof that a repair action occurred.',previousDiagnosticFailures:failures}};
-   const items=classify({requests:captured.requests,errors:captured.errors,slow:captured.slow,queuedOld:Number(cloud.old_retry),integrity:findings,readinessFailures});
+   const items=classify({requests:captured.requests,errors:captured.errors,slow:captured.slow,queuedOld:Number(cloud.old_retry),integrity:findings,readinessFailures,poolWaiting});
    // Require two consecutive observed unhealthy samples for noisy conditions.
    // Do not resolve an API incident from an empty observation window.
    const next=new Map(consecutive);
    for(const item of items) {
     if(item.category==='INTEGRITY')continue; // School-scoped findings avoid duplicate global alerts.
+    if(item.key==='database-pool-wait'&&poolWaiting==null)continue;
     if((item.key==='api-5xx'||item.key==='api-slow')&&captured.requests<10)continue;
     const n=item.active?(next.get(item.key)||0)+1:0;
     next.set(item.key,n);
@@ -232,9 +246,10 @@ function createSystemReliability(pool,{env=process.env,logger=console,now=()=>Da
    for(const key of Object.keys(captured))stats[key]=Math.max(0,stats[key]-captured[key]);
    for(let i=0;i<latencyCounts.length;i++)latencyCounts[i]=Math.max(0,latencyCounts[i]-capturedLatency[i]);
    capturedSince=capturedAt;
+   cpuSince=cpu;cpuWindowStart=cpuAt;
    failures=0;lastError=null;return report;
   }catch(error){
-   if(db)await db.query('ROLLBACK').catch(()=>{});
+   db=await rollbackTransaction(db);
    failures++;lastError='DIAGNOSTICS_UNAVAILABLE';
    // Never log raw database messages, SQL parameters, identities or credentials.
    if(failures===1||failures===3)logger.warn('[System reliability] diagnostic sample unavailable; retry is bounded');

@@ -2,7 +2,9 @@ name: AttendiGo production assurance candidate
 
 on:
   push:
-    branches: [release/production-assurance-20261209]
+    branches:
+      - release/production-assurance-20261209
+      - release/enterprise-readiness-20261210
 
 permissions:
   contents: read

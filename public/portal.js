@@ -7391,7 +7391,7 @@ let teacherActionMenuListenersInstalled = false;
       // The online-only platform diagnostics bundle is never loaded by any school role.
       if (!document.querySelector('script[data-platform-reliability]')) {
         const diagnostics = document.createElement('script');
-        diagnostics.src = '/platform-reliability.js?v=8';
+        diagnostics.src = '/platform-reliability.js?v=9';
         diagnostics.async = true;
         diagnostics.dataset.platformReliability = 'true';
         document.head.append(diagnostics);
