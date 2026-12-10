@@ -148,10 +148,10 @@
     const modal=topic.dialog?$(topic.dialog):sf1TourDialog(topic);
     return visible(modal)?modal:null;
   }
-  function currentFeature(menu){
+  function currentFeature(menu, topic){
     if(menu?.dataset.view){
       if(user?.role==='SUPER_ADMIN')return menu.getAttribute('aria-current')==='page'&&visible($('platformWorkspace'));
-      return visible($(menu.dataset.view+'View'));
+      return visible($(menu.dataset.view+'View'))||Boolean(topic?.followView&&visible($(topic.followView+'View')));
     }
     if(menu?.dataset.section)return visible($(menu.dataset.section+'Panel'));
     return false;
@@ -195,7 +195,7 @@
     if (tour.box.parentElement !== host) host.append(tour.ring,tour.box);
     const nav = allowedMenu(tour.topic);
     const view = nav?.dataset.view;
-    const inView = (!view&&!nav?.dataset.section)||currentFeature(nav);
+    const inView = (!view&&!nav?.dataset.section)||currentFeature(nav,tour.topic);
     const target = step.nav ? nav : inView ? document.querySelector(step.selector) : null;
     const usable = visible(target);
     const changed = tour.target !== target || tour.usable !== usable || tour.renderedIndex !== tour.index;
@@ -241,7 +241,7 @@
     if(!policyValid())return [];
     const current = new URLSearchParams(location.search).get('view');
     return library.forRole(user.role).filter(topic=>topicActive(topic)&&canTourTopic(topic)&&allowedMenu(topic)&&library.tourPlan(topic.id,user.role).length)
-      .sort((a,b)=>Number(currentFeature(allowedMenu(b)))-Number(currentFeature(allowedMenu(a))) || Number(Boolean(b.workflow))-Number(Boolean(a.workflow)));
+      .sort((a,b)=>Number(currentFeature(allowedMenu(b),b))-Number(currentFeature(allowedMenu(a),a)) || Number(Boolean(b.workflow))-Number(Boolean(a.workflow)));
   }
   function renderTourPicker() {
     const picker=$('attendigoHelpTourPicker');
@@ -291,7 +291,7 @@
     togglePanel(false);
     const focus=document.activeElement;
     const menu=allowedMenu(topic),view=menu?.dataset.view;
-    const initialIndex=currentFeature(menu)&&steps.length>1?1:0;
+    const initialIndex=currentFeature(menu,topic)&&steps.length>1?1:0;
     if(initialIndex===0)revealMenu(topic);
     const ring=make('div','ah-tour-ring');
     ring.setAttribute('aria-hidden','true'); ring.hidden=true;

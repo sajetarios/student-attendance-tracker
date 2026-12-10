@@ -78,8 +78,8 @@ test('SF1 guide remains verified against its scoped workflow, not unrelated shar
 
 test('reviewed module journeys use current role boundaries and exact source contracts',()=>{
  const guides=inventory.filter(t=>t.workflow);
- assert.equal(guides.length,23);
- for(const id of ['platform-reliability','platform-schools','school-settings','schedule-create']) {
+ assert.equal(guides.length,27);
+ for(const id of ['platform-reliability','platform-schools','school-settings','schedule-create','form48-admin','student-account','official-business','school-admin-personal-ob']) {
   assert.ok(guides.some(topic=>topic.id===id),id);
  }
  for(const topic of guides){

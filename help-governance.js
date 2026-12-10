@@ -140,6 +140,22 @@ function anchorsValid(topic){
 }
 
 const WORKFLOW_CONTRACTS={
+  'form48-admin': {
+    files: ['public/form48-report.js', 'public/form48-bulk-ui.js', 'staff-gate-dtr-routes.js', 'form48-review-routes.js'],
+    dynamic: {}
+  },
+  'student-account': {
+    files: ['public/student-portal-accounts.js', 'student-portal-account-routes.js', 'public/portal.js'],
+    dynamic: {}
+  },
+  'official-business': {
+    files: ['public/staff-ob-ui.js', 'staff-ob-routes.js', 'public/locator-slip-ui.js', 'public/portal.js'],
+    dynamic: {obNew: 'public/staff-ob-ui.js', obForm: 'public/staff-ob-ui.js', obList: 'public/staff-ob-ui.js'}
+  },
+  'school-admin-personal-ob': {
+    files: ['public/staff-ob-ui.js', 'staff-ob-routes.js', 'public/portal.js'],
+    dynamic: {obNew: 'public/staff-ob-ui.js', obForm: 'public/staff-ob-ui.js', obList: 'public/staff-ob-ui.js'}
+  },
   'platform-reliability': {
     files: ['public/portal.js', 'public/platform-reliability.js', 'system-reliability.js'],
     dynamic: {
@@ -384,7 +400,7 @@ function describeWorkflow(topic){
  const plans=topic.roles.map(role=>[role,catalog.tourPlan(topic.id,role)]);
  const pages=new Set(topic.roles.map(role=>workspacePages[role]||'portal.html'));
  const page=workspaceSources.get([...pages][0])||'';
- const ids=[...new Set([...plans.flatMap(([,steps])=>steps.map(step=>step.nav||/^#([a-zA-Z0-9_-]+)$/.exec(step.selector)?.[1])),...[topic.dialog,topic.dialogClose].filter(Boolean)])];
+ const ids=[...new Set([...plans.flatMap(([,steps])=>steps.map(step=>step.nav||/^#([a-zA-Z0-9_-]+)$/.exec(step.selector)?.[1])),...[topic.dialog,topic.dialogClose,topic.followView&&topic.followView+'View'].filter(Boolean)])];
  const anchors=ids.map(id=>[id,id?workflowAnchor(page,id,contract):null]);
  const evidence=[topic,plans,anchors,digests,workspaceEngine];
  const valid=Boolean(contract.files.length&&pages.size===1&&topic.roles.length&&plans.every(([,steps])=>steps.length>1)&&anchors.every(([,anchor])=>anchor)&&digests.every(([,sha])=>sha)&&workspaceEngine.every(([,sha])=>sha));

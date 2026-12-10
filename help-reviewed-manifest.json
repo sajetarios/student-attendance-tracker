@@ -73,14 +73,14 @@
     }
   },
   "workspaceReviews": {
-    "workspace-platform": "c28de3788faaa57f3298bbac1f90c2d6a42885ab763221073ee83a7c7e62820e",
-    "workspace-school-admin": "83129db65d6f30467ccf6371cb0471ce49a331651927650714f6fee030c52f1b",
-    "workspace-principal": "c3134e4b7355a7869fece88d0501b5444f32fc42751be4428323294e50f21c9e",
-    "workspace-department-head": "e542d02ba4b9cdd2e80dfd66ccaa5447f3ffdbbf2385383a1e06c16136449686",
-    "workspace-teacher": "44aa0edae928dc0d82139148f0de378631c58fb7a3331a3965105a29b7c401ae",
-    "workspace-gatekeeper": "4166f8c7a18a1a23bd1ff46e441f78ee4d17dd988e99ec12d246ba02111dd7b2",
-    "workspace-student": "865899beed301fff1dfdc71df16dacf31d35037051b96c33d9fee86274b76f77",
-    "workspace-parent": "1bead33e2d2cb246556114ceda88f505e51b4ec1ba0cd6162b61774e363aa29e"
+    "workspace-platform": "616095ae6cf74b9a17e2082bcfbd197f50615f0fab4128a75abae3157b5a2b1d",
+    "workspace-school-admin": "8a0ba6e74a3d04959f01fa1a3fe7682e2d33af214d7bec254a1ee3477201869f",
+    "workspace-principal": "df219363629a626297c97adc8db3a8badbc366418d6532d563d381ed72c05875",
+    "workspace-department-head": "3488268d6e8f931277c09c172a0c43546336c24a2a4d52874beb9730cc78255e",
+    "workspace-teacher": "ca25980250b1e4e46d3c54285821ea307cd5d0aa6511c4ee68fff38212eccc68",
+    "workspace-gatekeeper": "7514a503f8bede36d64ca62a4b1b8a0fa095e08beffcfafa433a3b1d6652bb3d",
+    "workspace-student": "0cfbd912de49c4d7712b35f71f580ef1bcaeec78e9d9b24b5568e1876ed39964",
+    "workspace-parent": "bb634b0233a938c1e399f0d77e38c62efc2b020d925a938a5cdef5ff3230979c"
   },
   "workflowReviews": {
     "class-attendance": [
@@ -238,7 +238,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -364,7 +364,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -468,7 +468,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -585,7 +585,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -724,7 +724,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -920,7 +920,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -1055,7 +1055,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -1199,7 +1199,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -1373,7 +1373,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -1552,7 +1552,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -1715,7 +1715,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -1831,7 +1831,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -1938,7 +1938,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -2047,7 +2047,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -2191,7 +2191,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -2318,7 +2318,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -2477,7 +2477,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -2599,7 +2599,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -2722,7 +2722,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -2895,7 +2895,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -3034,7 +3034,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -3167,7 +3167,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",
@@ -3269,7 +3269,606 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+        ],
+        [
+          "help-ai-routes.js",
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "form48-admin": [
+      {
+        "id": "form48-admin",
+        "title": "Review and print employee Form 48 DTR reports",
+        "roles": [
+          "SCHOOL_ADMIN"
+        ],
+        "nav": "form48ReportsNav",
+        "keywords": [
+          "print employee dtr",
+          "review employee dtr",
+          "print staff dtr",
+          "form 48 staff report",
+          "staff dtr",
+          "employee dtr",
+          "employee form 48",
+          "staff form 48",
+          "print staff dtr",
+          "form48 report",
+          "form 48 report",
+          "review time records",
+          "form 48 reports"
+        ],
+        "steps": [
+          "Open Reports & Compliance → Form 48 DTR reports.",
+          "Select the employee and reporting month and generate the preview from verified DTR records.",
+          "Review official hours, punches, OB/leave remarks, missing evidence and authorized adjustment or certification status.",
+          "Use the provided Print / Save PDF control when the review is ready. The print document is formatted as two copies on one A4 portrait page."
+        ],
+        "note": "The printed employee name is not an electronic signature. School Admin review does not invent or infer missing punches.",
+        "workflow": true
+      },
+      [
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "form48ReportsNav",
+              "label": "Review and print employee Form 48 DTR reports",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#form48Employee",
+              "label": "Individual employee",
+              "instruction": "Select the employee whose Form 48 you are authorized to review."
+            },
+            {
+              "selector": "#form48Month",
+              "label": "Report month",
+              "instruction": "Select the reporting month and choose Preview individual."
+            },
+            {
+              "selector": "#form48SummaryStrip",
+              "label": "Monthly DTR summary",
+              "instruction": "Review verified punches and incomplete days. Use Review attendance & work schedule or Scan evidence when a date needs investigation."
+            },
+            {
+              "selector": "#form48Print",
+              "label": "Print / Save PDF",
+              "instruction": "Check the prepared report before printing both copies. Leave missing evidence unresolved until authorized review."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "form48ReportsNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"form48ReportsNav\" data-view=\"form48Reports\" title=\"Form 48 DTR reports\" hidden href=\"/portal.html?view=form48Reports\">"
+          ]
+        ],
+        [
+          "form48Employee",
+          [
+            "page",
+            "<select id=\"form48Employee\" required>"
+          ]
+        ],
+        [
+          "form48Month",
+          [
+            "page",
+            "<input id=\"form48Month\" type=\"month\" required>"
+          ]
+        ],
+        [
+          "form48SummaryStrip",
+          [
+            "page",
+            "<section id=\"form48SummaryStrip\" class=\"form48-kpi-strip\" hidden aria-label=\"Monthly DTR summary\">"
+          ]
+        ],
+        [
+          "form48Print",
+          [
+            "page",
+            "<button type=\"button\" id=\"form48Print\" class=\"outline-button\" disabled>"
+          ]
+        ]
+      ],
+      [
+        [
+          "form48-review-routes.js",
+          "f1e37b74ddedccfa9bb0745401d5b0fda0e163f1"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/form48-bulk-ui.js",
+          "49381694d30b651b499fbf6c33f4316a7e289a5d"
+        ],
+        [
+          "public/form48-report.js",
+          "33e1243fe15afdea2955d23f480cff059946c6ac"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "staff-gate-dtr-routes.js",
+          "3d4c6b8940e8fa3e39a504ae04816d19b5e5144c"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+        ],
+        [
+          "help-ai-routes.js",
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "official-business": [
+      {
+        "id": "official-business",
+        "title": "Request Official Business (OB)",
+        "roles": [
+          "TEACHER",
+          "DEPARTMENT_HEAD"
+        ],
+        "nav": "officialBusinessNav",
+        "keywords": [
+          "official business",
+          "ob",
+          "ob request",
+          "ob approval",
+          "seminar",
+          "training",
+          "ob time",
+          "file ob",
+          "mag ob"
+        ],
+        "steps": [
+          "Open Official Business under My Attendance. School Admins file their own OB from the My Attendance page. Department Heads may see Department OB Requests.",
+          "Expand Submit My Official Business request and enter Purpose, Destination, Start (Philippine time) and End (Philippine time).",
+          "Choose Submit OB request. A Department Head recommends teacher requests; Department Heads file directly with the Principal. Print the Locator Slip when available and obtain the Principal’s handwritten signature before digital authorization.",
+          "Continue the approved gate verification procedure. Returns outside the approved window require review."
+        ],
+        "note": "Approved OB may affect DTR remarks and staff coverage. Submit the certified physical slip to Service Records; Attendigo does not archive scanned slips. The guide cannot approve OB or create punches.",
+        "start": "Open Official Business or Department OB Requests in My Attendance.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "officialBusinessNav",
+              "label": "Request Official Business (OB)",
+              "instruction": "Open Official Business or Department OB Requests in My Attendance."
+            },
+            {
+              "selector": "#obNew",
+              "label": "Submit My Official Business request",
+              "instruction": "Expand the request form for your own Official Business."
+            },
+            {
+              "selector": "#obForm",
+              "label": "Request details",
+              "instruction": "Enter Purpose, Destination and both start and end dates and times in Philippine time. Check them before selecting Submit OB request yourself."
+            },
+            {
+              "selector": "#obList",
+              "label": "Requests and decisions",
+              "instruction": "Use My OB Requests if you are a Department Head. Check recommendation, Principal authorization and completion in the request record."
+            }
+          ]
+        ],
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "officialBusinessNav",
+              "label": "Request Official Business (OB)",
+              "instruction": "Open Official Business or Department OB Requests in My Attendance."
+            },
+            {
+              "selector": "#obNew",
+              "label": "Submit My Official Business request",
+              "instruction": "Expand the request form for your own Official Business."
+            },
+            {
+              "selector": "#obForm",
+              "label": "Request details",
+              "instruction": "Enter Purpose, Destination and both start and end dates and times in Philippine time. Check them before selecting Submit OB request yourself."
+            },
+            {
+              "selector": "#obList",
+              "label": "Requests and decisions",
+              "instruction": "Use My OB Requests if you are a Department Head. Check recommendation, Principal authorization and completion in the request record."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "officialBusinessNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"officialBusinessNav\" data-view=\"officialBusiness\" title=\"Official Business requests\" hidden href=\"/portal.html?view=officialBusiness\">"
+          ]
+        ],
+        [
+          "obNew",
+          [
+            "public/staff-ob-ui.js",
+            "<details id=\"obNew\">"
+          ]
+        ],
+        [
+          "obForm",
+          [
+            "public/staff-ob-ui.js",
+            "<form id=\"obForm\" class=\"staff-ob-form\">"
+          ]
+        ],
+        [
+          "obList",
+          [
+            "public/staff-ob-ui.js",
+            "<div class=\"staff-ob-list\" id=\"obList\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/locator-slip-ui.js",
+          "67ded2502cb11a65fab4a58218f2eb3f7f3676cb"
+        ],
+        [
+          "public/portal.js",
+          "d6fddf21b3349a0a5be1742c0bcc0f5b678ab27c"
+        ],
+        [
+          "public/staff-ob-ui.js",
+          "3a36dbdeece05b3090e98080b92b066a7cd58f46"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "staff-ob-routes.js",
+          "cc0e03c4779051024d939678e5cee0f21219f632"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+        ],
+        [
+          "help-ai-routes.js",
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "student-account": [
+      {
+        "id": "student-account",
+        "title": "Request or manage student portal accounts",
+        "roles": [
+          "TEACHER",
+          "SCHOOL_ADMIN"
+        ],
+        "nav": "studentsNav",
+        "keywords": [
+          "student account",
+          "learner login",
+          "account request",
+          "student sign up",
+          "student portal",
+          "student password",
+          "activate student"
+        ],
+        "steps": [
+          "Open My Students (teacher) or Students (School Admin) and select the Portal Accounts tab; the separate Student Accounts sidebar link is hidden.",
+          "Teachers can request new logins, password resets or reactivation for their assigned learners, individually or in authorized batches.",
+          "School Admins review requests and can create, reactivate, reset or suspend student accounts. A teacher request does not immediately issue credentials.",
+          "Use the Portal Accounts request history to track pending and completed decisions."
+        ],
+        "note": "A learner enrolled in Attendigo does not necessarily have an active student login. Never share temporary passwords with Help Guide.",
+        "followView": "studentAccounts",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "studentsNav",
+              "label": "Request or manage student portal accounts",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#studentAccountsTab",
+              "label": "Portal Accounts",
+              "instruction": "Select Portal Accounts within the Students workspace."
+            },
+            {
+              "selector": "#sapSearch",
+              "label": "Find a learner",
+              "instruction": "Search for the learner and verify their class and account status."
+            },
+            {
+              "selector": "#sapRows",
+              "label": "Account directory",
+              "instruction": "Choose the action offered for this learner. Teachers submit requests. School Admins manage authorized accounts. Confirm the learner and action in the dialog before proceeding."
+            },
+            {
+              "selector": "#sapRequestRows",
+              "label": "Account requests",
+              "instruction": "Check pending requests and Request history. A teacher request does not issue a password."
+            }
+          ]
+        ],
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "studentsNav",
+              "label": "Request or manage student portal accounts",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#studentAccountsTab",
+              "label": "Portal Accounts",
+              "instruction": "Select Portal Accounts within the Students workspace."
+            },
+            {
+              "selector": "#sapSearch",
+              "label": "Find a learner",
+              "instruction": "Search for the learner and verify their class and account status."
+            },
+            {
+              "selector": "#sapRows",
+              "label": "Account directory",
+              "instruction": "Choose the action offered for this learner. Teachers submit requests. School Admins manage authorized accounts. Confirm the learner and action in the dialog before proceeding."
+            },
+            {
+              "selector": "#sapRequestRows",
+              "label": "Account requests",
+              "instruction": "Check pending requests and Request history. A teacher request does not issue a password."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "studentsNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"studentsNav\" data-view=\"students\" title=\"Students\" href=\"/portal.html?view=students\">"
+          ]
+        ],
+        [
+          "studentAccountsTab",
+          [
+            "page",
+            "<button type=\"button\" id=\"studentAccountsTab\" data-student-tab=\"studentAccounts\" role=\"tab\" aria-controls=\"studentAccountsView\" aria-selected=\"false\" tabindex=\"-1\">"
+          ]
+        ],
+        [
+          "sapSearch",
+          [
+            "page",
+            "<input type=\"search\" id=\"sapSearch\" placeholder=\"Search student name or ID\" autocomplete=\"off\">"
+          ]
+        ],
+        [
+          "sapRows",
+          [
+            "page",
+            "<tbody id=\"sapRows\">"
+          ]
+        ],
+        [
+          "sapRequestRows",
+          [
+            "page",
+            "<div class=\"sap-request-list\" id=\"sapRequestRows\" aria-live=\"polite\">"
+          ]
+        ],
+        [
+          "studentAccountsView",
+          [
+            "page",
+            "<section id=\"studentAccountsView\" class=\"view-panel\" hidden>"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/portal.js",
+          "d6fddf21b3349a0a5be1742c0bcc0f5b678ab27c"
+        ],
+        [
+          "public/student-portal-accounts.js",
+          "022ba2378e5fa8a2a4a0286e72d7df723697a135"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "student-portal-account-routes.js",
+          "95825635ab03550437f72f80fd7544d96860c1ee"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+        ],
+        [
+          "help-ai-routes.js",
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "school-admin-personal-ob": [
+      {
+        "id": "school-admin-personal-ob",
+        "title": "Request personal Official Business",
+        "roles": [
+          "SCHOOL_ADMIN"
+        ],
+        "nav": "myGateAttendanceNav",
+        "keywords": [
+          "official business",
+          "ob request",
+          "my official business",
+          "personal ob"
+        ],
+        "start": "Open Personal Attendance & DTR, then find My Official Business.",
+        "workflow": true,
+        "steps": [
+          "Expand the application in your personal attendance workspace.",
+          "Enter Purpose, Destination and the Philippine start and end dates and times before selecting Submit OB request yourself.",
+          "Review your own Principal decisions and completion status. Use the applicable gate verification procedure for approved OB."
+        ],
+        "note": "The guide is read-only. You choose each authorized action."
+      },
+      [
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "myGateAttendanceNav",
+              "label": "Request personal Official Business",
+              "instruction": "Open Personal Attendance & DTR, then find My Official Business."
+            },
+            {
+              "selector": "#obNew",
+              "label": "Submit My Official Business request",
+              "instruction": "Expand the application in your personal attendance workspace."
+            },
+            {
+              "selector": "#obForm",
+              "label": "Request details",
+              "instruction": "Enter Purpose, Destination and the Philippine start and end dates and times before selecting Submit OB request yourself."
+            },
+            {
+              "selector": "#obList",
+              "label": "My Official Business",
+              "instruction": "Review your own Principal decisions and completion status. Use the applicable gate verification procedure for approved OB."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "myGateAttendanceNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"myGateAttendanceNav\" data-view=\"myGateAttendance\" title=\"Gate Attendance & DTR\" hidden href=\"/portal.html?view=myGateAttendance\">"
+          ]
+        ],
+        [
+          "obNew",
+          [
+            "public/staff-ob-ui.js",
+            "<details id=\"obNew\">"
+          ]
+        ],
+        [
+          "obForm",
+          [
+            "public/staff-ob-ui.js",
+            "<form id=\"obForm\" class=\"staff-ob-form\">"
+          ]
+        ],
+        [
+          "obList",
+          [
+            "public/staff-ob-ui.js",
+            "<div class=\"staff-ob-list\" id=\"obList\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/portal.js",
+          "d6fddf21b3349a0a5be1742c0bcc0f5b678ab27c"
+        ],
+        [
+          "public/staff-ob-ui.js",
+          "3a36dbdeece05b3090e98080b92b066a7cd58f46"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "staff-ob-routes.js",
+          "cc0e03c4779051024d939678e5cee0f21219f632"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
         ],
         [
           "help-ai-routes.js",

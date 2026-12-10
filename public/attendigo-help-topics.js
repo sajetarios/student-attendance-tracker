@@ -809,6 +809,48 @@
   // Independently source-reviewed module walkthroughs.
   const WORKFLOW_TOURS = [
     {
+      ...topics.find(topic => topic.id === 'form48-admin'),
+      anchors: [
+        ['form48Employee', 'Individual employee', 'Select the employee whose Form 48 you are authorized to review.'],
+        ['form48Month', 'Report month', 'Select the reporting month and choose Preview individual.'],
+        ['form48SummaryStrip', 'Monthly DTR summary', 'Review verified punches and incomplete days. Use Review attendance & work schedule or Scan evidence when a date needs investigation.'],
+        ['form48Print', 'Print / Save PDF', 'Check the prepared report before printing both copies. Leave missing evidence unresolved until authorized review.']
+      ]
+    },
+    {
+      ...topics.find(topic => topic.id === 'student-account'),
+      followView: 'studentAccounts',
+      anchors: [
+        ['studentAccountsTab', 'Portal Accounts', 'Select Portal Accounts within the Students workspace.'],
+        ['sapSearch', 'Find a learner', 'Search for the learner and verify their class and account status.'],
+        ['sapRows', 'Account directory', 'Choose the action offered for this learner. Teachers submit requests. School Admins manage authorized accounts. Confirm the learner and action in the dialog before proceeding.'],
+        ['sapRequestRows', 'Account requests', 'Check pending requests and Request history. A teacher request does not issue a password.']
+      ]
+    },
+    {
+      ...topics.find(topic => topic.id === 'official-business'),
+      roles: ['TEACHER','DEPARTMENT_HEAD'],
+      start: 'Open Official Business or Department OB Requests in My Attendance.',
+      anchors: [
+        ['obNew', 'Submit My Official Business request', 'Expand the request form for your own Official Business.'],
+        ['obForm', 'Request details', 'Enter Purpose, Destination and both start and end dates and times in Philippine time. Check them before selecting Submit OB request yourself.'],
+        ['obList', 'Requests and decisions', 'Use My OB Requests if you are a Department Head. Check recommendation, Principal authorization and completion in the request record.']
+      ]
+    },
+    {
+      id: 'school-admin-personal-ob',
+      title: 'Request personal Official Business',
+      roles: ['SCHOOL_ADMIN'],
+      nav: 'myGateAttendanceNav',
+      keywords: ['official business','ob request','my official business','personal ob'],
+      start: 'Open Personal Attendance & DTR, then find My Official Business.',
+      anchors: [
+        ['obNew', 'Submit My Official Business request', 'Expand the application in your personal attendance workspace.'],
+        ['obForm', 'Request details', 'Enter Purpose, Destination and the Philippine start and end dates and times before selecting Submit OB request yourself.'],
+        ['obList', 'My Official Business', 'Review your own Principal decisions and completion status. Use the applicable gate verification procedure for approved OB.']
+      ]
+    },
+    {
       id: 'platform-reliability',
       title: 'Review System Health and recovery evidence',
       roles: ['SUPER_ADMIN'],

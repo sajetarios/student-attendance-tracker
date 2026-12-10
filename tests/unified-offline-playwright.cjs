@@ -674,6 +674,19 @@ async function main() {
         assert.equal(await page.locator('#academicEnrollmentStatus').inputValue(), 'ENROLLED');
         await page.locator('#dashboardNav').click();
         await page.waitForFunction(() => document.getElementById('adminOverviewStudents').textContent === '1');
+        await page.locator('#studentsNav').evaluate(node => node.click());
+        await page.locator('#studentsView').waitFor({state:'visible'});
+        await page.locator('#attendigoHelpScreenLauncher').click();
+        await page.locator('.ah-tour-choice[data-tour-topic="student-account"]').click();
+        const guide = page.locator('.ah-tour-coach');
+        await guide.getByText('Step 2 of 5', {exact:true}).waitFor({state:'visible'});
+        await page.locator('#studentAccountsTab').click();
+        await page.locator('#sapSearch').waitFor({state:'visible'});
+        await guide.getByRole('button', {name:'Next',exact:true}).click();
+        await guide.getByText('Find a learner', {exact:true}).waitFor({state:'visible'});
+        await page.locator('.ah-tour-ring').waitFor({state:'visible'});
+        await guide.getByRole('button', {name:'Exit on-screen guide',exact:true}).click();
+        await page.locator('#dashboardNav').evaluate(node => node.click());
       },
       afterColdOffline: async page => {
         assert.equal(await page.locator('#classQrAdminMonitorNav').isVisible(), false);
