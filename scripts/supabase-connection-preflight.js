@@ -7,6 +7,7 @@ const { X509Certificate } = require('node:crypto');
 const { Pool } = require('pg');
 
 const PROJECT_REF = 'phnsdwinavsvhfuwltkw';
+const PRODUCTION_RENDER_SERVICE = 'srv-dbq25k6k1f9s73dd36i0';
 const STAGING_RENDER_SERVICE = 'srv-dbvkgbu1egvs73aiivi0';
 const SESSION_POOLER_HOST = /^aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$/i;
 const SUPABASE_ROOT_CA_URL =
@@ -161,4 +162,4 @@ async function runSupabasePreflight({
   }
 }
 
-module.exports = { approvedSupabasePrimaryProject, inspectTarget, validateOfficialRootCa, downloadOfficialRootCa, runSupabasePreflight };
+module.exports = { PRODUCTION_RENDER_SERVICE, STAGING_RENDER_SERVICE, approvedSupabasePrimaryProject, inspectTarget, validateOfficialRootCa, downloadOfficialRootCa, runSupabasePreflight };

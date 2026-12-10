@@ -264,6 +264,81 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       (connectivity?.lastCheckedAt != null && connectivity.online === false);
   }
 
+  const schoolAdminAreas = [
+    { name: 'People', icon: 'users', entries: [
+      ['students', 'Student records'], ['studentAccounts', 'Portal accounts'], ['parents', 'Parents & guardians'],
+      ['teachers&section=directory', 'Directory'], ['teachers&section=accounts', 'Staff accounts'],
+      ['teachers&section=permissions', 'Account access'], ['teachers&section=departments', 'Departments']
+    ] },
+    { name: 'Academics', icon: 'book', entries: [
+      ['academic', 'Years & enrollment'], ['schedules', 'Schedule settings']
+    ] },
+    { name: 'Attendance & compliance', icon: 'clipboard-check', entries: [
+      ['classQrMonitor', 'Class monitoring'], ['offlineScanReviews', 'Offline scans'],
+      ['form48Reports', 'Form 48'], ['myGateAttendance', 'My attendance']
+    ] },
+    { name: 'School settings', icon: 'settings', entries: [
+      ['schoolBranding', 'School identity'], ['cloudSync', 'Cloud sync']
+    ] }
+  ];
+
+  function renderSchoolAdminModule(view, title, description, section = '') {
+    if (user?.role !== 'SCHOOL_ADMIN') return;
+    const layout = document.querySelector('.portal-layout');
+    const header = $('adminModuleHeader');
+    if (!layout || !header) return;
+    const area = schoolAdminAreas.find(group => group.entries.some(([url]) => url.split('&')[0] === view));
+    layout.dataset.schoolAdminView = view;
+    header.hidden = !area;
+    if (!area) return;
+
+    $('adminModuleGroup').textContent = area.name;
+    $('adminModuleTitle').textContent = title;
+    $('adminModuleDescription').textContent = description;
+    $('adminModuleIcon').dataset.uiIcon = area.icon;
+
+    const current = section ? `${view}&section=${section}` : view;
+    const allowed = allowedViewsForUser();
+    const peers = area.name === 'People' && view !== 'teachers'
+      ? area.entries.filter(([url]) => !url.startsWith('teachers&') || url.endsWith('=directory'))
+      : area.name === 'People' ? area.entries.filter(([url]) => url.startsWith('teachers&')) : area.entries;
+    const links = peers.filter(([url]) => allowed.includes(url.split('&')[0])).map(([url, label]) => {
+      const link = document.createElement('a');
+      link.href = '/portal.html?view=' + url;
+      link.textContent = label;
+      if (url === current) link.setAttribute('aria-current', 'page');
+      return link;
+    });
+    const linkGroup = $('adminModuleLinks');
+    linkGroup.replaceChildren(...links);
+    linkGroup.hidden = links.length < 2;
+    const active = linkGroup.querySelector('[aria-current]');
+    if (active && active.getBoundingClientRect().right > linkGroup.getBoundingClientRect().right) {
+      linkGroup.scrollLeft = active.offsetLeft - linkGroup.firstElementChild.offsetLeft;
+    }
+  }
+
+  document.addEventListener('attendigo:open-academic', () => {
+    if (!allowedViewsForUser().includes('academic')) return;
+    renderSchoolAdminModule('academic', 'School years & enrollment', 'Manage school years, learner enrollment, and special programs.');
+  });
+
+  function openSchoolAdminLink(event) {
+    const link = event.target.closest('a');
+    if (user?.role !== 'SCHOOL_ADMIN' || !link || event.button !== 0 ||
+        event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const destination = new URL(link.href);
+    if (!allowedViewsForUser().includes(destination.searchParams.get('view'))) return;
+    event.preventDefault();
+    if (destination.href !== location.href) history.pushState({}, '', destination);
+    restoreDestination();
+    $('adminModuleTitle').focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+
+  $('adminModuleLinks')?.addEventListener('click', openSchoolAdminLink);
+  document.querySelector('.admin-workspace-shortcuts')?.addEventListener('click', openSchoolAdminLink);
+
   function allowedViewsForUser() {
     return window.AttendigoWorkspacePolicy.allowedViews(user, {
       features: schoolEntitlements?.features,
@@ -467,6 +542,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     $('viewTitle').textContent = title[0];
     $('viewDescription').textContent = title[1];
     $('breadcrumbCurrent').textContent = title[0];
+    renderSchoolAdminModule(view, ...title);
     if (view === 'parents') $('parentsView')?.dispatchEvent(new Event('parent:open'));
     if (view === 'planner') $('plannerView')?.dispatchEvent(new Event('planner:open'));
     if (view === 'officialBusiness') $('officialBusinessView')?.dispatchEvent(new Event('official-business:open'));
@@ -1050,6 +1126,15 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     if (departmentCard) departmentCard.hidden = activeTab !== 'departments';
     if (note) note.hidden = activeTab !== 'accounts';
     syncStaffNavigation(activeTab);
+    if (!$('teachersView')?.hidden) {
+      const staffPages = {
+        directory: ['Account directory', 'Find staff, learner, and guardian accounts for your school.'],
+        accounts: ['Staff accounts', 'Manage personnel profiles, account status, and class assignments.'],
+        permissions: ['Account access', 'Review sign-in activity, permissions, and account recovery.'],
+        departments: ['Departments', 'Organize staff and assignments by department.']
+      };
+      renderSchoolAdminModule('teachers', ...staffPages[activeTab], activeTab);
+    }
     if (!$('teachersView')?.hidden && !restoringHistory && location.pathname === '/portal.html') {
       const current = new URL(location.href);
       if (current.searchParams.get('view') !== 'teachers' || current.searchParams.get('section') !== activeTab) {
@@ -1373,7 +1458,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
   });
 
   let adminOperationsFlight;
-  const adminScheduleCounts = ['adminScheduledCount', 'adminFinalizedCount', 'adminNotDueCount', 'adminPendingCount', 'adminUnassignedCount'];
+  const adminScheduleCounts = ['adminPendingCount', 'adminUnassignedCount'];
   function refreshAdminOperations() {
     if (user?.role !== 'SCHOOL_ADMIN' || $('dashboardView')?.hidden) return;
     if (schoolWorkspaceOffline()) {
@@ -1399,10 +1484,11 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
 
   function resetAdminSchedule(status, message) {
     for (const id of adminScheduleCounts) $(id).textContent = status;
-    $('adminOperationsDate').textContent = 'School day · Philippine time';
+    if ($('adminOperationsDate')) $('adminOperationsDate').textContent = 'School day · Philippine time';
     $('adminClassSummary').textContent = message;
     $('adminPendingDetail').textContent = 'Register status could not be verified.';
     $('adminUnassignedDetail').textContent = 'Teacher assignments could not be verified.';
+    renderAdminRegisterChart(0, 0, 0, status);
   }
 
   function resetAdminOperations(status) {
@@ -1426,7 +1512,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
   function renderAdminSchedule({ date, classes }) {
     if (schoolWorkspaceOffline()) return;
     const schoolDay = new Intl.DateTimeFormat('en-PH', {
-      timeZone: 'Asia/Manila', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
+      timeZone: 'Asia/Manila', weekday: 'short', month: 'short', day: 'numeric'
     }).format(new Date(date + 'T12:00:00+08:00'));
     const checkedAt = new Intl.DateTimeFormat('en-PH', {
       timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit'
@@ -1436,19 +1522,31 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     const notDue = classes.filter(item => item.registerStatus === 'NOT_DUE').length;
     if (finalized + pending + notDue !== classes.length) throw new Error('Unexpected class register status');
     const unassigned = classes.filter(item => item.unassigned).length;
-    $('adminOperationsDate').textContent = schoolDay + ' · Class records checked at ' + checkedAt + ' Philippine time';
+    renderAdminRegisterChart(finalized, pending, notDue);
+    if ($('adminOperationsDate')) $('adminOperationsDate').textContent = schoolDay + ' · Updated ' + checkedAt + ' PHT';
     $('adminClassSummary').textContent = classes.length
-      ? 'A register needs review after the class ends if it is still open.'
+      ? 'Today’s status by scheduled class'
       : 'No classes are scheduled for this school day.';
-    $('adminScheduledCount').textContent = classes.length ? String(classes.length) : 'No classes';
-    $('adminFinalizedCount').textContent = classes.length ? finalized + ' of ' + classes.length : '—';
-    $('adminNotDueCount').textContent = classes.length ? String(notDue) : '—';
     $('adminPendingCount').textContent = classes.length ? String(pending) : '—';
     $('adminUnassignedCount').textContent = classes.length ? String(unassigned) : '—';
     $('adminPendingDetail').textContent = !classes.length ? 'No scheduled classes to review.'
       : pending ? 'Open the registers still awaiting finalization.' : 'No ended classes have an open register.';
     $('adminUnassignedDetail').textContent = !classes.length ? 'No scheduled classes to review.'
       : unassigned ? 'Review today’s unassigned classes and assign a teacher.' : 'Every class register has an assigned teacher.';
+  }
+
+  function renderAdminRegisterChart(finalized, pending, notDue, status = '') {
+    const chart = $('adminRegisterChart');
+    const total = finalized + pending + notDue;
+    $('adminScheduledCount').textContent = status || total.toLocaleString('en-PH');
+    if (!chart) return;
+    const counts = { finalized, pending, upcoming: notDue };
+    chart.classList.toggle('admin-chart-empty', !total);
+    for (const [key, count] of Object.entries(counts)) {
+      chart.style.setProperty(`--register-${key}`, total ? `${count / total * 100}%` : '0%');
+      chart.querySelector(`[data-register-count="${key}"]`).textContent = status || count.toLocaleString('en-PH');
+    }
+    $('adminRegisterChartMetric').hidden = Boolean(status);
   }
 
   document.addEventListener('attendigo:dashboard-refresh', event => {
@@ -2266,7 +2364,7 @@ function coverageStatusLabel(status) {
     $('studentScopeText').textContent = gateKeeper
       ? 'Gate Keeper access: view learner names and photos for entrance identity verification. Attendance can only be recorded at the school gate.'
       : admin
-        ? 'Students registered under this school. Manage student information, photos, and QR cards. Gate scans do not determine subject attendance or SF2.'
+        ? 'Manage learner profiles, photos, and QR cards.'
       : canManage
         ? 'You may manage learner details only within your authorized class scope. Gate scans do not determine subject attendance or SF2.'
         : teacher
@@ -6580,10 +6678,15 @@ let teacherActionMenuListenersInstalled = false;
     const name = data.schoolName || user.schoolName || 'School workspace';
     // Avoid unnecessary text-node updates: a repeated refresh must not repaint the header.
     if ($('schoolTitle').textContent !== name) $('schoolTitle').textContent = name;
+    if (user?.role === 'SCHOOL_ADMIN' && $('adminHeroSchool')) $('adminHeroSchool').textContent = name;
     const schoolCode = data.schoolCode || user.schoolCode || 'SCHOOL WORKSPACE';
     if ($('schoolCodeLabel').textContent !== schoolCode) $('schoolCodeLabel').textContent = schoolCode;
     if ($('sidebarSchoolName').textContent !== name) $('sidebarSchoolName').textContent = name;
     const color = /^#[0-9a-f]{6}$/i.test(data.brandColor || '') ? data.brandColor : '#2463a5';
+    if (user?.role === 'SCHOOL_ADMIN') {
+      document.querySelector('.portal-layout').dataset.schoolAdminBrand =
+        color.toLowerCase() === '#2463a5' ? 'default' : 'custom';
+    }
     document.documentElement.style.setProperty('--brand', color);
     const rgb = color.match(/[0-9a-f]{2}/gi).map(part => parseInt(part, 16));
     const darker = '#' + rgb.map(value => Math.round(value * 0.76).toString(16).padStart(2, '0')).join('');
@@ -7274,6 +7377,8 @@ let teacherActionMenuListenersInstalled = false;
     if ($('userRole')) $('userRole').textContent = user.role.replaceAll('_', ' ');
     $('accountMenuName').textContent = user.displayName || user.username;
     $('accountMenuRole').textContent = user.role.replaceAll('_', ' ');
+    const authenticatorLink = $('privilegedMfaLink');
+    if (authenticatorLink) authenticatorLink.hidden = !['SUPER_ADMIN','SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user.role);
     $('userAvatar').replaceChildren(Object.assign(document.createElement('img'), { src: defaultPhoto, alt: 'Attendigo default profile logo' }));
     window.ProfilePhotos?.mountSelf({token,role:user.role,container:'#accountProfileDialog',displayName:user.displayName||user.username});
     window.ProfilePhotos?.mountReviews({token,role:user.role,designations:user.teacherDesignations||[]});
@@ -7329,6 +7434,7 @@ let teacherActionMenuListenersInstalled = false;
       catch (error) { $('platformSchoolRows').innerHTML = `<tr><td colspan="7" class="empty-cell">${esc(error.message)}</td></tr>`; }
     } else {
       $('schoolTitle').textContent = user.schoolName || 'School workspace';
+      if (user.role === 'SCHOOL_ADMIN' && $('adminHeroSchool')) $('adminHeroSchool').textContent = $('schoolTitle').textContent;
       $('schoolCodeLabel').textContent = user.schoolCode || 'SCHOOL WORKSPACE';
       $('schoolEmblem').textContent = (user.schoolName || 'S').trim().charAt(0).toUpperCase();
       try {
@@ -7341,6 +7447,11 @@ let teacherActionMenuListenersInstalled = false;
         showToast('School feature access could not be verified. Optional modules are temporarily unavailable.',true);
       }
       applyRoleNavigation();
+      if (user.role === 'SCHOOL_ADMIN') {
+        window.setInterval(() => {
+          if (!document.hidden && !schoolWorkspaceOffline()) void refreshAdminOperations();
+        }, 60_000);
+      }
       appliedNavigationFingerprint = navigationFingerprint(schoolEntitlements);
       const gateKeeper = user.role === 'GATE_KEEPER';
       if (gateKeeper) {
@@ -7828,6 +7939,41 @@ let teacherActionMenuListenersInstalled = false;
   });
   $('myGateApply')?.addEventListener('click', loadMyGateAttendance);
   $('myGateRefresh')?.addEventListener('click', loadMyGateAttendance);
+  async function refreshSchoolAdmin(event) {
+    if (user?.role !== 'SCHOOL_ADMIN' || $('refreshButton').disabled) return;
+    const control = event.currentTarget;
+    control.disabled = true;
+    try {
+      if (control.id === 'adminModuleRefresh' && !$('academicAdminWorkspace').hidden) {
+        document.dispatchEvent(new Event('attendigo:open-academic'));
+      }
+      await refresh();
+    }
+    finally { control.disabled = false; }
+  }
+  $('adminOperationsRefresh')?.addEventListener('click', refreshSchoolAdmin);
+  $('adminModuleRefresh')?.addEventListener('click', refreshSchoolAdmin);
+
+  const reviewQueue = $('adminReviewQueue');
+  const reviewFilters = [...document.querySelectorAll('[data-admin-queue-filter]')];
+  function renderReviewQueue() {
+    const openOnly = reviewFilters.find(button => button.getAttribute('aria-pressed') === 'true').dataset.adminQueueFilter === 'open';
+    let visible = 0;
+    for (const row of reviewQueue.children) {
+      const count = row.querySelector('strong').textContent.trim();
+      const open = /^\d[\d,]*$/.test(count) && Number(count.replaceAll(',', '')) > 0;
+      row.dataset.hasOpenItems = String(open);
+      row.hidden = openOnly && !open;
+      if (!row.hidden) visible += 1;
+    }
+    $('adminReviewEmpty').hidden = visible > 0;
+  }
+  reviewFilters.forEach(button => button.addEventListener('click', () => {
+    reviewFilters.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    renderReviewQueue();
+  }));
+  const reviewObserver = new MutationObserver(renderReviewQueue);
+  reviewQueue?.querySelectorAll('strong').forEach(count => reviewObserver.observe(count, { childList: true }));
   $('refreshButton').addEventListener('click', refresh);
   $('refreshGateMonitoring')?.addEventListener('click', async () => {
     const button = $('refreshGateMonitoring');
@@ -7875,7 +8021,11 @@ let teacherActionMenuListenersInstalled = false;
       control.setAttribute('aria-label', nextCollapsed ? 'Expand sidebar' : 'Collapse sidebar');
       control.title = nextCollapsed ? 'Expand sidebar' : 'Collapse sidebar';
       const arrow = control.querySelector('.sidebar-toggle-glyph');
-      if (arrow) arrow.innerHTML = window.DashboardIcons?.html(nextCollapsed ? 'panel-expand' : 'panel-collapse') || (nextCollapsed ? '›' : '‹');
+      if (arrow) {
+        const name = nextCollapsed ? 'panel-expand' : 'panel-collapse';
+        if (user?.role === 'SCHOOL_ADMIN') arrow.dataset.uiIcon = name;
+        else arrow.innerHTML = window.DashboardIcons?.html(name) || (nextCollapsed ? '›' : '‹');
+      }
       const label = control.querySelector('.collapse-control-label');
       if (label) label.textContent = nextCollapsed ? 'Expand menu' : 'Collapse menu';
     }
@@ -7888,7 +8038,9 @@ let teacherActionMenuListenersInstalled = false;
     $('sidebarToggle').setAttribute('aria-expanded', 'false');
     $('sidebarToggle').setAttribute('aria-label', 'Open navigation');
     $('sidebarToggle').title = 'Open navigation';
-    $('sidebarToggle').textContent = '☰';
+    const icon = $('sidebarToggle').querySelector('[data-ui-icon]');
+    if (user?.role === 'SCHOOL_ADMIN' && icon) icon.dataset.uiIcon = 'menu';
+    else $('sidebarToggle').textContent = '☰';
   }
   function openMobileSidebar() {
     $('sidebar').classList.add('open');
@@ -7897,7 +8049,9 @@ let teacherActionMenuListenersInstalled = false;
     $('sidebarToggle').setAttribute('aria-expanded', 'true');
     $('sidebarToggle').setAttribute('aria-label', 'Close navigation');
     $('sidebarToggle').title = 'Close navigation';
-    $('sidebarToggle').textContent = '×';
+    const icon = $('sidebarToggle').querySelector('[data-ui-icon]');
+    if (user?.role === 'SCHOOL_ADMIN' && icon) icon.dataset.uiIcon = 'close';
+    else $('sidebarToggle').textContent = '×';
   }
   // All role-authorized menu groups start open on each fresh page load.
   // Never unhide a role-restricted group or link. Users may still collapse

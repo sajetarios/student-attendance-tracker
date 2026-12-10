@@ -23,6 +23,11 @@
     font-size: 12px !important;
     line-height: 1.45 !important;
   }
+  /* Earlier portal styles filled rectangles for the first item of every submenu. */
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #sidebar .nav-icon .ui-icon rect {
+    fill: none;
+    stroke: currentColor;
+  }
   /* Keep the existing authorized sidebar hierarchy, but make its closed
      groups quiet and easy to scan without tiny tap targets. */
   html.attendigo-simple-workspace body.portal-page #sidebar.sidebar .side-nav {
@@ -140,10 +145,6 @@
   }
   /* School Administrator: three practical numbers, one short priority area
      and three immediate tasks. All other buttons are in expandable sections. */
-  html[data-simple-workspace-role="SCHOOL_ADMIN"] body.portal-page #adminDashboardCard {
-    gap: 12px !important;
-    padding: clamp(12px, 1.5vw, 18px) !important;
-  }
   html[data-simple-workspace-role="SCHOOL_ADMIN"] body.portal-page #adminDashboardCard .admin-command-hero {
     min-height: 0 !important;
     padding: 15px 18px !important;
@@ -389,8 +390,9 @@
   align-content: start;
   gap: .375rem;
   padding: .75rem;
-  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
   border-radius: .75rem;
+  background: color-mix(in srgb, var(--ui-accent, #2476bc) 5%, transparent);
   color: inherit;
   text-decoration: none;
 }
@@ -399,8 +401,25 @@
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
-.admin-operations-item > strong { font-size: 1.375rem; font-variant-numeric: tabular-nums; }
-.admin-operations-item > span { font-weight: 600; }
+.admin-operations-item > strong {
+  font-size: clamp(1.375rem, 2vw, 1.75rem);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.admin-operations-label {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font-weight: 650;
+}
+.admin-operations-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 1.875rem;
+  height: 1.875rem;
+  border-radius: .45rem;
+  background: color-mix(in srgb, var(--ui-accent, #2476bc) 14%, transparent);
+}
 .admin-operations-item > small { font-size: .9375rem; }
 @media (max-width: 480px) {
   .admin-operations-attention { grid-template-columns: minmax(0, 1fr); gap: .5rem; }

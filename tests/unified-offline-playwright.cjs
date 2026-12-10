@@ -367,9 +367,12 @@ async function main() {
           if (!Number(readiness?.assetSummary?.cachedCount || 0)) return false;
           const cachedShell = await caches.match(expectedRoute);
           const cachedLogin = await caches.match('/portal-login.html');
-          const cachedLoginJs = await caches.match('/portal-login.js?v=20');
-          const cachedInstaller = await caches.match('/attendigo-install.js?v=6');
-          if (!cachedShell || !cachedLogin || !cachedLoginJs || !cachedInstaller) return false;
+          if (!cachedShell || !cachedLogin) return false;
+          const loginDocument = new DOMParser().parseFromString(await cachedLogin.text(), 'text/html');
+          for (const asset of ['portal-login.js','attendigo-install.js']) {
+            const url = loginDocument.querySelector('script[src^="/' + asset + '?v="]')?.getAttribute('src');
+            if (!url || !await caches.match(url)) return false;
+          }
           for (const role of ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'TEACHER', 'GATE_KEEPER', 'PRINCIPAL', 'STUDENT', 'PARENT']) {
             const claims = await window.AttendigoOfflineAuthorizationStore?.authorize(role);
             if (claims && await window.AttendigoOfflineSnapshots?.read(claims)) return true;

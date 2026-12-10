@@ -3,6 +3,7 @@ const { hashPassword, verifyPassword, createOpaqueToken, hashToken, rollbackTran
 const { createIpRateLimiter } = require('./request-limiter');
 const { canonicalStudentLoginUsername } = require('./generated-record-ids');
 const { issueOfflineLease, offlineAuthorizationContext, LeaseError } = require('./offline-authorization-lease');
+const { principal, verifyLoginFactor } = require('./privileged-mfa');
 
 function validString(value, max = 160) {
   return typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max;
@@ -89,17 +90,23 @@ function registerAuthRoutes(app, pool) {
     return res.status(423).json({ error: 'Account temporarily locked. Try again later.' });
   }
 
-  async function issueSession({ principalType, schoolId = null, schoolUserId = null, platformUserId = null }) {
+  async function issueSession({ principalType, schoolId = null, schoolUserId = null, platformUserId = null, mfaVersion = null }) {
     const token = createOpaqueToken();
     const tokenHash = hashToken(token);
     const expiresAt = new Date(Date.now() + sessionHours * 60 * 60 * 1000);
     await pool.query(
       `INSERT INTO user_sessions
-       (token_hash, principal_type, school_id, school_user_id, platform_user_id, expires_at)
-       VALUES ($1,$2,$3,$4,$5,$6)`,
-      [tokenHash, principalType, schoolId, schoolUserId, platformUserId, expiresAt]
+       (token_hash, principal_type, school_id, school_user_id, platform_user_id, expires_at, mfa_version)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [tokenHash, principalType, schoolId, schoolUserId, platformUserId, expiresAt, mfaVersion]
     );
     return { accessToken: token, tokenType: 'Bearer', expiresAt: expiresAt.toISOString() };
+  }
+
+  function factorRequired(res, factor) {
+    if (factor.unavailable) return res.status(503).json({error:'Second-factor verification is unavailable.'});
+    if (factor.required) return res.status(202).json({mfaRequired:true});
+    return res.status(401).json({mfaRequired:true,error:'Invalid or already used authenticator or recovery code.'});
   }
 
   async function recordFailedLogin(table, userId) {
@@ -140,7 +147,7 @@ function registerAuthRoutes(app, pool) {
       const school = schoolResult.rows[0];
       const userResult = await pool.query(
         `SELECT su.user_id, su.username, su.display_name, su.password_hash, su.role, su.teacher_designations, su.department_id, d.department_code, su.active, su.must_change_password,
-                failed_login_attempts, locked_until
+                failed_login_attempts, locked_until, su.privileged_mfa
          FROM school_users su
          LEFT JOIN school_departments d ON d.school_id=su.school_id AND d.department_id=su.department_id
          WHERE su.school_id=$1 AND lower(su.username)=lower($2)
@@ -158,20 +165,22 @@ function registerAuthRoutes(app, pool) {
         await recordFailedLogin('school_users', user.user_id);
         return res.status(401).json({ error: 'Invalid login credentials.' });
       }
+      if(!await checkStaffBrowserAccount(req,'SCHOOL',user.user_id))
+        return res.status(409).json({error:'Another staff account is signed in on this browser. Sign out before switching accounts.',accountSwitchRequired:true});
+      if(!await ensureNoOtherStudent(req))
+        return res.status(409).json({error:'A student is signed in on this browser. Sign out before switching accounts.',accountSwitchRequired:true});
+      const factor = await verifyLoginFactor(pool, principal(user.user_id,school.school_id), user, req.body.factor);
+      if (factor.version === undefined) return factorRequired(res,factor);
       await pool.query(
         `UPDATE school_users
          SET failed_login_attempts=0, locked_until=NULL, last_login_at=NOW()
          WHERE user_id=$1`,
         [user.user_id]
       );
-      if(!await checkStaffBrowserAccount(req,'SCHOOL',user.user_id))
-        return res.status(409).json({error:'Another staff account is signed in on this browser. Sign out before switching accounts.',accountSwitchRequired:true});
-      if(!await ensureNoOtherStudent(req))
-        return res.status(409).json({error:'A student is signed in on this browser. Sign out before switching accounts.',accountSwitchRequired:true});
       await revokePriorStaffBrowserSession(req);
       await endStudentBrowserSession(req,res);
       const session = await issueSession({
-        principalType: 'SCHOOL', schoolId: school.school_id, schoolUserId: user.user_id
+        principalType: 'SCHOOL', schoolId: school.school_id, schoolUserId: user.user_id, mfaVersion: factor.version
       });
       setStaffCookie(res,session.accessToken);
       return res.json({
@@ -290,7 +299,7 @@ function registerAuthRoutes(app, pool) {
     }
     try {
       const result = await pool.query(
-        `SELECT user_id, username, display_name, password_hash, active, locked_until
+        `SELECT user_id, username, display_name, password_hash, active, locked_until, privileged_mfa
          FROM platform_users WHERE lower(username)=lower($1) LIMIT 1`,
         [username.trim()]
       );
@@ -305,19 +314,21 @@ function registerAuthRoutes(app, pool) {
         await recordFailedLogin('platform_users', user.user_id);
         return res.status(401).json({ error: 'Invalid login credentials.' });
       }
+      if(!await checkStaffBrowserAccount(req,'PLATFORM',user.user_id))
+        return res.status(409).json({error:'Another staff account is signed in on this browser. Sign out before switching accounts.',accountSwitchRequired:true});
+      if(!await ensureNoOtherStudent(req))
+        return res.status(409).json({error:'A student is signed in on this browser. Sign out before switching accounts.',accountSwitchRequired:true});
+      const factor = await verifyLoginFactor(pool, principal(user.user_id), user, req.body.factor);
+      if (factor.version === undefined) return factorRequired(res,factor);
       await pool.query(
         `UPDATE platform_users
          SET failed_login_attempts=0, locked_until=NULL, last_login_at=NOW()
          WHERE user_id=$1`,
         [user.user_id]
       );
-      if(!await checkStaffBrowserAccount(req,'PLATFORM',user.user_id))
-        return res.status(409).json({error:'Another staff account is signed in on this browser. Sign out before switching accounts.',accountSwitchRequired:true});
-      if(!await ensureNoOtherStudent(req))
-        return res.status(409).json({error:'A student is signed in on this browser. Sign out before switching accounts.',accountSwitchRequired:true});
       await revokePriorStaffBrowserSession(req);
       await endStudentBrowserSession(req,res);
-      const session = await issueSession({ principalType: 'PLATFORM', platformUserId: user.user_id });
+      const session = await issueSession({ principalType: 'PLATFORM', platformUserId: user.user_id, mfaVersion: factor.version });
       setStaffCookie(res,session.accessToken);
       return res.json({
         ...session,
@@ -352,7 +363,7 @@ function registerAuthRoutes(app, pool) {
       client = await pool.connect();
       await client.query('BEGIN');
       const found = await client.query(
-        `SELECT us.session_id, us.school_id, su.user_id, su.username, su.display_name,
+        `SELECT us.session_id, us.school_id, us.mfa_version, su.user_id, su.username, su.display_name,
                 su.password_hash, su.must_change_password, su.locked_until, su.role, su.teacher_designations,
                 su.department_id, d.department_code, s.school_code, s.school_name
          FROM user_sessions us
@@ -361,6 +372,7 @@ function registerAuthRoutes(app, pool) {
          LEFT JOIN school_departments d ON d.school_id=su.school_id AND d.department_id=su.department_id
          WHERE us.token_hash=$1 AND us.principal_type='SCHOOL'
            AND us.revoked_at IS NULL AND us.expires_at>NOW()
+           AND us.mfa_version::text IS NOT DISTINCT FROM (su.privileged_mfa->>'version')
          FOR UPDATE OF su`,
         [hashToken(token)]
       );
@@ -405,7 +417,7 @@ function registerAuthRoutes(app, pool) {
         [account.school_id, account.user_id, account.user_id]
       );
       await client.query('COMMIT');
-      const session = await issueSession({ principalType: 'SCHOOL', schoolId: account.school_id, schoolUserId: account.user_id });
+      const session = await issueSession({ principalType: 'SCHOOL', schoolId: account.school_id, schoolUserId: account.user_id, mfaVersion: account.mfa_version });
       setStaffCookie(res, session.accessToken);
       return res.json({
         ...session,
@@ -478,8 +490,10 @@ function registerAuthRoutes(app, pool) {
          LEFT JOIN school_departments sd ON sd.school_id=su.school_id AND sd.department_id=su.department_id
          LEFT JOIN schools s ON s.school_id=us.school_id AND s.active=TRUE
          WHERE us.token_hash=$1 AND us.revoked_at IS NULL AND us.expires_at>NOW()
-           AND ((us.principal_type='PLATFORM' AND pu.user_id IS NOT NULL)
-             OR (us.principal_type='SCHOOL' AND su.user_id IS NOT NULL AND s.school_id IS NOT NULL))`,
+           AND ((us.principal_type='PLATFORM' AND pu.user_id IS NOT NULL
+                 AND us.mfa_version::text IS NOT DISTINCT FROM (pu.privileged_mfa->>'version'))
+             OR (us.principal_type='SCHOOL' AND su.user_id IS NOT NULL AND s.school_id IS NOT NULL
+                 AND us.mfa_version::text IS NOT DISTINCT FROM (su.privileged_mfa->>'version')))`,
         [tokenHash]
       );
       if (!result.rowCount) {

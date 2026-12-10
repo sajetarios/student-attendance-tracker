@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const {assertCachedAsset} = require('./support/asset-contract');
 
 const root = path.resolve(__dirname, '..');
 const script = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
@@ -280,7 +281,7 @@ test('online login hides the offline shortcut and uses fail-closed verified nati
   assert.doesNotMatch(html, /href="\/offline-welcome\.html"/);
   assert.doesNotMatch(html, /location\.replace\(['"]\/offline-dashboard\.html['"]\)/);
   assert.match(html, /offline-dashboard-policy\.js\?v=1/);
-  assert.match(html, /portal-login\.js\?v=20/);
+  assertCachedAsset(html,script,'portal-login.js',{minimumVersion:20});
   assert.match(loginJs, /async function tryRestoreVerifiedOfflinePortal\(\)/);
   assert.match(loginJs, /matches\.length !== 1/);
   assert.match(loginJs, /AttendigoOfflineDashboardPolicy/);

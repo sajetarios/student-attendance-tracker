@@ -19,6 +19,15 @@
   const accountTypeHint = document.getElementById('accountTypeHint');
   const feedback = document.getElementById('loginFeedback');
   const button = document.getElementById('signInButton');
+  const factorGroup = document.getElementById('loginFactorGroup');
+  const factorInput = document.getElementById('loginFactor');
+  function resetFactor() {
+    if (!factorGroup || !factorInput) return;
+    factorGroup.hidden = true;
+    factorInput.value = '';
+  }
+  document.getElementById('username').addEventListener('input', resetFactor);
+  schoolCode.addEventListener('input', resetFactor);
   let mode = 'school';
   let signingIn = false;
   const switchButton=document.createElement('button');
@@ -44,6 +53,7 @@
 
   const setMode = next => {
     mode = next;
+    resetFactor();
     const isSchool = mode === 'school';
     const isStudent = mode === 'student';
     schoolMode.classList.toggle('active', isSchool);
@@ -133,6 +143,7 @@
     const payload = mode !== 'platform'
       ? { schoolCode: schoolCode.value.trim(), username, password }
       : { username, password };
+    if (factorGroup && !factorGroup.hidden && factorInput) payload.factor = factorInput.value;
     if (mode !== 'platform' && !payload.schoolCode) {
       // Password managers often restore username/password but not the tenant code.
       schoolCode.setAttribute('aria-invalid', 'true');
@@ -162,6 +173,15 @@
         body: JSON.stringify(payload)
       });
       const data = await response.json().catch(() => ({}));
+      if (data.mfaRequired && (response.status === 202 || response.status === 401)) {
+        if (!factorGroup || !factorInput) throw Error('Reload the sign-in page to enter your second factor.');
+        factorInput.value = '';
+        factorGroup.hidden = false;
+        feedback.className = response.status === 401 ? 'form-feedback error' : 'form-feedback';
+        feedback.textContent = data.error || 'Enter an authenticator or unused recovery code to finish signing in.';
+        factorInput.focus();
+        return;
+      }
       if (!response.ok){
         if(response.status===409 && data.accountSwitchRequired) switchButton.style.display='block';
         const error = new Error(data.error || `Sign-in failed (${response.status}).`);
@@ -218,6 +238,7 @@
       feedback.className = 'form-feedback error';
     } finally {
       signingIn = false;
+      if (factorInput) factorInput.value = '';
       button.disabled = false;
       button.querySelector('span:first-child').textContent = 'Sign in';
     }

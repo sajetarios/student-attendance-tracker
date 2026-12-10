@@ -31,6 +31,11 @@ test('live guide plans are authorized and use real UI anchors',()=>{
         assert.ok(normalizedTag.includes('id="'+id+'"')||normalizedTag.includes(".id='"+id+"'"),id);
       }else assert.ok(page.includes('id="'+id+'"'),step.selector);
     }
+    if(step.selector && !step.selector.match(/^#[a-zA-Z0-9_-]+$/)){
+      const reviewed=reviewedManifest.workflowReviews[topic.id];
+      const entry=reviewed?.[2]?.find(([selector])=>selector===step.selector);
+      assert.ok(entry?.[1]&&reviewed[3].some(([file])=>file===entry[1][0]),topic.id+' lacks reviewed selector '+step.selector);
+    }
     if(step.selector?.includes('data-tool=')){
       const id=step.selector.match(/data-tool="([^"]+)"/)[1];
       assert.ok(toolkit.includes("id: '"+id+"'"),id);

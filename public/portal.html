@@ -256,7 +256,7 @@
   <link rel="stylesheet" href="/department-dashboard-v2.css?v=2">
   <link rel="stylesheet" href="/teacher-dashboard.css?v=1">
   <link rel="stylesheet" href="/photo-editor.css?v=2">
-  <script src="/dashboard-icons.js?v=7"></script>
+  <script src="/dashboard-icons.js?v=10"></script>
   <script src="/dashboard-appearance.js?v=3"></script>
   <link rel="stylesheet" href="/guardian-ui.css?v=4">
 <link rel="icon" type="image/png" href="/assets/attendigo-favicon.png?v=3">
@@ -713,7 +713,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <link rel="stylesheet" href="/role-controls-responsive.css?v=2">
   <link rel="stylesheet" href="/class-qr-monitor-embedded.css?v=2">
 <link rel="stylesheet" href="/sf1-import-mobile.css?v=1">
-  <link rel="stylesheet" href="/simplified-workspace.css?v=5">
+  <link rel="stylesheet" href="/simplified-workspace.css?v=6">
   <link rel="stylesheet" href="/teacher-timetable-identities.css?v=6">
   <link rel="stylesheet" href="/attendigo-help.css?v=9">
 <link rel="stylesheet" href="/gate-offline-review.css?v=1">
@@ -840,6 +840,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 }
 </style>
 <link rel="stylesheet" href="/jhs-ecr-portal.css?v=7">
+<link rel="stylesheet" href="/school-admin-workspace.css?v=6">
 </head>
 <body class="portal-page">
   <a class="ax-skip-link" href="#portalMain">Skip to main content</a>
@@ -963,11 +964,11 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
               <span id="adminNotificationCount" class="admin-notification-count" hidden>0</span>
             </button>
             <section class="admin-notification-panel" id="adminNotificationPanel" aria-label="Pending school approvals" hidden>
-              <div class="admin-notification-header"><div><strong>Approval inbox</strong><small>Pending requests across your school</small></div><button class="admin-notification-refresh" id="adminNotificationRefresh" type="button" title="Refresh requests" aria-label="Refresh pending requests">↻</button></div>
-              <button type="button" class="admin-notification-item" id="adminStudentRequestsShortcut"><span class="admin-notification-icon">🎓</span><span><strong>Student portal requests</strong><small>Account creation and password recovery</small></span><span class="admin-notification-number" id="adminStudentRequestCount">0</span></button>
-              <button type="button" class="admin-notification-item" id="adminGuardianRequestsShortcut"><span class="admin-notification-icon">🛡</span><span><strong>Guardian approvals</strong><small>Guardian changes awaiting review</small></span><span class="admin-notification-number" id="adminGuardianRequestCount">0</span></button>
-              <button type="button" class="admin-notification-item" id="adminProgramRequestsShortcut"><span class="admin-notification-icon">📚</span><span><strong>Special-program requests</strong><small>Enrollment and program changes</small></span><span class="admin-notification-number" id="adminProgramRequestCount">0</span></button>
-              <button type="button" class="admin-notification-item" id="adminPhotoRequestsShortcut"><span class="admin-notification-icon">📷</span><span><strong>Photo approval requests</strong><small>Student and staff profile photo changes</small></span><span class="admin-notification-number" id="adminPhotoRequestCount">0</span></button>
+              <div class="admin-notification-header"><div><strong>Approval inbox</strong><small>Pending requests across your school</small></div><button class="admin-notification-refresh" id="adminNotificationRefresh" type="button" title="Refresh requests" aria-label="Refresh pending requests"><span data-ui-icon="refresh"></span></button></div>
+              <button type="button" class="admin-notification-item" id="adminStudentRequestsShortcut"><span class="admin-notification-icon" data-ui-icon="graduation"></span><span><strong>Student portal requests</strong><small>Account creation and password recovery</small></span><span class="admin-notification-number" id="adminStudentRequestCount">0</span></button>
+              <button type="button" class="admin-notification-item" id="adminGuardianRequestsShortcut"><span class="admin-notification-icon" data-ui-icon="shield"></span><span><strong>Guardian approvals</strong><small>Guardian changes awaiting review</small></span><span class="admin-notification-number" id="adminGuardianRequestCount">0</span></button>
+              <button type="button" class="admin-notification-item" id="adminProgramRequestsShortcut"><span class="admin-notification-icon" data-ui-icon="book"></span><span><strong>Special-program requests</strong><small>Enrollment and program changes</small></span><span class="admin-notification-number" id="adminProgramRequestCount">0</span></button>
+              <button type="button" class="admin-notification-item" id="adminPhotoRequestsShortcut"><span class="admin-notification-icon" data-ui-icon="camera"></span><span><strong>Photo approval requests</strong><small>Student and staff profile photo changes</small></span><span class="admin-notification-number" id="adminPhotoRequestCount">0</span></button>
               <section class="admin-photo-review" id="adminPhotoReview" hidden aria-label="Photo requests for review">
                 <div class="admin-photo-review-head"><strong>Pending photo requests</strong><button type="button" id="adminPhotoReviewClose" aria-label="Close photo reviews">✕</button></div>
                 <div id="adminPhotoReviewList" aria-live="polite"></div>
@@ -984,6 +985,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
               <button class="account-menu-item" id="profileMenuButton" type="button"><span class="menu-symbol" data-ui-icon="user"></span>My profile</button>
               <button class="account-menu-item" id="settingsMenuButton" type="button"><span class="menu-symbol" data-ui-icon="settings"></span>Change password</button>
               
+              <a class="account-menu-item" id="privilegedMfaLink" href="/account-authenticator.html" hidden>Two-step sign-in</a>
               <button class="account-menu-item signout" id="logoutButton" type="button"><span class="menu-symbol" data-ui-icon="logout"></span>Sign out</button>
             </div>
           </div>
@@ -1002,6 +1004,18 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
           <div class="heading-actions"><span class="role-pill" id="rolePill">Account</span><button class="outline-button" id="refreshButton">Refresh</button></div>
         </section>
 
+        <header id="adminModuleHeader" class="admin-module-header" hidden>
+          <div class="admin-module-heading">
+            <span id="adminModuleIcon" class="admin-module-icon" aria-hidden="true"></span>
+            <div class="admin-module-copy">
+              <p id="adminModuleGroup"></p>
+              <h1 id="adminModuleTitle" tabindex="-1"></h1>
+              <p id="adminModuleDescription"></p>
+            </div>
+            <button class="outline-button admin-module-refresh" type="button" id="adminModuleRefresh" aria-label="Refresh school records" title="Refresh school records"><span data-ui-icon="refresh"></span></button>
+          </div>
+          <nav class="admin-module-links" id="adminModuleLinks" aria-label="Related modules"></nav>
+        </header>
         <section id="schoolWorkspace">
           <div class="view-heading"><div><h2 id="viewTitle">Dashboard</h2><p id="viewDescription">Today's attendance at a glance.</p></div></div>
           <section id="parentsView" class="view-panel" hidden><div class="parent-page parent-native"><div class="parent-head"><div><div class="parent-family-art" role="img" aria-label="Smiling family illustration with a verified check mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 180" width="260" height="180" aria-hidden="true" focusable="false"><defs><linearGradient id="familyPurple" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#a578ff"/><stop offset="1" stop-color="#6746dc"/></linearGradient><linearGradient id="familyBlue" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#57a8ff"/><stop offset="1" stop-color="#2861c9"/></linearGradient></defs><ellipse cx="130" cy="164" rx="113" ry="11" fill="#8173df" opacity=".13"/><circle cx="130" cy="75" r="70" fill="#a8a0ff" opacity=".12"/><path d="M79 117Q83 94 104 91H154Q176 96 180 119V153H79Z" fill="url(#familyBlue)"/><rect x="114" y="79" width="31" height="25" rx="12" fill="#e7a57e"/><ellipse cx="129" cy="58" rx="32" ry="37" fill="#f4bb91"/><path d="M96 55Q90 16 125 14Q165 13 163 56Q150 41 141 31Q128 49 96 55" fill="#24214e"/><circle cx="117" cy="63" r="2.6" fill="#302b50"/><circle cx="141" cy="63" r="2.6" fill="#302b50"/><path d="M120 75Q129 83 138 75" fill="none" stroke="#a85c5a" stroke-width="2.5" stroke-linecap="round"/><path d="M16 145Q18 112 44 104H87Q111 113 113 145V162H16Z" fill="url(#familyPurple)"/><rect x="53" y="90" width="23" height="24" rx="10" fill="#e7a57e"/><ellipse cx="65" cy="74" rx="29" ry="34" fill="#f3b78d"/><path d="M36 79Q28 32 61 31Q96 31 94 83Q87 67 85 58Q65 47 36 79" fill="#30214f"/><circle cx="55" cy="78" r="2.5" fill="#322647"/><circle cx="76" cy="78" r="2.5" fill="#322647"/><path d="M57 90Q65 96 74 90" fill="none" stroke="#a85c5a" stroke-width="2.5" stroke-linecap="round"/><path d="M147 146Q149 113 175 105H218Q243 112 245 146V162H147Z" fill="url(#familyPurple)"/><rect x="184" y="91" width="23" height="24" rx="10" fill="#e6a37d"/><ellipse cx="195" cy="74" rx="28" ry="33" fill="#f4b88e"/><path d="M168 79Q162 36 193 32Q227 30 224 82Q213 65 209 52Q188 66 168 79" fill="#29214d"/><circle cx="186" cy="79" r="2.5" fill="#322647"/><circle cx="206" cy="79" r="2.5" fill="#322647"/><path d="M188 90Q196 97 204 90" fill="none" stroke="#a85c5a" stroke-width="2.5" stroke-linecap="round"/><path d="M82 154Q85 126 110 122H148Q171 127 175 154V166H82Z" fill="#654bd5"/><rect x="118" y="114" width="22" height="17" rx="8" fill="#f0b58d"/><ellipse cx="129" cy="103" rx="24" ry="27" fill="#f6c49b"/><path d="M105 102Q102 72 129 73Q155 74 153 105Q141 91 136 89Q125 101 105 102" fill="#29224f"/><circle cx="120" cy="106" r="2" fill="#322647"/><circle cx="137" cy="106" r="2" fill="#322647"/><path d="M122 116Q129 121 136 116" fill="none" stroke="#ad6660" stroke-width="2.3" stroke-linecap="round"/><circle cx="221" cy="144" r="23" fill="#0fc6b5" stroke="#fff" stroke-width="5"/><path d="M210 144L218 152L233 136" fill="none" stroke="white" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="eyebrow muted">SCHOOL ADMINISTRATION</div><h1>Parent management</h1><p>Manage parent accounts, pending registrations, and verified student relationships.</p></div><div class="action-row"><button class="primary-button" id="openCreate" type="button">＋ Create Parent Account</button><button class="outline-button" id="parentRefreshButton">↻ Refresh</button></div></div><div class="parent-stats" aria-label="Parent account overview"><div class="parent-stat"><span class="stat-symbol blue">♟</span><div><strong id="statTotal">—</strong><small>Total Parents</small></div></div><div class="parent-stat"><span class="stat-symbol green">✓</span><div><strong id="statVerified">—</strong><small>Verified Accounts</small></div></div><div class="parent-stat"><span class="stat-symbol amber">◷</span><div><strong id="statPending">—</strong><small>Pending Requests</small></div></div><div class="parent-stat"><span class="stat-symbol red">⊗</span><div><strong id="statInactive">—</strong><small>Inactive / Revoked</small></div></div></div><section class="parent-card parent-subject-settings" id="parentSubjectNoticeSettings" aria-labelledby="parentSubjectNoticeTitle">
@@ -1050,45 +1064,64 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
               <div class="admin-approval-workspace-heading"><div><span class="admin-dashboard-kicker">SCHOOL ADMINISTRATION</span><h3>Administrative Requests</h3><p>Review account, guardian and photo requests. Actions retain the existing permission and audit checks.</p></div><button type="button" class="outline-button" id="adminApprovalSidebarClose">Close</button></div>
             </section>
             <section id="adminDashboardCard" class="surface-card section-card admin-dashboard-card admin-operations" aria-label="School operations indicators" hidden>
-              <p id="adminOperationsDate" class="admin-operations-date" role="status">Loading the school day…</p>
-              <section class="admin-operations-section" aria-labelledby="adminFollowupHeading">
-                <h3 id="adminFollowupHeading">Needs review</h3>
-                <div class="admin-operations-grid admin-operations-attention">
-                  <a class="admin-operations-item" href="/portal.html?view=classQrMonitor&amp;attendance=PENDING">
-                    <span>Ended classes with open registers</span><strong id="adminPendingCount">Loading…</strong><small id="adminPendingDetail">Check which registers still need finalization.</small>
-                  </a>
-                  <a class="admin-operations-item" href="/portal.html?view=schedules&amp;staffing=unassigned">
-                    <span>Classes without a teacher</span><strong id="adminUnassignedCount">Loading…</strong><small id="adminUnassignedDetail">Find classes with no effective teacher assignment.</small>
-                  </a>
-                  <a class="admin-operations-item" href="/portal.html?view=form48Reports&amp;dtr=PENDING#form48DailyInsights">
-                    <span>Staff DTRs awaiting verification</span><strong id="adminDtrPendingCount">Loading…</strong><small>Based on today’s recorded gate scans.</small>
-                  </a>
-                  <a class="admin-operations-item" href="/portal.html?view=offlineScanReviews&amp;review=PENDING">
-                    <span>Offline scans awaiting review</span><strong id="adminOfflineReviewCount">Loading…</strong><small>Synced observations awaiting School Admin verification.</small>
-                  </a>
-                  <a class="admin-operations-item" href="/portal.html?view=dashboard&amp;panel=requests">
-                    <span>Requests awaiting a decision</span><strong id="adminOverviewRequests">Loading…</strong><small>Student accounts, guardians, profile photos and programs</small>
-                  </a>
+              <header class="admin-operations-hero">
+                <div class="admin-hero-copy">
+                  <div><p class="admin-hero-school" id="adminHeroSchool"></p><h2>School operations</h2><p id="adminOperationsDate" class="admin-operations-date" role="status">Loading the school day…</p></div>
+                </div>
+                <button class="outline-button" id="adminOperationsRefresh" type="button" aria-label="Refresh school operations" data-preserve-icon-color><span data-ui-icon="refresh"></span><span class="admin-refresh-label">Refresh</span></button>
+              </header>
+              <nav class="admin-workspace-shortcuts" aria-label="School Administrator shortcuts">
+                <a href="/portal.html?view=students"><span data-ui-icon="graduation"></span>Student records</a>
+                <a href="/portal.html?view=teachers&amp;section=accounts"><span data-ui-icon="users"></span>Staff accounts</a>
+                <a href="/portal.html?view=academic"><span data-ui-icon="book"></span>Enrollment</a>
+                <a href="/portal.html?view=form48Reports"><span data-ui-icon="file-chart"></span>Form 48</a>
+              </nav>
+              <section class="admin-operations-section admin-register-section" aria-labelledby="adminClassHeading">
+                <div class="admin-register-heading">
+                  <div><h3 id="adminClassHeading">Class registers</h3><p id="adminClassSummary" role="status">Checking today’s registers…</p></div>
+                  <a class="admin-register-all admin-operations-item" href="/portal.html?view=classQrMonitor&amp;attendance=SCHEDULED" aria-label="View all scheduled registers"><span>View all</span><span data-ui-icon="arrow"></span></a>
+                </div>
+                <div id="adminRegisterChart" class="admin-register-chart admin-chart-empty">
+                  <div class="admin-register-donut">
+                    <div class="admin-register-total"><strong id="adminScheduledCount">—</strong><span id="adminRegisterChartMetric">scheduled</span></div>
+                  </div>
+                  <div class="admin-register-legend">
+                    <a class="admin-operations-item" data-register-status="finalized" href="/portal.html?view=classQrMonitor&amp;attendance=FINALIZED"><span class="admin-register-dot"></span><span>Finalized</span><strong id="adminFinalizedCount" data-register-count="finalized">—</strong></a>
+                    <a class="admin-operations-item" data-register-status="pending" href="/portal.html?view=classQrMonitor&amp;attendance=PENDING"><span class="admin-register-dot"></span><span>Needs review</span><strong data-register-count="pending">—</strong></a>
+                    <a class="admin-operations-item" data-register-status="upcoming" href="/portal.html?view=classQrMonitor&amp;attendance=NOT_DUE"><span class="admin-register-dot"></span><span>Upcoming or in progress</span><strong id="adminNotDueCount" data-register-count="upcoming">—</strong></a>
+                  </div>
                 </div>
               </section>
-              <section class="admin-operations-section" aria-labelledby="adminClassHeading">
-                <h3 id="adminClassHeading">Today’s class attendance</h3>
-                <p id="adminClassSummary" role="status">Checking the timetable and register status…</p>
-                <div class="admin-operations-grid">
-                  <a class="admin-operations-item" href="/portal.html?view=classQrMonitor&amp;attendance=SCHEDULED">
-                    <span>Scheduled classes</span><strong id="adminScheduledCount">Loading…</strong>
+              <section class="admin-operations-section" aria-labelledby="adminFollowupHeading">
+                <div class="admin-queue-heading">
+                  <h3 id="adminFollowupHeading">Review queue</h3>
+                  <div role="group" class="admin-queue-filter" aria-label="Filter review queue">
+                    <button type="button" data-admin-queue-filter="all" aria-pressed="true">All</button>
+                    <button type="button" data-admin-queue-filter="open" aria-pressed="false">Open</button>
+                  </div>
+                </div>
+                <div class="admin-operations-grid admin-operations-attention" id="adminReviewQueue">
+                  <a class="admin-operations-item" href="/portal.html?view=classQrMonitor&amp;attendance=PENDING">
+                    <span class="admin-operations-label"><span class="admin-operations-icon" data-ui-icon="clipboard-check"></span>Ended classes with open registers</span><strong id="adminPendingCount">Loading…</strong><small id="adminPendingDetail">Check which registers still need finalization.</small>
                   </a>
-                  <a class="admin-operations-item" href="/portal.html?view=classQrMonitor&amp;attendance=FINALIZED">
-                    <span>Finalized registers</span><strong id="adminFinalizedCount">Loading…</strong>
+                  <a class="admin-operations-item" href="/portal.html?view=schedules&amp;staffing=unassigned">
+                    <span class="admin-operations-label"><span class="admin-operations-icon" data-ui-icon="users"></span>Classes without a teacher</span><strong id="adminUnassignedCount">Loading…</strong><small id="adminUnassignedDetail">Find classes with no effective teacher assignment.</small>
                   </a>
-                  <a class="admin-operations-item" href="/portal.html?view=classQrMonitor&amp;attendance=NOT_DUE">
-                    <span>Upcoming or in progress</span><strong id="adminNotDueCount">Loading…</strong>
+                  <a class="admin-operations-item" href="/portal.html?view=form48Reports&amp;dtr=PENDING#form48DailyInsights">
+                    <span class="admin-operations-label"><span class="admin-operations-icon" data-ui-icon="clock"></span>Staff DTRs awaiting verification</span><strong id="adminDtrPendingCount">Loading…</strong><small>Based on today’s recorded gate scans.</small>
+                  </a>
+                  <a class="admin-operations-item" href="/portal.html?view=offlineScanReviews&amp;review=PENDING">
+                    <span class="admin-operations-label"><span class="admin-operations-icon" data-ui-icon="scan"></span>Offline scans awaiting review</span><strong id="adminOfflineReviewCount">Loading…</strong><small>Synced observations awaiting School Admin verification.</small>
+                  </a>
+                  <a class="admin-operations-item" href="/portal.html?view=dashboard&amp;panel=requests">
+                    <span class="admin-operations-label"><span class="admin-operations-icon" data-ui-icon="clipboard-check"></span>Requests awaiting a decision</span><strong id="adminOverviewRequests">Loading…</strong><small>Student accounts, guardians, profile photos and programs</small>
                   </a>
                 </div>
+                <p id="adminReviewEmpty" role="status" hidden>No verified items need review.</p>
               </section>
               <div class="admin-operations-enrollment">
                 <a class="admin-operations-item" id="adminEnrollmentLink" href="/portal.html?view=academic&amp;status=ENROLLED">
-                  <span>Enrolled learners</span><strong id="adminOverviewStudents">Loading…</strong><small id="adminEnrollmentPeriod">Active school year</small>
+                  <span class="admin-operations-label"><span class="admin-operations-icon" data-ui-icon="graduation"></span>Enrolled learners</span><strong id="adminOverviewStudents">Loading…</strong><small id="adminEnrollmentPeriod">Active school year</small>
                 </a>
               </div>
             </section>
@@ -2460,7 +2493,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 
 
             <section id="accountDirectoryHub" class="surface-card section-card user-directory-hub" aria-label="All user accounts" hidden>
-              <div class="section-toolbar"><div><h3>All User Accounts</h3><p>Choose an account type to find, manage, or review login access without mixing student and staff records.</p></div></div>
+              <div class="section-toolbar"><div><h3>All User Accounts</h3><p>Filter by account type or login status.</p></div></div>
               <div class="user-directory-search" role="search" aria-label="Find school user accounts">
                 <label for="allAccountsSearch">Search by name, username or student ID<input id="allAccountsSearch" type="search" autocomplete="off" placeholder="Search school accounts"></label>
                 <label for="allAccountsType">Account type<select id="allAccountsType"><option value="all">All types</option><option value="staff">Teachers &amp; Staff</option><option value="student">Students</option><option value="parent">Parents &amp; Guardians</option></select></label>
@@ -2641,14 +2674,14 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
         <section id="academicAdminWorkspace" class="view-panel" hidden>
           <div class="page-heading"><div><span class="eyebrow muted">ACADEMIC ADMINISTRATION</span><h2>School Years & Special Programs</h2><p>Manage school-year setup, learner enrollment, and primary special-program assignments.</p></div></div>
           <article class="surface-card academic-admin-card" id="specialProgramReviewPanel">
-            <div class="section-toolbar"><div><h3>1 · Pending special-program approvals</h3><p>Review requests from Department Heads and Class Advisers first. If an assignment was already made directly, approving its matching request closes it without writing a duplicate.</p></div><button type="button" id="specialProgramReviewRefresh" class="outline-button">Refresh requests</button></div>
+            <div class="section-toolbar"><div><h3>Special-program approvals</h3><p>Review program requests from Department Heads and Class Advisers.</p></div><button type="button" id="specialProgramReviewRefresh" class="outline-button">Refresh requests</button></div>
             <p id="specialProgramReviewFeedback" role="status" class="inline-feedback"></p>
             <h4 class="special-program-review-heading">Batch requests awaiting decision</h4>
             <div id="specialProgramBatchReviewList" aria-live="polite"><p class="field-hint">Open this page to review grouped requests.</p></div>
             <h4 class="special-program-review-heading">Individual requests</h4>
             <div id="specialProgramReviewList" aria-live="polite"></div>
           </article>
-          <p class="special-program-workflow-hint">2 · Manage direct enrollment and special-program assignments below. School Admin changes apply immediately; only staff-submitted requests require approval.</p>
+          <p class="special-program-workflow-hint">Direct enrollment and program changes take effect when saved. Requests submitted by staff require approval.</p>
           <article id="shsSchoolConfiguration" class="surface-card academic-admin-card" hidden aria-label="Junior and Senior High School settings">
             <div class="section-toolbar">
               <div><h3>School levels and SHS readiness</h3><p>Enable only the grade levels your school offers. JHS attendance, QR badges, staff DTR, and role permissions remain unchanged.</p></div>
@@ -2963,7 +2996,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/classroom-live-activities.js?v=7" defer></script>
   <script src="/classroom-toolkit.js?v=8" defer></script>
   <script src="/workspace-policy.js?v=4" defer></script>
-  <script src="/portal.js?v=280" defer></script>
+  <script src="/portal.js?v=284" defer></script>
   <script src="/class-qr-monitor.js?v=6" defer></script>
   <script src="/schedule-list-filters.js?v=4" defer></script>
   <script src="/staff-lunch-ui.js?v=11" defer></script>
@@ -2995,7 +3028,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/manual-folio.js?v=22" defer></script>
   <script src="/student-portal-accounts.js?v=11" defer></script>
   <script src="/account-directory.js?v=2" defer></script>
-  <script src="/guardian-ui.js?v=7" defer></script>
+  <script src="/guardian-ui.js?v=8" defer></script>
   <script src="/admin-request-notifications.js?v=8" defer></script>
   <script src="/universal-notifications.js?v=17" defer></script>
   <script src="/academic-admin.js?v=9" defer></script>
@@ -3005,7 +3038,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/smart-mobile-header.js?v=4" defer></script>
 <script src="/attendigo-sidebar-adaptive.js?v=9" defer></script>
   <script src="/attendigo-unified-navigation.js?v=1" defer></script>
-<script src="/attendigo-role-workspaces.js?v=5" defer></script>
+<script src="/attendigo-role-workspaces.js?v=8" defer></script>
   <script src="/simplified-workspace.js?v=9" defer></script>
 <script defer src="/school-header-responsive.js?v=2"></script>
 <link rel="stylesheet" href="/staff-leave-ui.css?v=9">
@@ -3016,8 +3049,8 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <link rel="stylesheet" href="/missing-scan-ui.css?v=4">
   <script src="/missing-scan-ui.js?v=8" defer></script>
   <script src="/attendigo-presenter-nav.js?v=1" defer></script>
-  <script src="/attendigo-help-topics.js?v=17" defer></script>
-  <script src="/attendigo-help-guide.js?v=15" defer></script>
+  <script src="/attendigo-help-topics.js?v=19" defer></script>
+  <script src="/attendigo-help-guide.js?v=16" defer></script>
   <script src="/platform-help-center.js?v=2" defer></script>
 <script defer src="/school-memo-banner.js?v=13"></script>
 <script defer src="/document-branding.js?v=2"></script>

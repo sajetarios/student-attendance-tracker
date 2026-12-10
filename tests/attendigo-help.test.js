@@ -79,6 +79,12 @@ test('AI endpoint is disabled until explicitly configured and is authenticated',
   assert.deepEqual(status.body.activeIds,['workspace-student','student-qr-confirm']);
   await get[1]({auth:{type:'SCHOOL_USER',role:'PARENT'}},res);
   assert.deepEqual(status.body.activeIds,['workspace-parent','parent-grade-acknowledgement']);
+  const teacher={type:'SCHOOL_USER',role:'TEACHER',teacherDesignations:['SUBJECT_TEACHER']};
+  const adviserTopics=['sf1-import','section','guardian','teacher-sf9-report'];
+  await get[1]({auth:teacher},res);
+  assert.ok(adviserTopics.every(id=>!status.body.activeIds.includes(id)));
+  await get[1]({auth:{...teacher,teacherDesignations:['SUBJECT_TEACHER','CLASS_ADVISER']}},res);
+  assert.ok(adviserTopics.every(id=>status.body.activeIds.includes(id)));
   get[1]({auth:{type:'DEVICE',role:'STUDENT'}},res);
   assert.equal(status.code,403);
   const platform=registered.get.get('/api/platform/help/config');

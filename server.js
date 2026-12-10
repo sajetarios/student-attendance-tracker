@@ -111,7 +111,7 @@ app.use((req, res, next) => {
   if (req.path.startsWith('/api/') ||
       ['/', '/index.html', '/portal-login.html', '/parent-register.html', '/platform-setup.html',
        '/portal.html', '/principal.html', '/admin-sdo-coordination.html', '/student-portal.html', '/parent-portal.html',
-       '/force-password-change.html', '/class-qr-checkin.html', '/student-qr-scanner.js', '/student-portal.js', '/portal-login.js', '/session-guard.js',
+       '/force-password-change.html', '/account-authenticator.html', '/class-qr-checkin.html', '/student-qr-scanner.js', '/student-portal.js', '/portal-login.js', '/session-guard.js',
        '/portal.js', '/schedule-form-layout.css', '/schedule-workspace-ui.js', '/sw.js'].includes(req.path)) {
     res.setHeader('Cache-Control', 'no-store, private');
     res.setHeader('Pragma', 'no-cache');
@@ -157,6 +157,7 @@ const systemReliability = require('./system-reliability').createSystemReliabilit
 app.use(systemReliability.middleware);
 registerAuthRoutes(app, pool);
 const { authenticateSchoolClient, requireSchoolRoles, requireSchoolPermission, requireTeacherDesignations, requireSchoolClient, authenticatePlatform, requirePlatformAdmin } = createAuthMiddleware(pool);
+require('./privileged-mfa').registerPrivilegedMfaRoutes(app,pool,{authenticateSchoolClient,authenticatePlatform,requirePlatformAdmin});
 const { requireSchoolFeature } = require('./school-feature-guard');
 const helpGovernance=createHelpGovernance(pool);
 registerHelpAiRoutes(app, authenticateSchoolClient, helpGovernance, [authenticatePlatform, requirePlatformAdmin]);

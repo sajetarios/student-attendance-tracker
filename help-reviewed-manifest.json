@@ -19,7 +19,6 @@
     "student-account",
     "guardian",
     "password",
-    "navigation",
     "technical",
     "school-settings",
     "classroom-toolkit",
@@ -60,27 +59,27 @@
     "sf1-import": {
       "review": "2026-12-10: rechecked the merged Students navigation, workspace access policy and Class Adviser checks. SF2 submission collection moved to Department Heads. SF1 preview and explicit commit rules are unchanged. Current leave routing and independently reviewed module plans updated without changing SF1 controls.",
       "files": {
+        "auth-middleware.js": "7fda293768b22422c4fa3e1219edbd8c3354ebee",
+        "help-feature-contracts.js": "cc91cbcce41c7ca07d58c390d3e5fa488fe847d9",
+        "public/attendigo-help-topics.js": "89c10fb9c5c01a2b06931ab68de6f3c6f361aab3",
+        "public/attendigo-unified-navigation.js": "6a1b624f8425207064a6626b87eae2ec877abfee",
         "public/portal.html": "ea4c249fe0e982a0ea86d622696cd0914fde9371",
         "public/portal.js": "43f9a0ce2516ba28656f2123167e4d9a03e2287c",
-        "public/attendigo-help-topics.js": "8c6758bc43a5c30cc3ec344c94a6c628d835a713",
-        "help-feature-contracts.js": "634d746f63bbc697bcd1b4baa539474fa3dc6b74",
-        "auth-middleware.js": "aa8a14316884e363e07c57938f5900c82cd3162f",
+        "public/workspace-policy.js": "aae513fbad3ea911b79d9aac21ce52b4102a7f4a",
         "role-permissions.js": "78ae6f4dc5c6604cd69d2dbe401eb54eb9fd23b8",
-        "public/attendigo-unified-navigation.js": "6a1b624f8425207064a6626b87eae2ec877abfee",
-        "sf1-import-routes.js": "13e21db04495f76db6877c58b5a8cd8c54da943c",
-        "public/workspace-policy.js": "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        "sf1-import-routes.js": "13e21db04495f76db6877c58b5a8cd8c54da943c"
       }
     }
   },
   "workspaceReviews": {
-    "workspace-platform": "9a2db7ab81f980b796917951d9800f0cb6cf8f70805b6b30dfa73c5c8e210f78",
-    "workspace-school-admin": "32a9a3caab79ed0339f444c8c14c999e68ca0429a32c865310b69ca4d7ec3cab",
-    "workspace-principal": "c9cd66121479e04de821ecedd3101c1b5f0eb1f9b462ab41b00229278f4c1276",
-    "workspace-department-head": "84302a34881c198743250d0244161c05a333dc2e00b9bf6a3da40debdbb0f47f",
-    "workspace-teacher": "dc0abc53da7bfa4271e7aeb7fe3b2f2b06a30f9e20d2f56175946c338788243a",
-    "workspace-gatekeeper": "269b0cf82b1b8eb6c9205990585a28d0e52387d77e0e21c42f835609fcd56070",
-    "workspace-student": "3ef4b952302445cc91d06987367e09ed47ec5e502cdc32f7e78105cfe83f274b",
-    "workspace-parent": "4fbb68d31fdbf5161cc6317ffa2d6979a231eade328b25fc973a78ccb05bed17"
+    "workspace-platform": "028d92a51f5379ad747e6166395cb30b711eb93749c2b4f5d2898f750595acc3",
+    "workspace-school-admin": "29a3fde22940c006ec5e6ac4a31334c764c09ced552e12891a61672e8c5f0205",
+    "workspace-principal": "72f38662fe7b37edf8bc988ca3969d03074f5da10eda57baf186b969996da91f",
+    "workspace-department-head": "00df92db238c57df0b8c2ac90358c61f6fad9d3aec334eff3350f4e034233039",
+    "workspace-teacher": "135e0a1d420ef00b195658badb266d070ca68537234f133829a0674c5a24a467",
+    "workspace-gatekeeper": "be59ca268203980180dc4ff6a7c8087e076d37e6842b4d0f49068955aa049be5",
+    "workspace-student": "54a5e2bcab82c71cc238495c58ae38ec57d11cc6d1791014950a55944823f675",
+    "workspace-parent": "6c931aec89d446065d22b9fedebd2fe116a8ba54cb998fc514c22316cb2b98b2"
   },
   "workflowReviews": {
     "class-attendance": [
@@ -238,15 +237,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -350,7 +349,7 @@
         ],
         [
           "public/portal.js",
-          "4a1a8a5f2e1e392780b90cbe0c8cd81decae9bb9"
+          "0aebb77bbc2dbfef2069d82dd7da5fbed999e318"
         ],
         [
           "public/workspace-policy.js",
@@ -364,15 +363,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -468,15 +467,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -585,15 +584,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -724,15 +723,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -920,15 +919,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -1055,15 +1054,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -1199,15 +1198,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -1359,7 +1358,7 @@
         ],
         [
           "public/portal.js",
-          "4a1a8a5f2e1e392780b90cbe0c8cd81decae9bb9"
+          "0aebb77bbc2dbfef2069d82dd7da5fbed999e318"
         ],
         [
           "public/workspace-policy.js",
@@ -1373,15 +1372,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -1538,7 +1537,7 @@
         ],
         [
           "public/portal.js",
-          "4a1a8a5f2e1e392780b90cbe0c8cd81decae9bb9"
+          "0aebb77bbc2dbfef2069d82dd7da5fbed999e318"
         ],
         [
           "public/workspace-policy.js",
@@ -1552,15 +1551,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -1701,7 +1700,7 @@
         ],
         [
           "public/portal.js",
-          "4a1a8a5f2e1e392780b90cbe0c8cd81decae9bb9"
+          "0aebb77bbc2dbfef2069d82dd7da5fbed999e318"
         ],
         [
           "public/workspace-policy.js",
@@ -1715,15 +1714,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -1817,7 +1816,7 @@
         ],
         [
           "public/portal.js",
-          "4a1a8a5f2e1e392780b90cbe0c8cd81decae9bb9"
+          "0aebb77bbc2dbfef2069d82dd7da5fbed999e318"
         ],
         [
           "public/workspace-policy.js",
@@ -1831,15 +1830,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -1938,15 +1937,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -2047,15 +2046,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -2191,15 +2190,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -2318,15 +2317,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -2477,15 +2476,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -2599,15 +2598,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -2722,15 +2721,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -2845,7 +2844,7 @@
         ],
         [
           "public/portal.js",
-          "4a1a8a5f2e1e392780b90cbe0c8cd81decae9bb9"
+          "0aebb77bbc2dbfef2069d82dd7da5fbed999e318"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -2857,21 +2856,21 @@
         ],
         [
           "server.js",
-          "e231837cc4d18fb51851320ec91f7502a685c4a6"
+          "d7c7e074428706e8d4aa8632e65f5bf278493c35"
         ]
       ],
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -3000,7 +2999,7 @@
         ],
         [
           "public/portal.js",
-          "4a1a8a5f2e1e392780b90cbe0c8cd81decae9bb9"
+          "0aebb77bbc2dbfef2069d82dd7da5fbed999e318"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -3014,15 +3013,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -3133,7 +3132,7 @@
         ],
         [
           "public/portal.js",
-          "4a1a8a5f2e1e392780b90cbe0c8cd81decae9bb9"
+          "0aebb77bbc2dbfef2069d82dd7da5fbed999e318"
         ],
         [
           "public/workspace-policy.js",
@@ -3147,15 +3146,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -3239,7 +3238,7 @@
         ],
         [
           "public/portal.js",
-          "4a1a8a5f2e1e392780b90cbe0c8cd81decae9bb9"
+          "0aebb77bbc2dbfef2069d82dd7da5fbed999e318"
         ],
         [
           "public/workspace-policy.js",
@@ -3249,15 +3248,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -3395,15 +3394,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -3534,7 +3533,7 @@
         ],
         [
           "public/portal.js",
-          "4a1a8a5f2e1e392780b90cbe0c8cd81decae9bb9"
+          "0aebb77bbc2dbfef2069d82dd7da5fbed999e318"
         ],
         [
           "public/staff-ob-ui.js",
@@ -3552,15 +3551,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -3709,7 +3708,7 @@
         ],
         [
           "public/portal.js",
-          "4a1a8a5f2e1e392780b90cbe0c8cd81decae9bb9"
+          "0aebb77bbc2dbfef2069d82dd7da5fbed999e318"
         ],
         [
           "public/student-portal-accounts.js",
@@ -3727,15 +3726,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -3830,7 +3829,7 @@
         ],
         [
           "public/portal.js",
-          "4a1a8a5f2e1e392780b90cbe0c8cd81decae9bb9"
+          "0aebb77bbc2dbfef2069d82dd7da5fbed999e318"
         ],
         [
           "public/staff-ob-ui.js",
@@ -3848,15 +3847,15 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",
@@ -3946,7 +3945,7 @@
         ],
         [
           "public/portal.js",
-          "4a1a8a5f2e1e392780b90cbe0c8cd81decae9bb9"
+          "0aebb77bbc2dbfef2069d82dd7da5fbed999e318"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -3958,21 +3957,1886 @@
         ],
         [
           "server.js",
-          "e231837cc4d18fb51851320ec91f7502a685c4a6"
+          "d7c7e074428706e8d4aa8632e65f5bf278493c35"
         ]
       ],
       [
         [
           "public/attendigo-help-guide.js",
-          "6c0b27d31fc8061bf150a82fa3704a67059dcba3"
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
         ],
         [
           "help-ai-routes.js",
-          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
         ],
         [
           "auth-middleware.js",
-          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "leave-credits": [
+      {
+        "id": "leave-credits",
+        "title": "Where to check official leave credits",
+        "roles": [
+          "TEACHER",
+          "DEPARTMENT_HEAD",
+          "SCHOOL_ADMIN"
+        ],
+        "nav": "staffLeaveNav",
+        "keywords": [
+          "leave credits",
+          "my credits",
+          "hr credits",
+          "service credits",
+          "vsc credits",
+          "credit balance",
+          "leave balance",
+          "who sets leave credits"
+        ],
+        "steps": [
+          "The Leave Requests window is for filing and tracking leave, not viewing or awarding credits.",
+          "For an official credit balance or correction, request the certified record from authorized DepEd HR or the school's authorized personnel.",
+          "Authorized Department Heads use Leave Approvals; School Admins use Leave Records. Use official record verification only where authorized; credit balances remain external to Attendigo.",
+          "Only official records and separately authorized certification establish credit entitlements."
+        ],
+        "note": "Attendigo does not itself grant or certify credits. Absence of a recorded balance must not be treated as zero credits.",
+        "dialog": "staffLeaveDialog",
+        "dialogClose": "leaveClose",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "staffLeaveNav",
+              "label": "Where to check official leave credits",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#leaveBody",
+              "label": "Leave records",
+              "instruction": "Use My Leave, or the personal leave list if it is already open, to check application status. Request your certified credit balance from authorized DepEd HR or school personnel."
+            }
+          ]
+        ],
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "staffLeaveNav",
+              "label": "Where to check official leave credits",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#leaveBody",
+              "label": "Leave records",
+              "instruction": "Use My Leave, or the personal leave list if it is already open, to check application status. Request your certified credit balance from authorized DepEd HR or school personnel."
+            }
+          ]
+        ],
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "staffLeaveNav",
+              "label": "Where to check official leave credits",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#leaveBody",
+              "label": "Leave records",
+              "instruction": "Use My Leave, or the personal leave list if it is already open, to check application status. Request your certified credit balance from authorized DepEd HR or school personnel."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "staffLeaveNav",
+          [
+            "public/staff-leave-ui.js",
+            "const button=document.createElement('button');button.id='staffLeaveNav';button.type='button';"
+          ]
+        ],
+        [
+          "leaveBody",
+          [
+            "public/staff-leave-ui.js",
+            "<div class=\"leave-body\" id=\"leaveBody\">"
+          ]
+        ],
+        [
+          "staffLeaveDialog",
+          [
+            "public/staff-leave-ui.js",
+            "const dialog=document.createElement('dialog');dialog.id='staffLeaveDialog';"
+          ]
+        ],
+        [
+          "leaveClose",
+          [
+            "public/staff-leave-ui.js",
+            "<button class=\"leave-close\" id=\"leaveClose\" type=\"button\" aria-label=\"Close Leave Requests\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/staff-leave-ui.js",
+          "90904552f314ed9b1d89b95e2c243fd574933f1b"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "staff-leave-routes.js",
+          "76f67c5bafd72c2e3c6ba6ece73b0a4a60349961"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "section": [
+      {
+        "id": "section",
+        "title": "Assign learners to a section",
+        "roles": [
+          "TEACHER",
+          "DEPARTMENT_HEAD",
+          "SCHOOL_ADMIN"
+        ],
+        "nav": "studentsNav",
+        "keywords": [
+          "assign section",
+          "batch action",
+          "bulk assign",
+          "section",
+          "grade level",
+          "create section",
+          "move student",
+          "advisory",
+          "homeroom"
+        ],
+        "steps": [
+          "Open My Students, Department Students or Students, and filter the learner roster.",
+          "Select learners and use the permitted batch action Move grade / section.",
+          "Choose an existing authorized section. Class Advisers can create a missing section in the batch dialog when the control is shown; Department Heads have a separate Add class section workflow.",
+          "Review the selected learners and confirm; refresh the roster to check the result."
+        ],
+        "note": "Only assigned Class Advisers, Department Heads or School Admins may use their scoped batch actions.",
+        "adviserOnly": true,
+        "dialog": "studentBatchModal",
+        "dialogClose": "closeStudentBatch",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "studentsNav",
+              "label": "Assign learners to a section",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#studentRows",
+              "label": "Learner roster",
+              "instruction": "Filter the roster and select the specific learners you intend to move."
+            },
+            {
+              "selector": "#studentBatchAction",
+              "label": "Move to an existing grade / section",
+              "instruction": "Choose Move to an existing grade / section, then select Apply to open the batch dialog."
+            },
+            {
+              "selector": "#batchGrade",
+              "label": "Destination grade",
+              "instruction": "Check the selected learners in the dialog and choose the authorized grade."
+            },
+            {
+              "selector": "#batchSection",
+              "label": "Destination section",
+              "instruction": "Choose the destination section available within your scope."
+            },
+            {
+              "selector": "#confirmStudentBatch",
+              "label": "Review and apply changes",
+              "instruction": "Review the learner list and destination before applying. Check the refreshed roster after the server confirms the move."
+            }
+          ]
+        ],
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "studentsNav",
+              "label": "Assign learners to a section",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#studentRows",
+              "label": "Learner roster",
+              "instruction": "Filter the roster and select the specific learners you intend to move."
+            },
+            {
+              "selector": "#studentBatchAction",
+              "label": "Move to an existing grade / section",
+              "instruction": "Choose Move to an existing grade / section, then select Apply to open the batch dialog."
+            },
+            {
+              "selector": "#batchGrade",
+              "label": "Destination grade",
+              "instruction": "Check the selected learners in the dialog and choose the authorized grade."
+            },
+            {
+              "selector": "#batchSection",
+              "label": "Destination section",
+              "instruction": "Choose the destination section available within your scope."
+            },
+            {
+              "selector": "#confirmStudentBatch",
+              "label": "Review and apply changes",
+              "instruction": "Review the learner list and destination before applying. Check the refreshed roster after the server confirms the move."
+            }
+          ]
+        ],
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "studentsNav",
+              "label": "Assign learners to a section",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#studentRows",
+              "label": "Learner roster",
+              "instruction": "Filter the roster and select the specific learners you intend to move."
+            },
+            {
+              "selector": "#studentBatchAction",
+              "label": "Move to an existing grade / section",
+              "instruction": "Choose Move to an existing grade / section, then select Apply to open the batch dialog."
+            },
+            {
+              "selector": "#batchGrade",
+              "label": "Destination grade",
+              "instruction": "Check the selected learners in the dialog and choose the authorized grade."
+            },
+            {
+              "selector": "#batchSection",
+              "label": "Destination section",
+              "instruction": "Choose the destination section available within your scope."
+            },
+            {
+              "selector": "#confirmStudentBatch",
+              "label": "Review and apply changes",
+              "instruction": "Review the learner list and destination before applying. Check the refreshed roster after the server confirms the move."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "studentsNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"studentsNav\" data-view=\"students\" title=\"Students\" href=\"/portal.html?view=students\">"
+          ]
+        ],
+        [
+          "studentRows",
+          [
+            "page",
+            "<tbody id=\"studentRows\">"
+          ]
+        ],
+        [
+          "studentBatchAction",
+          [
+            "page",
+            "<select id=\"studentBatchAction\" aria-label=\"Batch action\">"
+          ]
+        ],
+        [
+          "batchGrade",
+          [
+            "page",
+            "<select id=\"batchGrade\">"
+          ]
+        ],
+        [
+          "batchSection",
+          [
+            "page",
+            "<select id=\"batchSection\">"
+          ]
+        ],
+        [
+          "confirmStudentBatch",
+          [
+            "page",
+            "<button type=\"submit\" class=\"primary-button\" id=\"confirmStudentBatch\">"
+          ]
+        ],
+        [
+          "studentBatchModal",
+          [
+            "page",
+            "<div id=\"studentBatchModal\" class=\"student-edit-overlay\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"studentBatchTitle\" hidden>"
+          ]
+        ],
+        [
+          "closeStudentBatch",
+          [
+            "page",
+            "<button type=\"button\" class=\"outline-button\" id=\"closeStudentBatch\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/portal.js",
+          "0aebb77bbc2dbfef2069d82dd7da5fbed999e318"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "student-management-routes.js",
+          "874698d20f5f5bc675fbc41a5686b48f0eb88ef8"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "schedule": [
+      {
+        "id": "schedule",
+        "title": "Find the class timetable",
+        "roles": [
+          "TEACHER",
+          "DEPARTMENT_HEAD"
+        ],
+        "nav": "schedulesNav",
+        "keywords": [
+          "timetable",
+          "weekly timetable",
+          "teaching schedule",
+          "class schedule",
+          "schedules",
+          "lesson period",
+          "where is my class",
+          "subject schedule",
+          "advisory class"
+        ],
+        "steps": [
+          "Open My Timetable as a Teacher or Department Schedules as a Department Head.",
+          "Choose a date in the week you need. Use Class timetable, Weekly view or List view to check subjects, times and assignments.",
+          "Open Date-specific changes to review temporary coverage and cancellations for the selected week."
+        ],
+        "note": "Teachers view their authorized schedules. Department Heads manage classes in their own department.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "schedulesNav",
+              "label": "Find the class timetable",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#weeklyScheduleAsOf",
+              "label": "Week containing",
+              "instruction": "Choose a date in the school week you want to see."
+            },
+            {
+              "selector": "#weeklyGradeFilter",
+              "label": "Grade level",
+              "instruction": "Filter by grade and section if needed."
+            },
+            {
+              "selector": "#weeklyTimetableWorkspace",
+              "label": "Weekly timetable",
+              "instruction": "Use Weekly view or List view to check the subject, section and time. Teachers see their own authorized assignments."
+            },
+            {
+              "selector": "#datedScheduleList",
+              "label": "Changes for the selected week",
+              "instruction": "Open Date-specific changes to see temporary coverage, time changes or cancellations for this week."
+            }
+          ]
+        ],
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "schedulesNav",
+              "label": "Find the class timetable",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#weeklyScheduleAsOf",
+              "label": "Week containing",
+              "instruction": "Choose a date in the school week you want to see."
+            },
+            {
+              "selector": "#weeklyGradeFilter",
+              "label": "Grade level",
+              "instruction": "Filter by grade and section if needed."
+            },
+            {
+              "selector": "#weeklyTimetableWorkspace",
+              "label": "Weekly timetable",
+              "instruction": "Use Weekly view or List view to check the subject, section and time. Teachers see their own authorized assignments."
+            },
+            {
+              "selector": "#datedScheduleList",
+              "label": "Changes for the selected week",
+              "instruction": "Open Date-specific changes to see temporary coverage, time changes or cancellations for this week."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "schedulesNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"schedulesNav\" data-view=\"schedules\" title=\"Class schedules\" href=\"/portal.html?view=schedules\">"
+          ]
+        ],
+        [
+          "weeklyScheduleAsOf",
+          [
+            "page",
+            "<input id=\"weeklyScheduleAsOf\" type=\"date\" aria-label=\"Show schedules for the week containing this date\">"
+          ]
+        ],
+        [
+          "weeklyGradeFilter",
+          [
+            "page",
+            "<select id=\"weeklyGradeFilter\">"
+          ]
+        ],
+        [
+          "weeklyTimetableWorkspace",
+          [
+            "page",
+            "<section id=\"weeklyTimetableWorkspace\" class=\"weekly-timetable-workspace\">"
+          ]
+        ],
+        [
+          "datedScheduleList",
+          [
+            "page",
+            "<div id=\"datedScheduleList\" class=\"dated-schedule-list\" aria-live=\"polite\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/schedule-workspace-ui.js",
+          "91b87184348a0a1915cfd214b9358de613a9dff2"
+        ],
+        [
+          "public/timetable-grid.js",
+          "4bd7ace1a664e350017e3563a525f8ef768ebab3"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "server.js",
+          "099572ec952ed5ab466976d48d276a1832843013"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "teacher-assignment": [
+      {
+        "id": "teacher-assignment",
+        "title": "Assign a teacher to a class",
+        "roles": [
+          "DEPARTMENT_HEAD"
+        ],
+        "nav": "schedulesNav",
+        "keywords": [
+          "assign teacher",
+          "unassigned class",
+          "class assignment",
+          "teacher coverage",
+          "manage class",
+          "teacher schedule conflict"
+        ],
+        "steps": [
+          "Department Head: open Department Schedules and select Assign teachers to choose unassigned classes in your department.",
+          "Choose an eligible Subject Teacher and select Assign teacher. Check the saved result and teacher name in the timetable."
+        ],
+        "note": "Department Heads cannot assign across department boundaries.",
+        "dialog": "teacherAssignmentOverlay",
+        "dialogClose": "teacherAssignmentClose",
+        "workflow": true
+      },
+      [
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "schedulesNav",
+              "label": "Assign a teacher to a class",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#scheduleAssignmentShortcut",
+              "label": "Assign teachers",
+              "instruction": "Open Assign teachers from Department Schedules."
+            },
+            {
+              "selector": "#teacherAssignmentClasses",
+              "label": "Unassigned class schedules",
+              "instruction": "Select the unassigned classes in your department that need the same teacher."
+            },
+            {
+              "selector": "#teacherAssignmentTeacher",
+              "label": "Subject Teacher",
+              "instruction": "Choose an eligible Subject Teacher."
+            },
+            {
+              "selector": "#teacherAssignmentSave",
+              "label": "Assign teacher",
+              "instruction": "Review the selection, then assign the classes yourself. Check the server result and the assigned teacher in the timetable."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "schedulesNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"schedulesNav\" data-view=\"schedules\" title=\"Class schedules\" href=\"/portal.html?view=schedules\">"
+          ]
+        ],
+        [
+          "scheduleAssignmentShortcut",
+          [
+            "public/schedule-workspace-ui.js",
+            "assignment.type='button';assignment.id='scheduleAssignmentShortcut';"
+          ]
+        ],
+        [
+          "teacherAssignmentClasses",
+          [
+            "public/schedule-workspace-ui.js",
+            "<div id=\"teacherAssignmentClasses\" class=\"teacher-assignment-classes\">"
+          ]
+        ],
+        [
+          "teacherAssignmentTeacher",
+          [
+            "public/schedule-workspace-ui.js",
+            "<select id=\"teacherAssignmentTeacher\" aria-describedby=\"teacherAssignmentNoTeachers\">"
+          ]
+        ],
+        [
+          "teacherAssignmentSave",
+          [
+            "public/schedule-workspace-ui.js",
+            "<button type=\"button\" id=\"teacherAssignmentSave\" class=\"primary-button\" disabled>"
+          ]
+        ],
+        [
+          "teacherAssignmentOverlay",
+          [
+            "public/schedule-workspace-ui.js",
+            "const overlay=document.createElement('div');overlay.id='teacherAssignmentOverlay';"
+          ]
+        ],
+        [
+          "teacherAssignmentClose",
+          [
+            "public/schedule-workspace-ui.js",
+            "<button type=\"button\" id=\"teacherAssignmentClose\" class=\"teacher-assignment-close\" aria-label=\"Close assignment dialog\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/schedule-workspace-ui.js",
+          "91b87184348a0a1915cfd214b9358de613a9dff2"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "server.js",
+          "37f8adc1cb4685184dc6f4c4e2608bc1dcea4454"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "guardian": [
+      {
+        "id": "guardian",
+        "title": "Review guardian information",
+        "roles": [
+          "TEACHER",
+          "SCHOOL_ADMIN"
+        ],
+        "nav": "studentsNav",
+        "keywords": [
+          "guardian",
+          "parent",
+          "mother",
+          "father",
+          "parent contact",
+          "guardian contact",
+          "guardian phone",
+          "guardian details",
+          "family details"
+        ],
+        "steps": [
+          "Open an authorized student roster and find the learner.",
+          "Choose Manage guardians on the learner row to view approved Guardian contacts and Request history.",
+          "Select Request change, then Add secondary guardian, Change primary guardian or Correct primary contact; provide the requested information and reason.",
+          "Submit the request for authorized review before assuming the guardian change is effective."
+        ],
+        "note": "SF1 family information, student primary contact, approved guardians and parent portal accounts are not interchangeable.",
+        "adviserOnly": true,
+        "dialog": "guardianStudentDialog",
+        "dialogClose": "guardianDialogClose",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "studentsNav",
+              "label": "Review guardian information",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#studentRows",
+              "label": "Learner roster",
+              "instruction": "Find the learner, open Actions on their row, then select Manage guardians."
+            },
+            {
+              "selector": "#guardianContacts",
+              "label": "Guardian contacts",
+              "instruction": "Review the approved contacts and check History for prior requests."
+            },
+            {
+              "selector": "#guardianRequestTab",
+              "label": "Request change",
+              "instruction": "Open Request change and select the applicable request type."
+            },
+            {
+              "selector": "#guardianChangeForm",
+              "label": "Guardian change request",
+              "instruction": "Enter the name, mobile number, relationship and reason. Submit the request yourself and check History for a decision before using the proposed contact."
+            }
+          ]
+        ],
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "studentsNav",
+              "label": "Review guardian information",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#studentRows",
+              "label": "Learner roster",
+              "instruction": "Find the learner, open Actions on their row, then select Manage guardians."
+            },
+            {
+              "selector": "#guardianContacts",
+              "label": "Guardian contacts",
+              "instruction": "Review the approved contacts and check History for prior requests."
+            },
+            {
+              "selector": "#guardianRequestTab",
+              "label": "Request change",
+              "instruction": "Open Request change and select the applicable request type."
+            },
+            {
+              "selector": "#guardianChangeForm",
+              "label": "Guardian change request",
+              "instruction": "Enter the name, mobile number, relationship and reason. Submit the request yourself and check History for a decision before using the proposed contact."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "studentsNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"studentsNav\" data-view=\"students\" title=\"Students\" href=\"/portal.html?view=students\">"
+          ]
+        ],
+        [
+          "studentRows",
+          [
+            "page",
+            "<tbody id=\"studentRows\">"
+          ]
+        ],
+        [
+          "guardianContacts",
+          [
+            "public/guardian-ui.js",
+            "list.id='guardianContacts';"
+          ]
+        ],
+        [
+          "guardianRequestTab",
+          [
+            "public/guardian-ui.js",
+            "tabButtons.request.id='guardianRequestTab';"
+          ]
+        ],
+        [
+          "guardianChangeForm",
+          [
+            "public/guardian-ui.js",
+            "form.id='guardianChangeForm';"
+          ]
+        ],
+        [
+          "guardianStudentDialog",
+          [
+            "public/guardian-ui.js",
+            "dialog.id='guardianStudentDialog';"
+          ]
+        ],
+        [
+          "guardianDialogClose",
+          [
+            "public/guardian-ui.js",
+            "close.id='guardianDialogClose';"
+          ]
+        ]
+      ],
+      [
+        [
+          "guardian-routes.js",
+          "d705be0bc7146d0b8dfd5b139fdeafc37992fc59"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/guardian-ui.js",
+          "cf7a2095b3b747b124a84f019a9ad6fc2c18f426"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "password": [
+      {
+        "id": "password",
+        "title": "Sign in and account security",
+        "roles": [
+          "TEACHER",
+          "DEPARTMENT_HEAD",
+          "SCHOOL_ADMIN",
+          "GATE_KEEPER"
+        ],
+        "nav": "accountMenuButton",
+        "keywords": [
+          "password",
+          "login",
+          "log in",
+          "cannot sign in",
+          "account locked",
+          "forgot password",
+          "change password",
+          "profile",
+          "security",
+          "sign out"
+        ],
+        "steps": [
+          "Open your account menu and choose Change password.",
+          "Enter your current and new passwords in the Change password form, then check the result after saving.",
+          "For an inaccessible account, follow the available recovery instructions or contact the School Admin.",
+          "Never share a password, QR private token or recovery code with the help assistant."
+        ],
+        "note": "The assistant cannot see or reset passwords or bypass security checks.",
+        "dialog": "accountProfileDialog",
+        "dialogClose": "closeAccountProfile",
+        "start": "Open your account menu using the highlighted control.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "accountMenuButton",
+              "label": "Sign in and account security",
+              "instruction": "Open your account menu using the highlighted control."
+            },
+            {
+              "selector": "#settingsMenuButton",
+              "label": "Change password",
+              "instruction": "Choose Change password to open your own account profile."
+            },
+            {
+              "selector": "#accountCurrentPassword",
+              "label": "Current password",
+              "instruction": "Enter your current password privately in the form."
+            },
+            {
+              "selector": "#accountNewPassword",
+              "label": "New password",
+              "instruction": "Enter a new password of at least 12 characters."
+            },
+            {
+              "selector": "#accountPasswordForm",
+              "label": "Update password",
+              "instruction": "Use Update password yourself and read the result. Changing your password signs out your other sessions."
+            }
+          ]
+        ],
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "accountMenuButton",
+              "label": "Sign in and account security",
+              "instruction": "Open your account menu using the highlighted control."
+            },
+            {
+              "selector": "#settingsMenuButton",
+              "label": "Change password",
+              "instruction": "Choose Change password to open your own account profile."
+            },
+            {
+              "selector": "#accountCurrentPassword",
+              "label": "Current password",
+              "instruction": "Enter your current password privately in the form."
+            },
+            {
+              "selector": "#accountNewPassword",
+              "label": "New password",
+              "instruction": "Enter a new password of at least 12 characters."
+            },
+            {
+              "selector": "#accountPasswordForm",
+              "label": "Update password",
+              "instruction": "Use Update password yourself and read the result. Changing your password signs out your other sessions."
+            }
+          ]
+        ],
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "accountMenuButton",
+              "label": "Sign in and account security",
+              "instruction": "Open your account menu using the highlighted control."
+            },
+            {
+              "selector": "#settingsMenuButton",
+              "label": "Change password",
+              "instruction": "Choose Change password to open your own account profile."
+            },
+            {
+              "selector": "#accountCurrentPassword",
+              "label": "Current password",
+              "instruction": "Enter your current password privately in the form."
+            },
+            {
+              "selector": "#accountNewPassword",
+              "label": "New password",
+              "instruction": "Enter a new password of at least 12 characters."
+            },
+            {
+              "selector": "#accountPasswordForm",
+              "label": "Update password",
+              "instruction": "Use Update password yourself and read the result. Changing your password signs out your other sessions."
+            }
+          ]
+        ],
+        [
+          "GATE_KEEPER",
+          [
+            {
+              "nav": "accountMenuButton",
+              "label": "Sign in and account security",
+              "instruction": "Open your account menu using the highlighted control."
+            },
+            {
+              "selector": "#settingsMenuButton",
+              "label": "Change password",
+              "instruction": "Choose Change password to open your own account profile."
+            },
+            {
+              "selector": "#accountCurrentPassword",
+              "label": "Current password",
+              "instruction": "Enter your current password privately in the form."
+            },
+            {
+              "selector": "#accountNewPassword",
+              "label": "New password",
+              "instruction": "Enter a new password of at least 12 characters."
+            },
+            {
+              "selector": "#accountPasswordForm",
+              "label": "Update password",
+              "instruction": "Use Update password yourself and read the result. Changing your password signs out your other sessions."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "accountMenuButton",
+          [
+            "page",
+            "<button class=\"account-trigger\" id=\"accountMenuButton\" aria-haspopup=\"true\" aria-expanded=\"false\">"
+          ]
+        ],
+        [
+          "settingsMenuButton",
+          [
+            "page",
+            "<button class=\"account-menu-item\" id=\"settingsMenuButton\" type=\"button\">"
+          ]
+        ],
+        [
+          "accountCurrentPassword",
+          [
+            "page",
+            "<input id=\"accountCurrentPassword\" type=\"password\" autocomplete=\"current-password\" required>"
+          ]
+        ],
+        [
+          "accountNewPassword",
+          [
+            "page",
+            "<input id=\"accountNewPassword\" type=\"password\" minlength=\"12\" maxlength=\"256\" autocomplete=\"new-password\" required>"
+          ]
+        ],
+        [
+          "accountPasswordForm",
+          [
+            "page",
+            "<form id=\"accountPasswordForm\" class=\"account-password-form\" method=\"post\">"
+          ]
+        ],
+        [
+          "accountProfileDialog",
+          [
+            "page",
+            "<dialog id=\"accountProfileDialog\" class=\"account-profile-dialog\" aria-labelledby=\"accountProfileTitle\">"
+          ]
+        ],
+        [
+          "closeAccountProfile",
+          [
+            "page",
+            "<button type=\"button\" class=\"dialog-close\" id=\"closeAccountProfile\" aria-label=\"Close\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "account-routes.js",
+          "d2768ad12fad7b7030e4534bb9957c357dcbf98b"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/portal-login.js",
+          "9d3c563b7b12f291ee46f0bd0bf4cbf4da72e4be"
+        ],
+        [
+          "public/portal.js",
+          "48192ac8386792ef4b7feb3f7571de011bcb3b98"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "school-admin-recovery-routes.js",
+          "9365e4e4bfb7118bc7e707b426fbde33d1a75225"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "technical": [
+      {
+        "id": "technical",
+        "title": "Troubleshoot a screen or error",
+        "roles": [
+          "TEACHER",
+          "DEPARTMENT_HEAD",
+          "SCHOOL_ADMIN",
+          "GATE_KEEPER"
+        ],
+        "nav": "connectionStatus",
+        "keywords": [
+          "error",
+          "blank",
+          "not showing",
+          "loading",
+          "does not work",
+          "refresh",
+          "internet",
+          "offline",
+          "sync issue",
+          "bug",
+          "stuck",
+          "failed",
+          "hindi gumagana",
+          "problema"
+        ],
+        "steps": [
+          "Check the connection status and any warning shown by Attendigo.",
+          "Open Attendance Sync Center and check This device for waiting, review or confirmed work.",
+          "Use Refresh status to check the connection. When connected, use Sync this device to send pending work and check the acknowledgement.",
+          "Record the exact error message and the affected menu, then report it to your School Admin or support."
+        ],
+        "note": "Do not paste learner records, passwords or private QR tokens into the help chat.",
+        "dialog": "attendanceSyncDialog",
+        "dialogClose": "ascClose",
+        "start": "Open Attendance Sync Center from the connection control.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "connectionStatus",
+              "label": "Troubleshoot a screen or error",
+              "instruction": "Open Attendance Sync Center from the connection control."
+            },
+            {
+              "selector": "#ascNetwork",
+              "label": "Server connection",
+              "instruction": "Check whether this device can reach the school server and review its offline readiness."
+            },
+            {
+              "selector": "#ascRefresh",
+              "label": "Refresh status",
+              "instruction": "Use Refresh status to check for a current server response."
+            },
+            {
+              "selector": "#ascQueueList",
+              "label": "This device",
+              "instruction": "Check which records are waiting or need review. Compare with your existing attendance before retrying a scan."
+            },
+            {
+              "selector": "#ascSyncNow",
+              "label": "Sync this device",
+              "instruction": "When connected, send pending records yourself, then check the server acknowledgement and any review items."
+            }
+          ]
+        ],
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "connectionStatus",
+              "label": "Troubleshoot a screen or error",
+              "instruction": "Open Attendance Sync Center from the connection control."
+            },
+            {
+              "selector": "#ascNetwork",
+              "label": "Server connection",
+              "instruction": "Check whether this device can reach the school server and review its offline readiness."
+            },
+            {
+              "selector": "#ascRefresh",
+              "label": "Refresh status",
+              "instruction": "Use Refresh status to check for a current server response."
+            },
+            {
+              "selector": "#ascQueueList",
+              "label": "This device",
+              "instruction": "Check which records are waiting or need review. Compare with your existing attendance before retrying a scan."
+            },
+            {
+              "selector": "#ascSyncNow",
+              "label": "Sync this device",
+              "instruction": "When connected, send pending records yourself, then check the server acknowledgement and any review items."
+            }
+          ]
+        ],
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "connectionStatus",
+              "label": "Troubleshoot a screen or error",
+              "instruction": "Open Attendance Sync Center from the connection control."
+            },
+            {
+              "selector": "#ascNetwork",
+              "label": "Server connection",
+              "instruction": "Check whether this device can reach the school server and review its offline readiness."
+            },
+            {
+              "selector": "#ascRefresh",
+              "label": "Refresh status",
+              "instruction": "Use Refresh status to check for a current server response."
+            },
+            {
+              "selector": "#ascQueueList",
+              "label": "This device",
+              "instruction": "Check which records are waiting or need review. Compare with your existing attendance before retrying a scan."
+            },
+            {
+              "selector": "#ascSyncNow",
+              "label": "Sync this device",
+              "instruction": "When connected, send pending records yourself, then check the server acknowledgement and any review items."
+            }
+          ]
+        ],
+        [
+          "GATE_KEEPER",
+          [
+            {
+              "nav": "connectionStatus",
+              "label": "Troubleshoot a screen or error",
+              "instruction": "Open Attendance Sync Center from the connection control."
+            },
+            {
+              "selector": "#ascNetwork",
+              "label": "Server connection",
+              "instruction": "Check whether this device can reach the school server and review its offline readiness."
+            },
+            {
+              "selector": "#ascRefresh",
+              "label": "Refresh status",
+              "instruction": "Use Refresh status to check for a current server response."
+            },
+            {
+              "selector": "#ascQueueList",
+              "label": "This device",
+              "instruction": "Check which records are waiting or need review. Compare with your existing attendance before retrying a scan."
+            },
+            {
+              "selector": "#ascSyncNow",
+              "label": "Sync this device",
+              "instruction": "When connected, send pending records yourself, then check the server acknowledgement and any review items."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "connectionStatus",
+          [
+            "page",
+            "<button type=\"button\" class=\"connection-chip local-only asc-header-trigger\" id=\"connectionStatus\" aria-label=\"Open Attendance Sync Center\" aria-haspopup=\"dialog\" aria-controls=\"attendanceSyncDialog\" title=\"Open Attendance Sync Center\">"
+          ]
+        ],
+        [
+          "ascNetwork",
+          [
+            "public/attendance-sync-center.js",
+            "<div class=\"asc-banner\" id=\"ascNetwork\" role=\"status\">"
+          ]
+        ],
+        [
+          "ascRefresh",
+          [
+            "public/attendance-sync-center.js",
+            "<button class=\"asc-secondary\" type=\"button\" id=\"ascRefresh\">"
+          ]
+        ],
+        [
+          "ascQueueList",
+          [
+            "public/attendance-sync-center.js",
+            "<div id=\"ascQueueList\" class=\"asc-queue\" aria-live=\"polite\">"
+          ]
+        ],
+        [
+          "ascSyncNow",
+          [
+            "public/attendance-sync-center.js",
+            "<button class=\"asc-primary\" type=\"button\" id=\"ascSyncNow\">"
+          ]
+        ],
+        [
+          "attendanceSyncDialog",
+          [
+            "public/attendance-sync-center.js",
+            "dialog.id = 'attendanceSyncDialog';"
+          ]
+        ],
+        [
+          "ascClose",
+          [
+            "public/attendance-sync-center.js",
+            "<button class=\"asc-icon-button\" type=\"button\" id=\"ascClose\" aria-label=\"Close Sync Center\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "offline-sync-routes.js",
+          "3991a10ed2e452b66a98924a3594b21fbdb181ae"
+        ],
+        [
+          "public/attendance-sync-center.js",
+          "34473d631fe786545367feb545120d99a3b46b39"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/offline-lifecycle.js",
+          "25d40eaa7076be7488bcfdb58fd97d2b456c81f6"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "classroom-toolkit": [
+      {
+        "id": "classroom-toolkit",
+        "title": "Find and use the Classroom Toolkit",
+        "roles": [
+          "TEACHER"
+        ],
+        "nav": "classroomToolkitNav",
+        "keywords": [
+          "classroom toolkit",
+          "classroom tools",
+          "classroom view",
+          "focus mode",
+          "classroom presentation"
+        ],
+        "steps": [
+          "Open Classroom Toolkit under Teaching & Classes.",
+          "Choose a tool from the gallery. For classroom activities, choose an assigned class when prompted.",
+          "Use the tool's own controls. Focus Mode projects the selected tool; exit Focus Mode to change tools.",
+          "Check the lesson and participants before starting a live activity."
+        ],
+        "note": "Guide assistance is hidden during Focus Mode. It never starts a live activity or changes attendance.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "classroomToolkitNav",
+              "label": "Find and use the Classroom Toolkit",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#classroomToolkit .ctk-catalogue",
+              "label": "Classroom tools",
+              "instruction": "Filter or search the gallery and open the tool you want to use. Use All tools inside a tool to return to the gallery."
+            },
+            {
+              "selector": "#classroomToolkit [data-field=\"class\"]",
+              "label": "Class for this activity",
+              "instruction": "Choose an assigned class for tools that use a roster. Confirm the class and participants before opening any live activity."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "classroomToolkitNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"classroomToolkitNav\" data-view=\"classroomToolkit\" title=\"Classroom Toolkit\" hidden href=\"/portal.html?view=classroomToolkit\">"
+          ]
+        ],
+        [
+          "#classroomToolkit .ctk-catalogue",
+          [
+            "public/classroom-toolkit.js",
+            "<section class=\"ctk-catalogue\" aria-label=\"Classroom tools\">"
+          ]
+        ],
+        [
+          "#classroomToolkit [data-field=\"class\"]",
+          [
+            "public/classroom-toolkit.js",
+            "data-field=\"class\" data-focus=\"class\""
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/classroom-toolkit.js",
+          "ecc7f41f33be139ec7a1071c5b156b37fa8a519d"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "classroom-timer": [
+      {
+        "id": "classroom-timer",
+        "title": "Use Timer & Stopwatch",
+        "roles": [
+          "TEACHER"
+        ],
+        "nav": "classroomToolkitNav",
+        "keywords": [
+          "timer",
+          "stopwatch",
+          "countdown",
+          "classroom timer"
+        ],
+        "steps": [
+          "Open Classroom Toolkit.",
+          "Choose Timer & Stopwatch.",
+          "Choose a countdown or stopwatch and use its start, pause and reset controls."
+        ],
+        "note": "The teacher controls the timer. The guide never starts it.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "classroomToolkitNav",
+              "label": "Use Timer & Stopwatch",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#classroomToolkit .ctk-card-main[data-tool=\"timer\"]",
+              "label": "Timer & Stopwatch",
+              "instruction": "Open Timer & Stopwatch. Use All tools to return to the gallery if another tool is open."
+            },
+            {
+              "selector": "#classroomToolkit .ctk-timer-panel [aria-label=\"Timer type\"]",
+              "label": "Timer type",
+              "instruction": "Choose Countdown or Stopwatch. For a countdown, select a preset or set a custom duration."
+            },
+            {
+              "selector": "#classroomToolkit .ctk-timer-panel [data-action=\"timer-start\"]",
+              "label": "Start or pause",
+              "instruction": "Start or pause the clock yourself. Use Reset to start over."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "classroomToolkitNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"classroomToolkitNav\" data-view=\"classroomToolkit\" title=\"Classroom Toolkit\" hidden href=\"/portal.html?view=classroomToolkit\">"
+          ]
+        ],
+        [
+          "#classroomToolkit .ctk-card-main[data-tool=\"timer\"]",
+          [
+            "public/classroom-toolkit.js",
+            "{ id: 'timer',"
+          ]
+        ],
+        [
+          "#classroomToolkit .ctk-timer-panel [aria-label=\"Timer type\"]",
+          [
+            "public/classroom-toolkit.js",
+            "<div class=\"ctk-segmented\" aria-label=\"Timer type\">",
+            "timerMarkup"
+          ]
+        ],
+        [
+          "#classroomToolkit .ctk-timer-panel [data-action=\"timer-start\"]",
+          [
+            "public/classroom-toolkit.js",
+            "timer.finished ? 'Restart' : 'Start', 'timer-start'"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/classroom-toolkit.js",
+          "287a73433c899bf735de84a770a60c9fe2d943ec"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "classroom-groups": [
+      {
+        "id": "classroom-groups",
+        "title": "Use Quick Group Maker",
+        "roles": [
+          "TEACHER"
+        ],
+        "nav": "classroomToolkitNav",
+        "keywords": [
+          "group maker",
+          "quick group maker",
+          "random groups",
+          "make teams",
+          "make pairs"
+        ],
+        "steps": [
+          "Open Classroom Toolkit and choose Quick Group Maker or Group Maker.",
+          "Select the correct class meeting and review eligible participants. With live class integration, only learners marked present are grouped.",
+          "Choose Teams or Pairs and review the generated groups."
+        ],
+        "note": "The guide never changes attendance or generates groups automatically.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "classroomToolkitNav",
+              "label": "Use Quick Group Maker",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#classroomToolkit .ctk-card-main[data-tool=\"groups\"]",
+              "label": "Quick Group Maker",
+              "instruction": "Open the group tool. Use All tools to return to the gallery if another tool is open."
+            },
+            {
+              "selector": "#classroomToolkit [data-field=\"class\"]",
+              "label": "Class for this activity",
+              "instruction": "Choose an assigned class and its meeting. When attendance is connected, refresh the register if needed. Only learners marked present are grouped."
+            },
+            {
+              "selector": "#classroomToolkit .ctk-workspace [data-field=\"group-mode\"]",
+              "label": "Create Teams or Pairs",
+              "instruction": "Choose Teams or Pairs. For teams, review the available size setting and check who is included."
+            },
+            {
+              "selector": "#classroomToolkit .ctk-workspace [data-action=\"groups-make\"]",
+              "label": "Make groups",
+              "instruction": "Create the groups yourself and review who was assigned to each group."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "classroomToolkitNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"classroomToolkitNav\" data-view=\"classroomToolkit\" title=\"Classroom Toolkit\" hidden href=\"/portal.html?view=classroomToolkit\">"
+          ]
+        ],
+        [
+          "#classroomToolkit .ctk-card-main[data-tool=\"groups\"]",
+          [
+            "public/classroom-toolkit.js",
+            "{ id: 'groups',"
+          ]
+        ],
+        [
+          "#classroomToolkit [data-field=\"class\"]",
+          [
+            "public/classroom-toolkit.js",
+            "data-field=\"class\" data-focus=\"class\""
+          ]
+        ],
+        [
+          "#classroomToolkit .ctk-workspace [data-field=\"group-mode\"]",
+          [
+            "public/classroom-toolkit.js",
+            "data-field=\"group-mode\" data-focus=\"group-mode\"><option",
+            "groupsMarkup"
+          ]
+        ],
+        [
+          "#classroomToolkit .ctk-workspace [data-action=\"groups-make\"]",
+          [
+            "public/classroom-toolkit.js",
+            "'Make groups  ↻', 'groups-make'",
+            "groupsMarkup"
+          ]
+        ]
+      ],
+      [
+        [
+          "classroom-activity-routes.js",
+          "8007ae085f5115d416f1c15668a3e454a3a07d2b"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/classroom-live-activities.js",
+          "9fa0c7b388165393a65d18546bc1418f7be20162"
+        ],
+        [
+          "public/classroom-toolkit.js",
+          "8a57f9623a0bb562bc0a4c0af6cb03aa5779cdeb"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "classroom-picker": [
+      {
+        "id": "classroom-picker",
+        "title": "Use Smart Recitation Picker",
+        "roles": [
+          "TEACHER"
+        ],
+        "nav": "classroomToolkitNav",
+        "keywords": [
+          "smart recitation picker",
+          "recitation picker",
+          "name picker",
+          "spin the wheel",
+          "student picker"
+        ],
+        "steps": [
+          "Open Classroom Toolkit and choose Smart Recitation Picker or Name Picker.",
+          "Select the correct class and, when the register is available, its meeting. Check which learners are eligible.",
+          "Use the picker to choose a learner and review the result. Start a new round to make earlier selections eligible again."
+        ],
+        "note": "The guide never chooses learners or changes records.",
+        "workflow": true
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "classroomToolkitNav",
+              "label": "Use Smart Recitation Picker",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#classroomToolkit .ctk-card-main[data-tool=\"picker\"]",
+              "label": "Smart Recitation Picker",
+              "instruction": "Open the picker. Use All tools to return to the gallery if another tool is open."
+            },
+            {
+              "selector": "#classroomToolkit [data-field=\"class\"]",
+              "label": "Class for this activity",
+              "instruction": "Choose the assigned class. When the class register is available, select the correct meeting and check who is eligible."
+            },
+            {
+              "selector": "#classroomToolkit .ctk-workspace [data-action=\"picker-pick\"]",
+              "label": "Pick a learner",
+              "instruction": "Use Spin the wheel or Pick a name to draw a learner yourself. Check the result and the remaining count."
+            },
+            {
+              "selector": "#classroomToolkit .ctk-workspace [data-action=\"picker-reset\"]",
+              "label": "Start a new round",
+              "instruction": "Use Start a new round when you want to make earlier selections eligible again."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "classroomToolkitNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"classroomToolkitNav\" data-view=\"classroomToolkit\" title=\"Classroom Toolkit\" hidden href=\"/portal.html?view=classroomToolkit\">"
+          ]
+        ],
+        [
+          "#classroomToolkit .ctk-card-main[data-tool=\"picker\"]",
+          [
+            "public/classroom-toolkit.js",
+            "{ id: 'picker',"
+          ]
+        ],
+        [
+          "#classroomToolkit [data-field=\"class\"]",
+          [
+            "public/classroom-toolkit.js",
+            "data-field=\"class\" data-focus=\"class\""
+          ]
+        ],
+        [
+          "#classroomToolkit .ctk-workspace [data-action=\"picker-pick\"]",
+          [
+            "public/classroom-toolkit.js",
+            "'Pick a name  ↻', 'picker-pick', { className: 'ctk-primary', disabled: !remaining.length || picker.busy || this.state.loading"
+          ]
+        ],
+        [
+          "#classroomToolkit .ctk-workspace [data-action=\"picker-reset\"]",
+          [
+            "public/classroom-toolkit.js",
+            "'Start a new round', 'picker-reset'",
+            "pickerMarkup"
+          ]
+        ]
+      ],
+      [
+        [
+          "classroom-activity-routes.js",
+          "8007ae085f5115d416f1c15668a3e454a3a07d2b"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/classroom-live-activities.js",
+          "9fa0c7b388165393a65d18546bc1418f7be20162"
+        ],
+        [
+          "public/classroom-toolkit.js",
+          "74c9f9e3eeb6d73e96459b742134936cdd77b93a"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "7fe13c2e7978b82f5ff031004aa9ef2a0ec3fe98"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "09f8c62261b92fdc5b596a7e77e392d01ddba171"
         ],
         [
           "role-permissions.js",

@@ -70,8 +70,9 @@ function registerHelpAiRoutes(app, authenticateSchoolClient, governance=null, pl
     try{
       const state=await staffPolicy(req.auth.role);
       const config=aiAllowed&&ROLES.has(req.auth.role)?providerConfig(process.env,state.policy):null;
-      return res.json({aiEnabled:Boolean(config),provider:config?.provider||null,revision:state.revision,policyVersion:state.version,activeIds:state.activeIds,
-        topicRevisions:Object.fromEntries(state.activeIds.map(id=>[id,library.topicRevisions[id]]))});
+      const activeIds=library.forRole(req.auth.role).filter(topic=>state.activeIds.includes(topic.id)&&library.availableTo(topic,req.auth)).map(topic=>topic.id);
+      return res.json({aiEnabled:Boolean(config),provider:config?.provider||null,revision:state.revision,policyVersion:state.version,activeIds,
+        topicRevisions:Object.fromEntries(activeIds.map(id=>[id,library.topicRevisions[id]]))});
     }catch{return res.status(503).json({error:'Could not verify current help guides.'});}
   };
   const schoolConfig = configRoute(true);
@@ -94,9 +95,9 @@ function registerHelpAiRoutes(app, authenticateSchoolClient, governance=null, pl
       return res.status(400).json({error:'Ask a brief system question without personal details, LRNs, phone numbers or email addresses.'});
     // A free-form question without a verified topic must not be forwarded to
     // a generative model: a plausible-sounding invented workflow is unsafe.
-    if (!library.match(question, req.auth.role))
-      return res.status(422).json({error:'This question is not covered by the verified Attendigo guide.'});
     const topic=library.match(question,req.auth.role);
+    if (!topic || !library.availableTo(topic,req.auth))
+      return res.status(422).json({error:'This question is not covered by the verified Attendigo guide.'});
     if(!state.activeIds.includes(topic.id))return res.status(422).json({error:'This guide is retired or awaiting validation.'});
     if (!quota(req)) return res.status(429).json({error:'Help question limit reached. Please try again later.'});
     try{

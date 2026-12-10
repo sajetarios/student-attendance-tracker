@@ -168,6 +168,10 @@
               </button>
             </div>
           </div>
+          <div class="field-group" id="loginFactorGroup" hidden>
+            <label for="loginFactor">Authenticator or recovery code</label>
+            <input id="loginFactor" type="text" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="32">
+          </div>
           <button class="primary-button full-button" id="signInButton" type="submit" disabled>
             <span class="sign-in-caption">Sign in</span><span class="sign-in-arrow" aria-hidden="true"><svg class="login-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg></span>
           </button>
@@ -217,7 +221,7 @@
   <script src="/offline-provisioning.js?v=2" defer></script>
   <script src="/offline-lifecycle.js?v=11" defer></script>
   <script src="/login-routing.js" defer></script>
-  <script src="/portal-login.js?v=20" defer></script>
+  <script src="/portal-login.js?v=21" defer></script>
   <script>
     (() => {
       const passwordInput = document.getElementById('password');

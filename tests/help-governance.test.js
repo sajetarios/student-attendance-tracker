@@ -85,8 +85,9 @@ test('reviewed module journeys use current role boundaries and exact source cont
  assert.deepEqual(catalog.tourPlan('schedule-create','SCHOOL_ADMIN'),[]);
  assert.equal(catalog.match('Staffing queue','SCHOOL_ADMIN')?.id,'school-admin-staffing');
  const guides=inventory.filter(t=>t.workflow);
- assert.equal(guides.length,28);
- for(const id of ['platform-reliability','platform-schools','school-settings','schedule-create','form48-admin','student-account','official-business','school-admin-personal-ob']) {
+ assert.equal(guides.length,39);
+ assert.ok(inventory.every(topic=>topic.valid&&topic.reviewed), 'Every published guide needs a reviewed contract');
+ for(const id of ['platform-reliability','platform-schools','school-settings','schedule-create','form48-admin','student-account','official-business','school-admin-personal-ob','section','schedule','teacher-assignment','guardian','leave-credits']) {
   assert.ok(guides.some(topic=>topic.id===id),id);
  }
  for(const topic of guides){
@@ -104,6 +105,8 @@ test('reviewed module journeys use current role boundaries and exact source cont
  assert.match(catalog.answer('class attendance','TEACHER').steps.join(' '),/learners scan the teacher/);
  assert.equal(catalog.match('E-Class Record','TEACHER')?.id,'teacher-ecr-assessments');
  assert.equal(catalog.match('SF9','TEACHER')?.id,'teacher-sf9-report');
+ assert.deepEqual(catalog.tourPlan('guardian','DEPARTMENT_HEAD'),[]);
+ assert.deepEqual(catalog.tourPlan('teacher-assignment','SCHOOL_ADMIN'),[]);
 });
 
 test('an unrelated catalog revision preserves matching guides for the verified role', () => {
@@ -127,4 +130,22 @@ test('staff-only QR monitoring changes do not invalidate the student check-in gu
  assert.ok(source.includes(staffRoute)&&source.includes(studentRoute));
  assert.equal(fingerprint(source),fingerprint(source.replace(staffRoute, "app.get('/api/class-qr/admin-monitor'")));
  assert.notEqual(fingerprint(source),fingerprint(source.replace(studentRoute, "app.post('/api/class-qr/confirm'")));
+});
+
+test('teacher assignment and timetable fingerprint their own backend contracts', () => {
+ const source=fs.readFileSync('server.js','utf8');
+ const assignmentRole="'/api/periods/bulk-assignments', authenticateSchoolClient, requireSchoolRoles('DEPARTMENT_HEAD')";
+ const changed=source.replace(assignmentRole,assignmentRole.replace("'DEPARTMENT_HEAD'","'SCHOOL_ADMIN'"));
+ assert.notEqual(source,changed);
+ assert.notEqual(scopedSource('teacher-assignment','server.js',source),scopedSource('teacher-assignment','server.js',changed));
+ assert.equal(scopedSource('schedule','server.js',source),scopedSource('schedule','server.js',changed));
+});
+
+test('Toolkit helper contracts do not invalidate unrelated tools', () => {
+ const file='public/classroom-toolkit.js';
+ const source=fs.readFileSync(file,'utf8');
+ const changed=source.replace('aria-label="Timer type"','aria-label="Clock mode"');
+ assert.notEqual(scopedSource('classroom-timer',file,source),scopedSource('classroom-timer',file,changed));
+ assert.equal(scopedSource('classroom-groups',file,source),scopedSource('classroom-groups',file,changed));
+ assert.equal(scopedSource('classroom-picker',file,source),scopedSource('classroom-picker',file,changed));
 });

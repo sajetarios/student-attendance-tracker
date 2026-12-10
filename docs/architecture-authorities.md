@@ -48,6 +48,18 @@ Treat these as release gates, not as a claim that all are implemented or tested.
 | Calendar, timetable and DTR | suspension-policy.js, scheduling and Form 48 reconciliation services | Existing principal/DH/teacher/gatekeeper scopes | Only provisioned, authorized offline data is eligible; verify current policy and last sync. No offline privileged approval. |
 | Other dashboards, toolkit and reports | Existing role shell, classroom activity routes, report generators | Existing role and feature grants | Offline behavior is unverified for individual new tools; do not advertise it until tested. Live activities, account and permission changes require server confirmation. |
 
+### Help guides for learner management, timetables and leave
+
+- The Help catalog and `/api/help/config` share the Class Adviser eligibility check for the learner section, guardian, SF1 and SF9 guides. Help has read-only access to its catalog. The existing roster batch, guardian request, timetable and leave endpoints still authorize and perform their own operations using the current school, department and advisory scope. The School Admin staffing override retains its separate audited workflow.
+- The verified offline Help policy remains bounded by the signed identity lease and matching topic versions. Highlighting a control neither queues a write nor authorizes an offline transaction. Certified leave credits are maintained by authorized personnel outside Attendigo.
+- Regression coverage checks reviewed controls, advisory and department boundaries, and the independent timetable and assignment route fingerprints. Verify both highlighted controls and actual authorized writes during staging acceptance.
+
+### Privileged authenticator enrollment and recovery
+
+- The existing school and platform login endpoints issue sessions only after the enrolled factor is accepted. Migration 125 adds encrypted authenticator state to the existing user records and a version marker to existing sessions. Both account guards and `/api/auth/me` require the active version. Student and Parent permission boundaries remain their existing account types.
+- School Admin, Principal and Department Head use `/api/auth/school/mfa`. Super Admin uses `/api/auth/platform/mfa`. Setup requires the current password and a code from the new authenticator. Replacement requires a recent sign-in with the existing factor or a recovery code. The transaction revokes older sessions and records the enrollment or replacement in the audit log. Recovery codes are one-time and appear only during setup.
+- Setup, replacement and second-factor verification require the server. Existing encrypted queues and record reconciliation stay in the offline subsystem. Regression coverage must exercise ordinary sign-in, cross-role denial, replay, successful recovery, factor replacement and pre-enrollment session revocation.
+
 ### Pending architecture reconciliation
 
 - ECR records and rules still contain subject-name keys. Resolve them against stable existing catalog identifiers using tenant-scoped, read-only reconciliation first. Ambiguous mappings must remain reviewable; preserve historical names, prior submissions and revisions. No migration in this initial candidate.
@@ -233,3 +245,11 @@ Concurrent authenticated offline snapshots may share an in-progress lookup for s
 The platform storage route derives its provider label from the same configured pool used to measure the database. Its platform-only response contains aggregate storage information. A separate legacy database setting cannot override the label of a Supabase-backed measurement.
 
 The approved Render staging service uses a separately pinned Supabase project when configured for Supabase. The shared runtime and migration selector rejects the production project for staging. Production backup retains its production-only target. Within an offline reconnect burst, simultaneous reads of an identical account projection or committed QR receipt may share one pending database operation. Each HTTP request authenticates independently, negotiates its own ETag, or validates the signed QR and receipt bindings. A finished lookup is discarded immediately. School boundaries, DTR outcomes and attendance writes remain governed by the existing records and transactions.
+
+### Admin module icons and linked indicators
+
+The admin presentation starts from the production School Admin workspace. Existing workspace policy, role navigation, and school entitlements determine the available modules. The linked dashboard indicators continue to use their existing school-scoped sources and filters. The shared icon library supplies decorative icons for the sidebar, approval shortcuts, and linked indicators. It does not call APIs, change permissions, or alter any records. Its versioned assets are included in the existing offline shell. Verify role-specific and entitlement-gated entries, dynamically mounted Leave Records and Attendance Settings, dark mode, mobile navigation, and the existing indicator links.
+
+The School Administrator dashboard renders the register status breakdown from the existing authenticated `GET /api/class-qr/today` counts for the current Philippine school date. The chart links to the existing Class Attendance Monitoring filters. The dashboard rechecks while open and online, and labels offline, unavailable and empty states. No privileged data is added to the offline cache. Other roles continue to use their existing workspace and permission policies.
+
+The School Administrator module headers and contextual navigation reuse the existing portal destination and entitlement checks. The review queue filters already displayed verified counts in the browser. SMS continues to use its protected standalone settings and message history routes. The visual refresh adds no writes or new authorization paths.

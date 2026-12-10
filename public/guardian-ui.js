@@ -19,10 +19,13 @@
   function ensureDialog(){
     if(dialog)return;
     dialog=el('div',undefined,'guardian-layer');
+    dialog.id='guardianStudentDialog';
     dialog.hidden=true;dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');
     const panel=el('section',undefined,'guardian-panel');
     const head=el('div',undefined,'guardian-head');
-    head.append(el('h3','Manage guardians'),btn('Close',()=>dialog.hidden=true));
+    const close=btn('Close',()=>dialog.hidden=true);
+    close.id='guardianDialogClose';
+    head.append(el('h3','Manage guardians'),close);
     body=el('div');status=el('p',undefined,'guardian-status');
     panel.append(head,body,status);dialog.append(panel);document.body.append(dialog);
     dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.hidden=true;});
@@ -40,6 +43,7 @@
       const data=await api('/api/guardians/students/'+encodeURIComponent(id));
       if(state.student!==id)return;
       const list=el('div',undefined,'guardian-section');
+      list.id='guardianContacts';
       list.append(el('h4','Guardian contacts'));
       if(!data.guardians?.length)list.append(el('p','No additional approved guardian records yet. Existing primary contact remains in the student roster.'));
       for(const g of data.guardians||[])list.append(el('p',g.fullName+' · '+g.relationship+(g.isPrimary?' · Primary':'')+(g.active?'':' · Inactive')));
@@ -47,6 +51,7 @@
       if(!data.requests?.length)history.append(el('p','No requests yet.'));
       for(const r of data.requests||[])history.append(el('p',r.requestType.replaceAll('_',' ')+' · '+r.proposedName+' · '+r.status));
       const form=el('form',undefined,'guardian-form');form.append(el('h4','Request a guardian change'));
+      form.id='guardianChangeForm';
       const typeWrap=el('label','Request type','guardian-field'),type=document.createElement('select');type.name='requestType';
       for(const [value,label] of [['ADD','Add secondary guardian'],['CHANGE_PRIMARY','Change primary guardian'],['CORRECT','Correct primary contact']]){const option=el('option',label);option.value=value;type.append(option);}
       typeWrap.append(type);form.append(typeWrap);
@@ -68,6 +73,7 @@
       for(const [key,label] of [['contacts','Guardians'],['request','Request change'],['history','History']]){
         tabButtons[key]=btn(label,()=>switchTab(key),'guardian-tab');tabs.append(tabButtons[key]);
       }
+      tabButtons.request.id='guardianRequestTab';
       body.replaceChildren(el('p','Student ID: '+id,'guardian-student-id'),tabs,list,form,history);
       switchTab('contacts');
     }catch(err){body.replaceChildren(el('p','Could not load guardian details.'));status.textContent=err.message;}
