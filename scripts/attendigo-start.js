@@ -16,6 +16,7 @@ async function verifyStagingMigrationHistory() {
         console.warn('[Staging migration history] ' + JSON.stringify({name, checksum, identicalFiles}));
       }
     }
+    if (report.reason.startsWith('Reviewed staging schema checks failed:')) console.error(report.reason);
     console.error(`Staging migration history could not be verified (${report.unregistered.length} unregistered entries).`);
     return false;
   } finally {

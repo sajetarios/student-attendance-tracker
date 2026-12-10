@@ -9,6 +9,7 @@ const { database } = require('./helpers/database-safety-fixture');
 const { runMigrations, readMigrationSet, validateHistory, inspectMigrationHistory, withMigrationLock, stripTransactionWrappers, OPTIONAL_DEMO_MIGRATIONS } = require('../scripts/migrate');
 const { adoptExistingTestDatabase, BASELINE_MIGRATIONS } = require('../scripts/adopt-existing-test-db');
 const legacy = require('../scripts/legacy-migration-ledger.json');
+const stagingLegacy = require('../scripts/staging-migration-ledger.json');
 const quiet = { log() {} };
 const integration = (name, fn) => test(name, { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL is required for native PostgreSQL verification' }, fn);
 
@@ -31,6 +32,22 @@ test('migration lock acquisition and failed unlock always release or discard the
   const client = { async query(sql) { if (sql.includes('pg_advisory_unlock')) throw new Error('Synthetic interrupted socket'); return { rows: [] }; }, release(value) { discarded = value; } };
   assert.equal(await withMigrationLock({ connect: async () => client }, async () => 'finished'), 'finished');
   assert.equal(discarded, true);
+});
+
+test('reviewed staging records require exact checksums and their recorded successors', async () => {
+  const files = await readMigrationSet();
+  const currentHistory = files.map(file => ({ migration_name: file.name, checksum: file.hash }));
+  const stagingHistory = stagingLegacy.entries.map(entry => ({ migration_name: entry.name, checksum: entry.checksum }));
+  const history = [...currentHistory, ...stagingHistory];
+  assert.equal(validateHistory(files, history, { strictLedger: true, staging: true }).size, files.length);
+  assert.throws(() => validateHistory(files, history, { strictLedger: true, staging: false }), /unknown migration/);
+  assert.throws(() => validateHistory(files, [...history, { ...stagingHistory[0], checksum: 'altered' }], {
+    strictLedger: true, staging: true
+  }), /Checksum mismatch for reviewed staging entry/);
+  const successor = stagingLegacy.entries[0].currentMigration;
+  assert.throws(() => validateHistory(files, history.filter(row => row.migration_name !== successor), {
+    strictLedger: true, staging: true
+  }), /requires recorded migration/);
 });
 
 integration('a one-connection pool completes concurrent migrations exactly once and preserves optional demo gaps', async t => {
