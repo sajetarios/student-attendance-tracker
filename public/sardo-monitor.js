@@ -118,10 +118,9 @@ window.attendigoStaffIdentity.then(user => {
       const nav = document.querySelector('.nav-item[data-view="sf2"]');
       if (nav && !nav.hidden) {
         nav.click();
-        const feedback = document.getElementById('sf2Feedback');
-        if (feedback) feedback.textContent = 'For SARDO review, select ' +
-          item.gradeLevel + ' – ' + item.section + ' and ' + item.streakEnd.slice(0,7) +
-          '. Absence corrections belong to the assigned Class Adviser.';
+        document.dispatchEvent(new CustomEvent('attendigo:sardo-review-sf2', {
+          detail: { studentId: item.studentId, gradeLevel: item.gradeLevel, section: item.section, date: item.streakEnd }
+        }));
       }
       return;
     }

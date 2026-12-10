@@ -38,4 +38,17 @@ function inspectName(name, existing) {
   }
   return {exact:same,similar:similar.slice(0,6)};
 }
-module.exports={sectionKey,gradeKey,distance,isSimilar,inspectName};
+// Inputs are SQL expressions from callers, with request values passed separately as parameters.
+function departmentAdviserSectionScope({ school, grade, section, department }) {
+  return `EXISTS (
+    SELECT 1 FROM class_adviser_assignments ca
+    JOIN school_users adviser ON adviser.school_id=ca.school_id
+      AND adviser.user_id=ca.adviser_user_id AND adviser.active=TRUE AND adviser.role='TEACHER'
+    WHERE ca.school_id=${school}
+      AND LOWER(BTRIM(ca.grade_level))=LOWER(BTRIM(${grade}))
+      AND UPPER(BTRIM(ca.section))=UPPER(BTRIM(${section}))
+    HAVING COUNT(DISTINCT ca.adviser_user_id)=1
+      AND bool_and(adviser.department_id IS NOT DISTINCT FROM ${department}::uuid)
+  )`;
+}
+module.exports={sectionKey,gradeKey,distance,isSimilar,inspectName,departmentAdviserSectionScope};

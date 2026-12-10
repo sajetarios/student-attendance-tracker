@@ -16,6 +16,7 @@ const { registerFlexibleScheduleRoutes } = require('../flexible-schedule-routes'
 const { registerSchedulingConfigRoutes } = require('../scheduling-config-routes');
 const { registerManualAttendanceRoutes } = require('../manual-attendance-routes');
 const { registerClassFinalizationRoutes } = require('../class-finalization-routes');
+const registerSf2Routes = require('../sf2-routes');
 const { verifyOfflineLease } = require('../offline-authorization-lease');
 
 function base64url(buf) {
@@ -169,6 +170,9 @@ async function main() {
     registerSchedulingConfigRoutes(app, pool, auth);
     registerManualAttendanceRoutes(app, pool, auth);
     registerClassFinalizationRoutes(app, pool, auth);
+    registerSf2Routes(app, pool, {
+      ...auth, requireSchoolUser: auth.requireSchoolRoles('SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'TEACHER')
+    });
 
     server = await new Promise((resolve, reject) => {
       const s = app.listen(0, '127.0.0.1', () => resolve(s));
@@ -849,6 +853,34 @@ async function main() {
       assert.equal(replay.json.checkedInAt, accepted.json.checkedInAt);
     }
     console.log('Concurrent and post-closure QR retries returned the original recorded status and time.');
+
+    // The SF2 preview and option list use the same active adviser scope as SARDO.
+    const otherDepartment = (await pool.query(
+      "INSERT INTO school_departments(school_id,department_code,department_name) VALUES($1,'ARTS','Synthetic Arts') RETURNING department_id",
+      [schoolA.schoolId]
+    )).rows[0].department_id;
+    const otherAdviser = await createStaff({ ...schoolA, departmentId: otherDepartment }, 'TEACHER', 'uof_arts_');
+    await createStudent(schoolA, 'A3', 8, 'Dolphin');
+    await pool.query(`INSERT INTO class_adviser_assignments(school_id,adviser_user_id,grade_level,section,assigned_by)
+      VALUES($1,$2,'8','Narwhal',$4),($1,$3,'8','Dolphin',$4)`,
+      [schoolA.schoolId, roles.TEACHER.userId, otherAdviser.userId, roles.SCHOOL_ADMIN.userId]);
+    const sf2Token = roles.DEPARTMENT_HEAD.token;
+    const getOptions = token => call('/api/sf2/options', { token });
+    assert.deepEqual((await getOptions(sf2Token)).json.sections.map(row => row.section), ['Narwhal']);
+    assert.deepEqual((await getOptions(admin)).json.sections.map(row => row.section), ['Dolphin', 'Narwhal']);
+    const preview = (section, token = sf2Token) => call('/api/sf2/preview?' + new URLSearchParams({
+      month: today.slice(0, 7), gradeLevel: '8', section
+    }), { token });
+    const ownPreview = await preview('Narwhal');
+    assert.equal(ownPreview.status, 200);
+    assert.equal(ownPreview.json.readOnly, true);
+    assert.equal(ownPreview.json.canConfirmAbsence, false);
+    assert.deepEqual(new Set(ownPreview.json.students.map(row => row.id)), new Set([roles.STUDENT.studentId, student2.studentId]));
+    assert.equal((await preview('Dolphin')).status, 403);
+    const otherHead = await createStaff(schoolB, 'DEPARTMENT_HEAD', 'uof_dh_b_');
+    assert.deepEqual((await getOptions(otherHead.token)).json.sections, []);
+    assert.equal((await preview('Narwhal', otherHead.token)).status, 403);
+    console.log('SF2 Department Head read-only preview and options enforce adviser department and school scope.');
   } finally {
     if (prevSigningKey === undefined) delete process.env.ATTENDIGO_OFFLINE_SIGNING_KEY;
     else process.env.ATTENDIGO_OFFLINE_SIGNING_KEY = prevSigningKey;

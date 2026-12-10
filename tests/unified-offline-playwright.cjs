@@ -717,6 +717,13 @@ async function main() {
     });
     await adminRun.context.close();
 
+    const reviewDates = require('../sardo-routes').schoolDays(today, [], []).slice(-5);
+    const reviewDate = reviewDates.at(-1);
+    await pool.query(`INSERT INTO class_adviser_assignments(school_id,adviser_user_id,grade_level,section,assigned_by)
+      VALUES($1,$2,'Grade 7','B',$3)`, [schoolId, teacher.userId, schoolAdmin.userId]);
+    await pool.query(`INSERT INTO sf2_daily_overrides(school_id,student_id,school_date,recorded_by_user_id)
+      SELECT $1,$2,day,$4 FROM unnest($3::date[]) AS days(day)`, [schoolId, studentId, reviewDates, teacher.userId]);
+
     // 2. DEPARTMENT_HEAD (native /portal.html)
     const dhRun = await testRoleSeamlessOfflineFlow({
       roleName: 'DEPARTMENT_HEAD',
@@ -728,6 +735,16 @@ async function main() {
         await page.locator('[data-dh-coverage-filter="UNCOVERED"]').click();
         assert.equal(await page.locator('#departmentCoverageFilter').inputValue(), 'UNCOVERED');
         assert.equal((await page.request.get(origin + '/api/sardo')).status(), 200);
+        await page.locator('#dashboardNav').evaluate(node => node.click());
+        await page.locator('#sardoRows').getByRole('button', { name: 'Review SF2', exact: true }).click();
+        await page.locator('#sf2View').waitFor({ state: 'visible' });
+        await page.locator('#sf2Rows td:focus').waitFor({ state: 'visible' });
+        assert.equal(await page.locator('#sf2Month').inputValue(), reviewDate.slice(0, 7));
+        assert.equal(await page.locator('#sf2Grade').inputValue(), 'Grade 7');
+        assert.equal(await page.locator('#sf2Section').inputValue(), 'B');
+        assert.match(await page.locator('#sf2Rows td:focus span').getAttribute('title'), new RegExp('^' + reviewDate));
+        assert.match(await page.locator('#sf2Feedback').textContent(), /review is open for Playwright Learner/i);
+        await page.locator('#dashboardNav').evaluate(node => node.click());
       },
       afterColdOffline: async page => {
         const title = await page.locator('#schoolTitle').textContent();
@@ -735,6 +752,9 @@ async function main() {
       }
     });
     await dhRun.context.close();
+    await pool.query('DELETE FROM sf2_daily_overrides WHERE school_id=$1 AND student_id=$2 AND school_date=ANY($3::date[])', [schoolId, studentId, reviewDates]);
+    await pool.query('DELETE FROM class_adviser_assignments WHERE school_id=$1 AND adviser_user_id=$2 AND grade_level=$3 AND section=$4',
+      [schoolId, teacher.userId, 'Grade 7', 'B']);
 
     // 3. PRINCIPAL (native /principal.html + 503 outage + sign-out fail-closed revocation)
     const principalRun = await testRoleSeamlessOfflineFlow({

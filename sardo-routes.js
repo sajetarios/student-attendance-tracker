@@ -1,5 +1,6 @@
 'use strict';
 const { rolesForOperation } = require('./public/workspace-policy');
+const { departmentAdviserSectionScope } = require('./section-identity');
 
 /**
  * SARDO is based on adviser-confirmed whole-day SF2 absences, never on a missed
@@ -135,16 +136,10 @@ function registerSardoRoutes(app, pool, { authenticateSchoolClient, requireSchoo
                    WHERE o.school_id=$1 AND o.status='ABSENT' AND s.active=TRUE
                      AND o.school_date >= $2::date AND o.school_date < $3::date
                      AND COALESCE(o.note, '') NOT ILIKE 'SYNTHETIC DEMO%'
-                     AND ($4::uuid IS NULL OR EXISTS (
-                       SELECT 1 FROM class_adviser_assignments ca
-                       JOIN school_users adviser ON adviser.school_id=ca.school_id
-                         AND adviser.user_id=ca.adviser_user_id AND adviser.active=TRUE AND adviser.role='TEACHER'
-                       WHERE ca.school_id=o.school_id
-                         AND LOWER(BTRIM(ca.grade_level))=LOWER(BTRIM(COALESCE(en.grade_level,s.grade_level)))
-                         AND UPPER(BTRIM(ca.section))=UPPER(BTRIM(COALESCE(en.section,s.section)))
-                       HAVING COUNT(DISTINCT ca.adviser_user_id)=1
-                         AND bool_and(adviser.department_id IS NOT DISTINCT FROM $4::uuid)
-                     ))
+                     AND ($4::uuid IS NULL OR ${departmentAdviserSectionScope({
+                       school: 'o.school_id', grade: 'COALESCE(en.grade_level,s.grade_level)',
+                       section: 'COALESCE(en.section,s.section)', department: '$4'
+                     })})
                    ORDER BY o.student_id,o.school_date`, [schoolId, from, today, role === 'DEPARTMENT_HEAD' ? departmentId : null])
     ]);
     const dates = schoolDays(today, operating.rows, exceptions.rows);
