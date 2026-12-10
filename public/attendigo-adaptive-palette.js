@@ -31,7 +31,9 @@
     : [color(hue,.46,.76),color(hue+65,.48,.73),
        color(hue+245,.54,.77),color(hue+180,.43,.79)];
   const primary=color(hue,.52,.30);
-  return {nav,navInk:ink(nav),primary,primaryInk:ink(primary),cards,cardInk:cards.map(ink),tint:color(hue,.52,.96),darkTint:color(hue,.25,.14)};
+  const navInk=ink(nav);
+  const navDepth=hex(rgb(nav).map(channel=>.8*channel+(navInk==='#ffffff'?0:.2)));
+  return {nav,navInk,navDepth,primary,primaryInk:ink(primary),cards,cardInk:cards.map(ink),tint:color(hue,.52,.96),darkTint:color(hue,.25,.14)};
  }
  // Pick the most represented chromatic family, ignoring transparent pixels
  // and near-white backgrounds. Return a real color from that family.
@@ -62,7 +64,7 @@
  const root=document.documentElement;let current=null;
  function apply(input){
   const p=build(input);if(current===p.nav)return;current=p.nav;
-  const vars={'--ap-nav':p.nav,'--ap-nav-ink':p.navInk,'--ap-primary':p.primary,'--ap-primary-ink':p.primaryInk,'--ap-tint':p.tint,'--ap-dark-tint':p.darkTint};
+  const vars={'--ap-nav':p.nav,'--ap-nav-ink':p.navInk,'--ap-nav-depth':p.navDepth,'--ap-primary':p.primary,'--ap-primary-ink':p.primaryInk,'--ap-tint':p.tint,'--ap-dark-tint':p.darkTint};
   p.cards.forEach((c,i)=>{vars['--ap-card-'+(i+1)]=c;vars['--ap-ink-'+(i+1)]=p.cardInk[i];});
   for(const [name,value] of Object.entries(vars))root.style.setProperty(name,value);
   root.dataset.adaptivePalette='true';

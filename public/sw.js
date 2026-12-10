@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v596-adaptive-modules";
+const CACHE = "attendigo-v597-card-workspaces";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -19,7 +19,7 @@ const OFFLINE_REQUIRED = [
   "/offline-lifecycle.js?v=11",
   "/attendigo-experience.css?v=5",
   "/attendigo-portal-layout.css?v=3",
-  "/attendigo-revamp.css?v=2",
+  "/attendigo-revamp.css?v=3",
   "/attendigo-role-workspaces.js?v=8",
   "/attendigo-signature.css?v=15",
   "/school-weather-widget.js?v=4",
@@ -49,7 +49,7 @@ const OFFLINE_REQUIRED = [
 ];
 
 const SHELL = [
-  "/attendigo-adaptive-palette.js?v=4",
+  "/attendigo-adaptive-palette.js?v=5",
   "/install.html",
   "/attendigo-install.js?v=5",
   "/attendigo-install.js?v=6",
@@ -62,7 +62,7 @@ const SHELL = [
   "/attendigo-unified-navigation.js?v=1",
   "/attendigo-insights.js?v=1",
   "/attendigo-workspace-navigation.js?v=2",
-  "/attendigo-module-layout.js?v=1",
+  "/attendigo-module-layout.js?v=2",
   "/simplified-workspace.js?v=11",
   "/simplified-workspace.css?v=6",
   "/school-admin-workspace.css?v=6",
@@ -137,7 +137,7 @@ const SHELL = [
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
   "/workspace-policy.js?v=4",
-  "/portal.js?v=290",
+  "/portal.js?v=291",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",
@@ -219,7 +219,7 @@ const SHELL = [
   "/recent-class-attendance.css?v=2",
   "/attendance-sync-center.css?v=5",
   "/attendance-sync-center.js?v=5",
-  "/manual-folio.js?v=22",
+  "/manual-folio.js?v=23",
   "/student-portal-accounts.css?v=6",
   "/student-workspace-tabs.css?v=1",
   "/student-portal-accounts.js?v=11",
@@ -272,7 +272,7 @@ const SHELL = [
   "/principal-dashboard.css?v=18",
   "/principal-dashboard.css?v=20",
   "/school-memo-banner.js?v=9",
-  "/school-memo-banner.js?v=13",
+  "/school-memo-banner.js?v=14",
   "/school-memo-banner.css?v=9",
   "/school-memos-redirect.js?v=1",
   "/responsive.css?v=0.8.3",

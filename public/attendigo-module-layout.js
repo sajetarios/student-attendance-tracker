@@ -5,7 +5,6 @@
   const staffSections = {
     students: [['studentRosterPanel', 'Learner directory'], ['mySpecialProgramRequests', 'Program requests']],
     studentAccounts: [['sapSearch', 'Find an account'], ['sapRequestsTitle', 'Access requests']],
-    classAttendance: [['mfSheet', 'Class register'], ['classRegisterActions', 'Finalize and sync'], ['mfHistoryPanel', 'Attendance history']],
     schedules: [['weeklyTimetableWorkspace', 'Weekly timetable'], ['timetableSettings', 'School settings'], ['datedSchedulePanel', 'Dated changes'], ['managerScheduleTableWrap', 'Class schedules']],
     academic: [['academicYearForm', 'School years'], ['academicEnrollmentForm', 'Enrollment'], ['academicProgramForm', 'Special programs'], ['specialProgramReviewPanel', 'Program review']],
     teachers: [['teacherMonitorTable', 'Teacher directory'], ['staffAccountsTable', 'Staff accounts'], ['adviserAssignmentsCard', 'Advisory sections']],
@@ -17,7 +16,7 @@
     schoolBranding: [['schoolBrandingForm', 'Name and colors'], ['documentBrandingCard', 'Document appearance'], ['schoolIdentitySignatoryHome', 'Signatories']]
   };
   const principalSections = {
-    priorities: [['leaveApprovals', 'Leave approvals'], ['principalObCenter', 'Official Business'], ['principalClassImpactTitle', 'Class coverage']],
+    priorities: [['principalObCenter', 'Official Business'], ['leaveApprovals', 'Leave approvals'], ['principalClassImpactTitle', 'Class coverage']],
     calendar: [['principalMemoPublishPanel', 'Publish a memorandum'], ['principalCalendarEvents', 'School calendar']],
     reports: [['principalExportSummary', 'Export reports'], ['principalReportingScope', 'Reporting period']]
   };

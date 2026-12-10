@@ -405,10 +405,11 @@
   const dashboard=document.querySelector('[data-school-memo-dashboard]');
   if(!host||!dashboard)return false;
   const operations=state.role==='SCHOOL_ADMIN' ? dashboard.querySelector('#adminDashboardCard') : null;
-  const mountStrip=()=>{if(operations)operations.after(strip);else dashboard.prepend(strip);};
+  const position=operations||dashboard.querySelector('[data-school-memo-position]');
+  const mountStrip=()=>{if(position)position.after(strip);else dashboard.prepend(strip);};
   if(strip&&panel){
    if(!panel.isConnected)host.prepend(panel);
-   if(!strip.isConnected||(operations&&operations.nextElementSibling!==strip))mountStrip();
+   if(!strip.isConnected||(position&&position.nextElementSibling!==strip))mountStrip();
    return true;
   }
   strip=make('aside','attendigo-memo-banner');strip.dataset.schoolMemoBanner='true';

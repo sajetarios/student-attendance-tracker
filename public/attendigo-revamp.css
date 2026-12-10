@@ -19,6 +19,8 @@
     --module-tint: var(--ap-tint, #edf5fb);
     --module-nav: var(--ap-nav, #2463a5);
     --module-on-nav: var(--ap-nav-ink, #fff);
+    --module-nav-depth: var(--ap-nav-depth, #173650);
+    --module-banner: linear-gradient(120deg, var(--module-primary), color-mix(in srgb, var(--module-primary) 78%, #102745));
   }
 
   html:is([data-theme="dark"], [data-ui-theme="dark"]) {
@@ -48,7 +50,8 @@
     --side-border: color-mix(in srgb, var(--module-on-nav) 24%, transparent);
     --ax-rail-hover: color-mix(in srgb, var(--module-on-nav) 10%, transparent);
     --ax-rail-line: var(--side-border);
-    background: var(--module-nav) !important;
+    background-color: var(--module-nav) !important;
+    background-image: linear-gradient(160deg, var(--module-nav) 20%, var(--module-nav-depth)) !important;
     border-inline-end: 1px solid var(--side-border) !important;
     color: var(--module-on-nav) !important;
   }
@@ -108,10 +111,10 @@
   }
 
   html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .side-nav .nav-item.active:not([hidden]):is([aria-current], .active) {
-    --ax-cutout-ink: var(--workspace-ink);
-    background: var(--workspace-paper) !important;
-    box-shadow: inset 4px 0 var(--module-primary) !important;
-    color: var(--workspace-ink) !important;
+    --ax-cutout-ink: var(--module-on-nav);
+    background: var(--module-nav-depth) !important;
+    box-shadow: inset 3px 0 var(--module-on-nav) !important;
+    color: var(--module-on-nav) !important;
     border-radius: 10px !important;
   }
 
@@ -161,16 +164,17 @@
   #dashboardView .learner-metric > :is(strong, span) { color: #142944 !important; }
 
   #main > .principal-navigation {
-    background: var(--module-nav) !important;
+    background-color: var(--module-nav) !important;
+    background-image: linear-gradient(158deg, var(--module-nav), var(--module-nav-depth)) !important;
     border-color: transparent !important;
     color: var(--module-on-nav) !important;
   }
 
   #main > .principal-navigation :is(.principal-nav-heading, .principal-menu-label, .tab) { color: var(--module-on-nav) !important; }
   #main > .principal-navigation .tab.is-active {
-    background: var(--workspace-paper) !important;
-    color: var(--workspace-ink) !important;
-    box-shadow: inset 3px 0 var(--module-primary);
+    background: var(--module-nav-depth) !important;
+    color: var(--module-on-nav) !important;
+    box-shadow: inset 3px 0 var(--module-on-nav);
   }
 
   html body.portal-page.parent-portal-body .parent-site-header,
@@ -238,16 +242,8 @@
   #studentActivityInsight[hidden],
   .workspace-insight .insight-bars[hidden] { display: none !important; }
 
-  #registerActivityInsight {
-    box-shadow: none;
-    border: 0;
-    padding: 0;
-    margin: 13px 0;
-  }
 
-  #registerActivityInsight .insight-title { display: none; }
-  #registerActivityInsight[data-insight-state] + #adminRegisterChart .admin-register-donut { display: none; }
-  #registerActivityInsight[data-insight-state] + #adminRegisterChart { display: block; }
+
   #gateActivityInsight { margin-block: 12px 0; }
 
   .insight-header {
@@ -575,5 +571,274 @@
     #classAttendanceView[data-module-surface] .manual-head .manual-controls { margin-top: 0; display: grid; }
     #studentsView[data-module-surface] .student-name-filter { grid-column: 1 / -1; }
     .module-section-nav span { flex-basis: 100%; }
+  }
+}
+
+@media screen {
+  /* School-colored navigation and role-specific cards, following Design B. */
+  html body.portal-page.parent-portal-body .parent-page .parent-head,
+  html body.portal-page.student-portal-body .student-page .student-header,
+  #platformWorkspace .platform-welcome,
+  #adminDashboardCard .admin-operations-hero,
+  #main .principal-content > .hero,
+  .admin-module-header:not([hidden]) .admin-module-heading,
+  .principal-content [data-module-surface] > .section-heading {
+    background-color: var(--module-primary) !important;
+    background-image: var(--module-banner) !important;
+    color: var(--module-on-primary) !important;
+  }
+
+  #main .principal-content > .hero :is(h1, p, .eyebrow, .hero-meta, .hero-meta span) {
+    color: var(--module-on-primary) !important;
+  }
+
+  #main .principal-content > .hero .hero-right {
+    border: 1px solid color-mix(in srgb, var(--module-on-primary) 34%, transparent);
+  }
+
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #dashboardView #adminDashboardCard.admin-operations:not([hidden]) {
+    grid-template-columns: minmax(0,1.65fr) minmax(0,1fr);
+    grid-template-areas: "hero hero" "queue registers" "queue enrollment";
+    align-items: start;
+    row-gap: 14px;
+    grid-template-rows: auto auto 1fr;
+  }
+
+  #adminDashboardCard .admin-operations-hero { grid-area: hero; min-height: 0; }
+  #adminDashboardCard .admin-register-section { grid-area: registers; border-top: 4px solid var(--module-nav); }
+  #adminDashboardCard .admin-operations-enrollment { grid-area: enrollment; }
+  #adminDashboardCard .admin-operations-section[aria-labelledby="adminFollowupHeading"] { grid-area: queue; }
+  #adminDashboardCard .admin-operations-attention {
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,190px),1fr));
+    margin-top: 14px;
+    gap: 9px;
+  }
+
+  #adminDashboardCard .admin-operations-attention > a {
+    grid-template-columns: minmax(0,1fr) auto;
+    grid-template-rows: auto 1fr auto;
+    align-items: start;
+    gap: 8px;
+    border: 1px solid var(--workspace-edge);
+    border-radius: 13px;
+    background: var(--workspace-paper);
+    padding: 12px;
+  }
+
+  #adminDashboardCard .admin-operations-attention > a[data-has-open-items="true"] {
+    background: color-mix(in srgb, var(--module-tint) 52%, var(--workspace-paper));
+  }
+
+  #adminDashboardCard .admin-operations-attention > a:hover { border-color: var(--module-nav); }
+  #adminDashboardCard .admin-operations-attention .admin-operations-label { grid-column: 1 / -1; }
+  #adminDashboardCard .admin-operations-attention > a > small { grid-column: 1 / -1; grid-row: 2; margin: 0; padding-inline-start: 0; }
+  #adminDashboardCard .admin-operations-attention > a > strong { grid-column: 1 / -1; grid-row: 3; justify-self: end; }
+
+  #adminRegisterChart { display: block; }
+  #adminRegisterChart .admin-register-total {
+    position: static;
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    background: var(--module-tint);
+    border-radius: 10px;
+    padding: 9px 12px;
+    text-align: start;
+    margin-block: 12px;
+    color: var(--workspace-ink);
+  }
+  #adminRegisterChart .admin-register-total strong { font-size: clamp(1rem,3vw,1.8rem); }
+  #adminRegisterChart .admin-register-legend a {
+    grid-template-columns: minmax(0,1fr) auto;
+    padding: 7px 10px;
+    gap: 6px 10px;
+    min-height: 44px;
+  }
+
+  .admin-register-progress,.register-chart-track {
+    display: block;
+    background: var(--workspace-edge);
+    border-radius: 8px;
+    block-size: 7px;
+    overflow: hidden;
+  }
+
+  .admin-register-progress { grid-column: 1 / -1; }
+  .admin-chart-empty .admin-register-progress { display: none; }
+  .admin-register-progress > span,.register-chart-track > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--register-color,var(--workspace-blue));
+  }
+
+  [data-register-status="finalized"] { --register-color: var(--workspace-teal); }
+  [data-register-status="pending"] { --register-color: var(--workspace-gold); }
+  [data-register-status="finalized"] .admin-register-progress > span { width: var(--register-finalized,0%); }
+  [data-register-status="pending"] .admin-register-progress > span { width: var(--register-pending,0%); }
+  [data-register-status="upcoming"] .admin-register-progress > span { width: var(--register-upcoming,0%); }
+
+  .leadership-workbench,.register-workbench {
+    display: grid;
+    grid-template-columns: minmax(0,1.6fr) minmax(0,1fr);
+    align-items: start;
+    gap: 14px;
+  }
+  .leadership-decisions,.leadership-summary,.register-work { min-width: 0; }
+  .leadership-decisions > .surface,.leadership-summary > .surface { margin-block: 0 14px; }
+  .leadership-summary .insights-surface,.register-summary {
+    border-top: 4px solid var(--module-nav);
+  }
+  #overviewPanel .leadership-workbench .briefing-actions {
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr));
+    gap: 8px;
+  }
+  #overviewPanel .leadership-workbench .briefing-item {
+    background: var(--module-tint);
+    border-color: var(--workspace-edge);
+    box-shadow: none;
+  }
+  #overviewPanel .leadership-workbench .briefing-item:hover { border-color: var(--module-nav); }
+
+  #manualFolio .register-summary {
+    grid-column: 2;
+    grid-row: 1;
+    border-radius: var(--workspace-radius);
+    background: var(--workspace-paper);
+    color: var(--workspace-ink);
+    padding: 14px;
+    box-shadow: 0 8px 22px #10274510;
+  }
+  #manualFolio .register-work { grid-column: 1; grid-row: 1; }
+  .register-summary-header h3 { margin: 0; }
+  .register-summary-header p { margin: 5px 0 0; color: var(--workspace-muted); font-size: .8rem; }
+  .register-chart { display: grid; gap: 12px; margin: 12px 0 4px; padding: 0; list-style: none; }
+  .register-chart li {
+    display: grid;
+    grid-template-columns: 65px minmax(0,1fr) max-content;
+    gap: 7px;
+    align-items: center;
+    min-width: 0;
+    font-size: .76rem;
+  }
+  .register-chart strong { font-variant-numeric: tabular-nums; text-align: right; }
+  .register-chart [data-mark="PRESENT"] { --register-color: var(--workspace-teal); }
+  .register-chart [data-mark="LATE"] { --register-color: var(--workspace-gold); }
+  .register-chart [data-mark="ABSENT"] { --register-color: #b34666; }
+  .register-chart [data-mark="EXCUSED"] { --register-color: #8665bc; }
+  .register-chart [data-mark="UNMARKED"] { --register-color: var(--workspace-muted); }
+
+  #classAttendanceView[data-module-surface] .manual-head {
+    grid-template-columns: minmax(0,1fr) max-content;
+    align-items: stretch;
+    margin-block-end: 12px;
+  }
+  #classAttendanceView[data-module-surface] .manual-head > .manual-controls { margin: 0; }
+  #classAttendanceView[data-module-surface] .manual-head .manual-qr-inline { align-self: center; }
+  @media (max-width:740px) {
+    #classAttendanceView[data-module-surface] .manual-head { grid-template-columns:minmax(0,1fr); }
+  }
+
+  #classAttendanceView #manualFolio #mfBook:not(.summary-mode) { display: block; min-height: 0; }
+  #classAttendanceView #manualFolio #mfBook[hidden] { display: none; }
+  #manualFolio #mfSheet { width: 100%; min-width: 0; padding: clamp(10px,2vw,18px); }
+  #manualFolio #mfSheet .manual-toolbar { gap: 8px 12px; }
+  #manualFolio #mfSheet .manual-quick { margin-block-start: 14px; }
+  #manualFolio .register-filters {
+    display: grid;
+    grid-template-columns: minmax(0,1.5fr) minmax(0,1fr);
+    gap: 9px;
+    background: var(--module-tint);
+    padding: 10px;
+    border-radius: 10px;
+  }
+  #manualFolio .register-filters label { display: grid; gap: 5px; min-width: 0; }
+  #manualFolio .register-filters :is(input,select) { width: 100%; min-width: 0; min-height: 44px; }
+  #manualFolio .register-learner-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,190px),1fr));
+    gap: 8px;
+  }
+  #manualFolio :is(.register-group-heading,.register-learner-grid > .manual-empty) { grid-column: 1 / -1; }
+  #manualFolio .register-group-heading { margin: 6px 0 0; font-size: .85rem; color: var(--workspace-muted); }
+  #manualFolio .register-learner {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    border: 1px solid var(--workspace-edge);
+    border-radius: 12px;
+    background: color-mix(in srgb,var(--module-tint) 35%,var(--workspace-paper));
+    color: var(--workspace-ink);
+    padding: 9px;
+  }
+  #manualFolio .register-learner-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  #manualFolio .register-learner-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: .85rem; }
+  #manualFolio .register-learner-name small { display: block; font-size: .7rem; color: var(--workspace-muted); }
+  #manualFolio .register-learner select {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    color: var(--workspace-ink);
+    background: var(--workspace-paper);
+    border: 1px solid var(--workspace-edge);
+    border-radius: 8px;
+    padding-inline: 7px;
+  }
+  #manualFolio .register-learner[data-mark="PRESENT"] select { border-inline-start: 4px solid var(--workspace-teal); }
+  #manualFolio .register-learner[data-mark="LATE"] select { border-inline-start: 4px solid var(--workspace-gold); }
+  #manualFolio .register-learner[data-mark="ABSENT"] select { border-inline-start: 4px solid #b34666; }
+  #manualFolio .register-learner[data-mark="EXCUSED"] select { border-inline-start: 4px solid #8665bc; }
+  #manualFolio .register-learner .manual-note-btn { width: 44px; height: 44px; flex: 0 0 44px; }
+  #manualFolio .register-learner input[type="checkbox"] { width: 17px !important; margin: 4px; flex: 0 0 auto; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .admin-register-progress > span,.register-chart-track > span {
+      animation: register-fill .36s ease-out both;
+      transform-origin: left;
+    }
+    @keyframes register-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  }
+
+  .leadership-review { grid-template-columns: minmax(0,1.8fr) minmax(0,1fr); }
+  .leadership-review-side { min-width: 0; }
+  .leadership-review-side > .surface { margin-bottom: 12px; }
+
+  #main .principal-content > .hero { min-height: 0; padding-block: clamp(13px,2vw,24px); }
+  #main .principal-content > .hero .hero-right { padding-block: 12px; }
+  #main .principal-navigation .attendigo-help-dock { display: grid; gap: 5px; }
+  #main .principal-navigation .attendigo-help-dock-title { color: var(--module-on-nav); }
+  #main .principal-navigation .attendigo-help-dock > button { max-width: 100%; }
+  @media (min-width:1060px) {
+    #main .principal-content > .controls {
+      grid-template-columns: repeat(3,minmax(0,1fr)) max-content !important;
+      align-items: end;
+    }
+  }
+
+  @media (min-width:361px) and (max-width:600px) {
+    #manualFolio .register-learner-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    #manualFolio .register-learner-head {
+      display: grid;
+      grid-template-columns: minmax(0,1fr) auto;
+      grid-template-areas: "name name" "select note";
+    }
+    #manualFolio .register-learner-name { grid-area: name; }
+    #manualFolio .register-learner-head input { grid-area: select; }
+    #manualFolio .register-learner-head button { grid-area: note; }
+  }
+  @media (max-width:1270px) {
+    .leadership-review { grid-template-columns: minmax(0,1fr); }
+  }
+
+  @media (max-width: 1020px) {
+    .leadership-workbench,.register-workbench { grid-template-columns: minmax(0,1fr); }
+    #manualFolio .register-summary { grid-area: 1 / 1; }
+    #manualFolio .register-work { grid-area: 2 / 1; }
+    #manualFolio .register-chart { grid-template-columns: repeat(auto-fit,minmax(min(100%,160px),1fr)); }
+    .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #dashboardView #adminDashboardCard.admin-operations:not([hidden]) {
+      grid-template-columns: minmax(0,1fr);
+      grid-template-areas: "hero" "queue" "registers" "enrollment";
+      grid-template-rows: auto;
+    }
   }
 }

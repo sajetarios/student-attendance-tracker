@@ -179,7 +179,7 @@
           "mfRows",
           [
             "page",
-            "<tbody id=\"mfRows\">"
+            "<div class=\"register-learner-grid\" id=\"mfRows\" aria-label=\"Learner attendance\">"
           ]
         ],
         [
@@ -227,7 +227,7 @@
         ],
         [
           "public/manual-folio.js",
-          "eb17541da0828e15c303998f9f9045f8b23d6d6d"
+          "6d8b9d62894f3d33b63fc32afabcfc2aa6998af1"
         ],
         [
           "public/workspace-policy.js",
@@ -349,7 +349,7 @@
         ],
         [
           "public/portal.js",
-          "ca59a8cd951782e00989123613ca8a6adeaef1b7"
+          "8a7a7cc1af9b00c9e3fc52c6e7f9ca63358e5a33"
         ],
         [
           "public/workspace-policy.js",
@@ -1358,7 +1358,7 @@
         ],
         [
           "public/portal.js",
-          "ca59a8cd951782e00989123613ca8a6adeaef1b7"
+          "8a7a7cc1af9b00c9e3fc52c6e7f9ca63358e5a33"
         ],
         [
           "public/workspace-policy.js",
@@ -1537,7 +1537,7 @@
         ],
         [
           "public/portal.js",
-          "ca59a8cd951782e00989123613ca8a6adeaef1b7"
+          "8a7a7cc1af9b00c9e3fc52c6e7f9ca63358e5a33"
         ],
         [
           "public/workspace-policy.js",
@@ -1700,7 +1700,7 @@
         ],
         [
           "public/portal.js",
-          "ca59a8cd951782e00989123613ca8a6adeaef1b7"
+          "8a7a7cc1af9b00c9e3fc52c6e7f9ca63358e5a33"
         ],
         [
           "public/workspace-policy.js",
@@ -1816,7 +1816,7 @@
         ],
         [
           "public/portal.js",
-          "ca59a8cd951782e00989123613ca8a6adeaef1b7"
+          "8a7a7cc1af9b00c9e3fc52c6e7f9ca63358e5a33"
         ],
         [
           "public/workspace-policy.js",
@@ -2844,7 +2844,7 @@
         ],
         [
           "public/portal.js",
-          "ca59a8cd951782e00989123613ca8a6adeaef1b7"
+          "8a7a7cc1af9b00c9e3fc52c6e7f9ca63358e5a33"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -2999,7 +2999,7 @@
         ],
         [
           "public/portal.js",
-          "ca59a8cd951782e00989123613ca8a6adeaef1b7"
+          "8a7a7cc1af9b00c9e3fc52c6e7f9ca63358e5a33"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -3132,7 +3132,7 @@
         ],
         [
           "public/portal.js",
-          "ca59a8cd951782e00989123613ca8a6adeaef1b7"
+          "8a7a7cc1af9b00c9e3fc52c6e7f9ca63358e5a33"
         ],
         [
           "public/workspace-policy.js",
@@ -3238,7 +3238,7 @@
         ],
         [
           "public/portal.js",
-          "ca59a8cd951782e00989123613ca8a6adeaef1b7"
+          "8a7a7cc1af9b00c9e3fc52c6e7f9ca63358e5a33"
         ],
         [
           "public/workspace-policy.js",
@@ -3533,7 +3533,7 @@
         ],
         [
           "public/portal.js",
-          "ca59a8cd951782e00989123613ca8a6adeaef1b7"
+          "8a7a7cc1af9b00c9e3fc52c6e7f9ca63358e5a33"
         ],
         [
           "public/staff-ob-ui.js",
@@ -3715,7 +3715,7 @@
         ],
         [
           "public/portal.js",
-          "ca59a8cd951782e00989123613ca8a6adeaef1b7"
+          "8a7a7cc1af9b00c9e3fc52c6e7f9ca63358e5a33"
         ],
         [
           "public/student-portal-accounts.js",
@@ -3836,7 +3836,7 @@
         ],
         [
           "public/portal.js",
-          "ca59a8cd951782e00989123613ca8a6adeaef1b7"
+          "8a7a7cc1af9b00c9e3fc52c6e7f9ca63358e5a33"
         ],
         [
           "public/staff-ob-ui.js",
@@ -3952,7 +3952,7 @@
         ],
         [
           "public/portal.js",
-          "ca59a8cd951782e00989123613ca8a6adeaef1b7"
+          "8a7a7cc1af9b00c9e3fc52c6e7f9ca63358e5a33"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -4336,7 +4336,7 @@
         ],
         [
           "public/portal.js",
-          "ca59a8cd951782e00989123613ca8a6adeaef1b7"
+          "8a7a7cc1af9b00c9e3fc52c6e7f9ca63358e5a33"
         ],
         [
           "public/workspace-policy.js",

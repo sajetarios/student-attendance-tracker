@@ -838,7 +838,7 @@ async function main() {
         signedOfflineQr = await page.locator('#mfOfflineQrPayload').inputValue();
 
         // Mark Playwright Learner LATE, save marks, and finalize day offline inside native #manualFolio
-        await page.click('#mfRows .manual-extra-status[data-status="LATE"]');
+        await page.getByRole('combobox',{name:'Attendance for Playwright Learner',exact:true}).selectOption('LATE');
         await page.click('#mfSync');
         await page.waitForFunction(async () => {
           const s = await window.AttendigoOffline?.snapshot?.();

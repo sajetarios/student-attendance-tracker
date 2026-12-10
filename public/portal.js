@@ -1590,14 +1590,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       chart.querySelector(`[data-register-count="${key}"]`).textContent = status || count.toLocaleString('en-PH');
     }
     $('adminRegisterChartMetric').hidden = Boolean(status);
-    window.AttendigoInsights?.draw('registerActivityInsight', {
-      state: status === 'Offline' ? 'offline' : status ? 'error' : !total ? 'empty' : 'ready',
-      rows: [
-        { label: 'Finalized', value: finalized, tone: 'positive' },
-        { label: 'Needs review', value: pending, tone: 'attention' },
-        { label: 'Upcoming or in progress', value: notDue }
-      ]
-    });
+
   }
 
   document.addEventListener('attendigo:dashboard-refresh', event => {

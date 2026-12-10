@@ -34,6 +34,8 @@ School navigation uses the saved `schools.brand_color` via the existing school b
 
 Module headings and related links reuse the active role's permitted route and view state. Section links focus existing visible controls in the active module, including class registers and history, staff and student records, timetable settings, Form 48, and Principal approvals. Class assignments, enrollment and reporting remain governed by the existing timetable, attendance and school records APIs. Mobile and desktop acceptance covers school colors and contrast, filtered and unavailable sections, copied links, browser history and the original module actions.
 
+The card register projects the same assigned roster and effective marks used by the manual attendance controller. Teacher edits use the existing draft storage, signed offline queue and authenticated save path. Accepted QR marks still prefill unmarked learners. The displayed session summary counts current effective marks, including unsubmitted edits, and uses the separate sync status for confirmation. Batch actions include only explicitly selected learners in the filtered roster. Finalization, reopening, and conflict review remain subject to server validation. The School Admin uses the existing register feed to link each chart bar to the corresponding monitor filter. The Principal uses the authorized overview and class-impact response to put evidence, approvals and trends together.
+
 | Portal | Read-only chart authority and permission |
 |---|---|
 | School Admin | `/api/class-qr/today` provides register status for the signed-in school and retains review links. |

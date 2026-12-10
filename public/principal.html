@@ -32,14 +32,14 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <link rel="stylesheet" href="/attendigo-install.css?v=6">
 <link rel="stylesheet" href="/attendigo-experience.css?v=5">
 <link rel="stylesheet" href="/attendigo-signature.css?v=15">
-<script src="/attendigo-adaptive-palette.js?v=4" defer></script>
+<script src="/attendigo-adaptive-palette.js?v=5" defer></script>
 <script src="/school-weather-widget.js?v=4" defer></script>
 <link rel="stylesheet" href="/attendigo-metric-icons.css?v=1">
 <link rel="stylesheet" href="/attendigo-help.css?v=9">
 <link rel="stylesheet" href="/attendigo-portal-layout.css?v=3">
 <script defer src="/attendigo-insights.js?v=1"></script>
-<script defer src="/attendigo-module-layout.js?v=1"></script>
-<link rel="stylesheet" href="/attendigo-revamp.css?v=2">
+<script defer src="/attendigo-module-layout.js?v=2"></script>
+<link rel="stylesheet" href="/attendigo-revamp.css?v=3">
 </head>
 <body>
 <a class="skip" href="#main">Skip to school overview</a>
@@ -101,14 +101,15 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
      </label>
     </div>
    </div>
+   <div data-help-dock></div>
   </nav>
   <div class="principal-content">
   
   <section class="hero">
    <div class="hero-copy">
-    <span class="eyebrow">ATTENDIGO / SCHOOL LEADERSHIP</span>
+    <span class="eyebrow">Principal portal</span>
     <h1 id="schoolTitle">School leadership dashboard</h1>
-    <p>Your school at a glance—verified activity, pending decisions, and the teams that need your attention.</p>
+    <p>Review pending approvals, staff attendance evidence, and class coverage.</p>
     <div class="hero-meta">
      <span id="schoolCode">School identity loading</span>
      <span id="generatedAt" aria-live="polite">Checking current records…</span>
@@ -128,7 +129,6 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
    <label>Trend period <select id="periodFilter"><option value="7">Last 7 calendar days</option><option value="14">Last 14 calendar days</option><option value="30">Last 30 calendar days</option></select></label>
    <button id="refreshDashboard" type="button" class="refresh-button"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 7v5h-5 M4 17v-5h5 M5 9a8 8 0 0 1 13-4l2 3 M4 16l2 3a8 8 0 0 0 13-4"/></svg><span>Refresh</span></button>
   </section>
-  <div data-help-dock></div>
   <p id="feedback" class="feedback" role="status" aria-live="polite">Loading verified school records…</p>
 
 
@@ -213,18 +213,12 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
    <div class="surface"><h3>Reporting caution</h3><p>Official SF2 totals, absences and SARDO designations require separate validated records. QR activity alone does not prove school attendance.</p></div>
   </section>
   <section id="overviewPanel" class="panel" data-panel="overview" data-school-memo-dashboard>
- <aside class="ax-weather-advisory" data-school-weather aria-label="School weather and heat index"></aside>
  
-   <div class="section-heading"><div><p class="eyebrow">AT A GLANCE</p><h2>School overview</h2><p>Verified records for the selected date.</p></div></div>
-   <div class="metric-grid">
-    <button type="button" class="metric-card metric-blue" data-jump="staff" data-principal-staff-filter="verified"><span class="metric-icon" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M16 4a4 4 0 0 1 0 7 M22 21v-2a4 4 0 0 0-3-3.87"/></svg></span><span class="metric-label">Staff with verified DTR punch</span><strong id="withVerifiedPunch">—</strong><small id="staffTrackedDescription">Of — tracked active staff</small><span class="metric-action">Inspect staff records ↗</span></button>
-    <button type="button" class="metric-card metric-amber" data-jump="staff" data-principal-staff-filter="pending"><span class="metric-icon" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20 M12 6v6l4 2"/></svg></span><span class="metric-label">Pending DTR slots</span><strong id="pendingDtrSlots">—</strong><small>Not certified · independent review needed</small><span class="metric-action">See exceptions ↗</span></button>
-    <div class="metric-card metric-violet"><span class="metric-icon" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 10l10-5 10 5-10 5-10-5Z M6 12v6l6 3 6-3v-6 M22 10v6"/></svg></span><span class="metric-label">Active student records</span><strong id="activeStudentRecords">—</strong><small>All-school roster · not an attendance rate</small></div>
-    <div class="metric-card metric-teal"><span class="metric-icon" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M22 12a10 10 0 1 1-5.8-9.1 M8 12l3 3L22 4"/></svg></span><span class="metric-label">Accepted classroom QR check-ins</span><strong id="acceptedClassCheckins">—</strong><small>Unique learners · not official SF2 total</small></div>
-   </div>
+   <div class="leadership-workbench" data-school-memo-position>
+    <div class="leadership-decisions">
    <section class="surface principal-briefing" id="principalBriefing" aria-labelledby="principalBriefingTitle">
-    <div class="card-heading"><div><p class="eyebrow">YOUR DAILY LEADERSHIP BRIEFING</p><h3 id="principalBriefingTitle">Today’s leadership briefing</h3>
-     <p>Evidence-first recommendations based on recorded school activity. Select a focus area to investigate.</p></div><span class="pill" id="briefingScope">Loading school scope</span></div>
+    <div class="card-heading"><div><h3 id="principalBriefingTitle">Today’s leadership briefing</h3>
+     <p>Review class coverage, DTR evidence, and pending workflows.</p></div><span class="pill" id="briefingScope">Loading school scope</span></div>
     <p id="briefingSummary" class="briefing-summary">Checking verified staff records and pending workflows…</p>
     <div id="briefingActions" class="briefing-actions" role="group" aria-label="Leadership briefing focus areas"></div>
     <p class="source-note">Briefing counts describe recorded activity and workflow status. They are not judgments of attendance, tardiness, employee performance or official approval.</p>
@@ -234,24 +228,34 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
      <p id="principalClassOverviewStatus" role="status">Checking approved leave and OB against the next seven days of class schedules…</p></div>
     <button type="button" class="quiet-button" data-jump="priorities" data-principal-focus="principalClassImpactTitle">Review class coverage</button>
    </section>
+    </div>
+    <aside class="leadership-summary" aria-label="Review queue and attendance trend">
+    <section class="surface insights-surface" aria-labelledby="attentionHeading">
+     <div class="card-heading"><div><h3 id="attentionHeading">Pending reviews</h3><p>Read-only oversight of pending workflows</p></div></div>
+     <div id="attentionList" class="attention-list" aria-live="polite"></div>
+     <button type="button" class="inline-button" data-jump="priorities">See all review stages ↗</button>
+    </section>
+    <section class="surface chart-surface" aria-labelledby="trendHeading">
+     <div class="card-heading"><div><h3 id="trendHeading">Staff DTR trend</h3><p>Verified and pending DTR slots by calendar day. Tap a day to inspect.</p></div><span class="pill">Selected range</span></div>
+     <div class="legend"><span><i class="legend-swatch verified"></i> Verified slots</span><span><i class="legend-swatch pending"></i> Pending slots</span></div>
+     <div id="trendChart" class="trend-chart" role="group" aria-label="Interactive daily DTR event counts"></div>
+     <p class="source-note">Zero slots may mean a weekend, holiday, missing data, or no recorded activity. They do not prove absence.</p>
+    </section>
+    </aside>
+   </div>
+ <aside class="ax-weather-advisory" data-school-weather aria-label="School weather and heat index"></aside>
+   <div class="section-heading"><div><p class="eyebrow">AT A GLANCE</p><h2>School overview</h2><p>Verified records for the selected date.</p></div></div>
+   <div class="metric-grid">
+    <button type="button" class="metric-card metric-blue" data-jump="staff" data-principal-staff-filter="verified"><span class="metric-icon" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M16 4a4 4 0 0 1 0 7 M22 21v-2a4 4 0 0 0-3-3.87"/></svg></span><span class="metric-label">Staff with verified DTR punch</span><strong id="withVerifiedPunch">—</strong><small id="staffTrackedDescription">Of — tracked active staff</small><span class="metric-action">Inspect staff records ↗</span></button>
+    <button type="button" class="metric-card metric-amber" data-jump="staff" data-principal-staff-filter="pending"><span class="metric-icon" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20 M12 6v6l4 2"/></svg></span><span class="metric-label">Pending DTR slots</span><strong id="pendingDtrSlots">—</strong><small>Not certified · independent review needed</small><span class="metric-action">See exceptions ↗</span></button>
+    <div class="metric-card metric-violet"><span class="metric-icon" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 10l10-5 10 5-10 5-10-5Z M6 12v6l6 3 6-3v-6 M22 10v6"/></svg></span><span class="metric-label">Active student records</span><strong id="activeStudentRecords">—</strong><small>All-school roster · not an attendance rate</small></div>
+    <div class="metric-card metric-teal"><span class="metric-icon" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M22 12a10 10 0 1 1-5.8-9.1 M8 12l3 3L22 4"/></svg></span><span class="metric-label">Accepted classroom QR check-ins</span><strong id="acceptedClassCheckins">—</strong><small>Unique learners · not official SF2 total</small></div>
+   </div>
    <div class="principal-quick-links">
     <button type="button" class="quiet-button" data-jump="badge"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h3v3h-3z M21 14v3 M14 21h3 M21 21h.01 M19 19h2v2"/></svg><span>My QR badge</span></button>
     <button type="button" class="quiet-button" data-jump="personal"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20 M12 6v6l4 2"/></svg><span>My DTR &amp; gate</span></button>
     <button type="button" class="quiet-button" data-jump="priorities"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4h16v16H4z M4 14h4l2 3h4l2-3h4 M8 8h8"/></svg><span>Action inbox</span></button>
     <button type="button" class="quiet-button" data-jump="students"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 10l10-5 10 5-10 5-10-5Z M6 12v6l6 3 6-3v-6 M22 10v6"/></svg><span>Student signals</span></button>
-   </div>
-   <div class="main-grid">
-    <section class="surface chart-surface" aria-labelledby="trendHeading">
-     <div class="card-heading"><div><p class="eyebrow">VERIFIED SOURCE ACTIVITY</p><h3 id="trendHeading">Staff DTR trend</h3><p>Verified and pending DTR slots by calendar day. Tap a day to inspect.</p></div><span class="pill">Selected range</span></div>
-     <div class="legend"><span><i class="legend-swatch verified"></i> Verified slots</span><span><i class="legend-swatch pending"></i> Pending slots</span></div>
-     <div id="trendChart" class="trend-chart" role="group" aria-label="Interactive daily DTR event counts"></div>
-     <p class="source-note">Zero slots may mean a weekend, holiday, missing data, or no recorded activity. They do not prove absence.</p>
-    </section>
-    <section class="surface insights-surface" aria-labelledby="attentionHeading">
-     <div class="card-heading"><div><p class="eyebrow">NEXT DECISIONS</p><h3 id="attentionHeading">Pending reviews</h3><p>Read-only oversight of pending workflows</p></div></div>
-     <div id="attentionList" class="attention-list" aria-live="polite"></div>
-     <button type="button" class="inline-button" data-jump="priorities">See all review stages ↗</button>
-    </section>
    </div>
    <section class="surface" aria-labelledby="deptPreviewHeading">
     <div class="card-heading"><div><p class="eyebrow">DEPARTMENT SIGNALS</p><h3 id="deptPreviewHeading">Department activity</h3><p>Staff with at least one verified punch—not a staff attendance rate.</p></div><button type="button" class="inline-button" data-jump="departments">Explore departments ↗</button></div>
@@ -349,9 +353,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 
   <section id="prioritiesPanel" class="panel" data-panel="priorities" hidden>
    <div class="section-heading"><div><h2>Requests &amp; approvals</h2><p>Review staff requests and the class coverage they affect.</p></div></div>
-   <section class="surface" id="leaveApprovals" aria-label="Leave approvals">
-    <p id="principalLeaveReviewStatus" role="status"></p><div id="principalLeaveInbox"></div>
-   </section>
+   <div class="leadership-workbench leadership-review">
    <section class="surface ob-management-center" id="principalObCenter" aria-labelledby="principalObApprovalsTitle">
     <div class="card-heading"><div><p class="eyebrow">OFFICIAL BUSINESS WORKFLOW</p>
      <h2 id="principalObApprovalsTitle">OB Management Center</h2>
@@ -379,6 +381,10 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
      <button type="button" class="quiet-button" id="principalObNext" disabled>Next</button>
     </div>
    </section>
+    <aside class="leadership-review-side" aria-label="Leave and coverage review">
+   <section class="surface" id="leaveApprovals" aria-label="Leave approvals">
+    <p id="principalLeaveReviewStatus" role="status"></p><div id="principalLeaveInbox"></div>
+   </section>
    <details class="surface" id="principalLunchReview"><summary><strong>Department Head lunch QR exceptions</strong></summary><p>Review only Department Head pending lunch QR scans. Verify independent evidence before recording an official DTR punch. This is separate from forgotten-scan requests.</p><button type="button" class="quiet-button" id="principalLunchRefresh">Refresh pending lunch scans</button><p id="principalLunchStatus" role="status" aria-live="polite"></p><div id="principalLunchList" class="principal-data-list"></div></details>
    <section class="surface principal-class-impact" aria-labelledby="principalClassImpactTitle">
     <div class="card-heading"><div><p class="eyebrow">EXCEPTIONS ONLY · NEXT 7 DAYS</p><h2 id="principalClassImpactTitle">Classes with no recorded coverage</h2>
@@ -388,6 +394,8 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
     <div id="principalClassImpactList" class="principal-class-impact-list"></div>
     <p class="source-note">This is a read-only oversight alert, not a leave approval, attendance finding or instruction to bypass the Department Head. Department Heads should document substitutes or adjustments in their existing schedule tools. An offline arrangement that has not been recorded cannot be verified here.</p>
    </section>
+    </aside>
+   </div>
    <details id="principalWorkflowDetails" class="surface principal-workflow-overview">
     <summary>Administrative leave &amp; OB stages (reference only — not class-coverage alerts)</summary>
     <div class="principal-action-summary"><h3>Workflow status</h3>
@@ -591,6 +599,6 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <script src="/offline-attendance.js?v=7" defer></script>
 <script src="/attendance-sync-center.js?v=5" defer></script>
 <script src="/principal-dashboard.js?v=44" defer></script>
-<script defer src="/school-memo-banner.js?v=13"></script>
+<script defer src="/school-memo-banner.js?v=14"></script>
 </body>
 </html>

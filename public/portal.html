@@ -730,7 +730,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <link rel="stylesheet" href="/attendigo-signature.css?v=15">
 <link rel="stylesheet" href="/classroom-toolkit.css?v=4">
 <link rel="stylesheet" href="/classroom-live-activities.css?v=3">
-<script src="/attendigo-adaptive-palette.js?v=4" defer></script>
+<script src="/attendigo-adaptive-palette.js?v=5" defer></script>
 <script src="/school-weather-widget.js?v=4" defer></script>
 <link rel="stylesheet" href="/attendigo-metric-icons.css?v=2">
   <style id="teacher-timetable-week-control-repair">
@@ -844,8 +844,8 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <link rel="stylesheet" href="/attendigo-portal-layout.css?v=3">
 <script src="/attendigo-insights.js?v=1" defer></script>
 <script src="/attendigo-workspace-navigation.js?v=2" defer></script>
-<script defer src="/attendigo-module-layout.js?v=1"></script>
-<link rel="stylesheet" href="/attendigo-revamp.css?v=2">
+<script defer src="/attendigo-module-layout.js?v=2"></script>
+<link rel="stylesheet" href="/attendigo-revamp.css?v=3">
 </head>
 <body class="portal-page">
   <a class="ax-skip-link" href="#portalMain">Skip to main content</a>
@@ -1082,23 +1082,6 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                   <a href="/portal.html?view=form48Reports"><span data-ui-icon="file-chart"></span>Form 48</a>
                 </nav>
               </header>
-              <section class="admin-operations-section admin-register-section" aria-labelledby="adminClassHeading">
-                <div class="admin-register-heading">
-                  <div><h3 id="adminClassHeading">Class registers</h3><p id="adminClassSummary" role="status">Checking today’s registers…</p></div>
-                  <a class="admin-register-all admin-operations-item" href="/portal.html?view=classQrMonitor&amp;attendance=SCHEDULED" aria-label="View all scheduled registers"><span>View all</span><span data-ui-icon="arrow"></span></a>
-                </div>
-                <section class="workspace-insight" id="registerActivityInsight" data-insight-title="Class registers today" data-insight-note="Status of scheduled classes for the current Philippine school day."></section>
-                <div id="adminRegisterChart" class="admin-register-chart admin-chart-empty">
-                  <div class="admin-register-donut">
-                    <div class="admin-register-total"><strong id="adminScheduledCount">—</strong><span id="adminRegisterChartMetric">scheduled</span></div>
-                  </div>
-                  <div class="admin-register-legend">
-                    <a class="admin-operations-item" data-register-status="finalized" href="/portal.html?view=classQrMonitor&amp;attendance=FINALIZED"><span class="admin-register-dot"></span><span>Finalized</span><strong id="adminFinalizedCount" data-register-count="finalized">—</strong></a>
-                    <a class="admin-operations-item" data-register-status="pending" href="/portal.html?view=classQrMonitor&amp;attendance=PENDING"><span class="admin-register-dot"></span><span>Needs review</span><strong data-register-count="pending">—</strong></a>
-                    <a class="admin-operations-item" data-register-status="upcoming" href="/portal.html?view=classQrMonitor&amp;attendance=NOT_DUE"><span class="admin-register-dot"></span><span>Upcoming or in progress</span><strong id="adminNotDueCount" data-register-count="upcoming">—</strong></a>
-                  </div>
-                </div>
-              </section>
               <section class="admin-operations-section" aria-labelledby="adminFollowupHeading">
                 <div class="admin-queue-heading">
                   <h3 id="adminFollowupHeading">Review queue</h3>
@@ -1125,6 +1108,20 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                   </a>
                 </div>
                 <p id="adminReviewEmpty" role="status" hidden>No verified items need review.</p>
+              </section>
+              <section class="admin-operations-section admin-register-section" aria-labelledby="adminClassHeading">
+                <div class="admin-register-heading">
+                  <div><h3 id="adminClassHeading">Class registers</h3><p id="adminClassSummary" role="status">Checking today’s registers…</p></div>
+                  <a class="admin-register-all admin-operations-item" href="/portal.html?view=classQrMonitor&amp;attendance=SCHEDULED" aria-label="View all scheduled registers"><span>View all</span><span data-ui-icon="arrow"></span></a>
+                </div>
+                <div id="adminRegisterChart" class="admin-register-chart admin-chart-empty">
+                  <div class="admin-register-total"><strong id="adminScheduledCount">—</strong><span id="adminRegisterChartMetric">Scheduled classes</span></div>
+                  <div class="admin-register-legend">
+                    <a class="admin-operations-item" data-register-status="finalized" href="/portal.html?view=classQrMonitor&amp;attendance=FINALIZED"><span>Finalized</span><strong id="adminFinalizedCount" data-register-count="finalized">—</strong><span class="admin-register-progress" aria-hidden="true"><span></span></span></a>
+                    <a class="admin-operations-item" data-register-status="pending" href="/portal.html?view=classQrMonitor&amp;attendance=PENDING"><span>Needs review</span><strong data-register-count="pending">—</strong><span class="admin-register-progress" aria-hidden="true"><span></span></span></a>
+                    <a class="admin-operations-item" data-register-status="upcoming" href="/portal.html?view=classQrMonitor&amp;attendance=NOT_DUE"><span>Upcoming or in progress</span><strong id="adminNotDueCount" data-register-count="upcoming">—</strong><span class="admin-register-progress" aria-hidden="true"><span></span></span></a>
+                  </div>
+                </div>
               </section>
               <div class="admin-operations-enrollment">
                 <a class="admin-operations-item" id="adminEnrollmentLink" href="/portal.html?view=academic&amp;status=ENROLLED">
@@ -1500,20 +1497,27 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 
           <section id="classAttendanceView" class="view-panel" hidden>
             <div id="manualFolio" class="manual-folio" hidden>
- <header class="manual-head"><div><h2>Class Attendance</h2><p>Interactive class register · flip a card to record attendance. Your entries save on this device and sync to school records when connected.</p></div>
+ <header class="manual-head" aria-label="Class and date">
  <div class="manual-controls"><label>Class / Subject<select id="mfPeriod" aria-label="Choose assigned class"></select></label><label>Attendance date<input id="mfDate" type="date" aria-label="Attendance date"></label></div></header>
+ <div class="register-workbench">
+ <aside class="register-summary" aria-labelledby="mfSummaryTitle"><div class="register-summary-header"><div><h3 id="mfSummaryTitle">Session summary</h3><p id="mfSummaryCoverage" role="status"></p></div></div>
+ <ul id="mfStats" class="register-chart" aria-label="Attendance marks"></ul></aside>
+ <div class="register-work">
  <div id="mfSyncStrip" class="manual-sync-strip" aria-live="polite">
    <div class="manual-sync-left"><span id="mfSyncPill" class="manual-sync-pill" data-state="local">Saved on device</span>
    <span id="mfSyncExplanation" class="manual-sync-description">Your draft is on this device; the school server has not yet confirmed changes.</span></div>
    <button type="button" id="mfOpenSyncCenter" class="asc-secondary">Open Sync Center</button>
  </div>
- <div id="mfStats" class="manual-stats" aria-live="polite"></div>
  <div class="manual-roster-options"><label for="mfRosterView">Register view <select id="mfRosterView" aria-label="Attendance learner ordering"><option value="grouped">Grouped by sex</option><option value="alphabetical">Alphabetical list</option></select></label><span id="mfSexSummary" aria-live="polite">Learner counts loading…</span></div>
  <nav class="manual-tabs" aria-label="Attendance sections"><button type="button" data-mf-tab="sheet" aria-selected="true">Attendance Sheet</button><button type="button" data-mf-tab="daily" aria-selected="false">Daily View</button><button type="button" data-mf-tab="record" aria-selected="false">Class Record</button><button type="button" data-mf-tab="history" aria-selected="false">Attendance History</button><button type="button" data-mf-tab="notes" aria-selected="false">Notes</button></nav>
  <div class="manual-book" id="mfBook">
- <section class="manual-page" id="mfSheet"><div class="manual-page-header"><div><h3>Interactive attendance sheet</h3><p>Choose one status per learner. Entries are saved automatically on this device.</p></div></div>
- <div class="manual-toolbar"><label><input id="mfSelectAll" type="checkbox"> Select all learners</label><strong id="mfSelectedCount" aria-live="polite">0 selected</strong><span>Select individual learners or the whole class before applying a batch mark.</span></div>
- <div class="manual-table-wrap" role="region" aria-label="Scrollable learner attendance register" tabindex="0"><table class="manual-table"><thead><tr><th></th><th>Student Name</th><th>Attendance</th><th>Late / Excused</th><th>Notes</th></tr></thead><tbody id="mfRows"></tbody></table></div>
+ <section class="manual-page" id="mfSheet"><div class="manual-page-header"><div><h3>Learner register</h3><p>Marks are drafted on this device as you work.</p></div></div>
+ <div class="register-filters">
+  <label for="mfLearnerSearch">Find a learner<input id="mfLearnerSearch" type="search" placeholder="Search name or student ID" autocomplete="off"></label>
+  <label for="mfMarkFilter">Attendance status<select id="mfMarkFilter"><option value="">All statuses</option><option value="UNMARKED">Unmarked</option><option value="PRESENT">Present</option><option value="LATE">Late</option><option value="ABSENT">Absent</option><option value="EXCUSED">Excused</option></select></label>
+ </div>
+ <div class="manual-toolbar"><label><input id="mfSelectAll" type="checkbox"> Select all shown</label><strong id="mfSelectedCount" role="status">0 selected</strong></div>
+ <div class="register-learner-grid" id="mfRows" aria-label="Learner attendance"></div>
  <div class="manual-quick" aria-label="Batch attendance"><button type="button" class="manual-btn" data-batch="PRESENT">✓ Selected Present</button><button type="button" class="manual-btn" data-batch="LATE">◷ Selected Late</button><button type="button" class="manual-btn" data-batch="ABSENT">✕ Selected Absent</button><button type="button" class="manual-btn" data-batch="EXCUSED">! Selected Excused</button></div></section>
  <section class="manual-page" id="mfRight"><div class="manual-page-header"><h3>Attendance Details</h3><span class="manual-sync-note">Daily summary</span></div><div id="mfDetails"></div><div id="mfTeacherNotesWrap"><label for="mfTeacherNotes"><strong>Dated teacher notes</strong></label>
 <textarea id="mfTeacherNotes" maxlength="2000" placeholder="Teacher observations, reasons for absence, paper-sheet remarks…"></textarea>
@@ -1522,7 +1526,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <div id="mfNotesList" class="manual-notes-list" aria-live="polite"></div></div></section>
  <section class="manual-page" id="mfRecord" hidden></section>
  </div><div class="manual-bottom" id="classRegisterActions"><span id="mfFeedback" class="manual-sync-note" role="status" aria-live="polite">Offline-ready attendance. Unsynced marks stay on this device.</span><div class="manual-controls"><button type="button" class="manual-btn primary" id="mfSync" title="Save attendance to school records when online; queue securely when offline">▣ Save Attendance</button><button type="button" class="manual-btn" id="mfFinalize" title="Verify complete attendance and sign off the daily register">✓ Finalize Day</button><span id="mfFinalizationState" class="manual-sync-note" role="status"></span></div></div>
- </div>
+ </div></div></div>
             <div id="mfHistoryPanel" class="surface-card section-card" hidden>
 <nav class="manual-history-tabs" aria-label="Attendance history sources"><button type="button" data-mf-history="manual" aria-selected="true">Manual records</button><button type="button" data-mf-history="qr" aria-selected="false">QR records</button><button type="button" data-mf-history="conflicts" aria-selected="false">Conflict review</button></nav><div class="manual-history-folio" id="mfManualHistoryPanel">
 <div class="manual-history-toolbar"><div><h3>Manual Attendance History</h3><p>Dated, teacher-confirmed manual marks. Flip through 10 entries at a time.</p></div>
@@ -3008,7 +3012,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/classroom-live-activities.js?v=7" defer></script>
   <script src="/classroom-toolkit.js?v=8" defer></script>
   <script src="/workspace-policy.js?v=4" defer></script>
-  <script src="/portal.js?v=290" defer></script>
+  <script src="/portal.js?v=291" defer></script>
   <script src="/class-qr-monitor.js?v=6" defer></script>
   <script src="/schedule-list-filters.js?v=4" defer></script>
   <script src="/staff-lunch-ui.js?v=11" defer></script>
@@ -3037,7 +3041,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/platform-plans-ui.js?v=9" defer></script>
   <script src="/platform-school-health.js?v=2" defer></script>
   <script src="/planner.js?v=5" defer></script>
-  <script src="/manual-folio.js?v=22" defer></script>
+  <script src="/manual-folio.js?v=23" defer></script>
   <script src="/student-portal-accounts.js?v=11" defer></script>
   <script src="/account-directory.js?v=2" defer></script>
   <script src="/guardian-ui.js?v=8" defer></script>
@@ -3064,7 +3068,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/attendigo-help-topics.js?v=20" defer></script>
   <script src="/attendigo-help-guide.js?v=16" defer></script>
   <script src="/platform-help-center.js?v=2" defer></script>
-<script defer src="/school-memo-banner.js?v=13"></script>
+<script defer src="/school-memo-banner.js?v=14"></script>
 <script defer src="/document-branding.js?v=2"></script>
 <script defer src="/locator-template-library.js?v=2"></script>
 <script defer src="/locator-table-suggest.js?v=2"></script>
