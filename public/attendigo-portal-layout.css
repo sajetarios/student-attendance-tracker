@@ -6,7 +6,6 @@
     --portal-ink: var(--ag-reading, #16304c);
     --portal-line: var(--ag-border, #cbdce5);
     --portal-accent: var(--ap-primary, #135d78);
-    --portal-on-accent: var(--ap-primary-ink, #fff);
     --portal-radius: 18px;
     --portal-gutter: clamp(14px, 3vw, 36px);
   }
@@ -140,6 +139,12 @@
     padding-block-end: 12px;
     border-block-end: 1px solid var(--portal-line);
   }
+
+  #main .principal-content > .hero {
+    background: radial-gradient(ellipse at top right, color-mix(in srgb, var(--portal-accent) 14%, transparent), transparent 68%), var(--portal-panel);
+  }
+
+  #main .principal-content > .hero::after { content: none; }
 
   #main .principal-content > .hero :is(.eyebrow, .hero-meta, .hero-right span, .hero-right small) {
     color: var(--portal-ink);

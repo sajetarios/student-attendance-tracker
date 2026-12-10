@@ -34,7 +34,9 @@ async function checkPrincipalHeaderGeometry(engine,engineName){
   assert.ok(start>=0&&controlsEnd>start&&navStart>=0&&end>navStart,'actual principal report controls and navigation');
   const contentOpen=source.indexOf('<div class="principal-content">');
   assert.ok(navStart<end&&end<contentOpen&&contentOpen<start,'actual executive sidebar and content structure');
-  const markup=source.slice(navStart,end+6)+'<div class="principal-content">'+source.slice(start,controlsEnd+10)+'</div>';
+  const helpDock='<div data-help-dock></div>';
+  assert.ok(source.indexOf(helpDock)>contentOpen,'Help belongs inside the content column');
+  const markup=source.slice(navStart,end+6)+'<div class="principal-content">'+source.slice(start,controlsEnd+10)+helpDock+'</div>';
   for(const theme of ['light','dark']){
    for(const width of [320,390,768,820,1024,1194,1366,1440]){
     const touch=width<=1366;
@@ -53,7 +55,7 @@ async function checkPrincipalHeaderGeometry(engine,engineName){
       const fields=[...document.querySelectorAll('.controls input,.controls select'),...document.querySelectorAll('.principal-menu-label select')].map(e=>({id:e.id,control:rect(e),label:rect(e.closest('label'))}));
       const get=sel=>rect(document.querySelector(sel));
       const tabs=[...document.querySelectorAll('.principal-main-tabs button')].map(rect);
-      return {fields,tabs,refresh:get('#refreshDashboard'),filters:get('.controls'),navigation:get('.principal-navigation'),secondary:get('.principal-navigation-secondary'),mainTabs:get('.principal-main-tabs'),overflow:document.documentElement.scrollWidth>innerWidth+1};
+      return {fields,tabs,refresh:get('#refreshDashboard'),filters:get('.controls'),content:get('.principal-content'),navigation:get('.principal-navigation'),secondary:get('.principal-navigation-secondary'),mainTabs:get('.principal-main-tabs'),overflow:document.documentElement.scrollWidth>innerWidth+1};
      });
      const detail=engineName+' '+theme+' '+width+'px '+JSON.stringify(result);
      const inside=(a,b)=>a.x>=b.x-1&&a.x+a.width<=b.x+b.width+1&&a.y>=b.y-1&&a.y+a.height<=b.y+b.height+1;
@@ -67,6 +69,10 @@ async function checkPrincipalHeaderGeometry(engine,engineName){
       for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++)assert.ok(!overlap(list[i],list[j]),detail);
      }
      assert.ok(!overlap(result.mainTabs,result.secondary),detail);
+     if(width>=1280){
+      assert.ok(result.content.x>=result.navigation.x+result.navigation.width,detail);
+      assert.ok(Math.abs(result.content.y-result.navigation.y)<=1,detail);
+     }
      assert.ok(!result.overflow,detail);
     }finally{await page.close();}
    }

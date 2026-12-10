@@ -36,7 +36,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <script src="/school-weather-widget.js?v=4" defer></script>
 <link rel="stylesheet" href="/attendigo-metric-icons.css?v=1">
 <link rel="stylesheet" href="/attendigo-help.css?v=9">
-<link rel="stylesheet" href="/attendigo-portal-layout.css?v=1">
+<link rel="stylesheet" href="/attendigo-portal-layout.css?v=2">
 </head>
 <body>
 <a class="skip" href="#main">Skip to school overview</a>
@@ -99,7 +99,6 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
     </div>
    </div>
   </nav>
-  <div data-help-dock></div>
   <div class="principal-content">
   
   <section class="hero">
@@ -126,6 +125,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
    <label>Trend period <select id="periodFilter"><option value="7">Last 7 calendar days</option><option value="14">Last 14 calendar days</option><option value="30">Last 30 calendar days</option></select></label>
    <button id="refreshDashboard" type="button" class="refresh-button"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 7v5h-5 M4 17v-5h5 M5 9a8 8 0 0 1 13-4l2 3 M4 16l2 3a8 8 0 0 0 13-4"/></svg><span>Refresh</span></button>
   </section>
+  <div data-help-dock></div>
   <p id="feedback" class="feedback" role="status" aria-live="polite">Loading verified school records…</p>
 
 

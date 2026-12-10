@@ -712,7 +712,6 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       $('smsNav').hidden = !enabled;
       $('smsNav').setAttribute('aria-hidden', String(!enabled));
     }
-    if (admin) updateSmsAccessNotice();
     // A group hidden while SMS was restricted must become visible again when re-enabled.
     for (const group of ['operations', 'settings']) {
       const container = $(group + 'NavGroup');
@@ -998,6 +997,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       relocate('form48ReportsNav', 'reports');
       relocate('cloudSyncNav', 'settings');
       relocate('smsNav', 'settings');
+      updateSmsAccessNotice();
       relocate('schoolBrandingNav', 'settings');
       const personalLabel = $('personalAttendanceNavGroup')?.querySelector('.nav-label');
       if (personalLabel) personalLabel.textContent = 'My Account';
