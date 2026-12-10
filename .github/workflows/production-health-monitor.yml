@@ -31,11 +31,18 @@ jobs:
         with:
           node-version: '22'
       - name: Check production health, authorization and deployed worker bytes
+        id: production
         env:
           ATTENDIGO_RENDER_READ_TOKEN: ${{ secrets.ATTENDIGO_RENDER_READ_TOKEN }}
         run: |
           release_commit=$(git -C production-release rev-parse HEAD)
           node scripts/check-production-health.js production-release/public/sw.js "$release_commit"
+
+      - name: Record verified rollout still in progress
+        if: steps.production.outputs.release_status == 'DEPLOYMENT_IN_PROGRESS'
+        run: |
+          echo "::notice::Render still reports the expected deployment in progress. All completed health and authorization probes passed."
+          echo "Render reports the exact deployment still in progress. The health alert status awaits worker parity." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Open or update actionable ops-alert issue on failure
         if: failure()
@@ -64,7 +71,7 @@ jobs:
             }
 
       - name: Auto-resolve open production health alert on recovery
-        if: success()
+        if: success() && steps.production.outputs.release_status == 'HEALTHY'
         uses: actions/github-script@v7
         with:
           script: |

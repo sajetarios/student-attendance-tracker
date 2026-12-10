@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { readFile } = require('node:fs/promises');
+const { appendFile, readFile } = require('node:fs/promises');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const productionOrigin = 'https://attendigo.tech';
@@ -103,9 +103,8 @@ async function checkProduction({
       await sleep(retryDelayMs);
       continue;
     }
-    throw new Error(rollout
-      ? 'Render has not finished deploying the expected revision within the monitoring window.'
-      : 'The production worker differs from the expected revision after release verification.');
+    if (rollout) return { status, commit, expectedCache, observedCache };
+    throw new Error('The production worker differs from the expected revision after release verification.');
   }
 }
 
@@ -117,6 +116,9 @@ async function main() {
     commit,
     token: process.env.ATTENDIGO_RENDER_READ_TOKEN
   });
+  if (process.env.GITHUB_OUTPUT) {
+    await appendFile(process.env.GITHUB_OUTPUT, 'release_status=' + result.status + '\n');
+  }
   console.log(JSON.stringify(result));
 }
 

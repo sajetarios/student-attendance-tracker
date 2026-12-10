@@ -70,12 +70,18 @@ test('authorization regression fails before evaluating rollout status', async ()
   assert.equal(fixture.sleeps(), 0);
 });
 
-test('bounded verification fails when unconfirmed skew or a rollout persists', async () => {
-  for (const token of [undefined, 'test-only']) {
-    const fixture = monitorFixture({ workers: [previousWorker, previousWorker] });
-    fixture.check.token = token;
-    await assert.rejects(checkProduction(fixture.check), token ? /has not finished deploying/ : /production worker differs/);
-    assert.deepEqual(fixture.phases, Array(2).fill(token ? 'DEPLOYMENT_IN_PROGRESS' : 'RELEASE_CONVERGENCE_UNCONFIRMED'));
-    assert.equal(fixture.sleeps(), 1);
-  }
+test('bounded verification fails when unconfirmed skew persists', async () => {
+  const fixture = monitorFixture({ workers: [previousWorker, previousWorker] });
+  fixture.check.token = undefined;
+  await assert.rejects(checkProduction(fixture.check), /production worker differs/);
+  assert.deepEqual(fixture.phases, Array(2).fill('RELEASE_CONVERGENCE_UNCONFIRMED'));
+  assert.equal(fixture.sleeps(), 1);
+});
+
+test('a verified rollout can outlast the monitoring window without earning a healthy result', async () => {
+  const fixture = monitorFixture({ workers: [previousWorker, previousWorker] });
+  const observed = await checkProduction(fixture.check);
+  assert.equal(observed.status, 'DEPLOYMENT_IN_PROGRESS');
+  assert.deepEqual(fixture.phases, Array(2).fill('DEPLOYMENT_IN_PROGRESS'));
+  assert.equal(fixture.sleeps(), 1);
 });
