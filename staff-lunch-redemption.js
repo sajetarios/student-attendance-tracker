@@ -295,6 +295,8 @@ async function redeemBatch(pool, schoolId, batch) {
 function createLunchRedemption(pool) {
   return createDatabaseBatchQueue({
     pool, batchSize, maxQueued, delayMs: batchDelayMs,
+    // Leave pool capacity for session validation during a burst of redemptions.
+    reservedConnections: 1,
     groupKey: request => request.schoolId,
     memberKey: request => request.schoolId + ':' + request.userId,
     async execute(batch) {
