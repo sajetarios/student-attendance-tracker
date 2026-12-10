@@ -1,6 +1,10 @@
 name: Department lunch QR security (isolated PostgreSQL)
 on:
   workflow_call:
+    inputs:
+      max_fresh_p95_ms:
+        type: number
+        default: 0
   pull_request:
     branches: [fix/render-login-landing]
     paths:
@@ -75,8 +79,11 @@ jobs:
         env:
           ATTENDIGO_LUNCH_TEST_POOL_MAX: 4
           ATTENDIGO_LUNCH_TEST_BACKLOG: 2048
+          ATTENDIGO_LUNCH_MAX_FRESH_P95_MS: ${{ inputs.max_fresh_p95_ms || 0 }}
         run: |
+          result=0
           for trial in 1 2 3; do
             echo "Lunch QR latency trial $trial"
-            node tests/department-lunch-scale-postgres.cjs || exit
+            node tests/department-lunch-scale-postgres.cjs || result=$?
           done
+          exit "$result"

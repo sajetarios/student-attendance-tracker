@@ -221,6 +221,8 @@ async function main(){
   assert.equal((await post('/api/staff-attendance/lunch/redeem',verifiedQr,sameSchoolOther.token)).status,403,'Same-school cross-department scan blocked');
   const invalid=await post('/api/staff-attendance/lunch/redeem',{...qr,token:crypto.randomBytes(32).toString('base64url')},teacher.token);
   assert.equal(invalid.status,403,'Forged token must be rejected');
+  await pool.query(`UPDATE staff_attendance_challenges SET challenge_hash=upper(challenge_hash)
+    WHERE school_id=$1 AND challenge_id=$2`,[a.school,qr.challengeId]);
 
   // Another reader cannot block redemptions. The per-staff lock still serializes duplicates.
   const reader=await pool.connect();

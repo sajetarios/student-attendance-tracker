@@ -19,20 +19,44 @@ assert.ok(Number.isInteger(poolMax)&&poolMax>0,'Provide a positive pool size');
 const departmentCounts=(process.env.ATTENDIGO_LUNCH_TEST_DEPARTMENT_COUNTS||'10,50,100').split(',').map(Number);
 assert.ok(departmentCounts.every(count=>Number.isInteger(count)&&count>=3&&count<=100),
  'Provide between 3 and 100 departments per disposable trial');
+const maxFreshP95=Number(process.env.ATTENDIGO_LUNCH_MAX_FRESH_P95_MS||0);
+assert.ok(Number.isInteger(maxFreshP95)&&maxFreshP95>=0&&(!maxFreshP95||departmentCounts.includes(100)),
+ 'The latency budget requires a 1,000-connection trial and a positive millisecond threshold');
 const listenBacklog=Number(process.env.ATTENDIGO_LUNCH_TEST_BACKLOG||511);
 assert.ok(Number.isInteger(listenBacklog)&&listenBacklog>0,'Provide a positive listen backlog');
 const pool=new Pool({connectionString:dbUrl,max:poolMax,connectionTimeoutMillis:30000});
 const position=(lat=9,lon=125)=>({latitude:lat,longitude:lon,accuracyMeters:10,capturedAt:Date.now()});
 const sharedDriver=process.env.ATTENDIGO_LUNCH_TEST_SHARED_DRIVER==='1';
+const fetchDriver=sharedDriver||process.env.ATTENDIGO_LUNCH_TEST_FETCH_DRIVER==='1';
 async function submitCold(origin,scans){
  if(sharedDriver)return submit(origin,scans);
- const client=fork(require.resolve('./department-lunch-scale-driver.cjs'));
- return new Promise((resolve,reject)=>{
-  client.once('error',reject);
-  client.once('exit',code=>reject(new Error('Cold Lunch QR client exited before returning results ('+code+')')));
-  client.once('message',({results,error})=>error?reject(new Error(error)):resolve(results));
-  client.send({origin,scans},error=>{if(error){client.kill();reject(error);}});
- });
+ const workerCount=fetchDriver?1:4;
+ const shards=Array.from({length:workerCount},()=>[]);
+ scans.forEach((scan,index)=>shards[index%workerCount].push(scan));
+ const workers=shards.map(()=>fork(require.resolve('./department-lunch-scale-driver.cjs')));
+ const ready=workers.map(()=>Promise.withResolvers());
+ const results=workers.map((client,index)=>new Promise((resolve,reject)=>{
+  const failed=error=>{ready[index].reject(error);reject(error);};
+  client.once('error',failed);
+  client.once('exit',code=>failed(new Error('Cold Lunch QR client exited ('+code+')')));
+  client.on('message',message=>{
+   if(message.ready)ready[index].resolve();
+   else if(message.error)failed(new Error(message.error));
+   else resolve(message.results);
+  });
+  client.send({origin,scans:shards[index],http:!fetchDriver},error=>{if(error)failed(error);});
+ }));
+ const allResults=Promise.all(results);
+ try{
+  await Promise.race([allResults,Promise.all(ready.map(state=>state.promise))]);
+  const startAt=Date.now()+50;
+  workers.forEach(client=>client.send({startAt}));
+  const completed=await allResults;
+  return scans.map((_,index)=>completed[index%workerCount][Math.floor(index/workerCount)]);
+ }catch(error){
+  workers.forEach(client=>client.kill());
+  throw error;
+ }
 }
 function stats(values){
  const a=[...values].sort((x,y)=>x-y);
@@ -131,8 +155,15 @@ async function main(){
    const recordKeys=records=>new Set(records.map(record=>JSON.stringify(record)));
    assert.deepEqual(recordKeys(ledger),recordKeys(expected),
     'The committed event, redemption, and audit must belong to each acknowledged scan');
-   console.log(JSON.stringify({departments:count,poolMax,listenBacklog,driver:sharedDriver?'shared':'separate',peakPoolWaiters,coldConnections,concurrentRedemptions:count*10,verified,committed,
-    duplicateVerifiedSlots:duplicates.rows[0].n,issuanceLatency:stats(issued.map(x=>x.ms)),redemptionLatency:stats(results.map(x=>x.ms))}));
+   const started=results.map(result=>result.startedAt);
+   const launchSpreadMs=Math.round(Math.max(...started)-Math.min(...started));
+   const redemptionLatency=stats(results.map(x=>x.ms));
+   console.log(JSON.stringify({departments:count,poolMax,listenBacklog,driver:sharedDriver?'shared-fetch':fetchDriver?'separate-fetch':'four-http-clients',launchSpreadMs,peakPoolWaiters,coldConnections,concurrentRedemptions:count*10,verified,committed,
+    duplicateVerifiedSlots:duplicates.rows[0].n,issuanceLatency:stats(issued.map(x=>x.ms)),redemptionLatency}));
+   if(count===100&&maxFreshP95){
+    assert.ok(redemptionLatency.p95Ms<maxFreshP95,
+     `Cold Lunch QR p95 was ${redemptionLatency.p95Ms} ms. Release requires less than ${maxFreshP95} ms.`);
+   }
   }
  }finally{await close(server);await pool.end();}
 }

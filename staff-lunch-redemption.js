@@ -10,6 +10,7 @@ const { localTime, officialScheduleDecisions, withinWindow } = require('./staff-
 const { partialDutySlotAllowed } = require('./staff-leave-sessions');
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const sha256Hex = /^[0-9a-f]{64}$/i;
 const batchSize = 128;
 const batchDelayMs = 28;
 const maxQueued = 2048;
@@ -22,22 +23,15 @@ const duplicate = alreadyRecorded => failure(409, alreadyRecorded
   ? 'This lunch DTR slot has already been recorded.'
   : 'Your lunch scan is pending review. Contact your Department Head.', { alreadyRecorded });
 
-async function lockStaff(client, slotKeys, leaveKeys) {
-  // Drain all slot locks before taking any leave locks. The policy read is a
-  // separate statement so its snapshot includes changes committed by a holder.
-  await client.query(`WITH slots AS MATERIALIZED (
-      SELECT pg_advisory_xact_lock(lock_id)
-      FROM (SELECT DISTINCT hashtext(key) AS lock_id FROM unnest($1::text[]) AS keys(key)) locks
-      ORDER BY lock_id
-    )
-    SELECT pg_advisory_xact_lock(lock_id)
-    FROM (SELECT DISTINCT hashtext(key) AS lock_id FROM unnest($2::text[]) AS keys(key)) locks
-    WHERE (SELECT count(*) FROM slots) > 0
-    ORDER BY lock_id`, [slotKeys, leaveKeys]);
-}
-
-async function lockChallenges(client, schoolId, ids) {
-  const { rows } = await client.query(`SELECT c.challenge_id,c.dtr_slot,c.school_date::text AS school_date,c.challenge_hash,
+async function lockRedemptionBatch(client, schoolId, batch) {
+  const ids = [...new Set(batch.map(request => request.challengeId))];
+  const scans = batch.map(({ userId, challengeId, departmentId, challengeHash }) => ({
+    user_id: userId, challenge_id: challengeId, department_id: departmentId, challenge_hash: challengeHash
+  }));
+  // Acquire challenge, slot, and leave locks in that order. The following
+  // policy query must start a new statement so it sees a concurrent commit.
+  const { rows } = await client.query(`WITH challenges AS MATERIALIZED (
+    SELECT c.challenge_id,c.dtr_slot,c.school_date::text AS school_date,c.challenge_hash,
       c.issued_at,c.expires_at,c.presenter_user_id,c.department_id,p.role AS presenter_role,
       clock_timestamp() AS server_now,
       to_char(clock_timestamp() AT TIME ZONE 'Asia/Manila','YYYY-MM-DD') AS server_today,
@@ -53,7 +47,27 @@ async function lockChallenges(client, schoolId, ids) {
     WHERE c.school_id=$1 AND c.challenge_id=ANY($2::uuid[])
       AND c.issued_at<=NOW() AND c.expires_at>NOW()-INTERVAL '90 seconds' AND c.revoked_at IS NULL
     ORDER BY c.challenge_id
-    FOR SHARE OF c`, [schoolId, ids]);
+    FOR SHARE OF c
+  ), eligible AS MATERIALIZED (
+    SELECT scan.user_id,c.school_date,c.dtr_slot
+    FROM jsonb_to_recordset($3::jsonb) AS scan(user_id uuid,challenge_id uuid,department_id uuid,challenge_hash text)
+    JOIN challenges c USING (challenge_id)
+    WHERE c.department_id=scan.department_id AND lower(c.challenge_hash)=scan.challenge_hash
+      AND c.presenter_role='TEACHER' AND c.presenter_assigned
+  ), slots AS MATERIALIZED (
+    SELECT pg_advisory_xact_lock(lock_id)
+    FROM (SELECT DISTINCT hashtext($1::text||':lunch:'||user_id||':'||school_date||':'||dtr_slot) AS lock_id
+      FROM eligible) locks
+    WHERE (SELECT count(*) FROM challenges) > 0
+    ORDER BY lock_id
+  ), leave_locks AS MATERIALIZED (
+    SELECT pg_advisory_xact_lock(lock_id)
+    FROM (SELECT DISTINCT hashtext($1::text||':leave:'||user_id) AS lock_id FROM eligible) locks
+    WHERE (SELECT count(*) FROM slots) > 0
+    ORDER BY lock_id
+  )
+  SELECT challenges.*, (SELECT count(*) FROM leave_locks) AS locks_taken FROM challenges`,
+  [schoolId, ids, JSON.stringify(scans)]);
   return new Map(rows.map(row => [row.challenge_id, row]));
 }
 
@@ -65,8 +79,9 @@ function challengeDenial(request, challenge) {
   if (challenge.school_date !== challenge.server_today || !Number.isFinite(now) ||
       !Number.isFinite(issued) || !Number.isFinite(end) || end <= issued ||
       end - issued > 5 * 60_000 || now < issued || now >= end + 90_000) return expired();
+  if (!sha256Hex.test(challenge.challenge_hash)) return failure(403, 'Invalid lunch QR.');
   const expected = Buffer.from(challenge.challenge_hash, 'hex');
-  const received = Buffer.from(hashLunchChallenge(request.token), 'hex');
+  const received = Buffer.from(request.challengeHash, 'hex');
   if (expected.length !== 32 || !timingSafeEqual(expected, received)) return failure(403, 'Invalid lunch QR.');
   if (challenge.presenter_role !== 'TEACHER') return presenterUnavailable();
   if (!request.departmentId || challenge.department_id !== request.departmentId) {
@@ -178,9 +193,10 @@ async function redeemBatch(pool, schoolId, batch) {
   try {
     client = await pool.connect();
     await client.query('BEGIN');
-    const challenges = await lockChallenges(client, schoolId, [...new Set(batch.map(request => request.challengeId))]);
+    const hashed = batch.map(request => ({ ...request, challengeHash: hashLunchChallenge(request.token) }));
+    const challenges = await lockRedemptionBatch(client, schoolId, hashed);
     const allowed = [];
-    for (const request of batch) {
+    for (const request of hashed) {
       const challenge = challenges.get(request.challengeId);
       const denial = challengeDenial(request, challenge);
       if (denial) results.set(request.userId, denial);
@@ -191,9 +207,6 @@ async function redeemBatch(pool, schoolId, batch) {
       return results;
     }
 
-    await lockStaff(client,
-      allowed.map(({ request, challenge }) => schoolId + ':lunch:' + request.userId + ':' + challenge.school_date + ':' + challenge.dtr_slot),
-      allowed.map(({ request }) => schoolId + ':leave:' + request.userId));
     const context = await readScanContext(client, schoolId, allowed.map(({ request, challenge }) => ({
       user_id: request.userId, school_date: challenge.school_date, slot: challenge.dtr_slot,
       challenge_id: request.challengeId, department_id: challenge.department_id

@@ -75,7 +75,7 @@ function redemptionFixture({role='TEACHER',school='school-a',tokenValid=true,dup
   if(poolUnavailable)throw new Error('Connection pool unavailable');
   return {async query(sql,params){
   queries.push({sql,params});
-  if(sql.startsWith('SELECT c.challenge_id,c.dtr_slot'))return {rowCount:expired?0:1,rows:expired?[]:[{
+  if(sql.startsWith('WITH challenges AS MATERIALIZED'))return {rowCount:expired?0:1,rows:expired?[]:[{
    challenge_id:challengeId,dtr_slot:'AM_OUT',school_date:manilaDate(),challenge_hash:challenge.challengeHash,
    issued_at:challenge.issuedAt,expires_at:challenge.expiresAt,revoked_at:null,
    server_now:new Date(),server_today:manilaDate(),presenter_assigned:true,

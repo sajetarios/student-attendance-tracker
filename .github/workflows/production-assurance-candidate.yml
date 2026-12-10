@@ -30,6 +30,8 @@ jobs:
     uses: ./.github/workflows/missing-scan-checks.yml
   lunch-security:
     uses: ./.github/workflows/secure-department-lunch-ci.yml
+    with:
+      max_fresh_p95_ms: 500
   department-head:
     uses: ./.github/workflows/department-head-ci.yml
   principal:
