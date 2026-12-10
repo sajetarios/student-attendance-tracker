@@ -10,6 +10,10 @@ on:
         type: choice
         options:
           - 'true'
+      production_audit_only:
+        description: 'Check live production database and hosting metadata without creating an archive'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,7 +24,7 @@ concurrency:
 
 jobs:
   encrypted-legacy-archive:
-    if: github.ref == 'refs/heads/ops/legacy-render-archive-20261210'
+    if: github.ref == 'refs/heads/ops/legacy-render-archive-20261210' && !inputs.production_audit_only
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -143,3 +147,22 @@ jobs:
         env:
           SUPABASE_DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
         run: node scripts/reconcile-legacy-render-archive.cjs
+
+  audit-production:
+    if: github.ref == 'refs/heads/ops/legacy-render-archive-20261210' && inputs.production_audit_only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Inspect Supabase protections and Render runtime metadata (read only)
+        env:
+          SUPABASE_DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
+          ATTENDIGO_RENDER_READ_TOKEN: ${{ secrets.ATTENDIGO_RENDER_READ_TOKEN }}
+        run: node scripts/audit-production-database.cjs
