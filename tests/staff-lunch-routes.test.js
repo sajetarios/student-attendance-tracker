@@ -148,14 +148,19 @@ test('redemption acknowledges no scan when commit fails',async()=>{
  assert.deepEqual(f.queries.slice(-2).map(q=>q.sql),['COMMIT','ROLLBACK']);
 });
 
-test('database insert rechecks challenge validity against database clock to prevent expiry race',async()=>{
+test('redemption validates and locks the challenge until the ledger write commits',async()=>{
  const f=redemptionFixture(),res=await execute(f);
  assert.equal(res.code,201);
- const insert=f.queries.find(q=>q.sql.includes('INSERT INTO staff_attendance_events'));
- assert.match(insert.sql,/WHERE EXISTS \(/);
- assert.match(insert.sql,/c.school_id=\$1 AND c.challenge_id=i.challenge_id/);
- assert.match(insert.sql,/issued_at<=NOW\(\)/);
- assert.match(insert.sql,/expires_at>NOW\(\)-INTERVAL '90 seconds'/);
+ const lockIndex=f.queries.findIndex(q=>q.sql.startsWith('WITH challenges AS MATERIALIZED'));
+ const writeIndex=f.queries.findIndex(q=>q.sql.includes('INSERT INTO staff_attendance_events'));
+ const lock=f.queries[lockIndex],insert=f.queries[writeIndex];
+ assert.equal(f.queries[0].sql,'BEGIN');
+ assert.ok(lockIndex>0&&writeIndex>lockIndex);
+ assert.equal(f.queries.at(-1).sql,'COMMIT');
+ assert.match(lock.sql,/c.school_id=\$1 AND c.challenge_id=ANY\(\$2::uuid\[\]\)/);
+ assert.match(lock.sql,/issued_at<=NOW\(\)/);
+ assert.match(lock.sql,/expires_at>NOW\(\)-INTERVAL '90 seconds' AND c.revoked_at IS NULL/);
+ assert.match(lock.sql,/FOR SHARE OF c/);
  assert.match(insert.sql,/ON CONFLICT DO NOTHING/);
  assert.equal(JSON.parse(insert.params[1])[0].challenge_id,f.req.body.challengeId);
 });
