@@ -7,11 +7,26 @@ const { X509Certificate } = require('node:crypto');
 const { Pool } = require('pg');
 
 const PROJECT_REF = 'phnsdwinavsvhfuwltkw';
+const STAGING_RENDER_SERVICE = 'srv-dbvkgbu1egvs73aiivi0';
 const SESSION_POOLER_HOST = /^aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$/i;
 const SUPABASE_ROOT_CA_URL =
   'https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt';
 
-function inspectTarget(connectionString) {
+function approvedSupabasePrimaryProject(env = process.env) {
+  const stagingProject = env.ATTENDIGO_STAGING_SUPABASE_PROJECT_REF;
+  if (env.RENDER_SERVICE_ID === STAGING_RENDER_SERVICE) {
+    if (!/^[a-z0-9]{20}$/.test(stagingProject || '') || stagingProject === PROJECT_REF) {
+      throw new Error('Staging requires an explicitly approved, separate Supabase project.');
+    }
+    return stagingProject;
+  }
+  if (stagingProject !== undefined) {
+    throw new Error('The staging Supabase project is only allowed on the approved staging service.');
+  }
+  return PROJECT_REF;
+}
+
+function inspectTarget(connectionString, projectRef = PROJECT_REF) {
   if (typeof connectionString !== 'string' || !connectionString.trim()) {
     return { status: 'not_configured' };
   }
@@ -26,8 +41,8 @@ function inspectTarget(connectionString) {
   }
   const username = uri.username;
   const isPooler = SESSION_POOLER_HOST.test(uri.hostname) &&
-    username.endsWith('.' + PROJECT_REF);
-  const isDirect = uri.hostname === 'db.' + PROJECT_REF + '.supabase.co' &&
+    username.endsWith('.' + projectRef);
+  const isDirect = uri.hostname === 'db.' + projectRef + '.supabase.co' &&
     username.length > 0;
   if (!isPooler && !isDirect) return { status: 'invalid_target' };
   if (!uri.password) return { status: 'invalid_target' };
@@ -78,12 +93,13 @@ async function downloadOfficialRootCa() {
 }
 
 async function runSupabasePreflight({
-  connectionString = process.env.SUPABASE_DATABASE_URL,
+  env = process.env,
+  connectionString = env.SUPABASE_DATABASE_URL,
   PoolClass = Pool,
   logger = console,
   getRootCa = downloadOfficialRootCa
 } = {}) {
-  const target = inspectTarget(connectionString);
+  const target = inspectTarget(connectionString, connectionString ? approvedSupabasePrimaryProject(env) : undefined);
   if (target.status !== 'configured') {
     logger.warn('[Supabase preflight] ' + target.status);
     return { status: target.status };
@@ -145,4 +161,4 @@ async function runSupabasePreflight({
   }
 }
 
-module.exports = { inspectTarget, validateOfficialRootCa, downloadOfficialRootCa, runSupabasePreflight };
+module.exports = { approvedSupabasePrimaryProject, inspectTarget, validateOfficialRootCa, downloadOfficialRootCa, runSupabasePreflight };

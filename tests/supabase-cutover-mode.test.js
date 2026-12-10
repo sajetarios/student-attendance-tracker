@@ -40,3 +40,20 @@ test('Maintenance freeze blocks API writes and suppresses background mutation wo
   const worker = server.indexOf('startSmsWorker(pool)');
   assert(gate > 0 && gate < worker);
 });
+
+test('the approved staging service must select its own Supabase project', async () => {
+  const ca = '-----BEGIN CERTIFICATE-----\ntest certificate';
+  const ref = 'isolatedstaging12345';
+  const staging = {
+    ATTENDIGO_PRIMARY_DATABASE: 'supabase',
+    RENDER_SERVICE_ID: 'srv-dbvkgbu1egvs73aiivi0',
+    ATTENDIGO_STAGING_SUPABASE_PROJECT_REF: ref,
+    SUPABASE_DATABASE_URL: `postgres://postgres:fixture@db.${ref}.supabase.co/postgres`,
+    ATTENDIGO_VERIFIED_SUPABASE_ROOT_CA: ca
+  };
+  assert.deepEqual(configuredPrimaryPool(staging), await resolvePrimaryPoolOptions(staging, async () => ca));
+  assert.throws(() => configuredPrimaryPool({ ...staging, ATTENDIGO_STAGING_SUPABASE_PROJECT_REF: undefined }), /separate Supabase project/);
+  assert.throws(() => configuredPrimaryPool({ ...staging, ATTENDIGO_STAGING_SUPABASE_PROJECT_REF: PROJECT_REF }), /separate Supabase project/);
+  assert.throws(() => configuredPrimaryPool({ ...staging, SUPABASE_DATABASE_URL: `postgres://postgres:fixture@db.${PROJECT_REF}.supabase.co/postgres` }), /approved Attendigo project/);
+  assert.throws(() => configuredPrimaryPool({ ...staging, RENDER_SERVICE_ID: 'srv-dbq25k6k1f9s73dd36i0' }), /only allowed on the approved staging service/);
+});

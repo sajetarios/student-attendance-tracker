@@ -186,6 +186,11 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
   // authenticates independently and loads its account-scoped snapshot.
   const pendingSchoolContexts = new Map();
 
+  // Coalesce only overlapping requests with the same freshly authenticated
+  // identity and projection inputs. Never retain a completed snapshot.
+  const pendingSnapshots = new Map();
+  const pendingQrReceiptLookups = new Map();
+
   // Role-scoped minimum-necessary read-only offline snapshot for all seven school roles.
   app.get('/api/offline/snapshot', authenticateSchoolClient, async (req, res) => {
     res.set('Cache-Control', 'no-store, private');
@@ -194,7 +199,11 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
       return res.status(403).json({ error: 'This account is not eligible for offline snapshots.' });
     }
     const today = manilaDate();
-    try {
+    const { displayName, username, teacherDesignations, gradeLevel, section } = req.auth;
+    const projection = { displayName, username, teacherDesignations, gradeLevel, section };
+    const key = JSON.stringify([actor, today, projection]);
+
+    async function buildSnapshot(auth) {
       const audience = ['STUDENT', 'PARENT'].includes(actor.role) ? ['ALL_USERS'] : ['ALL_USERS', 'SCHOOL_STAFF'];
       const schoolContextSql = includeMemoranda =>
         `SELECT s.school_id AS "schoolId", s.school_code AS "schoolCode", s.school_name AS "schoolName",
@@ -248,7 +257,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         pendingSchoolContexts.set(contextKey, contextRequest);
       }
       const schoolContext = await contextRequest;
-      if (!schoolContext.rowCount) return res.status(403).json({ error: 'School account is inactive.' });
+      if (!schoolContext.rowCount) return null;
       const { calendarException, operatingDays, activeMemoranda = [], ...school } = schoolContext.rows[0];
       const todayWeekday = dayOfWeek(today);
       const opDayRow = operatingDays.find(d => Number(d.weekday) === todayWeekday);
@@ -487,7 +496,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
           [actor.schoolId, actor.accountId]
         ).catch(() => ({ rows: [] }));
         const adviserAssignments = adviserRes.rows;
-        const teacherDesignations = Array.isArray(req.auth.teacherDesignations) ? req.auth.teacherDesignations : [];
+        const teacherDesignations = Array.isArray(auth.teacherDesignations) ? auth.teacherDesignations : [];
         const canIncludeQrToken = teacherDesignations.includes('SUBJECT_TEACHER') || teacherDesignations.includes('CLASS_ADVISER');
 
         // Provision learner rosters for EVERY active assigned period AND every
@@ -773,7 +782,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
 
         const expectedKeys = [...sectionEntries.keys()];
         data.teacher = {
-          displayName: req.auth.displayName || req.auth.username || 'Teacher',
+          displayName: auth.displayName || auth.username || 'Teacher',
           teacherDesignations,
           adviserAssignments,
           periods: enrichedPeriods,
@@ -819,9 +828,9 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         );
         const profile = st.rows[0] || {
           studentId: actor.studentId,
-          fullName: req.auth.displayName || 'Learner',
-          gradeLevel: req.auth.gradeLevel || null,
-          section: req.auth.section || null
+          fullName: auth.displayName || 'Learner',
+          gradeLevel: auth.gradeLevel || null,
+          section: auth.section || null
         };
         const history = await pool.query(
           `SELECT e.event_id AS "eventId", e.attendance_scope AS scope, e.event_type AS "eventType",
@@ -878,7 +887,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         const { children, events } = parent.rows[0];
         const parseDate = types.getTypeParser(types.builtins.DATE);
         data.parent = {
-          displayName: req.auth.displayName || 'Parent',
+          displayName: auth.displayName || 'Parent',
           children,
           recentEvents: events.map(event => ({
             ...event,
@@ -989,7 +998,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
           }
         }
         data.departmentHead = {
-          displayName: req.auth.displayName || 'Department Head',
+          displayName: auth.displayName || 'Department Head',
           department: dept.rows[0] || null,
           staffCount: staff.rows.length,
           verifiedStaffToday: todayPresent.rows[0]?.count || 0,
@@ -1006,7 +1015,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
           [actor.schoolId, today]
         );
         data.schoolAdmin = {
-          displayName: req.auth.displayName || 'School Administrator',
+          displayName: auth.displayName || 'School Administrator',
           ...summary.rows[0]
         };
       } else if (actor.role === 'PRINCIPAL') {
@@ -1028,13 +1037,25 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
           [actor.schoolId, today]
         );
         data.principal = {
-          displayName: req.auth.displayName || 'Principal',
+          displayName: auth.displayName || 'Principal',
           ...summary.rows[0]
         };
       }
 
       const contentHash = crypto.createHash('sha256').update(JSON.stringify(data)).digest('base64url');
       const etag = `"snap-v2-${contentHash.slice(0, 24)}"`;
+      return { data, etag };
+    }
+
+    try {
+      let pending = pendingSnapshots.get(key);
+      if (!pending) {
+        pending = buildSnapshot(projection).finally(() => pendingSnapshots.delete(key));
+        pendingSnapshots.set(key, pending);
+      }
+      const snapshot = await pending;
+      if (!snapshot) return res.status(403).json({ error: 'School account is inactive.' });
+      const { data, etag } = snapshot;
       res.set('ETag', etag);
       if (req.headers['if-none-match'] === etag) {
         return res.status(304).end();
@@ -1218,7 +1239,14 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
     let client;
     try {
       // A committed receipt can be returned without taking the class write lock.
-      const committedReceipt = await findOfflineQrReceipt(pool, req.auth.schoolId, operationId);
+      const receiptKey = JSON.stringify([req.auth.schoolId, req.auth.studentAccountId, operationId]);
+      let receiptLookup = pendingQrReceiptLookups.get(receiptKey);
+      if (!receiptLookup) {
+        receiptLookup = findOfflineQrReceipt(pool, req.auth.schoolId, operationId)
+          .finally(() => pendingQrReceiptLookups.delete(receiptKey));
+        pendingQrReceiptLookups.set(receiptKey, receiptLookup);
+      }
+      const committedReceipt = await receiptLookup;
       if (committedReceipt) return sendOfflineQrReplay(res, committedReceipt, req.auth, operationId, payloadHash);
 
       client = await pool.connect();

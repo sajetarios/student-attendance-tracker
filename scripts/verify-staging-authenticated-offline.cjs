@@ -142,7 +142,15 @@ async function main() {
           assert.equal(release.migration.status, 'VERIFIED', 'Migration 124 ledger, checksum and deployed search paths must agree');
           assert.equal(release.migration.verifiedFunctions, 16);
           assert.ok(Number.isFinite(Date.parse(release.migration.appliedAt)), 'Migration must have a recorded application time');
-          observedDeployment = { commit:release.commit, migration:release.migration };
+          let databaseProvider;
+          if (ALLOWED_ORIGINS.has(origin)) {
+            assert.equal(release.provider, 'Supabase', 'Hosted staging must be configured for Supabase');
+            const measurement = await page.request.get(origin + '/api/platform/storage', { maxRedirects: 0 });
+            assert.equal(measurement.status(), 200, 'Super Admin must reach the measured database diagnostics');
+            databaseProvider = (await measurement.json()).storage?.provider;
+            assert.equal(databaseProvider, 'Supabase', 'Hosted staging must measure its active Supabase pool');
+          }
+          observedDeployment = { commit:release.commit, migration:release.migration, databaseProvider };
         } else {
           assert.ok([401, 403].includes(reliability.status()), 'School accounts must not read platform release diagnostics');
         }

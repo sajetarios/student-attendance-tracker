@@ -684,12 +684,16 @@ async function main() {
     let probeQueries = 0;
     let sessionTouchQueries = 0;
     let schoolContextQueries = 0;
+    let teacherProjectionQueries = 0;
+    let qrReceiptQueries = 0;
     let peakConnections = 0;
     const query = pool.query.bind(pool);
     pool.query = (...args) => {
       const sql = typeof args[0] === 'string' ? args[0] : args[0]?.text || '';
       if (sql === 'SELECT 1') probeQueries++;
       if (sql.includes('AS "calendarException"') && sql.includes('FROM schools s WHERE')) schoolContextQueries++;
+      if (sql.includes('AS "authorizedToday"') && sql.includes('FROM class_periods p')) teacherProjectionQueries++;
+      if (sql.startsWith('SELECT receipt_id, actor_type, actor_id') && sql.includes('FROM offline_sync_receipts')) qrReceiptQueries++;
       if (/^UPDATE (?:user_sessions|student_sessions) SET last_seen_at/.test(sql)) sessionTouchQueries++;
       peakConnections = Math.max(peakConnections, pool.totalCount);
       return query(...args);
@@ -761,6 +765,10 @@ async function main() {
     assert.equal(sessionTouchQueries, 0, 'recent sessions avoid redundant activity updates during reconnect');
     assert.ok(schoolContextQueries > 0 && schoolContextQueries < latencies.snapshot.length,
       'concurrent snapshots should share school context reads without serving a cached result');
+    assert.ok(teacherProjectionQueries > 0 && teacherProjectionQueries < snapshotLatencies.TEACHER.length,
+      'simultaneous snapshots of the same teacher should share an in-progress projection');
+    assert.ok(qrReceiptQueries > 0 && qrReceiptQueries < latencies.qrReplay.length,
+      'simultaneous retries should share receipt reads and validate each response');
     const loadElapsedMs = Math.round(performance.now() - loadStart);
     const cpuDelta = process.cpuUsage(cpuBefore);
     function percentiles(samples) {
@@ -799,6 +807,8 @@ async function main() {
       poolMax,
       probeQueries,
       schoolContextQueries,
+      teacherProjectionQueries,
+      qrReceiptQueries,
       peakConnections,
       ...percentiles(Object.values(latencies).flat()),
       latencyByOperationMs: Object.fromEntries(Object.entries(latencies).map(([operation, samples]) =>
