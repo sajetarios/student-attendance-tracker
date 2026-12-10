@@ -251,6 +251,10 @@ async function main(){
     [a.school,qr.challengeId,teacher.id]);
   assert.equal(redemption.rowCount,1,'Exactly one redemption record persisted');
   assert.equal(redemption.rows[0].event_id,events.rows[0].event_id);
+  const verifiedAlerts=await pool.query(
+   "SELECT 1 FROM user_notifications WHERE school_id=$1 AND request_type='LUNCH_QR_REVIEW' AND request_id=$2",
+   [a.school,events.rows[0].event_id]);
+  assert.equal(verifiedAlerts.rowCount,0,'A verified scan must not create a pending-review notification');
   const audit=await pool.query(`SELECT count(*)::int AS total FROM staff_attendance_audit
     WHERE school_id=$1 AND action='LUNCH_DTR_VERIFIED' AND target_id=$2`,
     [a.school,events.rows[0].event_id]);

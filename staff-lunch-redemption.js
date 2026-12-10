@@ -160,21 +160,12 @@ async function recordScans(client, schoolId, scans) {
         event_id uuid,user_id uuid,challenge_id uuid,school_date date,slot text,
         verification text,method text,client_key uuid,notes text,action text,details jsonb
       )
-    ), live_challenges AS MATERIALIZED (
-      SELECT i.challenge_id,i.school_date,i.slot
-      FROM (SELECT DISTINCT challenge_id,school_date,slot FROM input) i
-      WHERE EXISTS (
-        SELECT 1 FROM staff_attendance_challenges c
-        WHERE c.school_id=$1 AND c.challenge_id=i.challenge_id AND c.school_date=i.school_date
-          AND c.dtr_slot=i.slot AND c.revoked_at IS NULL AND c.issued_at<=NOW()
-          AND c.expires_at>NOW()-INTERVAL '90 seconds'
-      )
     ), event AS (INSERT INTO staff_attendance_events
       (event_id,school_id,staff_user_id,event_kind,dtr_slot,school_date,occurred_at,
        source,verification_status,verification_method,actor_user_id,client_event_key,notes)
      SELECT i.event_id,$1,i.user_id,'DTR_SLOT',i.slot,i.school_date,NOW(),
        'SELF_SERVICE',i.verification,i.method,i.user_id,i.client_key,i.notes
-     FROM input i JOIN live_challenges USING (challenge_id,school_date,slot)
+     FROM input i
      ON CONFLICT DO NOTHING RETURNING event_id,occurred_at),
     redemption AS (INSERT INTO staff_attendance_challenge_redemptions
       (school_id,challenge_id,staff_user_id,event_id)
@@ -207,11 +198,15 @@ function scanRecord(request, challenge, presence, reasons) {
 
 async function redeemBatch(pool, schoolId, batch) {
   const results = new Map();
+  const hashes = new Map();
+  const hashed = batch.map(request => {
+    if (!hashes.has(request.token)) hashes.set(request.token, hashLunchChallenge(request.token));
+    return { ...request, challengeHash: hashes.get(request.token) };
+  });
   let client;
   try {
     client = await pool.connect();
     await client.query('BEGIN');
-    const hashed = batch.map(request => ({ ...request, challengeHash: hashLunchChallenge(request.token) }));
     const challenges = await lockRedemptionBatch(client, schoolId, hashed);
     const allowed = [];
     for (const request of hashed) {
@@ -285,6 +280,10 @@ async function redeemBatch(pool, schoolId, batch) {
       records.push(scanRecord(request, challenge, presence, reasons));
     }
 
+    // Each record uses the date and slot from a validated challenge. The
+    // challenge rows are still share-locked, so revocation or deletion must
+    // wait for this transaction. The lock query already checked the NOW()
+    // expiry bound against the same transaction timestamp.
     const committed = await recordScans(client, schoolId, records);
     await client.query('COMMIT');
     for (const record of records) {

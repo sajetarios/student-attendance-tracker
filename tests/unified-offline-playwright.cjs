@@ -379,7 +379,10 @@ async function main() {
           }
           return false;
         }, expectedPath, { timeout: 30000 });
-        if (waitExtraOnline) await waitExtraOnline(onlinePage);
+        if (waitExtraOnline) {
+          phase = 'authenticated online workflow';
+          await waitExtraOnline(onlinePage);
+        }
         await onlinePage.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
 
         // Wait for document to become visible (session-guard revealed native portal)
@@ -698,7 +701,9 @@ async function main() {
         await page.locator('.ah-tour-ring').waitFor({state:'visible'});
         await page.locator('#adminStudentAccountsLink').click();
         await page.locator('#sapSearch').waitFor({state:'visible'});
-        await guide.getByRole('button', {name:'Next',exact:true}).click();
+        // The coach moves when the new workspace scrolls into position. Use
+        // keyboard activation so its position cannot change the click target.
+        await guide.getByRole('button', {name:'Next',exact:true}).press('Enter');
         await guide.getByText('Find a learner', {exact:true}).waitFor({state:'visible'});
         await page.locator('.ah-tour-ring').waitFor({state:'visible'});
         await guide.getByRole('button', {name:'Exit on-screen guide',exact:true}).click();
