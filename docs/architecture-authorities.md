@@ -59,6 +59,7 @@ Treat these as release gates, not as a claim that all are implemented or tested.
 ### Online Lunch QR redemption
 
 - `POST /api/staff-attendance/lunch/redeem` derives staff identity and department from the current school session. The existing slot lock precedes the tenant-scoped duplicate and settings read. Campus validation and leave reconciliation use the existing records and locks. The verified event, redemption and audit commit before the response.
+- The Lunch QR cold-capacity test uses a new HTTP listener after issuing the challenges and confirms a newly accepted connection for every timed scan. It checks cross-campus and cross-department denial as well as the committed event, redemption and audit totals.
 - A database connection error returns a temporary service failure. A connection whose rollback fails is discarded. The offline queue and signed grants have their own existing reconciliation workflow. Regression coverage exercises unavailable connections, concurrent duplicates, school and campus denial, leave conflicts and exact event, redemption and audit totals under load. The approved presenter and self-service Help guides were reviewed against this route change.
 
 ### Privileged authenticator enrollment and recovery

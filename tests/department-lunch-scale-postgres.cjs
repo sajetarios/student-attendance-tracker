@@ -30,11 +30,20 @@ async function main(){
  const app=express();app.use(express.json());
  const {authenticateSchoolClient,requireSchoolRoles}=createAuthMiddleware(pool);
  registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles});
- const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',listenBacklog,()=>resolve(s));});
- const base='http://127.0.0.1:'+server.address().port,api='/api/staff-attendance/lunch';
- async function call(path,body,token){
+ const listen=()=>new Promise((resolve,reject)=>{
+  const listener=app.listen(0,'127.0.0.1',listenBacklog,()=>resolve(listener));
+  listener.once('error',reject);
+ });
+ const close=listener=>new Promise(resolve=>{
+  listener.close(resolve);
+  listener.closeAllConnections();
+ });
+ const origin=listener=>'http://127.0.0.1:'+listener.address().port;
+ const server=await listen();
+ const base=origin(server),api='/api/staff-attendance/lunch';
+ async function call(path,body,token,requestOrigin=base){
   const start=performance.now();
-  const r=await fetch(base+api+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)});
+  const r=await fetch(requestOrigin+api+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)});
   return {status:r.status,body:await r.json(),ms:performance.now()-start};
  }
  try{
@@ -81,10 +90,17 @@ async function main(){
    assert.equal(cross.status,403,'Cross-campus redemption must be denied');
    const overlap=await call('/redeem',{challengeId:issued[0].body.challengeId,token:issued[0].body.token,location:position(deps[2].latitude,deps[2].longitude)},deps[2].staff[0].token);
    assert.equal(overlap.status,403,'Overlapping geofence must not grant cross-department access');
+   // The setup and denial checks have already opened connections to the first
+   // listener. A fresh origin isolates the timed burst from those connections.
+   const coldServer=await listen();
+   const coldOrigin=origin(coldServer);
+   let coldConnections=0;
+   coldServer.on('connection',()=>{coldConnections++;});
    let peakPoolWaiters=0;
    const samplePool=setInterval(()=>{peakPoolWaiters=Math.max(peakPoolWaiters,pool.waitingCount);},10);
-   const results=await Promise.all(deps.flatMap((d,i)=>d.staff.map(u=>call('/redeem',{challengeId:issued[i].body.challengeId,token:issued[i].body.token,location:position(d.latitude,d.longitude)},u.token))))
-    .finally(()=>clearInterval(samplePool));
+   const results=await Promise.all(deps.flatMap((d,i)=>d.staff.map(u=>call('/redeem',{challengeId:issued[i].body.challengeId,token:issued[i].body.token,location:position(d.latitude,d.longitude)},u.token,coldOrigin))))
+    .finally(async()=>{clearInterval(samplePool);await close(coldServer);});
+   assert.equal(coldConnections,results.length,'Every timed scan must use a newly accepted connection');
    const verified=results.filter(r=>r.status===201&&r.body.status==='VERIFIED').length;
    assert.equal(verified,count*10,'All valid redemptions must be verified within existing QR rules');
    const duplicates=await pool.query(`SELECT count(*)::int AS n FROM (
@@ -96,9 +112,9 @@ async function main(){
     (SELECT count(*)::int FROM staff_attendance_challenge_redemptions WHERE school_id=$1) AS redemptions,
     (SELECT count(*)::int FROM staff_attendance_audit WHERE school_id=$1 AND action='LUNCH_DTR_VERIFIED') AS audits`,[school]);
    assert.deepEqual(committed,{events:count*10,redemptions:count*10,audits:count*10});
-   console.log(JSON.stringify({departments:count,poolMax,listenBacklog,peakPoolWaiters,concurrentRedemptions:count*10,verified,committed,
+   console.log(JSON.stringify({departments:count,poolMax,listenBacklog,peakPoolWaiters,coldConnections,concurrentRedemptions:count*10,verified,committed,
     issuanceLatency:stats(issued.map(x=>x.ms)),redemptionLatency:stats(results.map(x=>x.ms))}));
   }
- }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await pool.end();}
+ }finally{await close(server);await pool.end();}
 }
 main().catch(e=>{console.error(e.stack||e.message);process.exitCode=1;});
