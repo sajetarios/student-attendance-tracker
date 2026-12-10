@@ -170,7 +170,11 @@ async function main(){
    const remote=process.env.ATTENDIGO_BACKUP_SIGNED_PUT_URL;
    if(!process.argv[3]&&!remote)throw Error('An explicit local backup destination or offsite upload URL is required; temporary backups are not retained.');
    const env=await primaryEnvironment(temp);
-   await command(process.env.PG_DUMP_BIN||'pg_dump',['--format=custom','--no-owner','--no-acl','--file='+archive],env);
+   const snapshot=process.env.ATTENDIGO_BACKUP_SNAPSHOT;
+   await command(process.env.PG_DUMP_BIN||'pg_dump',[
+    '--format=custom','--no-owner','--no-acl','--file='+archive,
+    ...(snapshot?['--snapshot='+snapshot]:[])
+   ],env);
    await command(process.env.PG_RESTORE_BIN||'pg_restore',['--list',archive],env);
    const destination=process.argv[3]||path.join(temp,'archive.attbk');
    if(!remote&&process.env.ATTENDIGO_PRIMARY_DATABASE==='supabase')
