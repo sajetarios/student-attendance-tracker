@@ -10,3 +10,7 @@
 #adminTimetableWeekControls:not([hidden]){display:flex;align-items:end;flex-wrap:wrap;gap:8px;margin:0 0 14px}
 #adminTimetableWeekControls label{display:grid;gap:5px;min-width:0;font-weight:650;color:var(--ui-text)}
 #adminTimetableWeekControls :is(button,input){min-height:44px;min-width:0;max-width:100%}
+
+#schedulesView:not([data-schedule-role="SCHOOL_ADMIN"]) #adminStaffingStatus,
+#schedulesView[data-schedule-role="SCHOOL_ADMIN"]:not([data-schedule-tab="regular"]) #adminStaffingStatus,
+#schedulesView[data-schedule-role="SCHOOL_ADMIN"] #scheduleListFilters{display:none!important}

@@ -4,7 +4,7 @@
  const $=id=>document.getElementById(id);
  const choices=[
   {id:'weekly',label:'Class timetable',teacherSide:true,icon:'calendar',panel:'weeklyTimetableWorkspace'},
-  {id:'regular',label:'Recurring classes',icon:'grid',panel:'scheduleAdvancedTools',adminOnly:true},
+  {id:'regular',label:'Staffing queue',icon:'grid',panel:'scheduleAdvancedTools',adminOnly:true},
   {id:'changes',label:'Date-specific changes',adminLabel:'Date changes',icon:'swap',panel:'datedSchedulePanel'},
   {id:'settings',label:'Bell & calendar settings',icon:'settings',panel:'timetableSettings',adminOnly:true}
  ];
@@ -196,7 +196,7 @@
     if($('scheduleAdvancedTools'))$('scheduleAdvancedTools').open=tab==='regular';
     if($('managerScheduleTableWrap'))$('managerScheduleTableWrap').hidden=tab!=='regular';
     if($('adminTimetableWeekControls'))$('adminTimetableWeekControls').hidden=tab!=='changes';
-    if($('schedulePrimaryActions'))$('schedulePrimaryActions').hidden=tab!=='regular';
+    if($('schedulePrimaryActions'))$('schedulePrimaryActions').hidden=true;
     if($('weeklyTimetableBoard'))$('weeklyTimetableBoard').hidden=true;
   } else if(tab==='weekly') {
     // Wait until authenticated role data is loaded before rendering the timetable.
@@ -227,8 +227,8 @@
   const admin=role==='SCHOOL_ADMIN';
   const introText=view?.querySelector('.schedule-list-intro');
   if(introText){
-    introText.querySelector('strong').textContent=admin?'Recurring class directory':'School-wide timetable';
-    introText.querySelector('span').textContent=admin?'Find a recurring class to assign a teacher, edit meeting times, or deactivate it.':'Schedules from every department appear here. Only your department records can be managed.';
+    introText.querySelector('strong').textContent=admin?'Staffing overrides':'School-wide timetable';
+    introText.querySelector('span').textContent=admin?'Department Heads handle routine assignments. Use this queue when School Admin must intervene.':'Schedules from every department appear here. Only your department records can be managed.';
   }
   document.querySelectorAll('[data-schedule-workspace-tab]').forEach(button=>{
     const choice=choices.find(item=>item.id===button.dataset.scheduleWorkspaceTab);
@@ -279,10 +279,10 @@
   if($('scheduleAssignmentShortcut'))$('scheduleAssignmentShortcut').hidden=role!=='DEPARTMENT_HEAD';
   if($('scheduleAdvancedTools'))$('scheduleAdvancedTools').hidden=!manager;
   if($('showScheduleForm')) {
-    $('showScheduleForm').hidden=role!=='SCHOOL_ADMIN'&&role!=='DEPARTMENT_HEAD';
+    $('showScheduleForm').hidden=role!=='DEPARTMENT_HEAD';
     $('showScheduleForm').textContent=role==='DEPARTMENT_HEAD'?'＋ New department class':'＋ New class schedule';
   }
-  if($('schedulePrimaryActions'))$('schedulePrimaryActions').hidden=!manager||(admin&&active!=='regular');
+  if($('schedulePrimaryActions'))$('schedulePrimaryActions').hidden=!manager||admin;
   const intro=$('scheduleScopeText');
   if(intro){
     intro.dataset.newCopy='1';

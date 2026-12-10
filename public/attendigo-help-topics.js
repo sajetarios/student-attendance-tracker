@@ -397,8 +397,8 @@
       "advisory class"
     ],
     "steps": [
-      "Open My Timetable (teacher), Department Schedules (Department Head) or School Timetable (School Admin).",
-      "School Admin: open School Timetable → Recurring classes to search and manage schedules.",
+      "Open My Timetable (teacher), Department Schedules (Department Head) or School Schedule Settings (School Admin).",
+      "School Admin: open School Schedule Settings → Staffing queue to resolve staffing gaps.",
       "Teacher or Department Head: use Class timetable or List view to check subjects, times and assignments.",
       "Use Date changes to review temporary coverage and cancellations for the selected week."
     ],
@@ -408,8 +408,7 @@
     "id": "schedule-create",
     "title": "Create a class schedule",
     "roles": [
-      "DEPARTMENT_HEAD",
-      "SCHOOL_ADMIN"
+      "DEPARTMENT_HEAD"
     ],
     "nav": "schedulesNav",
     "keywords": [
@@ -426,8 +425,7 @@
       "schedule class"
     ],
     "steps": [
-      "Open Department Schedules (Department Head) or School Timetable (School Admin).",
-      "School Admin: open Recurring classes and select New class schedule. Department Head: select New department class.",
+      "Open Department Schedules and select New department class.",
       "Choose the grade, section, subject, teacher, room, meeting days and time before saving.",
       "Resolve class, teacher and classroom conflict warnings before saving.",
       "Department Heads can use Assign Subject Teachers for unassigned department classes with eligible teachers."
@@ -451,7 +449,7 @@
       "teacher schedule conflict"
     ],
     "steps": [
-      "School Admin: open Classes without a teacher on the dashboard or find the class under School Timetable → Recurring classes, then select a teacher and choose Assign.",
+      "School Admin: open Classes without a teacher on the dashboard or find the class under School Schedule Settings → Staffing queue, then select a teacher, choose Assign, and document the override reason.",
       "Department Head: open Department Schedules and select Assign teachers to choose unassigned classes in your department.",
       "Choose an eligible Subject Teacher, then save the assignment. Check the effective date and assigned name in the timetable."
     ],
@@ -627,7 +625,7 @@
       "configure school"
     ],
     "steps": [
-      "Sign in as School Admin and open School Timetable → Bell & calendar settings.",
+      "Sign in as School Admin and open School Schedule Settings → Bell & calendar settings.",
       "Set Operating days and configure Daily timetable templates and period times.",
       "Review special calendar events, holidays, suspensions or shortened days as available.",
       "Save the settings and check affected class schedules."
