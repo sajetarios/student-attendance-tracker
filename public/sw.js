@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v592-portal-workspaces";
+const CACHE = "attendigo-v593-portal-workspaces";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -18,7 +18,7 @@ const OFFLINE_REQUIRED = [
   "/offline-provisioning.js?v=2",
   "/offline-lifecycle.js?v=11",
   "/attendigo-experience.css?v=5",
-  "/attendigo-portal-layout.css?v=2",
+  "/attendigo-portal-layout.css?v=3",
   "/attendigo-role-workspaces.js?v=8",
   "/attendigo-signature.css?v=15",
   "/school-weather-widget.js?v=4",
