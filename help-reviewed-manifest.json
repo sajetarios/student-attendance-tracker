@@ -61,7 +61,7 @@
       "files": {
         "auth-middleware.js": "7fda293768b22422c4fa3e1219edbd8c3354ebee",
         "help-feature-contracts.js": "cc91cbcce41c7ca07d58c390d3e5fa488fe847d9",
-        "public/attendigo-help-topics.js": "89c10fb9c5c01a2b06931ab68de6f3c6f361aab3",
+        "public/attendigo-help-topics.js": "ff2620a929ec687daaaf350d2fd550223586d4d0",
         "public/attendigo-unified-navigation.js": "6a1b624f8425207064a6626b87eae2ec877abfee",
         "public/portal.html": "ea4c249fe0e982a0ea86d622696cd0914fde9371",
         "public/portal.js": "43f9a0ce2516ba28656f2123167e4d9a03e2287c",
@@ -349,7 +349,7 @@
         ],
         [
           "public/portal.js",
-          "5bad029fd08750dbeff5a898b0f592fd854d4e4f"
+          "9e4c8ea9b622c43870494fabc2d599c0c5241e81"
         ],
         [
           "public/workspace-policy.js",
@@ -1358,7 +1358,7 @@
         ],
         [
           "public/portal.js",
-          "5bad029fd08750dbeff5a898b0f592fd854d4e4f"
+          "9e4c8ea9b622c43870494fabc2d599c0c5241e81"
         ],
         [
           "public/workspace-policy.js",
@@ -1537,7 +1537,7 @@
         ],
         [
           "public/portal.js",
-          "5bad029fd08750dbeff5a898b0f592fd854d4e4f"
+          "9e4c8ea9b622c43870494fabc2d599c0c5241e81"
         ],
         [
           "public/workspace-policy.js",
@@ -1700,7 +1700,7 @@
         ],
         [
           "public/portal.js",
-          "5bad029fd08750dbeff5a898b0f592fd854d4e4f"
+          "9e4c8ea9b622c43870494fabc2d599c0c5241e81"
         ],
         [
           "public/workspace-policy.js",
@@ -1816,7 +1816,7 @@
         ],
         [
           "public/portal.js",
-          "5bad029fd08750dbeff5a898b0f592fd854d4e4f"
+          "9e4c8ea9b622c43870494fabc2d599c0c5241e81"
         ],
         [
           "public/workspace-policy.js",
@@ -2844,7 +2844,7 @@
         ],
         [
           "public/portal.js",
-          "5bad029fd08750dbeff5a898b0f592fd854d4e4f"
+          "9e4c8ea9b622c43870494fabc2d599c0c5241e81"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -2999,7 +2999,7 @@
         ],
         [
           "public/portal.js",
-          "5bad029fd08750dbeff5a898b0f592fd854d4e4f"
+          "9e4c8ea9b622c43870494fabc2d599c0c5241e81"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -3132,7 +3132,7 @@
         ],
         [
           "public/portal.js",
-          "5bad029fd08750dbeff5a898b0f592fd854d4e4f"
+          "9e4c8ea9b622c43870494fabc2d599c0c5241e81"
         ],
         [
           "public/workspace-policy.js",
@@ -3238,7 +3238,7 @@
         ],
         [
           "public/portal.js",
-          "5bad029fd08750dbeff5a898b0f592fd854d4e4f"
+          "9e4c8ea9b622c43870494fabc2d599c0c5241e81"
         ],
         [
           "public/workspace-policy.js",
@@ -3533,7 +3533,7 @@
         ],
         [
           "public/portal.js",
-          "5bad029fd08750dbeff5a898b0f592fd854d4e4f"
+          "9e4c8ea9b622c43870494fabc2d599c0c5241e81"
         ],
         [
           "public/staff-ob-ui.js",
@@ -3586,7 +3586,7 @@
           "activate student"
         ],
         "steps": [
-          "Open My Students (teacher) or Students (School Admin) and select the Portal Accounts tab; the separate Student Accounts sidebar link is hidden.",
+          "Teachers open My Students and choose Account Requests. School Admins open Student records and choose Portal accounts in the People navigation.",
           "Teachers can request new logins, password resets or reactivation for their assigned learners, individually or in authorized batches.",
           "School Admins review requests and can create, reactivate, reset or suspend student accounts. A teacher request does not immediately issue credentials.",
           "Use the Portal Accounts request history to track pending and completed decisions."
@@ -3606,8 +3606,8 @@
             },
             {
               "selector": "#studentAccountsTab",
-              "label": "Portal Accounts",
-              "instruction": "Select Portal Accounts within the Students workspace."
+              "label": "Account Requests",
+              "instruction": "Open Account Requests in My Students."
             },
             {
               "selector": "#sapSearch",
@@ -3635,9 +3635,9 @@
               "instruction": "Open the highlighted menu to reach the authorized feature."
             },
             {
-              "selector": "#studentAccountsTab",
-              "label": "Portal Accounts",
-              "instruction": "Select Portal Accounts within the Students workspace."
+              "selector": "#adminStudentAccountsLink",
+              "label": "Portal accounts",
+              "instruction": "Open Portal accounts in the People navigation above Student records."
             },
             {
               "selector": "#sapSearch",
@@ -3694,6 +3694,13 @@
           ]
         ],
         [
+          "adminStudentAccountsLink",
+          [
+            "public/portal.js",
+            "if (url === 'studentAccounts') link.id = 'adminStudentAccountsLink';"
+          ]
+        ],
+        [
           "studentAccountsView",
           [
             "page",
@@ -3708,7 +3715,7 @@
         ],
         [
           "public/portal.js",
-          "5bad029fd08750dbeff5a898b0f592fd854d4e4f"
+          "9e4c8ea9b622c43870494fabc2d599c0c5241e81"
         ],
         [
           "public/student-portal-accounts.js",
@@ -3829,7 +3836,7 @@
         ],
         [
           "public/portal.js",
-          "5bad029fd08750dbeff5a898b0f592fd854d4e4f"
+          "9e4c8ea9b622c43870494fabc2d599c0c5241e81"
         ],
         [
           "public/staff-ob-ui.js",
@@ -3945,7 +3952,7 @@
         ],
         [
           "public/portal.js",
-          "5bad029fd08750dbeff5a898b0f592fd854d4e4f"
+          "9e4c8ea9b622c43870494fabc2d599c0c5241e81"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -4329,7 +4336,7 @@
         ],
         [
           "public/portal.js",
-          "5bad029fd08750dbeff5a898b0f592fd854d4e4f"
+          "9e4c8ea9b622c43870494fabc2d599c0c5241e81"
         ],
         [
           "public/workspace-policy.js",

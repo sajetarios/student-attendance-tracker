@@ -27,6 +27,7 @@ Use this checklist for the original Enterprise Readiness and Production Assuranc
 - The designated production and staging Render web services now require explicit Supabase mode. The source audit preserves local and demo PostgreSQL utilities. Active Render worker, job and secret bindings and the legacy database archive remain an operator dependency.
 - Production revision `9066ac03` adds the redesigned School Administrator workspace. The candidate integrates the dashboard, module navigation, school branding and SMS presentation. The service worker caches the merged portal, keeps the current offline and Help dependencies, and includes the new School Admin assets. Older cached portal HTML tolerates the absence of the new module chrome.
 - An authenticated Chromium scan across all eight synthetic portals identified mismatched accessible names in the shared navigation, Department Head metrics, Principal dashboard and Student menu. The candidate aligns names with visible labels and improves the Principal recognition count contrast. The staging acceptance runner also requires the authenticator migration checksum, live columns and restricted database client grants.
+- The redesigned School Admin workspace uses the People navigation for Portal accounts. The walkthrough now highlights that link for School Admins and the Account Requests tab for Teachers. The authenticated browser regression checks the highlight and opens the actual account workspace. The public staging gate compares the live worker content with the checked-out worker.
 
 ## Baseline and status
 

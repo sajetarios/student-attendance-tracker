@@ -474,7 +474,7 @@
       "activate student"
     ],
     "steps": [
-      "Open My Students (teacher) or Students (School Admin) and select the Portal Accounts tab; the separate Student Accounts sidebar link is hidden.",
+      "Teachers open My Students and choose Account Requests. School Admins open Student records and choose Portal accounts in the People navigation.",
       "Teachers can request new logins, password resets or reactivation for their assigned learners, individually or in authorized batches.",
       "School Admins review requests and can create, reactivate, reset or suspend student accounts. A teacher request does not immediately issue credentials.",
       "Use the Portal Accounts request history to track pending and completed decisions."
@@ -896,7 +896,8 @@
       ...topics.find(topic => topic.id === 'student-account'),
       followView: 'studentAccounts',
       anchors: [
-        ['studentAccountsTab', 'Portal Accounts', 'Select Portal Accounts within the Students workspace.'],
+        ['adminStudentAccountsLink', 'Portal accounts', 'Open Portal accounts in the People navigation above Student records.', 'SCHOOL_ADMIN'],
+        ['studentAccountsTab', 'Account Requests', 'Open Account Requests in My Students.', 'TEACHER'],
         ['sapSearch', 'Find a learner', 'Search for the learner and verify their class and account status.'],
         ['sapRows', 'Account directory', 'Choose the action offered for this learner. Teachers submit requests. School Admins manage authorized accounts. Confirm the learner and action in the dialog before proceeding.'],
         ['sapRequestRows', 'Account requests', 'Check pending requests and Request history. A teacher request does not issue a password.']
@@ -1571,7 +1572,7 @@
     const steps=definition.steps||anchors.map(([, , instruction])=>instruction);
     const guide={...definition,workflow:true,steps:steps.length>1?steps:[definition.start||'Open the highlighted feature.',...steps],note:previous?.note||'The guide is read-only. You choose each authorized action.'};
     if(previous)Object.assign(previous,guide);else topics.push(guide);
-    workflowAnchors[definition.id]=anchors.map(([id,label,instruction])=>[id.startsWith('#')?id:'#'+id,label,instruction]);
+    workflowAnchors[definition.id]=anchors.map(([id,...step])=>[id.startsWith('#')?id:'#'+id,...step]);
   }
   function normalize(input) {
     return String(input == null ? '' : input).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -1681,7 +1682,8 @@
     const topic = forRole(role).find(item => item.id === id);
     if (!topic || !topic.nav) return [];
     return [{nav:topic.nav,label:topic.title,instruction:topic.start||'Open the highlighted menu to reach the authorized feature.'},
-      ...(TOUR_ANCHORS[id] || []).map(([selector,label,instruction])=>({selector,label,instruction}))];
+      ...(TOUR_ANCHORS[id] || []).filter(([, , , stepRole])=>!stepRole||stepRole===role)
+        .map(([selector,label,instruction])=>({selector,label,instruction}))];
   }
   // Stable content revision for client/server/offline compatibility.
   // These content revisions detect mismatched assets; server policy still authorizes every topic.
