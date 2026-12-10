@@ -73,14 +73,14 @@
     }
   },
   "workspaceReviews": {
-    "workspace-platform": "5b92ed677af1cc4459dff272d01ae5e97a386f2d5bb0eb01626321da4b57c230",
-    "workspace-school-admin": "821a722d944001c76e2132f5bb77a19ff16b21fe31ac5921486d3e46bbff0110",
-    "workspace-principal": "4405a573266a5afd4f0cc4c2141b73dc62447f68d9f14e0511071a60c61718e8",
-    "workspace-department-head": "2f25e7b250d4afe7449cb90374303a8f6cfc47348f69a5337b6c69ddee2396ed",
-    "workspace-teacher": "c4fda603c29a3c1e34be442dabdfaa34ebf812d066d875be48f3199cf0363fcf",
-    "workspace-gatekeeper": "914a257a0b6604485a488cb6664814c37838f8d9ca7a8fa64b76f277e21fa5f4",
-    "workspace-student": "97eec93b8046a716c9594cb6bc82628a764eca6d4f34bc127080e710d1cfe3c3",
-    "workspace-parent": "8b7c9f6fa5b911d2d4541c6abc6e51f8e47d20798a840e07011b0d492e1f07d5"
+    "workspace-platform": "c28de3788faaa57f3298bbac1f90c2d6a42885ab763221073ee83a7c7e62820e",
+    "workspace-school-admin": "83129db65d6f30467ccf6371cb0471ce49a331651927650714f6fee030c52f1b",
+    "workspace-principal": "c3134e4b7355a7869fece88d0501b5444f32fc42751be4428323294e50f21c9e",
+    "workspace-department-head": "e542d02ba4b9cdd2e80dfd66ccaa5447f3ffdbbf2385383a1e06c16136449686",
+    "workspace-teacher": "44aa0edae928dc0d82139148f0de378631c58fb7a3331a3965105a29b7c401ae",
+    "workspace-gatekeeper": "4166f8c7a18a1a23bd1ff46e441f78ee4d17dd988e99ec12d246ba02111dd7b2",
+    "workspace-student": "865899beed301fff1dfdc71df16dacf31d35037051b96c33d9fee86274b76f77",
+    "workspace-parent": "1bead33e2d2cb246556114ceda88f505e51b4ec1ba0cd6162b61774e363aa29e"
   },
   "workflowReviews": {
     "class-attendance": [
@@ -238,7 +238,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -350,7 +350,7 @@
         ],
         [
           "public/portal.js",
-          "254975b707920616e9bdf10aa1ad1c389e26ab14"
+          "d6fddf21b3349a0a5be1742c0bcc0f5b678ab27c"
         ],
         [
           "public/workspace-policy.js",
@@ -364,7 +364,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -468,7 +468,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -585,7 +585,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -724,7 +724,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -920,7 +920,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -1055,7 +1055,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -1199,7 +1199,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -1359,7 +1359,7 @@
         ],
         [
           "public/portal.js",
-          "254975b707920616e9bdf10aa1ad1c389e26ab14"
+          "d6fddf21b3349a0a5be1742c0bcc0f5b678ab27c"
         ],
         [
           "public/workspace-policy.js",
@@ -1373,7 +1373,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -1538,7 +1538,7 @@
         ],
         [
           "public/portal.js",
-          "254975b707920616e9bdf10aa1ad1c389e26ab14"
+          "d6fddf21b3349a0a5be1742c0bcc0f5b678ab27c"
         ],
         [
           "public/workspace-policy.js",
@@ -1552,7 +1552,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -1701,7 +1701,7 @@
         ],
         [
           "public/portal.js",
-          "254975b707920616e9bdf10aa1ad1c389e26ab14"
+          "d6fddf21b3349a0a5be1742c0bcc0f5b678ab27c"
         ],
         [
           "public/workspace-policy.js",
@@ -1715,7 +1715,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -1817,7 +1817,7 @@
         ],
         [
           "public/portal.js",
-          "254975b707920616e9bdf10aa1ad1c389e26ab14"
+          "d6fddf21b3349a0a5be1742c0bcc0f5b678ab27c"
         ],
         [
           "public/workspace-policy.js",
@@ -1831,7 +1831,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -1938,7 +1938,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -2047,7 +2047,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -2161,7 +2161,7 @@
       [
         [
           "class-qr-routes.js",
-          "e578d20b0b680b26520767f9d6a3fe1e928483cc"
+          "d9de1187831b07bae6d39710265ce6349aa62629"
         ],
         [
           "offline-sync-routes.js",
@@ -2191,7 +2191,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -2318,7 +2318,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -2477,7 +2477,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -2599,7 +2599,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -2722,7 +2722,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -2877,7 +2877,7 @@
         ],
         [
           "public/portal.js",
-          "254975b707920616e9bdf10aa1ad1c389e26ab14"
+          "d6fddf21b3349a0a5be1742c0bcc0f5b678ab27c"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -2895,7 +2895,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -3020,7 +3020,7 @@
         ],
         [
           "public/portal.js",
-          "254975b707920616e9bdf10aa1ad1c389e26ab14"
+          "d6fddf21b3349a0a5be1742c0bcc0f5b678ab27c"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -3034,7 +3034,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -3066,6 +3066,7 @@
         ],
         "workflow": true,
         "steps": [
+          "Open this panel to show the incident and date filters.",
           "Choose Open to focus on active incidents, or keep All statuses to include resolved incidents.",
           "Optionally select a school and observed date range, then select Apply filters.",
           "Review observation timestamps and recovery evidence. Check whether independent retrieval and isolated restore were verified before treating the archive as recoverable."
@@ -3080,6 +3081,11 @@
               "nav": "platformReliabilityNav",
               "label": "Review System Health and recovery evidence",
               "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#platformReliabilityFiltersToggle",
+              "label": "Filters & date range",
+              "instruction": "Open this panel to show the incident and date filters."
             },
             {
               "selector": "#platformReliability_status",
@@ -3105,6 +3111,13 @@
           [
             "public/portal.js",
             "if (view === 'platformReliability') button.id = 'platformReliabilityNav';"
+          ]
+        ],
+        [
+          "platformReliabilityFiltersToggle",
+          [
+            "public/platform-reliability.js",
+            "filterSummary.id = 'platformReliabilityFiltersToggle';"
           ]
         ],
         [
@@ -3136,11 +3149,11 @@
         ],
         [
           "public/platform-reliability.js",
-          "926de1ddb549ade4e960e846a68511d8aba142fb"
+          "8b760c3932b7abd785e1bb8641a5d5e4a34ddb55"
         ],
         [
           "public/portal.js",
-          "254975b707920616e9bdf10aa1ad1c389e26ab14"
+          "d6fddf21b3349a0a5be1742c0bcc0f5b678ab27c"
         ],
         [
           "public/workspace-policy.js",
@@ -3154,7 +3167,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",
@@ -3246,7 +3259,7 @@
         ],
         [
           "public/portal.js",
-          "254975b707920616e9bdf10aa1ad1c389e26ab14"
+          "d6fddf21b3349a0a5be1742c0bcc0f5b678ab27c"
         ],
         [
           "public/workspace-policy.js",
@@ -3256,7 +3269,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+          "c0e227d4c7fbbd15e5452be7294f83111caa560c"
         ],
         [
           "help-ai-routes.js",

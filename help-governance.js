@@ -142,7 +142,10 @@ function anchorsValid(topic){
 const WORKFLOW_CONTRACTS={
   'platform-reliability': {
     files: ['public/portal.js', 'public/platform-reliability.js', 'system-reliability.js'],
-    dynamic: {platformReliabilityNav: 'public/portal.js'}
+    dynamic: {
+      platformReliabilityNav: 'public/portal.js',
+      platformReliabilityFiltersToggle: 'public/platform-reliability.js'
+    }
   },
   'platform-schools': {
     files: ['public/portal.js', 'platform-routes.js'],
@@ -373,7 +376,11 @@ function workflowAnchor(page,id,contract){
 function describeWorkflow(topic){
  const contract=WORKFLOW_CONTRACTS[topic.id]||{files:[],dynamic:{}};
  const files=[...new Set([...workflowCommon,...contract.files])].sort();
- const digests=files.map(file=>[file,blobHash(readSource(file))]);
+ const digests=files.map(file=>{
+  const source=readSource(file);
+  const scoped=scopedSource(topic.id,file,source?.toString('utf8'));
+  return [file,scoped==null?null:blobHash(Buffer.from(scoped,'utf8'))];
+ });
  const plans=topic.roles.map(role=>[role,catalog.tourPlan(topic.id,role)]);
  const pages=new Set(topic.roles.map(role=>workspacePages[role]||'portal.html'));
  const page=workspaceSources.get([...pages][0])||'';

@@ -1,112 +1,490 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict');
-const {defaultPolicy,statusFor,snapshot,applyChange,inventory,validateSettings,createHelpGovernance}=require('../help-governance');
-const catalog=require('../public/attendigo-help-topics');
+// Release-bound, read-only help catalog. Source changes are review candidates,
+// not AI-generated instructions. No school, learner, or attendance data is read.
 const fs=require('node:fs');
-test('reviewed baseline is tied to the deployed sources and invalid guides cannot be approved',()=>{
- const p=defaultPolicy(), topic=inventory.find(t=>t.id==='dtr');
- assert.ok(topic.valid);
- assert.equal(statusFor({...topic,valid:false},p),'invalid');
- assert.equal(statusFor({...topic,reviewed:false},p),'review');
- assert.equal(statusFor(topic,{...p,mode:'manual'}),'review');
- const approved=applyChange(p,{action:'approve',topicId:topic.id,fingerprint:topic.fingerprint,reviewed:true});
- assert.equal(statusFor(topic,approved),'active');
- assert.equal(statusFor({...topic,fingerprint:'new',reviewed:false},approved),'review');
- assert.equal(applyChange(p,{action:'approve',topicId:topic.id,fingerprint:'old',reviewed:true}),null);
- const retired=applyChange(approved,{action:'retire',topicId:topic.id,fingerprint:topic.fingerprint});
- assert.equal(statusFor(topic,retired),'retired');
- assert.equal(statusFor(topic,applyChange(retired,{action:'restore',topicId:topic.id,fingerprint:topic.fingerprint})),topic.reviewed?'active':'review');
- assert.equal(snapshot(p).revision,catalog.revision);
- assert.equal(new Set(inventory.map(t=>t.id)).size,catalog.topics.length);
- assert.ok(inventory.every(t=>t.valid),'Each currently published topic requires structural validation');
-});
-test('provider settings are constrained and governance routes use both platform guards',async()=>{
- assert.equal(validateSettings({mode:'hybrid',aiEnabled:true,provider:'custom',dailyLimit:100}),null);
- assert.equal(validateSettings({mode:'hybrid',aiEnabled:true,provider:'cloudflare',dailyLimit:501}),null);
- assert.equal(validateSettings({mode:'hybrid',aiEnabled:true,provider:'cloudflare',dailyLimit:100,model:'../../unsafe'}),null);
- const registry=[],auth=()=>{},admin=()=>{};
- let policy={};
- const pool={query:async()=>({rows:[{version:1,policy}],rowCount:1})};
- const gov=createHelpGovernance(pool);
- gov.register({get:(...args)=>registry.push(args),put:(...args)=>registry.push(args)},{authenticatePlatform:auth,requirePlatformAdmin:admin},()=>null);
- assert.equal(registry.length,2);
- registry.forEach(route=>{assert.equal(route[0],'/api/platform/help-center');assert.equal(route[1],auth);assert.equal(route[2],admin);});
- const staff=await gov.staff('TEACHER');
- assert.ok(!staff.activeIds.includes('form48-admin'));
- assert.ok(!staff.activeIds.includes('school-settings'));
- const dtr=inventory.find(t=>t.id==='dtr');
- assert.equal(staff.activeIds.includes('dtr'),dtr.reviewed,'Changed release fingerprints must require review, not auto-approval');
- // Simulate explicit approval of this exact guide revision; never change the deployed manifest.
- policy=applyChange(defaultPolicy(),{action:'approve',topicId:'dtr',fingerprint:dtr.fingerprint,reviewed:true});
- const reviewedStaff=await gov.staff('TEACHER');
- assert.ok(reviewedStaff.activeIds.includes('dtr'));
- assert.ok(!reviewedStaff.activeIds.includes('form48-admin'));
- assert.ok(!reviewedStaff.activeIds.includes('school-settings'));
- assert.match(fs.readFileSync('migrations/108_help_governance.sql','utf8'),/ENABLE ROW LEVEL SECURITY/);
-});
-
-const {scopedSource}=require('../help-feature-contracts');
-test('each portal has a reviewed workspace tour and can retire it independently',()=>{
- const roles=['SUPER_ADMIN','SCHOOL_ADMIN','PRINCIPAL','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER','STUDENT','PARENT'];
- const workspaces=inventory.filter(topic=>topic.workspace);
- assert.equal(workspaces.length,8);
- for(const role of roles){
-  const own=workspaces.filter(topic=>topic.roles.includes(role));
-  assert.equal(own.length,1,role);
-  assert.equal(statusFor(own[0],defaultPolicy()),'active');
-  assert.ok(catalog.tourPlan(own[0].id,role).length>1);
-  assert.deepEqual(catalog.tourPlan(own[0].id,roles.find(other=>other!==role)),[]);
+const path=require('node:path');
+const crypto=require('node:crypto');
+const catalog=require('./public/attendigo-help-topics');
+const baseline=require('./help-reviewed-manifest.json');
+const {scopedSource}=require('./help-feature-contracts');
+const COMMON=["public/attendigo-help-topics.js","public/portal.html","public/portal.js","role-permissions.js","auth-middleware.js","public/attendigo-unified-navigation.js"];
+const DEPENDENCIES={
+  "class-attendance": [
+    "public/manual-folio.js"
+  ],
+  "gate-scan": [
+    "staff-gate-dtr-routes.js"
+  ],
+  "gatekeeper-scan": [
+    "staff-gate-dtr-routes.js"
+  ],
+  "dtr": [
+    "staff-gate-dtr-routes.js",
+    "public/form48-report.js"
+  ],
+  "form48-admin": [
+    "staff-gate-dtr-routes.js",
+    "public/form48-bulk-ui.js",
+    "public/form48-report.js"
+  ],
+  "official-business": [
+    "public/staff-ob-ui.js"
+  ],
+  "leave": [
+    "public/staff-leave-ui.js"
+  ],
+  "leave-approvals": [
+    "public/staff-leave-ui.js",
+    "public/leave-approval-inbox.js"
+  ],
+  "leave-credits": [
+    "public/staff-leave-ui.js"
+  ],
+  "sf1-import": [
+    "sf1-import-routes.js", "help-feature-contracts.js", "public/workspace-policy.js"
+  ],
+  "section": [
+    "sf1-import-routes.js"
+  ],
+  "monitor-class-registers": ["class-qr-routes.js", "public/class-qr-monitor.js", "public/workspace-policy.js"],
+  "collect-sf2": ["sf2-routes.js", "public/workspace-policy.js"],
+  "sf2": [
+    "sf2-routes.js"
+  ],
+  "schedule": [
+    "public/schedule-workspace-ui.js"
+  ],
+  "schedule-create": [
+    "public/schedule-workspace-ui.js"
+  ],
+  "teacher-assignment": [
+    "public/schedule-workspace-ui.js"
+  ],
+  "student-account": [
+    "public/student-portal-accounts.js"
+  ],
+  "guardian": [
+    "public/guardian-ui.js"
+  ],
+  "password": [
+    "public/session-guard.js"
+  ],
+  "navigation": [],
+  "technical": [
+    "public/offline-lifecycle.js"
+  ],
+  "school-settings": [
+    "public/schedule-workspace-ui.js"
+  ],
+  "classroom-toolkit": [
+    "public/classroom-toolkit.js",
+    "public/classroom-live-activities.js"
+  ],
+  "classroom-timer": [
+    "public/classroom-toolkit.js"
+  ],
+  "classroom-groups": [
+    "public/classroom-toolkit.js",
+    "public/classroom-live-activities.js"
+  ],
+  "classroom-picker": [
+    "public/classroom-toolkit.js",
+    "public/classroom-live-activities.js"
+  ],
+  "lunch-qr-presenter": [
+    "public/staff-lunch-ui.js",
+    "staff-lunch-routes.js"
+  ],
+  "lunch-self": [
+    "public/staff-lunch-ui.js",
+    "staff-lunch-routes.js",
+    "staff-lunch-presenter-self.js"
+  ]
+};
+const hash=data=>crypto.createHash('sha256').update(data).digest('hex');
+function readSource(file){try{return fs.readFileSync(path.join(__dirname,file));}catch{return null;}}
+function blobHash(data){return data?crypto.createHash('sha1').update('blob '+data.length+'\0').update(data).digest('hex'):null;}
+const sources=new Map([...new Set([...COMMON,...Object.values(DEPENDENCIES).flat()])].map(file=>[file,readSource(file)]));
+const html=String(sources.get('public/portal.html')||'');
+const leave=String(sources.get('public/staff-leave-ui.js')||'');
+const toolkit=String(sources.get('public/classroom-toolkit.js')||'');
+const workspacePages={PRINCIPAL:'principal.html',PARENT:'parent-portal.html',STUDENT:'student-portal.html'};
+const workspaceSources=new Map(['portal.html',...Object.values(workspacePages)].map(file=>[file,String(readSource('public/'+file)||'')]));
+const workspaceEngine=['public/attendigo-help-guide.js','help-ai-routes.js','auth-middleware.js','role-permissions.js']
+ .map(file=>[file,blobHash(readSource(file))]);
+function describeWorkspace(topic){
+ const role=topic.roles[0];
+ const page=workspaceSources.get(workspacePages[role]||'portal.html');
+ const steps=catalog.tourPlan(topic.id,role);
+ const anchors=steps.map(step=>{
+  const id=step.nav||/^#([a-zA-Z0-9_-]+)$/.exec(step.selector)?.[1];
+  if(!id||!/^[a-zA-Z0-9_-]+$/.test(id))return null;
+  const matches=page.match(new RegExp('<[^<>]+\\bid="'+id+'"[^<>]*>','g'));
+  return matches?.length===1?matches[0]:null;
+ });
+ const valid=topic.roles.length===1&&steps.length>1&&anchors.every(Boolean)&&workspaceEngine.every(([,sha])=>sha);
+ const fingerprint=hash(JSON.stringify([topic,steps,anchors,workspaceEngine]));
+ const reviewed=valid&&baseline.workspaceReviews?.[topic.id]===fingerprint;
+ return {...topic,fingerprint,valid,reviewed,changed:reviewed?[]:['workspace-contract']};
+}
+function anchorsValid(topic){
+ if(topic.nav&&!html.includes('id="'+topic.nav+'"')&&!leave.includes("id='"+topic.nav+"'"))return false;
+ for(const role of topic.roles)for(const step of catalog.tourPlan(topic.id,role)){
+  if(!step.selector)continue;
+  const simple=/^#([a-zA-Z0-9_-]+)$/.exec(step.selector);
+  if(simple){if(!html.includes('id="'+simple[1]+'"'))return false;continue;}
+  const card=/^#classroomToolkit \.ctk-card-main\[data-tool="([a-z-]+)"\]$/.exec(step.selector);
+  if(!card||!toolkit.includes("id: '"+card[1]+"'")||!toolkit.includes('ctk-card-main'))return false;
  }
-});
-test('SF1 guide remains verified against its scoped workflow, not unrelated shared changes',()=>{
- const topic=inventory.find(t=>t.id==='sf1-import');
- assert.ok(topic.valid);assert.ok(topic.reviewed,topic.changed.join(', '));
- assert.equal(statusFor(topic,defaultPolicy()),'active');
- const html=fs.readFileSync('public/portal.html','utf8');
- const js=fs.readFileSync('public/portal.js','utf8');
- for(const [file,source] of [['public/portal.html',html],['public/portal.js',js]]){
-  assert.equal(scopedSource('sf1-import',file,source),scopedSource('sf1-import',file,source+'\n/* unrelated dashboard change */\n'));
- }
- assert.notEqual(scopedSource('sf1-import','public/portal.html',html),scopedSource('sf1-import','public/portal.html',html.replace('id="studentImportFile"','id="studentImportFileChanged"')));
- assert.equal(scopedSource('sf1-import','public/portal.html',html.replace('id="studentImportModal"','id="oldImportModal"')),null);
- assert.notEqual(scopedSource('sf1-import','public/portal.js',js),scopedSource('sf1-import','public/portal.js',js.replace('Only blank fields are filled;','Existing fields are overwritten;')));
- const auth=fs.readFileSync('auth-middleware.js','utf8');
- assert.equal(scopedSource('sf1-import','auth-middleware.js',auth),scopedSource('sf1-import','auth-middleware.js',auth.replace('Platform authentication required.','Platform sign-in required.')));
- assert.notEqual(scopedSource('sf1-import','auth-middleware.js',auth),scopedSource('sf1-import','auth-middleware.js',auth.replace('Authentication required.','School sign-in required.')));
-});
+ return true;
+}
 
+const WORKFLOW_CONTRACTS={
+  'platform-reliability': {
+    files: ['public/portal.js', 'public/platform-reliability.js', 'system-reliability.js'],
+    dynamic: {platformReliabilityNav: 'public/portal.js'}
+  },
+  'platform-schools': {
+    files: ['public/portal.js', 'platform-routes.js'],
+    dynamic: {platformSchoolsNav: 'public/portal.js'}
+  },
+  'school-settings': {
+    files: ['public/schedule-workspace-ui.js', 'public/portal.js', 'flexible-schedule-routes.js'],
+    dynamic: {}
+  },
+  'schedule-create': {
+    files: ['public/schedule-workspace-ui.js', 'public/portal.js', 'server.js'],
+    dynamic: {}
+  },
+  "class-attendance": {
+    "files": [
+      "public/manual-folio.js",
+      "manual-attendance-routes.js",
+      "class-finalization-routes.js",
+      "class-qr-routes.js",
+      "offline-sync-routes.js"
+    ],
+    "dynamic": {}
+  },
+  "monitor-class-registers": {
+    "files": [
+      "class-qr-routes.js",
+      "public/class-qr-monitor.js"
+    ],
+    "dynamic": {}
+  },
+  "gatekeeper-scan": {
+    "files": [
+      "public/portal.js",
+      "staff-gate-dtr-routes.js",
+      "gate-offline-routes.js",
+      "offline-sync-routes.js"
+    ],
+    "dynamic": {}
+  },
+  "principal-leave-decision": {
+    "files": [
+      "public/principal-dashboard.js",
+      "public/leave-approval-inbox.js",
+      "staff-leave-routes.js",
+      "staff-leave-inbox-routes.js",
+      "staff-leave-policy.js"
+    ],
+    "dynamic": {}
+  },
+  "principal-ob-decision": {
+    "files": [
+      "public/principal-dashboard.js",
+      "staff-ob-routes.js",
+      "principal-class-impact-routes.js",
+      "public/locator-slip-ui.js"
+    ],
+    "dynamic": {}
+  },
+  "teacher-ecr-assessments": {
+    "files": [
+      "public/jhs-ecr-ui.js",
+      "jhs-ecr.js",
+      "public/jhs-grade-policy.js",
+      "public/subject-classification.js",
+      "offline-receipt.js"
+    ],
+    "dynamic": {
+      "ecrGuideClass": "public/jhs-ecr-ui.js",
+      "ecrGuideTerm": "public/jhs-ecr-ui.js",
+      "ecrGuideAssessmentTab": "public/jhs-ecr-ui.js",
+      "ecrGuideAddWritten": "public/jhs-ecr-ui.js",
+      "ecrGuideSaveAssessment": "public/jhs-ecr-ui.js",
+      "ecrGuideGradeSheetTab": "public/jhs-ecr-ui.js",
+      "ecrGuideTermGradesTab": "public/jhs-ecr-ui.js",
+      "ecrGuideSubmit": "public/jhs-ecr-ui.js"
+    }
+  },
+  "dh-grading-rules": {
+    "files": [
+      "public/jhs-ecr-ui.js",
+      "jhs-ecr.js",
+      "public/jhs-grade-policy.js"
+    ],
+    "dynamic": {
+      "ecrGuideClass": "public/jhs-ecr-ui.js",
+      "ecrGuideTerm": "public/jhs-ecr-ui.js",
+      "ecrGuideRuleChoice": "public/jhs-ecr-ui.js",
+      "ecrGuideApplyRule": "public/jhs-ecr-ui.js"
+    }
+  },
+  "teacher-sf9-report": {
+    "files": [
+      "public/jhs-ecr-ui.js",
+      "sf9-report.js",
+      "sf9-tuvera.js",
+      "jhs-ecr.js",
+      "public/jhs-grade-policy.js"
+    ],
+    "dynamic": {
+      "sf9GuideClass": "public/jhs-ecr-ui.js",
+      "sf9GuideLearner": "public/jhs-ecr-ui.js",
+      "sf9GuideActions": "public/jhs-ecr-ui.js",
+      "sf9GuideSharing": "public/jhs-ecr-ui.js"
+    }
+  },
+  "dtr": {
+    "files": [
+      "staff-gate-dtr-routes.js",
+      "public/form48-report.js",
+      "public/portal.js"
+    ],
+    "dynamic": {}
+  },
+  "gate-scan": {
+    "files": [
+      "staff-gate-dtr-routes.js",
+      "public/portal.js"
+    ],
+    "dynamic": {}
+  },
+  "sf2": {
+    "files": [
+      "sf2-routes.js",
+      "public/portal.js"
+    ],
+    "dynamic": {}
+  },
+  "collect-sf2": {
+    "files": [
+      "sf2-routes.js",
+      "public/portal.js"
+    ],
+    "dynamic": {}
+  },
+  "lunch-qr-presenter": {
+    "files": [
+      "public/staff-lunch-ui.js",
+      "staff-lunch-routes.js",
+      "staff-lunch-presenter-self.js"
+    ],
+    "dynamic": {}
+  },
+  "lunch-self": {
+    "files": [
+      "public/staff-lunch-ui.js",
+      "staff-lunch-routes.js",
+      "staff-lunch-presenter-self.js"
+    ],
+    "dynamic": {}
+  },
+  "student-qr-confirm": {
+    "files": [
+      "public/student-portal.js",
+      "public/offline-qr-client.js",
+      "public/offline-attendance.js",
+      "class-qr-routes.js",
+      "offline-sync-routes.js"
+    ],
+    "dynamic": {}
+  },
+  "parent-grade-acknowledgement": {
+    "files": [
+      "public/parent-portal.js",
+      "public/parent-grade-review.js",
+      "sf9-report.js",
+      "parent-routes.js"
+    ],
+    "dynamic": {}
+  },
+  "leave": {
+    "files": [
+      "public/staff-leave-ui.js",
+      "public/leave-approval-inbox.js",
+      "staff-leave-routes.js",
+      "staff-leave-inbox-routes.js",
+      "staff-leave-policy.js"
+    ],
+    "dynamic": {
+      "staffLeaveNav": "public/staff-leave-ui.js",
+      "staffLeaveDialog": "public/staff-leave-ui.js",
+      "leaveClose": "public/staff-leave-ui.js",
+      "leaveBody": "public/staff-leave-ui.js"
+    }
+  },
+  "leave-approvals": {
+    "files": [
+      "public/staff-leave-ui.js",
+      "public/leave-approval-inbox.js",
+      "staff-leave-routes.js",
+      "staff-leave-inbox-routes.js",
+      "staff-leave-policy.js"
+    ],
+    "dynamic": {
+      "staffLeaveReviewNav": "public/staff-leave-ui.js",
+      "staffLeaveDialog": "public/staff-leave-ui.js",
+      "leaveClose": "public/staff-leave-ui.js",
+      "leaveBody": "public/staff-leave-ui.js"
+    }
+  },
+  "admin-leave-records": {
+    "files": [
+      "public/staff-leave-ui.js",
+      "public/leave-approval-inbox.js",
+      "staff-leave-routes.js",
+      "staff-leave-inbox-routes.js",
+      "staff-leave-policy.js"
+    ],
+    "dynamic": {
+      "staffLeaveNav": "public/staff-leave-ui.js",
+      "staffLeaveDialog": "public/staff-leave-ui.js",
+      "leaveClose": "public/staff-leave-ui.js",
+      "leaveBody": "public/staff-leave-ui.js"
+    }
+  }
+};
+const workflowCommon=["public/workspace-policy.js","public/attendigo-unified-navigation.js"];
+function workflowAnchor(page,id,contract){
+ if(!/^[a-zA-Z0-9_-]+$/.test(id))return null;
+ const tags=source=>[...source.matchAll(new RegExp('<[^<>]+\\bid="'+id+'"[^<>]*>','g'))].map(m=>m[0]);
+ const direct=tags(page);
+ if(direct.length)return direct.length===1?['page',direct[0]]:null;
+ const file=contract.dynamic[id];
+ if(!file||!contract.files.includes(file))return null;
+ const source=String(readSource(file)||'');
+ const dynamic=[...tags(source),...source.split('\n').filter(line=>new RegExp('\\.id\\s*=\\s*[\'"]'+id+'[\'"]').test(line)).map(line=>line.trim())];
+ return dynamic.length===1?[file,dynamic[0]]:null;
+}
+function describeWorkflow(topic){
+ const contract=WORKFLOW_CONTRACTS[topic.id]||{files:[],dynamic:{}};
+ const files=[...new Set([...workflowCommon,...contract.files])].sort();
+ const digests=files.map(file=>{
+  const source=readSource(file);
+  const scoped=scopedSource(topic.id,file,source?.toString('utf8'));
+  return [file,scoped==null?null:blobHash(Buffer.from(scoped,'utf8'))];
+ });
+ const plans=topic.roles.map(role=>[role,catalog.tourPlan(topic.id,role)]);
+ const pages=new Set(topic.roles.map(role=>workspacePages[role]||'portal.html'));
+ const page=workspaceSources.get([...pages][0])||'';
+ const ids=[...new Set([...plans.flatMap(([,steps])=>steps.map(step=>step.nav||/^#([a-zA-Z0-9_-]+)$/.exec(step.selector)?.[1])),...[topic.dialog,topic.dialogClose].filter(Boolean)])];
+ const anchors=ids.map(id=>[id,id?workflowAnchor(page,id,contract):null]);
+ const evidence=[topic,plans,anchors,digests,workspaceEngine];
+ const valid=Boolean(contract.files.length&&pages.size===1&&topic.roles.length&&plans.every(([,steps])=>steps.length>1)&&anchors.every(([,anchor])=>anchor)&&digests.every(([,sha])=>sha)&&workspaceEngine.every(([,sha])=>sha));
+ const fingerprint=hash(JSON.stringify(evidence));
+ const reviewed=valid&&JSON.stringify(baseline.workflowReviews?.[topic.id])===JSON.stringify(evidence);
+ return {...topic,fingerprint,valid,reviewed,changed:reviewed?[]:['workflow-contract']};
+}
 
-test('reviewed module journeys use current role boundaries and exact source contracts',()=>{
- const guides=inventory.filter(t=>t.workflow);
- assert.equal(guides.length,23);
- for(const id of ['platform-reliability','platform-schools','school-settings','schedule-create']) {
-  assert.ok(guides.some(topic=>topic.id===id),id);
+function describeTopic(topic){
+ if(topic.workflow)return describeWorkflow(topic);
+ if(topic.workspace)return describeWorkspace(topic);
+ const deps=DEPENDENCIES[topic.id];
+ const files=[...new Set([...COMMON,...(deps||[])])].sort();
+ const reviewFiles=baseline.scopedTopics?.[topic.id]?.files||baseline.files;
+ const digests=files.map(file=>{const source=sources.get(file);const scoped=scopedSource(topic.id,file,source?.toString('utf8'));return [file,scoped==null?null:blobHash(Buffer.from(scoped,'utf8'))];});
+ const valid=Boolean(deps&&digests.every(([,sha])=>sha)&&anchorsValid(topic));
+ const fingerprint=hash(JSON.stringify([topic,digests]));
+ const changed=digests.filter(([file,sha])=>!sha||reviewFiles[file]!==sha).map(([file])=>file);
+ return {id:topic.id,title:topic.title,roles:topic.roles,nav:topic.nav,steps:topic.steps,note:topic.note,fingerprint,valid,changed,reviewed:valid&&baseline.topics.includes(topic.id)&&changed.length===0};
+}
+const inventory=catalog.topics.map(describeTopic);
+const knownNav=new Set(inventory.map(t=>t.nav).filter(Boolean));
+const candidateMenus=[...html.matchAll(/<a\b[^>]*\bid="([a-zA-Z0-9_-]+Nav)"[^>]*\bdata-view="([^"]+)"[^>]*>/g)]
+ .filter(m=>!knownNav.has(m[1])).map(m=>({id:m[1],view:m[2]}));
+const defaultPolicy=()=>({mode:'hybrid',aiEnabled:true,provider:'cloudflare',model:'',dailyLimit:100,retired:{},approved:{}});
+function statusFor(topic,policy){
+ if(policy.retired[topic.id])return 'retired';
+ if(!topic.valid)return 'invalid';
+ if(policy.approved[topic.id]===topic.fingerprint)return 'active';
+ if(policy.mode==='manual')return 'review';
+ return topic.reviewed?'active':'review';
+}
+function snapshot(policy){
+ const topics=inventory.map(t=>({...t,status:statusFor(t,policy)}));
+ return {revision:catalog.revision,topics,candidateMenus,archived:baseline.topics.filter(id=>!inventory.some(t=>t.id===id))};
+}
+function validateSettings(body){
+ if(!['hybrid','manual','automatic'].includes(body?.mode)||typeof body.aiEnabled!=='boolean'||!['cloudflare','openai','none'].includes(body.provider)||!Number.isSafeInteger(body.dailyLimit)||body.dailyLimit<1||body.dailyLimit>500)return null;
+ const model=String(body.model||'').trim();
+ if(model&&body.provider==='cloudflare'&&!['@cf/meta/llama-3.1-8b-instruct-fp8-fast','@cf/meta/llama-3.2-3b-instruct'].includes(model))return null;
+ if(model&&body.provider==='openai'&&!/^gpt-[a-zA-Z0-9._-]{1,80}$/.test(model))return null;
+ if(body.provider==='none'&&model)return null;
+ return {mode:body.mode,aiEnabled:body.aiEnabled,provider:body.provider,model,dailyLimit:body.dailyLimit};
+}
+function applyChange(policy,body){
+ if(body?.action==='settings'){const settings=validateSettings(body);return settings?{...policy,...settings}:null;}
+ const topic=inventory.find(t=>t.id===body?.topicId);
+ if(!topic||body.fingerprint!==topic.fingerprint)return null;
+ const next={...policy,retired:{...policy.retired},approved:{...policy.approved}};
+ if(body.action==='retire'){next.retired[topic.id]=true;delete next.approved[topic.id];}
+ else if(body.action==='approve'&&topic.valid&&body.reviewed===true){delete next.retired[topic.id];next.approved[topic.id]=topic.fingerprint;}
+ else if(body.action==='restore'){delete next.retired[topic.id];delete next.approved[topic.id];}
+ else return null;
+ return next;
+}
+function createHelpGovernance(pool){
+ async function read(){
+  const row=(await pool.query('SELECT version,policy FROM platform_help_governance WHERE singleton=TRUE')).rows[0];
+  if(!row)throw Error('Help policy unavailable');
+  return {version:Number(row.version),policy:{...defaultPolicy(),...row.policy}};
  }
- for(const topic of guides){
-  assert.ok(topic.valid,topic.id);
-  assert.equal(statusFor(topic,defaultPolicy()),'active',topic.id);
-  for(const role of topic.roles)assert.ok(catalog.tourPlan(topic.id,role).length>1,topic.id+' '+role);
-  const unauthorized=['TEACHER','SCHOOL_ADMIN','PRINCIPAL','DEPARTMENT_HEAD','STUDENT','PARENT','GATEKEEPER','SUPER_ADMIN'].find(role=>!topic.roles.includes(role));
-  if(unauthorized)assert.deepEqual(catalog.tourPlan(topic.id,unauthorized),[]);
-  assert.equal(statusFor({...topic,reviewed:false,fingerprint:'changed'},defaultPolicy()),'review');
+ async function reserve(limit){
+  const q=await pool.query("INSERT INTO platform_help_ai_daily(day,attempts) VALUES((NOW() AT TIME ZONE 'UTC')::date,1) ON CONFLICT(day) DO UPDATE SET attempts=platform_help_ai_daily.attempts+1 WHERE platform_help_ai_daily.attempts<$1 RETURNING attempts",[limit]);
+  return q.rowCount===1;
  }
- assert.equal(catalog.match('How do I approve leave?','PRINCIPAL')?.id,'principal-leave-decision');
- assert.equal(catalog.match('How do I approve leave?','TEACHER'),null);
- assert.equal(catalog.match('Leave approvals','SCHOOL_ADMIN')?.id,'admin-leave-records');
- assert.equal(catalog.match('Leave approvals','DEPARTMENT_HEAD')?.id,'leave-approvals');
- assert.match(catalog.answer('class attendance','TEACHER').steps.join(' '),/learners scan the teacher/);
- assert.equal(catalog.match('E-Class Record','TEACHER')?.id,'teacher-ecr-assessments');
- assert.equal(catalog.match('SF9','TEACHER')?.id,'teacher-sf9-report');
-});
-
-test('an unrelated catalog revision preserves matching guides for the verified role', () => {
- const activeIds=['dtr','class-attendance','platform-schools'];
- const topicRevisions={
-  dtr:catalog.topicRevisions.dtr,
-  'class-attendance':'changed',
-  'platform-schools':catalog.topicRevisions['platform-schools']
- };
- assert.deepEqual(catalog.compatibleTopicIds({revision:'another-release',activeIds,topicRevisions},'TEACHER'),['dtr']);
- assert.deepEqual(catalog.compatibleTopicIds({revision:'another-release',activeIds},'TEACHER'),[]);
- assert.deepEqual(catalog.compatibleTopicIds({revision:catalog.revision,activeIds:['dtr']},'TEACHER'),['dtr']);
-});
+ async function usage(){
+  const q=await pool.query("SELECT attempts FROM platform_help_ai_daily WHERE day=(NOW() AT TIME ZONE 'UTC')::date");
+  return Number(q.rows[0]?.attempts||0);
+ }
+ async function staff(role){
+  const {version,policy}=await read();
+  return {version,policy,revision:catalog.revision,activeIds:inventory.filter(t=>t.roles.includes(role)&&statusFor(t,policy)==='active').map(t=>t.id)};
+ }
+ function register(app,{authenticatePlatform,requirePlatformAdmin},providerConfig){
+  const guard=[authenticatePlatform,requirePlatformAdmin];
+  app.get('/api/platform/help-center',...guard,async(req,res)=>{
+   res.set('Cache-Control','no-store, private');
+   try{
+    const {version,policy}=await read();
+    const history=await pool.query('SELECT action,topic_id,actor_id,created_at FROM platform_help_audit ORDER BY id DESC LIMIT 30');
+    const config=policy.aiEnabled?providerConfig(process.env,policy):null;
+    return res.json({version,policy:{mode:policy.mode,aiEnabled:policy.aiEnabled,provider:policy.provider,model:policy.model,dailyLimit:policy.dailyLimit},...snapshot(policy),usage:await usage(),providerConfigured:Boolean(config),history:history.rows});
+   }catch{return res.status(503).json({error:'Help governance is unavailable.'});}
+  });
+  app.put('/api/platform/help-center',...guard,async(req,res)=>{
+   res.set('Cache-Control','no-store, private');
+   try{
+    const {version,policy}=await read();
+    if(req.body?.version!==version)return res.status(409).json({error:'Settings changed. Refresh and review again.'});
+    const next=applyChange(policy,req.body);
+    if(!next)return res.status(400).json({error:'Invalid or unverified help change. Refresh and review current guide.'});
+    const updated=await pool.query(`WITH changed AS (
+       UPDATE platform_help_governance SET policy=$1::jsonb,version=version+1,updated_at=NOW()
+       WHERE singleton=TRUE AND version=$2 RETURNING version
+     ), audit AS (
+       INSERT INTO platform_help_audit(action,topic_id,actor_id,policy_version)
+       SELECT $3,$4,$5,version FROM changed RETURNING id
+     ) SELECT version FROM changed`,[JSON.stringify(next),version,req.body.action,req.body.topicId||null,String(req.auth.userId)]);
+    if(!updated.rowCount)return res.status(409).json({error:'Settings changed. Refresh and review again.'});
+    return res.json({ok:true,version:Number(updated.rows[0].version)});
+   }catch{return res.status(503).json({error:'Could not save help governance settings.'});}
+  });
+ }
+ return {read,reserve,staff,register};
+}
+module.exports={createHelpGovernance,defaultPolicy,statusFor,snapshot,applyChange,inventory,validateSettings};

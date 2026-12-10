@@ -4,8 +4,15 @@
 function uniqueSlice(source,start,end){const a=source.indexOf(start);if(a<0||source.indexOf(start,a+start.length)>=0)return null;const b=source.indexOf(end,a+start.length);return b<0?null:source.slice(a,b);}
 function matchingLines(source,pattern){const lines=source.split('\n').filter(line=>pattern.test(line));return lines.length?lines.join('\n'):null;}
 function scopedSource(topicId,file,source){
- if(topicId!=='sf1-import'||source==null)return source;
- const text=String(source);let parts;
+ if(source==null)return source;
+ const text=String(source);
+ if(topicId==='student-qr-confirm'&&file==='class-qr-routes.js'){
+  // The staff schedule, monitoring and emergency-close routes do not implement student check-in.
+  const staffRoutes=uniqueSlice(text," app.get('/api/class-qr/today'", " app.post('/api/class-qr/sessions/:id/manual'");
+  return staffRoutes===null?null:text.replace(staffRoutes,'');
+ }
+ if(topicId!=='sf1-import')return source;
+ let parts;
  if(file==='public/portal.html'){
   parts=[matchingLines(text,/id="studentsNav"|id="studentManagementHeader"/),uniqueSlice(text,'              <div id="studentImportModal"','              <div id="studentBatchModal"')];
  }else if(file==='public/portal.js'){

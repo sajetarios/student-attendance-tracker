@@ -815,6 +815,7 @@
       nav: 'platformReliabilityNav',
       keywords: ['system health', 'reliability', 'backup evidence', 'incidents'],
       anchors: [
+        ['platformReliabilityFiltersToggle', 'Filters & date range', 'Open this panel to show the incident and date filters.'],
         ['platformReliability_status', 'Incident status', 'Choose Open to focus on active incidents, or keep All statuses to include resolved incidents.'],
         ['platformReliability_schoolId', 'School filter', 'Optionally select a school and observed date range, then select Apply filters.'],
         ['platformReliabilityResults', 'Operational evidence', 'Review observation timestamps and recovery evidence. Check whether independent retrieval and isolated restore were verified before treating the archive as recoverable.']

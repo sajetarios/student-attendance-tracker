@@ -149,7 +149,10 @@
     return visible(modal)?modal:null;
   }
   function currentFeature(menu){
-    if(menu?.dataset.view)return visible($(menu.dataset.view+'View'));
+    if(menu?.dataset.view){
+      if(user?.role==='SUPER_ADMIN')return menu.getAttribute('aria-current')==='page'&&visible($('platformWorkspace'));
+      return visible($(menu.dataset.view+'View'));
+    }
     if(menu?.dataset.section)return visible($(menu.dataset.section+'Panel'));
     return false;
   }

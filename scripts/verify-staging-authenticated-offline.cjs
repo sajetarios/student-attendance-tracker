@@ -22,6 +22,17 @@ const ROLE_ROUTES = {
   STUDENT: '/student-portal.html'
 };
 
+const MODULE_GUIDES = {
+  SUPER_ADMIN: 'platform-reliability',
+  SCHOOL_ADMIN: 'monitor-class-registers',
+  DEPARTMENT_HEAD: 'schedule-create',
+  PRINCIPAL: 'principal-ob-decision',
+  TEACHER: 'class-attendance',
+  GATE_KEEPER: 'gatekeeper-scan',
+  PARENT: 'parent-grade-acknowledgement',
+  STUDENT: 'student-qr-confirm'
+};
+
 function validateAccounts(accounts) {
   const required = Object.keys(ROLE_ROUTES);
   assert.ok(Array.isArray(accounts) && accounts.length === required.length, 'Exactly eight staging accounts are required');
@@ -83,6 +94,7 @@ async function main() {
   const browser = await playwright.chromium.launch(launchOpts);
   const verifiedRoles = [];
   let verifiedGuideSteps = 0;
+  const verifiedModuleAnchors = [];
   const helpTopics = require('../public/attendigo-help-topics');
   let observedDeployment;
   let phase = '';
@@ -163,6 +175,29 @@ async function main() {
           verifiedGuideSteps++;
         }
         await tour.waitFor({ state: 'detached', timeout: 15000 });
+
+        phase = 'module Help Guide';
+        const moduleId = MODULE_GUIDES[role];
+        assert.ok(policy.activeIds.includes(moduleId), 'The module guide must be approved for this role');
+        assert.equal(policy.topicRevisions[moduleId], helpTopics.topicRevisions[moduleId]);
+        const [entry, firstControl] = helpTopics.tourPlan(moduleId, role);
+        assert.ok(firstControl?.selector, 'The guide must highlight a module control');
+        await page.locator('#attendigoHelpScreenLauncher').click({ timeout: 15000 });
+        await page.locator(`.ah-tour-choice[data-tour-topic="${moduleId}"]`).click({ timeout: 15000 });
+        await counter.waitFor({ state: 'visible', timeout: 15000 });
+        if ((await counter.textContent())?.startsWith('Step 1 ')) {
+          const target = page.locator('#' + entry.nav);
+          if (await target.evaluate(element => element.matches('a,button'))) {
+            await target.click({ timeout: 15000 });
+          } else {
+            await tour.getByRole('button', { name: 'Next', exact: true }).click({ timeout: 15000 });
+          }
+        }
+        await tour.locator('.ah-tour-title').getByText(firstControl.label, { exact: true }).waitFor({ state: 'visible', timeout: 15000 });
+        await page.locator(firstControl.selector).waitFor({ state: 'visible', timeout: 15000 });
+        await page.locator('.ah-tour-ring').waitFor({ state: 'visible', timeout: 15000 });
+        await tour.getByRole('button', { name: 'Exit on-screen guide', exact: true }).click();
+        verifiedModuleAnchors.push({role,topic:moduleId,selector:firstControl.selector});
         if (platform) {
           verifiedRoles.push(role);
           continue;
@@ -278,6 +313,7 @@ async function main() {
     rolesVerified: verifiedRoles,
     roleScopedHelpVerified: true,
     verifiedGuideSteps,
+    verifiedModuleAnchors,
     coldReopenVerified: true,
     signOutRevocationVerified: true
   }));

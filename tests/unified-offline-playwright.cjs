@@ -537,7 +537,23 @@ async function main() {
       const guideResponse = await platformPage.request.get(origin + '/api/platform/help/config');
       assert.equal(guideResponse.status(), 200);
       const guidePolicy = await guideResponse.json();
-      assert.deepEqual(guidePolicy.activeIds, ['workspace-platform']);
+      assert.deepEqual([...guidePolicy.activeIds].sort(), ['platform-reliability','platform-schools','workspace-platform']);
+      const catalog = require('../public/attendigo-help-topics');
+      for (const id of guidePolicy.activeIds) {
+        assert.equal(guidePolicy.topicRevisions[id], catalog.topicRevisions[id]);
+      }
+      await platformPage.locator('#attendigoHelpScreenLauncher').click();
+      await platformPage.locator('.ah-tour-choice[data-tour-topic="platform-reliability"]').click();
+      const coach = platformPage.locator('.ah-tour-coach');
+      await coach.getByText('Step 1 of 5', {exact:true}).waitFor({state:'visible'});
+      await platformPage.locator('#platformReliabilityNav').click();
+      await coach.getByText('Step 2 of 5', {exact:true}).waitFor({state:'visible'});
+      await platformPage.locator('#platformReliabilityFiltersToggle').click();
+      await coach.getByRole('button', { name:'Next', exact:true }).click();
+      await coach.getByText('Step 3 of 5', {exact:true}).waitFor({state:'visible'});
+      await platformPage.locator('#platformReliability_status').waitFor({state:'visible'});
+      await platformPage.locator('.ah-tour-ring').waitFor({state:'visible'});
+      await coach.getByRole('button', { name:'Exit on-screen guide' }).click();
       assert.equal(guidePolicy.aiEnabled, false);
       assert.equal((await platformPage.request.get(origin + '/api/help/config')).status(), 401);
       assert.equal((await platformPage.request.get(origin + '/api/school-years/active-enrollment')).status(), 401);
