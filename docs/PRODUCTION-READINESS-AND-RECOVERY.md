@@ -6,6 +6,7 @@ Updated 2026-11-22. This runbook does not certify production readiness or replac
 
 - Web application: Render service `srv-dbq25k6k1f9s73dd36i0`, production branch `fix/render-login-landing`.
 - Configured production primary: `ATTENDIGO_PRIMARY_DATABASE=supabase`; never infer the active database solely from a stale `DATABASE_URL`.
+- The approved production and staging Render web services require this explicit Supabase mode. Startup fails if either service resolves to the legacy PostgreSQL path. Local installations continue to use their configured PostgreSQL connection.
 - The standalone migration command now selects and verifies the same primary target before opening a connection.
 - The web runtime, standalone `npm run worker`, migration command and operator school/account/device commands use the same provider selection. The standalone SMS worker pauses during migration read-only mode and uses at most one database connection.
 - The interactive `npm run account:reset-password` command uses the same database selector and shows the selected provider before asking for the account. In Supabase mode, missing or unexpected configuration stops the command before any password prompt.

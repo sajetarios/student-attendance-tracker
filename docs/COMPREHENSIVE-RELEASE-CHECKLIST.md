@@ -24,6 +24,7 @@ Use this checklist for the original Enterprise Readiness and Production Assuranc
 - Five further guides now cover learner section moves, the Teacher and Department Head timetable, Department Head teacher assignment, guardian changes, and access to personal leave history. The server and browser share the Class Adviser visibility check for restricted guides. The assignment and timetable guides fingerprint separate backend routes. The leave guide directs users to the official HR source for certified credits.
 - The reviewed Help catalog now includes Classroom Toolkit, Timer & Stopwatch, Quick Group Maker, Smart Recitation Picker, staff password changes and Attendance Sync Center troubleshooting. The generic navigation article was replaced by the current role's workspace guide. The timer, groups and picker fingerprint their own controls.
 - The disposable 12-connection Lunch QR baseline recorded p95 of 459–496 ms at 100 redemptions, 2,250–2,965 ms at 500, and 3,758–5,465 ms at 1,000. Two trials of a combined authorization, duplicate and settings read still exceeded the target at 500 and 1,000, with inconsistent tail latency. All valid redemptions were verified once. The change was discarded.
+- The designated production and staging Render web services now require explicit Supabase mode. The source audit preserves local and demo PostgreSQL utilities. Active Render worker, job and secret bindings and the legacy database archive remain an operator dependency.
 
 ## Baseline and status
 

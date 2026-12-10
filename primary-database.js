@@ -1,10 +1,17 @@
 'use strict';
 
-const { approvedSupabasePrimaryProject, inspectTarget, downloadOfficialRootCa } = require('./scripts/supabase-connection-preflight');
+const {
+  PRODUCTION_RENDER_SERVICE, STAGING_RENDER_SERVICE,
+  approvedSupabasePrimaryProject, inspectTarget, downloadOfficialRootCa
+} = require('./scripts/supabase-connection-preflight');
 
 function primaryDatabaseMode(env = process.env) {
   const mode = env.ATTENDIGO_PRIMARY_DATABASE || 'render';
   if (mode !== 'render' && mode !== 'supabase') throw Error('Unknown Attendigo primary database mode.');
+  const officialService = [PRODUCTION_RENDER_SERVICE,STAGING_RENDER_SERVICE].includes(env.RENDER_SERVICE_ID);
+  if (officialService && mode !== 'supabase') {
+    throw Error('This AttendiGo service requires ATTENDIGO_PRIMARY_DATABASE=supabase.');
+  }
   return mode;
 }
 
