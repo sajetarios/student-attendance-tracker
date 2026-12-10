@@ -258,6 +258,28 @@ async function main(){
   const again=await post('/api/staff-attendance/lunch/redeem',verifiedQr,teacher.token);
   assert.equal(again.status,409,'Replay denied even after the first request committed');
 
+  const suspendedTeacher=await makeUser(a,'TEACHER','lunch-suspended-');
+  const essentialTeacher=await makeUser(a,'TEACHER','lunch-essential-');
+  const {rows:[suspension]}=await pool.query(`INSERT INTO school_memoranda
+    (school_id,published_by,title,category,audience,effective_date,end_date,suspension_scope,work_arrangement,essential_ids)
+    VALUES($1,$2,'Synthetic personnel suspension','CLASS_SUSPENSION','SCHOOL_STAFF',$3,$3,'PERSONNEL','SUSPENDED',$4)
+    RETURNING memo_id`,[a.school,admin.id,issued.body.schoolDate,[essentialTeacher.id]]);
+  try{
+   const [suspended,essential]=await Promise.all([
+    post('/api/staff-attendance/lunch/redeem',verifiedQr,suspendedTeacher.token),
+    post('/api/staff-attendance/lunch/redeem',verifiedQr,essentialTeacher.token)
+   ]);
+   assert.equal(suspended.status,201);
+   assert.equal(suspended.body.status,'PENDING_VERIFICATION');
+   const evidence=await pool.query('SELECT notes FROM staff_attendance_events WHERE school_id=$1 AND event_id=$2',
+    [a.school,suspended.body.eventId]);
+   assert.match(evidence.rows[0].notes,/PERSONNEL_SUSPENSION/);
+   assert.equal(essential.status,201);
+   assert.equal(essential.body.status,'VERIFIED','An exempt employee keeps their verified scan during a suspension');
+  }finally{
+   await pool.query('DELETE FROM school_memoranda WHERE school_id=$1 AND memo_id=$2',[a.school,suspension.memo_id]);
+  }
+
   const teacherOnLeave=await makeUser(a,'TEACHER','lunch-concurrent-leave-');
   const leaveWriter=await pool.connect();
   const leaveKey=a.school+':leave:'+teacherOnLeave.id;

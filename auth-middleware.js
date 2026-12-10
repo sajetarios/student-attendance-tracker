@@ -20,7 +20,7 @@ const burstSessionPaths = new Set([
 
 // Collect a bounded group before the database read starts. A request arriving
 // after dispatch always joins a new read and observes current session state.
-function batchSessionWork(work) {
+function batchSessionWork(work, { maxSize = 64, delayMs = 6 } = {}) {
   let pending = new Map();
   let scheduled;
   async function flush() {
@@ -44,8 +44,8 @@ function batchSessionWork(work) {
       reject = onFailure;
     });
     pending.set(key, { promise, resolve, reject });
-    if (pending.size >= 64) void flush();
-    else if (!scheduled) scheduled = setTimeout(() => { void flush(); }, 6);
+    if (pending.size >= maxSize) void flush();
+    else if (!scheduled) scheduled = setTimeout(() => { void flush(); }, delayMs);
     return promise;
   };
 }
@@ -83,11 +83,11 @@ const studentSessionSql = batch => `SELECT ss.token_hash AS lookup_hash, ss.sess
   ${batch ? '' : 'LIMIT 1'}`;
 
 function createAuthMiddleware(pool) {
-  function batchLookup(sql) {
+  function batchLookup(sql, options) {
     return batchSessionWork(async hashes => {
       const { rows } = await pool.query(sql, [hashes]);
       return new Map(rows.map(row => [row.lookup_hash, row]));
-    });
+    }, options);
   }
   function sessionActivity(table) {
     const stale = "last_seen_at IS NULL OR last_seen_at < NOW() - INTERVAL '5 minutes'";
@@ -115,7 +115,7 @@ function createAuthMiddleware(pool) {
   ), touched AS (
     UPDATE user_sessions s SET last_seen_at=NOW() FROM due WHERE s.session_id=due.session_id
   )
-  SELECT * FROM authorized`);
+  SELECT * FROM authorized`, { maxSize: 128, delayMs: 9 });
   const touchSchoolSession = sessionActivity('user_sessions');
   const touchStudentSession = sessionActivity('student_sessions');
   const staffBrowserToken=req=>{const item=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-attendigo-staff='));return item?item.slice('__Host-attendigo-staff='.length):'';};

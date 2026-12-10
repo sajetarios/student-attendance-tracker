@@ -11,8 +11,8 @@ const { partialDutySlotAllowed } = require('./staff-leave-sessions');
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const sha256Hex = /^[0-9a-f]{64}$/i;
-const batchSize = 128;
-const batchDelayMs = 28;
+const batchSize = 192;
+const batchDelayMs = 16;
 const maxQueued = 2048;
 
 const failure = (status, error, details) => ({ status, body: { error, ...details } });
@@ -91,6 +91,8 @@ function challengeDenial(request, challenge) {
 }
 
 async function readScanContext(client, schoolId, inputs) {
+  // Resolve date-wide conditions once. A possible memo still goes through the
+  // canonical personnel policy for each employee and the exact cutoff time.
   const { rows } = await client.query(`WITH scan AS MATERIALIZED (SELECT input.user_id,input.school_date,
     (SELECT verification_status FROM staff_attendance_events e
        WHERE e.school_id=$1 AND e.staff_user_id=input.user_id AND e.school_date=input.school_date
@@ -104,6 +106,16 @@ async function readScanContext(client, schoolId, inputs) {
       AND config.setting_key='staff_lunch_config_'||input.department_id::text
     LEFT JOIN school_settings point ON point.school_id=$1
       AND point.setting_key='staff_lunch_geo_'||input.department_id::text),
+    date_policy AS MATERIALIZED (
+      SELECT dates.school_date,
+        EXISTS (SELECT 1 FROM school_calendar_exceptions e
+          WHERE e.school_id=$1 AND e.calendar_date=dates.school_date AND e.exception_type='CLOSED') AS closed,
+        EXISTS (SELECT 1 FROM school_memoranda m
+          WHERE m.school_id=$1 AND m.suspension_scope IN ('PERSONNEL','COMBINED')
+            AND m.effective_date<=dates.school_date
+            AND (m.end_date IS NULL OR m.end_date>=dates.school_date)) AS possible_suspension
+      FROM (SELECT DISTINCT school_date FROM scan) dates
+    ),
     needed_campuses AS (
       SELECT DISTINCT CASE WHEN point->>'campusId' ~* '${uuid.source}' THEN (point->>'campusId')::uuid END AS campus_id
       FROM scan WHERE existing_status IS NULL AND config->'enabled' IS DISTINCT FROM 'false'::jsonb
@@ -115,7 +127,8 @@ async function readScanContext(client, schoolId, inputs) {
       ORDER BY c.campus_id FOR SHARE OF c
     )
     SELECT scan.*,campus.point AS campus,policy.*
-    FROM scan LEFT JOIN campus ON campus.campus_id::text=lower(scan.point->>'campusId')
+    FROM scan JOIN date_policy USING (school_date)
+    LEFT JOIN campus ON campus.campus_id::text=lower(scan.point->>'campusId')
     LEFT JOIN LATERAL (SELECT
     (SELECT leave_session FROM staff_form48_approved_leaves
       WHERE school_id=$1 AND staff_user_id=scan.user_id AND revoked_at IS NULL
@@ -126,11 +139,12 @@ async function readScanContext(client, schoolId, inputs) {
     EXISTS (SELECT 1 FROM staff_official_business_requests
       WHERE school_id=$1 AND staff_user_id=scan.user_id AND status='APPROVED' AND starts_at<=NOW()
         AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END)>NOW()) AS on_ob,
-    EXISTS (SELECT 1 FROM school_calendar_exceptions
-      WHERE school_id=$1 AND calendar_date=scan.school_date AND exception_type='CLOSED') AS closed,
-    EXISTS (SELECT 1 FROM personnel_suspension($1,scan.user_id,scan.school_date)
-      WHERE (cutoff IS NULL OR cutoff<=(NOW() AT TIME ZONE 'Asia/Manila')::time)
-        AND (resumption IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila')::time<resumption)) AS suspended,
+    date_policy.closed,
+    CASE WHEN date_policy.possible_suspension THEN
+      EXISTS (SELECT 1 FROM personnel_suspension($1,scan.user_id,scan.school_date)
+        WHERE (cutoff IS NULL OR cutoff<=(NOW() AT TIME ZONE 'Asia/Manila')::time)
+          AND (resumption IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila')::time<resumption))
+      ELSE FALSE END AS suspended,
     (SELECT day_reviews->>scan.school_date::text FROM staff_form48_monthly_reviews
       WHERE school_id=$1 AND staff_user_id=scan.user_id
         AND report_month=date_trunc('month',scan.school_date)::date) AS review_status
@@ -146,17 +160,21 @@ async function recordScans(client, schoolId, scans) {
         event_id uuid,user_id uuid,challenge_id uuid,school_date date,slot text,
         verification text,method text,client_key uuid,notes text,action text,details jsonb
       )
+    ), live_challenges AS MATERIALIZED (
+      SELECT i.challenge_id,i.school_date,i.slot
+      FROM (SELECT DISTINCT challenge_id,school_date,slot FROM input) i
+      WHERE EXISTS (
+        SELECT 1 FROM staff_attendance_challenges c
+        WHERE c.school_id=$1 AND c.challenge_id=i.challenge_id AND c.school_date=i.school_date
+          AND c.dtr_slot=i.slot AND c.revoked_at IS NULL AND c.issued_at<=NOW()
+          AND c.expires_at>NOW()-INTERVAL '90 seconds'
+      )
     ), event AS (INSERT INTO staff_attendance_events
       (event_id,school_id,staff_user_id,event_kind,dtr_slot,school_date,occurred_at,
        source,verification_status,verification_method,actor_user_id,client_event_key,notes)
      SELECT i.event_id,$1,i.user_id,'DTR_SLOT',i.slot,i.school_date,NOW(),
        'SELF_SERVICE',i.verification,i.method,i.user_id,i.client_key,i.notes
-     FROM input i WHERE EXISTS (
-       SELECT 1 FROM staff_attendance_challenges c
-       WHERE c.school_id=$1 AND c.challenge_id=i.challenge_id AND c.school_date=i.school_date
-         AND c.dtr_slot=i.slot AND c.revoked_at IS NULL AND c.issued_at<=NOW()
-         AND c.expires_at>NOW()-INTERVAL '90 seconds'
-     )
+     FROM input i JOIN live_challenges USING (challenge_id,school_date,slot)
      ON CONFLICT DO NOTHING RETURNING event_id,occurred_at),
     redemption AS (INSERT INTO staff_attendance_challenge_redemptions
       (school_id,challenge_id,staff_user_id,event_id)
