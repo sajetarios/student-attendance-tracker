@@ -64,11 +64,15 @@ test('leave requests, leave approvals and certified balances do not share author
   assert.ok(leaveInbox.includes('signed by the authorized DepEd official'));
 });
 
-test('student account directions point to the existing Portal Accounts tab',()=>{
+test('student account directions use each role’s visible navigation',()=>{
   const topic=guide.answer('Where are student account requests?','TEACHER');
   assert.equal(topic.topic?.id,'student-account');
   assert.equal(topic.topic.nav,'studentsNav');
-  assert.match(topic.steps.join(' '),/Portal Accounts tab/);
+  assert.match(topic.steps.join(' '),/My Students and choose Account Requests/);
+  assert.match(topic.steps.join(' '),/choose Portal accounts in the People navigation/);
+  assert.equal(guide.tourPlan('student-account','TEACHER')[1].selector,'#studentAccountsTab');
+  assert.equal(guide.tourPlan('student-account','SCHOOL_ADMIN')[1].selector,'#adminStudentAccountsLink');
+  assert.ok(portal.includes("link.id = 'adminStudentAccountsLink'"));
   assert.equal(guide.match('student login','DEPARTMENT_HEAD'),null);
   assert.ok(portal.includes("studentAccountsNav').hidden = true"));
   assert.ok(html.includes('id="studentAccountsTab"'));

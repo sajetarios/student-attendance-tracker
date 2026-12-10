@@ -694,7 +694,9 @@ async function main() {
         await page.locator('.ah-tour-choice[data-tour-topic="student-account"]').click();
         const guide = page.locator('.ah-tour-coach');
         await guide.getByText('Step 2 of 5', {exact:true}).waitFor({state:'visible'});
-        await page.locator('#studentAccountsTab').click();
+        await guide.getByText('Portal accounts', {exact:true}).waitFor({state:'visible'});
+        await page.locator('.ah-tour-ring').waitFor({state:'visible'});
+        await page.locator('#adminStudentAccountsLink').click();
         await page.locator('#sapSearch').waitFor({state:'visible'});
         await guide.getByRole('button', {name:'Next',exact:true}).click();
         await guide.getByText('Find a learner', {exact:true}).waitFor({state:'visible'});

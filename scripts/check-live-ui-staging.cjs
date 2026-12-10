@@ -3,7 +3,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {chromium,webkit}=require('playwright');
 const origin='https://attendigo-staging.onrender.com';
-const cache=fs.readFileSync('public/sw.js','utf8').match(/const CACHE = "([^"]+)"/)[1];
+const worker=fs.readFileSync('public/sw.js','utf8');
+const cache=worker.match(/const CACHE = "([^"]+)"/)[1];
 const version=fs.readFileSync('public/portal-login.html','utf8').match(/href="(\/attendigo-experience\.css\?v=\d+)"/)[1];
 async function waitCandidate(){
  let lastDetail='no response';
@@ -13,7 +14,8 @@ async function waitCandidate(){
    const text=await res.text();
    const seen=(text.match(/const CACHE = "([^"]+)"/)||[])[1]||'none';
    lastDetail='HTTP '+res.status+' observedCache='+seen;
-   if(res.ok&&text.includes('const CACHE = "'+cache+'"'))return;
+   if(res.ok&&text===worker)return;
+   if(res.ok&&seen===cache)lastDetail+=' (worker content differs from the candidate)';
   }catch(e){lastDetail=String(e?.message||e);}
   await new Promise(resolve=>setTimeout(resolve,6000));
  }

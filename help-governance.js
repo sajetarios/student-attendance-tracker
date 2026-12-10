@@ -235,7 +235,7 @@ const WORKFLOW_CONTRACTS={
   },
   'student-account': {
     files: ['public/student-portal-accounts.js', 'student-portal-account-routes.js', 'public/portal.js'],
-    dynamic: {}
+    dynamic: {adminStudentAccountsLink: 'public/portal.js'}
   },
   'official-business': {
     files: ['public/staff-ob-ui.js', 'staff-ob-routes.js', 'public/locator-slip-ui.js', 'public/portal.js'],

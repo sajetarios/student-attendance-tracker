@@ -306,6 +306,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       const link = document.createElement('a');
       link.href = '/portal.html?view=' + url;
       link.textContent = label;
+      if (url === 'studentAccounts') link.id = 'adminStudentAccountsLink';
       if (url === current) link.setAttribute('aria-current', 'page');
       return link;
     });
