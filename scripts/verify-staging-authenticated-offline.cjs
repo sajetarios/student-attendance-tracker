@@ -2,6 +2,7 @@
 // Authenticated acceptance for all eight portals on the deployed candidate.
 // Supply the fixture school and dedicated accounts through the environment.
 //   STAGING_ORIGIN=https://attendigo-staging.onrender.com \
+//   STAGING_DEPLOYMENT_SHA=<FULL_CANDIDATE_SHA> \
 //   STAGING_SCHOOL_CODE=<STAGING_CODE> \
 //   STAGING_ACCOUNTS_JSON='[{"role":"SCHOOL_ADMIN","username":"...","password":"..."}, ...]' \
 //   node scripts/verify-staging-authenticated-offline.cjs
@@ -59,7 +60,9 @@ function validateOrigin(rawOrigin) {
 async function main() {
   const origin = validateOrigin(process.env.STAGING_ORIGIN || 'https://attendigo-staging.onrender.com');
   const expectedDeployment = process.env.STAGING_DEPLOYMENT_SHA;
-  if (expectedDeployment) assert.match(expectedDeployment, /^[a-f0-9]{40}$/, 'Use the full staging deployment commit');
+  if (ALLOWED_ORIGINS.has(origin) || expectedDeployment) {
+    assert.match(expectedDeployment || '', /^[a-f0-9]{40}$/, 'STAGING_DEPLOYMENT_SHA must identify the full staging deployment commit');
+  }
   const schoolCode = String(process.env.STAGING_SCHOOL_CODE || '').trim();
   const rawAccounts = process.env.STAGING_ACCOUNTS_JSON || '';
   if (!schoolCode || !rawAccounts) {

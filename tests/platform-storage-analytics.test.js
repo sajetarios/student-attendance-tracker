@@ -21,6 +21,29 @@ test('database storage endpoint is protected by Super Admin guard', () => {
   assert.match(routes,/capacitySource: limitBytes === null \? 'not-configured'/);
   assert.match(routes,/remainingBytes = limitBytes === null \? null/);
 });
+test('storage reports the measured pool provider without exposing its connection options', async () => {
+  const {registerPlatformRoutes}=require('../platform-routes');
+  for (const [hostname,provider] of [
+    ['aws-0-example.pooler.supabase.com','Supabase'],
+    ['dpg-fixture.render.com','Render'],
+    ['localhost','Unverified PostgreSQL']
+  ]) {
+    let handler;
+    const app={
+      get(route,...handlers){if(route==='/api/platform/storage')handler=handlers.at(-1);},
+      post(){},put(){},patch(){},delete(){}
+    };
+    const pool={
+      options:{connectionString:'postgres://example:test-password@'+hostname+'/test'},
+      async query(){return {rows:[{databaseBytes:'1234',measuredAt:'2026-12-10T00:00:00Z'}]};}
+    };
+    const allow=()=>{};
+    registerPlatformRoutes(app,pool,{authenticatePlatform:allow,requirePlatformAdmin:allow});
+    const response=await handler({}, {set(){return this;},json(body){return body;}});
+    assert.equal(response.storage.provider,provider);
+    assert.doesNotMatch(JSON.stringify(response),/test-password|postgres:\/\//);
+  }
+});
 test('storage widget is within platform overview only', () => {
   const overview = portal.indexOf('data-platform-tab="overview"');
   const storage = portal.indexOf('id="platformStorageCard"');
