@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   staging-ui-smoke:
+    if: github.ref == 'refs/heads/staging/school-day-dry-run-20261120'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -18,3 +19,25 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit
       - name: Verify exact candidate on staging, public login, mobile geometry and session boundary
         run: node scripts/check-live-ui-staging.cjs
+
+  authenticated-staging:
+    if: github.ref == 'refs/heads/staging/school-day-dry-run-20261120'
+    needs: staging-ui-smoke
+    environment: attendigo-staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+      - run: npx playwright install --with-deps chromium
+      - name: Verify hosted staging with dedicated synthetic role accounts
+        env:
+          STAGING_DEPLOYMENT_SHA: ${{ github.sha }}
+          STAGING_SCHOOL_CODE: ${{ secrets.STAGING_SCHOOL_CODE }}
+          STAGING_ACCOUNTS_JSON: ${{ secrets.STAGING_ACCOUNTS_JSON }}
+        run: node scripts/verify-staging-authenticated-offline.cjs

@@ -600,8 +600,10 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
    return res.status(403).json({error:'Authenticated school staff required.'});
   if(!UUID.test(String(challengeId||''))||typeof token!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(token))
    return res.status(400).json({error:'Invalid lunch QR challenge.'});
-  const client=await pool.connect();
+  let client;
+  let discardClient=false;
   try {
+   client=await pool.connect();
    await client.query('BEGIN');
    // Redemptions only read the challenge. A share lock still excludes revocation or rotation
    // while allowing different staff members to redeem the same valid challenge concurrently.
@@ -646,23 +648,23 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
    // calculation or the unique verified-slot database constraint.
    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',
     [req.auth.schoolId+':lunch:'+req.auth.userId+':'+today+':'+row.dtr_slot]);
-   const existing=await client.query(`SELECT verification_status FROM staff_attendance_events
-    WHERE school_id=$1 AND staff_user_id=$2 AND school_date=$3::date
-    AND dtr_slot=$4 AND event_kind='DTR_SLOT'
-    AND verification_status IN ('VERIFIED','PENDING_VERIFICATION') LIMIT 1`,
-    [req.auth.schoolId,req.auth.userId,today,row.dtr_slot]);
-   if(existing.rowCount){
+   const {rows:[scan]}=await client.query(`SELECT
+    (SELECT verification_status FROM staff_attendance_events
+      WHERE school_id=$1 AND staff_user_id=$2 AND school_date=$3::date
+      AND dtr_slot=$4 AND event_kind='DTR_SLOT'
+      AND verification_status IN ('VERIFIED','PENDING_VERIFICATION') LIMIT 1) AS existing_status,
+    (SELECT setting_value FROM school_settings WHERE school_id=$1 AND setting_key=$5) AS config,
+    (SELECT setting_value FROM school_settings WHERE school_id=$1 AND setting_key=$6) AS point`,
+    [req.auth.schoolId,req.auth.userId,today,row.dtr_slot,configKey(row.department_id),locationKey(row.department_id)]);
+   if(scan.existing_status){
     await client.query('ROLLBACK');
-    return res.status(409).json({error:existing.rows[0].verification_status==='VERIFIED'?
+    const alreadyRecorded=scan.existing_status==='VERIFIED';
+    return res.status(409).json({error:alreadyRecorded?
       'This lunch DTR slot has already been recorded.':'Your lunch scan is pending review. Contact your Department Head.',
-      alreadyRecorded:existing.rows[0].verification_status==='VERIFIED'});
+      alreadyRecorded});
    }
-   const configName=configKey(row.department_id),pointName=locationKey(row.department_id);
-   const settings=await client.query(`SELECT setting_key,setting_value FROM school_settings
-    WHERE school_id=$1 AND setting_key=ANY($2::text[])`,[req.auth.schoolId,[configName,pointName]]);
-   const config=settings.rows.find(setting=>setting.setting_key===configName)?.setting_value;
+   const {config,point:storedPoint}=scan;
    if(config?.enabled===false){await client.query('ROLLBACK');return res.status(410).json({error:'Lunch QR is disabled. Use Gatekeeper scanning.'});}
-   const storedPoint=settings.rows.find(setting=>setting.setting_key===pointName)?.setting_value;
    const trustedPoint=await trustedDepartmentPoint(client,req.auth.schoolId,storedPoint);
    if((storedPoint?.campusId||storedPoint?.relocationPending)&&!trustedPoint){await client.query('ROLLBACK');return res.status(410).json({error:'The authorized campus is unavailable. Use supervised Gatekeeper scanning.'});}
    const presence=classifyDepartmentPresence(trustedPoint,req.body?.location,now);
@@ -740,11 +742,11 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
     message:reasons.length?'Scan received; Independent attendance review is required. This is not yet a verified DTR entry.':
       'Lunch DTR verified.'});
   }catch(error){
-   await client.query('ROLLBACK').catch(()=>{});
+   if(client) await client.query('ROLLBACK').catch(()=>{discardClient=true;});
    if(error.code==='23505')return res.status(409).json({error:'This DTR slot was already recorded.',alreadyRecorded:true});
    logSecurityError('Staff lunch redemption failed:',error);
    return res.status(503).json({error:'Unable to verify lunch attendance.'});
-  }finally{client.release();}
+  }finally{client?.release(discardClient);}
  });
 
 }

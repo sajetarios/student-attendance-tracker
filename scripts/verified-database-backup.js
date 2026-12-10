@@ -14,16 +14,12 @@ const {createReadStream,createWriteStream}=require('node:fs');
 const HEADER=Buffer.from('ATTENDIGO-BACKUP-1\n');
 async function command(bin,args,env){
  await new Promise((resolve,reject)=>{
-  const child=spawn(bin,args,{env,stdio:['ignore','ignore','pipe']});
-  let stderr='';
-  child.stderr.on('data',buf=>{stderr=(stderr+buf.toString()).slice(-4000);});
+  // COPY errors can contain row values even when the restore host is local.
+  const child=spawn(bin,args,{env,stdio:'ignore'});
   child.on('error',()=>reject(Error(bin+' is unavailable. Install a matching PostgreSQL client.')));
   child.on('exit',code=>{
    if(code===0)return resolve();
-   const safeLocalCi=process.env.CI==='true'&&['localhost','127.0.0.1'].includes(env.PGHOST);
-   if(safeLocalCi&&bin==='pg_restore')
-    console.error('[Restore CI diagnostic] '+stderr.replaceAll(env.PGPASSWORD||'__no_password__','[redacted]').slice(-1200));
-   return reject(Error(bin+' failed with exit code '+code+' (details withheld to protect connection credentials)'));
+   return reject(Error(bin+' failed with exit code '+code+' (database diagnostics withheld)'));
   });
  });
 }

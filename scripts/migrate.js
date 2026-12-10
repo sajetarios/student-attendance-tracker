@@ -232,6 +232,43 @@ function validateHistory(migrations, rows, { strictLedger = process.env.ATTENDIG
   return recorded;
 }
 
+// Inspect one consistent snapshot without adopting history, running migrations,
+// or locking out the deployed application. Identical bytes are review evidence.
+async function inspectMigrationHistory(pool) {
+  const migrations = await readMigrationSet();
+  const client = await pool.connect();
+  let discard = false;
+  try {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    const { rows: [schema] } = await client.query(`SELECT
+      to_regclass('public.schema_migrations') IS NOT NULL AS ledger,
+      to_regclass('public.schools') IS NOT NULL AS schools`);
+    const { rows } = schema.ledger
+      ? await client.query('SELECT migration_name, checksum FROM public.schema_migrations ORDER BY migration_name')
+      : { rows: [] };
+    await client.query('COMMIT');
+    const names = new Set(migrations.map(migration => migration.name));
+    const knownLegacy = new Set(LEGACY_LEDGER.entries.map(entry => entry.migration_name));
+    const unregistered = rows.filter(row => !names.has(row.migration_name) && !knownLegacy.has(row.migration_name))
+      .map(row => ({
+        name: row.migration_name,
+        checksum: row.checksum,
+        identicalFiles: migrations.filter(migration => migration.hash === row.checksum).map(migration => migration.name)
+      }));
+    try {
+      if (schema.schools && !rows.length) throw Error('Existing school schema has no migration history.');
+      const recorded = validateHistory(migrations, rows, {strictLedger: true});
+      const pending = migrations.filter(migration => !recorded.has(migration.name) && !OPTIONAL_DEMO_MIGRATIONS.has(migration.name));
+      return {valid: true, pending: pending.map(migration => migration.name), unregistered};
+    } catch (error) {
+      return {valid: false, reason: error.message, unregistered};
+    }
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => { discard = true; });
+    throw error;
+  } finally { client.release(discard); }
+}
+
 async function runMigrations(pool, logger = console, { directory = MIGRATIONS_DIR, strictLedger = process.env.ATTENDIGO_STRICT_MIGRATION_LEDGER === 'true' } = {}) {
   // Complete source and ledger validation before applying any pending changes.
   const migrations = await readMigrationSet(directory);
@@ -276,5 +313,5 @@ async function runMigrations(pool, logger = console, { directory = MIGRATIONS_DI
 module.exports = {
   runMigrations, REQUIRED_MIGRATIONS, stripTransactionWrappers,
   readMigrationSet, withMigrationLock, validateHistory, compatibleChecksum,
-  OPTIONAL_DEMO_MIGRATIONS
+  OPTIONAL_DEMO_MIGRATIONS, inspectMigrationHistory
 };

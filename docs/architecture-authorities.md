@@ -1,4 +1,6 @@
 # AttendiGo authoritative architecture registry
+
+The staging acceptance workflow uses the existing online sign-in and read-only reliability APIs for each authorized fixture role. Dedicated staging credentials come from the GitHub staging environment. The runner confirms the live revision, Supabase provider, and migration evidence, then exercises the existing signed leases, encrypted snapshots and sign-out revocation. The migration history check reads the existing ledger and never applies or adopts a migration.
 Baseline inspected: production commit de366f913085f5fbd954a3012595a4dd9815c4fd (2026-12-05). Reinspect current code before edits; update this registry when ownership changes. The following supplemental inventory is a source review, not a certification of all workflows.
 
 | Domain | Existing authoritative records / implementation |
@@ -53,6 +55,11 @@ Treat these as release gates, not as a claim that all are implemented or tested.
 - The Help catalog and `/api/help/config` share the Class Adviser eligibility check for the learner section, guardian, SF1 and SF9 guides. Help has read-only access to its catalog. The existing roster batch, guardian request, timetable and leave endpoints still authorize and perform their own operations using the current school, department and advisory scope. The School Admin staffing override retains its separate audited workflow.
 - The verified offline Help policy remains bounded by the signed identity lease and matching topic versions. Highlighting a control neither queues a write nor authorizes an offline transaction. Certified leave credits are maintained by authorized personnel outside Attendigo.
 - Regression coverage checks reviewed controls, advisory and department boundaries, and the independent timetable and assignment route fingerprints. Verify both highlighted controls and actual authorized writes during staging acceptance.
+
+### Online Lunch QR redemption
+
+- `POST /api/staff-attendance/lunch/redeem` derives staff identity and department from the current school session. The existing slot lock precedes the tenant-scoped duplicate and settings read. Campus validation and leave reconciliation use the existing records and locks. The verified event, redemption and audit commit before the response.
+- A database connection error returns a temporary service failure. A connection whose rollback fails is discarded. The offline queue and signed grants have their own existing reconciliation workflow. Regression coverage exercises unavailable connections, concurrent duplicates, school and campus denial, leave conflicts and exact event, redemption and audit totals under load. The approved presenter and self-service Help guides were reviewed against this route change.
 
 ### Privileged authenticator enrollment and recovery
 

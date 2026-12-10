@@ -12,6 +12,11 @@ test('Render migration URL is used only in explicitly render mode',async()=>{
  const expected='postgres://testuser:testpassword@localhost:5432/school_attendance_test';
  assert.deepEqual(await resolveMigrationPoolOptions({ATTENDIGO_PRIMARY_DATABASE:'render',DATABASE_URL:expected}),{connectionString:expected});
 });
+test('manual migration refuses unknown options before opening a connection',()=>{
+ const run=spawnSync(process.execPath,['scripts/db-migrate.js','--chek'],{encoding:'utf8',timeout:5000});
+ assert.equal(run.status,2);
+ assert.match(run.stderr,/Usage: npm run db:migrate/);
+});
 test('operator entry points refuse stale primary configuration before opening a pool or prompting',()=>{
  const env={...process.env,ATTENDIGO_PRIMARY_DATABASE:'supabase',SUPABASE_DATABASE_URL:'',DATABASE_URL:'postgres://fixture:secret@127.0.0.1:1/test',ATTENDIGO_MIGRATION_MODE:''};
  const commands=[['sms-worker.js'],['create-school.js','FIXTURE','Fixture School'],['create-account.js','platform'],['create-device-credential.js','FIXTURE','gate','Gate','Main'],['scripts/reset-school-user-password.js']];

@@ -44,6 +44,18 @@ integration('native encrypted backup restores database-backed photos, SF2 and le
   assert.ok((await fs.stat(archive)).size > 0);
   await assert.rejects(execute(process.execPath, [script, 'restore-test', archive], { env: { ...env, ATTENDIGO_BACKUP_KEY_BASE64: crypto.randomBytes(32).toString('base64') } }));
   assert.equal((await target.pool.query("SELECT 1 FROM pg_tables WHERE schemaname='public'")).rowCount, 0);
+
+  const failingRestore = path.join(directory, 'failing-pg-restore');
+  const syntheticCopyValue = 'synthetic-sensitive-value-from-copy-error';
+  await fs.writeFile(failingRestore, `#!/bin/sh\necho '${syntheticCopyValue}' >&2\nexit 1\n`, { mode: 0o700 });
+  await assert.rejects(execute(process.execPath, [script, 'restore-test', archive], {
+    env: { ...env, CI: 'true', PG_RESTORE_BIN: failingRestore }
+  }), error => {
+    assert.match(error.stderr, /failed with exit code 1/);
+    assert.doesNotMatch(error.stderr, new RegExp(syntheticCopyValue));
+    return true;
+  });
+
   const restored = await execute(process.execPath, [script, 'restore-test', archive], { env });
   assert.match(restored.stdout, /RESTORE_TEST_PASSED/);
   assert.deepEqual((await target.pool.query('SELECT * FROM schema_migrations ORDER BY migration_name')).rows, ledger);
