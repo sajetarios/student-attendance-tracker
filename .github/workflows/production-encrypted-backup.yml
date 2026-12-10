@@ -1,14 +1,10 @@
-name: Production encrypted backup, restore drill & reconciliation
+name: Legacy Render archive and isolated PostgreSQL 18 restore
 
 on:
-  schedule:
-    # 03:00 Asia/Manila (19:00 UTC) daily; activates once repository variable
-    # ENABLE_SCHEDULED_PRODUCTION_BACKUP is set to 'true' alongside backup secrets.
-    - cron: '0 19 * * *'
   workflow_dispatch:
     inputs:
       confirm_restore_drill:
-        description: 'Run isolated PostgreSQL 17 restore-test and read-only subject reconciliation on restored copy'
+        description: 'Run the read-only Legacy Render export and isolated restore'
         required: true
         default: 'true'
         type: choice
@@ -19,67 +15,71 @@ permissions:
   contents: read
 
 concurrency:
-  group: production-encrypted-backup
+  group: legacy-render-archive-20261210
   cancel-in-progress: false
 
 jobs:
-  encrypted-backup-and-restore-drill:
-    name: Encrypted production backup, isolated restore & reconciliation
-    if: github.event_name == 'workflow_dispatch' || vars.ENABLE_SCHEDULED_PRODUCTION_BACKUP == 'true'
+  encrypted-legacy-archive:
+    if: github.ref == 'refs/heads/ops/legacy-render-archive-20261210'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: attendigo_restore_test
+          POSTGRES_PASSWORD: attendigo_isolated_restore
+          POSTGRES_DB: attendigo_legacy_restore_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d attendigo_restore_test"
-          --health-interval 10s
+          --health-cmd "pg_isready -U postgres -d attendigo_legacy_restore_test"
+          --health-interval 5s
           --health-timeout 5s
-          --health-retries 5
+          --health-retries 10
     steps:
+      - name: Check TLS connectivity to the legacy Render database
+        run: |
+          render_host=dpg-dbq1vg3l550s739ank8g-a.singapore-postgres.render.com
+          timeout 15 openssl s_client -brief -starttls postgres -verify_return_error -verify_hostname "$render_host" \
+            -CAfile /etc/ssl/certs/ca-certificates.crt -servername "$render_host" \
+            -connect "$render_host:5432" </dev/null
+      - name: Validate the archive secret bindings
+        id: storage
+        env:
+          HAS_DB: ${{ secrets.LEGACY_RENDER_DATABASE_URL != '' }}
+          HAS_KEY: ${{ secrets.LEGACY_RENDER_ARCHIVE_KEY_BASE64 != '' }}
+          HAS_PUT: ${{ secrets.LEGACY_RENDER_SIGNED_PUT_URL != '' }}
+          HAS_GET: ${{ secrets.LEGACY_RENDER_SIGNED_GET_URL != '' }}
+          HAS_S3: ${{ secrets.BACKUP_S3_BUCKET != '' && secrets.BACKUP_S3_ACCESS_KEY_ID != '' && secrets.BACKUP_S3_SECRET_ACCESS_KEY != '' }}
+        run: |
+          if [ "$HAS_DB" != "true" ] || [ "$HAS_KEY" != "true" ]; then
+            echo "::error::Set LEGACY_RENDER_DATABASE_URL and LEGACY_RENDER_ARCHIVE_KEY_BASE64 in repository Actions secrets."
+            exit 1
+          fi
+          if [ "$HAS_PUT" = "true" ] && [ "$HAS_GET" = "true" ]; then
+            echo "mode=signed" >> "$GITHUB_OUTPUT"
+          elif [ "$HAS_S3" = "true" ]; then
+            echo "mode=s3" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Configure matching private LEGACY_RENDER_SIGNED_PUT_URL and LEGACY_RENDER_SIGNED_GET_URL, or existing backup S3 credentials."
+            exit 1
+          fi
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
-
-      - name: Verify required operator secrets (fail closed)
-        id: storage
-        env:
-          HAS_DB: ${{ secrets.SUPABASE_DATABASE_URL != '' }}
-          HAS_KEY: ${{ secrets.ATTENDIGO_BACKUP_KEY_BASE64 != '' }}
-          HAS_PUT: ${{ secrets.ATTENDIGO_BACKUP_SIGNED_PUT_URL != '' }}
-          HAS_GET: ${{ secrets.ATTENDIGO_BACKUP_SIGNED_GET_URL != '' }}
-          HAS_S3: ${{ secrets.BACKUP_S3_BUCKET != '' && secrets.BACKUP_S3_ACCESS_KEY_ID != '' && secrets.BACKUP_S3_SECRET_ACCESS_KEY != '' }}
-        run: |
-          if [ "$HAS_DB" != "true" ] || [ "$HAS_KEY" != "true" ]; then
-            echo "::error::Production recovery verification requires the database connection and backup encryption key."
-            exit 1
-          fi
-          if [ "$HAS_S3" = "true" ]; then
-            echo "mode=s3" >> "$GITHUB_OUTPUT"
-          elif [ "$HAS_PUT" = "true" ] && [ "$HAS_GET" = "true" ]; then
-            echo "mode=signed" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error::Configure private S3-compatible backup storage or matching signed PUT and GET URLs."
-            exit 1
-          fi
-
-      - name: Install PostgreSQL 17 client matching Supabase major version
+      - name: Install PostgreSQL 18 client
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq curl ca-certificates gnupg lsb-release
           curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /usr/share/keyrings/postgresql.gpg
-          echo "deb [signed-by=/usr/share/keyrings/postgresql.gpg] http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          echo "deb [signed-by=/usr/share/keyrings/postgresql.gpg] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client-17
-
+          sudo apt-get install -y -qq postgresql-client-18
       - run: npm ci --ignore-scripts
 
       - name: Sign upload and download for a new private backup object
@@ -120,7 +120,7 @@ jobs:
           ))
           date = datetime.now(ZoneInfo("Asia/Manila")).date().isoformat()
           run = os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"]
-          params = {"Bucket": bucket, "Key": f"daily/attendigo-{date}-{run}.attbk"}
+          params = {"Bucket": bucket, "Key": f"legacy-render/student-tracker-db-{date}-{run}.attbk"}
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
               for method in ("PUT", "GET"):
                   signed = s3.generate_presigned_url(method.lower() + "_object", Params=params, ExpiresIn=1500)
@@ -128,103 +128,13 @@ jobs:
                   output.write(f"ATTENDIGO_BACKUP_RUN_{method}_URL={signed}\n")
           PY
 
-      - name: Run encrypted production backup & offsite upload
+      - name: Export the legacy source, verify private readback and restore in isolation
         env:
-          ATTENDIGO_PRIMARY_DATABASE: supabase
-          SUPABASE_DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
-          ATTENDIGO_BACKUP_KEY_BASE64: ${{ secrets.ATTENDIGO_BACKUP_KEY_BASE64 }}
-          ATTENDIGO_BACKUP_SIGNED_PUT_URL: ${{ secrets.ATTENDIGO_BACKUP_SIGNED_PUT_URL }}
-          PG_DUMP_BIN: /usr/lib/postgresql/17/bin/pg_dump
-          PG_RESTORE_BIN: /usr/lib/postgresql/17/bin/pg_restore
+          DATABASE_URL: ${{ secrets.LEGACY_RENDER_DATABASE_URL }}
+          ATTENDIGO_BACKUP_KEY_BASE64: ${{ secrets.LEGACY_RENDER_ARCHIVE_KEY_BASE64 }}
+          ATTENDIGO_BACKUP_SIGNED_PUT_URL: ${{ secrets.LEGACY_RENDER_SIGNED_PUT_URL }}
+          ATTENDIGO_BACKUP_SIGNED_GET_URL: ${{ secrets.LEGACY_RENDER_SIGNED_GET_URL }}
         run: |
-          mkdir -p /tmp/attendigo-backup-run
-          chmod 700 /tmp/attendigo-backup-run
-          export ATTENDIGO_BACKUP_SIGNED_PUT_URL="${ATTENDIGO_BACKUP_RUN_PUT_URL:-$ATTENDIGO_BACKUP_SIGNED_PUT_URL}"
-          node scripts/verified-database-backup.js backup /tmp/attendigo-backup-run/prod.attbk
-
-      - name: Independently retrieve and verify encrypted offsite archive
-        env:
-          ATTENDIGO_BACKUP_SIGNED_PUT_URL: ${{ secrets.ATTENDIGO_BACKUP_SIGNED_PUT_URL }}
-          ATTENDIGO_BACKUP_SIGNED_GET_URL: ${{ secrets.ATTENDIGO_BACKUP_SIGNED_GET_URL }}
-        run: |
-          echo "ATTENDIGO_DRILL_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
           export ATTENDIGO_BACKUP_SIGNED_PUT_URL="${ATTENDIGO_BACKUP_RUN_PUT_URL:-$ATTENDIGO_BACKUP_SIGNED_PUT_URL}"
           export ATTENDIGO_BACKUP_SIGNED_GET_URL="${ATTENDIGO_BACKUP_RUN_GET_URL:-$ATTENDIGO_BACKUP_SIGNED_GET_URL}"
-          node scripts/verified-database-backup.js readback /tmp/attendigo-backup-run/prod.attbk /tmp/attendigo-backup-run/readback.attbk
-
-      - name: Restore encrypted archive into isolated attendigo_restore_test database
-        env:
-          ATTENDIGO_BACKUP_KEY_BASE64: ${{ secrets.ATTENDIGO_BACKUP_KEY_BASE64 }}
-          ATTENDIGO_RESTORE_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/attendigo_restore_test
-          PG_RESTORE_BIN: /usr/lib/postgresql/17/bin/pg_restore
-        run: |
-          node scripts/verified-database-backup.js restore-test /tmp/attendigo-backup-run/readback.attbk --public-schema
-
-      - name: Verify aggregate integrity, SF2 SHA-256 checksums, and academic subject reconciliation (no PII)
-        env:
-          RESTORE_URL: postgres://postgres:postgres@127.0.0.1:5432/attendigo_restore_test
-        run: |
-          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -c "
-            SELECT
-              (SELECT count(*) FROM schema_migrations) AS migrations,
-              (SELECT count(*) FROM schools) AS schools,
-              (SELECT count(*) FROM school_users) AS staff_and_parents,
-              (SELECT count(*) FROM students) AS students,
-              (SELECT count(*) FROM attendance_events) AS attendance_events,
-              (SELECT count(*) FROM staff_attendance_events) AS staff_attendance_events,
-              (SELECT count(*) FROM sf2_submissions) AS sf2_submissions,
-              (SELECT count(*) FROM jhs_class_records) AS jhs_class_records,
-              (SELECT count(*) FROM official_profile_photos) AS official_profile_photos,
-              (SELECT count(*) FROM offline_sync_receipts) AS offline_receipts;
-          "
-          psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -f scripts/reconcile-academic-subjects.sql
-          mismatches=$(psql "$RESTORE_URL" -v ON_ERROR_STOP=1 -Atc "
-            SELECT count(*) FROM sf2_submissions
-            WHERE file_bytes IS NOT NULL AND
-              (file_sha256 IS DISTINCT FROM encode(sha256(file_bytes),'hex')
-               OR file_size IS DISTINCT FROM octet_length(file_bytes));
-          ")
-          if [ "$mismatches" != "0" ]; then
-            echo "::error::Restored SF2 archive has $mismatches workbook integrity mismatches."
-            exit 1
-          fi
-          elapsed=$(($(date +%s)-ATTENDIGO_DRILL_STARTED_AT))
-          echo "Stored object readback, database restore and aggregate validation completed in ${elapsed}s." >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Verify migration lineage on the restored copy
-        env:
-          RESTORE_URL: postgres://postgres:postgres@127.0.0.1:5432/attendigo_restore_test
-        run: |
-          node - <<'JS'
-          const { Pool } = require('pg');
-          const { readMigrationSet, validateHistory, OPTIONAL_DEMO_MIGRATIONS } = require('./scripts/migrate');
-          (async () => {
-            const url = new URL(process.env.RESTORE_URL);
-            if (url.hostname !== '127.0.0.1' || url.pathname !== '/attendigo_restore_test') {
-              throw Error('Only the isolated restore database can be checked here.');
-            }
-            const pool = new Pool({ connectionString: url.href, max: 1 });
-            try {
-              const ledger = (await pool.query('SELECT migration_name, checksum FROM public.schema_migrations ORDER BY migration_name')).rows;
-              const migrations = await readMigrationSet();
-              const recorded = validateHistory(migrations, ledger, { strictLedger: true });
-              const pending = migrations
-                .map(migration => migration.name)
-                .filter(name => !recorded.has(name) && !OPTIONAL_DEMO_MIGRATIONS.has(name));
-              console.log(JSON.stringify({ ledgerRows: ledger.length, matchingMigrationRows: recorded.size, pending }));
-              if (pending.length) throw Error('The restored copy is missing required migrations for this release.');
-            } finally {
-              await pool.end();
-            }
-          })().catch(error => { console.error(error.message); process.exitCode = 1; });
-          JS
-
-      - name: Surface backup or recovery verification failure
-        if: failure()
-        run: |
-          echo "::error::Production backup recovery verification failed. Inspect the failed step and retain the most recent verified recovery point."
-          echo "Production backup recovery verification failed. Retain the most recent verified recovery point." >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Remove temporary encrypted archives
-        if: always()
-        run: rm -rf /tmp/attendigo-backup-run
+          node scripts/verify-legacy-render-archive.cjs
