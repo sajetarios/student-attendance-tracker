@@ -20,32 +20,48 @@ const burstSessionPaths = new Set([
 
 // Collect a bounded group before the database read starts. A request arriving
 // after dispatch always joins a new read and observes current session state.
-function batchSessionWork(work, { maxSize = 64, delayMs = 6 } = {}) {
-  let pending = new Map();
+function batchSessionWork(work, { maxSize = 64, delayMs = 6, maxInFlight = Infinity, maxPending = Infinity } = {}) {
+  const pending = new Map();
   let scheduled;
+  let inFlight = 0;
+  function schedule() {
+    if (!pending.size || inFlight >= maxInFlight) return;
+    if (pending.size >= maxSize) void flush();
+    else if (!scheduled) scheduled = setTimeout(() => { void flush(); }, delayMs);
+  }
   async function flush() {
     clearTimeout(scheduled);
     scheduled = undefined;
-    const group = pending;
-    pending = new Map();
+    const group = new Map();
+    for (const [key, entry] of pending) {
+      group.set(key, entry);
+      pending.delete(key);
+      if (group.size >= maxSize) break;
+    }
+    inFlight++;
     try {
       const results = await work([...group.keys()]);
       for (const [key, query] of group) query.resolve(results?.get(key) || null);
     } catch (error) {
       for (const query of group.values()) query.reject(error);
+    } finally {
+      inFlight--;
+      schedule();
     }
   }
   return key => {
     const existing = pending.get(key);
     if (existing) return existing.promise;
+    if (pending.size >= maxPending) {
+      return Promise.reject(Object.assign(new Error('Session validation is busy.'), { code: 'AUTH_QUEUE_FULL' }));
+    }
     let resolve, reject;
     const promise = new Promise((onSuccess, onFailure) => {
       resolve = onSuccess;
       reject = onFailure;
     });
     pending.set(key, { promise, resolve, reject });
-    if (pending.size >= maxSize) void flush();
-    else if (!scheduled) scheduled = setTimeout(() => { void flush(); }, delayMs);
+    schedule();
     return promise;
   };
 }
@@ -106,6 +122,8 @@ function createAuthMiddleware(pool) {
   const studentSessionBatch = batchLookup(studentSessionSql(true));
   // Lunch redemptions without an outbox owner check can read the current
   // session and refresh stale activity in one database statement.
+  // Keep excess work in the batching queue so it can share a read when a
+  // connection becomes available instead of queuing many small pool requests.
   const lunchSessionBatch = batchLookup(`WITH authorized AS MATERIALIZED (
     ${schoolSessionSql(true)}
   ), due AS (
@@ -115,7 +133,7 @@ function createAuthMiddleware(pool) {
   ), touched AS (
     UPDATE user_sessions s SET last_seen_at=NOW() FROM due WHERE s.session_id=due.session_id
   )
-  SELECT * FROM authorized`, { maxSize: 128, delayMs: 9 });
+  SELECT * FROM authorized`, { maxSize: 128, delayMs: 9, maxInFlight: 2, maxPending: 2048 });
   const touchSchoolSession = sessionActivity('user_sessions');
   const touchStudentSession = sessionActivity('student_sessions');
   const staffBrowserToken=req=>{const item=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-attendigo-staff='));return item?item.slice('__Host-attendigo-staff='.length):'';};
@@ -262,6 +280,7 @@ function createAuthMiddleware(pool) {
       };
       return next();
     } catch (err) {
+      if (err?.code === 'AUTH_QUEUE_FULL') return res.status(503).json({ error: 'Authentication service unavailable.' });
       logSecurityError('Authentication middleware failed:', err);
       return res.status(500).json({ error: 'Authentication service unavailable.' });
     }
