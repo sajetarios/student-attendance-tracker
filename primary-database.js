@@ -15,6 +15,12 @@ function primaryDatabaseMode(env = process.env) {
   return mode;
 }
 
+function requirePostgresMaintenanceMode(env = process.env) {
+  if (primaryDatabaseMode(env) !== 'render') {
+    throw Error('This maintenance command requires a separate PostgreSQL target. It cannot use DATABASE_URL in Supabase mode.');
+  }
+}
+
 function configuredPrimaryPool(env = process.env) {
   if (primaryDatabaseMode(env) === 'render') {
     if (!env.DATABASE_URL) throw Error('DATABASE_URL is required for the Render primary.');
@@ -51,4 +57,4 @@ function resolveWritablePrimaryPoolOptions(env = process.env) {
   return resolvePrimaryPoolOptions(env);
 }
 
-module.exports = { primaryDatabaseMode, configuredPrimaryPool, resolvePrimaryPoolOptions, resolveWritablePrimaryPoolOptions };
+module.exports = { primaryDatabaseMode, requirePostgresMaintenanceMode, configuredPrimaryPool, resolvePrimaryPoolOptions, resolveWritablePrimaryPoolOptions };

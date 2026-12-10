@@ -1,13 +1,14 @@
 name: Attendigo shared UI live staging gate
 on:
   push:
-    branches: [staging/school-day-dry-run-20261120]
+    # Point the verification branch at the exact candidate after staging serves it.
+    branches: [staging/school-day-dry-run-20261120, ops/pr-477-staging-verification]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   staging-ui-smoke:
-    if: github.ref == 'refs/heads/staging/school-day-dry-run-20261120'
+    if: github.ref == 'refs/heads/staging/school-day-dry-run-20261120' || github.ref == 'refs/heads/ops/pr-477-staging-verification'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -21,7 +22,7 @@ jobs:
         run: node scripts/check-live-ui-staging.cjs
 
   authenticated-staging:
-    if: github.ref == 'refs/heads/staging/school-day-dry-run-20261120'
+    if: github.ref == 'refs/heads/staging/school-day-dry-run-20261120' || github.ref == 'refs/heads/ops/pr-477-staging-verification'
     needs: staging-ui-smoke
     environment: attendigo-staging
     runs-on: ubuntu-24.04

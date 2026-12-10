@@ -1,4 +1,5 @@
 'use strict';
+const { departmentAdviserSectionScope } = require('./section-identity');
 
 const ExcelJS = require('exceljs');
 const { createReferenceWorkbook } = require('./sf2-reference-workbook');
@@ -52,7 +53,17 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
     ? next() : res.status(403).json({ error: 'An assigned Department Head is required to review SF2 submissions.' });
   async function getSectionAccess(req, gradeLevel, section, requestedMode = '', db = pool) {
     if (req.auth.role === 'SCHOOL_ADMIN') return { allowed: true, mode: 'OFFICIAL', canEditSex: true, canConfirmAbsence: false, canSubmit: false };
-    if (req.auth.role === 'DEPARTMENT_HEAD') return { allowed: true, mode: 'OFFICIAL', readOnly: true, canEditSex: false, canConfirmAbsence: false, canSubmit: false };
+    if (req.auth.role === 'DEPARTMENT_HEAD') {
+      if (!req.auth.departmentId || req.auth.departmentCode === 'UNASSIGNED' || requestedMode === 'PERSONAL') {
+        return { allowed: false };
+      }
+      const { rows: [scope] } = await db.query(`SELECT ${departmentAdviserSectionScope({
+        school: '$1', grade: '$2::text', section: '$3::text', department: '$4'
+      })} AS allowed`, [req.auth.schoolId, gradeLevel, section, req.auth.departmentId]);
+      return scope?.allowed
+        ? { allowed: true, mode: 'OFFICIAL', readOnly: true, canEditSex: false, canConfirmAbsence: false, canSubmit: false }
+        : { allowed: false };
+    }
     if (req.auth.role !== 'TEACHER') return { allowed: false };
 
     if (requestedMode === 'PERSONAL' && teacherHas(req, 'SUBJECT_TEACHER')) {
@@ -648,12 +659,21 @@ function registerSf2Routes(app, pool, { authenticateSchoolClient, requireSchoolU
     try {
       let sections = [];
       if (['SCHOOL_ADMIN', 'DEPARTMENT_HEAD'].includes(req.auth.role)) {
+        const departmentHead = req.auth.role === 'DEPARTMENT_HEAD';
+        if (departmentHead && (!req.auth.departmentId || req.auth.departmentCode === 'UNASSIGNED')) {
+          return res.json({ sections: [] });
+        }
+        const departmentFilter = departmentHead ? 'AND ' + departmentAdviserSectionScope({
+          school: 's.school_id', grade: 'COALESCE(en.grade_level,s.grade_level)',
+          section: 'COALESCE(en.section,s.section)', department: '$2'
+        }) : '';
+        const params = departmentHead ? [req.auth.schoolId, req.auth.departmentId] : [req.auth.schoolId];
         const result = await pool.query(
           `SELECT DISTINCT COALESCE(en.grade_level,s.grade_level) AS "gradeLevel",COALESCE(en.section,s.section) AS section
            FROM students s
            LEFT JOIN LATERAL (SELECT e.grade_level,e.section FROM student_enrollments e JOIN school_years sy ON sy.school_id=e.school_id AND sy.school_year_id=e.school_year_id WHERE e.school_id=s.school_id AND e.student_id=s.student_id AND sy.status='ACTIVE' AND e.enrollment_status='ENROLLED' ORDER BY e.created_at DESC LIMIT 1) en ON TRUE
-           WHERE s.school_id=$1 AND s.active=TRUE
-           ORDER BY "gradeLevel",section`, [req.auth.schoolId]
+           WHERE s.school_id=$1 AND s.active=TRUE ${departmentFilter}
+           ORDER BY "gradeLevel",section`, params
         );
         sections = result.rows.map(row => ({ ...row, mode: 'OFFICIAL' }));
       } else if (req.auth.role === 'TEACHER') {

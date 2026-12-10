@@ -3,6 +3,7 @@
 // two concurrent redemption requests, and cross-school isolation.
 const assert=require('node:assert/strict');
 const crypto=require('node:crypto');
+const {setTimeout:delay}=require('node:timers/promises');
 const express=require('express');
 const {Pool}=require('pg');
 const {createOpaqueToken,hashToken}=require('../auth-security');
@@ -12,7 +13,8 @@ const {registerStaffGateDtrRoutes}=require('../staff-gate-dtr-routes');
 
 async function main(){
  const url=process.env.DATABASE_URL;
- assert.ok(url && new URL(url).pathname==='/school_attendance_test',
+ const target=url&&new URL(url);
+ assert.ok(target&&['127.0.0.1','localhost','[::1]'].includes(target.hostname)&&target.pathname==='/school_attendance_test',
   'Refusing staff lunch integration tests outside disposable school_attendance_test');
  const pool=new Pool({connectionString:url,max:8,connectionTimeoutMillis:5000});
  let server;
@@ -219,6 +221,8 @@ async function main(){
   assert.equal((await post('/api/staff-attendance/lunch/redeem',verifiedQr,sameSchoolOther.token)).status,403,'Same-school cross-department scan blocked');
   const invalid=await post('/api/staff-attendance/lunch/redeem',{...qr,token:crypto.randomBytes(32).toString('base64url')},teacher.token);
   assert.equal(invalid.status,403,'Forged token must be rejected');
+  await pool.query(`UPDATE staff_attendance_challenges SET challenge_hash=upper(challenge_hash)
+    WHERE school_id=$1 AND challenge_id=$2`,[a.school,qr.challengeId]);
 
   // Another reader cannot block redemptions. The per-staff lock still serializes duplicates.
   const reader=await pool.connect();
@@ -247,12 +251,72 @@ async function main(){
     [a.school,qr.challengeId,teacher.id]);
   assert.equal(redemption.rowCount,1,'Exactly one redemption record persisted');
   assert.equal(redemption.rows[0].event_id,events.rows[0].event_id);
+  const verifiedAlerts=await pool.query(
+   "SELECT 1 FROM user_notifications WHERE school_id=$1 AND request_type='LUNCH_QR_REVIEW' AND request_id=$2",
+   [a.school,events.rows[0].event_id]);
+  assert.equal(verifiedAlerts.rowCount,0,'A verified scan must not create a pending-review notification');
   const audit=await pool.query(`SELECT count(*)::int AS total FROM staff_attendance_audit
     WHERE school_id=$1 AND action='LUNCH_DTR_VERIFIED' AND target_id=$2`,
     [a.school,events.rows[0].event_id]);
   assert.equal(audit.rows[0].total,1,'One immutable verified DTR audit row persisted');
   const again=await post('/api/staff-attendance/lunch/redeem',verifiedQr,teacher.token);
   assert.equal(again.status,409,'Replay denied even after the first request committed');
+
+  const suspendedTeacher=await makeUser(a,'TEACHER','lunch-suspended-');
+  const essentialTeacher=await makeUser(a,'TEACHER','lunch-essential-');
+  const {rows:[suspension]}=await pool.query(`INSERT INTO school_memoranda
+    (school_id,published_by,title,category,audience,effective_date,end_date,suspension_scope,work_arrangement,essential_ids)
+    VALUES($1,$2,'Synthetic personnel suspension','CLASS_SUSPENSION','SCHOOL_STAFF',$3,$3,'PERSONNEL','SUSPENDED',$4)
+    RETURNING memo_id`,[a.school,admin.id,issued.body.schoolDate,[essentialTeacher.id]]);
+  try{
+   const [suspended,essential]=await Promise.all([
+    post('/api/staff-attendance/lunch/redeem',verifiedQr,suspendedTeacher.token),
+    post('/api/staff-attendance/lunch/redeem',verifiedQr,essentialTeacher.token)
+   ]);
+   assert.equal(suspended.status,201);
+   assert.equal(suspended.body.status,'PENDING_VERIFICATION');
+   const evidence=await pool.query('SELECT notes FROM staff_attendance_events WHERE school_id=$1 AND event_id=$2',
+    [a.school,suspended.body.eventId]);
+   assert.match(evidence.rows[0].notes,/PERSONNEL_SUSPENSION/);
+   assert.equal(essential.status,201);
+   assert.equal(essential.body.status,'VERIFIED','An exempt employee keeps their verified scan during a suspension');
+  }finally{
+   await pool.query('DELETE FROM school_memoranda WHERE school_id=$1 AND memo_id=$2',[a.school,suspension.memo_id]);
+  }
+
+  const teacherOnLeave=await makeUser(a,'TEACHER','lunch-concurrent-leave-');
+  const leaveWriter=await pool.connect();
+  const leaveKey=a.school+':leave:'+teacherOnLeave.id;
+  let leaveScan;
+  try{
+   await leaveWriter.query('BEGIN');
+   await leaveWriter.query('SELECT pg_advisory_xact_lock(hashtext($1))',[leaveKey]);
+   await leaveWriter.query(`INSERT INTO staff_form48_approved_leaves
+     (leave_id,school_id,staff_user_id,leave_type,start_date,end_date,approval_reference,recorded_by_user_id)
+     VALUES($1,$2,$3,'SICK',$4,$4,'Synthetic concurrent approval',$5)`,
+    [crypto.randomUUID(),a.school,teacherOnLeave.id,issued.body.schoolDate,admin.id]);
+   leaveScan=post('/api/staff-attendance/lunch/redeem',verifiedQr,teacherOnLeave.token);
+   // Wait for the scan's database connection to contend on this exact lock.
+   let blocked=false;
+   for(let attempt=0;attempt<100&&!blocked;attempt++){
+    const waiting=await pool.query(`SELECT EXISTS(SELECT 1 FROM pg_locks
+      WHERE locktype='advisory' AND NOT granted AND objsubid=1
+        AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
+        AND objid=(hashtext($1)::bigint & 4294967295)::oid) AS blocked`,[leaveKey]);
+    blocked=waiting.rows[0].blocked;
+    if(!blocked)await delay(20);
+   }
+   assert.ok(blocked,'Lunch scan must wait for the pending leave change');
+   await leaveWriter.query('COMMIT');
+   const result=await leaveScan;
+   assert.equal(result.status,201);
+   assert.equal(result.body.status,'PENDING_VERIFICATION','Redemption must read the newly committed leave after waiting');
+   const leaveEvidence=await pool.query('SELECT notes FROM staff_attendance_events WHERE school_id=$1 AND event_id=$2',[a.school,result.body.eventId]);
+   assert.match(leaveEvidence.rows[0].notes,/APPROVED_LEAVE_CONFLICT/);
+  }finally{
+   await leaveWriter.query('ROLLBACK').finally(()=>leaveWriter.release());
+   await leaveScan?.catch(()=>{});
+  }
 
 
 
@@ -350,6 +414,19 @@ async function main(){
   const windowEvidence=await pool.query('SELECT notes,verification_status FROM staff_attendance_events WHERE school_id=$1 AND event_id=$2',[a.school,pendingWindowScan.body.eventId]);
   assert.match(windowEvidence.rows[0].notes,/OFFICIAL_SCHEDULE_UNAVAILABLE/);
   assert.equal(windowEvidence.rows[0].verification_status,'PENDING_VERIFICATION');
+  const {officialScheduleDecisions}=require('../staff-lunch-windows');
+  await pool.query(`INSERT INTO staff_form48_employee_schedules
+    (school_id,staff_user_id,workdays,regular_hours,updated_by_user_id)
+    VALUES($1,$2,ARRAY[1,2,3,4,5]::smallint[],$3::jsonb,$4)`,
+  [a.school,sameSchoolOther.id,JSON.stringify({AM_IN:'08:00',AM_OUT:'12:00',PM_IN:'13:00',PM_OUT:'17:00'}),admin.id]);
+  const fixedScan={date:'2026-11-25',slot:'PM_IN',time:'13:00'};
+  const scheduleResults=await officialScheduleDecisions(pool,a.school,[
+   {...fixedScan,staffUserId:sameSchoolOther.id},{...fixedScan,staffUserId:relocatedPresenter.id}
+  ]);
+  assert.equal(scheduleResults.get(sameSchoolOther.id),null);
+  assert.equal(scheduleResults.get(relocatedPresenter.id),'OFFICIAL_SCHEDULE_UNAVAILABLE');
+  const outsideSchool=await officialScheduleDecisions(pool,b.school,[{...fixedScan,staffUserId:sameSchoolOther.id}]);
+  assert.equal(outsideSchool.get(sameSchoolOther.id),'OFFICIAL_SCHEDULE_UNAVAILABLE');
   const gatePath='/api/staff-attendance/gatekeeper/dtr';
   const gateBody={teacherQrToken,slot:'PM_OUT',photoVerified:true};
   assert.equal((await post(gatePath,gateBody,teacher.token)).status,403,

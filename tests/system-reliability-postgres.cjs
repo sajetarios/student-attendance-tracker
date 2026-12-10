@@ -32,6 +32,10 @@ async function main(){
  }
  traffic(503);const sample=await svc.run();assert.ok(sample,'First sample must complete with actual PostgreSQL queries');assert.equal(sample.application.dbAvailable,true);
  assert.ok(sample.sync.receipts.some(x=>x.outcome==='ACCEPTED'));
+ assert.equal(sample.application.poolLimit,pool.options.max);
+ assert.equal(sample.application.poolWaiting,0);
+ assert.ok(sample.application.poolBusy<=sample.application.poolLimit);
+ assert.ok(sample.application.poolUtilizationPercent>=0&&sample.application.poolUtilizationPercent<=100);
  assert.equal((await pool.query("SELECT 1 FROM system_reliability_incidents WHERE incident_key='api-5xx'")).rowCount,0);
  traffic(503);assert.ok(await svc.run());
  const inc=await pool.query("SELECT status,observations FROM system_reliability_incidents WHERE incident_key='api-5xx'");

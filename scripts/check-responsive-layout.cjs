@@ -35,8 +35,9 @@ async function checkPrincipalHeaderGeometry(engine,engineName){
   const contentOpen=source.indexOf('<div class="principal-content">');
   assert.ok(navStart<end&&end<contentOpen&&contentOpen<start,'actual executive sidebar and content structure');
   const helpDock='<div data-help-dock></div>';
-  assert.ok(source.indexOf(helpDock)>contentOpen,'Help belongs inside the content column');
-  const markup=source.slice(navStart,end+6)+'<div class="principal-content">'+source.slice(start,controlsEnd+10)+helpDock+'</div>';
+  const helpPosition=source.indexOf(helpDock,navStart);
+  assert.ok(helpPosition>navStart&&helpPosition<end,'Help belongs inside the leadership navigation');
+  const markup=source.slice(navStart,end+6)+'<div class="principal-content">'+source.slice(start,controlsEnd+10)+'</div>';
   for(const theme of ['light','dark']){
    for(const width of [320,390,768,820,1024,1194,1366,1440]){
     const touch=width<=1366;

@@ -3,6 +3,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const routes=fs.readFileSync('staff-lunch-routes.js','utf8');
+const redemption=fs.readFileSync('staff-lunch-redemption.js','utf8');
 const migration=fs.readFileSync('migrations/053_multi_department_lunch_presenters.sql','utf8');
 const client=fs.readFileSync('public/staff-lunch-ui.js','utf8');
 const html=fs.readFileSync('public/portal.html','utf8');
@@ -40,7 +41,7 @@ test('revocation targets one assigned presenter and preserves audit',()=>{
 });
 test('verified staff DTR remains unique across all presenter QRs',()=>{
  assert.match(original,/CREATE UNIQUE INDEX staff_dtr_one_verified_slot_per_day/);
- assert.match(routes,/ON CONFLICT DO NOTHING RETURNING event_id,occurred_at/);
+ assert.match(redemption,/ON CONFLICT DO NOTHING RETURNING event_id,occurred_at/);
 });
 test('admin screen filters presenters by department and supports multiple selection',()=>{
  assert.match(html,/id="staffLunchDepartment"/);

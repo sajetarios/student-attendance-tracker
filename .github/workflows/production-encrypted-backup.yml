@@ -212,6 +212,7 @@ jobs:
                 .map(migration => migration.name)
                 .filter(name => !recorded.has(name) && !OPTIONAL_DEMO_MIGRATIONS.has(name));
               console.log(JSON.stringify({ ledgerRows: ledger.length, matchingMigrationRows: recorded.size, pending }));
+              if (pending.length) throw Error('The restored copy is missing required migrations for this release.');
             } finally {
               await pool.end();
             }

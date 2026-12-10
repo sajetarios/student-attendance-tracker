@@ -4668,6 +4668,8 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.use('/api', (_req, res) => res.status(404).json({ error: 'API endpoint not found.' }));
 
 const port = Number(process.env.PORT || 3000);
+// Leave room for simultaneous device reconnects and attendance submissions.
+const attendanceListenBacklog = 2048;
 const httpsPort = Number(process.env.HTTPS_PORT || 3443);
 
 
@@ -4777,7 +4779,7 @@ async function start() {
     .catch(err => console.error('Provisional class coverage reconciliation failed:', err.code || err.name || 'UNKNOWN'));
   // Student QR credentials and photo columns are maintained by versioned migrations.
   await fsp.mkdir(STUDENT_PHOTO_ROOT, { recursive: true });
-  app.listen(port, '0.0.0.0', () => console.log(`Attendance API listening on ${port} (roles-sf2-workflow-responsive-2026-11-11)`));
+  app.listen(port, '0.0.0.0', attendanceListenBacklog, () => console.log(`Attendance API listening on ${port} (roles-sf2-workflow-responsive-2026-11-11)`));
   systemReliability.start();
   smsWorker = startSmsWorker(pool);
   parentPushWorker = startParentPushWorker(pool);
@@ -4796,7 +4798,7 @@ async function start() {
   const keyPath = path.join(__dirname, 'localhost+ip-key.pem');
   if (fs.existsSync(certPath) && fs.existsSync(keyPath)) {
     https.createServer({ cert: fs.readFileSync(certPath), key: fs.readFileSync(keyPath) }, app)
-      .listen(httpsPort, '0.0.0.0', () => console.log(`Secure HTTPS server listening on ${httpsPort}`));
+      .listen(httpsPort, '0.0.0.0', attendanceListenBacklog, () => console.log(`Secure HTTPS server listening on ${httpsPort}`));
   } else {
     console.warn('HTTPS certificates not found; HTTPS listener not started. Use HTTPS for non-local network deployments.');
   }

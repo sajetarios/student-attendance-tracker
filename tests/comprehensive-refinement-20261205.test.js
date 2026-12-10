@@ -38,7 +38,7 @@ test('DTR, suspension, and OB safeguards: multi-day cutoff scoped to effective_d
   const susp = read('suspension-policy.js');
   const review = read('staff-gate-dtr-review-routes.js');
   const gateDtr = read('staff-gate-dtr-routes.js');
-  const lunch = read('staff-lunch-routes.js');
+  const lunch = read('staff-lunch-redemption.js');
   const obRemarks = read('ob-dtr-remarks.js');
 
   assert.match(mig122, /CASE WHEN p_date = m\.effective_date THEN m\.suspension_start END/);
@@ -48,7 +48,7 @@ test('DTR, suspension, and OB safeguards: multi-day cutoff scoped to effective_d
   assert.match(susp, /SET suspension_time=CASE WHEN calendar_date=\$4::date THEN \$3::time ELSE NULL END/);
   assert.match(review, /AND notes IS DISTINCT FROM 'OFFLINE_DEVICE_SIGNED_CAPTURE'/);
   assert.match(gateDtr, /personnel_suspension\(\$1,\$2,\$3\)/);
-  assert.match(lunch, /personnel_suspension\(\$1,\$2,\$3\)/);
+  assert.match(lunch, /personnel_suspension\(\$1,scan\.user_id,scan\.school_date\)/);
   assert.match(lunch, /DAY_ALREADY_REVIEWED/);
   assert.match(obRemarks, /GREATEST\(ends_at,completion_at\)/);
 });
@@ -284,6 +284,7 @@ test('second-pass 8-role UI/UX, dark mode, auth routing, accessibility, and SW v
 test('post-deployment operations: fail-closed scheduled backup/restore workflow and live health monitor', () => {
   const backupWf = read('.github/workflows/production-encrypted-backup.yml');
   const healthWf = read('.github/workflows/production-health-monitor.yml');
+  const healthCheck = read('scripts/check-production-health.js');
   const runbook = read('docs/PRODUCTION-READINESS-AND-RECOVERY.md');
 
   assert.match(backupWf, /cron: '0 19 \* \* \*'/);
@@ -294,9 +295,10 @@ test('post-deployment operations: fail-closed scheduled backup/restore workflow 
   assert.match(backupWf, /ENABLE_SCHEDULED_PRODUCTION_BACKUP/);
 
   assert.match(healthWf, /https:\/\/attendigo\.tech/);
-  assert.match(healthWf, /strict-transport-security/);
-  assert.match(healthWf, /\/api\/offline\/reachability/);
-  assert.match(healthWf, /\/api\/school\/entitlements/);
+  assert.match(healthWf, /node scripts\/check-production-health\.js/);
+  assert.match(healthCheck, /strict-transport-security/);
+  assert.match(healthCheck, /\/api\/offline\/reachability/);
+  assert.match(healthCheck, /\/api\/school\/entitlements/);
 
   assert.match(runbook, /healthCheckPath: "\/health"/);
   assert.match(runbook, /production-encrypted-backup\.yml/);

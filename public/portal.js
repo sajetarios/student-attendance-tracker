@@ -6882,7 +6882,7 @@ let teacherActionMenuListenersInstalled = false;
   });
 
   let sf2PreviewData = null;
-  async function loadSf2Preview() {
+  async function loadSf2Preview(reviewTarget = null) {
     const month = $('sf2Month').value;
     const gradeLevel = $('sf2Grade').value;
     const section = $('sf2Section').value;
@@ -6979,6 +6979,20 @@ let teacherActionMenuListenersInstalled = false;
           : data.summary.missingSex
             ? `${data.summary.missingSex} learner(s) need Male/Female set in Student Management before official generation.`
             : data.canSubmit ? 'Daily preparation ready. Verify against the LIS-issued SF2; the assigned Class Adviser may submit the supporting worksheet for school review.' : 'Read-only or administrative preview ready.';
+      if (reviewTarget?.studentId) {
+        const learnerIndex = data.students.findIndex(student => String(student.id) === reviewTarget.studentId);
+        const row = $('sf2Rows').querySelectorAll('[data-sf2-row]')[learnerIndex];
+        const dayIndex = data.dates.indexOf(reviewTarget.date);
+        const target = dayIndex >= 0 ? row?.cells[dayIndex + 2] : row?.querySelector('th');
+        if (target) {
+          target.tabIndex = -1;
+          target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          target.focus({ preventScroll: true });
+          $('sf2Feedback').textContent = 'SARDO attendance review is open for ' + data.students[learnerIndex].name + '. The assigned Class Adviser can review corrections.';
+        } else {
+          $('sf2Feedback').textContent = 'The learner is no longer in the current attendance report. Review their enrollment and SARDO case.';
+        }
+      }
     } catch (error) {
       if(epoch!==sf2PreviewEpoch)return;
       $('sf2Feedback').textContent = error.message;
@@ -6986,6 +7000,25 @@ let teacherActionMenuListenersInstalled = false;
       $('sf2TableWrap').hidden = true;
     }
   }
+
+  document.addEventListener('attendigo:sardo-review-sf2', event => {
+    if (user?.role !== 'DEPARTMENT_HEAD' || schoolWorkspaceOffline() || $('sf2View').hidden) return;
+    const { studentId, gradeLevel, section, date } = event.detail || {};
+    if (!studentId || !/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return;
+    const sectionOption = sf2Options.find(row =>
+      String(row.gradeLevel) === String(gradeLevel) && row.section === section);
+    if (!sectionOption) {
+      invalidateSf2Preview();
+      $('sf2Feedback').textContent = 'This section is unavailable in your assigned department. Refresh the SARDO case.';
+      return;
+    }
+    $('sf2Month').value = date.slice(0, 7);
+    $('sf2Grade').value = String(sectionOption.gradeLevel);
+    updateSf2SectionOptions();
+    $('sf2Section').value = sectionOption.section;
+    updateSf2ModeOptions();
+    void loadSf2Preview({ studentId: String(studentId), date });
+  });
 
   async function downloadSf2Workbook() {
     if (!sf2PreviewData) return;
@@ -7477,7 +7510,7 @@ let teacherActionMenuListenersInstalled = false;
       // The online-only platform diagnostics bundle is never loaded by any school role.
       if (!document.querySelector('script[data-platform-reliability]')) {
         const diagnostics = document.createElement('script');
-        diagnostics.src = '/platform-reliability.js?v=8';
+        diagnostics.src = '/platform-reliability.js?v=9';
         diagnostics.async = true;
         diagnostics.dataset.platformReliability = 'true';
         document.head.append(diagnostics);

@@ -1,5 +1,7 @@
 'use strict';
 const {Pool}=require('pg');
+const {requirePostgresMaintenanceMode}=require('../primary-database');
+requirePostgresMaintenanceMode();
 const {registerFlexibleScheduleRoutes}=require('../flexible-schedule-routes');
 const pool=new Pool({connectionString:process.env.DATABASE_URL});
 const safePool={

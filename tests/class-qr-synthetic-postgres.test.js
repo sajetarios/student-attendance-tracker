@@ -4,7 +4,8 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {Client}=require('pg');
-const {registerClassQrRoutes,localDate,dayOfWeek}=require('../class-qr-routes');
+const {registerClassQrRoutes,localDate,dayOfWeek,sign}=require('../class-qr-routes');
+const {QR_ROTATION_MS}=require('../class-qr-pin-checkin');
 
 function isolatedDatabase() {
  try {
@@ -184,6 +185,54 @@ test('Class monitoring works on realistic synthetic class and check-in data, wit
  } finally {await db.end();}
 });
 // Guard the staff portal's offline asset version against stale cached mobile code.
+test('online class QR preserves the original check-in and rolls back when an attendance event already exists', {
+ skip:!isolatedDatabase() && 'Requires an explicitly local *_test PostgreSQL database'
+},async()=>{
+ const db=new Client({connectionString:process.env.DATABASE_URL});
+ await db.connect();
+ try{
+  await db.query(`CREATE TEMP TABLE class_qr_sessions(session_id uuid PRIMARY KEY,school_id uuid,period_id uuid,
+    school_date date,grade_level text,section text,starts_at timestamptz,closes_at timestamptz,closed_at timestamptz,secret text);
+   CREATE TEMP TABLE class_qr_checkins(session_id uuid,school_id uuid,student_id text,attendance_status text,
+    checked_in_at timestamptz DEFAULT NOW(),method text,recorded_by_user_id uuid,reason text,UNIQUE(session_id,student_id));
+   CREATE TEMP TABLE class_attendance_finalizations(school_id uuid,period_id uuid,school_date date,finalized boolean);
+   CREATE TEMP TABLE school_calendar_exceptions(school_id uuid,calendar_date date,exception_type text,suspension_time time,resumption_time time);
+   CREATE TEMP TABLE students(school_id uuid,student_id text,active boolean);
+   CREATE TEMP TABLE student_enrollments(school_id uuid,school_year_id uuid,student_id text,grade_level text,section text,enrollment_status text);
+   CREATE TEMP TABLE school_years(school_id uuid,school_year_id uuid,status text);
+   CREATE TEMP TABLE attendance_events(event_id uuid PRIMARY KEY,school_id uuid,device_id text,student_id text,
+    attendance_scope text,period_id uuid,event_type text,occurred_at_device timestamptz,school_date date,late boolean,sync_status text,
+    metadata jsonb,UNIQUE(school_id,student_id,period_id,school_date));`);
+  const date=localDate(),secret='synthetic-class-secret';
+  await db.query(`INSERT INTO class_qr_sessions
+    VALUES($1,$2,$3,$4,'8','A',NOW()-INTERVAL '1 minute',NOW()+INTERVAL '10 minutes',NULL,$5)`,
+  [S_A1,SCHOOL_A,A_ENGLISH,date,secret]);
+  await db.query("INSERT INTO school_years VALUES($1,$2,'ACTIVE')",[SCHOOL_A,A_MATH]);
+  for(const studentId of ['NEW','ALREADY_ACCEPTED','FINALIZED']){
+   await db.query('INSERT INTO students VALUES($1,$2,TRUE)',[SCHOOL_A,studentId]);
+   await db.query("INSERT INTO student_enrollments VALUES($1,$2,$3,'8','A','ENROLLED')",[SCHOOL_A,A_MATH,studentId]);
+  }
+  await db.query(`INSERT INTO attendance_events (event_id,school_id,student_id,period_id,school_date,sync_status)
+    VALUES(gen_random_uuid(),$1,'ALREADY_ACCEPTED',$2,$3,'ACCEPTED')`,[SCHOOL_A,A_ENGLISH,date]);
+  const hit=mountRoutes(db);
+  const scan=(studentId,schoolId=SCHOOL_A)=>hit('POST','/api/class-qr/check-in',
+   {type:'STUDENT',role:'STUDENT',schoolId,studentId},{body:{sessionId:S_A1,
+    token:sign(secret,S_A1,Math.floor(Date.now()/QR_ROTATION_MS))}});
+  assert.equal((await scan('NEW',SCHOOL_B)).statusCode,410);
+  assert.equal((await scan('ALREADY_ACCEPTED')).statusCode,409);
+  const saved=await scan('NEW');
+  assert.equal(saved.statusCode,201);
+  const replay=await scan('NEW');
+  assert.equal(replay.statusCode,409);
+  assert.equal(replay.body.alreadyRecorded,true);
+  assert.deepEqual(replay.body.checkedInAt,saved.body.checkedInAt);
+  await db.query('INSERT INTO class_attendance_finalizations VALUES($1,$2,$3,TRUE)',[SCHOOL_A,A_ENGLISH,date]);
+  assert.match((await scan('FINALIZED')).body.error,/already finalized/);
+  assert.deepEqual((await db.query('SELECT student_id FROM class_qr_checkins ORDER BY student_id')).rows,[{student_id:'NEW'}]);
+  assert.equal((await db.query('SELECT count(*)::int AS count FROM attendance_events')).rows[0].count,2);
+ } finally {await db.end();}
+});
+
 test('staff mobile header script matches the pre-cached version',()=>{
  const fs=require('node:fs');
  const html=fs.readFileSync('public/portal.html','utf8');

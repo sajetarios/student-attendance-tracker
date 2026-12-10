@@ -16,6 +16,7 @@ const { registerFlexibleScheduleRoutes } = require('../flexible-schedule-routes'
 const { registerSchedulingConfigRoutes } = require('../scheduling-config-routes');
 const { registerManualAttendanceRoutes } = require('../manual-attendance-routes');
 const { registerClassFinalizationRoutes } = require('../class-finalization-routes');
+const registerSf2Routes = require('../sf2-routes');
 const { verifyOfflineLease } = require('../offline-authorization-lease');
 
 function base64url(buf) {
@@ -169,6 +170,9 @@ async function main() {
     registerSchedulingConfigRoutes(app, pool, auth);
     registerManualAttendanceRoutes(app, pool, auth);
     registerClassFinalizationRoutes(app, pool, auth);
+    registerSf2Routes(app, pool, {
+      ...auth, requireSchoolUser: auth.requireSchoolRoles('SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'TEACHER')
+    });
 
     server = await new Promise((resolve, reject) => {
       const s = app.listen(0, '127.0.0.1', () => resolve(s));
@@ -694,7 +698,7 @@ async function main() {
       if (sql.includes('AS "calendarException"') && sql.includes('FROM schools s WHERE')) schoolContextQueries++;
       if (sql.includes('AS "authorizedToday"') && sql.includes('FROM class_periods p')) teacherProjectionQueries++;
       if (sql.startsWith('SELECT receipt_id, actor_type, actor_id') && sql.includes('FROM offline_sync_receipts')) qrReceiptQueries++;
-      if (/^UPDATE (?:user_sessions|student_sessions) SET last_seen_at/.test(sql)) sessionTouchQueries++;
+      if (/UPDATE (?:user_sessions|student_sessions)(?: s)? SET last_seen_at/.test(sql)) sessionTouchQueries++;
       peakConnections = Math.max(peakConnections, pool.totalCount);
       return query(...args);
     };
@@ -849,6 +853,74 @@ async function main() {
       assert.equal(replay.json.checkedInAt, accepted.json.checkedInAt);
     }
     console.log('Concurrent and post-closure QR retries returned the original recorded status and time.');
+
+    // The SF2 preview and option list use the same active adviser scope as SARDO.
+    const otherDepartment = (await pool.query(
+      "INSERT INTO school_departments(school_id,department_code,department_name) VALUES($1,'ARTS','Synthetic Arts') RETURNING department_id",
+      [schoolA.schoolId]
+    )).rows[0].department_id;
+    const otherAdviser = await createStaff({ ...schoolA, departmentId: otherDepartment }, 'TEACHER', 'uof_arts_');
+    await createStudent(schoolA, 'A3', 8, 'Dolphin');
+    await pool.query(`INSERT INTO class_adviser_assignments(school_id,adviser_user_id,grade_level,section,assigned_by)
+      VALUES($1,$2,'8','Narwhal',$4),($1,$3,'8','Dolphin',$4)`,
+      [schoolA.schoolId, roles.TEACHER.userId, otherAdviser.userId, roles.SCHOOL_ADMIN.userId]);
+    const sf2Token = roles.DEPARTMENT_HEAD.token;
+    const getOptions = token => call('/api/sf2/options', { token });
+    assert.deepEqual((await getOptions(sf2Token)).json.sections.map(row => row.section), ['Narwhal']);
+    assert.deepEqual((await getOptions(admin)).json.sections.map(row => row.section), ['Dolphin', 'Narwhal']);
+    const preview = (section, token = sf2Token) => call('/api/sf2/preview?' + new URLSearchParams({
+      month: today.slice(0, 7), gradeLevel: '8', section
+    }), { token });
+    const ownPreview = await preview('Narwhal');
+    assert.equal(ownPreview.status, 200);
+    assert.equal(ownPreview.json.readOnly, true);
+    assert.equal(ownPreview.json.canConfirmAbsence, false);
+    assert.deepEqual(new Set(ownPreview.json.students.map(row => row.id)), new Set([roles.STUDENT.studentId, student2.studentId]));
+    assert.equal((await preview('Dolphin')).status, 403);
+    const otherHead = await createStaff(schoolB, 'DEPARTMENT_HEAD', 'uof_dh_b_');
+    assert.deepEqual((await getOptions(otherHead.token)).json.sections, []);
+    assert.equal((await preview('Narwhal', otherHead.token)).status, 403);
+    console.log('SF2 Department Head read-only preview and options enforce adviser department and school scope.');
+
+    const gateA = roles.GATE_KEEPER;
+    const gateB = await createStaff(schoolB, 'GATE_KEEPER', 'uof_gate_b_');
+    const [snapshotA, snapshotB] = await Promise.all([
+      call('/api/offline/snapshot', { token: gateA.token }),
+      call('/api/offline/snapshot', { token: gateB.token })
+    ]);
+    assert.equal(snapshotA.status, 200);
+    assert.equal(snapshotB.status, 200);
+    assert.equal(snapshotA.json.schoolId, schoolA.schoolId);
+    assert.equal(snapshotB.json.schoolId, schoolB.schoolId);
+    const gateEvent = qrToken => ({
+      eventId: crypto.randomUUID(), qr: 'JHS:' + qrToken, capturedAtDevice: new Date().toISOString()
+    });
+    const sendGateEvent = (token, event) => call('/api/gate/offline/reconcile', {
+      method: 'POST', token, body: { events: [event] }
+    });
+    const previous = gateEvent(otherSchoolStudent.qrToken);
+    assert.equal((await sendGateEvent(gateB.token, previous)).status, 200);
+    const fresh = gateEvent(roles.STUDENT.qrToken);
+    const [denied, acceptedGate] = await Promise.all([
+      sendGateEvent(gateA.token, previous), sendGateEvent(gateA.token, fresh)
+    ]);
+    assert.equal(denied.status, 409);
+    assert.equal(acceptedGate.status, 200);
+    assert.equal(acceptedGate.json.results[0].eventId, fresh.eventId);
+    assert.equal(acceptedGate.json.officialAttendance, false);
+    const { rows: [acceptedGateAudit] } = await pool.query(
+      "SELECT count(*)::int AS n FROM audit_logs WHERE school_id=$1 AND action='GATE_OFFLINE_OBSERVATION_RECEIVED' AND entity_id=$2",
+      [schoolA.schoolId, fresh.eventId]
+    );
+    assert.equal(acceptedGateAudit.n, 1);
+    await pool.query('UPDATE user_sessions SET revoked_at=NOW() WHERE token_hash=$1', [hashToken(gateB.token)]);
+    const [valid, revoked] = await Promise.all([
+      call('/api/offline/snapshot', { token: gateA.token }),
+      call('/api/offline/snapshot', { token: gateB.token })
+    ]);
+    assert.equal(valid.status, 200);
+    assert.equal(revoked.status, 401);
+    console.log('Batched authentication and Gatekeeper reconciliation preserve tenant, event and revocation boundaries.');
   } finally {
     if (prevSigningKey === undefined) delete process.env.ATTENDIGO_OFFLINE_SIGNING_KEY;
     else process.env.ATTENDIGO_OFFLINE_SIGNING_KEY = prevSigningKey;

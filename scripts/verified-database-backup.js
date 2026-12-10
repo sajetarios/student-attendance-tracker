@@ -8,6 +8,7 @@ const path=require('node:path');
 const crypto=require('node:crypto');
 const {spawn}=require('node:child_process');
 const {Pool}=require('pg');
+const {primaryDatabaseMode}=require('../primary-database');
 const {pipeline}=require('node:stream/promises');
 const {Readable,Transform}=require('node:stream');
 const {createReadStream,createWriteStream}=require('node:fs');
@@ -38,8 +39,7 @@ function postgresEnv(u,overrides={}){
   ...overrides};
 }
 async function primaryEnvironment(temp){
- const mode=process.env.ATTENDIGO_PRIMARY_DATABASE||'render';
- if(!['supabase','render'].includes(mode))throw Error('Unknown primary database provider.');
+ const mode=primaryDatabaseMode();
  const url=mode==='supabase'?process.env.SUPABASE_DATABASE_URL:process.env.DATABASE_URL;
  const parsed=parseDb(url);
  if(mode==='supabase'){

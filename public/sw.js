@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v597-card-workspaces";
+const CACHE = "attendigo-v598-card-workspaces";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -137,7 +137,7 @@ const SHELL = [
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
   "/workspace-policy.js?v=4",
-  "/portal.js?v=291",
+  "/portal.js?v=292",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",
@@ -200,7 +200,7 @@ const SHELL = [
   "/staff-ob.css?v=8",
   "/staff-lunch.css?v=8",
   "/staff-lunch-checkin.js?v=5",
-  "/sardo-monitor.js?v=4",
+  "/sardo-monitor.js?v=5",
   "/sardo-monitor.css?v=1",
   "/schedule-form-layout.css?v=15",
   "/parent-dashboard.js?v=5",

@@ -4,7 +4,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {randomUUID}=require('node:crypto');
 const {registerGateOfflineRoutes}=require('../gate-offline-routes');
 const root=path.join(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
-function harness({existing=null,subject=null}={}){
+function harness({existing=null,subject=null,unavailable=false}={}){
  const routes=new Map(),queries=[];
  const app={
   get:(route,...handlers)=>routes.set('GET '+route,handlers[handlers.length-1]),
@@ -13,14 +13,19 @@ function harness({existing=null,subject=null}={}){
  const client={
   async query(sql,params=[]){
    queries.push({sql,params});
-   if(sql.startsWith('SELECT school_id,gatekeeper_user_id'))return {rowCount:existing?1:0,rows:existing?[existing]:[]};
-   if(sql.startsWith('SELECT s.student_id')||sql.startsWith('SELECT su.user_id'))return {rowCount:subject?1:0,rows:subject?[subject]:[]};
+   if(sql.startsWith('SELECT input.event_id')){
+    const input=JSON.parse(params[1]);
+    return {rowCount:input.length,rows:input.map(item=>({event_id:item.event_id,...existing,subject}))};
+   }
    if(sql.startsWith('UPDATE offline_gate_observations'))return {rowCount:1,rows:[{event_id:params[1]}]};
    return {rowCount:1,rows:[]};
   },
   release(){}
  };
- const pool={connect:async()=>client,query:client.query};
+ const pool={async connect(){
+  if(unavailable)throw new Error('Fixture pool unavailable');
+  return client;
+ },query:client.query};
  registerGateOfflineRoutes(app,pool,{authenticateSchoolClient(){},requireSchoolRoles:()=>()=>{}});
  const call=async(method,route,body={},auth={role:'GATE_KEEPER',type:'SCHOOL_USER',schoolId:randomUUID(),userId:randomUUID()},params={})=>{
   const req={body,auth,params},out={statusCode:200,body:null,headers:{}};
@@ -198,6 +203,20 @@ test('same event replay is acknowledged after serialization without creating a d
  const res=await h.call('POST','/api/gate/offline/reconcile',{events:[{eventId:key,qr:code,capturedAtDevice:stamp}]},{role:'GATE_KEEPER',type:'SCHOOL_USER',schoolId,userId});
  assert.equal(res.statusCode,200);assert.equal(res.body.results[0].status,'ALREADY_RECEIVED');
  const lock=h.queries.findIndex(q=>q.sql.includes('pg_advisory_xact_lock'));
- assert.ok(lock>=0&&lock<h.queries.findIndex(q=>q.sql.startsWith('SELECT school_id,gatekeeper_user_id')));
+ assert.ok(lock>=0&&lock<h.queries.findIndex(q=>q.sql.startsWith('SELECT input.event_id')));
  assert.ok(!h.queries.some(q=>q.sql.includes('INSERT INTO offline_gate_observations')));
+});
+
+test('unavailable database leaves offline observations unacknowledged and review retryable',async()=>{
+ const h=harness({unavailable:true});
+ const sync=await h.call('POST','/api/gate/offline/reconcile',{events:[{
+  eventId:randomUUID(),qr:'JHS:'+randomUUID(),capturedAtDevice:new Date().toISOString()
+ }]});
+ assert.equal(sync.statusCode,503);
+ assert.equal(sync.body.results,undefined);
+ const review=await h.call('POST','/api/gate/offline/review/:id',
+  {status:'DISMISSED',note:'Synthetic record review'},
+  {role:'SCHOOL_ADMIN',type:'SCHOOL_USER',schoolId:randomUUID(),userId:randomUUID()},{id:randomUUID()});
+ assert.equal(review.statusCode,503);
+ assert.deepEqual(h.queries,[]);
 });
