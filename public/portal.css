@@ -434,8 +434,8 @@ td { font-size:14px; }
 .student-select-box{width:16px;height:16px;accent-color:#0ea5e9}.student-photo-thumb{width:52px;height:52px;object-fit:cover;border-radius:50%}.student-photo-placeholder{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:#eef3f7;color:#8194a5}
 @media(max-width:700px){.student-scanner-heading{align-items:flex-start}.student-filter-row label,.student-filter-row select{width:100%}.student-bulk-actions{align-items:flex-start}.student-edit-dialog{padding:14px}.student-row-actions{flex-direction:column;align-items:flex-start}}
 
-/* Learner attendance summary and SARDO dashboard panels */
-.learner-summary-card,.sardo-card{padding:19px;margin-bottom:16px}
+/* Learner attendance summary */
+.learner-summary-card{padding:19px;margin-bottom:16px}
 .learner-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}
 .learner-metric{border:1px solid #eaf0f4;background:#f9fbfd;border-radius:9px;padding:14px 15px;min-width:0}
 .learner-metric span{display:block;color:#718294;font-size:10px;font-weight:650;line-height:1.4}
@@ -443,10 +443,8 @@ td { font-size:14px; }
 .learner-metric.metric-present strong{color:#159562}
 .learner-metric.metric-pending strong{color:#b7791f}
 .attendance-summary-note{margin:13px 0 0;padding:10px 12px;background:#f1f8fc;border-radius:7px;color:#597386;font-size:10px;line-height:1.5}
-.sardo-status{display:inline-flex;align-items:center;border-radius:20px;padding:6px 9px;background:#fff3df;color:#a66b12;font-size:9px;font-weight:800;white-space:nowrap}
-.sardo-empty{padding:15px;border:1px dashed #e6d7b7;background:#fffcf5;border-radius:8px;color:#806b48;font-size:11px;line-height:1.55}
 @media(max-width:900px){.learner-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:520px){.learner-summary-card,.sardo-card{padding:14px}.learner-summary-grid{gap:8px}.learner-metric{padding:11px}.learner-metric strong{font-size:22px}}
+@media(max-width:520px){.learner-summary-card{padding:14px}.learner-summary-grid{gap:8px}.learner-metric{padding:11px}.learner-metric strong{font-size:22px}}
 
 /* SF2 generator */
 .sf2-filters{margin:18px 0}.sf2-filters input,.sf2-filters select{width:100%}#sf2Rows td{vertical-align:top;min-width:150px}#sf2Rows td:last-child{min-width:300px}#sf2Rows button{margin:3px;padding:6px 9px;font-size:12px}#sf2Rows .status-tag{display:inline-block;margin:3px;padding:5px 7px}

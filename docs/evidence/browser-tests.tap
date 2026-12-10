@@ -1,0 +1,60 @@
+TAP version 13
+# FULL_STACK_EVIDENCE {"transport":"Chromium -> real HTTP createApplication -> PostgreSQL","mockApi":false,"syntheticFixture":true,"postgresqlVersion":"17.12","authenticatedThroughSignInForm":true,"learnerRegisteredThroughFormAndConfirmedInDatabase":true,"parentInvitationRetainedSubmittedMobile":true,"calendarSavedThroughFormAndConfirmedInDatabase":true,"officialSettingsSavedThroughFormAndConfirmedAfterReload":true,"expectedValidationErrors":[401,400],"unexpectedApiErrors":0,"browserErrors":0,"externalRequests":0,"apiRequests":49,"exercisedApiPaths":["POST /api/auth/school/login","GET /api/auth/me","GET /api/students","GET /api/periods","GET /api/admin/dashboard","GET /api/teachers","GET /api/school-users","GET /api/class-adviser-assignments","GET /api/calendar?month=2026-12","GET /api/settings","GET /api/admin/gatekeeper-monitoring","GET /api/admin/teacher-gate-attendance?date=2026-12-01","GET /api/sf2/options","GET /api/sf2/submissions","GET /api/sections?gradeLevel=Grade%207","POST /api/students","PUT /api/calendar/2026-11-30","GET /api/calendar?month=2026-11","PUT /api/settings"]}
+# Subtest: real browser login, learner registration, calendar, and official settings persist through HTTP into PostgreSQL
+ok 1 - real browser login, learner registration, calendar, and official settings persist through HTTP into PostgreSQL
+  ---
+  duration_ms: 11026.170763
+  type: 'test'
+  ...
+# Subtest: real IndexedDB commits, abort rollback, roster replacement, and conflict-free restore
+ok 2 - real IndexedDB commits, abort rollback, roster replacement, and conflict-free restore
+  ---
+  duration_ms: 389.359386
+  type: 'test'
+  ...
+# Subtest: paired attendance survives offline page restart and synchronizes once after reconnect
+ok 3 - paired attendance survives offline page restart and synchronizes once after reconnect
+  ---
+  duration_ms: 2093.840371
+  type: 'test'
+  ...
+# Subtest: changing the school profile preserves but never transmits another school outbox
+ok 4 - changing the school profile preserves but never transmits another school outbox
+  ---
+  duration_ms: 734.929759
+  type: 'test'
+  ...
+# Subtest: legacy records remain unassigned until explicitly reviewed and are preserved after migration
+ok 5 - legacy records remain unassigned until explicitly reviewed and are preserved after migration
+  ---
+  duration_ms: 844.373904
+  type: 'test'
+  ...
+# Subtest: role calendars stay read-only for teachers and department heads and admin edits work
+ok 6 - role calendars stay read-only for teachers and department heads and admin edits work
+  ---
+  duration_ms: 3188.608529
+  type: 'test'
+  ...
+# Synthetic 10,000-learner browser load to bounded roster ready: 231.9 ms; 100 rendered rows, no eager QR requests.
+# Subtest: 10,000-learner roster renders 100 rows and selection stays scoped to the displayed page and search
+ok 7 - 10,000-learner roster renders 100 rows and selection stays scoped to the displayed page and search
+  ---
+  duration_ms: 1666.956215
+  type: 'test'
+  ...
+# Subtest: portal gate student and teacher punches persist through lost acknowledgements and retry their original IDs
+ok 8 - portal gate student and teacher punches persist through lost acknowledgements and retry their original IDs
+  ---
+  duration_ms: 1532.902093
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 22360.704419

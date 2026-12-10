@@ -1,0 +1,592 @@
+{
+  "schemaVersion": 1,
+  "startedAt": "2026-11-30T16:31:44.961Z",
+  "status": "passed",
+  "artifact": {
+    "path": "/workspace/scratch/579790c74e6b/attendigo/dist/attendigo-0.10.0-rc.1-main-baseline.tar.gz",
+    "sha256": "b683e7262ed1fad0ba9936cb0b8daac9a24c84c9675337694d43bc6a1320a252",
+    "bytes": 10221825,
+    "root": "attendigo-0.10.0-rc.1"
+  },
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "linux",
+    "architecture": "x64",
+    "mode": "HTTP loopback test; isolated synthetic PostgreSQL database"
+  },
+  "checks": [
+    {
+      "name": "sha256_sidecar_and_safe_extraction",
+      "ok": true,
+      "archiveEntries": 8019
+    },
+    {
+      "name": "manifest_sources_and_forbidden_artifact_paths",
+      "ok": true,
+      "sourceFilesVerified": 146
+    },
+    {
+      "name": "bundled_production_dependencies_only",
+      "ok": true
+    },
+    {
+      "name": "extracted_startup_and_empty_database_migrations",
+      "ok": true,
+      "migrationsApplied": 10
+    },
+    {
+      "name": "actual_http_auth_roster_attendance_replay_and_official_sf2",
+      "ok": true
+    },
+    {
+      "name": "extracted_diagnostic_command",
+      "ok": true
+    },
+    {
+      "name": "runtime_module_resolution_stays_in_extracted_release",
+      "ok": true
+    }
+  ],
+  "httpRequests": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 127,
+      "durationMs": 23.393
+    },
+    {
+      "method": "GET",
+      "path": "/app-enhance.css",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 3793,
+      "durationMs": 5.704
+    },
+    {
+      "method": "GET",
+      "path": "/app-enhance.js",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 6895,
+      "durationMs": 2.656
+    },
+    {
+      "method": "GET",
+      "path": "/app.js",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 34013,
+      "durationMs": 1.81
+    },
+    {
+      "method": "GET",
+      "path": "/comfort-ui.css",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 12366,
+      "durationMs": 1.999
+    },
+    {
+      "method": "GET",
+      "path": "/index.html",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 11321,
+      "durationMs": 1.537
+    },
+    {
+      "method": "GET",
+      "path": "/login-routing.js",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 893,
+      "durationMs": 1.866
+    },
+    {
+      "method": "GET",
+      "path": "/manifest.webmanifest",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 281,
+      "durationMs": 1.465
+    },
+    {
+      "method": "GET",
+      "path": "/offline-store.js",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 14538,
+      "durationMs": 1.675
+    },
+    {
+      "method": "GET",
+      "path": "/offline.html",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 974,
+      "durationMs": 1.752
+    },
+    {
+      "method": "GET",
+      "path": "/parent-admin.css",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 6091,
+      "durationMs": 1.261
+    },
+    {
+      "method": "GET",
+      "path": "/parent-admin.html",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 3631,
+      "durationMs": 0.922
+    },
+    {
+      "method": "GET",
+      "path": "/parent-admin.js",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 5486,
+      "durationMs": 1.012
+    },
+    {
+      "method": "GET",
+      "path": "/parent-portal.html",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 3300,
+      "durationMs": 1.003
+    },
+    {
+      "method": "GET",
+      "path": "/parent-portal.js",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 3661,
+      "durationMs": 0.951
+    },
+    {
+      "method": "GET",
+      "path": "/parent-register.html",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 2957,
+      "durationMs": 0.841
+    },
+    {
+      "method": "GET",
+      "path": "/parent-register.js",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 1589,
+      "durationMs": 0.857
+    },
+    {
+      "method": "GET",
+      "path": "/password-visibility.css",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 897,
+      "durationMs": 0.914
+    },
+    {
+      "method": "GET",
+      "path": "/password-visibility.js",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 2557,
+      "durationMs": 1.22
+    },
+    {
+      "method": "GET",
+      "path": "/portal-login.html",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 7329,
+      "durationMs": 1.295
+    },
+    {
+      "method": "GET",
+      "path": "/portal-login.js",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 4494,
+      "durationMs": 1.061
+    },
+    {
+      "method": "GET",
+      "path": "/portal.css",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 37604,
+      "durationMs": 1.228
+    },
+    {
+      "method": "GET",
+      "path": "/portal.html",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 55463,
+      "durationMs": 2.666
+    },
+    {
+      "method": "GET",
+      "path": "/portal.js",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 161488,
+      "durationMs": 2.03
+    },
+    {
+      "method": "GET",
+      "path": "/responsive.css",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 8335,
+      "durationMs": 1.138
+    },
+    {
+      "method": "GET",
+      "path": "/student-portal.html",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 5866,
+      "durationMs": 1.068
+    },
+    {
+      "method": "GET",
+      "path": "/student-portal.js",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 6103,
+      "durationMs": 0.892
+    },
+    {
+      "method": "GET",
+      "path": "/styles.css",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 6194,
+      "durationMs": 0.942
+    },
+    {
+      "method": "GET",
+      "path": "/sw.js",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 2586,
+      "durationMs": 0.971
+    },
+    {
+      "method": "GET",
+      "path": "/vendor/html5-qrcode.min.js",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 375364,
+      "durationMs": 2.702
+    },
+    {
+      "method": "GET",
+      "path": "/",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 11321,
+      "durationMs": 1.295
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/school/login",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 443,
+      "durationMs": 92.051
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 323,
+      "durationMs": 3.197
+    },
+    {
+      "method": "GET",
+      "path": "/api/client-context",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 179,
+      "durationMs": 2.571
+    },
+    {
+      "method": "POST",
+      "path": "/api/students",
+      "status": 201,
+      "expectedStatus": 201,
+      "bytes": 174,
+      "durationMs": 4.987
+    },
+    {
+      "method": "GET",
+      "path": "/api/students",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 453,
+      "durationMs": 3.308
+    },
+    {
+      "method": "GET",
+      "path": "/api/students/RELEASE-LEARNER/qr",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 3754,
+      "durationMs": 29.941
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/sf2/students/RELEASE-LEARNER/sex",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 11,
+      "durationMs": 3.815
+    },
+    {
+      "method": "PUT",
+      "path": "/api/settings",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 11,
+      "durationMs": 4.412
+    },
+    {
+      "method": "GET",
+      "path": "/api/settings",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 156,
+      "durationMs": 2.327
+    },
+    {
+      "method": "POST",
+      "path": "/api/periods",
+      "status": 201,
+      "expectedStatus": 201,
+      "bytes": 248,
+      "durationMs": 3.964
+    },
+    {
+      "method": "GET",
+      "path": "/api/calendar?month=2026-10",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 338,
+      "durationMs": 3.881
+    },
+    {
+      "method": "POST",
+      "path": "/api/sync/events",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 137,
+      "durationMs": 8.667
+    },
+    {
+      "method": "POST",
+      "path": "/api/sync/events",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 156,
+      "durationMs": 4.253
+    },
+    {
+      "method": "POST",
+      "path": "/api/sync/events",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 1901,
+      "durationMs": 44.08
+    },
+    {
+      "method": "GET",
+      "path": "/api/sf2/preview?month=2026-10&gradeLevel=Grade+7&section=RELEASE&mode=OFFICIAL",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 1267,
+      "durationMs": 5.15
+    },
+    {
+      "method": "GET",
+      "path": "/api/sf2/export?month=2026-10&gradeLevel=Grade+7&section=RELEASE&mode=OFFICIAL",
+      "status": 200,
+      "expectedStatus": 200,
+      "bytes": 97843,
+      "durationMs": 273.567
+    }
+  ],
+  "cleanup": {
+    "serverStopped": true,
+    "applicationPoolClosed": true,
+    "ownedDatabaseDropped": true,
+    "ownedTemporaryDirectoryRemoved": true
+  },
+  "limitations": [
+    "SHA256 sidecars detect artifact changes but are not a publisher signature.",
+    "This smoke verification uses a fresh synthetic school, not a production migration or restore.",
+    "HTTP loopback does not verify production TLS, school LAN networking, physical cameras, printers, or SMS delivery.",
+    "The archive includes source tests for review, but development browser dependencies must not be bundled."
+  ],
+  "verifier": {
+    "path": "scripts/verify-release.js",
+    "sha256": "acb77d950fbe2dd720651820c15919c8413d4e29cafba1074ddc634f44600a1f"
+  },
+  "manifest": {
+    "version": "0.10.0-rc.1",
+    "sourceCommit": "f078f36c2f1db8f2fcf80b4d7a53e40a44213264",
+    "sourceWorkingTreeModified": false,
+    "sourceFileCount": 146
+  },
+  "dependencies": {
+    "installedProductionPackages": 286,
+    "directResolutions": {
+      "dotenv": "node_modules/dotenv/lib/main.js",
+      "exceljs": "node_modules/exceljs/excel.js",
+      "express": "node_modules/express/index.js",
+      "html5-qrcode": "node_modules/html5-qrcode/cjs/index.js",
+      "pg": "node_modules/pg/lib/index.js",
+      "qrcode": "node_modules/qrcode/lib/index.js"
+    },
+    "installedDuringVerification": false,
+    "serverLoadedModuleCount": 866,
+    "driverLoadedModuleCount": 696
+  },
+  "database": {
+    "createdDatabase": "attendigo_release_verify_5e9c18dbb71ae3f177927c43",
+    "serverVersion": "17.12",
+    "initiallyEmptyPublicTables": true,
+    "originalTestDatabaseModified": false
+  },
+  "migrations": [
+    {
+      "migration_name": "001_core_multischool.sql",
+      "checksum": "85681713437f8de976c5e0d8e13b23d989cf59b728323667c72fe9e21d88755e"
+    },
+    {
+      "migration_name": "002_authentication_foundation.sql",
+      "checksum": "dfe0a91e5b0ab4a7d5c3c73106cdaeeff26667f61d448aff04f5c828e67610fa"
+    },
+    {
+      "migration_name": "003_teacher_management_and_devices.sql",
+      "checksum": "2d1486dc11c0a508f5a803ee4343525191bb08334115635a5d5d4ec2d282a818"
+    },
+    {
+      "migration_name": "004_parent_management.sql",
+      "checksum": "b4e79ed0942743e3b73157ce50be444a53b647cf0deb404426234181b41b3681"
+    },
+    {
+      "migration_name": "005_roles_and_class_advisers.sql",
+      "checksum": "179c6aecc8a434c0f64167a647376d999e63bf3e0bebb823fd918b4c26e9dd65"
+    },
+    {
+      "migration_name": "006_sf2_submission_workflow.sql",
+      "checksum": "508af4e4e9baea6b5c1391a1252215905a26e00e12e27dc774b15837539fdffb"
+    },
+    {
+      "migration_name": "007_student_portal_accounts.sql",
+      "checksum": "478d914ac56731b41d015a0eda1d484ad190605d192f102bc434d4332589af5a"
+    },
+    {
+      "migration_name": "008_teacher_gate_attendance.sql",
+      "checksum": "44a344a3094e9b1f3f455bbf67ef233ac3b4f248ad7def2813a3557f97760057"
+    },
+    {
+      "migration_name": "009_integrity_and_delivery_recovery.sql",
+      "checksum": "f8b2d95f4aafa287edf4d5858332ac092cd171f7fc1602e40ff8845f66c4ecdb"
+    },
+    {
+      "migration_name": "010_school_calendar.sql",
+      "checksum": "32cd68051e5c544368caa4e448dc22f908b6656e2b3072b4c6df473109285f1f"
+    }
+  ],
+  "fixture": {
+    "school": "Synthetic release verification school",
+    "seededDirectly": [
+      "One synthetic school",
+      "One administrator with an extracted-module password hash"
+    ],
+    "registeredByHttp": 1
+  },
+  "behavior": {
+    "authenticatedAdministrator": true,
+    "registeredLearners": 1,
+    "generatedQrImage": true,
+    "gateEvent": {
+      "accepted": 1,
+      "exactReplay": "ALREADY_SYNCED",
+      "storedRows": 1,
+      "queuedNotifications": 1
+    },
+    "classAttendance": {
+      "month": "2026-10",
+      "accepted": 22
+    },
+    "officialSf2": {
+      "exported": true,
+      "bytes": 97843,
+      "sha256": "6913f908a6b8df7f41500afd9da87d4f3b721e8e9f7deb7f694a2234ec5da3d0",
+      "schoolIdHeader": "123456",
+      "schoolYear": "2026-2027",
+      "verifiedLearnerRows": 1,
+      "verifiedPresentDays": 22
+    },
+    "externalServicesCalled": false,
+    "smsDelivery": "Not attempted; the worker is not started."
+  },
+  "diagnostics": {
+    "version": "0.10.0-rc.1",
+    "node": "v24.22.3",
+    "platform": "linux",
+    "checks": [
+      {
+        "name": "configuration",
+        "ok": true,
+        "detail": "Database connection configured; credentials omitted."
+      },
+      {
+        "name": "database",
+        "ok": true,
+        "detail": "Connection successful."
+      },
+      {
+        "name": "migrations",
+        "ok": true,
+        "detail": "10 migration checksums match."
+      },
+      {
+        "name": "private_storage",
+        "ok": true,
+        "detail": "Storage is writable and readable."
+      },
+      {
+        "name": "free_space",
+        "ok": true,
+        "detail": "At least 256 MiB of free space is recommended before daily operation."
+      },
+      {
+        "name": "official_report_template",
+        "ok": true,
+        "detail": "Official report template must be present."
+      }
+    ],
+    "smsQueue": [
+      {
+        "status": "PENDING",
+        "count": 23
+      }
+    ],
+    "storageFreeBytes": 4629008384,
+    "ok": true
+  },
+  "completedAt": "2026-11-30T16:31:48.448Z"
+}

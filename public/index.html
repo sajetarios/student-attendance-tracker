@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1c2d45"><link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/styles.css"><title>JHS Attendance Desk</title>
+<link rel="stylesheet" href="/styles.css"><title>AttendiGo · Attendance desk</title>
 <link rel="stylesheet" href="/responsive.css">
 <link rel="stylesheet" href="/comfort-ui.css?v=0.8.2" id="comfort-attendance-ui">
 <link rel="stylesheet" href="/app-enhance.css?v=0.9.0"><script src="/app-enhance.js?v=0.9.0"></script></head>
 <body class="attendance-desk">
-<header class="topbar"><div><div class="eyebrow">JUNIOR HIGH SCHOOL</div><h1>Attendance Desk</h1></div><div id="connection" class="status">Checking…</div></header>
+<header class="topbar"><div><div class="eyebrow">ATTENDIGO</div><h1>Attendance desk</h1><p id="pairedSchool">Pair this device with your school</p></div><div id="connection" class="status">Checking…</div></header>
 <main>
 <section class="summary">
 <article><span>Today's punches</span><strong id="countToday">0</strong></article>
 <article><span>Waiting to sync</span><strong id="countPending">0</strong></article>
+<article><span>Needs review</span><strong id="countReview">0</strong></article>
 <article><span>Device</span><strong id="deviceShort">—</strong></article>
 </section>
 
@@ -46,7 +47,7 @@
 <div class="button-row"><button class="secondary" id="scanButton">Scan QR</button><button class="secondary" id="punchOutButton">Time out</button></div>
 <div id="qr-reader" class="qr-reader" hidden></div>
 <script src="/vendor/html5-qrcode.min.js"></script>
-<p id="feedback" class="feedback" role="status">Ready. Punches are stored on this device while offline.</p>
+<p id="feedback" class="feedback" role="status" aria-live="polite">Pair this device, then record attendance. Saved punches remain queued until the school server accepts them.</p>
 </section>
 
 <section id="students" class="panel tab-panel" hidden>
@@ -64,6 +65,7 @@
 <p id="studentFeedback" class="feedback">Registration requires connection to the school server. Saved students will sync to devices for offline use.</p>
 <div class="roster-heading"><div><h3>Registered students</h3><p class="hint">QR codes contain a private random token, not the student's name, LRN, or phone number.</p></div><button class="secondary" id="refreshStudents">Refresh roster</button></div>
 <div class="roster-tools"><label for="qrGradeFilter">Filter by grade</label><select id="qrGradeFilter"><option value="ALL">All grades</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option></select><button id="printGradeCards">Print filtered ID cards</button></div>
+<label for="studentSearch">Search cached students</label><input id="studentSearch" type="search" placeholder="Name, student ID, or section">
 <div id="studentRoster" class="student-roster"><p class="hint">Connect to the server and refresh the roster to list students.</p></div>
 </section>
 
@@ -79,7 +81,7 @@
 <div><label for="graceMinutes">Late grace period (minutes)</label><input id="graceMinutes" type="number" min="0" value="5"></div>
 </div>
 <button id="savePeriod">Save class period</button>
-<p id="periodFeedback" class="feedback">Period setup requires internet connection.</p>
+<p id="periodFeedback" class="feedback">Period setup uses the school server. Internet access is not required when the school server runs locally.</p>
 <div id="periodList" class="period-list"></div>
 </section>
 
@@ -89,16 +91,32 @@
 </section>
 
 <section class="panel settings">
-<h2>Device connection</h2><p>Enter the deployed school API settings. Use an individual device credential in production.</p>
+<h2>Device connection</h2><p>Connect to your school server over the local network or HTTPS. Internet is optional for a school-hosted installation. Use a dedicated credential for each attendance device.</p>
 <label for="apiUrl">API URL</label><input id="apiUrl" placeholder="https://attendance.yourschool.edu.ph">
-<label for="apiToken">Device / admin token</label><input id="apiToken" type="password" placeholder="API token">
-<button class="secondary" id="saveSettings">Save connection settings</button>
+<label for="apiToken">Device or authorized account token</label><input id="apiToken" type="password" autocomplete="off" placeholder="Paste the authorized token">
+<label class="check-line"><input id="rememberDevice" type="checkbox"> Remember a dedicated device credential on this trusted computer</label>
+<button class="secondary" id="saveSettings">Verify and pair school connection</button>
+<p id="connectionFeedback" class="feedback" role="status" aria-live="polite"></p>
+<div id="schoolScheduleSettings" hidden>
 <div class="form-grid">
+<div><label for="officialSchoolId">Official DepEd school ID</label><input id="officialSchoolId" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6 digits"></div>
+<div><label for="schoolYear">School year</label><input id="schoolYear" pattern="[0-9]{4}-[0-9]{4}" placeholder="2026-2027"></div>
 <div><label for="schoolStartTime">Official school start time</label><input id="schoolStartTime" type="time" value="07:30"></div>
 <div><label for="schoolGraceMinutes">School arrival grace (minutes)</label><input id="schoolGraceMinutes" type="number" min="0" value="0"></div>
 </div>
-<button class="secondary" id="saveSchoolSettings">Save school schedule</button>
+<button class="secondary" id="saveSchoolSettings">Save school and report settings</button>
 <p class="hint">Set the actual first bell and grace period. Late school arrival is evaluated on the server after sync.</p>
-<p class="hint">This prototype stores the token in this browser. Production deployment should use per-device credentials, administrator roles, HTTPS, and credential revocation.</p>
+</div>
+<p class="hint">Account tokens last only for this browser session. Remembered device credentials and the cached roster are intended for a school-controlled computer with an operating-system login and disk encryption.</p>
+<p class="hint" id="storageStatus">Checking local storage persistence…</p>
 </section>
-</main><script src="/app.js"></script></body></html>
+<section class="panel" aria-labelledby="recoveryTitle">
+<h2 id="recoveryTitle">Local attendance backup and recovery</h2>
+<p>Export an encrypted copy of this device's attendance queue before moving computers or clearing browser data. Restoring merges records without replacing existing attendance. School records and documents require a server backup.</p>
+<label for="backupPassphrase">Backup passphrase (at least 12 characters)</label><input id="backupPassphrase" type="password" autocomplete="new-password" minlength="12">
+<div class="button-row"><button id="exportBackup" class="secondary">Export encrypted attendance backup</button><button id="restoreBackup" class="secondary">Restore attendance backup</button></div>
+<input id="restoreFile" type="file" accept=".json,application/json" hidden>
+<div id="legacyNotice" hidden class="legacy-notice"><h3>Unassigned records from the previous version</h3><p><span id="legacyCount">0</span> records remain in the original device store. They cannot be synchronized automatically because the previous version did not record the owning school/account. Export them first, then assign pending records only after verifying their school.</p><div class="button-row"><button id="exportLegacy" class="secondary">Export encrypted legacy backup</button><button id="assignLegacy" class="secondary">Review and assign pending legacy records</button></div></div>
+<p id="backupFeedback" class="feedback" role="status" aria-live="polite"></p>
+</section>
+</main><script src="/offline-store.js"></script><script src="/app.js"></script></body></html>

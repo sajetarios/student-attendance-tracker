@@ -1,0 +1,150 @@
+{
+  "generatedAt": "2026-11-30T16:07:37.266Z",
+  "kind": "synthetic API benchmark",
+  "status": "passed_provisional_targets",
+  "applicationVersion": "0.10.0-rc.1",
+  "dataset": {
+    "learners": 10000,
+    "historicalSchoolTimeInEvents": 100000,
+    "historicalDays": 10,
+    "syncBatchEvents": 500,
+    "warmSamplesPerRead": 10,
+    "concurrentDuplicateRequests": 20
+  },
+  "methodology": {
+    "transport": "Real HTTP requests over loopback to createApplication({pool}) in a separate Node server process, with real PostgreSQL and bearer authentication.",
+    "firstRequest": "First request to that endpoint in a newly constructed app; database and OS disk caches are not cleared. This is not a physical cold-disk benchmark.",
+    "latencyIncludes": "HTTP, authentication queries, application queries, response transfer, and JSON decoding; excludes fixture seeding.",
+    "scope": "Single synthetic school, no browser rendering, no SMS provider calls, no internet round trips.",
+    "repeatability": "Provisional thresholds are engineering regression targets for this measured environment, not performance promises for school hardware."
+  },
+  "provisionalTargets": {
+    "batch500Ms": 5000,
+    "firstRosterMs": 2000,
+    "warmRosterP95Ms": 1000,
+    "firstDashboardMs": 2000,
+    "warmDashboardP95Ms": 1000,
+    "replaySingleP95Ms": 250,
+    "concurrentDuplicateP95Ms": 1000,
+    "peakApplicationRssMiB": 256
+  },
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "linux",
+    "architecture": "x64",
+    "kernel": "6.18.57",
+    "cpuModel": "AMD EPYC 9V74 80-Core Processor",
+    "logicalCpuCount": 9,
+    "hostMemoryMiB": 9967.258,
+    "cpuQuota": null,
+    "memoryLimit": null,
+    "postgresql": {
+      "database": "attendigo_test",
+      "role": "attendigo_test",
+      "version": "PostgreSQL 17.12 on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 7.5.0-3ubuntu1~18.04) 7.5.0, 64-bit",
+      "shared_buffers": "128MB",
+      "fsync": "on",
+      "synchronous_commit": "on"
+    }
+  },
+  "measurements": {
+    "fixtureSeedMs": 3680.719,
+    "serverProcessStartupMs": 423.532,
+    "appListenMs": 226.18,
+    "syncBatch500": {
+      "ms": 1006.003,
+      "eventsPerSecond": 497.016,
+      "responseBytes": 42053
+    },
+    "replayedBatch500Ms": 221.135,
+    "repeatedSameEvent": {
+      "samples": 20,
+      "minMs": 2.735,
+      "medianMs": 3.388,
+      "p95Ms": 4.853,
+      "maxMs": 5.966,
+      "meanMs": 3.696
+    },
+    "concurrentDuplicates": {
+      "samples": 20,
+      "minMs": 28.184,
+      "medianMs": 61.063,
+      "p95Ms": 88.289,
+      "maxMs": 88.697,
+      "meanMs": 59.905,
+      "wallMs": 92.153,
+      "accepted": 1,
+      "duplicate": 19
+    },
+    "roster": {
+      "firstRequestMs": 208.342,
+      "responseBytes": 4131447,
+      "warm": {
+        "samples": 10,
+        "minMs": 70.011,
+        "medianMs": 81.939,
+        "p95Ms": 189.981,
+        "maxMs": 189.981,
+        "meanMs": 107.617
+      }
+    },
+    "dashboard": {
+      "firstRequestMs": 220.076,
+      "responseBytes": 5999,
+      "warm": {
+        "samples": 10,
+        "minMs": 194.857,
+        "medianMs": 205.354,
+        "p95Ms": 220.602,
+        "maxMs": 220.602,
+        "meanMs": 206.905
+      }
+    },
+    "memory": {
+      "baselineApplicationRssMiB": 56.813,
+      "peakApplicationRssMiB": 167.465,
+      "finalApplicationRssMiB": 159.855,
+      "includes": "HTTP application server process only. PostgreSQL and the separate HTTP benchmark client are excluded."
+    },
+    "driverMemory": {
+      "baselineDriverRssMiB": 40.684,
+      "peakDriverRssMiB": 148.227,
+      "finalDriverRssMiB": 131.746
+    },
+    "cleanupMs": 2723.322
+  },
+  "correctness": {
+    "seededLearners": 10000,
+    "seededHistoricalEvents": 100000,
+    "currentDayAccepted": 501,
+    "currentDayDuplicates": 19,
+    "smsQueuedOncePerAcceptedEvent": 501
+  },
+  "cleanup": "Removed only the randomly identified synthetic school and its dependent test rows.",
+  "priorCombinedMemoryObservation": {
+    "generatedAt": "2026-11-30T15:55:02.678Z",
+    "peakCombinedRssMiB": 268.473,
+    "thresholdMiB": 256,
+    "exceededThreshold": true,
+    "explanation": "The initial harness combined HTTP-server work and client response decoding in one Node process. Its combined RSS exceeded 256 MiB. The final measurement separates those processes without raising the server RSS target."
+  },
+  "baseCommit": "8f7625fc022f5a040cc1d595cd87fb7e33294142",
+  "sourceHashes": {
+    "server.js": "73c91925f39f0f97ed4e7b3aa691f9cbf02341493235fd08cbe6e44417e20455",
+    "attendance-domain.js": "5a7f63934f573615279f96982cdf0c43db8a274fe9b8397dc5ae27d3bb3dc353",
+    "auth-middleware.js": "b35ac5c46b594b9921a7ffddd983edb8a5c732567d61035144e0c8575b1a3a74",
+    "package-lock.json": "702b69e55609606478c39e57bcf171d0e40ab5e16eb92e2ea8c31453a51b8962",
+    "migrations/009_integrity_and_delivery_recovery.sql": "f8b2d95f4aafa287edf4d5858332ac092cd171f7fc1602e40ff8845f66c4ecdb",
+    "scripts/benchmark.js": "3e125ad5e7b06a010b99d13c18bd1017d1c3b49d714a45ede628a79e7f50a694"
+  },
+  "acceptance": {
+    "batch500": true,
+    "firstRoster": true,
+    "warmRosterP95": true,
+    "firstDashboard": true,
+    "warmDashboardP95": true,
+    "replaySingleP95": true,
+    "concurrentDuplicateP95": true,
+    "peakApplicationRss": true
+  }
+}

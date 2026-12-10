@@ -1,0 +1,376 @@
+TAP version 13
+# Subtest: Department Head cannot navigate to or load the raw student roster
+ok 1 - Department Head cannot navigate to or load the raw student roster
+  ---
+  duration_ms: 2.368838
+  type: 'test'
+  ...
+# Subtest: Department Head cannot see student QR scanning controls
+ok 2 - Department Head cannot see student QR scanning controls
+  ---
+  duration_ms: 0.288436
+  type: 'test'
+  ...
+# Subtest: Department Head workspace provides teacher coverage metrics and read-only monitoring copy
+ok 3 - Department Head workspace provides teacher coverage metrics and read-only monitoring copy
+  ---
+  duration_ms: 0.190307
+  type: 'test'
+  ...
+# Subtest: Department Head can assign substitute coverage without gaining account administration
+ok 4 - Department Head can assign substitute coverage without gaining account administration
+  ---
+  duration_ms: 0.627798
+  type: 'test'
+  ...
+# Subtest: Administrator dashboard exposes a working Add Student action for administrators and class advisers
+ok 5 - Administrator dashboard exposes a working Add Student action for administrators and class advisers
+  ---
+  duration_ms: 2.750453
+  type: 'test'
+  ...
+# Subtest: Teacher roster exposes scoped editing and the edit form has all field wrappers used by the script
+ok 6 - Teacher roster exposes scoped editing and the edit form has all field wrappers used by the script
+  ---
+  duration_ms: 0.479124
+  type: 'test'
+  ...
+# Subtest: Subject Teachers can create their own section schedule and it is assigned to their account
+ok 7 - Subject Teachers can create their own section schedule and it is assigned to their account
+  ---
+  duration_ms: 0.338642
+  type: 'test'
+  ...
+# Subtest: School Administrator dashboard includes Gate Keeper monitoring and teacher gate attendance tables
+ok 8 - School Administrator dashboard includes Gate Keeper monitoring and teacher gate attendance tables
+  ---
+  duration_ms: 0.389218
+  type: 'test'
+  ...
+# Subtest: Gate Keeper scanner explicitly supports both learner and teacher attendance
+ok 9 - Gate Keeper scanner explicitly supports both learner and teacher attendance
+  ---
+  duration_ms: 0.480346
+  type: 'test'
+  ...
+# Subtest: Photo confirmation has an animated but reduced-motion-safe highlight
+ok 10 - Photo confirmation has an animated but reduced-motion-safe highlight
+  ---
+  duration_ms: 0.381416
+  type: 'test'
+  ...
+# Subtest: SF2 Excel copy downloads a non-empty workbook through a temporary download link
+ok 11 - SF2 Excel copy downloads a non-empty workbook through a temporary download link
+  ---
+  duration_ms: 0.385713
+  type: 'test'
+  ...
+# Subtest: Portal uses a calm accessible theme and cache-busted v0.8.2 assets
+ok 12 - Portal uses a calm accessible theme and cache-busted v0.8.2 assets
+  ---
+  duration_ms: 0.360284
+  type: 'test'
+  ...
+# Subtest: self-service and parent workspaces share the calm theme and Gate Keeper has an explicit attendance selector
+ok 13 - self-service and parent workspaces share the calm theme and Gate Keeper has an explicit attendance selector
+  ---
+  duration_ms: 2.603191
+  type: 'test'
+  ...
+# Subtest: Class Adviser and Subject Teacher accounts enter the Management Portal
+ok 14 - Class Adviser and Subject Teacher accounts enter the Management Portal
+  ---
+  duration_ms: 1.192461
+  type: 'test'
+  ...
+# Subtest: school management roles enter the Management Portal
+ok 15 - school management roles enter the Management Portal
+  ---
+  duration_ms: 0.371281
+  type: 'test'
+  ...
+# Subtest: Parent accounts enter the Parent Portal
+ok 16 - Parent accounts enter the Parent Portal
+  ---
+  duration_ms: 0.168314
+  type: 'test'
+  ...
+# Subtest: Student accounts enter the separate Student Portal
+ok 17 - Student accounts enter the separate Student Portal
+  ---
+  duration_ms: 0.164488
+  type: 'test'
+  ...
+# Subtest: unknown or missing roles are not routed
+ok 18 - unknown or missing roles are not routed
+  ---
+  duration_ms: 0.200353
+  type: 'test'
+  ...
+# Subtest: all eight database migrations are present and in order
+ok 19 - all eight database migrations are present and in order
+  ---
+  duration_ms: 3.266203
+  type: 'test'
+  ...
+# Subtest: migration scripts leave transaction ownership to the migration runner
+ok 20 - migration scripts leave transaction ownership to the migration runner
+  ---
+  duration_ms: 3.455609
+  type: 'test'
+  ...
+# Subtest: core migration provides the exact composite keys required by later tenant-safe migrations
+ok 21 - core migration provides the exact composite keys required by later tenant-safe migrations
+  ---
+  duration_ms: 1.008082
+  type: 'test'
+  ...
+# Subtest: teacher and device migration covers current server queries
+ok 22 - teacher and device migration covers current server queries
+  ---
+  duration_ms: 0.595199
+  type: 'test'
+  ...
+# Subtest: student portal migration creates isolated student logins and sessions
+ok 23 - student portal migration creates isolated student logins and sessions
+  ---
+  duration_ms: 0.511783
+  type: 'test'
+  ...
+# Subtest: teacher gate migration adds private teacher QR/photo fields and verified gate events
+ok 24 - teacher gate migration adds private teacher QR/photo fields and verified gate events
+  ---
+  duration_ms: 0.603391
+  type: 'test'
+  ...
+# Subtest: School Administrator dashboard includes learner, staff, schedule, and SF2 management shortcuts
+ok 25 - School Administrator dashboard includes learner, staff, schedule, and SF2 management shortcuts
+  ---
+  duration_ms: 1.31765
+  type: 'test'
+  ...
+# Subtest: Department Head dashboard has school monitoring pages and read-only SF2 submission monitoring
+ok 26 - Department Head dashboard has school monitoring pages and read-only SF2 submission monitoring
+  ---
+  duration_ms: 0.251831
+  type: 'test'
+  ...
+# Subtest: Teacher dashboard scope is derived from Subject Teacher and Class Adviser designations
+ok 27 - Teacher dashboard scope is derived from Subject Teacher and Class Adviser designations
+  ---
+  duration_ms: 0.248546
+  type: 'test'
+  ...
+# Subtest: Gate Keeper dashboard is scanner-only and does not load the full roster
+ok 28 - Gate Keeper dashboard is scanner-only and does not load the full roster
+  ---
+  duration_ms: 0.420135
+  type: 'test'
+  ...
+# Subtest: Parent dashboard aggregates only the parent account linked children
+ok 29 - Parent dashboard aggregates only the parent account linked children
+  ---
+  duration_ms: 0.196888
+  type: 'test'
+  ...
+# Subtest: Student dashboard is separate and reports only the signed-in student attendance
+ok 30 - Student dashboard is separate and reports only the signed-in student attendance
+  ---
+  duration_ms: 0.320615
+  type: 'test'
+  ...
+# Subtest: Staff creation distinguishes Department Head and Gate Keeper from teacher designations
+ok 31 - Staff creation distinguishes Department Head and Gate Keeper from teacher designations
+  ---
+  duration_ms: 0.236767
+  type: 'test'
+  ...
+# Subtest: Platform Administrator workspace does not invent platform metrics
+ok 32 - Platform Administrator workspace does not invent platform metrics
+  ---
+  duration_ms: 0.163477
+  type: 'test'
+  ...
+# Subtest: Department Head may view and download submitted SF2 reports but cannot collect them
+ok 33 - Department Head may view and download submitted SF2 reports but cannot collect them
+  ---
+  duration_ms: 0.305542
+  type: 'test'
+  ...
+# Subtest: Login screen clearly explains the School/Parent, Student, and Platform account types
+ok 34 - Login screen clearly explains the School/Parent, Student, and Platform account types
+  ---
+  duration_ms: 1.056416
+  type: 'test'
+  ...
+# Subtest: all attendance-tracker roles are defined
+ok 35 - all attendance-tracker roles are defined
+  ---
+  duration_ms: 1.210158
+  type: 'test'
+  ...
+# Subtest: School Administrator can manage official SF2 collection
+ok 36 - School Administrator can manage official SF2 collection
+  ---
+  duration_ms: 0.23851
+  type: 'test'
+  ...
+# Subtest: Department Head is a monitor, not an SF2 collector
+ok 37 - Department Head is a monitor, not an SF2 collector
+  ---
+  duration_ms: 0.193842
+  type: 'test'
+  ...
+# Subtest: Gate Keeper can perform gate lookup but cannot download the roster or access reporting
+ok 38 - Gate Keeper can perform gate lookup but cannot download the roster or access reporting
+  ---
+  duration_ms: 0.163046
+  type: 'test'
+  ...
+# Subtest: Teacher designations can be one or both and do not grant other roles
+ok 39 - Teacher designations can be one or both and do not grant other roles
+  ---
+  duration_ms: 0.240833
+  type: 'test'
+  ...
+# Subtest: Student role has only self-service permissions and no school workspace access
+ok 40 - Student role has only self-service permissions and no school workspace access
+  ---
+  duration_ms: 0.471552
+  type: 'test'
+  ...
+# Subtest: official DepEd SF2 template exists and can be loaded
+ok 41 - official DepEd SF2 template exists and can be loaded
+  ---
+  duration_ms: 155.375029
+  type: 'test'
+  ...
+# Subtest: official SF2 template retains required header merge ranges
+ok 42 - official SF2 template retains required header merge ranges
+  ---
+  duration_ms: 127.184702
+  type: 'test'
+  ...
+# Subtest: official SF2 date and weekday rows remain separate from instructions
+ok 43 - official SF2 date and weekday rows remain separate from instructions
+  ---
+  duration_ms: 40.987706
+  type: 'test'
+  ...
+# Subtest: official SF2 route uses the official template and protects attendance conflicts
+ok 44 - official SF2 route uses the official template and protects attendance conflicts
+  ---
+  duration_ms: 0.657063
+  type: 'test'
+  ...
+# Subtest: official SF2 generator preserves male and female learner capacities
+ok 45 - official SF2 generator preserves male and female learner capacities
+  ---
+  duration_ms: 0.341846
+  type: 'test'
+  ...
+# Subtest: Teacher monitoring table has dedicated Grade level and Section columns
+ok 46 - Teacher monitoring table has dedicated Grade level and Section columns
+  ---
+  duration_ms: 6.513738
+  type: 'test'
+  ...
+# Subtest: Teacher monitoring combines adviser, permanent schedule, and substitute grade-section assignments
+ok 47 - Teacher monitoring combines adviser, permanent schedule, and substitute grade-section assignments
+  ---
+  duration_ms: 0.392212
+  type: 'test'
+  ...
+# Subtest: Teacher monitoring displays a clear unassigned state when no grade or section exists
+ok 48 - Teacher monitoring displays a clear unassigned state when no grade or section exists
+  ---
+  duration_ms: 0.243348
+  type: 'test'
+  ...
+# Subtest: Grade and section values are escaped before being rendered
+ok 49 - Grade and section values are escaped before being rendered
+  ---
+  duration_ms: 0.275947
+  type: 'test'
+  ...
+# Subtest: portal keeps all school views inside the school workspace
+ok 50 - portal keeps all school views inside the school workspace
+  ---
+  duration_ms: 1.717544
+  type: 'test'
+  ...
+# Subtest: Class Advisers and Subject Teachers can render QR previews only for assigned learners
+ok 51 - Class Advisers and Subject Teachers can render QR previews only for assigned learners
+  ---
+  duration_ms: 1.018148
+  type: 'test'
+  ...
+# Subtest: SF2 personal copies are exportable while Department Head remains read-only
+ok 52 - SF2 personal copies are exportable while Department Head remains read-only
+  ---
+  duration_ms: 0.828391
+  type: 'test'
+  ...
+# Subtest: photo column explains missing stored photo and retains upload controls for authorized roles
+ok 53 - photo column explains missing stored photo and retains upload controls for authorized roles
+  ---
+  duration_ms: 0.638314
+  type: 'test'
+  ...
+# Subtest: new theme is cool neutral blue and all relevant pages use v0.8.2 cache-busting
+ok 54 - new theme is cool neutral blue and all relevant pages use v0.8.2 cache-busting
+  ---
+  duration_ms: 1.124819
+  type: 'test'
+  ...
+# Subtest: rate limiter allows the limit, then blocks with Retry-After
+ok 55 - rate limiter allows the limit, then blocks with Retry-After
+  ---
+  duration_ms: 2.265272
+  type: 'test'
+  ...
+# Subtest: https redirect only applies in production and never to /health
+ok 56 - https redirect only applies in production and never to /health
+  ---
+  duration_ms: 0.453956
+  type: 'test'
+  ...
+# Subtest: storage directory is configurable for persistent disks
+ok 57 - storage directory is configurable for persistent disks
+  ---
+  duration_ms: 0.856454
+  type: 'test'
+  ...
+# Subtest: server wires proxy trust, https redirect, login limiter and shared pool
+ok 58 - server wires proxy trust, https redirect, login limiter and shared pool
+  ---
+  duration_ms: 1.289978
+  type: 'test'
+  ...
+# Subtest: every page loads the shared reliability and responsive layer
+ok 59 - every page loads the shared reliability and responsive layer
+  ---
+  duration_ms: 1.022795
+  type: 'test'
+  ...
+# Subtest: service worker is network-first so deploys reach users
+ok 60 - service worker is network-first so deploys reach users
+  ---
+  duration_ms: 0.361156
+  type: 'test'
+  ...
+# Subtest: render blueprint targets the health check and persistent storage
+ok 61 - render blueprint targets the health check and persistent storage
+  ---
+  duration_ms: 0.439865
+  type: 'test'
+  ...
+1..61
+# tests 61
+# suites 0
+# pass 61
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 854.86241

@@ -1,99 +1,131 @@
-require("dotenv").config();
-const { createPool } = require("./db");
-const pool = createPool();
-const API_URL = "https://api.semaphore.co/api/v4/messages";
-const POLL_MS = Number(process.env.SMS_POLL_INTERVAL_MS || 5000);
-const MAX_ATTEMPTS = Number(process.env.SMS_MAX_ATTEMPTS || 5);
+'use strict';
+require('dotenv').config();
+const { createPool } = require('./db');
+const { randomUUID } = require('node:crypto');
+const API_URL = 'https://api.semaphore.co/api/v4/messages';
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-
-// Messages left in SENDING by a crashed worker would otherwise never be retried.
-// Run once at startup; assumes a single worker process (the documented setup).
-async function recoverStuckMessages() {
-  const result = await pool.query(
-    `UPDATE sms_outbox SET status='PENDING', last_error='Recovered after interrupted send'
-     WHERE status='SENDING' AND attempts < $1`,
-    [MAX_ATTEMPTS]
-  ).catch(e => { console.error('Stuck-message recovery skipped:', e.message); return null; });
-  if (result && result.rowCount) console.log(`Recovered ${result.rowCount} stuck SMS message(s).`);
+function integerSetting(env, key, fallback, min, max) {
+  const value = Number(env[key] ?? fallback);
+  if (!Number.isInteger(value) || value < min || value > max) throw new Error(`${key} must be an integer from ${min} to ${max}.`);
+  return value;
 }
 
-async function claimOne() {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const result = await client.query(
-      `SELECT id,event_id,recipient,message,attempts
-       FROM sms_outbox WHERE status='PENDING' AND attempts < $1
-       ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1`,
-      [MAX_ATTEMPTS]
+function createWorker({ pool, fetchImpl = globalThis.fetch, env = process.env } = {}) {
+  if (!pool) throw new Error('A database pool is required.');
+  const pollMs = integerSetting(env, 'SMS_POLL_INTERVAL_MS', 5000, 1000, 300000);
+  const maxAttempts = integerSetting(env, 'SMS_MAX_ATTEMPTS', 5, 1, 20);
+  const requestTimeoutMs = integerSetting(env, 'SMS_REQUEST_TIMEOUT_MS', 15000, 1000, 60000);
+  const leaseMs = Math.max(120000, requestTimeoutMs * 3);
+  const apiKey = typeof env.SEMAPHORE_API_KEY === 'string' ? env.SEMAPHORE_API_KEY.trim() : '';
+
+  async function recoverStuckMessages() {
+    // A crashed worker may have reached the provider before recording acceptance.
+    // An expired lease is ambiguous, so never automatically resend it.
+    return pool.query(
+      `UPDATE sms_outbox SET status='FAILED',provider_status='UNKNOWN',
+       last_error='Worker interrupted; provider acceptance is uncertain. Review delivery before retrying.',
+       claimed_at=NULL,lease_token=NULL
+       WHERE status='SENDING' AND (claimed_at IS NULL OR claimed_at < NOW()-($1::int * INTERVAL '1 millisecond'))`,
+      [leaseMs]
     );
-    if (!result.rowCount) { await client.query("COMMIT"); return null; }
-    const row = result.rows[0];
-    await client.query(
-      "UPDATE sms_outbox SET status='SENDING', attempts=attempts+1 WHERE id=$1",
-      [row.id]
+  }
+
+  async function claimOne() {
+    if (!apiKey) return null;
+    const result = await pool.query(
+      `WITH candidate AS (
+         SELECT id FROM sms_outbox WHERE status='PENDING' AND attempts < $1 AND next_attempt_at <= NOW()
+         ORDER BY next_attempt_at, created_at FOR UPDATE SKIP LOCKED LIMIT 1
+       ) UPDATE sms_outbox o SET status='SENDING',attempts=o.attempts+1,claimed_at=NOW(),lease_token=$2
+       FROM candidate c WHERE o.id=c.id RETURNING o.id,o.event_id,o.recipient,o.message,o.attempts,o.lease_token`,
+      [maxAttempts, randomUUID()]
     );
-    await client.query("COMMIT");
-    return row;
-  } catch (e) {
-    await client.query("ROLLBACK");
-    throw e;
-  } finally { client.release(); }
-}
+    return result.rows[0] || null;
+  }
 
-async function deliver(row) {
-  const key = process.env.SEMAPHORE_API_KEY;
-  if (!key) throw new Error("SEMAPHORE_API_KEY is not configured");
-  const body = new URLSearchParams({
-    apikey: key,
-    number: row.recipient,
-    message: row.message
-  });
-  if (process.env.SEMAPHORE_SENDER_NAME) body.set("sendername", process.env.SEMAPHORE_SENDER_NAME);
+  async function deliver(row) {
+    if (!apiKey) throw new Error('SMS provider is not configured.');
+    const body = new URLSearchParams({ apikey: apiKey, number: row.recipient, message: row.message });
+    if (env.SEMAPHORE_SENDER_NAME) body.set('sendername', env.SEMAPHORE_SENDER_NAME);
+    const response = await fetchImpl(API_URL, {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body,
+      signal: AbortSignal.timeout(requestTimeoutMs)
+    });
+    if (!response.ok) {
+      const error = new Error(`SMS provider returned HTTP ${response.status}.`);
+      error.retryable = response.status === 429 || response.status >= 500;
+      throw error;
+    }
+    const raw = await response.text();
+    let parsed;
+    try { if (raw.length > 65536) throw new Error(); parsed = JSON.parse(raw); }
+    catch { const error = new Error('SMS provider response could not be confirmed.'); error.ambiguous = true; throw error; }
+    const item = Array.isArray(parsed) ? parsed[0] : parsed;
+    if (!item || !item.message_id) {
+      const error = new Error('SMS provider did not confirm acceptance.'); error.ambiguous = true; throw error;
+    }
+    // Persist only delivery metadata, never the provider's echoed message/contact.
+    const safeResponse = { message_id: String(item.message_id).slice(0, 160), status: String(item.status || 'Queued').slice(0, 80) };
+    const saved = await pool.query(
+      `UPDATE sms_outbox SET status='SENT',provider_message_id=$3,provider_status=$4,
+       provider_response=$5::jsonb,sent_at=NOW(),last_error=NULL,claimed_at=NULL,lease_token=NULL
+       WHERE id=$1 AND lease_token=$2 AND status='SENDING' RETURNING id`,
+      [row.id, row.lease_token, safeResponse.message_id, safeResponse.status, JSON.stringify(safeResponse)]
+    );
+    return { accepted: true, recorded: saved.rowCount === 1 };
+  }
 
-  const response = await fetch(API_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body
-  });
-  const raw = await response.text();
-  let parsed;
-  try { parsed = JSON.parse(raw); } catch { parsed = { raw }; }
-  if (!response.ok) throw new Error(`Semaphore HTTP ${response.status}: ${raw.slice(0,500)}`);
-  const item = Array.isArray(parsed) ? parsed[0] : parsed;
-  if (!item || !item.message_id) throw new Error(`Unexpected Semaphore response: ${raw.slice(0,500)}`);
-
-  await pool.query(
-    `UPDATE sms_outbox SET status='SENT', provider_message_id=$2,
-      provider_status=$3, provider_response=$4::jsonb, sent_at=NOW(), last_error=NULL
-     WHERE id=$1`,
-    [row.id, String(item.message_id), String(item.status || "Queued"), JSON.stringify(parsed)]
-  );
-  console.log(`Semaphore accepted SMS outbox=${row.id} message_id=${item.message_id} status=${item.status}`);
-}
-
-async function run() {
-  console.log("Semaphore SMS worker started");
-  await recoverStuckMessages();
-  while (true) {
-    let row;
-    try { row = await claimOne(); }
-    catch (e) { console.error("Claim error:", e.message); await sleep(POLL_MS); continue; }
-    if (!row) { await sleep(POLL_MS); continue; }
-
+  async function processOne() {
+    if (!apiKey) return { state: 'NOT_CONFIGURED' };
+    await recoverStuckMessages();
+    const row = await claimOne();
+    if (!row) return { state: 'IDLE' };
     try {
-      await deliver(row);
-    } catch (e) {
-      console.error(`SMS outbox ${row.id} failed:`, e.message);
-      const nextStatus = (Number(row.attempts) + 1 >= MAX_ATTEMPTS) ? "FAILED" : "PENDING";
+      const result = await deliver(row);
+      return { state: result.recorded ? 'SENT' : 'LEASE_CHANGED', id: row.id };
+    } catch (error) {
+      const networkCode = error.cause?.code || error.code;
+      const definitelyOffline = ['ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'ECONNREFUSED'].includes(networkCode);
+      const ambiguous = error.ambiguous || (!definitelyOffline && error.retryable === undefined);
+      const terminal = ambiguous || error.retryable === false || (!definitelyOffline && row.attempts >= maxAttempts);
+      const delay = definitelyOffline ? 60000 : Math.min(3600000, pollMs * 2 ** Math.min(row.attempts, 10));
+      const safeError = ambiguous ? 'Provider acceptance is uncertain; review delivery before retrying.'
+        : definitelyOffline ? 'Network unavailable. Message remains queued.'
+        : 'SMS delivery attempt was rejected by the provider.';
       await pool.query(
-        "UPDATE sms_outbox SET status=$2,last_error=$3 WHERE id=$1",
-        [row.id, nextStatus, e.message.slice(0,1000)]
-      ).catch(dbErr => console.error(`Could not record failure for outbox ${row.id}:`, dbErr.message));
-      // Gentle backoff before the next attempt.
-      await sleep(Math.min(30000, POLL_MS * Math.pow(2, Number(row.attempts))));
+        `UPDATE sms_outbox SET status=$3,last_error=$4,next_attempt_at=NOW()+($5::int * INTERVAL '1 millisecond'),
+         attempts=GREATEST(0,attempts-$6),provider_status=CASE WHEN $7 THEN 'UNKNOWN' ELSE provider_status END,
+         claimed_at=NULL,lease_token=NULL WHERE id=$1 AND lease_token=$2 AND status='SENDING'`,
+        [row.id, row.lease_token, terminal ? 'FAILED' : 'PENDING', safeError, delay, definitelyOffline ? 1 : 0, Boolean(ambiguous)]
+      );
+      return { state: terminal ? 'FAILED' : 'PENDING', id: row.id, ambiguous: Boolean(ambiguous) };
     }
   }
+  return { claimOne, recoverStuckMessages, deliver, processOne, pollMs, configured: Boolean(apiKey) };
 }
-run().catch(e => { console.error(e); process.exit(1); });
+
+async function run({ pool = createPool(), env = process.env } = {}) {
+  let stopping = false;
+  let wake;
+  const stop = () => { stopping = true; wake?.(); };
+  try {
+    const worker = createWorker({ pool, env });
+    const { runMigrations } = require('./scripts/migrate');
+    await runMigrations(pool);
+    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, stop);
+    console.log(worker.configured ? 'AttendiGo SMS worker started.' : 'SMS provider not configured; delivery queue is preserved.');
+    while (!stopping) {
+      try { await worker.processOne(); }
+      catch (error) { console.error('SMS worker operation failed:', error.code || error.name); }
+      if (!stopping) await new Promise(resolve => {
+        const timer = setTimeout(resolve, worker.pollMs);
+        wake = () => { clearTimeout(timer); resolve(); };
+      });
+    }
+  } finally {
+    for (const signal of ['SIGINT', 'SIGTERM']) process.removeListener(signal, stop);
+    await pool.end();
+  }
+}
+if (require.main === module) run().catch(error => { console.error('SMS worker startup failed:', error.code || error.name); process.exitCode = 1; });
+module.exports = { createWorker, run };

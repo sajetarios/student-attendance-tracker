@@ -1,11 +1,13 @@
 'use strict';
 
-const { hashToken } = require('./auth-security');
+const { hashToken, logSecurityError } = require('./auth-security');
 const { hasPermission } = require('./role-permissions');
 
 function bearerToken(req) {
-  const match = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || '');
-  return match ? match[1].trim() : '';
+  const header = req.headers?.authorization;
+  if (typeof header !== 'string' || header.length > 520) return '';
+  const match = /^Bearer[\t ]+([A-Za-z0-9._~+\/-]+=*)[\t ]*$/i.exec(header);
+  return match ? match[1] : '';
 }
 
 function createAuthMiddleware(pool) {
@@ -37,6 +39,7 @@ function createAuthMiddleware(pool) {
         req.auth = {
           type: 'SCHOOL_USER',
           principalType: 'SCHOOL',
+          sessionId: row.session_id,
           schoolId: row.school_id,
           userId: row.user_id,
           role: row.role,
@@ -64,7 +67,7 @@ function createAuthMiddleware(pool) {
         const row = studentSession.rows[0];
         await pool.query('UPDATE student_sessions SET last_seen_at=NOW() WHERE session_id=$1', [row.session_id]);
         req.auth = {
-          type: 'STUDENT', principalType: 'STUDENT', schoolId: row.school_id,
+          type: 'STUDENT', principalType: 'STUDENT', sessionId: row.session_id, schoolId: row.school_id,
           studentAccountId: row.student_account_id, studentId: row.student_id,
           role: 'STUDENT', username: row.username, displayName: row.full_name,
           mustChangePassword: Boolean(row.must_change_password), gradeLevel: row.grade_level, section: row.section,
@@ -105,7 +108,7 @@ function createAuthMiddleware(pool) {
       };
       return next();
     } catch (err) {
-      console.error('Authentication middleware failed:', err.message);
+      logSecurityError('Authentication middleware failed', err);
       return res.status(500).json({ error: 'Authentication service unavailable.' });
     }
   }
