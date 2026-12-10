@@ -12,6 +12,7 @@ function bearerToken(req) {
 
 const burstSessionPaths = new Set([
   '/api/staff-attendance/lunch/redeem',
+  '/api/class-qr/check-in',
   '/api/offline/snapshot',
   '/api/class-qr/offline-check-in',
   '/api/gate/offline/reconcile'
@@ -103,6 +104,18 @@ function createAuthMiddleware(pool) {
   }
   const schoolSessionBatch = batchLookup(schoolSessionSql(true));
   const studentSessionBatch = batchLookup(studentSessionSql(true));
+  // Lunch redemptions without an outbox owner check can read the current
+  // session and refresh stale activity in one database statement.
+  const lunchSessionBatch = batchLookup(`WITH authorized AS MATERIALIZED (
+    ${schoolSessionSql(true)}
+  ), due AS (
+    SELECT s.session_id FROM user_sessions s JOIN authorized a USING (session_id)
+    WHERE a.needs_touch AND (s.last_seen_at IS NULL OR s.last_seen_at < NOW() - INTERVAL '5 minutes')
+    ORDER BY s.session_id FOR UPDATE OF s
+  ), touched AS (
+    UPDATE user_sessions s SET last_seen_at=NOW() FROM due WHERE s.session_id=due.session_id
+  )
+  SELECT * FROM authorized`);
   const touchSchoolSession = sessionActivity('user_sessions');
   const touchStudentSession = sessionActivity('student_sessions');
   const staffBrowserToken=req=>{const item=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-attendigo-staff='));return item?item.slice('__Host-attendigo-staff='.length):'';};
@@ -152,14 +165,16 @@ function createAuthMiddleware(pool) {
     const tokenHash = hashToken(token);
     try {
       const burst = burstSessionPaths.has(req.path);
-      const schoolRow = burst ? await schoolSessionBatch(tokenHash)
-        : (await pool.query(schoolSessionSql(false), [tokenHash])).rows[0];
+      const touchedWithLookup = req.path === '/api/staff-attendance/lunch/redeem' && expectedOwner === undefined;
+      const schoolRow = touchedWithLookup ? await lunchSessionBatch(tokenHash)
+        : burst ? await schoolSessionBatch(tokenHash)
+          : (await pool.query(schoolSessionSql(false), [tokenHash])).rows[0];
       if (schoolRow) {
         const row = schoolRow;
         if(expectedOwner!==undefined && expectedOwner!==String(row.school_id)+':'+String(row.user_id))return res.status(401).json({error:'Sign in as the owner of these device records.'});
         // The authenticated read uses the database clock. Keep the update's
         // time predicate so concurrent requests cannot both touch the row.
-        if (row.needs_touch) await touchSchoolSession(row.session_id, burst);
+        if (row.needs_touch && !touchedWithLookup) await touchSchoolSession(row.session_id, burst);
         req.auth = {
           type: 'SCHOOL_USER',
           principalType: 'SCHOOL',

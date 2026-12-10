@@ -10,7 +10,7 @@ const { localTime, officialScheduleDecisions, withinWindow } = require('./staff-
 const { partialDutySlotAllowed } = require('./staff-leave-sessions');
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const batchSize = 80;
+const batchSize = 128;
 const batchDelayMs = 6;
 const maxQueued = 2048;
 
@@ -68,7 +68,7 @@ function challengeDenial(request, challenge) {
 }
 
 async function readScanContext(client, schoolId, inputs) {
-  const { rows } = await client.query(`SELECT input.user_id,
+  const { rows } = await client.query(`WITH scan AS MATERIALIZED (SELECT input.user_id,
     (SELECT verification_status FROM staff_attendance_events e
        WHERE e.school_id=$1 AND e.staff_user_id=input.user_id AND e.school_date=input.school_date
          AND e.dtr_slot=input.slot AND e.event_kind='DTR_SLOT'
@@ -80,16 +80,20 @@ async function readScanContext(client, schoolId, inputs) {
     LEFT JOIN school_settings config ON config.school_id=$1
       AND config.setting_key='staff_lunch_config_'||input.department_id::text
     LEFT JOIN school_settings point ON point.school_id=$1
-      AND point.setting_key='staff_lunch_geo_'||input.department_id::text`, [schoolId, JSON.stringify(inputs)]);
+      AND point.setting_key='staff_lunch_geo_'||input.department_id::text),
+    needed_campuses AS (
+      SELECT DISTINCT CASE WHEN point->>'campusId' ~* '${uuid.source}' THEN (point->>'campusId')::uuid END AS campus_id
+      FROM scan WHERE existing_status IS NULL AND config->'enabled' IS DISTINCT FROM 'false'::jsonb
+    ), campus AS MATERIALIZED (
+      SELECT c.campus_id,jsonb_build_object('latitude',c.latitude,'longitude',c.longitude,
+        'radiusMeters',c.radius_meters) AS point
+      FROM staff_lunch_campuses c JOIN needed_campuses n USING(campus_id)
+      WHERE c.school_id=$1 AND c.active=TRUE
+      ORDER BY c.campus_id FOR SHARE OF c
+    )
+    SELECT scan.*,campus.point AS campus
+    FROM scan LEFT JOIN campus ON campus.campus_id::text=lower(scan.point->>'campusId')`, [schoolId, JSON.stringify(inputs)]);
   return new Map(rows.map(row => [row.user_id, row]));
-}
-
-async function lockCampuses(client, schoolId, ids) {
-  if (!ids.length) return new Map();
-  const { rows } = await client.query(`SELECT campus_id,latitude,longitude,radius_meters AS "radiusMeters"
-    FROM staff_lunch_campuses WHERE school_id=$1 AND campus_id=ANY($2::uuid[]) AND active=TRUE
-    ORDER BY campus_id FOR SHARE`, [schoolId, ids]);
-  return new Map(rows.map(row => [row.campus_id, row]));
 }
 
 async function readStaffPolicy(client, schoolId, inputs) {
@@ -196,14 +200,11 @@ async function redeemBatch(pool, schoolId, batch) {
       else located.push({ ...entry, scan });
     }
 
-    const campuses = await lockCampuses(client, schoolId, [...new Set(located
-      .map(({ scan: { point } }) => point?.relocationPending ? null : point?.campusId)
-      .filter(id => uuid.test(String(id || ''))).map(id => id.toLowerCase()))]);
     const ready = [];
     const scheduled = [];
-    for (const { request, challenge, scan: { config, point, prior_redemption } } of located) {
+    for (const { request, challenge, scan: { config, point, campus, prior_redemption } } of located) {
       if (point?.relocationPending || (point?.campusId &&
-          !containsDepartment(campuses.get(String(point.campusId).toLowerCase()), point))) {
+          !containsDepartment(campus, point))) {
         results.set(request.userId, failure(410, 'The authorized campus is unavailable. Use supervised Gatekeeper scanning.'));
         continue;
       }

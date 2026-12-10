@@ -17,20 +17,37 @@ function classQrOrigin(configured,environment){
 }
 // The existing school calendar is the authority for learner suspensions.
 // A learner-only suspension never changes personnel DTR or historical QR check-ins.
-async function classCalendarSuspended(db,schoolId,date){
- const found=await db.query(`SELECT 1 FROM school_calendar_exceptions
-   WHERE school_id=$1 AND calendar_date=$2::date
+const classCalendarException=(schoolId,date)=>`SELECT 1 FROM school_calendar_exceptions
+   WHERE school_id=${schoolId} AND calendar_date=${date}
      AND (exception_type='CLOSED' OR (exception_type='CLASS_SUSPENSION'
        AND (resumption_time IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila') < calendar_date+resumption_time) AND (suspension_time IS NULL OR
-        (NOW() AT TIME ZONE 'Asia/Manila') >= (calendar_date+suspension_time))))
-   LIMIT 1`,[schoolId,date]);
+        (NOW() AT TIME ZONE 'Asia/Manila') >= (calendar_date+suspension_time))))`;
+async function classCalendarSuspended(db,schoolId,date){
+ const found=await db.query(`${classCalendarException('$1','$2::date')} LIMIT 1`,[schoolId,date]);
  return found.rowCount>0;
+}
+async function readCheckinContext(db,schoolId,sessionId,studentId){
+ const {rows:[context]}=await db.query(`SELECT s.session_id,s.school_id,s.period_id,s.school_date,
+    s.closed_at,s.starts_at,s.closes_at,s.secret,
+    saved.attendance_status AS saved_status,saved.checked_in_at AS saved_at,
+    EXISTS(${classCalendarException('s.school_id','s.school_date')}) AS suspended,
+    EXISTS(SELECT 1 FROM students st
+      JOIN student_enrollments e ON e.school_id=st.school_id AND e.student_id=st.student_id
+        AND e.grade_level=s.grade_level AND lower(e.section)=lower(s.section) AND e.enrollment_status='ENROLLED'
+      JOIN school_years sy ON sy.school_id=e.school_id AND sy.school_year_id=e.school_year_id AND sy.status='ACTIVE'
+      WHERE st.school_id=input.school_id AND st.student_id=input.student_id AND st.active=TRUE) AS eligible
+   FROM (SELECT $1::uuid AS school_id,$2::uuid AS session_id,$3::text AS student_id) input
+   LEFT JOIN class_qr_sessions s ON s.school_id=input.school_id AND s.session_id=input.session_id
+   LEFT JOIN class_qr_checkins saved ON saved.school_id=input.school_id AND saved.session_id=input.session_id
+     AND saved.student_id=input.student_id`,[schoolId,sessionId,studentId]);
+ return context;
 }
 async function saveAttendance(pool,s,studentId,method,actor,reason,verificationMethod=null){
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
-  await client.query('SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))',[String(s.school_id),String(s.period_id)+'|'+String(s.school_date).slice(0,10)]);
+  await client.query(`SELECT pg_advisory_xact_lock(hashtext($1::text),
+    hashtext($2::text || '|' || to_char($3::date,'YYYY-MM-DD')))`,[s.school_id,s.period_id,s.school_date]);
   const fin=await client.query('SELECT 1 FROM class_attendance_finalizations WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date AND finalized=TRUE LIMIT 1',[s.school_id,s.period_id,s.school_date]);
   if(fin.rowCount){await client.query('ROLLBACK');return {finalized:true};}
   if(await classCalendarSuspended(client,s.school_id,s.school_date)){
@@ -38,22 +55,24 @@ async function saveAttendance(pool,s,studentId,method,actor,reason,verificationM
   }
   const status=Date.now()<=new Date(s.starts_at).getTime()+600000?'PRESENT':'LATE';
   const id=crypto.randomUUID();
-  const inserted=await client.query(`INSERT INTO class_qr_checkins
-   (session_id,school_id,student_id,attendance_status,method,recorded_by_user_id,reason)
-   VALUES($1,$2,$3,$4,$5,$6,$7)
-   ON CONFLICT(session_id,student_id) DO NOTHING RETURNING checkin_id,checked_in_at`,
-   [s.session_id,s.school_id,studentId,status,method,actor||null,reason||null]);
-  if(!inserted.rowCount){await client.query('ROLLBACK');return {duplicate:true};}
-  const event=await client.query(`INSERT INTO attendance_events
-   (event_id,school_id,device_id,student_id,attendance_scope,period_id,event_type,
-    occurred_at_device,school_date,late,sync_status,metadata)
-   VALUES($1,$2,$3,$4,'CLASS',$5,'TIME_IN',$6,$7,$8,'ACCEPTED',$9::jsonb)
-   ON CONFLICT DO NOTHING RETURNING event_id`,
-   [id,s.school_id,'CLASS_QR',studentId,s.period_id,inserted.rows[0].checked_in_at,
-    s.school_date,status==='LATE',JSON.stringify({source:'CLASS_QR',sessionId:s.session_id,method,actor:actor||null,verificationMethod:verificationMethod||null})]);
+  const event=await client.query(`WITH checkin AS (
+    INSERT INTO class_qr_checkins
+      (session_id,school_id,student_id,attendance_status,method,recorded_by_user_id,reason)
+    VALUES($1,$2,$3,$4,$5,$6,$7)
+    ON CONFLICT(session_id,student_id) DO NOTHING RETURNING checked_in_at
+   ), accepted AS (
+    INSERT INTO attendance_events
+      (event_id,school_id,device_id,student_id,attendance_scope,period_id,event_type,
+       occurred_at_device,school_date,late,sync_status,metadata)
+    SELECT $8,$2,'CLASS_QR',$3,'CLASS',$9,'TIME_IN',checked_in_at,$10,$4='LATE','ACCEPTED',$11::jsonb
+    FROM checkin ON CONFLICT DO NOTHING RETURNING event_id
+   )
+   SELECT checkin.checked_in_at FROM checkin CROSS JOIN accepted`,
+   [s.session_id,s.school_id,studentId,status,method,actor||null,reason||null,id,s.period_id,
+    s.school_date,JSON.stringify({source:'CLASS_QR',sessionId:s.session_id,method,actor:actor||null,verificationMethod:verificationMethod||null})]);
   if(!event.rowCount){await client.query('ROLLBACK');return {duplicate:true};}
   await client.query('COMMIT');
-  return {status,checkedInAt:inserted.rows[0].checked_in_at,eventId:id};
+  return {status,checkedInAt:event.rows[0].checked_in_at,eventId:id};
  }catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}
 }
 function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
@@ -230,23 +249,14 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
   if((expectedStudentAccountId&&String(expectedStudentAccountId)!==String(req.auth.studentAccountId))||(expectedSchoolId&&String(expectedSchoolId)!==String(req.auth.schoolId)))return res.status(409).json({error:'Different student account is active.'});
   if(!uuid.test(String(sessionId||''))||!(/^[a-f0-9]{64}$/i).test(String(token||'')))return res.status(400).json({error:'Invalid QR.'});
   try{
-   const already=await pool.query('SELECT attendance_status,checked_in_at FROM class_qr_checkins WHERE school_id=$1 AND session_id=$2 AND student_id=$3 LIMIT 1',[req.auth.schoolId,sessionId,req.auth.studentId]);
-   if(already.rowCount)return res.status(409).json({error:'Attendance already recorded for this class.',alreadyRecorded:true,status:already.rows[0].attendance_status,checkedInAt:already.rows[0].checked_in_at});
-   const r=await pool.query('SELECT * FROM class_qr_sessions WHERE school_id=$1 AND session_id=$2',[req.auth.schoolId,sessionId]),s=r.rows[0];
-   if(!s||s.closed_at||Date.now()>=new Date(s.closes_at).getTime()||Date.now()<new Date(s.starts_at).getTime())
+   const s=await readCheckinContext(pool,req.auth.schoolId,sessionId,req.auth.studentId);
+   if(s.saved_status)return res.status(409).json({error:'Attendance already recorded for this class.',alreadyRecorded:true,status:s.saved_status,checkedInAt:s.saved_at});
+   if(!s.session_id||s.closed_at||Date.now()>=new Date(s.closes_at).getTime()||Date.now()<new Date(s.starts_at).getTime())
     return res.status(410).json({error:'QR attendance is closed.'});
-   if(await classCalendarSuspended(pool,s.school_id,s.school_date))return res.status(410).json({error:'Classes are suspended. Attendance already recorded is preserved.'});
+   if(s.suspended)return res.status(410).json({error:'Classes are suspended. Attendance already recorded is preserved.'});
    const matches=currentQrTokenMatches(s.secret,s.session_id,token);
    if(!matches)return res.status(410).json({error:'QR expired. Scan the latest code.'});
-   const eligible=await pool.query(`SELECT 1 FROM students st
-    WHERE st.school_id=$1 AND st.student_id=$2 AND st.active=TRUE
-    AND EXISTS(SELECT 1 FROM student_enrollments e JOIN school_years sy
-      ON sy.school_id=e.school_id AND sy.school_year_id=e.school_year_id
-      WHERE e.school_id=st.school_id AND e.student_id=st.student_id
-      AND e.grade_level=$3 AND lower(e.section)=lower($4)
-      AND e.enrollment_status='ENROLLED' AND sy.status='ACTIVE')`,
-      [req.auth.schoolId,req.auth.studentId,s.grade_level,s.section]);
-   if(!eligible.rowCount)return res.status(403).json({error:'Student is not enrolled in this class.'});
+   if(!s.eligible)return res.status(403).json({error:'Student is not enrolled in this class.'});
    const result=await saveAttendance(pool,s,req.auth.studentId,'QR',null,null);
    if(result.finalized)return res.status(409).json({error:'This class attendance register is already finalized.'});
    if(result.suspended)return res.status(410).json({error:'Classes are suspended. Check-in has closed.'});
