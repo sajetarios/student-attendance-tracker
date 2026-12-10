@@ -59,7 +59,7 @@
     display: none !important;
   }
 
-  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] :is(.content-wrap > .school-heading, #schoolWorkspace > .view-heading, #axStaffDashboardIntro),
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"][data-school-admin-view] :is(.content-wrap > .school-heading, #schoolWorkspace > .view-heading, #axStaffDashboardIntro),
   .portal-layout[data-school-admin-view="academic"] #academicAdminWorkspace > .page-heading {
     display: none !important;
   }
