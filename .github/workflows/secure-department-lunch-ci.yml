@@ -76,7 +76,24 @@ jobs:
           ATTENDIGO_LUNCH_TEST_POOL_MAX: 4
           ATTENDIGO_LUNCH_TEST_BACKLOG: 2048
         run: |
-          for trial in 1 2 3; do
-            echo "Lunch QR latency trial $trial"
-            node tests/department-lunch-scale-postgres.cjs || exit
+          set -e
+          export ATTENDIGO_LUNCH_TEST_DEPARTMENT_COUNTS=100
+          candidate_root="$RUNNER_TEMP/lunch-candidate"
+          auth_root="$RUNNER_TEMP/lunch-auth-only"
+          git fetch --no-tags --depth=1 origin 1800a39454999b3c10c86e98f07bc4bf8fc2fa47
+          git worktree add --detach "$candidate_root" FETCH_HEAD
+          git worktree add --detach "$auth_root" FETCH_HEAD
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$candidate_root/node_modules"
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$auth_root/node_modules"
+          cp "$GITHUB_WORKSPACE/staff-lunch-redemption.js" "$auth_root/staff-lunch-redemption.js"
+          for sequence in 'prior current auth' 'current auth prior' 'auth prior current' 'current prior auth'; do
+            for profile in $sequence; do
+              case "$profile" in
+                prior) root="$GITHUB_WORKSPACE" ;;
+                current) root="$candidate_root" ;;
+                auth) root="$auth_root" ;;
+              esac
+              echo "Lunch QR comparison: $profile"
+              node "$root/tests/department-lunch-scale-postgres.cjs"
+            done
           done
