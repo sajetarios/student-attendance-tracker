@@ -4,6 +4,9 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const LEGACY_LEDGER = require('./legacy-migration-ledger.json');
+const STAGING_LEDGER = require('./staging-migration-ledger.json');
+const { STAGING_RENDER_SERVICE } = require('./supabase-connection-preflight');
+const { verifyStagingMigrationSchema } = require('./staging-migration-schema');
 
 const MIGRATIONS_DIR = path.join(__dirname, '..', 'migrations');
 const REQUIRED_MIGRATIONS = [
@@ -196,12 +199,23 @@ async function withMigrationLock(pool, callback) {
   }
 }
 
-function validateHistory(migrations, rows, { strictLedger = process.env.ATTENDIGO_STRICT_MIGRATION_LEDGER === 'true', logger = null } = {}) {
+function allowsStagingHistory(env = process.env) {
+  return env.RENDER_SERVICE_ID === STAGING_RENDER_SERVICE && env.ATTENDIGO_PRIMARY_DATABASE === 'supabase';
+}
+
+function validateHistory(migrations, rows, { strictLedger = process.env.ATTENDIGO_STRICT_MIGRATION_LEDGER === 'true', logger = null, staging = allowsStagingHistory() } = {}) {
   const byName = new Map(migrations.map(m => [m.name, m]));
   const recorded = new Set();
+  const stagingEntries = [];
   for (const row of rows) {
     const migration = byName.get(row.migration_name);
     if (!migration) {
+      const staged = staging && STAGING_LEDGER.entries.find(entry => entry.name === row.migration_name);
+      if (staged) {
+        if (row.checksum !== staged.checksum) throw new Error(`Checksum mismatch for reviewed staging entry ${staged.name}.`);
+        stagingEntries.push(staged);
+        continue;
+      }
       const legacy = LEGACY_LEDGER.entries.find(entry => entry.migration_name === row.migration_name);
       if (!legacy) {
         if (strictLedger) {
@@ -222,6 +236,11 @@ function validateHistory(migrations, rows, { strictLedger = process.env.ATTENDIG
       throw new Error(`Checksum mismatch for ${migration.name}. Do not edit an applied migration; create a new migration instead.`);
     }
     recorded.add(migration.name);
+  }
+  for (const entry of stagingEntries) {
+    if (!recorded.has(entry.currentMigration)) {
+      throw new Error(`Reviewed staging entry ${entry.name} requires recorded migration ${entry.currentMigration}.`);
+    }
   }
   let missingRequired = false;
   for (const migration of migrations) {
@@ -246,23 +265,31 @@ async function inspectMigrationHistory(pool) {
     const { rows } = schema.ledger
       ? await client.query('SELECT migration_name, checksum FROM public.schema_migrations ORDER BY migration_name')
       : { rows: [] };
-    await client.query('COMMIT');
     const names = new Set(migrations.map(migration => migration.name));
     const knownLegacy = new Set(LEGACY_LEDGER.entries.map(entry => entry.migration_name));
+    if (allowsStagingHistory()) {
+      for (const entry of STAGING_LEDGER.entries) knownLegacy.add(entry.name);
+    }
     const unregistered = rows.filter(row => !names.has(row.migration_name) && !knownLegacy.has(row.migration_name))
       .map(row => ({
         name: row.migration_name,
         checksum: row.checksum,
         identicalFiles: migrations.filter(migration => migration.hash === row.checksum).map(migration => migration.name)
       }));
+    let report;
     try {
       if (schema.schools && !rows.length) throw Error('Existing school schema has no migration history.');
       const recorded = validateHistory(migrations, rows, {strictLedger: true});
+      if (allowsStagingHistory() && rows.some(row => STAGING_LEDGER.entries.some(entry => entry.name === row.migration_name))) {
+        await verifyStagingMigrationSchema(client);
+      }
       const pending = migrations.filter(migration => !recorded.has(migration.name) && !OPTIONAL_DEMO_MIGRATIONS.has(migration.name));
-      return {valid: true, pending: pending.map(migration => migration.name), unregistered};
+      report = {valid: true, pending: pending.map(migration => migration.name), unregistered};
     } catch (error) {
-      return {valid: false, reason: error.message, unregistered};
+      report = {valid: false, reason: error.code ? 'Database catalog inspection failed.' : error.message, unregistered};
     }
+    await client.query('COMMIT');
+    return report;
   } catch (error) {
     await client.query('ROLLBACK').catch(() => { discard = true; });
     throw error;
@@ -278,6 +305,9 @@ async function runMigrations(pool, logger = console, { directory = MIGRATIONS_DI
       ? await client.query('SELECT migration_name,checksum FROM schema_migrations ORDER BY migration_name')
       : { rows: [] };
     const recorded = validateHistory(migrations, history.rows, { strictLedger, logger });
+    if (allowsStagingHistory() && history.rows.some(row => STAGING_LEDGER.entries.some(entry => entry.name === row.migration_name))) {
+      await verifyStagingMigrationSchema(client);
+    }
     if (!history.rows.length) {
       const existingSchema = await client.query("SELECT to_regclass('public.schools') IS NOT NULL AS exists");
       if (existingSchema.rows[0].exists) throw new Error('Existing school schema has no migration history. Refusing automatic adoption; inspect a recovery copy and use a verified migration lineage.');
