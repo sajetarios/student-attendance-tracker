@@ -14,9 +14,10 @@ const monitor=read('public/class-qr-monitor.js');
 
 test('School Admin indicators link to the matching attendance filters', () => {
   const card = html.slice(html.indexOf('<section id="adminDashboardCard"'), html.indexOf('<div class="stats-grid" id="statsGrid"'));
-  for (const attendance of ['SCHEDULED', 'FINALIZED', 'PENDING', 'NOT_DUE', 'UNASSIGNED']) {
+  for (const attendance of ['SCHEDULED', 'FINALIZED', 'PENDING', 'NOT_DUE']) {
     assert.ok(card.includes('view=classQrMonitor&amp;attendance=' + attendance));
   }
+  assert.match(card, /view=schedules&amp;staffing=unassigned/);
   assert.doesNotMatch(card, /view=sf2/);
   assert.doesNotMatch(card, /class-qr-teacher\.html|data-admin-go/);
   assert.match(portal, /view === 'classQrMonitor' && role === 'SCHOOL_ADMIN'/);

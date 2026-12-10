@@ -73,14 +73,14 @@
     }
   },
   "workspaceReviews": {
-    "workspace-platform": "f557560c787bace8a1df5975ff939d859462f8721b925c30c4e7435a9595be48",
-    "workspace-school-admin": "2040bf3a1a6002cea682938fa2b6d6cb2dce4e4dbc5dea9186b17d5c646d622a",
-    "workspace-principal": "70089bf7a46827c34c3c00d05f1920f58215431a57b3b0004a44541aa8fb7e92",
-    "workspace-department-head": "0275c8301fc1b9e2e11e0cbdbbec2d1f3b8e6ff1abb42609eafad2a647f491f9",
-    "workspace-teacher": "f8c1f4a213e174710559688c356a5fa01b6bd16cbc3a3474223ede6f2ee70ea8",
-    "workspace-gatekeeper": "f947456f2ae6ea6d05cc319e320b98afdefc3be8050a72ae9382f9d9f64f0df1",
-    "workspace-student": "b6e9805ddfd5f5e891b771a128f8ef496325539753032b6135c2d7c128900436",
-    "workspace-parent": "02dd0baafdc07bebe183ea4f0335192cf83e0a01b868d1831b9e955a6b84d759"
+    "workspace-platform": "5b92ed677af1cc4459dff272d01ae5e97a386f2d5bb0eb01626321da4b57c230",
+    "workspace-school-admin": "821a722d944001c76e2132f5bb77a19ff16b21fe31ac5921486d3e46bbff0110",
+    "workspace-principal": "4405a573266a5afd4f0cc4c2141b73dc62447f68d9f14e0511071a60c61718e8",
+    "workspace-department-head": "2f25e7b250d4afe7449cb90374303a8f6cfc47348f69a5337b6c69ddee2396ed",
+    "workspace-teacher": "c4fda603c29a3c1e34be442dabdfaa34ebf812d066d875be48f3199cf0363fcf",
+    "workspace-gatekeeper": "914a257a0b6604485a488cb6664814c37838f8d9ca7a8fa64b76f277e21fa5f4",
+    "workspace-student": "97eec93b8046a716c9594cb6bc82628a764eca6d4f34bc127080e710d1cfe3c3",
+    "workspace-parent": "8b7c9f6fa5b911d2d4541c6abc6e51f8e47d20798a840e07011b0d492e1f07d5"
   },
   "workflowReviews": {
     "class-attendance": [
@@ -212,7 +212,7 @@
         ],
         [
           "class-qr-routes.js",
-          "bd35771628dd34e2e74a3674c0ebb9c75970ad26"
+          "e578d20b0b680b26520767f9d6a3fe1e928483cc"
         ],
         [
           "manual-attendance-routes.js",
@@ -238,11 +238,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
         ],
         [
           "help-ai-routes.js",
-          "1405d93326bc8e550a291017c62f80338940aba4"
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
         ],
         [
           "auth-middleware.js",
@@ -350,7 +350,7 @@
         ],
         [
           "public/portal.js",
-          "a9cf61fd44c5f8ad96968f50a54e3f1fbb6ea43d"
+          "254975b707920616e9bdf10aa1ad1c389e26ab14"
         ],
         [
           "public/workspace-policy.js",
@@ -364,11 +364,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
         ],
         [
           "help-ai-routes.js",
-          "1405d93326bc8e550a291017c62f80338940aba4"
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
         ],
         [
           "auth-middleware.js",
@@ -450,7 +450,7 @@
       [
         [
           "class-qr-routes.js",
-          "bd35771628dd34e2e74a3674c0ebb9c75970ad26"
+          "e578d20b0b680b26520767f9d6a3fe1e928483cc"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -468,11 +468,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
         ],
         [
           "help-ai-routes.js",
-          "1405d93326bc8e550a291017c62f80338940aba4"
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
         ],
         [
           "auth-middleware.js",
@@ -585,11 +585,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
         ],
         [
           "help-ai-routes.js",
-          "1405d93326bc8e550a291017c62f80338940aba4"
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
         ],
         [
           "auth-middleware.js",
@@ -724,11 +724,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
         ],
         [
           "help-ai-routes.js",
-          "1405d93326bc8e550a291017c62f80338940aba4"
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
         ],
         [
           "auth-middleware.js",
@@ -920,11 +920,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
         ],
         [
           "help-ai-routes.js",
-          "1405d93326bc8e550a291017c62f80338940aba4"
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
         ],
         [
           "auth-middleware.js",
@@ -1055,11 +1055,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
         ],
         [
           "help-ai-routes.js",
-          "1405d93326bc8e550a291017c62f80338940aba4"
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
         ],
         [
           "auth-middleware.js",
@@ -1199,11 +1199,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
         ],
         [
           "help-ai-routes.js",
-          "1405d93326bc8e550a291017c62f80338940aba4"
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
         ],
         [
           "auth-middleware.js",
@@ -1359,7 +1359,7 @@
         ],
         [
           "public/portal.js",
-          "a9cf61fd44c5f8ad96968f50a54e3f1fbb6ea43d"
+          "254975b707920616e9bdf10aa1ad1c389e26ab14"
         ],
         [
           "public/workspace-policy.js",
@@ -1373,11 +1373,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
         ],
         [
           "help-ai-routes.js",
-          "1405d93326bc8e550a291017c62f80338940aba4"
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
         ],
         [
           "auth-middleware.js",
@@ -1538,7 +1538,7 @@
         ],
         [
           "public/portal.js",
-          "a9cf61fd44c5f8ad96968f50a54e3f1fbb6ea43d"
+          "254975b707920616e9bdf10aa1ad1c389e26ab14"
         ],
         [
           "public/workspace-policy.js",
@@ -1552,11 +1552,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
         ],
         [
           "help-ai-routes.js",
-          "1405d93326bc8e550a291017c62f80338940aba4"
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
         ],
         [
           "auth-middleware.js",
@@ -1701,7 +1701,7 @@
         ],
         [
           "public/portal.js",
-          "a9cf61fd44c5f8ad96968f50a54e3f1fbb6ea43d"
+          "254975b707920616e9bdf10aa1ad1c389e26ab14"
         ],
         [
           "public/workspace-policy.js",
@@ -1715,11 +1715,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
         ],
         [
           "help-ai-routes.js",
-          "1405d93326bc8e550a291017c62f80338940aba4"
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
         ],
         [
           "auth-middleware.js",
@@ -1817,7 +1817,7 @@
         ],
         [
           "public/portal.js",
-          "a9cf61fd44c5f8ad96968f50a54e3f1fbb6ea43d"
+          "254975b707920616e9bdf10aa1ad1c389e26ab14"
         ],
         [
           "public/workspace-policy.js",
@@ -1831,11 +1831,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
         ],
         [
           "help-ai-routes.js",
-          "1405d93326bc8e550a291017c62f80338940aba4"
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
         ],
         [
           "auth-middleware.js",
@@ -1938,11 +1938,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
         ],
         [
           "help-ai-routes.js",
-          "1405d93326bc8e550a291017c62f80338940aba4"
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
         ],
         [
           "auth-middleware.js",
@@ -2047,11 +2047,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
         ],
         [
           "help-ai-routes.js",
-          "1405d93326bc8e550a291017c62f80338940aba4"
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
         ],
         [
           "auth-middleware.js",
@@ -2161,7 +2161,7 @@
       [
         [
           "class-qr-routes.js",
-          "bd35771628dd34e2e74a3674c0ebb9c75970ad26"
+          "e578d20b0b680b26520767f9d6a3fe1e928483cc"
         ],
         [
           "offline-sync-routes.js",
@@ -2191,11 +2191,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
         ],
         [
           "help-ai-routes.js",
-          "1405d93326bc8e550a291017c62f80338940aba4"
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
         ],
         [
           "auth-middleware.js",
@@ -2318,11 +2318,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
         ],
         [
           "help-ai-routes.js",
-          "1405d93326bc8e550a291017c62f80338940aba4"
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
         ],
         [
           "auth-middleware.js",
@@ -2477,11 +2477,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
         ],
         [
           "help-ai-routes.js",
-          "1405d93326bc8e550a291017c62f80338940aba4"
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
         ],
         [
           "auth-middleware.js",
@@ -2599,11 +2599,11 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
         ],
         [
           "help-ai-routes.js",
-          "1405d93326bc8e550a291017c62f80338940aba4"
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
         ],
         [
           "auth-middleware.js",
@@ -2722,11 +2722,545 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "bf2aff9fe9b6f3897383474b42157d478a2a9844"
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
         ],
         [
           "help-ai-routes.js",
-          "1405d93326bc8e550a291017c62f80338940aba4"
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "schedule-create": [
+      {
+        "id": "schedule-create",
+        "title": "Create a class schedule",
+        "roles": [
+          "DEPARTMENT_HEAD",
+          "SCHOOL_ADMIN"
+        ],
+        "nav": "schedulesNav",
+        "keywords": [
+          "add class",
+          "add a class",
+          "add a class schedule",
+          "create a class schedule",
+          "create class",
+          "new class",
+          "add schedule",
+          "create schedule",
+          "class period",
+          "make schedule",
+          "schedule class"
+        ],
+        "steps": [
+          "Open Department Schedules (Department Head) or School Timetable (School Admin).",
+          "School Admin: open Recurring classes and select New class schedule. Department Head: select New department class.",
+          "Choose the grade, section, subject, teacher, room, meeting days and time before saving.",
+          "Resolve class, teacher and classroom conflict warnings before saving.",
+          "Department Heads can use Assign Subject Teachers for unassigned department classes with eligible teachers."
+        ],
+        "note": "Only School Admins configure school-wide timetable templates, operating days and calendar settings.",
+        "start": "Open Department Schedules or School Timetable. In School Timetable, select Recurring classes.",
+        "workflow": true
+      },
+      [
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "schedulesNav",
+              "label": "Create a class schedule",
+              "instruction": "Open Department Schedules or School Timetable. In School Timetable, select Recurring classes."
+            },
+            {
+              "selector": "#showScheduleForm",
+              "label": "New class",
+              "instruction": "Open New department class or New class schedule, as your role allows."
+            },
+            {
+              "selector": "#periodName",
+              "label": "Schedule label",
+              "instruction": "Choose a saved timetable block or enter the label and the start and end times."
+            },
+            {
+              "selector": "#periodSubject",
+              "label": "Subject",
+              "instruction": "Choose the subject, then verify the grade, section, meeting days and any teacher assignment."
+            },
+            {
+              "selector": "#saveScheduleButton",
+              "label": "Save class schedule",
+              "instruction": "Review the form and choose Save class schedule yourself. Resolve any conflict shown by the server before retrying."
+            }
+          ]
+        ],
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "schedulesNav",
+              "label": "Create a class schedule",
+              "instruction": "Open Department Schedules or School Timetable. In School Timetable, select Recurring classes."
+            },
+            {
+              "selector": "#showScheduleForm",
+              "label": "New class",
+              "instruction": "Open New department class or New class schedule, as your role allows."
+            },
+            {
+              "selector": "#periodName",
+              "label": "Schedule label",
+              "instruction": "Choose a saved timetable block or enter the label and the start and end times."
+            },
+            {
+              "selector": "#periodSubject",
+              "label": "Subject",
+              "instruction": "Choose the subject, then verify the grade, section, meeting days and any teacher assignment."
+            },
+            {
+              "selector": "#saveScheduleButton",
+              "label": "Save class schedule",
+              "instruction": "Review the form and choose Save class schedule yourself. Resolve any conflict shown by the server before retrying."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "schedulesNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"schedulesNav\" data-view=\"schedules\" title=\"Class schedules\" href=\"/portal.html?view=schedules\">"
+          ]
+        ],
+        [
+          "showScheduleForm",
+          [
+            "page",
+            "<button class=\"primary-button\" id=\"showScheduleForm\" hidden>"
+          ]
+        ],
+        [
+          "periodName",
+          [
+            "page",
+            "<input id=\"periodName\" maxlength=\"120\" required placeholder=\"e.g. Morning activity or Period 1\">"
+          ]
+        ],
+        [
+          "periodSubject",
+          [
+            "page",
+            "<select id=\"periodSubject\" required disabled>"
+          ]
+        ],
+        [
+          "saveScheduleButton",
+          [
+            "page",
+            "<button class=\"primary-button\" type=\"submit\" id=\"saveScheduleButton\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/portal.js",
+          "254975b707920616e9bdf10aa1ad1c389e26ab14"
+        ],
+        [
+          "public/schedule-workspace-ui.js",
+          "efd6307c61659508a2cc792a012ceb0c23fc5f69"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "server.js",
+          "625e0974897e6f377457a84097ba3b13d00ecc52"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+        ],
+        [
+          "help-ai-routes.js",
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "school-settings": [
+      {
+        "id": "school-settings",
+        "title": "Manage school configuration",
+        "roles": [
+          "SCHOOL_ADMIN"
+        ],
+        "nav": "schedulesNav",
+        "keywords": [
+          "school timetable settings",
+          "timetable settings",
+          "school settings",
+          "operating days",
+          "timetable template",
+          "school holiday",
+          "period times",
+          "school calendar",
+          "configure school"
+        ],
+        "steps": [
+          "Sign in as School Admin and open School Timetable → Bell & calendar settings.",
+          "Set Operating days and configure Daily timetable templates and period times.",
+          "Review special calendar events, holidays, suspensions or shortened days as available.",
+          "Save the settings and check affected class schedules."
+        ],
+        "note": "Timetable settings are school-admin-only and are not the same as SF2 attendance calculations.",
+        "start": "Open School Timetable, then select Bell & calendar settings.",
+        "workflow": true
+      },
+      [
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "schedulesNav",
+              "label": "Manage school configuration",
+              "instruction": "Open School Timetable, then select Bell & calendar settings."
+            },
+            {
+              "selector": "#operatingDaysForm",
+              "label": "Operating days",
+              "instruction": "Review and save the usual operating days before editing one-off calendar dates."
+            },
+            {
+              "selector": "#timetableTemplateForm",
+              "label": "Daily timetable template",
+              "instruction": "Give the template a name, add class periods and check their ordering and times before saving."
+            },
+            {
+              "selector": "#calendarExceptionForm",
+              "label": "Special calendar date",
+              "instruction": "Select the date and exception type. For special classes, select the schedules that operate on that date. Learner suspension requires a published Principal memorandum."
+            },
+            {
+              "selector": "#calendarExceptionList",
+              "label": "Saved calendar dates",
+              "instruction": "Verify that the date and exception appear after saving."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "schedulesNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"schedulesNav\" data-view=\"schedules\" title=\"Class schedules\" href=\"/portal.html?view=schedules\">"
+          ]
+        ],
+        [
+          "operatingDaysForm",
+          [
+            "page",
+            "<form id=\"operatingDaysForm\" class=\"timetable-setting-card timetable-operating-card\" method=\"post\">"
+          ]
+        ],
+        [
+          "timetableTemplateForm",
+          [
+            "page",
+            "<form id=\"timetableTemplateForm\" class=\"timetable-setting-card timetable-editor-card\" method=\"post\">"
+          ]
+        ],
+        [
+          "calendarExceptionForm",
+          [
+            "page",
+            "<form id=\"calendarExceptionForm\" class=\"timetable-setting-card timetable-calendar-card\" method=\"post\">"
+          ]
+        ],
+        [
+          "calendarExceptionList",
+          [
+            "page",
+            "<div class=\"timetable-template-list\" id=\"calendarExceptionList\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "flexible-schedule-routes.js",
+          "0fc4c2ef28340aa0de06c20c3f168062faeb4aa0"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/portal.js",
+          "254975b707920616e9bdf10aa1ad1c389e26ab14"
+        ],
+        [
+          "public/schedule-workspace-ui.js",
+          "efd6307c61659508a2cc792a012ceb0c23fc5f69"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+        ],
+        [
+          "help-ai-routes.js",
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "platform-reliability": [
+      {
+        "id": "platform-reliability",
+        "title": "Review System Health and recovery evidence",
+        "roles": [
+          "SUPER_ADMIN"
+        ],
+        "nav": "platformReliabilityNav",
+        "keywords": [
+          "system health",
+          "reliability",
+          "backup evidence",
+          "incidents"
+        ],
+        "workflow": true,
+        "steps": [
+          "Choose Open to focus on active incidents, or keep All statuses to include resolved incidents.",
+          "Optionally select a school and observed date range, then select Apply filters.",
+          "Review observation timestamps and recovery evidence. Check whether independent retrieval and isolated restore were verified before treating the archive as recoverable."
+        ],
+        "note": "The guide is read-only. You choose each authorized action."
+      },
+      [
+        [
+          "SUPER_ADMIN",
+          [
+            {
+              "nav": "platformReliabilityNav",
+              "label": "Review System Health and recovery evidence",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#platformReliability_status",
+              "label": "Incident status",
+              "instruction": "Choose Open to focus on active incidents, or keep All statuses to include resolved incidents."
+            },
+            {
+              "selector": "#platformReliability_schoolId",
+              "label": "School filter",
+              "instruction": "Optionally select a school and observed date range, then select Apply filters."
+            },
+            {
+              "selector": "#platformReliabilityResults",
+              "label": "Operational evidence",
+              "instruction": "Review observation timestamps and recovery evidence. Check whether independent retrieval and isolated restore were verified before treating the archive as recoverable."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "platformReliabilityNav",
+          [
+            "public/portal.js",
+            "if (view === 'platformReliability') button.id = 'platformReliabilityNav';"
+          ]
+        ],
+        [
+          "platformReliability_status",
+          [
+            "page",
+            "<select id=\"platformReliability_status\">"
+          ]
+        ],
+        [
+          "platformReliability_schoolId",
+          [
+            "page",
+            "<select id=\"platformReliability_schoolId\">"
+          ]
+        ],
+        [
+          "platformReliabilityResults",
+          [
+            "page",
+            "<div id=\"platformReliabilityResults\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/platform-reliability.js",
+          "926de1ddb549ade4e960e846a68511d8aba142fb"
+        ],
+        [
+          "public/portal.js",
+          "254975b707920616e9bdf10aa1ad1c389e26ab14"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "system-reliability.js",
+          "3a5313fc01faaa7b692185f9496c8031c3386f24"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+        ],
+        [
+          "help-ai-routes.js",
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
+        ],
+        [
+          "auth-middleware.js",
+          "0ac9da111ed37ef8055a2837550a1c4d19635e3c"
+        ],
+        [
+          "role-permissions.js",
+          "2fcdf5d0546ba2624df5578e25bbe52509806864"
+        ]
+      ]
+    ],
+    "platform-schools": [
+      {
+        "id": "platform-schools",
+        "title": "Find a registered school",
+        "roles": [
+          "SUPER_ADMIN"
+        ],
+        "nav": "platformSchoolsNav",
+        "keywords": [
+          "school directory",
+          "registered school",
+          "school status"
+        ],
+        "workflow": true,
+        "steps": [
+          "Select All schools or Active schools to filter the directory.",
+          "Check the school name, code and status before choosing any action. Deactivation and permanent deletion are separate actions."
+        ],
+        "note": "The guide is read-only. You choose each authorized action."
+      },
+      [
+        [
+          "SUPER_ADMIN",
+          [
+            {
+              "nav": "platformSchoolsNav",
+              "label": "Find a registered school",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#platformDirectoryFilter",
+              "label": "School status",
+              "instruction": "Select All schools or Active schools to filter the directory."
+            },
+            {
+              "selector": "#platformSchoolRows",
+              "label": "School directory",
+              "instruction": "Check the school name, code and status before choosing any action. Deactivation and permanent deletion are separate actions."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "platformSchoolsNav",
+          [
+            "public/portal.js",
+            "if (view === 'platformSchools') button.id = 'platformSchoolsNav';"
+          ]
+        ],
+        [
+          "platformDirectoryFilter",
+          [
+            "page",
+            "<select id=\"platformDirectoryFilter\">"
+          ]
+        ],
+        [
+          "platformSchoolRows",
+          [
+            "page",
+            "<tbody id=\"platformSchoolRows\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "platform-routes.js",
+          "eb7ddef727c090b34167dfba401cf6efbe8eb6d4"
+        ],
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/portal.js",
+          "254975b707920616e9bdf10aa1ad1c389e26ab14"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "b55bb1e78baedc308e386aec85f2167fd6247bb6"
+        ],
+        [
+          "help-ai-routes.js",
+          "606d0db4ab734a5db53124730bcc89e3516af2a7"
         ],
         [
           "auth-middleware.js",

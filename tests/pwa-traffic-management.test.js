@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+const {assertCachedAsset}=require('./support/asset-contract');
 const publicDir = path.join(__dirname, '..', 'public');
 const worker = fs.readFileSync(path.join(publicDir, 'sw.js'), 'utf8');
 
@@ -48,7 +49,7 @@ test('shared PWA install keeps required offline tools ready with bounded network
     '/offline-inline.js?v=5',
     '/session-guard.js?v=11',
     '/offline-provisioning.js?v=2',
-    '/offline-lifecycle.js?v=10'
+    assertCachedAsset(fs.readFileSync(path.join(publicDir, 'portal.html'), 'utf8'), worker, 'offline-lifecycle.js', {minimumVersion:11})
   ];
   for (const asset of nativeShell) assert.ok(requests.includes(asset), 'missing public native shell asset ' + asset);
   assert.ok(requests.filter(url => !nativeShell.includes(url)).length <= 32, 'no unrelated portal-wide precache');

@@ -7,7 +7,7 @@
   let user, open = false, busy = false, apiEnabled = false, lastFocus = null;
   let speaking = false, recognition = null, listening = false, abort = null;
   let lastTopic = null, tour = null, policy = null;
-  const policyValid=()=>Boolean(policy && policy.revision===library.revision && Date.now()<policy.expires);
+  const policyValid=()=>Boolean(policy && Date.now()<policy.expires);
   const topicActive=topic=>Boolean(topic && policyValid() && policy.activeIds.includes(topic.id));
   const policyKey='attendigo.help.verifiedPolicy.v1';
   const identityScope=identity=>{
@@ -29,9 +29,9 @@
       const leaseExpires=Date.parse(verified.expiresAt);
       if(record?.scope!==scope||!Number.isFinite(leaseExpires)||leaseExpires<=Date.now())return;
       const saved=record.policy;
-      if(saved?.revision!==library.revision||!Array.isArray(saved.activeIds)||!Number.isFinite(saved.expires)||saved.expires<=Date.now())return;
+      if(!Number.isFinite(saved?.expires)||saved.expires<=Date.now())return;
       policy={...saved,expires:Math.min(saved.expires,leaseExpires),
-        activeIds:saved.activeIds.filter(id=>library.forRole(user.role).some(t=>t.id===id))};
+        activeIds:library.compatibleTopicIds(saved,user.role)};
       apiEnabled=false;
     }catch{clearPolicyCache();}
   }
@@ -482,12 +482,13 @@
   }
   let policyRequest=null;
   function applyPolicy(data) {
-    const next={revision:data.revision,activeIds:Array.isArray(data.activeIds)?data.activeIds:[],version:data.policyVersion,expires:Date.now()+3600000};
-    const changed=policy&&(policy.version!==next.version||policy.revision!==next.revision||JSON.stringify(policy.activeIds)!==JSON.stringify(next.activeIds));
+    const next={revision:data.revision,topicRevisions:data.topicRevisions,activeIds:library.compatibleTopicIds(data,user.role),version:data.policyVersion,expires:Date.now()+3600000};
+    const invalidated=policy&&policy.activeIds.some(id=>!next.activeIds.includes(id));
     policy=next;
     cachePolicy();
-    if(changed){
-      lastTopic=null;finishTour(false);
+    if(invalidated){
+      if(lastTopic&&!topicActive(lastTopic))lastTopic=null;
+      if(tour&&!topicActive(tour.topic))finishTour(false);
       $('attendigoHelpMessages')?.replaceChildren();
       if($('attendigoHelpMessages'))addMessage('assistant','Help guides have been updated. Ask your question again for the current instructions.');
     }
@@ -511,7 +512,7 @@
           return;
         }
         const data=await res.json();
-        if(data.revision!==library.revision){policy=null;clearPolicyCache();apiEnabled=false;lastTopic=null;finishTour(false);$('attendigoHelpMessages')?.replaceChildren();setStatus('Your guide is from another release. Reload Attendigo when connected.',true);return;}
+        if(data.topicRevisions==null&&data.revision!==library.revision){policy=null;clearPolicyCache();apiEnabled=false;lastTopic=null;finishTour(false);$('attendigoHelpMessages')?.replaceChildren();setStatus('Your guide is from another release. Reload Attendigo when connected.',true);return;}
         applyPolicy(data);
         const disclosure=$('attendigoHelpDisclosure');
         if(disclosure)disclosure.textContent=apiEnabled?'Optional AI explains approved guide content. Do not enter personal information.':'Verified built-in guides. No records are sent to AI.';

@@ -549,6 +549,7 @@ async function main() {
       await platformContext.close();
     }
 
+    const staffingTeacher = await mkStaff('TEACHER', 'pw_staffing_' + tag);
     const adminRun = await testRoleSeamlessOfflineFlow({
       roleName: 'SCHOOL_ADMIN',
       username: schoolAdmin.username,
@@ -600,6 +601,57 @@ async function main() {
         await page.waitForFunction(() => document.getElementById('message').dataset.state === 'success');
         assert.equal(await page.locator('#classQrAttendanceFilter').inputValue(), 'SCHEDULED');
         assert.equal(await page.locator('#classRows tr').count(), 2);
+        const openClass = (await pool.query(`INSERT INTO class_periods
+          (school_id, department_id, period_name, subject_name, grade_level, section, start_time, end_time, active)
+          VALUES($1,$2,'Staffing check','Media Literacy','Grade 9','Staffing','08:00','09:00',TRUE) RETURNING period_id`,
+          [schoolId, deptId])).rows[0].period_id;
+        await pool.query('INSERT INTO class_period_days(school_id,period_id,weekday) VALUES($1,$2,$3)',[schoolId,openClass,weekday]);
+        try {
+          await page.locator('#dashboardNav').click();
+          await page.waitForFunction(() => document.getElementById('adminUnassignedCount').textContent === '1');
+          await page.locator('#adminDashboardCard a[href*="staffing=unassigned"]').click();
+          await page.locator('#scheduleTabregular').waitFor({state:'visible'});
+          assert.equal(await page.locator('#scheduleTabweekly').isVisible(), false);
+          assert.equal(await page.locator('#weeklyTimetableWorkspace').isVisible(), false);
+          assert.equal(await page.locator('#showScheduleForm').isVisible(), true);
+          const recurring = page.locator(`tr[data-schedule-period-id="${openClass}"]`);
+          const selectTeacher = recurring.getByRole('combobox');
+          await selectTeacher.selectOption(staffingTeacher.userId);
+          await Promise.all([
+            page.waitForResponse(response => response.url().endsWith(`/api/periods/${openClass}/assignments`) && response.request().method() === 'POST' && response.ok()),
+            recurring.getByRole('button',{name:'Assign',exact:true}).click()
+          ]);
+          await recurring.locator('[data-label="Assigned teacher"]').getByText('TEACHER User', {exact:true}).waitFor();
+          await page.locator('#scheduleTabregular').focus();
+          await page.keyboard.press('End');
+          await page.locator('#timetableTemplateForm').waitFor();
+          assert.equal(await page.locator('#weeklyTimetableWorkspace').isVisible(), false);
+          await page.locator('#templateName').fill('Fixture bell template');
+          await page.locator('#saveTemplateButton').click();
+          await page.locator('#timetableTemplateList').getByText('Fixture bell template', {exact:true}).waitFor();
+          await page.locator('#scheduleSettingsTab').focus();
+          await page.keyboard.press('Home');
+          await page.locator('#scheduleTabregular[aria-selected=true]').waitFor();
+          await page.setViewportSize({width:320,height:850});
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+          await page.setViewportSize({width:1280,height:900});
+        } finally {
+          await pool.query('DELETE FROM class_periods WHERE school_id=$1 AND period_id=$2',[schoolId,openClass]);
+          await pool.query('DELETE FROM school_users WHERE school_id=$1 AND user_id=$2',[schoolId,staffingTeacher.userId]);
+        }
+        for (const [id,panel] of [
+          ['studentsNav','studentsView'],['parentsNav','parentsView'],['form48ReportsNav','form48ReportsView'],
+          ['offlineScanReviewsNav','offlineScanReviewsView'],['cloudSyncNav','cloudSyncView'],['schoolBrandingNav','schoolBrandingView']
+        ]) {
+          await page.locator('#'+id).evaluate(node=>node.click());
+          await page.locator('#'+panel).waitFor({state:'visible'});
+          if(id==='parentsNav') {
+            await page.locator('#parentRows').getByText('PARENT User',{exact:true}).waitFor();
+            await page.locator('#parentsView [data-tab="verified"]').click();
+            await page.locator('#parentSearch').fill('no matching parent');
+            await page.getByText('No matches. Clear the search or choose another category.').waitFor();
+          }
+        }
         await page.locator('#dashboardNav').click();
         await page.locator('#adminEnrollmentLink').click();
         await page.waitForFunction(expected => document.getElementById('academicEnrollmentRows').textContent.includes(expected), studentId);
@@ -626,6 +678,7 @@ async function main() {
       username: deptHead.username,
       expectedPath: '/portal.html',
       waitExtraOnline: async page => {
+        assert.equal((await page.request.put(origin + '/api/scheduling-config/operating-days', {headers:{Origin:origin},data:{days:[]}})).status(), 403);
         await page.waitForFunction(() => /^\d+$/.test(document.getElementById('dhUncoveredClasses').textContent));
         await page.locator('[data-dh-coverage-filter="UNCOVERED"]').click();
         assert.equal(await page.locator('#departmentCoverageFilter').inputValue(), 'UNCOVERED');

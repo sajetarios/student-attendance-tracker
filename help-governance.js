@@ -140,6 +140,22 @@ function anchorsValid(topic){
 }
 
 const WORKFLOW_CONTRACTS={
+  'platform-reliability': {
+    files: ['public/portal.js', 'public/platform-reliability.js', 'system-reliability.js'],
+    dynamic: {platformReliabilityNav: 'public/portal.js'}
+  },
+  'platform-schools': {
+    files: ['public/portal.js', 'platform-routes.js'],
+    dynamic: {platformSchoolsNav: 'public/portal.js'}
+  },
+  'school-settings': {
+    files: ['public/schedule-workspace-ui.js', 'public/portal.js', 'flexible-schedule-routes.js'],
+    dynamic: {}
+  },
+  'schedule-create': {
+    files: ['public/schedule-workspace-ui.js', 'public/portal.js', 'server.js'],
+    dynamic: {}
+  },
   "class-attendance": {
     "files": [
       "public/manual-folio.js",

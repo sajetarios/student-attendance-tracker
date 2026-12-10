@@ -381,7 +381,7 @@
   },
   {
     "id": "schedule",
-    "title": "Find your teaching timetable",
+    "title": "Find the class timetable",
     "roles": [
       "TEACHER",
       "DEPARTMENT_HEAD",
@@ -401,9 +401,9 @@
     ],
     "steps": [
       "Open My Timetable (teacher), Department Schedules (Department Head) or School Timetable (School Admin).",
-      "Use Class timetable or the available List view to check assigned classes, subjects, times and weekdays.",
-      "Look for advisory vs subject assignments, and confirm the correct school timetable period.",
-      "Ask your Department Head or School Admin to correct missing or conflicting assignments."
+      "School Admin: open School Timetable → Recurring classes to search and manage schedules.",
+      "Teacher or Department Head: use Class timetable or List view to check subjects, times and assignments.",
+      "Use Date changes to review temporary coverage and cancellations for the selected week."
     ],
     "note": "Teachers view their own assigned schedules; timetable settings require School Admin permission."
   },
@@ -430,7 +430,8 @@
     ],
     "steps": [
       "Open Department Schedules (Department Head) or School Timetable (School Admin).",
-      "Select + New department class or + New class schedule, then configure grade/section, subject, teacher, room and period/weekdays.",
+      "School Admin: open Recurring classes and select New class schedule. Department Head: select New department class.",
+      "Choose the grade, section, subject, teacher, room, meeting days and time before saving.",
       "Resolve class, teacher and classroom conflict warnings before saving.",
       "Department Heads can use Assign Subject Teachers for unassigned department classes with eligible teachers."
     ],
@@ -453,10 +454,9 @@
       "teacher schedule conflict"
     ],
     "steps": [
-      "Open Department Schedules and choose Unassigned Classes or the available Assign Subject Teachers control.",
-      "Select one or more unassigned classes from your department and an eligible Subject Teacher from that department.",
-      "Check the proposed classes and select Assign teacher; the system validates permissions and conflicts.",
-      "Recheck the weekly timetable after saving, or ask School Admin to correct missing designations."
+      "School Admin: open Classes without a teacher on the dashboard or find the class under School Timetable → Recurring classes, then select a teacher and choose Assign.",
+      "Department Head: open Department Schedules and select Assign teachers to choose unassigned classes in your department.",
+      "Choose an eligible Subject Teacher, then save the assignment. Check the effective date and assigned name in the timetable."
     ],
     "note": "Department Heads cannot assign across department boundaries."
   },
@@ -630,7 +630,7 @@
       "configure school"
     ],
     "steps": [
-      "Sign in as School Admin and open School Timetable → Timetable settings.",
+      "Sign in as School Admin and open School Timetable → Bell & calendar settings.",
       "Set Operating days and configure Daily timetable templates and period times.",
       "Review special calendar events, holidays, suspensions or shortened days as available.",
       "Save the settings and check affected class schedules."
@@ -808,6 +808,49 @@
   }
   // Independently source-reviewed module walkthroughs.
   const WORKFLOW_TOURS = [
+    {
+      id: 'platform-reliability',
+      title: 'Review System Health and recovery evidence',
+      roles: ['SUPER_ADMIN'],
+      nav: 'platformReliabilityNav',
+      keywords: ['system health', 'reliability', 'backup evidence', 'incidents'],
+      anchors: [
+        ['platformReliability_status', 'Incident status', 'Choose Open to focus on active incidents, or keep All statuses to include resolved incidents.'],
+        ['platformReliability_schoolId', 'School filter', 'Optionally select a school and observed date range, then select Apply filters.'],
+        ['platformReliabilityResults', 'Operational evidence', 'Review observation timestamps and recovery evidence. Check whether independent retrieval and isolated restore were verified before treating the archive as recoverable.']
+      ]
+    },
+    {
+      id: 'platform-schools',
+      title: 'Find a registered school',
+      roles: ['SUPER_ADMIN'],
+      nav: 'platformSchoolsNav',
+      keywords: ['school directory', 'registered school', 'school status'],
+      anchors: [
+        ['platformDirectoryFilter', 'School status', 'Select All schools or Active schools to filter the directory.'],
+        ['platformSchoolRows', 'School directory', 'Check the school name, code and status before choosing any action. Deactivation and permanent deletion are separate actions.']
+      ]
+    },
+    {
+      ...topics.find(topic => topic.id === 'school-settings'),
+      start: 'Open School Timetable, then select Bell & calendar settings.',
+      anchors: [
+        ['operatingDaysForm', 'Operating days', 'Review and save the usual operating days before editing one-off calendar dates.'],
+        ['timetableTemplateForm', 'Daily timetable template', 'Give the template a name, add class periods and check their ordering and times before saving.'],
+        ['calendarExceptionForm', 'Special calendar date', 'Select the date and exception type. For special classes, select the schedules that operate on that date. Learner suspension requires a published Principal memorandum.'],
+        ['calendarExceptionList', 'Saved calendar dates', 'Verify that the date and exception appear after saving.']
+      ]
+    },
+    {
+      ...topics.find(topic => topic.id === 'schedule-create'),
+      start: 'Open Department Schedules or School Timetable. In School Timetable, select Recurring classes.',
+      anchors: [
+        ['showScheduleForm', 'New class', 'Open New department class or New class schedule, as your role allows.'],
+        ['periodName', 'Schedule label', 'Choose a saved timetable block or enter the label and the start and end times.'],
+        ['periodSubject', 'Subject', 'Choose the subject, then verify the grade, section, meeting days and any teacher assignment.'],
+        ['saveScheduleButton', 'Save class schedule', 'Review the form and choose Save class schedule yourself. Resolve any conflict shown by the server before retrying.']
+      ]
+    },
     {
       "id": "class-attendance",
       "steps": [
@@ -1508,12 +1551,25 @@
     return [{nav:topic.nav,label:topic.title,instruction:topic.start||'Open the highlighted menu to reach the authorized feature.'},
       ...(TOUR_ANCHORS[id] || []).map(([selector,label,instruction])=>({selector,label,instruction}))];
   }
-  // Stable content revision for client/server/offline compatibility; not a security token.
-  const revision = (() => {
-    const source=JSON.stringify([topics,TOUR_ANCHORS]);
-    let n=2166136261;
-    for(let i=0;i<source.length;i++){n=Math.imul(n^source.charCodeAt(i),16777619);}
-    return 'help-'+(n>>>0).toString(16).padStart(8,'0');
-  })();
-  return Object.freeze({ topics, forRole, match, answer, normalize, tourPlan, revision });
+  // Stable content revision for client/server/offline compatibility.
+  // These content revisions detect mismatched assets; server policy still authorizes every topic.
+  function contentRevision(value) {
+    const source = JSON.stringify(value);
+    let hash = 2166136261;
+    for (let i = 0; i < source.length; i++) hash = Math.imul(hash ^ source.charCodeAt(i), 16777619);
+    return 'help-' + (hash >>> 0).toString(16).padStart(8, '0');
+  }
+  const revision = contentRevision([topics, TOUR_ANCHORS]);
+  const topicRevisions = Object.freeze(Object.fromEntries(topics.map(topic =>
+    [topic.id, contentRevision([topic, topic.roles.map(role => tourPlan(topic.id, role))])])));
+  function compatibleTopicIds(policy, role) {
+    if (!Array.isArray(policy?.activeIds)) return [];
+    const allowed = new Set(policy.activeIds);
+    const revisions = policy.topicRevisions;
+    if (revisions == null && policy.revision !== revision) return [];
+    if (revisions != null && (typeof revisions !== 'object' || Array.isArray(revisions))) return [];
+    return forRole(role).filter(topic => allowed.has(topic.id) &&
+      (revisions == null || revisions[topic.id] === topicRevisions[topic.id])).map(topic => topic.id);
+  }
+  return Object.freeze({ topics, forRole, match, answer, normalize, tourPlan, revision, topicRevisions, compatibleTopicIds });
 });

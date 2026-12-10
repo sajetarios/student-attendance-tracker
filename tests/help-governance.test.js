@@ -78,7 +78,10 @@ test('SF1 guide remains verified against its scoped workflow, not unrelated shar
 
 test('reviewed module journeys use current role boundaries and exact source contracts',()=>{
  const guides=inventory.filter(t=>t.workflow);
- assert.equal(guides.length,19);
+ assert.equal(guides.length,23);
+ for(const id of ['platform-reliability','platform-schools','school-settings','schedule-create']) {
+  assert.ok(guides.some(topic=>topic.id===id),id);
+ }
  for(const topic of guides){
   assert.ok(topic.valid,topic.id);
   assert.equal(statusFor(topic,defaultPolicy()),'active',topic.id);
@@ -94,4 +97,16 @@ test('reviewed module journeys use current role boundaries and exact source cont
  assert.match(catalog.answer('class attendance','TEACHER').steps.join(' '),/learners scan the teacher/);
  assert.equal(catalog.match('E-Class Record','TEACHER')?.id,'teacher-ecr-assessments');
  assert.equal(catalog.match('SF9','TEACHER')?.id,'teacher-sf9-report');
+});
+
+test('an unrelated catalog revision preserves matching guides for the verified role', () => {
+ const activeIds=['dtr','class-attendance','platform-schools'];
+ const topicRevisions={
+  dtr:catalog.topicRevisions.dtr,
+  'class-attendance':'changed',
+  'platform-schools':catalog.topicRevisions['platform-schools']
+ };
+ assert.deepEqual(catalog.compatibleTopicIds({revision:'another-release',activeIds,topicRevisions},'TEACHER'),['dtr']);
+ assert.deepEqual(catalog.compatibleTopicIds({revision:'another-release',activeIds},'TEACHER'),[]);
+ assert.deepEqual(catalog.compatibleTopicIds({revision:catalog.revision,activeIds:['dtr']},'TEACHER'),['dtr']);
 });

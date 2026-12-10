@@ -1,4 +1,5 @@
 'use strict';
+const {assertCachedAsset}=require('./support/asset-contract');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -101,7 +102,7 @@ test('all four native portal shells mount Attendance Sync Center and hide redund
     assert.match(html, /attendance-sync-center\.js\?v=5/, `${page} must load Sync Center JS v5`);
     assert.match(html, /attendance-sync-center\.css\?v=5/, `${page} must load Sync Center CSS v5`);
     assert.match(html, /offline-inline\.js\?v=5/, `${page} must load offline-inline.js v5`);
-    assert.match(html, /offline-lifecycle\.js\?v=10/, `${page} must load offline-lifecycle.js v10`);
+    assertCachedAsset(html, read('public/sw.js'),'offline-lifecycle.js',{minimumVersion:11});
     assert.match(html, /session-guard\.js\?v=11/, `${page} must load session-guard.js v11`);
   }
   const lifecycle = read('public/offline-lifecycle.js');

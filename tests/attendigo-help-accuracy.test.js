@@ -26,7 +26,9 @@ test('every help topic refers to a real live or dynamically generated menu and d
     if (topic.nav) {
       const standalone={PRINCIPAL:'principal.html',PARENT:'parent-portal.html',STUDENT:'student-portal.html'};
       const page=(topic.workspace||topic.workflow)&&standalone[topic.roles[0]]?read('public/'+standalone[topic.roles[0]]):html;
-      assert.ok(page.includes('id="'+topic.nav+'"') || leave.includes("id='"+topic.nav+"'"),
+      const platformMenu = topic.roles.length===1 && topic.roles[0]==='SUPER_ADMIN' &&
+        portal.includes("button.id = '"+topic.nav+"'");
+      assert.ok(page.includes('id="'+topic.nav+'"') || leave.includes("id='"+topic.nav+"'") || platformMenu,
         'Unknown menu id '+topic.nav+' for '+topic.id);
     }
   }
@@ -106,7 +108,8 @@ test('OB, timetables and other restricted actions use current UI labels',()=>{
   assert.equal(guide.match('school timetable settings','TEACHER'),null);
   assert.equal(guide.match('school timetable settings','SCHOOL_ADMIN')?.id,'school-settings');
   assert.match(guide.answer('school timetable settings','SCHOOL_ADMIN').steps.join(' '),/School Timetable/);
-  assert.ok(schedule.includes("label:'Timetable settings'"));
+  assert.match(guide.answer('school timetable settings','SCHOOL_ADMIN').steps.join(' '),/Bell & calendar settings/);
+  assert.ok(schedule.includes("label:'Bell & calendar settings'"));
   assert.ok(schedule.includes('New department class'));
 });
 

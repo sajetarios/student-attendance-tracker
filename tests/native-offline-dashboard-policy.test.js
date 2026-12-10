@@ -1,4 +1,5 @@
 'use strict';
+const {assertCachedAsset}=require('./support/asset-contract');
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
@@ -173,7 +174,7 @@ test('credential query on Principal dashboard is redirected before network acces
   for(const name of ['portal.html','principal.html','student-portal.html','parent-portal.html']){
     const html=read(name);
     assert.match(html,/offline-inline\.js\?v=5/);
-    assert.match(html,/offline-lifecycle\.js\?v=10/);
+    assertCachedAsset(html, read('sw.js'),'offline-lifecycle.js',{minimumVersion:11});
     assert.match(html,/attendance-sync-center\.js\?v=5/);
     assert.match(html,/id="connectionStatus"/);
   }

@@ -283,15 +283,20 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
       ORDER BY created_at DESC LIMIT 1) cover ON TRUE
     LEFT JOIN schedule_day_adjustments a ON a.school_id=p.school_id AND a.period_id=p.period_id AND a.school_date=$2::date
     LEFT JOIN school_subjects sub ON sub.school_id=a.school_id AND sub.subject_id=a.subject_id
+    LEFT JOIN school_calendar_exceptions calendar ON calendar.school_id=p.school_id AND calendar.calendar_date=$2::date
     WHERE p.school_id=$1 AND p.active=TRUE AND COALESCE(a.adjustment_type,'')<>'CANCEL'
       AND (p.effective_from IS NULL OR p.effective_from<=$2::date)
       AND (p.effective_to IS NULL OR p.effective_to>=$2::date)
-      AND (EXISTS(SELECT 1 FROM class_period_days d WHERE d.school_id=p.school_id
-        AND d.period_id=p.period_id AND d.weekday=$3)
-        OR EXISTS(SELECT 1 FROM school_calendar_exceptions ce
-          JOIN school_calendar_exception_periods cep ON cep.school_id=ce.school_id AND cep.exception_id=ce.exception_id
-          WHERE ce.school_id=p.school_id AND ce.calendar_date=$2::date
-            AND ce.exception_type IN ('OPEN','SPECIAL_CLASS') AND cep.period_id=p.period_id))
+      AND (
+        (calendar.exception_type IN ('OPEN','SPECIAL_CLASS') AND EXISTS(
+          SELECT 1 FROM school_calendar_exception_periods cep
+          WHERE cep.school_id=p.school_id AND cep.exception_id=calendar.exception_id AND cep.period_id=p.period_id))
+        OR ($4='SCHOOL_ADMIN' AND a.period_id IS NOT NULL)
+        OR (EXISTS(SELECT 1 FROM class_period_days d WHERE d.school_id=p.school_id AND d.period_id=p.period_id AND d.weekday=$3)
+          AND ($4<>'SCHOOL_ADMIN' OR (
+            COALESCE(calendar.exception_type,'') NOT IN ('OPEN','SPECIAL_CLASS') AND NOT EXISTS(
+              SELECT 1 FROM school_operating_days d WHERE d.school_id=p.school_id AND d.weekday=$3 AND d.is_operating_day=FALSE))))
+      )
       AND ($4<>'SCHOOL_ADMIN' OR p.schedule_type IN ('CLASS','ADVISORY'))
       AND NOT EXISTS(
         SELECT 1 FROM school_calendar_exceptions ce

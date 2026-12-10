@@ -682,22 +682,22 @@ test('Department Head opens rule-only records online and offline without learner
   }
 });
 
-test('offline-lifecycle warms ECR register stylesheet & scripts and sw.js tracks ECR assets at v562+', () => {
+test('offline lifecycle and worker warm the exact ECR assets loaded by the staff portal', () => {
+  const {assertCachedAsset,assertCacheRevisionAtLeast}=require('./support/asset-contract');
   const lifecycle = read('public/offline-lifecycle.js');
+  const html = read('public/portal.html');
   const sw = read('public/sw.js');
   const portalCss = read('public/jhs-ecr-portal.css');
   const offlineAtt = read('public/offline-attendance.js');
 
-  assert.match(lifecycle, /\/subject-classification\.js\?v=1/);
-  assert.match(lifecycle, /\/jhs-ecr-register\.css\?v=20/);
-  assert.match(lifecycle, /\/jhs-ecr-ui\.js\?v=aral-unified-3/);
-  assert.match(lifecycle, /\/jhs-ecr-portal\.css\?v=7/);
-  assert.match(lifecycle, /\/jhs-grade-policy\.js\?v=aral-unified-1/);
-
-  const swVersion = Number(sw.match(/const CACHE = "attendigo-v(\d+)-/)?.[1] || 0);
-  assert.ok(swVersion >= 563, `Expected SW cache version >= 563, got ${swVersion}`);
-  assert.match(sw, /"\/subject-classification\.js\?v=1"/);
-  assert.match(sw, /"\/jhs-ecr-register\.css\?v=20"/);
+  for (const asset of ['subject-classification.js', 'jhs-ecr-register.css', 'jhs-ecr-ui.js', 'jhs-ecr-portal.css', 'jhs-grade-policy.js']) {
+    const loader = asset === 'jhs-ecr-register.css'
+      ? read('public/jhs-ecr-ui.js').replace(/style\.href='([^']+)'/, 'href="$1"')
+      : html;
+    const url = assertCachedAsset(loader,sw,asset);
+    assert.ok(lifecycle.includes("'"+url+"'"),'Offline provisioning must warm '+url);
+  }
+  assertCacheRevisionAtLeast(sw,563);
   assert.match(portalCss, /:is\(#ecrControls,#sf9Controls\):empty\{display:none\}/);
   assert.match(offlineAtt, /listEcrDrafts/);
   assert.match(offlineAtt, /ecr\|\$\{p\.year\}/);

@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v578-help-regression-repair";
+const CACHE = "attendigo-v579-integrated-assurance";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -108,7 +108,9 @@ const SHELL = [
   "/dashboard-appearance.js?v=3",
   "/subject-classification.js?v=1",
   "/timetable-grid.js?v=12",
-  "/schedule-workspace-ui.js?v=9",
+  "/schedule-workspace-ui.js?v=12",
+  "/schedule-list-filters.js?v=3",
+  "/school-timetable.css?v=3",
   "/teacher-assignment-modal.css?v=1",
   "/portal-login.html",
   "/offline-welcome.html",
@@ -127,14 +129,14 @@ const SHELL = [
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
   "/workspace-policy.js?v=4",
-  "/portal.js?v=276",
+  "/portal.js?v=278",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",
   "/classroom-live-activities.js?v=7",
   "/classroom-live-activities.css?v=3",
-  "/attendigo-help-topics.js?v=13",
-  "/attendigo-help-guide.js?v=12",
+  "/attendigo-help-topics.js?v=14",
+  "/attendigo-help-guide.js?v=13",
   "/platform-help-center.js?v=2",
   "/attendigo-help.css?v=9",
   "/staff-leave-ui.js?v=18",
@@ -193,7 +195,7 @@ const SHELL = [
   "/sardo-monitor.js?v=4",
   "/sardo-monitor.css?v=1",
   "/schedule-form-layout.css?v=15",
-  "/parent-dashboard.js?v=4",
+  "/parent-dashboard.js?v=5",
   "/offline-attendance.js?v=7",
   "/offline-provisioning.js?v=2",
   "/offline-lifecycle.js?v=11",

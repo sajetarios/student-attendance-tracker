@@ -12,6 +12,8 @@ const { registerAuthRoutes } = require('../auth-routes');
 const { registerGateOfflineRoutes } = require('../gate-offline-routes');
 const { registerOfflineSyncRoutes, manilaDate } = require('../offline-sync-routes');
 const { registerClassQrRoutes } = require('../class-qr-routes');
+const { registerFlexibleScheduleRoutes } = require('../flexible-schedule-routes');
+const { registerSchedulingConfigRoutes } = require('../scheduling-config-routes');
 const { registerManualAttendanceRoutes } = require('../manual-attendance-routes');
 const { registerClassFinalizationRoutes } = require('../class-finalization-routes');
 const { verifyOfflineLease } = require('../offline-authorization-lease');
@@ -163,6 +165,8 @@ async function main() {
     registerGateOfflineRoutes(app, pool, auth);
     registerOfflineSyncRoutes(app, pool, auth);
     registerClassQrRoutes(app, pool, auth);
+    registerFlexibleScheduleRoutes(app, pool, auth);
+    registerSchedulingConfigRoutes(app, pool, auth);
     registerManualAttendanceRoutes(app, pool, auth);
     registerClassFinalizationRoutes(app, pool, auth);
 
@@ -186,6 +190,32 @@ async function main() {
       try { json = text ? JSON.parse(text) : null; } catch {}
       return { status: res.status, headers: res.headers, json };
     };
+
+    const admin = roles.SCHOOL_ADMIN.token;
+    const otherAdmin = (await createStaff(schoolB,'SCHOOL_ADMIN','uof_admin_b_')).token;
+    const templates = '/api/scheduling-config/templates';
+    const block = {label:'First block',startTime:'09:00',endTime:'10:00',blockType:'CLASS'};
+    assert.equal((await call(templates)).status,401);
+    for (const role of ['TEACHER','DEPARTMENT_HEAD','GATE_KEEPER','PARENT','PRINCIPAL']) {
+      assert.equal((await call(templates,{method:'POST',token:roles[role].token,body:{name:'Blocked',periods:[block]}})).status,403,role);
+    }
+    assert.equal((await call(templates,{method:'POST',token:admin,body:{name:'Overlap',periods:[block,block]}})).status,400);
+    const template = await call(templates,{method:'POST',token:admin,body:{name:'Admin bell times',periods:[block]}});
+    assert.equal(template.status,201);
+    const templateId = template.json.template.templateId;
+    assert.ok((await call(templates,{token:admin})).json.templates.some(item=>item.templateId===templateId));
+    assert.ok(!(await call(templates,{token:otherAdmin})).json.templates.some(item=>item.templateId===templateId));
+    assert.equal((await call(`${templates}/${templateId}/archive`,{method:'PATCH',token:otherAdmin})).status,404);
+    const future = new Date(Date.parse(today) + 21 * 86400000).toISOString().slice(0,10);
+    const exceptionUrl = '/api/scheduling-config/calendar-exceptions';
+    const exception = {date:future,title:'Selected class day',type:'SPECIAL_CLASS',periodIds:[periodId]};
+    assert.equal((await call(exceptionUrl,{method:'POST',token:otherAdmin,body:exception})).status,400);
+    assert.equal((await call(exceptionUrl,{method:'POST',token:admin,body:exception})).status,201);
+    const weekly = '/api/schedule-adjustments?from='+future+'&to='+future;
+    assert.deepEqual((await call(weekly,{token:admin})).json.calendarExceptions[0].periodIds,[periodId]);
+    assert.deepEqual((await call(weekly,{token:otherAdmin})).json.calendarExceptions,[]);
+    assert.deepEqual((await call(weekly,{token:roles.TEACHER.token})).json.calendarExceptions,[]);
+    console.log('School timetable role and tenant isolation passed');
 
     // 1. Reachability probe reports signing key configuration status without exposing key material
     const reach = await call('/api/offline/reachability');

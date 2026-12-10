@@ -2,6 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
+const {assertCachedAsset}=require('./support/asset-contract');
 const page=fs.readFileSync('public/portal.html','utf8');
 const native=fs.readFileSync('public/parent-dashboard.js','utf8');
 const shell=fs.readFileSync('public/sw.js','utf8');
@@ -22,7 +23,7 @@ test('embedded parent dashboard can read and save audited settings',()=>{
  assert.match(native,/api\/parent\/subject-notifications\/settings/);
  assert.match(native,/method:'PUT'/);
  assert.match(native,/AppDialog\.confirm\(/);
- assert.match(page,/\/parent-dashboard\.js\?v=4/);
+ assertCachedAsset(page,shell,'parent-dashboard.js',{minimumVersion:5});
 });
 test('style versions match the service worker, with mobile layout',()=>{
  assert.match(page,/\/parent-admin\.css\?v=8/);
