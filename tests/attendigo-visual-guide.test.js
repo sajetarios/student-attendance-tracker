@@ -27,7 +27,8 @@ test('live guide plans are authorized and use real UI anchors',()=>{
         const content=source==='page'?page:fs.readFileSync(source,'utf8');
         if(source!=='page')assert.ok(reviewed[3].some(([file])=>file===source),source+' not bound to workflow review');
         assert.equal(content.split(tag).length-1,1,topic.id+' '+id+' must resolve to one reviewed control');
-        assert.ok(tag.includes('id="'+id+'"')||tag.includes(".id='"+id+"'")||tag.includes('.id="'+id+'"'),id);
+        const normalizedTag=tag.replace(/\s*=\s*/g,'=');
+        assert.ok(normalizedTag.includes('id="'+id+'"')||normalizedTag.includes(".id='"+id+"'"),id);
       }else assert.ok(page.includes('id="'+id+'"'),step.selector);
     }
     if(step.selector?.includes('data-tool=')){
