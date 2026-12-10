@@ -30,10 +30,10 @@ test('Teacher roster exposes scoped editing and the edit form has all field wrap
   assert.match(server, /You may move learners only within sections assigned to you as Class Adviser/);
 });
 
-test('Subject Teachers can read schedules, and schedule creation requires a school manager', () => {
+test('Subject Teachers can read schedules, and schedule creation requires a Department Head', () => {
   assert.match(server, /app\.get\('\/api\/periods', authenticateSchoolClient, requireSchoolRoles\('SCHOOL_ADMIN',\s*'DEPARTMENT_HEAD',\s*'TEACHER'\)/);
-  assert.match(server, /app\.post\('\/api\/periods', authenticateSchoolClient, requireSchoolRoles\('SCHOOL_ADMIN', 'DEPARTMENT_HEAD'\)/);
-  assert.match(js, /\$\('showScheduleForm'\)\.hidden = !\(admin \|\| \(departmentHead/);
+  assert.match(server, /app\.post\('\/api\/periods', authenticateSchoolClient, requireSchoolRoles\('DEPARTMENT_HEAD'\)/);
+  assert.match(js, /\$\('showScheduleForm'\)\.hidden = !\(departmentHead/);
 });
 
 test('School Administrator manages accounts and monitors Gate Keeper activity but cannot scan or submit attendance', () => {
