@@ -82,9 +82,9 @@ function redemptionFixture({role='TEACHER',school='school-a',tokenValid=true,dup
    presenter_user_id:'presenter-a',presenter_role:'TEACHER',department_id:'cccccccc-cccc-4ccc-accc-cccccccccccc'
   }]};
   if(sql.includes('AS existing_status'))return {rowCount:1,rows:[{
-   user_id:'teacher-a',existing_status:duplicate?'VERIFIED':null,config:null,point:{latitude:9,longitude:125,radiusMeters:120}
+   user_id:'teacher-a',existing_status:duplicate?'VERIFIED':null,config:null,point:{latitude:9,longitude:125,radiusMeters:120},
+   leave_session:leaveSession,on_ob:false,closed:false,suspended:false,review_status:null
   }]};
-  if(sql.includes('AS review_status'))return {rowCount:1,rows:[{user_id:'teacher-a',leave_session:leaveSession,on_ob:false,closed:false,suspended:false,review_status:null}]};
   if(sql.includes('SELECT leave_session AS session'))return {rowCount:1,rows:[{session:leaveSession,start:'13:00',end:'17:00'}]};
   if(sql.includes('SELECT to_char(COALESCE($4::timestamptz,NOW())'))return {rowCount:1,rows:[{date:manilaDate(),time:'11:55',blocked:false}]};
   if(sql.includes('FROM staff_form48_monthly_reviews'))return {rowCount:1,rows:[{workdays:[0,1,2,3,4,5,6],regularHours:{AM_IN:'08:00',AM_OUT:'12:00',PM_IN:'13:00',PM_OUT:'17:00'},saturdayHours:{AM_IN:'08:00',AM_OUT:'12:00',PM_IN:'13:00',PM_OUT:'17:00'}}]};

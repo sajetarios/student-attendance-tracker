@@ -11,7 +11,7 @@ const { partialDutySlotAllowed } = require('./staff-leave-sessions');
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const batchSize = 128;
-const batchDelayMs = 6;
+const batchDelayMs = 28;
 const maxQueued = 2048;
 
 const failure = (status, error, details) => ({ status, body: { error, ...details } });
@@ -22,10 +22,18 @@ const duplicate = alreadyRecorded => failure(409, alreadyRecorded
   ? 'This lunch DTR slot has already been recorded.'
   : 'Your lunch scan is pending review. Contact your Department Head.', { alreadyRecorded });
 
-async function lockStaff(client, keys) {
-  await client.query(`SELECT pg_advisory_xact_lock(lock_id)
-    FROM (SELECT DISTINCT hashtext(key) AS lock_id FROM unnest($1::text[]) AS keys(key)) locks
-    ORDER BY lock_id`, [keys]);
+async function lockStaff(client, slotKeys, leaveKeys) {
+  // Drain all slot locks before taking any leave locks. The policy read is a
+  // separate statement so its snapshot includes changes committed by a holder.
+  await client.query(`WITH slots AS MATERIALIZED (
+      SELECT pg_advisory_xact_lock(lock_id)
+      FROM (SELECT DISTINCT hashtext(key) AS lock_id FROM unnest($1::text[]) AS keys(key)) locks
+      ORDER BY lock_id
+    )
+    SELECT pg_advisory_xact_lock(lock_id)
+    FROM (SELECT DISTINCT hashtext(key) AS lock_id FROM unnest($2::text[]) AS keys(key)) locks
+    WHERE (SELECT count(*) FROM slots) > 0
+    ORDER BY lock_id`, [slotKeys, leaveKeys]);
 }
 
 async function lockChallenges(client, schoolId, ids) {
@@ -68,7 +76,7 @@ function challengeDenial(request, challenge) {
 }
 
 async function readScanContext(client, schoolId, inputs) {
-  const { rows } = await client.query(`WITH scan AS MATERIALIZED (SELECT input.user_id,
+  const { rows } = await client.query(`WITH scan AS MATERIALIZED (SELECT input.user_id,input.school_date,
     (SELECT verification_status FROM staff_attendance_events e
        WHERE e.school_id=$1 AND e.staff_user_id=input.user_id AND e.school_date=input.school_date
          AND e.dtr_slot=input.slot AND e.event_kind='DTR_SLOT'
@@ -91,31 +99,29 @@ async function readScanContext(client, schoolId, inputs) {
       WHERE c.school_id=$1 AND c.active=TRUE
       ORDER BY c.campus_id FOR SHARE OF c
     )
-    SELECT scan.*,campus.point AS campus
-    FROM scan LEFT JOIN campus ON campus.campus_id::text=lower(scan.point->>'campusId')`, [schoolId, JSON.stringify(inputs)]);
-  return new Map(rows.map(row => [row.user_id, row]));
-}
-
-async function readStaffPolicy(client, schoolId, inputs) {
-  const { rows } = await client.query(`SELECT input.user_id,
+    SELECT scan.*,campus.point AS campus,policy.*
+    FROM scan LEFT JOIN campus ON campus.campus_id::text=lower(scan.point->>'campusId')
+    LEFT JOIN LATERAL (SELECT
     (SELECT leave_session FROM staff_form48_approved_leaves
-      WHERE school_id=$1 AND staff_user_id=input.user_id AND revoked_at IS NULL
-        AND start_date<=input.school_date AND end_date>=input.school_date
-      UNION ALL SELECT 'FULL' FROM school_users WHERE school_id=$1 AND user_id=input.user_id
-        AND teacher_status='ON_LEAVE' AND leave_start_date<=input.school_date
-        AND expected_return_date>=input.school_date LIMIT 1) AS leave_session,
+      WHERE school_id=$1 AND staff_user_id=scan.user_id AND revoked_at IS NULL
+        AND start_date<=scan.school_date AND end_date>=scan.school_date
+      UNION ALL SELECT 'FULL' FROM school_users WHERE school_id=$1 AND user_id=scan.user_id
+        AND teacher_status='ON_LEAVE' AND leave_start_date<=scan.school_date
+        AND expected_return_date>=scan.school_date LIMIT 1) AS leave_session,
     EXISTS (SELECT 1 FROM staff_official_business_requests
-      WHERE school_id=$1 AND staff_user_id=input.user_id AND status='APPROVED' AND starts_at<=NOW()
+      WHERE school_id=$1 AND staff_user_id=scan.user_id AND status='APPROVED' AND starts_at<=NOW()
         AND (CASE WHEN completion_status='VERIFIED' THEN GREATEST(ends_at,completion_at) ELSE ends_at END)>NOW()) AS on_ob,
     EXISTS (SELECT 1 FROM school_calendar_exceptions
-      WHERE school_id=$1 AND calendar_date=input.school_date AND exception_type='CLOSED') AS closed,
-    EXISTS (SELECT 1 FROM personnel_suspension($1,input.user_id,input.school_date)
+      WHERE school_id=$1 AND calendar_date=scan.school_date AND exception_type='CLOSED') AS closed,
+    EXISTS (SELECT 1 FROM personnel_suspension($1,scan.user_id,scan.school_date)
       WHERE (cutoff IS NULL OR cutoff<=(NOW() AT TIME ZONE 'Asia/Manila')::time)
         AND (resumption IS NULL OR (NOW() AT TIME ZONE 'Asia/Manila')::time<resumption)) AS suspended,
-    (SELECT day_reviews->>input.school_date::text FROM staff_form48_monthly_reviews
-      WHERE school_id=$1 AND staff_user_id=input.user_id
-        AND report_month=date_trunc('month',input.school_date)::date) AS review_status
-    FROM jsonb_to_recordset($2::jsonb) AS input(user_id uuid,school_date date)`, [schoolId, JSON.stringify(inputs)]);
+    (SELECT day_reviews->>scan.school_date::text FROM staff_form48_monthly_reviews
+      WHERE school_id=$1 AND staff_user_id=scan.user_id
+        AND report_month=date_trunc('month',scan.school_date)::date) AS review_status
+    WHERE scan.existing_status IS NULL AND NOT scan.prior_redemption
+      AND scan.config->'enabled' IS DISTINCT FROM 'false'::jsonb
+    ) policy ON TRUE`, [schoolId, JSON.stringify(inputs)]);
   return new Map(rows.map(row => [row.user_id, row]));
 }
 
@@ -185,8 +191,9 @@ async function redeemBatch(pool, schoolId, batch) {
       return results;
     }
 
-    await lockStaff(client, allowed.map(({ request, challenge }) =>
-      schoolId + ':lunch:' + request.userId + ':' + challenge.school_date + ':' + challenge.dtr_slot));
+    await lockStaff(client,
+      allowed.map(({ request, challenge }) => schoolId + ':lunch:' + request.userId + ':' + challenge.school_date + ':' + challenge.dtr_slot),
+      allowed.map(({ request }) => schoolId + ':leave:' + request.userId));
     const context = await readScanContext(client, schoolId, allowed.map(({ request, challenge }) => ({
       user_id: request.userId, school_date: challenge.school_date, slot: challenge.dtr_slot,
       challenge_id: request.challengeId, department_id: challenge.department_id
@@ -202,7 +209,8 @@ async function redeemBatch(pool, schoolId, batch) {
 
     const ready = [];
     const scheduled = [];
-    for (const { request, challenge, scan: { config, point, campus, prior_redemption } } of located) {
+    for (const { request, challenge, scan } of located) {
+      const { config, point, campus, prior_redemption } = scan;
       if (point?.relocationPending || (point?.campusId &&
           !containsDepartment(campus, point))) {
         results.set(request.userId, failure(410, 'The authorized campus is unavailable. Use supervised Gatekeeper scanning.'));
@@ -223,7 +231,7 @@ async function redeemBatch(pool, schoolId, batch) {
         if (!withinWindow(config.windows, challenge.dtr_slot, time)) reasons.push('OUTSIDE_DEPARTMENT_QR_WINDOW');
         scheduled.push({ staffUserId: request.userId, date: challenge.school_date, slot: challenge.dtr_slot, time });
       }
-      ready.push({ request, challenge, presence, reasons });
+      ready.push({ request, challenge, presence, reasons, policy: scan });
     }
     if (!ready.length) {
       await client.query('ROLLBACK');
@@ -231,15 +239,10 @@ async function redeemBatch(pool, schoolId, batch) {
     }
 
     const scheduleDecisions = await officialScheduleDecisions(client, schoolId, scheduled);
-    await lockStaff(client, ready.map(({ request }) => schoolId + ':leave:' + request.userId));
-    const policies = await readStaffPolicy(client, schoolId, ready.map(({ request, challenge }) => ({
-      user_id: request.userId, school_date: challenge.school_date
-    })));
     const records = [];
-    for (const { request, challenge, presence, reasons } of ready) {
+    for (const { request, challenge, presence, reasons, policy } of ready) {
       const scheduleReason = scheduleDecisions.get(request.userId);
       if (scheduleReason) reasons.push(scheduleReason);
-      const policy = policies.get(request.userId);
       if (policy.leave_session && !(['AM', 'PM'].includes(policy.leave_session) &&
           await partialDutySlotAllowed(client, schoolId, request.userId, challenge.school_date, challenge.dtr_slot))) {
         reasons.push('APPROVED_LEAVE_CONFLICT');

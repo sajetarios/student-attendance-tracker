@@ -2,13 +2,14 @@
 // Disposable PostgreSQL only. Synthetic schools, overlapping department circles,
 // distinct department-bound presenter grants and real authenticated HTTP redemption.
 const assert=require('node:assert/strict');
+const {fork}=require('node:child_process');
 const {randomUUID}=require('node:crypto');
-const {performance}=require('node:perf_hooks');
 const express=require('express');
 const {Pool}=require('pg');
 const {createOpaqueToken,hashToken}=require('../auth-security');
 const {createAuthMiddleware}=require('../auth-middleware');
 const {registerStaffLunchRoutes,manilaDate}=require('../staff-lunch-routes');
+const {call,submit}=require('./department-lunch-scale-driver.cjs');
 const dbUrl=process.env.DATABASE_URL;
 const target=dbUrl&&new URL(dbUrl);
 assert.ok(target&&['127.0.0.1','localhost','[::1]'].includes(target.hostname)&&
@@ -22,6 +23,17 @@ const listenBacklog=Number(process.env.ATTENDIGO_LUNCH_TEST_BACKLOG||511);
 assert.ok(Number.isInteger(listenBacklog)&&listenBacklog>0,'Provide a positive listen backlog');
 const pool=new Pool({connectionString:dbUrl,max:poolMax,connectionTimeoutMillis:30000});
 const position=(lat=9,lon=125)=>({latitude:lat,longitude:lon,accuracyMeters:10,capturedAt:Date.now()});
+const sharedDriver=process.env.ATTENDIGO_LUNCH_TEST_SHARED_DRIVER==='1';
+async function submitCold(origin,scans){
+ if(sharedDriver)return submit(origin,scans);
+ const client=fork(require.resolve('./department-lunch-scale-driver.cjs'));
+ return new Promise((resolve,reject)=>{
+  client.once('error',reject);
+  client.once('exit',code=>reject(new Error('Cold Lunch QR client exited before returning results ('+code+')')));
+  client.once('message',({results,error})=>error?reject(new Error(error)):resolve(results));
+  client.send({origin,scans},error=>{if(error){client.kill();reject(error);}});
+ });
+}
 function stats(values){
  const a=[...values].sort((x,y)=>x-y);
  return {p50Ms:Math.round(a[Math.floor((a.length-1)*.50)]),p95Ms:Math.round(a[Math.floor((a.length-1)*.95)]),p99Ms:Math.round(a[Math.floor((a.length-1)*.99)]),maxMs:Math.round(a[a.length-1])};
@@ -40,12 +52,7 @@ async function main(){
  });
  const origin=listener=>'http://127.0.0.1:'+listener.address().port;
  const server=await listen();
- const base=origin(server),api='/api/staff-attendance/lunch';
- async function call(path,body,token,requestOrigin=base){
-  const start=performance.now();
-  const r=await fetch(requestOrigin+api+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)});
-  return {status:r.status,body:await r.json(),ms:performance.now()-start};
- }
+ const base=origin(server);
  try{
   for(const count of departmentCounts){
    const school=randomUUID(),suffix=school.slice(0,8),deps=[],users=[],sessions=[],assignments=[],settings=[];
@@ -76,7 +83,7 @@ async function main(){
     SELECT x.hash,'SCHOOL',$1,x.id,NOW()+INTERVAL '20 minutes' FROM jsonb_to_recordset($2::jsonb) AS x(id uuid,hash text)`,[school,JSON.stringify(sessions)]);
    const campuses=[];
    for(let i=0;i<2;i++){
-    const created=await call('/campuses',{name:'Campus '+i,latitude:i?9.02:9,longitude:125,radiusMeters:600,evidenceReference:'Synthetic verified campus record '+i,attested:true},principal.token);
+    const created=await call(base,'/campuses',{name:'Campus '+i,latitude:i?9.02:9,longitude:125,radiusMeters:600,evidenceReference:'Synthetic verified campus record '+i,attested:true},principal.token);
     assert.equal(created.status,201,JSON.stringify(created.body));campuses.push(created.body.campusId);
    }
    for(const d of deps)settings.push({key:'staff_lunch_geo_'+d.id,point:{latitude:d.latitude,longitude:d.longitude,radiusMeters:120,campusId:campuses[d.campus]}});
@@ -84,11 +91,11 @@ async function main(){
     SELECT $1,x.key,x.point FROM jsonb_to_recordset($2::jsonb) AS x(key text,point jsonb)`,[school,JSON.stringify(settings)]);
    await pool.query(`INSERT INTO staff_lunch_presenter_assignments(assignment_id,school_id,presenter_user_id,school_date,dtr_slot,assigned_by_user_id,department_id)
     SELECT x.id,$1,x.teacher,$2::date,'PM_IN',$3,x.dep FROM jsonb_to_recordset($4::jsonb) AS x(id uuid,dep uuid,teacher uuid)`,[school,manilaDate(),principal.id,JSON.stringify(assignments)]);
-   const issued=await Promise.all(deps.map(d=>call('/challenges',{slot:'PM_IN',location:position(d.latitude,d.longitude)},d.presenter.token)));
+   const issued=await Promise.all(deps.map(d=>call(base,'/challenges',{slot:'PM_IN',location:position(d.latitude,d.longitude)},d.presenter.token)));
    assert.equal(issued.filter(r=>r.status===201).length,count,JSON.stringify(issued.filter(r=>r.status!==201).slice(0,5)));
-   const cross=await call('/redeem',{challengeId:issued[0].body.challengeId,token:issued[0].body.token,location:position(deps[1].latitude,deps[1].longitude)},deps[1].staff[0].token);
+   const cross=await call(base,'/redeem',{challengeId:issued[0].body.challengeId,token:issued[0].body.token,location:position(deps[1].latitude,deps[1].longitude)},deps[1].staff[0].token);
    assert.equal(cross.status,403,'Cross-campus redemption must be denied');
-   const overlap=await call('/redeem',{challengeId:issued[0].body.challengeId,token:issued[0].body.token,location:position(deps[2].latitude,deps[2].longitude)},deps[2].staff[0].token);
+   const overlap=await call(base,'/redeem',{challengeId:issued[0].body.challengeId,token:issued[0].body.token,location:position(deps[2].latitude,deps[2].longitude)},deps[2].staff[0].token);
    assert.equal(overlap.status,403,'Overlapping geofence must not grant cross-department access');
    // The setup and denial checks have already opened connections to the first
    // listener. A fresh origin isolates the timed burst from those connections.
@@ -98,7 +105,9 @@ async function main(){
    coldServer.on('connection',()=>{coldConnections++;});
    let peakPoolWaiters=0;
    const samplePool=setInterval(()=>{peakPoolWaiters=Math.max(peakPoolWaiters,pool.waitingCount);},10);
-   const results=await Promise.all(deps.flatMap((d,i)=>d.staff.map(u=>call('/redeem',{challengeId:issued[i].body.challengeId,token:issued[i].body.token,location:position(d.latitude,d.longitude)},u.token,coldOrigin))))
+   const scans=deps.flatMap((d,i)=>d.staff.map(u=>({ staffId:u.id, token:u.token, challengeId:issued[i].body.challengeId,
+    challengeToken:issued[i].body.token, latitude:d.latitude, longitude:d.longitude })));
+   const results=await submitCold(coldOrigin,scans)
     .finally(async()=>{clearInterval(samplePool);await close(coldServer);});
    assert.equal(coldConnections,results.length,'Every timed scan must use a newly accepted connection');
    const verified=results.filter(r=>r.status===201&&r.body.status==='VERIFIED').length;
@@ -112,8 +121,18 @@ async function main(){
     (SELECT count(*)::int FROM staff_attendance_challenge_redemptions WHERE school_id=$1) AS redemptions,
     (SELECT count(*)::int FROM staff_attendance_audit WHERE school_id=$1 AND action='LUNCH_DTR_VERIFIED') AS audits`,[school]);
    assert.deepEqual(committed,{events:count*10,redemptions:count*10,audits:count*10});
-   console.log(JSON.stringify({departments:count,poolMax,listenBacklog,peakPoolWaiters,coldConnections,concurrentRedemptions:count*10,verified,committed,
-    issuanceLatency:stats(issued.map(x=>x.ms)),redemptionLatency:stats(results.map(x=>x.ms))}));
+   const {rows:ledger}=await pool.query(`SELECT e.event_id,e.staff_user_id,r.challenge_id
+    FROM staff_attendance_events e
+    JOIN staff_attendance_challenge_redemptions r ON r.school_id=e.school_id AND r.event_id=e.event_id AND r.staff_user_id=e.staff_user_id
+    JOIN staff_attendance_audit a ON a.school_id=e.school_id AND a.target_id=e.event_id AND a.actor_user_id=e.staff_user_id
+      AND a.target_type='STAFF_ATTENDANCE_EVENT' AND a.action='LUNCH_DTR_VERIFIED'
+    WHERE e.school_id=$1 AND e.verification_status='VERIFIED'`,[school]);
+   const expected=results.map(({body},i)=>({event_id:body.eventId,staff_user_id:scans[i].staffId,challenge_id:scans[i].challengeId}));
+   const recordKeys=records=>new Set(records.map(record=>JSON.stringify(record)));
+   assert.deepEqual(recordKeys(ledger),recordKeys(expected),
+    'The committed event, redemption, and audit must belong to each acknowledged scan');
+   console.log(JSON.stringify({departments:count,poolMax,listenBacklog,driver:sharedDriver?'shared':'separate',peakPoolWaiters,coldConnections,concurrentRedemptions:count*10,verified,committed,
+    duplicateVerifiedSlots:duplicates.rows[0].n,issuanceLatency:stats(issued.map(x=>x.ms)),redemptionLatency:stats(results.map(x=>x.ms))}));
   }
  }finally{await close(server);await pool.end();}
 }

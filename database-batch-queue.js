@@ -1,5 +1,6 @@
 'use strict';
 
+const { performance } = require('node:perf_hooks');
 const { logSecurityError } = require('./auth-security');
 
 // Only waiting requests share a batch. Distinct members commit together, and
@@ -14,9 +15,11 @@ function createDatabaseBatchQueue({
   let timer;
 
   function schedule() {
-    if (!timer && active < maxBatches && waiting.some(entry => !activeMembers.has(entry.member))) {
-      timer = setTimeout(dispatch, delayMs);
-    }
+    if (timer || active >= maxBatches) return;
+    const oldest = waiting.find(entry => !activeMembers.has(entry.member));
+    if (!oldest) return;
+    // Time spent waiting for a free transaction counts toward the batch window.
+    timer = setTimeout(dispatch, Math.max(0, oldest.queuedAt + delayMs - performance.now()));
   }
 
   function dispatch() {
@@ -53,7 +56,7 @@ function createDatabaseBatchQueue({
   return request => {
     if (waiting.length >= maxQueued) return Promise.resolve(unavailable());
     return new Promise(resolve => {
-      waiting.push({ request, group: groupKey(request), member: memberKey(request), resolve });
+      waiting.push({ request, group: groupKey(request), member: memberKey(request), queuedAt: performance.now(), resolve });
       schedule();
     });
   };
