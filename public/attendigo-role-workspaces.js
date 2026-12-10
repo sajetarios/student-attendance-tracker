@@ -11,7 +11,7 @@
  const $=id=>document.getElementById(id);
  const shortcuts={
   SUPER_ADMIN:[['dashboardNav','Home','home'],['studentsNav','Learners','users'],['academicAdminNav','Enrollment','book']],
-  SCHOOL_ADMIN:[['dashboardNav','Home','home'],['studentsNav','Learners','users'],['academicAdminNav','Enrollment','book']],
+  SCHOOL_ADMIN:[['dashboardNav','Overview','home'],['studentsNav','People','users'],['classQrAdminMonitorNav','Attendance','check']],
   DEPARTMENT_HEAD:[['dashboardNav','Home','home'],['teachersNav','Teachers','users'],['schedulesNav','Schedules','calendar']],
   TEACHER:[['dashboardNav','Home','home'],['schedulesNav','Timetable','calendar'],['classAttendanceNav','Attendance','check']],
   GATE_KEEPER:[['studentsNav','Scanner','scan']]
@@ -24,25 +24,37 @@
   const allowed=id=>{const n=$(id);return n&&!n.hidden&&!n.closest('.nav-group[hidden]')&&!n.disabled;};
   function refresh(){
    const entries=shortcuts[role].filter(([id])=>allowed(id));
-   const signature=entries.map(([id])=>id+':'+($(id).classList.contains('active')?'1':'0')).join(',');
+   const active = id => {
+    if(role!=='SCHOOL_ADMIN') return $(id)?.classList.contains('active');
+    const view=layout.dataset.schoolAdminView;
+    if(id==='studentsNav')return ['students','studentAccounts','teachers','parents'].includes(view);
+    if(id==='classQrAdminMonitorNav')return ['classQrMonitor','form48Reports','myGateAttendance','offlineScanReviews'].includes(view);
+    return id==='dashboardNav'&&view==='dashboard';
+   };
+   const signature=entries.map(([id])=>id+':'+(active(id)?'1':'0')).join(',');
    if(dock.dataset.signature!==signature){
     dock.dataset.signature=signature;dock.replaceChildren();
     for(const [id,label,icon] of [...entries,['sidebarToggle','More','more']]){
      const button=document.createElement('button');button.type='button';button.dataset.target=id;
      button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[icon]+'"/></svg><span>'+label+'</span>';
-     if($(id)?.classList.contains('active'))button.setAttribute('aria-current','page');
+     if(role==='SCHOOL_ADMIN' && window.DashboardIcons){
+      const mark={home:'grid',users:'users',check:'clipboard-check',more:'menu'}[icon];
+      button.replaceChild(document.createRange().createContextualFragment(window.DashboardIcons.html(mark)),button.firstChild);
+     }
+     if(active(id))button.setAttribute('aria-current','page');
      button.addEventListener('click',()=>{if(id==='sidebarToggle'||allowed(id))$(id)?.click();});
      dock.append(button);
     }
    }
    const dashboard=$('dashboardView'),scanner=$('studentScannerPanel'),students=$('studentsView');
-   dock.hidden=role==='GATE_KEEPER'?(!students||students.hidden||!scanner||!scanner.hidden):(!dashboard||dashboard.hidden);
+   dock.hidden=role==='SCHOOL_ADMIN'?false:role==='GATE_KEEPER'?(!students||students.hidden||!scanner||!scanner.hidden):(!dashboard||dashboard.hidden);
   }
   refresh();
   if(!dock.dataset.observed){
    dock.dataset.observed='true';
    const observer=new MutationObserver(refresh);
    const nav=layout.querySelector('.side-nav');
+   if(role==='SCHOOL_ADMIN')observer.observe(layout,{attributes:true,attributeFilter:['data-school-admin-view']});
    if(nav)observer.observe(nav,{attributes:true,attributeFilter:['hidden','class'],childList:true,subtree:true});
    for(const id of ['dashboardView','studentsView','studentScannerPanel'])if($(id))observer.observe($(id),{attributes:true,attributeFilter:['hidden']});
   }

@@ -1,0 +1,497 @@
+@media screen {
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] {
+    --admin-canvas: #eef3f7;
+    --admin-paper: #fff;
+    --admin-tint: #f3f7fa;
+    --admin-ink: #10233e;
+    --admin-copy: #4f6478;
+    --admin-accent: #116d79;
+    --admin-accent-ink: #105865;
+    --admin-soft: #dfefef;
+    --admin-line: #dce6ec;
+    --admin-navy: #102744;
+    --admin-shadow: 0 8px 24px #1c3b5410;
+    --admin-finalized: #198572;
+    --admin-review: #bc6819;
+    --admin-upcoming: #397bc0;
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"][data-school-admin-brand="default"] {
+    --ap-nav: color-mix(in srgb, var(--admin-navy), var(--brand, #2460a0) 17%);
+    --ap-nav-ink: #e6f2fc;
+  }
+  html[data-ui-theme="dark"] .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] {
+    --admin-canvas: #101b2b;
+    --admin-paper: #17273b;
+    --admin-tint: #1d3046;
+    --admin-ink: #f2f7fc;
+    --admin-copy: #b5c8d9;
+    --admin-accent: #84dbd2;
+    --admin-accent-ink: #b1ebe8;
+    --admin-soft: #24404c;
+    --admin-line: #33495e;
+    --admin-shadow: 0 8px 24px #09142748;
+    --admin-finalized: #50b59e;
+    --admin-review: #e1a453;
+    --admin-upcoming: #7bb4e9;
+  }
+
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] .main-area {
+    background: var(--admin-canvas);
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] .content-wrap {
+    max-width: 1500px;
+    padding-inline: clamp(12px, 2.3vw, 30px);
+  }
+  html body.portal-page .portal-layout[data-attendigo-role="SCHOOL_ADMIN"][data-school-admin-brand="default"] #sidebar#sidebar.sidebar {
+    background: linear-gradient(165deg, #102744, #102b48 62%, #133b4a) !important;
+    border-color: #2d4c60;
+  }
+  html body.portal-page .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #sidebar#sidebar .side-nav .nav-item.active:not([hidden]) {
+    border-radius: 9px !important;
+    box-shadow: inset 3px 0 #75d1c0 !important;
+  }
+  html body.portal-page .portal-layout[data-attendigo-role="SCHOOL_ADMIN"]:not(.sidebar-collapsed)
+    #sidebar#sidebar.sidebar .side-nav .nav-item.active:not([hidden]) {
+    border-radius: 10px 0 0 10px !important;
+  }
+  html body.portal-page .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #sidebar#sidebar .nav-item.active::before,
+  html body.portal-page .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #sidebar#sidebar .nav-item.active::after {
+    display: none !important;
+  }
+
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"][data-school-admin-view] :is(.content-wrap > .school-heading, #schoolWorkspace > .view-heading, #axStaffDashboardIntro),
+  .portal-layout[data-school-admin-view="academic"] #academicAdminWorkspace > .page-heading {
+    display: none !important;
+  }
+  .admin-module-header[hidden], .admin-module-links[hidden] { display: none; }
+  .admin-module-header {
+    margin-bottom: 17px;
+    overflow: hidden;
+    border: 1px solid var(--admin-line);
+    border-radius: 20px;
+    background: var(--admin-paper);
+    box-shadow: var(--admin-shadow);
+  }
+  .admin-module-heading {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 14px;
+    padding: clamp(15px, 2.4vw, 26px);
+    background: radial-gradient(ellipse at top right, var(--admin-soft), transparent 58%);
+  }
+  .admin-module-icon {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    aspect-ratio: 1;
+    border-radius: 14px;
+    background: var(--admin-soft);
+    color: var(--admin-accent-ink);
+  }
+  .admin-module-icon .ui-icon { width: 23px; height: 23px; }
+  .admin-module-copy h1, .admin-operations-hero h2 {
+    margin: 3px 0 5px;
+    font-size: clamp(24px, 3.3vw, 39px);
+    line-height: 1.08;
+    letter-spacing: -.045em;
+    text-wrap: balance;
+  }
+  .admin-module-copy h1 { color: var(--admin-ink); }
+  .admin-module-copy p { margin: 0; color: var(--admin-copy); font-size: 13px; }
+  #adminModuleGroup { color: var(--admin-accent-ink); font-weight: 750; }
+  .admin-module-links {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    padding: 8px clamp(12px, 2vw, 24px) 10px;
+    border-top: 1px solid var(--admin-line);
+  }
+  .admin-module-links a {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    min-height: 38px;
+    padding: 5px 11px;
+    border-radius: 8px;
+    color: var(--admin-copy);
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .admin-module-links a:hover, .admin-module-links a[aria-current="page"] {
+    background: var(--admin-soft);
+    color: var(--admin-accent-ink);
+  }
+  .admin-module-links a[aria-current="page"] { box-shadow: inset 0 -2px var(--admin-accent); }
+  .admin-module-refresh { min-width: 42px; padding-inline: 8px; }
+
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #dashboardView #adminDashboardCard.admin-operations:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 14px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .admin-operations-hero {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+    min-height: clamp(135px, 15vw, 198px);
+    padding: clamp(17px, 3vw, 34px);
+    border-radius: 22px;
+    color: #fff;
+    background: linear-gradient(92deg, #0e2745 5%, #0e2745ec 36%, #102c4c48 100%),
+      url("/assets/admin-campus.webp?v=1") center 54% / cover #102744;
+    box-shadow: 0 12px 28px #0f2e4440;
+  }
+  .admin-hero-copy { min-width: 0; }
+  .admin-operations-hero h2 { color: #fff; }
+  .admin-hero-school, .admin-operations-hero .admin-operations-date {
+    margin: 0;
+    color: #d8eeff;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .admin-hero-school { font-weight: 725; }
+  .admin-operations-hero #adminOperationsRefresh {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    align-self: start;
+    flex: 0 0 auto;
+    color: #fff;
+    border-color: #d3efef85;
+    background: #d2f1f123;
+  }
+  .admin-operations-hero #adminOperationsRefresh .ui-icon { color: inherit; stroke: currentColor !important; }
+  .admin-operations-hero #adminOperationsRefresh:hover { background: #d2f1f13d; }
+  .admin-operations-hero #adminOperationsRefresh:focus-visible { outline-color: #fff; }
+  .admin-workspace-shortcuts {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .admin-workspace-shortcuts a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 8px;
+    border: 1px solid var(--admin-line);
+    border-radius: 11px;
+    color: var(--admin-ink);
+    background: var(--admin-paper);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 740;
+  }
+  .admin-workspace-shortcuts a:hover { background: var(--admin-soft); }
+  .admin-workspace-shortcuts .ui-icon { color: var(--admin-accent-ink); width: 16px; height: 16px; }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #adminDashboardCard :is(.admin-operations-section, .admin-operations-enrollment) {
+    padding: clamp(13px, 2vw, 22px);
+    min-width: 0;
+    border: 1px solid var(--admin-line);
+    border-radius: 19px;
+    background: var(--admin-paper);
+    box-shadow: var(--admin-shadow);
+    color: var(--admin-ink);
+  }
+  .admin-register-heading, .admin-queue-heading {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .admin-register-heading h3, .admin-queue-heading h3 {
+    margin: 0;
+    font-size: clamp(18px, 2vw, 23px);
+    letter-spacing: -.025em;
+  }
+  .admin-register-heading p { margin: 4px 0 0; color: var(--admin-copy); font-size: 13px; }
+  #adminDashboardCard .admin-register-all {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: 4px;
+    min-height: 36px;
+    padding: 5px 8px;
+    font-size: 12px;
+    border: 0;
+    color: var(--admin-accent-ink);
+    background: var(--admin-soft);
+  }
+  .admin-register-all .ui-icon { width: 14px; height: 14px; }
+  .admin-register-chart {
+    display: grid;
+    grid-template-columns: minmax(106px, 145px) minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    margin-top: 7px;
+  }
+  .admin-register-donut {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    aspect-ratio: 1;
+    border: 0;
+    border-radius: 50%;
+    background: conic-gradient(
+      var(--admin-finalized) 0 var(--register-finalized, 0%),
+      var(--admin-review) var(--register-finalized, 0%) calc(var(--register-finalized, 0%) + var(--register-pending, 0%)),
+      var(--admin-upcoming) 0 100%
+    );
+    padding: clamp(9px, 1.4vw, 15px);
+  }
+  .admin-chart-empty .admin-register-donut {
+    background: repeating-linear-gradient(135deg, var(--admin-tint) 0 6px, var(--admin-line) 6px 9px);
+  }
+  .admin-register-total {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    min-width: 0;
+    gap: 3px;
+    border-radius: 50%;
+    text-align: center;
+    background: var(--admin-paper);
+  }
+  .admin-register-total strong { font-size: clamp(24px, 3vw, 38px); letter-spacing: -.06em; line-height: 1.1; }
+  .admin-chart-empty .admin-register-total strong { font-size: 13px; letter-spacing: 0; }
+  .admin-register-total span { font-size: 11px; color: var(--admin-copy); }
+  .admin-register-legend { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  #adminDashboardCard .admin-register-legend a {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 7px;
+    min-height: 38px;
+    padding: 5px 8px;
+    background: var(--admin-tint);
+    border: 0;
+    font-size: 13px;
+    line-height: 1.25;
+    color: var(--admin-ink);
+  }
+  #adminDashboardCard .admin-register-legend strong { font-size: 14px; }
+  .admin-register-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--admin-finalized); }
+  [data-register-status="pending"] .admin-register-dot { background: var(--admin-review); }
+  [data-register-status="upcoming"] .admin-register-dot { background: var(--admin-upcoming); }
+
+  .admin-queue-filter { display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 9px; background: var(--admin-tint); }
+  .admin-queue-filter button {
+    min-height: 30px;
+    min-width: 40px;
+    border: 0;
+    border-radius: 6px;
+    padding: 4px 7px;
+    background: transparent;
+    color: var(--admin-copy);
+    font-weight: 720;
+    font-size: 12px;
+  }
+  .admin-queue-filter [aria-pressed="true"] { background: var(--admin-soft); color: var(--admin-accent-ink); }
+  #adminDashboardCard .admin-operations-attention { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  #adminDashboardCard .admin-operations-attention > a {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px 9px;
+    align-items: center;
+    padding: 10px 5px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+  }
+  #adminDashboardCard .admin-operations-attention > a[hidden] { display: none; }
+  #adminDashboardCard .admin-operations-attention > a + a { border-top: 1px solid var(--admin-line); }
+  #adminDashboardCard .admin-operations-attention > a > strong {
+    max-width: 7rem;
+    padding: 2px 7px;
+    border-radius: 7px;
+    background: var(--admin-tint);
+    color: var(--admin-copy);
+    text-align: end;
+    font-size: 13px;
+    overflow-wrap: normal;
+  }
+  #adminDashboardCard .admin-operations-attention > a[data-has-open-items="true"] > strong {
+    background: color-mix(in srgb, var(--admin-review) 17%, var(--admin-paper));
+    color: var(--admin-ink);
+  }
+  #adminDashboardCard .admin-operations-attention > a > small {
+    grid-column: 1 / -1;
+    padding-inline-start: 35px;
+    color: var(--admin-copy);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  #adminReviewEmpty { padding: 11px; border-radius: 8px; background: var(--admin-tint); }
+  #adminDashboardCard .admin-operations-label { gap: 7px; font-size: 13px; line-height: 1.3; }
+  #adminDashboardCard .admin-operations-icon { flex-basis: 28px; height: 28px; background: var(--admin-soft); color: var(--admin-accent-ink); }
+  #adminDashboardCard .admin-operations-icon .ui-icon { width: 17px; height: 17px; }
+  #adminDashboardCard .admin-operations-enrollment { grid-column: 1; }
+  #adminDashboardCard .admin-operations-enrollment > a { background: transparent; border: 0; padding: 0; }
+  #adminDashboardCard .admin-operations-item:hover { background: var(--admin-soft); outline: none; }
+  #adminDashboardCard .admin-operations-item:focus-visible,
+  .admin-module-links a:focus-visible,
+  .admin-workspace-shortcuts a:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: -2px; }
+
+  /* Module interiors use the same visual hierarchy, including native tabs and forms. */
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] :is(#schoolWorkspace, #academicAdminWorkspace) .view-panel { scroll-margin-top: 90px; }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] :is(#schoolWorkspace, #academicAdminWorkspace) :is(.section-card, .parent-card, .academic-admin-card, .surface-card:not(#adminDashboardCard)) {
+    border: 1px solid var(--admin-line);
+    background-color: var(--admin-paper);
+    color: var(--admin-ink);
+    border-radius: 17px;
+    box-shadow: var(--admin-shadow);
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] :is(#schoolWorkspace, #academicAdminWorkspace) :is(.section-toolbar h3, .parent-card h2, .page-heading h2) {
+    color: var(--admin-ink);
+    font-size: clamp(16px, 2vw, 21px);
+    letter-spacing: -.022em;
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] :is(#schoolWorkspace, #academicAdminWorkspace) :is(.section-toolbar p, .parent-card > p, .field-hint) {
+    color: var(--admin-copy);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] :is(#schoolWorkspace, #academicAdminWorkspace) :is(.primary-button, .outline-button) {
+    border-radius: 9px;
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] :is(#schoolWorkspace, #academicAdminWorkspace) .primary-button:not(:disabled) {
+    background: #165873;
+    border-color: #165873;
+    color: #fff;
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] :is(#schoolWorkspace, #academicAdminWorkspace) :is(.inline-form, .student-roster-tools, .academic-admin-form, .academic-enrollment-form) {
+    border: 1px solid var(--admin-line);
+    border-radius: 12px;
+    background: var(--admin-tint);
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] :is(#schoolWorkspace, #academicAdminWorkspace) .table-scroll {
+    border: 1px solid var(--admin-line);
+    border-radius: 12px;
+    background: var(--admin-paper);
+    scrollbar-width: thin;
+    scrollbar-color: var(--admin-copy) transparent;
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] :is(#schoolWorkspace, #academicAdminWorkspace) .table-scroll thead th {
+    background: var(--admin-soft);
+    color: var(--admin-ink);
+    font-size: 12px;
+    border-color: var(--admin-line);
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] :is(#schoolWorkspace, #academicAdminWorkspace) .table-scroll tbody td {
+    border-color: var(--admin-line);
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] :is(#schoolWorkspace, #academicAdminWorkspace) .table-scroll tbody tr:nth-child(even) {
+    background-color: var(--admin-tint);
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] :is(#schoolWorkspace, #academicAdminWorkspace) .table-scroll tbody tr:is(:hover, :focus-within) {
+    background-color: var(--admin-soft);
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] :is(#classQrMonitorView, #cloudSyncView, #form48ReportsView) :is(.stats-grid > *, .cloud-sync-metrics > *, .cqm-metrics > *) {
+    border-radius: 14px;
+    border-color: var(--admin-line);
+    background-color: var(--admin-paper);
+    box-shadow: var(--admin-shadow);
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #parentsView .parent-native {
+    padding: 0;
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #parentsView .parent-head {
+    padding: 13px;
+    border-radius: 14px;
+    background: var(--admin-tint);
+    border: 1px solid var(--admin-line);
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #academicAdminWorkspace .scope-note {
+    border-radius: 10px;
+    background: var(--admin-soft);
+    color: var(--admin-ink);
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #studentWorkspaceTabs {
+    display: none !important;
+  }
+  #specialProgramReviewPanel:has(#specialProgramBatchReviewList > p.field-hint:only-child):has(#specialProgramReviewList > p.field-hint:only-child)
+    :is(.special-program-review-heading, #specialProgramBatchReviewList, #specialProgramReviewList) {
+    display: none;
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #classQrMonitorView .class-qr-monitor-stats > article {
+    border-top: 3px solid var(--admin-accent);
+    background: var(--admin-paper);
+    box-shadow: var(--admin-shadow);
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] .user-directory-results > * {
+    border-inline-start: 3px solid var(--admin-line);
+  }
+  #adminApprovalSidebarPanel:not([hidden]) {
+    border-top: 3px solid var(--admin-accent);
+  }
+}
+@media screen and (min-width: 1031px) {
+  #adminDashboardCard .admin-operations-section[aria-labelledby="adminFollowupHeading"] {
+    grid-column: 2;
+    grid-row: 3 / span 2;
+  }
+}
+@media screen and (max-width: 1030px) {
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #dashboardView #adminDashboardCard.admin-operations:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media screen and (max-width: 680px) {
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] .topbar .breadcrumbs { display: none !important; }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] .content-wrap { padding-top: 12px; }
+  .admin-operations-hero {
+    align-items: start;
+    min-height: 139px;
+    background-position: 68% 50%;
+    border-radius: 17px;
+  }
+  .admin-operations-hero #adminOperationsRefresh { justify-content: center; width: 38px; min-height: 38px; padding-inline: 0; }
+  .admin-operations-hero .admin-refresh-label { display: none; }
+  .admin-workspace-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .admin-workspace-shortcuts a { justify-content: flex-start; min-height: 42px; }
+  .admin-register-chart { grid-template-columns: minmax(91px, 115px) minmax(0, 1fr); gap: 10px; }
+  .admin-module-header { margin-bottom: 12px; border-radius: 15px; }
+  .admin-module-heading { gap: 9px; padding: 12px; }
+  .admin-module-icon { width: 35px; border-radius: 9px; }
+  .admin-module-icon .ui-icon { width: 18px; height: 18px; }
+  .admin-module-copy h1 { text-wrap: normal; }
+  .admin-module-copy p { font-size: 12px; }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] .user-directory-search {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px;
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] .user-directory-search > :is(label:first-child, button) { grid-column: 1 / -1; }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #studentManagementHeader .toolbar-actions > button { min-height: 40px; }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #studentsView .student-filter-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #studentsView .student-name-filter { grid-column: 1 / -1; }
+
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #axSignatureDock:not([hidden]) {
+    bottom: max(0px, env(safe-area-inset-bottom, 0px));
+    width: 100%;
+    max-width: none;
+    padding: 5px 10px;
+    border: 0;
+    border-top: 1px solid var(--admin-line);
+    border-radius: 15px 15px 0 0;
+    background: var(--admin-paper);
+    box-shadow: 0 -6px 24px #10274420;
+  }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #axSignatureDock button { color: var(--admin-copy); min-height: 46px; }
+  .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #axSignatureDock button[aria-current="page"] { background: var(--admin-soft); color: var(--admin-accent-ink); }
+}

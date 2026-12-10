@@ -25,6 +25,7 @@ Use this checklist for the original Enterprise Readiness and Production Assuranc
 - The reviewed Help catalog now includes Classroom Toolkit, Timer & Stopwatch, Quick Group Maker, Smart Recitation Picker, staff password changes and Attendance Sync Center troubleshooting. The generic navigation article was replaced by the current role's workspace guide. The timer, groups and picker fingerprint their own controls.
 - The disposable 12-connection Lunch QR baseline recorded p95 of 459–496 ms at 100 redemptions, 2,250–2,965 ms at 500, and 3,758–5,465 ms at 1,000. Two trials of a combined authorization, duplicate and settings read still exceeded the target at 500 and 1,000, with inconsistent tail latency. All valid redemptions were verified once. The change was discarded.
 - The designated production and staging Render web services now require explicit Supabase mode. The source audit preserves local and demo PostgreSQL utilities. Active Render worker, job and secret bindings and the legacy database archive remain an operator dependency.
+- Production revision `9066ac03` adds the redesigned School Administrator workspace. The candidate integrates the dashboard, module navigation, school branding and SMS presentation. The service worker caches the merged portal, keeps the current offline and Help dependencies, and includes the new School Admin assets. Older cached portal HTML tolerates the absence of the new module chrome.
 
 ## Baseline and status
 
