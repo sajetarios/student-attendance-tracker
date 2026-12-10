@@ -20,6 +20,18 @@ const required = ['DATABASE_URL', 'ATTENDIGO_BACKUP_KEY_BASE64',
 const identifier = value => '"' + value.replaceAll('"', '""') + '"';
 const digest = rows => createHash('sha256').update(JSON.stringify(rows)).digest('hex');
 
+function normalizeConstraint({ kind, definition, ...identity }) {
+  // PostgreSQL reparses CHECK expressions on restore. For these literal-only
+  // varchar arrays it distributes the cast to text across the array elements.
+  if (kind === 'c') {
+    definition = definition.replace(
+      /ARRAY\[('[A-Z0-9_]+'::character varying(?:, '[A-Z0-9_]+'::character varying)*)\]::text\[\]/g,
+      (_, items) => 'ARRAY[' + items.split(', ').map(item => item + '::text').join(', ') + ']'
+    );
+  }
+  return { ...identity, kind, definition };
+}
+
 async function withReadOnlySnapshot(url, ssl, read) {
   const client = new Client({
     connectionString: url,
@@ -53,11 +65,12 @@ async function measure(client) {
     const rows = quotedTargets.length ? (await client.query(quotedTargets.map((table,index) =>
       'SELECT ' + index + ' AS ordinal, count(*)::text AS count FROM ' + table).join(' UNION ALL ') + ' ORDER BY ordinal')).rows : [];
     const constraints = (await client.query(`
-      SELECT n.nspname,c.relname,k.conname,pg_catalog.pg_get_constraintdef(k.oid) AS definition
+      SELECT n.nspname,c.relname,k.conname,k.contype AS kind,k.convalidated,k.conenforced,
+        pg_catalog.pg_get_constraintdef(k.oid, true) AS definition
       FROM pg_catalog.pg_constraint k JOIN pg_catalog.pg_class c ON c.oid=k.conrelid
       JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
       WHERE n.nspname <> 'information_schema' AND n.nspname !~ '^pg_'
-      ORDER BY n.nspname COLLATE "C",c.relname COLLATE "C",k.conname COLLATE "C"`)).rows;
+      ORDER BY n.nspname COLLATE "C",c.relname COLLATE "C",k.conname COLLATE "C",k.contype`)).rows.map(normalizeConstraint);
     const migrations = (await client.query('SELECT migration_name,checksum FROM public.schema_migrations ORDER BY migration_name COLLATE "C"')).rows;
     let sf2 = { stored: 0, invalid: 0 };
     const sf2FileColumns = (await client.query(`SELECT column_name FROM information_schema.columns

@@ -138,3 +138,8 @@ jobs:
           export ATTENDIGO_BACKUP_SIGNED_PUT_URL="${ATTENDIGO_BACKUP_RUN_PUT_URL:-$ATTENDIGO_BACKUP_SIGNED_PUT_URL}"
           export ATTENDIGO_BACKUP_SIGNED_GET_URL="${ATTENDIGO_BACKUP_RUN_GET_URL:-$ATTENDIGO_BACKUP_SIGNED_GET_URL}"
           node scripts/verify-legacy-render-archive.cjs
+
+      - name: Reconcile restored historical records with Supabase (read only)
+        env:
+          SUPABASE_DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
+        run: node scripts/reconcile-legacy-render-archive.cjs
