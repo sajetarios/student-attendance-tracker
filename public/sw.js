@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v589-role-guide-navigation";
+const CACHE = "attendigo-v590-batch-release-assurance";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.

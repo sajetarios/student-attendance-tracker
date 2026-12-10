@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { database } = require('./helpers/database-safety-fixture');
-const { runMigrations, readMigrationSet, validateHistory, withMigrationLock, stripTransactionWrappers, OPTIONAL_DEMO_MIGRATIONS } = require('../scripts/migrate');
+const { runMigrations, readMigrationSet, validateHistory, inspectMigrationHistory, withMigrationLock, stripTransactionWrappers, OPTIONAL_DEMO_MIGRATIONS } = require('../scripts/migrate');
 const { adoptExistingTestDatabase, BASELINE_MIGRATIONS } = require('../scripts/adopt-existing-test-db');
 const legacy = require('../scripts/legacy-migration-ledger.json');
 const quiet = { log() {} };
@@ -68,8 +68,18 @@ integration('legacy compatibility preserves ledger bytes; unknown, modified, and
   await rejectsWithoutWrites(/Checksum mismatch for legacy/, { strictLedger: true });
   await pool.query('UPDATE schema_migrations SET checksum=$2 WHERE migration_name=$1', [legacy.entries[0].migration_name, legacy.entries[0].checksum]);
   await pool.query("INSERT INTO schema_migrations(migration_name,checksum) VALUES('999_future.sql','unknown')");
+  await pool.query('INSERT INTO schema_migrations(migration_name,checksum) VALUES($1,$2)', ['997_renumbered.sql', files[0].hash]);
+  const stagedHistory = (await pool.query('SELECT * FROM schema_migrations ORDER BY migration_name')).rows;
+  const report = await inspectMigrationHistory(pool);
+  assert.equal(report.valid, false);
+  assert.deepEqual(report.unregistered, [
+    {name:'997_renumbered.sql', checksum:files[0].hash, identicalFiles:[files[0].name]},
+    {name:'999_future.sql', checksum:'unknown', identicalFiles:[]}
+  ]);
+  assert.deepEqual((await pool.query('SELECT * FROM schema_migrations ORDER BY migration_name')).rows, stagedHistory);
   await rejectsWithoutWrites(/unknown migration/, { strictLedger: true });
-  await pool.query("DELETE FROM schema_migrations WHERE migration_name='999_future.sql'");
+  await pool.query("DELETE FROM schema_migrations WHERE migration_name IN ('997_renumbered.sql','999_future.sql')");
+  assert.deepEqual(await inspectMigrationHistory(pool), {valid:true,pending:[],unregistered:[]});
   await pool.query('UPDATE schema_migrations SET checksum=$1 WHERE migration_name=$2', ['tampered', last.name]);
   await rejectsWithoutWrites(new RegExp('Checksum mismatch for ' + last.name.slice(0, 3)));
   await pool.query('UPDATE schema_migrations SET checksum=$1 WHERE migration_name=$2', [last.hash, last.name]);

@@ -68,7 +68,10 @@ async function main() {
   if (!schoolCode || !rawAccounts) {
     throw new Error('STAGING_SCHOOL_CODE and STAGING_ACCOUNTS_JSON are required (never hardcode staging credentials in source).');
   }
-  const accounts = validateAccounts(JSON.parse(rawAccounts));
+  let parsedAccounts;
+  try { parsedAccounts = JSON.parse(rawAccounts); }
+  catch { throw Error('STAGING_ACCOUNTS_JSON must contain valid JSON.'); }
+  const accounts = validateAccounts(parsedAccounts);
 
   let playwright;
   try { playwright = require('playwright'); }
@@ -114,6 +117,7 @@ async function main() {
         const page = await context.newPage();
         phase = 'sign-in';
         await page.goto(origin + '/portal-login.html' + (platform ? '?mode=platform' : ''), { waitUntil: 'domcontentloaded', timeout: 60000 });
+        assert.ok(new URL(page.url()).origin === origin, 'Staging sign-in must stay on the configured origin');
         await page.locator('#signInButton:not([disabled])').waitFor({ state: 'visible', timeout: 20000 });
         assert.equal(await page.locator('#loginFactorGroup').isVisible(), false, 'Second-factor entry is hidden before a verified challenge');
         if (role === 'STUDENT') await page.click('#studentMode');
@@ -309,7 +313,8 @@ async function main() {
         assert.equal(await lockedPage.locator('#offline-authorized-workspace').isVisible(), false, role + ' must fail closed offline after sign-out');
         verifiedRoles.push(role);
       } catch (error) {
-        const scrubbed = error.message.replaceAll(acct.password, '[password]').replaceAll(acct.username, '[account]');
+        const scrubbed = phase === 'sign-in' ? 'Sign-in could not be verified.' :
+          error.message.replaceAll(acct.password, '[password]').replaceAll(acct.username, '[account]').replaceAll(schoolCode, '[school]');
         throw new Error(`${role} ${phase}: ${scrubbed}`);
       } finally {
         await context.close();

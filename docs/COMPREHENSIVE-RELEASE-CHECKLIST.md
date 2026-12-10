@@ -4,6 +4,12 @@ Use this checklist for the original Enterprise Readiness and Production Assuranc
 
 ## Provider and release verification on 10 December 2026 (UTC)
 
+The staged migration command now has a strict read-only `--check` mode. It inventories all unregistered entries and identifies candidate filename matches by content hash in a single database snapshot. The release continues to require approval of the historical lineage before applying migration 125 to staging.
+
+The staging workflow runs the hosted eight-role acceptance procedure after the public smoke passes. It uses staging environment secrets and binds its authenticated results to the staging commit SHA, active pool provider and deployed migration evidence.
+
+Two alternating isolated trials at each pool size measured reconnect p95 at 621–819 ms with four connections and 709–819 ms with eight. The Lunch QR p95 at 500 scans was 3.94–4.64 s with four connections and 2.79–3.26 s with eight. At 1,000 scans it exceeded five seconds in all four trials. Each acceptance preserved its event, redemption and audit counts. The candidate retains the existing pool configuration and the 500 ms gate stays open.
+
 | Gate | Evidence | Remaining proof |
 | --- | --- | --- |
 | P0 legacy Render recovery | Render reports `student-tracker-db` available on Free PostgreSQL 18.7, expiring 11 December at 07:56:48 UTC (15:56:48 Manila). A read-only query observed 92 public tables, a migration ledger, about 20.6 MB of database storage and zero other clients at the time of sampling. The workspace lists two web services and one static preview, with no separate Render workers, cron services, Workflows or Blueprints. | Archive and restore remain open. The Render tool provides read-only queries. An owner-controlled connection and an approved archive destination and key are required for the separate PostgreSQL 18 export. Review linked environment groups, the pre-cutover staging `DATABASE_URL`, and external invocations of direct-database maintenance scripts. |

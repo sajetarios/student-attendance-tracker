@@ -727,6 +727,15 @@ test('authenticated staging simulator fails closed on missing, duplicate, unexpe
   assert.throws(() => validateAccounts([...accounts.slice(0, 7), accounts[0]]), /exactly once/);
   assert.throws(() => validateAccounts([...accounts.slice(0, 7), {...accounts[7], role: 'DEVICE'}]), /exactly once/);
   assert.throws(() => validateAccounts(accounts.map((a,i) => i===0 ? {...a,password:''} : a)), /requires credentials/);
+  const marker = 'malformed-synthetic-secret';
+  const run = require('node:child_process').spawnSync(process.execPath, ['scripts/verify-staging-authenticated-offline.cjs'], {
+    env: {...process.env, STAGING_ORIGIN:'https://attendigo-staging.onrender.com', STAGING_DEPLOYMENT_SHA:'a'.repeat(40),
+      STAGING_SCHOOL_CODE:'SYNTHETIC', STAGING_ACCOUNTS_JSON:marker},
+    encoding:'utf8', timeout:5000
+  });
+  assert.equal(run.status,1);
+  assert.match(run.stderr,/must contain valid JSON/);
+  assert.ok(!(run.stdout+run.stderr).includes(marker));
 });
 
 test('interrupted WebKit IDB transactions recover automatically without false Device storage unavailable on cold reopen', async () => {

@@ -1,4 +1,6 @@
 # AttendiGo authoritative architecture registry
+
+The staging acceptance workflow uses the existing online sign-in and read-only reliability APIs for each authorized fixture role. Dedicated staging credentials come from the GitHub staging environment. The runner confirms the live revision, Supabase provider, and migration evidence, then exercises the existing signed leases, encrypted snapshots and sign-out revocation. The migration history check reads the existing ledger and never applies or adopts a migration.
 Baseline inspected: production commit de366f913085f5fbd954a3012595a4dd9815c4fd (2026-12-05). Reinspect current code before edits; update this registry when ownership changes. The following supplemental inventory is a source review, not a certification of all workflows.
 
 | Domain | Existing authoritative records / implementation |
