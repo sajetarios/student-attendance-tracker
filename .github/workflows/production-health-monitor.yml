@@ -1,8 +1,16 @@
 name: Production live health & security monitor
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/production-health-monitor.yml
+      - scripts/check-production-health.js
+      - tests/production-health-monitor.test.js
   schedule:
-    - cron: '0 * * * *'
+    # Avoid the top-of-hour scheduling surge; this is still one probe job per hour.
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -21,73 +29,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
           ref: fix/render-login-landing
+          path: production-release
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Check live production health, DB connectivity, SW cache & auth boundaries
+      - name: Check production health, authorization and deployed worker bytes
+        id: production
+        env:
+          ATTENDIGO_RENDER_READ_TOKEN: ${{ secrets.ATTENDIGO_RENDER_READ_TOKEN }}
         run: |
-          node -e '
-            const assert = require("node:assert/strict");
-            const fs = require("node:fs");
-            const origin = "https://attendigo.tech";
-            const expectedCache = fs.readFileSync("public/sw.js", "utf8").match(/const CACHE = "([^"]+)"/)[1];
-            (async () => {
-              const t0 = Date.now();
-              const healthRes = await fetch(origin + "/health", { cache: "no-store", signal: AbortSignal.timeout(30000) });
-              const healthMs = Date.now() - t0;
-              assert.equal(healthRes.status, 200, "/health HTTP status");
-              const health = await healthRes.json();
-              assert.equal(health.ok, true, "/health ok");
-              assert.equal(health.database, "reachable", "/health database reachable");
+          release_commit=$(git -C production-release rev-parse HEAD)
+          node scripts/check-production-health.js production-release/public/sw.js "$release_commit"
 
-              const reachRes = await fetch(origin + "/api/offline/reachability", { cache: "no-store", signal: AbortSignal.timeout(20000) });
-              assert.equal(reachRes.status, 200, "/api/offline/reachability HTTP status");
-              const reach = await reachRes.json();
-              assert.equal(reach.ok, true);
-              assert.equal(reach.dbAvailable, true);
-              assert.equal(reach.offlineSigningConfigured, true);
-
-              // Security headers on HTTPS production
-              assert.ok(reachRes.headers.get("strict-transport-security"), "HSTS header required");
-              assert.equal(reachRes.headers.get("x-frame-options"), "DENY");
-              assert.equal(reachRes.headers.get("x-content-type-options"), "nosniff");
-
-              const swRes = await fetch(origin + "/sw.js?monitor=" + Date.now(), { cache: "no-store", signal: AbortSignal.timeout(20000) });
-              assert.equal(swRes.status, 200);
-              const swText = await swRes.text();
-              const observedCache = (swText.match(/const CACHE = "([^"]+)"/) || [])[1] || "none";
-              assert.equal(observedCache, expectedCache, "Live SW cache mismatch");
-
-              for (const [method, endpoint] of [
-                ["GET", "/api/auth/me"],
-                ["GET", "/api/school/entitlements"],
-                ["GET", "/api/students"],
-                ["GET", "/api/offline/snapshot"],
-                ["POST", "/api/auth/offline-lease"]
-              ]) {
-                const r = await fetch(origin + endpoint, {
-                  method,
-                  cache: "no-store",
-                  headers: method === "POST" ? { "Content-Type": "application/json" } : {},
-                  body: method === "POST" ? "{}" : undefined,
-                  signal: AbortSignal.timeout(15000)
-                });
-                assert.equal(r.status, 401, "Unauthenticated " + method + " " + endpoint + " must return 401");
-              }
-
-              console.log(JSON.stringify({
-                status: "HEALTHY",
-                origin,
-                healthMs,
-                observedCache,
-                dbAvailable: reach.dbAvailable,
-                offlineSigningConfigured: reach.offlineSigningConfigured,
-                hsts: true,
-                authBoundariesVerified: 5
-              }));
-            })().catch(err => { console.error(err); process.exit(1); });
-          '
+      - name: Record verified rollout still in progress
+        if: steps.production.outputs.release_status == 'DEPLOYMENT_IN_PROGRESS'
+        run: |
+          echo "::notice::Render still reports the expected deployment in progress. All completed health and authorization probes passed."
+          echo "Render reports the exact deployment still in progress. The health alert status awaits worker parity." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Open or update actionable ops-alert issue on failure
         if: failure()
@@ -116,7 +79,7 @@ jobs:
             }
 
       - name: Auto-resolve open production health alert on recovery
-        if: success()
+        if: success() && steps.production.outputs.release_status == 'HEALTHY'
         uses: actions/github-script@v7
         with:
           script: |
