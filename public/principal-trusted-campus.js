@@ -32,7 +32,16 @@
  });
  updatePreview();
  async function request(path='/campuses',body){const r=await fetch(base+path,{credentials:'same-origin',cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.error||'Request failed.');return data;}
- async function refresh(){const data=await request();list.replaceChildren();if(!data.campuses?.length)list.textContent='No trusted campus registered yet.';for(const campus of data.campuses||[]){const row=document.createElement('p');row.textContent=campus.name+' · '+campus.radiusMeters+' m · '+(campus.active?'Active':'Retired');if(campus.active){const button=document.createElement('button');button.type='button';button.className='quiet-button';button.textContent='Retire campus';button.addEventListener('click',async()=>{if(!window.AppDialog?.prompt){status.textContent='Confirmation dialog unavailable. Refresh first.';return;}const reason=await window.AppDialog.prompt('Retirement stops Lunch QR at linked departments. Gatekeeper remains available.','',{title:'Retire trusted campus',inputType:'textarea',required:true,maxLength:500,confirmText:'Retire campus',variant:'danger',validate:v=>v.trim().length>=10||'Enter at least 10 characters.'});if(!reason||reason.trim().length<10)return;button.disabled=true;try{await request('/campuses/retire',{campusId:campus.campusId,reason});status.textContent='Campus retired. Linked departments must use Gatekeeper until authorized relocation.';await refresh();}catch(e){status.textContent=e.message;button.disabled=false;}});row.append(' ',button);}list.append(row);}}
+ async function refresh(){const data=await request();list.replaceChildren();if(!data.campuses?.length)list.textContent='No trusted campus registered yet.';for(const campus of data.campuses||[]){const row=document.createElement('div');
+   row.className='campus-record';
+   const name=document.createElement('strong'),radius=document.createElement('span'),state=document.createElement('span');
+   name.textContent=campus.name;
+   radius.textContent=Number(campus.radiusMeters).toLocaleString('en-PH')+' m radius';
+   radius.className='campus-radius';
+   state.textContent=campus.active?'Active':'Retired';
+   state.className=campus.active?'campus-state active':'campus-state';
+   row.append(name,radius,state);
+   if(campus.active){const button=document.createElement('button');button.type='button';button.className='quiet-button';button.textContent='Retire campus';button.addEventListener('click',async()=>{if(!window.AppDialog?.prompt){status.textContent='Confirmation dialog unavailable. Refresh first.';return;}const reason=await window.AppDialog.prompt('Retirement stops Lunch QR at linked departments. Gatekeeper remains available.','',{title:'Retire trusted campus',inputType:'textarea',required:true,maxLength:500,confirmText:'Retire campus',variant:'danger',validate:v=>v.trim().length>=10||'Enter at least 10 characters.'});if(!reason||reason.trim().length<10)return;button.disabled=true;try{await request('/campuses/retire',{campusId:campus.campusId,reason});status.textContent='Campus retired. Linked departments must use Gatekeeper until authorized relocation.';await refresh();}catch(e){status.textContent=e.message;button.disabled=false;}});row.append(button);}list.append(row);}}
  const relocation=document.getElementById('trustedCampusRelocation');
  async function refreshRelocation(){
   if(!relocation)return;
