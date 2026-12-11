@@ -34,35 +34,55 @@ function submit(origin, scans) {
 function prepareHttpBurst(origin, scans) {
   const agent = new Agent({ keepAlive: false });
   const { hostname, port } = new URL(origin);
-  const prepared = scans.map(scan => {
+  const prepared = scans.map((scan, index) => {
     const payload = Buffer.from(JSON.stringify(redemptionBody(scan)));
-    return { payload, options: {
+    const benchmarkRequestId = process.pid + ':' + index;
+    return { payload, benchmarkRequestId, options: {
       hostname, port, path: api + '/redeem', method: 'POST', agent, timeout: 30000,
       headers: {
         Connection: 'close', Authorization: 'Bearer ' + scan.token,
-        'Content-Type': 'application/json', 'Content-Length': payload.length
+        'Content-Type': 'application/json', 'Content-Length': payload.length,
+        ...(profile ? { 'X-Attendigo-Benchmark-Request-Id': benchmarkRequestId } : {})
       }
     } };
   });
-  function post({ options, payload }) {
-    const startedAt = timestamp();
-    let dispatchMs;
+  function post({ options, payload, benchmarkRequestId }) {
+    const started = performance.now();
+    const startedAt = performance.timeOrigin + started;
+    let dispatchMs, socketConnectMs;
     return new Promise((resolve, reject) => {
       const req = request(options, response => {
-        const responseStartMs = profile ? timestamp() - startedAt : undefined;
+        const responseStartMs = profile ? performance.now() - started : undefined;
         const chunks = [];
         response.on('data', chunk => chunks.push(chunk));
         response.once('error', reject);
         response.once('end', () => {
           try {
             const body = JSON.parse(Buffer.concat(chunks));
-            resolve({ status: response.statusCode, body, startedAt, ms: timestamp() - startedAt, dispatchMs, responseStartMs });
+            const ms = performance.now() - started;
+            let phases;
+            if (profile) {
+              const reportedHandlerMs = Number(response.headers['x-attendigo-benchmark-handler-ms']);
+              if (response.headers['x-attendigo-benchmark-request-id'] !== benchmarkRequestId ||
+                  !Number.isFinite(reportedHandlerMs) || reportedHandlerMs < 0) {
+                throw new Error('Benchmark response is missing its matching server timing');
+              }
+              // Both durations use their own process's monotonic clock. No
+              // subtraction of client and server wall-clock timestamps.
+              phases = { benchmarkRequestId, reportedHandlerMs, outsideHandlerMs: ms - reportedHandlerMs,
+                responseWaitMs: responseStartMs - dispatchMs, responseReadMs: ms - responseStartMs };
+            }
+            resolve({ status: response.statusCode, body, startedAt, ms,
+              dispatchMs, socketConnectMs, responseStartMs, ...phases });
           } catch (error) { reject(error); }
         });
       });
       req.once('error', reject);
       req.once('timeout', () => req.destroy(new Error('Cold request timed out')));
-      if (profile) req.once('finish', () => { dispatchMs = timestamp() - startedAt; });
+      if (profile) {
+        req.once('finish', () => { dispatchMs = performance.now() - started; });
+        req.once('socket', socket => socket.once('connect', () => { socketConnectMs = performance.now() - started; }));
+      }
       req.end(payload);
     });
   }

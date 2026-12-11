@@ -1,6 +1,7 @@
 'use strict';
 
-const { performance } = require('node:perf_hooks');
+const { performance, monitorEventLoopDelay } = require('node:perf_hooks');
+const { availableParallelism, cpus } = require('node:os');
 
 const redemption = '/api/staff-attendance/lunch/redeem';
 const statements = [
@@ -14,8 +15,12 @@ const statements = [
 
 function createLunchProfile(pool, stats) {
   const requests = new WeakMap();
+  const sockets = new WeakMap();
   const observed = new WeakSet();
   let samples;
+  let resourceStart;
+  let firstAcceptedAt;
+  const eventLoopDelay = monitorEventLoopDelay({ resolution: 10 });
 
   function record(sink, name, ms) {
     if (!sink) return;
@@ -60,12 +65,41 @@ function createLunchProfile(pool, stats) {
   };
 
   return {
-    start() { samples = new Map(); },
+    start() {
+      samples = new Map();
+      firstAcceptedAt = undefined;
+      resourceStart = {
+        time: performance.now(), cpu: process.cpuUsage(), usage: process.resourceUsage(),
+        eventLoop: performance.eventLoopUtilization()
+      };
+      eventLoopDelay.reset();
+      eventLoopDelay.enable();
+    },
+    connection(socket) {
+      if (!samples) return;
+      const acceptedAt = performance.now();
+      firstAcceptedAt ??= acceptedAt;
+      sockets.set(socket, acceptedAt);
+      record(samples, 'connectionAcceptSpread', acceptedAt - firstAcceptedAt);
+    },
     request(req, res, next) {
       const sink = samples;
       if (sink && req.path === redemption) {
         const started = performance.now();
         requests.set(req, started);
+        const accepted = sockets.get(req.socket);
+        if (accepted !== undefined) record(sink, 'socketToHandler', started - accepted);
+        // Echo only the synthetic request identifier and a monotonic duration.
+        // These headers exist only in this disposable benchmark middleware.
+        const requestId = req.headers['x-attendigo-benchmark-request-id'];
+        if (typeof requestId === 'string' && /^\d+:\d+$/.test(requestId)) {
+          res.setHeader('X-Attendigo-Benchmark-Request-Id', requestId);
+        }
+        const end = res.end;
+        res.end = function (...args) {
+          if (!res.headersSent) res.setHeader('X-Attendigo-Benchmark-Handler-Ms', performance.now() - started);
+          return end.apply(this, args);
+        };
         res.once('finish', () => record(sink, 'server', performance.now() - started));
       }
       return next();
@@ -86,13 +120,33 @@ function createLunchProfile(pool, stats) {
     finish(results) {
       const snapshot = samples;
       samples = undefined;
-      for (const { dispatchMs, responseStartMs } of results) {
+      eventLoopDelay.disable();
+      for (const { dispatchMs, socketConnectMs, responseStartMs, responseWaitMs, responseReadMs, reportedHandlerMs, outsideHandlerMs } of results) {
         if (dispatchMs !== undefined) record(snapshot, 'httpDispatch', dispatchMs);
+        if (socketConnectMs !== undefined) record(snapshot, 'socketConnect', socketConnectMs);
         if (responseStartMs !== undefined) record(snapshot, 'responseStart', responseStartMs);
+        if (responseWaitMs !== undefined) record(snapshot, 'responseWait', responseWaitMs);
+        if (responseReadMs !== undefined) record(snapshot, 'responseRead', responseReadMs);
+        if (reportedHandlerMs !== undefined) record(snapshot, 'reportedHandler', reportedHandlerMs);
+        if (outsideHandlerMs !== undefined) record(snapshot, 'outsideHandler', outsideHandlerMs);
       }
-      return Object.fromEntries([...snapshot].map(([name, values]) => [name, {
+      const timings = Object.fromEntries([...snapshot].map(([name, values]) => [name, {
         count: values.length, ...stats(values)
       }]));
+      const cpu = process.cpuUsage(resourceStart.cpu);
+      const usage = process.resourceUsage();
+      timings.runtime = {
+        node: process.version, platform: process.platform, arch: process.arch,
+        availableParallelism: availableParallelism(), cpuModels: [...new Set(cpus().map(cpu => cpu.model))],
+        elapsedMs: Math.round(performance.now() - resourceStart.time),
+        serverCpuUserMs: Math.round(cpu.user / 1000), serverCpuSystemMs: Math.round(cpu.system / 1000),
+        voluntaryContextSwitches: usage.voluntaryContextSwitches - resourceStart.usage.voluntaryContextSwitches,
+        involuntaryContextSwitches: usage.involuntaryContextSwitches - resourceStart.usage.involuntaryContextSwitches,
+        eventLoop: performance.eventLoopUtilization(resourceStart.eventLoop),
+        eventLoopDelayP95Ms: Math.round(eventLoopDelay.percentile(95) / 1e6),
+        eventLoopDelayMaxMs: Math.round(eventLoopDelay.max / 1e6)
+      };
+      return timings;
     }
   };
 }

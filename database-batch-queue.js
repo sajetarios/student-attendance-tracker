@@ -1,6 +1,7 @@
 'use strict';
 
 const { performance } = require('node:perf_hooks');
+const { setImmediate: yieldToIO } = require('node:timers/promises');
 const { logSecurityError } = require('./auth-security');
 
 // Only waiting requests share a batch. Distinct members commit together, and
@@ -42,7 +43,12 @@ function createDatabaseBatchQueue({
   async function run(batch) {
     try {
       const replies = await execute(batch.map(entry => entry.request));
-      batch.forEach((entry, index) => entry.resolve(replies[index] || unavailable()));
+      // Bound response continuations so fresh sockets and session reads can
+      // progress between groups. Keep members active until all replies settle.
+      for (let index = 0; index < batch.length; index++) {
+        batch[index].resolve(replies[index] || unavailable());
+        if ((index + 1) % 32 === 0 && index + 1 < batch.length) await yieldToIO();
+      }
     } catch (error) {
       logSecurityError(operation, error);
       batch.forEach(entry => entry.resolve(unavailable()));

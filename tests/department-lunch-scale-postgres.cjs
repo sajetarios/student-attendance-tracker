@@ -75,6 +75,7 @@ async function main(){
  registerStaffLunchRoutes(app,pool,{authenticateSchoolClient:profile?profile.authenticate(authenticateSchoolClient):authenticateSchoolClient,requireSchoolRoles});
  const listen=()=>new Promise((resolve,reject)=>{
   const listener=app.listen(0,'127.0.0.1',listenBacklog,()=>resolve(listener));
+  if(profile)listener.on('connection',profile.connection);
   listener.once('error',reject);
  });
  const close=listener=>new Promise(resolve=>{
