@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v604-native-module-navigation";
+const CACHE = "attendigo-v605-principal-workspace";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -146,6 +146,7 @@ const SHELL = [
   "/attendigo-help-topics.js?v=20",
   "/attendigo-help-guide.js?v=16",
   "/attendigo-help-guide.js?v=17",
+  "/attendigo-help-guide.js?v=18",
   "/platform-help-center.js?v=2",
   "/attendigo-help.css?v=9",
   "/staff-leave-ui.js?v=18",
@@ -268,10 +269,12 @@ const SHELL = [
   "/principal-dashboard.js?v=36",
   "/principal-dashboard.js?v=39",
   "/principal-dashboard.js?v=45",
+  "/principal-dashboard.js?v=46",
   "/principal-trusted-campus.js?v=4",
   "/campus-location-ui.css?v=1",
   "/principal-dashboard.css?v=18",
   "/principal-dashboard.css?v=23",
+  "/principal-dashboard.css?v=24",
   "/school-memo-banner.js?v=9",
   "/school-memo-banner.js?v=14",
   "/school-memo-banner.css?v=9",

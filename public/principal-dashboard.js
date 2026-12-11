@@ -476,7 +476,6 @@
     :'No Official Business requests in '+scopeText+(obSearchQuery?' matching "'+obSearchQuery+'"':'')+'.';
    $('principalObPrevious').disabled=obApprovalOffset===0;$('principalObNext').disabled=!data.hasMore;
    if(!requests.length){
-    host.append(make('div','ob-empty-state',obSearchQuery?'No Official Business requests match your current search. Clear the search filter or choose another status indicator above.':'Nothing to review in this category.'));
     return;
    }
    for(const request of requests){
@@ -1490,23 +1489,6 @@
   const link=document.createElement('a');link.href=url;link.download='attendigo-principal-summary-'+source.schoolDate+'.csv';
   document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),0);
  }
- async function askPrincipalGuide(){
-  const answer=$('principalHelpAnswer'),question=$('principalHelpQuestion').value.trim();
-  if(!question){answer.textContent='Enter a brief Attendigo usage question.';return;}
-  if(/[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{12}\b/.test(question)){
-   answer.textContent='Please remove personal identifiers before asking.';return;
-  }
-  $('principalAskHelp').disabled=true;answer.textContent='Checking the verified Attendigo guide…';
-  try{
-   const r=await fetch('/api/help/ask',{method:'POST',credentials:'same-origin',
-    headers:{'Content-Type':'application/json'},body:JSON.stringify({question})});
-   const data=await r.json().catch(()=>({}));
-   answer.textContent=r.ok?(data.answer||'No verified answer returned.'):(data.error||'AI guidance unavailable. Consult verified metric definitions.');
-  }catch(err){answer.textContent='AI service unavailable. Use the metric definitions and School Admin guidance.';}
-  finally{$('principalAskHelp').disabled=false;}
- }
-
-
  function sdoPhase(x){
   if(x.status==='APPROVED')return 'Approved · external decision verified';
   if(x.status==='REJECTED')return 'Disapproved · decision recorded';
@@ -1956,7 +1938,6 @@
   $('principalExportSummary').addEventListener('click',exportLeadershipSummary);
   $('principalExportStaff').addEventListener('click',downloadCsv);
   $('principalPrint').addEventListener('click',()=>window.print());
-  $('principalAskHelp').addEventListener('click',()=>void askPrincipalGuide());
   $('principalLeaveForm').addEventListener('submit',e=>{e.preventDefault();void submitPrincipalLeave();});
   $('principalObForm').addEventListener('submit',e=>{e.preventDefault();void submitPrincipalOb();});
   $('principalRefreshSdo').addEventListener('click',()=>void loadSdoRequests());
@@ -1967,16 +1948,22 @@
   $('personalDate').addEventListener('change',()=>void loadPersonal());
   document.addEventListener('visibilitychange',()=>{if(document.hidden)hideBadge();});
   $('reportDate').value=today;$('reportDate').max=today;$('reportDate').min=minDate;
-  document.querySelectorAll('[data-jump]').forEach(b=>b.addEventListener('click',()=>{
-   switchSection(b.dataset.jump);
+  document.querySelectorAll('[data-jump], [data-principal-focus]').forEach(b=>b.addEventListener('click',()=>{
+   if(b.dataset.jump)switchSection(b.dataset.jump);
    if(b.dataset.principalStaffFilter){
     $('staffStatus').value=b.dataset.principalStaffFilter;
     $('staffSearch').value='';renderStaff();
    }
-   if(b.dataset.principalFocus)$(b.dataset.principalFocus)?.scrollIntoView({block:'start'});
+   const target=$(b.dataset.principalFocus);
+   if(target instanceof HTMLDetailsElement){
+    target.open=true;
+    target.querySelector('summary')?.focus({preventScroll:true});
+   }else if(target?.hasAttribute('tabindex'))target.focus({preventScroll:true});
+   target?.scrollIntoView({block:target.id==='principalHelpTitle'?'nearest':'start',behavior:'instant'});
   }));
   for(const button of buttons)button.addEventListener('click',()=>{
    switchSection(button.dataset.section);
+   window.scrollTo({top:0,behavior:'instant'});
    if(!mobileMenu.matches||!sidebar.open)return;
    const focusInMenu=sidebar.contains(document.activeElement);
    sidebar.open=false;
@@ -2086,7 +2073,11 @@
   try{window.dispatchEvent(new CustomEvent('attendigo:session-verified',{detail:{user:me}}));}catch{}
   currentRole=me.role;
   currentUserId=me.userId||null;
-  const openLeaveLink=()=>{if(location.hash==='#leaveApprovals')switchSection('priorities');};
+  const openLeaveLink=()=>{
+   if(location.hash!=='#leaveApprovals')return;
+   switchSection('priorities');
+   $('leaveApprovals').scrollIntoView({block:'start',behavior:'instant'});
+  };
   window.addEventListener('hashchange',openLeaveLink);openLeaveLink();
   $('principalMemoPublishPanel').hidden=currentRole!=='PRINCIPAL';
   if(currentRole==='PRINCIPAL')void loadMemoAdmin();
