@@ -12,7 +12,7 @@
 try { const preference = localStorage.getItem('attendigo.principal.theme'); document.documentElement.dataset.theme = ['dark','light','system'].includes(preference) ? preference : 'light'; }
 catch (_) { document.documentElement.dataset.theme = 'light'; }
 </script>
-<link rel="stylesheet" href="/principal-dashboard.css?v=24">
+<link rel="stylesheet" href="/principal-dashboard.css?v=25">
 <link rel="stylesheet" href="/attendance-sync-center.css?v=5">
 <script src="/locator-slip-ui.js?v=5" defer></script>
 <link rel="stylesheet" href="/leave-approval-inbox.css?v=3">
@@ -80,31 +80,34 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
    </summary>
    <nav class="principal-navigation" id="principalNavigation" aria-label="Principal navigation">
     <div class="principal-nav-group" role="group" aria-labelledby="principalLeadershipMenu">
-     <p class="principal-nav-group-label" id="principalLeadershipMenu">Leadership</p>
+     <p class="principal-nav-group-label" id="principalLeadershipMenu">Daily work</p>
      <button type="button" class="principal-nav-item is-active" data-section="overview" aria-controls="overviewPanel" aria-pressed="true" aria-current="page"><span class="principal-nav-icon" data-ui-icon="grid" aria-hidden="true"></span><span class="nav-label">Overview</span></button>
      <button type="button" class="principal-nav-item" id="principalApprovalsNav" data-section="priorities" aria-controls="prioritiesPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="clipboard-check" aria-hidden="true"></span><span class="nav-label">Approvals</span></button>
      <button type="button" class="principal-nav-item" id="principalMissingScanReview" aria-pressed="false" aria-haspopup="dialog"><span class="principal-nav-icon" data-ui-icon="scan" aria-hidden="true"></span><span class="nav-label">Missing Scan Requests</span></button>
      <button type="button" class="principal-nav-item" data-section="notifications" aria-controls="notificationsPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="bell" aria-hidden="true"></span><span class="nav-label">Notifications</span></button>
     </div>
     <div class="principal-nav-group" role="group" aria-labelledby="principalSchoolMenu">
-     <p class="principal-nav-group-label" id="principalSchoolMenu">School Oversight</p>
+     <p class="principal-nav-group-label" id="principalSchoolMenu">People &amp; departments</p>
      <button type="button" class="principal-nav-item" data-section="staff" aria-controls="staffPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="users" aria-hidden="true"></span><span class="nav-label">Personnel</span></button>
      <button type="button" class="principal-nav-item" data-section="students" aria-controls="studentsPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="graduation" aria-hidden="true"></span><span class="nav-label">Learners</span></button>
-     <button type="button" class="principal-nav-item" data-section="calendar" aria-controls="calendarPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="calendar" aria-hidden="true"></span><span class="nav-label">School Operations</span></button>
      <button type="button" class="principal-nav-item" data-section="departments" aria-controls="departmentsPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="building" aria-hidden="true"></span><span class="nav-label">Departments</span></button>
-     <button type="button" class="principal-nav-item" data-section="security" aria-controls="securityPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="shield" aria-hidden="true"></span><span class="nav-label">Gatekeeper &amp; Security</span></button>
+    </div>
+    <div class="principal-nav-group" role="group" aria-labelledby="principalOperationsMenu">
+     <p class="principal-nav-group-label" id="principalOperationsMenu">School operations</p>
+     <button type="button" class="principal-nav-item" data-section="calendar" aria-controls="calendarPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="calendar" aria-hidden="true"></span><span class="nav-label">Calendar &amp; memoranda</span></button>
+     <button type="button" class="principal-nav-item" data-section="security" aria-controls="securityPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="shield" aria-hidden="true"></span><span class="nav-label">Gate &amp; campus security</span></button>
      <button type="button" class="principal-nav-item" data-section="reports" aria-controls="reportsPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="file-chart" aria-hidden="true"></span><span class="nav-label">Reports</span></button>
     </div>
-    <div class="principal-nav-group" role="group" aria-labelledby="principalHelpMenu">
-     <p class="principal-nav-group-label" id="principalHelpMenu">Support</p>
-     <button type="button" class="principal-nav-item" data-section="assistant" aria-controls="assistantPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="book" aria-hidden="true"></span><span class="nav-label">Help &amp; Support</span></button>
-     <button type="button" class="principal-nav-item" data-section="definitions" aria-controls="definitionsPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="file-text" aria-hidden="true"></span><span class="nav-label">Metric Definitions</span></button>
-    </div>
     <div class="principal-nav-group" role="group" aria-labelledby="principalMyWorkspace">
-     <p class="principal-nav-group-label" id="principalMyWorkspace">My Account</p>
+     <p class="principal-nav-group-label" id="principalMyWorkspace">My account</p>
      <button type="button" class="principal-nav-item" data-section="personal" aria-controls="personalPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="clock" aria-hidden="true"></span><span class="nav-label">My Attendance, Leave &amp; OB</span></button>
      <button type="button" class="principal-nav-item" data-section="badge" aria-controls="badgePanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="id-card" aria-hidden="true"></span><span class="nav-label">My QR Badge</span></button>
      <a class="principal-nav-item" href="/account-authenticator.html"><span class="principal-nav-icon" data-ui-icon="key" aria-hidden="true"></span><span class="nav-label">Two-step sign-in</span></a>
+    </div>
+    <div class="principal-nav-group" role="group" aria-labelledby="principalHelpMenu">
+     <p class="principal-nav-group-label" id="principalHelpMenu">Help &amp; reference</p>
+     <button type="button" class="principal-nav-item" data-section="assistant" aria-controls="assistantPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="book" aria-hidden="true"></span><span class="nav-label">Help &amp; Support</span></button>
+     <button type="button" class="principal-nav-item" data-section="definitions" aria-controls="definitionsPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="file-text" aria-hidden="true"></span><span class="nav-label">Report definitions</span></button>
     </div>
    </nav>
   </details>
@@ -155,7 +158,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
    </div>
   </section>
   <section id="personalPanel" class="panel" data-panel="personal" hidden>
-   <div class="section-heading"><div><p class="eyebrow">MY WORKSPACE</p><h2>My Attendance</h2><p>Your verified DTR and physical gate entries, with other personal records organized below.</p></div></div>
+   <div class="section-heading"><div><p class="eyebrow">MY WORKSPACE</p><h2>My attendance, leave &amp; OB</h2><p>Your verified DTR and physical gate entries, with other personal records organized below.</p></div></div>
    <div class="principal-workspace-actions">
     <button type="button" class="refresh-button" data-jump="badge"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h3v3h-3z M21 14v3 M14 21h3 M21 21h.01 M19 19h2v2"/></svg><span>Show my QR badge</span></button>
     <button type="button" class="quiet-button" id="principalRequestsShortcut">My Leave &amp; OB</button>
@@ -209,7 +212,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
    </details>
   </section>
   <section id="studentsPanel" class="panel" data-panel="students" hidden>
-   <div class="section-heading"><div><p class="eyebrow">STUDENT OVERSIGHT</p><h2>Student attendance signals</h2><p>School-scoped, source-backed counts; not certified SF2 attendance.</p></div></div>
+   <div class="section-heading"><div><p class="eyebrow">STUDENT OVERSIGHT</p><h2>Learner attendance</h2><p>School-scoped, source-backed counts; not certified SF2 attendance.</p></div></div>
    <div class="metric-grid">
     <div class="metric-card"><span class="metric-label">Active student records</span><strong id="studentSummaryActive">—</strong><small>Active roster</small></div>
     <div class="metric-card"><span class="metric-label">Accepted classroom QR check-ins</span><strong id="studentSummaryCheckins">—</strong><small>Unique learners on selected date</small></div>
@@ -231,14 +234,14 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
    <section class="surface principal-class-overview" aria-labelledby="principalClassOverviewHeading">
     <div><p class="eyebrow">INSTRUCTIONAL CONTINUITY</p><h3 id="principalClassOverviewHeading">Classes still needing recorded coverage</h3>
      <p id="principalClassOverviewStatus" role="status">Checking approved leave and OB against the next seven days of class schedules…</p></div>
-    <button type="button" class="quiet-button" data-jump="priorities" data-principal-focus="principalClassImpactTitle">Review class coverage</button>
+    <button type="button" class="quiet-button" data-jump="priorities" aria-controls="principalCoverageQueue" data-principal-focus="principalClassImpactTitle">Review class coverage</button>
    </section>
     </div>
     <aside class="leadership-summary" aria-label="Review queue and attendance trend">
     <section class="surface insights-surface" aria-labelledby="attentionHeading">
      <div class="card-heading"><div><h3 id="attentionHeading">Pending reviews</h3><p>Read-only oversight of pending workflows</p></div></div>
      <div id="attentionList" class="attention-list" aria-live="polite"></div>
-     <button type="button" class="inline-button" data-jump="priorities" data-principal-focus="principalWorkflowDetails">See all review stages ↗</button>
+     <button type="button" class="inline-button" data-jump="priorities" aria-controls="principalWorkflowDetails" data-principal-focus="principalWorkflowDetails">See all review stages ↗</button>
     </section>
     <section class="surface chart-surface" aria-labelledby="trendHeading">
      <div class="card-heading"><div><h3 id="trendHeading">Staff DTR trend</h3><p>Verified and pending DTR slots by calendar day. Tap a day to inspect.</p></div><span class="pill">Selected range</span></div>
@@ -339,13 +342,14 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
   </section>
 
   <section id="departmentsPanel" class="panel" data-panel="departments" hidden>
-   <div class="section-heading"><div><p class="eyebrow">DEPARTMENT VIEW</p><h2>Compare department signals</h2><p>Click a department to filter the live overview and staff records.</p></div></div>
+   <div class="section-heading"><div><p class="eyebrow">DEPARTMENT VIEW</p><h2>Departments</h2><p>Click a department to filter the live overview and staff records.</p></div></div>
+   <p class="source-note" id="departmentLunchLocationNote" role="status" hidden></p>
    <div id="departmentsList" class="department-list" aria-live="polite"></div>
    <p class="source-note">A missing verified punch is not a finding of absence or misconduct. Check schedules, approved leave, OB and source evidence first.</p>
   </section>
 
   <section id="staffPanel" class="panel" data-panel="staff" hidden>
-   <div class="section-heading"><div><p class="eyebrow">OFFICIAL DTR SOURCE</p><h2>Individual staff monitoring</h2><p>Source counts are for the selected date. No automatic tardiness or absence judgments.</p></div></div>
+   <div class="section-heading"><div><p class="eyebrow">OFFICIAL DTR SOURCE</p><h2>Personnel attendance</h2><p>Source counts are for the selected date. No automatic tardiness or absence judgments.</p></div></div>
    <div class="staff-filters">
     <label>Search staff <input id="staffSearch" type="search" placeholder="Name, department or role" autocomplete="off"></label>
     <label>Show <select id="staffStatus"><option value="all">All tracked staff</option><option value="pending">Needs DTR review</option><option value="verified">With verified punch</option><option value="no-punch">No verified punch recorded</option><option value="leave">Approved leave dates</option></select></label>
@@ -357,13 +361,13 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
   </section>
 
   <section id="prioritiesPanel" class="panel" data-panel="priorities" hidden>
-   <div class="section-heading"><div><h2>Requests &amp; approvals</h2><p>Review staff requests and the class coverage they affect.</p></div></div>
+   <div class="section-heading"><div><h2>Requests &amp; approvals</h2><p>Choose a queue to review staff requests, coverage, or workflow totals.</p></div></div>
    <nav class="principal-review-shortcuts" aria-label="Approval queues and exceptions">
-    <button type="button" class="quiet-button" data-principal-focus="principalObApprovalsTitle">Official Business</button>
-    <button type="button" class="quiet-button" data-principal-focus="leaveApprovals">Leave approvals</button>
-    <button type="button" class="quiet-button" data-principal-focus="principalClassImpactTitle">Class coverage</button>
-    <button type="button" class="quiet-button" data-principal-focus="principalLunchReview">Lunch QR exceptions</button>
-    <button type="button" class="quiet-button" data-principal-focus="principalWorkflowDetails">Workflow stages</button>
+    <button type="button" class="quiet-button" aria-controls="principalObCenter" aria-pressed="true" data-principal-focus="principalObApprovalsTitle">Official Business</button>
+    <button type="button" class="quiet-button" aria-controls="leaveApprovals" aria-pressed="false" data-principal-focus="leaveApprovals">Leave approvals</button>
+    <button type="button" class="quiet-button" aria-controls="principalCoverageQueue" aria-pressed="false" data-principal-focus="principalClassImpactTitle">Class coverage</button>
+    <button type="button" class="quiet-button" aria-controls="principalLunchReview" aria-pressed="false" data-principal-focus="principalLunchReview">Lunch QR exceptions</button>
+    <button type="button" class="quiet-button" aria-controls="principalWorkflowDetails" aria-pressed="false" data-principal-focus="principalWorkflowDetails">Workflow stages</button>
    </nav>
    <div class="principal-review-queues">
    <section class="surface ob-management-center" id="principalObCenter" aria-labelledby="principalObApprovalsTitle">
@@ -395,7 +399,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
     <p id="principalLeaveReviewStatus" role="status"></p><div id="principalLeaveInbox"></div>
    </section>
    <div class="principal-review-exceptions">
-   <section class="surface principal-class-impact" aria-labelledby="principalClassImpactTitle">
+   <section id="principalCoverageQueue" class="surface principal-class-impact" aria-labelledby="principalClassImpactTitle">
     <div class="card-heading"><div><h3 id="principalClassImpactTitle" tabindex="-1">Classes with no recorded coverage</h3><p>Approved leave or OB · next 7 days</p></div>
       <span id="principalClassImpactTotal" class="pill" aria-live="polite">Checking…</span></div>
     <p id="principalClassImpactStatus" class="source-note" role="status" aria-live="polite">Checking current departmental coverage records…</p>
@@ -412,24 +416,23 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
    </div>
    <details id="principalWorkflowDetails" class="surface principal-workflow-overview">
     <summary>Administrative workflow stages</summary>
-    <div class="principal-action-summary"><h3>Workflow status</h3>
-      <p>These are administrative stage counts, not class-coverage alerts.</p>
+    <div class="principal-action-summary"><h3>Requests across all review stages</h3>
+      <p>Includes requests awaiting department review or an external decision. The approval queues show requests at their individual stages.</p>
       <p id="actionInboxSummary" aria-live="polite">Loading workflow totals…</p>
       <div id="actionInboxDepartmentSummary" class="priority-department-summary" aria-live="polite">Loading department source details…</div></div>
-    <div class="section-heading"><div><p class="eyebrow">READ-ONLY STAGE COUNTS</p><h2>Leave, OB and other workflow stages</h2></div></div>
     <div id="priorityBreakdown" class="priority-grid" aria-live="polite"></div>
     <p class="source-note">Application reasons and medical information are excluded. The official approving authority and department-level permissions are unchanged.</p>
    </details>
   </section>
 
   <section id="definitionsPanel" class="panel" data-panel="definitions" hidden>
-   <div class="section-heading"><div><p class="eyebrow">TRANSPARENT REPORTING</p><h2>What every metric means</h2><p>Real reports are more persuasive when their limitations are clear.</p></div></div>
+   <div class="section-heading"><div><p class="eyebrow">TRANSPARENT REPORTING</p><h2>What every metric means</h2><p>How each figure is counted and which records it uses.</p></div></div>
    <div id="definitionList" class="definition-list"></div>
    <div class="surface note-block"><h3>Data quality before conclusions</h3><p>Attendance, tardiness, SARDO, and official Form 48/SF2 totals require their established validation procedures. This leadership view never manufactures a school attendance percentage from incomplete or pending logs.</p></div>
   </section>
 
   <section id="calendarPanel" class="panel" hidden>
-   <div class="section-heading"><div><p class="eyebrow">SCHOOL OPERATIONS</p><h2>Calendar &amp; Timetable</h2><p>Recorded operating days and calendar exceptions from your school. Class assignments and timetable conflicts remain subject to administrative scheduling permissions.</p></div></div>
+   <div class="section-heading"><div><p class="eyebrow">SCHOOL OPERATIONS</p><h2>Calendar &amp; memoranda</h2><p>Recorded operating days and calendar exceptions from your school. Class assignments and timetable conflicts remain subject to administrative scheduling permissions.</p></div></div>
    <div class="principal-personal-grid">
     <div class="surface"><h3>School operating days</h3><div id="principalOperatingDays" class="principal-data-list"></div></div>
     <div class="surface"><h3>Coming calendar exceptions</h3><div id="principalCalendarEvents" class="principal-data-list"></div></div>
@@ -517,6 +520,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
    <div class="surface"><h3>Class timetable &amp; classroom conflicts</h3><p>The existing school scheduling module controls these records. Principal-specific timetable access is not yet authorized in this view; no assignments or conflicts are invented.</p></div>
   </section>
   <section id="securityPanel" class="panel" hidden>
+   <div class="section-heading"><div><p class="eyebrow">GATEKEEPER OVERSIGHT</p><h2>Gate &amp; campus security</h2><p>School-scoped verified physical movements and Gatekeeper accounts. A gate scan does not by itself certify a DTR entry.</p></div></div>
    <details class="surface" id="trustedCampusSettings">
     <summary><strong>Trusted campus boundaries</strong></summary>
     <p class="campus-help">Set up each school campus once. Department Heads can manage their own attendance points within authorized boundaries. Routine changes do not require School Admin approval.</p>
@@ -548,7 +552,6 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
     </details>
     <details class="campus-subsection"><summary><strong>Exceptional department relocation</strong></summary><p>Authorizing a move suspends the old location immediately. The Head must capture fresh GPS inside the approved destination campus.</p><form id="trustedCampusRelocation" class="principal-sdo-form"><label>Department<select name="departmentId" required></select></label><label>Destination campus<select name="campusId" required></select></label><label>Institutional relocation evidence<textarea name="reason" minlength="10" maxlength="500" required></textarea></label><label class="campus-attestation"><input type="checkbox" name="attested" required><span>I independently verified this relocation.</span></label><button type="submit" class="quiet-button">Authorize exceptional relocation</button></form></details>
    </details>
-   <div class="section-heading"><div><p class="eyebrow">GATEKEEPER OVERSIGHT</p><h2>Gate &amp; Security</h2><p>School-scoped verified physical movements and Gatekeeper accounts. A gate scan does not by itself certify a DTR entry.</p></div></div>
    <div class="metric-grid">
     <div class="metric-card"><span class="metric-label">Gatekeeper accounts</span><strong id="principalKeeperTotal">—</strong><small id="principalKeeperActive">Active accounts pending</small></div>
     <div class="metric-card"><span class="metric-label">Verified gate movements</span><strong id="principalGateVerified">—</strong><small>Selected report date · staff events</small></div>
@@ -577,7 +580,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
    </div>
   </section>
   <section id="notificationsPanel" class="panel" hidden>
-   <div class="section-heading"><div><p class="eyebrow">PERSONAL INBOX</p><h2>Notifications &amp; Smart Alerts</h2><p>Notifications addressed to your account, plus school-wide attention counts from the selected report date.</p></div>
+   <div class="section-heading"><div><p class="eyebrow">PERSONAL INBOX</p><h2>Notifications</h2><p>Notifications addressed to your account, plus school-wide attention counts from the selected report date.</p></div>
    <button id="principalRefreshNotifications" type="button" class="refresh-button">Refresh</button></div>
    <p id="principalNotificationStatus" role="status" class="feedback">Retrieving personal notifications…</p>
    <div class="surface"><h3>My notifications</h3><div id="principalNotificationList" class="principal-data-list"></div></div>
@@ -593,7 +596,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
    </div>
   </section>
 
-  <footer class="footer"><span>Attendigo · Principal Leadership Intelligence</span><span>Authorized school data only · Asia/Manila dates · Read-only oversight</span></footer>
+  <footer class="footer"><span>Attendigo · Principal Leadership Intelligence</span><span>Authorized school data only · Asia/Manila dates · Principal workspace</span></footer>
   </div><!-- principal-content -->
  </main>
 </div>
@@ -608,7 +611,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <script src="/offline-inline.js?v=5" defer></script>
 <script src="/offline-attendance.js?v=7" defer></script>
 <script src="/attendance-sync-center.js?v=5" defer></script>
-<script src="/principal-dashboard.js?v=46" defer></script>
+<script src="/principal-dashboard.js?v=47" defer></script>
 <script defer src="/school-memo-banner.js?v=14"></script>
 </body>
 </html>

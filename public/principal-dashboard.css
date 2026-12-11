@@ -1153,3 +1153,42 @@ button.priority-department-row:focus-visible,.priority-reset:focus-visible{
  #main .principal-help-options [data-help-dock]{width:100%}
  #main .principal-help-options .attendigo-help-launcher{flex:1 1 155px}
 }
+
+@media screen {
+ #main .principal-content [data-module-surface] > .section-heading {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--primary);
+  padding: clamp(14px, 2vw, 22px);
+ }
+ #main .principal-content [data-module-surface] > .section-heading .eyebrow { display: none; }
+ #main .principal-content [data-module-surface] > .section-heading p { color: var(--muted); }
+ #main .principal-review-shortcuts {
+  gap: 4px;
+  padding: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+ }
+ #main .principal-review-shortcuts button {
+  flex: 1 1 120px;
+  border: 0;
+  box-shadow: none;
+  border-radius: 8px;
+ }
+ #main .principal-review-shortcuts button[aria-pressed="true"] {
+  background: var(--module-primary);
+  color: var(--module-on-primary);
+ }
+ #prioritiesPanel [hidden], #prioritiesPanel .principal-review-exceptions:has(> [hidden] + [hidden]),
+ #prioritiesPanel .principal-review-queues:has(+ #principalWorkflowDetails:not([hidden])) { display: none !important; }
+ #prioritiesPanel .principal-review-exceptions { grid-template-columns: minmax(0, 1fr); }
+ #principalWorkflowDetails .priority-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+ #principalWorkflowDetails .priority-card { padding: 14px; }
+ #principalWorkflowDetails .priority-card strong { margin-block: 4px; font-variant-numeric: tabular-nums; }
+}
+@media screen {
+ #main .principal-content:has(> #prioritiesPanel:not([hidden]) #principalWorkflowDetails[hidden]) > .controls,
+ #main .principal-content:has(> #prioritiesPanel:not([hidden]) #principalWorkflowDetails[hidden]) > #feedback[data-state="success"] { display: none; }
+}

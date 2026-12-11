@@ -326,3 +326,7 @@ Parent and Student history date ranges use Philippine school dates and filter th
 The School Admin department directory uses the existing school_departments records and authorized department form. The Department Head overview uses its existing scoped teacher and coverage responses. Responsive presentation preserves the current navigation, server mutations and offline behavior. Verify the directory, coverage filters, dashboard shortcuts and cached stylesheet together.
 
 The teacher Class Attendance register presents its existing session counts above the full-width roster. The manual folio still owns authorized class selection, local drafts, confirmed marks and finalization. Verify responsive register geometry alongside the existing attendance, keyboard and offline asset checks.
+
+The Principal approval workspace selects one existing queue at a time. Official Business and leave decisions use their existing school-scoped APIs. Class coverage and workflow totals retain their existing reporting scopes. The queue selector is local presentation state and confers no offline decision authority. Check the leave deep link, coverage briefing, OB record links and workflow totals alongside responsive navigation.
+
+Principal navigation groups existing destinations by task. The department lunch QR proposal count reads legacy school settings. Positive counts appear in Departments for reference, while active GPS setup remains in the Department Head workflow.
