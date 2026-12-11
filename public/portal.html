@@ -846,6 +846,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <script src="/attendigo-workspace-navigation.js?v=3" defer></script>
 <script defer src="/attendigo-module-layout.js?v=4"></script>
 <link rel="stylesheet" href="/attendigo-revamp.css?v=6">
+<link rel="stylesheet" href="/department-workspaces.css?v=1" media="screen">
 </head>
 <body class="portal-page">
   <a class="ax-skip-link" href="#portalMain">Skip to main content</a>
@@ -1164,13 +1165,13 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
               <div class="department-workbench">
               <div class="dh-command-columns">
                 <section class="dh-command-panel">
-                  <div class="dh-panel-heading"><span class="dh-eyebrow">DAILY PRIORITIES</span><h4>Needs attention</h4><p>Coverage indicators are for follow-up, not automatic absence decisions.</p></div>
+                  <div class="dh-panel-heading"><h4>Needs attention</h4><p>Coverage indicators are for follow-up, not automatic absence decisions.</p></div>
                   <div class="dh-attention-row"><span class="dh-attention-icon" aria-hidden="true"><svg class="ax-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20 M12 6v6l4 2"/></svg></span><span><strong>Missing teacher check-ins</strong><small>Review records after the scheduled grace period</small></span><strong id="dhCoverageAlerts">—</strong><button type="button" class="outline-button compact-button" data-dh-coverage-filter="CHECK_IN">Open missing check-ins</button></div>
                   <div class="dh-attention-row"><span class="dh-attention-icon" aria-hidden="true"><svg class="ax-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18 M9 15h6"/></svg></span><span><strong>Teachers on leave</strong><small>Coordinate available teaching coverage</small></span><strong id="dhTeacherLeave">—</strong></div>
                   <button type="button" class="outline-button dh-panel-action" data-dh-coverage>Open teacher coverage monitor <span aria-hidden="true">›</span></button>
                 </section>
                 <section class="dh-command-panel">
-                  <div class="dh-panel-heading"><span class="dh-eyebrow">QUICK ACCESS</span><h4>Department actions</h4><p>Common tasks, without unnecessary dashboard scrolling.</p></div>
+                  <div class="dh-panel-heading"><h4>Department actions</h4></div>
                   <div class="dh-command-shortcuts">
                     <button type="button" class="dh-shortcut dh-shortcut-schedules" data-dh-go="schedules"><span class="dh-shortcut-icon" data-ui-icon="calendar" aria-hidden="true"></span><span class="dh-shortcut-copy"><strong>Class schedules</strong><small>Timetables &amp; assignments</small></span><span class="dh-shortcut-arrow" aria-hidden="true">›</span></button>
                     <button type="button" class="dh-shortcut dh-shortcut-teachers" data-dh-go="teachers"><span class="dh-shortcut-icon" data-ui-icon="users" aria-hidden="true"></span><span class="dh-shortcut-copy"><strong>Teachers &amp; staff</strong><small>Department team</small></span><span class="dh-shortcut-arrow" aria-hidden="true">›</span></button>
@@ -2646,13 +2647,13 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
               <div class="section-toolbar"><div><h3>Department management</h3><p>Create the school’s departments before assigning staff and class schedules.</p></div></div>
               <form id="departmentForm" class="inline-form" method="post">
                 <div class="form-grid">
-                  <div class="field-group"><label for="departmentCode">Department code <span class="optional-label">Auto-generated</span></label><input id="departmentCode" maxlength="20" placeholder="Auto-generated on save"><small class="field-hint">Leave blank for DEP-001, DEP-002, etc. Existing school codes may still be entered.</small></div>
                   <div class="field-group"><label for="departmentName">Department name *</label><input id="departmentName" required maxlength="100" placeholder="English Department"></div>
+                  <div class="field-group"><label for="departmentCode">Department code <span class="optional-label">Auto-generated</span></label><input id="departmentCode" maxlength="20" placeholder="Auto-generated on save"><small class="field-hint">Leave blank to assign the next code, or enter a school code.</small></div>
                   <div class="field-group"><label for="departmentDescription">Description</label><input id="departmentDescription" maxlength="500" placeholder="Optional description"></div>
                 </div>
                 <div class="form-actions"><button class="primary-button" type="submit">Add department</button><span class="inline-feedback" id="departmentFormFeedback"></span></div>
               </form>
-              <div class="table-scroll"><table class="department-management-table"><thead><tr><th>Code</th><th>Department</th><th>Description</th><th>Status</th><th>Manage</th></tr></thead><tbody id="departmentList"><tr><td colspan="5" class="empty-cell">Loading departments…</td></tr></tbody></table></div>
+              <div class="table-scroll" role="region" aria-label="Department directory" tabindex="0"><table class="department-management-table" aria-label="Department directory"><thead><tr><th>Code</th><th>Department</th><th>Description</th><th>Status</th><th>Manage</th></tr></thead><tbody id="departmentList"><tr><td colspan="5" class="empty-cell">Loading departments…</td></tr></tbody></table></div>
             </div>
             <div class="surface-card section-card adviser-assignments-card" id="adviserAssignmentsCard">
               <div class="section-toolbar adviser-assignments-heading">

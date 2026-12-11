@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v605-principal-workspace";
+const CACHE = "attendigo-v606-department-workspaces";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -50,6 +50,7 @@ const OFFLINE_REQUIRED = [
 ];
 
 const SHELL = [
+  "/department-workspaces.css?v=1",
   "/attendigo-adaptive-palette.js?v=5",
   "/install.html",
   "/attendigo-install.js?v=5",
