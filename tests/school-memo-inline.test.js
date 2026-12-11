@@ -37,9 +37,10 @@ test('memo reader remains inside current dashboard and previews attached documen
 test('principal publication and inbox shortcuts open embedded memoranda',()=>{
  const js=read('principal-dashboard.js'),html=read('principal.html');
  assert.match(html,/data-school-memo-open/);
- assert.match(js,/window\.AttendigoSchoolMemos\?\.open\?\./);
+ assert.match(html,/id="principalInbox"/);
+ assert.match(read('universal-notifications.js'),/AttendigoSchoolMemos\?\.open\?\.\(item\.requestId\)/);
  assert.match(js,/window\.AttendigoSchoolMemos\?\.refresh\?\./);
- assert.match(js,/requestType==='MEMORANDUM'/);
+ assert.doesNotMatch(js,/function loadNotifications\(/);
 });
 test('shared notification drawer opens memo without leaving the current portal',()=>{
  const js=read('universal-notifications.js');
