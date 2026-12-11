@@ -13,6 +13,18 @@ window.attendigoStaffIdentity.then(user => {
  const isOnlineNow=()=>window.AttendigoConnectivity?window.AttendigoConnectivity.isOnline():navigator.onLine!==false;
  const state={periods:[],students:[],period:null,date:dateToday(),marks:{},synced:{},notes:'',tab:'sheet',rosterView:'grouped',selected:new Set(),busy:false,finalized:false,noteItems:[],editingNoteId:null,historyPage:0,historyTotal:0,historyRows:[],notesLoadedFor:null,qrMarks:{},snapshot:null,offlineClaims:null};
  try { if(localStorage.getItem('attendigo.attendance.roster.view')==='alphabetical')state.rosterView='alphabetical'; } catch {}
+ const layoutPicker=el('mfLayout');
+ const layoutKey='attendigo.attendance.layout.v1:'+scope;
+ try {
+   const saved=localStorage.getItem(layoutKey);
+   if([...layoutPicker.options].some(option=>option.value===saved))layoutPicker.value=saved;
+ } catch {}
+ host.dataset.layout=layoutPicker.value;
+ layoutPicker.addEventListener('change',()=>{
+   host.dataset.layout=layoutPicker.value;
+   try { localStorage.setItem(layoutKey,layoutPicker.value); } catch {}
+   renderRows();
+ });
  const statuses=['PRESENT','LATE','ABSENT','EXCUSED'],symbols={PRESENT:'✓',LATE:'◷',ABSENT:'✕',EXCUSED:'!'},names={PRESENT:'Present',LATE:'Late',ABSENT:'Absent',EXCUSED:'Excused'};
  async function api(path,options={}) {
    const r=await fetch(path,{...options,headers:{...(options.body?{'Content-Type':'application/json'}:{})},cache:'no-store'});
@@ -102,13 +114,17 @@ window.attendigoStaffIdentity.then(user => {
      const qrDefault=state.qrMarks[id]?.status;
      const unmarked=qrDefault ? 'Use accepted QR mark' : 'Unmarked';
      const options=[['',unmarked],...statuses.map(key=>[key,names[key]])];
+     const rollControls=host.dataset.layout==='roll' ? `<div class="roll-marks" role="group" aria-label="Attendance for ${esc(learner.fullName)}">${options.map(([value,label])=>{
+       const pressed=status===value;
+       return `<button type="button" data-roll-mark="${value}" aria-pressed="${pressed}" ${locked}>${esc(label)}</button>`;
+     }).join('')}</div>` : '';
      return heading+`<article class="register-learner" data-mark="${esc(status)}">
        <div class="register-learner-head">
         <input type="checkbox" data-select="${esc(id)}" ${selected(id)?'checked':''} ${locked} aria-label="Select ${esc(learner.fullName)}">
         <div class="register-learner-name"><strong>${number}. ${esc(learner.fullName)}</strong><small>${esc(id)}</small></div>
         <button class="manual-note-btn" type="button" data-note="${esc(id)}" data-has-note="${Boolean(state.marks[id]?.note)}" ${locked} aria-label="Note for ${esc(learner.fullName)}" title="Student note"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z"/></svg></button>
        </div>
-       <select data-mark-learner="${esc(id)}" aria-label="Attendance for ${esc(learner.fullName)}" ${locked}>${options.map(([value,label])=>`<option value="${value}"${value===status?' selected':''}>${label}</option>`).join('')}</select>
+       <select data-mark-learner="${esc(id)}" aria-label="Attendance for ${esc(learner.fullName)}" ${locked}>${options.map(([value,label])=>`<option value="${value}"${value===status?' selected':''}>${label}</option>`).join('')}</select>${rollControls}
      </article>`;
    }).join(''):'<p class="manual-empty">'+esc(emptyCopy)+'</p>';
  }
@@ -448,7 +464,12 @@ window.attendigoStaffIdentity.then(user => {
    }else{
      const mark=effectiveMark(id)||'';
      control.value=mark;
-     control.closest('.register-learner').dataset.mark=mark;
+     const row=control.closest('.register-learner');
+     row.dataset.mark=mark;
+     for(const button of row.querySelectorAll('[data-roll-mark]')){
+       const value=button.dataset.rollMark;
+       button.setAttribute('aria-pressed',String(value===mark));
+     }
    }
    renderStats();
    renderDetails();
@@ -550,6 +571,12 @@ window.attendigoStaffIdentity.then(user => {
    const b=event.target.closest('button');if(!b)return;
    if(state.finalized&&(b.dataset.batch||b.dataset.note)){
     notice('This register is finalized. Reopen it before editing.',true);return;
+   }
+   if(b.hasAttribute('data-roll-mark')){
+     const control=b.closest('.register-learner').querySelector('[data-mark-learner]');
+     control.value=b.dataset.rollMark;
+     setMark(control);
+     return;
    }
    if(b.dataset.editNote!==undefined)return noteAction(b.dataset.editNote,'edit');
    if(b.dataset.archiveNote!==undefined){const entry=state.noteItems.find(n=>n.noteId===b.dataset.archiveNote);return noteAction(b.dataset.archiveNote,entry?.archivedAt?'restore':'archive')}
