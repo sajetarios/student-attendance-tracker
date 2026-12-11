@@ -330,3 +330,5 @@ The teacher Class Attendance register presents its existing session counts above
 Teachers can choose register, roll-call or card presentation on the attendance sheet. The preference is local to the browser, school and teacher. All layouts use the manual folio's existing draft, effective QR marks, authorization, finalization and sync paths. Verify selection, attendance filters, status changes and saved layout restoration across views.
 
 Roll call spaces the five existing mark controls according to the attendance sheet width. The teacher's layout preference, local draft, QR fallback, finalization and server verification use the same manual folio contract. Check button geometry, selected state and cached stylesheet alongside the three-layout switching tests.
+
+Learner cards reserve the top line for identity and align the status and note controls beneath it. Learner register separates those controls within each row. Both use the existing teacher-scoped attendance, finalized-state and offline draft handlers. Verify long names, control spacing, view switching and cached asset versions.
