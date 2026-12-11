@@ -258,7 +258,7 @@ body.dark-mode #classAttendanceView .manual-quick .manual-btn {
   #mfLayout { min-height: 44px; }
   #classAttendanceView #manualFolio[data-layout="register"] .register-learner-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 16px;
+    gap: 0 clamp(20px, 2vw, 32px);
   }
   #classAttendanceView #manualFolio[data-layout="register"] .register-learner,
   #classAttendanceView #manualFolio[data-layout="roll"] .register-learner {
@@ -268,6 +268,49 @@ body.dark-mode #classAttendanceView .manual-quick .manual-btn {
     border: 0;
     border-bottom: 1px solid var(--workspace-edge);
     border-radius: 0;
+  }
+  #classAttendanceView #manualFolio[data-layout="register"] .register-learner {
+    column-gap: 12px;
+    padding-block: 8px;
+  }
+  #classAttendanceView #manualFolio[data-layout="cards"] .register-learner-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+    gap: 12px;
+  }
+  #classAttendanceView #manualFolio[data-layout="cards"] .register-learner {
+    grid-template-columns: minmax(0, 1fr) 44px;
+    grid-template-rows: 1fr auto;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 12px;
+    background: var(--workspace-paper);
+  }
+  #classAttendanceView #manualFolio[data-layout="cards"] .register-learner-head {
+    display: contents;
+  }
+  #manualFolio[data-layout="cards"] .register-learner-name {
+    grid-area: 1 / 1 / 2 / -1;
+    align-self: start;
+    padding-inline-start: 29px;
+    line-height: 1.4;
+  }
+  #manualFolio[data-layout="cards"] .register-learner-head input {
+    grid-area: 1 / 1;
+    align-self: start;
+    justify-self: start;
+    z-index: 1;
+  }
+  #manualFolio[data-layout="cards"] .register-learner select { grid-area: 2 / 1; }
+  #manualFolio[data-layout="cards"] .manual-note-btn { grid-area: 2 / 2; }
+  #classAttendanceView #manualFolio:is([data-layout="cards"], [data-layout="register"]) .manual-note-btn:not([data-has-note="true"]) {
+    background: transparent;
+    border-color: transparent;
+    color: var(--workspace-muted);
+    box-shadow: none;
+  }
+  #classAttendanceView #manualFolio:is([data-layout="cards"], [data-layout="register"]) .manual-note-btn:focus-visible {
+    outline: 2px solid var(--workspace-focus);
+    outline-offset: 1px;
   }
   #classAttendanceView #manualFolio[data-layout="roll"] .register-learner-grid {
     grid-template-columns: minmax(0, 1fr);
