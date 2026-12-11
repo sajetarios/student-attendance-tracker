@@ -161,11 +161,12 @@ test('explicit memo acknowledgment uses only persisted server receipts and updat
 
 test('shared memorandum workspace has one repository entry, server pagination and connected views',()=>{const s=read('school-memo-banner.js');assert.match(s,/make\('dialog','attendigo-memo-workspace'\)/);assert.match(s,/View All Memoranda/);assert.match(s,/card\(state\.memos\[0\]\)/);assert.match(s,/repository:'1',limit:'15'/);assert.match(s,/if\(!memo\.archivedAt\)\{[\s\S]*?actions\.append\(remove\)/);assert.match(s,/view='detail'/);});
 
-test('Principal calendar retains its memo launcher when the publisher moves into the dialog',()=>{
+test('Principal can open School memoranda from Daily work after the publisher moves',()=>{
  const html=read('principal.html');
- const start=html.indexOf('<section id="calendarPanel"');
- const publisher=html.indexOf('<section id="principalMemoPublishPanel"',start);
- assert.ok(start>=0 && publisher>start);
- const calendarHeader=html.slice(start,publisher);
- assert.match(calendarHeader,/<button[^>]*data-school-memo-open[^>]*>Manage memoranda<\/button>/);
+ const group=html.slice(html.indexOf('id="principalLeadershipMenu"'),html.indexOf('id="principalSchoolMenu"'));
+ assert.match(group,/<button[^>]+data-school-memo-open[^>]+aria-haspopup="dialog"[^>]*>[^\n]*School memoranda/);
+ const calendarHeader=html.slice(html.indexOf('<section id="calendarPanel"'),html.indexOf('<section id="principalMemoPublishPanel"'));
+ assert.match(calendarHeader,/<h2>School calendar<\/h2>/);
+ assert.doesNotMatch(calendarHeader,/data-school-memo-open/,'The sidebar action does not leave a redundant Calendar-header launcher');
+ assert.match(read('school-memo-banner.js'),/void open\(trigger\.dataset\.memoId/);
 });

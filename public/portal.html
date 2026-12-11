@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="/form48-report.css?v=23">
   <link rel="stylesheet" href="/smart-attendance-overview.css?v=5">
   <link rel="stylesheet" href="/my-gate-insights.css?v=4">
-  <link rel="stylesheet" href="/portal.css?v=0.9.122"><link rel="stylesheet" href="/attendigo-brand-polish.css?v=2"><link rel="stylesheet" href="/parent-admin.css?v=8">
+  <link rel="stylesheet" href="/portal.css?v=0.9.123"><link rel="stylesheet" href="/attendigo-brand-polish.css?v=2"><link rel="stylesheet" href="/parent-admin.css?v=8">
   <link rel="stylesheet" href="/schedule-mobile-layout.css?v=1">
   <link rel="stylesheet" href="/weekly-list-mobile.css?v=1">
   <link rel="stylesheet" href="/schedule-form-layout.css?v=15">
@@ -1757,10 +1757,10 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 <div id="studentScannerPanel" hidden>
                   <div id="studentQrReader" class="student-qr-reader"></div>
                   <div class="student-scanner-controls">
-                    <div class="scan-mode-summary" id="scanModeSummary">Attendance settings selected. Camera is ready.</div>
-                    <button class="outline-button" type="button" id="studentScannerStop">Stop camera</button>
+                    <div class="scan-mode-summary" id="scanModeSummary">Camera is off</div>
+                    <button class="outline-button" type="button" id="studentScannerStop" hidden>Stop camera</button>
                   </div>
-                  <p id="studentScanFeedback" class="scanner-feedback" role="status">Scanner is ready.</p>
+                  <p id="studentScanFeedback" class="scanner-feedback is-guidance" role="status">Select Open scanner to use the camera.</p>
                   <div id="studentScanResult" class="student-scan-result" hidden></div>
                   <div id="studentScanNotice" class="student-scan-notice-overlay" role="dialog" aria-modal="true" aria-labelledby="studentScanNoticeTitle" hidden>
                     <div class="student-scan-notice-dialog">
@@ -3036,7 +3036,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/classroom-live-activities.js?v=7" defer></script>
   <script src="/classroom-toolkit.js?v=8" defer></script>
   <script src="/workspace-policy.js?v=4" defer></script>
-  <script src="/portal.js?v=296" defer></script>
+  <script src="/portal.js?v=297" defer></script>
   <script src="/class-qr-monitor.js?v=6" defer></script>
   <script src="/schedule-list-filters.js?v=4" defer></script>
   <script src="/staff-lunch-ui.js?v=12" defer></script>
