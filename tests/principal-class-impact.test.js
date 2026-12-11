@@ -76,5 +76,7 @@ test('Principal interface raises only unresolved class coverage as an attention 
  assert.match(html,/id="principalClassImpactList"/);
  assert.match(html,/id="principalWorkflowDetails"/);
  assert.match(html,/class="surface principal-workflow-overview"/);
- assert.match(html,/not class-coverage alerts/);
+ assert.match(html,/Requests across all review stages/);
+ assert.match(html,/aria-controls="principalCoverageQueue"/);
+ assert.match(ui,/selectReviewQueue\('principalCoverageQueue'\)/);
 });

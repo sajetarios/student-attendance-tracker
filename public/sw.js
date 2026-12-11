@@ -145,6 +145,7 @@ const SHELL = [
   "/classroom-live-activities.js?v=7",
   "/classroom-live-activities.css?v=3",
   "/attendigo-help-topics.js?v=20",
+  "/attendigo-help-topics.js?v=21",
   "/attendigo-help-guide.js?v=16",
   "/attendigo-help-guide.js?v=17",
   "/attendigo-help-guide.js?v=18",

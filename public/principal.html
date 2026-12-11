@@ -18,7 +18,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <link rel="stylesheet" href="/leave-approval-inbox.css?v=3">
 <link rel="stylesheet" href="/staff-ob.css?v=8">
 <script src="/leave-approval-inbox.js?v=10" defer></script>
-<script src="/attendigo-help-topics.js?v=20" defer></script>
+<script src="/attendigo-help-topics.js?v=21" defer></script>
   <script src="/attendigo-help-guide.js?v=18" defer></script>
 <script src="/staff-precise-location.js?v=1" defer></script>
 <script src="/principal-trusted-campus.js?v=4" defer></script>
@@ -364,7 +364,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
    <div class="section-heading"><div><h2>Requests &amp; approvals</h2><p>Choose a queue to review staff requests, coverage, or workflow totals.</p></div></div>
    <nav class="principal-review-shortcuts" aria-label="Approval queues and exceptions">
     <button type="button" class="quiet-button" aria-controls="principalObCenter" aria-pressed="true" data-principal-focus="principalObApprovalsTitle">Official Business</button>
-    <button type="button" class="quiet-button" aria-controls="leaveApprovals" aria-pressed="false" data-principal-focus="leaveApprovals">Leave approvals</button>
+    <button type="button" class="quiet-button" id="principalLeaveQueueButton" aria-controls="leaveApprovals" aria-pressed="false" data-principal-focus="leaveApprovals">Leave approvals</button>
     <button type="button" class="quiet-button" aria-controls="principalCoverageQueue" aria-pressed="false" data-principal-focus="principalClassImpactTitle">Class coverage</button>
     <button type="button" class="quiet-button" aria-controls="principalLunchReview" aria-pressed="false" data-principal-focus="principalLunchReview">Lunch QR exceptions</button>
     <button type="button" class="quiet-button" aria-controls="principalWorkflowDetails" aria-pressed="false" data-principal-focus="principalWorkflowDetails">Workflow stages</button>

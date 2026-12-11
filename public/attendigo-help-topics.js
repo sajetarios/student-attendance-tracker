@@ -737,7 +737,7 @@
     ]],
     ['PRINCIPAL', 'principal', 'Principal dashboard', 'refreshDashboard', [
       ['reportDate', 'Report date', 'Choose the reporting date before interpreting the school overview.'],
-      ['principalMyWorkspace', 'My Workspace', 'Use the workspace menu for your QR badge or personal attendance, leave and Official Business.']
+      ['principalMyWorkspace', 'My account', 'Use My account for your QR badge or personal attendance, leave and Official Business.']
     ]],
     ['DEPARTMENT_HEAD', 'department-head', 'Department priorities', 'dashboardNav', [
       ['departmentHeadOverview', 'Department overview', 'Review the department summary before opening an available staff or scheduling workspace.']
@@ -1077,9 +1077,9 @@
       "start": "Open Approvals to review staff leave.",
       "anchors": [
         [
-          "leaveApprovals",
+          "principalLeaveQueueButton",
           "Leave approvals",
-          "Find staff requests awaiting your authorized decision."
+          "Select Leave approvals to see staff requests awaiting your decision."
         ],
         [
           "principalLeaveInbox",

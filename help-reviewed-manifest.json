@@ -30,7 +30,7 @@
   ],
   "files": {
     "auth-middleware.js": "c4f64370e762acc202fd001e0394a82139d5e754",
-    "public/attendigo-help-topics.js": "e015ff41cd04f7347bd4b0181264b28d9000378a",
+    "public/attendigo-help-topics.js": "562432f41ba703b6ac639ac42704d6a9c32bf610",
     "public/attendigo-unified-navigation.js": "6a1b624f8425207064a6626b87eae2ec877abfee",
     "public/classroom-live-activities.js": "d957d4caf1f118068f7d576f0f229d8c6b77546a",
     "public/classroom-toolkit.js": "0e56d95cd977b5862390d3e459bd095cff4688b1",
@@ -74,7 +74,7 @@
   "workspaceReviews": {
     "workspace-platform": "13ca5927d1548a7bd867b55253bdb30c33e43172572f4014dd70aaee942f4d0e",
     "workspace-school-admin": "2a8a09d052a92a1c87f4aece9bf515f88cd5414446c3f0ad1d78827bb5705d55",
-    "workspace-principal": "a304a86d099296061139fc6c4f4aec972aa928f6a2db8160e8bb4b4aec6b04d9",
+    "workspace-principal": "14e979cbe860e108baee24ccec3e1ff7df27fc296562f720d312edf539d3d945",
     "workspace-department-head": "da2aae0fc78b3fb172d76b9f110e597ee02c1389317c997e11becb273b810ece",
     "workspace-teacher": "391ed4fb181c169d0e67810d97404ee6900ca42fe8d4704f85dd0c31ff6516b2",
     "workspace-gatekeeper": "20b10337b1412fe9c42938a77e5d51c87ed95d53a2e54e475dc04030b77508dd",
@@ -501,7 +501,7 @@
         "start": "Open Approvals to review staff leave.",
         "workflow": true,
         "steps": [
-          "Find staff requests awaiting your authorized decision.",
+          "Select Leave approvals to see staff requests awaiting your decision.",
           "Review the application and Department Head recommendation. Choose Approve leave or Disapprove leave and confirm yourself. Your own application is routed through SDO coordination."
         ],
         "note": "The guide is read-only. You choose each authorized action."
@@ -516,9 +516,9 @@
               "instruction": "Open Approvals to review staff leave."
             },
             {
-              "selector": "#leaveApprovals",
+              "selector": "#principalLeaveQueueButton",
               "label": "Leave approvals",
-              "instruction": "Find staff requests awaiting your authorized decision."
+              "instruction": "Select Leave approvals to see staff requests awaiting your decision."
             },
             {
               "selector": "#principalLeaveInbox",
@@ -537,10 +537,10 @@
           ]
         ],
         [
-          "leaveApprovals",
+          "principalLeaveQueueButton",
           [
             "page",
-            "<section class=\"surface\" id=\"leaveApprovals\" tabindex=\"-1\" aria-label=\"Leave approvals\">"
+            "<button type=\"button\" class=\"quiet-button\" id=\"principalLeaveQueueButton\" aria-controls=\"leaveApprovals\" aria-pressed=\"false\" data-principal-focus=\"leaveApprovals\">"
           ]
         ],
         [
@@ -562,7 +562,7 @@
         ],
         [
           "public/principal-dashboard.js",
-          "7ff4326e1075d477b60efced214a71017c7f0b59"
+          "c8ca553b7c6e801090051148bd7576b13e13e5e9"
         ],
         [
           "public/workspace-policy.js",
@@ -709,7 +709,7 @@
         ],
         [
           "public/principal-dashboard.js",
-          "7ff4326e1075d477b60efced214a71017c7f0b59"
+          "c8ca553b7c6e801090051148bd7576b13e13e5e9"
         ],
         [
           "public/workspace-policy.js",
