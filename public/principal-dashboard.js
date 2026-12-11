@@ -53,6 +53,15 @@
   const el=$('feedback');
   el.textContent=message;el.dataset.state=state;
  }
+ function selectReviewQueue(id){
+  for(const button of document.querySelectorAll('.principal-review-shortcuts [aria-controls]')){
+   const panel=$(button.getAttribute('aria-controls'));
+   const selected=panel.id===id;
+   panel.hidden=!selected;
+   button.setAttribute('aria-pressed',String(selected));
+   if(selected && panel instanceof HTMLDetailsElement)panel.open=true;
+  }
+ }
  function switchSection(name){
   if(!sectionMap[name])return;
   activeSection=name;
@@ -67,6 +76,7 @@
   }
   for(const [key,id] of Object.entries(sectionMap))$(id).hidden=key!==name;
   window.AttendigoModuleLayout?.principal(name,$(sectionMap[name]));
+  if(name==='priorities')selectReviewQueue('principalObCenter');
   if(name==='personal')$('principalPersonalRequests').open=false;
   if(name==='staff'&&latest)$('staffSearch').focus({preventScroll:true});
   if(name==='personal'){void loadPersonal();void loadSdoRequests();}
@@ -133,7 +143,7 @@
   $('principalSchoolAlerts').textContent=fmt(m.pendingDtrSlots)+' DTR slots pending verification; instructional coverage exceptions are checked separately. Use Approvals to review actionable OB requests; other workflow counts are informational.';
   $('studentSummaryActive').textContent=fmt(data.enrollment?.activeStudentRecords);
   $('studentSummaryCheckins').textContent=fmt(m.acceptedClassCheckins);
-  $('actionInboxSummary').textContent=fmt(data.approvals?.totalPending)+' pending leave/OB requests across review stages · '+fmt(m.pendingDtrSlots)+' pending DTR slots · '+fmt(data.locationSetup?.pending)+' QR locations pending review.';
+  $('actionInboxSummary').textContent=fmt(data.approvals?.totalPending)+' pending leave/OB requests across review stages · '+fmt(m.pendingDtrSlots)+' pending DTR slots.';
   $('withVerifiedPunch').textContent=fmt(m.withVerifiedPunch);
   $('staffTrackedDescription').textContent='Of '+fmt(m.trackedStaff)+' tracked active staff';
   $('pendingDtrSlots').textContent=fmt(m.pendingDtrSlots);
@@ -201,7 +211,7 @@
  }
  function renderAttention(data){
   const host=$('attentionList');host.replaceChildren();
-  const m=data.metrics||{},loc=data.locationSetup||{};
+  const m=data.metrics||{};
   addAttention(host,'DTR slots awaiting verification','Selected report date and department filter',m.pendingDtrSlots,'staff','!',()=>{
    $('staffStatus').value='pending';$('staffSearch').value='';renderStaff();
   });
@@ -214,8 +224,7 @@
    addAttention(host,'Classes without recorded coverage',
     'Approved leave/OB · substitute or schedule adjustment not yet documented',
     classImpact.limited?(classImpact.atLeast||classImpact.cases?.length||0):classImpact.unresolvedCount,
-    'priorities','!',()=>$('principalClassImpactTitle')?.scrollIntoView({block:'start'}));
-  addAttention(host,'Department locations awaiting approval','Pending QR location configuration',loc.pending,'departments','⌖');
+    'priorities','!',()=>selectReviewQueue('principalCoverageQueue'));
  }
  function departmentCard(dep){
   const btn=make('button','dept-card');btn.type='button';
@@ -237,6 +246,11 @@
  }
  function renderDepartments(data){
   const preview=$('departmentPreview'),list=$('departmentsList');
+  const note=$('departmentLunchLocationNote');
+  const pending=data.locationSetup?.pending;
+  note.hidden=!(Number.isInteger(pending) && pending>0);
+  note.textContent=note.hidden?'':fmt(pending)+(pending===1?' department has':' departments have')+
+   ' a lunch QR location saved under the former approval process. Each affected Department Head can replace it by capturing fresh GPS coordinates in the department location setup.';
   preview.replaceChildren();list.replaceChildren();
   const rows=data.departmentRows||[];
   for(const dep of rows){list.append(departmentCard(dep));if(preview.children.length<6)preview.append(departmentCard(dep));}
@@ -962,7 +976,7 @@
  }
  function renderPriorities(data){
   const root=$('priorityBreakdown');root.replaceChildren();
-  const leave=data.approvals?.leave||{},ob=data.approvals?.ob||{},m=data.metrics||{},loc=data.locationSetup||{};
+  const leave=data.approvals?.leave||{},ob=data.approvals?.ob||{},m=data.metrics||{};
   const departmentRows=Array.isArray(data.approvalDepartments)?data.approvalDepartments:[];
   const knownDepartments=new Set((data.departments||[]).map(d=>d.departmentId));
   const entries=[
@@ -971,8 +985,7 @@
    ['Leave: Official decision',leave.PENDING_EXTERNAL||0,'Requires documented decision by the authorized official','LEAVE','PENDING_EXTERNAL'],
    ['OB: Department review',ob.PENDING_HEAD||0,'Waiting for Department Head recommendation','OB','PENDING_HEAD'],
    ['OB: School review',ob.PENDING_ADMIN||0,'Awaiting school authorization or external SDO coordination','OB','PENDING_ADMIN'],
-   ['DTR: Unverified slots',m.pendingDtrSlots||0,'Selected school date · not certified',null,null],
-   ['Location proposals',loc.pending||0,'Department points awaiting School Admin approval',null,null]
+   ['DTR: Unverified slots',m.pendingDtrSlots||0,'Selected school date · not certified',null,null]
   ];
   function addDepartmentButton(parent,row){
    const department=row.departmentName||'Unassigned / unavailable department';
@@ -1148,7 +1161,7 @@
      impacted?'Department has not yet recorded substitute coverage for the flagged classes.':
       'No unresolved class coverage is recorded. Resolved departmental actions stay off the Principal alert list.',
     action:'Inspect class coverage',kind:!classImpact?'neutral':impacted?'attention':'stable',
-    click:()=>{switchSection('priorities');$('principalClassImpactTitle')?.scrollIntoView({block:'start'});}
+    click:()=>{switchSection('priorities');selectReviewQueue('principalCoverageQueue');}
    },
    {
     icon:'clock',name:'Attendance evidence',value:fmt(pendingDtr)+' pending',
@@ -1160,7 +1173,7 @@
    {
     icon:'workflow',name:'Administrative workflow reference',value:fmt(openRequests)+' in review',
     text:'Department-managed leave and OB review counts are not instructional coverage alerts.',
-    action:'View stage counts',kind:'neutral',click:()=>{$('principalWorkflowDetails').open=true;switchSection('priorities');}
+    action:'View stage counts',kind:'neutral',click:()=>{switchSection('priorities');selectReviewQueue('principalWorkflowDetails');}
    },
    {
     icon:'pin',name:'Department QR readiness',value:fmt(approvedDepartments)+' / '+fmt(totalDepartments),
@@ -1314,6 +1327,7 @@
   }catch(error){
    if(error.name==='AbortError'||current!==sequence)return;
    latest=null;
+   $('departmentLunchLocationNote').hidden=true;
    $('attentionList').replaceChildren(make('p','source-note','Current review counts are unavailable.'));
    $('briefingActions').replaceChildren();
    $('briefingSummary').textContent='School records could not be verified.';
@@ -1482,7 +1496,7 @@
    ['Active students',source.enrollment?.activeStudentRecords],
    ['Accepted class check-ins',source.metrics?.acceptedClassCheckins],
    ['Pending leave/OB requests',source.approvals?.totalPending],
-   ['Pending location proposals',source.locationSetup?.pending]
+   ['Department lunch QR locations pending under the former approval process',source.locationSetup?.pending]
   ];
   const csv=[['Metric','Source value'],...rows].map(line=>line.map(csvSafe).join(',')).join('\r\n');
   const url=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));
@@ -1954,12 +1968,13 @@
     $('staffStatus').value=b.dataset.principalStaffFilter;
     $('staffSearch').value='';renderStaff();
    }
+   if(b.dataset.principalFocus && b.hasAttribute('aria-controls'))selectReviewQueue(b.getAttribute('aria-controls'));
    const target=$(b.dataset.principalFocus);
    if(target instanceof HTMLDetailsElement){
     target.open=true;
     target.querySelector('summary')?.focus({preventScroll:true});
    }else if(target?.hasAttribute('tabindex'))target.focus({preventScroll:true});
-   target?.scrollIntoView({block:target.id==='principalHelpTitle'?'nearest':'start',behavior:'instant'});
+   if(!b.closest('.principal-review-shortcuts'))target?.scrollIntoView({block:target.id==='principalHelpTitle'?'nearest':'start',behavior:'instant'});
   }));
   for(const button of buttons)button.addEventListener('click',()=>{
    switchSection(button.dataset.section);
@@ -1973,7 +1988,7 @@
    const details=$('principalPersonalRequests');details.open=true;
    details.scrollIntoView({behavior:'smooth',block:'nearest'});
   });
-  $('openPriorities').addEventListener('click',()=>switchSection('priorities'));
+  $('openPriorities').addEventListener('click',()=>{switchSection('priorities');selectReviewQueue('principalCoverageQueue');});
   $('principalObPending').addEventListener('click',()=>selectObApprovalScope('pending'));
   $('principalObHistory').addEventListener('click',()=>selectObApprovalScope('history'));
   for(const btn of document.querySelectorAll('#principalObSummaryGrid [data-ob-filter]')){
@@ -2076,6 +2091,7 @@
   const openLeaveLink=()=>{
    if(location.hash!=='#leaveApprovals')return;
    switchSection('priorities');
+   selectReviewQueue('leaveApprovals');
    $('leaveApprovals').scrollIntoView({block:'start',behavior:'instant'});
   };
   window.addEventListener('hashchange',openLeaveLink);openLeaveLink();

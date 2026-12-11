@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v608-register-layouts";
+const CACHE = "attendigo-v609-principal-workspace";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -145,6 +145,7 @@ const SHELL = [
   "/classroom-live-activities.js?v=7",
   "/classroom-live-activities.css?v=3",
   "/attendigo-help-topics.js?v=20",
+  "/attendigo-help-topics.js?v=21",
   "/attendigo-help-guide.js?v=16",
   "/attendigo-help-guide.js?v=17",
   "/attendigo-help-guide.js?v=18",
@@ -271,11 +272,13 @@ const SHELL = [
   "/principal-dashboard.js?v=39",
   "/principal-dashboard.js?v=45",
   "/principal-dashboard.js?v=46",
+  "/principal-dashboard.js?v=47",
   "/principal-trusted-campus.js?v=4",
   "/campus-location-ui.css?v=1",
   "/principal-dashboard.css?v=18",
   "/principal-dashboard.css?v=23",
   "/principal-dashboard.css?v=24",
+  "/principal-dashboard.css?v=25",
   "/school-memo-banner.js?v=9",
   "/school-memo-banner.js?v=14",
   "/school-memo-banner.css?v=9",
