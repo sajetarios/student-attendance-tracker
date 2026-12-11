@@ -1,5 +1,5 @@
 {
-  "review": "2026-12-12: individually reviewed QR session reuse, staff lunch capture and independent review, student QR resume/synchronization, and Gatekeeper durable capture/retry guidance against the integrated sources. Added the staff-only Lunch QR scan walkthrough and exact session, queue and reconciliation dependencies. Rechecked unchanged role boundaries and controls for the guides conservatively invalidated by the shared portal, class QR and receipt changes; no automatic approval or source-scope narrowing. Reviewed canonical school-date text in student and parent history/snapshots; unchanged linked-learner, tenant and accepted-event checks preserve the existing date-filter and grade-review guidance.",
+  "review": "2026-12-12: individually reviewed QR session reuse, staff lunch capture and independent review, student QR resume/synchronization, and Gatekeeper durable capture/retry guidance against the integrated sources. Added the staff-only Lunch QR scan walkthrough and exact session, queue and reconciliation dependencies. Rechecked unchanged role boundaries and controls for the guides conservatively invalidated by the shared portal, class QR and receipt changes; no automatic approval or source-scope narrowing. Reviewed canonical school-date text in student and parent history/snapshots; unchanged linked-learner, tenant and accepted-event checks preserve the existing date-filter and grade-review guidance. Reviewed the School Admin timetable section organization and keyboard jumps; original form controls, calendar conditions, template actions, Department Head creation/assignment and School Admin staffing boundaries remain unchanged. Refreshed only the five affected schedule-workspace source reviews and the operating-days accessible form anchor.",
   "topics": [
     "class-attendance",
     "gate-scan",
@@ -2886,7 +2886,7 @@
         ],
         [
           "public/schedule-workspace-ui.js",
-          "91b87184348a0a1915cfd214b9358de613a9dff2"
+          "debc3f7483d179258fb407daab515f18717e32e7"
         ],
         [
           "public/workspace-policy.js",
@@ -3001,7 +3001,7 @@
           "operatingDaysForm",
           [
             "page",
-            "<form id=\"operatingDaysForm\" class=\"timetable-setting-card timetable-operating-card\" method=\"post\">"
+            "<form id=\"operatingDaysForm\" class=\"timetable-setting-card timetable-operating-card\" method=\"post\" aria-labelledby=\"timetableOperatingDaysTitle\">"
           ]
         ],
         [
@@ -3041,7 +3041,7 @@
         ],
         [
           "public/schedule-workspace-ui.js",
-          "91b87184348a0a1915cfd214b9358de613a9dff2"
+          "debc3f7483d179258fb407daab515f18717e32e7"
         ],
         [
           "public/workspace-policy.js",
@@ -3994,7 +3994,7 @@
         ],
         [
           "public/schedule-workspace-ui.js",
-          "91b87184348a0a1915cfd214b9358de613a9dff2"
+          "debc3f7483d179258fb407daab515f18717e32e7"
         ],
         [
           "public/workspace-policy.js",
@@ -4538,7 +4538,7 @@
         ],
         [
           "public/schedule-workspace-ui.js",
-          "91b87184348a0a1915cfd214b9358de613a9dff2"
+          "debc3f7483d179258fb407daab515f18717e32e7"
         ],
         [
           "public/timetable-grid.js",
@@ -4687,7 +4687,7 @@
         ],
         [
           "public/schedule-workspace-ui.js",
-          "91b87184348a0a1915cfd214b9358de613a9dff2"
+          "debc3f7483d179258fb407daab515f18717e32e7"
         ],
         [
           "public/workspace-policy.js",
