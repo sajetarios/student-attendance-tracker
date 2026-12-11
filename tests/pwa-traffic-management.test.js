@@ -110,7 +110,7 @@ test('all seven role entrypoints and offline recovery shells use canonical curre
   "offline-dashboard-runtime.js": "8",
   "attendance-sync-center.js": "6",
   "session-guard.js": "11",
-  "portal.css": "0.9.122"
+  "portal.css": "0.9.123"
 };
   const pages = fs.readdirSync(publicDir).filter(name => name.endsWith('.html'));
   for (const page of pages) {

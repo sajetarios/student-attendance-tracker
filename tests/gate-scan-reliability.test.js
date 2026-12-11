@@ -150,23 +150,104 @@ test('uncertain teacher gate write retains its idempotency key for retry and nev
   assert.match(get('studentScanFeedback').textContent, /time-in saved/);
 });
 
-test('native gate readiness reports unavailable storage separately from zero pending gate scans', async () => {
+test('native gate readiness distinguishes unavailable storage, saved reviews and unusable offline details', async () => {
   const statusSource = between('  async function refreshNativeGateOfflineStatus(', '  function ensureNativeGateOfflineControls(');
-  const status = { textContent: '' };
+  const elements = new Map([
+    'nativeGateOfflineStatus', 'nativeGateOfflineBox', 'nativeGateOfflineTitle',
+    'nativeGateOfflineDetails', 'nativeGateOfflineQueue', 'nativeGateOfflineSymbol'
+  ].map(id => [id, { textContent: '', hidden: false, dataset: {} }]));
+  const get = id => elements.get(id);
+  const freshSnapshot = () => ({
+    serverDate: '2026-12-12', syncedAt: '2026-12-12T00:00:00.000Z',
+    data: { directory: {
+      schoolDate: '2026-12-12', learners: [{ badge: learnerBadge }], staff: [{ badge }],
+      photoCoverage: { cached: 1 }, authorizationCoverage: { obIncluded: true }
+    } }
+  });
+  let authorized = { claims: { schoolId: 'school-1', accountId: 'guard-1' }, snapshot: freshSnapshot() };
+  let queue = null, queueReads = 0;
   const context = {
-    $: () => status, Date,
+    $: get, Date,
     offlineManilaDateIso: () => '2026-12-12', offlineManilaTime: () => '08:00',
-    resolveGateOfflineDirectory: async () => ({ claims: {}, snapshot: { serverDate: '2026-12-12', data: { directory: {} } } }),
-    window: { AttendigoOffline: { snapshotForVerifiedClaims: async () => { throw Error('Storage unavailable'); } } }
+    resolveGateOfflineDirectory: async () => authorized,
+    window: { AttendigoOffline: { snapshotForVerifiedClaims: async claims => {
+      queueReads++;
+      assert.equal(claims, authorized.claims, 'queue status must stay bound to the authorized account');
+      if (!queue) throw Error('Storage unavailable');
+      return queue;
+    } } }
   };
   vm.runInNewContext(statusSource, context);
   await context.refreshNativeGateOfflineStatus();
-  assert.match(status.textContent, /Pending scans unavailable/);
-  assert.doesNotMatch(status.textContent, /0 queued/);
-  context.window.AttendigoOffline.snapshotForVerifiedClaims = async () => ({ byType: { GATE_OBSERVATION: 0 }, waiting: 5 });
+  assert.match(get('nativeGateOfflineTitle').textContent, /could not be checked/i);
+  assert.match(get('nativeGateOfflineStatus').textContent, /before saving another scan/i);
+  assert.equal(get('nativeGateOfflineBox').dataset.attention, 'true');
+  assert.notEqual(get('nativeGateOfflineSymbol').textContent, '✓');
+  assert.equal(get('nativeGateOfflineQueue').hidden, true);
+  assert.doesNotMatch(get('nativeGateOfflineDetails').textContent, /No saved scans|0 queued/i,
+    'an unreadable queue must never be presented as an empty queue');
+
+  queue = { byType: { GATE_OBSERVATION: 0, QR_SCAN: 5 }, waiting: 5 };
   await context.refreshNativeGateOfflineStatus();
-  assert.match(status.textContent, /0 queued/);
-  assert.doesNotMatch(status.textContent, /5 queued/);
+  assert.equal(get('nativeGateOfflineBox').dataset.attention, 'false');
+  assert.equal(get('nativeGateOfflineSymbol').textContent, '✓');
+  assert.match(get('nativeGateOfflineTitle').textContent, /keep scanning/i);
+  assert.match(get('nativeGateOfflineDetails').textContent, /No saved scans waiting to send or review/i);
+  assert.match(get('nativeGateOfflineDetails').textContent, /2 badge records/);
+  assert.match(get('nativeGateOfflineDetails').textContent, /1 photo available/);
+  assert.equal(get('nativeGateOfflineQueue').textContent, '');
+  assert.equal(get('nativeGateOfflineQueue').hidden, true,
+    'other operation types must not become pending gate scans');
+
+  queue = { byType: { GATE_OBSERVATION: 3 }, waiting: 0, needsReview: 3, pausedCount: 0 };
+  await context.refreshNativeGateOfflineStatus();
+  assert.equal(get('nativeGateOfflineQueue').hidden, false);
+  assert.match(get('nativeGateOfflineQueue').textContent, /3 saved scans.*sending or review/i,
+    'retained review rows remain visible even when no rows are waiting to upload');
+  assert.doesNotMatch(get('nativeGateOfflineQueue').textContent, /automatically|attendance (saved|confirmed)/i);
+  assert.doesNotMatch(get('nativeGateOfflineDetails').textContent, /No saved scans/i);
+
+  authorized.snapshot.data.directory.schoolDate = '2026-12-11';
+  await context.refreshNativeGateOfflineStatus();
+  assert.equal(get('nativeGateOfflineBox').dataset.attention, 'true');
+  assert.match(get('nativeGateOfflineTitle').textContent, /need updating/i,
+    'the directory date takes precedence over a newer snapshot server date');
+  assert.match(get('nativeGateOfflineStatus').textContent, /Reconnect.*may need review/i);
+  assert.match(get('nativeGateOfflineDetails').textContent, /approval information is unavailable/i);
+  assert.doesNotMatch(get('nativeGateOfflineDetails').textContent, /Last updated today/i);
+
+  authorized.snapshot = freshSnapshot();
+  authorized.snapshot.data.directory.learners = [];
+  authorized.snapshot.data.directory.staff = [];
+  await context.refreshNativeGateOfflineStatus();
+  assert.equal(get('nativeGateOfflineBox').dataset.attention, 'true');
+  assert.match(get('nativeGateOfflineTitle').textContent, /No badge details saved/i);
+  assert.match(get('nativeGateOfflineStatus').textContent, /only be saved for review/i,
+    'an empty directory must disclose the existing review-only capture boundary');
+
+  // The resolver returns null when either the signed snapshot or authorization is unavailable.
+  authorized = null;
+  const readsBeforeMissingSnapshot = queueReads;
+  await context.refreshNativeGateOfflineStatus();
+  assert.equal(queueReads, readsBeforeMissingSnapshot);
+  assert.equal(get('nativeGateOfflineBox').dataset.attention, 'true');
+  assert.match(get('nativeGateOfflineTitle').textContent, /Connect to prepare offline scanning/i);
+  assert.match(get('nativeGateOfflineDetails').textContent, /unavailable until your access is checked/i);
+  assert.equal(get('nativeGateOfflineQueue').textContent, '');
+  assert.equal(get('nativeGateOfflineQueue').hidden, true);
+
+  // Losing authorization after a reassuring status must remove its saved-data claims.
+  authorized = { claims: { schoolId: 'school-1', accountId: 'guard-1' }, snapshot: freshSnapshot() };
+  await context.refreshNativeGateOfflineStatus();
+  assert.equal(get('nativeGateOfflineBox').dataset.attention, 'false');
+  assert.equal(get('nativeGateOfflineQueue').hidden, false);
+  authorized = null;
+  await context.refreshNativeGateOfflineStatus();
+  assert.equal(get('nativeGateOfflineBox').dataset.attention, 'true');
+  assert.doesNotMatch(get('nativeGateOfflineTitle').textContent, /keep scanning/i);
+  assert.doesNotMatch(get('nativeGateOfflineDetails').textContent, /2 badge records|1 photo available|Last updated today/i);
+  assert.equal(get('nativeGateOfflineQueue').textContent, '');
+  assert.equal(get('nativeGateOfflineQueue').hidden, true);
 });
 
 test('offline gate verification never predicts a new movement from an unreadable prior queue', async () => {

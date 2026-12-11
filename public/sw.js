@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v620-class-qr-menu-layer";
+const CACHE = "attendigo-v621-gate-scanner-guidance";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -131,7 +131,7 @@ const SHELL = [
   "/portal-login.html",
   "/offline-welcome.html",
   "/sf1-review-cards.css?v=2",
-  "/portal.css?v=0.9.122",
+  "/portal.css?v=0.9.123",
   "/student-roster-toolbar.css?v=2",
   "/learner-roster-view.css?v=1",
   "/teacher-learner-roster.css?v=9",
@@ -144,7 +144,7 @@ const SHELL = [
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
   "/workspace-policy.js?v=4",
-  "/portal.js?v=295",
+  "/portal.js?v=296",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",
