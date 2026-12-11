@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v601-portal-dashboards";
+const CACHE = "attendigo-v602-portal-navigation";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -62,9 +62,9 @@ const SHELL = [
   "/attendigo-unified-workspace.css?v=1",
   "/attendigo-unified-navigation.js?v=1",
   "/attendigo-insights.js?v=2",
-  "/attendigo-workspace-navigation.js?v=2",
+  "/attendigo-workspace-navigation.js?v=3",
   "/attendigo-module-layout.js?v=3",
-  "/simplified-workspace.js?v=12",
+  "/simplified-workspace.js?v=13",
   "/simplified-workspace.css?v=6",
   "/school-admin-workspace.css?v=6",
   "/assets/admin-campus.webp?v=1",

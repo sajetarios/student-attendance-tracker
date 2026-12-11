@@ -274,12 +274,16 @@
   }
 
   let initialized = false;
-  document.addEventListener('attendigo:portal-ready', () => {
+  function initialize() {
     if (initialized || !window.attendigoStaffIdentity?.then) return;
     window.attendigoStaffIdentity.then(user => {
       if (initialized) return;
       initialized = true;
       init(user);
     }).catch(() => {});
-  });
+  }
+
+  document.addEventListener('attendigo:portal-ready', initialize);
+  // The verified role may already be applied when this deferred script loads.
+  if (document.querySelector('.portal-layout[data-attendigo-role]')) initialize();
 })();
