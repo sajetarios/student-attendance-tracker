@@ -274,7 +274,13 @@ async function checkMemoRepository(engine,engineName){
       window.memoFixture=rows;
       window.fetch=async path=>{
        const url=new URL(path,'https://fixture.invalid');
-       if(url.pathname==='/api/auth/me')return new Response(JSON.stringify({user:{role}}),{headers:{'Content-Type':'application/json'}});
+       if(url.pathname==='/api/auth/me'){
+        // This isolated geometry fixture omits principal-dashboard.js. Mirror
+        // its authenticated-role visibility gate before the shared form is moved.
+        const publisher=document.getElementById('principalMemoPublishPanel');
+        if(publisher)publisher.hidden=role!=='PRINCIPAL';
+        return new Response(JSON.stringify({user:{role}}),{headers:{'Content-Type':'application/json'}});
+       }
        const p=url.searchParams,limit=Number(p.get('limit')||50),offset=Number(p.get('offset')||0),q=p.get('q')||'';
        let matching=window.memoFixture.filter(r=>(!p.get('id')||p.get('id')===r.memoId)&&(!q||r.title.includes(q)));
        if(p.get('status')==='archived')matching=matching.filter(r=>r.archivedAt);
