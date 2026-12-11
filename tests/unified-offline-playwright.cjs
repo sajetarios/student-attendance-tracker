@@ -180,6 +180,16 @@ async function main() {
   await pool.query('INSERT INTO class_period_days(school_id, period_id, weekday) VALUES($1,$2,$3)', [schoolId, periodId, weekday]);
   await pool.query('INSERT INTO teacher_period_assignments(school_id, period_id, teacher_user_id) VALUES($1,$2,$3)', [schoolId, periodId, teacher.userId]);
 
+  // Keep the Student QR success case separate from the manual register finalized below.
+  // A finalized register must continue to reject later QR check-ins.
+  const qrPeriodId = (await pool.query(
+    `INSERT INTO class_periods(school_id, department_id, period_name, subject_name, grade_level, section, start_time, end_time, active)
+     VALUES($1,$2,'Period 4','Offline QR Science','Grade 7','B','00:01','23:59',TRUE) RETURNING period_id`,
+    [schoolId, deptId]
+  )).rows[0].period_id;
+  await pool.query('INSERT INTO class_period_days(school_id, period_id, weekday) VALUES($1,$2,$3)', [schoolId, qrPeriodId, weekday]);
+  await pool.query('INSERT INTO teacher_period_assignments(school_id, period_id, teacher_user_id) VALUES($1,$2,$3)', [schoolId, qrPeriodId, teacher.userId]);
+
   // Genuinely empty assigned class period (0 enrolled learners) to verify genuinely-empty vs missing-cache handling
   const emptyPeriodId = (await pool.query(
     `INSERT INTO class_periods(school_id, department_id, period_name, subject_name, grade_level, section, start_time, end_time, active)
@@ -605,7 +615,7 @@ async function main() {
       expectedPath: '/portal.html',
       waitExtraOnline: async page => {
         await page.waitForFunction(() => document.getElementById('adminOverviewStudents').textContent === '1');
-        await page.waitForFunction(() => document.getElementById('adminScheduledCount').textContent === '2');
+        await page.waitForFunction(() => document.getElementById('adminScheduledCount').textContent === '3');
         const schedule = await (await page.request.get(origin + '/api/class-qr/today')).json();
         const notDue = schedule.classes.filter(period => period.registerStatus === 'NOT_DUE').length;
         assert.equal(await page.locator('#adminNotDueCount').textContent(), String(notDue));
@@ -649,7 +659,7 @@ async function main() {
         assert.equal(new URL(page.url()).searchParams.get('attendance'), 'SCHEDULED');
         await page.waitForFunction(() => document.getElementById('message').dataset.state === 'success');
         assert.equal(await page.locator('#classQrAttendanceFilter').inputValue(), 'SCHEDULED');
-        assert.equal(await page.locator('#classRows tr').count(), 2);
+        assert.equal(await page.locator('#classRows tr').count(), 3);
         const openClass = (await pool.query(`INSERT INTO class_periods
           (school_id, department_id, period_name, subject_name, grade_level, section, start_time, end_time, active)
           VALUES($1,$2,'Staffing check','Media Literacy','Grade 9','Staffing','08:00','09:00',TRUE) RETURNING period_id`,
@@ -1006,7 +1016,7 @@ async function main() {
         const claims = await window.AttendigoOfflineAuthorizationStore?.authorize('TEACHER');
         const snap = claims ? await window.AttendigoOfflineSnapshots?.read(claims) : null;
         return Boolean(snap?.data?.teacher?.offlineQrGrants?.[pid]?.signature);
-      }, periodId, { timeout: 20000, message: 'Teacher signed offline QR grant' }),
+      }, qrPeriodId, { timeout: 20000, message: 'Teacher signed offline QR grant' }),
       afterColdOffline: async page => {
         // Navigate to native Class Attendance view inside the native sidebar
         await page.click('.side-nav .nav-item[data-view="classAttendance"]');
@@ -1024,8 +1034,8 @@ async function main() {
         await page.selectOption('#mfPeriod', emptyPeriodId);
         await page.waitForFunction(() => /no learners are currently enrolled/i.test(document.getElementById('mfRows')?.textContent || ''), null, { timeout: 10000 });
 
-        // Switch back to populated scheduled class -> generate signed offline Class QR in native #mfOfflineQrBox
-        await page.selectOption('#mfPeriod', periodId);
+        // Issue the Student QR for a separate scheduled class that remains open.
+        await page.selectOption('#mfPeriod', qrPeriodId);
         await page.waitForFunction(() => (document.getElementById('mfRows')?.textContent || '').includes('Playwright Learner'), null, { timeout: 10000 });
         await page.locator('#mfOfflineQrBtn').waitFor({ state: 'visible', timeout: 10000 });
         await page.click('#mfOfflineQrBtn');
@@ -1033,6 +1043,8 @@ async function main() {
         signedOfflineQr = await page.locator('#mfOfflineQrPayload').inputValue();
 
         // Mark Playwright Learner LATE, save marks, and finalize day offline inside native #manualFolio
+        await page.selectOption('#mfPeriod', periodId);
+        await page.waitForFunction(() => (document.getElementById('mfRows')?.textContent || '').includes('Playwright Learner'), null, { timeout: 10000 });
         await page.getByRole('combobox',{name:'Attendance for Playwright Learner',exact:true}).selectOption('LATE');
         await page.click('#mfSync');
         await waitForAsyncBrowserValue(page, async () => {
@@ -1040,29 +1052,40 @@ async function main() {
           return Number(s?.pending || 0) >= 1;
         }, null, { timeout: 10000, message: 'Durable offline manual marks' });
 
-        // Finalize class attendance offline
-        const finalizeBtn = page.locator('#mfFinalize');
-        if (await finalizeBtn.isVisible() && !(await finalizeBtn.isDisabled())) {
-          await finalizeBtn.click();
-          const confirmBtn = page.locator('#appDialogConfirm, dialog[open] button.primary-button');
-          if (await confirmBtn.first().isVisible({ timeout: 2000 }).catch(() => false)) {
-            await confirmBtn.first().click();
-          }
-          await waitForAsyncBrowserValue(page, async () => {
-            const s = await window.AttendigoOffline?.snapshot?.();
-            return Number(s?.pending || 0) >= 2;
-          }, null, { timeout: 10000, message: 'Durable offline register finalization' });
-        }
+        // Confirm the actual AppDialog; finalization is a required part of this gate.
+        await page.click('#mfFinalize');
+        const finalizationDialog = page.getByRole('dialog', { name: 'Finalize class attendance', exact: true });
+        await finalizationDialog.waitFor({ state: 'visible', timeout: 10000 });
+        await finalizationDialog.getByRole('button', { name: 'Finalize', exact: true }).click();
+        const finalizationQueue = await waitForAsyncBrowserValue(page, async () => {
+          const rows = await window.AttendigoOffline.pending();
+          const signoff = rows.find(row => row.type === 'REGISTER_SIGNOFF');
+          if (!signoff) return null;
+          return {
+            rows: rows.map(row => ({ type: row.type, status: row.status })),
+            signoff: await window.AttendigoOffline.inspect(signoff.id)
+          };
+        }, null, { timeout: 10000, message: 'Durable offline register finalization' });
+        assert.deepEqual(finalizationQueue.rows.map(row => row.type).sort(), ['MANUAL_MARKS', 'REGISTER_SIGNOFF']);
+        assert.ok(finalizationQueue.rows.every(row => row.status === 'PENDING'), 'Both attendance operations must remain pending during the outage');
+        assert.deepEqual(finalizationQueue.signoff.payload, { periodId, date: today, action: 'FINALIZE' });
       }
     });
     assert.ok(signedOfflineQr.startsWith('ATTENDIGO-OFFLINE-QR:v1:'), 'Teacher must generate signed offline class QR inside native portal');
-    await waitForOutboxSynced(teacherRun.page, 1, 'TEACHER');
+    await waitForOutboxSynced(teacherRun.page, 2, 'TEACHER');
     const markRows = await pool.query(
       'SELECT status, note FROM manual_attendance_marks WHERE school_id=$1 AND period_id=$2 AND student_id=$3',
       [schoolId, periodId, studentId]
     );
     assert.equal(markRows.rowCount, 1, 'Teacher offline manual mark must commit to PostgreSQL');
     assert.equal(markRows.rows[0].status, 'LATE');
+    const finalizedRows = await pool.query(
+      `SELECT school_date::text AS "schoolDate", finalized, roster_count AS "rosterCount", finalized_by_user_id AS "actorId"
+       FROM class_attendance_finalizations WHERE school_id=$1 AND period_id=$2 AND school_date=$3::date`,
+      [schoolId, periodId, today]
+    );
+    assert.deepEqual(finalizedRows.rows, [{ schoolDate: today, finalized: true, rosterCount: 1, actorId: teacher.userId }],
+      'Teacher offline sign-off must finalize the exact manual register in PostgreSQL');
     await teacherRun.context.close();
 
     // 6. STUDENT (native /student-portal.html -> #studentQrScannerCard):
@@ -1093,9 +1116,15 @@ async function main() {
       }
     });
     await waitForOutboxSynced(studentRun.page, 1, 'STUDENT');
-    const stuQrRows = await pool.query('SELECT COUNT(*)::int AS c FROM class_qr_checkins WHERE school_id=$1 AND student_id=$2', [schoolId, studentId]);
+    const stuQrRows = await pool.query(
+      `SELECT s.period_id AS "periodId" FROM class_qr_checkins c
+       LEFT JOIN class_qr_sessions s ON s.session_id=c.session_id AND s.school_id=c.school_id
+       WHERE c.school_id=$1 AND c.student_id=$2`,
+      [schoolId, studentId]
+    );
     const stuRcptRows = await pool.query("SELECT COUNT(*)::int AS c FROM offline_sync_receipts WHERE school_id=$1 AND operation_type='STUDENT_OFFLINE_QR'", [schoolId]);
-    assert.equal(stuQrRows.rows[0].c, 1, 'Student offline QR check-in must commit exactly 1 class_qr_checkins row');
+    assert.equal(stuQrRows.rowCount, 1, 'Student offline QR check-in must commit exactly 1 class_qr_checkins row');
+    assert.equal(stuQrRows.rows[0].periodId, qrPeriodId, 'Student QR check-in must belong to the separate open class');
     assert.equal(stuRcptRows.rows[0].c, 1, 'Student offline QR check-in must commit durable receipt');
     await studentRun.context.close();
 
