@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v613-principal-operations";
+const CACHE = "attendigo-v614-sidebar-chevron";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
