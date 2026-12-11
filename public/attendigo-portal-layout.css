@@ -68,7 +68,9 @@
     border-block-start: 3px solid var(--portal-accent);
   }
 
-  #sidebar.sidebar .nav-group-toggle[aria-expanded="true"] > .nav-chevron {
+  /* Existing expandable navigation only; ordinary portal links remain unchanged. */
+  #sidebar.sidebar .nav-group-toggle[aria-expanded="true"] > .nav-chevron,
+  #main > #principalSidebar.principal-sidebar[open] > .principal-menu-toggle > .principal-menu-chevron {
     box-sizing: border-box;
     min-inline-size: 1.65rem;
     padding: 2px 6px;
@@ -79,6 +81,22 @@
     opacity: 1 !important;
     line-height: 1;
     text-align: center;
+  }
+
+  /* Rotate the principal icon, not the capsule, so its shape stays horizontal. */
+  #main > #principalSidebar.principal-sidebar[open] > .principal-menu-toggle > .principal-menu-chevron {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: auto;
+    block-size: auto;
+    transform: none;
+  }
+
+  #main > #principalSidebar.principal-sidebar[open] > .principal-menu-toggle > .principal-menu-chevron svg {
+    inline-size: 1rem;
+    block-size: 1rem;
+    transform: rotate(-90deg);
   }
 
   :is(.section-toolbar, .form-actions, .toolbar-actions, .action-row, .filter-actions) {
