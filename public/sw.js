@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v614-dashboard-load-recovery";
+const CACHE = "attendigo-v615-dashboard-load-recovery";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.

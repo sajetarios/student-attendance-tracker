@@ -337,4 +337,6 @@ Learner cards reserve the top line for identity and align the status and note co
 
 The public sign-in shell uses the official Attendigo lockup and a decorative QR illustration. The illustration runs once, respects reduced motion, and pauses while a sign-in or recovery field has focus. The interface uses the existing school, student, platform and recovery requests and role-specific assistance. Authentication and account recovery still require server verification. Cached assets use the existing public shell and offline lease policy. Verify phone and desktop layouts, keyboard focus, account mode switching, recovery and installation dialogs, and matching service-worker asset versions.
 
+The shared staff sidebar styles expanded section chevrons from the existing aria-expanded state. Role navigation retains its existing permission filters, page-current state and cached portal layout. Check expanded and collapsed sections alongside the curved active link and keyboard focus.
+
 After staff identity verification, a school data load failure leaves the dashboard available for refresh. Teachers and Department Heads see coverage actions only after a valid response from the existing online class coverage endpoint. Check failed reads, empty lists and recovery on refresh with the existing session and offline tests.
