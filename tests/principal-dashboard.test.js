@@ -133,11 +133,12 @@ test('Principal executive workspace puts decisions before recognition and retain
  assert.ok(html.indexOf('class="principal-navigation"')<html.indexOf('class="principal-content"'));
  assert.ok(html.indexOf('id="principalBriefing"')<html.indexOf('id="principalRecognitionTitle"'));
  assert.ok(html.indexOf('id="attentionHeading"')<html.indexOf('id="principalRecognitionTitle"'));
- for(const section of ['overview','priorities','staff','students','calendar','reports'])
+ for(const section of ['overview','priorities','staff','students','calendar','reports','departments','security','personal','badge','notifications','assistant','definitions'])
   assert.equal((html.match(new RegExp('data-section="'+section+'"','g'))||[]).length,1);
- for(const id of ['principalMissingScanReview','principalMyWorkspace','principalMore','openPriorities','reportDate','refreshDashboard'])
+ for(const id of ['principalMissingScanReview','principalMyWorkspace','principalMenuToggle','openPriorities','reportDate','refreshDashboard'])
   assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1);
- assert.ok(css.includes('min-width:1180px'));
+ assert.ok(css.includes('min-width:861px'));
+ assert.ok(!html.match(/<select[^>]*id="(?:principalMore|principalMyWorkspace)"/));
  assert.ok(css.includes('max-width:650px'));
  assert.ok(sw.includes('principal-dashboard.css?v=18'));
 });

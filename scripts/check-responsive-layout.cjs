@@ -29,15 +29,13 @@ async function checkPrincipalHeaderGeometry(engine,engineName){
   const source=read('principal.html');
   const start=source.indexOf('<section class="controls" aria-label="Leadership report filters">');
   const controlsEnd=source.indexOf('</section>',start);
-  const navStart=source.indexOf('<nav class="principal-navigation"');
-  const end=source.indexOf('</nav>',navStart);
-  assert.ok(start>=0&&controlsEnd>start&&navStart>=0&&end>navStart,'actual principal report controls and navigation');
-  const contentOpen=source.indexOf('<div class="principal-content">');
-  assert.ok(navStart<end&&end<contentOpen&&contentOpen<start,'actual executive sidebar and content structure');
-  const helpDock='<div data-help-dock></div>';
-  const helpPosition=source.indexOf(helpDock,navStart);
-  assert.ok(helpPosition>navStart&&helpPosition<end,'Help belongs inside the leadership navigation');
-  const markup=source.slice(navStart,end+6)+'<div class="principal-content">'+source.slice(start,controlsEnd+10)+'</div>';
+  const navStart=source.indexOf('<details class="principal-sidebar"');
+  const navEnd=source.indexOf('</details>',navStart)+10;
+  const contentOpen=source.indexOf('<div class="principal-content"');
+  const helpPosition=source.indexOf('<div data-help-dock></div>',navStart);
+  assert.ok(navStart>=0&&navStart<helpPosition&&helpPosition<navEnd&&navEnd<contentOpen&&contentOpen<start&&controlsEnd>start,
+   'Actual Principal sidebar, Help dock and report filters');
+  const markup=source.slice(navStart,navEnd)+'<div class="principal-content">'+source.slice(start,controlsEnd+10)+'</div>';
   for(const theme of ['light','dark']){
    for(const width of [320,390,768,820,1024,1194,1366,1440]){
     const touch=width<=1366;
@@ -45,35 +43,53 @@ async function checkPrincipalHeaderGeometry(engine,engineName){
     try{
      await page.setContent('<!doctype html><html data-theme="'+theme+'"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div class="shell"><main id="main">'+markup+'</main></div></body></html>');
      await page.evaluate(sheets=>{for(const css of sheets){const node=document.createElement('style');node.textContent=css;document.head.append(node);}},styles('principal.html').map(css=>css.replace(/@import\s+[^;]+;/g,'')));
-     await page.evaluate(()=>{
+     await page.evaluate(mobile=>{
       document.querySelector('#reportDate').value='2026-11-24';
-      const dept=document.querySelector('#departmentFilter');dept.add(new Option('Special Program in Journalism and a very long department name','long'));dept.value='long';
-      document.querySelector('#principalMore').value='notifications';
-      document.querySelector('#principalMyWorkspace').value='personal';
-     });
+      const dept=document.querySelector('#departmentFilter');
+      dept.add(new Option('Special Program in Journalism and a very long department name','long'));
+      dept.value='long';
+      document.querySelector('#principalSidebar').open=!mobile;
+     },width<=860);
+     const toggle=page.locator('#principalMenuToggle');
+     const nav=page.getByRole('navigation',{name:'Principal navigation'});
+     if(width<=860){
+      assert.ok(await toggle.isVisible(),'Principal menu control at '+width);
+      assert.ok(!(await nav.isVisible()),'Menu should collapse at '+width);
+      await toggle.press('Enter');
+     }else assert.ok(!(await toggle.isVisible()),'Desktop rail is always available');
+     await nav.waitFor({state:'visible'});
+     assert.equal(await nav.getByRole('group').count(),4);
+     assert.equal(await nav.getByRole('button').count(),14);
+     assert.equal(await nav.getByRole('link',{name:'Two-step sign-in'}).getAttribute('href'),'/account-authenticator.html');
+     await nav.getByRole('button',{name:'Metric Definitions'}).scrollIntoViewIfNeeded();
      const result=await page.evaluate(()=>{
       const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};
-      const fields=[...document.querySelectorAll('.controls input,.controls select'),...document.querySelectorAll('.principal-menu-label select')].map(e=>({id:e.id,control:rect(e),label:rect(e.closest('label'))}));
+      const fields=[...document.querySelectorAll('.controls input,.controls select')]
+       .map(e=>({id:e.id,control:rect(e),label:rect(e.closest('label'))}));
       const get=sel=>rect(document.querySelector(sel));
-      const tabs=[...document.querySelectorAll('.principal-main-tabs button')].map(rect);
-      return {fields,tabs,refresh:get('#refreshDashboard'),filters:get('.controls'),content:get('.principal-content'),navigation:get('.principal-navigation'),secondary:get('.principal-navigation-secondary'),mainTabs:get('.principal-main-tabs'),overflow:document.documentElement.scrollWidth>innerWidth+1};
+      const items=[...document.querySelectorAll('.principal-nav-item')].map(rect);
+      const navigation=document.querySelector('.principal-navigation');
+      return {fields,items,refresh:get('#refreshDashboard'),filters:get('.controls'),content:get('.principal-content'),
+       sidebar:get('.principal-sidebar'),navigation:rect(navigation),navFits:navigation.scrollWidth<=navigation.clientWidth+1,
+       overflow:document.documentElement.scrollWidth>innerWidth+1};
      });
      const detail=engineName+' '+theme+' '+width+'px '+JSON.stringify(result);
      const inside=(a,b)=>a.x>=b.x-1&&a.x+a.width<=b.x+b.width+1&&a.y>=b.y-1&&a.y+a.height<=b.y+b.height+1;
-     for(const x of result.fields){assert.ok(x.control.height>=43&&x.control.width>0,detail);assert.ok(inside(x.control,x.label),x.id+' outside label '+detail);}
-     const controls=result.fields.slice(0,3).map(x=>x.control).concat(result.refresh);
-     const menus=result.fields.slice(3).map(x=>x.control);
+     for(const x of result.fields){
+      assert.ok(x.control.height>=43&&x.control.width>0,detail);
+      assert.ok(inside(x.control,x.label),x.id+' outside label '+detail);
+     }
+     const controls=result.fields.map(x=>x.control).concat(result.refresh);
      for(const a of controls)assert.ok(inside(a,result.filters),detail);
-     for(const a of menus)assert.ok(inside(a,result.secondary),detail);
-     for(const a of result.tabs)assert.ok(inside(a,result.mainTabs)&&a.height>=43,detail);
-     for(const list of [controls,menus,result.tabs]){
+     for(const item of result.items)assert.ok(item.x>=result.navigation.x&&item.x+item.width<=result.navigation.x+result.navigation.width&&item.height>=43,detail);
+     for(const list of [controls,result.items]){
       for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++)assert.ok(!overlap(list[i],list[j]),detail);
      }
-     assert.ok(!overlap(result.mainTabs,result.secondary),detail);
-     if(width>=1280){
-      assert.ok(result.content.x>=result.navigation.x+result.navigation.width,detail);
-      assert.ok(Math.abs(result.content.y-result.navigation.y)<=1,detail);
+     if(width>=861){
+      assert.ok(result.content.x>=result.sidebar.x+result.sidebar.width,detail);
+      assert.ok(result.content.y>=result.sidebar.y-1,detail);
      }
+     assert.ok(result.navFits,detail);
      assert.ok(!result.overflow,detail);
     }finally{await page.close();}
    }

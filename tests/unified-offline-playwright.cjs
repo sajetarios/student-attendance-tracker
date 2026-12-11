@@ -248,7 +248,7 @@ async function main() {
       syncCenterVisible: Boolean(document.getElementById('connectionStatus') && !document.getElementById('connectionStatus').hidden),
       legacyReadinessHidden: !document.getElementById('offlineDeviceReadiness') || document.getElementById('offlineDeviceReadiness').hidden === true,
       schoolTitle: (document.getElementById('schoolTitle')?.textContent || document.getElementById('studentSchoolName')?.textContent || document.getElementById('parentSchoolName')?.textContent || '').trim(),
-      sidebarCount: document.querySelectorAll('.side-nav .nav-item:not([hidden]), .principal-nav button:not([hidden])').length,
+      sidebarCount: document.querySelectorAll('.side-nav .nav-item:not([hidden]), #principalNavigation .principal-nav-item:not([hidden])').length,
       uiTheme: document.documentElement.dataset.uiTheme || document.documentElement.dataset.theme || 'light',
       scrollY: Math.round(window.scrollY),
       bodyText: (document.body.textContent || '').slice(0, 6000)
@@ -781,6 +781,24 @@ async function main() {
       const claims = await window.AttendigoOfflineAuthorizationStore.authorize('PRINCIPAL');
       return Boolean(claims && await window.AttendigoOfflineSnapshots.read(claims));
     }, null, { timeout: 30000 });
+    const principalPage = principalRun.page;
+    await principalPage.setViewportSize({ width: 390, height: 844 });
+    const principalMenu = principalPage.locator('#principalMenuToggle');
+    const principalNav = principalPage.locator('#principalNavigation');
+    await principalMenu.waitFor({ state: 'visible' });
+    await principalNav.waitFor({ state: 'hidden' });
+    await principalMenu.press('Enter');
+    const principalReports = principalNav.locator('button[data-section="reports"]');
+    await principalReports.press('Escape');
+    assert.equal(await principalMenu.evaluate(el => el === document.activeElement), true);
+    await principalMenu.press('Enter');
+    await principalReports.press('Enter');
+    await principalPage.locator('#reportsPanel').waitFor({ state: 'visible' });
+    await principalNav.waitFor({ state: 'hidden' });
+    assert.equal(await principalPage.locator('#principalCurrentSection').textContent(), 'Reports');
+    assert.equal(await principalReports.getAttribute('aria-current'), 'page');
+    await principalPage.setViewportSize({ width: 1280, height: 900 });
+    await principalNav.waitFor({ state: 'visible' });
     serverOutage = true;
     const outagePage = await principalRun.context.newPage();
     await outagePage.goto(origin + '/principal.html', { waitUntil: 'domcontentloaded' });
