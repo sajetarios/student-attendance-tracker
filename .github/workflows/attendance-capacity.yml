@@ -1,0 +1,88 @@
+name: Attendance arrival and reconnect capacity
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  arrival:
+    name: Arrival integrity and latency (${{ matrix.learners }} learners)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        learners: [2000, 6000, 20000, 100000]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: attendigo_capacity_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d attendigo_capacity_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/attendigo_capacity_test
+      ATTENDIGO_PRIMARY_DATABASE: render
+      CAPACITY_CONCURRENCY: '64'
+      CAPACITY_POOL_MAX: '4'
+      ATTENDIGO_ARRIVAL_MAX_P95_MS: '500'
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Prepare Supabase-compatible roles in the disposable database
+        run: psql -h 127.0.0.1 -U postgres -d attendigo_capacity_test -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon; CREATE ROLE authenticated;'
+      - run: npm run db:migrate
+      - name: Enforce arrival latency and reconcile every accepted attendance
+        env:
+          LEARNER_COUNT: ${{ matrix.learners }}
+        run: node tests/class-qr-capacity-postgres.cjs "$LEARNER_COUNT"
+
+  reconnect:
+    name: Reconnect integrity and latency (300 simultaneous requests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: school_attendance_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d school_attendance_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/school_attendance_test
+      ATTENDIGO_PRIMARY_DATABASE: render
+      ATTENDIGO_RECONNECT_TEST_POOL_MAX: '4'
+      ATTENDIGO_RECONNECT_MAX_P95_MS: '500'
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Prepare Supabase-compatible roles in the disposable database
+        run: psql -h 127.0.0.1 -U postgres -d school_attendance_test -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon; CREATE ROLE authenticated;'
+      - run: npm run db:migrate
+      - name: Enforce each reconnect operation budget and exact record reconciliation
+        run: node tests/unified-offline-postgres-integration.cjs

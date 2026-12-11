@@ -39,8 +39,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npm ci
+      - name: Install isolated browser test runtime
+        run: |
+          npm install --prefix "$RUNNER_TEMP/attendigo-playwright" --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          echo "NODE_PATH=$RUNNER_TEMP/attendigo-playwright/node_modules" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/attendigo-playwright/node_modules/.bin/playwright" install --with-deps chromium webkit
       - name: Check Principal leave decisions on mobile, tablet and desktop
         run: node scripts/check-principal-leave.cjs
       - name: Check Form 48 native controls and all four tabs
@@ -116,8 +120,12 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
-      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: npm ci
+      - name: Install isolated browser test runtime
+        run: |
+          npm install --prefix "$RUNNER_TEMP/attendigo-playwright" --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          echo "NODE_PATH=$RUNNER_TEMP/attendigo-playwright/node_modules" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/attendigo-playwright/node_modules/.bin/playwright" install --with-deps "${{ matrix.engine }}"
       - name: Create disposable Supabase-compatible schema
         run: |
           psql -h 127.0.0.1 -U postgres -d school_attendance_test -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon; CREATE ROLE authenticated;'

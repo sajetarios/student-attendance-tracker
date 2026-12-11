@@ -234,14 +234,20 @@
       const online = window.AttendigoConnectivity ? window.AttendigoConnectivity.isOnline() : navigator.onLine !== false;
       if (!online || pendingCapture) throw Error('Queue pending');
       const r = await request('/api/class-qr/check-in', { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(qr) });
-      const data = await r.json().catch(() => ({}));
-      if (r.ok || data.alreadyRecorded) {
-        const msg = data.alreadyRecorded ? 'Attendance already recorded for this class.' : 'Attendance confirmed: ' + data.status + '.';
+      const data = (await r.json().catch(() => null)) || {};
+      const alreadyRecorded = r.status === 409 && data.alreadyRecorded === true;
+      const accepted = r.ok && data.ok === true && ['PRESENT', 'LATE'].includes(data.status);
+      if (accepted || alreadyRecorded) {
+        const msg = alreadyRecorded ? 'Attendance already recorded for this class.' : 'Attendance confirmed: ' + data.status + '.';
         message(msg);
         selection = null;
-        emitRecorded({ alreadyRecorded: Boolean(data.alreadyRecorded), status: data.status || '', message: msg });
+        emitRecorded({ alreadyRecorded, status: data.status || '', message: msg });
         return;
       }
+      // A truncated or unexpected success response does not establish attendance.
+      // Retain this same class QR in the existing encrypted pending queue; its
+      // reconciliation checks the server before attempting another write.
+      if (r.ok) throw Error('School server acknowledgement is incomplete');
       if (r.status === 401) { message('Your student session has expired. Sign in again before scanning.'); return; }
       if (r.status === 428) { message('Update your initial password in the Student Portal before recording attendance.'); return; }
       if (r.status === 410) { message(data.error || 'QR expired or the class session ended. Scan the current teacher QR.'); return; }

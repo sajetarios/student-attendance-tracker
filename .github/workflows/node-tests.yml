@@ -75,6 +75,22 @@ jobs:
         continue-on-error: true
         run: npm test
 
+      - name: Prepare matching native PostgreSQL clients for recovery safety checks
+        run: |
+          mkdir -p "$RUNNER_TEMP/pg16-tools"
+          for tool in pg_dump pg_restore; do
+            cat > "$RUNNER_TEMP/pg16-tools/$tool" <<EOF
+          #!/bin/sh
+          exec docker run --rm --network host -v /tmp:/tmp -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE -e PGSSLMODE postgres:16 $tool "\$@"
+          EOF
+            chmod +x "$RUNNER_TEMP/pg16-tools/$tool"
+          done
+          echo "$RUNNER_TEMP/pg16-tools" >> "$GITHUB_PATH"
+      - name: Run native migration, encrypted restore and least-privilege safety checks
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/school_attendance_test
+        run: node --test tests/database-migration-safety.test.js tests/database-backup-safety.test.js tests/production-function-search-paths.test.js
+
       - name: Validate complete PostgreSQL migration chain
         run: npm run db:migrate
       - name: Verify privileged authenticator enrollment, replay and recovery

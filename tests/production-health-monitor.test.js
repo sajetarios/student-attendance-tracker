@@ -19,7 +19,7 @@ function monitorFixture({ workers, deploy = 'update_in_progress', boundary = 401
     token: 'test-only',
     attempts: 2,
     async sleep() { sleeps++; },
-    log(message) { phases.push(JSON.parse(message).status); },
+    log(message) { const entry=JSON.parse(message);if(entry.status)phases.push(entry.status); },
     async fetcher(uri) {
       const url = new URL(uri);
       seen.push(url.pathname);
@@ -51,9 +51,24 @@ test('monitor retries a verified rollout and rechecks all authorization boundari
   const result = await checkProduction(fixture.check);
   assert.equal(result.status, 'HEALTHY');
   assert.equal(result.authBoundariesVerified, 5);
+  assert.equal(result.probes.length, 16);
+  assert.equal(result.probes.filter(probe=>probe.httpStatus===401).length, 10);
+  assert.ok(result.probes.every(probe=>Number.isFinite(probe.responseHeadersMs)&&probe.responseHeadersMs>=0));
   assert.deepEqual(fixture.phases, ['DEPLOYMENT_IN_PROGRESS']);
   assert.equal(fixture.seen.filter(path => path === '/api/auth/me').length, 2);
   assert.equal(fixture.sleeps(), 1);
+});
+
+test('failed requests retain time and route evidence without logging provider errors or credentials',async()=>{
+ const fixture=monitorFixture({workers:[expectedWorker]});
+ const logs=[];
+ fixture.check.fetcher=async()=>{throw Error('secret provider URL and connection detail');};
+ fixture.check.log=message=>logs.push(JSON.parse(message));
+ await assert.rejects(checkProduction(fixture.check),/Production probe failed: GET \/health/);
+ assert.equal(logs.length,1);
+ assert.equal(logs[0].outcome,'REQUEST_FAILED');assert.equal(logs[0].path,'/health');
+ assert.ok(Number.isFinite(logs[0].elapsedMs));assert.ok(Number.isFinite(Date.parse(logs[0].at)));
+ assert.doesNotMatch(JSON.stringify(logs),/secret provider/);
 });
 
 test('an identical cache name with different live bytes fails verification', async () => {

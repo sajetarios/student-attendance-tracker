@@ -68,6 +68,33 @@ test('student POST outage keeps a pending scan and binds it to the selected acco
     assert.equal(x.calls[1].options.credentials, 'same-origin');
   }
 });
+test('incomplete student acknowledgements stay pending and never announce verified attendance', async () => {
+  for (const body of [{}, null, { ok: false, status: 'PRESENT' }, { ok: true }, { ok: true, status: 'PENDING_VERIFICATION' }]) {
+    const x = scanner({ replies: [response(200, { recorded: false }), response(200, body)] });
+    await x.paste(); await x.confirm();
+    assert.equal(x.saved.length, 1, 'retain an uncertain submission for server readback');
+    assert.equal(x.saved[0].sessionId, sid);
+    assert.equal(x.saved[0].token, token);
+    assert.equal(x.events.length, 1);
+    assert.equal(x.events[0].detail.pending, true);
+    assert.doesNotMatch(x.get('studentQrFeedback').textContent, /Attendance confirmed|undefined/);
+  }
+});
+test('student success requires an explicit accepted outcome while duplicate replies require HTTP 409', async () => {
+  for (const status of ['PRESENT', 'LATE']) {
+    const x = scanner({ replies: [response(200, { recorded: false }), response(201, { ok: true, status })] });
+    await x.paste(); await x.confirm();
+    assert.equal(x.saved.length, 0);
+    assert.equal(x.events[0].detail.pending, undefined);
+    assert.equal(x.events[0].detail.status, status);
+  }
+  for (const status of [401, 403, 428, 503]) {
+    const x = scanner({ replies: [response(200, { recorded: false }), response(status, { alreadyRecorded: true })] });
+    await x.paste(); await x.confirm();
+    assert.ok(x.events.every(event => event.detail.pending === true));
+    assert.doesNotMatch(x.get('studentQrFeedback').textContent, /Attendance already recorded/);
+  }
+});
 test('authorization and policy denials never become queued attendance or repeat submissions', async () => {
   for (const status of [401, 403, 409, 410, 428]) {
     const x = scanner({ replies: [response(200, { recorded: false }), response(status, { error: 'Review required' })] });
@@ -246,6 +273,25 @@ test('legacy pending scan survives an interrupted acknowledgement and recovers w
   assert.equal(x.stores.scans.size, 0);
   assert.equal(posts, 1);
   assert.equal(x.events.length, 1);
+});
+test('incomplete legacy acknowledgement preserves original ciphertext until independent server readback', async () => {
+  for (const body of [{}, null, { ok: true }, { ok: true, status: 'PENDING_VERIFICATION' }]) {
+    let posts = 0, readback = false;
+    const x = await queue({ onRequest: async url => {
+      if (url === '/api/auth/me') return response(200, { user: student });
+      if (url.includes('/status?')) return response(200, { recorded: readback, status: readback ? 'PRESENT' : null });
+      posts++; return response(200, body);
+    } });
+    const saved = JSON.stringify([...x.stores.scans.values()][0]);
+    await x.api.sync();
+    assert.equal(JSON.stringify([...x.stores.scans.values()][0]), saved);
+    assert.equal(x.events.length, 0);
+    assert.equal(x.timers.size, 1);
+    readback = true; await x.runRetry();
+    assert.equal(x.stores.scans.size, 0);
+    assert.equal(posts, 1, 'readback must not repeat the uncertain write');
+    assert.equal(x.events.length, 1);
+  }
 });
 test('legacy sync retries temporary failures with bounded backoff, preserving the encrypted scan', async () => {
   const x = await queue({ onRequest: async url => url === '/api/auth/me' ? response(200, { user: student }) : response(503) });

@@ -70,14 +70,25 @@
   const date=value?new Date(value):null;
   return date&&Number.isFinite(date.getTime())?new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(date):'Unavailable';
  }
+ function reviewAge(value,now=Date.now()){
+  const stamp=value?Date.parse(value):NaN,minutes=Math.floor((now-stamp)/60000);
+  if(!Number.isFinite(stamp)||!Number.isFinite(now)||minutes<0)return 'Age unavailable';
+  return minutes<1?'less than 1 min':minutes<60?minutes+' min':minutes<1440?Math.floor(minutes/60)+' hr':Math.floor(minutes/1440)+(minutes<2880?' day':' days');
+ }
  let busy=false;
  async function refresh(){
   if(busy)return;refreshButton.disabled=true;status.textContent='Loading pending Department Head scans…';
-  try{const d=await request('/pending');list.replaceChildren();status.textContent=d.items?.length?'Review requires independent evidence.':'No pending Department Head lunch scans in the displayed period.';
+  try{
+   if((typeof navigator!=='undefined'&&navigator.onLine===false)||window.__attendigoVerifiedSession?.offline)throw Error('Offline. Connect and refresh to verify pending scans.');
+   const d=await request('/pending');
+   if((typeof navigator!=='undefined'&&navigator.onLine===false)||window.__attendigoVerifiedSession?.offline)throw Error('Offline. Connect and refresh to verify pending scans.');
+   if(!Array.isArray(d.items)||d.items.some(item=>!item||typeof item!=='object'))throw Error('The server response did not contain a verified scan list.');
+   list.replaceChildren();status.textContent=d.items.length?'Review requires independent evidence.':'No pending Department Head lunch scans in the displayed period.';
    for(const item of d.items||[]){const row=document.createElement('div');row.className='surface';const label=document.createElement('p');label.textContent=item.teacherName+' · '+item.schoolDate+' · '+item.slot;row.append(label);
     const timing=document.createElement('p');
     timing.textContent=(item.deviceCaptureAt?'Captured offline: ':'Scan time: ')+reviewTime(item.deviceCaptureAt||item.occurredAt)+' · Server received: '+reviewTime(item.receivedAt);
     row.append(timing);
+    const pending=document.createElement('p');pending.textContent='Reviewer: Principal · Pending since server receipt: '+reviewAge(item.receivedAt);row.append(pending);
     if(item.notes){const notes=document.createElement('p');notes.textContent=item.notes;row.append(notes);}
     for(const decision of ['VERIFY','REJECT']){const b=document.createElement('button');b.type='button';b.className='quiet-button';b.textContent=decision==='VERIFY'?'Verify scan':'Reject scan';b.addEventListener('click',async()=>{
       if(busy||!window.AppDialog?.prompt)return;busy=true;refreshButton.disabled=true;
@@ -86,7 +97,7 @@
        busy=false;await refresh();
       }catch(e){status.textContent=e.message;}finally{busy=false;refreshButton.disabled=false;}
     });row.append(b);}list.append(row);}
-  }catch(e){status.textContent=e.message;}finally{refreshButton.disabled=false;}
+  }catch(e){status.textContent='Pending scans could not be verified. Refresh to retry. '+e.message+(list.children.length?' Previously loaded scans remain visible.':'');}finally{refreshButton.disabled=false;}
  }
  panel.addEventListener('toggle',()=>{if(panel.open)void refresh();});refreshButton.addEventListener('click',()=>{void refresh();});
 })();

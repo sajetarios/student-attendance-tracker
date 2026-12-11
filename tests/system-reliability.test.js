@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const {classify,filterInput,releaseInfo,CHECKS,createSystemReliability}=require('../system-reliability');
-const {createBackupEvidence}=require('../recovery-evidence');
+const {createBackupEvidence,createMonitorEvidence}=require('../recovery-evidence');
 test('diagnostics distinguish ordinary inactivity from repeated server failure',()=>{
  const base={requests:1,errors:1,slow:1,queuedOld:0,integrity:0,readinessFailures:0};
  assert.equal(classify(base).some(x=>x.active),false);
@@ -68,7 +68,7 @@ test('bounded latency observations never invent a percentile for empty or overfl
 });
 
 const recoveryTime=Date.UTC(2026,11,9,10);
-const recoverySteps=['Run encrypted production backup & offsite upload','Independently retrieve and verify encrypted offsite archive','Restore encrypted archive into isolated attendigo_restore_test database','Verify aggregate integrity, SF2 SHA-256 checksums, and academic subject reconciliation (no PII)','Verify migration lineage on the restored copy'];
+const recoverySteps=['Run encrypted production backup & offsite upload','Independently retrieve and verify encrypted offsite archive','Restore encrypted archive into isolated attendigo_restore_test database','Reconcile restored public records to the exported source snapshot','Verify aggregate integrity, SF2 SHA-256 checksums, and academic subject reconciliation (no PII)','Verify migration lineage on the restored copy'];
 const backupRun=(id,conclusion,branch='release/production-assurance-20261209')=>({id,conclusion,head_branch:branch,head_repository:{full_name:'sajetarios/student-attendance-tracker'},event:'workflow_dispatch',status:'completed',run_attempt:1,run_started_at:new Date(recoveryTime+id*60000).toISOString()});
 const completeRecovery=(id,stepNames=recoverySteps)=>({jobs:[{status:'completed',conclusion:'success',steps:stepNames.map((name,i)=>({name,conclusion:'success',started_at:new Date(recoveryTime+(id*60+i*6)*1000).toISOString(),completed_at:new Date(recoveryTime+(id*60+i*6+5)*1000).toISOString()}))}]});
 const recoveryEnv={ATTENDIGO_PRIMARY_DATABASE:'supabase',RENDER_SERVICE_ID:'srv-dbq25k6k1f9s73dd36i0'};
@@ -89,7 +89,7 @@ test('backup evidence verifies the full drill and identifies a newer failed run 
  assert.equal(a.incidentActive,true);
  assert.equal(a.runId,4);
  assert.equal(a.latestRunId,5);
- assert.equal(a.drillSeconds,23);
+ assert.equal(a.drillSeconds,29);
  assert.equal(a.rpo,undefined);
 });
 
@@ -99,7 +99,55 @@ test('skipped readback, stale evidence, and unavailable sources are distinguishe
  assert.equal((await getEvidence(completeRecovery(4,recoverySteps.filter((_,i)=>i!==1)))()).status,'NOT_VERIFIED');
  assert.equal((await getEvidence(completeRecovery(4))()).status,'OBSERVED');
  now+=48*3600000;
- assert.equal((await getEvidence(completeRecovery(4))()).status,'STALE');
+ const stale=await getEvidence(completeRecovery(4))();
+ assert.equal(stale.status,'STALE');
+ assert.equal(stale.incidentActive,true,'an old successful restore cannot clear an active backup alert');
  assert.equal((await getEvidence(completeRecovery(4),{...recoveryEnv,RENDER_SERVICE_ID:'srv-staging'})()).status,'NOT_CONFIGURED');
  assert.equal((await createBackupEvidence({env:recoveryEnv,fetchImpl:async()=>{throw Error('network missing');}})()).status,'UNAVAILABLE');
+});
+
+test('monitor schedule evidence catches missing runs even after a successful manual check',async()=>{
+ let now=recoveryTime+4*3600000;
+ const scheduled={...backupRun(1,'success','main'),event:'schedule'};
+ const manual={...backupRun(239,'success','main')};
+ let runs=[manual,scheduled],calls=0;
+ const evidence=createMonitorEvidence({env:recoveryEnv,now:()=>now,fetchImpl:async(url,opts)=>{
+  calls++;assert.match(url,/production-health-monitor/);assert.equal(opts.redirect,'error');
+  return {ok:true,json:async()=>({workflow_runs:runs})};
+ }});
+ const [a,b]=await Promise.all([evidence(),evidence()]);
+ assert.equal(a,b);assert.equal(calls,1);
+ assert.equal(a.status,'OVERDUE');assert.equal(a.incidentActive,true);
+ assert.equal(a.latestRunId,239);assert.equal(a.scheduledRunId,1);
+ assert.equal(a.lastSuccessfulMonitor,manual.run_started_at);
+ runs=[{...backupRun(240,'success','main'),event:'schedule'}];now+=6*60000;
+ const recovered=await evidence();
+ assert.equal(recovered.status,'OBSERVED');assert.equal(recovered.incidentActive,false);
+});
+
+test('monitor evidence preserves unknown, failed and skipped observations without inventing recovery',async()=>{
+ const run={...backupRun(1,'failure','main'),event:'schedule'};
+ const get=rows=>createMonitorEvidence({env:recoveryEnv,now:()=>recoveryTime+3600000,
+  fetchImpl:async()=>({ok:true,json:async()=>({workflow_runs:rows})})})();
+ assert.equal((await get([run])).status,'REQUIRES_ATTENTION');
+ assert.equal((await get([{...run,conclusion:'skipped'}])).incidentActive,true);
+ assert.equal((await get([{...run,conclusion:'success',head_repository:{full_name:'untrusted/fork'}}])).status,'OVERDUE');
+ assert.equal((await get([])).incidentActive,true);
+ const unavailable=await createMonitorEvidence({env:recoveryEnv,fetchImpl:async()=>{throw Error('network unavailable');}})();
+ assert.equal(unavailable.status,'UNAVAILABLE');assert.equal(unavailable.incidentActive,undefined);
+ assert.equal((await createMonitorEvidence({env:{}})()).status,'NOT_CONFIGURED');
+});
+
+test('only the exact authorized push recovery drill can supply backup evidence without widening monitor trust',async()=>{
+ const approved={...backupRun(4,'success','ops/verify-production-recovery-20261212'),event:'push'};
+ const get=run=>createBackupEvidence({env:recoveryEnv,now:()=>recoveryTime+3600000,
+  fetchImpl:async url=>({ok:true,json:async()=>url.includes('/workflows/')?{workflow_runs:[run]}:completeRecovery(4)})})();
+ assert.equal((await get(approved)).status,'OBSERVED');
+ assert.equal((await get({...approved,head_branch:'ops/another-branch'})).status,'NOT_VERIFIED');
+ assert.equal((await get({...approved,head_branch:'fix/render-login-landing'})).status,'NOT_VERIFIED');
+ assert.equal((await get({...approved,event:'pull_request'})).status,'NOT_VERIFIED');
+ assert.equal((await get({...approved,head_repository:{full_name:'untrusted/fork'}})).status,'NOT_VERIFIED');
+ const monitor=await createMonitorEvidence({env:recoveryEnv,now:()=>recoveryTime+3600000,
+  fetchImpl:async()=>({ok:true,json:async()=>({workflow_runs:[approved,{...approved,head_branch:'main'}]})})})();
+ assert.equal(monitor.status,'OVERDUE');assert.equal(monitor.lastScheduledAt,null);
 });

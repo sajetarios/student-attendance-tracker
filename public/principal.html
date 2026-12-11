@@ -17,11 +17,11 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <script src="/locator-slip-ui.js?v=5" defer></script>
 <link rel="stylesheet" href="/leave-approval-inbox.css?v=3">
 <link rel="stylesheet" href="/staff-ob.css?v=8">
-<script src="/leave-approval-inbox.js?v=10" defer></script>
+<script src="/leave-approval-inbox.js?v=11" defer></script>
 <script src="/attendigo-help-topics.js?v=22" defer></script>
   <script src="/attendigo-help-guide.js?v=18" defer></script>
 <script src="/staff-precise-location.js?v=1" defer></script>
-<script src="/principal-trusted-campus.js?v=6" defer></script>
+<script src="/principal-trusted-campus.js?v=7" defer></script>
 <link rel="stylesheet" href="/campus-location-ui.css?v=1">
 <link rel="stylesheet" href="/school-memo-banner.css?v=9">
   <link rel="stylesheet" href="/attendigo-form-overlap-guard.css?v=3">
@@ -432,7 +432,9 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
   </section>
 
   <section id="calendarPanel" class="panel" hidden>
-   <div class="section-heading"><div><p class="eyebrow">SCHOOL OPERATIONS</p><h2>Calendar &amp; memoranda</h2><p>View the regular school week and upcoming changes.</p></div></div>
+   <div class="section-heading"><div><p class="eyebrow">SCHOOL OPERATIONS</p><h2>Calendar &amp; memoranda</h2><p>View the school week, calendar changes and official memoranda.</p></div>
+    <button type="button" class="refresh-button" data-school-memo-open aria-haspopup="dialog">Manage memoranda</button>
+   </div>
    <div class="principal-personal-grid">
     <div class="surface"><h3>School operating days</h3><div id="principalOperatingDays" class="principal-data-list"></div></div>
     <div class="surface"><h3>Upcoming calendar changes</h3><div id="principalCalendarEvents" class="principal-data-list"></div></div>
@@ -600,14 +602,14 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <script src="/offline-authorization-store.js?v=2" defer></script>
 <script src="/offline-snapshot-store.js?v=1" defer></script>
 <script src="/offline-provisioning.js?v=2" defer></script>
-<script src="/offline-lifecycle.js?v=12" defer></script>
+<script src="/offline-lifecycle.js?v=13" defer></script>
 <script src="/offline-dashboard-policy.js?v=1" defer></script>
 <script src="/offline-qr-client.js?v=1" defer></script>
 <script src="/offline-dashboard-runtime.js?v=8" defer></script>
 <script src="/offline-inline.js?v=5" defer></script>
 <script src="/offline-attendance.js?v=8" defer></script>
 <script src="/attendance-sync-center.js?v=6" defer></script>
-<script src="/principal-dashboard.js?v=48" defer></script>
+<script src="/principal-dashboard.js?v=49" defer></script>
 <script defer src="/school-memo-banner.js?v=14"></script>
 </body>
 </html>

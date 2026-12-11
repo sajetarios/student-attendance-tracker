@@ -10,6 +10,7 @@ const { promisify } = require('node:util');
 const ExcelJS = require('exceljs');
 const { database } = require('./helpers/database-safety-fixture');
 const { runMigrations } = require('../scripts/migrate');
+const { reconcileRestoredRecords } = require('../scripts/verified-database-backup');
 const execute = promisify(execFile);
 const script = path.resolve(__dirname, '../scripts/verified-database-backup.js');
 const integration = (name, fn) => test(name, { skip: !process.env.TEST_DATABASE_URL && 'TEST_DATABASE_URL and native PostgreSQL clients are required' }, fn);
@@ -23,8 +24,9 @@ integration('native encrypted backup restores database-backed photos, SF2 and le
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'attendigo-backup-drill-'));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
   const archive = path.join(directory, 'synthetic.attbk');
+  const reconciliationFile = path.join(directory, 'source-counts.json');
   const key = crypto.randomBytes(32).toString('base64');
-  const env = { ...process.env, DATABASE_URL: source.url, ATTENDIGO_PRIMARY_DATABASE: 'render', ATTENDIGO_BACKUP_SIGNED_PUT_URL: '', ATTENDIGO_BACKUP_KEY_BASE64: key, ATTENDIGO_RESTORE_TEST_DATABASE_URL: target.url };
+  const env = { ...process.env, DATABASE_URL: source.url, ATTENDIGO_PRIMARY_DATABASE: 'render', ATTENDIGO_BACKUP_SIGNED_PUT_URL: '', ATTENDIGO_BACKUP_KEY_BASE64: key, ATTENDIGO_RESTORE_TEST_DATABASE_URL: target.url, ATTENDIGO_BACKUP_RECONCILIATION_FILE: reconciliationFile };
   const schoolId = crypto.randomUUID(), userId = crypto.randomUUID();
   await source.pool.query("INSERT INTO schools(school_id,school_code,school_name) VALUES($1,'BACKUP-SYNTHETIC','Synthetic backup school')", [schoolId]);
   const department = (await source.pool.query("INSERT INTO school_departments(school_id,department_code,department_name) VALUES($1,'BACKUP','Synthetic department') RETURNING department_id", [schoolId])).rows[0].department_id;
@@ -59,6 +61,10 @@ integration('native encrypted backup restores database-backed photos, SF2 and le
   const restored = await execute(process.execPath, [script, 'restore-test', archive], { env });
   assert.match(restored.stdout, /RESTORE_TEST_PASSED/);
   assert.deepEqual((await target.pool.query('SELECT * FROM schema_migrations ORDER BY migration_name')).rows, ledger);
+  const manifest = JSON.parse(await fs.readFile(reconciliationFile, 'utf8'));
+  const reconciliation = await reconcileRestoredRecords(target.pool, manifest);
+  assert.equal(reconciliation.status, 'SOURCE_SNAPSHOT_RECONCILED');
+  assert.equal(manifest.tables.schools, '1');
   const file = (await target.pool.query('SELECT file_bytes,file_sha256,file_size FROM sf2_submissions WHERE school_id=$1', [schoolId])).rows[0];
   assert.deepEqual(file.file_bytes, workbook);
   assert.equal(file.file_sha256, sha);
@@ -76,4 +82,7 @@ integration('native encrypted backup restores database-backed photos, SF2 and le
   assert.deepEqual((await portableTarget.pool.query('SELECT * FROM schema_migrations ORDER BY migration_name')).rows, ledger);
   assert.deepEqual((await portableTarget.pool.query('SELECT file_bytes FROM sf2_submissions WHERE school_id=$1', [schoolId])).rows[0].file_bytes, workbook);
   assert.equal((await portableTarget.pool.query("SELECT to_regnamespace('provider_fixture') IS NULL AS excluded")).rows[0].excluded, true);
+  assert.equal((await reconcileRestoredRecords(portableTarget.pool, manifest)).status, 'SOURCE_SNAPSHOT_RECONCILED');
+  await portableTarget.pool.query('CREATE TABLE unexpected_recovery_record(id int)');
+  await assert.rejects(reconcileRestoredRecords(portableTarget.pool, manifest), /differ from the source snapshot/);
 });

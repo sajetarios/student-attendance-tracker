@@ -21,7 +21,7 @@ test('OB PDF endpoint is role and tenant scoped and private',()=>{
  assert.match(source,/no-store, private/);
  assert.match(source,/res\.send\(pdf\)/);
 });
-test('actual Annex E content is preserved and stale linearization is disabled',{skip:!fs.existsSync(master)},()=>{
+test('actual Annex E content is preserved and stale linearization is disabled',()=>{
  const original=fs.readFileSync(master);
  assert.equal(createHash('sha256').update(original).digest('hex'),TEMPLATE_SHA);
  const filled=buildLocatorSlip(original,data);
@@ -97,7 +97,7 @@ test('PDF.js can render a real one-page PDF to a PNG in Node',async()=>{
  assert.equal(png.readUInt32BE(16),330);
  assert.equal(png.readUInt32BE(20),495);
 });
-test('render the actual generated Locator Slip when the official master is available',{skip:!fs.existsSync(master)},async()=>{
+test('render the actual generated Locator Slip when the official master is available',async()=>{
  const {renderLocatorPreview}=require('../locator-slip-preview');
  const png=await renderLocatorPreview(buildLocatorSlip(fs.readFileSync(master),data));
  assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
@@ -125,7 +125,7 @@ test('download and native share receive freshly rendered print PDF, not incremen
  const routes=fs.readFileSync('staff-ob-routes.js','utf8');
  assert.match(routes,/pdf=await require\('\.\/locator-slip-preview'\)\.renderLocatorPrintPdf\(pdf\)/);
 });
-test('actual official print PDF opens as a single nonblank page',{skip:!fs.existsSync(master)},async()=>{
+test('actual official print PDF opens as a single nonblank page',async()=>{
  const {renderLocatorPrintPdf,renderLocatorPreview}=require('../locator-slip-preview');
  const source=buildLocatorSlip(fs.readFileSync(master),data);
  const printed=await renderLocatorPrintPdf(source);

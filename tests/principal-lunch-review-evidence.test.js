@@ -16,12 +16,12 @@ function element(tag = 'div') {
   };
 }
 function text(node) { return [node.textContent, ...node.children.map(text)].filter(Boolean).join('\n'); }
-async function review(items) {
+async function review(items,{online=true}={}) {
   const elements = new Map(['principalLunchReview', 'principalLunchList', 'principalLunchStatus', 'principalLunchRefresh'].map(id => [id, element()]));
   vm.runInNewContext(source.slice(start), {
     document: { getElementById: id => elements.get(id), createElement: element },
     fetch: async () => ({ ok: true, json: async () => ({ items }) }),
-    window: {}, Intl, Date
+    window: {}, navigator:{onLine:online}, Intl, Date: class extends Date{constructor(...args){super(...(args.length?args:['2026-12-12T04:00:00Z']));}static now(){return Date.parse('2026-12-12T04:00:00Z');}}
   });
   elements.get('principalLunchRefresh').listeners.click();
   await new Promise(resolve => setImmediate(resolve));
@@ -49,4 +49,26 @@ test('Principal labels an online scan separately and never invents a missing tim
   assert.doesNotMatch(content, /Captured offline:/);
   assert.match(content, /Scan time: Unavailable · Server received: Unavailable/);
   assert.doesNotMatch(content, /Invalid Date|1970/);
+});
+
+
+test('Principal pending Lunch review age uses server receipt, never the older offline capture',async()=>{
+ const {content}=await review([
+  {teacherName:'Fictional Head',schoolDate:'2026-12-10',slot:'AM_OUT',deviceCaptureAt:'2026-12-10T04:00:00Z',receivedAt:'2026-12-12T02:00:00Z'},
+  {teacherName:'Unknown receipt',schoolDate:'2026-12-10',slot:'AM_OUT',deviceCaptureAt:'2026-12-10T04:00:00Z',receivedAt:null},
+  {teacherName:'Future receipt',schoolDate:'2026-12-12',slot:'PM_IN',receivedAt:'2026-12-12T05:00:00Z'}
+ ]);
+ assert.match(content,/Reviewer: Principal · Pending since server receipt: 2 hr/);
+ assert.equal((content.match(/Pending since server receipt: Age unavailable/g)||[]).length,2);
+ assert.doesNotMatch(content,/Pending since server receipt: 2 days/);
+});
+
+test('Principal pending Lunch read failures and offline state do not become an empty queue',async()=>{
+ const malformed=await review(null);
+ assert.match(malformed.elements.get('principalLunchStatus').textContent,/could not be verified.*Refresh to retry/);
+ assert.doesNotMatch(malformed.elements.get('principalLunchStatus').textContent,/No pending/);
+ const offline=await review([],{online:false});
+ assert.match(offline.elements.get('principalLunchStatus').textContent,/Offline.*Connect and refresh/);
+ const empty=await review([]);
+ assert.match(empty.elements.get('principalLunchStatus').textContent,/No pending Department Head lunch scans/);
 });

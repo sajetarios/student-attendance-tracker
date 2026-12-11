@@ -257,13 +257,18 @@ async function checkMemoGeometry(engine,engineName){
 }
 
 async function checkMemoRepository(engine,engineName){
+ const principal=read('principal.html');
+ const calendarStart=principal.indexOf('<section id="calendarPanel"');
+ const publisherStart=principal.indexOf('<section id="principalMemoPublishPanel"',calendarStart);
+ assert.ok(calendarStart>=0&&publisherStart>calendarStart,'Principal calendar and publisher markup');
+ const calendarHeader=principal.slice(calendarStart,publisherStart);
  const browser=await engine.launch({headless:true});
  try{
   for(const [name,role] of [['principal.html','PRINCIPAL'],['portal.html','TEACHER'],['student-portal.html','STUDENT'],['parent-portal.html','PARENT']]){
    for(const theme of ['light','dark'])for(const width of [320,1280]){
     const page=await browser.newPage({viewport:{width,height:844},hasTouch:width<400,isMobile:width<400});
     try{
-     await page.setContent('<!doctype html><html data-theme="'+theme+'" data-ui-theme="'+theme+'"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main style="width:100%;min-width:0"><section data-school-memo-dashboard></section>'+(role==='PRINCIPAL'?'<section id="principalMemoPublishPanel"><form><input name="title"></form></section>':'')+'</main></body></html>');
+     await page.setContent('<!doctype html><html data-theme="'+theme+'" data-ui-theme="'+theme+'"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main style="width:100%;min-width:0"><section data-school-memo-dashboard></section>'+(role==='PRINCIPAL'?calendarHeader+'<section id="principalMemoPublishPanel"><form><input name="title"></form></section></section>':'')+'</main></body></html>');
      await page.evaluate(sheets=>{for(const css of sheets){const node=document.createElement('style');node.textContent=css;document.head.append(node);}},styles(name).map(css=>css.replace(/@import\s+[^;]+;/g,'')));
      await page.evaluate(role=>{
       const rows=Array.from({length:18},(_,i)=>({memoId:'11111111-1111-4111-8111-'+String(i).padStart(12,'0'),title:'Notice '+i,category:'GENERAL',summary:'Fictional school memo',audience:'ALL_USERS',publishedAt:'2026-11-25T03:00:00Z',publisher:'School principal',acknowledgedAt:null}));
@@ -311,6 +316,24 @@ async function checkMemoRepository(engine,engineName){
      }
      await page.getByRole('button',{name:'Close School Memoranda'}).click();
      assert.equal(await panel.isVisible(),false);
+     if(role==='PRINCIPAL'){
+      // The publisher is moved into the shared dialog; the calendar must keep an independent entry.
+      assert.equal(await page.locator('#attendigoSchoolMemoPanel #principalMemoPublishPanel').count(),1);
+      await page.evaluate(()=>{document.querySelector('[data-school-memo-dashboard]').hidden=true;document.querySelector('#calendarPanel').hidden=false;});
+      const calendarLauncher=page.locator('#calendarPanel [data-school-memo-open]');
+      assert.equal(await calendarLauncher.count(),1);
+      await calendarLauncher.click();
+      assert.equal(await panel.isVisible(),true);
+      await page.getByRole('button',{name:/Create memorandum/}).click();
+      assert.equal(await page.locator('#principalMemoPublishPanel').isVisible(),true);
+      await page.locator('#principalMemoPublishPanel input[name=title]').fill('Preserved calendar draft');
+      await page.getByRole('button',{name:'Close School Memoranda'}).click();
+      await calendarLauncher.click();
+      await page.getByRole('button',{name:/Create memorandum/}).click();
+      assert.equal(await page.locator('#principalMemoPublishPanel input[name=title]').inputValue(),'Preserved calendar draft');
+      await page.getByRole('button',{name:'Close School Memoranda'}).click();
+      await page.evaluate(()=>{document.querySelector('[data-school-memo-dashboard]').hidden=false;document.querySelector('#calendarPanel').hidden=true;});
+     }
      if(role==='PRINCIPAL'||role==='TEACHER'){
       const dashboard=page.locator('[data-school-memo-dashboard]');
       const launcher=dashboard.locator('.attendigo-memo-launcher');

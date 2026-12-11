@@ -10,58 +10,79 @@
    const response=await fetch(path,{cache:'no-store'});
    const data=await response.json().catch(()=>({}));
    if(!response.ok)throw Error(data.error||'Unable to load school requests.');
+   if(!Array.isArray(data.requests)||data.requests.some(row=>!row||typeof row!=='object'))throw Error('School requests could not be verified.');
    return data;
  };
  let pendingRefresh,photoLoadError=false,studentPending=0,guardianPending=0,photoPending=0,programPending=0,photoRequests=[];
+ const categories=[
+   ['student','adminStudentRequestCount','adminStudentRequestsShortcut'],
+   ['guardian','adminGuardianRequestCount','adminGuardianRequestsShortcut'],
+   ['photo','adminPhotoRequestCount','adminPhotoRequestsShortcut'],
+   ['program','adminProgramRequestCount','adminProgramRequestsShortcut']
+ ];
+ const queueState=Object.fromEntries(categories.map(([key])=>[key,{status:'loading',rows:[]}]));
+ const live=()=>isAdmin()&&!window.__attendigoVerifiedSession?.offline&&navigator.onLine!==false;
+ const ageOf=rows=>{
+   const times=rows.map(row=>row.createdAt?Date.parse(row.createdAt):NaN);
+   if(times.some(time=>!Number.isFinite(time)||time>Date.now()))return 'Request age unavailable';
+   const minutes=Math.floor((Date.now()-Math.min(...times))/60000);
+   return 'Oldest shown: '+(minutes<1?'less than 1 min':minutes<60?minutes+' min':minutes<1440?Math.floor(minutes/60)+' hr':Math.floor(minutes/1440)+(minutes<2880?' day':' days'));
+ };
+ function markUnavailable(status){
+   for(const state of Object.values(queueState))state.status=status;
+   render();
+ }
  function render(){
    const total=studentPending+guardianPending+photoPending+programPending;
-   const badge=$('adminNotificationCount');
-   badge.hidden=total===0;
-   badge.textContent=String(total>99?'99+':total);
-   const menuBadge=$('adminRequestsNavBadge');
-   if(menuBadge){menuBadge.hidden=total===0;menuBadge.textContent=String(total>99?'99+':total);}
-   $('adminStudentRequestCount').textContent=String(studentPending);
-   $('adminGuardianRequestCount').textContent=String(guardianPending);
-   $('adminPhotoRequestCount').textContent=String(photoPending);
-   if($('adminProgramRequestCount'))$('adminProgramRequestCount').textContent=String(programPending);
-   bell.setAttribute('aria-label',total?total+' pending school approval requests':'No pending school approval requests');
-   bell.title=total?total+' requests awaiting your review':'School approval inbox';
-   $('adminNotificationFoot').textContent=total
-     ? total+' pending '+(total===1?'request':'requests')+' · Open a category to review.'
-     : 'All caught up — no pending requests.';
+   const states=Object.values(queueState).map(state=>state.status);
+   const state=states.includes('offline')?'offline':states.includes('loading')?'loading':states.includes('error')?'error':'ready';
+   const label=state==='offline'?'Offline':state==='loading'?'Loading…':'Unavailable';
+   for(const [key,countId,shortcutId] of categories){
+     const category=queueState[key],count=$(countId),note=$(shortcutId)?.querySelector('small');
+     if(count)count.textContent=category.status==='ready'?String(category.rows.length):category.status==='offline'?'Offline':category.status==='loading'?'Loading…':'Unavailable';
+     if(note)note.textContent='Reviewer: School Admin · '+(category.status==='ready'?(category.rows.length?ageOf(category.rows):'No pending requests shown'):category.status==='offline'?'Connect to check requests':category.status==='loading'?'Checking requests':'Refresh to retry');
+   }
+   for(const badge of [$('adminNotificationCount'),$('adminRequestsNavBadge')])if(badge){
+     badge.hidden=state==='ready'&&total===0;
+     badge.textContent=state==='ready'?String(total>99?'99+':total):'—';
+     badge.setAttribute('aria-label',state==='ready'?total+' pending requests shown':label+' requests');
+   }
+   bell.setAttribute('aria-label',state==='ready'?total+' pending school approval requests shown':label+' school approval requests');
+   bell.title=state==='ready'?total+' pending requests shown for School Admin review':label+' · Refresh the approval inbox';
+   $('adminNotificationFoot').textContent=state==='ready'
+     ?(total?total+' pending '+(total===1?'request':'requests')+' shown. Open a category to review.':'No pending requests in the loaded results.')+' Reviewer: School Admin.'
+     :state==='offline'?'Offline. Connect to check pending requests; saved counts are not current.':state==='loading'?'Checking school approval requests…':'Some requests could not be verified. Refresh to retry; unavailable counts are withheld.';
+   const metric=$('adminOverviewRequests');
+   if(metric)metric.textContent=state==='ready'?String(total):label;
  }
  function refresh(){
-   if(!isAdmin() || window.__attendigoVerifiedSession?.offline || !navigator.onLine)return;
+   if(!isAdmin())return;
+   if(!live()){markUnavailable('offline');return;}
    if(!pendingRefresh)pendingRefresh=loadRequests().finally(()=>{pendingRefresh=null;});
    return pendingRefresh;
  }
  async function loadRequests(){
    const trigger=$('adminNotificationRefresh');
    if(trigger)trigger.disabled=true;
+   markUnavailable('loading');
    try{
      const [studentResult,guardianResult,photoResult,programResult]=await Promise.allSettled([
        api('/api/student-portal/requests'),api('/api/guardians/requests'),api('/api/photos/requests'),api('/api/special-programs/requests')
      ]);
-     let errors=[];
-     if(studentResult.status==='fulfilled'){
-       studentPending=(studentResult.value.requests||[]).filter(r=>r.status==='PENDING').length;
-     }else errors.push('Student requests unavailable');
-     if(guardianResult.status==='fulfilled'){
-       guardianPending=(guardianResult.value.requests||[]).filter(r=>r.status==='PENDING').length;
-     }else errors.push('Guardian requests unavailable');
-     photoLoadError=photoResult.status==='rejected';
-     if(!photoLoadError){
-       photoRequests=(photoResult.value.requests||[]);
-       photoPending=photoRequests.length;
-     }else errors.push('Photo requests unavailable');
-     if(programResult.status==='fulfilled')programPending=(programResult.value.requests||[]).filter(r=>r.status==='PENDING').length;
-     else errors.push('Program requests unavailable');
-     render();
-     if(errors.length)$('adminNotificationFoot').textContent=errors.join(' · ')+'. Tap ↻ to retry.';
-     const metric=$('adminOverviewRequests');
-     if(metric && navigator.onLine && !window.__attendigoVerifiedSession?.offline) {
-       metric.textContent=errors.length?'Unavailable':String(studentPending+guardianPending+photoPending+programPending);
+     if(!isAdmin())return;
+     if(!live()){markUnavailable('offline');return;}
+     for(const [index,result] of [studentResult,guardianResult,photoResult,programResult].entries()){
+       const key=categories[index][0];
+       queueState[key].status=result.status==='fulfilled'?'ready':'error';
+       queueState[key].rows=result.status==='fulfilled'?(key==='photo'?result.value.requests:result.value.requests.filter(r=>r.status==='PENDING')):[];
      }
+     studentPending=queueState.student.rows.length;
+     guardianPending=queueState.guardian.rows.length;
+     programPending=queueState.program.rows.length;
+     photoLoadError=photoResult.status==='rejected';
+     photoRequests=queueState.photo.rows;
+     photoPending=photoRequests.length;
+     render();
    }finally{if(trigger)trigger.disabled=false;}
  }
  const close=()=>{panel.hidden=true;bell.setAttribute('aria-expanded','false');if(inboxHost)inboxHost.hidden=true;};
@@ -82,11 +103,12 @@
  });
  const reviewPanel=$('adminPhotoReview'),reviewList=$('adminPhotoReviewList');
  const escapeText=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
- const photoApi=async(path,options={})=>{
+ const photoApi=async(path,options={},expectedStatus)=>{
 
    const response=await fetch(path,{...options,headers:{...(options.headers||{})},cache:'no-store'});
    const result=await response.json().catch(()=>({}));
-   if(!response.ok)throw Error(result.error||'Unable to review photo.');
+   if(!response.ok)throw Error(result?.error||'Unable to review photo.');
+   if(result?.ok!==true||result?.status!==expectedStatus)throw Error('Photo review response could not be verified. Refresh the inbox before trying again.');
    return result;
  };
  let previewUrl=null;
@@ -94,7 +116,7 @@
  const showPhotoList=()=>{
    clearPreview();
    reviewPanel.hidden=false;
-   if(photoLoadError){reviewList.textContent='Could not load photo requests. Refresh the inbox to try again.';return;}
+   if(!live()||queueState.photo.status!=='ready'||photoLoadError){reviewList.textContent=!live()?'Offline. Connect to review photo requests.':'Could not verify photo requests. Refresh the inbox to try again.';return;}
    reviewList.innerHTML=photoRequests.length?photoRequests.map(request=>
      '<article class="admin-photo-request-row"><div><strong>'+escapeText(request.subjectName||request.subjectId)+'</strong><small>'+escapeText(request.subjectKind==='STAFF'?'Staff photo':'Student photo')+'</small></div>'+
      '<div class="admin-photo-actions"><button type="button" data-photo-preview="'+escapeText(request.requestId)+'">Preview</button><button type="button" data-photo-decision="APPROVED" data-photo-id="'+escapeText(request.requestId)+'">Approve</button><button type="button" data-photo-decision="REJECTED" data-photo-id="'+escapeText(request.requestId)+'">Reject</button></div></article>'
@@ -133,8 +155,8 @@
    try{
      await photoApi('/api/photos/requests/'+encodeURIComponent(id)+'/review',{
        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({decision})
-     });
-     photoRequests=photoRequests.filter(r=>r.requestId!==id);photoPending=photoRequests.length;
+     },decision);
+     photoRequests=photoRequests.filter(r=>r.requestId!==id);photoPending=photoRequests.length;queueState.photo.rows=photoRequests;
      render();showPhotoList();document.dispatchEvent(new CustomEvent('attendigo:requests-changed'));
    }catch(e){await window.AppDialog.alert(e.message,{title:'Unable to save photo review'});actions.forEach(b=>b.disabled=false);}
  });
@@ -150,6 +172,8 @@
  document.addEventListener('attendigo:requests-changed',refresh);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
  window.addEventListener('attendigo:connectivity-restored',refresh);
+ window.addEventListener('online',refresh);
+ window.addEventListener('offline',()=>{if(isAdmin()){markUnavailable('offline');if(!reviewPanel.hidden)showPhotoList();}});
  const inboxHost=$('adminApprovalSidebarPanel');
  const closeInbox=()=>{
    panel.hidden=true;
