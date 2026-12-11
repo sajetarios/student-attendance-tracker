@@ -21,7 +21,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <script src="/attendigo-help-topics.js?v=21" defer></script>
   <script src="/attendigo-help-guide.js?v=18" defer></script>
 <script src="/staff-precise-location.js?v=1" defer></script>
-<script src="/principal-trusted-campus.js?v=4" defer></script>
+<script src="/principal-trusted-campus.js?v=5" defer></script>
 <link rel="stylesheet" href="/campus-location-ui.css?v=1">
 <link rel="stylesheet" href="/school-memo-banner.css?v=9">
   <link rel="stylesheet" href="/attendigo-form-overlap-guard.css?v=3">
@@ -41,6 +41,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <script defer src="/attendigo-insights.js?v=2"></script>
 <script defer src="/attendigo-module-layout.js?v=4"></script>
 <link rel="stylesheet" href="/attendigo-revamp.css?v=6">
+<link rel="stylesheet" href="/principal-operations.css?v=1">
 </head>
 <body>
 <a class="skip" href="#principalContent">Skip to dashboard content</a>
@@ -141,18 +142,16 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 
 
   <section id="badgePanel" class="panel" data-panel="badge" hidden>
-   <div class="section-heading"><div><p class="eyebrow">PERSONAL IDENTITY</p><h2>My QR gate badge</h2><p>Show your personal QR badge to the Gatekeeper. Displaying the badge does not mark attendance.</p></div></div>
+   <div class="section-heading"><div><p class="eyebrow">PERSONAL IDENTITY</p><h2>My QR gate badge</h2><p>Use your staff badge when entering or leaving campus.</p></div></div>
    <div class="principal-personal-grid">
-    <div class="surface badge-surface"><p class="eyebrow">PRIVATE STAFF BADGE</p><strong id="badgeEmployeeName">School Principal</strong>
+    <div class="surface badge-surface"><div class="badge-brand"><img src="/assets/attendigo-favicon.png?v=3" alt="" width="32" height="32"><span>AttendiGo staff badge</span></div><strong id="badgeEmployeeName">School Principal</strong>
      <div id="badgeImageWrap" class="principal-qr-wrap" hidden><img id="principalBadgeImage" alt="Private principal staff gate QR" width="280" height="280"></div>
      <p id="badgeNotice" role="status" aria-live="polite">Your QR is hidden until requested. A registered staff photo is required.</p>
      <button type="button" id="showPrincipalBadge" class="refresh-button">Show my QR badge</button>
      <button type="button" id="hidePrincipalBadge" class="quiet-button" hidden>Hide badge</button>
     </div>
-    <div class="surface"><h3>Gate verification</h3>
-     <p>1. Present your QR to the authorized Gatekeeper.</p><p>2. The Gatekeeper verifies your registered staff photo.</p>
-     <p>3. Review verified movements in My DTR &amp; Gate.</p>
-     <p class="source-note">A login is not an attendance record. Physical entry and verified official DTR slots remain separate evidence.</p>
+    <div class="badge-guide"><h3>At the gate</h3>
+     <ol><li>Show your badge to the Gatekeeper.</li><li>The Gatekeeper scans the code and verifies your staff photo.</li></ol>
      <button type="button" class="quiet-button" data-jump="personal">View my attendance</button>
     </div>
    </div>
@@ -432,10 +431,10 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
   </section>
 
   <section id="calendarPanel" class="panel" hidden>
-   <div class="section-heading"><div><p class="eyebrow">SCHOOL OPERATIONS</p><h2>Calendar &amp; memoranda</h2><p>Recorded operating days and calendar exceptions from your school. Class assignments and timetable conflicts remain subject to administrative scheduling permissions.</p></div></div>
+   <div class="section-heading"><div><p class="eyebrow">SCHOOL OPERATIONS</p><h2>Calendar &amp; memoranda</h2><p>View the regular school week and upcoming changes.</p></div></div>
    <div class="principal-personal-grid">
     <div class="surface"><h3>School operating days</h3><div id="principalOperatingDays" class="principal-data-list"></div></div>
-    <div class="surface"><h3>Coming calendar exceptions</h3><div id="principalCalendarEvents" class="principal-data-list"></div></div>
+    <div class="surface"><h3>Upcoming calendar changes</h3><div id="principalCalendarEvents" class="principal-data-list"></div></div>
    </div>
    <p id="principalCalendarStatus" class="source-note" role="status">Opening school calendar…</p>
    <section id="principalMemoPublishPanel" class="surface principal-memo-publish" hidden>
@@ -517,13 +516,20 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
      <div id="principalMemoPublishedList" class="principal-data-list"><p class="source-note">Checking school memoranda…</p></div>
     </div>
    </section>
-   <div class="surface"><h3>Class timetable &amp; classroom conflicts</h3><p>The existing school scheduling module controls these records. Principal-specific timetable access is not yet authorized in this view; no assignments or conflicts are invented.</p></div>
+   <p class="source-note">School Admin manages class assignments and timetable conflicts.</p>
   </section>
   <section id="securityPanel" class="panel" hidden>
-   <div class="section-heading"><div><p class="eyebrow">GATEKEEPER OVERSIGHT</p><h2>Gate &amp; campus security</h2><p>School-scoped verified physical movements and Gatekeeper accounts. A gate scan does not by itself certify a DTR entry.</p></div></div>
+   <div class="section-heading"><div><p class="eyebrow">GATEKEEPER OVERSIGHT</p><h2>Gate &amp; campus security</h2><p>Review gate activity for the selected date and manage campus boundaries. Gate scans and certified DTR entries are counted separately.</p></div></div>
+   <div class="metric-grid">
+    <div class="metric-card"><span class="metric-label">Gatekeeper accounts</span><strong id="principalKeeperTotal">—</strong><small id="principalKeeperActive">Active accounts pending</small></div>
+    <div class="metric-card"><span class="metric-label">Verified gate movements</span><strong id="principalGateVerified">—</strong><small>Selected report date · staff events</small></div>
+    <div class="metric-card"><span class="metric-label">Unique personnel scanned</span><strong id="principalGateScanned">—</strong><small>Selected report date</small></div>
+    <div class="metric-card"><span class="metric-label">Pending staff attendance events</span><strong id="principalGatePending">—</strong><small>All event kinds · not necessarily gate incidents</small></div>
+   </div>
+   <p id="principalSecurityStatus" class="source-note" role="status">Checking verified gate source…</p>
    <details class="surface" id="trustedCampusSettings">
     <summary><strong>Trusted campus boundaries</strong></summary>
-    <p class="campus-help">Set up each school campus once. Department Heads can manage their own attendance points within authorized boundaries. Routine changes do not require School Admin approval.</p>
+    <p class="campus-help">Department Heads set lunch QR attendance points inside an active campus boundary.</p>
     <h4>Registered campuses</h4><div id="trustedCampusList" class="principal-data-list" aria-live="polite">Open this section to load campuses.</div>
     <p id="trustedCampusStatus" role="status" aria-live="polite"></p>
     <details class="campus-subsection"><summary><strong>Register a campus</strong></summary>
@@ -552,14 +558,6 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
     </details>
     <details class="campus-subsection"><summary><strong>Exceptional department relocation</strong></summary><p>Authorizing a move suspends the old location immediately. The Head must capture fresh GPS inside the approved destination campus.</p><form id="trustedCampusRelocation" class="principal-sdo-form"><label>Department<select name="departmentId" required></select></label><label>Destination campus<select name="campusId" required></select></label><label>Institutional relocation evidence<textarea name="reason" minlength="10" maxlength="500" required></textarea></label><label class="campus-attestation"><input type="checkbox" name="attested" required><span>I independently verified this relocation.</span></label><button type="submit" class="quiet-button">Authorize exceptional relocation</button></form></details>
    </details>
-   <div class="metric-grid">
-    <div class="metric-card"><span class="metric-label">Gatekeeper accounts</span><strong id="principalKeeperTotal">—</strong><small id="principalKeeperActive">Active accounts pending</small></div>
-    <div class="metric-card"><span class="metric-label">Verified gate movements</span><strong id="principalGateVerified">—</strong><small>Selected report date · staff events</small></div>
-    <div class="metric-card"><span class="metric-label">Unique personnel scanned</span><strong id="principalGateScanned">—</strong><small>Selected report date</small></div>
-    <div class="metric-card"><span class="metric-label">Pending staff attendance events</span><strong id="principalGatePending">—</strong><small>All event kinds · not necessarily gate incidents</small></div>
-   </div>
-   <div class="surface"><h3>Security review boundaries</h3><p>Offline scan reconciliation, incident audits, repeated-scan investigation, and manual attendance corrections require authorized review. This overview does not expose private security logs or imply suspicious behavior from count differences.</p></div>
-   <p id="principalSecurityStatus" class="source-note" role="status">Checking verified gate source…</p>
   </section>
   <section id="reportsPanel" class="panel" hidden>
    <div class="section-heading"><div><p class="eyebrow">EVIDENCE-BASED REPORTING</p><h2>Reports &amp; School Analytics</h2><p>Export verified source-backed summaries, not inferred attendance or fabricated official forms.</p></div></div>

@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v611-learner-layouts";
+const CACHE = "attendigo-v612-principal-operations";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -274,11 +274,13 @@ const SHELL = [
   "/principal-dashboard.js?v=46",
   "/principal-dashboard.js?v=47",
   "/principal-trusted-campus.js?v=4",
+  "/principal-trusted-campus.js?v=5",
   "/campus-location-ui.css?v=1",
   "/principal-dashboard.css?v=18",
   "/principal-dashboard.css?v=23",
   "/principal-dashboard.css?v=24",
   "/principal-dashboard.css?v=25",
+  "/principal-operations.css?v=1",
   "/school-memo-banner.js?v=9",
   "/school-memo-banner.js?v=14",
   "/school-memo-banner.css?v=9",
