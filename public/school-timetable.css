@@ -14,3 +14,193 @@
 #schedulesView:not([data-schedule-role="SCHOOL_ADMIN"]) #adminStaffingStatus,
 #schedulesView[data-schedule-role="SCHOOL_ADMIN"]:not([data-schedule-tab="regular"]) #adminStaffingStatus,
 #schedulesView[data-schedule-role="SCHOOL_ADMIN"] #scheduleListFilters{display:none!important}
+
+/* Bell and calendar settings: group related forms without constraining the editor. */
+#timetableSettings{
+ container:timetable-settings / inline-size;
+ margin:18px 0;padding:clamp(14px,2vw,24px);min-width:0;
+ border:1px solid var(--ui-line);border-radius:18px;
+ background:var(--ui-panel-soft);color:var(--ui-text);
+}
+#timetableSettings [hidden]{display:none!important}
+#timetableSettings :is(form,section,nav,label,.field-group){min-width:0;max-width:100%;box-sizing:border-box}
+#timetableSettings :is(h4,h5,strong,p,label,small,.inline-feedback){overflow-wrap:break-word}
+#timetableSettings .timetable-settings-heading h4{margin:0;color:var(--ui-text);font-size:clamp(20px,2vw,24px);line-height:1.3}
+#timetableSettings .timetable-settings-heading p{margin:7px 0 0;color:var(--ui-muted);font-size:var(--type-body,1rem);line-height:1.5}
+#timetableSettings .timetable-settings-jumps{display:flex;flex-wrap:wrap;gap:9px;margin:20px 0 26px}
+#timetableSettings .timetable-settings-jumps button{
+ display:inline-flex;align-items:center;justify-content:center;gap:9px;
+ min-width:0;min-height:46px;padding:10px 15px;border:1px solid var(--ui-line);
+ border-radius:11px;background:var(--ui-panel);color:var(--ui-text);
+ font:inherit;font-weight:650;line-height:1.35;text-align:left;white-space:normal;cursor:pointer;
+}
+#timetableSettings .timetable-settings-jumps button>span{color:var(--ui-accent);font-size:.8125rem;font-weight:750;font-variant-numeric:tabular-nums}
+#timetableSettings .timetable-settings-jumps button:hover{border-color:var(--ui-accent);background:var(--ui-hover)}
+#timetableSettings :is(button,input,select,summary):focus-visible,
+#timetableSettings .timetable-settings-section-heading h5:focus-visible{outline:3px solid var(--ui-focus);outline-offset:3px}
+#timetableSettings .timetable-settings-section{margin-top:28px;scroll-margin-top:150px}
+#timetableSettings .timetable-settings-jumps+.timetable-settings-section{margin-top:0}
+#timetableSettings .timetable-settings-section-heading{display:flex;align-items:flex-start;gap:12px;margin:0 0 15px}
+#timetableSettings .timetable-section-number{
+ display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:10px;
+ background:var(--ui-hover);color:var(--ui-accent);font-size:.875rem;font-weight:750;font-variant-numeric:tabular-nums;
+}
+#timetableSettings .timetable-settings-section-heading h5{margin:0;color:var(--ui-text);font-size:1.125rem;line-height:1.4;scroll-margin-top:150px}
+#timetableSettings .timetable-settings-section-heading p{margin:4px 0 0;color:var(--ui-muted);font-size:var(--type-body,1rem);line-height:1.5}
+#timetableSettings .timetable-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:16px;margin-top:0}
+#timetableSettings .timetable-setting-card{
+ gap:12px;width:100%;min-width:0;margin:0;padding:20px;
+ border:1px solid var(--ui-line);border-radius:14px;background:var(--ui-panel);color:var(--ui-text);
+}
+#timetableSettings .timetable-setting-card>strong{color:var(--ui-text);font-size:1rem;line-height:1.4}
+#timetableSettings .timetable-setting-card>p{color:var(--ui-muted);font-size:var(--type-body,1rem);line-height:1.55}
+#timetableSettings .timetable-setting-card label{color:var(--ui-text);font-size:var(--type-control,1rem);line-height:1.4}
+#timetableSettings .timetable-setting-card small{color:var(--ui-muted);font-size:var(--type-secondary,.875rem);line-height:1.45}
+#timetableSettings .timetable-setting-card :is(input:not([type="checkbox"]),select,textarea){
+ display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:46px;
+ padding:10px 12px;border:1px solid var(--ui-line);border-radius:9px;
+ background:var(--ui-panel-raised);color:var(--ui-text);font:inherit;font-size:1rem;line-height:1.4;
+}
+#timetableSettings .timetable-setting-card :is(input,select):disabled{opacity:.65;cursor:not-allowed}
+#timetableSettings :is(button,summary){box-sizing:border-box;max-width:100%;min-height:44px;white-space:normal}
+#timetableSettings .form-actions{display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:9px;padding-top:0}
+#timetableSettings .form-actions button{width:auto;min-height:44px;padding:10px 14px}
+#timetableSettings .inline-feedback{min-width:0;line-height:1.5}
+#timetableSettings .inline-feedback:empty{display:none}
+#timetableSettings .timetable-arrival-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:14px;margin-top:3px}
+#timetableSettings .timetable-arrival-fields .field-group{display:grid;gap:6px}
+#timetableSettings #gateArrivalSettingsForm>.form-actions{margin-top:auto;padding-top:6px}
+#timetableSettings .timetable-operating-card>button[type="submit"]{align-self:flex-start;width:auto;max-width:100%;margin-top:auto;padding:10px 14px;min-height:44px}
+#timetableSettings #operatingDayChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr));gap:9px;margin:2px 0 5px}
+#timetableSettings #operatingDayChoices label{
+ display:flex;align-items:center;justify-content:flex-start;gap:9px;min-height:46px;min-width:0;
+ margin:0;padding:10px 12px;border:1px solid var(--ui-line);border-radius:9px;
+ background:var(--ui-panel-soft);color:var(--ui-text);font-size:.9375rem;font-weight:600;cursor:pointer;
+}
+#timetableSettings #operatingDayChoices label:has(input:checked){border-color:var(--ui-accent);background:var(--ui-hover)}
+#timetableSettings #operatingDayChoices label:focus-within{outline:3px solid var(--ui-focus);outline-offset:2px}
+#timetableSettings #operatingDayChoices input{flex:none;width:17px;height:17px;min-height:0;margin:0;padding:0;accent-color:var(--ui-accent)}
+
+/* The reusable template owns a full section and every row has the same columns. */
+#timetableSettings .timetable-editor-card{gap:0;grid-column:1/-1;width:100%;padding:20px}
+#timetableSettings .timetable-editor-heading{margin-bottom:20px}
+#timetableSettings .timetable-editor-heading strong{color:var(--ui-text);font-size:1rem}
+#timetableSettings .timetable-editor-heading p{max-width:72ch;margin:6px 0 0;color:var(--ui-muted);font-size:var(--type-body,1rem);line-height:1.5}
+#timetableSettings .timetable-editor-meta{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;margin-bottom:24px}
+#timetableSettings .timetable-block-heading{align-items:center;flex-direction:row;flex-wrap:wrap;gap:12px;margin-bottom:15px}
+#timetableSettings .timetable-block-heading strong{color:var(--ui-text);font-size:1rem}
+#timetableSettings .timetable-block-heading small{color:var(--ui-muted);line-height:1.5}
+#timetableSettings #templateBlockSummary{max-width:100%;padding:8px 12px;background:var(--ui-hover);color:var(--ui-text);font-size:.875rem;line-height:1.45;text-align:left}
+#timetableSettings #templateBlockSummary.has-warning{background:color-mix(in srgb,var(--ui-panel) 85%,#d29338);color:var(--ui-text)}
+#timetableSettings .timetable-block-editor{width:100%;min-width:0;--timetable-block-columns:32px minmax(0,1.8fr) minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr) 44px}
+#timetableSettings .timetable-block-columns{display:grid;grid-template-columns:var(--timetable-block-columns);gap:10px;padding:0 12px 9px;color:var(--ui-muted);font-size:.875rem;font-weight:650;letter-spacing:0}
+#timetableSettings #templateBlockRows{display:grid;width:100%;min-width:0;gap:10px}
+#timetableSettings #templateBlockRows>.template-block-row{
+ display:grid;grid-template-columns:var(--timetable-block-columns);grid-template-areas:"num name kind start end remove";
+ align-items:start;gap:10px;width:100%;min-width:0;min-height:0;box-sizing:border-box;
+ margin:0;padding:12px;border:1px solid var(--ui-line);border-radius:12px;background:var(--ui-panel-soft);
+}
+#timetableSettings #templateBlockRows>.template-block-row:hover{border-color:color-mix(in srgb,var(--ui-line) 55%,var(--ui-accent));background:var(--ui-panel-soft)}
+#timetableSettings #templateBlockRows>.template-block-row:focus-within{border-color:var(--ui-accent);background:var(--ui-panel-soft);box-shadow:0 0 0 2px var(--ui-focus)}
+#timetableSettings #templateBlockRows>.template-block-row.is-invalid{border-color:#c46b63;background:color-mix(in srgb,var(--ui-panel) 95%,#c46b63)}
+#timetableSettings #templateBlockRows .template-row-index{grid-area:num;display:grid;place-items:center;justify-self:center;align-self:start;min-height:46px;padding:0;background:none;color:var(--ui-muted);font-size:.875rem;font-weight:700}
+#timetableSettings #templateBlockRows .template-block-name{grid-area:name}
+#timetableSettings #templateBlockRows .template-block-kind{grid-area:kind}
+#timetableSettings #templateBlockRows .template-block-start{grid-area:start}
+#timetableSettings #templateBlockRows .template-block-end{grid-area:end}
+#timetableSettings #templateBlockRows label{position:relative;width:100%;min-width:0;max-width:100%;margin:0}
+#timetableSettings #templateBlockRows :is(input,select){width:100%;min-width:0;max-width:100%;min-height:46px;height:46px;padding:9px 10px;border-radius:9px;background:var(--ui-panel-raised);color:var(--ui-text);font-size:1rem}
+#timetableSettings #templateBlockRows input[type="time"]{padding-inline:6px;font-size:1rem;font-variant-numeric:tabular-nums;text-align:left}
+#timetableSettings #templateBlockRows .template-row-duration{display:block;height:auto;min-height:0;margin:5px 0 0;color:var(--ui-muted);font-size:.8125rem;line-height:1.45;text-align:right}
+#timetableSettings #templateBlockRows .template-block-row.is-invalid .template-row-duration{color:var(--ui-text);font-weight:700}
+/* Labels remain available to assistive technology when the column headings show. */
+#timetableSettings #templateBlockRows .template-mobile-label{display:block;position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0}
+#timetableSettings #templateBlockRows .template-remove-button{grid-area:remove;justify-self:center;align-self:start;width:44px;height:46px;min-height:46px;margin:0;padding:0;border:1px solid var(--ui-line);border-radius:9px;background:var(--ui-panel);color:var(--ui-muted);font-size:22px}
+#timetableSettings #templateBlockRows .template-remove-button:hover{border-color:#c46b63;background:color-mix(in srgb,var(--ui-panel) 92%,#c46b63);color:var(--ui-text)}
+#timetableSettings .timetable-block-toolbar{display:flex;flex-wrap:wrap;gap:9px;margin-top:16px}
+#timetableSettings .timetable-block-toolbar button{width:auto;min-width:0;min-height:44px;padding:10px 14px;border-radius:9px;font-size:var(--type-control,1rem);line-height:1.4}
+#timetableSettings .timetable-block-toolbar .timetable-add-primary{border-color:var(--ui-accent);background:var(--ui-hover);color:var(--ui-text)}
+#timetableSettings .timetable-block-toolbar .timetable-sort-button{margin-left:auto}
+#timetableSettings .timetable-editor-hint{margin:13px 0 0;color:var(--ui-muted);font-size:var(--type-secondary,.875rem);line-height:1.5}
+#timetableSettings .timetable-editor-footer{gap:12px;margin-top:20px;padding-top:16px;border-color:var(--ui-line)}
+#timetableSettings .timetable-editor-actions{display:flex;flex-wrap:wrap;gap:9px;margin-left:auto}
+#timetableSettings .timetable-editor-actions button{min-height:44px;min-width:0;padding:10px 16px}
+
+/* Keep each saved collection immediately after the form that manages it. */
+#timetableSettings .timetable-template-list{margin-top:20px;padding-top:18px;border-color:var(--ui-line)}
+#timetableSettings .timetable-template-list>strong,
+#timetableSettings .timetable-list-heading strong{color:var(--ui-text);font-size:1rem;line-height:1.4}
+#timetableSettings .timetable-template-list>p,
+#timetableSettings .timetable-list-heading small{color:var(--ui-muted);font-size:var(--type-body,1rem);line-height:1.5}
+#timetableSettings .timetable-template-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;margin-top:12px}
+#timetableSettings .timetable-saved-template,
+#timetableSettings .timetable-template-chips>span{min-width:0;max-width:none;padding:16px;border:1px solid var(--ui-line);border-radius:12px;background:var(--ui-panel);box-shadow:none}
+#timetableSettings .timetable-saved-template>strong,
+#timetableSettings .timetable-template-chips b{color:var(--ui-text);font-size:1rem;line-height:1.4;overflow-wrap:anywhere}
+#timetableSettings .timetable-saved-template :is(small,ul),
+#timetableSettings .timetable-template-chips small{color:var(--ui-muted);font-size:var(--type-secondary,.875rem);line-height:1.5;overflow-wrap:anywhere}
+#timetableSettings .timetable-saved-template .form-actions{gap:8px;margin-top:14px}
+#timetableSettings .timetable-saved-template .form-actions button,
+#timetableSettings .calendar-exception-actions button{min-height:44px;padding:9px 12px;font-size:var(--type-control,1rem)}
+#timetableSettings .calendar-exception-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#timetableSettings .timetable-archive-section{margin-top:16px;padding:14px 16px;border:1px solid var(--ui-line);border-radius:12px;background:var(--ui-panel)}
+#timetableSettings .timetable-archive-section>summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;min-height:44px;color:var(--ui-text);font-size:1rem;list-style:none}
+#timetableSettings .timetable-archive-section>summary::-webkit-details-marker{display:none}
+#timetableSettings .timetable-archive-section>summary::after{content:"⌄";grid-column:2;grid-row:1/3;align-self:center;color:var(--ui-muted);font-size:22px}
+#timetableSettings .timetable-archive-section[open]>summary::after{transform:rotate(180deg)}
+#timetableSettings .timetable-archive-summary-note{grid-column:1;color:var(--ui-muted);font-size:var(--type-secondary,.875rem);font-weight:400;line-height:1.5}
+#timetableSettings .timetable-archive-section .timetable-template-list{margin-top:12px;padding-top:16px}
+#timetableSettings .timetable-calendar-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1.3fr);gap:16px}
+#timetableSettings .timetable-calendar-card :is(.timetable-calendar-notes,#calendarSuspensionWrap,#calendarMemoWrap,#calendarSchedulesWrap){grid-column:1/-1}
+#timetableSettings .timetable-calendar-card>.form-actions{margin-top:3px}
+#timetableSettings #calendarExceptionSchedules{min-height:150px}
+
+/* Respond to usable workspace width, including the app's sidebar. */
+@container timetable-settings (max-width:820px){
+ #timetableSettings .timetable-settings-grid{grid-template-columns:minmax(0,1fr)}
+ #timetableSettings .timetable-calendar-card{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #timetableSettings .timetable-block-columns{display:none}
+ #timetableSettings #templateBlockRows>.template-block-row{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"num remove" "name kind" "start end";gap:12px;padding:14px}
+ #timetableSettings #templateBlockRows .template-row-index{justify-self:start;min-height:44px;color:var(--ui-accent);font-size:1rem}
+ #timetableSettings #templateBlockRows .template-remove-button{justify-self:end;min-height:44px;height:44px}
+ #timetableSettings #templateBlockRows .template-mobile-label{display:block;position:static;width:auto;height:auto;margin:0 0 7px;overflow:visible;clip:auto;clip-path:none;white-space:normal;color:var(--ui-text);font-size:var(--type-control,1rem);font-weight:650}
+ #timetableSettings .timetable-block-toolbar .timetable-sort-button{margin-left:0}
+}
+@container timetable-settings (max-width:520px){
+ #timetableSettings .timetable-settings-jumps{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-block:18px 24px}
+ #timetableSettings .timetable-settings-jumps button{justify-content:flex-start;width:100%}
+ #timetableSettings .timetable-setting-card,
+ #timetableSettings .timetable-editor-card{padding:15px}
+ #timetableSettings .timetable-arrival-fields,
+ #timetableSettings .timetable-editor-meta,
+ #timetableSettings .timetable-calendar-card{grid-template-columns:minmax(0,1fr)}
+ #timetableSettings .timetable-block-heading{align-items:flex-start;flex-direction:column}
+ #timetableSettings #templateBlockRows>.template-block-row{grid-template-areas:"num remove" "name name" "kind kind" "start end";padding:12px}
+ #timetableSettings .timetable-block-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #timetableSettings .timetable-block-toolbar button{width:100%;padding:10px}
+ #timetableSettings .timetable-block-toolbar .timetable-sort-button{grid-column:1/-1}
+ #timetableSettings .timetable-editor-footer .inline-feedback{flex-basis:100%}
+ #timetableSettings .timetable-editor-actions{width:100%;margin:0}
+ #timetableSettings .timetable-editor-actions button{flex:1 1 120px}
+ #timetableSettings .timetable-archive-section{padding:12px 14px}
+}
+@container timetable-settings (max-width:360px){
+ #timetableSettings #templateBlockRows>.template-block-row{grid-template-areas:"num remove" "name name" "kind kind" "start start" "end end"}
+ #timetableSettings .timetable-block-toolbar{grid-template-columns:minmax(0,1fr)}
+ #timetableSettings .form-actions button,
+ #timetableSettings .timetable-operating-card>button[type="submit"]{width:100%}
+}
+/* A readable stacked fallback for browsers without container-query support. */
+@supports not (container-type:inline-size){
+ @media(max-width:1100px){
+  #timetableSettings .timetable-settings-grid,
+  #timetableSettings .timetable-arrival-fields,
+  #timetableSettings .timetable-editor-meta,
+  #timetableSettings .timetable-calendar-card{grid-template-columns:minmax(0,1fr)}
+  #timetableSettings .timetable-block-columns{display:none}
+  #timetableSettings #templateBlockRows>.template-block-row{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"num remove" "name name" "kind kind" "start start" "end end"}
+  #timetableSettings #templateBlockRows .template-row-index{justify-self:start}
+  #timetableSettings #templateBlockRows .template-remove-button{justify-self:end}
+  #timetableSettings #templateBlockRows .template-mobile-label{display:block;position:static;width:auto;height:auto;margin:0 0 7px;overflow:visible;clip:auto;clip-path:none;white-space:normal;color:var(--ui-text)}
+ }
+}

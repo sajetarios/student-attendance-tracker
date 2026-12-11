@@ -302,6 +302,20 @@
   delete view.dataset.scheduleRole;
   initializeAssignmentDialog();
   view.dataset.scheduleTab='weekly';
+  const settings=$('timetableSettings');
+  settings?.querySelectorAll('[data-timetable-settings-target]').forEach(button=>{
+   button.addEventListener('click',()=>{
+    if(role!=='SCHOOL_ADMIN')return;
+    const section=$(button.dataset.timetableSettingsTarget);
+    if(!section||!settings.contains(section))return;
+    const heading=section.querySelector('[tabindex="-1"]');
+    heading?.focus({preventScroll:true});
+    section.scrollIntoView({
+     behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',
+     block:'start'
+    });
+   });
+  });
   const create=$('showScheduleForm');
   if(create){
     const actionRow=document.createElement('div');actionRow.className='schedule-primary-actions';actionRow.id='schedulePrimaryActions';actionRow.hidden=true;
