@@ -1,5 +1,5 @@
 (()=>{'use strict';
- const allowed=['TEACHER','DEPARTMENT_HEAD'];let host,eyebrow,headingTitle,list,feedback,loading=false,active=false,expanded=false,lastSignature='';
+ const allowed=['TEACHER','DEPARTMENT_HEAD'];let host,eyebrow,headingTitle,list,feedback,loading=false,readFailed=false,expanded=false,lastSignature='';
  const make=(tag,text,cls)=>{const node=document.createElement(tag);if(text)node.textContent=text;if(cls)node.className=cls;return node;};
  const labels={
   PENDING:'Awaiting teacher response',
@@ -36,8 +36,10 @@
   try{
    const user=window.__attendigoVerifiedSession?.user;
    if(!user||!allowed.includes(user.role)){host.hidden=true;return;}
-   const data=await request('/api/class-coverage/requests');active=true;
-   const offers=(data.offers||[]);
+   const data=await request('/api/class-coverage/requests');
+   if(!Array.isArray(data?.offers))throw new Error('Invalid coverage response.');
+   if(readFailed){setFeedback('');readFailed=false;}
+   const offers=data.offers;
    const actionablePending=offers.filter(o=>o.canRespond&&o.status==='PENDING');
    const pending=offers.filter(o=>o.status==='PENDING');
    const show=expanded?offers:offers.filter(o=>o.status==='PENDING'||o.status==='PROVISIONAL_ACCEPTED'||(o.canManage&&['DECLINED','EXPIRED','UNAVAILABLE'].includes(o.status)));
@@ -110,7 +112,16 @@
    if(pending.length)headingTitle.textContent='Class coverage requests ('+pending.length+' pending)';
    else headingTitle.textContent='Class coverage requests';
    if(!expanded&&offers.length>show.length)list.append(button('View recent responses','outline-button',()=>{expanded=true;void refresh(true);}));
-  }catch(e){if(expanded||active){host.hidden=false;setFeedback(e.message,'error');}}
+  }catch(error){
+   readFailed=true;
+   lastSignature='';
+   list.replaceChildren();
+   host.classList.remove('has-pending');
+   eyebrow.hidden=true;
+   headingTitle.textContent='Class coverage requests';
+   host.hidden=false;
+   setFeedback('Coverage requests could not load. Use Refresh to try again.','error');
+  }
   finally{loading=false;}
  }
  function openPanel(){
