@@ -41,10 +41,10 @@ test('the offline cache uses the current login styles and motion respects creden
   const html = read('public/portal-login.html');
   const styles = read('public/attendigo-login-refinement.css');
   const motion = read('public/attendigo-login-motion.css');
-  const worker = read('public/sw.js');
+  const requiredAssets = read('public/sw.js').split('const SHELL')[0];
   for (const name of ['refinement', 'motion']) {
     const asset = html.match(new RegExp('href="(/attendigo-login-' + name + '\\.css\\?v=\\d+)"'))?.[1];
-    assert.ok(asset && worker.includes(JSON.stringify(asset)));
+    assert.ok(asset && requiredAssets.includes(JSON.stringify(asset)));
   }
   assert.match(html, /class="login-motion" aria-hidden="true"/);
   assert.match(motion, /@media \(prefers-reduced-motion: no-preference\)/);
