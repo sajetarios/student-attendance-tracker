@@ -196,6 +196,8 @@
     const view = nav?.dataset.view;
     const inView = (!view&&!nav?.dataset.section)||currentFeature(nav,tour.topic);
     const target = step.nav ? nav : inView ? document.querySelector(step.selector) : null;
+    const disclosure = target?.closest('details[data-help-navigation]');
+    if (scroll && disclosure) disclosure.open = true;
     const usable = visible(target);
     const changed = tour.target !== target || tour.usable !== usable || tour.renderedIndex !== tour.index;
     if (changed) {
