@@ -400,7 +400,7 @@ async function main() {
         phase = 'role-scoped interactive help';
         const helpTopics = require('../public/attendigo-help-topics');
         const ownWorkspace = helpTopics.forRole(roleName).find(topic => topic.workspace);
-        await onlinePage.locator('#attendigoHelpScreenLauncher').waitFor({ state: 'attached', timeout: 15000 });
+        await onlinePage.locator('#attendigoHelpLauncher').waitFor({ state: 'attached', timeout: 15000 });
         const guidePolicy = await onlinePage.evaluate(async () => {
           const response = await fetch('/api/help/config', { cache: 'no-store' });
           return { status: response.status, ...(await response.json()) };
@@ -548,7 +548,7 @@ async function main() {
       await platformPage.click('#signInButton');
       await platformPage.locator('#platformWorkspace').waitFor({state:'visible'});
       await platformPage.locator('#platformSchoolCount').waitFor({state:'visible'});
-      await platformPage.locator('#attendigoHelpScreenLauncher').waitFor({state:'attached',timeout:15000});
+      await platformPage.locator('#attendigoHelpLauncher').waitFor({state:'attached',timeout:15000});
       const guideResponse = await platformPage.request.get(origin + '/api/platform/help/config');
       assert.equal(guideResponse.status(), 200);
       const guidePolicy = await guideResponse.json();
@@ -557,7 +557,8 @@ async function main() {
       for (const id of guidePolicy.activeIds) {
         assert.equal(guidePolicy.topicRevisions[id], catalog.topicRevisions[id]);
       }
-      await platformPage.locator('#attendigoHelpScreenLauncher').click();
+      await platformPage.locator('#attendigoHelpLauncher').click();
+      await platformPage.locator('#attendigoHelpTourEntry').click();
       await platformPage.locator('.ah-tour-choice[data-tour-topic="platform-reliability"]').click();
       const coach = platformPage.locator('.ah-tour-coach');
       await coach.getByText('Step 1 of 5', {exact:true}).waitFor({state:'visible'});
@@ -722,7 +723,8 @@ async function main() {
         await page.waitForFunction(() => document.getElementById('adminOverviewStudents').textContent === '1');
         await page.locator('#studentsNav').evaluate(node => node.click());
         await page.locator('#studentsView').waitFor({state:'visible'});
-        await page.locator('#attendigoHelpScreenLauncher').click();
+        await page.locator('#attendigoHelpLauncher').click();
+        await page.locator('#attendigoHelpTourEntry').click();
         await page.locator('.ah-tour-choice[data-tour-topic="student-account"]').click();
         const guide = page.locator('.ah-tour-coach');
         await guide.getByText('Step 2 of 5', {exact:true}).waitFor({state:'visible'});
@@ -828,6 +830,26 @@ async function main() {
     await principalNav.waitFor({ state: 'hidden' });
     assert.equal(await principalPage.locator('#principalCurrentSection').textContent(), 'Reports');
     assert.equal(await principalReports.getAttribute('aria-current'), 'page');
+    await principalPage.locator('#principalOpenHelp').click();
+    await principalPage.locator('#principalHelpTitle').waitFor({ state: 'visible' });
+    await principalPage.locator('#attendigoHelpLauncher').click();
+    const helpPanel = principalPage.locator('#attendigoHelpPanel');
+    await helpPanel.waitFor({ state: 'visible' });
+    const helpBounds = await helpPanel.boundingBox();
+    assert.ok(helpBounds.x >= 0 && helpBounds.y >= 0 &&
+      helpBounds.x + helpBounds.width <= 390 && helpBounds.y + helpBounds.height <= 844);
+    await principalPage.keyboard.press('Escape');
+    await helpPanel.waitFor({ state: 'hidden' });
+    assert.equal(await principalPage.locator('#attendigoHelpLauncher').evaluate(el => el === document.activeElement), true);
+    await principalPage.locator('#principalHelpDefinitions').click();
+    await principalPage.locator('#definitionsPanel').waitFor({ state: 'visible' });
+    await principalMenu.press('Enter');
+    await principalNav.locator('#principalApprovalsNav').press('Enter');
+    const approvalLinks = principalPage.getByRole('navigation', { name: 'Approval queues and exceptions' });
+    await approvalLinks.getByRole('button', { name: 'Leave approvals' }).click();
+    assert.equal(await principalPage.locator('#leaveApprovals').evaluate(el => el === document.activeElement), true);
+    await approvalLinks.getByRole('button', { name: 'Lunch QR exceptions' }).click();
+    assert.equal(await principalPage.locator('#principalLunchReview').evaluate(el => el.open), true);
     await principalPage.setViewportSize({ width: 1280, height: 900 });
     await principalNav.waitFor({ state: 'visible' });
     serverOutage = true;

@@ -284,8 +284,7 @@ changing navigation, permissions, calculations, or the underlying data. */
 .principal-record-item strong{font-size:12px;line-height:1.45}
 .principal-record-item small{font-size:11px;color:var(--muted);line-height:1.45}
 #personalPanel .surface{margin-bottom:15px}
-#principalHelpQuestion{display:block;width:100%;margin:10px 0 13px;min-height:110px;resize:vertical;border:1px solid var(--border);background:var(--surface);color:var(--ink);padding:12px;border-radius:10px}
-#assistantPanel .refresh-button,#notificationsPanel .refresh-button{min-width:115px}
+#notificationsPanel .refresh-button{min-width:115px}
 #calendarPanel .principal-personal-grid{margin-bottom:16px}
 #securityPanel .metric-card,#studentsPanel .metric-card{min-height:142px}
 @media(max-width:1100px){.principal-nav{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;scroll-padding:20px}.principal-nav .tab{flex:0 0 auto}}
@@ -1039,8 +1038,8 @@ button.priority-department-row:focus-visible,.priority-reset:focus-visible{
    Keep the injected notification panel outside the compact button sizing. */
 @media screen {
  .shell > .topbar{align-items:center;min-width:0;gap:12px}
- .shell > .topbar > .brand{flex:0 1 auto;min-width:0}
- .shell > .topbar > .brand small{font-size:16px;line-height:1.25;white-space:normal}
+ .shell > .topbar .principal-brand-row > .brand{flex:0 1 auto;min-width:0}
+ .shell > .topbar .principal-brand-row > .brand small{font-size:16px;line-height:1.25;white-space:normal}
  .shell > .topbar > .top-actions{flex:0 1 auto;min-width:0;align-items:center;gap:8px;flex-wrap:nowrap}
  .shell > .topbar #roleBadge{display:none}
  .shell > .topbar .top-actions > .theme-picker{min-width:0;gap:6px;order:0}
@@ -1060,9 +1059,9 @@ button.priority-department-row:focus-visible,.priority-reset:focus-visible{
 }
 @media screen and (max-width:900px){
  .shell > .topbar{display:grid;grid-template-columns:minmax(0,1fr);padding:10px 12px;gap:9px;min-height:0}
- .shell > .topbar > .brand{width:fit-content;max-width:100%}
- .shell > .topbar > .brand img{width:40px;height:40px;flex:0 0 40px}
- .shell > .topbar > .brand strong{font-size:20px;line-height:1.15}
+ .shell > .topbar .principal-brand-row > .brand{width:fit-content;max-width:100%}
+ .shell > .topbar .principal-brand-row > .brand img{width:40px;height:40px;flex:0 0 40px}
+ .shell > .topbar .principal-brand-row > .brand strong{font-size:20px;line-height:1.15}
  .shell > .topbar > .top-actions{display:grid;width:100%;grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) 44px;gap:6px;align-items:center;justify-content:stretch}
  .shell > .topbar .top-actions > .universal-notifications{grid-column:1;grid-row:1}
  .shell > .topbar .top-actions > .theme-picker{grid-column:2;grid-row:1;display:block}
@@ -1093,3 +1092,64 @@ button.priority-department-row:focus-visible,.priority-reset:focus-visible{
 .essential-picker-footer{display:flex;flex-wrap:wrap;gap:8px}
 .essential-picker-footer button{min-height:44px;flex:1 1 auto;width:auto!important}
 .essential-picker-footer .refresh-button{flex:1 1 100%}
+
+@media screen {
+ .principal-brand-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+ #principalOpenHelp{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:6px 10px;font-size:14px}
+ #main .principal-content [data-module-surface] > .section-heading{padding:10px 14px}
+ #main .principal-content [data-module-surface] > .section-heading p{color:inherit}
+ #main .principal-content:has(> :is(#assistantPanel,#definitionsPanel,#badgePanel,#notificationsPanel,#personalPanel):not([hidden])) > .controls,
+ #main .principal-content:has(> :is(#assistantPanel,#definitionsPanel,#badgePanel,#notificationsPanel,#personalPanel):not([hidden])) > #feedback{display:none}
+
+ #main .principal-review-shortcuts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+ #main .principal-review-shortcuts button{min-height:44px;padding:6px 11px;white-space:normal}
+ .principal-review-queues{display:grid;gap:10px;min-width:0;margin-bottom:10px}
+ .principal-review-exceptions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start;gap:10px}
+ #main .principal-review-queues .surface,#main #principalWorkflowDetails{padding:13px;margin:0}
+ #prioritiesPanel :is(.surface,.surface h3){scroll-margin-block-start:16px}
+ #prioritiesPanel .card-heading{margin-bottom:7px}
+ #prioritiesPanel .card-heading h3{margin:0}
+ #prioritiesPanel .leave-inbox-pagination:empty{display:none}
+ #prioritiesPanel details.surface > summary{cursor:pointer;min-height:44px;align-content:center;font-weight:700}
+ #prioritiesPanel details.surface:not([open]){padding-block:3px}
+ #principalLeaveReviewStatus:empty,#principalLunchList:empty,#principalObApprovalList:empty{display:none}
+ #principalObApprovalStatus{margin:4px 0 0}
+ #principalObCenter:has(#principalObPrevious:disabled):has(#principalObNext:disabled) .principal-ob-pagination{display:none}
+ #principalObCenter .principal-ob-pagination{margin:8px 0 0}
+ #principalObCenter .ob-summary-grid,#prioritiesPanel #leaveApprovals .leave-inbox-filters{gap:6px;margin:8px 0}
+ #principalObCenter .ob-summary-card,#prioritiesPanel #leaveApprovals .leave-inbox-filter{
+  flex-direction:row;align-items:center;gap:6px;min-width:0;min-height:44px;padding:6px 8px;overflow-wrap:anywhere
+ }
+ #principalObCenter .ob-summary-card span,#prioritiesPanel #leaveApprovals .leave-inbox-filter span{font-size:13px;line-height:1.25}
+ #principalObCenter .ob-summary-card strong,#prioritiesPanel #leaveApprovals .leave-inbox-filter strong{font-size:16px}
+ #principalObCenter .ob-toolbar-actions{width:auto}
+ #principalObCenter .ob-toolbar-actions button{flex:0 1 auto}
+ #principalObCenter .ob-toolbar{margin:0 0 6px;gap:6px}
+ #principalObCenter .ob-toolbar input[type="search"]{flex:1 1 210px}
+ #prioritiesPanel #leaveApprovals .leave-inbox-filters{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr))}
+ #prioritiesPanel #leaveApprovals .leave-inbox-heading{margin-bottom:6px}
+
+ .principal-help-options{display:grid;justify-items:start;gap:10px}
+ #main .principal-help-options .attendigo-help-dock{align-items:stretch;margin:0;gap:8px}
+ .principal-help-options .attendigo-help-dock-title{display:none}
+ #main .principal-help-options .attendigo-help-launcher{
+  min-height:48px;border-radius:10px;padding:6px 9px;gap:6px;font:750 14px/1.25 var(--workspace-type);box-shadow:none
+ }
+ .principal-help-options:has(#attendigoHelpDock) .principal-help-loading{display:none}
+ #principalHelpDefinitions{min-height:44px;font-size:14px}
+ .principal-help-options .source-note{margin:0}
+ :root[data-protected-role="PRINCIPAL"] #attendigoHelpPanel{
+  bottom:max(12px,env(safe-area-inset-bottom,0px));
+  max-height:min(660px,calc(100dvh - max(12px,env(safe-area-inset-top,0px)) - max(12px,env(safe-area-inset-bottom,0px))));
+  min-height:0;overflow-y:auto;overscroll-behavior:contain
+ }
+ :root[data-protected-role="PRINCIPAL"] #attendigoHelpClose{min-width:44px;min-height:44px}
+}
+@media screen and (max-width:560px) {
+ #main .principal-content > .controls{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #main .principal-review-shortcuts button{flex:1 1 125px}
+ #principalObCenter .ob-toolbar-actions{display:flex;flex-wrap:wrap;gap:6px}
+ #principalObCenter .ob-toolbar-actions button{flex:1 1 auto}
+ #main .principal-help-options [data-help-dock]{width:100%}
+ #main .principal-help-options .attendigo-help-launcher{flex:1 1 155px}
+}

@@ -176,7 +176,9 @@ async function main() {
         const otherConfigPath = platform ? '/api/help/config' : '/api/platform/help/config';
         const otherPolicy = await page.request.get(origin + otherConfigPath, { maxRedirects: 0 });
         assert.ok([401, 403].includes(otherPolicy.status()), 'Other session scope must be rejected');
-        await page.locator('#attendigoHelpScreenLauncher').click({ timeout: 15000 });
+        if (role === 'PRINCIPAL') await page.locator('#principalOpenHelp').click({ timeout: 15000 });
+        await page.locator('#attendigoHelpLauncher').click({ timeout: 15000 });
+        await page.locator('#attendigoHelpTourEntry').click({ timeout: 15000 });
         await page.locator(`.ah-tour-choice[data-tour-topic="${ownGuide.id}"]`).click({ timeout: 15000 });
         const tour = page.locator('.ah-tour-coach');
         const steps = helpTopics.tourPlan(ownGuide.id, role);
@@ -277,7 +279,7 @@ async function main() {
         // Atomic sign-out revokes offline access
         phase = 'restore online controls for sign-out';
         await coldPage.reload({ waitUntil: 'domcontentloaded', timeout: 15000 });
-        await coldPage.locator('#attendigoHelpScreenLauncher').waitFor({ state: 'attached', timeout: 15000 });
+        await coldPage.locator('#attendigoHelpLauncher').waitFor({ state: 'attached', timeout: 15000 });
         assert.equal((await coldPage.request.get(origin + '/api/auth/me')).status(), 200);
         const signOutSelector = role === 'PRINCIPAL' ? '#signOut' : role === 'STUDENT' ? '#studentLogout' : '#logoutButton';
         const signOutBtn = coldPage.locator(signOutSelector);

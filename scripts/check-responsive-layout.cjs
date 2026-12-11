@@ -32,9 +32,14 @@ async function checkPrincipalHeaderGeometry(engine,engineName){
   const navStart=source.indexOf('<details class="principal-sidebar"');
   const navEnd=source.indexOf('</details>',navStart)+10;
   const contentOpen=source.indexOf('<div class="principal-content"');
-  const helpPosition=source.indexOf('<div data-help-dock></div>',navStart);
-  assert.ok(navStart>=0&&navStart<helpPosition&&helpPosition<navEnd&&navEnd<contentOpen&&contentOpen<start&&controlsEnd>start,
-   'Actual Principal sidebar, Help dock and report filters');
+  const helpStart=source.indexOf('<section id="assistantPanel"');
+  const helpEnd=source.indexOf('</section>',helpStart);
+  const helpPosition=source.indexOf('<div data-help-dock></div>');
+  assert.ok(navStart>=0&&navStart<navEnd&&navEnd<contentOpen&&contentOpen<start&&controlsEnd>start,
+   'Actual Principal sidebar and report filters');
+  assert.ok(helpStart>controlsEnd&&helpPosition>helpStart&&helpPosition<helpEnd,
+   'The Help dock belongs inside the Principal Help & Support panel');
+  assert.equal((source.match(/data-help-dock/g)||[]).length,1);
   const markup=source.slice(navStart,navEnd)+'<div class="principal-content">'+source.slice(start,controlsEnd+10)+'</div>';
   for(const theme of ['light','dark']){
    for(const width of [320,390,768,820,1024,1194,1366,1440]){

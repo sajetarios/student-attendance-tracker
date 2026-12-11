@@ -173,7 +173,8 @@ const roles={SCHOOL_ADMIN:'School operations',DEPARTMENT_HEAD:'Department priori
     if(standalone)await page.evaluate(role=>{
      window.dispatchEvent(new CustomEvent(role==='PRINCIPAL'?'attendigo:session-verified':'attendigo:help-identity-ready',{detail:{user:{role}}}));
     },role);
-    await page.locator('#attendigoHelpScreenLauncher').click();
+    await page.locator('#attendigoHelpLauncher').click();
+    await page.locator('#attendigoHelpTourEntry').click();
     await page.locator(`.ah-tour-choice[data-tour-topic="${topic.id}"]`).click();
     assert.equal(await page.locator('.ah-tour-choice').count(),1);
     for(let index=0;index<steps.length;index++){

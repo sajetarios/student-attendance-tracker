@@ -68,7 +68,7 @@ test('SF1 is a read-only multi-control tour for authorized roles',()=>{
  }
  for(const role of ['DEPARTMENT_HEAD','STUDENT','PARENT','GATE_KEEPER'])assert.equal(catalog.tourPlan('sf1-import',role).length,0);
  assert.equal(catalog.match('How to import student','TEACHER')?.id,'sf1-import');
- assert.match(client,/attendigoHelpScreenLauncher/);
+ assert.doesNotMatch(client,/attendigoHelpScreenLauncher/);
  assert.match(client,/attendigoHelpTourEntry/);
  assert.match(client,/restoreOfflinePolicy/);
  assert.match(client,/attendigo:offline-authorization-expired/);

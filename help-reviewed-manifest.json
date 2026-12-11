@@ -72,14 +72,14 @@
     }
   },
   "workspaceReviews": {
-    "workspace-platform": "c4d24d8c43fb63e70cda37d4ac98c594e20f1690716a1f1bb7b954e4f2f11fa7",
-    "workspace-school-admin": "c617c33a53bb529ad8dd5c0cd28bde2757c7241c11e88cb5117de4079d266eca",
-    "workspace-principal": "255669e5c973c9722b2b3dbac4edd4337befb34cceb794e50213a5a908fe8241",
-    "workspace-department-head": "1c1d210bd985fe6c37846ed5b22b6d331f46399ae795b6da18e1944828b9e778",
-    "workspace-teacher": "13f0d8b2d4f39a9521c75a34f3ce16444b902686b2fe4d493625eae3a1e93b45",
-    "workspace-gatekeeper": "9ed97960379b807db96cbcf165d42e30f930724bf52862fd90c362365d33d06b",
-    "workspace-student": "d78e2a52ad0b80b662e72e300862a51b924042b67b4e17b530f496d07ba9f2b6",
-    "workspace-parent": "d241491eff085ba046b3f09a4d1b05e8ce9e791783655361034f4870206897e0"
+    "workspace-platform": "13ca5927d1548a7bd867b55253bdb30c33e43172572f4014dd70aaee942f4d0e",
+    "workspace-school-admin": "2a8a09d052a92a1c87f4aece9bf515f88cd5414446c3f0ad1d78827bb5705d55",
+    "workspace-principal": "a304a86d099296061139fc6c4f4aec972aa928f6a2db8160e8bb4b4aec6b04d9",
+    "workspace-department-head": "da2aae0fc78b3fb172d76b9f110e597ee02c1389317c997e11becb273b810ece",
+    "workspace-teacher": "391ed4fb181c169d0e67810d97404ee6900ca42fe8d4704f85dd0c31ff6516b2",
+    "workspace-gatekeeper": "20b10337b1412fe9c42938a77e5d51c87ed95d53a2e54e475dc04030b77508dd",
+    "workspace-student": "fc5d0cba0d6f657b3cfaa6ace8fbfebeca8b760fd1cf62c4b2c11b2d9bd5fd89",
+    "workspace-parent": "b57d948e822814b1a19031415e237dafffdd3cd43ffcb37e9e3abf4eae6146a9"
   },
   "workflowReviews": {
     "class-attendance": [
@@ -237,7 +237,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -363,7 +363,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -467,7 +467,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -540,7 +540,7 @@
           "leaveApprovals",
           [
             "page",
-            "<section class=\"surface\" id=\"leaveApprovals\" aria-label=\"Leave approvals\">"
+            "<section class=\"surface\" id=\"leaveApprovals\" tabindex=\"-1\" aria-label=\"Leave approvals\">"
           ]
         ],
         [
@@ -562,7 +562,7 @@
         ],
         [
           "public/principal-dashboard.js",
-          "4753015e101ea7012ea438ad1f13c0990a18601d"
+          "7ff4326e1075d477b60efced214a71017c7f0b59"
         ],
         [
           "public/workspace-policy.js",
@@ -584,7 +584,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -676,7 +676,7 @@
           "principalObSearch",
           [
             "page",
-            "<input type=\"search\" id=\"principalObSearch\" placeholder=\"Search employee, purpose, destination, department, or date…\" aria-label=\"Search Official Business requests\" autocomplete=\"off\">"
+            "<input type=\"search\" id=\"principalObSearch\" placeholder=\"Search employee, purpose, department or date\" aria-label=\"Search by employee, purpose, destination, department or date\" autocomplete=\"off\">"
           ]
         ],
         [
@@ -709,7 +709,7 @@
         ],
         [
           "public/principal-dashboard.js",
-          "4753015e101ea7012ea438ad1f13c0990a18601d"
+          "7ff4326e1075d477b60efced214a71017c7f0b59"
         ],
         [
           "public/workspace-policy.js",
@@ -723,7 +723,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -919,7 +919,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -1054,7 +1054,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -1198,7 +1198,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -1372,7 +1372,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -1551,7 +1551,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -1714,7 +1714,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -1830,7 +1830,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -1937,7 +1937,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -2046,7 +2046,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -2190,7 +2190,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -2317,7 +2317,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -2476,7 +2476,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -2598,7 +2598,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -2721,7 +2721,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -2862,7 +2862,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -3013,7 +3013,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -3146,7 +3146,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -3248,7 +3248,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -3394,7 +3394,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -3551,7 +3551,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -3733,7 +3733,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -3854,7 +3854,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -3970,7 +3970,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -4115,7 +4115,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -4350,7 +4350,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -4518,7 +4518,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -4663,7 +4663,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -4845,7 +4845,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -5098,7 +5098,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -5351,7 +5351,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -5453,7 +5453,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -5566,7 +5566,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -5701,7 +5701,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
@@ -5835,7 +5835,7 @@
       [
         [
           "public/attendigo-help-guide.js",
-          "eae49486055a6c5d6e864b35219834b6d8754881"
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
         ],
         [
           "help-ai-routes.js",
