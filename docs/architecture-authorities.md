@@ -324,3 +324,5 @@ Parent and Student history date ranges use Philippine school dates and filter th
 - The HTTP and HTTPS attendance listeners use a bounded listen backlog of 2,048 to absorb connection bursts. Benchmark reports retain the previous listener setting for comparison and exercise the application setting separately. The backlog provides ingress capacity while existing role, traffic and database limits govern request processing.
 
 The School Admin department directory uses the existing school_departments records and authorized department form. The Department Head overview uses its existing scoped teacher and coverage responses. Responsive presentation preserves the current navigation, server mutations and offline behavior. Verify the directory, coverage filters, dashboard shortcuts and cached stylesheet together.
+
+The teacher Class Attendance register presents its existing session counts above the full-width roster. The manual folio still owns authorized class selection, local drafts, confirmed marks and finalization. Verify responsive register geometry alongside the existing attendance, keyboard and offline asset checks.
