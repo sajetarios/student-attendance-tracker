@@ -326,3 +326,5 @@ Parent and Student history date ranges use Philippine school dates and filter th
 The School Admin department directory uses the existing school_departments records and authorized department form. The Department Head overview uses its existing scoped teacher and coverage responses. Responsive presentation preserves the current navigation, server mutations and offline behavior. Verify the directory, coverage filters, dashboard shortcuts and cached stylesheet together.
 
 The teacher Class Attendance register presents its existing session counts above the full-width roster. The manual folio still owns authorized class selection, local drafts, confirmed marks and finalization. Verify responsive register geometry alongside the existing attendance, keyboard and offline asset checks.
+
+Teachers can choose register, roll-call or card presentation on the attendance sheet. The preference is local to the browser, school and teacher. All layouts use the manual folio's existing draft, effective QR marks, authorization, finalization and sync paths. Verify selection, attendance filters, status changes and saved layout restoration across views.
