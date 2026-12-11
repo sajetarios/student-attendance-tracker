@@ -80,7 +80,7 @@
   if(name==='personal')$('principalPersonalRequests').open=false;
   if(name==='staff'&&latest)$('staffSearch').focus({preventScroll:true});
   if(name==='personal'){void loadPersonal();void loadSdoRequests();}
-  if(name==='notifications')void loadNotifications();
+  if(name==='notifications')document.dispatchEvent(new Event('attendigo:principal-inbox-open'));
   if(name==='priorities'&&currentRole==='PRINCIPAL'){void loadObApprovals();void loadLeaveApprovals();}
   if(name==='calendar'&&currentRole==='PRINCIPAL')void loadMemoAdmin();
   if(['personal','calendar','security'].includes(name))void loadWorkspace();
@@ -1464,28 +1464,6 @@
   })();
   try{await workspaceLoading;}finally{workspaceLoading=null;}
  }
- async function loadNotifications(){
-  const host=$('principalNotificationList'),label=$('principalNotificationStatus');
-  label.textContent='Reading your notifications…';host.replaceChildren();
-  try{
-   const response=await fetch('/api/notifications?limit=30',{credentials:'same-origin',cache:'no-store'});
-   if(response.status===401){await revokeAndRedirectToLogin();return;}
-   const data=await response.json().catch(()=>({}));
-   if(!response.ok)throw Error(data.error||'Notification service unavailable.');
-   showList('principalNotificationList',data.notifications,x=>[
-    (x.readAt?'':'Unread · ')+(x.title||x.category||'Notification'),
-    x.body||'No message content'],'No personal notifications at this time.');
-   const memoAlerts=Array.isArray(data.notifications)?data.notifications.filter(x=>
-    x.requestType==='MEMORANDUM'&&/^[0-9a-f-]{36}$/i.test(String(x.requestId||''))):[];
-   if(memoAlerts.length){
-    const shortcut=make('button','quiet-button','Read school memoranda ('+memoAlerts.length+')');
-    shortcut.type='button';
-    shortcut.addEventListener('click',()=>window.AttendigoSchoolMemos?.open?.(memoAlerts[0].requestId));
-    host.append(shortcut);
-   }
-   label.textContent=fmt(data.unreadCount)+' unread notifications. School memoranda open inside this workspace.';
-  }catch(err){host.textContent=errorText(err);label.textContent='Notifications unavailable.';}
- }
  function exportLeadershipSummary(){
   if(!latest){status('Load a verified dashboard first.','error');return;}
   const source=latest;
@@ -1939,7 +1917,6 @@
  }
 
  async function init(){
-  $('principalRefreshNotifications').addEventListener('click',()=>void loadNotifications());
   $('principalMemoForm').addEventListener('submit',e=>{e.preventDefault();void publishPrincipalMemo();});
   for(const name of ['category','audience','effectiveDate','endDate','scope','duration']){
    $('principalMemoForm').elements.namedItem(name).addEventListener('change',syncPrincipalMemoOptions);
@@ -2021,8 +1998,7 @@
    if(event.key==='Escape'&&document.body.classList.contains('principal-presentation'))
     setPresentation(false);
   });
-  $('refreshDashboard').addEventListener('click',()=>{document.dispatchEvent(new Event('attendigo:requests-changed'));void load();if(activeSection==='notifications')void loadNotifications();if(activeSection==='personal')void loadPersonal();if(activeSection==='priorities'){void loadObApprovals();void loadLeaveApprovals();}});
-  document.addEventListener('attendigo:notifications-updated',()=>{if(activeSection==='notifications')void loadNotifications();});
+  $('refreshDashboard').addEventListener('click',()=>{document.dispatchEvent(new Event('attendigo:requests-changed'));void load();if(activeSection==='personal')void loadPersonal();if(activeSection==='priorities'){void loadObApprovals();void loadLeaveApprovals();}});
   for(const id of ['reportDate','departmentFilter','periodFilter'])$(id).addEventListener('change',()=>{void load();if(id==='departmentFilter'&&activeSection==='priorities')void loadObApprovals();});
   for(const id of ['staffSearch','staffStatus'])$(id).addEventListener(id==='staffSearch'?'input':'change',renderStaff);
   $('downloadStaff').addEventListener('click',downloadCsv);

@@ -24,6 +24,8 @@
   const anchor = document.querySelector('.topbar-right') ||
     document.querySelector('.student-actions') || document.querySelector('.parent-head') || (user.role==='PRINCIPAL'?document.querySelector('.top-actions'):null);
   if (!anchor) return;
+  const inbox = user.role === 'PRINCIPAL' ? document.getElementById('principalInbox') : null;
+  const inboxPage = inbox?.closest('#notificationsPanel');
   const base = user.role === 'SUPER_ADMIN' ? '/api/platform/notifications' : '/api/notifications';
   const shell = document.createElement('div');
   shell.className = 'universal-notifications';
@@ -178,12 +180,12 @@
     const dest=destination(item);if(!dest)return false;
     const click=id=>{const el=document.getElementById(id);if(!el||el.hidden)return false;el.click();return true;};
     const go=view=>{const nav=document.querySelector('.nav-item[data-view="'+view+'"]');if(nav&&!nav.hidden){nav.click();return true;}return false;};
-    if(dest?.hash==='#leaveApprovals'&&user.role==='PRINCIPAL'){const tab=document.querySelector('[data-section="priorities"]');if(!tab)return false;window.AttendigoLeaveInbox?.focusRequest?.(item.requestId);tab.click();document.getElementById('leaveApprovals')?.scrollIntoView({block:'start'});return true;}
+    if(dest?.hash==='#leaveApprovals'&&user.role==='PRINCIPAL'){const tab=document.querySelector('[data-section="priorities"]');if(!tab)return false;window.AttendigoLeaveInbox?.focusRequest?.(item.requestId);tab.click();document.getElementById('principalLeaveQueueButton')?.click();document.getElementById('leaveApprovals')?.scrollIntoView({block:'start'});return true;}
     if(dest==='staffObPrincipal'){const tab=document.querySelector('[data-section="priorities"]');if(!tab)return false;tab.click();document.getElementById(['PENDING','PENDING_ADMIN'].includes(item.status)?'principalObPending':'principalObHistory')?.click();document.getElementById('principalObApprovalList')?.scrollIntoView({block:'start'});return true;}
     if(dest==='staffObOwn')return go(user.role==='SCHOOL_ADMIN'?'myGateAttendance':'officialBusiness');
     if(dest==='coverageLeaveHead')return click('staffLeaveReviewNav');
     if(dest==='lunchReviewHead'){if(!go('lunchQrAdmin'))return false;document.getElementById('staffLunchPendingList')?.scrollIntoView({block:'center'});document.getElementById('staffLunchPendingRefresh')?.click();return true;}
-    if(dest==='lunchReviewPrincipal'){const tab=document.querySelector('[data-section="priorities"]'),panel=document.getElementById('principalLunchReview');if(!tab||!panel)return false;tab.click();panel.open=true;panel.scrollIntoView({block:'center'});return true;}
+    if(dest==='lunchReviewPrincipal'){const tab=document.querySelector('[data-section="priorities"]'),panel=document.getElementById('principalLunchReview');if(!tab||!panel)return false;tab.click();document.querySelector('.principal-review-shortcuts [aria-controls="principalLunchReview"]')?.click();panel.open=true;panel.scrollIntoView({block:'center'});return true;}
     if(dest==='lunchReviewOwn')return go('myGateAttendance');
     if(dest==='locationHead'){if(!go('lunchQrAdmin'))return false;document.getElementById('staffLunchHeadLocationCard')?.scrollIntoView({block:'center'});return true;}
     if(dest==='coverageMonitor'){
@@ -318,7 +320,7 @@
     if(openingItem)return;
     openingItem=true;
     closePanel();
-    if (modal) modal.hidden = true;
+    if (modal && !inbox) modal.hidden = true;
     try {
       if (!item.readAt) {
         try { await api('/' + encodeURIComponent(item.notificationId) + '/read', {method: 'PATCH'}); }
@@ -424,7 +426,10 @@
   }
   let notificationPollFailures = 0;
   async function refresh(showError = true) {
-    if(document.hidden||navigator.onLine===false)return;
+    if(document.hidden||navigator.onLine===false){
+      if(inbox && !inboxPage.hidden && navigator.onLine===false)modalStatus.textContent='Connect to refresh notifications.';
+      return;
+    }
     if(busy){queuedRefresh=true;return;}
     busy = true;
     try {
@@ -440,14 +445,18 @@
       data = result.notifications || [];
       updateCount(result.unreadCount);
       nextOffset = result.nextOffset;
-      fillList(preview, data.slice(0, 6), 'You are all caught up.');
+      if (!inbox) fillList(preview, data.slice(0, 6), 'You are all caught up.');
       if (modal && !modal.hidden) {
-        fillList(modalList, data, 'No notifications match this filter.');
+        if (inbox) {
+          modal.querySelector('.universal-read-center').disabled = count === 0;
+          modal.querySelector('.universal-delete-read-center').disabled = !data.length && !currentQuery && currentFilter === 'ALL';
+        }
+        fillList(modalList, data, inbox && currentFilter === 'ALL' && !currentQuery ? 'You are all caught up.' : 'No notifications match this filter.');
         modal.querySelector('.universal-load-more').hidden = nextOffset == null;
       }
     } catch (error) {
       notificationPollFailures = Math.min(3, notificationPollFailures + 1);
-      if (showError) {
+      if (showError || (inbox && !inboxPage.hidden)) {
         preview.textContent = error.message;
         if (modalStatus) modalStatus.textContent = error.message;
       }
@@ -462,13 +471,18 @@
       data.push(...(result.notifications || []));
       updateCount(result.unreadCount);
       nextOffset = result.nextOffset;
-      fillList(modalList, data, 'No notifications match this filter.');
+      fillList(modalList, data, inbox && currentFilter === 'ALL' && !currentQuery ? 'You are all caught up.' : 'No notifications match this filter.');
       modal.querySelector('.universal-load-more').hidden = nextOffset == null;
     } catch (e) { modalStatus.textContent = e.message; }
     finally { busy = false; }
   }
   const closePanel = () => { panel.hidden = true; bell.setAttribute('aria-expanded', 'false'); };
   bell.addEventListener('click', () => {
+    if (inbox) {
+      document.querySelector('[data-section="notifications"]').click();
+      document.getElementById('principalInboxHeading').focus();
+      return;
+    }
     panel.hidden = !panel.hidden;
     bell.setAttribute('aria-expanded', String(!panel.hidden));
     if (!panel.hidden) refresh();
@@ -479,19 +493,22 @@
       await api('/read-all', { method: 'POST' });
       updateCount(0);
       await refresh();
-    } catch (e) { preview.textContent = e.message; }
+    } catch (e) { actionStatus(e.message); }
   }
   shell.querySelector('.universal-read-all').addEventListener('click', markAll);
   shell.querySelector('.universal-delete-read').addEventListener('click', deleteRead);
   function makeCenter() {
     if (modal) return;
-    modal = document.createElement('section');
-    modal.className = 'universal-center';
-    modal.hidden = true;
-    modal.setAttribute('role', 'dialog');
-    modal.setAttribute('aria-modal', 'true');
-    modal.setAttribute('aria-label', 'Notification center');
-    modal.innerHTML = '<div class="universal-center-card"><div class="universal-center-head">' +
+    modal = inboxPage || document.createElement('section');
+    if (!inbox) {
+      modal.className = 'universal-center';
+      modal.hidden = true;
+      modal.setAttribute('role', 'dialog');
+      modal.setAttribute('aria-modal', 'true');
+      modal.setAttribute('aria-label', 'Notification center');
+    }
+    const content = inbox || modal;
+    content.innerHTML = '<div class="universal-center-card"><div class="universal-center-head">' +
       '<div><h2>Notification Center</h2><p>Track your requests and decisions.</p></div>' +
       '<button class="universal-center-close" type="button" aria-label="Close notifications">✕</button></div>' +
       '<div class="universal-center-controls"><label>Search notifications<input class="universal-search" type="search" maxlength="100" placeholder="Search notifications"></label>' +
@@ -500,11 +517,15 @@
       '<div class="universal-center-actions"><button type="button" class="universal-read-center">Mark all read</button>' +
       '<button type="button" class="universal-delete-read-center">Delete read</button>' +
       '<button type="button" class="universal-load-more" hidden>Load more</button></div></div>';
-    document.body.append(modal);
+    if (inbox) {
+      const card = inbox.querySelector('.universal-center-card');
+      card.querySelector('.universal-center-head').remove();
+      card.replaceWith(...card.childNodes);
+    } else document.body.append(modal);
     modalList = modal.querySelector('.universal-center-list');
     modalStatus = modal.querySelector('.universal-center-status');
-    modal.querySelector('.universal-center-close').addEventListener('click', closeCenter);
-    modal.addEventListener('click', event => { if (event.target === modal) closeCenter(); });
+    modal.querySelector('.universal-center-close')?.addEventListener('click', closeCenter);
+    if (!inbox) modal.addEventListener('click', event => { if (event.target === modal) closeCenter(); });
     modal.querySelector('.universal-filter').addEventListener('change', e => {
       currentFilter = e.target.value; refresh();
     });
@@ -531,7 +552,7 @@
     if (!shell.contains(e.target) && !panel.hidden) closePanel();
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { if (detail && !detail.hidden) { detail.hidden = true; bell.focus(); } else if (modal && !modal.hidden) closeCenter(); else closePanel(); }
+    if (e.key === 'Escape') { if (detail && !detail.hidden) { detail.hidden = true; bell.focus(); } else if (!inbox && modal && !modal.hidden) closeCenter(); else closePanel(); }
   });
   document.addEventListener('attendigo:requests-changed', () => refresh(false));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(false); });
@@ -549,6 +570,13 @@
       }
       scheduleNotificationPoll();
     }, delay);
+  }
+  if (inbox) {
+    makeCenter();
+    modalList.textContent = 'Loading notifications…';
+    bell.removeAttribute('aria-expanded');
+    bell.setAttribute('aria-controls', 'notificationsPanel');
+    document.addEventListener('attendigo:principal-inbox-open', () => refresh());
   }
   scheduleNotificationPoll();
   refresh(false);
