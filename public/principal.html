@@ -84,6 +84,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
      <p class="principal-nav-group-label" id="principalLeadershipMenu">Daily work</p>
      <button type="button" class="principal-nav-item is-active" data-section="overview" aria-controls="overviewPanel" aria-pressed="true" aria-current="page"><span class="principal-nav-icon" data-ui-icon="grid" aria-hidden="true"></span><span class="nav-label">Overview</span></button>
      <button type="button" class="principal-nav-item" id="principalApprovalsNav" data-section="priorities" aria-controls="prioritiesPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="clipboard-check" aria-hidden="true"></span><span class="nav-label">Approvals</span></button>
+     <button type="button" class="principal-nav-item" data-school-memo-open aria-haspopup="dialog"><span class="principal-nav-icon" data-ui-icon="file-text" aria-hidden="true"></span><span class="nav-label">School memoranda</span></button>
      <button type="button" class="principal-nav-item" id="principalMissingScanReview" aria-pressed="false" aria-haspopup="dialog"><span class="principal-nav-icon" data-ui-icon="scan" aria-hidden="true"></span><span class="nav-label">Missing Scan Requests</span></button>
      <button type="button" class="principal-nav-item" data-section="notifications" aria-controls="notificationsPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="bell" aria-hidden="true"></span><span class="nav-label">Notifications</span></button>
     </div>
@@ -95,7 +96,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
     </div>
     <div class="principal-nav-group" role="group" aria-labelledby="principalOperationsMenu">
      <p class="principal-nav-group-label" id="principalOperationsMenu">School operations</p>
-     <button type="button" class="principal-nav-item" data-section="calendar" aria-controls="calendarPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="calendar" aria-hidden="true"></span><span class="nav-label">Calendar &amp; memoranda</span></button>
+     <button type="button" class="principal-nav-item" data-section="calendar" aria-controls="calendarPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="calendar" aria-hidden="true"></span><span class="nav-label">School calendar</span></button>
      <button type="button" class="principal-nav-item" data-section="security" aria-controls="securityPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="shield" aria-hidden="true"></span><span class="nav-label">Gate &amp; campus security</span></button>
      <button type="button" class="principal-nav-item" data-section="reports" aria-controls="reportsPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="file-chart" aria-hidden="true"></span><span class="nav-label">Reports</span></button>
     </div>
@@ -432,7 +433,8 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
   </section>
 
   <section id="calendarPanel" class="panel" hidden>
-   <div class="section-heading"><div><p class="eyebrow">SCHOOL OPERATIONS</p><h2>Calendar &amp; memoranda</h2><p>View the regular school week and upcoming changes.</p></div></div>
+   <div class="section-heading"><div><p class="eyebrow">SCHOOL OPERATIONS</p><h2>School calendar</h2><p>View the regular school week and upcoming changes.</p></div>
+   </div>
    <div class="principal-personal-grid">
     <div class="surface"><h3>School operating days</h3><div id="principalOperatingDays" class="principal-data-list"></div></div>
     <div class="surface"><h3>Upcoming calendar changes</h3><div id="principalCalendarEvents" class="principal-data-list"></div></div>
