@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v623-school-timetable-settings";
+const CACHE = "attendigo-v624-principal-overview";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -286,6 +286,7 @@ const SHELL = [
   "/principal-dashboard.css?v=23",
   "/principal-dashboard.css?v=24",
   "/principal-dashboard.css?v=25",
+  "/principal-dashboard.css?v=26",
   "/principal-operations.css?v=1",
   "/school-memo-banner.js?v=9",
   "/school-memo-banner.js?v=14",
