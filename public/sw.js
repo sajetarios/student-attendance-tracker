@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v614-principal-inbox";
+const CACHE = "attendigo-v618-principal-inbox";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -7,7 +7,7 @@ const OFFLINE_REQUIRED = [
   ...OFFLINE_TOOL_PAGES,
   "/offline-dashboard.html",
   "/offline-dashboard-shell.css?v=2",
-  "/attendigo-login-motion.css?v=3",
+  "/attendigo-login-motion.css?v=5",
   "/attendigo-login-refinement.css?v=9",
   "/offline-dashboard-policy.js?v=1",
   "/offline-lease-crypto.js?v=1",
@@ -21,6 +21,7 @@ const OFFLINE_REQUIRED = [
   "/offline-lifecycle.js?v=11",
   "/attendigo-experience.css?v=5",
   "/attendigo-portal-layout.css?v=3",
+  "/attendigo-portal-layout.css?v=4",
   "/attendigo-revamp.css?v=6",
   "/attendigo-role-workspaces.js?v=9",
   "/attendigo-signature.css?v=15",
@@ -138,7 +139,7 @@ const SHELL = [
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
   "/workspace-policy.js?v=4",
-  "/portal.js?v=293",
+  "/portal.js?v=294",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",
@@ -193,7 +194,7 @@ const SHELL = [
   "/class-coverage-requests.js?v=1",
   "/class-coverage-requests.js?v=2",
   "/class-coverage-requests.js?v=3",
-  "/class-coverage-requests.js?v=4",
+  "/class-coverage-requests.js?v=5",
   "/class-coverage-requests.css?v=1",
   "/class-coverage-requests.css?v=2",
   "/class-coverage-requests.css?v=3",
