@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v603-portal-readability";
+const CACHE = "attendigo-v604-native-module-navigation";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -19,7 +19,7 @@ const OFFLINE_REQUIRED = [
   "/offline-lifecycle.js?v=11",
   "/attendigo-experience.css?v=5",
   "/attendigo-portal-layout.css?v=3",
-  "/attendigo-revamp.css?v=5",
+  "/attendigo-revamp.css?v=6",
   "/attendigo-role-workspaces.js?v=9",
   "/attendigo-signature.css?v=15",
   "/school-weather-widget.js?v=4",
@@ -63,7 +63,7 @@ const SHELL = [
   "/attendigo-unified-navigation.js?v=1",
   "/attendigo-insights.js?v=2",
   "/attendigo-workspace-navigation.js?v=3",
-  "/attendigo-module-layout.js?v=3",
+  "/attendigo-module-layout.js?v=4",
   "/simplified-workspace.js?v=13",
   "/simplified-workspace.css?v=6",
   "/school-admin-workspace.css?v=6",
