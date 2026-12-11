@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v613-principal-operations";
+const CACHE = "attendigo-v614-idle-qr-scan";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -7,7 +7,7 @@ const OFFLINE_REQUIRED = [
   ...OFFLINE_TOOL_PAGES,
   "/offline-dashboard.html",
   "/offline-dashboard-shell.css?v=2",
-  "/attendigo-login-motion.css?v=3",
+  "/attendigo-login-motion.css?v=4",
   "/attendigo-login-refinement.css?v=9",
   "/offline-dashboard-policy.js?v=1",
   "/offline-lease-crypto.js?v=1",
