@@ -332,3 +332,7 @@ Teachers can choose register, roll-call or card presentation on the attendance s
 Roll call spaces the five existing mark controls according to the attendance sheet width. The teacher's layout preference, local draft, QR fallback, finalization and server verification use the same manual folio contract. Check button geometry, selected state and cached stylesheet alongside the three-layout switching tests.
 
 Learner cards reserve the top line for identity and align the status and note controls beneath it. Learner register separates those controls within each row. Both use the existing teacher-scoped attendance, finalized-state and offline draft handlers. Verify long names, control spacing, view switching and cached asset versions.
+
+### Sign-in presentation
+
+The public sign-in shell uses the official Attendigo lockup and a decorative QR illustration. The illustration runs once, respects reduced motion, and pauses while a sign-in or recovery field has focus. The interface uses the existing school, student, platform and recovery requests and role-specific assistance. Authentication and account recovery still require server verification. Cached assets use the existing public shell and offline lease policy. Verify phone and desktop layouts, keyboard focus, account mode switching, recovery and installation dialogs, and matching service-worker asset versions.

@@ -3,7 +3,7 @@
 <head><script src="/attendigo-install.js?v=6"></script><script src="/offline-account-guard.js?v=2"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#2463a5">
+  <meta name="theme-color" content="#0b1740">
   <meta name="referrer" content="no-referrer">
   <title>Sign in · Attendigo</title>
   <script>
@@ -17,123 +17,50 @@
       } catch (_) { /* Form remains POST-only and submit stays disabled until initialized. */ }
     })();
   </script>
-  <link rel="stylesheet" href="/portal.css">
-  <style>
-    /* Password visibility control */
-    .password-input-wrap {
-      position: relative;
-      width: 100%;
-    }
-    .password-input-wrap input {
-      display: block;
-      width: 100%;
-      box-sizing: border-box;
-      padding-right: 3.25rem;
-    }
-    .password-visibility-toggle {
-      position: absolute;
-      top: 50%;
-      right: 0.75rem;
-      transform: translateY(-50%);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 2.25rem;
-      height: 2.25rem;
-      padding: 0;
-      border: 0;
-      border-radius: 0.5rem;
-      background: transparent;
-      color: #64748b;
-      cursor: pointer;
-    }
-    .password-visibility-toggle:hover {
-      background: #f1f5f9;
-      color: #0f172a;
-    }
-    .password-visibility-toggle:focus-visible {
-      outline: 2px solid #0ea5e9;
-      outline-offset: 2px;
-    }
-    .password-visibility-toggle svg {
-      display: block;
-      width: 1.25rem;
-      height: 1.25rem;
-      pointer-events: none;
-    }
-  </style>
-<link rel="stylesheet" href="/responsive.css">
-<link rel="stylesheet" href="/comfort-ui.css?v=0.8.8">
-  <link rel="stylesheet" href="/form-system.css?v=1">
-  <style>
-    #loginForm[hidden],#loginForm #loginFactorGroup[hidden],#schoolAdminRecoveryForm[hidden],#schoolAdminRecoveryLink[hidden]{display:none!important}
-    .recovery-text-button{border:0;background:transparent;color:#2463a5;cursor:pointer;font:inherit;
-      font-weight:650;text-decoration:underline;text-underline-offset:3px;padding:8px 0}
-    .recovery-text-button:focus-visible{outline:3px solid #7db6eb;outline-offset:3px}
-    .school-admin-recovery-form{margin:18px 0;padding:20px;border:1px solid #cfdae9;
-      border-radius:15px;background:#f8fbff;display:grid;gap:10px}
-    .school-admin-recovery-form h3{margin:0;color:#203a55;font-size:19px}
-    .school-admin-recovery-form .login-subtitle{margin:0 0 8px}
-    .school-admin-recovery-form .field-group{display:grid;gap:5px}
-    .school-admin-recovery-form .field-group input{width:100%;box-sizing:border-box;min-height:44px}
-    .school-admin-recovery-form .form-feedback{overflow-wrap:anywhere}
-    @media(max-width:600px){.school-admin-recovery-form{padding:14px}}
-  </style>
-<link rel="icon" type="image/png" href="/assets/attendigo-favicon.png?v=3">
-<link rel="apple-touch-icon" href="/assets/attendigo-apple-touch-icon.png?v=3">
-<link rel="stylesheet" href="/attendigo-brand.css?v=2">
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/attendigo-login-motion.css?v=2">
-<link rel="stylesheet" href="/attendigo-login-refinement.css?v=8">
-<style id="superAdminLoginFix">#schoolCodeGroup[hidden],#schoolAdminRecoveryLink[hidden],#schoolAdminRecoveryForm[hidden]{display:none!important}.login-mode .mode-tab[aria-pressed="true"]{font-weight:800}</style>
-<link rel="stylesheet" href="/attendigo-brand-refresh.css?v=5">
+  <link rel="icon" type="image/png" href="/assets/attendigo-favicon.png?v=3">
+  <link rel="apple-touch-icon" href="/assets/attendigo-apple-touch-icon.png?v=3">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="preload" href="/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/comfort-ui.css?v=0.8.8">
+  <link rel="stylesheet" href="/form-system.css?v=1">
   <link rel="stylesheet" href="/typography.css?v=1">
-<link rel="stylesheet" href="/attendigo-layout-density.css?v=1">
-<link rel="stylesheet" href="/app-dialog.css?v=2">
-<script src="/app-dialog.js?v=1" defer></script>
-<link rel="stylesheet" href="/attendigo-install.css?v=6">
-<style id="compact-login-assistance">
-  .login-page .login-assistance{margin-top:10px!important;padding:8px 0 0!important}
-  .login-page .login-assistance-grid{grid-template-columns:minmax(0,1fr)!important;gap:0!important}
-  .login-page .login-assistance-item{display:block;min-width:0}
-  .login-page .login-assistance-item[hidden]{display:none!important}
-  .login-page .login-assistance .login-assistance-action{display:flex;align-items:center;justify-content:space-between;box-sizing:border-box;width:100%;min-height:44px;margin:0!important;padding:7px 8px!important;font-size:16px!important;line-height:1.3!important;text-align:left;white-space:normal;gap:8px}
-  .login-page .login-assistance .login-assistance-action>span{flex:1;min-width:0;overflow-wrap:anywhere}
-  .login-page .login-assistance .login-assistance-action svg{flex:0 0 18px;width:18px;height:18px}
-  .login-page .login-assistance #platformMode{justify-content:flex-start}
-  .login-page .login-assistance .login-security-note{margin:4px 0 0!important;padding:8px 0 0!important;font-size:13px!important;line-height:1.35!important}
-  .login-page .login-footer{margin-top:6px!important;padding-top:4px!important}
-</style>
-<link rel="stylesheet" href="/attendigo-experience.css?v=5">
-<link rel="stylesheet" href="/attendigo-portal-layout.css?v=3">
-<link rel="stylesheet" href="/attendigo-revamp.css?v=6">
+  <link rel="stylesheet" href="/attendigo-layout-density.css?v=1">
+  <link rel="stylesheet" href="/attendigo-experience.css?v=5">
+  <link rel="stylesheet" href="/app-dialog.css?v=2">
+  <link rel="stylesheet" href="/attendigo-install.css?v=6">
+  <link rel="stylesheet" href="/attendigo-login-refinement.css?v=9">
+  <link rel="stylesheet" href="/attendigo-login-motion.css?v=3">
+  <script src="/app-dialog.js?v=1" defer></script>
 </head>
 <body class="login-page">
   <main class="login-shell">
-    <section class="login-art" aria-label="School attendance platform">
-      <div class="brand-lockup brand-light">
-        <div class="attendigo-brand"><img class="attendigo-logo" src="/assets/attendigo-official-lockup.svg?v=5" alt="Attendigo" width="1769" height="496"></div>
-      </div>
-      <div class="login-motion" aria-hidden="true"><div class="login-motion-phone"><div class="login-motion-qr"></div><div class="login-motion-beam"></div></div><span class="login-motion-badge">✓</span></div>
+    <section class="login-art" aria-label="Attendigo">
+      <img class="login-logo" src="/assets/attendigo-official-lockup.svg?v=5" alt="Attendigo · Every learner counts" width="1769" height="496">
       <div class="art-copy">
-        <div class="eyebrow">SMARTER SCHOOL OPERATIONS</div>
-        <h1>Every arrival.<br>Every class.<br>Clearly accounted&nbsp;for.</h1>
+        <p class="art-title">Every arrival.<br>Every class.<br><span>Clearly accounted for.</span></p>
         <p>One place for school attendance, class schedules, and reliable reporting.</p>
       </div>
-      <div class="art-foot"><span class="art-dot"></span> Offline-ready attendance at your school</div>
+      <div class="login-motion" aria-hidden="true">
+        <div class="login-motion-phone">
+          <div class="login-motion-screen">
+            <div class="login-motion-target">
+              <div class="login-motion-qr"><i></i><i></i><i></i></div>
+              <div class="login-motion-beam"></div>
+            </div>
+          </div>
+        </div>
+        <span class="login-motion-badge"></span>
+      </div>
+      <p class="art-foot"><span class="art-dot" aria-hidden="true"></span>Offline-ready attendance at your school</p>
     </section>
 
-    <section class="login-panel">
+    <section class="login-panel" aria-labelledby="loginTitle">
       <div class="login-panel-inner">
-        <div class="mobile-brand brand-lockup">
-          <div class="attendigo-brand"><img class="attendigo-logo" src="/assets/attendigo-official-lockup.svg?v=5" alt="Attendigo" width="1769" height="496"></div>
-        </div>
-        <div class="eyebrow muted">WELCOME BACK</div>
-        <h2>Sign in to continue</h2>
-        <p class="login-subtitle">Choose your account type.</p>
+        <header class="login-header">
+          <h1 id="loginTitle">Sign in to continue</h1>
+          <p class="login-subtitle">Choose your account type.</p>
+        </header>
 
-        <div class="attendigo-install-strip" data-attendigo-install-container><a class="attendigo-install-link attendigo-install-cta" data-attendigo-install href="/install.html" target="_blank" rel="noopener" aria-haspopup="dialog"><svg class="install-robot" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 10V5" stroke="#b5def8" stroke-width="3" stroke-linecap="round"/><circle cx="32" cy="5" r="3" fill="#f6b641"/><rect x="9" y="12" width="46" height="33" rx="13" fill="#e2f3ff" stroke="#b5def8" stroke-width="2"/><rect x="15" y="18" width="34" height="20" rx="8" fill="#15334b"/><circle cx="24" cy="26" r="3" fill="#5df2ff"/><circle cx="40" cy="26" r="3" fill="#5df2ff"/><path d="M28 32q4 4 8 0" fill="none" stroke="#5df2ff" stroke-width="2" stroke-linecap="round"/><rect x="21" y="46" width="22" height="14" rx="5" fill="#e2f3ff"/><path d="M25 51l7 2 7-2v5l-7 2-7-2z" fill="#1b88cb"/><path class="install-robot-arm" d="M45 50l9-7 4-8" fill="none" stroke="#b5def8" stroke-width="5" stroke-linecap="round"/><path d="M19 50l-8 4" stroke="#b5def8" stroke-width="5" stroke-linecap="round"/></svg><span class="install-cta-copy"><span>Install Attendigo</span><small data-install-caption>Open directly from your Home Screen</small></span><svg class="install-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></a><p class="install-inline-status" data-install-status role="status" hidden></p></div>
         <div class="login-mode" role="group" aria-label="Account type">
           <button type="button" class="mode-tab active" id="schoolMode" aria-pressed="true"><svg class="login-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7"/><path d="M5 9v12h14V9M9 21v-7h6v7M9 10h.01M15 10h.01"/></svg><span>Staff &amp; guardians</span></button>
           <button type="button" class="mode-tab" id="studentMode" aria-pressed="false"><svg class="login-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 9 10-5 10 5-10 5-10-5Z"/><path d="M6 11.5V17c3.6 2.9 8.4 2.9 12 0v-5.5M22 9v7"/></svg><span>Students</span></button>
@@ -180,9 +107,8 @@
           <p class="form-feedback" id="loginFeedback" role="status" aria-live="polite">Preparing secure sign-in…</p>
           <noscript><p class="form-feedback error" role="alert">JavaScript is required for secure sign-in. Enable JavaScript and reload the page.</p></noscript>
         </form>
-        
+
         <div class="login-assistance" role="group" aria-label="Account assistance">
-          
           <div class="login-assistance-grid">
             <div class="login-assistance-item" id="schoolAdminRecoveryLink">
               <button type="button" class="recovery-text-button login-assistance-action" id="openSchoolAdminRecovery"><span>Recover school admin access</span> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
@@ -194,26 +120,26 @@
               <a class="login-assistance-action" href="/platform-setup.html"><span>Create Super Admin account</span> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></a>
             </div>
           </div>
-        <form id="schoolAdminRecoveryForm" method="post" action="/api/auth/school/recover-admin" class="school-admin-recovery-form" hidden aria-labelledby="schoolAdminRecoveryTitle">
-          <h3 id="schoolAdminRecoveryTitle">School Admin password recovery</h3>
-          <p class="login-subtitle">Enter a one-time recovery code issued by your Super Admin, then choose a new password. The code is not a login password. A successful reset also removes a temporary account lock. Codes expire after 15 minutes and can be used once.</p>
-          <div class="field-group"><label for="recoverSchoolCode">School code</label><input id="recoverSchoolCode" maxlength="80" autocomplete="organization" required></div>
-          <div class="field-group"><label for="recoverUsername">School Admin username</label><input id="recoverUsername" maxlength="80" autocomplete="username" required></div>
-          <div class="field-group"><label for="recoverCode">Recovery code</label><input id="recoverCode" maxlength="32" autocomplete="one-time-code" placeholder="XXXXXX-XXXXXX-XXXXXX-XXXXXX" required></div>
-          <div class="field-group"><label for="recoverNewPassword">New password (12+ characters)</label><input id="recoverNewPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></div>
-          <div class="field-group"><label for="recoverConfirmPassword">Confirm new password</label><input id="recoverConfirmPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></div>
-          <button class="primary-button full-button" type="submit" id="recoverSubmit">Reset School Admin password</button>
-          <button class="recovery-text-button" type="button" id="cancelSchoolAdminRecovery">Back to sign in</button>
-          <p class="form-feedback" id="recoveryFeedback" role="status" aria-live="polite"></p>
-        </form>
+          <form id="schoolAdminRecoveryForm" method="post" action="/api/auth/school/recover-admin" class="school-admin-recovery-form" hidden aria-labelledby="schoolAdminRecoveryTitle">
+            <h3 id="schoolAdminRecoveryTitle">School Admin password recovery</h3>
+            <p class="login-subtitle">Enter a one-time recovery code issued by your Super Admin, then choose a new password. The code is not a login password. A successful reset also removes a temporary account lock. Codes expire after 15 minutes and can be used once.</p>
+            <div class="field-group"><label for="recoverSchoolCode">School code</label><input id="recoverSchoolCode" maxlength="80" autocomplete="organization" required></div>
+            <div class="field-group"><label for="recoverUsername">School Admin username</label><input id="recoverUsername" maxlength="80" autocomplete="username" required></div>
+            <div class="field-group"><label for="recoverCode">Recovery code</label><input id="recoverCode" maxlength="32" autocomplete="one-time-code" placeholder="XXXXXX-XXXXXX-XXXXXX-XXXXXX" required></div>
+            <div class="field-group"><label for="recoverNewPassword">New password (12+ characters)</label><input id="recoverNewPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></div>
+            <div class="field-group"><label for="recoverConfirmPassword">Confirm new password</label><input id="recoverConfirmPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></div>
+            <button class="primary-button full-button" type="submit" id="recoverSubmit">Reset School Admin password</button>
+            <button class="recovery-text-button" type="button" id="cancelSchoolAdminRecovery">Back to sign in</button>
+            <p class="form-feedback" id="recoveryFeedback" role="status" aria-live="polite"></p>
+          </form>
           <button type="button" class="login-assistance-action" id="platformMode" aria-pressed="false"><svg class="login-ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 22h8M12 18v4"/></svg><span>Super Admin sign-in</span></button>
           <p class="login-security-note">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
             <span>Secure school access</span>
           </p>
         </div>
+        <div class="attendigo-install-strip" data-attendigo-install-container><a class="attendigo-install-link attendigo-install-cta" data-attendigo-install href="/install.html" target="_blank" rel="noopener" aria-haspopup="dialog"><svg class="install-robot" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 10V5" stroke="#b5def8" stroke-width="3" stroke-linecap="round"/><circle cx="32" cy="5" r="3" fill="#f6b641"/><rect x="9" y="12" width="46" height="33" rx="13" fill="#e2f3ff" stroke="#b5def8" stroke-width="2"/><rect x="15" y="18" width="34" height="20" rx="8" fill="#15334b"/><circle cx="24" cy="26" r="3" fill="#5df2ff"/><circle cx="40" cy="26" r="3" fill="#5df2ff"/><path d="M28 32q4 4 8 0" fill="none" stroke="#5df2ff" stroke-width="2" stroke-linecap="round"/><rect x="21" y="46" width="22" height="14" rx="5" fill="#e2f3ff"/><path d="M25 51l7 2 7-2v5l-7 2-7-2z" fill="#1b88cb"/><path class="install-robot-arm" d="M45 50l9-7 4-8" fill="none" stroke="#b5def8" stroke-width="5" stroke-linecap="round"/><path d="M19 50l-8 4" stroke="#b5def8" stroke-width="5" stroke-linecap="round"/></svg><span class="install-cta-copy"><span>Install Attendigo</span><small data-install-caption>Open directly from your Home Screen</small></span><svg class="install-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></a><p class="install-inline-status" data-install-status role="status" hidden></p></div>
       </div>
-      <footer class="login-footer">Attendigo · Every learner counts.</footer>
     </section>
   </main>
   <script src="/offline-dashboard-policy.js?v=1" defer></script>
