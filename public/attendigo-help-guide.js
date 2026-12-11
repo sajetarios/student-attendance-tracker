@@ -580,11 +580,6 @@
     dock.setAttribute('aria-label', 'Help and Support');
     dock.append(make('span', 'attendigo-help-dock-title', 'HELP & SUPPORT'));
     dock.append(launcher);
-    const screenLauncher=make('button','attendigo-help-launcher ah-sidebar-tour');
-    screenLauncher.id='attendigoHelpScreenLauncher';screenLauncher.type='button';
-    screenLauncher.setAttribute('aria-label','Guide me on my screen');screenLauncher.title='Guide me on my screen';screenLauncher.setAttribute('aria-controls','attendigoHelpPanel');
-    screenLauncher.innerHTML='<svg class="ah-sidebar-tour-icon" aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="13" rx="2"/><path d="M8 21h8m-4-5v5m-2-15 6 3-3 1-1 3Z"/></svg><span class="attendigo-help-label">Guide me on my screen</span>';
-    dock.append(screenLauncher);
     sidebar.append(dock);
     document.body.append(panel);
     launcher.addEventListener('click', () => {
@@ -594,10 +589,6 @@
         document.getElementById('sidebarBackdrop')?.click();
       }
       togglePanel();
-    });
-    screenLauncher.addEventListener('click',()=>{
-      if(sidebar.classList.contains('open'))document.getElementById('sidebarBackdrop')?.click();
-      showTourPicker();
     });
     $('attendigoHelpTourEntry').addEventListener('click',()=>{$('attendigoHelpTourPicker').hidden?showTourPicker():closePicker();});
     $('attendigoHelpTourBack').addEventListener('click',()=>{closePicker();$('attendigoHelpTourEntry').focus({preventScroll:true});});
