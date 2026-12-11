@@ -13,7 +13,7 @@
     const sardo = $('sardoCard');
     const header = overview.querySelector('.dh-command-intro');
     const metrics = overview.querySelector('.dh-command-metrics');
-    const columns = overview.querySelector('.dh-command-columns');
+    const workbench = overview.querySelector('.department-workbench');
     if (header) {
       const title = header.querySelector('h3');
       if (title) title.textContent = 'Department Overview';
@@ -85,7 +85,9 @@
       });
       heading.append(button);
     }
-    if (header && columns) addToggle(overview, header, [columns, overview.querySelector('.dh-scope-note')], 'Department Overview');
+    if (header && workbench) {
+      addToggle(overview, header, [workbench, overview.querySelector('.dh-scope-note')], 'Department Overview');
+    }
     if (planner) {
       const intro = planner.querySelector('.planner-dashboard-intro');
       const metricsEl = planner.querySelector('.planner-dashboard-metrics');

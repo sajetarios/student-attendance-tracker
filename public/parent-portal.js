@@ -14,6 +14,7 @@
   }
   let attendanceRecords = [];
   let historyPage = 0;
+  let historySource = {};
   const HISTORY_DAYS_PER_PAGE = 5;
   const dayKey = record => String(record.schoolDate || '').slice(0,10);
   const subjectKey = record => String(record.subjectName || record.periodName || 'Class period').trim() || 'Class period';
@@ -39,10 +40,12 @@
       }))
     }));
   }
-  function filterAttendance(records, {search='',scope='ALL',subject='ALL',date='LATEST'}={}) {
+  function filterAttendance(records, {search='',scope='ALL',subject='ALL',date='LATEST',range}={}) {
     const latest=records.map(dayKey).filter(Boolean).sort().at(-1);
     return records.filter(record=>{
-      if(date!=='ALL' && dayKey(record)!==(date==='LATEST'?latest:date))return false;
+      if (date === 'RANGE') {
+        if (!range || range.error || dayKey(record) < range.start || dayKey(record) > range.end) return false;
+      } else if (date !== 'ALL' && dayKey(record) !== (date === 'LATEST' ? latest : date)) return false;
       if(scope!=='ALL' && record.scope!==scope)return false;
       if(subject!=='ALL' && (record.scope!=='CLASS'||subjectKey(record)!==subject))return false;
       const terms=[record.schoolDate,formatDate(record.schoolDate),formatTime(record.occurredAt),record.scope==='SCHOOL'?'school gate':'subject class',record.subjectName,record.periodName,record.eventType,eventLabel(record),record.late?'late':'accepted'].join(' ').toLocaleLowerCase();
@@ -54,8 +57,8 @@
     const previousDate=date.value||'LATEST',previousSubject=subject.value||'ALL';
     const dates=[...new Set(attendanceRecords.map(dayKey).filter(Boolean))].sort().reverse();
     const subjects=[...new Set(attendanceRecords.filter(r=>r.scope==='CLASS').map(subjectKey))].sort((a,b)=>a.localeCompare(b));
-    date.replaceChildren(new Option('Latest recorded day','LATEST'),new Option('All recent dates','ALL'),...dates.map(d=>new Option(formatDate(d),d)));
-    date.value=['LATEST','ALL',...dates].includes(previousDate)?previousDate:'LATEST';
+    date.replaceChildren(new Option('Latest recorded day','LATEST'),new Option('All recent dates','ALL'),new Option('Custom range','RANGE'),...dates.map(d=>new Option(formatDate(d),d)));
+    date.value=['LATEST','ALL','RANGE',...dates].includes(previousDate)?previousDate:'LATEST';
     subject.replaceChildren(new Option('All subjects','ALL'),...subjects.map(name=>new Option(name,name)));
     subject.value=['ALL',...subjects].includes(previousSubject)?previousSubject:'ALL';
   }
@@ -64,12 +67,21 @@
     const subject=$('parentAttendanceSubject');
     subject.disabled=scope==='SCHOOL';
     if(subject.disabled)subject.value='ALL';
-    const records=filterAttendance(attendanceRecords,{search:$('parentAttendanceSearch').value,scope,subject:subject.value||'ALL',date:$('parentAttendanceDate').value||'LATEST'});
+    const date = $('parentAttendanceDate').value || 'LATEST';
+    const range = window.AttendigoInsights?.historyDateFilter('parent', date);
+    const records=filterAttendance(attendanceRecords,{search:$('parentAttendanceSearch').value,scope,subject:subject.value||'ALL',date,range});
+    window.AttendigoInsights?.drawHistory('parentActivityInsight', records, formatDate, {
+      ...historySource, dateError: range?.error
+    });
     const days=groupAttendance(records);
     const totalPages=Math.max(1,Math.ceil(days.length/HISTORY_DAYS_PER_PAGE));
     historyPage=Math.min(historyPage,totalPages-1);
     const visible=days.slice(historyPage*HISTORY_DAYS_PER_PAGE,(historyPage+1)*HISTORY_DAYS_PER_PAGE);
     const host=$('attendanceRows');
+    if (range?.error) {
+      clearHistoryView('');
+      return;
+    }
     const opened=new Set([...host.querySelectorAll('details[open]')].map(node=>node.dataset.historyKey));
     host.innerHTML=visible.length?visible.map(day=>{
       const count=day.groups.reduce((sum,g)=>sum+g.records.length,0);
@@ -113,10 +125,11 @@
     updateHistoryFilters();
   }
   function setHistoryControls(disabled){
-    for(const id of ['parentAttendanceDate','parentAttendanceScopeFilter','parentAttendanceSubject','parentAttendanceSearch'])$(id).disabled=disabled;
+    for(const id of ['parentAttendanceDate','parentAttendanceScopeFilter','parentAttendanceSubject','parentAttendanceSearch','parentHistoryFrom','parentHistoryTo'])$(id).disabled=disabled;
   }
   function clearHistoryView(message){
-    $('attendanceRows').innerHTML='<p class="parent-history-empty">'+esc(message)+'</p>';
+    $('attendanceRows').innerHTML=message?'<p class="parent-history-empty">'+esc(message)+'</p>':'';
+    $('parentActivityInsight').hidden = true;
     $('parentAttendanceDayStats').hidden=true;$('parentAttendancePages').hidden=true;$('parentAttendanceVisibleCount').textContent='';
   }
   async function loadHistory(studentId,{reset=false}={}){
@@ -130,11 +143,13 @@
     try{
       const d=await api(`/api/parent/children/${encodeURIComponent(studentId)}/attendance`);
       if(request!==historyRequest||studentId!==selectedId)return;
-      attendanceRecords=Array.isArray(d.attendance)?d.attendance:[];
+      if (!Array.isArray(d.attendance)) throw Error('Attendance history could not be verified.');
+      attendanceRecords=d.attendance;
+      historySource = {checkedAt: Date.now()};
       updateHistoryFilters();setHistoryControls(false);renderAttendance();
     }catch(error){
       if(request!==historyRequest||studentId!==selectedId)return;
-      attendanceRecords=[];clearHistoryView('Attendance could not be loaded. Use Refresh to try again.');
+      attendanceRecords=[];historySource={};clearHistoryView('Attendance could not be loaded. Use Refresh to try again.');
       $('feedback').textContent=error.message;
       throw error;
     }finally{if(request===historyRequest){historyLoading=false;setHistoryControls(false);}}
@@ -203,6 +218,7 @@
     await Promise.all(tasks);
   }
   let offlineCachedEvents = [];
+  let offlineHistoryDate;
   function renderOfflineHistoryForChild(studentId) {
     const child = linkedChildren.find(c => String(c.studentId) === studentId);
     if (!child || studentId !== selectedId) {
@@ -210,6 +226,7 @@
     }
     $('parentAttendanceCard').hidden = false;
     $('historyTitle').textContent = 'Attendance · ' + child.fullName;
+    historySource = {cached:true, snapshotDate:offlineHistoryDate};
     attendanceRecords = offlineCachedEvents.filter(ev => String(ev.studentId) === String(studentId));
     updateHistoryFilters();
     setHistoryControls(false);
@@ -222,6 +239,7 @@
     $('welcome').textContent = 'Welcome, ' + (parentData.displayName || ctx.user?.displayName || 'Parent');
     $('schoolLabel').textContent = school.schoolName || ctx.user?.schoolName || 'PARENT PORTAL';
     linkedChildren = Array.isArray(parentData.children) ? parentData.children : [];
+    offlineHistoryDate = ctx.snapshot?.serverDate;
     offlineCachedEvents = Array.isArray(parentData.recentEvents) ? parentData.recentEvents : [];
     selectedId = String(linkedChildren[0]?.studentId ?? '');
     const select = $('parentChildSelect');
@@ -262,7 +280,7 @@
   });
   const resetPage=()=>{if(!historyLoading){historyPage=0;renderAttendance();}};
   $('parentAttendanceSearch').addEventListener('input',resetPage);
-  for(const id of ['parentAttendanceDate','parentAttendanceScopeFilter','parentAttendanceSubject'])$(id).addEventListener('change',resetPage);
+  for(const id of ['parentAttendanceDate','parentAttendanceScopeFilter','parentAttendanceSubject','parentHistoryFrom','parentHistoryTo'])$(id).addEventListener('change',resetPage);
   $('parentHistoryPrevious').addEventListener('click',()=>{if(!historyLoading){historyPage=Math.max(0,historyPage-1);renderAttendance();}});
   $('parentHistoryNext').addEventListener('click',()=>{if(!historyLoading){historyPage++;renderAttendance();}});
   async function init(){
@@ -291,7 +309,8 @@
     if(note)note.textContent='Manage your parent account photo.';
     window.ProfilePhotos?.mountParentStudentRequests(token);
     window.AttendigoInsights?.watch('parentArrivalsInsight', () => {
-      if ($('refreshButton').disabled || document.activeElement === $('parentChildSelect')) return;
+      if ($('refreshButton').disabled || document.activeElement === $('parentChildSelect') ||
+          $('parentAttendanceCard').contains(document.activeElement)) return;
       return load();
     });
     await load();

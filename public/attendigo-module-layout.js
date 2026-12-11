@@ -13,7 +13,13 @@
     sf2: [['sf2PreparationCard', 'Prepare report'], ['sf2SubmissionsCard', 'Submitted reports']],
     sf9: [['sf9Controls', 'Report settings'], ['sf9Work', 'Learner reports']],
     form48Reports: [['smartAttendanceOverview', 'DTR review'], ['form48FilterForm', 'Find personnel'], ['form48PreviewToolbar', 'Preview and print']],
-    schoolBranding: [['schoolBrandingForm', 'Name and colors'], ['documentBrandingCard', 'Document appearance'], ['schoolIdentitySignatoryHome', 'Signatories']]
+    schoolBranding: [['schoolBrandingForm', 'Name and colors'], ['documentBrandingCard', 'Document appearance'], ['schoolIdentitySignatoryHome', 'Signatories']],
+    classAttendance: [['mfSummaryTitle', 'Register summary'], ['mfBook', 'Record attendance'], ['mfHistoryPanel', 'History'], ['mfConflictPanel', 'Conflicts']],
+    classQrMonitor: [['scheduledCount', 'Session totals'], ['scheduleTitle', 'Class sessions']],
+    myGateAttendance: [['adminStaffBadgeCard', 'Gate badge'], ['myGateHeading', 'My gate history']],
+    lunchQrAdmin: [['staffLunchAdminCard', 'Lunch QR settings'], ['staffLunchHeadLocationCard', 'Department location']],
+    cloudSync: [['cloudSyncForm', 'Sync settings'], ['cloudSyncReviewPanel', 'Review rejected records']],
+    platformSecurity: [['platformAiCenter', 'AI settings'], ['recoveryCenterTitle', 'Account recovery']]
   };
   const principalSections = {
     priorities: [['principalObCenter', 'Official Business'], ['leaveApprovals', 'Leave approvals'], ['principalClassImpactTitle', 'Class coverage']],
@@ -32,27 +38,14 @@
     clear();
     if (!panel) return;
     panel.dataset.moduleSurface = '';
+    if (sections.length < 2) return;
     const links = sections.map(([id, label]) => {
-      const target = document.getElementById(id);
-      if (!target || !panel.contains(target)) return null;
       const link = document.createElement('a');
       link.href = '#' + id;
       link.textContent = label;
-      link.addEventListener('click', event => {
-        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-        if (target.closest('[hidden]') || !target.getClientRects().length) {
-          event.preventDefault();
-          return;
-        }
-        event.preventDefault();
-        const focus = target.matches('button, input, select, a, [tabindex]') ? target : target.querySelector('h2, h3, h4') || target;
-        if (!focus.matches('button, input, select, a, [tabindex]')) focus.tabIndex = -1;
-        focus.focus({preventScroll:true});
-        target.scrollIntoView({block:'start'});
-      });
-      return {link, target};
-    }).filter(Boolean);
-    if (links.length < 2) return;
+      link.hidden = true;
+      return {id, link};
+    });
     sectionNav = document.createElement('nav');
     sectionNav.className = 'module-section-nav';
     sectionNav.setAttribute('aria-label', 'On this page');
@@ -61,21 +54,40 @@
     const nav = sectionNav;
     nav.append(label, ...links.map(({link}) => link));
     panel.prepend(nav);
+    const visibleTarget = id => {
+      const target = document.getElementById(id);
+      return target && panel.contains(target) && !target.closest('[hidden], [inert]') &&
+        target.getClientRects().length && getComputedStyle(target).visibility === 'visible' ? target : null;
+    };
+    nav.addEventListener('click', event => {
+      const link = event.target.closest('a');
+      if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      const target = visibleTarget(link.hash.slice(1));
+      if (!target) return;
+      target.classList.add('module-section-target');
+      const focus = target.matches('button, input, select, a, summary, h2, h3, h4, [tabindex]')
+        ? target : target.querySelector('h2, h3, h4') || target;
+      if (!focus.matches('button, input, select, a, summary, [tabindex]')) focus.tabIndex = -1;
+      focus.focus({preventScroll:true});
+      target.scrollIntoView({block:'start'});
+    });
     const update = () => {
       let visible = 0;
-      for (const {link, target} of links) {
-        link.hidden = Boolean(target.closest('[hidden]') || !target.getClientRects().length);
+      for (const {id, link} of links) {
+        const hidden = !visibleTarget(id);
+        if (link.hidden !== hidden) link.hidden = hidden;
         if (!link.hidden) visible++;
       }
-      nav.hidden = visible < 2;
+      if (nav.hidden !== (visible < 2)) nav.hidden = visible < 2;
     };
     update();
-    visibilityObserver = new MutationObserver(update);
-    for (const {target} of links) {
-      for (let node = target; node && panel.contains(node); node = node.parentElement) {
-        visibilityObserver.observe(node, {attributes:true, attributeFilter:['hidden']});
-      }
-    }
+    visibilityObserver = new MutationObserver(records => {
+      if (records.some(record => !nav.contains(record.target))) update();
+    });
+    visibilityObserver.observe(panel, {
+      subtree:true, childList:true, attributes:true, attributeFilter:['hidden', 'inert', 'class']
+    });
   }
 
   function staff(view, platformPanel) {

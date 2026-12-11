@@ -15,7 +15,18 @@ window.attendigoStaffIdentity.then(user => {
     filteredYear=params.get('year');
     enrollmentStatus=params.get('status')==='ENROLLED';
     $('academicEnrollmentStatus').value=enrollmentStatus?'ENROLLED':'';
-document.querySelectorAll('#schoolWorkspace .view-panel').forEach(el=>{el.hidden=true;});panel.hidden=false;document.querySelectorAll('.nav-item').forEach(b=>b.classList.remove('active'));nav.classList.add('active');const crumb=$('breadcrumbCurrent');if(crumb)crumb.textContent='School Years & Programs';$('schoolWorkspace').hidden=false;loadAll();}
+    document.querySelectorAll('#schoolWorkspace .view-panel').forEach(el=>{el.hidden=true;});
+    panel.hidden=false;
+    document.querySelectorAll('#sidebar .nav-item').forEach(item=>{
+      item.classList.toggle('active',item===nav);
+      if(item===nav)item.setAttribute('aria-current','page');
+      else item.removeAttribute('aria-current');
+    });
+    const crumb=$('breadcrumbCurrent');
+    if(crumb)crumb.textContent='School Years & Programs';
+    $('schoolWorkspace').hidden=false;
+    loadAll();
+  }
   document.addEventListener('attendigo:open-academic',show);
   let filteredYear, enrollmentStatus, enrollmentRequest = 0;
   async function loadYears(){const d=await api('/api/school-years');const list=$('academicYearList'),select=$('academicSelectedYear'),old=select.value;list.replaceChildren();select.innerHTML='<option value="">Select a school year</option>';d.schoolYears.forEach(y=>{const o=document.createElement('option');o.value=y.schoolYearId;o.textContent=y.label+' · '+y.status;select.append(o);const row=document.createElement('div');row.className='academic-year-row';const info=document.createElement('div');const strong=document.createElement('strong');strong.textContent=y.label;const small=document.createElement('small');small.textContent=y.startDate+' to '+y.endDate+' · '+y.status;info.append(strong,small);row.append(info);if(y.status!=='ACTIVE'){const b=document.createElement('button');b.type='button';b.className='outline-button';b.textContent='Activate';b.addEventListener('click',()=>changeStatus(y.schoolYearId,'ACTIVE'));row.append(b);}else{const b=document.createElement('button');b.type='button';b.className='outline-button';b.textContent='Close year';b.addEventListener('click',()=>changeStatus(y.schoolYearId,'CLOSED'));row.append(b);}list.append(row);});if(filteredYear&&d.schoolYears.some(y=>y.schoolYearId===filteredYear))select.value=filteredYear;else if(old&&d.schoolYears.some(y=>y.schoolYearId===old))select.value=old;else{const active=d.schoolYears.find(y=>y.status==='ACTIVE');if(active)select.value=active.schoolYearId;}await loadEnrollments();}
@@ -56,4 +67,6 @@ document.querySelectorAll('#schoolWorkspace .view-panel').forEach(el=>{el.hidden
   });
   $('academicEnrollmentForm').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;const f=new FormData(form),id=$('academicSelectedYear').value;if(!id)return message('academicEnrollmentFeedback','Select a school year first.',true);try{await api('/api/school-years/'+id+'/enrollments',{method:'POST',body:JSON.stringify({studentId:f.get('studentId'),gradeLevel:f.get('gradeLevel'),section:f.get('section'),enrollmentDate:f.get('enrollmentDate')})});form.reset();message('academicEnrollmentFeedback','Learner enrolled.');await loadEnrollments();}catch(err){message('academicEnrollmentFeedback',err.message,true);}});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!panel.hidden)loadAll();});
+  // The portal may have resolved this deep link before the deferred module loaded.
+  if(document.querySelector('.portal-layout')?.dataset.schoolAdminView==='academic')show();
 });

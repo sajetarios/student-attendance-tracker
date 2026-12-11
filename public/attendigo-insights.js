@@ -28,11 +28,11 @@
     if (chart.status.textContent !== label) chart.status.textContent = label;
   }
 
-  function draw(id, {rows = [], state = 'ready', checkedAt = Date.now(), message} = {}) {
+  function draw(id, {rows = [], state = 'ready', checkedAt = Date.now(), message, note} = {}) {
     const host = document.getElementById(id);
     if (!host) return;
     let chart = charts.get(id);
-    if (!chart) {
+    if (chart?.host !== host) {
       const heading = create('h3', 'insight-title', host.dataset.insightTitle);
       heading.id = id + '-title';
       const status = create('p', 'insight-status');
@@ -40,14 +40,17 @@
       const header = create('header', 'insight-header');
       header.append(heading, status);
       const list = create('ul', 'insight-bars');
-      const note = create('p', 'insight-note', host.dataset.insightNote);
-      host.replaceChildren(header, list, note);
+      const noteElement = create('p', 'insight-note');
+      host.replaceChildren(header, list, noteElement);
       host.setAttribute('aria-labelledby', heading.id);
-      chart = {status, list, signature: ''};
+      chart = {host, status, list, noteElement, signature: ''};
       charts.set(id, chart);
     }
     const valid = rows.every(row => Number.isSafeInteger(row.value) && row.value >= 0);
     if (state === 'ready' && (!valid || !rows.length)) state = valid ? 'empty' : 'error';
+    const description = note ?? host.dataset.insightNote ?? '';
+    if (chart.noteElement.textContent !== description) chart.noteElement.textContent = description;
+    chart.noteElement.hidden = !description;
     chart.state = state;
     chart.checkedAt = checkedAt;
     host.dataset.insightState = state;
@@ -76,17 +79,64 @@
     }));
   }
 
-  function watch(id, refresh) {
+  function historyDateFilter(prefix, mode) {
+    const group = document.getElementById(prefix + 'HistoryRange');
+    if (!group) return null;
+    group.hidden = mode !== 'RANGE';
+    if (group.hidden) return null;
+    const start = document.getElementById(prefix + 'HistoryFrom').value;
+    const end = document.getElementById(prefix + 'HistoryTo').value;
+    const error = !start || !end ? 'Choose a start and end date.'
+      : start > end ? 'The end date must be on or after the start date.' : '';
+    document.getElementById(prefix + 'HistoryRangeStatus').textContent = error;
+    return {start, end, error};
+  }
+
+  function drawHistory(id, records, formatDate, {checkedAt, cached, snapshotDate, dateError} = {}) {
+    const host = document.getElementById(id);
+    if (!host) return;
+    host.hidden = Boolean(dateError) || !checkedAt && !cached;
+    if (host.hidden) return;
+
+    const days = new Map();
+    for (const record of records) {
+      const date = String(record.schoolDate || '').slice(0, 10);
+      if (date) days.set(date, (days.get(date) || 0) + 1);
+    }
+    const dates = [...days.keys()].sort();
+    const latest = dates.slice(-7);
+    const first = dates[0];
+    const last = dates.at(-1);
+    const rows = dates.length > 1
+      ? latest.map(date => ({label: formatDate(date), value: days.get(date)}))
+      : first ? [
+        {label: 'Class events', value: records.filter(record => record.scope === 'CLASS').length},
+        {label: 'Gate events', value: records.filter(record => record.scope === 'SCHOOL').length}
+      ] : [];
+    const shownFirst = formatDate(latest[0]);
+    const note = !first ? '' : first === last ? shownFirst
+      : (dates.length > latest.length ? 'Latest 7 matching dates · ' : '') + shownFirst + ' – ' + formatDate(last);
+    draw(id, {
+      rows,
+      state: cached ? 'cached' : rows.length ? 'ready' : 'empty',
+      checkedAt,
+      message: cached ? 'Offline snapshot' + (snapshotDate ? ' · ' + formatDate(snapshotDate) : '') +
+        (rows.length ? '' : ' · No matching cached events') : undefined,
+      note
+    });
+  }
+
+  function watch(id, refresh, {visibilityTarget = id} = {}) {
     let busy = false;
     window.setInterval(async () => {
-      const host = document.getElementById(id);
+      const host = document.getElementById(visibilityTarget);
       if (busy || document.hidden || !navigator.onLine || !host?.getClientRects().length) return;
       if (document.querySelector('dialog[open]')) return;
       busy = true;
       try {
         await refresh();
       } catch {
-        draw(id, {state: 'error'});
+        if (document.getElementById(id)?.hasAttribute('data-insight-title')) draw(id, {state: 'error'});
       } finally {
         busy = false;
       }
@@ -106,5 +156,5 @@
   window.addEventListener('online', updateAll);
   window.addEventListener('offline', updateAll);
   window.setInterval(updateAll, 30_000);
-  window.AttendigoInsights = Object.freeze({draw, watch});
+  window.AttendigoInsights = Object.freeze({draw, drawHistory, historyDateFilter, watch});
 })();

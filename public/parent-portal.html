@@ -34,8 +34,8 @@
 <script src="/attendigo-adaptive-palette.js?v=5" defer></script>
 <link rel="stylesheet" href="/attendigo-help.css?v=9">
 <link rel="stylesheet" href="/attendigo-portal-layout.css?v=3">
-<script src="/attendigo-insights.js?v=1" defer></script>
-<link rel="stylesheet" href="/attendigo-revamp.css?v=3">
+<script src="/attendigo-insights.js?v=2" defer></script>
+<link rel="stylesheet" href="/attendigo-revamp.css?v=4">
 </head><body class="portal-page parent-portal-body"><a class="ax-skip-link" href="#welcome">Skip to main content</a><header class="parent-site-header"><div class="attendigo-brand"><img class="attendigo-logo" src="/assets/attendigo-official-lockup.svg?v=5" alt="Attendigo" width="1769" height="496"></div><span>Parent Portal</span></header>
 <main class="parent-page" data-school-memo-dashboard>
 <p id="offlineDeviceReadiness" role="status" aria-live="polite" hidden style="margin:8px 12px;font-size:14px;color:var(--ui-muted,inherit);font-weight:600"></p>
@@ -60,7 +60,14 @@
  <p class="parent-subject-feedback" id="subjectFeedback" role="status" aria-live="polite"></p></section>
 <section class="parent-card" id="parentGrades" aria-labelledby="gradeReviewTitle"><h2 id="gradeReviewTitle">Grade reports</h2><div id="parentGradeReview" aria-live="polite"></div></section>
 <section class="parent-card" id="parentAttendanceCard" hidden><div class="parent-history-head"><h2 id="historyTitle">Attendance history</h2><p id="historyDescription">Verified class and school gate events for the selected child.</p></div>
-<div class="parent-history-filters"><label for="parentAttendanceDate"><span>Attendance date</span><select id="parentAttendanceDate"><option value="LATEST">Latest recorded day</option><option value="ALL">All recent dates</option></select></label><label for="parentAttendanceScopeFilter"><span>Attendance area</span><select id="parentAttendanceScopeFilter"><option value="ALL">All attendance</option><option value="CLASS">Subject classes</option><option value="SCHOOL">School gate</option></select></label><label for="parentAttendanceSubject"><span>Subject</span><select id="parentAttendanceSubject"><option value="ALL">All subjects</option></select></label><label for="parentAttendanceSearch"><span>Search records</span><input type="search" id="parentAttendanceSearch" placeholder="Subject, date, or event" autocomplete="off"></label></div>
+<div class="parent-history-filters"><label for="parentAttendanceDate"><span>Attendance date</span><select id="parentAttendanceDate"><option value="LATEST">Latest recorded day</option><option value="ALL">All recent dates</option><option value="RANGE">Custom range</option></select></label><label for="parentAttendanceScopeFilter"><span>Attendance area</span><select id="parentAttendanceScopeFilter"><option value="ALL">All attendance</option><option value="CLASS">Subject classes</option><option value="SCHOOL">School gate</option></select></label><label for="parentAttendanceSubject"><span>Subject</span><select id="parentAttendanceSubject"><option value="ALL">All subjects</option></select></label><label for="parentAttendanceSearch"><span>Search records</span><input type="search" id="parentAttendanceSearch" placeholder="Subject, date, or event" autocomplete="off"></label></div>
+<fieldset class="history-date-range" id="parentHistoryRange" hidden>
+  <legend>Custom date range <small>(Philippine school dates)</small></legend>
+  <label for="parentHistoryFrom">From<input type="date" id="parentHistoryFrom" aria-describedby="parentHistoryRangeStatus"></label>
+  <label for="parentHistoryTo">To<input type="date" id="parentHistoryTo" aria-describedby="parentHistoryRangeStatus"></label>
+  <p id="parentHistoryRangeStatus" role="status"></p>
+</fieldset>
+<section class="workspace-insight history-insight" id="parentActivityInsight" data-insight-title="Accepted attendance events" hidden></section>
 <div class="parent-history-stats" id="parentAttendanceDayStats" hidden aria-label="Filtered attendance summary"><div><strong id="parentHistoryClassCount">—</strong><span>Subject groups</span></div><div><strong id="parentHistoryLateCount">—</strong><span>Late events</span></div><div><strong id="parentHistoryGateCount">—</strong><span>Gate events</span></div></div>
 <p class="parent-history-note">Shows up to 200 latest accepted events for this child. Missing records do not establish absence.</p>
 <div id="attendanceRows" aria-label="Attendance history"></div><nav id="parentAttendancePages" class="parent-history-pages" hidden aria-label="Attendance dates"><button type="button" class="outline-button" id="parentHistoryPrevious">Previous</button><span id="parentHistoryPageLabel"></span><button type="button" class="outline-button" id="parentHistoryNext">Next</button></nav><p id="parentAttendanceVisibleCount" class="parent-history-note" role="status" aria-live="polite"></p></section>
@@ -111,7 +118,7 @@
   <script src="/attendance-sync-center.js?v=5" defer></script>
   <script src="/attendigo-help-topics.js?v=20" defer></script>
   <script src="/attendigo-help-guide.js?v=16" defer></script>
-  <script src="/parent-portal.js?v=13" defer></script>  <script src="/universal-notifications.js?v=17" defer></script>
+  <script src="/parent-portal.js?v=14" defer></script>  <script src="/universal-notifications.js?v=17" defer></script>
 <script src="/parent-grade-review.js?v=3" defer></script>
 <script src="/subject-classification.js?v=1" defer></script>
 <script src="/parent-subject.js?v=2" defer></script>

@@ -518,7 +518,7 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
       if (groupToggle) groupToggle.setAttribute('aria-expanded', 'true');
       if (submenu) submenu.hidden = false;
     }
-    document.querySelectorAll('.side-nav .nav-item[data-view]').forEach(item => {
+    document.querySelectorAll('.side-nav .nav-item').forEach(item => {
       if (item === activeNav) item.setAttribute('aria-current','page');
       else item.removeAttribute('aria-current');
     });

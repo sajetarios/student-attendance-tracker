@@ -931,7 +931,7 @@ button.priority-department-row:focus-visible,.priority-reset:focus-visible{
  .principal-content{min-width:0;max-width:100%;display:block}
  .principal-sidebar{
   align-self:start;min-width:0;border-radius:16px;color:var(--module-on-nav);
-  background:var(--module-nav) linear-gradient(160deg,var(--module-nav) 20%,var(--module-nav-depth));
+  background:var(--module-nav);
  }
  .principal-menu-toggle{display:none}
  #main .principal-sidebar .principal-navigation{
@@ -946,7 +946,7 @@ button.priority-department-row:focus-visible,.priority-reset:focus-visible{
   font:650 .875rem/1.35 var(--workspace-type);overflow-wrap:anywhere;text-decoration:none;
  }
  .principal-nav-item:hover{background:color-mix(in srgb,currentColor 9%,transparent)}
- .principal-nav-item.is-active{background:var(--module-nav-depth);box-shadow:inset 3px 0 currentColor;font-weight:800}
+ .principal-nav-item.is-active{background:var(--workspace-paper);color:var(--workspace-ink);font-weight:800}
  .principal-sidebar :is(.principal-nav-item,.principal-menu-toggle):focus-visible{outline:2px solid currentColor;outline-offset:-3px}
  .principal-nav-icon,.principal-nav-icon svg{inline-size:20px;block-size:20px;flex:none}
  .principal-nav-icon svg{display:block}

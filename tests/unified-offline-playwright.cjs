@@ -82,6 +82,8 @@ async function main() {
     [platformUsername, 'Workspace test platform admin', passwordHash]);
   const today = manilaDate();
   const weekday = new Date(today + 'T00:00:00Z').getUTCDay();
+  const historyDates = [2, 1].map(days =>
+    new Date(new Date(today + 'T00:00:00Z').getTime() - days * 86400000).toISOString().slice(0, 10));
 
   // Seed isolated synthetic school with custom brand_color + all 7 role accounts
   const schoolId = (await pool.query(
@@ -139,6 +141,13 @@ async function main() {
     "INSERT INTO parent_student_links(school_id, parent_user_id, student_id, relationship, status) VALUES($1,$2,$3,'Parent','APPROVED')",
     [schoolId, parent.userId, studentId]
   );
+  for (const date of historyDates) {
+    await pool.query(
+      `INSERT INTO attendance_events(event_id, school_id, device_id, student_id, attendance_scope, event_type, occurred_at_device, school_date)
+       VALUES($1,$2,'browser-fixture',$3,'SCHOOL','TIME_IN',$4::date + TIME '08:00',$4)`,
+      [crypto.randomUUID(), schoolId, studentId, date]
+    );
+  }
 
   // Valid PNG, including the IDAT checksum verified by the Firefox image decoder.
   const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64');
@@ -566,6 +575,11 @@ async function main() {
       const forbidden = await platformPage.request.get(origin + '/portal.html?view=classroomToolkit', {maxRedirects:0});
       assert.equal(forbidden.status(), 302);
       assert.equal(forbidden.headers().location, '/portal.html');
+      if (process.env.ATTENDIGO_UI_LAYOUT_AUDIT === '1') {
+        await platformPage.locator('#sidebar [data-view="platform"]').click();
+        await platformPage.locator('#platformSchoolsInsight').waitFor({state:'visible'});
+        await require('./support/responsive-portal-geometry.cjs').auditAuthenticatedPortal(platformPage, 'SUPER_ADMIN', engineName);
+      }
       console.log(engineName + ' authenticated Super Admin platform and school boundary passed');
     } finally {
       await platformContext.close();
@@ -830,11 +844,42 @@ async function main() {
     transportOffline = false;
     await principalRun.context.close();
 
+    async function checkHistoryRange(page, prefix) {
+      const date = page.locator('#' + prefix + 'AttendanceDate');
+      const from = page.locator('#' + prefix + 'HistoryFrom');
+      const to = page.locator('#' + prefix + 'HistoryTo');
+      const chart = page.locator('#' + prefix + 'ActivityInsight');
+      const oldViewport = page.viewportSize();
+      try {
+        await date.selectOption('RANGE');
+        await from.fill(historyDates[1]);
+        await to.fill(historyDates[0]);
+        await page.getByText('The end date must be on or after the start date.').waitFor();
+        assert.equal(await chart.isVisible(), false);
+        await to.fill(historyDates[1]);
+        await chart.locator('.insight-row').filter({hasText:'Gate events'}).locator('.insight-count').filter({hasText:/^1$/}).waitFor();
+        await from.fill(historyDates[0]);
+        await chart.locator('.insight-row').nth(1).waitFor();
+        assert.deepEqual(await chart.locator('.insight-count').allTextContents(), ['1','1']);
+        for (const width of [320, 768, 1440]) {
+          await page.setViewportSize({width,height:900});
+          const [a,b] = await Promise.all([from.boundingBox(),to.boundingBox()]);
+          assert.ok(a && b && a.width>0 && b.width>0 && a.x+a.width<=width && b.x+b.width<=width);
+          assert.ok(a.x+a.width<=b.x || a.y+a.height<=b.y, 'date controls must fit without overlapping');
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        }
+      } finally {
+        await date.selectOption('LATEST');
+        if (oldViewport) await page.setViewportSize(oldViewport);
+      }
+    }
+
     // 4. PARENT (native /parent-portal.html)
     const parentRun = await testRoleSeamlessOfflineFlow({
       roleName: 'PARENT',
       username: parent.username,
       expectedPath: '/parent-portal.html',
+      waitExtraOnline: page => checkHistoryRange(page, 'parent'),
       afterColdOffline: async page => {
         const text = await page.locator('body').textContent();
         assert.match(text, /Playwright Learner/);
@@ -920,6 +965,7 @@ async function main() {
       mode: 'student',
       username: 'pw_student_' + tag,
       expectedPath: '/student-portal.html',
+      waitExtraOnline: page => checkHistoryRange(page, 'student'),
       afterColdOffline: async page => {
         const text = await page.locator('body').textContent();
         assert.match(text, /Playwright Learner/);
@@ -994,7 +1040,7 @@ async function main() {
     assert.equal(staffGate.rowCount,1,'Offline verified teacher must appear in physical gate attendance');
     assert.equal(staffGate.rows[0].gate_direction,'IN');
     assert.equal(staffGate.rows[0].notes,'OFFLINE_DEVICE_SIGNED_CAPTURE');
-    const learnerGate = await pool.query("SELECT event_type,metadata FROM attendance_events WHERE school_id=$1 AND student_id=$2 AND attendance_scope='SCHOOL' AND sync_status='ACCEPTED'",[schoolId,studentId]);
+    const learnerGate = await pool.query("SELECT event_type,metadata FROM attendance_events WHERE school_id=$1 AND student_id=$2 AND school_date=$3 AND attendance_scope='SCHOOL' AND sync_status='ACCEPTED'",[schoolId,studentId,today]);
     assert.equal(learnerGate.rowCount,1,'Offline verified learner must appear in actual school attendance');
     assert.equal(learnerGate.rows[0].event_type,'TIME_IN');
     assert.equal(learnerGate.rows[0].metadata.photoVerified,true);

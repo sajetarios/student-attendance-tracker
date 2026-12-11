@@ -45,112 +45,6 @@
     background-color: var(--workspace-canvas);
   }
 
-  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] {
-    --side-ink: var(--module-on-nav);
-    --side-border: color-mix(in srgb, var(--module-on-nav) 24%, transparent);
-    --ax-rail-hover: color-mix(in srgb, var(--module-on-nav) 10%, transparent);
-    --ax-rail-line: var(--side-border);
-    background-color: var(--module-nav) !important;
-    background-image: linear-gradient(160deg, var(--module-nav) 20%, var(--module-nav-depth)) !important;
-    border-inline-end: 1px solid var(--side-border) !important;
-    color: var(--module-on-nav) !important;
-  }
-
-  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] :is(.attendigo-brand, .sidebar-product-wordmark) {
-    color: var(--module-on-nav) !important;
-  }
-
-  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .sidebar-brand {
-    background: var(--ax-rail-hover) !important;
-    border: 1px solid var(--side-border) !important;
-    color: var(--module-on-nav) !important;
-    padding: 12px 14px !important;
-    border-radius: 12px !important;
-  }
-
-  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .sidebar-brand :is(span, strong) { color: var(--module-on-nav) !important; }
-
-  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] :is(.sidebar-school-name, .sidebar-school-meta, .sidebar-section-label, .simple-nav-search-caption) {
-    color: var(--module-on-nav) !important;
-  }
-
-  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] #simpleNavSearch {
-    background: var(--workspace-wash) !important;
-    border-color: var(--workspace-edge) !important;
-    color: var(--workspace-ink) !important;
-  }
-
-  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] #simpleNavSearch::placeholder {
-    color: var(--workspace-muted) !important;
-    opacity: 1;
-  }
-
-  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .side-nav :is(.nav-item, .nav-group-toggle) {
-    color: var(--module-on-nav) !important;
-    border-radius: 10px !important;
-    font: 650 .875rem/1.35 var(--workspace-type) !important;
-    min-block-size: 44px;
-  }
-
-  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .side-nav > .nav-group {
-    border-block-start: 1px solid var(--workspace-edge);
-    margin-block-start: 7px;
-    padding-block-start: 6px;
-  }
-
-  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .side-nav :is(.nav-item, .nav-group-toggle) .nav-icon {
-    inline-size: 20px;
-    block-size: 20px;
-    align-self: center;
-  }
-
-  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .side-nav :is(.nav-item, .nav-group-toggle) .nav-icon svg {
-    inline-size: 19px;
-    block-size: 19px;
-    stroke-width: 1.75;
-  }
-
-  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .side-nav .nav-item.active:not([hidden]):is([aria-current], .active) {
-    --ax-cutout-ink: var(--module-on-nav);
-    background: var(--module-nav-depth) !important;
-    box-shadow: inset 3px 0 var(--module-on-nav) !important;
-    color: var(--module-on-nav) !important;
-    border-radius: 10px !important;
-  }
-
-  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .side-nav .nav-item.active:not([hidden]):is([aria-current], .active)::before,
-  html body.portal-page .portal-layout[data-attendigo-role] #sidebar#sidebar.sidebar[class] .side-nav .nav-item.active:not([hidden]):is([aria-current], .active)::after {
-    content: none !important;
-    display: none !important;
-  }
-
-  #sidebar .side-nav .nav-group:has(.nav-item[aria-current="page"]) > .nav-group-toggle .nav-label {
-    color: var(--module-on-nav);
-    font-weight: 800;
-  }
-
-
-  @media (min-width: 861px) {
-    html body.portal-page .portal-layout[data-attendigo-role]:not(.sidebar-collapsed) {
-      background: var(--workspace-canvas) !important;
-    }
-
-    html body.portal-page .portal-layout[data-attendigo-role]:not(.sidebar-collapsed) > .main-area {
-      background: var(--workspace-canvas) !important;
-      border-radius: 0 !important;
-    }
-
-    html body.portal-page .portal-layout[data-attendigo-role]:not(.sidebar-collapsed) #sidebar#sidebar.sidebar[class] {
-      padding-inline: 12px !important;
-    }
-  }
-
-  #sidebar .sidebar-mobile-close {
-    background: var(--workspace-wash);
-    color: var(--workspace-ink);
-    border-color: var(--workspace-edge);
-  }
-
   body :is(.app-dialog-card, .workspace-insight) { font-family: var(--workspace-type); }
 
   .app-dialog-card {
@@ -160,22 +54,6 @@
   }
   .app-dialog-card .app-dialog-heading h2 { color: var(--workspace-ink); }
   .app-dialog-card :is(.app-dialog-message, .app-dialog-eyebrow, .app-dialog-close) { color: var(--workspace-muted); }
-
-  #dashboardView .learner-metric > :is(strong, span) { color: #142944 !important; }
-
-  #main > .principal-navigation {
-    background-color: var(--module-nav) !important;
-    background-image: linear-gradient(158deg, var(--module-nav), var(--module-nav-depth)) !important;
-    border-color: transparent !important;
-    color: var(--module-on-nav) !important;
-  }
-
-  #main > .principal-navigation :is(.principal-nav-heading, .principal-menu-label, .tab) { color: var(--module-on-nav) !important; }
-  #main > .principal-navigation .tab.is-active {
-    background: var(--module-nav-depth) !important;
-    color: var(--module-on-nav) !important;
-    box-shadow: inset 3px 0 var(--module-on-nav);
-  }
 
   html body.portal-page.parent-portal-body .parent-site-header,
   html body.portal-page.student-portal-body .student-site-header {
@@ -206,19 +84,19 @@
     box-shadow: none;
   }
 
-  :is(.parent-page .ax-page-links, .student-top-nav) {
+  .parent-page .ax-page-links {
     background: var(--workspace-paper) !important;
     border-color: var(--workspace-edge) !important;
     color: var(--workspace-ink);
   }
 
-  :is(.parent-page .ax-page-links, .student-top-nav) a {
+  .parent-page .ax-page-links a {
     color: var(--workspace-ink);
     border-radius: 9px;
     border: 1px solid transparent;
   }
 
-  :is(.parent-page .ax-page-links, .student-top-nav) a:is(:hover, [aria-current="page"]) {
+  .parent-page .ax-page-links a:is(:hover, [aria-current="page"]) {
     color: var(--workspace-blue);
     background: var(--workspace-wash);
     border-color: var(--workspace-edge);
@@ -236,10 +114,9 @@
     overflow-wrap: anywhere;
   }
 
-  #dashboardView #teacherCheckInInsight { grid-column: 1 / -1; order: -7; }
+  #dashboardView #teacherCheckInInsight { grid-column: 1 / -1; order: -6; }
 
   #dashboardView #teacherCheckInInsight[hidden],
-  #studentActivityInsight[hidden],
   .workspace-insight .insight-bars[hidden] { display: none !important; }
 
 
@@ -523,21 +400,18 @@
   }
   .principal-content [data-module-surface] > .section-heading :is(h2, p) { color: inherit; }
 
-  html body.portal-page.parent-portal-body .parent-page > .ax-page-links[aria-label],
-  html body.student-portal-body :is(.student-top-nav, .student-bottom-nav) {
+  html body.portal-page.parent-portal-body .parent-page > .ax-page-links[aria-label] {
     background: var(--module-nav) !important;
     border-color: transparent !important;
     color: var(--module-on-nav);
   }
 
-  html body.portal-page.parent-portal-body .parent-page > .ax-page-links[aria-label] > a,
-  html body.portal-page.student-portal-body :is(.student-top-nav, .student-bottom-nav) a {
+  html body.portal-page.parent-portal-body .parent-page > .ax-page-links[aria-label] > a {
     color: var(--module-on-nav) !important;
     background: transparent !important;
   }
 
-  html body.portal-page.parent-portal-body .parent-page > .ax-page-links[aria-label] > a:is(:hover, [aria-current="location"]),
-  html body.portal-page.student-portal-body :is(.student-top-nav, .student-bottom-nav) a:is(:hover, [aria-current="page"], .is-active) {
+  html body.portal-page.parent-portal-body .parent-page > .ax-page-links[aria-label] > a:is(:hover, [aria-current="location"]) {
     color: var(--workspace-ink) !important;
     background: var(--workspace-paper) !important;
   }
@@ -615,10 +489,10 @@
   }
 
   #adminDashboardCard .admin-operations-attention > a {
-    grid-template-columns: minmax(0,1fr) auto;
-    grid-template-rows: auto 1fr auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
     align-items: start;
-    gap: 8px;
+    gap: 6px;
     border: 1px solid var(--workspace-edge);
     border-radius: 13px;
     background: var(--workspace-paper);
@@ -630,9 +504,15 @@
   }
 
   #adminDashboardCard .admin-operations-attention > a:hover { border-color: var(--module-nav); }
-  #adminDashboardCard .admin-operations-attention .admin-operations-label { grid-column: 1 / -1; }
-  #adminDashboardCard .admin-operations-attention > a > small { grid-column: 1 / -1; grid-row: 2; margin: 0; padding-inline-start: 0; }
-  #adminDashboardCard .admin-operations-attention > a > strong { grid-column: 1 / -1; grid-row: 3; justify-self: end; }
+  #adminDashboardCard .admin-operations-attention .admin-operations-label { grid-row: 1; }
+  #adminDashboardCard .admin-operations-attention > a > small { grid-row: 3; margin: 0; padding-inline-start: 0; }
+  #adminDashboardCard .admin-operations-attention > a > strong {
+    grid-row: 2;
+    justify-self: start;
+    text-align: start;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
 
   #adminRegisterChart { display: block; }
   #adminRegisterChart .admin-register-total {
@@ -840,5 +720,110 @@
       grid-template-areas: "hero" "queue" "registers" "enrollment";
       grid-template-rows: auto;
     }
+  }
+}
+
+@media screen {
+  .history-date-range:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: 8px 12px;
+    min-inline-size: 0;
+    margin: 12px 0;
+    padding: 9px 12px;
+    border: 1px solid var(--workspace-edge);
+    border-radius: 12px;
+    background: var(--workspace-wash);
+    color: var(--workspace-ink);
+  }
+  .history-date-range legend {
+    max-inline-size: 100%;
+    padding-inline: 4px;
+    font-weight: 700;
+  }
+  .history-date-range small { color: var(--workspace-muted); font-weight: 500; }
+  .history-date-range label { display: grid; gap: 4px; min-inline-size: 0; }
+  .history-date-range input {
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    min-block-size: 44px;
+    padding-inline: 8px;
+    border: 1px solid var(--workspace-edge);
+    border-radius: 8px;
+    background: var(--workspace-paper);
+    color: var(--workspace-ink);
+    font: inherit;
+  }
+  .history-date-range input::-webkit-date-and-time-value { text-align: start; }
+  html:is([data-theme="dark"], [data-ui-theme="dark"]) .history-date-range input { color-scheme: dark; }
+  .history-date-range [role="status"] {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: .875rem;
+  }
+  .history-date-range [role="status"]:empty { display: none; }
+  .history-insight {
+    padding: 12px 14px;
+    background: var(--workspace-wash);
+    box-shadow: none;
+  }
+  .history-insight[hidden], .insight-note[hidden] { display: none !important; }
+  .history-insight .insight-track { background: var(--workspace-edge); }
+  #studentAttendanceSummary [data-student-history-metric] {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    color: var(--workspace-blue);
+    font-size: .875rem;
+    font-weight: 650;
+    text-underline-offset: 3px;
+  }
+
+  :is(#departmentHeadOverview, #platformWorkspace) { container-type: inline-size; }
+  .department-workbench, .platform-overview-metrics {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 12px;
+    margin-block: 12px;
+  }
+  .department-workbench :is(.dh-command-columns, .workspace-insight),
+  .platform-overview-metrics :is(.platform-stat-grid, .workspace-insight) { margin-block: 0; }
+  .platform-overview-metrics .platform-stat-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: 9px;
+  }
+  .platform-overview-metrics .stat-card { min-inline-size: 0; overflow-wrap: anywhere; }
+  .platform-overview-metrics .stat-card button { white-space: normal; }
+  @container (min-width: 52rem) {
+    .department-workbench, .platform-overview-metrics {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    }
+    .platform-overview-metrics .platform-stat-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  #gateShiftSummary .workspace-insight { padding: 10px 12px; box-shadow: none; }
+  #gateActivityInsight .insight-note { margin-block-start: 8px; }
+  #dashboardView #teacherCheckInInsight .insight-bars {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: 10px;
+  }
+  #dashboardView #teacherCheckInInsight .insight-row {
+    padding: 8px;
+    border-radius: 8px;
+    background: var(--workspace-wash);
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+  #dashboardView #teacherCheckInInsight .insight-track { grid-column: 1 / -1; }
+  .module-section-target { scroll-margin-block-start: 130px; }
+  .module-section-nav a:focus-visible,
+  .history-date-range input:focus-visible {
+    outline: 2px solid var(--workspace-focus);
+    outline-offset: 2px;
   }
 }

@@ -51,8 +51,8 @@
   </style>
 <link rel="stylesheet" href="/attendigo-help.css?v=9">
 <link rel="stylesheet" href="/attendigo-portal-layout.css?v=3">
-<script src="/attendigo-insights.js?v=1" defer></script>
-<link rel="stylesheet" href="/attendigo-revamp.css?v=3">
+<script src="/attendigo-insights.js?v=2" defer></script>
+<link rel="stylesheet" href="/attendigo-revamp.css?v=4">
 </head>
 <body class="portal-page student-portal-body">
   <a class="ax-skip-link" href="#studentWelcome">Skip to main content</a>
@@ -368,7 +368,6 @@
 
     <div class="student-main-grid student-attendance-workspace">
       <section class="student-card" id="studentAttendanceCard" hidden>
-        <section class="workspace-insight" id="studentActivityInsight" data-insight-title="Your recent check-ins" data-insight-note="Most recent dates with accepted attendance events." hidden></section>
         <div class="student-attendance-head">
           <div>
             <h2>My attendance</h2>
@@ -386,7 +385,7 @@
             <span>Attendance date</span>
             <select id="studentAttendanceDate">
               <option value="LATEST">Latest recorded day</option>
-              <option value="ALL">All recent dates</option>
+              <option value="ALL">All recent dates</option><option value="RANGE">Custom range</option>
             </select>
           </label>
           <label for="studentAttendanceSearch" class="student-filter-primary">
@@ -412,7 +411,14 @@
           </div>
         </div>
 
-        <div class="student-history-stats" id="studentAttendanceDayStats" aria-label="Filtered attendance summary" hidden>
+        <fieldset class="history-date-range" id="studentHistoryRange" hidden>
+  <legend>Custom date range <small>(Philippine school dates)</small></legend>
+  <label for="studentHistoryFrom">From<input type="date" id="studentHistoryFrom" aria-describedby="studentHistoryRangeStatus"></label>
+  <label for="studentHistoryTo">To<input type="date" id="studentHistoryTo" aria-describedby="studentHistoryRangeStatus"></label>
+  <p id="studentHistoryRangeStatus" role="status"></p>
+</fieldset>
+<section class="workspace-insight history-insight" id="studentActivityInsight" data-insight-title="Accepted attendance events" hidden></section>
+<div class="student-history-stats" id="studentAttendanceDayStats" aria-label="Filtered attendance summary" hidden>
           <div><strong id="studentHistoryClassCount">—</strong><span>Subjects</span></div>
           <div><strong id="studentHistoryLateCount">—</strong><span>Late</span></div>
           <div><strong id="studentHistoryGateCount">—</strong><span>Gate events</span></div>
@@ -493,7 +499,7 @@
   <script src="/subject-classification.js?v=1" defer></script>
   <script src="/attendigo-help-topics.js?v=20" defer></script>
   <script src="/attendigo-help-guide.js?v=16" defer></script>
-  <script src="/student-portal.js?v=37" defer></script>
+  <script src="/student-portal.js?v=38" defer></script>
   <script src="/quickplay-student-staging.js?v=4" defer></script>
   <script src="/universal-notifications.js?v=17" defer></script>
   <script defer src="/school-memo-banner.js?v=14"></script>
