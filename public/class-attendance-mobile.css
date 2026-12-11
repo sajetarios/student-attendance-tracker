@@ -274,10 +274,12 @@ body.dark-mode #classAttendanceView .manual-quick .manual-btn {
     gap: 0;
   }
   #classAttendanceView #manualFolio[data-layout="roll"] .register-learner {
-    grid-template-columns: minmax(12rem, 1fr) minmax(24rem, 1.5fr);
+    grid-template-columns: minmax(12rem, 1fr) minmax(26rem, 1.3fr);
+    column-gap: clamp(16px, 2vw, 32px);
+    padding-block: 8px;
   }
   #manualFolio[data-layout="roll"] .register-learner select { display: none; }
-  #mfSheet .roll-marks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  #mfSheet .roll-marks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(8px, 1vw, 16px); }
   #mfSheet .roll-marks button {
     min-width: 0;
     min-height: 44px;
@@ -286,15 +288,26 @@ body.dark-mode #classAttendanceView .manual-quick .manual-btn {
     font-size: .8rem;
     line-height: 1.2;
     overflow-wrap: anywhere;
-    border-radius: 8px;
-    border: 1px solid var(--workspace-edge);
-    background: var(--workspace-paper);
-    color: var(--workspace-ink);
+    border-radius: 12px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--workspace-muted);
   }
   #mfSheet .roll-marks button[aria-pressed="true"] {
-    color: white;
+    color: var(--workspace-ink);
     font-weight: 700;
-    background: var(--mark-tone, #485667);
+    background: color-mix(in srgb, var(--mark-tone, var(--workspace-muted)) 14%, var(--workspace-paper));
+    border-color: color-mix(in srgb, var(--mark-tone, var(--workspace-muted)) 45%, var(--workspace-paper));
+  }
+  #mfSheet .roll-marks button:focus-visible {
+    outline: 2px solid var(--workspace-focus);
+    outline-offset: 1px;
+  }
+  @media (hover: hover) {
+    #mfSheet .roll-marks button:enabled:hover { border-color: var(--workspace-muted); }
+  }
+  @container (max-width: 28rem) {
+    #mfSheet .roll-marks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
   #mfSheet [data-roll-mark="PRESENT"] { --mark-tone: #17654d; }
   #mfSheet [data-roll-mark="LATE"] { --mark-tone: #815208; }
