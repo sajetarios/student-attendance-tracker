@@ -3,10 +3,86 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {chromium,webkit}=require('playwright');
 const read=n=>fs.readFileSync(path.join(__dirname,'..','public',n),'utf8');
 const html=read('portal.html');
+async function checkQrShortcutLayering(browser, engineName) {
+ const topbar=extract('<header class="topbar">','</header>');
+ const scanner=extract('<section id="dashboardScanCta"','</section>');
+ const manualHead=extract('<header class="manual-head"','</header>');
+ const rosterBar=extract('<div class="student-roster-viewbar">','</div>');
+ const cases=[['phone',390,844],['ipad-landscape',1366,886],['desktop',1440,900]];
+ let checked=0;
+ for(const [device,width,height] of cases) for(const theme of ['light','dark']) {
+  const page=await browser.newPage({viewport:{width,height},hasTouch:device!=='desktop',isMobile:device==='phone'});
+  try {
+   // Use shipped markup, styles and placement code, with only a synthetic identity.
+   const markup='<!doctype html><html class="attendigo-teacher-v3 attendigo-simple-workspace" data-simple-workspace-role="TEACHER"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body class="portal-page"><div class="portal-layout" data-attendigo-role="TEACHER">'+nav+'<main class="main-area">'+topbar+'<div class="content-wrap"><div aria-hidden="true" style="height:420px"></div><section id="schoolWorkspace"><div id="dashboardView" class="view-panel">'+intro+scanner+summary+'</div><section id="studentsView" class="view-panel teacher-directory-mode" hidden><div id="studentRosterPanel">'+rosterBar+'</div></section><section id="classAttendanceView" class="view-panel" hidden><div class="manual-folio">'+manualHead+'</div></section><div aria-hidden="true" style="height:1400px"></div></section></div></main></div></body></html>';
+   await page.route('http://qr-layout.test/**',route=>{
+    const pathname=new URL(route.request().url()).pathname;
+    if(pathname==='/api/auth/me')return route.fulfill({json:{user:{role:'TEACHER'}}});
+    if(pathname==='/portal.html')return route.fulfill({contentType:'text/html',body:markup});
+    return route.fulfill({status:404,body:''});
+   });
+   await page.goto('http://qr-layout.test/portal.html');
+   await page.evaluate(sheets=>{for(const css of sheets){const style=document.createElement('style');style.textContent=css;document.head.append(style);}},styles);
+   await page.evaluate(()=>{
+    window.attendigoStaffIdentity=Promise.resolve({role:'TEACHER'});
+    document.querySelector('#userDisplay').textContent='Synthetic Teacher Full Name';
+    document.querySelector('#accountMenuName').textContent='Synthetic Teacher Full Name';
+    document.querySelector('#accountMenuRole').textContent='TEACHER';
+    document.querySelector('#syncHeaderLabel').textContent='Attendance sync';
+    document.querySelector('#accountMenuButton').addEventListener('click',()=>{
+     const menu=document.querySelector('#accountDropdown');menu.hidden=!menu.hidden;
+     document.querySelector('#accountMenuButton').setAttribute('aria-expanded',String(!menu.hidden));
+    });
+   });
+   for(const name of ['attendigo-role-workspaces.js','teacher-dashboard.js','dashboard-appearance.js','class-qr-dashboard-link.js'])await page.addScriptTag({content:read(name)});
+   await page.waitForSelector('#classQrTeacherShortcut.is-dashboard-inline');
+   await page.evaluate(theme=>window.DashboardAppearance.select(theme),theme);
+   await page.locator('#accountMenuButton').click();
+   for(const [view,host] of [['dashboardView','.dashboard-quick-buttons'],['studentsView','.student-roster-viewbar'],['classAttendanceView','.manual-head']]) {
+    await page.evaluate(view=>{
+     for(const id of ['dashboardView','studentsView','classAttendanceView'])document.getElementById(id).hidden=id!==view;
+    },view);
+    await page.waitForFunction(host=>document.querySelector(host)?.contains(document.querySelector('#classQrTeacherShortcut')),host);
+    // Scroll the actual page scroller until the shortcut crosses a profile action.
+    await page.evaluate(()=>{
+     const shortcut=document.querySelector('#classQrTeacherShortcut');
+     const action=document.querySelector('#settingsMenuButton');
+     const main=document.querySelector('.main-area');
+     const scroll=main.scrollHeight>main.clientHeight+1&&/auto|scroll/.test(getComputedStyle(main).overflowY)?main:document.scrollingElement;
+     for(let i=0;i<3;i++)scroll.scrollTop+=shortcut.getBoundingClientRect().top-action.getBoundingClientRect().top;
+    });
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const probe=()=>page.evaluate(()=>{
+     const shortcut=document.querySelector('#classQrTeacherShortcut');
+     const menu=document.querySelector('#accountDropdown');
+     const a=shortcut.getBoundingClientRect(),b=menu.getBoundingClientRect();
+     const left=Math.max(a.left,b.left,0),right=Math.min(a.right,b.right,innerWidth);
+     const top=Math.max(a.top,b.top,0),bottom=Math.min(a.bottom,b.bottom,innerHeight);
+     const x=(left+right)/2,y=(top+bottom)/2;
+     const hit=document.elementFromPoint(x,y);
+     return {intersects:right-left>1&&bottom-top>1,menuOnTop:menu.contains(hit),shortcutOnTop:shortcut.contains(hit),x,y,hit:hit?.id||hit?.tagName,shortcut:{x:a.x,y:a.y,width:a.width,height:a.height},menu:{x:b.x,y:b.y,width:b.width,height:b.height}};
+    });
+    const result=await probe();
+    const label=engineName+' '+device+' '+theme+' '+view;
+    assert.ok(result.intersects,label+' must exercise a real menu/shortcut intersection '+JSON.stringify(result));
+    assert.ok(result.menuOnTop,label+' profile menu must receive pointer hits above Class QR Attendance '+JSON.stringify(result));
+    // A tap on the overlap must reach the menu, without opening the QR page.
+    await page.evaluate(()=>{
+     window.__qrMenuHit=false;
+     document.querySelector('#accountDropdown').addEventListener('pointerdown',()=>{window.__qrMenuHit=true;},{once:true});
+    });
+    await page.mouse.click(result.x,result.y);
+    assert.equal(await page.evaluate(()=>window.__qrMenuHit),true,label+' menu pointer interaction');
+    checked++;
+   }
+  } finally {await page.close();}
+ }
+ console.log(engineName+' Class QR shortcut/profile menu: '+checked+' viewport, theme and inline-placement hit tests passed');
+}
 function extract(start,end){const i=html.indexOf(start),j=html.indexOf(end,i);assert.ok(i>=0&&j>i,start);return html.slice(i,j+end.length);}
 const intro=extract('<header class="ax-workspace-intro"','</header>'),summary=extract('<section class="surface-card learner-summary-card"','</section>'),nav=extract('<aside class="sidebar"','</aside>');
 const styles=[...html.split('</head>')[0].matchAll(/<link\b[^>]*href="\/([^"?]+\.css)(?:\?[^"]*)?"[^>]*>|<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(m=>(m[1]?read(m[1]):m[2]).replace(/@import\s+[^;]+;/g,''));
-(async()=>{for(const engine of [chromium,webkit].filter(engine=>!process.env.PLAYWRIGHT_BROWSER||engine.name()===process.env.PLAYWRIGHT_BROWSER)){const browser=await engine.launch();try{for(const width of [320,390,768,1440]){
+(async()=>{for(const engine of [chromium,webkit].filter(engine=>!process.env.PLAYWRIGHT_BROWSER||engine.name()===process.env.PLAYWRIGHT_BROWSER)){const browser=await engine.launch();try{await checkQrShortcutLayering(browser,engine.name());for(const width of [320,390,768,1440]){
  const page=await browser.newPage({viewport:{width,height:900},isMobile:width<800,hasTouch:width<800});try{
  await page.setContent('<!doctype html><html class="attendigo-teacher-v3 attendigo-simple-workspace" data-simple-workspace-role="TEACHER"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body class="portal-page"><div class="portal-layout" data-attendigo-role="TEACHER">'+nav+'<main class="main-area"><div class="content-wrap"><div id="dashboardView">'+intro+'<section id="dashboardScanCta">Scanner</section>'+summary+'</div></div></main></div></body></html>');
  await page.evaluate(s=>{for(const css of s){const e=document.createElement('style');e.textContent=css;document.head.append(e);}},styles);

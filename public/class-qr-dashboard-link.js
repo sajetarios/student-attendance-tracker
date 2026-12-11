@@ -52,6 +52,8 @@
       link.hidden = false;
       // Inline placement only; never cover account or attendance controls.
       link.style.setProperty('position', 'static', 'important');
+      // Static flex items still honor the former floating shortcut's z-index.
+      link.style.setProperty('z-index', 'auto', 'important');
       for (const edge of ['top', 'left', 'right', 'bottom']) link.style.setProperty(edge, 'auto', 'important');
       link.style.setProperty('transform', 'none', 'important');
       if (link.parentElement !== host) host.append(link);

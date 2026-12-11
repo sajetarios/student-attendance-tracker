@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v619-qr-offline-session-reliability";
+const CACHE = "attendigo-v620-class-qr-menu-layer";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -138,6 +138,7 @@ const SHELL = [
   "/learner-roster-view.js?v=1",
   "/student-name-format.js?v=2",
   "/class-qr-dashboard-link.js?v=14",
+  "/class-qr-dashboard-link.js?v=15",
   "/class-qr-monitor.js?v=6",
   "/class-qr-monitor-embedded.css?v=2",
   "/teacher-scanner-schedule.js?v=1",
