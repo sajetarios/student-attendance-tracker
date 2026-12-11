@@ -152,7 +152,11 @@ async function clickConfirm(page) { await page.locator('#studentQrConfirm').clic
     for (const page of context.pages()) await page.close();
     state.transportUnavailable = true;
     if (engine !== 'webkit') await context.setOffline(true);
-    await context.addInitScript(() => { window.fixtureInitialSessionLength = sessionStorage.length; });
+    await context.addInitScript(expectedOrigin => {
+      // Chromium also invokes this hook on the new tab's opaque about:blank
+      // document. Inspect storage only on the actual synthetic school origin.
+      if (location.origin === expectedOrigin) window.fixtureInitialSessionLength = sessionStorage.length;
+    }, origin);
     let cold = await context.newPage(); await cold.goto(origin + '/student-qr-offline.html');
     await cold.waitForFunction(() => /Offline ready/.test(document.getElementById('studentOfflinePageStatus')?.textContent), { timeout: 20000 });
     assert.equal(await cold.evaluate(() => window.fixtureInitialSessionLength), 0);

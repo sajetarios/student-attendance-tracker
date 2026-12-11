@@ -93,10 +93,13 @@ async function queueRows(page) {
   const browser = await playwright[engine].launch({ headless: true, ...(engine === 'chromium' ? { ...(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {}), args: ['--no-sandbox', '--disable-dev-shm-usage'] } : {}) });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const errors = []; context.on('page', page => page.on('pageerror', error => errors.push(String(error))));
-  await context.addInitScript(() => {
+  await context.addInitScript(expectedOrigin => {
+    // Chromium also runs init scripts in the opaque initial about:blank page.
+    // Keep the strict storage check on the real app document only.
+    if (location.origin !== expectedOrigin) return;
     window.fixtureInitialSessionLength = sessionStorage.length;
     Object.defineProperty(window, 'attendigoPreciseLocation', { configurable: true, get: () => ({ collectPreciseLocation: async () => ({ latitude: 7.1, longitude: 125.6, accuracy: 8, timestamp: Date.now() }) }), set() {} });
-  });
+  }, origin);
   try {
     const login = await context.newPage(); await login.goto(origin + '/fixture/sign-in');
     const online = await context.newPage(); await online.goto(qrLink(1));
@@ -165,10 +168,19 @@ async function queueRows(page) {
       uploaded,
       cold.evaluate(() => window.dispatchEvent(new Event('online')))
     ]);
-    await cold.waitForFunction(async () => {
-      const rows = await window.AttendigoOffline.pending(), snapshot = await window.AttendigoOffline.snapshot();
-      return rows.length === 1 && rows[0].attempts > 0 && !snapshot.syncing;
-    });
+    // Await the resolved IndexedDB state in Node. A Promise-returning browser
+    // predicate must not let receipt recovery race the prior synchronization.
+    const receiptRetryDeadline = Date.now() + 30000;
+    let receiptRetryPersisted = false;
+    while (Date.now() < receiptRetryDeadline) {
+      receiptRetryPersisted = await cold.evaluate(async () => {
+        const rows = await window.AttendigoOffline.pending(), snapshot = await window.AttendigoOffline.snapshot();
+        return rows.length === 1 && rows[0].attempts > 0 && !snapshot.syncing;
+      });
+      if (receiptRetryPersisted) break;
+      await cold.waitForTimeout(50);
+    }
+    assert.equal(receiptRetryPersisted, true, 'Mismatched receipt must leave one durable retry before recovery');
     assert.equal(state.offlinePosts, 1);
     assert.equal((await queueRows(cold)).length, 1);
     assert.notEqual(await cold.locator('#lunchStatus').getAttribute('data-kind'), 'success');
