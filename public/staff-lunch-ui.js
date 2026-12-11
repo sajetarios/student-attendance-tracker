@@ -13,7 +13,107 @@
     if(!response.ok)throw new Error(data.error || ('Request failed ('+response.status+')'));
     return data;
   }
+  function initScanner(user) {
+    if(!['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN'].includes(user?.role)||user.mustChangePassword)return;
+    const card=$('staffLunchScannerCard'),view=$('myGateAttendanceView');
+    if(!card||card.dataset.ready)return;
+    card.dataset.ready='true';card.hidden=false;
+    const open=$('staffLunchScannerOpen'),stop=$('staffLunchScannerStop'),panel=$('staffLunchScannerPanel');
+    const input=$('staffLunchScannerLink'),paste=$('staffLunchScannerContinue'),status=$('staffLunchScannerStatus');
+    let camera=null,startTask=null,stopTask=null,sequence=0,accepting=false;
+    const say=(text,error=false)=>{status.textContent=text;status.classList.toggle('is-error',error);};
+    const offline=()=>navigator.onLine===false||(window.AttendigoConnectivity?.isOnline&&window.AttendigoConnectivity.isOnline()===false);
+    function offlineNotice(){
+      say('Offline scanning needs current prepared staff access on this device. Open Attendigo online to prepare it, or ask the Gatekeeper to capture your badge for review.',true);
+    }
+    async function canCaptureOffline(){
+      try{
+        const claims=await window.AttendigoOfflineAuthorizationStore?.authorize?.(user.role);
+        return !!(claims&&claims.schoolId===String(user.schoolId)&&claims.accountId===String(user.userId));
+      }catch{return false;}
+    }
+    function parseLink(text){
+      try{
+        const url=new URL(String(text||'').trim(),location.origin);
+        const productionHosts=new Set(['attendigo.tech','www.attendigo.tech','student-attendance-tracker-jmp4.onrender.com']);
+        const sameProduction=url.protocol==='https:'&&location.protocol==='https:'&&
+          !url.port&&!location.port&&productionHosts.has(url.hostname)&&productionHosts.has(location.hostname);
+        if((url.origin!==location.origin&&!sameProduction)||url.username||url.password||
+          url.pathname!=='/staff-lunch-checkin.html'||url.search)return null;
+        const fragment=new URLSearchParams(url.hash.slice(1));
+        const id=String(fragment.get('id')||''),token=String(fragment.get('token')||'');
+        if(!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)||!/^[a-zA-Z0-9_-]{43}$/.test(token))return null;
+        return '/staff-lunch-checkin.html#'+new URLSearchParams({id,token}).toString();
+      }catch{return null;}
+    }
+    async function stopCamera(){
+      ++sequence;
+      if(stopTask)return stopTask;
+      const previous=camera,starting=startTask;
+      camera=null;startTask=null;panel.hidden=true;open.disabled=true;
+      stopTask=(async()=>{
+        if(starting)try{await starting;}catch{}
+        if(previous){
+          try{if(previous.isScanning)await previous.stop();}catch{}
+          try{await previous.clear();}catch{}
+        }
+      })();
+      try{await stopTask;}finally{stopTask=null;open.disabled=accepting;}
+    }
+    async function accept(text){
+      if(accepting)return;
+      const path=parseLink(text);
+      if(!path){say('Use the current Lunch QR from your department. This is not a valid lunch QR link for this Attendigo.',true);return;}
+      accepting=true;
+      if(offline()&&!await canCaptureOffline()){accepting=false;offlineNotice();return;}
+      input.value='';open.disabled=true;paste.disabled=true;
+      say('QR read. Opening your staff confirmation in this signed-in Attendigo…');
+      await stopCamera();
+      location.assign(path);
+    }
+    open.addEventListener('click',async()=>{
+      if(accepting||camera||startTask)return;
+      if(offline()&&!await canCaptureOffline()){offlineNotice();return;}
+      if(accepting||camera||startTask)return;
+      if(stopTask)await stopTask;
+      if(typeof window.Html5Qrcode!=='function'){
+        say('Camera scanner is unavailable. Paste a lunch QR link below, or reload Attendigo while online.',true);return;
+      }
+      const attempt=++sequence;
+      open.disabled=true;panel.hidden=false;
+      say('Allow camera access, then point at your department Lunch QR.');
+      const instance=new window.Html5Qrcode('staffLunchScannerReader',{verbose:false,
+        ...(window.Html5QrcodeSupportedFormats?{formatsToSupport:[window.Html5QrcodeSupportedFormats.QR_CODE]}:{})});
+      camera=instance;
+      try{
+        startTask=instance.start({facingMode:'environment'},{fps:10,qrbox:{width:220,height:220}},text=>{void accept(text);});
+        await startTask;
+        if(attempt!==sequence)return;
+        startTask=null;
+        say('Point at your department Lunch QR. Your existing staff sign-in will be used.');
+      }catch(error){
+        if(attempt!==sequence)return;
+        startTask=null;
+        await stopCamera();
+        say('Camera could not start. Allow camera access in your browser, or paste the QR link below.',true);
+      }
+    });
+    stop.addEventListener('click',async()=>{await stopCamera();say('Camera stopped. You can open it again or paste a lunch QR link.');});
+    paste.addEventListener('click',()=>{void accept(input.value);});
+    input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();void accept(input.value);}});
+    const pause=()=>{if(camera||startTask)void stopCamera();};
+    window.addEventListener('pagehide',pause);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
+    if(view&&typeof MutationObserver==='function')new MutationObserver(()=>{if(view.hidden)pause();})
+      .observe(view,{attributes:true,attributeFilter:['hidden']});
+    window.addEventListener('offline',()=>{say('Offline. Prepared staff can scan and save for review; the server checks attendance after reconnection.');});
+    window.addEventListener('online',()=>{
+      if(!accepting&&!camera&&!startTask){open.disabled=false;say('Connected. Scan a current Lunch QR or paste its link.');}
+    });
+    if(offline())say('Offline. Scan using your prepared staff access; saved scans await server verification and independent review.');
+  }
   async function init(user) {
+    initScanner(user);
     if(!['DEPARTMENT_HEAD','TEACHER'].includes(user?.role))return;
     const admin=user.role==='DEPARTMENT_HEAD';
     const host=$(admin?'staffLunchAdminCard':'staffLunchPresenterCard');
@@ -164,7 +264,10 @@
               const row=document.createElement('div');row.className='staff-lunch-presenter-row';
               const label=document.createElement('span');
               const name=document.createElement('strong');name.textContent=item.teacherName+' · '+slotLabel(item.slot);
-              const detail=document.createElement('small');detail.textContent=item.schoolDate+' · '+(item.notes||'Review required');
+              const detail=document.createElement('small');
+              const stamp=value=>{const date=new Date(value);return Number.isFinite(date.getTime())?new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'}).format(date):'unavailable';};
+              detail.textContent=item.schoolDate+' · '+(item.deviceCaptureAt?'Device capture: '+stamp(item.deviceCaptureAt):'Scan time: '+stamp(item.occurredAt))+
+                ' · Server received: '+stamp(item.receivedAt)+' · '+(item.notes||'Review required');
               label.append(name,detail);
               const controls=document.createElement('span');controls.className='staff-lunch-review-actions';
               for(const decision of ['VERIFY','REJECT']){

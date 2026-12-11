@@ -44,10 +44,10 @@ test('shared PWA install keeps required offline tools ready with bounded network
     assertCachedAsset(fs.readFileSync(path.join(publicDir, 'offline-dashboard.html'), 'utf8'), worker, 'attendigo-revamp.css', {minimumVersion:1}),
     '/offline-dashboard-policy.js?v=1',
     '/offline-lease-crypto.js?v=1',
-    '/offline-authorization-store.js?v=1',
+    assertCachedAsset(fs.readFileSync(path.join(publicDir, 'offline-dashboard.html'), 'utf8'), worker, 'offline-authorization-store.js', {minimumVersion:2}),
     '/offline-snapshot-store.js?v=1',
     '/offline-qr-client.js?v=1',
-    '/offline-dashboard-runtime.js?v=6',
+    assertCachedAsset(fs.readFileSync(path.join(publicDir, 'offline-dashboard.html'), 'utf8'), worker, 'offline-dashboard-runtime.js', {minimumVersion:7}),
     '/offline-inline.js?v=5',
     '/session-guard.js?v=11',
     '/offline-provisioning.js?v=2',
@@ -56,13 +56,15 @@ test('shared PWA install keeps required offline tools ready with bounded network
   const login = fs.readFileSync(path.join(publicDir, 'portal-login.html'), 'utf8');
   const loginStyles = ['attendigo-login-refinement.css', 'attendigo-login-motion.css']
     .map(name => assertCachedAsset(login, worker, name));
+  const scanShell = ['/class-qr-checkin.html', '/staff-lunch-checkin.html',
+    '/staff-lunch-checkin.js?v=6', '/staff-precise-location.js?v=1', '/portal.css', '/assets/attendigo-symbol-transparent.svg?v=2'];
   // Keep the previous layout URL ready for cached portal shells during update.
   const compatibilityAssets = ['/attendigo-portal-layout.css?v=3'];
-  const publicShell = [...nativeShell, ...loginStyles, ...compatibilityAssets];
+  const publicShell = [...nativeShell, ...loginStyles, ...scanShell, ...compatibilityAssets];
   for (const asset of publicShell) assert.ok(requests.includes(asset), 'missing public shell asset ' + asset);
   assert.ok(requests.filter(url => !publicShell.includes(url)).length <= 32, 'no unrelated portal-wide precache');
   assert.ok(requests.length <= 32 + publicShell.length, 'only allowlisted public shell assets allowed');
-  for (const page of ['offline-welcome.html', 'offline-sheet.html', 'gate-offline.html', 'student-qr-offline.html']) {
+  for (const page of ['offline-welcome.html', 'offline-sheet.html', 'gate-offline.html', 'student-qr-offline.html', 'class-qr-checkin.html', 'staff-lunch-checkin.html']) {
     assert.ok(requests.includes('/' + page));
     const html = fs.readFileSync(path.join(publicDir, page), 'utf8');
     for (const match of html.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)=["'](\/[^"']+)["']/gi)) {
@@ -70,7 +72,7 @@ test('shared PWA install keeps required offline tools ready with bounded network
     }
   }
   const shell = fs.readFileSync(path.join(publicDir, 'offline-dashboard.html'), 'utf8');
-  const shellAllowed = new Set([...nativeShell, '/offline-attendance.js?v=7']);
+  const shellAllowed = new Set([...nativeShell, assertCachedAsset(shell, worker, 'offline-attendance.js', {minimumVersion:8})]);
   for (const match of shell.matchAll(/<(?:script|link)\b[^>]*?\b(?:src|href)=["'](\/[^"']+)["']/gi)) assert.ok(shellAllowed.has(match[1]), 'unexpected shell dependency ' + match[1]);
   assert.ok(requests.includes('/vendor/html5-qrcode.min.js'));
   assert.ok(!requests.some(url => /principal-dashboard|parent-admin|portal\.js/.test(url)));
@@ -99,7 +101,14 @@ test('all seven role entrypoints and offline recovery shells use canonical curre
   "attendigo-brand-refresh.css": "5",
   "attendigo-signature.css": "15",
   "photo-editor.js": "11",
-  "student-qr-scanner.js": "8",
+  "student-qr-scanner.js": "9",
+  "student-qr-offline.js": "6",
+  "student-qr-offline-page.js": "6",
+  "offline-authorization-store.js": "2",
+  "offline-attendance.js": "8",
+  "offline-lifecycle.js": "12",
+  "offline-dashboard-runtime.js": "8",
+  "attendance-sync-center.js": "6",
   "session-guard.js": "11",
   "portal.css": "0.9.122"
 };

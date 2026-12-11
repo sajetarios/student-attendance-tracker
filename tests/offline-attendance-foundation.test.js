@@ -17,7 +17,9 @@ test('device offline queue isolates by school and user and keeps event UUID', ()
   assert.match(js, /MANUAL_MARKS/);
   assert.match(js, /QR_SCAN/);
   assert.match(js, /record\.event && !record\.encrypted/);
-  assert.match(js, /response\.status === 401 \|\| response\.status === 403/);
+  assert.match(js, /response\.status === 401 \|\| \(response\.status === 403 && !captureDenied\) \|\| response\.status===428/);
+  assert.match(js, /captureDenied = type === 'LUNCH_OFFLINE_QR'/);
+  assert.match(js, /failureCategory: captureDenied \? 'POLICY_CONFLICT'/);
   assert.doesNotMatch(js, /localStorage\.setItem\([^\n]*accessToken/);
 });
 

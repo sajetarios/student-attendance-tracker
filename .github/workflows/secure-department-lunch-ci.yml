@@ -52,13 +52,14 @@ jobs:
         run: |
           node --check staff-lunch-location.js
           node --check staff-lunch-routes.js
+          node --check staff-lunch-offline.js
           node --check public/staff-lunch-ui.js
           node --check public/staff-department-location.js
           node --check public/staff-precise-location.js
           node --check public/staff-lunch-checkin.js
       - name: Run focused lunch and Gatekeeper unit tests
         run: |
-          node --test tests/staff-lunch-challenge.test.js tests/staff-lunch-location.test.js tests/staff-lunch-routes.test.js tests/staff-lunch-multi-presenter.test.js tests/staff-lunch-ui-security.test.js tests/staff-gate-dtr-ui.test.js tests/ob-dtr-remarks.test.js
+          node --test tests/staff-lunch-challenge.test.js tests/staff-lunch-location.test.js tests/staff-lunch-routes.test.js tests/staff-lunch-multi-presenter.test.js tests/staff-lunch-ui-security.test.js tests/staff-lunch-session-reliability.test.js tests/staff-lunch-in-portal-scanner.test.js tests/staff-lunch-offline.test.js tests/offline-lunch-capture-proof.test.js tests/staff-gate-dtr-ui.test.js tests/ob-dtr-remarks.test.js
       - name: Install optional database roles used by existing DepEd migration
         run: |
           node - <<'NODE'
@@ -75,6 +76,8 @@ jobs:
         run: npm run db:migrate
       - name: Validate real lunch QR, location, independent review and Gatekeeper flows
         run: node tests/department-lunch-delegation-postgres.cjs
+      - name: Verify signed offline lunch recovery and independent review
+        run: node tests/staff-lunch-offline-postgres.cjs
       - name: Multi-campus concurrent load and duplicate prevention
         env:
           ATTENDIGO_LUNCH_TEST_POOL_MAX: 4

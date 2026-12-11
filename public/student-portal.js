@@ -68,6 +68,15 @@
     sessionStorage.removeItem(userKey);
     sessionStorage.removeItem('schoolAttendance.expiresAt');
   }
+  async function resumePendingClassQr() {
+    try {
+      const raw = sessionStorage.getItem('schoolAttendance.pendingClassQr');
+      if (!raw || !window.StudentClassQrScanner?.resume) return;
+      const link = new URL(raw, location.origin);
+      if (link.origin !== location.origin || link.pathname !== '/class-qr-checkin.html') return;
+      if (await window.StudentClassQrScanner.resume(link.href)) sessionStorage.removeItem('schoolAttendance.pendingClassQr');
+    } catch {}
+  }
   async function api(url, options = {}) {
     const headers = new Headers(options.headers || {});
     // Student identity is exclusively determined by the HttpOnly cookie.
@@ -371,7 +380,10 @@
     const title = $('studentQrConfirmationTitle');
     const sub = $('studentQrConfirmationDetail');
     banner.classList?.toggle('is-pending', Boolean(detail.pending));
-    if (detail.pending) {
+    if (detail.needsReview) {
+      if (title) title.textContent = 'Scan needs teacher review';
+      if (sub) sub.textContent = detail.message || 'The saved scan needs your teacher to review it before attendance can be confirmed.';
+    } else if (detail.pending) {
       if (title) title.textContent = 'Scan saved for sync';
       if (sub) sub.textContent = detail.message || 'Saved securely on this device. Will sync automatically when reconnected.';
     } else if (detail.alreadyRecorded) {
@@ -523,6 +535,7 @@
       $('studentAttendanceSummary').hidden = false;
       $('studentAttendanceCard').hidden = false;
       window.StudentClassQrScanner?.enable(currentUser);
+      void resumePendingClassQr();
       window.AttendigoClassroomLive?.mountStudent($('studentLiveActivity'), api);
       try {
         window.__attendigoVerifiedSession = { user: currentUser };
@@ -543,7 +556,7 @@
       showToast(detail.alreadyRecorded ? 'Attendance already recorded for this class.' : 'Class attendance confirmed!');
       void loadAttendance().catch(error => { if ($('studentPortalFeedback')) $('studentPortalFeedback').textContent = error.message; });
     } else {
-      showToast('Offline scan saved — will sync automatically.');
+      showToast(detail.needsReview ? 'Saved scan needs teacher review.' : 'Offline scan saved — will sync automatically.');
     }
     syncPendingQueueVisuals();
   });
@@ -601,6 +614,7 @@
     updateHistoryFilters();
     renderAttendance();
     if (window.StudentClassQrScanner) window.StudentClassQrScanner.enable(currentUser);
+    void resumePendingClassQr();
     updateConnectivityIndicators();
     syncPendingQueueVisuals();
     document.querySelector?.('.student-page')?.removeAttribute('data-loading');
@@ -639,13 +653,12 @@
     $('studentPasswordRequired').hidden = !currentUser.mustChangePassword;
     if (!currentUser.mustChangePassword) {
       window.AttendigoClassroomLive?.mountStudent($('studentLiveActivity'), api);
-      if (window.StudentClassQrScanner) window.StudentClassQrScanner.enable(currentUser);
+      if (window.StudentClassQrScanner) { window.StudentClassQrScanner.enable(currentUser); void resumePendingClassQr(); }
       else $('studentQrReady').textContent = 'Scanner could not load. Reload this page to try again.';
     } else $('studentQrReady').textContent = 'Change your initial password below to use classroom QR attendance.';
     window.dispatchEvent(new CustomEvent('attendigo:help-identity-ready',{detail:{user:currentUser}}));
     try {
       sessionStorage.setItem(userKey, JSON.stringify(currentUser));
-      sessionStorage.removeItem('schoolAttendance.pendingClassQr');
     } catch {}
     // Load the rest of the dashboard independently so an unavailable profile does not hide the scanner.
     const tasks = [loadProfile()];

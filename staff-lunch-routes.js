@@ -2,6 +2,8 @@
 const { createLunchChallenge, validateLunchSlot } = require('./staff-lunch-challenge');
 const { randomUUID } = require('node:crypto');
 const { createLunchRedemption } = require('./staff-lunch-redemption');
+const { registerStaffLunchOfflineRoutes } = require('./staff-lunch-offline');
+const { classQrOrigin } = require('./class-qr-routes');
 const QRCode=require('qrcode');
 const {readWindows,localTime,withinWindow}=require('./staff-lunch-windows');
 const {validCampus,containsDepartment,campusById,trustedDepartmentPoint}=require('./staff-lunch-campus');
@@ -27,6 +29,7 @@ function manilaDate(now = new Date()) {
  return p.year+'-'+p.month+'-'+p.day;
 }
 function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles}) {
+ registerStaffLunchOfflineRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles});
  const presenter=requireSchoolRoles('TEACHER');
  const redeemLunch=createLunchRedemption(pool);
 
@@ -237,7 +240,7 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
    const id=randomUUID(),date=manilaDate();
    // The bearer QR token lives solely in the QR image and presenter response.
    // A fragment prevents it being sent in HTTP URLs, proxies and referrers.
-   const scanUrl='https://attendigo.tech/staff-lunch-checkin.html#'+
+   const scanUrl=classQrOrigin(process.env.PUBLIC_BASE_URL,process.env.NODE_ENV)+'/staff-lunch-checkin.html#'+
      new URLSearchParams({id,token:challenge.token}).toString();
    const qrImage=await QRCode.toDataURL(scanUrl,{
      width:360,margin:2,errorCorrectionLevel:'M'
@@ -503,7 +506,7 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
    const rows=await pool.query(`SELECT e.event_id AS "eventId",
     e.staff_user_id AS "staffUserId",u.display_name AS "teacherName",
     e.dtr_slot AS "slot",to_char(e.school_date,'YYYY-MM-DD') AS "schoolDate",
-    e.received_at AS "receivedAt",e.notes
+    e.received_at AS "receivedAt",e.occurred_at AS "occurredAt",e.device_capture_at AS "deviceCaptureAt",e.notes
     FROM staff_attendance_events e
     JOIN school_users u ON u.school_id=e.school_id AND u.user_id=e.staff_user_id
     WHERE e.school_id=$1 AND e.event_kind='DTR_SLOT'

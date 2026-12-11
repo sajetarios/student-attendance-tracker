@@ -232,7 +232,7 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
  });
  app.get('/api/class-qr/check-in/status',authenticateSchoolClient,async(req,res)=>{
   if(req.auth?.type!=='STUDENT')return res.status(403).json({error:'Student authentication required.'});
-  if((req.query.expectedStudentAccountId&&String(req.query.expectedStudentAccountId)!==String(req.auth.studentAccountId))||(req.query.expectedSchoolId&&String(req.query.expectedSchoolId)!==String(req.auth.schoolId)))return res.status(409).json({error:'Different student account is active.'});
+  if((req.query.expectedStudentAccountId&&String(req.query.expectedStudentAccountId)!==String(req.auth.studentAccountId))||(req.query.expectedSchoolId&&String(req.query.expectedSchoolId)!==String(req.auth.schoolId)))return res.status(409).json({error:'Different student account is active.',code:'ACCOUNT_CHANGED'});
   const sessionId=String(req.query.sessionId||'');
   if(!uuid.test(sessionId))return res.status(400).json({error:'Invalid class QR session.'});
   try{
@@ -246,7 +246,7 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
  app.post('/api/class-qr/check-in',authenticateSchoolClient,checkinLimit,async(req,res)=>{
   if(req.auth?.type!=='STUDENT'||req.auth.mustChangePassword)return res.status(403).json({error:'Student login and password update required.'});
   const {sessionId,token,expectedStudentAccountId,expectedSchoolId}=req.body||{};
-  if((expectedStudentAccountId&&String(expectedStudentAccountId)!==String(req.auth.studentAccountId))||(expectedSchoolId&&String(expectedSchoolId)!==String(req.auth.schoolId)))return res.status(409).json({error:'Different student account is active.'});
+  if((expectedStudentAccountId&&String(expectedStudentAccountId)!==String(req.auth.studentAccountId))||(expectedSchoolId&&String(expectedSchoolId)!==String(req.auth.schoolId)))return res.status(409).json({error:'Different student account is active.',code:'ACCOUNT_CHANGED'});
   if(!uuid.test(String(sessionId||''))||!(/^[a-f0-9]{64}$/i).test(String(token||'')))return res.status(400).json({error:'Invalid QR.'});
   try{
    const s=await readCheckinContext(pool,req.auth.schoolId,sessionId,req.auth.studentId);
@@ -258,12 +258,12 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
    if(!matches)return res.status(410).json({error:'QR expired. Scan the latest code.'});
    if(!s.eligible)return res.status(403).json({error:'Student is not enrolled in this class.'});
    const result=await saveAttendance(pool,s,req.auth.studentId,'QR',null,null);
-   if(result.finalized)return res.status(409).json({error:'This class attendance register is already finalized.'});
+   if(result.finalized)return res.status(409).json({error:'This class attendance register is already finalized.',code:'FINALIZED_REGISTER'});
    if(result.suspended)return res.status(410).json({error:'Classes are suspended. Check-in has closed.'});
    if(result.duplicate){
     const saved=await pool.query('SELECT attendance_status,checked_in_at FROM class_qr_checkins WHERE school_id=$1 AND session_id=$2 AND student_id=$3',[req.auth.schoolId,sessionId,req.auth.studentId]);
     if(saved.rowCount)return res.status(409).json({error:'Attendance already recorded for this class.',alreadyRecorded:true,status:saved.rows[0].attendance_status,checkedInAt:saved.rows[0].checked_in_at});
-    return res.status(409).json({error:'Ask your teacher to check this attendance entry before trying again.'});
+    return res.status(409).json({error:'Ask your teacher to check this attendance entry before trying again.',code:'ATTENDANCE_CONFLICT'});
    }
    res.status(201).json({ok:true,status:result.status,checkedInAt:result.checkedInAt});
   }catch(e){console.error('QR check-in:',e.message);res.status(500).json({error:'Unable to record attendance. Please retry.'});}

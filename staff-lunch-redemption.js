@@ -21,7 +21,7 @@ const expired = () => failure(410, 'Lunch QR expired. Scan the currently display
 const presenterUnavailable = () => failure(410, 'Presenter is no longer authorized.');
 const duplicate = alreadyRecorded => failure(409, alreadyRecorded
   ? 'This lunch DTR slot has already been recorded.'
-  : 'Your lunch scan is pending review. Contact your Department Head.', { alreadyRecorded });
+  : 'Your lunch scan is pending review. Contact your Department Head.', { alreadyRecorded, status: alreadyRecorded ? 'VERIFIED' : 'PENDING_VERIFICATION' });
 
 async function lockRedemptionBatch(client, schoolId, batch) {
   const ids = [...new Set(batch.map(request => request.challengeId))];

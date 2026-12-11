@@ -67,6 +67,10 @@ test('roster photo loading is lazy, bounded, and separate from identity verifica
   assert.match(portal,/new IntersectionObserver\(entries/);
   assert.match(portal,/rosterPhotoCache.size > 300/);
   assert.match(portal,/hydrateRosterPhotos\(host, revision\)/);
-  assert.match(portal,/const photo = await photoDataUrl\(person.photoUrl\)/);
+  assert.match(portal,/const photo = await photoDataUrl\(person.photoUrl, user.role === 'GATE_KEEPER'\)/);
+  const photoLoader=portal.slice(portal.indexOf('  async function photoDataUrl('),portal.indexOf('\n  function ',portal.indexOf('  async function photoDataUrl(')));
+  assert.match(photoLoader,/fetch\(photoUrl, \{ credentials: 'same-origin', cache: 'no-store' \}\)/);
+  assert.doesNotMatch(photoLoader,/Authorization|Bearer/);
+  assert.match(photoLoader,/if \(!requireGatePhoto\) return ''/);
   assert.match(portal,/rosterPhotoCache.clear\(\)/);
 });

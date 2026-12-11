@@ -13,6 +13,7 @@ const page=read('public/staff-lunch-checkin.html');
 const scan=read('public/staff-lunch-checkin.js');
 const sw=read('public/sw.js');
 const server=read('server.js');
+const {assertCachedAsset}=require('./support/asset-contract');
 test('presenter API uses department-head-only assignment and invalidates outgoing QR',()=>{
  assert.match(routes,/app\.put\('\/api\/staff-attendance\/lunch\/presenter',authenticateSchoolClient,\s*requireSchoolRoles\('DEPARTMENT_HEAD'\)/);
  assert.match(routes,/AND department_id=\$3/);
@@ -48,8 +49,8 @@ test('Department Head and teacher interfaces remain isolated to existing role-sp
  assert.match(ui,/performance\.now\(\)/);
  assert.doesNotMatch(ui,/Date\.now\(\)>expiry/);
  assert.match(ui,/!document\.hidden/);
- assert.match(portal,/staff-lunch-ui\.js\?v=11/);
- assert.match(portal,/staff-lunch\.css\?v=8/);
+ assertCachedAsset(portal,sw,'staff-lunch-ui.js',{minimumVersion:12});
+ assertCachedAsset(portal,sw,'staff-lunch.css',{minimumVersion:9});
 });
 test('My lunch QR is unhidden by the role-aware portal view switch',()=>{
  const portalJs=read('public/portal.js');
@@ -61,21 +62,30 @@ test('QR scan does not log in or record until authenticated staff confirms expli
  assert.match(page,/name="robots" content="noindex,nofollow,noarchive"/);
  assert.match(scan,/new URLSearchParams\(location\.hash\.slice\(1\)\)/);
  assert.match(scan,/history\.replaceState\(null,'',location\.pathname\)/);
- assert.match(scan,/fetch\('\/api\/auth\/me'/);
+ assert.match(scan,/request\('\/api\/auth\/me'/);
  assert.match(scan,/\['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN'\]\.includes\(me\.role\)/);
  assert.match(scan,/addEventListener\('click',async\(\)=>\{/);
  assert.match(scan,/method:'POST',credentials:'same-origin',cache:'no-store'/);
- assert.doesNotMatch(scan,/localStorage|sessionStorage|location\.search|console\.log/);
+ assert.doesNotMatch(scan,/localStorage|location\.search|console\.log/);
+ assert.deepEqual([...scan.matchAll(/sessionStorage\.setItem\('([^']+)'/g)].map(m=>m[1]),['schoolAttendance.user']);
+ assert.match(scan,/sessionStorage\.setItem\('schoolAttendance\.user',JSON\.stringify\(me\)\)/);
  assert.match(server,/app\.get\('\/staff-lunch-checkin\.html'/);
  assert.match(server,/res\.set\('Referrer-Policy','no-referrer'\)/);
 });
-test('service worker preloads safe assets but excludes sensitive scan document from offline cache',()=>{
- assert.match(sw,/staff-lunch-ui\.js\?v=11/);
- assert.match(sw,/staff-lunch\.css\?v=8/);
- assert.match(sw,/staff-lunch-checkin\.js\?v=5/);
+test('service worker caches the canonical public scan shell without credential-bearing cache keys',()=>{
+ assertCachedAsset(portal,sw,'staff-lunch-ui.js',{minimumVersion:12});
+ assertCachedAsset(portal,sw,'staff-lunch.css',{minimumVersion:9});
+ assertCachedAsset(page,sw,'staff-lunch-checkin.js',{minimumVersion:6});
  assert.match(sw,/staff-lunch-checkin\.html/);
  const shell=sw.split('const SHELL = [')[1].split('];')[0];
- assert.doesNotMatch(shell,/staff-lunch-checkin\.html/);
+ const pages=JSON.parse(sw.match(/const OFFLINE_TOOL_PAGES = (\[[^;]+\]);/)[1]);
+ assert.ok(pages.includes('/staff-lunch-checkin.html'));
+ assert.ok(pages.every(path=>!path.includes('?')&&!path.includes('#')));
+ assert.match(sw,/\.\.\.OFFLINE_TOOL_PAGES/);
+ assert.doesNotMatch(shell,/staff-lunch-checkin\.html[?#]/);
+ assert.match(scan,/authDenied=true/);
+ assert.match(scan,/signLunchCapture/);
+ assert.match(scan,/saved\?\.committed!==true/);
  assert.match(sw,/const CACHE = "attendigo-v\d+-/);
 });
 
@@ -92,20 +102,24 @@ test('staff lunch sign-in resumes same challenge without QR rescan or token in q
  assert.match(login,/location\.replace\(lunchContinuation\)/);
  assert.match(page,/id="lunchRetry"/);
  require('./support/asset-contract').assertCachedAsset(loginPage,sw,'portal-login.js',{minimumVersion:16});
- assert.match(sw,/staff-lunch-checkin\.js\?v=5/);
- assert.doesNotMatch(scan,/localStorage|sessionStorage|location\.search|console\.log/);
+ assertCachedAsset(page,sw,'staff-lunch-checkin.js',{minimumVersion:6});
+ assert.doesNotMatch(scan,/localStorage|location\.search|console\.log/);
+ assert.deepEqual([...scan.matchAll(/sessionStorage\.setItem\('([^']+)'/g)].map(m=>m[1]),['schoolAttendance.user']);
+ assert.match(scan,/sessionStorage\.setItem\('schoolAttendance\.user',JSON\.stringify\(me\)\)/);
 });
 
 test('lunch confirmation hides unavailable controls and restores auth on browser Back',()=>{
  assert.match(page,/\[hidden\]\{display:none!important\}/);
  assert.match(scan,/window\.addEventListener\('pageshow',event=>/);
- assert.match(scan,/event\.persisted \|\| !valid \|\| completed/);
- assert.match(scan,/location\.replace\('\/staff-lunch-checkin\.html#'/);
+ assert.match(scan,/event\.persisted && valid && \(!completed\|\|queuedOffline\)/);
+ assert.match(scan,/void verifySession\(\)/);
+ assert.doesNotMatch(scan,/location\.replace\(/);
  assert.match(scan,/let completed=false/);
  assert.match(scan,/completed=true/);
- assert.match(page,/staff-lunch-checkin\.js\?v=5/);
- assert.match(sw,/staff-lunch-checkin\.js\?v=5/);
- assert.doesNotMatch(scan,/localStorage|sessionStorage|console\.log/);
+ assertCachedAsset(page,sw,'staff-lunch-checkin.js',{minimumVersion:6});
+ assertCachedAsset(page,sw,'staff-lunch-checkin.js',{minimumVersion:6});
+ assert.doesNotMatch(scan,/localStorage|console\.log/);
+ assert.deepEqual([...scan.matchAll(/sessionStorage\.setItem\('([^']+)'/g)].map(m=>m[1]),['schoolAttendance.user']);
 });
 
 test('department check-in requires location evidence before official DTR approval',()=>{
@@ -120,7 +134,7 @@ test('department check-in requires location evidence before official DTR approva
  assert.match(scan,/collectPreciseLocation/);
  assert.match(preciseLocation,/watchPosition/);
  assert.match(preciseLocation,/getCurrentPosition/);
- assert.match(scan,/body.status==='VERIFIED'/);
+ assert.match(scan,/body\?\.status==='VERIFIED'/);
  assert.match(portal,/staffLunchHeadStatus/);
 });
 
@@ -181,9 +195,9 @@ test('location permission popup guides staff without bypassing approval',()=>{
  assert.match(departmentLocationUi,/!Array\.isArray\(position\.samples\)\|\|position\.samples\.length<2/);
  assert.match(css,/\.staff-location-permission-dialog::backdrop/);
  assert.match(css,/\.staff-location-permission-actions/);
- assert.match(portal,/staff-lunch\.css\?v=8/);
+ assertCachedAsset(portal,sw,'staff-lunch.css',{minimumVersion:9});
  require('./support/asset-contract').assertCachedAsset(portal,sw,'staff-department-location.js',{minimumVersion:3});
- assert.match(sw,/staff-lunch\.css\?v=8/);
+ assertCachedAsset(portal,sw,'staff-lunch.css',{minimumVersion:9});
  require('./support/asset-contract').assertCachedAsset(portal,sw,'staff-department-location.js',{minimumVersion:3});
 });
 

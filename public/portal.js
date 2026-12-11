@@ -128,11 +128,18 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
 
   // Shared static fallback, never persisted as a per-person database photo.
   const defaultPhoto = '/assets/attendigo-symbol-transparent.svg?v=2';
-  async function photoDataUrl(photoUrl) {
+  async function photoDataUrl(photoUrl, requireGatePhoto = false) {
     if (!photoUrl) return '';
     try {
-      const response = await fetch(photoUrl, { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
-      if (!response.ok) return '';
+      const response = await fetch(photoUrl, { credentials: 'same-origin', cache: 'no-store' });
+      if (!response.ok) {
+        if (!requireGatePhoto) return '';
+        const error = new Error(response.status >= 500
+          ? 'The school server could not load the registered photo.'
+          : 'The registered photo could not be verified. No attendance has been recorded.');
+        error.status = response.status;
+        throw error;
+      }
       const blob = await response.blob();
       return await new Promise(resolve => {
         const reader = new FileReader();
@@ -140,7 +147,11 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
         reader.onerror = () => resolve('');
         reader.readAsDataURL(blob);
       });
-    } catch { return ''; }
+    } catch (error) {
+      if (!requireGatePhoto) return '';
+      if (!error.status) error.isNetworkError = true;
+      throw error;
+    }
   }
 
   async function uploadStudentPhoto(studentId, file, preparedPhoto = null) {
@@ -2578,8 +2589,28 @@ function coverageStatusLabel(status) {
   let offlineGateLastBadge = null;
   let offlineGateLastSeenAt = 0;
   let offlineGateDecodePending = false;
+  let gateQrDecodePending = false;
+  let gateLastDecodedBadge = null;
+  let gateLastDecodedAt = 0;
   function gateScannerIsOffline() {
     return navigator.onLine === false || (window.AttendigoConnectivity && !window.AttendigoConnectivity.isOnline());
+  }
+
+  function gateScanCanUseOffline(error) {
+    // A reachable server's permission or policy denial must never become offline authorization.
+    const status = Number(error?.status || 0);
+    if (status) return status >= 500 && status < 600;
+    return error?.isNetworkError === true || navigator.onLine === false ||
+      /failed to fetch|network|load failed/i.test(String(error?.message || ''));
+  }
+
+  async function continueGateScanOffline(raw) {
+    window.AttendigoConnectivity?.reportTransportFailure?.('GATE_SCAN');
+    scannedStudent = null;
+    scannedTeacher = null;
+    $('studentScanNotice').hidden = true;
+    $('studentScanResult').hidden = true;
+    return recordNativeOfflineGateObservation(raw);
   }
 
   async function startStudentScanner() {
@@ -2616,6 +2647,8 @@ function coverageStatusLabel(status) {
     $('studentScanFeedback').textContent = 'Scanner stopped. Choose attendance settings to scan again.';
     offlineGateLastBadge = null;
     offlineGateLastSeenAt = 0;
+    gateLastDecodedBadge = null;
+    gateLastDecodedAt = 0;
     $('studentScannerPanel').hidden = !(user?.role === 'GATE_KEEPER' && gateScannerIsOffline());
     $('studentScanSetupModal').hidden = true;
     if (user?.role === 'GATE_KEEPER') {
@@ -3098,18 +3131,23 @@ function coverageStatusLabel(status) {
     if (!ctx?.claims) {
       throw new Error('Offline scanner authorization is not ready on this device. Reconnect and sign in first.');
     }
-    if (ctx.claims.expiresAt && Date.now() >= Number(ctx.claims.expiresAt)) {
+    const observedAt = await window.AttendigoOfflineAuthorizationStore?.captureTimestamp?.('GATE_KEEPER');
+    if (!observedAt) {
       throw new Error('Offline authorization has expired. Reconnect before recording new gate observations.');
     }
     const dir = ctx.snapshot?.data?.directory || { learners: [], staff: [] };
     const all = [...(dir.learners || []), ...(dir.staff || [])];
     const match = all.find(item => String(item.badge || '').toLowerCase() === raw.toLowerCase()) || null;
-    let queuedItems = [];
+    let queuedItems;
     try {
       const listed = await window.AttendigoOffline?.listForVerifiedClaims?.(ctx.claims);
-      if (Array.isArray(listed?.items)) queuedItems = listed.items;
-    } catch {}
-    const gateContext = evaluateOfflineGateContext(match, ctx.snapshot, queuedItems, Date.now());
+      if (!Array.isArray(listed?.items) || listed.items.some(item =>
+          item.type === 'GATE_OBSERVATION' && (!item.gateBadge || !item.capturedAtDevice))) throw new Error('Queue unavailable');
+      queuedItems = listed.items;
+    } catch {
+      throw new Error('Pending gate scans could not be read. Reopen the scanner before recording another movement. Keep this browser\'s saved data.');
+    }
+    const gateContext = evaluateOfflineGateContext(match, ctx.snapshot, queuedItems, Date.parse(observedAt));
     if (offlineGateVerificationOpen) throw new Error('Complete the open identity verification first.');
     offlineGateVerificationOpen = true;
     let choice;
@@ -3119,7 +3157,9 @@ function coverageStatusLabel(status) {
     const current = await resolveGateOfflineDirectory();
     if (!current?.claims || current.claims.schoolId !== ctx.claims.schoolId || current.claims.accountId !== ctx.claims.accountId)
       throw new Error('Offline account changed. Scan again using the authorized account.');
-    const eventId = crypto.randomUUID(), capturedAtDevice = new Date().toISOString();
+    const capturedAtDevice = await window.AttendigoOfflineAuthorizationStore?.captureTimestamp?.('GATE_KEEPER');
+    if (!capturedAtDevice) throw new Error('Offline authorization or device clock changed. Reconnect before saving this scan.');
+    const eventId = crypto.randomUUID();
     const payload = { eventId, qr: raw, capturedAtDevice };
     if (choice !== 'REVIEW') {
       if (!match?.photoDigest) throw new Error('Registered photo verification is unavailable.');
@@ -3152,19 +3192,20 @@ function coverageStatusLabel(status) {
       const dirDate = snap?.data?.directory?.schoolDate || snap?.serverDate || null;
       const isToday = dirDate === offlineManilaDateIso(Date.now());
       const obIncluded = isToday && snap?.data?.directory?.authorizationCoverage?.obIncluded === true;
-      let pending = 0;
+      let pending = null;
       try {
         const q = await window.AttendigoOffline?.snapshotForVerifiedClaims?.(ctx.claims);
-        pending = Number(q?.byType?.GATE_OBSERVATION || q?.waiting || 0);
+        const count = q?.byType?.GATE_OBSERVATION;
+        if (Number.isFinite(count) && count >= 0) pending = count;
       } catch {}
       const parts = [
         isToday ? (syncedClock ? `Synced ${syncedClock}` : 'Synced today') : 'Snapshot outdated',
         obIncluded ? 'OB/OOO cached' : 'OB/OOO not cached',
-        `${pending} queued`
+        pending === null ? 'Pending scans unavailable' : `${pending} queued`
       ];
       statusEl.textContent = parts.join(' · ');
     } catch {
-      statusEl.textContent = '';
+      statusEl.textContent = 'Offline readiness could not be checked. Reopen the scanner.';
     }
   }
 
@@ -3232,12 +3273,23 @@ function coverageStatusLabel(status) {
   }
 
   async function onStudentQrDecoded(decodedText) {
-    if (attendanceSubmissionPending || scannedStudent || scannedTeacher) return;
+    if (attendanceSubmissionPending || scannedStudent || scannedTeacher || gateQrDecodePending ||
+        $('studentScanErrorModal')?.hidden === false) return;
     const raw = String(decodedText || '').trim();
     const teacherMatch = raw.match(/^TCH:([0-9a-f-]{36})$/i);
     const studentMatch = raw.match(/^JHS:([0-9a-f-]{36})$/i);
     const isGateKeeper = user.role === 'GATE_KEEPER';
-    const onlineNow = window.AttendigoConnectivity ? window.AttendigoConnectivity.isOnline() : navigator.onLine !== false;
+    const badgeKey = raw.toLowerCase();
+    if (isGateKeeper) {
+      const now = Date.now();
+      if (gateLastDecodedBadge === badgeKey && now - gateLastDecodedAt < 3000) {
+        gateLastDecodedAt = now;
+        return;
+      }
+      // Reserve the decode before the first asynchronous lookup or photo request.
+      gateQrDecodePending = true;
+    }
+    try {
     if (isGateKeeper && gateScanType === 'STUDENT' && teacherMatch) {
       $('studentScanFeedback').textContent = 'Teacher QR detected. Change the attendance type to Teacher attendance to record this staff member.';
       $('studentScanFeedback').className = 'scanner-feedback is-error';
@@ -3271,9 +3323,8 @@ function coverageStatusLabel(status) {
         const lookup = await api('/api/gate/teacher-lookup', { method: 'POST', body: JSON.stringify({ qrToken: teacherMatch[1] }) });
         await showGatePersonResult({ ...lookup.teacher, qrToken: teacherMatch[1] }, 'TEACHER');
       } catch (error) {
-        if (!navigator.onLine || /failed to fetch|network|load failed/i.test(String(error?.message || ''))) {
-          window.AttendigoConnectivity?.reportTransportFailure?.('GATE_TEACHER_LOOKUP');
-          try { await recordNativeOfflineGateObservation(raw); return; }
+        if (gateScanCanUseOffline(error)) {
+          try { await continueGateScanOffline(raw); return; }
           catch (offlineErr) {
             const msg = offlineErr?.message || error.message;
             $('studentScanFeedback').textContent = msg;
@@ -3305,9 +3356,8 @@ function coverageStatusLabel(status) {
       }
       if (!student) throw new Error('Student not found in your authorized classes. Refresh the roster while online.');
     } catch (error) {
-      if (isGateKeeper && (!navigator.onLine || /failed to fetch|network|load failed/i.test(String(error?.message || '')))) {
-        window.AttendigoConnectivity?.reportTransportFailure?.('GATE_STUDENT_LOOKUP');
-        try { await recordNativeOfflineGateObservation(raw); return; }
+      if (isGateKeeper && gateScanCanUseOffline(error)) {
+        try { await continueGateScanOffline(raw); return; }
         catch (offlineErr) {
           const msg = offlineErr?.message || error.message;
           $('studentScanFeedback').textContent = msg;
@@ -3322,7 +3372,25 @@ function coverageStatusLabel(status) {
       return;
     }
     scannedStudent = student;
-    await showGatePersonResult(student, 'STUDENT');
+    try {
+      await showGatePersonResult(student, 'STUDENT');
+    } catch (error) {
+      scannedStudent = null;
+      if (isGateKeeper && gateScanCanUseOffline(error)) {
+        try { await continueGateScanOffline(raw); return; }
+        catch (offlineError) { error = offlineError; }
+      }
+      $('studentScanFeedback').textContent = error.message;
+      $('studentScanFeedback').className = 'scanner-feedback is-error';
+      showScanErrorModal(error.message, 'Student could not be verified');
+    }
+    } finally {
+      if (isGateKeeper) {
+        gateLastDecodedBadge = badgeKey;
+        gateLastDecodedAt = Date.now();
+        gateQrDecodePending = false;
+      }
+    }
   }
 
   function gateLeaveBlocksDtr(person) {
@@ -3432,7 +3500,7 @@ function coverageStatusLabel(status) {
     const meta = isTeacherPerson
       ? `Teacher · ${(person.teacherDesignations || []).map(value => value === 'CLASS_ADVISER' ? 'Class Adviser' : 'Subject Teacher').join(' + ') || 'Staff'}`
       : `${person.studentId} · ${person.gradeLevel} · ${person.section}`;
-    const photo = await photoDataUrl(person.photoUrl);
+    const photo = await photoDataUrl(person.photoUrl, user.role === 'GATE_KEEPER');
     const photoMarkup = photo
       ? `<img class="student-scan-verified-photo photo-flash" src="${photo}" alt="Registered ${isTeacherPerson ? 'teacher' : 'student'} photo for identity verification">`
       : '<div class="student-scan-verified-photo student-scan-no-photo">No registered photo</div>';
@@ -3607,6 +3675,10 @@ function coverageStatusLabel(status) {
       } catch (error) {
         if (scannedTeacher !== person || $('studentScanNotice').hidden ||
             !previewElement?.isConnected) return;
+        if (gateScanCanUseOffline(error)) {
+          await continueGateScanOffline('TCH:' + person.qrToken);
+          return;
+        }
         if (previewElement) {
           previewElement.textContent = 'Gate prediction unavailable. No attendance recorded.';
           previewElement.dataset.previewBlocked = 'true';
@@ -3696,9 +3768,13 @@ function coverageStatusLabel(status) {
       $('studentScanNotice').hidden = true;
       $('studentScanResult').hidden = true;
     } catch (error) {
-      $('studentScanFeedback').textContent = error.message;
+      const uncertain = gateScanCanUseOffline(error);
+      const message = uncertain
+        ? 'Server confirmation is unavailable. Keep this scan open and retry when connected; the same request will not create a duplicate gate movement.'
+        : error.message;
+      $('studentScanFeedback').textContent = message;
       $('studentScanFeedback').className = 'scanner-feedback is-error';
-      showScanErrorModal(error.message, 'Gate attendance not recorded');
+      showScanErrorModal(message, uncertain ? 'Gate confirmation pending' : 'Gate attendance not recorded');
       if (button) button.disabled = false;
     } finally { finishSubmission(); }
   }

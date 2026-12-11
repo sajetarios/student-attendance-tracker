@@ -1,24 +1,28 @@
-const CACHE = "attendigo-v617-all-portal-chevron";
+const CACHE = "attendigo-v618-qr-offline-session-reliability";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
-const OFFLINE_TOOL_PAGES = ["/offline-sheet.html", "/gate-offline.html", "/student-qr-offline.html", "/offline-welcome.html"];
+const OFFLINE_TOOL_PAGES = ["/offline-sheet.html", "/gate-offline.html", "/student-qr-offline.html", "/offline-welcome.html", "/class-qr-checkin.html", "/staff-lunch-checkin.html"];
 const OFFLINE_REQUIRED = [
   ...OFFLINE_TOOL_PAGES,
+  "/staff-lunch-checkin.js?v=6",
+  "/staff-precise-location.js?v=1",
+  "/portal.css",
+  "/assets/attendigo-symbol-transparent.svg?v=2",
   "/offline-dashboard.html",
   "/offline-dashboard-shell.css?v=2",
   "/attendigo-login-motion.css?v=5",
   "/attendigo-login-refinement.css?v=9",
   "/offline-dashboard-policy.js?v=1",
   "/offline-lease-crypto.js?v=1",
-  "/offline-authorization-store.js?v=1",
+  "/offline-authorization-store.js?v=2",
   "/offline-snapshot-store.js?v=1",
   "/offline-qr-client.js?v=1",
-  "/offline-dashboard-runtime.js?v=6",
+  "/offline-dashboard-runtime.js?v=8",
   "/offline-inline.js?v=5",
   "/session-guard.js?v=11",
   "/offline-provisioning.js?v=2",
-  "/offline-lifecycle.js?v=11",
+  "/offline-lifecycle.js?v=12",
   "/attendigo-experience.css?v=5",
   "/attendigo-portal-layout.css?v=3",
   "/attendigo-portal-layout.css?v=4",
@@ -32,14 +36,14 @@ const OFFLINE_REQUIRED = [
   "/app-dialog.js?v=1",
   "/typography.css?v=1",
   "/offline-account-guard.js?v=2",
-  "/offline-attendance.js?v=7",
+  "/offline-attendance.js?v=8",
   "/offline-sheet.js?v=8",
-  "/attendance-sync-center.js?v=5",
+  "/attendance-sync-center.js?v=6",
   "/attendance-sync-center.css?v=5",
-  "/gate-offline.js?v=10",
-  "/student-qr-offline.js?v=5",
-  "/student-qr-offline-page.js?v=5",
-  "/student-qr-scanner.js?v=8",
+  "/gate-offline.js?v=11",
+  "/student-qr-offline.js?v=6",
+  "/student-qr-offline-page.js?v=6",
+  "/student-qr-scanner.js?v=9",
   "/fonts/InterVariable.woff2",
   "/fonts/InterVariable-Italic.woff2",
   "/attendigo-brand.css?v=2",
@@ -105,12 +109,12 @@ const SHELL = [
   "/flicker-diagnostics.js?v=1",
   "/school-header-responsive.js?v=2",
   "/student-portal-refinement.css?v=5",
-  "/student-portal.js?v=38",
-  "/student-qr-offline.js?v=5",
+  "/student-portal.js?v=39",
+  "/student-qr-offline.js?v=6",
   "/student-qr-offline.html",
-  "/student-qr-offline-page.js?v=5",
+  "/student-qr-offline-page.js?v=6",
   "/vendor/html5-qrcode.min.js",
-  "/student-qr-scanner.js?v=8",
+  "/student-qr-scanner.js?v=9",
   "/parent-portal.js?v=14",
   "/parent-subject.js?v=2",
   "/parent-subject.css?v=1",
@@ -139,14 +143,13 @@ const SHELL = [
   "/teacher-scanner-schedule.js?v=1",
   "/teacher-roster-popover.js?v=2",
   "/workspace-policy.js?v=4",
-  "/portal.js?v=294",
+  "/portal.js?v=295",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",
   "/classroom-live-activities.js?v=7",
   "/classroom-live-activities.css?v=3",
-  "/attendigo-help-topics.js?v=20",
-  "/attendigo-help-topics.js?v=21",
+  "/attendigo-help-topics.js?v=22",
   "/attendigo-help-guide.js?v=16",
   "/attendigo-help-guide.js?v=17",
   "/attendigo-help-guide.js?v=18",
@@ -182,7 +185,7 @@ const SHELL = [
   "/role-controls-responsive.css?v=2",
   "/smart-attendance-overview.js?v=10",
   "/my-gate-insights.css?v=4",
-  "/staff-lunch-ui.js?v=11",
+  "/staff-lunch-ui.js?v=12",
   "/staff-precise-location.js?v=1",
   "/staff-department-location.js?v=8",
   "/staff-ob-ui.js?v=17",
@@ -203,18 +206,18 @@ const SHELL = [
   "/staff-ob.css?v=5",
   "/staff-ob.css?v=6",
   "/staff-ob.css?v=8",
-  "/staff-lunch.css?v=8",
-  "/staff-lunch-checkin.js?v=5",
+  "/staff-lunch.css?v=9",
+  "/staff-lunch-checkin.js?v=6",
   "/sardo-monitor.js?v=5",
   "/sardo-monitor.css?v=1",
   "/schedule-form-layout.css?v=15",
   "/parent-dashboard.js?v=5",
-  "/offline-attendance.js?v=7",
+  "/offline-attendance.js?v=8",
   "/offline-provisioning.js?v=2",
-  "/offline-lifecycle.js?v=11",
+  "/offline-lifecycle.js?v=12",
   "/offline-sheet.html",
   "/gate-offline.html",
-  "/gate-offline.js?v=10",
+  "/gate-offline.js?v=11",
   "/gate-offline-review.html",
   "/gate-offline-review.css?v=1",
   "/gate-offline-review.js?v=4",
@@ -223,8 +226,8 @@ const SHELL = [
   "/class-attendance-mobile.css?v=5",
   "/recent-class-attendance.css?v=2",
   "/attendance-sync-center.css?v=5",
-  "/attendance-sync-center.js?v=5",
-  "/manual-folio.js?v=24",
+  "/attendance-sync-center.js?v=6",
+  "/manual-folio.js?v=25",
   "/student-portal-accounts.css?v=6",
   "/student-workspace-tabs.css?v=1",
   "/student-portal-accounts.js?v=11",
@@ -274,8 +277,7 @@ const SHELL = [
   "/principal-dashboard.js?v=45",
   "/principal-dashboard.js?v=46",
   "/principal-dashboard.js?v=47",
-  "/principal-trusted-campus.js?v=4",
-  "/principal-trusted-campus.js?v=5",
+  "/principal-trusted-campus.js?v=6",
   "/campus-location-ui.css?v=1",
   "/principal-dashboard.css?v=18",
   "/principal-dashboard.css?v=23",
@@ -355,7 +357,7 @@ self.addEventListener("message", event => {
       .filter(u => {
         if (typeof u !== "string" || !u.startsWith("/") || u.startsWith("//") || u.startsWith("/api/")) return false;
         const cleanPath = u.split("?")[0].split("#")[0];
-        if (cleanPath.endsWith(".html") && !ALLOWED_WARM_HTML.has(cleanPath)) return false;
+        if (cleanPath.endsWith(".html") && (!ALLOWED_WARM_HTML.has(cleanPath) || /[?#]/.test(u))) return false;
         return true;
       })
       .slice(0, 260);
@@ -625,9 +627,9 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  // Authenticated utility pages are never served from the offline shell cache.
+  // Other authenticated utility pages have no verified offline workflow.
   if (["/class-qr-monitor.html", "/school-memos.html", "/admin-sdo-coordination.html",
-       "/force-password-change.html", "/attendance-pin.html", "/class-qr-checkin.html", "/staff-lunch-checkin.html", "/leave-form6.html"].includes(url.pathname)) {
+       "/force-password-change.html", "/attendance-pin.html", "/leave-form6.html"].includes(url.pathname)) {
     event.respondWith((async () => {
       const controller = request.mode === "navigate" && typeof AbortController === "function" ? new AbortController() : null;
       const timer = controller && typeof setTimeout === "function" ? setTimeout(() => controller.abort(), 4500) : null;
@@ -645,7 +647,7 @@ self.addEventListener("fetch", event => {
 
   // Authentication scripts must never remain stale across releases or domain changes.
   // They need the deployed code online, with cached copies available only offline.
-  if (['/session-guard.js','/offline-inline.js','/offline-account-guard.js','/offline-dashboard-policy.js','/offline-lease-crypto.js','/offline-authorization-store.js','/offline-snapshot-store.js','/offline-provisioning.js','/offline-lifecycle.js','/offline-qr-client.js','/offline-dashboard-runtime.js','/attendigo-install.js','/portal-login.js', '/login-routing.js', '/student-portal.js', '/student-qr-scanner.js', '/student-qr-offline.js', '/student-qr-offline-page.js'].includes(url.pathname)) {
+  if (['/session-guard.js','/offline-inline.js','/offline-account-guard.js','/offline-dashboard-policy.js','/offline-lease-crypto.js','/offline-authorization-store.js','/offline-snapshot-store.js','/offline-provisioning.js','/offline-lifecycle.js','/offline-qr-client.js','/offline-dashboard-runtime.js','/attendigo-install.js','/portal-login.js', '/login-routing.js', '/student-portal.js', '/student-qr-scanner.js', '/student-qr-offline.js', '/student-qr-offline-page.js', '/staff-lunch-checkin.js'].includes(url.pathname)) {
     event.respondWith((async () => {
       try {
         const fresh = await fetch(request, { cache: 'no-store' });

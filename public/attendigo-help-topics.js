@@ -567,9 +567,9 @@
     ],
     "steps": [
       "Check the connection status and any warning shown by Attendigo.",
-      "Open Attendance Sync Center and check This device for waiting, review or confirmed work.",
-      "Use Refresh status to check the connection. When connected, use Sync this device to send pending work and check the acknowledgement.",
-      "Record the exact error message and the affected menu, then report it to your School Admin or support."
+      "Open Attendance Sync Center and check This device for waiting, review or confirmed work. Saved on this device means storage succeeded; it does not mean the school has confirmed attendance.",
+      "Use Refresh status to check the connection. Reconnect with the same school account and use Sync this device, then check the acknowledgment and any review reason. Keep saved browser data while work is pending.",
+      "If a QR opens a sign-in page while your portal is already signed in, return to that same browser or installed app and use its scanner. Record a persistent error and the affected menu for your School Admin or support."
     ],
     "note": "Do not paste learner records, passwords or private QR tokens into the help chat."
   },
@@ -691,15 +691,15 @@
   ],
   "nav": "teacherLunchQrNav",
   "keywords": [
-    "lunch qr",
     "present lunch qr",
     "generate lunch qr",
     "lunch qr presenter"
   ],
   "steps": [
     "Open My lunch QR. The presenter workspace is available only when authorized.",
-    "Select the correct DTR entry, AM Out or PM In. Check your assignment and status.",
-    "When authorized, use Generate secure QR. Staff scan from their own signed-in phones; the displayed QR is not the presenter's own attendance."
+    "While connected, select the correct DTR entry, AM Out or PM In. Check your assignment and status; generating or refreshing a presenter QR requires the school server.",
+    "When authorized, use Generate secure QR. Other staff open My Attendance → Scan lunch QR in their own signed-in Attendigo. Displaying the code does not record the presenter's attendance.",
+    "A prepared staff device can save a previously issued QR during a connection loss for independent review. Staff must check the result after reconnection; a saved offline scan is not a verified DTR entry."
   ],
   "note": "Only assigned presenters may display codes. The guide does not generate, copy or expose QR tokens."
 },
@@ -721,7 +721,7 @@
   "steps": [
     "Open My lunch QR and find My lunch attendance.",
     "Review the status and your authorized AM Out or PM In action. Your device location and presenter authorization are checked.",
-    "Use Record My Lunch Out or Record My Lunch In yourself when eligible. Check the displayed result."
+    "While connected, use Record My Lunch Out or Record My Lunch In yourself when eligible. Check the displayed result. If the server cannot confirm it, check your attendance before trying again or ask the Gatekeeper."
   ],
   "note": "The guide never records punches or bypasses location validation."
 }
@@ -791,7 +791,7 @@
         ['ascNetwork', 'Server connection', 'Check whether this device can reach the school server and review its offline readiness.'],
         ['ascRefresh', 'Refresh status', 'Use Refresh status to check for a current server response.'],
         ['ascQueueList', 'This device', 'Check which records are waiting or need review. Compare with your existing attendance before retrying a scan.'],
-        ['ascSyncNow', 'Sync this device', 'When connected, send pending records yourself, then check the server acknowledgement and any review items.']
+        ['ascSyncNow', 'Sync this device', 'Reconnect with the same school account and send pending records yourself. Check the server acknowledgment and review reason; a Lunch QR receipt still requires independent attendance review.']
       ]
     },
     {
@@ -988,7 +988,7 @@
       "steps": [
         "Open Class Attendance for your assigned subject or advisory section.",
         "Choose the class and date. Record one verified status per learner. Accepted class QR check-ins fill unmarked cells; learners scan the teacher’s class QR, not the other way around.",
-        "Review synchronization, open Class Record to save or queue marks, and finalize only after all learners are accounted for.",
+        "Review synchronization, open Class Record to save or queue marks, and finalize only after all learners are accounted for. A learner scan saved offline stays pending until the school server accepts it; a review item needs the teacher's attention.",
         "Verify server-confirmed finalization; a queued sign-off is not official. Reopen only for authorized corrections."
       ],
       "anchors": [
@@ -1043,9 +1043,10 @@
       "id": "gatekeeper-scan",
       "steps": [
         "Open Gate scanner with your authorized Gatekeeper account.",
-        "Select the badge type, scan, and verify the registered identity and photograph before confirming.",
-        "Check the recorded event and sync status. A pending offline observation is not a confirmed DTR entry.",
-        "If the result is uncertain, use the review workflow instead of repeating a scan."
+        "Select the badge type, scan one badge at a time, and verify the registered identity and photograph before confirming.",
+        "Prepare this same device while connected before an outage. Offline scans need current prepared access and saved identity evidence. Confirm the available movement or save for review; wait for the device to report that storage succeeded.",
+        "Reconnect with the same Gatekeeper account and check the server result. A pending offline observation or movement is not a confirmed DTR entry; the dedicated offline scanner sends observations for authorized review.",
+        "If a server response is lost, keep the scan open and retry its existing confirmation after reconnecting. If pending scans cannot be read, reopen the scanner and keep saved browser data; do not guess the next movement."
       ],
       "anchors": [
         [
@@ -1056,7 +1057,7 @@
         [
           "studentScannerPanel",
           "Verify the badge",
-          "Select the badge type and verify the identity and registered photo before confirming. Check the actual result."
+          "Select the badge type and verify the identity and registered photo before confirming. Offline, use the prepared evidence and read the saved or review result. A storage error means the scan has not been saved."
         ]
       ]
     },
@@ -1365,6 +1366,11 @@
     },
     {
       "id": "lunch-qr-presenter",
+      "steps": [
+        "Open My lunch QR and review your current presenter assignment.",
+        "While connected, choose AM Out or PM In and generate the secure QR yourself. New presenter codes require the school server and location checks.",
+        "Other staff use My Attendance → Scan lunch QR in their signed-in Attendigo. A prepared device may save an already issued QR offline for independent review; displaying a code does not record your own attendance."
+      ],
       "anchors": [
         [
           "staffLunchPresenterSlot",
@@ -1374,23 +1380,47 @@
         [
           "staffLunchIssueQr",
           "Generate secure QR",
-          "Generate it yourself only when eligible. Other staff scan using their own signed-in accounts; this is not your own punch."
+          "While connected, generate it yourself only when eligible. Other staff scan in My Attendance using their own signed-in accounts; this does not record your own punch."
         ]
       ]
     },
     {
       "id": "lunch-self",
+      "steps": [
+        "Open My lunch QR and find My lunch attendance.",
+        "While connected, confirm your own authorized AM Out or PM In action. Your location and presenter authorization are checked.",
+        "Read the result and check My Attendance if confirmation is uncertain. Do not record both entries at once or treat a saved offline scan as a verified DTR entry."
+      ],
       "anchors": [
         [
           "staffLunchSelfOut",
           "Record My Lunch Out",
-          "Confirm your own AM Out only when eligible."
+          "While connected, confirm your own AM Out only when eligible."
         ],
         [
           "staffLunchSelfIn",
           "Record My Lunch In",
-          "Confirm your own PM In only when eligible. Verify the recorded result; do not record both events at once."
+          "While connected, confirm your own PM In only when eligible. Verify the recorded result; do not record both events at once."
         ]
+      ]
+    },
+    {
+      "id": "lunch-qr-scan",
+      "title": "Scan and synchronize your staff Lunch QR",
+      "roles": ["TEACHER", "DEPARTMENT_HEAD", "SCHOOL_ADMIN"],
+      "nav": "myGateAttendanceNav",
+      "keywords": ["lunch qr", "scan lunch qr", "lunch qr scanner", "lunch qr asks sign in", "lunch sign in again", "offline lunch scan", "save lunch qr", "confirm lunch attendance"],
+      "steps": [
+        "Open My Attendance (School Admin: Personal Attendance & DTR) and find Scan lunch QR in the same browser or installed Attendigo where you are signed in.",
+        "Use Open lunch scanner for your department presenter's current code. If your phone camera opened a separate sign-in page, copy that QR link, return here, and use the paste-link option.",
+        "Check your displayed staff account and confirm your own attendance. Read whether the server verified the DTR entry or sent the scan for review.",
+        "During an outage, a previously prepared device may offer Save this scan on my device for review. Wait for Saved on this device; a storage error means nothing was saved. Keep the page open to retry, or ask the Gatekeeper.",
+        "Reconnect using the same staff account and check My Attendance. The saved QR and capture time are checked by the server; an offline Lunch QR still needs independent review before it can become a verified DTR entry."
+      ],
+      "anchors": [
+        ["staffLunchScannerCard", "Scan lunch QR", "Stay in your signed-in Attendigo. For a QR opened in another camera browser, use this card's paste-link option."],
+        ["staffLunchScannerOpen", "Open lunch scanner", "Allow camera access and scan your department's current Lunch QR yourself. You will confirm your own attendance on the next page."],
+        ["staffLunchScannerStatus", "Scan status", "Read the status before continuing. Prepared offline captures are saved for independent review; they do not confirm a DTR entry."]
       ]
     },
     {
@@ -1409,11 +1439,17 @@
         "pending check in"
       ],
       "start": "Start at Class Check-in with your signed-in student account.",
+      "steps": [
+        "Open Class Check-in inside the Student Portal you are already signed into, then scan or paste the teacher's current class QR.",
+        "Check the class and confirm your own attendance. If a QR opened a separate page, use Open Student Portal to continue; after sign-in the same class QR resumes when it is still valid.",
+        "Prepare the same device while connected before relying on offline scanning. A scan saved offline remains pending confirmation; an expired or denied QR may need a fresh code or teacher review.",
+        "Reconnect with the same student account and synchronize. Read Pending confirmation, Needs teacher review or the confirmed result; a device save or an empty scanner does not prove attendance was accepted."
+      ],
       "anchors": [
         [
           "studentScanQr",
           "Scan teacher’s QR",
-          "Scan the current QR displayed by your assigned teacher."
+          "Scan the current QR displayed by your assigned teacher inside this signed-in Student Portal. You can paste the QR if the camera is unavailable."
         ],
         [
           "studentQrConfirm",
@@ -1423,7 +1459,7 @@
         [
           "studentQrQueueStatus",
           "Sync status",
-          "An offline check-in remains pending until accepted by the server."
+          "Saved ordinary and signed offline scans appear here. Pending confirmation awaits the server; Needs teacher review requires the teacher's attention."
         ],
         [
           "studentQrSync",

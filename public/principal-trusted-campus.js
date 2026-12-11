@@ -66,11 +66,19 @@
  if(!panel||!list||!status||!refreshButton)return;
  const base='/api/staff-attendance/lunch';
  async function request(path,body){const r=await fetch(base+path,{credentials:'same-origin',cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.error||'Request failed.');return data;}
+ function reviewTime(value){
+  const date=value?new Date(value):null;
+  return date&&Number.isFinite(date.getTime())?new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(date):'Unavailable';
+ }
  let busy=false;
  async function refresh(){
   if(busy)return;refreshButton.disabled=true;status.textContent='Loading pending Department Head scans…';
   try{const d=await request('/pending');list.replaceChildren();status.textContent=d.items?.length?'Review requires independent evidence.':'No pending Department Head lunch scans in the displayed period.';
    for(const item of d.items||[]){const row=document.createElement('div');row.className='surface';const label=document.createElement('p');label.textContent=item.teacherName+' · '+item.schoolDate+' · '+item.slot;row.append(label);
+    const timing=document.createElement('p');
+    timing.textContent=(item.deviceCaptureAt?'Captured offline: ':'Scan time: ')+reviewTime(item.deviceCaptureAt||item.occurredAt)+' · Server received: '+reviewTime(item.receivedAt);
+    row.append(timing);
+    if(item.notes){const notes=document.createElement('p');notes.textContent=item.notes;row.append(notes);}
     for(const decision of ['VERIFY','REJECT']){const b=document.createElement('button');b.type='button';b.className='quiet-button';b.textContent=decision==='VERIFY'?'Verify scan':'Reject scan';b.addEventListener('click',async()=>{
       if(busy||!window.AppDialog?.prompt)return;busy=true;refreshButton.disabled=true;
       try{const note=await window.AppDialog.prompt('Record independent evidence and the reason for your decision. Never verify without evidence.','',{title:'Review Department Head lunch scan',inputType:'textarea',required:true,maxLength:500,confirmText:decision==='VERIFY'?'Verify':'Reject',validate:v=>v.trim().length>=10||'Enter at least 10 characters.'});

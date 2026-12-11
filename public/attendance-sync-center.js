@@ -11,6 +11,7 @@
     REGISTER_SIGNOFF: 'Register sign-off',
     GATE_OBSERVATION: 'Gate observation',
     STUDENT_OFFLINE_QR: 'Student class QR',
+    LUNCH_OFFLINE_QR: 'Lunch scan for review',
     JHS_ECR_ACTIVITY: 'E-Class Record draft (not submitted)'
   };
   const statusNames = { PENDING: 'Waiting to synchronize', REVIEW: 'Needs authorized review' };

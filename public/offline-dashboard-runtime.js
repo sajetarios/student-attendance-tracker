@@ -73,6 +73,55 @@
     return val ? String(val).slice(0, 5) : null;
   }
 
+  // The lease store establishes this offset from the school server when the
+  // device is authorized. It is still device-observed time, never a server punch.
+  async function verifiedCaptureTime(claims) {
+    const capturedAtDevice = await window.AttendigoOfflineAuthorizationStore?.captureTimestamp?.(claims.role);
+    const now = Date.parse(capturedAtDevice);
+    if (!Number.isSafeInteger(now) || now < Number(claims.issuedAt) || now >= Number(claims.expiresAt)) {
+      throw Error('Offline authorization is unavailable or expired. Reconnect to refresh this device before recording new scans.');
+    }
+    return { capturedAtDevice, now };
+  }
+
+  async function watchLeaseExpiry(claims, mount, lockedPanel) {
+    let timer = null;
+    let checking = null;
+    const lock = () => {
+      clearTimeout(timer);
+      mount.hidden = true;
+      mount.replaceChildren();
+      if (lockedPanel) {
+        lockedPanel.hidden = false;
+        const statusNode = lockedPanel.querySelector('[role="status"]');
+        if (statusNode) statusNode.textContent = 'Offline authorization is unavailable or expired. Reconnect to continue. Saved attendance remains safely stored on this device.';
+      }
+    };
+    const revalidate = () => {
+      if (checking) return checking;
+      clearTimeout(timer);
+      checking = (async () => {
+        const live = await window.AttendigoOfflineAuthorizationStore?.authorize?.(claims.role);
+        const scopeFields = ['role', 'schoolId', 'accountId', 'departmentId', 'device', 'epoch'];
+        if (!live || scopeFields.some(field => (live[field] ?? null) !== (claims[field] ?? null))) {
+          throw Error('Offline authorization changed.');
+        }
+        const { now } = await verifiedCaptureTime(claims);
+        // Bound the existing view by its original signed expiry; a renewed
+        // lease must not silently extend this view's claims or cached snapshot.
+        const remainingMs = Number(claims.expiresAt) - now;
+        if (!Number.isFinite(remainingMs) || remainingMs <= 0) throw Error('Offline authorization expired.');
+        timer = setTimeout(revalidate, Math.min(remainingMs + 1, 24 * 60 * 60 * 1000));
+        timer?.unref?.();
+      })().catch(lock).finally(() => { checking = null; });
+      return checking;
+    };
+    await revalidate();
+    window.addEventListener('pagehide', () => clearTimeout(timer));
+    window.addEventListener('pageshow', revalidate);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) return revalidate(); });
+  }
+
   // Preventive client-side schedule validation mirroring attendance-schedule-policy.js,
   // plus stale-schedule and expired-authorization checks.
   function evaluatePeriodPolicy(period, snapshotData, finalizedSet, claims, nowMs = Date.now()) {
@@ -453,6 +502,7 @@
     if (type === 'REGISTER_SIGNOFF') return 'Finalize Attendance';
     if (type === 'GATE_OBSERVATION') return 'Gate Observation';
     if (type === 'STUDENT_OFFLINE_QR') return 'Class QR Check-in';
+    if (type === 'LUNCH_OFFLINE_QR') return 'Lunch scan for review';
     return 'QR Scan';
   }
 
@@ -708,10 +758,6 @@
     const recordBtn = el('button', {
       type: 'button', className: 'ow-btn', textContent: 'Record gate observation',
       onClick: async () => {
-        if (claims?.expiresAt && Date.now() >= Number(claims.expiresAt)) {
-          feedback.textContent = 'Offline authorization has expired. Reconnect before recording new observations.';
-          return;
-        }
         const raw = input.value.trim();
         if (!QR_BADGE.test(raw)) {
           feedback.textContent = 'Enter a valid JHS:<uuid> or TCH:<uuid> Attendigo badge. Nothing saved.';
@@ -720,7 +766,7 @@
         recordBtn.disabled = true;
         try {
           const eventId = crypto.randomUUID();
-          const capturedAtDevice = new Date().toISOString();
+          const { capturedAtDevice } = await verifiedCaptureTime(claims);
           await window.AttendigoOffline.enqueueForVerifiedClaims(claims, {
             type: 'GATE_OBSERVATION',
             operationId: eventId,
@@ -754,10 +800,11 @@
     );
   }
 
-  function renderTeacherWorkspace(container, claims, snapshot, refreshQueue, getPendingState) {
+  function renderTeacherWorkspace(container, claims, snapshot, refreshQueue, getPendingState, clockOffsetMs) {
     const snapshotData = snapshot?.data || {};
     const teacher = snapshotData.teacher;
-    const serverDate = snapshotData.serverDate || todayManilaIso();
+    const policyNow = () => Date.now() + clockOffsetMs;
+    const serverDate = snapshotData.serverDate || todayManilaIso(policyNow());
     if (!teacher || !teacher.periods?.length) {
       container.append(el('section', { className: 'ow-card' },
         el('h2', { textContent: 'Class Attendance' }),
@@ -773,7 +820,7 @@
 
     const evaluatedPeriods = teacher.periods.map(p => ({
       period: p,
-      policy: evaluatePeriodPolicy(p, snapshotData, finalizedSet, claims)
+      policy: evaluatePeriodPolicy(p, snapshotData, finalizedSet, claims, policyNow())
     }));
     const scheduledTodayCount = evaluatedPeriods.filter(x => x.policy.eligible).length;
     const grantCount = Object.keys(teacher.offlineQrGrants || {}).length;
@@ -914,7 +961,7 @@
       const period = teacher.periods.find(p => p.periodId === select.value) || teacher.periods[0];
       if (!period) return;
       currentPeriod = period;
-      currentPolicy = evaluatePeriodPolicy(period, snapshotData, finalizedSet, claims);
+      currentPolicy = evaluatePeriodPolicy(period, snapshotData, finalizedSet, claims, policyNow());
       const pendingMarks = getPendingMarksForPeriod(period.periodId);
 
       const bannerClass = !currentPolicy.eligible
@@ -1010,13 +1057,17 @@
         const issueBtn = el('button', {
           type: 'button', className: 'ow-btn-secondary ow-btn-sm', textContent: 'Generate signed offline class QR',
           onClick: async () => {
+            if (issueBtn.disabled) return;
+            issueBtn.disabled = true;
+            tokenDisplay.value = '';
             try {
-              const livePolicy = evaluatePeriodPolicy(period, snapshotData, finalizedSet, claims);
+              const { now } = await verifiedCaptureTime(claims);
+              clockOffsetMs = now - Date.now();
+              const livePolicy = evaluatePeriodPolicy(period, snapshotData, finalizedSet, claims, now);
               if (!livePolicy.eligible) {
                 feedback.textContent = livePolicy.reason;
                 return;
               }
-              const now = Date.now();
               if (Number.isFinite(startsAtMs) && now < startsAtMs) {
                 feedback.textContent = `Class QR opens at ${formatManilaTime(startsAtMs)} according to today’s schedule.`;
                 return;
@@ -1028,12 +1079,15 @@
               const signed = await window.AttendigoOfflineQrClient.signOfflineClassQrToken({
                 grantPayload: grant.payload,
                 grantSignature: grant.signature,
-                signBytes: bytes => window.AttendigoOfflineAuthorizationStore.signWithDeviceKey('TEACHER', bytes)
+                now,
+                signBytes: bytes => window.AttendigoOfflineAuthorizationStore.signWithDeviceKey('TEACHER', bytes, claims)
               });
               tokenDisplay.value = signed.raw;
               feedback.textContent = `Signed offline class QR generated (valid until ${formatManila(new Date(signed.claims.expiresAt).toISOString())}).`;
             } catch (err) {
               feedback.textContent = err.message || 'Unable to sign offline class QR.';
+            } finally {
+              issueBtn.disabled = false;
             }
           }
         });
@@ -1091,7 +1145,7 @@
 
     saveMarksBtn.addEventListener('click', async () => {
       if (!currentPeriod) return;
-      const livePolicy = evaluatePeriodPolicy(currentPeriod, snapshotData, finalizedSet, claims);
+      const livePolicy = evaluatePeriodPolicy(currentPeriod, snapshotData, finalizedSet, claims, policyNow());
       if (!livePolicy.eligible) {
         feedback.textContent = livePolicy.reason;
         renderSelectedClass();
@@ -1116,7 +1170,7 @@
 
     finalizeBtn.addEventListener('click', async () => {
       if (!currentPeriod) return;
-      const livePolicy = evaluatePeriodPolicy(currentPeriod, snapshotData, finalizedSet, claims);
+      const livePolicy = evaluatePeriodPolicy(currentPeriod, snapshotData, finalizedSet, claims, policyNow());
       if (!livePolicy.eligible) {
         feedback.textContent = livePolicy.reason;
         renderSelectedClass();
@@ -1212,10 +1266,7 @@
     const scanBtn = el('button', {
       type: 'button', className: 'ow-btn', textContent: 'Verify & Save for Later',
       onClick: async () => {
-        if (claims?.expiresAt && Date.now() >= Number(claims.expiresAt)) {
-          feedback.textContent = 'Offline authorization has expired. Reconnect before scanning offline class QR codes.';
-          return;
-        }
+        if (scanBtn.disabled) return;
         const raw = qrInput.value.trim();
         if (!student.offlineQrIssuerPublicKey) {
           feedback.textContent = 'Offline QR verification key is not present in this snapshot. Reconnect to refresh the verified snapshot.';
@@ -1223,13 +1274,15 @@
         }
         scanBtn.disabled = true;
         try {
+          const { capturedAtDevice, now } = await verifiedCaptureTime(claims);
           const check = await window.AttendigoOfflineQrClient.verifyOfflineClassQr({
             raw,
             trustedIssuer: student.offlineQrIssuerPublicKey,
             expectedSchoolId: claims.schoolId,
             expectedGradeLevel: profile.gradeLevel,
             expectedSection: profile.section,
-            seenNonces
+            seenNonces,
+            now
           });
           if (!check.valid) {
             feedback.textContent = 'Rejected locally: ' + check.reason;
@@ -1244,7 +1297,7 @@
               grantSignature: check.grantSignature,
               tokenPayload: check.tokenPayload,
               tokenSignature: check.tokenSignature,
-              capturedAtDevice: new Date().toISOString(),
+              capturedAtDevice,
               expectedStudentAccountId: claims.accountId,
               expectedSchoolId: claims.schoolId
             }
@@ -1386,6 +1439,16 @@
     }
 
     const { claims } = auth;
+    let clockOffsetMs;
+    try {
+      const capture = await verifiedCaptureTime(claims);
+      clockOffsetMs = capture.now - Date.now();
+    } catch {
+      mount.hidden = true;
+      mount.replaceChildren();
+      if (lockedPanel) lockedPanel.hidden = false;
+      return;
+    }
     if (auth.route && window.location.pathname !== auth.route) {
       // Stay in the already-loaded public shell. Do not issue another navigation
       // or carry query parameters from the login URL into the role dashboard.
@@ -1572,7 +1635,7 @@
     await refreshQueue();
 
     if (claims.role === 'GATE_KEEPER') renderGatekeeperWorkspace(mainWorkspacePanel, claims, snapshot, refreshQueue);
-    else if (claims.role === 'TEACHER') teacherApi = renderTeacherWorkspace(mainWorkspacePanel, claims, snapshot, refreshQueue, () => pendingState);
+    else if (claims.role === 'TEACHER') teacherApi = renderTeacherWorkspace(mainWorkspacePanel, claims, snapshot, refreshQueue, () => pendingState, clockOffsetMs);
     else if (claims.role === 'STUDENT') renderStudentWorkspace(mainWorkspacePanel, claims, snapshot, refreshQueue);
     else renderReadOnlyWorkspace(mainWorkspacePanel, claims, snapshot);
 
@@ -1584,21 +1647,7 @@
     const mainEl = root.querySelector('main.workspace');
     if (mainEl?.classList) mainEl.classList.add('has-bottom-nav');
 
-    const remainingMs = Number(claims.expiresAt) - Date.now();
-    if (Number.isFinite(remainingMs) && remainingMs > 0 && remainingMs < 24 * 60 * 60 * 1000) {
-      const leaseTimer = setTimeout(() => {
-        try {
-          mount.hidden = true;
-          mount.replaceChildren();
-          if (lockedPanel) {
-            lockedPanel.hidden = false;
-            const statusNode = lockedPanel.querySelector('[role="status"]');
-            if (statusNode) statusNode.textContent = 'Offline authorization window expired. Reconnect and sign in to continue. Saved attendance remains safely stored on this device.';
-          }
-        } catch {}
-      }, remainingMs + 1000);
-      leaseTimer?.unref?.();
-    }
+    await watchLeaseExpiry(claims, mount, lockedPanel);
 
     let reconnectInFlight = false;
     let reconnectFailures = 0;

@@ -48,7 +48,7 @@ function registerStudentRoutes(app, pool, auth) {
   app.get('/api/student/attendance', authenticateSchoolClient, requireStudent, requireStudentPasswordChanged, async (req, res) => {
     try {
       const result = await pool.query(
-        `SELECT e.event_id AS "eventId", e.school_date AS "schoolDate",
+        `SELECT e.event_id AS "eventId", e.school_date::text AS "schoolDate",
                 e.attendance_scope AS scope, e.event_type AS "eventType",
                 e.occurred_at_device AS "occurredAt", e.late, e.sync_status AS "syncStatus",
                 p.period_name AS "periodName", p.subject_name AS "subjectName",

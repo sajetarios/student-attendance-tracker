@@ -11,6 +11,13 @@ const QR=/^(JHS|TCH):([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}
 let data=null,secretKey=null,salt=null,scanner=null,active=false,syncing=false,lastScan='',lastScanAt=0;
 let writes=Promise.resolve();
 let queueBusy=false,storedDoc=null,recoveryBusy=false;
+let queueMutations=Promise.resolve(),queuedMutations=0;
+function serializeQueueMutation(action){
+ queuedMutations++;queueBusy=true;view();
+ const result=queueMutations.catch(()=>{}).then(action);
+ queueMutations=result;
+ return result.finally(()=>{queuedMutations--;queueBusy=queuedMutations>0;view();});
+}
 const sameDoc=(a,b)=>!a&&!b||!!a&&!!b&&a.id===b.id&&a.salt===b.salt&&a.iv===b.iv&&a.ciphertext===b.ciphertext;
 const notice=(id,value,error=false)=>{
  const el=$(id);el.textContent=value;
@@ -72,7 +79,7 @@ function view(){
  $('forgotReset').hidden=unlocked;
  $('forgotReset').disabled=unlocked||recoveryBusy||!online();
  $('scanPanel').hidden=!unlocked;$('syncPanel').hidden=!unlocked;
- $('lock').disabled=!unlocked||recoveryBusy;$('unlock').disabled=unlocked||recoveryBusy;
+ $('lock').disabled=!unlocked||recoveryBusy||queueBusy||syncing;$('unlock').disabled=unlocked||recoveryBusy;
  $('prepare').disabled=unlocked;
  if(!unlocked)return;
  $('preparedScope').textContent='Authorized device profile: '+data.scope.role+
@@ -142,7 +149,7 @@ async function registerShell(){
  // The service worker installs all public offline dependencies atomically.
  // Check the active release cache, rather than creating an obsolete cache that
  // the next service-worker activation will delete.
- const assets=['/gate-offline.html','/gate-offline.js?v=10','/offline-account-guard.js?v=2','/vendor/html5-qrcode.min.js','/app-dialog.js?v=1','/app-dialog.css?v=2','/offline-welcome.html'];
+ const assets=['/gate-offline.html','/gate-offline.js?v=11','/offline-account-guard.js?v=2','/vendor/html5-qrcode.min.js','/app-dialog.js?v=1','/app-dialog.css?v=2','/offline-welcome.html'];
  for(const cacheName of (await caches.keys()).filter(name=>name===activeRelease)){
   const results=await Promise.all(assets.map(asset=>caches.match(asset,{cacheName})));
   if(results.every(response=>response?.ok))return;
@@ -186,9 +193,13 @@ async function renew(){
  const identity=await api('/api/gate/offline/prepare');
  if(identity.schoolId!==data.scope.schoolId||identity.userId!==data.scope.userId||identity.role!=='GATE_KEEPER')
   throw Error('Different account: original Gatekeeper must reauthorize this device.');
- const previous=data.scope.validUntil;
- data.scope.validUntil=identity.validUntil;
- try{await save();}catch(error){data.scope.validUntil=previous;throw error;}
+ const profile=data;
+ await serializeQueueMutation(async()=>{
+  if(data!==profile)throw Error('Device was locked or account changed. Unlock and renew again.');
+  const previous=profile.scope.validUntil;
+  profile.scope.validUntil=identity.validUntil;
+  try{await save();}catch(error){profile.scope.validUntil=previous;throw error;}
+ });
  const resumable=guard.markGatePrepared?.(identity);
  $('scanResult').textContent=resumable?'Offline reopen ready until '+new Date(guard.gateResumeUntil()).toLocaleString()+'. Existing encrypted scans are preserved.':'Authorized, but offline reopen is not confirmed. Keep this page open and reconnect to renew.';
  view();
@@ -243,26 +254,31 @@ async function lock(){
 }
 async function receive(text){
  if(recoveryBusy)return;
+ const profile=data,capturedAt=Date.now();
+ return serializeQueueMutation(async()=>{
+ if(data!==profile)throw Error('Device was locked or account changed before this scan could be saved.');
  if(!matchesGate(data?.scope)){await lock();return;}
  if(!data||Date.now()>Date.parse(data.scope.validUntil)){notice('scanResult','Offline authorization expired. Reconnect and renew by preparing a device again after securely syncing existing scans.',true);await stop();return;}
  const raw=String(text||'').trim(),match=QR.exec(raw);
  if(!match){notice('scanResult','Not a valid JHS or TCH Attendigo QR. Nothing saved.',true);return;}
- const now=Date.now();
+ const now=capturedAt;
  if(raw===lastScan&&now-lastScanAt<12000)return; // Repeated camera frames must not create duplicate events.
  if(data.events.length>=2000){notice('scanResult','Device limit reached. Reconnect and synchronize before scanning more.',true);await stop();return;}
- lastScan=raw;lastScanAt=now;
  const practice=$('testMode').checked;
  const item={eventId:crypto.randomUUID(),qr:match[1].toUpperCase()+':'+match[2].toLowerCase(),
   capturedAtDevice:new Date(now).toISOString(),...(practice?{practice:true}:{})};
  data.events.push(item);
  try{
   await save();
+  lastScan=raw;lastScanAt=now;
   notice('scanResult',(practice?'PRACTICE: ':'')+(match[1].toUpperCase()==='TCH'?'Staff':'Learner')+
     ' QR captured and encrypted locally. NOT official attendance.');
   view();
  }catch(error){
-  data.events.pop();notice('scanResult','Device storage failed. This scan was not saved: '+error.message,true);view();
+  profile.events=profile.events.filter(event=>event.eventId!==item.eventId);
+  notice('scanResult','Device storage failed. This scan was not saved: '+error.message,true);view();
  }
+ });
 }
 async function start(){
  if(!matchesGate(data?.scope))throw Error('Verified Gatekeeper account required.');
@@ -286,11 +302,13 @@ async function sync(){
  if(!online())throw Error('Connect to Wi-Fi or mobile data to synchronize.');
  if(syncing||queueBusy||recoveryBusy)return;
  syncing=true;$('sync').disabled=true;
+ const profile=data;
  try{
   const identity=await api('/api/gate/offline/prepare');
+  if(data!==profile)throw Error('Device was locked or account changed. Pending encrypted scans were retained.');
   if(identity.schoolId!==data.scope.schoolId||identity.userId!==data.scope.userId||identity.role!=='GATE_KEEPER')
    throw Error('Different signed-in school or Gatekeeper. Sign into the exact original account. No scans were uploaded.');
-  while(data.events.some(item=>item.practice!==true)){
+  while(data===profile&&data.events.some(item=>item.practice!==true)){
    const batch=data.events.filter(item=>item.practice!==true).slice(0,50);
    const response=await api('/api/gate/offline/reconcile',{
     method:'POST',body:JSON.stringify({events:batch})});
@@ -301,8 +319,12 @@ async function sync(){
      .map(x=>x.eventId));
    if(acknowledgments.size!==batch.length||batch.some(x=>!acknowledgments.has(x.eventId)))
     throw Error('Not all observations were acknowledged. Unconfirmed device copies are retained.');
-   data.events=data.events.filter(x=>!acknowledgments.has(x.eventId));
-   await save();
+   await serializeQueueMutation(async()=>{
+    if(data!==profile)throw Error('Device was locked or account changed. Pending encrypted scans were retained.');
+    const originalEvents=profile.events;
+    profile.events=originalEvents.filter(x=>!acknowledgments.has(x.eventId));
+    try{await save();}catch(error){profile.events=originalEvents;throw error;}
+   });
    $('syncResult').textContent=acknowledgments.size+
      ' observations transferred to school review. Practice observations were NOT transferred. NONE recorded as official attendance.';
    view();
@@ -318,14 +340,15 @@ async function discardEvents(ids,description){
  if(!await window.AppDialog.confirm('Permanently discard '+matching.length+' '+description+(matching.length===1?'':'s')+
    ' from this device? This cannot be undone and will not change school attendance or already synchronized records.',{title:'Discard offline observations',confirmText:'Discard',variant:'danger'}))return;
  if(syncing||queueBusy||active)throw Error('Stop scanning or synchronization before discarding observations.');
- queueBusy=true;view();
- try{
-  const originalEvents=data.events;
-  data.events=originalEvents.filter(event=>!selected.has(event.eventId));
-  try{await save();}catch(error){data.events=originalEvents;throw error;}
+ const profile=data;
+ await serializeQueueMutation(async()=>{
+  if(data!==profile)throw Error('Device was locked or account changed. No scans were discarded.');
+  const originalEvents=profile.events;
+  profile.events=originalEvents.filter(event=>!selected.has(event.eventId));
+  try{await save();}catch(error){profile.events=originalEvents;throw error;}
   $('syncResult').textContent=matching.length+' local '+description+(matching.length===1?'':'s')+
     ' discarded. School attendance records were not changed.';
- }finally{queueBusy=false;view();}
+ });
 }
 async function discardSelected(practice){
  if(!data)return;

@@ -148,7 +148,7 @@ const WORKFLOW_CONTRACTS={
     files: ['public/portal.js','account-routes.js','public/portal-login.js','school-admin-recovery-routes.js'], dynamic: {}
   },
   'technical': {
-    files: ['public/attendance-sync-center.js','public/offline-lifecycle.js','offline-sync-routes.js'],
+    files: ['public/attendance-sync-center.js','public/offline-lifecycle.js','public/offline-attendance.js','public/offline-authorization-store.js','offline-sync-routes.js'],
     dynamic: {
       attendanceSyncDialog: 'public/attendance-sync-center.js',
       ascClose: 'public/attendance-sync-center.js',
@@ -288,6 +288,10 @@ const WORKFLOW_CONTRACTS={
   "gatekeeper-scan": {
     "files": [
       "public/portal.js",
+      "public/gate-offline.js",
+      "public/gate-offline.html",
+      "public/offline-authorization-store.js",
+      "public/offline-attendance.js",
       "staff-gate-dtr-routes.js",
       "gate-offline-routes.js",
       "offline-sync-routes.js"
@@ -405,10 +409,28 @@ const WORKFLOW_CONTRACTS={
     ],
     "dynamic": {}
   },
+  "lunch-qr-scan": {
+    "files": [
+      "public/staff-lunch-ui.js",
+      "public/staff-lunch-checkin.js",
+      "public/staff-lunch-checkin.html",
+      "public/offline-authorization-store.js",
+      "public/offline-attendance.js",
+      "staff-lunch-routes.js",
+      "staff-lunch-redemption.js",
+      "staff-lunch-offline.js"
+    ],
+    "dynamic": {}
+  },
   "student-qr-confirm": {
     "files": [
       "public/student-portal.js",
+      "public/student-qr-scanner.js",
+      "public/student-qr-offline.js",
+      "public/student-qr-offline-page.js",
+      "public/class-qr-checkin.html",
       "public/offline-qr-client.js",
+      "public/offline-authorization-store.js",
       "public/offline-attendance.js",
       "class-qr-routes.js",
       "offline-sync-routes.js"

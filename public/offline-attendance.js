@@ -6,7 +6,7 @@
   const DB = 'attendigo-device-attendance-v1', RECEIPTS_DB = 'attendigo-sync-receipts-v1';
   const STORE = 'events', KEYS = 'keys', RECEIPTS = 'receipts';
   const userKey = 'schoolAttendance.user';
-  const TYPES = new Set(['QR_SCAN', 'MANUAL_MARKS', 'REGISTER_SIGNOFF', 'GATE_OBSERVATION', 'STUDENT_OFFLINE_QR', 'JHS_ECR_ACTIVITY']);
+  const TYPES = new Set(['QR_SCAN', 'MANUAL_MARKS', 'REGISTER_SIGNOFF', 'GATE_OBSERVATION', 'STUDENT_OFFLINE_QR', 'LUNCH_OFFLINE_QR', 'JHS_ECR_ACTIVITY']);
   const encoder = new TextEncoder(), decoder = new TextDecoder();
   const owner = () => {
     try {
@@ -16,7 +16,11 @@
     } catch {}
     try {
       const claims = window.AttendigoInlineOffline?.getContext?.()?.claims;
-      if (claims?.schoolId && claims?.accountId && (!claims.expiresAt || Date.now() < Number(claims.expiresAt))) {
+      // This selects a queue owner, not permission to capture or upload. The
+      // offline runtime verifies its context with server-adjusted time; a raw
+      // device-clock comparison here can hide a still-authorized device queue.
+      // New captures reauthorize below, and uploads verify the live session.
+      if (claims?.schoolId && claims?.accountId) {
         return String(claims.schoolId) + ':' + String(claims.accountId);
       }
     } catch {}
@@ -261,7 +265,7 @@
       r?.confirmedAt && (!latest || r.confirmedAt > latest) ? r.confirmedAt : latest
     ), lastConfirmedAt);
     if (persistedConfirmedAt) lastConfirmedAt = persistedConfirmedAt;
-    const counts = { QR_SCAN: 0, MANUAL_MARKS: 0, REGISTER_SIGNOFF: 0, GATE_OBSERVATION: 0, STUDENT_OFFLINE_QR: 0, JHS_ECR_ACTIVITY: 0 };
+    const counts = Object.fromEntries([...TYPES].map(type => [type, 0]));
     for (const row of pending) {
       const type = row.type || 'QR_SCAN';
       if (Object.hasOwn(counts, type)) counts[type] += 1;
@@ -286,7 +290,7 @@
       window.dispatchEvent(new CustomEvent('attendigo-offline-status', {
         detail: {
           pending: 0, waiting: 0, needsReview: 0,
-          byType: { QR_SCAN: 0, MANUAL_MARKS: 0, REGISTER_SIGNOFF: 0, JHS_ECR_ACTIVITY: 0 },
+          byType: Object.fromEntries([...TYPES].map(type => [type, 0])),
           awaitingSession: true, storageUnavailable: false,
           lastConfirmedAt, syncMessage: '', syncing, online: navigator.onLine
         }
@@ -326,12 +330,8 @@
       detail: {
         pending: pending.length, needsReview: review,
         waiting: pending.filter(row => row.status === 'PENDING').length,
-        byType: {
-          QR_SCAN: pending.filter(row => !row.type || row.type === 'QR_SCAN').length,
-          MANUAL_MARKS: pending.filter(row => row.type === 'MANUAL_MARKS').length,
-          REGISTER_SIGNOFF: pending.filter(row => row.type === 'REGISTER_SIGNOFF').length,
-          JHS_ECR_ACTIVITY: pending.filter(row => row.type === 'JHS_ECR_ACTIVITY').length
-        },
+        byType: Object.fromEntries([...TYPES].map(type => [type,
+          pending.filter(row => (row.type || 'QR_SCAN') === type).length])),
         lastConfirmedAt, syncMessage, syncing, online: navigator.onLine
       }
     }));
@@ -463,6 +463,9 @@
     const { grantPayload, grantSignature, tokenPayload, tokenSignature } = body;
     const payload = type === 'STUDENT_OFFLINE_QR'
       ? { grantPayload, grantSignature, tokenPayload, tokenSignature }
+      : type === 'LUNCH_OFFLINE_QR'
+      ? [body.operationId, body.challengeId, body.token, body.capturedAtDevice, body.location ?? null,
+        body.expectedSchoolId, body.expectedStaffUserId, body.proof]
       : [body.year, body.grade, body.section, body.subject, body.dept, body.subjectId ?? null,
         Number(body.term), body.policyVersion ?? null, body.revision, body.activity];
     const bytes = await crypto.subtle.digest('SHA-256', encoder.encode(JSON.stringify(payload)));
@@ -473,7 +476,9 @@
       receipt.operationId === record.id && receipt.operationType === type &&
       String(receipt.schoolId) + ':' + String(receipt.accountId) === record.owner &&
       receipt.payloadSha256 === expectedHash &&
-      (receipt.outcome === 'ACCEPTED' || (type === 'STUDENT_OFFLINE_QR' && receipt.outcome === 'DUPLICATE'));
+      (type === 'LUNCH_OFFLINE_QR'
+        ? ['REVIEW_REQUIRED', 'DUPLICATE'].includes(receipt.outcome)
+        : receipt.outcome === 'ACCEPTED' || (type === 'STUDENT_OFFLINE_QR' && receipt.outcome === 'DUPLICATE'));
   }
   async function recordReceiptAttempt(record) {
     // Another tab may have confirmed and deleted this record while a request failed.
@@ -517,6 +522,7 @@
           if (record.owner !== owner() || owner() !== id) break;
           if (authUser?.role === 'STUDENT' && type !== 'STUDENT_OFFLINE_QR') continue;
           if (authUser?.role !== 'STUDENT' && type === 'STUDENT_OFFLINE_QR') continue;
+          if (type === 'LUNCH_OFFLINE_QR' && !['TEACHER', 'DEPARTMENT_HEAD', 'SCHOOL_ADMIN'].includes(authUser?.role)) continue;
 
           let payload;
           const classKeyOf = p => {
@@ -572,20 +578,23 @@
             : type === 'MANUAL_MARKS' ? '/api/manual-attendance/sync'
             : type === 'GATE_OBSERVATION' ? '/api/gate/offline/reconcile'
             : type === 'STUDENT_OFFLINE_QR' ? '/api/class-qr/offline-check-in'
+            : type === 'LUNCH_OFFLINE_QR' ? '/api/staff-attendance/lunch/offline-redeem'
             : type === 'JHS_ECR_ACTIVITY' ? '/api/jhs-ecr/record'
             : '/api/manual-attendance/finalization';
           const body = type === 'QR_SCAN' ? { events: [payload] }
             : type === 'GATE_OBSERVATION' ? { events: [payload] }
             : type === 'STUDENT_OFFLINE_QR' ? { ...payload, operationId: record.id }
+            : type === 'LUNCH_OFFLINE_QR' ? { ...payload, operationId: record.id }
             : type === 'JHS_ECR_ACTIVITY' ? { ...payload, submit: false, offlineDraft: true, operationId: record.id }
             : type === 'REGISTER_SIGNOFF' ? { ...payload, operationId: record.id } : payload;
-          const requiresReceipt = type === 'STUDENT_OFFLINE_QR' || type === 'JHS_ECR_ACTIVITY';
+          const requiresReceipt = type === 'STUDENT_OFFLINE_QR' || type === 'LUNCH_OFFLINE_QR' || type === 'JHS_ECR_ACTIVITY';
           try {
             const expectedHash = requiresReceipt ? await receiptPayloadHash(type, body) : null;
             if (owner() !== id) break;
             if (requiresReceipt && (Number(record.attempts) || 0) > 0) {
               const receiptRes = await fetch('/api/offline/receipts/' + encodeURIComponent(record.id), {
-                credentials: 'same-origin', cache: 'no-store', headers: ownerHeaders
+                credentials: 'same-origin', cache: 'no-store', headers: ownerHeaders,
+                signal: globalThis.AbortSignal?.timeout?.(15000)
               });
               if ([401, 403, 428].includes(receiptRes.status)) {
                 syncMessage = 'School session or permissions need verification. Queued records retained.';
@@ -613,6 +622,8 @@
                   madeProgress = true;
                   syncMessage = type === 'JHS_ECR_ACTIVITY'
                     ? 'Confirmed by the server · Academic draft previously synchronized (not submitted).'
+                    : type === 'LUNCH_OFFLINE_QR'
+                    ? 'Lunch scan received by the school server. Check My Attendance for its review status.'
                     : 'Confirmed by the server · Attendance previously synchronized.';
                   confirmations[record.id] = { status: receipt.outcome, result: receiptData };
                   continue;
@@ -622,17 +633,20 @@
             if (owner() !== id) break;
             const response = await fetch(endpoint, {
               method: 'POST', credentials:'same-origin', cache: 'no-store',
+              signal: globalThis.AbortSignal?.timeout?.(15000),
               headers: { ...ownerHeaders, 'Content-Type': 'application/json' },
               body: JSON.stringify(body)
             });
-            if (response.status === 401 || response.status === 403 || response.status===428){syncMessage='School session or permissions need verification. Queued records retained.';madeProgress=false;break;}
+            const data = await response.json().catch(() => ({}));
+            const captureDenied = type === 'LUNCH_OFFLINE_QR' && response.status === 403 &&
+              ['INVALID_CAPTURE_PROOF', 'CAPTURE_SESSION_REVOKED', 'DEPARTMENT_MISMATCH', 'INVALID_LUNCH_QR'].includes(data.code);
+            if (response.status === 401 || (response.status === 403 && !captureDenied) || response.status===428){syncMessage='School session or permissions need verification. Queued records retained.';madeProgress=false;break;}
             if (transientStatus(response.status)) {
               if (requiresReceipt) await recordReceiptAttempt(record);
               deferUpload(id, response);
               madeProgress = false;
               break;
             }
-            const data = await response.json().catch(() => ({}));
             const item = (type === 'QR_SCAN' || type === 'GATE_OBSERVATION') ? data.results?.[0] : null;
             let acknowledged = response.ok && (
               type === 'QR_SCAN' ? (item?.eventId === record.id && ['ACCEPTED', 'ALREADY_SYNCED', 'DUPLICATE'].includes(item.status)) :
@@ -676,6 +690,8 @@
                 ? (item?.status === 'GATE_RECORDED' ? 'School server recorded verified gate attendance.' + (item.autoDtr?.status === 'AUTO_RECORDED' ? ' DTR slot recorded.' : item.autoDtr?.status === 'REVIEW_REQUIRED' ? ' DTR requires review.' : '') : 'School server received gate observation for authorized review; no attendance recorded.')
                 : type === 'JHS_ECR_ACTIVITY'
                 ? 'Confirmed by the server · Academic draft synchronized (not submitted).'
+                : type === 'LUNCH_OFFLINE_QR'
+                ? 'Lunch scan received by the school server. Check My Attendance for its review status.'
                 : 'School server confirmed attendance.';
               confirmations[record.id] = { status: statusValue, result: data };
             } else if (response.ok && type === 'QR_SCAN' && item?.eventId === record.id && item.status === 'REJECTED') {
@@ -689,7 +705,7 @@
             } else if (response.status === 409 || (response.status >= 400 && response.status < 500)) {
               await put({
                 ...record, status: 'REVIEW',
-                failureCategory: classifyFailure(response.status, data.code || null),
+                failureCategory: captureDenied ? 'POLICY_CONFLICT' : classifyFailure(response.status, data.code || null),
                 errorCode: data.code || null,
                 reason: String(data.error || item?.reason || 'Needs authorized review').slice(0, 250)
               });
@@ -724,6 +740,28 @@
   // Enqueue directly from the verified offline dashboard shell when a
   // cryptographically verified ECDSA lease is active (even across cold restarts
   // where sessionStorage is empty). IndexedDB commit is awaited before returning.
+  async function assertCurrentCaptureScope(claims) {
+    const current = await window.AttendigoOfflineAuthorizationStore?.authorize?.(claims.role);
+    const fields = ['schoolId', 'accountId', 'role', 'departmentId', 'epoch', 'device'];
+    if (!current || fields.some(field => (current[field] ?? null) !== (claims[field] ?? null))) {
+      throw Error('Offline authorization changed or expired. Reopen your account before saving a scan.');
+    }
+    const activeOwner = owner();
+    if (activeOwner && activeOwner !== String(claims.schoolId) + ':' + String(claims.accountId)) {
+      throw Error('The active account does not own this offline scan.');
+    }
+    return current;
+  }
+  function sameCapturePayload(type, first, second) {
+    if (type !== 'STUDENT_OFFLINE_QR') return JSON.stringify(first) === JSON.stringify(second);
+    return ['grantPayload', 'grantSignature', 'tokenPayload', 'tokenSignature',
+      'expectedStudentAccountId', 'expectedSchoolId'].every(key => first?.[key] === second?.[key]);
+  }
+  async function studentCaptureId(id, payload) {
+    const hash = await receiptPayloadHash('STUDENT_OFFLINE_QR', payload);
+    const bytes = await crypto.subtle.digest('SHA-256', encoder.encode(JSON.stringify([id, hash])));
+    return 'student-qr:' + Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+  }
   async function enqueueForVerifiedClaims(claims, { type, operationId, payload }) {
     if (!claims?.schoolId || !claims?.accountId || !claims?.role) {
       throw Error('Verified offline authorization is required.');
@@ -733,45 +771,68 @@
     }
     if (claims.role === 'STUDENT' && type !== 'STUDENT_OFFLINE_QR') throw Error('Operation not permitted for student role.');
     if (claims.role === 'GATE_KEEPER' && type !== 'GATE_OBSERVATION' && type !== 'QR_SCAN') throw Error('Operation not permitted for gatekeeper role.');
-    if (['PARENT', 'DEPARTMENT_HEAD', 'SCHOOL_ADMIN', 'PRINCIPAL'].includes(claims.role)) {
+    if (type === 'LUNCH_OFFLINE_QR' && !['TEACHER', 'DEPARTMENT_HEAD', 'SCHOOL_ADMIN'].includes(claims.role)) {
+      throw Error('Lunch scans are available only to authorized school staff.');
+    }
+    if (['PARENT', 'DEPARTMENT_HEAD', 'SCHOOL_ADMIN', 'PRINCIPAL'].includes(claims.role) && type !== 'LUNCH_OFFLINE_QR') {
       throw Error('Offline attendance mutations are not permitted for read-only roles.');
     }
+    if (!['TEACHER', 'GATE_KEEPER', 'STUDENT', 'DEPARTMENT_HEAD', 'SCHOOL_ADMIN'].includes(claims.role)) {
+      throw Error('Offline attendance mutations are not permitted for this role.');
+    }
+    await assertCurrentCaptureScope(claims);
     const id = String(claims.schoolId) + ':' + String(claims.accountId);
+    if (type === 'STUDENT_OFFLINE_QR' && (payload.expectedSchoolId !== claims.schoolId || payload.expectedStudentAccountId !== claims.accountId)) {
+      throw Error('The class QR scan belongs to another account.');
+    }
+    if (type === 'LUNCH_OFFLINE_QR' && (!payload.proof || payload.operationId !== operationId ||
+        payload.expectedSchoolId !== claims.schoolId || payload.expectedStaffUserId !== claims.accountId)) {
+      throw Error('A signed lunch capture for this staff account is required.');
+    }
+    const current = await rowsForVerifiedOwner(id);
+    // Retain legacy IDs and the original time when a scan was already saved.
+    // Same signed student token uses a stable scoped key for atomic cross-tab
+    // deduplication, including after a cold browser restart.
+    for (const existingRec of current) {
+      if ((existingRec.type || 'QR_SCAN') !== type) continue;
+      if (type !== 'STUDENT_OFFLINE_QR' && existingRec.status !== 'PENDING') continue;
+      let existing;
+      try { existing = await decrypt(existingRec); } catch { continue; }
+      if (sameCapturePayload(type, existing, payload)) {
+        await assertCurrentCaptureScope(claims);
+        return { operationId: existingRec.id, status: existingRec.status, committed: true, deduplicated: true };
+      }
+    }
+    if (type === 'STUDENT_OFFLINE_QR') operationId = await studentCaptureId(id, payload);
     const stored = await byId(operationId);
     if (stored && stored.owner !== id) throw Error('Operation ID belongs to another account.');
     if (stored) {
-      const existing = await decrypt(stored);
-      if ((stored.type || 'QR_SCAN') !== type || JSON.stringify(existing) !== JSON.stringify(payload)) {
+      if ((stored.type || 'QR_SCAN') !== type || !sameCapturePayload(type, await decrypt(stored), payload)) {
         throw Error('Operation ID was reused for different attendance data.');
       }
-      return { operationId, status: stored.status, committed: true };
-    }
-    const current = await rowsForVerifiedOwner(id);
-    const payloadJson = JSON.stringify(payload);
-    for (const existingRec of current) {
-      if (existingRec.status !== 'PENDING' || (existingRec.type || 'QR_SCAN') !== type) continue;
-      try {
-        if (JSON.stringify(await decrypt(existingRec)) === payloadJson) {
-          return { operationId: existingRec.id, status: existingRec.status, committed: true, deduplicated: true };
-        }
-      } catch {}
+      await assertCurrentCaptureScope(claims);
+      return { operationId, status: stored.status, committed: true, deduplicated: true };
     }
     const encrypted = await encrypt(id, payload);
     const createdAt = Math.max(Date.now(), ...current.map(r => Number(r.createdAt) || 0), 0) + 1;
+    await assertCurrentCaptureScope(claims);
     try {
       await add({ id: operationId, owner: id, type, encrypted, status: 'PENDING', attempts: 0, createdAt });
     } catch (error) {
       const winner = await byId(operationId);
       if (!winner) throw error;
       if (winner.owner !== id) throw Error('Operation ID belongs to another account.');
-      if ((winner.type || 'QR_SCAN') !== type || JSON.stringify(await decrypt(winner)) !== JSON.stringify(payload)) {
+      if ((winner.type || 'QR_SCAN') !== type || !sameCapturePayload(type, await decrypt(winner), payload)) {
         throw Error('Operation ID was reused for different attendance data.');
       }
-      return { operationId, status: winner.status, committed: true };
+      await assertCurrentCaptureScope(claims);
+      return { operationId, status: winner.status, committed: true, deduplicated: true };
     }
-    // Readback check confirms IndexedDB durability before UI confirmation.
+    // A sign-out during the write leaves the original encrypted record intact
+    // for its owner but must not display a success in a different account.
     const verified = await byId(operationId);
     if (!verified || verified.owner !== id) throw Error('Could not verify committed device storage.');
+    await assertCurrentCaptureScope(claims);
     void registerBackgroundSync();
     if (owner() === id) void emit();
     return { operationId, status: 'PENDING', committed: true };
@@ -781,7 +842,7 @@
     const id = String(claims.schoolId) + ':' + String(claims.accountId);
     const pending = await rowsForVerifiedOwner(id);
     const receipts = await readReceipts(id);
-    const counts = { QR_SCAN: 0, MANUAL_MARKS: 0, REGISTER_SIGNOFF: 0, GATE_OBSERVATION: 0, STUDENT_OFFLINE_QR: 0, JHS_ECR_ACTIVITY: 0 };
+    const counts = Object.fromEntries([...TYPES].map(type => [type, 0]));
     for (const row of pending) {
       const type = row.type || 'QR_SCAN';
       if (Object.hasOwn(counts, type)) counts[type] += 1;
@@ -985,6 +1046,7 @@
       : type === 'MANUAL_MARKS' ? 'Attendance marks'
       : type === 'GATE_OBSERVATION' ? 'Gate observation'
       : type === 'STUDENT_OFFLINE_QR' ? 'Student class QR'
+      : type === 'LUNCH_OFFLINE_QR' ? 'Lunch scan for review'
       : type === 'JHS_ECR_ACTIVITY' ? 'E-Class Record draft'
       : 'Finalize Attendance';
     return label + ': ' + (record.status === 'REVIEW' ? 'Action Required' : 'Pending Attendance');

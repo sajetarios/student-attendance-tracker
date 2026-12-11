@@ -884,6 +884,24 @@ async function main() {
     await principalRun.context.close();
 
     async function checkHistoryRange(page, prefix) {
+      // A school date is a calendar value, not midnight in the server's time
+      // zone. Verify the actual authenticated API and encrypted snapshot so a
+      // UTC CI process cannot conceal Manila's previous-day serialization bug.
+      const historyPath = prefix === 'student' ? '/api/student/attendance'
+        : '/api/parent/children/' + encodeURIComponent(studentId) + '/attendance';
+      const historyResponse = await page.request.get(origin + historyPath);
+      assert.equal(historyResponse.status(), 200, prefix + ' authenticated history');
+      const history = (await historyResponse.json()).attendance.filter(row => row.scope === 'SCHOOL');
+      assert.deepEqual(history.map(row => row.schoolDate).sort(), historyDates,
+        prefix + ' API must retain the exact date-only school dates');
+      const cachedHistory = await page.evaluate(async prefix => {
+        const claims = await window.AttendigoOfflineAuthorizationStore.authorize(prefix.toUpperCase());
+        const snapshot = claims ? await window.AttendigoOfflineSnapshots.read(claims) : null;
+        return prefix === 'student' ? snapshot?.data?.student?.recentAttendance : snapshot?.data?.parent?.recentEvents;
+      }, prefix);
+      assert.ok(Array.isArray(cachedHistory), prefix + ' encrypted attendance history must be available');
+      assert.deepEqual(cachedHistory.filter(row => row.scope === 'SCHOOL').map(row => row.schoolDate).sort(), historyDates,
+        prefix + ' offline history must preserve the same date-only school dates');
       const date = page.locator('#' + prefix + 'AttendanceDate');
       const from = page.locator('#' + prefix + 'HistoryFrom');
       const to = page.locator('#' + prefix + 'HistoryTo');
@@ -1304,6 +1322,7 @@ async function main() {
       zeroOverlayReplacementAcrossAll7Roles: true,
       scrollPositionPreservedAcrossOfflineAndStandby: true,
       coldReopenNativeDashboardParityVerified: true,
+      historySchoolDatesPreservedOnlineAndOffline: true,
       populatedAndGenuinelyEmptyRosterDistinctionVerified: true,
       teacherNativeOfflineQrToStudentSyncVerified: true,
       teacherNativeManualMarksSyncVerified: true,
