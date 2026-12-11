@@ -121,12 +121,17 @@
     input.type = 'search';
     input.autocomplete = 'off';
     input.placeholder = 'Search your menu…';
-    input.setAttribute('aria-label', 'Find an available feature');
     searchLabel.append(caption, input);
     sidebar.insertBefore(searchLabel, nav);
+    const searchStatus = document.createElement('span');
+    searchStatus.className = 'sidebar-section-label';
+    searchStatus.setAttribute('role', 'status');
+    searchStatus.hidden = true;
+    sidebar.insertBefore(searchStatus, nav);
 
     const before = new Map();
     const clear = () => {
+      searchStatus.hidden = true;
       nav.querySelectorAll('.simple-nav-filtered').forEach(node =>
         node.classList.remove('simple-nav-filtered'));
       for (const [toggle, expanded] of before) {
@@ -139,40 +144,53 @@
     input.addEventListener('input', () => {
       const query = input.value.trim().toLocaleLowerCase();
       if (!query) { clear(); return; }
+      const words = query.split(/\s+/);
+      const matches = (link, heading = '') => {
+        const label = link.querySelector('.nav-label')?.textContent || link.textContent;
+        const names = [label, link.title, heading].join(' ').toLocaleLowerCase();
+        return words.every(word => names.includes(word));
+      };
       if (!before.size) {
         nav.querySelectorAll('.nav-group-toggle[data-nav-group]').forEach(toggle => {
           before.set(toggle, toggle.getAttribute('aria-expanded') === 'true');
         });
       }
+      let resultCount = 0;
       for (const child of nav.children) {
         if (child.hidden) continue;
         if (!child.matches('.nav-group')) {
-          const visible = child.matches('.nav-item') && !child.hidden &&
-            (child.textContent || child.title || '').toLocaleLowerCase().includes(query);
+          const visible = child.matches('.nav-item') && matches(child);
           child.classList.toggle('simple-nav-filtered', !visible);
+          if (visible) resultCount++;
           continue;
         }
         const toggle = child.querySelector('.nav-group-toggle[data-nav-group]');
         const links = authorizedChildren(child);
-        const headingMatches = (toggle?.querySelector('.nav-label')?.textContent || '')
-          .toLocaleLowerCase().includes(query);
-        let matches = 0;
+        const heading = toggle?.querySelector('.nav-label')?.textContent;
+        let groupMatches = 0;
         for (const link of links) {
-          const ok = headingMatches || (link.textContent || link.title || '')
-            .toLocaleLowerCase().includes(query);
+          const ok = matches(link, heading);
           link.classList.toggle('simple-nav-filtered', !ok);
-          if (ok) matches++;
+          if (ok) groupMatches++;
         }
-        child.classList.toggle('simple-nav-filtered', matches === 0);
-        if (matches && toggle) {
+        resultCount += groupMatches;
+        child.classList.toggle('simple-nav-filtered', groupMatches === 0);
+        if (groupMatches && toggle) {
           toggle.setAttribute('aria-expanded', 'true');
           const submenu = menu(toggle.dataset.navGroup);
           if (submenu) submenu.hidden = false;
         }
       }
+      searchStatus.textContent = resultCount ? '' : 'No matching destinations';
+      searchStatus.hidden = resultCount > 0;
     });
     input.addEventListener('keydown', event => {
-      if (event.key === 'Escape') { input.value = ''; clear(); input.blur(); }
+      if (event.key === 'Escape' && input.value) {
+        event.preventDefault();
+        event.stopPropagation();
+        input.value = '';
+        clear();
+      }
     });
     nav.addEventListener('click', event => {
       const toggle = event.target.closest('.nav-group-toggle[data-nav-group]');
@@ -244,6 +262,7 @@
     document.documentElement.dataset.simpleWorkspaceRole = role;
     if (role === 'SUPER_ADMIN') {
       simplifyPlatformOverview();
+      setUpNavigationSearch();
       return;
     }
     arrangeSidebar(role);
@@ -255,12 +274,16 @@
   }
 
   let initialized = false;
-  document.addEventListener('attendigo:portal-ready', () => {
+  function initialize() {
     if (initialized || !window.attendigoStaffIdentity?.then) return;
     window.attendigoStaffIdentity.then(user => {
       if (initialized) return;
       initialized = true;
       init(user);
     }).catch(() => {});
-  });
+  }
+
+  document.addEventListener('attendigo:portal-ready', initialize);
+  // The verified role may already be applied when this deferred script loads.
+  if (document.querySelector('.portal-layout[data-attendigo-role]')) initialize();
 })();

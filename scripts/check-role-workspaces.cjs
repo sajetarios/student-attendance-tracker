@@ -62,10 +62,9 @@ const roles={SCHOOL_ADMIN:'School operations',DEPARTMENT_HEAD:'Department priori
     }
     if(role==='GATE_KEEPER')assert.equal(await page.locator('#studentScannerCard').getAttribute('data-ax-gate-workspace'),'true');
     if(role!=='GATE_KEEPER'){
-     // Run the real legacy workspace script after the original role renderer,
-     // just as production does. Verify the final menu, not an intermediate state.
+     // A deferred script can arrive after the verified portal-ready event.
+     // The role applied to the layout must be enough to initialize the menu.
      await page.addScriptTag({content:read('simplified-workspace.js')});
-     await page.evaluate(()=>document.dispatchEvent(new Event('attendigo:portal-ready')));
      await page.waitForFunction(()=>document.querySelector('#sidebar .side-nav')?.dataset.axMenuOrganization==='v56');
      const finalOrder=await page.locator('#sidebar .side-nav > *').evaluateAll(nodes=>nodes.slice(0,3).map(n=>n.id));
      assert.deepEqual(finalOrder,role==='SCHOOL_ADMIN'?['dashboardNav','academicNavigationGroup','staffNavWrapper']:role==='DEPARTMENT_HEAD'?['dashboardNav','studentRecordsNavGroup','operationsNavGroup']:['dashboardNav','studentRecordsNavGroup','academicNavigationGroup']);

@@ -90,6 +90,7 @@
   }
   let attendanceRecords = [];
   let historyPage = 0;
+  let historySource = {};
   const HISTORY_DAYS_PER_PAGE = 5;
   const dayKey = record => String(record.schoolDate || '').slice(0,10);
   const subjectKey = record => String(record.subjectName || record.periodName || 'Class period').trim() || 'Class period';
@@ -115,10 +116,12 @@
       }))
     }));
   }
-  function filterAttendance(records, {search='',scope='ALL',subject='ALL',date='LATEST',late=false}={}) {
+  function filterAttendance(records, {search='',scope='ALL',subject='ALL',date='LATEST',range,late=false}={}) {
     const latest=records.map(dayKey).filter(Boolean).sort().at(-1);
     return records.filter(record=>{
-      if(date!=='ALL' && dayKey(record)!==(date==='LATEST'?latest:date))return false;
+      if (date === 'RANGE') {
+        if (!range || range.error || dayKey(record) < range.start || dayKey(record) > range.end) return false;
+      } else if (date !== 'ALL' && dayKey(record) !== (date === 'LATEST' ? latest : date)) return false;
       if(scope!=='ALL' && record.scope!==scope)return false;
       if(late&&!record.late)return false;
       if(subject!=='ALL' && (record.scope!=='CLASS'||subjectKey(record)!==subject))return false;
@@ -132,8 +135,8 @@
     const previousDate=date.value||'LATEST',previousSubject=subject.value||'ALL';
     const dates=[...new Set(attendanceRecords.map(dayKey).filter(Boolean))].sort().reverse();
     const subjects=[...new Set(attendanceRecords.filter(r=>r.scope==='CLASS').map(subjectKey))].sort((a,b)=>a.localeCompare(b));
-    date.replaceChildren(new Option('Latest recorded day','LATEST'),new Option('All recent dates','ALL'),...dates.map(d=>new Option(formatDate(d),d)));
-    date.value=['LATEST','ALL',...dates].includes(previousDate)?previousDate:'LATEST';
+    date.replaceChildren(new Option('Latest recorded day','LATEST'),new Option('All recent dates','ALL'),new Option('Custom range','RANGE'),...dates.map(d=>new Option(formatDate(d),d)));
+    date.value=['LATEST','ALL','RANGE',...dates].includes(previousDate)?previousDate:'LATEST';
     subject.replaceChildren(new Option('All subjects','ALL'),...subjects.map(name=>new Option(name,name)));
     subject.value=['ALL',...subjects].includes(previousSubject)?previousSubject:'ALL';
   }
@@ -177,13 +180,25 @@
     subject.disabled=scope==='SCHOOL';
     if(subject.disabled)subject.value='ALL';
     updateFilterCountBadge();
-    const records=filterAttendance(attendanceRecords,{search:$('studentAttendanceSearch')?.value||'',scope,subject:subject.value||'ALL',date:$('studentAttendanceDate')?.value||'LATEST',late:$('studentLateFilter')?.checked===true});
+    const date = $('studentAttendanceDate').value || 'LATEST';
+    const range = window.AttendigoInsights?.historyDateFilter('student', date);
+    const records=filterAttendance(attendanceRecords,{search:$('studentAttendanceSearch')?.value||'',scope,subject:subject.value||'ALL',date,range,late:$('studentLateFilter')?.checked===true});
+    window.AttendigoInsights?.drawHistory('studentActivityInsight', records, formatDate, {
+      ...historySource, dateError: range?.error
+    });
     const days=groupAttendance(records);
     const totalPages=Math.max(1,Math.ceil(days.length/HISTORY_DAYS_PER_PAGE));
     historyPage=Math.min(historyPage,totalPages-1);
     const visible=days.slice(historyPage*HISTORY_DAYS_PER_PAGE,(historyPage+1)*HISTORY_DAYS_PER_PAGE);
     const host=$('studentAttendanceRows');
     if(!host)return;
+    if (range?.error) {
+      host.replaceChildren();
+      $('studentAttendancePages').hidden = true;
+      $('studentAttendanceDayStats').hidden = true;
+      $('studentAttendanceVisibleCount').textContent = '';
+      return;
+    }
     const opened=new Set([...host.querySelectorAll('details[open]')].map(node=>node.dataset.historyKey));
     host.innerHTML=visible.length?visible.map(day=>{
       const count=day.groups.reduce((sum,g)=>sum+g.records.length,0);
@@ -219,18 +234,6 @@
     if ($('studentSubjectCount')) $('studentSubjectCount').textContent = String(classCount);
     if ($('studentGateCount')) $('studentGateCount').textContent = String(gateCount);
     if ($('studentLateCount')) $('studentLateCount').textContent = String(lateCount);
-    if ($('studentActivityInsight')) {
-      $('studentActivityInsight').hidden = false;
-      const days = groupAttendance(attendanceRecords).slice(0, 7).reverse();
-      window.AttendigoInsights?.draw('studentActivityInsight', {
-        state: !days.length ? 'empty' : cached ? 'cached' : 'ready',
-        message: cached && days.length ? 'Offline snapshot' + (snapshotDate ? ' · ' + formatDate(snapshotDate) : '') : undefined,
-        rows: days.map(day => ({
-          label: formatDate(day.date),
-          value: day.groups.reduce((sum, group) => sum + group.records.length, 0)
-        }))
-      });
-    }
     const period = $('studentAttendanceSource');
     if (period) {
       const dates = attendanceRecords.map(dayKey).filter(Boolean).sort();
@@ -243,18 +246,24 @@
     }
   }
 
+  let attendanceRequest = 0;
   async function loadAttendance() {
+    const request = ++attendanceRequest;
     let result;
     try {
       result = await api('/api/student/attendance');
       if (!Array.isArray(result.attendance)) throw Error('Attendance history could not be verified.');
     } catch (error) {
+      if (request !== attendanceRequest) return;
       const source = $('studentAttendanceSource');
       if (source) source.textContent = attendanceRecords.length ? 'Last loaded records · Update unavailable' : 'Attendance records unavailable';
-      window.AttendigoInsights?.draw('studentActivityInsight', {state: 'error'});
+      historySource = {};
+      if ($('studentActivityInsight')) $('studentActivityInsight').hidden = true;
       throw error;
     }
+    if (request !== attendanceRequest) return;
     attendanceRecords = result.attendance;
+    historySource = {checkedAt: Date.now()};
     updateSummaryMetrics();
     updateHistoryFilters();
     renderAttendance();
@@ -423,6 +432,7 @@
       if ($('studentAttendanceScopeFilter')) $('studentAttendanceScopeFilter').value = 'ALL';
       if ($('studentAttendanceSubject')) $('studentAttendanceSubject').value = 'ALL';
       if ($('studentAttendanceSearch')) $('studentAttendanceSearch').value = '';
+      if ($('studentLateFilter')) $('studentLateFilter').checked = false;
       historyPage = 0;
       renderAttendance();
     });
@@ -540,7 +550,7 @@
 
   const resetHistory = () => { historyPage = 0; renderAttendance(); };
   $('studentAttendanceSearch')?.addEventListener('input', resetHistory);
-  for (const id of ['studentAttendanceScopeFilter','studentAttendanceDate','studentAttendanceSubject','studentLateFilter']) $(id)?.addEventListener('change', resetHistory);
+  for (const id of ['studentAttendanceScopeFilter','studentAttendanceDate','studentAttendanceSubject','studentLateFilter','studentHistoryFrom','studentHistoryTo']) $(id)?.addEventListener('change', resetHistory);
   document.querySelectorAll?.('[data-student-history-metric]').forEach(link => {
     link.addEventListener('click', () => {
       const metric = link.dataset.studentHistoryMetric;
@@ -586,7 +596,8 @@
     $('studentAttendanceSummary').hidden = false;
     $('studentAttendanceCard').hidden = false;
     attendanceRecords = Array.isArray(studentData.recentAttendance) ? studentData.recentAttendance : [];
-    updateSummaryMetrics({cached:true, snapshotDate:ctx.snapshot?.serverDate});
+    historySource = {cached:true, snapshotDate:ctx.snapshot?.serverDate};
+    updateSummaryMetrics(historySource);
     updateHistoryFilters();
     renderAttendance();
     if (window.StudentClassQrScanner) window.StudentClassQrScanner.enable(currentUser);
@@ -640,7 +651,9 @@
     const tasks = [loadProfile()];
     if (!currentUser.mustChangePassword) {
       $('studentActivityInsight').hidden = false;
-      window.AttendigoInsights?.watch('studentActivityInsight', loadAttendance);
+      window.AttendigoInsights?.watch('studentActivityInsight', () => {
+        if (!$('studentAttendanceCard')?.contains(document.activeElement)) return loadAttendance();
+      }, {visibilityTarget: 'studentAttendanceCard'});
       tasks.push(loadAttendance());
     }
     const results = await Promise.allSettled(tasks);

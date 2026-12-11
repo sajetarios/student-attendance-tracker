@@ -33,7 +33,11 @@
     }).observe(nav, {subtree:true, attributes:true, attributeFilter:['aria-current']});
   }
 
-  document.addEventListener('attendigo:portal-ready', () => {
+  if (document.querySelector('.portal-layout[data-attendigo-role]')) {
     window.attendigoStaffIdentity?.then(user => requestAnimationFrame(() => launch(user)));
-  }, {once:true});
+  } else {
+    document.addEventListener('attendigo:portal-ready', () => {
+      window.attendigoStaffIdentity?.then(user => requestAnimationFrame(() => launch(user)));
+    }, {once:true});
+  }
 })();

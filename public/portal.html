@@ -256,7 +256,7 @@
   <link rel="stylesheet" href="/department-dashboard-v2.css?v=2">
   <link rel="stylesheet" href="/teacher-dashboard.css?v=1">
   <link rel="stylesheet" href="/photo-editor.css?v=2">
-  <script src="/dashboard-icons.js?v=10"></script>
+  <script src="/dashboard-icons.js?v=11"></script>
   <script src="/dashboard-appearance.js?v=3"></script>
   <link rel="stylesheet" href="/guardian-ui.css?v=4">
 <link rel="icon" type="image/png" href="/assets/attendigo-favicon.png?v=3">
@@ -842,10 +842,10 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <link rel="stylesheet" href="/jhs-ecr-portal.css?v=7">
 <link rel="stylesheet" href="/school-admin-workspace.css?v=6">
 <link rel="stylesheet" href="/attendigo-portal-layout.css?v=3">
-<script src="/attendigo-insights.js?v=1" defer></script>
-<script src="/attendigo-workspace-navigation.js?v=2" defer></script>
-<script defer src="/attendigo-module-layout.js?v=2"></script>
-<link rel="stylesheet" href="/attendigo-revamp.css?v=3">
+<script src="/attendigo-insights.js?v=2" defer></script>
+<script src="/attendigo-workspace-navigation.js?v=3" defer></script>
+<script defer src="/attendigo-module-layout.js?v=3"></script>
+<link rel="stylesheet" href="/attendigo-revamp.css?v=5">
 </head>
 <body class="portal-page">
   <a class="ax-skip-link" href="#portalMain">Skip to main content</a>
@@ -1052,7 +1052,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
             <div id="teacherCheckInInsight" class="workspace-insight" data-insight-title="Class check-ins today" data-insight-note="Confirmed and pending counts for your assigned learners." hidden></div>
             <section id="plannerDashboardWidget" class="surface-card planner-dashboard-widget" hidden aria-label="Planner shortcuts">
               <div class="planner-dashboard-intro">
-                <span class="planner-dashboard-icon" aria-hidden="true">▦</span>
+                <span class="planner-dashboard-icon" data-ui-icon="calendar" aria-hidden="true"></span>
                 <div><span class="planner-dashboard-kicker">YOUR WORKSPACE</span><h3>Planner</h3><p>Lessons, meetings, deadlines and department activities in one calendar.</p></div>
                 <div class="planner-dashboard-buttons">
                   <button type="button" id="plannerDashboardOpen" class="planner-btn primary">Open Planner</button>
@@ -1161,7 +1161,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 <article class="dh-command-metric"><span class="dh-metric-icon" aria-hidden="true"><svg class="ax-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18 M8 15h8"/></svg></span><span>Temporary covers</span><strong id="dhTeacherCovers">—</strong><small>Recorded substitute assignments</small></article>
                 <article class="dh-command-metric dh-metric-attention"><span class="dh-metric-icon" aria-hidden="true"><svg class="ax-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10.3 3.5 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.5a2 2 0 0 0-3.4 0Z M12 9v4 M12 17h.01"/></svg></span><span>Classes needing coverage</span><strong id="dhUncoveredClasses">—</strong><small>Today’s classes without an assigned or covering teacher</small><button type="button" class="outline-button compact-button" data-dh-coverage-filter="UNCOVERED">Open uncovered classes</button></article>
               </div>
-              <section class="workspace-insight" id="coverageActivityInsight" data-insight-title="Department coverage today" data-insight-note="Class alerts are scoped to your department."></section>
+              <div class="department-workbench">
               <div class="dh-command-columns">
                 <section class="dh-command-panel">
                   <div class="dh-panel-heading"><span class="dh-eyebrow">DAILY PRIORITIES</span><h4>Needs attention</h4><p>Coverage indicators are for follow-up, not automatic absence decisions.</p></div>
@@ -1178,6 +1178,8 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                     <button type="button" class="dh-shortcut dh-shortcut-planner" data-dh-go="planner"><span class="dh-shortcut-icon" data-ui-icon="clock" aria-hidden="true"></span><span class="dh-shortcut-copy"><strong>My planner</strong><small>Tasks &amp; activities</small></span><span class="dh-shortcut-arrow" aria-hidden="true">›</span></button>
                   </div>
                 </section>
+              </div>
+                <section class="workspace-insight" id="coverageActivityInsight" data-insight-title="Department coverage today" data-insight-note="Class alerts are scoped to your department."></section>
               </div>
               <p class="dh-scope-note">Department records and actions follow your existing account permissions. Teacher check-in alerts do not automatically mark anyone absent.</p>
             </section>
@@ -1716,7 +1718,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                   <strong>My recorded gate activity</strong>
                   <p id="gateShiftStatus" role="status">Checking your verified scans…</p>
                   <button class="outline-button compact-button" type="button" id="gateShiftQueue">Review device sync</button>
-                  <section class="workspace-insight" id="gateActivityInsight" data-insight-title="Verified movements this shift" data-insight-note="Movement counts include only records accepted from your account."></section>
+                  <section class="workspace-insight" id="gateActivityInsight" data-insight-title="Verified gate movements today" data-insight-note="Movement counts include only records accepted from your account."></section>
                 </div>
                 <p id="gateOfflineReadiness" class="scan-setup-description" role="status" hidden></p>
                 <div id="gateScanHelp" class="gate-scan-help" hidden>
@@ -2792,8 +2794,18 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
         <section id="platformWorkspace" class="view-panel" hidden>
           <div class="platform-tab-panel" data-platform-tab="overview">
           <div class="platform-welcome surface-card">
-            <div class="platform-icon">⌘</div>
+            <span class="platform-icon" data-ui-icon="building" aria-hidden="true"></span>
             <div><div class="eyebrow muted">PLATFORM OWNER</div><h2 id="platformOverviewHeading">Platform administration</h2><p>Manage school onboarding, account access, and cloud synchronization health.</p></div>
+          </div>
+          <p id="platformOverviewStatus" role="status">Checking platform records…</p>
+          <div class="platform-overview-metrics">
+          <div class="stats-grid platform-stat-grid">
+            <article class="stat-card"><span class="stat-top">Registered schools</span><strong id="platformSchoolCount">—</strong><button type="button" class="outline-button compact-button" data-platform-school-filter="all">View all schools</button></article>
+            <article class="stat-card"><span class="stat-top">Active schools</span><strong id="platformActiveSchools">—</strong><button type="button" class="outline-button compact-button" data-platform-school-filter="active">View active schools</button></article>
+            <article class="stat-card"><span class="stat-top">Active school accounts</span><strong id="platformActiveAccounts">—</strong><small>Enabled staff account records across schools</small></article>
+            <article class="stat-card"><span class="stat-top">Cloud sync items awaiting delivery</span><strong id="platformQueuedSync">—</strong><small>Pending, retrying and processing on the server</small></article>
+          </div>
+            <section class="workspace-insight" id="platformSchoolsInsight" data-insight-title="School activation" data-insight-note="Registered schools grouped by current account status."></section>
           </div>
           <section class="surface-card section-card platform-help-center" id="platformHelpCenter" hidden aria-label="Help Intelligence Center">
             <div class="section-toolbar"><div><p class="eyebrow muted">KNOWLEDGE GOVERNANCE</p><h3>Help Intelligence Center</h3><p>Review release-aware guides, retire outdated answers, and control AI assistance.</p></div><button id="platformHelpReload" class="outline-button" type="button">Refresh</button></div>
@@ -2813,14 +2825,6 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
             <details><summary>Removed baseline topics</summary><p id="platformHelpArchived"></p></details>
             <details><summary>Recent governance audit</summary><ol id="platformHelpAudit"></ol></details>
           </section>
-          <p id="platformOverviewStatus" role="status">Checking platform records…</p>
-          <section class="workspace-insight" id="platformSchoolsInsight" data-insight-title="School activation" data-insight-note="Registered schools grouped by current account status."></section>
-          <div class="stats-grid platform-stat-grid">
-            <article class="stat-card"><span class="stat-top">Registered schools</span><strong id="platformSchoolCount">—</strong><button type="button" class="outline-button compact-button" data-platform-school-filter="all">View all schools</button></article>
-            <article class="stat-card"><span class="stat-top">Active schools</span><strong id="platformActiveSchools">—</strong><button type="button" class="outline-button compact-button" data-platform-school-filter="active">View active schools</button></article>
-            <article class="stat-card"><span class="stat-top">Active school accounts</span><strong id="platformActiveAccounts">—</strong><small>Enabled staff account records across schools</small></article>
-            <article class="stat-card"><span class="stat-top">Cloud sync items awaiting delivery</span><strong id="platformQueuedSync">—</strong><small>Pending, retrying and processing on the server</small></article>
-          </div>
             <section class="surface-card platform-storage-card" id="platformStorageCard" aria-label="Database storage analytics">
               <div class="platform-storage-heading">
                 <div><div class="eyebrow muted">PLATFORM CAPACITY</div><h3>Database storage</h3><p>Live PostgreSQL database footprint, not phone storage or uploaded media.</p></div>
@@ -3012,7 +3016,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/classroom-live-activities.js?v=7" defer></script>
   <script src="/classroom-toolkit.js?v=8" defer></script>
   <script src="/workspace-policy.js?v=4" defer></script>
-  <script src="/portal.js?v=292" defer></script>
+  <script src="/portal.js?v=293" defer></script>
   <script src="/class-qr-monitor.js?v=6" defer></script>
   <script src="/schedule-list-filters.js?v=4" defer></script>
   <script src="/staff-lunch-ui.js?v=11" defer></script>
@@ -3025,7 +3029,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/class-coverage-requests.js?v=4" defer></script>
   <link rel="stylesheet" href="/class-coverage-requests.css?v=3">
   <script src="/department-workspace.js?v=8" defer></script>
-  <script src="/department-dashboard-v2.js?v=4" defer></script>
+  <script src="/department-dashboard-v2.js?v=5" defer></script>
   <script src="/teacher-dashboard.js?v=1" defer></script>
   <script src="/jhs-grade-policy.js?v=aral-unified-1" defer></script>
   <script src="/jhs-ecr-ui.js?v=aral-unified-4" defer></script>
@@ -3047,15 +3051,15 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/guardian-ui.js?v=8" defer></script>
   <script src="/admin-request-notifications.js?v=8" defer></script>
   <script src="/universal-notifications.js?v=17" defer></script>
-  <script src="/academic-admin.js?v=9" defer></script>
+  <script src="/academic-admin.js?v=10" defer></script>
   <script src="/shs-school-ui.js?v=2" defer></script>
   <script src="/special-program-ui.js?v=7" defer></script>
   <script src="/special-program-batch-ui.js?v=3" defer></script>
   <script src="/smart-mobile-header.js?v=4" defer></script>
 <script src="/attendigo-sidebar-adaptive.js?v=9" defer></script>
   <script src="/attendigo-unified-navigation.js?v=1" defer></script>
-<script src="/attendigo-role-workspaces.js?v=8" defer></script>
-  <script src="/simplified-workspace.js?v=11" defer></script>
+<script src="/attendigo-role-workspaces.js?v=9" defer></script>
+  <script src="/simplified-workspace.js?v=13" defer></script>
 <script defer src="/school-header-responsive.js?v=2"></script>
 <link rel="stylesheet" href="/staff-leave-ui.css?v=9">
 <link rel="stylesheet" href="/leave-approval-inbox.css?v=3">

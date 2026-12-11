@@ -6,7 +6,7 @@ const html=read('portal.html');
 function extract(start,end){const i=html.indexOf(start),j=html.indexOf(end,i);assert.ok(i>=0&&j>i,start);return html.slice(i,j+end.length);}
 const intro=extract('<header class="ax-workspace-intro"','</header>'),summary=extract('<section class="surface-card learner-summary-card"','</section>'),nav=extract('<aside class="sidebar"','</aside>');
 const styles=[...html.split('</head>')[0].matchAll(/<link\b[^>]*href="\/([^"?]+\.css)(?:\?[^"]*)?"[^>]*>|<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(m=>(m[1]?read(m[1]):m[2]).replace(/@import\s+[^;]+;/g,''));
-(async()=>{for(const engine of [chromium,webkit]){const browser=await engine.launch();try{for(const width of [320,390,768,1440]){
+(async()=>{for(const engine of [chromium,webkit].filter(engine=>!process.env.PLAYWRIGHT_BROWSER||engine.name()===process.env.PLAYWRIGHT_BROWSER)){const browser=await engine.launch();try{for(const width of [320,390,768,1440]){
  const page=await browser.newPage({viewport:{width,height:900},isMobile:width<800,hasTouch:width<800});try{
  await page.setContent('<!doctype html><html class="attendigo-teacher-v3 attendigo-simple-workspace" data-simple-workspace-role="TEACHER"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body class="portal-page"><div class="portal-layout" data-attendigo-role="TEACHER">'+nav+'<main class="main-area"><div class="content-wrap"><div id="dashboardView">'+intro+'<section id="dashboardScanCta">Scanner</section>'+summary+'</div></div></main></div></body></html>');
  await page.evaluate(s=>{for(const css of s){const e=document.createElement('style');e.textContent=css;document.head.append(e);}},styles);
@@ -33,7 +33,7 @@ const styles=[...html.split('</head>')[0].matchAll(/<link\b[^>]*href="\/([^"?]+\
    ink:getComputedStyle(nav).color,icon:getComputedStyle(icon).color,
    cutouts:['::before','::after'].map(p=>getComputedStyle(nav,p).content),
    activeBorder:getComputedStyle(nav).boxShadow,railBg:getComputedStyle(rail).backgroundColor,
-   mainBg:getComputedStyle(main).backgroundColor,
+   mainBg:getComputedStyle(main).backgroundColor,activeBg:getComputedStyle(nav).backgroundColor,
    overflow:cards.some(c=>c.scrollWidth>c.clientWidth+1),
    order:[document.querySelector('.teacher-v3-hero'),document.getElementById('learnerSummaryCard')].map(c=>Number(getComputedStyle(c).order)),
    progress:document.querySelector('.ax-progress-ring strong').textContent
@@ -42,8 +42,9 @@ const styles=[...html.split('</head>')[0].matchAll(/<link\b[^>]*href="\/([^"?]+\
  assert.equal(new Set(result.colors).size,4,JSON.stringify(result));
  assert.ok(result.colors.every(c=>c.includes('gradient')));
  assert.equal(result.ink,result.icon);
- assert.deepEqual(result.cutouts,['none','none']);
- assert.match(result.activeBorder,/inset/);
+ assert.deepEqual(result.cutouts,['""','""']);
+ assert.equal(result.activeBorder,'none');
+ if(width>860)assert.equal(result.activeBg,result.mainBg);
  assert.notEqual(result.railBg,result.mainBg);
  assert.ok(result.order[0]<result.order[1],'Teaching actions precede attendance metrics');
  assert.equal(result.progress,'50%');
