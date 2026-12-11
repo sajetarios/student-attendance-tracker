@@ -273,39 +273,6 @@
     display: none !important;
   }
 
-  .module-section-nav:not([hidden]) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 12px;
-    padding: 5px 12px;
-    margin-block: 0 14px;
-    border: 1px solid var(--workspace-edge);
-    border-inline-start: 4px solid var(--module-nav);
-    background: var(--workspace-paper);
-    border-radius: 10px;
-    color: var(--workspace-ink);
-  }
-
-  .module-section-nav span {
-    font-size: .78rem;
-    font-weight: 750;
-    color: var(--workspace-muted);
-  }
-
-  .module-section-nav a {
-    display: inline-flex;
-    align-items: center;
-    min-block-size: 44px;
-    color: var(--workspace-ink);
-    font-weight: 650;
-    text-decoration: underline;
-    text-decoration-color: var(--module-nav);
-    text-underline-offset: .3em;
-  }
-
-  .module-section-nav a[hidden] { display: none; }
-
   :is([data-module-surface], .parent-portal-body, .student-portal-body) :is(section[id], form[id], h2[id], h3[id], .admin-module-header) {
     scroll-margin-block-start: 6rem;
   }
@@ -447,7 +414,6 @@
     #classAttendanceView[data-module-surface] .manual-head { grid-template-columns: minmax(0, 1fr); }
     #classAttendanceView[data-module-surface] .manual-head .manual-controls { margin-top: 0; display: grid; }
     #studentsView[data-module-surface] .student-name-filter { grid-column: 1 / -1; }
-    .module-section-nav span { flex-basis: 100%; }
   }
 }
 
@@ -838,8 +804,6 @@
     grid-template-columns: minmax(0, 1fr) max-content;
   }
   #dashboardView #teacherCheckInInsight .insight-track { grid-column: 1 / -1; }
-  .module-section-target { scroll-margin-block-start: 130px; }
-  .module-section-nav a:focus-visible,
   .history-date-range input:focus-visible {
     outline: 2px solid var(--workspace-focus);
     outline-offset: 2px;

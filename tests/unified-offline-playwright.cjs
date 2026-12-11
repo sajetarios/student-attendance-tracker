@@ -692,6 +692,7 @@ async function main() {
         ]) {
           await page.locator('#'+id).evaluate(node=>node.click());
           await page.locator('#'+panel).waitFor({state:'visible'});
+          assert.equal(await page.locator('.module-section-nav').count(), 0, panel + ' uses its native controls');
           if(id==='studentsNav') {
             const viewport = page.viewportSize();
             try {
@@ -822,6 +823,8 @@ async function main() {
     await principalMenu.press('Enter');
     await principalReports.press('Enter');
     await principalPage.locator('#reportsPanel').waitFor({ state: 'visible' });
+    assert.equal(await principalPage.locator('#reportsPanel[data-module-surface]').count(), 1);
+    assert.equal(await principalPage.locator('.module-section-nav').count(), 0, 'Principal Reports uses its native controls');
     await principalNav.waitFor({ state: 'hidden' });
     assert.equal(await principalPage.locator('#principalCurrentSection').textContent(), 'Reports');
     assert.equal(await principalReports.getAttribute('aria-current'), 'page');
@@ -940,6 +943,8 @@ async function main() {
         // Navigate to native Class Attendance view inside the native sidebar
         await page.click('.side-nav .nav-item[data-view="classAttendance"]');
         await page.locator('#mfPeriod').waitFor({ state: 'visible', timeout: 15000 });
+        await page.locator('#classAttendanceView[data-module-surface] .manual-tabs').waitFor({ state: 'visible' });
+        assert.equal(await page.locator('.module-section-nav').count(), 0, 'Offline Class Attendance uses its native tabs');
 
         // Select populated Grade 7 B period -> learner MUST appear (never "No enrolled learners are cached"!)
         await page.selectOption('#mfPeriod', periodId);
