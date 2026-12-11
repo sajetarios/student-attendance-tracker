@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v614-idle-qr-scan";
+const CACHE = "attendigo-v615-idle-qr-scan";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.

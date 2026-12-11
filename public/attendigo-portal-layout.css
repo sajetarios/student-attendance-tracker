@@ -68,9 +68,17 @@
     border-block-start: 3px solid var(--portal-accent);
   }
 
-  #sidebar .nav-group:has(.nav-item[aria-current="page"]) > .nav-group-toggle .nav-label {
-    text-decoration: underline;
-    text-underline-offset: .28em;
+  #sidebar.sidebar .nav-group-toggle[aria-expanded="true"] > .nav-chevron {
+    box-sizing: border-box;
+    min-inline-size: 1.65rem;
+    padding: 2px 6px;
+    border: 1px solid #8399c6;
+    border-radius: 999px;
+    background: #354e88;
+    color: #c0f4df !important;
+    opacity: 1 !important;
+    line-height: 1;
+    text-align: center;
   }
 
   :is(.section-toolbar, .form-actions, .toolbar-actions, .action-row, .filter-actions) {
