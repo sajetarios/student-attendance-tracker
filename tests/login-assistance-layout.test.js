@@ -48,8 +48,9 @@ test('the offline cache uses the current login styles and motion respects creden
   }
   assert.match(html, /class="login-motion" aria-hidden="true"/);
   assert.match(motion, /@media \(prefers-reduced-motion: no-preference\)/);
+  assert.equal((motion.match(/animation:[^;]*\binfinite;/g) || []).length, 3);
   assert.match(motion, /:has\(:is\(#loginForm, #schoolAdminRecoveryForm\):focus-within\)[^{}]*\{\s*animation-play-state: paused;/);
-  assert.doesNotMatch(motion, /infinite|#signInButton/);
+  assert.doesNotMatch(motion, /#signInButton/);
   for (const rule of styles.matchAll(/\.login-panel \.primary-button[^{]*\{([^}]*)\}/g)) {
     assert.doesNotMatch(rule[1], /\b(transform|animation):/);
   }
