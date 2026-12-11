@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v610-roll-call-spacing";
+const CACHE = "attendigo-v613-principal-operations";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -7,6 +7,8 @@ const OFFLINE_REQUIRED = [
   ...OFFLINE_TOOL_PAGES,
   "/offline-dashboard.html",
   "/offline-dashboard-shell.css?v=2",
+  "/attendigo-login-motion.css?v=3",
+  "/attendigo-login-refinement.css?v=9",
   "/offline-dashboard-policy.js?v=1",
   "/offline-lease-crypto.js?v=1",
   "/offline-authorization-store.js?v=1",
@@ -123,8 +125,6 @@ const SHELL = [
   "/teacher-assignment-modal.css?v=1",
   "/portal-login.html",
   "/offline-welcome.html",
-  "/attendigo-login-motion.css?v=2",
-  "/attendigo-login-refinement.css?v=8",
   "/sf1-review-cards.css?v=2",
   "/portal.css?v=0.9.122",
   "/student-roster-toolbar.css?v=2",
@@ -219,7 +219,7 @@ const SHELL = [
   "/gate-offline-review.js?v=4",
   "/offline-sheet.js?v=8",
   "/manual-folio.css?v=13",
-  "/class-attendance-mobile.css?v=4",
+  "/class-attendance-mobile.css?v=5",
   "/recent-class-attendance.css?v=2",
   "/attendance-sync-center.css?v=5",
   "/attendance-sync-center.js?v=5",
@@ -274,11 +274,13 @@ const SHELL = [
   "/principal-dashboard.js?v=46",
   "/principal-dashboard.js?v=47",
   "/principal-trusted-campus.js?v=4",
+  "/principal-trusted-campus.js?v=5",
   "/campus-location-ui.css?v=1",
   "/principal-dashboard.css?v=18",
   "/principal-dashboard.css?v=23",
   "/principal-dashboard.css?v=24",
   "/principal-dashboard.css?v=25",
+  "/principal-operations.css?v=1",
   "/school-memo-banner.js?v=9",
   "/school-memo-banner.js?v=14",
   "/school-memo-banner.css?v=9",

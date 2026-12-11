@@ -6733,6 +6733,7 @@ let teacherActionMenuListenersInstalled = false;
     button.textContent = 'Refreshing…';
     try {
       await Promise.all([loadSchoolData(),...tasks]);
+      $('dashboardLoadWarning').hidden = true;
       if(user.role==='SCHOOL_ADMIN')await refreshOfflineReviewBadge(true);
       if(!$('myGateAttendanceView')?.hidden&&['SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER'].includes(user.role))await loadMyGateAttendance();
       if(!$('classAttendanceView')?.hidden&&user.role==='TEACHER')await loadTeacherClassAttendance();
@@ -7590,7 +7591,12 @@ let teacherActionMenuListenersInstalled = false;
       // Show the correct role layout before optional, slower dashboard requests finish.
       document.dispatchEvent(new Event('attendigo:portal-ready'));
       await loadSchoolBranding();
-      await loadSchoolData();
+      try {
+        await loadSchoolData();
+      } catch (error) {
+        console.warn('School dashboard data could not load:', error);
+        $('dashboardLoadWarning').hidden = false;
+      }
       await loadCloudSyncStatus();
       if (user.role === 'SCHOOL_ADMIN') await loadCloudSyncSettings();
     }

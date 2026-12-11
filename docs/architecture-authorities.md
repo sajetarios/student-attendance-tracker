@@ -330,3 +330,11 @@ The teacher Class Attendance register presents its existing session counts above
 Teachers can choose register, roll-call or card presentation on the attendance sheet. The preference is local to the browser, school and teacher. All layouts use the manual folio's existing draft, effective QR marks, authorization, finalization and sync paths. Verify selection, attendance filters, status changes and saved layout restoration across views.
 
 Roll call spaces the five existing mark controls according to the attendance sheet width. The teacher's layout preference, local draft, QR fallback, finalization and server verification use the same manual folio contract. Check button geometry, selected state and cached stylesheet alongside the three-layout switching tests.
+
+Learner cards reserve the top line for identity and align the status and note controls beneath it. Learner register separates those controls within each row. Both use the existing teacher-scoped attendance, finalized-state and offline draft handlers. Verify long names, control spacing, view switching and cached asset versions.
+
+### Sign-in presentation
+
+The public sign-in shell uses the official Attendigo lockup and a decorative QR illustration. The illustration runs once, respects reduced motion, and pauses while a sign-in or recovery field has focus. The interface uses the existing school, student, platform and recovery requests and role-specific assistance. Authentication and account recovery still require server verification. Cached assets use the existing public shell and offline lease policy. Verify phone and desktop layouts, keyboard focus, account mode switching, recovery and installation dialogs, and matching service-worker asset versions.
+
+After staff identity verification, a school data load failure leaves the dashboard available for refresh. Teachers and Department Heads see coverage actions only after a valid response from the existing online class coverage endpoint. Check failed reads, empty lists and recovery on refresh with the existing session and offline tests.
