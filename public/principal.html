@@ -432,7 +432,9 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
   </section>
 
   <section id="calendarPanel" class="panel" hidden>
-   <div class="section-heading"><div><p class="eyebrow">SCHOOL OPERATIONS</p><h2>Calendar &amp; memoranda</h2><p>View the regular school week and upcoming changes.</p></div></div>
+   <div class="section-heading"><div><p class="eyebrow">SCHOOL OPERATIONS</p><h2>Calendar &amp; memoranda</h2><p>View the school week, calendar changes and official memoranda.</p></div>
+    <button type="button" class="refresh-button" data-school-memo-open aria-haspopup="dialog">Manage memoranda</button>
+   </div>
    <div class="principal-personal-grid">
     <div class="surface"><h3>School operating days</h3><div id="principalOperatingDays" class="principal-data-list"></div></div>
     <div class="surface"><h3>Upcoming calendar changes</h3><div id="principalCalendarEvents" class="principal-data-list"></div></div>
