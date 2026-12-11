@@ -788,7 +788,7 @@ async function main() {
     await principalMenu.waitFor({ state: 'visible' });
     await principalNav.waitFor({ state: 'hidden' });
     await principalMenu.press('Enter');
-    const principalReports = principalNav.getByRole('button', { name: 'Reports', exact: true });
+    const principalReports = principalNav.locator('button[data-section="reports"]');
     await principalReports.press('Escape');
     assert.equal(await principalMenu.evaluate(el => el === document.activeElement), true);
     await principalMenu.press('Enter');
