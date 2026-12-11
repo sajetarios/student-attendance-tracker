@@ -58,6 +58,18 @@ async function waitForServer(origin) {
   throw Error('Local test server failed to start');
 }
 
+async function waitForAsyncBrowserValue(page, predicate, argument, { timeout = 30000, message = 'Verified browser state' } = {}) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    // waitForFunction checks predicate truthiness before an async predicate's
+    // Promise resolves. Await cryptography and IndexedDB before testing it.
+    const value = await page.evaluate(predicate, argument);
+    if (value) return value;
+    await page.waitForTimeout(Math.min(100, Math.max(0, deadline - Date.now())));
+  }
+  assert.fail(message + ' did not become available within ' + timeout + 'ms');
+}
+
 async function main() {
   const url = process.env.DATABASE_URL;
   assert.ok(url && new URL(url).pathname === '/school_attendance_test' && ['localhost', '127.0.0.1'].includes(new URL(url).hostname),
@@ -369,9 +381,9 @@ async function main() {
 
         phase = 'verified lease, encrypted snapshot and cached shell';
         // Wait for verified cryptographic lease + complete encrypted snapshot + SW-confirmed cached native shell & assets
-        await onlinePage.waitForFunction(async expectedRoute => {
+        await waitForAsyncBrowserValue(onlinePage, async ({ expectedRoute, expectedRole }) => {
           const readiness = window.AttendigoOfflineLifecycle?.getReadiness?.();
-          if (readiness?.status !== 'READY') return false;
+          if (readiness?.status !== 'READY' || readiness.role !== expectedRole) return false;
           if (readiness?.complete !== true || readiness?.shellCached !== true) return false;
           if (!Number(readiness?.assetSummary?.cachedCount || 0)) return false;
           const cachedShell = await caches.match(expectedRoute);
@@ -382,12 +394,12 @@ async function main() {
             const url = loginDocument.querySelector('script[src^="/' + asset + '?v="]')?.getAttribute('src');
             if (!url || !await caches.match(url)) return false;
           }
-          for (const role of ['SCHOOL_ADMIN', 'DEPARTMENT_HEAD', 'TEACHER', 'GATE_KEEPER', 'PRINCIPAL', 'STUDENT', 'PARENT']) {
-            const claims = await window.AttendigoOfflineAuthorizationStore?.authorize(role);
-            if (claims && await window.AttendigoOfflineSnapshots?.read(claims)) return true;
-          }
-          return false;
-        }, expectedPath, { timeout: 30000 });
+          const claims = await window.AttendigoOfflineAuthorizationStore?.authorize(expectedRole);
+          const snapshot = claims ? await window.AttendigoOfflineSnapshots?.read(claims) : null;
+          return Boolean(claims?.role === expectedRole && snapshot?.role === expectedRole &&
+            snapshot.schoolId === claims.schoolId && snapshot.accountId === claims.accountId);
+        }, { expectedRoute: expectedPath, expectedRole: roleName === 'TEACHER_QR' ? 'TEACHER' : roleName },
+        { timeout: 30000, message: roleName + ' signed lease, snapshot and cached shell' });
         if (waitExtraOnline) {
           phase = 'authenticated online workflow';
           await waitExtraOnline(onlinePage);
@@ -806,12 +818,12 @@ async function main() {
     // Re-establish the verified lease and complete cache after the previous
     // reconnect, then test a new 503 outage while navigator.onLine is true.
     await principalRun.page.reload({ waitUntil: 'domcontentloaded' });
-    await principalRun.page.waitForFunction(async () => {
+    await waitForAsyncBrowserValue(principalRun.page, async () => {
       const readiness = window.AttendigoOfflineLifecycle?.getReadiness?.();
       if (readiness?.status !== 'READY' || !readiness.shellCached) return false;
       const claims = await window.AttendigoOfflineAuthorizationStore.authorize('PRINCIPAL');
       return Boolean(claims && await window.AttendigoOfflineSnapshots.read(claims));
-    }, null, { timeout: 30000 });
+    }, null, { timeout: 30000, message: 'Principal restored offline preparation' });
     const principalPage = principalRun.page;
     await principalPage.setViewportSize({ width: 390, height: 844 });
     const principalMenu = principalPage.locator('#principalMenuToggle');
@@ -894,11 +906,27 @@ async function main() {
       const history = (await historyResponse.json()).attendance.filter(row => row.scope === 'SCHOOL');
       assert.deepEqual(history.map(row => row.schoolDate).sort(), historyDates,
         prefix + ' API must retain the exact date-only school dates');
-      const cachedHistory = await page.evaluate(async prefix => {
-        const claims = await window.AttendigoOfflineAuthorizationStore.authorize(prefix.toUpperCase());
-        const snapshot = claims ? await window.AttendigoOfflineSnapshots.read(claims) : null;
-        return prefix === 'student' ? snapshot?.data?.student?.recentAttendance : snapshot?.data?.parent?.recentEvents;
-      }, prefix);
+      // READY was observed earlier, but background preparation may replace the
+      // lease while this online API request runs. Capture one stable verified
+      // snapshot instead of turning a transient PROVISIONING read into failure.
+      const cachedHistory = await waitForAsyncBrowserValue(page, async prefix => {
+        const role = prefix.toUpperCase();
+        const store = window.AttendigoOfflineAuthorizationStore;
+        try {
+          const generation = await store.checkpoint(role);
+          const claims = await store.authorize(role);
+          if (!claims || claims.role !== role) return null;
+          const snapshot = await window.AttendigoOfflineSnapshots.read(claims);
+          if (!snapshot || snapshot.role !== role || snapshot.schoolId !== claims.schoolId || snapshot.accountId !== claims.accountId) return null;
+          const history = prefix === 'student' ? snapshot.data?.student?.recentAttendance : snapshot.data?.parent?.recentEvents;
+          if (!Array.isArray(history)) return null;
+          const current = await store.authorize(role);
+          const fields = ['role', 'schoolId', 'accountId', 'departmentId', 'epoch', 'device', 'issuedAt', 'expiresAt'];
+          if (!current || fields.some(field => (current[field] ?? null) !== (claims[field] ?? null)) ||
+              await store.checkpoint(role) !== generation) return null;
+          return history;
+        } catch { return null; }
+      }, prefix, { timeout: 30000, message: prefix + ' stable verified encrypted attendance history' });
       assert.ok(Array.isArray(cachedHistory), prefix + ' encrypted attendance history must be available');
       assert.deepEqual(cachedHistory.filter(row => row.scope === 'SCHOOL').map(row => row.schoolDate).sort(), historyDates,
         prefix + ' offline history must preserve the same date-only school dates');
@@ -974,11 +1002,11 @@ async function main() {
       roleName: 'TEACHER',
       username: teacher.username,
       expectedPath: '/portal.html',
-      waitExtraOnline: page => page.waitForFunction(async pid => {
+      waitExtraOnline: page => waitForAsyncBrowserValue(page, async pid => {
         const claims = await window.AttendigoOfflineAuthorizationStore?.authorize('TEACHER');
         const snap = claims ? await window.AttendigoOfflineSnapshots?.read(claims) : null;
         return Boolean(snap?.data?.teacher?.offlineQrGrants?.[pid]?.signature);
-      }, periodId, { timeout: 20000 }),
+      }, periodId, { timeout: 20000, message: 'Teacher signed offline QR grant' }),
       afterColdOffline: async page => {
         // Navigate to native Class Attendance view inside the native sidebar
         await page.click('.side-nav .nav-item[data-view="classAttendance"]');
@@ -1007,10 +1035,10 @@ async function main() {
         // Mark Playwright Learner LATE, save marks, and finalize day offline inside native #manualFolio
         await page.getByRole('combobox',{name:'Attendance for Playwright Learner',exact:true}).selectOption('LATE');
         await page.click('#mfSync');
-        await page.waitForFunction(async () => {
+        await waitForAsyncBrowserValue(page, async () => {
           const s = await window.AttendigoOffline?.snapshot?.();
           return Number(s?.pending || 0) >= 1;
-        }, null, { timeout: 10000 });
+        }, null, { timeout: 10000, message: 'Durable offline manual marks' });
 
         // Finalize class attendance offline
         const finalizeBtn = page.locator('#mfFinalize');
@@ -1020,10 +1048,10 @@ async function main() {
           if (await confirmBtn.first().isVisible({ timeout: 2000 }).catch(() => false)) {
             await confirmBtn.first().click();
           }
-          await page.waitForFunction(async () => {
+          await waitForAsyncBrowserValue(page, async () => {
             const s = await window.AttendigoOffline?.snapshot?.();
             return Number(s?.pending || 0) >= 2;
-          }, null, { timeout: 10000 });
+          }, null, { timeout: 10000, message: 'Durable offline register finalization' });
         }
       }
     });
@@ -1101,10 +1129,10 @@ async function main() {
         await page.waitForFunction(() => /VERIFIED IN SAVED OFFLINE/i.test(document.getElementById('nativeGateOfflinePreview')?.textContent || ''), null, { timeout: 10000 });
 
         await verifyGatePhoto('TCH:' + teacher.qrToken, 'Staff');
-        await page.waitForFunction(async () => {
+        await waitForAsyncBrowserValue(page, async () => {
           const s = await window.AttendigoOffline?.snapshot?.();
           return Number(s?.pending || 0) >= 2;
-        }, null, { timeout: 10000 });
+        }, null, { timeout: 10000, message: 'Durable learner and teacher gate captures' });
       }
     });
     await waitForOutboxSynced(gateRun.page, 2, 'GATE_KEEPER');
