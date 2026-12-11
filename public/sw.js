@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v615-dashboard-load-recovery";
+const CACHE = "attendigo-v616-dashboard-load-recovery";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -7,7 +7,7 @@ const OFFLINE_REQUIRED = [
   ...OFFLINE_TOOL_PAGES,
   "/offline-dashboard.html",
   "/offline-dashboard-shell.css?v=2",
-  "/attendigo-login-motion.css?v=3",
+  "/attendigo-login-motion.css?v=5",
   "/attendigo-login-refinement.css?v=9",
   "/offline-dashboard-policy.js?v=1",
   "/offline-lease-crypto.js?v=1",

@@ -1,4 +1,4 @@
-/* The scanner runs once on entry and stays entirely inside the illustration. */
+/* Keep the idle scanner motion inside the illustration. */
 .login-motion {
   position: relative;
   display: grid;
@@ -137,9 +137,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .login-motion-phone { animation: login-phone-hover 4.6s ease-in-out both; }
-  .login-motion-beam { animation: login-qr-scan 4.6s ease-in-out both; }
-  .login-motion-badge { animation: login-check-in 4.6s ease-out both; }
+  .login-motion { --login-scan-cycle: 8s; }
+  .login-motion-phone { animation: login-phone-hover var(--login-scan-cycle) ease-in-out infinite; }
+  .login-motion-beam { animation: login-qr-scan var(--login-scan-cycle) ease-in-out infinite; }
+  .login-motion-badge { animation: login-check-in var(--login-scan-cycle) ease-out infinite; }
   .login-shell:has(:is(#loginForm, #schoolAdminRecoveryForm):focus-within)
     :is(.login-motion-phone, .login-motion-beam, .login-motion-badge) {
     animation-play-state: paused;
@@ -147,18 +148,18 @@
 }
 
 @keyframes login-phone-hover {
-  0% { transform: translateY(8px) rotate(-15deg); }
-  46% { transform: translateY(-7px) rotate(-9deg); }
-  100% { transform: rotate(-12deg); }
+  0%, 60%, 100% { transform: rotate(-12deg); }
+  35% { transform: translateY(-7px) rotate(-9deg); }
 }
 @keyframes login-qr-scan {
-  0%, 12% { opacity: 0; transform: translateY(0); }
-  23% { opacity: 1; }
-  68% { transform: translateY(82px); }
-  83%, 100% { opacity: 1; transform: translateY(65px); }
+  0%, 6%, 100% { opacity: 0; transform: translateY(0); }
+  12% { opacity: 1; }
+  40% { opacity: 1; transform: translateY(82px); }
+  53% { opacity: 0; transform: translateY(82px); }
+  54% { opacity: 0; transform: translateY(0); }
 }
 @keyframes login-check-in {
-  0%, 61% { opacity: .7; transform: translate(3px, 5px) rotate(9deg) scale(.9); }
-  81% { opacity: 1; transform: rotate(9deg) scale(1.04); }
-  100% { opacity: 1; transform: rotate(9deg); }
+  0%, 60%, 100% { opacity: 1; transform: rotate(9deg); }
+  37% { opacity: .78; transform: translate(2px, 4px) rotate(9deg) scale(.93); }
+  52% { opacity: 1; transform: rotate(9deg) scale(1.04); }
 }
