@@ -65,10 +65,15 @@ test('interactive register renders every learner beyond the former 20-row page',
  const selected=id=>state.selected.has(id);
  const effectiveMark=()=>null;
  const window={AttendigoRoster:{numberLearners:list=>list.map((learner,i)=>({learner,number:i+1}))}};
- const render=new Function('window','roster','state','el','selected','esc','effectiveMark','names','statuses',source+';return renderRows;')(window,roster,state,id=>controls[id],selected,esc,effectiveMark,{},['PRESENT','LATE','ABSENT','EXCUSED']);
+ const host={dataset:{layout:'register'}};
+ const render=new Function('host','window','roster','state','el','selected','esc','effectiveMark','names','statuses',source+';return renderRows;')(host,window,roster,state,id=>controls[id],selected,esc,effectiveMark,{},['PRESENT','LATE','ABSENT','EXCUSED']);
  render();
  assert.equal((controls.mfRows.innerHTML.match(/data-select=/g)||[]).length,45);
  assert.match(controls.mfRows.innerHTML,/data-select="id44" checked/);
+ host.dataset.layout='roll';render();
+ assert.equal((controls.mfRows.innerHTML.match(/data-roll-mark="PRESENT"/g)||[]).length,45);
+ host.dataset.layout='cards';render();
+ assert.doesNotMatch(controls.mfRows.innerHTML,/data-roll-mark=/);
  assert.equal(controls.mfSelectAll.checked,false);
  assert.equal(controls.mfSelectAll.indeterminate,true);
  state.selected=new Set(learners.map(s=>s.studentId));render();

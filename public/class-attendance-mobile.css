@@ -246,3 +246,62 @@ body.dark-mode #classAttendanceView .manual-quick .manual-btn {
     }
   }
 }
+
+@media screen {
+  #mfSheet { container-type: inline-size; }
+  #mfSheet .register-layout-picker {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    margin-inline-start: auto;
+  }
+  #mfLayout { min-height: 44px; }
+  #classAttendanceView #manualFolio[data-layout="register"] .register-learner-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 16px;
+  }
+  #classAttendanceView #manualFolio[data-layout="register"] .register-learner,
+  #classAttendanceView #manualFolio[data-layout="roll"] .register-learner {
+    grid-template-columns: minmax(0, 1fr) minmax(7rem, 28%);
+    align-items: center;
+    background: var(--workspace-paper);
+    border: 0;
+    border-bottom: 1px solid var(--workspace-edge);
+    border-radius: 0;
+  }
+  #classAttendanceView #manualFolio[data-layout="roll"] .register-learner-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  #classAttendanceView #manualFolio[data-layout="roll"] .register-learner {
+    grid-template-columns: minmax(12rem, 1fr) minmax(24rem, 1.5fr);
+  }
+  #manualFolio[data-layout="roll"] .register-learner select { display: none; }
+  #mfSheet .roll-marks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  #mfSheet .roll-marks button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 3px;
+    font: inherit;
+    font-size: .8rem;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    border-radius: 8px;
+    border: 1px solid var(--workspace-edge);
+    background: var(--workspace-paper);
+    color: var(--workspace-ink);
+  }
+  #mfSheet .roll-marks button[aria-pressed="true"] {
+    color: white;
+    font-weight: 700;
+    background: var(--mark-tone, #485667);
+  }
+  #mfSheet [data-roll-mark="PRESENT"] { --mark-tone: #17654d; }
+  #mfSheet [data-roll-mark="LATE"] { --mark-tone: #815208; }
+  #mfSheet [data-roll-mark="ABSENT"] { --mark-tone: #993954; }
+  #mfSheet [data-roll-mark="EXCUSED"] { --mark-tone: #64468b; }
+  @container (max-width: 48rem) {
+    #classAttendanceView #manualFolio[data-layout="register"] .register-learner-grid { grid-template-columns: minmax(0, 1fr); }
+    #classAttendanceView #manualFolio[data-layout="roll"] .register-learner { grid-template-columns: minmax(0, 1fr); }
+  }
+}

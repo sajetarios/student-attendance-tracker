@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v608-register-layouts";
+const CACHE = "attendigo-v609-principal-workspace";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -219,11 +219,11 @@ const SHELL = [
   "/gate-offline-review.js?v=4",
   "/offline-sheet.js?v=8",
   "/manual-folio.css?v=13",
-  "/class-attendance-mobile.css?v=2",
+  "/class-attendance-mobile.css?v=3",
   "/recent-class-attendance.css?v=2",
   "/attendance-sync-center.css?v=5",
   "/attendance-sync-center.js?v=5",
-  "/manual-folio.js?v=23",
+  "/manual-folio.js?v=24",
   "/student-portal-accounts.css?v=6",
   "/student-workspace-tabs.css?v=1",
   "/student-portal-accounts.js?v=11",
