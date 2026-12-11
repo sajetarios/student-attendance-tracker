@@ -87,6 +87,8 @@ jobs:
         run: node tests/platform-school-deletion-postgres.cjs
       - name: Verify concurrent staff lunch QR and Gatekeeper DTR against PostgreSQL
         run: node tests/department-lunch-delegation-postgres.cjs
+      - name: Verify signed offline lunch recovery, receipts and independent review
+        run: node tests/staff-lunch-offline-postgres.cjs
       - name: Verify School Admin gate-to-DTR approval, audit and tenant isolation against PostgreSQL
         run: node tests/gate-dtr-admin-review-postgres.cjs
       - name: Verify notification event creation and idempotence against PostgreSQL

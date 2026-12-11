@@ -133,3 +133,13 @@
 #staffLunchTeacher .staff-lunch-teacher-option input[type=checkbox]{appearance:auto;-webkit-appearance:auto;flex:0 0 20px;width:20px;height:20px;min-height:0;margin:0;padding:0;accent-color:var(--primary-color,#2467ad)}
 #staffLunchTeacher .staff-lunch-teacher-option span{min-width:0;overflow-wrap:anywhere}
 #staffLunchTeacher .staff-lunch-teacher-option:focus-within{outline:2px solid var(--primary-color,#2467ad);outline-offset:-2px}
+
+/* Lunch scanning stays in the authenticated staff workspace. */
+.staff-lunch-scanner-reader{width:min(100%,360px);margin:.75rem auto;overflow:hidden;border-radius:12px}
+.staff-lunch-scanner-reader video{max-width:100%;border-radius:12px}
+.staff-lunch-scanner-paste{margin-top:12px}
+.staff-lunch-scanner-paste summary{cursor:pointer;font-size:.88rem;min-height:36px;line-height:1.5}
+.staff-lunch-scanner-paste label{display:block;font-size:.82rem;margin:8px 0 5px}
+.staff-lunch-scanner-paste input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid var(--border-color,#cbd5e1);border-radius:8px;background:var(--input-bg,var(--surface-color,#fff));color:inherit;font:inherit}
+.staff-lunch-scanner-paste button{margin-top:8px;min-height:44px}
+#staffLunchScannerPanel[hidden]{display:none!important}

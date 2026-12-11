@@ -6,7 +6,6 @@
 // - POST /api/class-qr/offline-grant     (server-signed bounded offline Teacher Class QR grant)
 // - POST /api/class-qr/offline-check-in  (authoritative Student offline QR check-in with cryptographic & policy checks)
 const crypto = require('node:crypto');
-const { types } = require('pg');
 const { receiptProof } = require('./offline-receipt');
 const {
   issueOfflineClassQrGrant,
@@ -834,7 +833,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
         };
         const history = await pool.query(
           `SELECT e.event_id AS "eventId", e.attendance_scope AS scope, e.event_type AS "eventType",
-                  e.school_date AS "schoolDate", e.occurred_at_device AS "occurredAt",
+                  e.school_date::text AS "schoolDate", e.occurred_at_device AS "occurredAt",
                   e.late, p.subject_name AS "subjectName", p.period_name AS "periodName"
            FROM attendance_events e
            LEFT JOIN class_periods p ON p.school_id=e.school_id AND p.period_id=e.period_id
@@ -872,7 +871,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
            ORDER BY s.full_name, s.student_id LIMIT 20
            ), events AS (
              SELECT e.student_id AS "studentId", e.attendance_scope AS scope, e.event_type AS "eventType",
-                    e.school_date AS "schoolDate", e.occurred_at_device AS "occurredAt",
+                    e.school_date::text AS "schoolDate", e.occurred_at_device AS "occurredAt",
                     e.late, p.subject_name AS "subjectName", p.period_name AS "periodName"
              FROM attendance_events e
              JOIN children c ON c."studentId"=e.student_id
@@ -885,13 +884,11 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
           [actor.schoolId, actor.accountId, today]
         );
         const { children, events } = parent.rows[0];
-        const parseDate = types.getTypeParser(types.builtins.DATE);
         data.parent = {
           displayName: auth.displayName || 'Parent',
           children,
           recentEvents: events.map(event => ({
             ...event,
-            schoolDate: parseDate(event.schoolDate),
             occurredAt: new Date(event.occurredAt)
           }))
         };
@@ -1088,6 +1085,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
       const found = await pool.query(
         `SELECT receipt_id AS "receiptId", operation_id AS "operationId", operation_type AS "operationType",
                 CASE operation_type WHEN 'STUDENT_OFFLINE_QR' THEN payload_sha256
+                  WHEN 'LUNCH_OFFLINE_QR' THEN payload_sha256
                   WHEN 'JHS_ECR_ACTIVITY' THEN details->>'requestSha256' END AS "payloadSha256",
                 outcome, details, received_at AS "receivedAt"
          FROM offline_sync_receipts

@@ -30,8 +30,11 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .back{color:#194a81;background:transparent;text-decoration:none;border:1px solid #b7cadf}
 small{display:block;line-height:1.5;color:#627186;margin-top:16px}
 </style>
+<script src="/offline-lease-crypto.js?v=1" defer></script>
+<script src="/offline-authorization-store.js?v=2" defer></script>
+<script src="/offline-attendance.js?v=8" defer></script>
 <script src="/staff-precise-location.js?v=1" defer></script>
-<script src="/staff-lunch-checkin.js?v=5" defer></script>
+<script src="/staff-lunch-checkin.js?v=6" defer></script>
 </head>
 <body>
 <main>
@@ -43,8 +46,10 @@ small{display:block;line-height:1.5;color:#627186;margin-top:16px}
 <button id="lunchConfirm" type="button" disabled hidden>Confirm my attendance</button>
 <a href="/portal-login.html" id="lunchLogin" class="back" hidden>Sign in as staff and continue</a>
 <button type="button" id="lunchRetry" hidden>Retry session verification</button>
+<button type="button" id="lunchCopyLink" hidden>Copy QR for my signed-in Attendigo</button>
+<textarea id="lunchTransferLink" aria-label="Lunch QR link to copy" readonly hidden style="width:100%;margin-top:12px" rows="3"></textarea>
 <a href="/portal.html?view=myGateAttendance" class="back">Back to Attendigo</a>
-<small>Short-lived rotating QR · Authenticated staff and high-accuracy GPS readings · Uncertain scans require independent School Admin review. Your login password is never entered here.</small>
+<small>Short-lived rotating QR · Authenticated staff and high-accuracy GPS readings · Saved offline scans and uncertain GPS require independent attendance review. Your login password is never entered here.</small>
 </main>
 </body>
 </html>

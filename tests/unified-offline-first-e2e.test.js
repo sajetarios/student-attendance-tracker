@@ -197,6 +197,25 @@ function bootBrowser(mock, { fetchImpl = async () => ({ ok: false, status: 503 }
   return { window, mount, lockedPanel, connBadge, ctx };
 }
 
+// Queue tests use an actual signed lease, as production capture revalidates
+// authorization immediately before its durable write.
+async function authorizeCapture(browser, scope) {
+  const now = scope.now ?? Date.now();
+  const user = { role: scope.role, schoolId: scope.schoolId, userId: scope.accountId,
+    departmentId: scope.departmentId ?? null,
+    ...(scope.role === 'STUDENT' ? { studentAccountId: scope.accountId } : {}) };
+  const input = { user, sessionId: 'queue-fixture-session',
+    expiresAt: scope.expiresAt ?? new Date(now + 3600000).toISOString(), privateKey, now };
+  const context = offlineAuthorizationContext(input);
+  const store = browser.window.AttendigoOfflineAuthorizationStore;
+  const prepared = await store.begin(scope.role, context);
+  const lease = issueOfflineLease({ ...input, devicePublicKey: prepared.devicePublicKey });
+  assert.equal(await store.complete(scope.role, prepared.generation, lease, context), true);
+  const claims = await store.authorize(scope.role);
+  assert.ok(claims, 'fixture must hold a verified signed capture lease');
+  return claims;
+}
+
 test('server-signed offline Teacher Class QR grant interoperates with browser signing and Student verification', async () => {
   const mock = createMultiDbMock();
   const browser = bootBrowser(mock);
@@ -441,9 +460,9 @@ test('all seven roles provision automatically, unlock their canonical offline da
 test('unified outbox syncs GATE_OBSERVATION and STUDENT_OFFLINE_QR and persists confirmed receipts across reloads', async () => {
   const mock = createMultiDbMock();
   const gateUser = { role: 'GATE_KEEPER', schoolId: 'school-1', userId: 'gate-1' };
-  const gateClaims = { role: 'GATE_KEEPER', schoolId: 'school-1', accountId: 'gate-1', epoch: 'ep-1' };
 
   const offlineGate = bootBrowser(mock, { onLine: false, sessionUser: null });
+  const gateClaims = await authorizeCapture(offlineGate, { role: 'GATE_KEEPER', schoolId: 'school-1', accountId: 'gate-1' });
   const opId = '33333333-3333-4333-8333-333333333333';
   const committed = await offlineGate.window.AttendigoOffline.enqueueForVerifiedClaims(gateClaims, {
     type: 'GATE_OBSERVATION',
@@ -483,11 +502,11 @@ test('unified outbox syncs GATE_OBSERVATION and STUDENT_OFFLINE_QR and persists 
 test('STUDENT_OFFLINE_QR recovers from interrupted server ack via /api/offline/receipts/:operationId without duplicate POST', async () => {
   const mock = createMultiDbMock();
   const studentUser = { role: 'STUDENT', schoolId: 'school-1', studentAccountId: 'stu-acct-1' };
-  const studentClaims = { role: 'STUDENT', schoolId: 'school-1', accountId: 'stu-acct-1', epoch: 'ep-1' };
-  const opId = '55555555-5555-4555-8555-555555555555';
+  let opId = '55555555-5555-4555-8555-555555555555';
 
   const offlineStudent = bootBrowser(mock, { onLine: false, sessionUser: null });
-  await offlineStudent.window.AttendigoOffline.enqueueForVerifiedClaims(studentClaims, {
+  const studentClaims = await authorizeCapture(offlineStudent, { role: 'STUDENT', schoolId: 'school-1', accountId: 'stu-acct-1' });
+  const captured = await offlineStudent.window.AttendigoOffline.enqueueForVerifiedClaims(studentClaims, {
     type: 'STUDENT_OFFLINE_QR',
     operationId: opId,
     payload: {
@@ -495,6 +514,8 @@ test('STUDENT_OFFLINE_QR recovers from interrupted server ack via /api/offline/r
       capturedAtDevice: '2026-11-28T01:00:00.000Z', expectedStudentAccountId: 'stu-acct-1', expectedSchoolId: 'school-1'
     }
   });
+
+  opId = captured.operationId;
 
   // First sync encounters a 503 after server committed (interrupted ack) -> attempts increments, record retained
   let postCount = 0;
@@ -522,7 +543,7 @@ test('STUDENT_OFFLINE_QR recovers from interrupted server ack via /api/offline/r
     sessionUser: studentUser,
     fetchImpl: async url => {
       if (url === '/api/auth/me') return { ok: true, status: 200, json: async () => ({ user: studentUser }) };
-      if (url === '/api/offline/receipts/' + opId) {
+      if (url === '/api/offline/receipts/' + encodeURIComponent(opId)) {
         receiptProbeCount += 1;
         const payloadSha256 = createHash('sha256').update(JSON.stringify({
           grantPayload: 'gp', grantSignature: 'gs', tokenPayload: 'tp', tokenSignature: 'ts'
@@ -565,7 +586,7 @@ test('academic draft dequeue requires a matching durable receipt on recovery and
   };
   const offline = bootBrowser(mock, { onLine: false, sessionUser: null });
   await offline.window.AttendigoOffline.enqueueForVerifiedClaims(
-    { role: user.role, schoolId: user.schoolId, accountId: user.userId },
+    await authorizeCapture(offline, { role: user.role, schoolId: user.schoolId, accountId: user.userId }),
     { type: 'JHS_ECR_ACTIVITY', operationId: opId, payload }
   );
   const outbox = mock.getStoreMap('attendigo-device-attendance-v1', 'events');
@@ -618,7 +639,7 @@ test('offline-lifecycle consumes deferred session-guard handoff and hydrates ses
   const offlineCap = bootBrowser(mock, { onLine: false, sessionUser: null });
   const opId = '66666666-6666-4666-8666-666666666666';
   await offlineCap.window.AttendigoOffline.enqueueForVerifiedClaims(
-    { role: 'GATE_KEEPER', schoolId: 'school-1', accountId: 'gate-cold-1', epoch: 'ep-cold' },
+    await authorizeCapture(offlineCap, { role: 'GATE_KEEPER', schoolId: 'school-1', accountId: 'gate-cold-1' }),
     { type: 'GATE_OBSERVATION', operationId: opId, payload: { eventId: opId, qr: 'JHS:11111111-1111-4111-8111-111111111111', capturedAtDevice: new Date(now).toISOString() } }
   );
 
@@ -745,8 +766,8 @@ test('interrupted WebKit IDB transactions recover automatically without false De
   const flakyIndexedDB = {
     databases: mock.indexedDB.databases,
     open(name, version) {
-      openAttempts += 1;
-      if (openAttempts <= 2) {
+      if (name === 'attendigo-device-attendance-v1') openAttempts += 1;
+      if (name === 'attendigo-device-attendance-v1' && openAttempts <= 2) {
         const req = {};
         setImmediate(() => {
           req.error = Object.assign(Error('Connection to Indexed Database server lost'), { name: 'AbortError' });
@@ -768,7 +789,7 @@ test('interrupted WebKit IDB transactions recover automatically without false De
   assert.equal(emitted.at(-1).awaitingSession, true);
 
   // Durable write recovers transparently from 2 consecutive transient WebKit AbortErrors
-  const claims = { role: 'TEACHER', schoolId: 'school-1', accountId: 'teacher-1', epoch: 'ep-1' };
+  const claims = await authorizeCapture(cold, { role: 'TEACHER', schoolId: 'school-1', accountId: 'teacher-1' });
   const opId = '77777777-7777-4777-8777-777777777777';
   const res = await cold.window.AttendigoOffline.enqueueForVerifiedClaims(claims, {
     type: 'MANUAL_MARKS',
@@ -1053,7 +1074,7 @@ test('v486 completeness validation never treats unmarked learners as absent and 
 test('v486 intelligent sync orders marks before finalization, auto-reevaluates incomplete sign-off, throttles transient retries, distinguishes policy conflicts, and safely cancels local requests', async () => {
   const mock = createMultiDbMock();
   const teacherUser = { role: 'TEACHER', schoolId: 'school-1', userId: 'teacher-sync-1' };
-  const claims = { role: 'TEACHER', schoolId: 'school-1', accountId: 'teacher-sync-1' };
+  let claims;
   const calls = [];
   let transientFailures = 0;
   let policyConflictActive = false;
@@ -1096,6 +1117,8 @@ test('v486 intelligent sync orders marks before finalization, auto-reevaluates i
       return { ok: false, status: 404, json: async () => ({}) };
     }
   });
+
+  claims = await authorizeCapture(browser, { role: 'TEACHER', schoolId: 'school-1', accountId: 'teacher-sync-1' });
 
   // Scenario A: Finalization enqueued BEFORE marks -> intelligent ordering syncs marks first, then finalization!
   await browser.window.AttendigoOffline.enqueueForVerifiedClaims(claims, {
@@ -1187,4 +1210,159 @@ test('v486 teacher-friendly labels and unified single-header + mobile bottom nav
   assert.match(cssSrc, /\.connection\[data-state="syncing"\]/);
   assert.match(cssSrc, /\.connection\[data-state="action-required"\]/);
   assert.doesNotMatch(cssSrc, /\.ow-hero\{/, 'oversized duplicated hero card must be removed');
+});
+
+
+test('signed student scan deduplicates across concurrent tabs and cold reopen without replacing the first capture time', async () => {
+  const mock = createMultiDbMock();
+  const first = bootBrowser(mock, { onLine: false });
+  const claims = await authorizeCapture(first, { role: 'STUDENT', schoolId: 'school-1', accountId: 'student-duplicate' });
+  const payload = { grantPayload: 'grant', grantSignature: 'grant-signature', tokenPayload: 'token', tokenSignature: 'token-signature',
+    capturedAtDevice: '2026-12-12T03:00:00.000Z', expectedStudentAccountId: claims.accountId, expectedSchoolId: claims.schoolId };
+  const second = bootBrowser(mock, { onLine: false });
+  const attempts = await Promise.all([
+    first.window.AttendigoOffline.enqueueForVerifiedClaims(claims, { type: 'STUDENT_OFFLINE_QR', operationId: 'first-scan-id', payload }),
+    second.window.AttendigoOffline.enqueueForVerifiedClaims(claims, { type: 'STUDENT_OFFLINE_QR', operationId: 'second-scan-id',
+      payload: { ...payload, capturedAtDevice: '2026-12-12T03:00:01.000Z' } })
+  ]);
+  assert.equal(attempts[0].operationId, attempts[1].operationId);
+  assert.equal(mock.getStoreMap('attendigo-device-attendance-v1', 'events').size, 1);
+  const user = { role: claims.role, schoolId: claims.schoolId, studentAccountId: claims.accountId };
+  const reopened = bootBrowser(mock, { onLine: false, sessionUser: user });
+  const before = await reopened.window.AttendigoOffline.inspect(attempts[0].operationId);
+  const repeated = await reopened.window.AttendigoOffline.enqueueForVerifiedClaims(claims, {
+    type: 'STUDENT_OFFLINE_QR', operationId: 'third-scan-id', payload: { ...payload, capturedAtDevice: '2026-12-12T03:01:00.000Z' }
+  });
+  assert.equal(repeated.deduplicated, true);
+  assert.equal(repeated.operationId, before.id);
+  const after = await reopened.window.AttendigoOffline.inspect(before.id);
+  assert.equal(after.payload.capturedAtDevice, before.payload.capturedAtDevice);
+  assert.equal(mock.getStoreMap('attendigo-device-attendance-v1', 'events').size, 1);
+});
+
+test('saved offline claims cannot authorize a new write after sign-out, account replacement, or sign-out during encryption', async () => {
+  const mock = createMultiDbMock();
+  const browser = bootBrowser(mock, { onLine: false });
+  const scope = { role: 'TEACHER', schoolId: 'school-1', accountId: 'teacher-race' };
+  const claims = await authorizeCapture(browser, scope);
+  const operation = { type: 'MANUAL_MARKS', operationId: 'revoked-capture', payload: { periodId: 'period', date: '2026-12-12', marks: [] } };
+  await browser.window.AttendigoOfflineAuthorizationStore.revokeAll();
+  await assert.rejects(browser.window.AttendigoOffline.enqueueForVerifiedClaims(claims, operation), /authorization changed or expired/);
+  const fresh = await authorizeCapture(browser, scope);
+  await assert.rejects(browser.window.AttendigoOffline.enqueueForVerifiedClaims(claims, operation), /authorization changed or expired/);
+  let entered;
+  const encryptionStarted = new Promise(resolve => { entered = resolve; });
+  let release;
+  const blocked = new Promise(resolve => { release = resolve; });
+  browser.ctx.crypto = {
+    randomUUID: () => webcrypto.randomUUID(), getRandomValues: array => webcrypto.getRandomValues(array),
+    subtle: new Proxy(webcrypto.subtle, { get(target, key) {
+      if (key === 'encrypt') return async (...args) => { entered(); await blocked; return target.encrypt(...args); };
+      const value = Reflect.get(target, key);
+      return typeof value === 'function' ? value.bind(target) : value;
+    } })
+  };
+  const saving = browser.window.AttendigoOffline.enqueueForVerifiedClaims(fresh, operation);
+  await encryptionStarted;
+  await browser.window.AttendigoOfflineAuthorizationStore.revokeAll();
+  release();
+  await assert.rejects(saving, /authorization changed or expired/);
+  assert.equal(mock.getStoreMap('attendigo-device-attendance-v1', 'events').size, 0);
+});
+
+test('verified cold-start queue remains visible with allowed device clock skew and still rejects revoked capture', async () => {
+  const mock = createMultiDbMock();
+  const browser = bootBrowser(mock, { onLine: false });
+  const schoolNow = Date.now() - 120000;
+  const claims = await authorizeCapture(browser, { role: 'GATE_KEEPER', schoolId: 'school-clock',
+    accountId: 'gate-clock', now: schoolNow, expiresAt: new Date(schoolNow + 60000).toISOString() });
+  assert.ok(claims.expiresAt < Date.now(), 'device clock is ahead of the signed server expiry');
+  browser.window.AttendigoInlineOffline = { getContext: () => ({ claims }) };
+  const operation = { type: 'GATE_OBSERVATION', operationId: 'clock-queue', payload: {
+    eventId: 'clock-queue', qr: 'TCH:11111111-1111-4111-8111-111111111111',
+    capturedAtDevice: await browser.window.AttendigoOfflineAuthorizationStore.captureTimestamp('GATE_KEEPER') } };
+  assert.equal((await browser.window.AttendigoOffline.enqueueForVerifiedClaims(claims, operation)).committed, true);
+  assert.equal((await browser.window.AttendigoOffline.snapshot()).pending, 1);
+  let status;
+  browser.window.addEventListener('attendigo-offline-status', event => { status = event.detail; });
+  await browser.window.AttendigoOffline.refreshStatus();
+  assert.equal(status.byType.GATE_OBSERVATION, 1);
+  assert.equal(status.byType.LUNCH_OFFLINE_QR, 0);
+  assert.equal(status.byType.STUDENT_OFFLINE_QR, 0);
+  await browser.window.AttendigoOfflineAuthorizationStore.revokeAll();
+  await assert.rejects(browser.window.AttendigoOffline.enqueueForVerifiedClaims(claims, {
+    ...operation, operationId: 'after-revoke'
+  }), /authorization changed or expired/);
+  assert.equal(mock.getStoreMap('attendigo-device-attendance-v1', 'events').size, 1);
+});
+
+test('offline lunch upload requires the exact review receipt and never treats a bare success as official attendance', async () => {
+  const mock = createMultiDbMock();
+  const user = { role: 'TEACHER', schoolId: 'school-1', userId: 'lunch-teacher' };
+  const capture = bootBrowser(mock, { onLine: false });
+  const claims = await authorizeCapture(capture, { role: user.role, schoolId: user.schoolId, accountId: user.userId });
+  const operationId = 'offline-lunch-review-receipt';
+  const payload = { operationId, challengeId: 'challenge-1', token: 'token-1', capturedAtDevice: new Date().toISOString(),
+    location: null, expectedSchoolId: claims.schoolId, expectedStaffUserId: claims.accountId, proof: { signature: 'signed-proof' } };
+  await capture.window.AttendigoOffline.enqueueForVerifiedClaims(claims, { type: 'LUNCH_OFFLINE_QR', operationId, payload });
+  const payloadSha256 = createHash('sha256').update(JSON.stringify([operationId, payload.challengeId, payload.token,
+    payload.capturedAtDevice, null, claims.schoolId, claims.accountId, payload.proof])).digest('hex');
+  const receipt = { receiptId: 'lunch-receipt', schoolId: claims.schoolId, accountId: claims.accountId,
+    operationId, operationType: 'LUNCH_OFFLINE_QR', outcome: 'REVIEW_REQUIRED', payloadSha256 };
+  const response = data => ({ ok: true, status: 200, json: async () => data });
+  const reconnect = data => bootBrowser(mock, { onLine: true, sessionUser: user, fetchImpl: async url => {
+    if (url === '/api/auth/me') return response({ user });
+    if (url.startsWith('/api/offline/receipts/')) return response({ confirmed: false });
+    assert.equal(url, '/api/staff-attendance/lunch/offline-redeem');
+    return response(data);
+  } }).window.AttendigoOffline.sync();
+  for (const data of [{ ok: true }, ...[
+    { accountId: 'someone-else' }, { schoolId: 'other-school' }, { operationId: 'different-operation' },
+    { payloadSha256: '0'.repeat(64) }, { outcome: 'ACCEPTED' }
+  ].map(change => ({ recorded: true, receipt: { ...receipt, ...change } }))]) {
+    const result = await reconnect(data);
+    assert.equal(Object.keys(result.confirmations).length, 0);
+    assert.equal(mock.getStoreMap('attendigo-device-attendance-v1', 'events').size, 1);
+  }
+  const accepted = await reconnect({ recorded: true, pendingVerification: true, receipt });
+  assert.equal(accepted.confirmations[operationId].status, 'REVIEW_REQUIRED');
+  assert.match(accepted.message, /review status/);
+  assert.doesNotMatch(accepted.message, /confirmed attendance/i);
+  assert.equal(mock.getStoreMap('attendigo-device-attendance-v1', 'events').size, 0);
+  const savedReceipts = mock.getStoreMap('attendigo-sync-receipts-v1', 'receipts');
+  assert.equal(savedReceipts.get(operationId).status, 'REVIEW_REQUIRED');
+});
+
+test('permanently denied lunch proof stops reposting while session denials preserve pending capture', async () => {
+  for (const [httpStatus, code, expectedStatus] of [
+    [401, 'AUTH_REQUIRED', 'PENDING'], [403, 'AUTH_REQUIRED', 'PENDING'], [428, 'PASSWORD_REQUIRED', 'PENDING'],
+    [403, 'INVALID_CAPTURE_PROOF', 'REVIEW'], [403, 'CAPTURE_SESSION_REVOKED', 'REVIEW'],
+    [403, 'DEPARTMENT_MISMATCH', 'REVIEW'], [403, 'INVALID_LUNCH_QR', 'REVIEW']
+  ]) {
+    const mock = createMultiDbMock();
+    const user = { role: 'TEACHER', schoolId: 'school-1', userId: 'lunch-policy-teacher' };
+    const capture = bootBrowser(mock, { onLine: false });
+    const claims = await authorizeCapture(capture, { role: user.role, schoolId: user.schoolId, accountId: user.userId });
+    const operationId = 'lunch-policy-' + httpStatus + '-' + code;
+    const payload = { operationId, challengeId: 'challenge-1', token: 'token-1', capturedAtDevice: new Date().toISOString(),
+      location: null, expectedSchoolId: claims.schoolId, expectedStaffUserId: claims.accountId, proof: { signature: 'signed-proof' } };
+    await capture.window.AttendigoOffline.enqueueForVerifiedClaims(claims, { type: 'LUNCH_OFFLINE_QR', operationId, payload });
+    let posts = 0;
+    const live = bootBrowser(mock, { onLine: true, sessionUser: user, fetchImpl: async url => {
+      if (url === '/api/auth/me') return { ok: true, status: 200, json: async () => ({ user }) };
+      assert.equal(url, '/api/staff-attendance/lunch/offline-redeem');
+      posts += 1;
+      return { ok: false, status: httpStatus, json: async () => ({ code, error: 'Original capture needs review.' }) };
+    } });
+    await live.window.AttendigoOffline.sync();
+    const row = mock.getStoreMap('attendigo-device-attendance-v1', 'events').get(operationId);
+    assert.equal(row.status, expectedStatus, code);
+    assert.equal(mock.getStoreMap('attendigo-sync-receipts-v1', 'receipts').size, 0);
+    if (expectedStatus === 'REVIEW') {
+      assert.equal(row.failureCategory, 'POLICY_CONFLICT');
+      assert.equal(row.errorCode, code);
+      await live.window.AttendigoOffline.sync();
+      assert.equal(posts, 1, 'permanent capture rejection must not repeatedly POST');
+    }
+  }
 });

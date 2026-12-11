@@ -81,7 +81,9 @@ test('QR scans, marks and sign-offs use a single durable account queue and serve
   assert.match(queue,/crypto\.subtle\.encrypt/);
   assert.match(queue,/non-extractable device key/);
   for(const kind of ['QR_SCAN','MANUAL_MARKS','REGISTER_SIGNOFF'])assert.ok(queue.includes(kind));
-  assert.match(queue,/response\.status === 401 \|\| response\.status === 403/);
+  assert.match(queue,/response\.status === 401 \|\| \(response\.status === 403 && !captureDenied\) \|\| response\.status===428/);
+  assert.match(queue,/captureDenied = type === 'LUNCH_OFFLINE_QR'/);
+  assert.match(queue,/failureCategory: captureDenied \? 'POLICY_CONFLICT'/);
   assert.match(queue,/status: 'REVIEW'/);
   assert.match(queue,/verified\.json\(\)/);
   assert.match(server,/code:'FINALIZED_REGISTER'/);

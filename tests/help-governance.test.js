@@ -85,9 +85,9 @@ test('reviewed module journeys use current role boundaries and exact source cont
  assert.deepEqual(catalog.tourPlan('schedule-create','SCHOOL_ADMIN'),[]);
  assert.equal(catalog.match('Staffing queue','SCHOOL_ADMIN')?.id,'school-admin-staffing');
  const guides=inventory.filter(t=>t.workflow);
- assert.equal(guides.length,39);
+ assert.equal(guides.length,40);
  assert.ok(inventory.every(topic=>topic.valid&&topic.reviewed), 'Every published guide needs a reviewed contract');
- for(const id of ['platform-reliability','platform-schools','school-settings','schedule-create','form48-admin','student-account','official-business','school-admin-personal-ob','section','schedule','teacher-assignment','guardian','leave-credits']) {
+ for(const id of ['platform-reliability','platform-schools','school-settings','schedule-create','form48-admin','student-account','official-business','school-admin-personal-ob','section','schedule','teacher-assignment','guardian','leave-credits','lunch-qr-scan']) {
   assert.ok(guides.some(topic=>topic.id===id),id);
  }
  for(const topic of guides){
@@ -148,4 +148,19 @@ test('Toolkit helper contracts do not invalidate unrelated tools', () => {
  assert.notEqual(scopedSource('classroom-timer',file,source),scopedSource('classroom-timer',file,changed));
  assert.equal(scopedSource('classroom-groups',file,source),scopedSource('classroom-groups',file,changed));
  assert.equal(scopedSource('classroom-picker',file,source),scopedSource('classroom-picker',file,changed));
+});
+
+test('QR walkthrough reviews include the shipped session, durable capture and reconciliation sources',()=>{
+ const manifest=require('../help-reviewed-manifest.json');
+ const expected={
+  'lunch-qr-scan':['public/staff-lunch-checkin.js','public/staff-lunch-checkin.html','public/staff-lunch-ui.js','public/offline-authorization-store.js','public/offline-attendance.js','staff-lunch-offline.js','staff-lunch-redemption.js'],
+  'gatekeeper-scan':['public/portal.js','public/gate-offline.js','public/gate-offline.html','public/offline-authorization-store.js','public/offline-attendance.js','gate-offline-routes.js'],
+  'student-qr-confirm':['public/student-qr-scanner.js','public/student-qr-offline.js','public/student-qr-offline-page.js','public/class-qr-checkin.html','public/offline-authorization-store.js','public/offline-attendance.js','class-qr-routes.js']
+ };
+ for(const [id,files] of Object.entries(expected)){
+  const reviewed=manifest.workflowReviews[id];assert.ok(reviewed,id);
+  for(const file of files)assert.ok(reviewed[3].some(([path,digest])=>path===file&&/^[a-f0-9]{40}$/.test(digest)),id+' must review '+file);
+  const topic=inventory.find(item=>item.id===id);assert.ok(topic.valid&&topic.reviewed,id);
+  assert.equal(statusFor({...topic,reviewed:false,fingerprint:'changed'},defaultPolicy()),'review');
+ }
 });

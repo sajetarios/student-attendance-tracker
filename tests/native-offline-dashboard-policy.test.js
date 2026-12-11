@@ -41,11 +41,11 @@ test('public shell is nonpersonal, fail-closed, and loads only allowlisted offli
   assert.deepEqual(scripts,[
     '/offline-dashboard-policy.js?v=1',
     '/offline-lease-crypto.js?v=1',
-    '/offline-authorization-store.js?v=1',
+    '/offline-authorization-store.js?v=2',
     '/offline-snapshot-store.js?v=1',
     '/offline-qr-client.js?v=1',
-    '/offline-attendance.js?v=7',
-    '/offline-dashboard-runtime.js?v=6'
+    '/offline-attendance.js?v=8',
+    '/offline-dashboard-runtime.js?v=8'
   ]);
   assert.doesNotMatch(html,/href="\/offline-welcome\.html"/);
   assert.ok(fs.existsSync(path.join(__dirname,'../public/offline-dashboard-shell.css')));
@@ -86,7 +86,7 @@ function workerHarness({network=async()=>{throw Error('offline');},shell=true,na
 test('public dashboard shell, stylesheet and verification runtime are required before service worker activation',async()=>{
   const h=workerHarness();
   await h.install();
-  for(const required of ['/offline-dashboard.html','/offline-dashboard-shell.css?v=2','/offline-dashboard-policy.js?v=1','/offline-lease-crypto.js?v=1','/offline-authorization-store.js?v=1','/offline-snapshot-store.js?v=1','/offline-qr-client.js?v=1','/offline-dashboard-runtime.js?v=6'])
+  for(const required of ['/offline-dashboard.html','/offline-dashboard-shell.css?v=2','/offline-dashboard-policy.js?v=1','/offline-lease-crypto.js?v=1','/offline-authorization-store.js?v=2','/offline-snapshot-store.js?v=1','/offline-qr-client.js?v=1','/offline-dashboard-runtime.js?v=8'])
     assert.ok(h.added.includes(required),'missing required asset '+required);
   for(const route of ['/portal.html','/principal.html','/parent-portal.html','/student-portal.html'])
     assert.ok(!h.added.includes(route));
@@ -175,7 +175,7 @@ test('credential query on Principal dashboard is redirected before network acces
     const html=read(name);
     assert.match(html,/offline-inline\.js\?v=5/);
     assertCachedAsset(html, read('sw.js'),'offline-lifecycle.js',{minimumVersion:11});
-    assert.match(html,/attendance-sync-center\.js\?v=5/);
+    assert.match(html,/attendance-sync-center\.js\?v=6/);
     assert.match(html,/id="connectionStatus"/);
   }
   const guard=read('session-guard.js'),inline=read('offline-inline.js');

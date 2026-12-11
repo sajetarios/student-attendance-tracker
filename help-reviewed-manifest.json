@@ -1,5 +1,5 @@
 {
-  "review": "2026-12-01: reviewed leave request presentation-only fieldset wrappers and versioned assets; verified unchanged guide selectors, role access and submission logic. Official Business source remains pending its separate guide review.",
+  "review": "2026-12-12: individually reviewed QR session reuse, staff lunch capture and independent review, student QR resume/synchronization, and Gatekeeper durable capture/retry guidance against the integrated sources. Added the staff-only Lunch QR scan walkthrough and exact session, queue and reconciliation dependencies. Rechecked unchanged role boundaries and controls for the guides conservatively invalidated by the shared portal, class QR and receipt changes; no automatic approval or source-scope narrowing. Reviewed canonical school-date text in student and parent history/snapshots; unchanged linked-learner, tenant and accepted-event checks preserve the existing date-filter and grade-review guidance.",
   "topics": [
     "class-attendance",
     "gate-scan",
@@ -105,7 +105,7 @@
         "steps": [
           "Open Class Attendance for your assigned subject or advisory section.",
           "Choose the class and date. Record one verified status per learner. Accepted class QR check-ins fill unmarked cells; learners scan the teacher’s class QR, not the other way around.",
-          "Review synchronization, open Class Record to save or queue marks, and finalize only after all learners are accounted for.",
+          "Review synchronization, open Class Record to save or queue marks, and finalize only after all learners are accounted for. A learner scan saved offline stays pending until the school server accepts it; a review item needs the teacher's attention.",
           "Verify server-confirmed finalization; a queued sign-off is not official. Reopen only for authorized corrections."
         ],
         "note": "Student class attendance is separate from staff gate scans.",
@@ -211,7 +211,7 @@
         ],
         [
           "class-qr-routes.js",
-          "42770e9b83d030783ad16c452164188a602573e2"
+          "dbda2f3cf60c92961a7f3ed138ce374af598cbd4"
         ],
         [
           "manual-attendance-routes.js",
@@ -219,7 +219,7 @@
         ],
         [
           "offline-sync-routes.js",
-          "3991a10ed2e452b66a98924a3594b21fbdb181ae"
+          "22f0bca18a6aee17915c902c4c14eaa837ebcadd"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -227,7 +227,7 @@
         ],
         [
           "public/manual-folio.js",
-          "fc8a9fe26f720c825a7a33b1048384bf474d830c"
+          "a56d93dd57937c2bc2ac10589a9926765c2ffea0"
         ],
         [
           "public/workspace-policy.js",
@@ -282,9 +282,10 @@
         ],
         "steps": [
           "Open Gate scanner with your authorized Gatekeeper account.",
-          "Select the badge type, scan, and verify the registered identity and photograph before confirming.",
-          "Check the recorded event and sync status. A pending offline observation is not a confirmed DTR entry.",
-          "If the result is uncertain, use the review workflow instead of repeating a scan."
+          "Select the badge type, scan one badge at a time, and verify the registered identity and photograph before confirming.",
+          "Prepare this same device while connected before an outage. Offline scans need current prepared access and saved identity evidence. Confirm the available movement or save for review; wait for the device to report that storage succeeded.",
+          "Reconnect with the same Gatekeeper account and check the server result. A pending offline observation or movement is not a confirmed DTR entry; the dedicated offline scanner sends observations for authorized review.",
+          "If a server response is lost, keep the scan open and retry its existing confirmation after reconnecting. If pending scans cannot be read, reopen the scanner and keep saved browser data; do not guess the next movement."
         ],
         "note": "Gatekeeper scans cannot approve leave/OB or alter official DTR reviews.",
         "workflow": true
@@ -306,7 +307,7 @@
             {
               "selector": "#studentScannerPanel",
               "label": "Verify the badge",
-              "instruction": "Select the badge type and verify the identity and registered photo before confirming. Check the actual result."
+              "instruction": "Select the badge type and verify the identity and registered photo before confirming. Offline, use the prepared evidence and read the saved or review result. A storage error means the scan has not been saved."
             }
           ]
         ]
@@ -341,15 +342,31 @@
         ],
         [
           "offline-sync-routes.js",
-          "3991a10ed2e452b66a98924a3594b21fbdb181ae"
+          "22f0bca18a6aee17915c902c4c14eaa837ebcadd"
         ],
         [
           "public/attendigo-unified-navigation.js",
           "6a1b624f8425207064a6626b87eae2ec877abfee"
         ],
         [
+          "public/gate-offline.html",
+          "fd87550ba794900282df508350da7bc5e77c7cec"
+        ],
+        [
+          "public/gate-offline.js",
+          "7f8ad99f900271aa8aa0298ac4978f92b2f02789"
+        ],
+        [
+          "public/offline-attendance.js",
+          "aaee21aae91ca34ea5c04f9f28243a513710cb8c"
+        ],
+        [
+          "public/offline-authorization-store.js",
+          "62cefb94f30570c2266888a52c2fd49ecab8aa8c"
+        ],
+        [
           "public/portal.js",
-          "f3d266d6784aa7a0e0b1bac9f14c88ca5541abeb"
+          "37e7941606a749eb5242edcd0ee8851c2f0bd547"
         ],
         [
           "public/workspace-policy.js",
@@ -449,7 +466,7 @@
       [
         [
           "class-qr-routes.js",
-          "42770e9b83d030783ad16c452164188a602573e2"
+          "dbda2f3cf60c92961a7f3ed138ce374af598cbd4"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -1358,7 +1375,7 @@
         ],
         [
           "public/portal.js",
-          "f3d266d6784aa7a0e0b1bac9f14c88ca5541abeb"
+          "37e7941606a749eb5242edcd0ee8851c2f0bd547"
         ],
         [
           "public/workspace-policy.js",
@@ -1537,7 +1554,7 @@
         ],
         [
           "public/portal.js",
-          "f3d266d6784aa7a0e0b1bac9f14c88ca5541abeb"
+          "37e7941606a749eb5242edcd0ee8851c2f0bd547"
         ],
         [
           "public/workspace-policy.js",
@@ -1700,7 +1717,7 @@
         ],
         [
           "public/portal.js",
-          "f3d266d6784aa7a0e0b1bac9f14c88ca5541abeb"
+          "37e7941606a749eb5242edcd0ee8851c2f0bd547"
         ],
         [
           "public/workspace-policy.js",
@@ -1816,7 +1833,7 @@
         ],
         [
           "public/portal.js",
-          "f3d266d6784aa7a0e0b1bac9f14c88ca5541abeb"
+          "37e7941606a749eb5242edcd0ee8851c2f0bd547"
         ],
         [
           "public/workspace-policy.js",
@@ -1855,14 +1872,14 @@
         ],
         "nav": "teacherLunchQrNav",
         "keywords": [
-          "lunch qr",
           "present lunch qr",
           "generate lunch qr",
           "lunch qr presenter"
         ],
         "steps": [
-          "Choose AM Out or PM In for your authorized presenter assignment.",
-          "Generate it yourself only when eligible. Other staff scan using their own signed-in accounts; this is not your own punch."
+          "Open My lunch QR and review your current presenter assignment.",
+          "While connected, choose AM Out or PM In and generate the secure QR yourself. New presenter codes require the school server and location checks.",
+          "Other staff use My Attendance → Scan lunch QR in their signed-in Attendigo. A prepared device may save an already issued QR offline for independent review; displaying a code does not record your own attendance."
         ],
         "note": "Only assigned presenters may display codes. The guide does not generate, copy or expose QR tokens.",
         "workflow": true
@@ -1884,7 +1901,7 @@
             {
               "selector": "#staffLunchIssueQr",
               "label": "Generate secure QR",
-              "instruction": "Generate it yourself only when eligible. Other staff scan using their own signed-in accounts; this is not your own punch."
+              "instruction": "While connected, generate it yourself only when eligible. Other staff scan in My Attendance using their own signed-in accounts; this does not record your own punch."
             }
           ]
         ]
@@ -1919,7 +1936,7 @@
         ],
         [
           "public/staff-lunch-ui.js",
-          "185bb428888bfdfab542824e297059f0712dfc64"
+          "3cdf22af33102ebc34d3650066f6927b9c4a6fc7"
         ],
         [
           "public/workspace-policy.js",
@@ -1931,7 +1948,7 @@
         ],
         [
           "staff-lunch-routes.js",
-          "09ce5f8ed783798b48e60132936dcf98ae3521be"
+          "9fae237e3fae7269dfbd5327816fa78567a11586"
         ]
       ],
       [
@@ -1970,8 +1987,9 @@
           "presenter self attendance lunch"
         ],
         "steps": [
-          "Confirm your own AM Out only when eligible.",
-          "Confirm your own PM In only when eligible. Verify the recorded result; do not record both events at once."
+          "Open My lunch QR and find My lunch attendance.",
+          "While connected, confirm your own authorized AM Out or PM In action. Your location and presenter authorization are checked.",
+          "Read the result and check My Attendance if confirmation is uncertain. Do not record both entries at once or treat a saved offline scan as a verified DTR entry."
         ],
         "note": "The guide never records punches or bypasses location validation.",
         "workflow": true
@@ -1988,12 +2006,12 @@
             {
               "selector": "#staffLunchSelfOut",
               "label": "Record My Lunch Out",
-              "instruction": "Confirm your own AM Out only when eligible."
+              "instruction": "While connected, confirm your own AM Out only when eligible."
             },
             {
               "selector": "#staffLunchSelfIn",
               "label": "Record My Lunch In",
-              "instruction": "Confirm your own PM In only when eligible. Verify the recorded result; do not record both events at once."
+              "instruction": "While connected, confirm your own PM In only when eligible. Verify the recorded result; do not record both events at once."
             }
           ]
         ]
@@ -2028,7 +2046,7 @@
         ],
         [
           "public/staff-lunch-ui.js",
-          "185bb428888bfdfab542824e297059f0712dfc64"
+          "3cdf22af33102ebc34d3650066f6927b9c4a6fc7"
         ],
         [
           "public/workspace-policy.js",
@@ -2040,7 +2058,7 @@
         ],
         [
           "staff-lunch-routes.js",
-          "09ce5f8ed783798b48e60132936dcf98ae3521be"
+          "9fae237e3fae7269dfbd5327816fa78567a11586"
         ]
       ],
       [
@@ -2079,13 +2097,13 @@
           "pending check in"
         ],
         "start": "Start at Class Check-in with your signed-in student account.",
-        "workflow": true,
         "steps": [
-          "Scan the current QR displayed by your assigned teacher.",
-          "Check the class and confirm yourself. Do not submit a duplicate if attendance is already recorded.",
-          "An offline check-in remains pending until accepted by the server.",
-          "Reconnect and synchronize if needed. Review confirmed records and any unresolved items."
+          "Open Class Check-in inside the Student Portal you are already signed into, then scan or paste the teacher's current class QR.",
+          "Check the class and confirm your own attendance. If a QR opened a separate page, use Open Student Portal to continue; after sign-in the same class QR resumes when it is still valid.",
+          "Prepare the same device while connected before relying on offline scanning. A scan saved offline remains pending confirmation; an expired or denied QR may need a fresh code or teacher review.",
+          "Reconnect with the same student account and synchronize. Read Pending confirmation, Needs teacher review or the confirmed result; a device save or an empty scanner does not prove attendance was accepted."
         ],
+        "workflow": true,
         "note": "The guide is read-only. You choose each authorized action."
       },
       [
@@ -2100,7 +2118,7 @@
             {
               "selector": "#studentScanQr",
               "label": "Scan teacher’s QR",
-              "instruction": "Scan the current QR displayed by your assigned teacher."
+              "instruction": "Scan the current QR displayed by your assigned teacher inside this signed-in Student Portal. You can paste the QR if the camera is unavailable."
             },
             {
               "selector": "#studentQrConfirm",
@@ -2110,7 +2128,7 @@
             {
               "selector": "#studentQrQueueStatus",
               "label": "Sync status",
-              "instruction": "An offline check-in remains pending until accepted by the server."
+              "instruction": "Saved ordinary and signed offline scans appear here. Pending confirmation awaits the server; Needs teacher review requires the teacher's attention."
             },
             {
               "selector": "#studentQrSync",
@@ -2160,19 +2178,27 @@
       [
         [
           "class-qr-routes.js",
-          "2ea549b192faa69f5d6db78fc187202bf1ea5442"
+          "0b2858576efb0beb8247b5506b4ae4600c4b7fc2"
         ],
         [
           "offline-sync-routes.js",
-          "3991a10ed2e452b66a98924a3594b21fbdb181ae"
+          "22f0bca18a6aee17915c902c4c14eaa837ebcadd"
         ],
         [
           "public/attendigo-unified-navigation.js",
           "6a1b624f8425207064a6626b87eae2ec877abfee"
         ],
         [
+          "public/class-qr-checkin.html",
+          "2b3947dfa9722fa6ad55da50625eee232e90baab"
+        ],
+        [
           "public/offline-attendance.js",
-          "9e792300a1d63e696e0e2b2c746f0b63d22535a0"
+          "aaee21aae91ca34ea5c04f9f28243a513710cb8c"
+        ],
+        [
+          "public/offline-authorization-store.js",
+          "62cefb94f30570c2266888a52c2fd49ecab8aa8c"
         ],
         [
           "public/offline-qr-client.js",
@@ -2180,7 +2206,19 @@
         ],
         [
           "public/student-portal.js",
-          "b76ff7300c7b8c9f38d28e51ef454219f4bee06c"
+          "8568097c148c5bc02ac89115f576dfe9dffdd4a9"
+        ],
+        [
+          "public/student-qr-offline-page.js",
+          "aa40e92e3f5d254905d0c2a1cf775d0490b1c963"
+        ],
+        [
+          "public/student-qr-offline.js",
+          "9d14cd3f04b44fca1964198bcaaa2a55a3be820f"
+        ],
+        [
+          "public/student-qr-scanner.js",
+          "1dc4941a421911ed25f79ca4e4d753c857d5566b"
         ],
         [
           "public/workspace-policy.js",
@@ -2291,7 +2329,7 @@
       [
         [
           "parent-routes.js",
-          "5e7fe38b5ee0c638903bb0c334f8556c14782a5e"
+          "7d86ed032bb0170a4812e03d5176989a4df243b3"
         ],
         [
           "public/attendigo-unified-navigation.js",
@@ -2844,7 +2882,7 @@
         ],
         [
           "public/portal.js",
-          "f3d266d6784aa7a0e0b1bac9f14c88ca5541abeb"
+          "37e7941606a749eb5242edcd0ee8851c2f0bd547"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -2999,7 +3037,7 @@
         ],
         [
           "public/portal.js",
-          "f3d266d6784aa7a0e0b1bac9f14c88ca5541abeb"
+          "37e7941606a749eb5242edcd0ee8851c2f0bd547"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -3132,7 +3170,7 @@
         ],
         [
           "public/portal.js",
-          "f3d266d6784aa7a0e0b1bac9f14c88ca5541abeb"
+          "37e7941606a749eb5242edcd0ee8851c2f0bd547"
         ],
         [
           "public/workspace-policy.js",
@@ -3238,7 +3276,7 @@
         ],
         [
           "public/portal.js",
-          "f3d266d6784aa7a0e0b1bac9f14c88ca5541abeb"
+          "37e7941606a749eb5242edcd0ee8851c2f0bd547"
         ],
         [
           "public/workspace-policy.js",
@@ -3533,7 +3571,7 @@
         ],
         [
           "public/portal.js",
-          "f3d266d6784aa7a0e0b1bac9f14c88ca5541abeb"
+          "37e7941606a749eb5242edcd0ee8851c2f0bd547"
         ],
         [
           "public/staff-ob-ui.js",
@@ -3715,7 +3753,7 @@
         ],
         [
           "public/portal.js",
-          "f3d266d6784aa7a0e0b1bac9f14c88ca5541abeb"
+          "37e7941606a749eb5242edcd0ee8851c2f0bd547"
         ],
         [
           "public/student-portal-accounts.js",
@@ -3836,7 +3874,7 @@
         ],
         [
           "public/portal.js",
-          "f3d266d6784aa7a0e0b1bac9f14c88ca5541abeb"
+          "37e7941606a749eb5242edcd0ee8851c2f0bd547"
         ],
         [
           "public/staff-ob-ui.js",
@@ -3940,7 +3978,7 @@
       [
         [
           "class-qr-routes.js",
-          "42770e9b83d030783ad16c452164188a602573e2"
+          "dbda2f3cf60c92961a7f3ed138ce374af598cbd4"
         ],
         [
           "public/app-dialog.js",
@@ -3952,7 +3990,7 @@
         ],
         [
           "public/portal.js",
-          "f3d266d6784aa7a0e0b1bac9f14c88ca5541abeb"
+          "37e7941606a749eb5242edcd0ee8851c2f0bd547"
         ],
         [
           "public/schedule-workspace-ui.js",
@@ -4336,7 +4374,7 @@
         ],
         [
           "public/portal.js",
-          "f3d266d6784aa7a0e0b1bac9f14c88ca5541abeb"
+          "37e7941606a749eb5242edcd0ee8851c2f0bd547"
         ],
         [
           "public/workspace-policy.js",
@@ -5143,9 +5181,9 @@
         ],
         "steps": [
           "Check the connection status and any warning shown by Attendigo.",
-          "Open Attendance Sync Center and check This device for waiting, review or confirmed work.",
-          "Use Refresh status to check the connection. When connected, use Sync this device to send pending work and check the acknowledgement.",
-          "Record the exact error message and the affected menu, then report it to your School Admin or support."
+          "Open Attendance Sync Center and check This device for waiting, review or confirmed work. Saved on this device means storage succeeded; it does not mean the school has confirmed attendance.",
+          "Use Refresh status to check the connection. Reconnect with the same school account and use Sync this device, then check the acknowledgment and any review reason. Keep saved browser data while work is pending.",
+          "If a QR opens a sign-in page while your portal is already signed in, return to that same browser or installed app and use its scanner. Record a persistent error and the affected menu for your School Admin or support."
         ],
         "note": "Do not paste learner records, passwords or private QR tokens into the help chat.",
         "dialog": "attendanceSyncDialog",
@@ -5180,7 +5218,7 @@
             {
               "selector": "#ascSyncNow",
               "label": "Sync this device",
-              "instruction": "When connected, send pending records yourself, then check the server acknowledgement and any review items."
+              "instruction": "Reconnect with the same school account and send pending records yourself. Check the server acknowledgment and review reason; a Lunch QR receipt still requires independent attendance review."
             }
           ]
         ],
@@ -5210,7 +5248,7 @@
             {
               "selector": "#ascSyncNow",
               "label": "Sync this device",
-              "instruction": "When connected, send pending records yourself, then check the server acknowledgement and any review items."
+              "instruction": "Reconnect with the same school account and send pending records yourself. Check the server acknowledgment and review reason; a Lunch QR receipt still requires independent attendance review."
             }
           ]
         ],
@@ -5240,7 +5278,7 @@
             {
               "selector": "#ascSyncNow",
               "label": "Sync this device",
-              "instruction": "When connected, send pending records yourself, then check the server acknowledgement and any review items."
+              "instruction": "Reconnect with the same school account and send pending records yourself. Check the server acknowledgment and review reason; a Lunch QR receipt still requires independent attendance review."
             }
           ]
         ],
@@ -5270,7 +5308,7 @@
             {
               "selector": "#ascSyncNow",
               "label": "Sync this device",
-              "instruction": "When connected, send pending records yourself, then check the server acknowledgement and any review items."
+              "instruction": "Reconnect with the same school account and send pending records yourself. Check the server acknowledgment and review reason; a Lunch QR receipt still requires independent attendance review."
             }
           ]
         ]
@@ -5329,19 +5367,27 @@
       [
         [
           "offline-sync-routes.js",
-          "3991a10ed2e452b66a98924a3594b21fbdb181ae"
+          "22f0bca18a6aee17915c902c4c14eaa837ebcadd"
         ],
         [
           "public/attendance-sync-center.js",
-          "34473d631fe786545367feb545120d99a3b46b39"
+          "9065f2195926b9862c3a3948cc584ba165e05454"
         ],
         [
           "public/attendigo-unified-navigation.js",
           "6a1b624f8425207064a6626b87eae2ec877abfee"
         ],
         [
+          "public/offline-attendance.js",
+          "aaee21aae91ca34ea5c04f9f28243a513710cb8c"
+        ],
+        [
+          "public/offline-authorization-store.js",
+          "62cefb94f30570c2266888a52c2fd49ecab8aa8c"
+        ],
+        [
           "public/offline-lifecycle.js",
-          "25d40eaa7076be7488bcfdb58fd97d2b456c81f6"
+          "45641ca70866c34799af3f526f1c82bc649b4dd9"
         ],
         [
           "public/workspace-policy.js",
@@ -5830,6 +5876,204 @@
         [
           "public/workspace-policy.js",
           "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ]
+      ],
+      [
+        [
+          "public/attendigo-help-guide.js",
+          "4a5be409b1fe8cc52d170270e436cbea05d277ae"
+        ],
+        [
+          "help-ai-routes.js",
+          "4d38dac84121c935392f9b89c19a92edda89ca0b"
+        ],
+        [
+          "auth-middleware.js",
+          "521a1d0f776b5be3fdc52c646ed733a269140aac"
+        ],
+        [
+          "role-permissions.js",
+          "e5b7e25dbc29ce498bd5dfe2afd4dfc011b6cb75"
+        ]
+      ]
+    ],
+    "lunch-qr-scan": [
+      {
+        "id": "lunch-qr-scan",
+        "title": "Scan and synchronize your staff Lunch QR",
+        "roles": [
+          "TEACHER",
+          "DEPARTMENT_HEAD",
+          "SCHOOL_ADMIN"
+        ],
+        "nav": "myGateAttendanceNav",
+        "keywords": [
+          "lunch qr",
+          "scan lunch qr",
+          "lunch qr scanner",
+          "lunch qr asks sign in",
+          "lunch sign in again",
+          "offline lunch scan",
+          "save lunch qr",
+          "confirm lunch attendance"
+        ],
+        "steps": [
+          "Open My Attendance (School Admin: Personal Attendance & DTR) and find Scan lunch QR in the same browser or installed Attendigo where you are signed in.",
+          "Use Open lunch scanner for your department presenter's current code. If your phone camera opened a separate sign-in page, copy that QR link, return here, and use the paste-link option.",
+          "Check your displayed staff account and confirm your own attendance. Read whether the server verified the DTR entry or sent the scan for review.",
+          "During an outage, a previously prepared device may offer Save this scan on my device for review. Wait for Saved on this device; a storage error means nothing was saved. Keep the page open to retry, or ask the Gatekeeper.",
+          "Reconnect using the same staff account and check My Attendance. The saved QR and capture time are checked by the server; an offline Lunch QR still needs independent review before it can become a verified DTR entry."
+        ],
+        "workflow": true,
+        "note": "The guide is read-only. You choose each authorized action."
+      },
+      [
+        [
+          "TEACHER",
+          [
+            {
+              "nav": "myGateAttendanceNav",
+              "label": "Scan and synchronize your staff Lunch QR",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#staffLunchScannerCard",
+              "label": "Scan lunch QR",
+              "instruction": "Stay in your signed-in Attendigo. For a QR opened in another camera browser, use this card's paste-link option."
+            },
+            {
+              "selector": "#staffLunchScannerOpen",
+              "label": "Open lunch scanner",
+              "instruction": "Allow camera access and scan your department's current Lunch QR yourself. You will confirm your own attendance on the next page."
+            },
+            {
+              "selector": "#staffLunchScannerStatus",
+              "label": "Scan status",
+              "instruction": "Read the status before continuing. Prepared offline captures are saved for independent review; they do not confirm a DTR entry."
+            }
+          ]
+        ],
+        [
+          "DEPARTMENT_HEAD",
+          [
+            {
+              "nav": "myGateAttendanceNav",
+              "label": "Scan and synchronize your staff Lunch QR",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#staffLunchScannerCard",
+              "label": "Scan lunch QR",
+              "instruction": "Stay in your signed-in Attendigo. For a QR opened in another camera browser, use this card's paste-link option."
+            },
+            {
+              "selector": "#staffLunchScannerOpen",
+              "label": "Open lunch scanner",
+              "instruction": "Allow camera access and scan your department's current Lunch QR yourself. You will confirm your own attendance on the next page."
+            },
+            {
+              "selector": "#staffLunchScannerStatus",
+              "label": "Scan status",
+              "instruction": "Read the status before continuing. Prepared offline captures are saved for independent review; they do not confirm a DTR entry."
+            }
+          ]
+        ],
+        [
+          "SCHOOL_ADMIN",
+          [
+            {
+              "nav": "myGateAttendanceNav",
+              "label": "Scan and synchronize your staff Lunch QR",
+              "instruction": "Open the highlighted menu to reach the authorized feature."
+            },
+            {
+              "selector": "#staffLunchScannerCard",
+              "label": "Scan lunch QR",
+              "instruction": "Stay in your signed-in Attendigo. For a QR opened in another camera browser, use this card's paste-link option."
+            },
+            {
+              "selector": "#staffLunchScannerOpen",
+              "label": "Open lunch scanner",
+              "instruction": "Allow camera access and scan your department's current Lunch QR yourself. You will confirm your own attendance on the next page."
+            },
+            {
+              "selector": "#staffLunchScannerStatus",
+              "label": "Scan status",
+              "instruction": "Read the status before continuing. Prepared offline captures are saved for independent review; they do not confirm a DTR entry."
+            }
+          ]
+        ]
+      ],
+      [
+        [
+          "myGateAttendanceNav",
+          [
+            "page",
+            "<a class=\"nav-item\" id=\"myGateAttendanceNav\" data-view=\"myGateAttendance\" title=\"Gate Attendance & DTR\" hidden href=\"/portal.html?view=myGateAttendance\">"
+          ]
+        ],
+        [
+          "staffLunchScannerCard",
+          [
+            "page",
+            "<section class=\"staff-lunch-panel\" id=\"staffLunchScannerCard\" aria-labelledby=\"staffLunchScannerTitle\" hidden>"
+          ]
+        ],
+        [
+          "staffLunchScannerOpen",
+          [
+            "page",
+            "<button id=\"staffLunchScannerOpen\" type=\"button\" class=\"primary-button\">"
+          ]
+        ],
+        [
+          "staffLunchScannerStatus",
+          [
+            "page",
+            "<p id=\"staffLunchScannerStatus\" class=\"staff-lunch-status\" role=\"status\" aria-live=\"polite\">"
+          ]
+        ]
+      ],
+      [
+        [
+          "public/attendigo-unified-navigation.js",
+          "6a1b624f8425207064a6626b87eae2ec877abfee"
+        ],
+        [
+          "public/offline-attendance.js",
+          "aaee21aae91ca34ea5c04f9f28243a513710cb8c"
+        ],
+        [
+          "public/offline-authorization-store.js",
+          "62cefb94f30570c2266888a52c2fd49ecab8aa8c"
+        ],
+        [
+          "public/staff-lunch-checkin.html",
+          "bf5ed87eebafd97231b62b5474d43ba02cd1e80e"
+        ],
+        [
+          "public/staff-lunch-checkin.js",
+          "61c3950361ac6a882c2dde01c234ba9ed7848f85"
+        ],
+        [
+          "public/staff-lunch-ui.js",
+          "3cdf22af33102ebc34d3650066f6927b9c4a6fc7"
+        ],
+        [
+          "public/workspace-policy.js",
+          "aae513fbad3ea911b79d9aac21ce52b4102a7f4a"
+        ],
+        [
+          "staff-lunch-offline.js",
+          "77e2cead92565524b6aa7335c9c0377835340525"
+        ],
+        [
+          "staff-lunch-redemption.js",
+          "22d5471997fe464b895fb5d535630be6e41f1467"
+        ],
+        [
+          "staff-lunch-routes.js",
+          "9fae237e3fae7269dfbd5327816fa78567a11586"
         ]
       ],
       [

@@ -7,11 +7,11 @@ window.attendigoStaffIdentity.then(user => {
  const scope=[user.schoolId||'school',user.userId||user.id||'teacher'].join(':');
  const el=id=>document.getElementById(id);
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const dateToday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const dateToday=(now=Date.now())=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now));
  const normalizeGrade=v=>String(v??'').trim().toLowerCase().replace(/^grade\s*/i,'');
  const normalizeSection=v=>String(v??'').trim().toLowerCase().replace(/[\s._-]+/g,'');
  const isOnlineNow=()=>window.AttendigoConnectivity?window.AttendigoConnectivity.isOnline():navigator.onLine!==false;
- const state={periods:[],students:[],period:null,date:dateToday(),marks:{},synced:{},notes:'',tab:'sheet',rosterView:'grouped',selected:new Set(),busy:false,finalized:false,noteItems:[],editingNoteId:null,historyPage:0,historyTotal:0,historyRows:[],notesLoadedFor:null,qrMarks:{},snapshot:null,offlineClaims:null};
+ const state={periods:[],students:[],period:null,date:dateToday(),marks:{},synced:{},notes:'',tab:'sheet',rosterView:'grouped',selected:new Set(),busy:false,finalized:false,noteItems:[],editingNoteId:null,historyPage:0,historyTotal:0,historyRows:[],notesLoadedFor:null,qrMarks:{},snapshot:null,offlineClaims:null,offlineClockOffsetMs:null};
  try { if(localStorage.getItem('attendigo.attendance.roster.view')==='alphabetical')state.rosterView='alphabetical'; } catch {}
  const layoutPicker=el('mfLayout');
  const layoutKey='attendigo.attendance.layout.v1:'+scope;
@@ -288,10 +288,23 @@ window.attendigoStaffIdentity.then(user => {
    const out=Object.entries(state.synced);
    el('mfRecord').innerHTML='<h3>Saved class record</h3><p>Server-confirmed manual entries for the selected date.</p>'+(out.length?'<div class="manual-detail-card">'+out.map(([id,m])=>{const s=state.students.find(v=>v.studentId===id);return '<p>'+esc(s?.fullName||id)+' — '+esc(names[m.status]||m.status)+'</p>'}).join('')+'</div>':'<p class="manual-empty">No server-confirmed entries for this date. Mark your sheet and choose Save Attendance.</p>');
  }
- function getOfflinePolicyForCurrentPeriod(){
+ async function refreshOfflineCaptureNow(){
+   state.offlineClockOffsetMs=null;
+   try{
+     const capturedAt=await window.AttendigoOfflineAuthorizationStore?.captureTimestamp?.('TEACHER');
+     const now=Date.parse(capturedAt),claims=state.offlineClaims;
+     if(!claims||!Number.isSafeInteger(now)||now<Number(claims.issuedAt)||now>=Number(claims.expiresAt))return null;
+     // Keep the signed lease untouched. This offset is for schedule display;
+     // every new QR issuance independently revalidates the capture clock.
+     state.offlineClockOffsetMs=now-Date.now();
+     return now;
+   }catch{return null;}
+ }
+ function getOfflinePolicyForCurrentPeriod(now=state.offlineClockOffsetMs==null?null:Date.now()+state.offlineClockOffsetMs){
    if(!state.period||!state.snapshot?.data||!window.AttendigoOfflineValidation?.evaluatePeriodPolicy)return null;
+   if(!Number.isSafeInteger(now))return {eligible:false,code:'OFFLINE_AUTHORIZATION_UNAVAILABLE',reason:'Offline authorization is unavailable or expired. Reconnect before generating a class QR.'};
    const finalizedSet=new Set((state.snapshot.data.teacher?.finalizations||[]).filter(f=>f.finalized).map(f=>String(f.periodId)));
-   return window.AttendigoOfflineValidation.evaluatePeriodPolicy(state.period,state.snapshot.data,finalizedSet,state.offlineClaims);
+   return window.AttendigoOfflineValidation.evaluatePeriodPolicy(state.period,state.snapshot.data,finalizedSet,state.offlineClaims,now);
  }
  function ensureOfflineQrCard(){
    let box=el('mfOfflineQrBox');
@@ -322,6 +335,7 @@ window.attendigoStaffIdentity.then(user => {
    const policy=getOfflinePolicyForCurrentPeriod();
    const grant=teacher.offlineQrGrants?.[period.periodId];
    const grantStatus=teacher.offlineQrGrantStatus?.[period.periodId];
+   const qrClaims=state.offlineClaims;
    if(policy&&!policy.eligible){
      const p=document.createElement('p');
      p.textContent=policy.reason||'Offline class QR is unavailable for this class.';
@@ -346,14 +360,22 @@ window.attendigoStaffIdentity.then(user => {
      fb.setAttribute('role','status');
      fb.style.marginTop='6px';
      btn.addEventListener('click',async()=>{
+       if(btn.disabled)return;
        btn.disabled=true;
+       out.value='';
        try{
-         const livePolicy=getOfflinePolicyForCurrentPeriod();
+         const now=await refreshOfflineCaptureNow();
+         if(now==null){fb.textContent='Offline authorization is unavailable or expired. Reconnect before generating a class QR.';return;}
+         const livePolicy=getOfflinePolicyForCurrentPeriod(now);
          if(livePolicy&&!livePolicy.eligible){fb.textContent=livePolicy.reason;return;}
+         const startsAt=Date.parse(grant.startsAt),closesAt=Date.parse(grant.closesAt);
+         if(Number.isFinite(startsAt)&&now<startsAt){fb.textContent='The scheduled class QR window has not opened yet.';return;}
+         if(Number.isFinite(closesAt)&&now>=closesAt){fb.textContent='The scheduled class QR window has ended. Reconnect to refresh your class schedule.';return;}
          const signed=await window.AttendigoOfflineQrClient.signOfflineClassQrToken({
            grantPayload:grant.payload,
            grantSignature:grant.signature,
-           signBytes:bytes=>window.AttendigoOfflineAuthorizationStore.signWithDeviceKey('TEACHER',bytes)
+           now,
+           signBytes:bytes=>window.AttendigoOfflineAuthorizationStore.signWithDeviceKey('TEACHER',bytes,qrClaims)
          });
          out.value=signed.raw;
          fb.textContent='Signed offline class QR generated. Students can scan or paste it in their native Student Portal.';
@@ -372,6 +394,7 @@ window.attendigoStaffIdentity.then(user => {
    if(ctx?.claims?.role==='TEACHER'&&ctx?.snapshot?.data?.teacher){
      state.offlineClaims=ctx.claims;
      state.snapshot=ctx.snapshot;
+     await refreshOfflineCaptureNow();
      return ctx.snapshot;
    }
    try{
@@ -379,7 +402,7 @@ window.attendigoStaffIdentity.then(user => {
      if(!claims||claims.role!=='TEACHER')return null;
      state.offlineClaims=claims;
      const snap=await window.AttendigoOfflineSnapshots?.read?.(claims);
-     if(snap?.data?.teacher){state.snapshot=snap;return snap;}
+     if(snap?.data?.teacher){state.snapshot=snap;await refreshOfflineCaptureNow();return snap;}
    }catch{}
    return null;
  }
@@ -531,6 +554,7 @@ window.attendigoStaffIdentity.then(user => {
    if(!loadedOnline){
      const teacherSnap=state.snapshot?.data?.teacher;
      if(teacherSnap&&Array.isArray(teacherSnap.periods)){
+       if(state.offlineClockOffsetMs!=null){state.date=dateToday(Date.now()+state.offlineClockOffsetMs);el('mfDate').value=state.date;}
        state.periods=teacherSnap.periods.filter(p=>p.periodId&&p.gradeLevel&&(p.isAssignedTeacher!==false||p.authorizedToday===true));
        const seen=new Map();
        for(const list of Object.values(teacherSnap.rosters||{})){
@@ -551,8 +575,9 @@ window.attendigoStaffIdentity.then(user => {
    // Default to the currently running period, while keeping every class today selectable.
    const weekday=new Date(state.date+'T12:00:00+08:00').getUTCDay();
    const minutes=t=>{const m=/^(\d{1,2}):(\d{2})/.exec(String(t||''));return m?Number(m[1])*60+Number(m[2]):null;};
-   const today=state.date===dateToday();
-   const now=minutes(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Manila',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()));
+   const scheduleNow=!loadedOnline&&state.offlineClockOffsetMs!=null?Date.now()+state.offlineClockOffsetMs:Date.now();
+   const today=state.date===dateToday(scheduleNow);
+   const now=minutes(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Manila',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(scheduleNow)));
    const daily=state.periods.filter(p=>(!Array.isArray(p.weekdays)||!p.weekdays.length||p.weekdays.map(Number).includes(weekday))&&(!p.effectiveFrom||state.date>=p.effectiveFrom)&&(!p.effectiveTo||state.date<=p.effectiveTo))
      .sort((a,b)=>(minutes(a.startTime)??1440)-(minutes(b.startTime)??1440));
    const visible=daily.length?daily:state.periods;

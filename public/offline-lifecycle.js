@@ -537,22 +537,28 @@
       route,
       '/portal-login.html',
       '/login-routing.js',
-      '/portal-login.js?v=20',
+      '/portal-login.js?v=21',
       '/attendigo-install.js?v=6',
       '/offline-dashboard-policy.js?v=1',
       '/offline-lease-crypto.js?v=1',
-      '/offline-authorization-store.js?v=1',
+      '/offline-authorization-store.js?v=2',
       '/offline-snapshot-store.js?v=1',
-      '/offline-attendance.js?v=7',
+      '/offline-attendance.js?v=8',
       '/offline-inline.js?v=5',
-      '/offline-lifecycle.js?v=11',
+      '/offline-lifecycle.js?v=12',
       '/session-guard.js?v=11',
-      '/attendance-sync-center.js?v=5',
+      '/attendance-sync-center.js?v=6',
       '/attendance-sync-center.css?v=5'
     ]);
+    if (['TEACHER', 'DEPARTMENT_HEAD', 'SCHOOL_ADMIN'].includes(role)) {
+      assets.add('/staff-lunch-checkin.html');
+      assets.add('/staff-lunch-checkin.js?v=6');
+      assets.add('/staff-precise-location.js?v=1');
+      assets.add('/vendor/html5-qrcode.min.js');
+    }
     if (role === 'TEACHER') {
       for (const a of [
-        '/manual-folio.js?v=22', '/manual-folio.css?v=13', '/offline-qr-client.js?v=1', '/offline-sheet.html', '/offline-sheet.js?v=8',
+        '/manual-folio.js?v=25', '/manual-folio.css?v=13', '/offline-qr-client.js?v=1', '/offline-sheet.html', '/offline-sheet.js?v=8',
         '/subject-classification.js?v=1', '/jhs-grade-policy.js?v=aral-unified-1', '/jhs-ecr-ui.js?v=aral-unified-4', '/jhs-ecr-portal.css?v=7', '/jhs-ecr-register.css?v=20'
       ]) {
         assets.add(a);
@@ -564,11 +570,11 @@
         assets.add(a);
       }
     } else if (role === 'GATE_KEEPER') {
-      for (const a of ['/vendor/html5-qrcode.min.js', '/gate-offline.html', '/gate-offline.js?v=10']) {
+      for (const a of ['/vendor/html5-qrcode.min.js', '/gate-offline.html', '/gate-offline.js?v=11']) {
         assets.add(a);
       }
     } else if (role === 'STUDENT') {
-      for (const a of ['/student-qr-scanner.js?v=7', '/vendor/html5-qrcode.min.js', '/offline-qr-client.js?v=1', '/student-qr-offline.html', '/student-qr-offline.js?v=4', '/student-qr-offline-page.js?v=5']) {
+      for (const a of ['/class-qr-checkin.html', '/student-qr-scanner.js?v=9', '/vendor/html5-qrcode.min.js', '/offline-qr-client.js?v=1', '/student-qr-offline.html', '/student-qr-offline.js?v=6', '/student-qr-offline-page.js?v=6']) {
         assets.add(a);
       }
     }

@@ -99,7 +99,7 @@ test('all four native portal shells mount Attendance Sync Center and hide redund
   for (const page of ['public/portal.html', 'public/principal.html', 'public/student-portal.html', 'public/parent-portal.html']) {
     const html = read(page);
     assert.match(html, /id="connectionStatus"/, `${page} must mount #connectionStatus`);
-    assert.match(html, /attendance-sync-center\.js\?v=5/, `${page} must load Sync Center JS v5`);
+    assert.match(html, /attendance-sync-center\.js\?v=6/, `${page} must load Sync Center JS v6`);
     assert.match(html, /attendance-sync-center\.css\?v=5/, `${page} must load Sync Center CSS v5`);
     assert.match(html, /offline-inline\.js\?v=5/, `${page} must load offline-inline.js v5`);
     assertCachedAsset(html, read('public/sw.js'),'offline-lifecycle.js',{minimumVersion:11});

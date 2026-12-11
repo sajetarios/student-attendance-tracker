@@ -9,6 +9,8 @@ on:
       - 'scripts/check-*.cjs'
       - 'tests/unified-offline-playwright.cjs'
       - 'tests/unified-offline-postgres-integration.cjs'
+      - 'tests/student-qr-browser.cjs'
+      - 'tests/staff-lunch-browser.cjs'
       - 'server.js'
       - '*-routes.js'
       - 'migrations/**'
@@ -19,6 +21,8 @@ on:
       - 'scripts/check-*.cjs'
       - 'tests/unified-offline-playwright.cjs'
       - 'tests/unified-offline-postgres-integration.cjs'
+      - 'tests/student-qr-browser.cjs'
+      - 'tests/staff-lunch-browser.cjs'
       - 'server.js'
       - '*-routes.js'
       - 'migrations/**'
@@ -120,6 +124,12 @@ jobs:
           npm run db:migrate
       - name: Authenticate synthetic accounts and exercise all seven portals
         run: node tests/unified-offline-playwright.cjs
+      - name: Check student QR session reuse and durable offline recovery
+        if: matrix.engine != 'firefox'
+        run: node tests/student-qr-browser.cjs
+      - name: Check lunch QR session reuse and review receipt recovery
+        if: matrix.engine != 'firefox'
+        run: node tests/staff-lunch-browser.cjs
       - name: Preserve authenticated responsive screenshots and geometry reports
         if: always()
         uses: actions/upload-artifact@v4

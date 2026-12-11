@@ -105,6 +105,32 @@ test('gatekeeper and administrator Form 48 are not mixed with staff self-service
   assert.ok(html.includes('id="myGateAttendanceNav"'));
 });
 
+test('Lunch QR guidance preserves the signed-in staff browser and separates offline review from official attendance',()=>{
+  for(const role of ['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN']){
+    assert.equal(guide.match('lunch qr',role)?.id,'lunch-qr-scan');
+    const answer=guide.answer('lunch qr asks sign in',role);
+    assert.equal(answer.topic.id,'lunch-qr-scan');
+    assert.match(answer.steps.join(' '),/same browser or installed Attendigo/);
+    assert.match(answer.steps.join(' '),/copy that QR link/);
+    assert.match(answer.steps.join(' '),/previously prepared device/);
+    assert.match(answer.steps.join(' '),/independent review before it can become a verified DTR entry/);
+    assert.deepEqual(guide.tourPlan('lunch-qr-scan',role).slice(1).map(step=>step.selector),
+      ['#staffLunchScannerCard','#staffLunchScannerOpen','#staffLunchScannerStatus']);
+  }
+  for(const role of ['STUDENT','PARENT','GATE_KEEPER','PRINCIPAL'])assert.deepEqual(guide.tourPlan('lunch-qr-scan',role),[]);
+  assert.equal(guide.match('generate lunch qr','TEACHER')?.id,'lunch-qr-presenter');
+  assert.match(guide.answer('generate lunch qr','TEACHER').steps.join(' '),/New presenter codes require the school server/);
+});
+
+test('student and Gatekeeper guidance distinguishes durable pending captures, receipt confirmation and review',()=>{
+  const student=guide.answer('offline attendance sync','STUDENT').steps.join(' ');
+  assert.match(student,/same class QR resumes/);assert.match(student,/Pending confirmation/);assert.match(student,/Needs teacher review/);
+  const gate=guide.answer('gate scanner','GATE_KEEPER').steps.join(' ');
+  assert.match(gate,/scan one badge at a time/);assert.match(gate,/storage succeeded/);
+  assert.match(gate,/not a confirmed DTR entry/);assert.match(gate,/retry its existing confirmation/);
+  assert.match(gate,/keep saved browser data/);
+});
+
 test('OB, timetables and other restricted actions use current UI labels',()=>{
   assert.equal(guide.match('Official Business request','TEACHER')?.id,'official-business');
   assert.match(guide.answer('Official Business request','TEACHER').steps.join(' '),/Start \(Philippine time\)/);

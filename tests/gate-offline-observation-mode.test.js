@@ -116,7 +116,8 @@ test('device encryption, scope matching and cache controls preserve online permi
 test('gate offline preparation requires one complete release cache, not an obsolete cache',async()=>{
  const vm=require('node:vm'),js=read('public/gate-offline.js');
  const source=js.slice(js.indexOf('async function registerShell(){'),js.indexOf('async function prepare(){'));
- const files=new Map([['attendigo-v359-old',new Set(['/gate-offline.html'])],['attendigo-v486-unified-offline-first',new Set(['/gate-offline.html','/gate-offline.js?v=10','/offline-account-guard.js?v=2','/vendor/html5-qrcode.min.js','/app-dialog.js?v=1','/app-dialog.css?v=2','/offline-welcome.html'])]]);
+ const gateAsset=read('public/gate-offline.html').match(/src="(\/gate-offline\.js\?v=[^"]+)"/)[1];
+ const files=new Map([['attendigo-v359-old',new Set(['/gate-offline.html'])],['attendigo-v486-unified-offline-first',new Set(['/gate-offline.html',gateAsset,'/offline-account-guard.js?v=2','/vendor/html5-qrcode.min.js','/app-dialog.js?v=1','/app-dialog.css?v=2','/offline-welcome.html'])]]);
  const caches={keys:async()=>[...files.keys()],match:async(asset,{cacheName})=>files.get(cacheName).has(asset)?{ok:true}:undefined};
  const MessageChannel=class{constructor(){this.port1={close(){}};this.port2=this.port1;}};
  const controller={postMessage(message,[port]){assert.equal(message.type,'ATTENDIGO_OFFLINE_RELEASE');port.onmessage({data:{offlineRelease:'attendigo-v486-unified-offline-first'}});}};

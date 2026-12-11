@@ -241,7 +241,7 @@ function registerParentRoutes(app, pool, auth) {
       const link = await pool.query(`SELECT 1 FROM parent_student_links WHERE school_id=$1 AND parent_user_id=$2 AND student_id=$3 AND status='APPROVED'`, [req.auth.schoolId, req.auth.userId, req.params.studentId]);
       if (!link.rowCount) return res.status(404).json({ error: 'Student not found among your approved linked children.' });
       const result = await pool.query(
-        `SELECT e.event_id AS "eventId",e.school_date AS "schoolDate",e.attendance_scope AS scope,
+        `SELECT e.event_id AS "eventId",e.school_date::text AS "schoolDate",e.attendance_scope AS scope,
                 e.event_type AS "eventType",e.occurred_at_device AS "occurredAt",e.late,e.sync_status AS "syncStatus",
                 p.period_name AS "periodName",p.subject_name AS "subjectName"
          FROM attendance_events e LEFT JOIN class_periods p ON p.school_id=e.school_id AND p.period_id=e.period_id

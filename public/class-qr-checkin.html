@@ -63,6 +63,7 @@ p{line-height:1.48}
 <nav class="qr-links" aria-label="Other attendance options">
 <button class="qr-secondary" type="button" id="copyQrLink" hidden>Copy QR link for my signed-in browser</button>
 <button class="qr-secondary" type="button" id="retryCheckin" hidden>Retry connection</button>
+<a class="qr-secondary" href="/student-portal.html" id="openStudentScanner" hidden>Open Student Portal scanner</a>
 <span class="qr-divider" id="fallbackDivider" hidden>Or continue with</span>
 <a class="qr-secondary" href="/portal-login.html?mode=student" id="useStudentLogin" hidden>Student account sign-in</a>
 <a class="qr-help" href="/student-portal.html" id="leaveCheckin">Need to create or reset your Attendance PIN?</a>
@@ -81,6 +82,14 @@ const legacy=document.getElementById('legacyFlow'),legacyButton=document.getElem
 const legacyOption=document.getElementById('useStudentLogin'),fallbackDivider=document.getElementById('fallbackDivider');
 const retry=document.getElementById('retryCheckin');
 const copyQr=document.getElementById('copyQrLink');
+const openScanner=document.getElementById('openStudentScanner');
+let verifiedStudent=null,checking=false;
+async function request(url,options){
+ const controller=typeof AbortController==='function'?new AbortController():null;
+ const timer=controller?setTimeout(()=>controller.abort(),12000):null;
+ try{return await fetch(url,{...options,...(controller?{signal:controller.signal}:{})});}
+ finally{if(timer!==null)clearTimeout(timer);}
+}
 copyQr.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(location.href);show('QR link copied. Return to your signed-in Student Portal, tap Scan class QR, and paste the link.');}catch{show('Copy this page’s address using your browser menu, then paste it in your signed-in Student Portal.');}});
 retry.addEventListener('click',initialize);
 const show=(value,state='')=>{msg.textContent=value;msg.dataset.state=state;};
@@ -100,7 +109,7 @@ form.addEventListener('submit',async event=>{
  confirm.disabled=true;show('Verifying attendance with the school server…');
  const id=studentId.value.trim(),pinValue=pin.value;pin.value='';
  try{
-  const r=await fetch('/api/class-qr/check-in/pin',{method:'POST',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId,token:qrToken,studentId:id,pin:pinValue})});
+  const r=await request('/api/class-qr/check-in/pin',{method:'POST',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId,token:qrToken,studentId:id,pin:pinValue})});
   const d=await r.json().catch(()=>({}));
   if(r.ok){
    try{if(document.getElementById('rememberStudentId').checked)localStorage.setItem(rememberKey,id);else localStorage.removeItem(rememberKey);}catch{}
@@ -117,57 +126,81 @@ form.addEventListener('submit',async event=>{
 });
 function resetOptions(){
  form.hidden=true;legacy.hidden=true;legacyButton.hidden=false;legacyButton.disabled=true;legacyButton.textContent='Confirm attendance';
- studentSignIn.hidden=true;legacyOption.hidden=true;fallbackDivider.hidden=true;retry.hidden=true;copyQr.hidden=true;
+ studentSignIn.hidden=true;legacyOption.hidden=true;fallbackDivider.hidden=true;retry.hidden=true;copyQr.hidden=true;openScanner.hidden=true;
+ openScanner.textContent='Open Student Portal scanner';
+}
+async function sessionDenied(status){
+ verifiedStudent=null;
+ try{await globalThis.AttendigoOfflineAuthorizationStore?.revokeAll?.('STUDENT');}catch{}
+ if(status===401)return await signedOut();
+ resetOptions();intro.textContent='Your student account needs attention.';
+ show('Open the Student Portal to complete the required account check, then scan again. Attendance has not been confirmed.','error');
+ openScanner.textContent='Open Student Portal to check my account';openScanner.hidden=false;
+}
+function terminalQr(message){
+ resetOptions();clearPending();intro.textContent='Attendance cannot be confirmed with this QR.';
+ show(message,'error');document.getElementById('leaveCheckin').textContent='Open Student Portal';
 }
 function connectionError(){
- resetOptions();intro.textContent='Unable to verify attendance right now.';show('Reconnect and retry. Attendance has not been confirmed.','error');retry.hidden=false;
+ resetOptions();intro.textContent='Unable to verify attendance right now.';show('Reconnect and retry, or open the Student Portal scanner to save an eligible pending scan on a prepared device. Attendance has not been confirmed.','error');retry.hidden=false;openScanner.hidden=false;copyQr.hidden=false;
 }
 async function signedOut(){
  resetOptions();
  try{
-  const r=await fetch('/api/class-qr/check-in/mode',{cache:'no-store',credentials:'omit'});
+  const r=await request('/api/class-qr/check-in/mode',{cache:'no-store',credentials:'omit'});
   if(!r.ok)throw Error('Attendance method unavailable');
   const mode=await r.json();
-  intro.textContent='No active student session in this browser.';copyQr.hidden=false;
+  intro.textContent='No active student session in this browser.';copyQr.hidden=false;openScanner.hidden=false;
   if(mode.pinEnabled){form.hidden=false;legacyOption.hidden=false;fallbackDivider.hidden=false;}
   else{legacy.hidden=false;legacyButton.hidden=true;studentSignIn.hidden=false;}
   show('Already signed in on your phone? Copy this QR link, return to that signed-in Student Portal, and use Scan class QR. Your browser may have opened a separate session.');
- }catch{connectionError();}
+ }catch{
+  resetOptions();intro.textContent='No active student session in this browser.';
+  legacy.hidden=false;legacyButton.hidden=true;studentSignIn.hidden=false;copyQr.hidden=false;openScanner.hidden=false;
+  show('No active student session was found here. Return to your signed-in Student Portal, or sign in here to continue. The school’s Attendance PIN option could not be checked.','error');
+ }
 }
 async function initialize(){
+ if(checking)return;checking=true;verifiedStudent=null;
  resetOptions();intro.textContent='Checking your student session…';show('Verifying your sign-in securely…');
  try{
-  const me=await fetch('/api/auth/me',{cache:'no-store',credentials:'same-origin'});
-  if(me.status===401)return signedOut();
+  const me=await request('/api/auth/me',{cache:'no-store',credentials:'same-origin'});
+  if([401,403,428].includes(me.status))return await sessionDenied(me.status);
   if(!me.ok)throw Error('Session check unavailable');
   const user=(await me.json()).user;
-  if(user?.role!=='STUDENT')return signedOut();
+  if(user?.role!=='STUDENT')return await signedOut();
   if(user.mustChangePassword){
    intro.textContent='Update your initial password in the Student Portal before confirming attendance.';
    show('Change your password, then scan again.','error');document.getElementById('leaveCheckin').textContent='Open Student Portal';return;
   }
   intro.textContent='Signed in as '+user.displayName+'.';
-  const statusR=await fetch('/api/class-qr/check-in/status?sessionId='+encodeURIComponent(sessionId),{cache:'no-store',credentials:'same-origin'});
-  if(statusR.status===401)return signedOut();
-  if(statusR.status===403||statusR.status===404){show('This class QR is not available to your account. Ask your teacher.','error');return;}
+  verifiedStudent=user;
+  const expected=user.studentAccountId&&user.schoolId?'&expectedStudentAccountId='+encodeURIComponent(user.studentAccountId)+'&expectedSchoolId='+encodeURIComponent(user.schoolId):'';
+  const statusR=await request('/api/class-qr/check-in/status?sessionId='+encodeURIComponent(sessionId)+expected,{cache:'no-store',credentials:'same-origin'});
+  if(statusR.status===401||statusR.status===428)return await sessionDenied(statusR.status);
+  if([403,404,409,410].includes(statusR.status)){
+   const denied=await statusR.json().catch(()=>({}));
+   terminalQr(denied.error||(statusR.status===409?'Your student account changed. Reopen the Student Portal and scan again.':statusR.status===410?'This QR code expired or the session ended. Scan the latest teacher QR.':'This class QR is not available to your account. Ask your teacher.'));return;
+  }
   if(!statusR.ok)throw Error('Status check unavailable');
   const status=await statusR.json();
   legacy.hidden=false;
   if(status.recorded){legacyButton.textContent='Already checked in';show('Attendance already recorded for this class.','success');clearPending();return;}
   legacyButton.disabled=false;show('Confirm attendance before the QR expires.');
- }catch{connectionError();}
+ }catch{connectionError();}finally{checking=false;}
 }
 legacyButton.addEventListener('click',async()=>{
  if(legacyButton.disabled)return;
  legacyButton.disabled=true;show('Submitting attendance to the school server…');
  try{
-  const r=await fetch('/api/class-qr/check-in',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId,token:qrToken})});
+  const r=await request('/api/class-qr/check-in',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId,token:qrToken,...(verifiedStudent?.studentAccountId&&verifiedStudent.schoolId?{expectedStudentAccountId:verifiedStudent.studentAccountId,expectedSchoolId:verifiedStudent.schoolId}:{})})});
   const d=await r.json().catch(()=>({}));
   if(r.ok||d.alreadyRecorded){legacyButton.textContent='Checked in';clearPending();show(r.ok?'Attendance confirmed: '+d.status+'.':'Attendance already recorded for this class.','success');return;}
-  if(r.status===401)return signedOut();
-  if(r.status===410){show(d.error||'This QR code expired or the session ended. Scan the latest teacher QR.','error');return;}
+  if(r.status===401||r.status===428)return await sessionDenied(r.status);
+  if(r.status===410){terminalQr(d.error||'This QR code expired or the session ended. Scan the latest teacher QR.');return;}
+  if(r.status===403||r.status===409){terminalQr(d.error||'Reopen your Student Portal to check your account or ask your teacher to review this attendance entry.');return;}
   show(d.error||'Attendance not recorded. Please retry.','error');legacyButton.disabled=false;
- }catch{show('Network unavailable. Attendance was NOT confirmed. Retry to check the server result.','error');legacyButton.disabled=false;}
+ }catch{show('Network unavailable. Attendance was NOT confirmed. Retry to check the server result, or open the Student Portal scanner.','error');legacyButton.disabled=false;openScanner.hidden=false;}
 });
 initialize();
 })();

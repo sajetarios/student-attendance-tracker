@@ -144,29 +144,94 @@
   if(row?.state!=='AUTHORIZED'||!row.device?.publicKey)return null;
   return {...row.device.publicKey};
  }
- async function signWithDeviceKey(role,bytes){
-  const claims=await authorize(role);
-  if(!claims||!bytes)return null;
+ const sameSigningClaims=(a,b)=>sameScope(a,b)&&a.device===b.device&&a.kid===b.kid&&
+  a.issuedAt===b.issuedAt&&a.expiresAt===b.expiresAt;
+ async function signingRow(role,claims){
   const row=await read(role);
-  if(row?.state!=='AUTHORIZED'||!row.device?.privateKey||row.device.privateKey.extractable)return null;
+  if(row?.state!=='AUTHORIZED'||!sameScope(claims,row.expected)||row.kid!==claims.kid||!row.lease||
+     !row.device?.publicKey||!row.device?.privateKey||row.device.privateKey.extractable||
+     await window.AttendigoOfflineLeaseCrypto.thumbprint(row.device.publicKey)!==claims.device)return null;
+  return row;
+ }
+ async function signingRowStillCurrent(role,claims,row){
+  const current=await authorize(role);
+  if(!sameSigningClaims(claims,current))return false;
+  return transact(role,'readwrite',(latest,store)=>{
+   const localNow=Date.now(),offset=row.clockOffsetMs,effectiveNow=localNow+offset;
+   if(latest?.state!=='AUTHORIZED'||latest.generation!==row.generation||!sameScope(claims,latest.expected)||
+      latest.kid!==claims.kid||latest.lease?.payload!==row.lease.payload||latest.lease?.signature!==row.lease.signature||
+      JSON.stringify(latest.device?.publicKey)!==JSON.stringify(row.device.publicKey)||
+      !latest.device?.privateKey||latest.device.privateKey.extractable||
+      !Number.isSafeInteger(offset)||Math.abs(offset)>MAX_CLOCK_SKEW_MS||latest.clockOffsetMs!==offset||
+      !Number.isSafeInteger(latest.lastObservedAt)||localNow<latest.lastObservedAt||
+      !Number.isSafeInteger(effectiveNow)||effectiveNow<claims.issuedAt||effectiveNow>=claims.expiresAt)return false;
+   store.put({...latest,lastObservedAt:localNow});
+   return true;
+  });
+ }
+ async function signWithDeviceKey(role,bytes,expectedClaims){
+  const claims=await authorize(role);
+  if(!claims||!bytes||(expectedClaims&&!sameSigningClaims(claims,expectedClaims)))return null;
+  const row=await signingRow(role,claims);
+  if(!row)return null;
   const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},row.device.privateKey,bytes);
+  if(!await signingRowStillCurrent(role,claims,row))return null;
   return new Uint8Array(sig);
+ }
+ // Use the independently established school-server offset for new captures.
+ // This remains a device observation, not a live server-confirmed timestamp.
+ async function captureTimestamp(role){
+  try{
+   const claims=await authorize(role);
+   if(!claims)return null;
+   const row=await read(role);
+   if(row?.state!=='AUTHORIZED'||!sameScope(claims,row.expected)||!row.device?.publicKey||!row.lease||
+      !Number.isSafeInteger(row.clockOffsetMs)||Math.abs(row.clockOffsetMs)>MAX_CLOCK_SKEW_MS||
+      await window.AttendigoOfflineLeaseCrypto.thumbprint(row.device.publicKey)!==claims.device)return null;
+   return await transact(role,'readwrite',(latest,store)=>{
+    const localNow=Date.now(),effectiveNow=localNow+row.clockOffsetMs;
+    if(latest?.generation!==row.generation||latest.state!=='AUTHORIZED'||
+       latest.lease?.payload!==row.lease.payload||latest.lease?.signature!==row.lease.signature||
+       !Number.isSafeInteger(latest.lastObservedAt)||localNow<latest.lastObservedAt||
+       !Number.isSafeInteger(effectiveNow)||effectiveNow<claims.issuedAt||effectiveNow>=claims.expiresAt)return null;
+    store.put({...latest,lastObservedAt:localNow});
+    return new Date(effectiveNow).toISOString();
+   });
+  }catch{return null;}
  }
  // Export only public proof of a specific verified capture, never the private key.
  async function signGateCapture(item){
   const role='GATE_KEEPER';
   const claims=await authorize(role);
   if(!claims||!item||!['TIME_IN','TIME_OUT'].includes(item.direction))return null;
-  const row=await read(role);
-  if(row?.state!=='AUTHORIZED'||!row.device?.privateKey||row.device.privateKey.extractable||!row.lease)return null;
+  const row=await signingRow(role,claims);
+  if(!row)return null;
   const capture=Date.parse(item.capturedAtDevice);
   if(!Number.isFinite(capture)||capture<claims.issuedAt||capture>=claims.expiresAt)return null;
   const bytes=new TextEncoder().encode(JSON.stringify(['attendigo:offline-gate:v1',item.eventId,item.qr,item.capturedAtDevice,item.direction,item.photoDigest]));
   const signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},row.device.privateKey,bytes);
-  const latest=await read(role);
-  if(latest?.generation!==row.generation||latest.state!=='AUTHORIZED'||!await authorize(role))return null;
+  if(!await signingRowStillCurrent(role,claims,row))return null;
   return {lease:{payload:row.lease.payload,signature:row.lease.signature},devicePublicKey:row.device.publicKey,
    signature:btoa(String.fromCharCode(...new Uint8Array(signature))).split('+').join('-').split('/').join('_').replace(/=+$/,'')};
  }
- window.AttendigoOfflineAuthorizationStore=Object.freeze({MAX_CLOCK_SKEW_MS,checkpoint,begin,complete,authorize,revoke,revokeAll,revokeOtherRoles,getDevicePublicKey,signWithDeviceKey,signGateCapture});
+ // This proof permits upload for independent lunch review. A device clock is
+ // never sufficient evidence for a verified Form 48 punch.
+ async function signLunchCapture(item){
+  if(!item||typeof item.operationId!=='string'||typeof item.challengeId!=='string'||typeof item.token!=='string')return null;
+  const roles=['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN'];
+  for(const role of roles){
+   const claims=await authorize(role);
+   if(!claims||claims.schoolId!==item.expectedSchoolId||claims.accountId!==item.expectedStaffUserId)continue;
+   const row=await signingRow(role,claims),capture=Date.parse(item.capturedAtDevice);
+   if(!row||!Number.isFinite(capture)||capture<claims.issuedAt||capture>=claims.expiresAt)return null;
+   const bytes=new TextEncoder().encode(JSON.stringify(['attendigo:offline-lunch-capture:v1',item.operationId,
+    item.challengeId,item.token,item.capturedAtDevice,JSON.stringify(item.location??null),item.expectedSchoolId,item.expectedStaffUserId]));
+   const signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},row.device.privateKey,bytes);
+   if(!await signingRowStillCurrent(role,claims,row))return null;
+   return {lease:{payload:row.lease.payload,signature:row.lease.signature},devicePublicKey:row.device.publicKey,
+    signature:btoa(String.fromCharCode(...new Uint8Array(signature))).split('+').join('-').split('/').join('_').replace(/=+$/,'')};
+  }
+  return null;
+ }
+ window.AttendigoOfflineAuthorizationStore=Object.freeze({MAX_CLOCK_SKEW_MS,checkpoint,begin,complete,authorize,revoke,revokeAll,revokeOtherRoles,getDevicePublicKey,signWithDeviceKey,captureTimestamp,signGateCapture,signLunchCapture});
 })();

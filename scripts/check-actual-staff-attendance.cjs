@@ -6,10 +6,6 @@ const path=require('node:path');
 const {chromium,webkit}=require('playwright');
 const read=name=>fs.readFileSync(path.join(__dirname,'..','public',name),'utf8');
 const html=read('portal.html');
-const start=html.indexOf('<section id="myGateAttendanceView"');
-const end=html.indexOf('</section>',start);
-assert.ok(start>=0&&end>start);
-const section=html.slice(start,end+10).replace('class="view-panel" hidden','class="view-panel"');
 const styles=[...html.split('</head>')[0].matchAll(/<link\b[^>]*href="\/([^"?]+\.css)(?:\?[^"]*)?"[^>]*>|<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(m=>m[1]?read(m[1]):m[2]);
 (async()=>{
  for(const engine of [chromium,webkit]){
@@ -18,6 +14,19 @@ const styles=[...html.split('</head>')[0].matchAll(/<link\b[^>]*href="\/([^"?]+\
    for(const width of [320,375,390,414,430,480,600,768,900]){
     const page=await browser.newPage({viewport:{width,height:850},isMobile:true,hasTouch:true});
     try{
+     // Parse the real view so nested sections, including the Lunch QR scanner,
+     // cannot truncate the date controls and attendance records that follow.
+     const section=await page.evaluate(source=>{
+      const parsed=new DOMParser().parseFromString(source,'text/html');
+      const views=parsed.querySelectorAll('#myGateAttendanceView');
+      if(views.length!==1)throw Error('Expected one real staff attendance view');
+      const view=views[0];
+      for(const id of ['myGateFrom','myGateTo','myGateApply','myGateHeading','myGateRefresh']){
+       if(view.querySelectorAll('#'+id).length!==1)throw Error('Missing or duplicate staff attendance control: '+id);
+      }
+      view.hidden=false;
+      return view.outerHTML;
+     },html);
      await page.setContent('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"></head><body class="portal-page"><main class="content-wrap" style="width:100%;max-width:100%;box-sizing:border-box;margin:0;padding:12px">'+section+'</main></body></html>');
      for(const css of styles)await page.addStyleTag({content:css});
      await page.locator('#myGateFrom').fill('2026-11-20');
