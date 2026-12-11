@@ -25,7 +25,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <link rel="stylesheet" href="/campus-location-ui.css?v=1">
 <link rel="stylesheet" href="/school-memo-banner.css?v=9">
   <link rel="stylesheet" href="/attendigo-form-overlap-guard.css?v=3">
-<link rel="stylesheet" href="/universal-notifications.css?v=4"><script src="/universal-notifications.js?v=17" defer></script><link rel="stylesheet" href="/missing-scan-ui.css?v=4"><script src="/missing-scan-ui.js?v=8" defer></script><link rel="preload" href="/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/typography.css?v=1">
+<link rel="stylesheet" href="/universal-notifications.css?v=4"><script src="/universal-notifications.js?v=18" defer></script><link rel="stylesheet" href="/missing-scan-ui.css?v=4"><script src="/missing-scan-ui.js?v=8" defer></script><link rel="preload" href="/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/typography.css?v=1">
 <link rel="stylesheet" href="/attendigo-layout-density.css?v=1">
 <link rel="stylesheet" href="/app-dialog.css?v=7">
 <script src="/app-dialog.js?v=5" defer></script>
@@ -241,7 +241,8 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
      <div class="card-heading"><div><h3 id="attentionHeading">Pending reviews</h3><p>Read-only oversight of pending workflows</p></div></div>
      <div id="attentionList" class="attention-list" aria-live="polite"></div>
      <button type="button" class="inline-button" data-jump="priorities" aria-controls="principalWorkflowDetails" data-principal-focus="principalWorkflowDetails">See all review stages ↗</button>
-    </section>
+       <p id="principalSchoolAlerts" class="source-note">Checking school activity…</p>
+</section>
     <section class="surface chart-surface" aria-labelledby="trendHeading">
      <div class="card-heading"><div><h3 id="trendHeading">Staff DTR trend</h3><p>Verified and pending DTR slots by calendar day. Tap a day to inspect.</p></div><span class="pill">Selected range</span></div>
      <div class="legend"><span><i class="legend-swatch verified"></i> Verified slots</span><span><i class="legend-swatch pending"></i> Pending slots</span></div>
@@ -578,11 +579,8 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
    </div>
   </section>
   <section id="notificationsPanel" class="panel" hidden>
-   <div class="section-heading"><div><p class="eyebrow">PERSONAL INBOX</p><h2>Notifications</h2><p>Notifications addressed to your account, plus school-wide attention counts from the selected report date.</p></div>
-   <button id="principalRefreshNotifications" type="button" class="refresh-button">Refresh</button></div>
-   <p id="principalNotificationStatus" role="status" class="feedback">Retrieving personal notifications…</p>
-   <div class="surface"><h3>My notifications</h3><div id="principalNotificationList" class="principal-data-list"></div></div>
-   <div class="surface"><h3>System attention summary</h3><p id="principalSchoolAlerts">School overview needed.</p><p class="source-note">These summaries are advisory. They do not establish staff misconduct, confirmed absence, or automatic approvals.</p></div>
+   <div class="section-heading"><div><h2 tabindex="-1" id="principalInboxHeading">Notifications</h2></div></div>
+   <div class="surface" id="principalInbox"><p role="status">Connect to load your notifications.</p></div>
   </section>
   <section id="assistantPanel" class="panel" hidden>
    <div class="section-heading"><div><h2 id="principalHelpTitle" tabindex="-1">Help &amp; Support</h2><p>Get help with Principal workflows and report definitions.</p></div></div>
@@ -609,7 +607,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <script src="/offline-inline.js?v=5" defer></script>
 <script src="/offline-attendance.js?v=7" defer></script>
 <script src="/attendance-sync-center.js?v=5" defer></script>
-<script src="/principal-dashboard.js?v=47" defer></script>
+<script src="/principal-dashboard.js?v=48" defer></script>
 <script defer src="/school-memo-banner.js?v=14"></script>
 </body>
 </html>

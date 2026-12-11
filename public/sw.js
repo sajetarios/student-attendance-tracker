@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v617-all-portal-chevron";
+const CACHE = "attendigo-v618-principal-inbox";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -235,6 +235,7 @@ const SHELL = [
   "/universal-notifications.js?v=15",
   "/universal-notifications.js?v=16",
   "/universal-notifications.js?v=17",
+  "/universal-notifications.js?v=18",
   "/universal-notifications.css?v=4",
   "/guardian-ui.js?v=8",
   "/guardian-ui.css?v=4",
@@ -274,6 +275,7 @@ const SHELL = [
   "/principal-dashboard.js?v=45",
   "/principal-dashboard.js?v=46",
   "/principal-dashboard.js?v=47",
+  "/principal-dashboard.js?v=48",
   "/principal-trusted-campus.js?v=4",
   "/principal-trusted-campus.js?v=5",
   "/campus-location-ui.css?v=1",

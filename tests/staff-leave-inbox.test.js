@@ -169,18 +169,19 @@ test('notification clicks navigate directly and preserve an informational fallba
  const vm=require('node:vm');
  const js=fs.readFileSync('public/universal-notifications.js','utf8');
  const source=js.slice(js.indexOf('  let openingItem=false;'),js.indexOf('  function actionStatus('));
- async function exercise(outcome,readAt=null){
+ async function exercise(outcome,readAt=null,inbox=null){
   const events=[];
   const modal={hidden:false};
-  const ctx={modal,closePanel:()=>events.push('close'),api:async(path,options)=>events.push(options.method+' '+path),
+  const ctx={modal,inbox,closePanel:()=>events.push('close'),api:async(path,options)=>events.push(options.method+' '+path),
    navigate:async item=>{events.push('navigate '+item.requestId);if(outcome==='error')throw Error('unavailable');return outcome;},
    showDetails:()=>events.push('details'),refresh:async()=>events.push('refresh')};
   const open=vm.runInNewContext(source+';openItem',ctx);
   await open({notificationId:'notice',requestId,readAt});
-  assert.equal(modal.hidden,true);
+  assert.equal(modal.hidden,!inbox);
   return events;
  }
  assert.deepEqual(await exercise(true),['close','PATCH /notice/read','navigate '+requestId,'refresh']);
+ assert.deepEqual(await exercise(false,null,{}),['close','PATCH /notice/read','navigate '+requestId,'details','refresh']);
  assert.deepEqual(await exercise(false),['close','PATCH /notice/read','navigate '+requestId,'details','refresh']);
  assert.deepEqual(await exercise('error','already-read'),['close','navigate '+requestId,'details','refresh']);
 });

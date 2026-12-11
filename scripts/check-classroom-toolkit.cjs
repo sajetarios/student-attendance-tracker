@@ -187,6 +187,7 @@ async function checkTimer(browser, fixture) {
   const test = await newFixturePage(browser, fixture);
   const { page } = test;
   try {
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
     await open(page, 'timer');
     await field(page, 'timer-minutes').fill('0');
     await field(page, 'timer-seconds').fill('12');
@@ -206,9 +207,10 @@ async function checkTimer(browser, fixture) {
     assert.equal(await timerSeconds(page), paused, 'Paused timer survives switching tools');
     await action(page, 'timer-start').click();
     await back(page); await open(page, 'agenda');
-    await page.clock.runFor(2600);
+    await page.clock.fastForward(2600);
     await back(page); await open(page, 'timer');
-    assert.ok(await timerSeconds(page) < paused, 'Running timer continues while another tool is open');
+    const afterSwitch = await timerSeconds(page);
+    assert.ok(afterSwitch < paused && afterSwitch > 0, `Running timer continues while another tool is open (before ${paused}, after ${afterSwitch})`);
     await action(page, 'timer-reset').click();
     assert.equal(await timerSeconds(page), 12, 'Reset restores the configured duration');
     await action(page, 'timer-start').click();
