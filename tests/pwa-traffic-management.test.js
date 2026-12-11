@@ -53,9 +53,13 @@ test('shared PWA install keeps required offline tools ready with bounded network
     '/offline-provisioning.js?v=2',
     assertCachedAsset(fs.readFileSync(path.join(publicDir, 'portal.html'), 'utf8'), worker, 'offline-lifecycle.js', {minimumVersion:11})
   ];
-  for (const asset of nativeShell) assert.ok(requests.includes(asset), 'missing public native shell asset ' + asset);
-  assert.ok(requests.filter(url => !nativeShell.includes(url)).length <= 32, 'no unrelated portal-wide precache');
-  assert.ok(requests.length <= 32 + nativeShell.length, 'only allowlisted public shell assets allowed');
+  const login = fs.readFileSync(path.join(publicDir, 'portal-login.html'), 'utf8');
+  const loginStyles = ['attendigo-login-refinement.css', 'attendigo-login-motion.css']
+    .map(name => assertCachedAsset(login, worker, name));
+  const publicShell = [...nativeShell, ...loginStyles];
+  for (const asset of publicShell) assert.ok(requests.includes(asset), 'missing public shell asset ' + asset);
+  assert.ok(requests.filter(url => !publicShell.includes(url)).length <= 32, 'no unrelated portal-wide precache');
+  assert.ok(requests.length <= 32 + publicShell.length, 'only allowlisted public shell assets allowed');
   for (const page of ['offline-welcome.html', 'offline-sheet.html', 'gate-offline.html', 'student-qr-offline.html']) {
     assert.ok(requests.includes('/' + page));
     const html = fs.readFileSync(path.join(publicDir, page), 'utf8');
