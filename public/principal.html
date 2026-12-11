@@ -12,7 +12,7 @@
 try { const preference = localStorage.getItem('attendigo.principal.theme'); document.documentElement.dataset.theme = ['dark','light','system'].includes(preference) ? preference : 'light'; }
 catch (_) { document.documentElement.dataset.theme = 'light'; }
 </script>
-<link rel="stylesheet" href="/principal-dashboard.css?v=21">
+<link rel="stylesheet" href="/principal-dashboard.css?v=22">
 <link rel="stylesheet" href="/attendance-sync-center.css?v=5">
 <script src="/locator-slip-ui.js?v=5" defer></script>
 <link rel="stylesheet" href="/leave-approval-inbox.css?v=3">
@@ -62,7 +62,6 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
     </select>
    </label>
    <span id="roleBadge" class="role-badge">Principal workspace</span>
-   <a class="quiet-button" href="/account-authenticator.html">Two-step sign-in</a>
    <button type="button" id="presentationToggle" class="quiet-button" aria-pressed="false" title="Enter larger-text presentation mode" aria-label="Present dashboard">Present</button>
    
    <button type="button" id="signOut" class="quiet-button" aria-label="Sign out" title="Sign out"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 17l5-5-5-5 M15 12H3 M14 4h6v16h-6"/></svg><span>Sign out</span></button>
@@ -96,6 +95,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
      <p class="principal-nav-group-label" id="principalMyWorkspace">My Account</p>
      <button type="button" class="principal-nav-item" data-section="personal" aria-controls="personalPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="clock" aria-hidden="true"></span><span class="nav-label">My Attendance, Leave &amp; OB</span></button>
      <button type="button" class="principal-nav-item" data-section="badge" aria-controls="badgePanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="id-card" aria-hidden="true"></span><span class="nav-label">My QR Badge</span></button>
+     <a class="principal-nav-item" href="/account-authenticator.html"><span class="principal-nav-icon" data-ui-icon="key" aria-hidden="true"></span><span class="nav-label">Two-step sign-in</span></a>
     </div>
     <div class="principal-nav-group" role="group" aria-labelledby="principalToolsMenu">
      <p class="principal-nav-group-label" id="principalToolsMenu">Tools</p>

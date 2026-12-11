@@ -60,6 +60,7 @@ async function checkPrincipalHeaderGeometry(engine,engineName){
      await nav.waitFor({state:'visible'});
      assert.equal(await nav.getByRole('group').count(),4);
      assert.equal(await nav.getByRole('button').count(),14);
+     assert.equal(await nav.getByRole('link',{name:'Two-step sign-in'}).getAttribute('href'),'/account-authenticator.html');
      await nav.getByRole('button',{name:'Metric Definitions'}).scrollIntoViewIfNeeded();
      const result=await page.evaluate(()=>{
       const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};

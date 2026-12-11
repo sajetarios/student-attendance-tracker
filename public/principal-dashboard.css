@@ -943,7 +943,7 @@ button.priority-department-row:focus-visible,.priority-reset:focus-visible{
  .principal-nav-item{
   display:flex;align-items:center;gap:9px;min-width:0;min-height:44px;padding:7px 10px;
   border:0;border-radius:10px;background:transparent;color:inherit;text-align:start;
-  font:650 .875rem/1.35 var(--workspace-type);overflow-wrap:anywhere;
+  font:650 .875rem/1.35 var(--workspace-type);overflow-wrap:anywhere;text-decoration:none;
  }
  .principal-nav-item:hover{background:color-mix(in srgb,currentColor 9%,transparent)}
  .principal-nav-item.is-active{background:var(--module-nav-depth);box-shadow:inset 3px 0 currentColor;font-weight:800}
