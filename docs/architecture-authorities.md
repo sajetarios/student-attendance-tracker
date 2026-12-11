@@ -328,3 +328,5 @@ The School Admin department directory uses the existing school_departments recor
 The teacher Class Attendance register presents its existing session counts above the full-width roster. The manual folio still owns authorized class selection, local drafts, confirmed marks and finalization. Verify responsive register geometry alongside the existing attendance, keyboard and offline asset checks.
 
 Teachers can choose register, roll-call or card presentation on the attendance sheet. The preference is local to the browser, school and teacher. All layouts use the manual folio's existing draft, effective QR marks, authorization, finalization and sync paths. Verify selection, attendance filters, status changes and saved layout restoration across views.
+
+Roll call spaces the five existing mark controls according to the attendance sheet width. The teacher's layout preference, local draft, QR fallback, finalization and server verification use the same manual folio contract. Check button geometry, selected state and cached stylesheet alongside the three-layout switching tests.

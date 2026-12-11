@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v609-principal-workspace";
+const CACHE = "attendigo-v610-roll-call-spacing";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -219,7 +219,7 @@ const SHELL = [
   "/gate-offline-review.js?v=4",
   "/offline-sheet.js?v=8",
   "/manual-folio.css?v=13",
-  "/class-attendance-mobile.css?v=3",
+  "/class-attendance-mobile.css?v=4",
   "/recent-class-attendance.css?v=2",
   "/attendance-sync-center.css?v=5",
   "/attendance-sync-center.js?v=5",
