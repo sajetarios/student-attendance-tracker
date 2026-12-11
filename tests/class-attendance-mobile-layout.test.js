@@ -38,6 +38,6 @@ test('teacher QR shortcut uses an inline attendance header location', () => {
 });
 test('offline shell caches versioned class attendance assets', () => {
   assertCacheRevisionAtLeast(worker, 328);
-  assert.ok(worker.includes('/class-attendance-mobile.css?v=1'));
+  assertCachedAsset(html,worker,'class-attendance-mobile.css',{minimumVersion:2});
   assertCachedAsset(html,worker,'class-qr-dashboard-link.js',{minimumVersion:13});
 });

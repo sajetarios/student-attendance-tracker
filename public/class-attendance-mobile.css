@@ -163,3 +163,86 @@ html[data-ui-theme=dark] #classAttendanceView .manual-quick .manual-btn,
 body.dark-mode #classAttendanceView .manual-quick .manual-btn {
   background:#283c5d;color:#eaf3ff;border-color:#526c95;
 }
+
+/* Keep the class totals in view without reserving a column beside every learner. */
+@media screen {
+  #classAttendanceView #manualFolio .register-workbench {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  #classAttendanceView #manualFolio .register-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 20px;
+    padding: 10px 14px;
+    border: 1px solid var(--workspace-edge);
+    border-inline-start: 4px solid var(--module-nav);
+    box-shadow: none;
+  }
+
+  #classAttendanceView .register-summary-header h3 {
+    font-size: 1rem;
+    line-height: 1.3;
+  }
+
+  #classAttendanceView .register-summary-header p { margin: 2px 0 0; }
+
+  #classAttendanceView #manualFolio .register-chart {
+    flex: 1 1 30rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr));
+    gap: 6px 12px;
+    margin: 0;
+  }
+
+  #classAttendanceView .register-chart li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px 4px;
+  }
+
+  #classAttendanceView .register-chart-track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    block-size: 4px;
+  }
+
+  #classAttendanceView .register-chart strong {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  #classAttendanceView #manualFolio .register-learner {
+    gap: 4px;
+    padding: 6px 8px;
+    box-shadow: none;
+  }
+
+  #classAttendanceView #manualFolio .register-learner-head {
+    display: flex;
+    gap: 5px;
+  }
+
+  #classAttendanceView #manualFolio .register-learner-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: 6px;
+  }
+
+  #classAttendanceView #manualFolio .manual-book.summary-mode #mfRight {
+    max-width: none;
+    padding-block: 12px;
+  }
+
+  @media (max-width: 600px) {
+    #classAttendanceView #manualFolio .register-learner {
+      grid-template-columns: minmax(0, 1fr) minmax(6rem, 32%);
+      align-items: center;
+    }
+    #classAttendanceView #manualFolio .register-learner-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
