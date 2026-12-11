@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v608-principal-workspace";
+const CACHE = "attendigo-v608-register-layouts";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
