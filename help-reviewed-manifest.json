@@ -1,5 +1,5 @@
 {
-  "review": "2026-12-12: individually reviewed QR session reuse, staff lunch capture and independent review, student QR resume/synchronization, and Gatekeeper durable capture/retry guidance against the integrated sources. Added the staff-only Lunch QR scan walkthrough and exact session, queue and reconciliation dependencies. Rechecked unchanged role boundaries and controls for the guides conservatively invalidated by the shared portal, class QR and receipt changes; no automatic approval or source-scope narrowing. Reviewed canonical school-date text in student and parent history/snapshots; unchanged linked-learner, tenant and accepted-event checks preserve the existing date-filter and grade-review guidance. 2026-12-12 final-source manual review: read all 21 affected tour plans and role scopes, checked every current anchor against its exact reviewed control, and inspected each changed-source diff. Gate records/DTR, Gatekeeper scanning, personal OB, student/section/account management, SF2 preparation and collection, department schedule creation, school settings/staffing and platform school directory keep their existing authorized controls; the shared portal change only selects the revised diagnostics asset. Offline lifecycle changes select the shipped preparation assets and preserve same-account/device recovery guidance. Student QR/PIN confirmation now requires a verified accepted status or the specific duplicate response; incomplete responses preserve pending work, consistent with the existing synchronization instructions. Principal OB and shared leave cards add original-submission ages, preserve the recorded reviewer, and distinguish unavailable/offline lists and counts from confirmed empty results; recommendation, final decision, SDO coordination and physical Locator Slip guidance remain unchanged. Platform System Health adds overdue scheduled-monitor evidence with observation timestamps and an operator reviewer, separately from live availability and independent archive retrieval/isolated-restore evidence. Updated only the exact manually reviewed workflow digests; no guide content, roles, anchors, source scope or automatic approval policy changed. This source/contract review does not claim physical-device or authenticated production acceptance. 2026-12-12 concurrent-production integration review: inspected the merged PR #500 camera readiness, manual Badge ID controls, keyboard-accessible Saved data details, authorization-expiry refresh, stale/missing data and retained-review messaging. The existing Gatekeeper instructions still accurately require camera permission, prepared identity evidence, durable saves and server/reviewer confirmation; unavailable queue counts remain distinct from zero. Rechecked the 14 explicitly affected portal-source workflows and their unchanged authorized anchors, role plans and backend contracts after combining this UI with the revised platform diagnostics asset. Preserved PR #498 School memoranda in Daily work below Approvals, kept School calendar focused on dates, and adapted draft-reopen browser coverage to the existing sidebar entry. Other reviewed strict QR acknowledgement, reviewer-age, recovery and report contracts remain intact. Only the exact combined portal digests were refreshed after this manual review; no scope narrowing or automatic approval.",
+  "review": "2026-12-12: individually reviewed QR session reuse, staff lunch capture and independent review, student QR resume/synchronization, and Gatekeeper durable capture/retry guidance against the integrated sources. Added the staff-only Lunch QR scan walkthrough and exact session, queue and reconciliation dependencies. Rechecked unchanged role boundaries and controls for the guides conservatively invalidated by the shared portal, class QR and receipt changes; no automatic approval or source-scope narrowing. Reviewed canonical school-date text in student and parent history/snapshots; unchanged linked-learner, tenant and accepted-event checks preserve the existing date-filter and grade-review guidance. 2026-12-12 final-source manual review: read all 21 affected tour plans and role scopes, checked every current anchor against its exact reviewed control, and inspected each changed-source diff. Gate records/DTR, Gatekeeper scanning, personal OB, student/section/account management, SF2 preparation and collection, department schedule creation, school settings/staffing and platform school directory keep their existing authorized controls; the shared portal change only selects the revised diagnostics asset. Offline lifecycle changes select the shipped preparation assets and preserve same-account/device recovery guidance. Student QR/PIN confirmation now requires a verified accepted status or the specific duplicate response; incomplete responses preserve pending work, consistent with the existing synchronization instructions. Principal OB and shared leave cards add original-submission ages, preserve the recorded reviewer, and distinguish unavailable/offline lists and counts from confirmed empty results; recommendation, final decision, SDO coordination and physical Locator Slip guidance remain unchanged. Platform System Health adds overdue scheduled-monitor evidence with observation timestamps and an operator reviewer, separately from live availability and independent archive retrieval/isolated-restore evidence. Updated only the exact manually reviewed workflow digests; no guide content, roles, anchors, source scope or automatic approval policy changed. This source/contract review does not claim physical-device or authenticated production acceptance. 2026-12-12 concurrent-production integration review: inspected the merged PR #500 camera readiness, manual Badge ID controls, keyboard-accessible Saved data details, authorization-expiry refresh, stale/missing data and retained-review messaging. The existing Gatekeeper instructions still accurately require camera permission, prepared identity evidence, durable saves and server/reviewer confirmation; unavailable queue counts remain distinct from zero. Rechecked the 14 explicitly affected portal-source workflows and their unchanged authorized anchors, role plans and backend contracts after combining this UI with the revised platform diagnostics asset. Preserved PR #498 School memoranda in Daily work below Approvals, kept School calendar focused on dates, and adapted draft-reopen browser coverage to the existing sidebar entry. Other reviewed strict QR acknowledgement, reviewer-age, recovery and report contracts remain intact. Only the exact combined portal digests were refreshed after this manual review; no scope narrowing or automatic approval. Reviewed the School Admin timetable section organization and keyboard jumps; original form controls, calendar conditions, template actions, Department Head creation/assignment and School Admin staffing boundaries remain unchanged. Refreshed only the five affected schedule-workspace source reviews and the operating-days accessible form anchor. 2026-12-12 final combined-source manual review: inspected PR #503 School day, Daily timetable and Calendar dates sections, keyboard focus jumps and responsive control styles. Verified the same operating-day, template and special-date form IDs, preserved draft inputs, conditional suspension memorandum and special-class controls, and unchanged Department Head creation/assignment versus School Admin settings/staffing permissions. Re-read all five affected timetable workflow plans and all fourteen full-portal workflow plans and anchors. The final Gatekeeper capture text now explicitly says saved on this device and awaiting server synchronization and verification; review-only captures also require authorized review and state that no official attendance exists yet. This matches the existing guide distinction between durable local capture, server receipt and verified attendance. Rechecked the unchanged gate/DTR, SF2, student-account/section, personal OB and platform operations instructions against their preserved controls. Retained all prior exact source scopes and reviewed contracts; refreshed only the manually reviewed combined-source digests. This review does not replace authenticated browser or physical-device acceptance.",
   "topics": [
     "class-attendance",
     "gate-scan",
@@ -366,7 +366,7 @@
         ],
         [
           "public/portal.js",
-          "75f65a907e923cc3e2850de2f97e1f6d804e27f4"
+          "aba56919868a3abdce9e732ba6394a08717cccac"
         ],
         [
           "public/workspace-policy.js",
@@ -1375,7 +1375,7 @@
         ],
         [
           "public/portal.js",
-          "75f65a907e923cc3e2850de2f97e1f6d804e27f4"
+          "aba56919868a3abdce9e732ba6394a08717cccac"
         ],
         [
           "public/workspace-policy.js",
@@ -1554,7 +1554,7 @@
         ],
         [
           "public/portal.js",
-          "75f65a907e923cc3e2850de2f97e1f6d804e27f4"
+          "aba56919868a3abdce9e732ba6394a08717cccac"
         ],
         [
           "public/workspace-policy.js",
@@ -1717,7 +1717,7 @@
         ],
         [
           "public/portal.js",
-          "75f65a907e923cc3e2850de2f97e1f6d804e27f4"
+          "aba56919868a3abdce9e732ba6394a08717cccac"
         ],
         [
           "public/workspace-policy.js",
@@ -1833,7 +1833,7 @@
         ],
         [
           "public/portal.js",
-          "75f65a907e923cc3e2850de2f97e1f6d804e27f4"
+          "aba56919868a3abdce9e732ba6394a08717cccac"
         ],
         [
           "public/workspace-policy.js",
@@ -2882,11 +2882,11 @@
         ],
         [
           "public/portal.js",
-          "75f65a907e923cc3e2850de2f97e1f6d804e27f4"
+          "aba56919868a3abdce9e732ba6394a08717cccac"
         ],
         [
           "public/schedule-workspace-ui.js",
-          "91b87184348a0a1915cfd214b9358de613a9dff2"
+          "debc3f7483d179258fb407daab515f18717e32e7"
         ],
         [
           "public/workspace-policy.js",
@@ -3001,7 +3001,7 @@
           "operatingDaysForm",
           [
             "page",
-            "<form id=\"operatingDaysForm\" class=\"timetable-setting-card timetable-operating-card\" method=\"post\">"
+            "<form id=\"operatingDaysForm\" class=\"timetable-setting-card timetable-operating-card\" method=\"post\" aria-labelledby=\"timetableOperatingDaysTitle\">"
           ]
         ],
         [
@@ -3037,11 +3037,11 @@
         ],
         [
           "public/portal.js",
-          "75f65a907e923cc3e2850de2f97e1f6d804e27f4"
+          "aba56919868a3abdce9e732ba6394a08717cccac"
         ],
         [
           "public/schedule-workspace-ui.js",
-          "91b87184348a0a1915cfd214b9358de613a9dff2"
+          "debc3f7483d179258fb407daab515f18717e32e7"
         ],
         [
           "public/workspace-policy.js",
@@ -3170,7 +3170,7 @@
         ],
         [
           "public/portal.js",
-          "75f65a907e923cc3e2850de2f97e1f6d804e27f4"
+          "aba56919868a3abdce9e732ba6394a08717cccac"
         ],
         [
           "public/workspace-policy.js",
@@ -3276,7 +3276,7 @@
         ],
         [
           "public/portal.js",
-          "75f65a907e923cc3e2850de2f97e1f6d804e27f4"
+          "aba56919868a3abdce9e732ba6394a08717cccac"
         ],
         [
           "public/workspace-policy.js",
@@ -3571,7 +3571,7 @@
         ],
         [
           "public/portal.js",
-          "75f65a907e923cc3e2850de2f97e1f6d804e27f4"
+          "aba56919868a3abdce9e732ba6394a08717cccac"
         ],
         [
           "public/staff-ob-ui.js",
@@ -3753,7 +3753,7 @@
         ],
         [
           "public/portal.js",
-          "75f65a907e923cc3e2850de2f97e1f6d804e27f4"
+          "aba56919868a3abdce9e732ba6394a08717cccac"
         ],
         [
           "public/student-portal-accounts.js",
@@ -3874,7 +3874,7 @@
         ],
         [
           "public/portal.js",
-          "75f65a907e923cc3e2850de2f97e1f6d804e27f4"
+          "aba56919868a3abdce9e732ba6394a08717cccac"
         ],
         [
           "public/staff-ob-ui.js",
@@ -3990,11 +3990,11 @@
         ],
         [
           "public/portal.js",
-          "75f65a907e923cc3e2850de2f97e1f6d804e27f4"
+          "aba56919868a3abdce9e732ba6394a08717cccac"
         ],
         [
           "public/schedule-workspace-ui.js",
-          "91b87184348a0a1915cfd214b9358de613a9dff2"
+          "debc3f7483d179258fb407daab515f18717e32e7"
         ],
         [
           "public/workspace-policy.js",
@@ -4374,7 +4374,7 @@
         ],
         [
           "public/portal.js",
-          "75f65a907e923cc3e2850de2f97e1f6d804e27f4"
+          "aba56919868a3abdce9e732ba6394a08717cccac"
         ],
         [
           "public/workspace-policy.js",
@@ -4538,7 +4538,7 @@
         ],
         [
           "public/schedule-workspace-ui.js",
-          "91b87184348a0a1915cfd214b9358de613a9dff2"
+          "debc3f7483d179258fb407daab515f18717e32e7"
         ],
         [
           "public/timetable-grid.js",
@@ -4687,7 +4687,7 @@
         ],
         [
           "public/schedule-workspace-ui.js",
-          "91b87184348a0a1915cfd214b9358de613a9dff2"
+          "debc3f7483d179258fb407daab515f18717e32e7"
         ],
         [
           "public/workspace-policy.js",

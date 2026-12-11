@@ -248,7 +248,7 @@
   <link rel="stylesheet" href="/app-dialog.css?v=7">
   <link rel="stylesheet" href="/form-system.css?v=1">
   <link rel="stylesheet" href="/dashboard-ui.css?v=wide11">
-  <link rel="stylesheet" href="/school-timetable.css?v=4">
+  <link rel="stylesheet" href="/school-timetable.css?v=5">
   <link rel="stylesheet" href="/dashboard-night.css?v=1">
   <link rel="stylesheet" href="/dashboard-polish.css?v=2">
   <link rel="stylesheet" href="/sardo-monitor.css?v=1">
@@ -470,34 +470,6 @@
 }
 @media(prefers-reduced-motion:reduce){.content-wrap > .school-heading{transition:none!important}}
 body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"] .content-wrap > .school-heading.is-compact{box-shadow:0 8px 24px rgba(0,0,0,.32)}
-</style><style id="compact-timetable-period-rows">
-/* Compact timetable template rows: avoid tall cards and wasted horizontal space. */
-@media(min-width:701px){
- #timetableSettings #templateBlockRows{gap:7px!important}
- #timetableSettings #templateBlockRows>.template-block-row{
-  display:grid!important;grid-template-columns:34px minmax(145px,2fr) minmax(105px,1fr) minmax(130px,1.2fr) minmax(130px,1.2fr) 40px!important;
-  grid-template-areas:"num name kind start end remove"!important;
-  align-items:center!important;gap:9px!important;padding:8px 12px!important;min-height:0!important;
-  border-radius:11px!important;
- }
- #timetableSettings #templateBlockRows .template-row-index{grid-area:num!important;justify-self:center}
- #timetableSettings #templateBlockRows .template-block-name{grid-area:name!important}
- #timetableSettings #templateBlockRows .template-block-kind{grid-area:kind!important}
- #timetableSettings #templateBlockRows .template-block-start{grid-area:start!important}
- #timetableSettings #templateBlockRows .template-block-end{grid-area:end!important}
- #timetableSettings #templateBlockRows .template-remove-button{grid-area:remove!important;justify-self:center!important;align-self:center!important;margin:0!important}
- #timetableSettings #templateBlockRows .template-mobile-label{display:none!important}
- #timetableSettings #templateBlockRows input,#timetableSettings #templateBlockRows select{height:40px!important;min-height:40px!important;padding:6px 9px!important;font-size:14px!important}
- #timetableSettings #templateBlockRows input[type=time]{padding:5px 4px!important;font-size:13px!important}
- #timetableSettings #templateBlockRows .template-row-duration{margin:2px 0 -5px!important;height:12px!important;line-height:12px!important;font-size:10px!important}
-}
-@media(min-width:701px) and (max-width:1000px){
- #timetableSettings #templateBlockRows>.template-block-row{grid-template-columns:28px minmax(110px,1.6fr) minmax(85px,.8fr) minmax(110px,1fr) minmax(110px,1fr) 34px!important;gap:6px!important;padding:7px!important}
-}
-@media(max-width:700px){
- #timetableSettings #templateBlockRows>.template-block-row{padding:12px!important;row-gap:9px!important}
- #timetableSettings #templateBlockRows input,#timetableSettings #templateBlockRows select{min-height:46px!important;height:46px!important}
-}
 </style><link rel="stylesheet" href="/attendigo-brand-refresh.css?v=5">
 <link rel="stylesheet" href="/attendigo-sidebar-adaptive.css?v=20">
   <link rel="preload" href="/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
@@ -2083,26 +2055,38 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
             <div class="surface-card section-card">
               <div class="section-toolbar"><div><h3>Class &amp; subject schedules</h3><p id="scheduleScopeText">Loading your authorized schedule workspace…</p></div><button class="primary-button" id="showScheduleForm" hidden>＋ Add schedule</button></div>
               <section id="timetableSettings" class="timetable-settings" hidden>
-                <div class="timetable-settings-heading"><div><h4>School timetable settings</h4><p>Set operating days, reusable shift templates, and special calendar dates.</p></div></div>
-                <div class="timetable-settings-grid">
-                  <form id="gateArrivalSettingsForm" class="timetable-setting-card" method="post" hidden>
-                    <strong>School gate arrival rules</strong><p>Set the school-wide learner gate arrival cutoff. This does not change class schedules, teacher DTR or leave rules. An unset start time means the gate arrival late rule has not been configured.</p>
-                    <div class="field-group"><label for="gateArrivalStart">School start time (Philippine time)</label><input id="gateArrivalStart" type="time" required disabled></div>
-                    <div class="field-group"><label for="gateArrivalGrace">Grace period (minutes)</label><input id="gateArrivalGrace" type="number" min="0" max="240" step="1" required disabled></div>
-                    <div class="form-actions"><button class="primary-button" id="saveGateArrivalSettings" type="submit" disabled>Save gate arrival rules</button><button type="button" class="outline-button" id="refreshGateArrivalSettings">Refresh</button></div>
-                    <span id="gateArrivalSettingsFeedback" class="inline-feedback" role="status" aria-live="polite"></span>
-                  </form>
-                  <form id="operatingDaysForm" class="timetable-setting-card timetable-operating-card" method="post">
-                    <strong>Operating days</strong><p>Choose every day the school normally holds classes.</p>
-                    <div class="weekday-toggle-grid" id="operatingDayChoices">
-                      <label><input type="checkbox" value="0" ><span>Sunday</span></label><label><input type="checkbox" value="1" checked><span>Monday</span></label><label><input type="checkbox" value="2" checked><span>Tuesday</span></label><label><input type="checkbox" value="3" checked><span>Wednesday</span></label><label><input type="checkbox" value="4" checked><span>Thursday</span></label><label><input type="checkbox" value="5" checked><span>Friday</span></label><label><input type="checkbox" value="6" ><span>Saturday</span></label>
-                    </div>
-                    <button class="primary-button" type="submit">Save operating days</button><span class="inline-feedback" id="operatingDaysFeedback" role="status"></span>
-                  </form>
+                <div class="timetable-settings-heading"><div><h4>School timetable settings</h4><p>Manage the school day, reusable time blocks, and special dates.</p></div></div>
+                <nav class="timetable-settings-jumps" aria-label="Jump to timetable settings">
+                  <button type="button" data-timetable-settings-target="timetableSchoolDay" aria-controls="timetableSchoolDay"><span aria-hidden="true">01</span>School day</button>
+                  <button type="button" data-timetable-settings-target="timetableDailySchedule" aria-controls="timetableDailySchedule"><span aria-hidden="true">02</span>Daily timetable</button>
+                  <button type="button" data-timetable-settings-target="timetableCalendarDates" aria-controls="timetableCalendarDates"><span aria-hidden="true">03</span>Calendar dates</button>
+                </nav>
+                <section id="timetableSchoolDay" class="timetable-settings-section" aria-labelledby="timetableSchoolDayTitle">
+                  <div class="timetable-settings-section-heading"><span class="timetable-section-number" aria-hidden="true">01</span><div><h5 id="timetableSchoolDayTitle" tabindex="-1">School day</h5><p>Set the regular school week and learner arrival cutoff.</p></div></div>
+                  <div class="timetable-settings-grid timetable-school-day-grid">
+                    <form id="gateArrivalSettingsForm" class="timetable-setting-card" method="post" aria-labelledby="gateArrivalSettingsTitle" hidden>
+                      <strong id="gateArrivalSettingsTitle">School gate arrival rules</strong><p>Applies to learner gate arrivals only. Class schedules, teacher DTR and leave rules stay unchanged. Until a start time is saved, the gate late rule is not configured.</p>
+                      <div class="timetable-arrival-fields">
+                        <div class="field-group"><label for="gateArrivalStart">School start time (Philippine time)</label><input id="gateArrivalStart" type="time" required disabled></div>
+                        <div class="field-group"><label for="gateArrivalGrace">Grace period (minutes)</label><input id="gateArrivalGrace" type="number" min="0" max="240" step="1" required disabled></div>
+                      </div>
+                      <div class="form-actions"><button class="primary-button" id="saveGateArrivalSettings" type="submit" disabled>Save gate arrival rules</button><button type="button" class="outline-button" id="refreshGateArrivalSettings">Refresh</button></div>
+                      <span id="gateArrivalSettingsFeedback" class="inline-feedback" role="status" aria-live="polite"></span>
+                    </form>
+                    <form id="operatingDaysForm" class="timetable-setting-card timetable-operating-card" method="post" aria-labelledby="timetableOperatingDaysTitle">
+                      <strong id="timetableOperatingDaysTitle">Operating days</strong><p>Choose every day the school normally holds classes.</p>
+                      <div class="weekday-toggle-grid" id="operatingDayChoices" role="group" aria-label="Regular operating days">
+                        <label><input type="checkbox" value="0" ><span>Sunday</span></label><label><input type="checkbox" value="1" checked><span>Monday</span></label><label><input type="checkbox" value="2" checked><span>Tuesday</span></label><label><input type="checkbox" value="3" checked><span>Wednesday</span></label><label><input type="checkbox" value="4" checked><span>Thursday</span></label><label><input type="checkbox" value="5" checked><span>Friday</span></label><label><input type="checkbox" value="6" ><span>Saturday</span></label>
+                      </div>
+                      <button class="primary-button" type="submit">Save operating days</button><span class="inline-feedback" id="operatingDaysFeedback" role="status"></span>
+                    </form>
+                  </div>
+                </section>
+                <section id="timetableDailySchedule" class="timetable-settings-section" aria-labelledby="timetableDailyScheduleTitle">
+                  <div class="timetable-settings-section-heading"><span class="timetable-section-number" aria-hidden="true">02</span><div><h5 id="timetableDailyScheduleTitle" tabindex="-1">Daily timetable</h5><p>Build the time blocks, then manage your saved templates below.</p></div></div>
                   <form id="timetableTemplateForm" class="timetable-setting-card timetable-editor-card" method="post">
                     <div class="timetable-editor-heading">
-                      <div><strong>Daily timetable template</strong><p>Define reusable time slots for class schedules. Teachers and rooms are assigned separately.</p></div>
-                      <span class="timetable-editor-kicker">School schedule</span>
+                      <div><strong>Daily timetable template</strong><p>Templates provide reusable times; they do not create classes. Teachers and rooms are assigned separately.</p></div>
                     </div>
                     <div class="timetable-editor-meta">
                       <label>Template name<input id="templateName" required maxlength="100" placeholder="e.g. Regular day · Grade 8"></label>
@@ -2128,6 +2112,11 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                       <div class="timetable-editor-actions"><button class="outline-button" type="button" id="cancelTemplateEdit" hidden>Cancel edit</button><button class="primary-button" type="submit" id="saveTemplateButton">Save template</button></div>
                     </div>
                   </form>
+                  <div class="timetable-template-list" id="timetableTemplateList"><strong>Active timetable templates</strong><p>Loading templates…</p></div>
+                  <details class="timetable-archive-section" id="timetableArchiveSection"><summary><span>Archived timetable templates</span><span class="timetable-archive-summary-note">Restore previous schedules for reuse</span></summary><div class="timetable-template-list" id="timetableArchiveList"><p>Loading archived templates…</p></div></details>
+                </section>
+                <section id="timetableCalendarDates" class="timetable-settings-section" aria-labelledby="timetableCalendarDatesTitle">
+                  <div class="timetable-settings-section-heading"><span class="timetable-section-number" aria-hidden="true">03</span><div><h5 id="timetableCalendarDatesTitle" tabindex="-1">Calendar dates</h5><p>Manage holidays and changes to the regular school day.</p></div></div>
                   <form id="calendarExceptionForm" class="timetable-setting-card timetable-calendar-card" method="post">
                     <strong>Special calendar date</strong><p>Record holidays, suspensions, special classes, or shortened days.</p>
                     <label>Date<input id="calendarExceptionDate" type="date" required></label>
@@ -2137,13 +2126,11 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                     <label id="calendarSuspensionWrap" hidden>Class suspension begins (leave blank for full day)<input id="calendarSuspensionTime" type="time"><small>For an unexpected mid-day suspension, enter the exact local time; earlier attendance stays recorded.</small></label>
                     <label id="calendarMemoWrap" hidden>Official Principal memorandum *<select id="calendarMemoId"><option value="">Select the published class-suspension notice</option></select><small>A class-only suspension does not change personnel DTR. Publish and notify all users from the existing Principal dashboard first.</small></label>
                     <label id="calendarSchedulesWrap" hidden>Schedules operating on this date<select id="calendarExceptionSchedules" multiple size="5" aria-describedby="calendarScheduleHelp"></select><small id="calendarScheduleHelp">Select only the classes that will meet on this date. Use Ctrl/Command or tap to select multiple schedules.</small></label>
-                    <label>Notes (optional)<input id="calendarExceptionNotes" maxlength="500"></label>
+                    <label class="timetable-calendar-notes">Notes (optional)<input id="calendarExceptionNotes" maxlength="500"></label>
                     <div class="form-actions"><button class="primary-button" type="submit">Save calendar date</button><button class="secondary-button" type="button" id="cancelCalendarExceptionEdit" hidden>Cancel edit</button></div><span class="inline-feedback" id="calendarExceptionFeedback" role="status"></span>
                   </form>
-                </div>
-                <div class="timetable-template-list" id="timetableTemplateList"><strong>Active timetable templates</strong><p>Loading templates…</p></div>
-                <details class="timetable-archive-section" id="timetableArchiveSection"><summary><span>Archived timetable templates</span><span class="timetable-archive-summary-note">Restore previous schedules for reuse</span></summary><div class="timetable-template-list" id="timetableArchiveList"><p>Loading archived templates…</p></div></details>
-                <div class="timetable-template-list" id="calendarExceptionList"><strong>Saved calendar dates</strong><p>Loading calendar dates…</p></div>
+                  <div class="timetable-template-list" id="calendarExceptionList"><strong>Saved calendar dates</strong><p>Loading calendar dates…</p></div>
+                </section>
               </section>
               <div class="schedule-workflow-guide" role="note" aria-label="Scheduling workflow" style="margin: 1rem 0; padding: 1rem; border: 1px solid var(--border-color, #d8dee8); border-radius: 12px;">
                 <strong>Scheduling workflow</strong>
@@ -3016,7 +3003,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/schedule-relationships.js?v=2" defer></script>
   <script src="/subject-classification.js?v=1" defer></script>
   <script src="/timetable-grid.js?v=12" defer></script>
-  <script src="/schedule-workspace-ui.js?v=14" defer></script>
+  <script src="/schedule-workspace-ui.js?v=15" defer></script>
   <script src="/photo-editor.js?v=11" defer></script>
   <script src="/offline-lease-crypto.js?v=1" defer></script>
   <script src="/offline-authorization-store.js?v=2" defer></script>
@@ -3036,7 +3023,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/classroom-live-activities.js?v=7" defer></script>
   <script src="/classroom-toolkit.js?v=8" defer></script>
   <script src="/workspace-policy.js?v=4" defer></script>
-  <script src="/portal.js?v=297" defer></script>
+  <script src="/portal.js?v=298" defer></script>
   <script src="/class-qr-monitor.js?v=6" defer></script>
   <script src="/schedule-list-filters.js?v=4" defer></script>
   <script src="/staff-lunch-ui.js?v=12" defer></script>

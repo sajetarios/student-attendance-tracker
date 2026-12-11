@@ -3177,8 +3177,8 @@ function coverageStatusLabel(status) {
     const who = match?.name || 'Unlisted badge';
     const captureTime = offlineManilaTime(capturedAtDevice);
     const msg = choice === 'REVIEW'
-      ? `Saved for review — ${who}${captureTime ? ` (${captureTime})` : ''}. No official attendance yet.`
-      : `VERIFIED ${choice === 'TIME_IN' ? 'IN' : 'OUT'} SAVED OFFLINE — ${who}${captureTime ? ` (${captureTime})` : ''}. Pending sync.`;
+      ? `Saved on this device for review — ${who}${captureTime ? ` (${captureTime})` : ''}. Awaiting server synchronization and authorized review. No official attendance yet.`
+      : `${choice === 'TIME_IN' ? 'IN' : 'OUT'} saved on this device — ${who}${captureTime ? ` (${captureTime})` : ''}. Awaiting server synchronization and verification.`;
     $('studentScanFeedback').textContent = msg;
     $('studentScanFeedback').className = 'scanner-feedback is-success';
     showToast(msg);

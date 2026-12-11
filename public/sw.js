@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v622-production-enhancement-recovery";
+const CACHE = "attendigo-v624-production-enhancement-recovery";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -124,9 +124,9 @@ const SHELL = [
   "/dashboard-appearance.js?v=3",
   "/subject-classification.js?v=1",
   "/timetable-grid.js?v=12",
-  "/schedule-workspace-ui.js?v=14",
+  "/schedule-workspace-ui.js?v=15",
   "/schedule-list-filters.js?v=4",
-  "/school-timetable.css?v=4",
+  "/school-timetable.css?v=5",
   "/teacher-assignment-modal.css?v=1",
   "/portal-login.html",
   "/offline-welcome.html",
@@ -147,6 +147,7 @@ const SHELL = [
   "/portal.js?v=295",
   "/portal.js?v=296",
   "/portal.js?v=297",
+  "/portal.js?v=298",
   "/classroom-toolkit.js?v=8",
   "/classroom-toolkit.css?v=4",
   "/attendigo-metric-icons.css?v=2",

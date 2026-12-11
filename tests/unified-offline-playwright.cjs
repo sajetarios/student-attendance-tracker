@@ -70,6 +70,76 @@ async function waitForAsyncBrowserValue(page, predicate, argument, { timeout = 3
   assert.fail(message + ' did not become available within ' + timeout + 'ms');
 }
 
+async function checkTimetableSettingsLayout(page, engineName) {
+  const originalViewport = page.viewportSize();
+  const originalTheme = await page.evaluate(() => window.DashboardAppearance.get());
+  const report = [];
+  const artifactDir = process.env.ATTENDIGO_UI_ARTIFACT_DIR
+    ? path.join(process.env.ATTENDIGO_UI_ARTIFACT_DIR, engineName, 'SCHOOL_ADMIN', 'timetable-settings') : null;
+  if (artifactDir) fs.mkdirSync(artifactDir, {recursive:true});
+  try {
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(value => window.DashboardAppearance.select(value), theme);
+      for (const width of [1440, 1024, 390, 320]) {
+        await page.setViewportSize({width, height:900});
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const geometry = await page.evaluate(() => {
+          const issues = [];
+          const settings = document.getElementById('timetableSettings');
+          const daily = document.getElementById('timetableDailySchedule');
+          const editor = document.getElementById('timetableTemplateForm');
+          const visible = node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden';
+          const bounded = (node, owner) => {
+            const a = node.getBoundingClientRect(), b = owner.getBoundingClientRect();
+            return a.left >= b.left - 1 && a.right <= b.right + 1;
+          };
+          const contentWidth = node => node.clientWidth - parseFloat(getComputedStyle(node).paddingLeft) - parseFloat(getComputedStyle(node).paddingRight);
+          if (document.documentElement.scrollWidth > innerWidth + 1) issues.push('Page overflows horizontally');
+          if (editor.getBoundingClientRect().width < contentWidth(daily) - 2) issues.push('Timetable editor is constrained to a narrow column');
+          for (const form of settings.querySelectorAll('form')) {
+            if (visible(form) && !bounded(form, settings)) issues.push('Form escapes settings: ' + form.id);
+          }
+          for (const row of editor.querySelectorAll('.template-block-row')) {
+            if (!bounded(row, editor)) issues.push('Time block escapes its editor');
+            const controls = [...row.querySelectorAll('input,select,button')].filter(visible);
+            for (let i = 0; i < controls.length; i++) {
+              const control = controls[i], a = control.getBoundingClientRect();
+              if (!bounded(control, row)) issues.push('Time block control escapes its row');
+              if (a.height < 43) issues.push('Time block control is too short for touch');
+              for (const other of controls.slice(i + 1)) {
+                const b = other.getBoundingClientRect();
+                if (Math.min(a.right,b.right)-Math.max(a.left,b.left)>1 && Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1) {
+                  issues.push('Time block controls overlap');
+                }
+              }
+            }
+            if (innerWidth <= 390 && [...row.querySelectorAll('.template-mobile-label')].some(label => !visible(label) || label.getBoundingClientRect().height < 10)) issues.push('Phone time-block labels are hidden');
+          }
+          for (const button of settings.querySelectorAll('[data-timetable-settings-target]')) {
+            if (!bounded(button, settings) || button.getBoundingClientRect().height < 43) issues.push('Section shortcut is not a usable touch target');
+          }
+          return {width:innerWidth, editorWidth:editor.getBoundingClientRect().width, issues};
+        });
+        report.push({theme, ...geometry});
+        if (artifactDir) {
+          fs.writeFileSync(path.join(artifactDir, 'geometry.json'), JSON.stringify(report, null, 2));
+          // The desktop shell scrolls inside its main area. Capture visible
+          // sections instead of a tall element whose offscreen content is clipped.
+          for (const [section, id] of [['school-day','timetableSchoolDay'],['daily-timetable','timetableDailySchedule'],['calendar-dates','timetableCalendarDates']]) {
+            await page.locator('#' + id + ' [tabindex="-1"]').first().evaluate(node => node.scrollIntoView({block:'start', behavior:'instant'}));
+            await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+            await page.screenshot({path:path.join(artifactDir, `${theme}-${width}-${section}.png`), animations:'disabled'});
+          }
+        }
+        assert.deepEqual(geometry.issues, [], `${engineName} ${theme} timetable settings at ${width}px`);
+      }
+    }
+  } finally {
+    await page.setViewportSize(originalViewport);
+    await page.evaluate(value => window.DashboardAppearance.select(value), originalTheme);
+  }
+}
+
 async function main() {
   const url = process.env.DATABASE_URL;
   assert.ok(url && new URL(url).pathname === '/school_attendance_test' && ['localhost', '127.0.0.1'].includes(new URL(url).hostname),
@@ -697,8 +767,70 @@ async function main() {
           await page.locator('#timetableTemplateForm').waitFor();
           assert.equal(await page.locator('#weeklyTimetableWorkspace').isVisible(), false);
           await page.locator('#templateName').fill('Fixture bell template');
+          await page.locator('#calendarExceptionTitle').fill('Unsaved calendar draft');
+          for (const target of ['timetableCalendarDates','timetableSchoolDay','timetableDailySchedule']) {
+            const jump = page.locator(`[data-timetable-settings-target="${target}"]`);
+            await jump.focus();
+            await page.keyboard.press('Enter');
+            await page.waitForFunction(id => document.getElementById(id).contains(document.activeElement), target);
+            assert.equal(await page.locator('#templateName').inputValue(), 'Fixture bell template', 'Jump navigation preserves the timetable draft');
+            assert.equal(await page.locator('#calendarExceptionTitle').inputValue(), 'Unsaved calendar draft', 'Jump navigation preserves the calendar draft');
+          }
+          assert.equal(await page.locator('#timetableDailySchedule #timetableTemplateList').count(), 1);
+          assert.equal(await page.locator('#timetableDailySchedule #timetableArchiveSection').count(), 1);
+          assert.equal(await page.locator('#timetableCalendarDates #calendarExceptionList').count(), 1);
+          await page.locator('#addTemplateBlock').click();
+          let blocks = page.locator('#templateBlockRows .template-block-row');
+          assert.equal(await blocks.count(), 2);
+          await blocks.nth(1).locator('[data-block-start]').fill('06:30');
+          await blocks.nth(1).locator('[data-block-end]').fill('07:30');
+          await page.locator('#sortTemplateBlocks').click();
+          assert.equal(await blocks.first().locator('[data-block-start]').inputValue(), '06:30');
+          await page.locator('[data-add-template-type="BREAK"]').click();
+          await page.locator('[data-add-template-type="LUNCH"]').click();
+          assert.equal(await blocks.count(), 4);
+          assert.equal(await blocks.last().locator('[data-block-type]').inputValue(), 'LUNCH');
+          await blocks.last().locator('[data-remove-block]').click();
+          assert.equal(await blocks.count(), 3);
+          assert.equal(await blocks.last().locator('[data-block-type]').inputValue(), 'BREAK');
           await page.locator('#saveTemplateButton').click();
           await page.locator('#timetableTemplateList').getByText('Fixture bell template', {exact:true}).waitFor();
+          const savedTemplates = await (await page.request.get(origin + '/api/scheduling-config/templates')).json();
+          const savedTemplate = savedTemplates.templates.find(template => template.name === 'Fixture bell template');
+          assert.deepEqual(savedTemplate.periods.map(block => [block.startTime, block.endTime, block.blockType]), [
+            ['06:30','07:30','CLASS'],['07:30','08:30','CLASS'],['08:30','08:45','BREAK']
+          ], 'Reorganized timetable editor retains the authenticated save contract');
+          await page.locator('#calendarExceptionType').selectOption('SHORTENED_DAY');
+          assert.equal(await page.locator('#calendarDismissalWrap').isVisible(), true);
+          assert.equal(await page.locator('#calendarMemoWrap').isVisible(), false);
+          await page.locator('#calendarExceptionType').selectOption('CLASS_SUSPENSION');
+          assert.equal(await page.locator('#calendarMemoWrap').isVisible(), true);
+          assert.equal(await page.locator('#calendarMemoId').evaluate(node => node.required), true);
+          assert.equal(await page.locator('#calendarDismissalWrap').isVisible(), false);
+          await page.locator('#calendarExceptionType').selectOption('SPECIAL_CLASS');
+          assert.equal(await page.locator('#calendarSchedulesWrap').isVisible(), true);
+          await page.locator('#calendarExceptionType').selectOption('CLOSED');
+          assert.equal(await page.locator('#calendarSchedulesWrap').isVisible(), false);
+          assert.equal(await page.locator('#calendarMemoId').evaluate(node => node.required), false);
+          const calendarDate = new Date(new Date(today + 'T00:00:00Z').getTime() + 30 * 86400000).toISOString().slice(0,10);
+          await page.locator('#calendarExceptionDate').fill(calendarDate);
+          await page.locator('#calendarExceptionTitle').fill('Fixture calendar holiday');
+          await page.locator('#calendarExceptionForm button[type="submit"]').click();
+          await page.locator('#calendarExceptionList').getByText(calendarDate + ' · Fixture calendar holiday', {exact:true}).waitFor();
+          await page.locator('#calendarExceptionDate').fill(calendarDate);
+          await page.locator('#calendarExceptionTitle').fill('Unsaved conflicting calendar draft');
+          const [conflictResponse] = await Promise.all([
+            page.waitForResponse(response => response.url().endsWith('/api/scheduling-config/calendar-exceptions') && response.request().method() === 'POST'),
+            page.locator('#calendarExceptionForm button[type="submit"]').click()
+          ]);
+          assert.equal(conflictResponse.status(), 409);
+          await page.waitForFunction(() => /already.*calendar exception/i.test(document.getElementById('calendarExceptionFeedback').textContent));
+          assert.equal(await page.locator('#calendarExceptionTitle').inputValue(), 'Unsaved conflicting calendar draft', 'Rejected save preserves the calendar draft');
+          assert.equal(await page.locator('#calendarExceptionForm button[type="submit"]').isEnabled(), true);
+          await page.locator('#addTemplateBlock').click();
+          await page.locator('[data-add-template-type="BREAK"]').click();
+          await checkTimetableSettingsLayout(page, engineName);
+          console.log(engineName + ' School Admin timetable layout, navigation, saved blocks and calendar conflict passed');
           await page.locator('#scheduleSettingsTab').focus();
           await page.keyboard.press('Home');
           await page.locator('#scheduleTabregular[aria-selected=true]').waitFor();
@@ -1155,7 +1287,7 @@ async function main() {
           await modal.getByRole('button',{name:'Verify & Record IN',exact:true}).click({timeout:10000});
         }
         await verifyGatePhoto('JHS:' + studentQr, 'Learner');
-        await page.waitForFunction(() => /VERIFIED IN SAVED OFFLINE/i.test(document.getElementById('nativeGateOfflinePreview')?.textContent || ''), null, { timeout: 10000 });
+        await page.waitForFunction(() => /^IN saved on this device\b.*Awaiting server synchronization and verification\./i.test(document.getElementById('nativeGateOfflinePreview')?.textContent || ''), null, { timeout: 10000 });
 
         await verifyGatePhoto('TCH:' + teacher.qrToken, 'Staff');
         await waitForAsyncBrowserValue(page, async () => {
@@ -1215,7 +1347,7 @@ async function main() {
     assert.equal((await gateRun.page.evaluate(() => window.AttendigoOffline.snapshot())).pending, 0,
       'Earlier gate observations must not count as the new expiry-test capture');
     await gateRun.page.locator('dialog[aria-labelledby="offlineGateVerifyHeading"]').getByRole('button',{name:'Save for review',exact:true}).click({timeout:10000});
-    await gateRun.page.waitForFunction(() => /Saved for review/i.test(document.getElementById('nativeGateOfflinePreview')?.textContent || ''), null, { timeout: 10000 });
+    await gateRun.page.waitForFunction(() => /^Saved on this device for review\b.*Awaiting server synchronization and authorized review\./i.test(document.getElementById('nativeGateOfflinePreview')?.textContent || ''), null, { timeout: 10000 });
     const savedBeforeExpiry = await gateRun.page.evaluate(async () => {
       const rows = await window.AttendigoOffline.pending();
       return rows.filter(row => row.type === 'GATE_OBSERVATION').map(row => ({ id: row.id, owner: row.owner, encrypted: row.encrypted }));
