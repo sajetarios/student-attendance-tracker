@@ -21,6 +21,7 @@
     --module-on-nav: var(--ap-nav-ink, #fff);
     --module-nav-depth: var(--ap-nav-depth, #173650);
     --module-banner: linear-gradient(120deg, var(--module-primary), color-mix(in srgb, var(--module-primary) 78%, #102745));
+    --workspace-accent: var(--module-primary);
   }
 
   html:is([data-theme="dark"], [data-ui-theme="dark"]) {
@@ -35,6 +36,7 @@
     --workspace-teal: #52cebd;
     --workspace-gold: #ffbd69;
     --module-tint: var(--ap-dark-tint, #203951);
+    --workspace-accent: color-mix(in srgb, var(--module-primary) 28%, #fff);
   }
 
   :is(body.portal-page, body.login-page, body:has(> .shell > #main)) {
@@ -70,8 +72,9 @@
   }
 
   html body.portal-page.parent-portal-body .parent-page .parent-head :is(h1, p, .eyebrow),
-  html body.portal-page.student-portal-body .student-page .student-header :is(h1, p, .eyebrow) {
+  html body.portal-page.student-portal-body .student-page .student-header :is(#studentSchoolLabel, #studentWelcome, #studentWelcomeDescription) {
     color: var(--module-on-primary) !important;
+    opacity: 1;
   }
 
   :is(.parent-page, .student-page) [data-help-dock] {
@@ -449,9 +452,10 @@
 }
 
 @media screen {
-  /* School-colored navigation and role-specific cards, following Design B. */
+  /* School-colored headings share one background and text pair. */
   html body.portal-page.parent-portal-body .parent-page .parent-head,
   html body.portal-page.student-portal-body .student-page .student-header,
+  html body.portal-page .portal-layout[data-attendigo-role] .content-wrap > .school-heading,
   #platformWorkspace .platform-welcome,
   #adminDashboardCard .admin-operations-hero,
   #main .principal-content > .hero,
@@ -464,6 +468,11 @@
 
   #main .principal-content > .hero :is(h1, p, .eyebrow, .hero-meta, .hero-meta span) {
     color: var(--module-on-primary) !important;
+  }
+
+  html body.portal-page .content-wrap > .school-heading #schoolEmblem:not(:has(img)) {
+    background: var(--module-tint) !important;
+    color: var(--workspace-accent) !important;
   }
 
   #main .principal-content > .hero .hero-right {
@@ -736,19 +745,28 @@
     background: var(--workspace-wash);
     color: var(--workspace-ink);
   }
-  .history-date-range legend {
-    max-inline-size: 100%;
-    padding-inline: 4px;
-    font-weight: 700;
+  .history-date-heading {
+    grid-column: 1 / -1;
+    min-inline-size: 0;
   }
-  .history-date-range small { color: var(--workspace-muted); font-weight: 500; }
+  .history-date-heading h3 {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--workspace-ink);
+  }
+  .history-date-heading p {
+    margin: 3px 0 0;
+    color: var(--workspace-muted);
+    font-size: .875rem;
+  }
   .history-date-range label { display: grid; gap: 4px; min-inline-size: 0; }
-  .history-date-range input {
+  .history-date-range input[type="date"] {
     box-sizing: border-box;
     inline-size: 100%;
     min-inline-size: 0;
     max-inline-size: 100%;
-    min-block-size: 44px;
+    min-block-size: 44px !important;
+    min-height: 44px !important;
     padding-inline: 8px;
     border: 1px solid var(--workspace-edge);
     border-radius: 8px;
@@ -775,7 +793,7 @@
     display: inline-flex;
     align-items: center;
     min-block-size: 44px;
-    color: var(--workspace-blue);
+    color: var(--workspace-accent);
     font-size: .875rem;
     font-weight: 650;
     text-underline-offset: 3px;
@@ -825,5 +843,255 @@
   .history-date-range input:focus-visible {
     outline: 2px solid var(--workspace-focus);
     outline-offset: 2px;
+  }
+}
+
+@media screen {
+  .workspace-control-icon {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 auto;
+    inline-size: 20px;
+    block-size: 20px;
+  }
+  :is(.workspace-control-icon, .platform-icon, .planner-dashboard-icon) > .ui-icon {
+    display: block;
+    inline-size: 20px;
+    block-size: 20px;
+  }
+  #platformWorkspace .platform-icon {
+    display: grid;
+    place-items: center;
+    color: var(--module-primary);
+    background: #fff;
+  }
+  .workspace-insight .insight-fill:not([data-tone="positive"], [data-tone="attention"]) {
+    background: var(--workspace-accent);
+  }
+  :is(.student-portal-body, .parent-portal-body) :is(.student-site-header, .parent-site-header) .attendigo-brand:has(.attendigo-logo) {
+    background: #fff !important;
+  }
+  html body.portal-page.student-portal-body .student-page .student-header {
+    border-inline-start: 4px solid var(--module-nav) !important;
+  }
+  html body.student-portal-body :is(#studentBottomScanBtn, #studentScanQr),
+  #studentScannerCard[data-ax-gate-workspace] #studentScannerToggle {
+    background: var(--module-primary) !important;
+    color: var(--module-on-primary) !important;
+  }
+  .student-qr-emblem .ui-icon {
+    inline-size: 26px;
+    block-size: 26px;
+  }
+  html body.student-portal-body .student-bottom-link {
+    color: var(--workspace-muted);
+    min-inline-size: 0;
+  }
+  html body.student-portal-body .student-bottom-link[aria-current="page"] {
+    color: var(--workspace-accent);
+    background: var(--module-tint);
+  }
+  html body.student-portal-body .student-top-nav a[aria-current="page"] {
+    color: var(--workspace-accent);
+    background: var(--module-tint);
+  }
+
+  html body.portal-page #dashboardView #departmentHeadOverview .dh-command-metric {
+    --ap-tile-ink: var(--workspace-ink);
+    background: var(--workspace-paper) !important;
+    border-color: var(--workspace-edge) !important;
+    border-block-start: 3px solid var(--module-nav) !important;
+  }
+  html body.portal-page #dashboardView #departmentHeadOverview .dh-command-metric > .dh-metric-icon {
+    background: var(--module-tint) !important;
+    color: var(--workspace-accent) !important;
+  }
+  #dashboardView #departmentHeadOverview .dh-command-metric > button {
+    grid-column: 1 / -1;
+    inline-size: 100%;
+    max-inline-size: 100%;
+    min-block-size: 44px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #dashboardView #departmentHeadOverview .dh-command-intro {
+    align-items: start;
+    flex-wrap: wrap;
+  }
+  #dashboardView #departmentHeadOverview .dh-command-intro > div {
+    flex: 1 1 14rem;
+    min-inline-size: 0;
+  }
+
+  #main #overviewPanel .briefing-item .briefing-item-description,
+  #dashboardView .dashboard-scan-cta .dashboard-scan-cta-copy p,
+  #classAttendanceView :is(.manual-page-header p, #mfFinalizationState),
+  #schedulesView .tt-today small,
+  #classQrMonitorView #message,
+  #studentsView #studentRosterDescription,
+  #parentsView :is(.parent-stat small, .parent-tabs .parent-tab:not(.selected)),
+  #myGateAttendanceView :is(.my-gate-history-heading p, .my-gate-verified-count:not(.is-complete), .my-gate-dtr-slot span, .my-gate-gate-grid span, .my-gate-empty, .my-gate-help, .staff-ob-subtitle, .staff-ob-when, #obPageInfo),
+  :is(#ecrView, #sf9View) .assessment-meta-pill,
+  #subjectAttendance .parent-subject-subtitle,
+  .parent-page .parent-select-label {
+    color: var(--workspace-muted) !important;
+  }
+  #studentsView #studentRosterTable .student-roster-name-block .learner-roster-surname {
+    color: var(--workspace-ink) !important;
+  }
+  #studentsView #studentRosterTable .student-roster-name-block .learner-roster-given {
+    color: var(--workspace-muted) !important;
+  }
+  #studentsView #studentRosterPanel .student-bulk-actions {
+    position: static !important;
+    min-inline-size: 0;
+  }
+  #form48ReportCard #form48WorkspaceNav button:not([aria-pressed="true"]) {
+    background: var(--workspace-wash) !important;
+    border-color: var(--workspace-edge) !important;
+    color: var(--workspace-ink) !important;
+  }
+  #form48ReportCard :is(#form48WorkspaceNav, #form48SettingsNav) button[aria-pressed="true"],
+  #lunchQrAdminView .primary-button:not(:disabled) {
+    background: var(--module-primary) !important;
+    color: var(--module-on-primary) !important;
+    border-color: var(--module-primary) !important;
+  }
+  #form48ReportCard #form48BatchCount { color: var(--workspace-muted) !important; }
+  #form48ReportCard .form48-batch-attest input { flex: 0 0 auto; }
+  @media (max-width: 480px) {
+    body.portal-page #form48ReportCard[data-form48-tab] #form48WorkspaceNav {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  #form48ReportCard .form48-batch-actions,
+  #platformHelpCenter .form-actions {
+    align-items: start;
+    min-inline-size: 0;
+  }
+  #platformHelpCenter #platformHelpTopics button {
+    min-block-size: 44px;
+    block-size: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  html:has(body.student-portal-body) {
+    scroll-padding-block: calc(84px + env(safe-area-inset-top, 0px)) 20px;
+  }
+  html:has(.portal-layout[data-attendigo-role]) {
+    scroll-padding-block-start: 100px;
+  }
+  .portal-layout[data-attendigo-role] > .main-area {
+    scroll-padding-block-start: 100px;
+  }
+
+  @media (max-width: 860px) {
+    html:has(body.student-portal-body) {
+      scroll-padding-block: 16px calc(86px + env(safe-area-inset-bottom, 0px));
+    }
+    html body.student-portal-body .student-site-header {
+      position: static;
+    }
+    html body.student-portal-body .student-brand {
+      justify-content: space-between;
+      flex: 1 1 auto;
+    }
+    html body.student-portal-body .student-brand-name {
+      display: block !important;
+      color: var(--workspace-ink);
+      text-align: end;
+    }
+    html body.student-portal-body .student-brand-name span {
+      display: none;
+    }
+    html body.student-portal-body .student-bottom-nav {
+      grid-template-columns: minmax(0, .9fr) minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, .9fr);
+    }
+    html body.student-portal-body .student-bottom-nav :is(.student-bottom-link, .student-bottom-scan) {
+      padding-inline: 1px;
+      font-size: clamp(.625rem, 2.75vw, .75rem);
+    }
+    html:has(.ax-signature-dock:not([hidden])),
+    .portal-layout:has(.ax-signature-dock:not([hidden])) > .main-area {
+      scroll-padding-block-end: calc(84px + env(safe-area-inset-bottom, 0px));
+    }
+    html body.portal-page .portal-layout[data-attendigo-role] .content-wrap > .school-heading {
+      position: relative;
+      top: auto;
+    }
+    #schoolWorkspace:has([data-ax-gate-workspace]) > .view-heading { display: none; }
+    #studentScannerCard[data-ax-gate-workspace] .student-scanner-heading {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      align-items: start;
+      gap: 10px;
+    }
+    #studentScannerCard[data-ax-gate-workspace] #studentScannerToggle {
+      min-block-size: 44px;
+      inline-size: 100%;
+      margin: 0;
+      white-space: normal;
+    }
+  }
+  @media (max-width: 700px) {
+    #main .trend-chart:not(:has(.trend-day:nth-child(8))) {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 3px;
+    }
+    #main .trend-chart:not(:has(.trend-day:nth-child(8))) .trend-day {
+      min-inline-size: 0;
+      max-inline-size: 100%;
+      padding-inline: 0;
+    }
+    #main .trend-chart:not(:has(.trend-day:nth-child(8))) :is(.trend-date, .trend-count) {
+      font-size: .6875rem;
+    }
+    #departmentHeadOverview .dh-attention-row {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 8px;
+    }
+    #departmentHeadOverview .dh-attention-row > button {
+      grid-column: 1 / -1;
+      min-block-size: 44px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    :is(#schedulesView .schedule-workspace-tabs, #classAttendanceView .manual-tabs,
+        #classAttendanceView .manual-history-tabs, #parentsView .parent-tabs) {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+      align-items: stretch;
+      gap: 6px;
+      overflow: visible;
+    }
+    :is(#schedulesView .schedule-workspace-tabs, #classAttendanceView .manual-tabs,
+        #classAttendanceView .manual-history-tabs, #parentsView .parent-tabs) > button {
+      min-inline-size: 0;
+      max-inline-size: 100%;
+      min-block-size: 44px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-align: center;
+    }
+    #form48ReportCard[data-form48-tab] :is(.form48-batch-actions, .form48-batch-fields),
+    #platformHelpCenter .form-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+    }
+    #form48ReportCard .form48-batch-actions button { inline-size: 100%; }
+    #subjectAttendance .parent-subject-controls {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      align-items: start;
+      gap: 8px;
+    }
+    #subjectAttendance .parent-subject-controls > :is(label, button) {
+      inline-size: 100%;
+      min-inline-size: 0;
+    }
   }
 }

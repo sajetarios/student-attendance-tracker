@@ -692,6 +692,20 @@ async function main() {
         ]) {
           await page.locator('#'+id).evaluate(node=>node.click());
           await page.locator('#'+panel).waitFor({state:'visible'});
+          if(id==='studentsNav') {
+            const viewport = page.viewportSize();
+            try {
+              await page.setViewportSize({width:768,height:844});
+              const [filters, actions] = await Promise.all([
+                page.locator('#studentRosterPanel .student-filter-row').boundingBox(),
+                page.locator('#studentRosterPanel .student-bulk-actions').boundingBox()
+              ]);
+              assert.ok(filters && actions && actions.y>=filters.y+filters.height-1,
+                'learner roster actions must stay below the filters at tablet width');
+            } finally {
+              await page.setViewportSize(viewport);
+            }
+          }
           if(id==='parentsNav') {
             await page.locator('#parentRows').getByText('PARENT User',{exact:true}).waitFor();
             await page.locator('#parentsView [data-tab="verified"]').click();
@@ -848,6 +862,7 @@ async function main() {
       const date = page.locator('#' + prefix + 'AttendanceDate');
       const from = page.locator('#' + prefix + 'HistoryFrom');
       const to = page.locator('#' + prefix + 'HistoryTo');
+      const heading = page.locator('#' + prefix + 'HistoryRangeHeading');
       const chart = page.locator('#' + prefix + 'ActivityInsight');
       const oldViewport = page.viewportSize();
       try {
@@ -861,12 +876,31 @@ async function main() {
         await from.fill(historyDates[0]);
         await chart.locator('.insight-row').nth(1).waitFor();
         assert.deepEqual(await chart.locator('.insight-count').allTextContents(), ['1','1']);
-        for (const width of [320, 768, 1440]) {
+        for (const width of [320, 390, 768, 1440]) {
           await page.setViewportSize({width,height:900});
-          const [a,b] = await Promise.all([from.boundingBox(),to.boundingBox()]);
-          assert.ok(a && b && a.width>0 && b.width>0 && a.x+a.width<=width && b.x+b.width<=width);
+          const [a,b,title] = await Promise.all([from.boundingBox(),to.boundingBox(),heading.boundingBox()]);
+          assert.ok(a && b && title && a.width>0 && b.width>0 && a.x+a.width<=width && b.x+b.width<=width);
+          assert.ok(a.height>=44 && b.height>=44, 'date fields retain their touch targets');
+          assert.ok(title.y+title.height<=a.y && title.y+title.height<=b.y, 'the group heading precedes the fields');
           assert.ok(a.x+a.width<=b.x || a.y+a.height<=b.y, 'date controls must fit without overlapping');
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        }
+        if (prefix==='student') {
+          const {contrast} = require('../public/attendigo-adaptive-palette');
+          const colors = await page.locator('#studentHomeHeader').evaluate(card => {
+            const toHex = color => {
+              const channels = color.match(/\d*\.?\d+/g).slice(0,3).map(Number);
+              return '#' + channels.map(n=>Math.round(color.startsWith('color(')?n*255:n).toString(16).padStart(2,'0')).join('');
+            };
+            const css = getComputedStyle(card);
+            const surfaces = [css.backgroundColor, ...(css.backgroundImage.match(/rgb\([^)]+\)|color\(srgb[^)]+\)/g)||[])].map(toHex);
+            const text = ['studentSchoolLabel','studentWelcome','studentWelcomeDescription']
+              .map(id=>toHex(getComputedStyle(document.getElementById(id)).color));
+            return {surfaces,text};
+          });
+          for (const background of colors.surfaces) {
+            for (const text of colors.text) assert.ok(contrast(background,text)>=4.5, 'Student welcome copy must be readable against its brand banner');
+          }
         }
       } finally {
         await date.selectOption('LATEST');

@@ -256,7 +256,7 @@
   <link rel="stylesheet" href="/department-dashboard-v2.css?v=2">
   <link rel="stylesheet" href="/teacher-dashboard.css?v=1">
   <link rel="stylesheet" href="/photo-editor.css?v=2">
-  <script src="/dashboard-icons.js?v=10"></script>
+  <script src="/dashboard-icons.js?v=11"></script>
   <script src="/dashboard-appearance.js?v=3"></script>
   <link rel="stylesheet" href="/guardian-ui.css?v=4">
 <link rel="icon" type="image/png" href="/assets/attendigo-favicon.png?v=3">
@@ -845,7 +845,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <script src="/attendigo-insights.js?v=2" defer></script>
 <script src="/attendigo-workspace-navigation.js?v=3" defer></script>
 <script defer src="/attendigo-module-layout.js?v=3"></script>
-<link rel="stylesheet" href="/attendigo-revamp.css?v=4">
+<link rel="stylesheet" href="/attendigo-revamp.css?v=5">
 </head>
 <body class="portal-page">
   <a class="ax-skip-link" href="#portalMain">Skip to main content</a>
@@ -1052,7 +1052,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
             <div id="teacherCheckInInsight" class="workspace-insight" data-insight-title="Class check-ins today" data-insight-note="Confirmed and pending counts for your assigned learners." hidden></div>
             <section id="plannerDashboardWidget" class="surface-card planner-dashboard-widget" hidden aria-label="Planner shortcuts">
               <div class="planner-dashboard-intro">
-                <span class="planner-dashboard-icon" aria-hidden="true">▦</span>
+                <span class="planner-dashboard-icon" data-ui-icon="calendar" aria-hidden="true"></span>
                 <div><span class="planner-dashboard-kicker">YOUR WORKSPACE</span><h3>Planner</h3><p>Lessons, meetings, deadlines and department activities in one calendar.</p></div>
                 <div class="planner-dashboard-buttons">
                   <button type="button" id="plannerDashboardOpen" class="planner-btn primary">Open Planner</button>
@@ -2794,8 +2794,18 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
         <section id="platformWorkspace" class="view-panel" hidden>
           <div class="platform-tab-panel" data-platform-tab="overview">
           <div class="platform-welcome surface-card">
-            <div class="platform-icon">⌘</div>
+            <span class="platform-icon" data-ui-icon="building" aria-hidden="true"></span>
             <div><div class="eyebrow muted">PLATFORM OWNER</div><h2 id="platformOverviewHeading">Platform administration</h2><p>Manage school onboarding, account access, and cloud synchronization health.</p></div>
+          </div>
+          <p id="platformOverviewStatus" role="status">Checking platform records…</p>
+          <div class="platform-overview-metrics">
+          <div class="stats-grid platform-stat-grid">
+            <article class="stat-card"><span class="stat-top">Registered schools</span><strong id="platformSchoolCount">—</strong><button type="button" class="outline-button compact-button" data-platform-school-filter="all">View all schools</button></article>
+            <article class="stat-card"><span class="stat-top">Active schools</span><strong id="platformActiveSchools">—</strong><button type="button" class="outline-button compact-button" data-platform-school-filter="active">View active schools</button></article>
+            <article class="stat-card"><span class="stat-top">Active school accounts</span><strong id="platformActiveAccounts">—</strong><small>Enabled staff account records across schools</small></article>
+            <article class="stat-card"><span class="stat-top">Cloud sync items awaiting delivery</span><strong id="platformQueuedSync">—</strong><small>Pending, retrying and processing on the server</small></article>
+          </div>
+            <section class="workspace-insight" id="platformSchoolsInsight" data-insight-title="School activation" data-insight-note="Registered schools grouped by current account status."></section>
           </div>
           <section class="surface-card section-card platform-help-center" id="platformHelpCenter" hidden aria-label="Help Intelligence Center">
             <div class="section-toolbar"><div><p class="eyebrow muted">KNOWLEDGE GOVERNANCE</p><h3>Help Intelligence Center</h3><p>Review release-aware guides, retire outdated answers, and control AI assistance.</p></div><button id="platformHelpReload" class="outline-button" type="button">Refresh</button></div>
@@ -2815,16 +2825,6 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
             <details><summary>Removed baseline topics</summary><p id="platformHelpArchived"></p></details>
             <details><summary>Recent governance audit</summary><ol id="platformHelpAudit"></ol></details>
           </section>
-          <p id="platformOverviewStatus" role="status">Checking platform records…</p>
-          <div class="platform-overview-metrics">
-          <div class="stats-grid platform-stat-grid">
-            <article class="stat-card"><span class="stat-top">Registered schools</span><strong id="platformSchoolCount">—</strong><button type="button" class="outline-button compact-button" data-platform-school-filter="all">View all schools</button></article>
-            <article class="stat-card"><span class="stat-top">Active schools</span><strong id="platformActiveSchools">—</strong><button type="button" class="outline-button compact-button" data-platform-school-filter="active">View active schools</button></article>
-            <article class="stat-card"><span class="stat-top">Active school accounts</span><strong id="platformActiveAccounts">—</strong><small>Enabled staff account records across schools</small></article>
-            <article class="stat-card"><span class="stat-top">Cloud sync items awaiting delivery</span><strong id="platformQueuedSync">—</strong><small>Pending, retrying and processing on the server</small></article>
-          </div>
-            <section class="workspace-insight" id="platformSchoolsInsight" data-insight-title="School activation" data-insight-note="Registered schools grouped by current account status."></section>
-          </div>
             <section class="surface-card platform-storage-card" id="platformStorageCard" aria-label="Database storage analytics">
               <div class="platform-storage-heading">
                 <div><div class="eyebrow muted">PLATFORM CAPACITY</div><h3>Database storage</h3><p>Live PostgreSQL database footprint, not phone storage or uploaded media.</p></div>
@@ -3058,7 +3058,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/smart-mobile-header.js?v=4" defer></script>
 <script src="/attendigo-sidebar-adaptive.js?v=9" defer></script>
   <script src="/attendigo-unified-navigation.js?v=1" defer></script>
-<script src="/attendigo-role-workspaces.js?v=8" defer></script>
+<script src="/attendigo-role-workspaces.js?v=9" defer></script>
   <script src="/simplified-workspace.js?v=13" defer></script>
 <script defer src="/school-header-responsive.js?v=2"></script>
 <link rel="stylesheet" href="/staff-leave-ui.css?v=9">
