@@ -63,10 +63,11 @@ async function checkPrincipalHeaderGeometry(engine,engineName){
       await toggle.press('Enter');
      }else assert.ok(!(await toggle.isVisible()),'Desktop rail is always available');
      await nav.waitFor({state:'visible'});
-     assert.equal(await nav.getByRole('group').count(),4);
+     assert.deepEqual(await nav.locator('.principal-nav-group-label').allTextContents(),
+      ['Daily work','People & departments','School operations','My account','Help & reference']);
      assert.equal(await nav.getByRole('button').count(),14);
      assert.equal(await nav.getByRole('link',{name:'Two-step sign-in'}).getAttribute('href'),'/account-authenticator.html');
-     await nav.getByRole('button',{name:'Metric Definitions'}).scrollIntoViewIfNeeded();
+     await nav.getByRole('button',{name:'Report definitions'}).scrollIntoViewIfNeeded();
      const result=await page.evaluate(()=>{
       const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};
       const fields=[...document.querySelectorAll('.controls input,.controls select')]
