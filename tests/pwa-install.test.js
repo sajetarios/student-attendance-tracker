@@ -131,7 +131,7 @@ test('only login uses a branded in-place guide with no return link that navigate
  assert.match(source,/target="_blank" rel="noopener" aria-haspopup="dialog"/);
  }
  const login=fs.readFileSync('public/portal-login.html','utf8');
- assert.ok(login.indexOf('data-attendigo-install-container')<login.indexOf('id="loginForm"'));
+ assert.ok(login.indexOf('data-attendigo-install-container')>login.indexOf('id="loginForm"'));
 });
 
 test('installer follows approved login brand and avoids the former green primary controls',()=>{
