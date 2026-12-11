@@ -7,7 +7,7 @@ const OFFLINE_REQUIRED = [
   ...OFFLINE_TOOL_PAGES,
   "/offline-dashboard.html",
   "/offline-dashboard-shell.css?v=2",
-  "/attendigo-login-motion.css?v=4",
+  "/attendigo-login-motion.css?v=5",
   "/attendigo-login-refinement.css?v=9",
   "/offline-dashboard-policy.js?v=1",
   "/offline-lease-crypto.js?v=1",
