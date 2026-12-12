@@ -185,6 +185,13 @@ window.attendigoStaffIdentity.then(user=>{
    link.style.color='var(--rh-blue)';
    const row=el('p');row.append(link);backups.append(row);
   }
+  const monitoring=release.monitoring||{},monitor=card('Scheduled production monitoring',monitoring.note||'Scheduled-job evidence is not available.');
+  const monitorStatus={OBSERVED:'Recent scheduled run observed',OVERDUE:'Scheduled monitor is overdue',REQUIRES_ATTENTION:'Latest monitor run requires attention',UNAVAILABLE:'Evidence unavailable',NOT_CONFIGURED:'Production evidence source unavailable here'};
+  metrics(monitor,[['Verification',monitorStatus[monitoring.status]||'Not verified'],['Last evidence check',date(monitoring.checkedAt)],['Last scheduled monitor',date(monitoring.lastScheduledAt)],['Last successful monitor',date(monitoring.lastSuccessfulMonitor)],['Scheduled evidence age',monitoring.ageSeconds==null?null:Math.floor(monitoring.ageSeconds/60)+' min'],['Overdue after',monitoring.maxAgeSeconds==null?null:monitoring.maxAgeSeconds/3600+' hours'],['Responsible reviewer','Platform operator']]);
+  if(Number.isSafeInteger(monitoring.latestRunId)&&monitoring.latestRunId>0){
+   const link=el('a','Open latest monitor run');link.href='https://github.com/sajetarios/student-attendance-tracker/actions/runs/'+monitoring.latestRunId;
+   link.style.color='var(--rh-blue)';const row=el('p');row.append(link);monitor.append(row);
+  }
   const ci=card('Regression and release verification',data.ci?.note||'Exact production commit workflow results when available.');
   metrics(ci,[['Verification status',data.ci?.status],['Last checked',date(data.ci?.checkedAt)],['Individual test counts','Not verified by this endpoint'],['Render deployment',data.infrastructure?.deployment?.liveCommit||'Not verified']]);
   table(ci,['Workflow','Status','Conclusion'],(data.ci?.workflows||[]).map(x=>[x.name,x.status,x.conclusion]));

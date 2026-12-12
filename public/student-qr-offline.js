@@ -119,10 +119,14 @@
      let qr;try{qr=await decrypt(row);}catch{await save({...row,state:'REVIEW',reason:'Saved QR could not be read.'});continue;}
      if(!same(o,owner)||!allowed(o))break;
      const response=await request('/api/class-qr/check-in',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({...qr,expectedStudentAccountId,expectedSchoolId})});
-     const data=await response.json().catch(()=>({}));
+     const data=(await response.json().catch(()=>null))||{};
      if(!same(o,owner)||!allowed(o))break;
-     if((response.ok&&data.ok===true)||data.alreadyRecorded){await remove(row.id);window.dispatchEvent(new Event('student-class-attendance-recorded'));continue;}
-     if(temporaryFailure(response)){retryPending=true;break;}
+     const accepted=response.ok&&data.ok===true&&['PRESENT','LATE'].includes(data.status);
+     const alreadyRecorded=response.status===409&&data.alreadyRecorded===true;
+     if(accepted||alreadyRecorded){await remove(row.id);window.dispatchEvent(new Event('student-class-attendance-recorded'));continue;}
+     // An incomplete acknowledgement leaves the original encrypted record
+     // untouched. The bounded retry begins with independent server readback.
+     if(temporaryFailure(response)||response.ok){retryPending=true;break;}
      if([401,428].includes(response.status)||data.code==='ACCOUNT_CHANGED'||(response.status===409&&!['FINALIZED_REGISTER','ATTENDANCE_CONFLICT'].includes(data.code)))break;
      if(response.status>=400&&response.status<500)await save({...row,state:'REVIEW',reason:response.status===410?'QR expired or class closed before synchronization.':'Server could not accept this scan.'});
      else break;

@@ -85,9 +85,10 @@ jobs:
       - name: Targeted Quiz Battle unit, class selector and security tests
         run: |
           node --test tests/quickplay-live-staging.test.js tests/quickplay-class-picker-staging.test.js tests/quickplay-quiz-battle-staging.test.js tests/quickplay-question-maker-staging.test.js tests/quickplay-cloudflare-evaluate.test.js tests/quickplay-cloudflare-live-smoke.test.js tests/quickplay-visual-pdf-staging.test.js
-      - name: Install browser test runtime
+      - name: Install isolated browser test runtime
         run: |
-          npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
-          npx playwright install --with-deps "${{ matrix.browser }}"
+          npm install --prefix "$RUNNER_TEMP/attendigo-playwright" --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          echo "NODE_PATH=$RUNNER_TEMP/attendigo-playwright/node_modules" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/attendigo-playwright/node_modules/.bin/playwright" install --with-deps "${{ matrix.browser }}"
       - name: Authenticated teacher, student, privacy, scoring, timer and real browser E2E
         run: node tests/quickplay-quiz-full-e2e.cjs

@@ -251,6 +251,11 @@
    });
   });return form;
  }
+ function pendingRequestAge(value,now=Date.now()){
+  const stamp=value?Date.parse(value):NaN,minutes=Math.floor((now-stamp)/60000);
+  if(!Number.isFinite(stamp)||!Number.isFinite(now)||minutes<0)return 'Age unavailable';
+  return minutes<1?'less than 1 min':minutes<60?minutes+' min':minutes<1440?Math.floor(minutes/60)+' hr':Math.floor(minutes/1440)+(minutes<2880?' day':' days');
+ }
  function card(record,ctx){
   const article=make('article','leave-inbox-card');
    article.dataset.leaveRequestId=record.requestId;
@@ -262,6 +267,8 @@
   const status=make('span','leave-status',record.statusLabel||'Under review');
   status.dataset.leaveStatus=record.status;
   head.append(info,status);article.append(head);
+  if(['PENDING_HEAD','PENDING_ADMIN','PENDING_EXTERNAL'].includes(record.status))
+   article.append(make('p','leave-help leave-pending-age','Pending since submission: '+pendingRequestAge(record.submittedAt)));
   article.append(make('p','leave-inbox-dates',
    date(record.startDate)+' – '+date(record.endDate)+(record.leaveSession&&record.leaveSession!=='FULL'?' · '+record.leaveSession+' half-day':'')+' · '+(record.leaveType?record.leaveType.replaceAll('_',' ').toLowerCase():'Leave application')));
   const track=make('div','leave-inbox-timeline');
@@ -407,16 +414,20 @@
   const list=make('div','leave-inbox-list');parent.append(list);
   const paging=make('div','leave-inbox-pagination');parent.append(paging);
   try{
+   if((typeof navigator!=='undefined'&&navigator.onLine===false)||window.__attendigoVerifiedSession?.offline)throw Error('Offline. Connect and refresh to verify current leave requests.');
    const data=await ctx.call('/inbox?filter='+encodeURIComponent(filter)+
     '&q='+encodeURIComponent(query)+'&limit=25&offset='+offset);
    if(ctx.renderVersion!==requestVersion||!parent.isConnected)return;
+   if((typeof navigator!=='undefined'&&navigator.onLine===false)||window.__attendigoVerifiedSession?.offline)throw Error('Offline. Connect and refresh to verify current leave requests.');
+   if(!Array.isArray(data.requests)||data.requests.some(row=>!row||typeof row!=='object'))throw Error('The server response did not contain a verified leave request list.');
    const counts=data.counts||{};
+   const count=key=>Number.isSafeInteger(counts[key])&&counts[key]>=0?safeText(counts[key]):'Unavailable';
    summary.querySelectorAll('[data-count]').forEach(btn=>{
-    btn.querySelector('strong').textContent=safeText(counts[btn.dataset.count]||0);
+    btn.querySelector('strong').textContent=count(btn.dataset.count);
    });
-   status.textContent=isAdmin?safeText(counts.total||0)+' school leave application(s) · '+safeText(counts.action||0)+' documented SDO decision(s) to record':safeText(counts.action||0)+' request(s) need your attention · '+safeText(counts.pending||0)+' pending in your authorized scope.';
+   status.textContent=isAdmin?count('total')+' school leave application(s) · '+count('action')+' documented SDO decision(s) to record':count('action')+' request(s) need your attention · '+count('pending')+' pending in your authorized scope.';
    list.replaceChildren();
-   const records=data.requests||[];
+   const records=data.requests;
    if(!records.length)list.append(make('p','leave-empty',
     filter==='ACTION'?'No leave applications currently require your review.':
      'No leave applications match this filter.'));
@@ -439,7 +450,7 @@
    }));
   }catch(e){
    if(ctx.renderVersion!==requestVersion||!parent.isConnected)return;
-   status.textContent='Could not load leave records.';
+   status.textContent=(typeof navigator!=='undefined'&&navigator.onLine===false)?'Offline. Connect and refresh to verify leave records.':'Could not load leave records. Refresh to retry.';
    list.replaceChildren(make('p','leave-empty',e.message));
    throw e;
   }

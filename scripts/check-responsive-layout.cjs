@@ -258,20 +258,29 @@ async function checkMemoGeometry(engine,engineName){
 }
 
 async function checkMemoRepository(engine,engineName){
+ const principal=read('principal.html');
+ const memorandumEntry=principal.split('\n').find(line=>line.includes('class="principal-nav-item"')&&line.includes('data-school-memo-open'));
+ assert.ok(memorandumEntry?.includes('School memoranda'),'Principal sidebar memorandum entry markup');
  const browser=await engine.launch({headless:true});
  try{
   for(const [name,role] of [['principal.html','PRINCIPAL'],['portal.html','TEACHER'],['student-portal.html','STUDENT'],['parent-portal.html','PARENT']]){
    for(const theme of ['light','dark'])for(const width of [320,1280]){
     const page=await browser.newPage({viewport:{width,height:844},hasTouch:width<400,isMobile:width<400});
     try{
-     await page.setContent('<!doctype html><html data-theme="'+theme+'" data-ui-theme="'+theme+'"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main style="width:100%;min-width:0"><section data-school-memo-dashboard></section>'+(role==='PRINCIPAL'?'<section id="principalMemoPublishPanel"><form><input name="title"></form></section>':'')+'</main></body></html>');
+     await page.setContent('<!doctype html><html data-theme="'+theme+'" data-ui-theme="'+theme+'"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><main style="width:100%;min-width:0"><section data-school-memo-dashboard></section>'+(role==='PRINCIPAL'?'<nav id="principalNavigation" aria-label="Principal navigation">'+memorandumEntry+'</nav><section id="principalMemoPublishPanel" hidden><form><input name="title"></form></section>':'')+'</main></body></html>');
      await page.evaluate(sheets=>{for(const css of sheets){const node=document.createElement('style');node.textContent=css;document.head.append(node);}},styles(name).map(css=>css.replace(/@import\s+[^;]+;/g,'')));
      await page.evaluate(role=>{
       const rows=Array.from({length:18},(_,i)=>({memoId:'11111111-1111-4111-8111-'+String(i).padStart(12,'0'),title:'Notice '+i,category:'GENERAL',summary:'Fictional school memo',audience:'ALL_USERS',publishedAt:'2026-11-25T03:00:00Z',publisher:'School principal',acknowledgedAt:null}));
       window.memoFixture=rows;
       window.fetch=async path=>{
        const url=new URL(path,'https://fixture.invalid');
-       if(url.pathname==='/api/auth/me')return new Response(JSON.stringify({user:{role}}),{headers:{'Content-Type':'application/json'}});
+       if(url.pathname==='/api/auth/me'){
+        // This isolated geometry fixture omits principal-dashboard.js. Mirror
+        // its authenticated-role visibility gate before the shared form is moved.
+        const publisher=document.getElementById('principalMemoPublishPanel');
+        if(publisher)publisher.hidden=role!=='PRINCIPAL';
+        return new Response(JSON.stringify({user:{role}}),{headers:{'Content-Type':'application/json'}});
+       }
        const p=url.searchParams,limit=Number(p.get('limit')||50),offset=Number(p.get('offset')||0),q=p.get('q')||'';
        let matching=window.memoFixture.filter(r=>(!p.get('id')||p.get('id')===r.memoId)&&(!q||r.title.includes(q)));
        if(p.get('status')==='archived')matching=matching.filter(r=>r.archivedAt);
@@ -312,6 +321,24 @@ async function checkMemoRepository(engine,engineName){
      }
      await page.getByRole('button',{name:'Close School Memoranda'}).click();
      assert.equal(await panel.isVisible(),false);
+     if(role==='PRINCIPAL'){
+      // The publisher is moved into the shared dialog; the sidebar must keep an independent entry.
+      assert.equal(await page.locator('#attendigoSchoolMemoPanel #principalMemoPublishPanel').count(),1);
+      await page.evaluate(()=>{document.querySelector('[data-school-memo-dashboard]').hidden=true;});
+      const sidebarLauncher=page.locator('#principalNavigation [data-school-memo-open]');
+      assert.equal(await sidebarLauncher.count(),1);
+      await sidebarLauncher.click();
+      assert.equal(await panel.isVisible(),true);
+      await page.getByRole('button',{name:/Create memorandum/}).click();
+      assert.equal(await page.locator('#principalMemoPublishPanel').isVisible(),true);
+      await page.locator('#principalMemoPublishPanel input[name=title]').fill('Preserved sidebar draft');
+      await page.getByRole('button',{name:'Close School Memoranda'}).click();
+      await sidebarLauncher.click();
+      await page.getByRole('button',{name:/Create memorandum/}).click();
+      assert.equal(await page.locator('#principalMemoPublishPanel input[name=title]').inputValue(),'Preserved sidebar draft');
+      await page.getByRole('button',{name:'Close School Memoranda'}).click();
+      await page.evaluate(()=>{document.querySelector('[data-school-memo-dashboard]').hidden=false;});
+     }
      if(role==='PRINCIPAL'||role==='TEACHER'){
       const dashboard=page.locator('[data-school-memo-dashboard]');
       const launcher=dashboard.locator('.attendigo-memo-launcher');

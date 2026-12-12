@@ -50,6 +50,8 @@ async function main() {
 
   const poolMax = Number(process.env.ATTENDIGO_RECONNECT_TEST_POOL_MAX || 12);
   assert.ok(Number.isInteger(poolMax) && poolMax > 0, 'Provide a positive pool size');
+  const maxP95Ms = Number(process.env.ATTENDIGO_RECONNECT_MAX_P95_MS || 0);
+  assert.ok(Number.isFinite(maxP95Ms) && maxP95Ms >= 0, 'Provide a nonnegative reconnect latency budget');
   const pool = new Pool({ connectionString: url, max: poolMax, connectionTimeoutMillis: 5000 });
   let server;
   try {
@@ -684,6 +686,7 @@ async function main() {
     const snapshotLatencies = Object.fromEntries(roleList.map(role => [role, []]));
     const latencies = { snapshot: [], reachability: [], qrReplay: [], gateReconcile: [] };
     const loadTasks = [];
+    const expectedGateCaptures = new Map();
     const cpuBefore = process.cpuUsage();
     let probeQueries = 0;
     let sessionTouchQueries = 0;
@@ -754,14 +757,17 @@ async function main() {
       loadTasks.push((async () => {
         const t0 = performance.now();
         const evId = crypto.randomUUID();
+        const capturedAtDevice = new Date().toISOString();
+        expectedGateCaptures.set(evId, capturedAtDevice);
         const r = await call('/api/gate/offline/reconcile', {
           method: 'POST',
           token: roles.GATE_KEEPER.token,
-          body: { events: [{ eventId: evId, qr: 'JHS:' + roles.STUDENT.qrToken, capturedAtDevice: new Date().toISOString() }] }
+          body: { events: [{ eventId: evId, qr: 'JHS:' + roles.STUDENT.qrToken, capturedAtDevice }] }
         });
         latencies.gateReconcile.push(performance.now() - t0);
         assert.equal(r.status, 200);
         assert.equal(r.json.officialAttendance, false);
+        assert.deepEqual(r.json.results, [{ eventId: evId, status: 'REVIEW_REQUIRED', officialAttendance: false }]);
       })());
     }
 
@@ -800,6 +806,17 @@ async function main() {
     assert.equal(qrCheckinCount, 1, '50 concurrent duplicate QR retries must commit exactly 1 class_qr_checkins row');
     assert.equal(receiptCount, 1, '50 concurrent duplicate QR retries must commit exactly 1 offline_sync_receipts row');
     assert.equal(finalDtrCount, 0, 'Gatekeeper offline sync must never fabricate staff_attendance_events');
+    const persistedCaptures = (await pool.query(`SELECT event_id, gatekeeper_user_id, subject_reference,
+        captured_at_device, status FROM offline_gate_observations
+      WHERE school_id=$1 AND event_id=ANY($2::uuid[])`,
+    [schoolA.schoolId, [...expectedGateCaptures.keys()]])).rows;
+    assert.equal(persistedCaptures.length, 50);
+    for (const row of persistedCaptures) {
+      assert.equal(row.gatekeeper_user_id, roles.GATE_KEEPER.userId);
+      assert.equal(row.subject_reference, roles.STUDENT.studentId);
+      assert.equal(row.captured_at_device.toISOString(), expectedGateCaptures.get(row.event_id));
+      assert.equal(row.status, 'REVIEW_REQUIRED');
+    }
     const rssMb = Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10;
 
     console.log(JSON.stringify({
@@ -829,6 +846,13 @@ async function main() {
       losses: 0,
       rssMb
     }));
+    if (maxP95Ms) {
+      for (const [operation, samples] of Object.entries(latencies)) {
+        const measured = percentiles(samples).p95LatencyMs;
+        assert.ok(measured <= maxP95Ms,
+          `${operation} reconnect p95 was ${measured} ms; budget is ${maxP95Ms} ms`);
+      }
+    }
 
     // A dropped response can be retried concurrently or after the teacher closes QR.
     const { rows: [session] } = await pool.query(

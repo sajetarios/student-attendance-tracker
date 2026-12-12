@@ -1287,7 +1287,7 @@ async function main() {
           await modal.getByRole('button',{name:'Verify & Record IN',exact:true}).click({timeout:10000});
         }
         await verifyGatePhoto('JHS:' + studentQr, 'Learner');
-        await page.waitForFunction(() => /VERIFIED IN SAVED OFFLINE/i.test(document.getElementById('nativeGateOfflinePreview')?.textContent || ''), null, { timeout: 10000 });
+        await page.waitForFunction(() => /^IN saved on this device\b.*Awaiting server synchronization and verification\./i.test(document.getElementById('nativeGateOfflinePreview')?.textContent || ''), null, { timeout: 10000 });
 
         await verifyGatePhoto('TCH:' + teacher.qrToken, 'Staff');
         await waitForAsyncBrowserValue(page, async () => {
@@ -1347,7 +1347,7 @@ async function main() {
     assert.equal((await gateRun.page.evaluate(() => window.AttendigoOffline.snapshot())).pending, 0,
       'Earlier gate observations must not count as the new expiry-test capture');
     await gateRun.page.locator('dialog[aria-labelledby="offlineGateVerifyHeading"]').getByRole('button',{name:'Save for review',exact:true}).click({timeout:10000});
-    await gateRun.page.waitForFunction(() => /Saved for review/i.test(document.getElementById('nativeGateOfflinePreview')?.textContent || ''), null, { timeout: 10000 });
+    await gateRun.page.waitForFunction(() => /^Saved on this device for review\b.*Awaiting server synchronization and authorized review\./i.test(document.getElementById('nativeGateOfflinePreview')?.textContent || ''), null, { timeout: 10000 });
     const savedBeforeExpiry = await gateRun.page.evaluate(async () => {
       const rows = await window.AttendigoOffline.pending();
       return rows.filter(row => row.type === 'GATE_OBSERVATION').map(row => ({ id: row.id, owner: row.owner, encrypted: row.encrypted }));

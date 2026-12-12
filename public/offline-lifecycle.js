@@ -545,7 +545,7 @@
       '/offline-snapshot-store.js?v=1',
       '/offline-attendance.js?v=8',
       '/offline-inline.js?v=5',
-      '/offline-lifecycle.js?v=12',
+      '/offline-lifecycle.js?v=13',
       '/session-guard.js?v=11',
       '/attendance-sync-center.js?v=6',
       '/attendance-sync-center.css?v=5'
@@ -574,7 +574,7 @@
         assets.add(a);
       }
     } else if (role === 'STUDENT') {
-      for (const a of ['/class-qr-checkin.html', '/student-qr-scanner.js?v=9', '/vendor/html5-qrcode.min.js', '/offline-qr-client.js?v=1', '/student-qr-offline.html', '/student-qr-offline.js?v=6', '/student-qr-offline-page.js?v=6']) {
+      for (const a of ['/class-qr-checkin.html', '/student-qr-scanner.js?v=10', '/vendor/html5-qrcode.min.js', '/offline-qr-client.js?v=1', '/student-qr-offline.html', '/student-qr-offline.js?v=7', '/student-qr-offline-page.js?v=6']) {
         assets.add(a);
       }
     }

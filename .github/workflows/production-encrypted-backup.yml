@@ -1,6 +1,10 @@
 name: Production encrypted backup, restore drill & reconciliation
 
 on:
+  push:
+    # One authorized release-recovery drill; ordinary app pushes do not run backups.
+    branches:
+      - ops/verify-production-recovery-20261212
   schedule:
     # 03:00 Asia/Manila (19:00 UTC) daily; activates once repository variable
     # ENABLE_SCHEDULED_PRODUCTION_BACKUP is set to 'true' alongside backup secrets.
@@ -17,6 +21,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: production-encrypted-backup
@@ -25,7 +30,10 @@ concurrency:
 jobs:
   encrypted-backup-and-restore-drill:
     name: Encrypted production backup, isolated restore & reconciliation
-    if: github.event_name == 'workflow_dispatch' || vars.ENABLE_SCHEDULED_PRODUCTION_BACKUP == 'true'
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/ops/verify-production-recovery-20261212') ||
+      (github.event_name == 'schedule' && vars.ENABLE_SCHEDULED_PRODUCTION_BACKUP == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -43,7 +51,59 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out current production data authority
+        uses: actions/checkout@v4
+        with:
+          # Selectors, migrations, reconciliation SQL and dependencies remain production-owned.
+          # The authorized ops branch exercises this same production-authority flow.
+          ref: fix/render-login-landing
+          persist-credentials: false
+      - name: Check out the exact reviewed recovery tooling
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: recovery-source
+          sparse-checkout: |
+            /scripts/verified-database-backup.js
+            /tests/backup-restore-crypto.test.js
+            /tests/database-backup-safety.test.js
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Select the reviewed helper and record source provenance
+        env:
+          RECOVERY_WORKFLOW_SHA: ${{ github.workflow_sha }}
+        run: |
+          node - <<'JS'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const { createHash } = require('node:crypto');
+          const { execFileSync } = require('node:child_process');
+          const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+          const productionSourceSha = git('rev-parse', 'HEAD');
+          const workflowSourceSha = git('-C', 'recovery-source', 'rev-parse', 'HEAD');
+          assert.match(productionSourceSha, /^[a-f0-9]{40}$/);
+          assert.match(workflowSourceSha, /^[a-f0-9]{40}$/);
+          assert.equal(workflowSourceSha, process.env.RECOVERY_WORKFLOW_SHA);
+          const paths = [
+            'scripts/verified-database-backup.js',
+            'tests/backup-restore-crypto.test.js',
+            'tests/database-backup-safety.test.js'
+          ];
+          for (const file of paths) {
+            const source = 'recovery-source/' + file;
+            assert.ok(fs.lstatSync(source).isFile(), 'Reviewed recovery source must be a regular file.');
+            assert.ok(fs.lstatSync(file).isFile(), 'Production authority must contain the expected recovery path.');
+            fs.copyFileSync(source, file);
+            assert.ok(fs.readFileSync(source).equals(fs.readFileSync(file)), 'Recovery overlay must match its exact source.');
+          }
+          const changes = git('diff', '--name-only', 'HEAD', '--').split('\n').filter(Boolean);
+          assert.ok(changes.every(file => paths.includes(file)), 'Only the reviewed backup helper and safety tests may be overlaid.');
+          const helperSha256 = createHash('sha256').update(fs.readFileSync(paths[0])).digest('hex');
+          const evidence = { status: 'RECOVERY_SOURCE_VERIFIED', productionSourceSha, workflowSourceSha, helperSha256 };
+          console.log(JSON.stringify(evidence));
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            'Recovery source provenance: `' + JSON.stringify(evidence) + '`. Production selectors, migrations, reconciliation SQL and lockfile remain unchanged.\n');
+          JS
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -81,6 +141,40 @@ jobs:
           sudo apt-get install -y -qq postgresql-client-17
 
       - run: npm ci --ignore-scripts
+
+      - name: Verify helper safety against production dependencies in a separate local database
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/attendigo_backup_safety_test
+          PG_DUMP_BIN: /usr/lib/postgresql/17/bin/pg_dump
+          PG_RESTORE_BIN: /usr/lib/postgresql/17/bin/pg_restore
+        run: |
+          node - <<'JS'
+          const assert = require('node:assert/strict');
+          const { Pool } = require('pg');
+          (async () => {
+            const url = new URL(process.env.TEST_DATABASE_URL);
+            assert.equal(url.hostname, '127.0.0.1');
+            assert.equal(url.pathname, '/attendigo_backup_safety_test');
+            url.pathname = '/postgres';
+            const pool = new Pool({ connectionString: url.href, max: 1 });
+            try {
+              await pool.query('CREATE DATABASE attendigo_backup_safety_test');
+              await pool.query("DO $$ BEGIN IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon; END IF; IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated; END IF; END $$;");
+            } finally { await pool.end(); }
+          })().catch(error => { console.error(error.message); process.exitCode = 1; });
+          JS
+          node --test tests/backup-restore-crypto.test.js tests/database-backup-safety.test.js
+          node - <<'JS'
+          const { Pool } = require('pg');
+          const { assertRestoreTargetEmpty } = require('./scripts/verified-database-backup');
+          (async () => {
+            const pool = new Pool({ connectionString: 'postgres://postgres:postgres@127.0.0.1:5432/attendigo_restore_test', max: 1 });
+            try {
+              await assertRestoreTargetEmpty(pool, 'attendigo_restore_test');
+              console.log(JSON.stringify({ status: 'RESTORE_DRILL_TARGET_STILL_EMPTY' }));
+            } finally { await pool.end(); }
+          })().catch(error => { console.error(error.message); process.exitCode = 1; });
+          JS
 
       - name: Sign upload and download for a new private backup object
         if: steps.storage.outputs.mode == 's3'
@@ -126,6 +220,12 @@ jobs:
                   signed = s3.generate_presigned_url(method.lower() + "_object", Params=params, ExpiresIn=1500)
                   print(f"::add-mask::{signed}")
                   output.write(f"ATTENDIGO_BACKUP_RUN_{method}_URL={signed}\n")
+              if datetime.now(ZoneInfo("Asia/Manila")).isoweekday() == 7:
+                  weekly = {"Bucket": bucket, "Key": f"weekly/attendigo-{date}-{run}.attbk"}
+                  for method in ("PUT", "GET"):
+                      signed = s3.generate_presigned_url(method.lower() + "_object", Params=weekly, ExpiresIn=1500)
+                      print(f"::add-mask::{signed}")
+                      output.write(f"ATTENDIGO_BACKUP_WEEKLY_{method}_URL={signed}\n")
           PY
 
       - name: Run encrypted production backup & offsite upload
@@ -134,6 +234,7 @@ jobs:
           SUPABASE_DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
           ATTENDIGO_BACKUP_KEY_BASE64: ${{ secrets.ATTENDIGO_BACKUP_KEY_BASE64 }}
           ATTENDIGO_BACKUP_SIGNED_PUT_URL: ${{ secrets.ATTENDIGO_BACKUP_SIGNED_PUT_URL }}
+          ATTENDIGO_BACKUP_RECONCILIATION_FILE: /tmp/attendigo-backup-run/source-counts.json
           PG_DUMP_BIN: /usr/lib/postgresql/17/bin/pg_dump
           PG_RESTORE_BIN: /usr/lib/postgresql/17/bin/pg_restore
         run: |
@@ -159,6 +260,27 @@ jobs:
           PG_RESTORE_BIN: /usr/lib/postgresql/17/bin/pg_restore
         run: |
           node scripts/verified-database-backup.js restore-test /tmp/attendigo-backup-run/readback.attbk --public-schema
+
+      - name: Reconcile restored public records to the exported source snapshot
+        env:
+          RESTORE_URL: postgres://postgres:postgres@127.0.0.1:5432/attendigo_restore_test
+        run: |
+          node - <<'JS'
+          const fs = require('node:fs/promises');
+          const { Pool } = require('pg');
+          const { reconcileRestoredRecords } = require('./scripts/verified-database-backup');
+          (async () => {
+            const url = new URL(process.env.RESTORE_URL);
+            if (url.hostname !== '127.0.0.1' || url.pathname !== '/attendigo_restore_test') {
+              throw Error('Only the isolated restore database can be reconciled here.');
+            }
+            const pool = new Pool({ connectionString: url.href, max: 1 });
+            try {
+              const source = JSON.parse(await fs.readFile('/tmp/attendigo-backup-run/source-counts.json', 'utf8'));
+              console.log(JSON.stringify(await reconcileRestoredRecords(pool, source)));
+            } finally { await pool.end(); }
+          })().catch(() => { console.error('Source snapshot record reconciliation failed; inspect aggregate evidence.'); process.exitCode = 1; });
+          JS
 
       - name: Verify aggregate integrity, SF2 SHA-256 checksums, and academic subject reconciliation (no PII)
         env:
@@ -188,8 +310,6 @@ jobs:
             echo "::error::Restored SF2 archive has $mismatches workbook integrity mismatches."
             exit 1
           fi
-          elapsed=$(($(date +%s)-ATTENDIGO_DRILL_STARTED_AT))
-          echo "Stored object readback, database restore and aggregate validation completed in ${elapsed}s." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify migration lineage on the restored copy
         env:
@@ -218,6 +338,79 @@ jobs:
             }
           })().catch(error => { console.error(error.message); process.exitCode = 1; });
           JS
+          elapsed=$(($(date +%s)-ATTENDIGO_DRILL_STARTED_AT))
+          echo "Stored object readback, isolated restore, source snapshot counts, SF2 checksums and migration lineage completed in ${elapsed}s. This is an application-schema drill, not a measured production service RTO." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Preserve weekly encrypted snapshot and verify its independent readback
+        if: steps.storage.outputs.mode == 's3' && env.ATTENDIGO_BACKUP_WEEKLY_PUT_URL != ''
+        run: |
+          node - <<'JS'
+          const { createReadStream } = require('node:fs');
+          const { stat } = require('node:fs/promises');
+          const { readbackArchive } = require('./scripts/verified-database-backup');
+          (async () => {
+            const source = '/tmp/attendigo-backup-run/readback.attbk';
+            const putUrl = process.env.ATTENDIGO_BACKUP_WEEKLY_PUT_URL;
+            const getUrl = process.env.ATTENDIGO_BACKUP_WEEKLY_GET_URL;
+            const response = await fetch(putUrl, { method: 'PUT', redirect: 'error',
+              body: createReadStream(source), duplex: 'half', signal: AbortSignal.timeout(120000),
+              headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': String((await stat(source)).size) } });
+            if (!response.ok) throw Error('Weekly encrypted upload rejected.');
+            console.log(JSON.stringify(await readbackArchive({ source,
+              destination: '/tmp/attendigo-backup-run/weekly-readback.attbk', putUrl, getUrl })));
+          })().catch(() => { console.error('Weekly encrypted snapshot verification failed.'); process.exitCode = 1; });
+          JS
+
+      - name: Audit retained snapshot coverage without deleting recovery points
+        if: steps.storage.outputs.mode == 's3'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ secrets.BACKUP_S3_REGION || 'auto' }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+        run: |
+          /usr/bin/python3 - <<'PYTHON'
+          import json, os, re
+          from datetime import date, datetime, timedelta
+          from zoneinfo import ZoneInfo
+          from urllib.parse import urlsplit
+          import boto3
+          from botocore.config import Config
+          bucket = os.environ["BACKUP_S3_BUCKET"]
+          endpoint = os.environ.get("BACKUP_S3_ENDPOINT") or None
+          style = "virtual"
+          if endpoint:
+              parsed = urlsplit(endpoint)
+              if parsed.hostname.startswith(bucket + "."):
+                  endpoint = "https://" + parsed.hostname[len(bucket) + 1:]
+              else:
+                  style = "path"
+          s3 = boto3.client("s3", endpoint_url=endpoint, config=Config(signature_version="s3v4", s3={"addressing_style": style}))
+          try:
+              coverage = {}
+              today = datetime.now(ZoneInfo("Asia/Manila")).date()
+              latest_sunday = today - timedelta(days=(today.weekday() + 1) % 7)
+              for prefix in ("daily", "weekly"):
+                  dates = set()
+                  for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix+"/"):
+                      for item in page.get("Contents", []):
+                          match = re.fullmatch(prefix+r"/attendigo-(\d{4}-\d{2}-\d{2})(?:-\d+-\d+)?\.attbk", item["Key"])
+                          if match and item["Size"] > 46:
+                              day = date.fromisoformat(match.group(1))
+                              dates.add(day if prefix == "daily" else day.isocalendar()[:2])
+                  expected = ({today - timedelta(days=i) for i in range(7)} if prefix == "daily" else
+                              {(latest_sunday - timedelta(weeks=i)).isocalendar()[:2] for i in range(4)})
+                  coverage[prefix] = len(dates & expected)
+              result = {"status": "COVERAGE_OBSERVED" if coverage["daily"] == 7 and coverage["weekly"] == 4 else "COVERAGE_INCOMPLETE", "recentDailySlots": coverage["daily"], "recentWeeklySlots": coverage["weekly"], "retentionPolicy": "OPERATOR_CONFIRMATION_REQUIRED", "separateKeyCustody": "OPERATOR_CONFIRMATION_REQUIRED"}
+          except Exception:
+              result = {"status": "RETENTION_UNAVAILABLE", "retentionPolicy": "OPERATOR_CONFIRMATION_REQUIRED", "separateKeyCustody": "OPERATOR_CONFIRMATION_REQUIRED"}
+          print(json.dumps(result))
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
+              output.write("Retention inventory: `" + json.dumps(result) + "`. Inventory does not verify lifecycle enforcement, future access, or separate key custody.\n")
+          if result["status"] != "COVERAGE_OBSERVED":
+              print("::warning::Confirm seven daily and four weekly protected recovery points with the storage operator.")
+          PYTHON
 
       - name: Surface backup or recovery verification failure
         if: failure()
@@ -228,3 +421,43 @@ jobs:
       - name: Remove temporary encrypted archives
         if: always()
         run: rm -rf /tmp/attendigo-backup-run
+
+      - name: Open or update actionable ops-alert issue on failure
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = '[OPS ALERT] Production Encrypted Backup / Restore Drill Failed';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const nowUtc = new Date().toISOString();
+            const body = [
+              `The production encrypted backup, isolated restore drill, or academic reconciliation workflow failed at \`${nowUtc}\`.`,
+              '',
+              `- **Workflow run:** ${runUrl}`,
+              `- **Event:** \`${context.eventName}\``,
+              '- **Action required:** Inspect the failing step logs, verify backup credentials/offsite storage reachability, and confirm a clean backup + isolated `_restore_test` drill before the next release.'
+            ].join('\n');
+            try {
+              await github.rest.issues.createLabel({ ...context.repo, name: 'ops-alert', color: 'b60205', description: 'Automated production operational alert' });
+            } catch {}
+            const open = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: 'ops-alert', per_page: 20 });
+            const existing = open.data.find(i => i.title === title);
+            if (existing) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: existing.number, body });
+            } else {
+              await github.rest.issues.create({ ...context.repo, title, body, labels: ['ops-alert'] });
+            }
+
+      - name: Auto-resolve open backup alert on recovery
+        if: success()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = '[OPS ALERT] Production Encrypted Backup / Restore Drill Failed';
+            const open = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: 'ops-alert', per_page: 20 });
+            const existing = open.data.find(i => i.title === title);
+            if (existing) {
+              const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+              await github.rest.issues.createComment({ ...context.repo, issue_number: existing.number, body: `Recovered: encrypted production backup, independent readback, source snapshot reconciliation, isolated restore, SF2 checksums and migration lineage passed in ${runUrl}.` });
+              await github.rest.issues.update({ ...context.repo, issue_number: existing.number, state: 'closed' });
+            }

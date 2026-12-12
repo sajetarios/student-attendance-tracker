@@ -47,7 +47,8 @@ test('no permission, attendance or OB logic changes in this UI release',()=>{
 });
 test('PWA cache and page assets updated coherently',()=>{
  assertCachedAsset(html,sw,'portal.js',{minimumVersion:209});
- for(const asset of ['admin-request-notifications.js?v=8','admin-approval-navigation.css?v=1']){
+ assertCachedAsset(html,sw,'admin-request-notifications.js',{minimumVersion:9});
+ for(const asset of ['admin-approval-navigation.css?v=1']){
   assert.ok(html.includes(asset),asset+' in page');
   assert.ok(sw.includes(asset),asset+' in service worker');
  }

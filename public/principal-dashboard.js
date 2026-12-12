@@ -301,6 +301,19 @@
   const d=new Date(value);
   return Number.isNaN(d.getTime())?'Date unavailable':new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short',hour12:true}).format(d);
  };
+ function obPendingReviewText(request,now=Date.now()){
+  let reviewer,since,source;
+  if(['PENDING_HEAD','PENDING_ADMIN'].includes(request.status)){
+   reviewer=request.status==='PENDING_ADMIN'||request.staffRole==='DEPARTMENT_HEAD'?'Principal':'Department Head';
+   since=request.submittedAt;source='submission';
+  }else if(request.status==='APPROVED'&&['PENDING_HEAD','PENDING_PRINCIPAL'].includes(request.completionStatus)){
+   reviewer=request.completionStatus==='PENDING_PRINCIPAL'?'Principal':'Department Head';
+   since=request.completionSubmittedAt;source='completion submission';
+  }else return '';
+  const stamp=since?Date.parse(since):NaN,minutes=Math.floor((now-stamp)/60000);
+  const age=!Number.isFinite(stamp)||!Number.isFinite(now)||minutes<0?'Age unavailable':minutes<1?'less than 1 min':minutes<60?minutes+' min':minutes<1440?Math.floor(minutes/60)+' hr':Math.floor(minutes/1440)+(minutes<2880?' day':' days');
+  return 'Reviewer: '+reviewer+' · Pending since '+source+': '+age;
+ }
  const obManilaParts=value=>{
   const d=value?new Date(value):new Date();
   if(Number.isNaN(d.getTime()))return {date:'',time:''};
@@ -374,17 +387,21 @@
   };
   for(const [key,[countId,val]] of Object.entries(map)){
    const el=$(countId);
-   if(el&&val!==undefined)el.textContent=fmt(val);
+   const countValid=Number.isSafeInteger(val)&&val>=0;
+   if(el&&summary!==undefined)el.textContent=countValid?fmt(val):'Unavailable';
    const btn=document.querySelector('#principalObSummaryGrid [data-ob-filter="'+key+'"]');
    if(btn){
     const active=obApprovalScope===key&&!obFocusRequestId;
     btn.classList.toggle('is-active',active);
     btn.setAttribute('aria-pressed',String(active));
-    if(val!==undefined)btn.classList.toggle('has-items',Number(val)>0);
+    if(summary!==undefined)btn.classList.toggle('has-items',countValid&&val>0);
    }
   }
   $('principalObPending')?.setAttribute('aria-pressed',String(obApprovalScope==='pending'&&!obFocusRequestId));
   $('principalObHistory')?.setAttribute('aria-pressed',String(obApprovalScope==='history'&&!obFocusRequestId));
+ }
+ function setObSummaryState(label){
+  for(const id of ['principalObCountAuth','principalObCountRec','principalObCountComp','principalObCountCoverage','principalObCountConflict','principalObCountDone'])if($(id))$(id).textContent=label;
  }
  function selectObApprovalScope(scope,{focusRequestId=null}={}){
   obApprovalScope=scope;obApprovalOffset=0;obFocusRequestId=focusRequestId;
@@ -449,8 +466,10 @@
   const seq=++obApprovalSequence,host=$('principalObApprovalList'),label=$('principalObApprovalStatus');
   const hadExistingRows=host.querySelectorAll('.ob-row').length>0;
   label.textContent='Refreshing Official Business records…';
+  setObSummaryState('Loading…');
   $('principalObPrevious').disabled=true;$('principalObNext').disabled=true;
   try{
+   if((typeof navigator!=='undefined'&&navigator.onLine===false)||window.__attendigoVerifiedSession?.offline)throw Error('Offline. Connect and retry to verify current records.');
    const qs=new URLSearchParams({scope:obApprovalScope,filter:obApprovalScope,offset:String(obApprovalOffset)});
    if(obSearchQuery)qs.set('q',obSearchQuery);
    const dept=$('departmentFilter')?.value;
@@ -459,9 +478,11 @@
    const response=await fetch('/api/principal/ob-approvals?'+qs.toString(),{credentials:'same-origin',cache:'no-store'});
    const data=await response.json().catch(()=>({}));
    if(seq!==obApprovalSequence)return;
+   if((typeof navigator!=='undefined'&&navigator.onLine===false)||window.__attendigoVerifiedSession?.offline)throw Error('Offline. Connect and retry to verify current records.');
    if(!response.ok)throw Error(data.error||'Official Business approvals could not be loaded ('+response.status+').');
-   if(data.summary)syncObSummaryButtons(data.summary);
-   const requests=data.requests||[];
+   if(!Array.isArray(data.requests)||data.requests.some(row=>!row||typeof row!=='object'))throw Error('The server response did not contain a verified request list.');
+   syncObSummaryButtons(data.summary||{});
+   const requests=data.requests;
    if(!requests.length&&obApprovalOffset>0){obApprovalOffset=Math.max(0,obApprovalOffset-20);return void loadObApprovals();}
    host.replaceChildren();
    if(obLastBanner){
@@ -507,6 +528,8 @@
     titleEl.title=(request.staffName||'')+' — '+(request.purpose||'');
     const subParts=[String(request.staffRole||'').replaceAll('_',' '),request.departmentName,request.destination].filter(Boolean);
     mainCol.append(titleEl,make('span','ob-row-sub',subParts.join(' · ')));
+    const pendingReview=obPendingReviewText(request);
+    if(pendingReview)mainCol.append(make('span','ob-row-sub',pendingReview));
     const whenCol=make('span','ob-row-when',obRangeText(request.startsAt,request.endsAt));
     const badgesCol=make('span','ob-row-badges');
     const primaryPill=make('span','ob-status-pill',primaryLabel);primaryPill.dataset.tone=primaryTone;
@@ -754,6 +777,7 @@
    }
   }catch(error){
    if(seq===obApprovalSequence){
+    setObSummaryState((typeof navigator!=='undefined'&&navigator.onLine===false)?'Offline':'Unavailable');
     label.textContent=hadExistingRows
      ?'Could not refresh OB records ('+errorText(error)+'). Previously loaded records remain visible below.'
      :'Official Business records could not be loaded: '+errorText(error);

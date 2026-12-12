@@ -80,8 +80,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npm ci
+      - name: Install isolated browser test runtime
+        run: |
+          npm install --prefix "$RUNNER_TEMP/attendigo-playwright" --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          echo "NODE_PATH=$RUNNER_TEMP/attendigo-playwright/node_modules" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/attendigo-playwright/node_modules/.bin/playwright" install --with-deps chromium webkit
       - run: node scripts/check-responsive-layout.cjs
 
   upgrade-existing-schema:
@@ -164,8 +168,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
-      - run: npx playwright install --with-deps chromium
+      - run: npm ci
+      - name: Install isolated browser test runtime
+        run: |
+          npm install --prefix "$RUNNER_TEMP/attendigo-playwright" --no-save --package-lock=false --ignore-scripts playwright@1.56.1
+          echo "NODE_PATH=$RUNNER_TEMP/attendigo-playwright/node_modules" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/attendigo-playwright/node_modules/.bin/playwright" install --with-deps chromium
       - name: Check staging startup, unauthenticated access and login on mobile and desktop
         run: |
           node - <<'NODE'

@@ -1,8 +1,16 @@
 name: Production live health & security monitor
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/production-health-monitor.yml
+      - scripts/check-production-health.js
+      - tests/production-health-monitor.test.js
   schedule:
-    - cron: '0 * * * *'
+    # Avoid the top-of-hour scheduling surge; this is still one probe job per hour.
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions:

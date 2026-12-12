@@ -165,5 +165,8 @@ test('Principal can open School memoranda from Daily work after the publisher mo
  const html=read('principal.html');
  const group=html.slice(html.indexOf('id="principalLeadershipMenu"'),html.indexOf('id="principalSchoolMenu"'));
  assert.match(group,/<button[^>]+data-school-memo-open[^>]+aria-haspopup="dialog"[^>]*>[^\n]*School memoranda/);
+ const calendarHeader=html.slice(html.indexOf('<section id="calendarPanel"'),html.indexOf('<section id="principalMemoPublishPanel"'));
+ assert.match(calendarHeader,/<h2>School calendar<\/h2>/);
+ assert.doesNotMatch(calendarHeader,/data-school-memo-open/,'The sidebar action does not leave a redundant Calendar-header launcher');
  assert.match(read('school-memo-banner.js'),/void open\(trigger\.dataset\.memoId/);
 });

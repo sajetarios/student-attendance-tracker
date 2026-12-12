@@ -19,7 +19,7 @@ const user = { role: 'STUDENT', schoolId: 'fixture-school', studentAccountId: 'f
 const profile = { studentId: user.studentId, fullName: user.displayName, gradeLevel: '7', section: 'A' };
 const expiresAt = new Date(Date.now() + 3600000).toISOString();
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-const state = { transportUnavailable: false, authStatus: 200, statusCode: 200, submitCode: 201, posts: 0, accepted: new Set(), statusBySession: new Map(), authCookies: [] };
+const state = { transportUnavailable: false, authStatus: 200, statusCode: 200, submitCode: 201, incompleteSession: null, posts: 0, accepted: new Set(), statusBySession: new Map(), authCookies: [] };
 const body = req => new Promise(resolve => { let text = ''; req.on('data', chunk => { text += chunk; }); req.on('end', () => { try { resolve(JSON.parse(text || '{}')); } catch { resolve({}); } }); });
 const mime = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 const leaseInput = () => ({ user, sessionId: 'fixture-session', expiresAt, privateKey, now: Date.now() });
@@ -49,7 +49,15 @@ const server = http.createServer(async (req, res) => {
       if (route === '/api/class-qr/check-in' && req.method === 'POST') {
         const data = await body(req); state.posts++;
         if ((data.expectedSchoolId && data.expectedSchoolId !== user.schoolId) || (data.expectedStudentAccountId && data.expectedStudentAccountId !== user.studentAccountId)) return json(res, 409, { code: 'ACCOUNT_CHANGED' });
-        if (state.submitCode === 201) { state.accepted.add(data.sessionId); return json(res, 201, { ok: true, status: 'PRESENT' }); }
+        if (state.submitCode === 201) {
+          state.accepted.add(data.sessionId);
+          if (state.incompleteSession === data.sessionId) {
+            state.incompleteSession = null;
+            state.statusBySession.set(data.sessionId, 503);
+            return json(res, 201, {});
+          }
+          return json(res, 201, { ok: true, status: 'PRESENT' });
+        }
         return json(res, state.submitCode, { error: state.submitCode === 403 ? 'Student is not enrolled in this class.' : state.submitCode === 410 ? 'QR expired. Scan the current code.' : 'Fixture service temporarily unavailable' });
       }
       if (route.startsWith('/api/offline/receipts/')) return json(res, 404, {});
@@ -126,6 +134,22 @@ async function clickConfirm(page) { await page.locator('#studentQrConfirm').clic
     assert.equal(state.posts, postsAfterReview);
     assert.ok((await legacyRows(external)).every(row => row.state === 'REVIEW' && /QR expired/.test(row.reason)));
     console.log('PASS 403 stops submission; 503 remains pending; expired offline online-token scans become teacher review without repeated POST');
+
+    state.submitCode = 201; state.incompleteSession = uuid(6);
+    await external.evaluate(raw => window.StudentClassQrScanner.resume(raw), qrLink(6));
+    await clickConfirm(external);
+    await external.waitForFunction(() => document.getElementById('studentQrPendingCount').textContent === '1');
+    assert.doesNotMatch(await external.locator('#studentQrFeedback').innerText(), /Attendance confirmed|undefined/);
+    assert.match(await external.locator('#studentQrFeedback').innerText(), /Saved on this device.*pending verification/);
+    const uncertain = (await legacyRows(external)).find(row => row.state === 'PENDING');
+    assert.ok(uncertain?.encrypted);
+    const postsAfterIncomplete = state.posts;
+    state.statusBySession.delete(uuid(6));
+    await external.locator('#studentQrSync').click();
+    await external.waitForFunction(() => document.getElementById('studentQrPendingCount').textContent === '0');
+    assert.equal((await legacyRows(external)).length, 2, 'Existing teacher-review records remain intact');
+    assert.equal(state.posts, postsAfterIncomplete, 'Independent status readback must recover the committed scan without a second POST');
+    console.log('PASS incomplete HTTP success retains encrypted scan without claiming attendance; independent readback clears only the confirmed record');
 
     const setup = await context.newPage(); await setup.goto(origin + '/student-qr-offline.html');
     await setup.waitForFunction(() => window.AttendigoOfflineAuthorizationStore && !document.getElementById('studentScanQr').disabled);
