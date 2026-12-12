@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v625-principal-badge-photo";
+const CACHE = "attendigo-v626-compact-glass";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.

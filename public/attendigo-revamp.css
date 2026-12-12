@@ -1059,3 +1059,130 @@
     }
   }
 }
+
+/* Presentation only. Keep role visibility, focus, school colors and status cues. */
+@media screen and (forced-colors: none) {
+  :root {
+    --glass-paper: rgba(255,255,255,.89);
+    --glass-rim: rgba(255,255,255,.96);
+    --glass-line: rgba(42,105,167,.17);
+    --glass-canvas: #edf5ff;
+    --glass-ink: #102948;
+    --glass-glow: rgba(87,232,222,.19);
+    --glass-edge: url(#ag-glass-edge) #115bb1;
+    --glass-fill: url(#ag-glass-tint) none;
+    --glass-shadow: inset 0 1px 1px var(--glass-rim), 0 0 0 1px var(--glass-line), 0 5px 16px rgba(14,55,105,.07);
+  }
+  html:is([data-theme="dark"],[data-ui-theme="dark"]), body.dark-mode {
+    --glass-paper: rgba(21,42,65,.94);
+    --glass-rim: rgba(197,235,255,.21);
+    --glass-line: rgba(136,197,240,.28);
+    --glass-canvas: #0e2034;
+    --glass-ink: #ecf7ff;
+    --glass-glow: rgba(30,185,190,.09);
+    --glass-edge: #86deff;
+    --glass-fill: rgba(97,220,255,.14);
+  }
+  html body:is(.portal-page,.login-page,:has(> .shell > #main),:has(> .workspace-header)),
+  html body :is(.student-page, .parent-page, #main > .principal-content, .workspace) {
+    background-color: var(--glass-canvas) !important;
+    background-image: radial-gradient(ellipse 430px 360px at 86% 115px,var(--glass-glow),transparent),
+      linear-gradient(135deg,rgba(89,153,255,.09),transparent 640px) !important;
+  }
+  html body :is(#dashboardView, #platformView, .student-page, .parent-page, .principal-content, .workspace, .login-shell, .main-area)
+    :is(.surface-card:not(.platform-welcome,.planner-dashboard-widget),.student-scanner-card,.student-card,.parent-card,.panel,.metric-card,.workspace-status,.login-panel,.stat-card,.dh-command-panel,.student-summary-item,.admin-operations-section,.admin-operations-enrollment,.ax-page-links):not([data-status]):not([aria-selected=true]):not(.is-pending),
+  html body #adminDashboardCard .admin-operations-attention > a:not(:hover):not([data-has-open-items=true]) {
+    background: linear-gradient(155deg,var(--glass-rim),transparent 110px),var(--glass-paper) !important;
+    border-radius: 17px;
+    box-shadow: var(--glass-shadow) !important;
+  }
+  html body :is(#axSignatureDock,.student-bottom-nav,.principal-review-shortcuts,.ax-page-links) {
+    box-shadow: var(--glass-shadow) !important;
+    border-radius: 18px;
+  }
+  html body :is(#axSignatureDock,.student-bottom-nav) {
+    background: var(--glass-paper) !important;
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+  }
+  html body .portal-layout[data-attendigo-role="SCHOOL_ADMIN"] #adminDashboardCard .admin-operations-hero {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    align-items: center;
+    padding: 14px;
+    gap: 12px;
+    background: linear-gradient(125deg,var(--glass-paper),transparent),var(--glass-glow) !important;
+    box-shadow: var(--glass-shadow);
+  }
+  html body #adminDashboardCard .admin-operations-hero :is(h2,.admin-hero-school,.admin-operations-date,#adminOperationsRefresh) {
+    color: var(--glass-ink) !important;
+  }
+  #adminDashboardCard #adminOperationsRefresh {
+    min-height: 44px;
+    min-width: 44px;
+    border-color: var(--glass-line);
+    background: var(--glass-paper);
+  }
+  #adminDashboardCard #adminOperationsRefresh:focus-visible { outline-color: var(--glass-ink); }
+  body #adminDashboardCard .admin-operations-hero .admin-workspace-shortcuts {
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    border-radius: 15px;
+    background: var(--glass-paper);
+    box-shadow: var(--glass-shadow);
+    padding: 6px 2px;
+    gap: 2px;
+  }
+  body #adminDashboardCard .admin-operations-hero .admin-workspace-shortcuts a {
+    flex-direction: column;
+    justify-content: flex-start;
+    text-align: center;
+    line-height: 1.25;
+    font-size: .8125rem;
+    font-weight: 600;
+    gap: 5px;
+    padding: 8px 2px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--glass-ink) !important;
+    border: 0;
+    background: transparent;
+  }
+  body #adminDashboardCard .admin-operations-hero .admin-workspace-shortcuts a:hover { background: var(--glass-glow); }
+  body #adminDashboardCard .admin-operations-hero .admin-workspace-shortcuts a:focus-visible {
+    outline: 2px solid var(--glass-ink);
+    outline-offset: -2px;
+  }
+  /* Decorative SVGs only. Never tint QR payloads, charts, logos or status controls. */
+  html body :is(#dashboardView,.parent-page,.student-page,.principal-content,.main-area)
+    :is(.admin-operations-icon,.admin-workspace-shortcuts,.quick-action-icon,.dh-shortcut-icon,.teacher-v3-metric-icon,.student-summary-icon,.metric-icon,.stat-icon,.dh-command-metric,.workspace-control-icon,.platform-icon,.admin-action-icon) svg:not([role=img]) {
+    stroke: var(--glass-edge) !important;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    filter: drop-shadow(0 1px 1px rgba(10,99,193,.2));
+  }
+  html body :is(.admin-operations-icon,.admin-workspace-shortcuts,.quick-action-icon,.dh-shortcut-icon,.student-summary-icon,.metric-icon,.stat-icon,.workspace-control-icon,.teacher-v3-metric-icon) svg :is(rect,circle,polygon,path[d$="Z"],path[d$="z"]) {
+    fill: var(--glass-fill);
+  }
+  html body :is(#adminDashboardCard,.main-area,.principal-content,.parent-page,.student-page)
+    :is(.admin-operations-icon,.quick-action-icon,.dh-shortcut-icon,.metric-icon,.stat-icon,.teacher-v3-metric-icon,.workspace-control-icon,.student-summary-icon,.admin-action-icon,.principal-nav-icon,.nav-icon) svg {
+    width: 19px !important;
+    height: 19px !important;
+    flex-shrink: 0;
+  }
+  html body #adminDashboardCard .admin-operations-hero .admin-workspace-shortcuts svg.ui-icon {
+    width: 28px !important;
+    height: 28px !important;
+    display: block;
+  }
+  html body :is(#axSignatureDock,.student-bottom-nav) button svg,
+  html body .student-bottom-icon-wrap svg { width: 22px !important; height: 22px !important; }
+  html body .login-panel .login-ui-icon { width: 17px; height: 17px; flex-shrink: 0; }
+  html body :is(.sidebar .nav-icon,.principal-nav-icon) svg { width: 19px !important; height: 19px !important; }
+  @media (max-width: 380px) {
+    body #adminDashboardCard .admin-operations-hero .admin-workspace-shortcuts { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    html body { --glass-paper: var(--workspace-paper,var(--glass-canvas)); --glass-glow: transparent; }
+    html body :is(#axSignatureDock,.student-bottom-nav) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
+}
