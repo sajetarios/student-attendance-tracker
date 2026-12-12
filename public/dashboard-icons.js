@@ -262,10 +262,13 @@
       names.push(key);
     }
     const all='html body :is('+hosts+':is('+names.join(',')+'), '+Object.values(slots).join(',')+')';
-    style.textContent='@media screen and (forced-colors: none){'+rules.join('')+
+    // Important declarations in this layer take precedence over the old
+    // unlayered sidebar resets, including the active and collapsed states.
+    style.textContent='@media screen and (forced-colors: none){@layer ag-icon-art {'+rules.join('')+
       all+'{background:transparent var(--ag-object) center / contain no-repeat!important;box-shadow:none!important;border-color:transparent!important;border-radius:0!important;filter:drop-shadow(0 2px 2px #087dcd38)}'+
       all+' > svg{opacity:0!important}'+
-      'html body :is(.parent-stat .stat-symbol,.planner-stat-0 .planner-stat-icon,.planner-stat-1 .planner-stat-icon){font-size:0!important}}';
+      '#sidebar .nav-icon[data-icon-name] > svg > :is(path,rect,circle,line,polyline,polygon,ellipse){stroke:currentColor!important;fill:none!important}'+
+      'html body :is(.parent-stat .stat-symbol,.planner-stat-0 .planner-stat-icon,.planner-stat-1 .planner-stat-icon){font-size:0!important}}}';
     document.head.append(style);
   }
   function installGlassPaint() {
