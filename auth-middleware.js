@@ -133,11 +133,11 @@ function createAuthMiddleware(pool) {
   ), touched AS (
     UPDATE user_sessions s SET last_seen_at=NOW() FROM due WHERE s.session_id=due.session_id
   )
-  SELECT * FROM authorized`, { maxSize: 128, delayMs: 9, maxInFlight: 2, maxPending: 2048 });
+  SELECT * FROM authorized`, { maxSize: 128, delayMs: 5, maxInFlight: 2, maxPending: 2048 });
   const touchSchoolSession = sessionActivity('user_sessions');
   const touchStudentSession = sessionActivity('student_sessions');
-  const staffBrowserToken=req=>{const item=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-attendigo-staff='));return item?item.slice('__Host-attendigo-staff='.length):'';};
-  const studentBrowserToken=req=>{const item=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-attendigo-student='));return item?item.slice('__Host-attendigo-student='.length):'';};
+  const staffBrowserToken=req=>{if(!req.headers.cookie)return '';const item=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-attendigo-staff='));return item?item.slice('__Host-attendigo-staff='.length):'';};
+  const studentBrowserToken=req=>{if(!req.headers.cookie)return '';const item=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-attendigo-student='));return item?item.slice('__Host-attendigo-student='.length):'';};
   const staffBrowserMismatch=(req)=>{const browser=staffBrowserToken(req),bearer=bearerToken(req);return Boolean(browser&&bearer&&browser!==bearer);};
   const studentBrowserMismatch=(req)=>{const browser=studentBrowserToken(req),bearer=bearerToken(req);return Boolean(browser&&bearer&&browser!==bearer);};
 
@@ -182,8 +182,9 @@ function createAuthMiddleware(pool) {
     }
     const tokenHash = hashToken(token);
     try {
-      const burst = burstSessionPaths.has(req.path);
-      const touchedWithLookup = req.path === '/api/staff-attendance/lunch/redeem' && expectedOwner === undefined;
+      const path = req.path;
+      const burst = burstSessionPaths.has(path);
+      const touchedWithLookup = path === '/api/staff-attendance/lunch/redeem' && expectedOwner === undefined;
       const schoolRow = touchedWithLookup ? await lunchSessionBatch(tokenHash)
         : burst ? await schoolSessionBatch(tokenHash)
           : (await pool.query(schoolSessionSql(false), [tokenHash])).rows[0];

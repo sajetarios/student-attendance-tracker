@@ -70,6 +70,7 @@ async function main(){
  const app=express();
  const profile=process.env.ATTENDIGO_LUNCH_PROFILE==='1'?createLunchProfile(pool,stats):null;
  if(profile)app.use(profile.request);
+ app.use(require('../staff-lunch-http').parseLunchJson);
  app.use(express.json());
  const {authenticateSchoolClient,requireSchoolRoles}=createAuthMiddleware(pool);
  registerStaffLunchRoutes(app,pool,{authenticateSchoolClient:profile?profile.authenticate(authenticateSchoolClient):authenticateSchoolClient,requireSchoolRoles});
