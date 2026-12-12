@@ -1272,7 +1272,7 @@
       isolation: isolate;
       min-width: 0 !important;
       box-sizing: border-box;
-      padding: 38px 16px 16px !important;
+      padding: 38px 15px 16px !important;
       border: 1px solid color-mix(in srgb,var(--ag-liquid-accent) 46%,var(--ag-liquid-paper)) !important;
       border-radius: 20px !important;
       color: var(--ag-liquid-ink) !important;
@@ -1330,7 +1330,7 @@
     html body :is(.admin-command-metric,.dh-command-metric,#learnerSummaryCard .learner-metric,.dh-insights-metrics>.dh-kpi,.student-summary-grid>.student-summary-item,.parent-summary-grid>.student-profile-item,.stats-grid>.stat-card,.platform-overview-metrics>.stat-card,#main .metric-grid>.metric-card,#main .overview-figures>.metric-card)>strong,html body .dh-insights-metrics>.dh-kpi>div>strong {
       grid-column: 1 !important;
       grid-row: 1 !important;
-      align-self: center !important;
+      align-self: start !important;
       min-width: 0;
       margin: 0 !important;
       color: var(--ag-liquid-ink) !important;
