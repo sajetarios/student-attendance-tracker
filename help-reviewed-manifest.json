@@ -1,5 +1,5 @@
 {
-  "review": "2026-12-12: individually reviewed QR session reuse, staff lunch capture and independent review, student QR resume/synchronization, and Gatekeeper durable capture/retry guidance against the integrated sources. Added the staff-only Lunch QR scan walkthrough and exact session, queue and reconciliation dependencies. Rechecked unchanged role boundaries and controls for the guides conservatively invalidated by the shared portal, class QR and receipt changes; no automatic approval or source-scope narrowing. Reviewed canonical school-date text in student and parent history/snapshots; unchanged linked-learner, tenant and accepted-event checks preserve the existing date-filter and grade-review guidance. Reviewed the School Admin timetable section organization and keyboard jumps; original form controls, calendar conditions, template actions, Department Head creation/assignment and School Admin staffing boundaries remain unchanged. Refreshed only the five affected schedule-workspace source reviews and the operating-days accessible form anchor. Rechecked the Principal Leave and Official Business walkthroughs after adding photo submission to the separate QR badge panel. Their navigation, review controls, and server decisions are unchanged.",
+  "review": "2026-12-12: Rechecked staff Lunch QR, presenter and self-service steps against the compact JSON reader, receipt and batch changes. Scheduling and staffing still use the existing parser and routes. 2026-12-12: individually reviewed QR session reuse, staff lunch capture and independent review, student QR resume/synchronization, and Gatekeeper durable capture/retry guidance against the integrated sources. Added the staff-only Lunch QR scan walkthrough and exact session, queue and reconciliation dependencies. Rechecked unchanged role boundaries and controls for the guides conservatively invalidated by the shared portal, class QR and receipt changes; no automatic approval or source-scope narrowing. Reviewed canonical school-date text in student and parent history/snapshots; unchanged linked-learner, tenant and accepted-event checks preserve the existing date-filter and grade-review guidance. Reviewed the School Admin timetable section organization and keyboard jumps; original form controls, calendar conditions, template actions, Department Head creation/assignment and School Admin staffing boundaries remain unchanged. Refreshed only the five affected schedule-workspace source reviews and the operating-days accessible form anchor. Rechecked the Principal Leave and Official Business walkthroughs after adding photo submission to the separate QR badge panel. Their navigation, review controls, and server decisions are unchanged.",
   "topics": [
     "class-attendance",
     "gate-scan",
@@ -1948,7 +1948,7 @@
         ],
         [
           "staff-lunch-routes.js",
-          "9fae237e3fae7269dfbd5327816fa78567a11586"
+          "fc282b5af14babaa9f454295cafd49a00e0bc31c"
         ]
       ],
       [
@@ -2058,7 +2058,7 @@
         ],
         [
           "staff-lunch-routes.js",
-          "9fae237e3fae7269dfbd5327816fa78567a11586"
+          "fc282b5af14babaa9f454295cafd49a00e0bc31c"
         ]
       ],
       [
@@ -2894,7 +2894,7 @@
         ],
         [
           "server.js",
-          "fc0ec3b2a04b0712aedb2a372f277e691c4f8a19"
+          "f278a0b929d574416fb088f07fe9e250bb5f8df1"
         ]
       ],
       [
@@ -4002,7 +4002,7 @@
         ],
         [
           "server.js",
-          "fc0ec3b2a04b0712aedb2a372f277e691c4f8a19"
+          "f278a0b929d574416fb088f07fe9e250bb5f8df1"
         ]
       ],
       [
@@ -6069,11 +6069,11 @@
         ],
         [
           "staff-lunch-redemption.js",
-          "22d5471997fe464b895fb5d535630be6e41f1467"
+          "075fe48970b5d53b88d36323a94beaed0a0a22dd"
         ],
         [
           "staff-lunch-routes.js",
-          "9fae237e3fae7269dfbd5327816fa78567a11586"
+          "fc282b5af14babaa9f454295cafd49a00e0bc31c"
         ]
       ],
       [
