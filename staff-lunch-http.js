@@ -25,9 +25,11 @@ function continueScan(next) {
   const idle = now - previous > 4;
   previous = now;
   if (!pending.length && idle) return next();
-  if (!pending.length) deadline = setTimeout(flush, 24);
+  // Two 64-request waves can share one authentication read. Yield between
+  // waves so PostgreSQL replies and response writes can run promptly.
+  if (!pending.length) deadline = setTimeout(flush, 12);
   pending.push(AsyncResource.bind(next));
-  if (pending.length >= 128) flush();
+  if (pending.length >= 64) flush();
 }
 function parseLunchJson(req, res, next) {
   const size = Number(req.headers['content-length']);
