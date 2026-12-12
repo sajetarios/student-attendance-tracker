@@ -33,3 +33,19 @@ test('Lunch JSON fails closed on invalid bodies and mismatched lengths', async (
   for (const text of ['null', 'true', '123', '{', '"string"']) assert.equal(await run(text), 400);
   for (const length of ['1','3']) assert.equal(await run('{}',{headers:{'content-length':length}}),400);
 });
+
+test('bursts and partial batches retain the individual request context and payload', async () => {
+  const { AsyncLocalStorage } = require('node:async_hooks');
+  const context = new AsyncLocalStorage();
+  const cases = Array.from({length: 301}, (_, id) => context.run(id, () => {
+    const data = { id };
+    const req = Readable.from([Buffer.from(JSON.stringify(data))]);
+    Object.assign(req, {method:'POST', url, headers:{'content-type':'application/json',
+      'content-length':String(JSON.stringify(data).length)}});
+    return new Promise(resolve => parseLunchJson(req, {}, () => {
+      resolve([context.getStore(),req.body.id]);
+    }));
+  }));
+  const results = await Promise.all(cases);
+  results.forEach((entry,id) => assert.deepEqual(entry,[id,id]));
+});
