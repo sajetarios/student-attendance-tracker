@@ -1186,3 +1186,51 @@
     html body :is(#axSignatureDock,.student-bottom-nav) { -webkit-backdrop-filter: none; backdrop-filter: none; }
   }
 }
+
+/* Keep the glass on the glyph itself so compact rails and touch targets stay put. */
+@media screen and (forced-colors: none) {
+  html body [data-icon-name]:is(
+    [data-icon-name="graduation"], [data-icon-name="book"], [data-icon-name="book-user"],
+    [data-icon-name="briefcase"], [data-icon-name="id-card"]) { --tile-hue: 259; }
+  html body [data-icon-name]:is([data-icon-name="clock"], [data-icon-name="clipboard-check"],
+    [data-icon-name="calendar-check"], [data-icon-name="qr-code"], [data-icon-name="scan"]) { --tile-hue: 174; }
+  html body [data-icon-name]:is([data-icon-name="calendar"], [data-icon-name="bell"],
+    [data-icon-name="mail"], [data-icon-name="file-text"]) { --tile-hue: 348; }
+  html body [data-icon-name]:is([data-icon-name="users"], [data-icon-name="user"],
+    [data-icon-name="school"], [data-icon-name="building"]) { --tile-hue: 196; }
+  html body [data-icon-name]:is([data-icon-name="report"], [data-icon-name="file-chart"],
+    [data-icon-name="bolt"], [data-icon-name="key"]) { --tile-hue: 27; }
+
+  html body.portal-page .portal-layout[data-attendigo-role] #sidebar.sidebar .side-nav :is(.nav-item,.nav-group-toggle) .nav-icon > svg,
+  html body :is(#sidebar .nav-icon, .principal-nav-item .principal-nav-icon,
+    .student-bottom-nav .workspace-control-icon, .ax-page-links .workspace-control-icon,
+    #axSignatureDock button, #adminDashboardCard .admin-operations-hero .admin-workspace-shortcuts [data-ui-icon], .quick-action-icon,
+    .dh-shortcut-icon, .admin-action-icon, .teacher-v3-metric-icon, .student-summary-icon, .admin-operations-icon) > svg.ui-icon {
+    box-sizing: content-box !important;
+    width: 17px !important;
+    height: 17px !important;
+    max-width: none !important;
+    max-height: none !important;
+    flex: none !important;
+    padding: 4px !important;
+    margin: -4px !important;
+    border-radius: 8px !important;
+    background:
+      radial-gradient(ellipse 85% 52% at 30% 0%, #ffffff99, transparent 85%),
+      radial-gradient(ellipse 84% 45% at 76% 110%, #ffffff85, transparent),
+      linear-gradient(148deg, hsl(var(--tile-hue,218) 96% 64%), hsl(var(--tile-hue,218) 86% 39%) 64%, hsl(calc(var(--tile-hue,218) - 12) 98% 54%)) !important;
+    box-shadow: inset 0 1px 1px #fffe, inset 0 0 0 1px #ffffff70,
+      inset 0 -2px 3px #05154826, 0 2px 4px #06194336 !important;
+    filter: none !important;
+    stroke-width: 2 !important;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  html body :is(#sidebar .nav-icon, .principal-nav-item .principal-nav-icon, .student-bottom-nav .workspace-control-icon,
+    .ax-page-links .workspace-control-icon, #axSignatureDock button, #adminDashboardCard .admin-operations-hero .admin-workspace-shortcuts [data-ui-icon],
+    .quick-action-icon, .dh-shortcut-icon, .admin-action-icon, .teacher-v3-metric-icon, .student-summary-icon, .admin-operations-icon) > svg.ui-icon > :is(path,rect,circle,line,polyline,polygon,ellipse) {
+    fill: none !important;
+    stroke: white !important;
+  }
+  html body #sidebar.sidebar .side-nav .nav-item .nav-icon > svg.ui-icon > :is(rect,circle) { fill: rgba(255,255,255,.15) !important; }
+}

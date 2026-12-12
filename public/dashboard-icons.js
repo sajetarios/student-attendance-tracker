@@ -58,15 +58,15 @@
   const aliases = { 'layout-dashboard': 'grid', 'shield-check': 'shield' };
   function html(name) { return '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+(paths[aliases[name] || name] || paths.grid)+'</svg>'; }
   const controls={refreshDashboard:'refresh',refreshButton:'refresh',logoutButton:'logout',platformRefreshButton:'refresh',studentRefresh:'refresh',studentLogout:'logout',showScheduleForm:'plus',scheduleAdjustmentShortcut:'swap',scheduleSettingsShortcut:'settings',saveScheduleButton:'check',backButton:'back',saveScheduleAdjustment:'check'};
-  const defaultNav={dashboardNav:'grid',studentsNav:'graduation',studentAccountsNav:'id-card',adminStudentAccountsNav:'id-card',teachersNav:'users',parentsNav:'users',requestsApprovalsNav:'clipboard-check',guardianApprovalsNav:'shield',classAttendanceNav:'clipboard-check',sf2Nav:'file-chart',plannerNav:'calendar',schedulesNav:'calendar',academicAdminNav:'book',cloudSyncNav:'swap',smsNav:'mail',schoolBrandingNav:'school'};
+  const defaultNav={dashboardNav:'grid',studentsNav:'graduation',studentAccountsNav:'id-card',adminStudentAccountsNav:'id-card',teachersNav:'users',parentsNav:'user',requestsApprovalsNav:'clipboard-check',guardianApprovalsNav:'shield',classAttendanceNav:'clipboard-check',sf2Nav:'file-chart',plannerNav:'calendar',schedulesNav:'calendar',academicAdminNav:'book',cloudSyncNav:'swap',smsNav:'mail',schoolBrandingNav:'school'};
   const defaultViews={dashboard:'grid',students:'graduation',studentAccounts:'id-card',teachers:'users',parents:'users',
-    classAttendance:'clipboard-check',sf2:'file-chart',schedules:'calendar',planner:'calendar',cloudSync:'swap',
+    classAttendance:'clipboard-check',sf2:'file-chart',schedules:'calendar',planner:'calendar-check',cloudSync:'swap',
     schoolBranding:'school',platform:'shield'};
-  const defaultGroups={users:'users',people:'graduation',academics:'book',operations:'settings',reports:'file-chart',settings:'settings'};
+  const defaultGroups={users:'users',people:'school',academics:'book',operations:'settings',reports:'file-chart',settings:'settings'};
   const defaultStaff={staffNavToggle:'users',directory:'id-card',accounts:'users',permissions:'shield',departments:'building'};
   const nav = {
     dashboardNav: 'grid', studentsNav: 'graduation', studentAccountsNav: 'id-card',
-    adminStudentAccountsNav: 'id-card', teachersNav: 'users', parentsNav: 'users',
+    adminStudentAccountsNav: 'id-card', teachersNav: 'users', parentsNav: 'user',
     requestsApprovalsNav: 'clipboard-check', guardianApprovalsNav: 'shield',
     academicAdminNav: 'book', principalSdoRequestsNav: 'building', smsNav: 'mail',
     staffLeaveNav: 'calendar', staffLeaveReviewNav: 'clipboard-check',
@@ -76,12 +76,12 @@
   const views = {
     classAttendance: 'clipboard-check', lunchQrAdmin: 'scan', form48Reports: 'file-chart',
     teacherLunchQr: 'scan', myGateAttendance: 'clock', officialBusiness: 'briefcase',
-    sf2: 'file-chart', planner: 'calendar', ecr: 'book-user', classroomToolkit: 'briefcase',
+    sf2: 'file-chart', planner: 'calendar-check', ecr: 'book-user', classroomToolkit: 'briefcase',
     schedules: 'calendar', cloudSync: 'swap', schoolBranding: 'school',
     classQrMonitor: 'scan', offlineScanReviews: 'scan', sf9: 'file-chart'
   };
   const groups = {
-    users: 'users', people: 'graduation', academics: 'book', personalAttendance: 'clock',
+    users: 'users', people: 'school', academics: 'book', personalAttendance: 'clock',
     attendanceManagement: 'clock', requests: 'clipboard-check', operations: 'settings',
     assignedDuties: 'briefcase', reports: 'file-chart', settings: 'settings'
   };

@@ -82,7 +82,7 @@ async function checkQrShortcutLayering(browser, engineName) {
 function extract(start,end){const i=html.indexOf(start),j=html.indexOf(end,i);assert.ok(i>=0&&j>i,start);return html.slice(i,j+end.length);}
 const intro=extract('<header class="ax-workspace-intro"','</header>'),summary=extract('<section class="surface-card learner-summary-card"','</section>'),nav=extract('<aside class="sidebar"','</aside>');
 const styles=[...html.split('</head>')[0].matchAll(/<link\b[^>]*href="\/([^"?]+\.css)(?:\?[^"]*)?"[^>]*>|<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map(m=>(m[1]?read(m[1]):m[2]).replace(/@import\s+[^;]+;/g,''));
-(async()=>{for(const engine of [chromium,webkit].filter(engine=>!process.env.PLAYWRIGHT_BROWSER||engine.name()===process.env.PLAYWRIGHT_BROWSER)){const browser=await engine.launch();try{await checkQrShortcutLayering(browser,engine.name());for(const width of [320,390,768,1440]){
+(async()=>{for(const engine of [chromium,webkit].filter(engine=>!process.env.PLAYWRIGHT_BROWSER||engine.name()===process.env.PLAYWRIGHT_BROWSER)){const browser=await engine.launch();try{await checkQrShortcutLayering(browser,engine.name());for(const width of [320,390,430,768,1440]){
  const page=await browser.newPage({viewport:{width,height:900},isMobile:width<800,hasTouch:width<800});try{
  await page.setContent('<!doctype html><html class="attendigo-teacher-v3 attendigo-simple-workspace" data-simple-workspace-role="TEACHER"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body class="portal-page"><div class="portal-layout" data-attendigo-role="TEACHER">'+nav+'<main class="main-area"><div class="content-wrap"><div id="dashboardView">'+intro+'<section id="dashboardScanCta">Scanner</section>'+summary+'</div></div></main></div></body></html>');
  await page.evaluate(s=>{for(const css of s){const e=document.createElement('style');e.textContent=css;document.head.append(e);}},styles);
@@ -134,5 +134,26 @@ const styles=[...html.split('</head>')[0].matchAll(/<link\b[^>]*href="\/([^"?]+\
  assert.notEqual(changed.before,changed.after);
  assert.equal(changed.sidebar,'rgb(163, 42, 112)');
  assert.notEqual(changed.sidebar,result.railBg);
+ await page.addScriptTag({content:read('dashboard-icons.js')});
+ const icons=await page.evaluate(()=>{
+  const ids=['#dashboardNav','button[data-nav-group="people"]','#schedulesNav','#classAttendanceNav','#classroomToolkitNav','#studentsNav'];
+  const calendar=document.querySelector('#schedulesNav');
+  calendar.parentElement.prepend(calendar);
+  calendar.hidden=false;
+  return ids.map(id=>{
+   const host=document.querySelector(id+' .nav-icon');
+   const svg=host.querySelector('svg.ui-icon');
+   const style=getComputedStyle(svg);
+   const shape=getComputedStyle(svg.firstElementChild);
+   return {id,name:host.dataset.iconName,glass:style.backgroundImage.includes('gradient'),width:style.width,stroke:shape.stroke,fill:shape.fill};
+  });
+ });
+ assert.equal(new Set(icons.map(icon=>icon.name)).size,icons.length,JSON.stringify(icons));
+ for(const icon of icons){
+  assert.ok(icon.glass && icon.width==='17px', JSON.stringify(icon));
+  assert.notEqual(icon.stroke,'none',JSON.stringify(icon));
+  if(icon.id==='#schedulesNav')assert.notEqual(icon.fill,icon.stroke,JSON.stringify(icon));
+ }
+ console.log(engine.name(),width,'distinct glass menu icons and first-row calendar passed');
  }finally{await page.close();}
  }}finally{await browser.close();}console.log(engine.name()+' teaching dashboard colors, menu contrast, responsive cards and live data bindings passed');}})().catch(e=>{console.error(e);process.exitCode=1;});

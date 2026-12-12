@@ -18,18 +18,21 @@ function flush() {
   deadline = undefined;
   const ready = pending;
   pending = [];
-  for (const resume of ready) resume();
+  for (const { context, next } of ready) {
+    try { context.runInAsyncScope(next); }
+    finally { context.emitDestroy(); }
+  }
 }
 function continueScan(next) {
   const now = performance.now();
   const idle = now - previous > 4;
   previous = now;
   if (!pending.length && idle) return next();
-  // Two 64-request waves can share one authentication read. Yield between
-  // waves so PostgreSQL replies and response writes can run promptly.
+  // Match the existing 128-key session read. One full wave starts its
+  // lookup immediately, without waiting for a second authentication timer.
   if (!pending.length) deadline = setTimeout(flush, 12);
-  pending.push(AsyncResource.bind(next));
-  if (pending.length >= 64) flush();
+  pending.push({ context: new AsyncResource('LunchScan', { requireManualDestroy: true }), next });
+  if (pending.length >= 128) flush();
 }
 function parseLunchJson(req, res, next) {
   const size = Number(req.headers['content-length']);
@@ -45,8 +48,8 @@ function parseLunchJson(req, res, next) {
     done = true;
     if (!res.destroyed) res.status(400).json({error: 'Invalid lunch request body.'});
   }
-  req.once('aborted', fail);
-  req.once('error', fail);
+  req.on('aborted', fail);
+  req.on('error', fail);
   req.on('data', chunk => {
     if (done) return;
     received += chunk.length;
@@ -57,7 +60,7 @@ function parseLunchJson(req, res, next) {
       chunk.copy(data, received - chunk.length);
     }
   });
-  req.once('end', () => {
+  req.on('end', () => {
     if (done) return;
     if (received !== size) return fail();
     try {
