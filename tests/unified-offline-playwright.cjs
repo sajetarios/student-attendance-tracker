@@ -1093,7 +1093,12 @@ async function main() {
           await page.setViewportSize({width,height:900});
           const [a,b,title] = await Promise.all([from.boundingBox(),to.boundingBox(),heading.boundingBox()]);
           assert.ok(a && b && title && a.width>0 && b.width>0 && a.x+a.width<=width && b.x+b.width<=width);
-          if (!(a.height>=44 && b.height>=44)) {
+          // Firefox protocol quad-endpoint subtraction can round 44px down; native DOMRect.height retains the rendered size.
+          const renderedHeights = await page.evaluate(prefix => ({
+            from:document.getElementById(prefix+'HistoryFrom').getBoundingClientRect().height,
+            to:document.getElementById(prefix+'HistoryTo').getBoundingClientRect().height
+          }), prefix);
+          if (!(renderedHeights.from>=44 && renderedHeights.to>=44)) {
             try {
               const geometry = await page.evaluate(prefix => {
                 const describe = node => {
@@ -1110,7 +1115,7 @@ async function main() {
                 return {from:describe(document.getElementById(prefix+'HistoryFrom')),to:describe(document.getElementById(prefix+'HistoryTo')),
                   heading:describe(document.getElementById(prefix+'HistoryRangeHeading')),scrollY,scrollX,dpr:devicePixelRatio,innerWidth,innerHeight};
               }, prefix);
-              const diagnostic = {engineName,prefix,width,a,b,title,...geometry};
+              const diagnostic = {engineName,prefix,width,a,b,title,renderedHeights,...geometry};
               console.error('History range touch target failure: '+JSON.stringify(diagnostic));
               if (process.env.ATTENDIGO_UI_ARTIFACT_DIR) {
                 const artifactDir = path.join(process.env.ATTENDIGO_UI_ARTIFACT_DIR,engineName,prefix.toUpperCase(),'history-range');
@@ -1119,10 +1124,10 @@ async function main() {
                 await page.screenshot({path:path.join(artifactDir,'touch-target-'+width+'.png'),fullPage:true,animations:'disabled'});
               }
             } catch (error) {
-              console.error('History range diagnostic capture failed: '+JSON.stringify({engineName,prefix,width,a,b,title,error:String(error)}));
+              console.error('History range diagnostic capture failed: '+JSON.stringify({engineName,prefix,width,a,b,title,renderedHeights,error:String(error)}));
             }
           }
-          assert.ok(a.height>=44 && b.height>=44, 'date fields retain their touch targets');
+          assert.ok(renderedHeights.from>=44 && renderedHeights.to>=44, 'date fields retain their touch targets');
           assert.ok(title.y+title.height<=a.y && title.y+title.height<=b.y, 'the group heading precedes the fields');
           assert.ok(a.x+a.width<=b.x || a.y+a.height<=b.y, 'date controls must fit without overlapping');
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
