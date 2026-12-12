@@ -4779,7 +4779,8 @@ async function start() {
     .catch(err => console.error('Provisional class coverage reconciliation failed:', err.code || err.name || 'UNKNOWN'));
   // Student QR credentials and photo columns are maintained by versioned migrations.
   await fsp.mkdir(STUDENT_PHOTO_ROOT, { recursive: true });
-  app.listen(port, '0.0.0.0', attendanceListenBacklog, () => console.log(`Attendance API listening on ${port} (roles-sf2-workflow-responsive-2026-11-11)`));
+  const httpServer = app.listen(port, '0.0.0.0', attendanceListenBacklog, () => console.log(`Attendance API listening on ${port} (roles-sf2-workflow-responsive-2026-11-11)`));
+  require('./http-ingress-fairness').installHttpIngressFairness(httpServer);
   systemReliability.start();
   smsWorker = startSmsWorker(pool);
   parentPushWorker = startParentPushWorker(pool);
