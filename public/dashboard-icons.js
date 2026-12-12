@@ -32,6 +32,7 @@
     moon:'<path d="M20 14A8 8 0 0 1 10 4a9 9 0 1 0 10 10Z"/>',
     scan:'<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M3 12h18M8 8h2v2H8zm6 6h2v2h-2z"/>',
     'qr-code':'<path d="M7 3H3v4m14-4h4v4M3 17v4h4m14-4v4h-4M7 7h3v3H7zm7 0h3v3h-3zm-7 7h3v3H7zm7 0h3v3h-3z"/>',
+    more:'<circle cx="4" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="20" cy="12" r="1.5" fill="currentColor"/>',
     menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
     close:'<path d="m6 6 12 12M18 6 6 18"/>',
     shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',
@@ -146,6 +147,130 @@
     }
   }
   window.DashboardIcons={html,render};
+  // Standalone vector scenes. Each image owns its paint IDs, so repeated
+  // icons stay independent of page SVGs, QR codes and school palettes.
+  function glassArtwork() {
+    const colors = {
+      blue:['#1640dd','#007aff','#54e6ff'],
+      mint:['#008f9c','#00cfc2','#60fff1'],
+      iris:['#4f44cf','#827aff','#c2d4ff'],
+      sky:['#0066d6','#05afff','#2bf2dd']
+    };
+    function paints(key) {
+      const [edge,mid,light]=colors[key];
+      return `<linearGradient id="${key}Edge" x2=".65" y2="1">
+        <stop stop-color="${edge}"/><stop offset=".22" stop-color="${light}"/>
+        <stop offset=".49" stop-color="${mid}"/><stop offset=".78" stop-color="${edge}"/>
+        <stop offset="1" stop-color="${light}"/></linearGradient>
+        <radialGradient id="${key}" cx=".34" cy=".21" r=".86">
+        <stop stop-color="#fff"/><stop offset=".16" stop-color="${light}"/>
+        <stop offset=".5" stop-color="${mid}" stop-opacity=".76"/>
+        <stop offset=".82" stop-color="${edge}" stop-opacity=".88"/>
+        <stop offset="1" stop-color="${light}"/></radialGradient>
+        <linearGradient id="${key}Pane" x2=".84" y2="1">
+        <stop stop-color="white"/><stop offset=".38" stop-color="${mid}" stop-opacity=".32"/>
+        <stop offset=".72" stop-color="${light}" stop-opacity=".23"/><stop offset="1" stop-color="${mid}" stop-opacity=".63"/></linearGradient>`;
+    }
+    const defs=`<linearGradient id="shine" x2=".28" y2="1">
+      <stop stop-color="#fff"/><stop offset=".24" stop-color="#fff" stop-opacity=".2"/>
+      <stop offset=".57" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".86"/></linearGradient>
+      <radialGradient id="pool"><stop stop-color="#228aff" stop-opacity=".46"/><stop offset="1" stop-color="#41d9ff" stop-opacity="0"/></radialGradient>`;
+    const lens=(d,c='blue',pane=false)=>`<path d="${d}" fill="url(#${c}${pane?'Pane':''})" stroke="url(#${c}Edge)" stroke-width="2.8"/>
+      <path d="${d}" fill="none" stroke="url(#shine)" stroke-width="1.5" transform="translate(.6 -.6)"/>`;
+    const tube=(d,c='blue',w=6)=>`<path d="${d}" fill="none" stroke="${colors[c][0]}" stroke-opacity=".68" stroke-width="${w+.6}"/><path d="${d}" fill="none" stroke="url(#${c}Edge)" stroke-width="${w}"/>
+      <path d="${d}" fill="none" stroke="url(#shine)" stroke-width="${w*.53}" transform="translate(-.6 -.9)"/>`;
+    const glint=d=>`<path d="${d}" fill="none" stroke="white" stroke-opacity=".91" stroke-width="2.6"/>`;
+    const person=c=>lens('M4 84C4 48 64 48 64 84Q64 92 55 92H13Q4 92 4 84Z',c)+
+      lens('M53 39A19 19 0 1 1 15 39A19 19 0 1 1 53 39Z',c)+glint('M20 35Q22 28 30 25M10 80Q12 71 20 68');
+    const card=lens('M6 34Q6 22 19 22H81Q94 22 94 35V79Q94 91 81 91H19Q6 91 6 78Z','sky',true)+
+      lens('M6 40V35Q6 22 19 22H81Q94 22 94 35V40Z','sky')+
+      lens('M27 27V15A6 6 0 0 1 39 15V27A6 6 0 0 1 27 27ZM61 27V15A6 6 0 0 1 73 15V27A6 6 0 0 1 61 27Z')+glint('M11 34Q12 28 19 27M30 19V15M64 19V15');
+    const page=lens('M11 19Q11 6 24 6H64L89 31V80Q89 92 77 92H24Q11 92 11 79Z','iris',true)+
+      lens('M64 6V24Q64 32 72 32H89Z','iris')+glint('M15 19Q16 11 23 11');
+    const tick=tube('M34 56L45 67L66 44','blue',8);
+    const art={
+      users:`<g transform="translate(44 12) scale(.8)">${person('mint')}</g><g transform="translate(0 -9) scale(1.06)">${person('blue')}</g>`,
+      user:`<g transform="translate(10 -15) scale(1.17)">${person('sky')}</g>`+lens('M37 55L50 60L63 55L59 67L50 60L41 67Z','sky',true),
+      'id-card':card+`<g transform="translate(17 40) scale(.46)">${person('blue')}</g>`+tube('M57 56H79M57 69H77','sky',5),
+      calendar:card+tube('M24 56H26M48 56H50M72 56H74M24 72H26M48 72H50','blue',7),
+      'clipboard-check':tube('M32 25H23Q14 25 14 35V83Q14 91 24 91H76Q86 91 86 81V35Q86 25 76 25H68','mint',8)+
+        lens('M30 29V21Q30 17 40 17A10 10 0 0 1 60 17Q70 17 70 22V29Q70 33 65 33H35Q30 33 30 29Z','mint')+tick+glint('M17 37Q17 24 26 24M44 15Q46 10 50 11'),
+      'file-chart':page+['mint','sky','iris'].map((c,i)=>`<g transform="translate(${25+18*i} 0)">${lens('M0 76V'+(65-10*i)+'q0 -5 5 -5h4q5 0 5 5V76q0 5 -5 5H5q-5 0 -5 -5Z',c)}</g>`).join(''),
+      'file-text':page+tube('M28 43H68M28 57H68M28 71H54','blue',5),
+      book:lens('M5 27Q5 20 12 20H88Q95 20 95 27V78Q95 84 88 84Q56 81 50 89Q43 82 12 84Q5 84 5 78Z','iris')+
+        [false,true].map(f=>`<g transform="${f?'translate(100 0) scale(-1 1)':''}">${lens('M50 23Q41 9 17 13Q11 13 11 21V71Q11 78 17 77Q39 73 50 84Z','iris',true)+glint('M15 26V20Q15 16 23 16')}</g>`).join(''),
+      clock:tube('M50 10A40 40 0 1 1 49.9 10Z','sky',9)+tube('M50 28V52H67','blue',7)+glint('M15 40Q20 20 39 15'),
+      scan:tube('M13 34V22Q13 13 22 13H34M66 13H78Q87 13 87 22V34M87 66V78Q87 87 78 87H66M34 87H22Q13 87 13 78V66','mint',12),
+      inbox:lens('M6 63L19 39H81L94 63V82Q94 91 84 91H16Q6 91 6 82Z','blue')+
+        lens('M21 77V15Q21 8 28 8H72Q79 8 79 15V77Z','sky',true)+tube('M34 24H66M34 36H66M34 48H62','sky',4)+
+        lens('M6 61H31Q36 61 38 68Q40 73 46 73H54Q60 73 62 68Q64 61 69 61H94V82Q94 91 84 91H16Q6 91 6 82Z','sky')
+    };
+    art['calendar-check']=card+'<g transform="translate(0 10)">'+tick+'</g>';
+    art['book-user']=art.book;
+    art.graduation=lens('M20 44V73Q50 96 80 73V44Z','sky')+lens('M4 36L50 12L96 36L50 60Z','blue')+tube('M50 35L89 43V71','mint',5)+glint('M16 34L49 17');
+    art.check=tube('M50 10A40 40 0 1 1 49.9 10Z','mint',8)+tick;
+    art['qr-code']=art.scan;
+    art.grid=[0,1,2,3].map(i=>`<g transform="translate(${7+46*(i%2)} ${7+46*Math.floor(i/2)})">${lens('M11 0H27Q38 0 38 11V27Q38 38 27 38H11Q0 38 0 27V11Q0 0 11 0Z',['blue','sky','mint','iris'][i])}</g>`).join('');
+    // Smaller tools keep their original silhouette, with a beveled glass stroke.
+    for(const [name,shape] of Object.entries(paths)){
+      if(art[name])continue;
+      art[name]=`<g transform="translate(2 1) scale(4)" fill="none">
+        <g stroke="#0c50a8" stroke-width="2.6">${shape}</g>
+        <g stroke="#35c9fc" stroke-width="1.9" transform="translate(0 -.12)">${shape}</g>
+        <g stroke="#ebffff" stroke-width=".62" transform="translate(-.32 -.48)">${shape}</g></g>`;
+    }
+    art.report=art['file-chart'];
+    return Object.fromEntries(Object.entries(art).map(([name,body])=>{
+      const paint=Object.keys(colors).filter(c=>body.includes('#'+c)).map(paints).join('');
+      return [name,`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-linejoin="round" stroke-linecap="round">
+        <defs>${defs}${paint}</defs><ellipse cx="50" cy="92" rx="49" ry="8" fill="url(#pool)"/>${body}</svg>`];
+    }));
+  }
+  function installObjectIcons() {
+    if(document.getElementById('ag-object-art'))return;
+    // Bind by meaning, not by tile order. This also covers lazy dashboard cards.
+    const slots={
+      users:'.admin-workspace-shortcuts [data-ui-icon="graduation"], .learner-metric:has(#learnerTotal) .teacher-v3-metric-icon, .metric-card:has(#activeStudentRecords) .metric-icon, .tt-stat:has(#ttStatAdvisory) .tt-stat-icon, .parent-stat .stat-symbol.blue',
+      'id-card':'.admin-workspace-shortcuts [data-ui-icon="users"], .dh-command-metric:has(#dhTeacherTotal) .dh-metric-icon, [data-admin-go="accounts"] .admin-action-icon',
+      'clipboard-check':'.admin-workspace-shortcuts [data-ui-icon="book"], #teacherTodayAttendance .teacher-today-symbol, .metric-card:has(#withVerifiedPunch) .metric-icon, [data-metric="total"] .student-summary-icon, [data-form48-tab="review"] .form48-nav-icon',
+      'file-chart':'.learner-metric:has(#learnerMonthDays) .teacher-v3-metric-icon, #teacherTodaySf2 .teacher-today-symbol, [data-form48-tab="reports"] .form48-nav-icon',
+      'file-text':'.attendigo-memo-icon',
+      'calendar-check':'.planner-dashboard-icon, .tt-stat:has(#ttStatSessions) .tt-stat-icon',
+      calendar:'#teacherTodaySchedule .teacher-today-symbol, .dh-attention-row:has(#dhTeacherLeave) .dh-attention-icon, [data-form48-tab="leave"] .form48-nav-icon',
+      book:'[data-metric="class"] .student-summary-icon, .tt-stat:has(#ttStatSubjects) .tt-stat-icon',
+      user:'.dh-command-metric:has(#dhTeacherActive) .dh-metric-icon',
+      check:'.learner-metric:has(#learnerPresent) .teacher-v3-metric-icon, .parent-stat .stat-symbol.green, .planner-stat-1 .planner-stat-icon',
+      clock:'.learner-metric:has(#learnerPending) .teacher-v3-metric-icon, .metric-card:has(#pendingDtrSlots) .metric-icon, [data-metric="late"] .student-summary-icon, .dh-attention-row:has(#dhCoverageAlerts) .dh-attention-icon, .tt-stat:has(#ttStatDuration) .tt-stat-icon, .parent-stat .stat-symbol.amber, .planner-stat-0 .planner-stat-icon',
+      scan:'.metric-card:has(#acceptedClassCheckins) .metric-icon, [data-metric="gate"] .student-summary-icon',
+      swap:'[data-metric="pending"] .student-summary-icon, .dh-command-metric:has(#dhTeacherCovers) .dh-metric-icon',
+      'book-user':'.dh-command-metric:has(#dhUncoveredClasses) .dh-metric-icon',
+      settings:'[data-form48-tab="config"] .form48-nav-icon',
+      shield:'[data-admin-go="permissions"] .admin-action-icon',
+      building:'[data-admin-go="departments"] .admin-action-icon',
+      close:'.parent-stat .stat-symbol.red'
+    };
+    const hosts=':is(.nav-icon,.principal-nav-item .principal-nav-icon,.stat-icon,.admin-module-icon,.platform-icon,.dh-shortcut-icon,.quick-action-icon,.admin-operations-icon,.admin-workspace-shortcuts [data-ui-icon],.ax-page-links .workspace-control-icon,.dashboard-open-scanner-icon,.admin-notification-icon,.menu-symbol)';
+    const style=document.createElement('style');
+    style.id='ag-object-art';
+    const rules=[];
+    const names=[];
+    for(const [name,image] of Object.entries(glassArtwork())){
+      const key='[data-icon-name="'+name+'"]';
+      const standard=':where('+hosts+')'+key;
+      const target=slots[name]?standard+', '+slots[name]:standard;
+      rules.push(target+'{--ag-object:url("data:image/svg+xml,'+encodeURIComponent(image)+'")}');
+      names.push(key);
+    }
+    const all='html body :is('+hosts+':is('+names.join(',')+'), '+Object.values(slots).join(',')+')';
+    // Important declarations in this layer take precedence over the old
+    // unlayered sidebar resets, including the active and collapsed states.
+    style.textContent='@media screen and (forced-colors: none){@layer ag-icon-art {'+rules.join('')+
+      all+'{background:transparent var(--ag-object) center / contain no-repeat!important;box-shadow:none!important;border-color:transparent!important;border-radius:0!important;filter:drop-shadow(0 2px 2px #087dcd38)}'+
+      all+' > svg{opacity:0!important}'+
+      '#sidebar .nav-icon[data-icon-name] > svg > :is(path,rect,circle,line,polyline,polygon,ellipse){stroke:currentColor!important;fill:none!important}'+
+      'html body :is(.parent-stat .stat-symbol,.planner-stat-0 .planner-stat-icon,.planner-stat-1 .planner-stat-icon){font-size:0!important}}}';
+    document.head.append(style);
+  }
   function installGlassPaint() {
     if (!document.getElementById('ag-glass-edge')) {
       document.body.insertAdjacentHTML('beforeend', `
@@ -164,6 +289,6 @@
         </svg>`);
     }
   }
-  function init(){installGlassPaint();const style=document.createElement('style');style.textContent='#refreshButton::before,#refreshButton::after,#platformRefreshButton::before,#platformRefreshButton::after,#studentRefresh::before,#studentRefresh::after,#refreshDashboard::before,#refreshDashboard::after{content:none!important;display:none!important}';document.head.append(style);render();new MutationObserver(render).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['data-ui-icon','data-attendigo-role']});}
+  function init(){installGlassPaint();installObjectIcons();const style=document.createElement('style');style.textContent='#refreshButton::before,#refreshButton::after,#platformRefreshButton::before,#platformRefreshButton::after,#studentRefresh::before,#studentRefresh::after,#refreshDashboard::before,#refreshDashboard::after{content:none!important;display:none!important}';document.head.append(style);render();new MutationObserver(render).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['data-ui-icon','data-attendigo-role']});}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();

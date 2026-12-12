@@ -145,7 +145,7 @@ const styles=[...html.split('</head>')[0].matchAll(/<link\b[^>]*href="\/([^"?]+\
    const svg=host.querySelector('svg.ui-icon');
    const style=getComputedStyle(svg);
    const shape=getComputedStyle(svg.firstElementChild);
-   return {id,name:host.dataset.iconName,glass:style.backgroundImage.includes('gradient'),width:style.width,stroke:shape.stroke,fill:shape.fill};
+   return {id,name:host.dataset.iconName,glass:getComputedStyle(host).backgroundImage.includes('data:image/svg+xml') && style.opacity==='0',width:style.width,stroke:shape.stroke,fill:shape.fill};
   });
  });
  assert.equal(new Set(icons.map(icon=>icon.name)).size,icons.length,JSON.stringify(icons));
@@ -154,6 +154,39 @@ const styles=[...html.split('</head>')[0].matchAll(/<link\b[^>]*href="\/([^"?]+\
   assert.notEqual(icon.stroke,'none',JSON.stringify(icon));
   if(icon.id==='#schedulesNav')assert.notEqual(icon.fill,icon.stroke,JSON.stringify(icon));
  }
+ // Test the actual teacher component plus the independent role-specific hosts.
+ await page.evaluate(()=>{
+  const card=document.createElement('section');
+  card.id='quickActionsCard';
+  card.innerHTML='<span class="planner-dashboard-icon" data-ui-icon="calendar"></span><span class="attendigo-memo-icon">'+window.DashboardIcons.html('file-text')+'</span>';
+  document.getElementById('dashboardView').append(card);
+  window.attendigoStaffIdentity=Promise.resolve({role:'TEACHER'});
+ });
+ await page.addScriptTag({content:read('teacher-teaching-overview.js')});
+ const artwork=await page.evaluate(async shortcuts=>{
+  const fixture=document.createElement('div');
+  fixture.innerHTML=shortcuts+
+   '<div class="principal-nav-item"><span class="principal-nav-icon" data-ui-icon="file-chart"></span></div>'+
+   '<div data-metric="late"><span class="student-summary-icon"><svg></svg></span></div>'+
+   '<div class="ax-page-links"><span class="workspace-control-icon" data-ui-icon="users"></span></div>'+
+   '<span class="platform-icon" data-ui-icon="building"></span><span class="dh-shortcut-icon" data-ui-icon="calendar"></span>'+
+   '<span class="dashboard-open-scanner-icon" data-ui-icon="scan"></span>';
+  document.body.append(fixture);
+  window.DashboardIcons.render();
+  const readArt=async node=>{
+   const url=getComputedStyle(node).backgroundImage;
+   if(!url.includes('data:image/svg+xml')||getComputedStyle(node.querySelector('svg')).opacity!=='0')throw Error(node.outerHTML);
+   const image=new Image();
+   image.src=url.slice(5,-2);
+   await image.decode();
+   return url;
+  };
+  const teacher=await Promise.all([...document.querySelectorAll('#quickActionsCard :is(.teacher-today-symbol,.planner-dashboard-icon,.attendigo-memo-icon)')].map(readArt));
+  const other=await Promise.all([...fixture.querySelectorAll('[data-ui-icon],.student-summary-icon')].map(readArt));
+  fixture.remove();
+  return [teacher.length,new Set(teacher).size,other.length,new Set(other.slice(0,4)).size];
+ },extract('<nav class="admin-workspace-shortcuts"','</nav>'));
+ assert.deepEqual(artwork,[5,5,10,4]);
  console.log(engine.name(),width,'distinct glass menu icons and first-row calendar passed');
  }finally{await page.close();}
  }}finally{await browser.close();}console.log(engine.name()+' teaching dashboard colors, menu contrast, responsive cards and live data bindings passed');}})().catch(e=>{console.error(e);process.exitCode=1;});
