@@ -1093,6 +1093,35 @@ async function main() {
           await page.setViewportSize({width,height:900});
           const [a,b,title] = await Promise.all([from.boundingBox(),to.boundingBox(),heading.boundingBox()]);
           assert.ok(a && b && title && a.width>0 && b.width>0 && a.x+a.width<=width && b.x+b.width<=width);
+          if (!(a.height>=44 && b.height>=44)) {
+            try {
+              const geometry = await page.evaluate(prefix => {
+                const describe = node => {
+                  const css = getComputedStyle(node), rect = node.getBoundingClientRect();
+                  const ancestors = [];
+                  for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+                    const style = getComputedStyle(parent);
+                    ancestors.push({tag:parent.tagName,id:parent.id,className:parent.className,transform:style.transform,zoom:style.getPropertyValue('zoom')||null});
+                  }
+                  return {id:node.id,domRect:{x:rect.x,y:rect.y,width:rect.width,height:rect.height,top:rect.top,right:rect.right,bottom:rect.bottom,left:rect.left},
+                    computed:{height:css.height,minHeight:css.minHeight,minBlockSize:css.minBlockSize,boxSizing:css.boxSizing,transform:css.transform,zoom:css.getPropertyValue('zoom')||null},
+                    offsetHeight:node.offsetHeight,clientHeight:node.clientHeight,ancestors};
+                };
+                return {from:describe(document.getElementById(prefix+'HistoryFrom')),to:describe(document.getElementById(prefix+'HistoryTo')),
+                  heading:describe(document.getElementById(prefix+'HistoryRangeHeading')),scrollY,scrollX,dpr:devicePixelRatio,innerWidth,innerHeight};
+              }, prefix);
+              const diagnostic = {engineName,prefix,width,a,b,title,...geometry};
+              console.error('History range touch target failure: '+JSON.stringify(diagnostic));
+              if (process.env.ATTENDIGO_UI_ARTIFACT_DIR) {
+                const artifactDir = path.join(process.env.ATTENDIGO_UI_ARTIFACT_DIR,engineName,prefix.toUpperCase(),'history-range');
+                fs.mkdirSync(artifactDir,{recursive:true});
+                fs.writeFileSync(path.join(artifactDir,'touch-target-'+width+'.json'),JSON.stringify(diagnostic,null,2));
+                await page.screenshot({path:path.join(artifactDir,'touch-target-'+width+'.png'),fullPage:true,animations:'disabled'});
+              }
+            } catch (error) {
+              console.error('History range diagnostic capture failed: '+JSON.stringify({engineName,prefix,width,a,b,title,error:String(error)}));
+            }
+          }
           assert.ok(a.height>=44 && b.height>=44, 'date fields retain their touch targets');
           assert.ok(title.y+title.height<=a.y && title.y+title.height<=b.y, 'the group heading precedes the fields');
           assert.ok(a.x+a.width<=b.x || a.y+a.height<=b.y, 'date controls must fit without overlapping');
