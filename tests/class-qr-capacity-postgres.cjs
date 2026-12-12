@@ -16,6 +16,8 @@ const { SUPABASE_APP_POOL_MAX } = require('../db-connection-reliability');
 const capacities = [2000, 6000, 20000, 100000];
 const studentsPerSchool = 2000;
 const studentsPerClass = 40;
+const maxP95Ms = Number(process.env.ATTENDIGO_ARRIVAL_MAX_P95_MS || 0);
+assert.ok(Number.isFinite(maxP95Ms) && maxP95Ms >= 0, 'Provide a nonnegative arrival latency budget');
 
 function percentiles(values) {
   values.sort((a, b) => a - b);
@@ -82,6 +84,7 @@ async function benchmark(pool, base, learnerCount, concurrency) {
   const learners = schools.flatMap(({ schoolId, students }) => students.map(student => ({ ...student, schoolId })));
   const latencies = [];
   const statuses = new Map();
+  const acknowledged = new Map();
   const probeMs = [];
   let cursor = 0, accepted = 0, peakPoolWaiting = 0, peakPoolBusy = 0, peakRss = 0;
   const start = performance.now();
@@ -120,9 +123,13 @@ async function benchmark(pool, base, learnerCount, concurrency) {
   try {
     await Promise.all(Array.from({ length: concurrency }, async () => {
       while (cursor < learners.length) {
-        const result = await scan(learners[cursor++]);
+        const learner = learners[cursor++];
+        const result = await scan(learner);
         statuses.set(result.status, (statuses.get(result.status) || 0) + 1);
-        if (result.status === 201 && result.body.ok === true) accepted++;
+        if (result.status === 201 && result.body.ok === true) {
+          accepted++;
+          acknowledged.set(learner.id, result.body);
+        }
       }
     }));
   } finally {
@@ -145,9 +152,32 @@ async function benchmark(pool, base, learnerCount, concurrency) {
         WHERE sync_status='ACCEPTED') - (SELECT count(DISTINCT (school_id,student_id,period_id,school_date))::int
         FROM attendance_events JOIN target USING(school_id) WHERE sync_status='ACCEPTED') AS duplicates`,
   [schools.map(school => school.schoolId)])).rows[0];
+  const committed = (await pool.query(`SELECT c.school_id, c.student_id, c.session_id,
+      e.period_id, to_char(e.school_date,'YYYY-MM-DD') AS school_date,
+      c.attendance_status, c.checked_in_at, e.occurred_at_device, e.late
+    FROM class_qr_checkins c JOIN attendance_events e
+      ON e.school_id=c.school_id AND e.student_id=c.student_id
+      AND e.metadata->>'sessionId'=c.session_id::text
+    WHERE c.school_id=ANY($1::uuid[]) AND e.sync_status='ACCEPTED'`,
+  [schools.map(school => school.schoolId)])).rows;
+  const expectedRecords = new Map(learners.map(learner => [learner.id, learner]));
+  assert.equal(committed.length, learnerCount, 'Every expected learner has a linked check-in and event');
+  for (const row of committed) {
+    const learner = expectedRecords.get(row.student_id);
+    assert.ok(learner, 'No unexpected learner can receive a capacity-test event');
+    const ack = acknowledged.get(row.student_id);
+    assert.ok(ack, 'A committed learner must have its own successful acknowledgement');
+    assert.deepEqual([row.school_id, row.session_id, row.period_id, row.school_date, row.attendance_status],
+      [learner.schoolId, learner.classroom.sessionId, learner.classroom.periodId, schoolDate, ack.status]);
+    assert.equal(row.checked_in_at.toISOString(), ack.checkedInAt);
+    assert.equal(row.occurred_at_device.toISOString(), ack.checkedInAt);
+    assert.equal(row.late, ack.status === 'LATE');
+    expectedRecords.delete(row.student_id);
+  }
+  assert.equal(expectedRecords.size, 0, 'No expected learner attribution is missing');
   console.log(JSON.stringify({
     learners: learnerCount, schools: schools.length, concurrency, poolMax: pool.options.max,
-    accepted, statuses: Object.fromEntries(statuses),
+    accepted, identityMatched: committed.length, statuses: Object.fromEntries(statuses),
     latencyMs: beforeReplay, dbRoundTripMs: probeMs.length ? percentiles(probeMs) : null,
     elapsedSeconds: Number((elapsed / 1000).toFixed(2)), requestsPerSecond: Math.round(learnerCount * 1000 / elapsed),
     peakPoolBusy, peakPoolWaiting, peakRssMiB: Math.round(peakRss / 1048576),
@@ -156,6 +186,9 @@ async function benchmark(pool, base, learnerCount, concurrency) {
   assert.equal(counts.checkins, accepted, 'Every acknowledged check-in has one committed row');
   assert.equal(counts.events, accepted, 'Every acknowledged check-in has one accepted attendance event');
   assert.equal(counts.duplicates, 0, 'No duplicate accepted attendance exists');
+  assert.equal(accepted, learnerCount, 'Every valid synthetic learner scan must be acknowledged');
+  if (maxP95Ms) assert.ok(beforeReplay.p95 <= maxP95Ms,
+    `Arrival p95 was ${beforeReplay.p95} ms for ${learnerCount} learners; budget is ${maxP95Ms} ms`);
 }
 
 async function main() {

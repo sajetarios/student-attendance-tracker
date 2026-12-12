@@ -3,8 +3,11 @@ name: AttendiGo production assurance candidate
 on:
   push:
     branches:
-      - release/production-assurance-20261209
-      - release/enterprise-readiness-20261210
+      - 'release/**'
+      - fix/render-login-landing
+  pull_request:
+    branches: [fix/render-login-landing]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -44,3 +47,24 @@ jobs:
     uses: ./.github/workflows/ai-configuration-center.yml
   quickplay:
     uses: ./.github/workflows/quickplay-full-e2e.yml
+  attendance-capacity:
+    uses: ./.github/workflows/attendance-capacity.yml
+  release-gate:
+    name: Production release gate
+    if: always()
+    runs-on: ubuntu-latest
+    needs: [node-regression, dependencies, browser, migrations-and-lunch, hardening, class-qr, leave, gate-ob-dtr, missing-scans, lunch-security, department-head, principal, school-memoranda, sf1, ai-configuration, quickplay, attendance-capacity]
+    steps:
+      - name: Require every regression and capacity gate to succeed
+        env:
+          GATE_RESULTS: ${{ toJSON(needs) }}
+        run: |
+          node - <<'NODE'
+          const results = JSON.parse(process.env.GATE_RESULTS);
+          const failed = Object.entries(results).filter(([, gate]) => gate.result !== 'success');
+          if (failed.length) {
+            console.error('Release blocked:', failed.map(([name, gate]) => `${name}: ${gate.result}`).join(', '));
+            process.exit(1);
+          }
+          console.log('All exact-revision regression and capacity gates passed.');
+          NODE
