@@ -133,7 +133,7 @@ function createAuthMiddleware(pool) {
   ), touched AS (
     UPDATE user_sessions s SET last_seen_at=NOW() FROM due WHERE s.session_id=due.session_id
   )
-  SELECT * FROM authorized`, { maxSize: 128, delayMs: 9, maxInFlight: 2, maxPending: 2048 });
+  SELECT * FROM authorized`, { maxSize: 256, delayMs: 4, maxInFlight: 2, maxPending: 2048 });
   const touchSchoolSession = sessionActivity('user_sessions');
   const touchStudentSession = sessionActivity('student_sessions');
   const staffBrowserToken=req=>{const item=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-attendigo-staff='));return item?item.slice('__Host-attendigo-staff='.length):'';};
