@@ -163,3 +163,14 @@
   37% { opacity: .78; transform: translate(2px, 4px) rotate(9deg) scale(.93); }
   52% { opacity: 1; transform: rotate(9deg) scale(1.04); }
 }
+
+@media screen and (forced-colors: none) {
+  body.login-page:not(.dark-mode) .login-shell .login-panel {
+    border-radius: 20px;
+    box-shadow: inset 0 1px 1px rgba(255,255,255,.6),0 8px 24px rgba(14,55,105,.1);
+  }
+  html:not([data-theme=dark],[data-ui-theme=dark]) body.login-page:not(.dark-mode) .login-panel {
+    background: linear-gradient(135deg,rgba(255,255,255,.97),rgba(235,248,255,.94)) !important;
+  }
+  body.login-page .login-panel .login-ui-icon { width: 17px; height: 17px; flex-shrink: 0; }
+}

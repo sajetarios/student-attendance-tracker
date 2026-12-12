@@ -2,6 +2,8 @@
 /* One local stroke-icon vocabulary; no external font or CDN dependency. */
 (function () {
   const paths = {
+    inbox:'<path d="M3 13l4-9h10l4 9v7H3zM3 13h5l2 3h4l2-3h5"/>',
+    back:'<path d="M20 12H4m7-7-7 7 7 7"/>',
     'id-card':'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M14 10h4m-4 4h4M6 16h6"/>',
     'user-cog':'<circle cx="10" cy="8" r="3"/><path d="M4 20v-2a6 6 0 0 1 10-4.5M18 15.5l.8 1.1 1.4.3-.5 1.4.5 1.4-1.4.3-.8 1.1-1.2-.9-1.4.2-.2-1.5-1-1 1-1 .2-1.5 1.4.2Z"/>',
     'book-user':'<path d="M12 6C9 4 6 4 3 5v14c4-1 7 0 9 2 2-2 5-3 9-2V5c-3-1-6-1-9 1Zm0 0v15"/><path d="M7 10h2m-2 4h2m6-4h2m-2 4h2"/>',
@@ -55,7 +57,7 @@
   };
   const aliases = { 'layout-dashboard': 'grid', 'shield-check': 'shield' };
   function html(name) { return '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+(paths[aliases[name] || name] || paths.grid)+'</svg>'; }
-  const controls={refreshDashboard:'refresh',refreshButton:'refresh',logoutButton:'logout',platformRefreshButton:'refresh',studentRefresh:'refresh',studentLogout:'logout',showScheduleForm:'plus',scheduleAdjustmentShortcut:'swap',scheduleSettingsShortcut:'settings',saveScheduleButton:'check',backButton:'swap',saveScheduleAdjustment:'check'};
+  const controls={refreshDashboard:'refresh',refreshButton:'refresh',logoutButton:'logout',platformRefreshButton:'refresh',studentRefresh:'refresh',studentLogout:'logout',showScheduleForm:'plus',scheduleAdjustmentShortcut:'swap',scheduleSettingsShortcut:'settings',saveScheduleButton:'check',backButton:'back',saveScheduleAdjustment:'check'};
   const defaultNav={dashboardNav:'grid',studentsNav:'graduation',studentAccountsNav:'id-card',adminStudentAccountsNav:'id-card',teachersNav:'users',parentsNav:'users',requestsApprovalsNav:'clipboard-check',guardianApprovalsNav:'shield',classAttendanceNav:'clipboard-check',sf2Nav:'file-chart',plannerNav:'calendar',schedulesNav:'calendar',academicAdminNav:'book',cloudSyncNav:'swap',smsNav:'mail',schoolBrandingNav:'school'};
   const defaultViews={dashboard:'grid',students:'graduation',studentAccounts:'id-card',teachers:'users',parents:'users',
     classAttendance:'clipboard-check',sf2:'file-chart',schedules:'calendar',planner:'calendar',cloudSync:'swap',
@@ -76,7 +78,7 @@
     teacherLunchQr: 'scan', myGateAttendance: 'clock', officialBusiness: 'briefcase',
     sf2: 'file-chart', planner: 'calendar', ecr: 'book-user', classroomToolkit: 'briefcase',
     schedules: 'calendar', cloudSync: 'swap', schoolBranding: 'school',
-    classQrMonitor: 'clipboard-check', offlineScanReviews: 'scan', sf9: 'file-chart'
+    classQrMonitor: 'scan', offlineScanReviews: 'scan', sf9: 'file-chart'
   };
   const groups = {
     users: 'users', people: 'graduation', academics: 'book', personalAttendance: 'clock',
@@ -98,7 +100,8 @@
       const name = glyph?.dataset.uiIcon || (admin
         ? staff[item.dataset.staffSection] || nav[item.id] || views[item.dataset.view] || groups[item.dataset.navGroup]
         : defaultStaff[item.id] || defaultStaff[item.dataset.staffSection] || defaultNav[item.id] ||
-          defaultViews[item.dataset.view] || defaultGroups[item.dataset.navGroup]);
+          defaultViews[item.dataset.view] || defaultGroups[item.dataset.navGroup] ||
+          nav[item.id] || views[item.dataset.view] || groups[item.dataset.navGroup]);
       setIcon(glyph, name);
     });
     document.querySelectorAll('.admin-dashboard-action[data-admin-go]').forEach(button=>{
@@ -115,7 +118,19 @@
       const arrow=button.querySelector(':scope > b');
       if(arrow&&!arrow.querySelector('.ui-icon'))arrow.innerHTML=html('chevron');
     });
-    document.querySelectorAll('[data-ui-icon]').forEach(el => setIcon(el, el.dataset.uiIcon));
+    document.querySelectorAll('[data-ui-icon]').forEach(el => {
+      let name = el.dataset.uiIcon;
+      if (el.closest('.admin-workspace-shortcuts')) {
+        if (name === 'users') name = 'id-card';
+        if (name === 'book') name = 'clipboard-check';
+      } else if (el.classList.contains('admin-operations-icon')) {
+        const row = el.closest('.admin-operations-item');
+        if (row?.querySelector('#adminPendingCount')) name = 'book-user';
+        if (row?.querySelector('#adminUnassignedCount')) name = 'user';
+        if (row?.querySelector('#adminOverviewRequests')) name = 'inbox';
+      }
+      setIcon(el, name);
+    });
     for(const [id,name] of Object.entries(controls)){
       const el=document.getElementById(id);if(!el)continue;
       if(name==='refresh'){
@@ -131,6 +146,24 @@
     }
   }
   window.DashboardIcons={html,render};
-  function init(){const style=document.createElement('style');style.textContent='#refreshButton::before,#refreshButton::after,#platformRefreshButton::before,#platformRefreshButton::after,#studentRefresh::before,#studentRefresh::after,#refreshDashboard::before,#refreshDashboard::after{content:none!important;display:none!important}';document.head.append(style);render();new MutationObserver(render).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['data-ui-icon','data-attendigo-role']});}
+  function installGlassPaint() {
+    if (!document.getElementById('ag-glass-edge')) {
+      document.body.insertAdjacentHTML('beforeend', `
+        <svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;pointer-events:none">
+          <defs>
+            <linearGradient id="ag-glass-edge" gradientUnits="userSpaceOnUse" x1="3" y1="1" x2="19" y2="23">
+              <stop stop-color="#143ca9"/><stop offset=".28" stop-color="#1678eb"/>
+              <stop offset=".44" stop-color="#0861c6"/><stop offset=".76" stop-color="#008f9e"/>
+              <stop offset="1" stop-color="#0749a4"/>
+            </linearGradient>
+            <linearGradient id="ag-glass-tint" x2=".25" y2="1">
+              <stop stop-color="#fff" stop-opacity=".9"/><stop offset=".45" stop-color="#73cdff" stop-opacity=".28"/>
+              <stop offset="1" stop-color="#24dad0" stop-opacity=".4"/>
+            </linearGradient>
+          </defs>
+        </svg>`);
+    }
+  }
+  function init(){installGlassPaint();const style=document.createElement('style');style.textContent='#refreshButton::before,#refreshButton::after,#platformRefreshButton::before,#platformRefreshButton::after,#studentRefresh::before,#studentRefresh::after,#refreshDashboard::before,#refreshDashboard::after{content:none!important;display:none!important}';document.head.append(style);render();new MutationObserver(render).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['data-ui-icon','data-attendigo-role']});}
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
