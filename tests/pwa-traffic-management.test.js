@@ -100,7 +100,7 @@ test('all seven role entrypoints and offline recovery shells use canonical curre
   "assets/attendigo-apple-touch-icon.png": "3",
   "attendigo-brand-refresh.css": "5",
   "attendigo-signature.css": "15",
-  "photo-editor.js": "11",
+  "photo-editor.js": "12",
   "student-qr-scanner.js": "9",
   "student-qr-offline.js": "6",
   "student-qr-offline-page.js": "6",

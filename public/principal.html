@@ -12,7 +12,8 @@
 try { const preference = localStorage.getItem('attendigo.principal.theme'); document.documentElement.dataset.theme = ['dark','light','system'].includes(preference) ? preference : 'light'; }
 catch (_) { document.documentElement.dataset.theme = 'light'; }
 </script>
-<link rel="stylesheet" href="/principal-dashboard.css?v=26">
+<link rel="stylesheet" href="/principal-dashboard.css?v=27">
+<link rel="stylesheet" href="/photo-editor.css?v=2">
 <link rel="stylesheet" href="/attendance-sync-center.css?v=5">
 <script src="/locator-slip-ui.js?v=5" defer></script>
 <link rel="stylesheet" href="/leave-approval-inbox.css?v=3">
@@ -152,6 +153,9 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
     </div>
     <div class="badge-guide"><h3>At the gate</h3>
      <ol><li>Show your badge to the Gatekeeper.</li><li>The Gatekeeper scans the code and verifies your staff photo.</li></ol>
+     <p>Submit your photo for School Admin approval. Once approved, select Show my QR badge.</p>
+     <div id="principalBadgePhoto" hidden></div>
+     <p id="principalBadgeOffline" role="status" hidden>Connect to the school server to manage your photo or show your QR badge.</p>
      <button type="button" class="quiet-button" data-jump="personal">View my attendance</button>
     </div>
    </div>
@@ -595,7 +599,8 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <script src="/offline-inline.js?v=5" defer></script>
 <script src="/offline-attendance.js?v=8" defer></script>
 <script src="/attendance-sync-center.js?v=6" defer></script>
-<script src="/principal-dashboard.js?v=48" defer></script>
+<script src="/photo-editor.js?v=12" defer></script>
+<script src="/principal-dashboard.js?v=49" defer></script>
 <script defer src="/school-memo-banner.js?v=14"></script>
 </body>
 </html>

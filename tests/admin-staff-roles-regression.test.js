@@ -61,5 +61,5 @@ test('Gatekeeper photo verifies School Admin while keeping the four-slot DTR sep
   assert.match(dtr, /role IN \('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL'\)/);
   assert.match(dtr, /INSERT INTO staff_attendance_events/);
   assert.match(dtr, /ON CONFLICT DO NOTHING/);
-  assert.match(photos, /WHERE school_id=\$1 AND user_id=\$2 AND role IN \('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN'\)/);
+  assert.match(photos, /WHERE school_id=\$1 AND user_id=\$2 AND role IN \('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL'\)/);
 });
