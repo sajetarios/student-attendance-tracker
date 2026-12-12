@@ -41,7 +41,7 @@
    const host=document.querySelector('[data-submenu="'+target+'"]');
    if(!host)return;
    const button=document.createElement('button');button.type='button';button.className='nav-item';button.id=id;
-   button.innerHTML='<span class="nav-icon" aria-hidden="true">◷</span><span class="nav-label">'+esc(label)+'</span>';
+   button.innerHTML='<span class="nav-icon" data-ui-icon="'+(view==='policy'?'settings':'scan-alert')+'" aria-hidden="true"></span><span class="nav-label">'+esc(label)+'</span>';
    button.title=label;
    button.addEventListener('click',()=>{const backdrop=$('sidebarBackdrop');if(backdrop?.classList.contains('visible'))backdrop.click();void open(view);});
    host.append(button);host.closest('.nav-group')?.removeAttribute('hidden');

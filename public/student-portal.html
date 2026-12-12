@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="/dashboard-night.css?v=1">
   <link rel="stylesheet" href="/dashboard-polish.css?v=2">
   <link rel="stylesheet" href="/photo-editor.css?v=2">
-  <script src="/dashboard-icons.js?v=13"></script>
+  <script src="/dashboard-icons.js?v=14"></script>
   <script src="/dashboard-appearance.js?v=3"></script>
   <link rel="icon" type="image/png" href="/assets/attendigo-favicon.png?v=3">
   <link rel="apple-touch-icon" href="/assets/attendigo-apple-touch-icon.png?v=3">
@@ -52,7 +52,7 @@
 <link rel="stylesheet" href="/attendigo-help.css?v=9">
 <link rel="stylesheet" href="/attendigo-portal-layout.css?v=4">
 <script src="/attendigo-insights.js?v=2" defer></script>
-<link rel="stylesheet" href="/attendigo-revamp.css?v=9">
+<link rel="stylesheet" href="/attendigo-revamp.css?v=10">
 </head>
 <body class="portal-page student-portal-body">
   <a class="ax-skip-link" href="#studentWelcome">Skip to main content</a>
@@ -275,7 +275,7 @@
       <article class="student-summary-item" data-metric="class">
         <div class="student-summary-top">
           <span>Class attendance</span>
-          <span class="student-summary-icon" aria-hidden="true">
+          <span class="student-summary-icon" data-ui-icon="book" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
           </span>
         </div>
@@ -287,7 +287,7 @@
       <article class="student-summary-item" data-metric="late">
         <div class="student-summary-top">
           <span>Late arrivals</span>
-          <span class="student-summary-icon" aria-hidden="true">
+          <span class="student-summary-icon" data-ui-icon="clock" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
           </span>
         </div>
@@ -298,8 +298,8 @@
 
       <article class="student-summary-item" data-metric="gate">
         <div class="student-summary-top">
-          <span>Gate attendance</span>
-          <span class="student-summary-icon" aria-hidden="true">
+          <span>Gate movements</span>
+          <span class="student-summary-icon" data-ui-icon="gate-entry" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16"/><path d="M2 21h20M9 9h6M9 13h6"/></svg>
           </span>
         </div>
@@ -311,7 +311,7 @@
       <article class="student-summary-item" data-metric="total">
         <div class="student-summary-top">
           <span>Accepted records</span>
-          <span class="student-summary-icon" aria-hidden="true">
+          <span class="student-summary-icon" data-ui-icon="clipboard-check" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>
           </span>
         </div>
@@ -323,7 +323,7 @@
       <article class="student-summary-item is-pending" id="studentPendingSummaryCard" data-metric="pending" hidden>
         <div class="student-summary-top">
           <span>Pending sync</span>
-          <span class="student-summary-icon" aria-hidden="true">
+          <span class="student-summary-icon" data-ui-icon="swap" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
           </span>
         </div>

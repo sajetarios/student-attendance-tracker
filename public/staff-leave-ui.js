@@ -34,7 +34,7 @@
   if(!['TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN'].includes(user?.role))return;
   const button=document.createElement('button');button.id='staffLeaveNav';button.type='button';
   button.className='nav-item';button.title=user.role==='SCHOOL_ADMIN'?'View leave records, personal applications and documented SDO decisions':'Prepare leave requests and print CSC Form No. 6';
-  button.innerHTML='<span class="nav-icon" aria-hidden="true">▣</span><span class="nav-label">'+(user.role==='SCHOOL_ADMIN'?'Leave Records':'Leave Requests')+'</span>';
+  button.innerHTML='<span class="nav-icon" data-ui-icon="calendar" aria-hidden="true"></span><span class="nav-label">'+(user.role==='SCHOOL_ADMIN'?'Leave Records':'Leave Requests')+'</span>';
   // A personal leave request is distinct from an authorized review queue.
   // This only moves the existing UI; staff-leave routes still enforce every
   // approval decision and school/department boundary on the server.
@@ -50,7 +50,7 @@
    reviewerNav.id='staffLeaveReviewNav';
    reviewerNav.className='nav-item';
    reviewerNav.title='Review leave requests within your authorized scope';
-   reviewerNav.innerHTML='<span class="nav-icon" aria-hidden="true">✓</span><span class="nav-label">Leave Approvals</span>';
+   reviewerNav.innerHTML='<span class="nav-icon" data-ui-icon="calendar-check" aria-hidden="true"></span><span class="nav-label">Leave Approvals</span>';
    const approvals=document.querySelector('[data-submenu="operations"]');
    if(approvals){
     approvals.append(reviewerNav);

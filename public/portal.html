@@ -256,7 +256,7 @@
   <link rel="stylesheet" href="/department-dashboard-v2.css?v=2">
   <link rel="stylesheet" href="/teacher-dashboard.css?v=1">
   <link rel="stylesheet" href="/photo-editor.css?v=2">
-  <script src="/dashboard-icons.js?v=13"></script>
+  <script src="/dashboard-icons.js?v=14"></script>
   <script src="/dashboard-appearance.js?v=3"></script>
   <link rel="stylesheet" href="/guardian-ui.css?v=4">
 <link rel="icon" type="image/png" href="/assets/attendigo-favicon.png?v=3">
@@ -817,7 +817,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
 <script src="/attendigo-insights.js?v=2" defer></script>
 <script src="/attendigo-workspace-navigation.js?v=3" defer></script>
 <script defer src="/attendigo-module-layout.js?v=4"></script>
-<link rel="stylesheet" href="/attendigo-revamp.css?v=9">
+<link rel="stylesheet" href="/attendigo-revamp.css?v=10">
 <link rel="stylesheet" href="/department-workspaces.css?v=1" media="screen">
 </head>
 <body class="portal-page">
@@ -832,68 +832,68 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
       </div>
       <div class="sidebar-section-label" id="axStaffNavigationLabel">WORKSPACE</div>
       <nav class="side-nav" aria-label="Main navigation">
-        <a class="nav-item active" id="dashboardNav" data-view="dashboard" title="Dashboard" href="/portal.html?view=dashboard"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg></span><span class="nav-label">Dashboard</span></a>
+        <a class="nav-item active" id="dashboardNav" data-view="dashboard" title="Dashboard" href="/portal.html?view=dashboard"><span class="nav-icon" data-ui-icon="grid" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg></span><span class="nav-label">Dashboard</span></a>
         <div class="nav-group" id="studentRecordsNavGroup">
-<button class="nav-group-toggle" type="button" data-nav-group="people" aria-expanded="true" aria-controls="peopleNavChildren" title="Expand or collapse learner navigation"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V20M9 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM16 4.2a4 4 0 0 1 0 7.6M18 14.5a4 4 0 0 1 4 4V20"/></svg></span><span class="nav-label" id="peopleGroupLabel">Student Records</span><span class="nav-chevron">⌄</span></button>
+<button class="nav-group-toggle" type="button" data-nav-group="people" aria-expanded="true" aria-controls="peopleNavChildren" title="Expand or collapse learner navigation"><span class="nav-icon" data-ui-icon="graduation" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 20v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V20M9 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM16 4.2a4 4 0 0 1 0 7.6M18 14.5a4 4 0 0 1 4 4V20"/></svg></span><span class="nav-label" id="peopleGroupLabel">Student Records</span><span class="nav-chevron">⌄</span></button>
           <div class="nav-submenu" id="peopleNavChildren" data-submenu="people">
-<a class="nav-item" id="studentsNav" data-view="students" title="Students" href="/portal.html?view=students"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5 12 4l9 4.5-9 4.5-9-4.5Z"/><path d="M6 10.5V16c3.5 3 8.5 3 12 0v-5.5M21 9v6"/></svg></span><span class="nav-label">Students</span></a>
-<a class="nav-item" id="studentAccountsNav" data-view="studentAccounts" title="Student Accounts" hidden href="/portal.html?view=studentAccounts"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M14 10h3M14 14h3M7 16h4"/></svg></span><span class="nav-label">Student Accounts</span></a>
-<a class="nav-item" data-view="teachers" id="teachersNav" hidden title="Staff & Users" href="/portal.html?view=teachers"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M17 4a4 4 0 0 1 0 7.8M19 14a5 5 0 0 1 3 4.5V21"/></svg></span><span class="nav-label">Staff & Users</span></a>
+<a class="nav-item" id="studentsNav" data-view="students" title="Students" href="/portal.html?view=students"><span class="nav-icon" data-ui-icon="graduation" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.5 12 4l9 4.5-9 4.5-9-4.5Z"/><path d="M6 10.5V16c3.5 3 8.5 3 12 0v-5.5M21 9v6"/></svg></span><span class="nav-label">Students</span></a>
+<a class="nav-item" id="studentAccountsNav" data-view="studentAccounts" title="Student Accounts" hidden href="/portal.html?view=studentAccounts"><span class="nav-icon" data-ui-icon="id-card" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="3"/><circle cx="9" cy="11" r="2"/><path d="M14 10h3M14 14h3M7 16h4"/></svg></span><span class="nav-label">Student Accounts</span></a>
+<a class="nav-item" data-view="teachers" id="teachersNav" hidden title="Staff & Users" href="/portal.html?view=teachers"><span class="nav-icon" data-ui-icon="users" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M17 4a4 4 0 0 1 0 7.8M19 14a5 5 0 0 1 3 4.5V21"/></svg></span><span class="nav-label">Staff & Users</span></a>
           </div>
         </div>
         <div class="nav-group staff-nav-wrapper user-management-group" id="staffNavWrapper" hidden>
-          <button class="nav-group-toggle" type="button" id="staffNavToggle" data-nav-group="users" aria-expanded="true" aria-controls="staffNavChildren"><span class="nav-icon">♙</span><span class="nav-label">User Management</span><span class="nav-chevron" aria-hidden="true">⌄</span></button>
+          <button class="nav-group-toggle" type="button" id="staffNavToggle" data-nav-group="users" aria-expanded="true" aria-controls="staffNavChildren"><span class="nav-icon" data-ui-icon="users" aria-hidden="true"></span><span class="nav-label">User Management</span><span class="nav-chevron" aria-hidden="true">⌄</span></button>
           <div class="nav-submenu staff-nav-children user-management-children" id="staffNavChildren" data-submenu="users">
-            <a class="nav-item staff-nav-child" data-staff-section="directory" href="/portal.html?view=teachers&amp;section=directory"><span class="nav-icon">▣</span><span class="nav-label">All User Accounts</span></a>
-            <a class="nav-item staff-nav-child" data-staff-section="accounts" href="/portal.html?view=teachers&amp;section=accounts"><span class="nav-icon">♧</span><span class="nav-label">Teachers &amp; Staff</span></a>
-            <a class="nav-item staff-nav-child" id="adminStudentAccountsNav" data-view="studentAccounts" hidden title="Manage student portal accounts" href="/portal.html?view=studentAccounts"><span class="nav-icon">▣</span><span class="nav-label">Student Accounts</span></a>
-<a class="nav-item staff-nav-child" id="parentsNav" data-view="parents" hidden title="Manage parent accounts and student links" href="/portal.html?view=parents"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3.5"/><circle cx="18" cy="9" r="2.5"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M16 16a5 5 0 0 1 6 5"/></svg></span><span class="nav-label">Parents & Guardians</span></a>
-            <a class="nav-item staff-nav-child" data-staff-section="permissions" href="/portal.html?view=teachers&amp;section=permissions"><span class="nav-icon">◇</span><span class="nav-label">Account Access</span></a>
-            <a class="nav-item staff-nav-child" data-staff-section="departments" href="/portal.html?view=teachers&amp;section=departments"><span class="nav-icon">▦</span><span class="nav-label">Departments</span></a>
+            <a class="nav-item staff-nav-child" data-staff-section="directory" href="/portal.html?view=teachers&amp;section=directory"><span class="nav-icon" data-ui-icon="id-card" aria-hidden="true"></span><span class="nav-label">All User Accounts</span></a>
+            <a class="nav-item staff-nav-child" data-staff-section="accounts" href="/portal.html?view=teachers&amp;section=accounts"><span class="nav-icon" data-ui-icon="users" aria-hidden="true"></span><span class="nav-label">Teachers &amp; Staff</span></a>
+            <a class="nav-item staff-nav-child" id="adminStudentAccountsNav" data-view="studentAccounts" hidden title="Manage student portal accounts" href="/portal.html?view=studentAccounts"><span class="nav-icon" data-ui-icon="id-card" aria-hidden="true"></span><span class="nav-label">Student Accounts</span></a>
+<a class="nav-item staff-nav-child" id="parentsNav" data-view="parents" hidden title="Manage parent accounts and student links" href="/portal.html?view=parents"><span class="nav-icon" data-ui-icon="users" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3.5"/><circle cx="18" cy="9" r="2.5"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M16 16a5 5 0 0 1 6 5"/></svg></span><span class="nav-label">Parents & Guardians</span></a>
+            <a class="nav-item staff-nav-child" data-staff-section="permissions" href="/portal.html?view=teachers&amp;section=permissions"><span class="nav-icon" data-ui-icon="shield" aria-hidden="true"></span><span class="nav-label">Account Access</span></a>
+            <a class="nav-item staff-nav-child" data-staff-section="departments" href="/portal.html?view=teachers&amp;section=departments"><span class="nav-icon" data-ui-icon="building" aria-hidden="true"></span><span class="nav-label">Departments</span></a>
           </div>
         </div>
-<button class="nav-item" id="guardianApprovalsNav" type="button" hidden title="Review guardian change requests"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4Z"/><path d="m9 12 2 2 4-4"/></svg></span><span class="nav-label">Guardian Approvals</span><span class="request-side-count" id="guardianNavBadge" hidden>0</span></button>
-        <a class="nav-item" id="academicAdminNav" hidden title="Manage school years and SF2 enrollment" href="/portal.html?view=academic"><span class="nav-icon">▤</span><span class="nav-label">School Years & Enrollment</span></a>
+<button class="nav-item" id="guardianApprovalsNav" type="button" hidden title="Review guardian change requests"><span class="nav-icon" data-ui-icon="shield" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4Z"/><path d="m9 12 2 2 4-4"/></svg></span><span class="nav-label">Guardian Approvals</span><span class="request-side-count" id="guardianNavBadge" hidden>0</span></button>
+        <a class="nav-item" id="academicAdminNav" hidden title="Manage school years and SF2 enrollment" href="/portal.html?view=academic"><span class="nav-icon" data-ui-icon="book" aria-hidden="true"></span><span class="nav-label">School Years & Enrollment</span></a>
         <div class="nav-group" id="personalAttendanceNavGroup" hidden>
-          <button class="nav-group-toggle" type="button" data-nav-group="personalAttendance" aria-expanded="true" aria-controls="personalAttendanceNavChildren" title="Expand or collapse personal attendance navigation"><span class="nav-icon" aria-hidden="true">◷</span><span class="nav-label">My Attendance</span><span class="nav-chevron" aria-hidden="true">⌄</span></button>
+          <button class="nav-group-toggle" type="button" data-nav-group="personalAttendance" aria-expanded="true" aria-controls="personalAttendanceNavChildren" title="Expand or collapse personal attendance navigation"><span class="nav-icon" data-ui-icon="timecard" aria-hidden="true"></span><span class="nav-label">My Attendance</span><span class="nav-chevron" aria-hidden="true">⌄</span></button>
           <div class="nav-submenu" id="personalAttendanceNavChildren" data-submenu="personalAttendance"></div>
         </div>
         <div class="nav-group">
-          <button class="nav-group-toggle" type="button" data-nav-group="academics" aria-expanded="true" aria-controls="academicNavChildren" title="Expand or collapse academic navigation"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4zM8 7h8M8 11h8M8 15h5"/></svg></span><span class="nav-label" id="academicsGroupLabel">Academics</span><span class="nav-chevron">⌄</span></button>
+          <button class="nav-group-toggle" type="button" data-nav-group="academics" aria-expanded="true" aria-controls="academicNavChildren" title="Expand or collapse academic navigation"><span class="nav-icon" data-ui-icon="book" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4zM8 7h8M8 11h8M8 15h5"/></svg></span><span class="nav-label" id="academicsGroupLabel">Academics</span><span class="nav-chevron">⌄</span></button>
           <div class="nav-submenu" id="academicNavChildren" data-submenu="academics">
-            <a class="nav-item" id="classAttendanceNav" data-view="classAttendance" title="Class attendance" hidden href="/portal.html?view=classAttendance"><span class="nav-icon">▤</span><span class="nav-label">Class attendance</span></a>
-            <a class="nav-item" id="lunchQrAdminNav" data-view="lunchQrAdmin" title="Lunch QR management" hidden href="/portal.html?view=lunchQrAdmin"><span class="nav-icon">▦</span><span class="nav-label">Lunch QR management</span></a>
-            <a class="nav-item" id="form48ReportsNav" data-view="form48Reports" title="Form 48 DTR reports" hidden href="/portal.html?view=form48Reports"><span class="nav-icon">▤</span><span class="nav-label">Form 48 DTR reports</span></a>
-            <a class="nav-item" id="teacherLunchQrNav" data-view="teacherLunchQr" title="My lunch QR" hidden href="/portal.html?view=teacherLunchQr"><span class="nav-icon">▣</span><span class="nav-label">My lunch QR</span></a>
-            <a class="nav-item" id="myGateAttendanceNav" data-view="myGateAttendance" title="Gate Attendance & DTR" hidden href="/portal.html?view=myGateAttendance"><span class="nav-icon">◷</span><span class="nav-label">Gate Attendance &amp; DTR</span></a>
-            <a class="nav-item" id="officialBusinessNav" data-view="officialBusiness" title="Official Business requests" hidden href="/portal.html?view=officialBusiness"><span class="nav-icon">▣</span><span class="nav-label">Official Business</span></a>
-            <a class="nav-item" id="sf2Nav" data-view="sf2" title="SF2 Preparation &amp; Subject Attendance" href="/portal.html?view=sf2"><span class="nav-icon">▦</span><span class="nav-label">SF2 Preparation &amp; Subject Attendance</span></a>
-            <a class="nav-item" id="plannerNav" data-view="planner" title="Planner" hidden href="/portal.html?view=planner"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6M17 2v6M3 10h18M8 15h3m4 0h2m-9 3h3"/></svg></span><span class="nav-label">Planner</span></a>
-            <a class="nav-item" id="ecrNav" data-view="ecr" href="/portal.html?view=ecr" title="Electronic Class Record" hidden><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12M3 15h18"/></svg></span><span class="nav-label">Electronic Class Record</span></a>
-            <a class="nav-item" id="classroomToolkitNav" data-view="classroomToolkit" title="Classroom Toolkit" hidden href="/portal.html?view=classroomToolkit"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="3"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M9 10v4M15 10v4"/></svg></span><span class="nav-label">Classroom Toolkit</span></a>
-            <a class="nav-item" id="schedulesNav" data-view="schedules" title="Class schedules" href="/portal.html?view=schedules"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 9h18M7 13h3M7 17h6"/></svg></span><span class="nav-label">Class Schedules</span></a>
+            <a class="nav-item" id="classAttendanceNav" data-view="classAttendance" title="Class attendance" hidden href="/portal.html?view=classAttendance"><span class="nav-icon" data-ui-icon="clipboard-check" aria-hidden="true"></span><span class="nav-label">Class attendance</span></a>
+            <a class="nav-item" id="lunchQrAdminNav" data-view="lunchQrAdmin" title="Lunch QR management" hidden href="/portal.html?view=lunchQrAdmin"><span class="nav-icon" data-ui-icon="qr-code" aria-hidden="true"></span><span class="nav-label">Lunch QR management</span></a>
+            <a class="nav-item" id="form48ReportsNav" data-view="form48Reports" title="Form 48 DTR reports" hidden href="/portal.html?view=form48Reports"><span class="nav-icon" data-ui-icon="timecard" aria-hidden="true"></span><span class="nav-label">Form 48 DTR reports</span></a>
+            <a class="nav-item" id="teacherLunchQrNav" data-view="teacherLunchQr" title="My lunch QR" hidden href="/portal.html?view=teacherLunchQr"><span class="nav-icon" data-ui-icon="qr-code" aria-hidden="true"></span><span class="nav-label">My lunch QR</span></a>
+            <a class="nav-item" id="myGateAttendanceNav" data-view="myGateAttendance" title="Gate Attendance & DTR" hidden href="/portal.html?view=myGateAttendance"><span class="nav-icon" data-ui-icon="timecard" aria-hidden="true"></span><span class="nav-label">Gate Attendance &amp; DTR</span></a>
+            <a class="nav-item" id="officialBusinessNav" data-view="officialBusiness" title="Official Business requests" hidden href="/portal.html?view=officialBusiness"><span class="nav-icon" data-ui-icon="briefcase" aria-hidden="true"></span><span class="nav-label">Official Business</span></a>
+            <a class="nav-item" id="sf2Nav" data-view="sf2" title="SF2 Preparation &amp; Subject Attendance" href="/portal.html?view=sf2"><span class="nav-icon" data-ui-icon="attendance-register" aria-hidden="true"></span><span class="nav-label">SF2 Preparation &amp; Subject Attendance</span></a>
+            <a class="nav-item" id="plannerNav" data-view="planner" title="Planner" hidden href="/portal.html?view=planner"><span class="nav-icon" data-ui-icon="calendar" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6M17 2v6M3 10h18M8 15h3m4 0h2m-9 3h3"/></svg></span><span class="nav-label">Planner</span></a>
+            <a class="nav-item" id="ecrNav" data-view="ecr" href="/portal.html?view=ecr" title="Electronic Class Record" hidden><span class="nav-icon" data-ui-icon="book-user" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 9v12M3 15h18"/></svg></span><span class="nav-label">Electronic Class Record</span></a>
+            <a class="nav-item" id="classroomToolkitNav" data-view="classroomToolkit" title="Classroom Toolkit" hidden href="/portal.html?view=classroomToolkit"><span class="nav-icon" data-ui-icon="briefcase" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="14" rx="3"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M9 10v4M15 10v4"/></svg></span><span class="nav-label">Classroom Toolkit</span></a>
+            <a class="nav-item" id="schedulesNav" data-view="schedules" title="Class schedules" href="/portal.html?view=schedules"><span class="nav-icon" data-ui-icon="timetable" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 9h18M7 13h3M7 17h6"/></svg></span><span class="nav-label">Class Schedules</span></a>
 
-            <a class="nav-item" id="cloudSyncNav" data-view="cloudSync" title="Cloud Sync" hidden href="/portal.html?view=cloudSync"><span class="nav-icon">⇄</span><span class="nav-label">Cloud Sync</span></a>
-            <a class="nav-item" id="smsNav" href="/sms.html" hidden title="SMS notifications"><span class="nav-icon">✉</span><span class="nav-label">SMS Notifications</span></a>
-            <a class="nav-item" id="schoolBrandingNav" data-view="schoolBranding" title="School identity" hidden href="/portal.html?view=schoolBranding"><span class="nav-icon">✦</span><span class="nav-label">School Identity</span></a>
+            <a class="nav-item" id="cloudSyncNav" data-view="cloudSync" title="Cloud Sync" hidden href="/portal.html?view=cloudSync"><span class="nav-icon" data-ui-icon="swap" aria-hidden="true"></span><span class="nav-label">Cloud Sync</span></a>
+            <a class="nav-item" id="smsNav" href="/sms.html" hidden title="SMS notifications"><span class="nav-icon" data-ui-icon="mail" aria-hidden="true"></span><span class="nav-label">SMS Notifications</span></a>
+            <a class="nav-item" id="schoolBrandingNav" data-view="schoolBranding" title="School identity" hidden href="/portal.html?view=schoolBranding"><span class="nav-icon" data-ui-icon="school" aria-hidden="true"></span><span class="nav-label">School Identity</span></a>
           </div>
         </div>
         <div class="nav-group" id="attendanceManagementNavGroup" hidden>
           <button class="nav-group-toggle" type="button" data-nav-group="attendanceManagement" aria-expanded="true" aria-controls="attendanceManagementNavChildren" title="Expand or collapse attendance management">
-            <span class="nav-icon">◷</span><span class="nav-label">Attendance Management</span><span class="nav-chevron" aria-hidden="true">⌄</span>
+            <span class="nav-icon" data-ui-icon="calendar-check" aria-hidden="true"></span><span class="nav-label">Attendance Management</span><span class="nav-chevron" aria-hidden="true">⌄</span>
           </button>
           <div class="nav-submenu" id="attendanceManagementNavChildren" data-submenu="attendanceManagement">
-            <a class="nav-item" id="classQrAdminMonitorNav" data-view="classQrMonitor" hidden href="/portal.html?view=classQrMonitor" title="School-wide class attendance monitoring"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-label">Class Attendance Monitoring</span></a>
-            <a class="nav-item" id="offlineScanReviewsNav" href="/portal.html?view=offlineScanReviews" data-view="offlineScanReviews" title="Review offline Gatekeeper scans" hidden><span class="nav-icon">▤</span><span class="nav-label">Offline Scan Reviews</span><span class="request-side-count" id="offlineScanReviewsNavBadge" hidden aria-live="polite">0</span></a>
+            <a class="nav-item" id="classQrAdminMonitorNav" data-view="classQrMonitor" hidden href="/portal.html?view=classQrMonitor" title="School-wide class attendance monitoring"><span class="nav-icon" data-ui-icon="clipboard-check" aria-hidden="true"></span><span class="nav-label">Class Attendance Monitoring</span></a>
+            <a class="nav-item" id="offlineScanReviewsNav" href="/portal.html?view=offlineScanReviews" data-view="offlineScanReviews" title="Review offline Gatekeeper scans" hidden><span class="nav-icon" data-ui-icon="scan-alert" aria-hidden="true"></span><span class="nav-label">Offline Scan Reviews</span><span class="request-side-count" id="offlineScanReviewsNavBadge" hidden aria-live="polite">0</span></a>
           </div>
         </div>
         <div class="nav-group" id="requestsNavGroup" hidden>
           <button class="nav-group-toggle" type="button" data-nav-group="requests" aria-expanded="true" aria-controls="requestsNavChildren">
-            <span class="nav-icon" aria-hidden="true">✓</span><span class="nav-label">Administrative Requests</span><span class="nav-chevron" aria-hidden="true">⌄</span>
+            <span class="nav-icon" data-ui-icon="clipboard-check" aria-hidden="true"></span><span class="nav-label">Administrative Requests</span><span class="nav-chevron" aria-hidden="true">⌄</span>
           </button>
           <div class="nav-submenu" id="requestsNavChildren" data-submenu="requests">
-            <a class="nav-item" id="requestsApprovalsNav" hidden title="Review student, guardian and photo requests" href="/portal.html?view=dashboard&amp;panel=requests"><span class="nav-icon">✓</span><span class="nav-label">Approval inbox</span><span class="request-side-count" id="adminRequestsNavBadge" hidden>0</span></a>
-            <a class="nav-item" id="principalSdoRequestsNav" href="/admin-sdo-coordination.html" hidden title="Coordinate the principal’s OB and leave requests with SDO"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 9 9-6 9 6M3 9h18M5 10v8m7-8v8m7-8v8M3 19h18M2 22h20"/></svg></span><span class="nav-label">Principal’s SDO Requests</span></a>
+            <a class="nav-item" id="requestsApprovalsNav" hidden title="Review student, guardian and photo requests" href="/portal.html?view=dashboard&amp;panel=requests"><span class="nav-icon" data-ui-icon="clipboard-check" aria-hidden="true"></span><span class="nav-label">Approval inbox</span><span class="request-side-count" id="adminRequestsNavBadge" hidden>0</span></a>
+            <a class="nav-item" id="principalSdoRequestsNav" href="/admin-sdo-coordination.html" hidden title="Coordinate the principal’s OB and leave requests with SDO"><span class="nav-icon" data-ui-icon="building" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 9 9-6 9 6M3 9h18M5 10v8m7-8v8m7-8v8M3 19h18M2 22h20"/></svg></span><span class="nav-label">Principal’s SDO Requests</span></a>
           </div>
         </div>
         <div class="nav-group" id="operationsNavGroup" hidden>
@@ -903,18 +903,18 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
         <div class="nav-group" id="assignedDutiesNavGroup" hidden>
           <button class="nav-group-toggle" type="button" data-nav-group="assignedDuties"
             aria-expanded="true" aria-controls="assignedDutiesNavChildren" title="Expand or collapse assigned duties">
-            <span class="nav-icon" aria-hidden="true">▧</span><span class="nav-label">Assigned Duties</span><span class="nav-chevron" aria-hidden="true">⌄</span>
+            <span class="nav-icon" data-ui-icon="briefcase" aria-hidden="true"></span><span class="nav-label">Assigned Duties</span><span class="nav-chevron" aria-hidden="true">⌄</span>
           </button>
           <div class="nav-submenu" id="assignedDutiesNavChildren" data-submenu="assignedDuties"></div>
         </div>
         <div class="nav-group" id="reportsNavGroup" hidden>
-          <button class="nav-group-toggle" type="button" data-nav-group="reports" aria-expanded="true" aria-controls="reportsNavChildren"><span class="nav-icon">▦</span><span class="nav-label">Reports</span><span class="nav-chevron">⌄</span></button>
+          <button class="nav-group-toggle" type="button" data-nav-group="reports" aria-expanded="true" aria-controls="reportsNavChildren"><span class="nav-icon" data-ui-icon="file-chart" aria-hidden="true"></span><span class="nav-label">Reports</span><span class="nav-chevron">⌄</span></button>
           <div class="nav-submenu" id="reportsNavChildren" data-submenu="reports">
-            <a class="nav-item" id="sf9Nav" data-view="sf9" href="/portal.html?view=sf9" title="SF9 Learner’s Progress Report" hidden><span class="nav-icon">▤</span><span class="nav-label">SF9 Learner’s Progress Report</span></a>
+            <a class="nav-item" id="sf9Nav" data-view="sf9" href="/portal.html?view=sf9" title="SF9 Learner’s Progress Report" hidden><span class="nav-icon" data-ui-icon="file-chart" aria-hidden="true"></span><span class="nav-label">SF9 Learner’s Progress Report</span></a>
           </div>
         </div>
         <div class="nav-group" id="settingsNavGroup" hidden>
-          <button class="nav-group-toggle" type="button" data-nav-group="settings" aria-expanded="true" aria-controls="settingsNavChildren"><span class="nav-icon">⚙</span><span class="nav-label">School Settings</span><span class="nav-chevron">⌄</span></button>
+          <button class="nav-group-toggle" type="button" data-nav-group="settings" aria-expanded="true" aria-controls="settingsNavChildren"><span class="nav-icon" data-ui-icon="settings" aria-hidden="true"></span><span class="nav-label">School Settings</span><span class="nav-chevron">⌄</span></button>
           <div class="nav-submenu" id="settingsNavChildren" data-submenu="settings"></div>
         </div>
       </nav>
@@ -1053,7 +1053,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                   <a href="/portal.html?view=students"><span data-ui-icon="graduation"></span>Student records</a>
                   <a href="/portal.html?view=teachers&amp;section=accounts"><span data-ui-icon="users"></span>Staff accounts</a>
                   <a href="/portal.html?view=academic"><span data-ui-icon="book"></span>Enrollment</a>
-                  <a href="/portal.html?view=form48Reports"><span data-ui-icon="file-chart"></span>Form 48</a>
+                  <a href="/portal.html?view=form48Reports"><span data-ui-icon="timecard"></span>Form 48</a>
                 </nav>
               </header>
               <section class="admin-operations-section" aria-labelledby="adminFollowupHeading">
@@ -1105,7 +1105,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
             </section>
             <div class="stats-grid" id="statsGrid">
               <article class="stat-card"><div class="stat-top"><span>Active students</span><span class="stat-icon blue" data-ui-icon="graduation"></span></div><strong id="statStudents">—</strong><small>In your authorized roster</small></article>
-              <article class="stat-card"><div class="stat-top"><span>School arrivals</span><span class="stat-icon green" data-ui-icon="check"></span></div><strong id="statArrivals">—</strong><small>Accepted school time-ins today</small></article>
+              <article class="stat-card"><div class="stat-top"><span>School arrivals</span><span class="stat-icon green" data-ui-icon="gate-entry"></span></div><strong id="statArrivals">—</strong><small>Accepted school time-ins today</small></article>
               <article class="stat-card"><div class="stat-top"><span>Late arrivals</span><span class="stat-icon amber" data-ui-icon="clock"></span></div><strong id="statLate">—</strong><small>Arrivals after the grace period</small></article>
               <article class="stat-card"><div class="stat-top"><span>Class check-ins</span><span class="stat-icon violet" data-ui-icon="book"></span></div><strong id="statClasses">—</strong><small>Accepted subject time-ins today</small></article>
             </div>
@@ -1146,10 +1146,10 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 <section class="dh-command-panel">
                   <div class="dh-panel-heading"><h4>Department actions</h4></div>
                   <div class="dh-command-shortcuts">
-                    <button type="button" class="dh-shortcut dh-shortcut-schedules" data-dh-go="schedules"><span class="dh-shortcut-icon" data-ui-icon="calendar" aria-hidden="true"></span><span class="dh-shortcut-copy"><strong>Class schedules</strong><small>Timetables &amp; assignments</small></span><span class="dh-shortcut-arrow" aria-hidden="true">›</span></button>
+                    <button type="button" class="dh-shortcut dh-shortcut-schedules" data-dh-go="schedules"><span class="dh-shortcut-icon" data-ui-icon="timetable" aria-hidden="true"></span><span class="dh-shortcut-copy"><strong>Class schedules</strong><small>Timetables &amp; assignments</small></span><span class="dh-shortcut-arrow" aria-hidden="true">›</span></button>
                     <button type="button" class="dh-shortcut dh-shortcut-teachers" data-dh-go="teachers"><span class="dh-shortcut-icon" data-ui-icon="users" aria-hidden="true"></span><span class="dh-shortcut-copy"><strong>Teachers &amp; staff</strong><small>Department team</small></span><span class="dh-shortcut-arrow" aria-hidden="true">›</span></button>
-                    <button type="button" class="dh-shortcut dh-shortcut-sf2" data-dh-go="sf2"><span class="dh-shortcut-icon" data-ui-icon="report" aria-hidden="true"></span><span class="dh-shortcut-copy"><strong>SF2 monitoring</strong><small>Attendance reports</small></span><span class="dh-shortcut-arrow" aria-hidden="true">›</span></button>
-                    <button type="button" class="dh-shortcut dh-shortcut-planner" data-dh-go="planner"><span class="dh-shortcut-icon" data-ui-icon="clock" aria-hidden="true"></span><span class="dh-shortcut-copy"><strong>My planner</strong><small>Tasks &amp; activities</small></span><span class="dh-shortcut-arrow" aria-hidden="true">›</span></button>
+                    <button type="button" class="dh-shortcut dh-shortcut-sf2" data-dh-go="sf2"><span class="dh-shortcut-icon" data-ui-icon="attendance-register" aria-hidden="true"></span><span class="dh-shortcut-copy"><strong>SF2 monitoring</strong><small>Attendance reports</small></span><span class="dh-shortcut-arrow" aria-hidden="true">›</span></button>
+                    <button type="button" class="dh-shortcut dh-shortcut-planner" data-dh-go="planner"><span class="dh-shortcut-icon" data-ui-icon="calendar" aria-hidden="true"></span><span class="dh-shortcut-copy"><strong>My planner</strong><small>Tasks &amp; activities</small></span><span class="dh-shortcut-arrow" aria-hidden="true">›</span></button>
                   </div>
                 </section>
               </div>
@@ -1211,7 +1211,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 <article class="learner-metric"><span>Active learners</span><strong id="learnerTotal">—</strong></article>
                 <article class="learner-metric metric-present"><span>Confirmed present today</span><strong id="learnerPresent">—</strong></article>
                 <article class="learner-metric metric-pending"><span>Pending confirmation</span><strong id="learnerPending">—</strong></article>
-                <article class="learner-metric"><span>Confirmed learner-days this month</span><strong id="learnerMonthDays">—</strong></article>
+                <article class="learner-metric"><span>Confirmed learner-days this month</span><strong id="learnerMonthDays" aria-describedby="learnerMonthDaysHelp">—</strong><small id="learnerMonthDaysHelp">One learner per date with an accepted class check-in.</small></article>
               </div>
               <p class="attendance-summary-note" id="learnerSummaryNote">Loading learner attendance summary…</p>
             </section>
@@ -1249,8 +1249,8 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                 <div class="teacher-shortcut-items" role="group" aria-label="Teaching shortcuts">
                 <button class="quick-action" data-go="students"><span class="quick-action-icon blue" data-ui-icon="graduation"></span><span><strong>Manage student records</strong><small>View students within your authorized scope</small></span><b>›</b></button>
                 <button class="quick-action" data-go="teachers"><span class="quick-action-icon green" data-ui-icon="users"></span><span><strong>Manage staff and teachers</strong><small>Review staff accounts and assignments</small></span><b>›</b></button>
-                <button class="quick-action" data-go="schedules"><span class="quick-action-icon purple" data-ui-icon="calendar"></span><span><strong>Class schedules</strong><small>View assigned or school schedules</small></span><b>›</b></button>
-                <button class="quick-action" data-go="sf2"><span class="quick-action-icon amber" data-ui-icon="report"></span><span><strong>SF2 reports</strong><small>Generate, preview, or monitor reports according to your role</small></span><b>›</b></button>
+                <button class="quick-action" data-go="schedules"><span class="quick-action-icon purple" data-ui-icon="timetable"></span><span><strong>Class schedules</strong><small>View assigned or school schedules</small></span><b>›</b></button>
+                <button class="quick-action" data-go="sf2"><span class="quick-action-icon amber" data-ui-icon="attendance-register"></span><span><strong>SF2 reports</strong><small>Generate, preview, or monitor reports according to your role</small></span><b>›</b></button>
                 </div>
                 <div class="scope-note"><span>✓</span><p>Your dashboard is filtered to the school and permissions assigned to your account.</p></div>
               </section>
@@ -1761,7 +1761,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
               </section>
               <div id="studentScanSetupModal" class="student-scan-setup-overlay" role="dialog" aria-modal="true" aria-labelledby="scanSetupTitle" hidden>
                 <div class="student-scan-setup-dialog">
-                  <div class="scan-setup-icon" aria-hidden="true">▦</div>
+                  <div class="scan-setup-icon" data-ui-icon="qr-code" aria-hidden="true"></div>
                   <div class="eyebrow muted">ATTENDANCE SETUP</div>
                   <h3 id="scanSetupTitle">Prepare QR scanner</h3>
                   <p class="scan-setup-description">Choose where this attendance record should be saved. The camera will start after you confirm.</p>
@@ -2807,10 +2807,10 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
           <p id="platformOverviewStatus" role="status">Checking platform records…</p>
           <div class="platform-overview-metrics">
           <div class="stats-grid platform-stat-grid">
-            <article class="stat-card"><span class="stat-top">Registered schools</span><strong id="platformSchoolCount">—</strong><button type="button" class="outline-button compact-button" data-platform-school-filter="all">View all schools</button></article>
-            <article class="stat-card"><span class="stat-top">Active schools</span><strong id="platformActiveSchools">—</strong><button type="button" class="outline-button compact-button" data-platform-school-filter="active">View active schools</button></article>
-            <article class="stat-card"><span class="stat-top">Active school accounts</span><strong id="platformActiveAccounts">—</strong><small>Enabled staff account records across schools</small></article>
-            <article class="stat-card"><span class="stat-top">Cloud sync items awaiting delivery</span><strong id="platformQueuedSync">—</strong><small>Pending, retrying and processing on the server</small></article>
+            <article class="stat-card"><span class="platform-metric-icon" data-ui-icon="school" aria-hidden="true"></span><span class="stat-top">Registered schools</span><strong id="platformSchoolCount">—</strong><button type="button" class="outline-button compact-button" data-platform-school-filter="all">View all schools</button></article>
+            <article class="stat-card"><span class="platform-metric-icon" data-ui-icon="school" aria-hidden="true"></span><span class="stat-top">Active schools</span><strong id="platformActiveSchools">—</strong><button type="button" class="outline-button compact-button" data-platform-school-filter="active">View active schools</button></article>
+            <article class="stat-card"><span class="platform-metric-icon" data-ui-icon="id-card" aria-hidden="true"></span><span class="stat-top">Active school accounts</span><strong id="platformActiveAccounts">—</strong><small>Enabled staff account records across schools</small></article>
+            <article class="stat-card"><span class="platform-metric-icon" data-ui-icon="cloud" aria-hidden="true"></span><span class="stat-top">Cloud sync items awaiting delivery</span><strong id="platformQueuedSync">—</strong><small>Pending, retrying and processing on the server</small></article>
           </div>
             <section class="workspace-insight" id="platformSchoolsInsight" data-insight-title="School activation" data-insight-note="Registered schools grouped by current account status."></section>
           </div>
@@ -2996,7 +2996,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
     <div class="form-actions"><button type="button" class="primary-button" id="profileSavedConfirmationClose">OK</button></div>
   </dialog>
   <script src="/app-dialog.js?v=5" defer></script>
-<script src="/class-qr-dashboard-link.js?v=15" defer></script>
+<script src="/class-qr-dashboard-link.js?v=16" defer></script>
   <script src="/sw-refresh.js?v=3" defer></script>
   <script src="/password-visibility.js" defer></script>
   <script src="/vendor/html5-qrcode.min.js" defer></script>
@@ -3023,7 +3023,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/classroom-live-activities.js?v=7" defer></script>
   <script src="/classroom-toolkit.js?v=8" defer></script>
   <script src="/workspace-policy.js?v=4" defer></script>
-  <script src="/portal.js?v=296" defer></script>
+  <script src="/portal.js?v=297" defer></script>
   <script src="/class-qr-monitor.js?v=6" defer></script>
   <script src="/schedule-list-filters.js?v=4" defer></script>
   <script src="/staff-lunch-ui.js?v=12" defer></script>
@@ -3032,12 +3032,12 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <link rel="stylesheet" href="/campus-location-ui.css?v=1">
 
   <script src="/locator-slip-ui.js?v=5" defer></script>
-  <script src="/staff-ob-ui.js?v=23" defer></script>
+  <script src="/staff-ob-ui.js?v=24" defer></script>
   <script src="/class-coverage-requests.js?v=5" defer></script>
   <link rel="stylesheet" href="/class-coverage-requests.css?v=3">
-  <script src="/department-workspace.js?v=8" defer></script>
-  <script src="/department-dashboard-v2.js?v=5" defer></script>
-  <script src="/teacher-dashboard.js?v=1" defer></script>
+  <script src="/department-workspace.js?v=9" defer></script>
+  <script src="/department-dashboard-v2.js?v=6" defer></script>
+  <script src="/teacher-dashboard.js?v=2" defer></script>
   <script src="/jhs-grade-policy.js?v=aral-unified-1" defer></script>
   <script src="/jhs-ecr-ui.js?v=aral-unified-4" defer></script>
   <script src="/teacher-teaching-overview.js?v=5" defer></script>
@@ -3065,16 +3065,16 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <script src="/smart-mobile-header.js?v=4" defer></script>
 <script src="/attendigo-sidebar-adaptive.js?v=9" defer></script>
   <script src="/attendigo-unified-navigation.js?v=1" defer></script>
-<script src="/attendigo-role-workspaces.js?v=10" defer></script>
+<script src="/attendigo-role-workspaces.js?v=11" defer></script>
   <script src="/simplified-workspace.js?v=13" defer></script>
 <script defer src="/school-header-responsive.js?v=2"></script>
 <link rel="stylesheet" href="/staff-leave-ui.css?v=9">
 <link rel="stylesheet" href="/leave-approval-inbox.css?v=3">
 <link rel="stylesheet" href="/leave-status-indicator.css?v=1">
   <script src="/leave-approval-inbox.js?v=10" defer></script>
-  <script src="/staff-leave-ui.js?v=18" defer></script>
+  <script src="/staff-leave-ui.js?v=19" defer></script>
   <link rel="stylesheet" href="/missing-scan-ui.css?v=4">
-  <script src="/missing-scan-ui.js?v=8" defer></script>
+  <script src="/missing-scan-ui.js?v=9" defer></script>
   <script src="/attendigo-presenter-nav.js?v=1" defer></script>
   <script src="/attendigo-help-topics.js?v=22" defer></script>
   <script src="/attendigo-help-guide.js?v=18" defer></script>

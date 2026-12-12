@@ -1,5 +1,5 @@
 'use strict';
-const {assertCacheRevisionAtLeast}=require('./support/asset-contract');
+const {assertCachedAsset,assertCacheRevisionAtLeast}=require('./support/asset-contract');
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const read=n=>fs.readFileSync(path.join(__dirname,'..','public',n),'utf8');
@@ -36,9 +36,7 @@ test('Styles remain teacher-scoped, accessible, mobile and dark compatible',()=>
  assert.match(css,/focus-visible/);
 });
 test('Portal and offline shell include versioned teacher assets',()=>{
- for(const name of ['teacher-dashboard.js?v=1','teacher-dashboard.css?v=1']){
-  assert.ok(html.includes(name),name+' portal');
-  assert.ok(sw.includes(name),name+' sw');
- }
+ assertCachedAsset(html,sw,'teacher-dashboard.js',{minimumVersion:2});
+ assertCachedAsset(html,sw,'teacher-dashboard.css',{minimumVersion:1});
  assertCacheRevisionAtLeast(sw,252);
 });

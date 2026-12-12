@@ -1615,6 +1615,10 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     const learner = data.learnerAttendance || {};
     const statLabels = [...document.querySelectorAll('.stat-card .stat-top span:first-child')];
     const statNotes = [...document.querySelectorAll('.stat-card small')];
+    const statIconNames = isTeacher ? ['users', 'check', 'clock', 'book'] : ['graduation', 'gate-entry', 'clock', 'book'];
+    document.querySelectorAll('#statsGrid .stat-icon').forEach((icon, index) => {
+      if (statIconNames[index]) icon.dataset.uiIcon = statIconNames[index];
+    });
 
     $('statStudents').textContent = data.students?.active ?? '—';
     $('statClasses').textContent = data.today?.class_checkins ?? '—';

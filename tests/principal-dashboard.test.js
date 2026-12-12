@@ -145,16 +145,26 @@ test('Principal executive workspace puts decisions before recognition and retain
 
 test('Principal executive icons are locally rendered, accessible and cache-versioned',()=>{
  const html=read('public/principal.html'),js=read('public/principal-dashboard.js'),css=read('public/principal-dashboard.css'),sw=read('public/sw.js');
- assert.equal((html.match(/class="metric-icon" aria-hidden="true"><svg/g)||[]).length,4);
+ const expected={withVerifiedPunch:'clipboard-check',pendingDtrSlots:'timecard',activeStudentRecords:'users',acceptedClassCheckins:'qr-code'};
+ const metrics=[...html.matchAll(/<span\b([^>]*\bclass="metric-icon"[^>]*)>(<svg\b[^>]*>[\s\S]*?<\/svg>)<\/span><span class="metric-label">([^<]+)<\/span><strong id="([^"]+)"/g)];
+ assert.equal(metrics.length,4);
+ for(const [,attributes,fallback,label,id] of metrics){
+  assert.ok(Object.hasOwn(expected,id),'Known Principal metric '+id);
+  assert.ok(attributes.includes('data-ui-icon="'+expected[id]+'"'),id+' uses its semantic shared icon');
+  assert.match(attributes,/aria-hidden="true"/);
+  assert.match(fallback,/aria-hidden="true"/);
+  assert.match(fallback,/focusable="false"/);
+  assert.ok(label.trim(),id+' retains a visible accessible label');
+ }
  assert.ok(html.includes('class="principal-nav-icon"'));
  assert.ok(js.includes("document.createElementNS(ns,'svg')"));
  assert.ok(js.includes("principalIcon('briefing-item-icon',item.icon)"));
  assert.ok(js.includes("principalIcon('mark',"));
  assert.ok(css.includes('.principal-action-icon'));
- assert.ok(sw.includes('principal-dashboard.css?v=18'));
- const dashboardAsset=html.match(/principal-dashboard\.js\?v=(\d+)/);
- assert.ok(dashboardAsset&&Number(dashboardAsset[1])>=28);
- assert.ok(sw.includes('/'+dashboardAsset[0]));
+ const {assertCachedAsset}=require('./support/asset-contract');
+ assertCachedAsset(html,sw,'principal-dashboard.css',{minimumVersion:18});
+ assertCachedAsset(html,sw,'principal-dashboard.js',{minimumVersion:28});
+ assertCachedAsset(html,sw,'dashboard-icons.js',{minimumVersion:14});
 });
 
 test('Principal compact header preserves one control per action and accessible mobile labels',()=>{

@@ -33,7 +33,7 @@
     panel.setAttribute('aria-label', 'Department monitoring and announcements');
     panel.innerHTML = `
       <div class="dh-monitor-heading">
-        <div class="dh-monitor-heading-icon" aria-hidden="true">▥</div>
+        <div class="dh-monitor-heading-icon" data-ui-icon="file-chart" aria-hidden="true"></div>
         <div class="dh-monitor-heading-title"><span class="dh-monitor-eyebrow">DEPARTMENT WORKSPACE</span>
           <h3>Department Monitoring &amp; Reports</h3>
           <p>Gate activity, teacher workload, department notices and learner follow-up.</p>
@@ -45,15 +45,15 @@
       </div>
       <p class="inline-feedback dh-monitor-feedback" role="status" aria-live="polite" id="dhInsightsStatus"></p>
       <div class="dh-insights-metrics" aria-label="Department monitoring totals">
-        <article class="dh-kpi dh-kpi-gate"><span class="dh-kpi-icon" aria-hidden="true">▣</span><div><span>Verified gate arrivals today</span><strong id="dhGateArrivals">—</strong><small>Gate arrivals only</small></div></article>
-        <article class="dh-kpi dh-kpi-ob dh-kpi-clickable" id="dhPendingObCard" role="button" tabindex="0" aria-label="Review OB requests awaiting recommendation"><span class="dh-kpi-icon" aria-hidden="true">▤</span><div><span>OB requests awaiting recommendation</span><strong id="dhPendingOb">—</strong><small>Awaiting your action · Open ↗</small></div></article>
-        <article class="dh-kpi dh-kpi-cover dh-kpi-clickable" id="dhUncoveredClassesCard" role="button" tabindex="0" aria-label="Review approved classes needing coverage"><span class="dh-kpi-icon" aria-hidden="true">▦</span><div><span>Approved classes needing coverage</span><strong id="dhUncoveredClassesReports">—</strong><small>Review class assignments ↗</small></div></article>
+        <article class="dh-kpi dh-kpi-gate"><span class="dh-kpi-icon" data-ui-icon="gate-entry" aria-hidden="true"></span><div><span>Gate arrivals today</span><strong id="dhGateArrivals">—</strong><small>Verified department gate entries only</small></div></article>
+        <article class="dh-kpi dh-kpi-ob dh-kpi-clickable" id="dhPendingObCard" role="button" tabindex="0" aria-label="Review official business requests awaiting recommendation"><span class="dh-kpi-icon" data-ui-icon="briefcase-review" aria-hidden="true"></span><div><span>Official business reviews</span><strong id="dhPendingOb">—</strong><small>Awaiting your recommendation · Open ↗</small></div></article>
+        <article class="dh-kpi dh-kpi-cover dh-kpi-clickable" id="dhUncoveredClassesCard" role="button" tabindex="0" aria-label="Review approved classes needing coverage"><span class="dh-kpi-icon" data-ui-icon="teacher-coverage" aria-hidden="true"></span><div><span>Classes needing coverage</span><strong id="dhUncoveredClassesReports">—</strong><small>Approved classes · Review assignments ↗</small></div></article>
       </div>
       <div class="dh-monitor-columns">
         <section class="dh-monitor-panel dh-monitor-workload">
           <div class="dh-monitor-panel-head">
             <button type="button" class="dh-panel-toggle" id="dhToggleWorkload" aria-expanded="true" aria-controls="dhWorkloadBody">
-              <span class="dh-panel-glyph" aria-hidden="true">▤</span><span><strong>Teacher Workload</strong><small>Assigned class periods and active temporary substitutions</small></span><span class="dh-panel-chevron" aria-hidden="true">⌄</span>
+              <span class="dh-panel-glyph" data-ui-icon="timetable" aria-hidden="true"></span><span><strong>Teacher Workload</strong><small>Assigned class periods and active temporary substitutions</small></span><span class="dh-panel-chevron" aria-hidden="true">⌄</span>
             </button>
             <button class="outline-button" type="button" id="dhExportWorkload">↓ Export CSV</button>
           </div>
@@ -73,7 +73,7 @@
         <div class="dh-monitor-right">
           <section class="dh-monitor-panel dh-monitor-notices">
             <div class="dh-monitor-panel-head">
-              <div class="dh-panel-label"><span class="dh-panel-glyph" aria-hidden="true">◉</span><span><strong>Department Announcements</strong><small>Notify active teachers and Department Heads in your department</small></span></div>
+              <div class="dh-panel-label"><span class="dh-panel-glyph" data-ui-icon="megaphone" aria-hidden="true"></span><span><strong>Department Announcements</strong><small>Notify active teachers and Department Heads in your department</small></span></div>
               <button type="button" class="outline-button" id="dhNewNotice" aria-expanded="false" aria-controls="dhAnnouncementForm">+ New Notice</button>
             </div>
             <form id="dhAnnouncementForm" class="dh-notice-form" hidden>
@@ -85,7 +85,7 @@
           </section>
           <section class="dh-monitor-panel dh-monitor-recent">
             <div class="dh-monitor-panel-head">
-              <div class="dh-panel-label"><span class="dh-panel-glyph" aria-hidden="true">▤</span><span><strong>Recent Department Notices</strong><small>Messages sent within your department</small></span></div>
+              <div class="dh-panel-label"><span class="dh-panel-glyph" data-ui-icon="notices" aria-hidden="true"></span><span><strong>Recent Department Notices</strong><small>Messages already sent within your department</small></span></div>
               <button class="outline-button" type="button" id="dhToggleNotices" aria-expanded="false" aria-controls="dhAnnouncements">View all</button>
             </div>
             <ul class="dh-announcement-list" id="dhAnnouncements"><li>Loading notices…</li></ul>

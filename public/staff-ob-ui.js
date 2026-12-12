@@ -229,7 +229,7 @@ ${canReadCoverage?`      <button type="button" class="ob-summary-card" data-ob-f
     review.type='button';
     review.className='nav-item';
     review.title='Open department Official Business reviews';
-    review.innerHTML='<span class="nav-icon" aria-hidden="true">✓</span><span class="nav-label">OB Reviews</span>';
+    review.innerHTML='<span class="nav-icon" data-ui-icon="briefcase-review" aria-hidden="true"></span><span class="nav-label">Official Business Reviews</span>';
     review.addEventListener('click',()=>{
      $('officialBusinessNav')?.click();
      setScope('department');
