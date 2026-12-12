@@ -384,3 +384,7 @@ The Principal's **My QR Badge** panel uses the shared photo editor with the exis
 `POST /api/staff-attendance/my/badge` still requires an active Principal in the session's school with an approved staff photo. Photo submission, review, and badge display require the live school server. Photo requests and QR images do not enter the offline snapshot or outbox. No historical attendance, Form 48, learner, or guardian records are changed.
 
 Exercise first upload with the Principal browser cookie, invalid image rejection, independent approval, denied self-review and cross-school access, replacement with an existing approved photo, badge denial while the first photo is pending, badge display after approval, and offline reconnect. Gatekeeper visual verification remains part of recording a gate movement.
+
+### Dashboard glass icons
+
+The shared screen stylesheet paints the existing teacher overview symbols, school memo and planner icons, header buttons and navigation. Staff, principal, student and guardian shells reference version 8. The service worker refreshes public styling only. Existing session permissions, teacher overview reads, SF2 visibility, sync indicators, offline queues, historical records, print and export behavior stay unchanged. Check the teacher overview, planner, memo and menu in the teaching workspace browser regression and verify role navigation and focus at mobile widths.

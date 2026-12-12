@@ -154,6 +154,25 @@ const styles=[...html.split('</head>')[0].matchAll(/<link\b[^>]*href="\/([^"?]+\
   assert.notEqual(icon.stroke,'none',JSON.stringify(icon));
   if(icon.id==='#schedulesNav')assert.notEqual(icon.fill,icon.stroke,JSON.stringify(icon));
  }
+ await page.evaluate(()=>{
+  const card=document.createElement('section');
+  card.id='quickActionsCard';
+  card.innerHTML='<span class="planner-dashboard-icon" data-ui-icon="calendar"></span><span class="attendigo-memo-icon">'+window.DashboardIcons.html('file-text')+'</span>';
+  document.getElementById('dashboardView').append(card);
+  window.attendigoStaffIdentity=Promise.resolve({role:'TEACHER'});
+ });
+ await page.addScriptTag({content:read('teacher-teaching-overview.js')});
+ const tiles=await page.locator('#quickActionsCard :is(.teacher-today-symbol,.planner-dashboard-icon,.attendigo-memo-icon)').evaluateAll(nodes=>nodes.map(node=>{
+  const svg=node.querySelector('svg');
+  return [getComputedStyle(node).backgroundImage,getComputedStyle(svg.firstElementChild).stroke,getComputedStyle(svg).backgroundImage];
+ }));
+ assert.equal(tiles.length,5);
+ assert.equal(new Set(tiles.map(t=>t[0])).size,5);
+ for(const [paint,stroke,inner] of tiles){
+  assert.ok(paint.includes('radial-gradient'));
+  assert.equal(stroke,'rgb(255, 255, 255)');
+  assert.equal(inner,'none');
+ }
  console.log(engine.name(),width,'distinct glass menu icons and first-row calendar passed');
  }finally{await page.close();}
  }}finally{await browser.close();}console.log(engine.name()+' teaching dashboard colors, menu contrast, responsive cards and live data bindings passed');}})().catch(e=>{console.error(e);process.exitCode=1;});

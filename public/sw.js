@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v627-glass-navigation";
+const CACHE = "attendigo-v628-dashboard-glass";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -57,7 +57,7 @@ const OFFLINE_REQUIRED = [
 ];
 
 const SHELL = [
-  "/attendigo-revamp.css?v=7",
+  "/attendigo-revamp.css?v=8",
   "/department-workspaces.css?v=1",
   "/attendigo-adaptive-palette.js?v=5",
   "/install.html",

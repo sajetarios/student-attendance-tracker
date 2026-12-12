@@ -1215,12 +1215,6 @@
     padding: 4px !important;
     margin: -4px !important;
     border-radius: 8px !important;
-    background:
-      radial-gradient(ellipse 85% 52% at 30% 0%, #ffffff99, transparent 85%),
-      radial-gradient(ellipse 84% 45% at 76% 110%, #ffffff85, transparent),
-      linear-gradient(148deg, hsl(var(--tile-hue,218) 96% 64%), hsl(var(--tile-hue,218) 86% 39%) 64%, hsl(calc(var(--tile-hue,218) - 12) 98% 54%)) !important;
-    box-shadow: inset 0 1px 1px #fffe, inset 0 0 0 1px #ffffff70,
-      inset 0 -2px 3px #05154826, 0 2px 4px #06194336 !important;
     filter: none !important;
     stroke-width: 2 !important;
     stroke-linejoin: round;
@@ -1233,4 +1227,62 @@
     stroke: white !important;
   }
   html body #sidebar.sidebar .side-nav .nav-item .nav-icon > svg.ui-icon > :is(rect,circle) { fill: rgba(255,255,255,.15) !important; }
+
+  #teacherTodaySchedule .teacher-today-symbol { --tile-hue: 262; }
+  #teacherTodayAttendance .teacher-today-symbol { --tile-hue: 213; }
+  #teacherTodaySf2 .teacher-today-symbol { --tile-hue: 29; }
+  .attendigo-memo-icon { --tile-hue: 180; }
+  html body .planner-dashboard-icon[data-ui-icon] { --tile-hue: 234; }
+  #axSignatureDock button[data-target="schedulesNav"] { --tile-hue: 265; }
+  #axSignatureDock button:is([data-target="classAttendanceNav"],[data-target="classQrAdminMonitorNav"]) { --tile-hue: 174; }
+  #axSignatureDock button[data-target="sidebarToggle"] { --tile-hue: 202; }
+  .universal-bell { --tile-hue: 343; }
+  #dashboardThemeToggle { --tile-hue: 250; }
+
+  /* Keep the existing tap targets. Paint larger icons on their own container. */
+  html body.portal-page .portal-layout[data-attendigo-role] #sidebar.sidebar .side-nav :is(.nav-item,.nav-group-toggle) .nav-icon > svg,
+  html body :is(#sidebar .nav-icon, .principal-nav-item .principal-nav-icon,
+    .student-bottom-nav .workspace-control-icon, .ax-page-links .workspace-control-icon,
+    #axSignatureDock button, #adminDashboardCard .admin-operations-hero .admin-workspace-shortcuts [data-ui-icon], .quick-action-icon,
+    .dh-shortcut-icon, .admin-action-icon, .teacher-v3-metric-icon, .student-summary-icon, .admin-operations-icon) > svg.ui-icon,
+  html body :is(#quickActionsCard .teacher-today-symbol, .attendigo-memo-icon, .planner-dashboard-icon),
+  html body :is(#sidebarToggle [data-ui-icon], #dashboardThemeToggle, .universal-bell, #adminNotificationBell) > svg {
+    background:
+      radial-gradient(ellipse 65% 23% at 36% 3%, #ffffffe0, transparent 94%),
+      radial-gradient(ellipse 80% 54% at 89% 109%, #baffffdf, transparent 92%),
+      radial-gradient(ellipse 115% 74% at 28% -17%, #ffffff70, #ffffff30 98%, transparent 100%),
+      linear-gradient(145deg, hsl(var(--tile-hue,218) 100% 68% / .89),
+        hsl(var(--tile-hue,218) 90% 37% / .97) 58%,
+        hsl(calc(var(--tile-hue,218) - 21) 98% 54% / .9)) !important;
+    box-shadow: inset 0 1px 1px #fff, inset 0 0 0 1px #ffffff8c,
+      inset 1px -2px 4px #ffffff75, inset 0 -1px 2px #06215645,
+      0 1px 2px #08275530, 0 4px 8px hsl(var(--tile-hue,218) 80% 35% / .21) !important;
+  }
+  html body :is(#sidebarToggle [data-ui-icon], #dashboardThemeToggle, .universal-bell, #adminNotificationBell) > svg {
+    box-sizing: border-box !important;
+    width: 26px !important;
+    height: 26px !important;
+    padding: 4px !important;
+    border-radius: 8px !important;
+    flex: none;
+  }
+  html body :is(#quickActionsCard .teacher-today-symbol, .attendigo-memo-icon, .planner-dashboard-icon) {
+    border-radius: 29% !important;
+    border: none !important;
+  }
+  html body :is(#quickActionsCard .teacher-today-symbol, .attendigo-memo-icon, .planner-dashboard-icon) > svg {
+    background: transparent !important;
+    box-shadow: none !important;
+    width: 58% !important;
+    height: 58% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    filter: drop-shadow(0 1px 1px #071d554d) !important;
+  }
+  html body :is(#quickActionsCard .teacher-today-symbol, .attendigo-memo-icon, .planner-dashboard-icon) > svg :is(path,rect,circle,line,polyline,polygon),
+  html body :is(#sidebarToggle [data-ui-icon], #dashboardThemeToggle, .universal-bell, #adminNotificationBell) > svg :is(path,rect,circle,line,polyline,polygon) {
+    fill: none !important;
+    stroke: white !important;
+    stroke-width: 2 !important;
+  }
 }
