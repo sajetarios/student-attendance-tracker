@@ -30,6 +30,7 @@ async function main(){
    const admin=await insertUser('SCHOOL_ADMIN','admin-'+random);
    const teacher=await insertUser('TEACHER','teacher-'+random);
    const parent=await insertUser('PARENT','parent-'+random);
+   const principal=await insertUser('PRINCIPAL','principal-'+random);
    await pool.query('INSERT INTO students(school_id,student_id,full_name,grade_level,section,parent_mobile) VALUES($1,$2,$3,$4,$5,$6)',
      [schoolId,studentId,'Learner Test','Grade 8','Rizal','09000000000']);
    await pool.query(`INSERT INTO parent_student_links(school_id,parent_user_id,student_id,relationship,status)
@@ -39,7 +40,7 @@ async function main(){
      ['platform-'+random,'Photo Platform Admin','fixture-password-hash']);
    const platformUserId=platformUser.rows[0].user_id;
    const tokens={};
-   for(const [role,id] of [['admin',admin],['teacher',teacher],['parent',parent]]){
+   for(const [role,id] of [['admin',admin],['teacher',teacher],['parent',parent],['principal',principal]]){
     const token=createOpaqueToken();tokens[role]=token;
     await pool.query(`INSERT INTO user_sessions(token_hash,principal_type,school_id,school_user_id,expires_at)
       VALUES($1,'SCHOOL',$2,$3,NOW()+INTERVAL '1 hour')`,[hashToken(token),schoolId,id]);
@@ -58,7 +59,8 @@ async function main(){
    });
    const root='http://127.0.0.1:'+server.address().port;
    async function req(method,url,role,body){
-    const result=await fetch(root+url,{method,headers:{Authorization:'Bearer '+tokens[role],
+    const identity=role==='principal'?{Cookie:'__Host-attendigo-staff='+tokens[role]}:{Authorization:'Bearer '+tokens[role]};
+    const result=await fetch(root+url,{method,headers:{...identity,
       ...(body?{'Content-Type':'application/json'}:{})},
       ...(body?{body:JSON.stringify(body)}:{})});
     const contentType=result.headers.get('content-type')||'';
@@ -99,6 +101,22 @@ async function main(){
    assert.equal(staffApproved.status,200,JSON.stringify(staffApproved.data));
    const staffPicture=await req('GET','/api/photos/me','teacher');
    assert.equal(staffPicture.status,200);
+   const invalidPrincipalPhoto=await req('POST','/api/photos/self','principal',{...payload,cropped:'invalid'});
+   assert.equal(invalidPrincipalPhoto.status,400);
+   const principalRequest=await req('POST','/api/photos/self','principal',payload);
+   assert.equal(principalRequest.status,200,JSON.stringify(principalRequest.data));
+   assert.equal(principalRequest.data.status,'PENDING');
+   assert.equal((await req('GET','/api/photos/me','principal')).status,404);
+   assert.deepEqual((await req('GET','/api/photos/my-status','principal')).data,{hasPhoto:false,pending:true});
+   const pendingPrincipal=(await req('GET','/api/photos/requests','admin')).data.requests[0];
+   assert.equal(pendingPrincipal.subjectId,principal);
+   const principalReview='/api/photos/requests/'+pendingPrincipal.requestId+'/review';
+   assert.equal((await req('POST',principalReview,'principal',{decision:'APPROVED'})).status,403);
+   assert.equal((await req('POST',principalReview,'admin',{decision:'APPROVED'})).status,200);
+   const principalPicture=await req('GET','/api/photos/me','principal');
+   assert.equal(principalPicture.status,200);
+   assert.deepEqual(Buffer.from(principalPicture.data),photo);
+   assert.deepEqual((await req('GET','/api/photos/my-status','principal')).data,{hasPhoto:true,pending:false});
    const parentSelf=await req('POST','/api/photos/self','parent',payload);
    assert.equal(parentSelf.status,200,JSON.stringify(parentSelf.data));
    assert.equal(parentSelf.data.status,'APPROVED');

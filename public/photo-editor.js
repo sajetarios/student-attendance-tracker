@@ -113,8 +113,11 @@
    });
   }finally{URL.revokeObjectURL(url)}
  }
+ function photoAuthHeaders(token){
+   return token?{Authorization:'Bearer '+token}:{};
+ }
  async function post(url,token,payload){
-   const res=await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+   const res=await fetch(url,{method:'POST',headers:{...photoAuthHeaders(token),'Content-Type':'application/json'},
       cache:'no-store',body:JSON.stringify(payload)});
    const data=await res.json().catch(()=>({}));
    if(!res.ok)throw Error(data.error||'Photo upload failed.');
@@ -144,7 +147,7 @@
  }
  async function loadImage(url,token,img){
    try{
-    const r=await fetch(url,{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+    const r=await fetch(url,{headers:photoAuthHeaders(token),cache:'no-store'});
     if(!r.ok)return false;
     const temp=URL.createObjectURL(await r.blob());
     img.addEventListener('load',()=>URL.revokeObjectURL(temp),{once:true});
@@ -210,7 +213,7 @@
      onDone:()=>{button.disabled=false;}
    }));
    if(needsApproval){
-     fetch('/api/photos/my-status',{headers:{Authorization:'Bearer '+token},cache:'no-store'})
+     fetch('/api/photos/my-status',{headers:photoAuthHeaders(token),cache:'no-store'})
        .then(r=>r.ok?r.json():null)
        .then(data=>{if(data?.pending&&!status.textContent)status.textContent='A photo replacement is awaiting School Admin approval.';})
        .catch(()=>{});

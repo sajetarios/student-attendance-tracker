@@ -100,7 +100,7 @@ async function storeOfficial(client,schoolId,kind,id,payload,actorId){
    WHERE school_id=$1 AND student_id=$2`,[schoolId,String(id)]);
  if(kind==='STAFF')await client.query(`
    UPDATE school_users SET teacher_photo_path='db:official',updated_at=NOW()
-   WHERE school_id=$1 AND user_id=$2 AND role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN')`,[schoolId,String(id)]);
+   WHERE school_id=$1 AND user_id=$2 AND role IN ('TEACHER','DEPARTMENT_HEAD','SCHOOL_ADMIN','PRINCIPAL')`,[schoolId,String(id)]);
 }
 async function audit(client,schoolId,userId,action,kind,id){
  await client.query(`INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)
@@ -164,7 +164,7 @@ function registerPhotoRoutes(app,pool,{authenticateSchoolClient}){
  // Own photo: a parent can publish a personal avatar; School Admin can set own.
  // All other school-staff roles submit to School Admin for review.
  app.post('/api/photos/self',authenticated,async (req,res)=>{
-  if(req.auth?.type!=='SCHOOL_USER'||!['SCHOOL_ADMIN','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER','PARENT'].includes(req.auth.role))
+  if(req.auth?.type!=='SCHOOL_USER'||!['SCHOOL_ADMIN','PRINCIPAL','DEPARTMENT_HEAD','TEACHER','GATE_KEEPER','PARENT'].includes(req.auth.role))
    return res.status(403).json({error:'Photo self-service is unavailable for this account.'});
   let photo;try{photo=parsePhoto(req.body)}catch(e){return res.status(400).json({error:e.message});}
   const immediate=req.auth.role==='PARENT'||req.auth.role==='SCHOOL_ADMIN';

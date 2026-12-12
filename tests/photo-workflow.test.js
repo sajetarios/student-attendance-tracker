@@ -55,7 +55,7 @@ test('crop UI and approval workflow use locally generated fixed-size images',()=
 });
 test('photo editor is available on all relevant dashboard pages, including offline shell',()=>{
  const sw=load('public/sw.js');
- for(const page of ['portal','parent-portal','student-portal']){
+ for(const page of ['portal','parent-portal','student-portal','principal']){
   const html=load('public/'+page+'.html');
   for (const extension of ['css', 'js']) {
    const url=html.split('"').find(value=>value.startsWith(`/photo-editor.${extension}?v=`));

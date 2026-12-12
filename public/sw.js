@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v624-principal-overview";
+const CACHE = "attendigo-v625-principal-badge-photo";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -104,7 +104,7 @@ const SHELL = [
   "/attendigo-dark-unified.css?v=1",
   "/dashboard-polish.css?v=2",
   "/photo-editor.css?v=2",
-  "/photo-editor.js?v=11",
+  "/photo-editor.js?v=12",
   "/session-guard.js?v=11",
   "/flicker-diagnostics.js?v=1",
   "/school-header-responsive.js?v=2",
@@ -280,6 +280,7 @@ const SHELL = [
   "/principal-dashboard.js?v=46",
   "/principal-dashboard.js?v=47",
   "/principal-dashboard.js?v=48",
+  "/principal-dashboard.js?v=49",
   "/principal-trusted-campus.js?v=6",
   "/campus-location-ui.css?v=1",
   "/principal-dashboard.css?v=18",
@@ -287,6 +288,7 @@ const SHELL = [
   "/principal-dashboard.css?v=24",
   "/principal-dashboard.css?v=25",
   "/principal-dashboard.css?v=26",
+  "/principal-dashboard.css?v=27",
   "/principal-operations.css?v=1",
   "/school-memo-banner.js?v=9",
   "/school-memo-banner.js?v=14",

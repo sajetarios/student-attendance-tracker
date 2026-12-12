@@ -21,6 +21,7 @@
  const today=toDay(new Date());
  const minDate=new Date(Date.parse(today+'T00:00:00Z')-MAX_AGE_DAYS*86400000).toISOString().slice(0,10);
  let latest=null,classImpact=null,abort=null,sequence=0,activeSection='overview',currentRole=null,currentUserId=null;
+ let badgeUser=null,badgeOnline=false;
  async function revokeAndRedirectToLogin(){
   window.__attendigoVerifiedSession=null;
   window.AttendigoOfflineAccount?.clear?.();
@@ -80,6 +81,7 @@
   if(name==='personal')$('principalPersonalRequests').open=false;
   if(name==='staff'&&latest)$('staffSearch').focus({preventScroll:true});
   if(name==='personal'){void loadPersonal();void loadSdoRequests();}
+  if(name==='badge')updateBadgeAccess();
   if(name==='notifications')document.dispatchEvent(new Event('attendigo:principal-inbox-open'));
   if(name==='priorities'&&currentRole==='PRINCIPAL'){void loadObApprovals();void loadLeaveApprovals();}
   if(name==='calendar'&&currentRole==='PRINCIPAL')void loadMemoAdmin();
@@ -1393,14 +1395,29 @@
    $('personalSlots').replaceChildren();$('personalGate').replaceChildren();
   }
  }
+ function updateBadgeAccess(){
+  const available=Boolean(badgeUser&&badgeOnline);
+  $('principalBadgePhoto').hidden=!available;
+  $('principalBadgeOffline').hidden=available;
+  $('showPrincipalBadge').hidden=!available;
+  if(available&&activeSection==='badge'){
+   window.ProfilePhotos?.mountSelf({role:badgeUser.role,container:'#principalBadgePhoto',displayName:badgeUser.displayName||badgeUser.username});
+  }
+ }
  async function showBadge(){
+  if(!badgeUser||!badgeOnline)return;
   const button=$('showPrincipalBadge');button.disabled=true;
   $('badgeNotice').textContent='Checking your staff identity…';
   try{
    const response=await fetch('/api/staff-attendance/my/badge',{method:'POST',credentials:'same-origin',cache:'no-store'});
    if(response.status===401){await revokeAndRedirectToLogin();return;}
    const data=await response.json().catch(()=>({}));
+   if(response.status===409){
+    $('badgeNotice').textContent='An approved photo is required. Submit your profile photo for School Admin approval, then try again.';
+    return;
+   }
    if(!response.ok)throw Error(data.error||'Your badge is unavailable.');
+   if(!badgeOnline||document.hidden)return;
    $('principalBadgeImage').src=data.qrCode;
    $('badgeEmployeeName').textContent=data.displayName||'School Principal';
    $('badgeImageWrap').hidden=false;$('hidePrincipalBadge').hidden=false;
@@ -1935,6 +1952,12 @@
   $('personalDate').value=today;$('personalDate').max=today;$('personalDate').min=minDate;
   $('showPrincipalBadge').addEventListener('click',()=>void showBadge());
   $('hidePrincipalBadge').addEventListener('click',hideBadge);
+  updateBadgeAccess();
+  window.addEventListener('attendigo:connectivity-change',event=>{
+   badgeOnline=Boolean(event?.detail?.online);
+   if(!badgeOnline)hideBadge();
+   updateBadgeAccess();
+  });
   $('refreshPersonal').addEventListener('click',()=>void loadPersonal());
   $('personalDate').addEventListener('change',()=>void loadPersonal());
   document.addEventListener('visibilitychange',()=>{if(document.hidden)hideBadge();});
@@ -2047,7 +2070,11 @@
     const ctx=await window.AttendigoInlineOffline.hydrateNative();
     if(ctx&&ctx.claims?.role==='PRINCIPAL'){
      hydrateFromOfflineContext(ctx);
-     window.addEventListener('attendigo:connectivity-restored',()=>{
+     window.addEventListener('attendigo:connectivity-restored',async()=>{
+      if(!badgeUser){
+       badgeUser=await getSession().catch(()=>null);
+       if(badgeUser)updateBadgeAccess();
+      }
       for(const id of ['principalMemoForm','principalLeaveForm','principalObForm']){
        const form=$(id);
        if(form)form.querySelectorAll('button[type="submit"]').forEach(b=>{b.disabled=false;});
@@ -2060,6 +2087,9 @@
    throw error;
   }
   if(!me)return;
+  badgeUser=me;
+  badgeOnline=true;
+  updateBadgeAccess();
   window.__attendigoVerifiedSession={user:me};
   try{window.dispatchEvent(new CustomEvent('attendigo:session-verified',{detail:{user:me}}));}catch{}
   currentRole=me.role;
