@@ -29,12 +29,20 @@ function createDatabaseBatchQueue({
       const first = waiting.find(entry => !activeMembers.has(entry.member));
       if (!first) return;
       const batch = [];
-      waiting = waiting.filter(entry => {
-        if (entry.group !== first.group || activeMembers.has(entry.member) || batch.length >= batchSize) return true;
-        activeMembers.add(entry.member);
-        batch.push(entry);
-        return false;
-      });
+      const remaining = [];
+      // Partition waiting entries in one pass without a callback allocation
+      // for each item. Keep the original FIFO order for both partitions.
+      // Mark each member before considering the next entry so duplicate
+      // requests cannot enter the same transaction.
+      for (const entry of waiting) {
+        if (entry.group === first.group && !activeMembers.has(entry.member) && batch.length < batchSize) {
+          activeMembers.add(entry.member);
+          batch.push(entry);
+        } else {
+          remaining.push(entry);
+        }
+      }
+      waiting = remaining;
       active++;
       void run(batch);
     }
