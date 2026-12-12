@@ -75,6 +75,9 @@ async function main(){
  registerStaffLunchRoutes(app,pool,{authenticateSchoolClient:profile?profile.authenticate(authenticateSchoolClient):authenticateSchoolClient,requireSchoolRoles});
  const listen=()=>new Promise((resolve,reject)=>{
   const listener=app.listen(0,'127.0.0.1',listenBacklog,()=>resolve(listener));
+  // Exercise the production socket accept policy; keep the workload and
+  // strict 1,000-new-connection latency gate unchanged.
+  require('../http-ingress-fairness').installHttpIngressFairness(listener);
   if(profile)listener.on('connection',profile.connection);
   listener.once('error',reject);
  });
