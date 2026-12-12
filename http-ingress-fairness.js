@@ -7,9 +7,9 @@
 // still process every request unchanged.
 const { setImmediate } = require('node:timers');
 
-// Larger bounded turns reduce scheduler churn during high-fanout HTTP bursts.
-// Each socket is still admitted exactly once, and the queue remains bounded.
-function installHttpIngressFairness(server, { resumePerTurn = 128, maxPendingSockets = 2048 } = {}) {
+// Keep HTTP socket resume groups bounded; measured 128-socket groups did not
+// satisfy the strict Lunch QR gate and increased tail latency in CI.
+function installHttpIngressFairness(server, { resumePerTurn = 64, maxPendingSockets = 2048 } = {}) {
   if (!server || typeof server.on !== 'function' ||
       !Number.isSafeInteger(resumePerTurn) || resumePerTurn < 1 ||
       !Number.isSafeInteger(maxPendingSockets) || maxPendingSockets < resumePerTurn) {
