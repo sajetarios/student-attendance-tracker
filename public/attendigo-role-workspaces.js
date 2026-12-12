@@ -38,7 +38,7 @@
      const button=document.createElement('button');button.type='button';button.dataset.target=id;
      button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[icon]+'"/></svg><span>'+label+'</span>';
      if(window.DashboardIcons){
-      const mark={home:'grid',check:'clipboard-check',scan:'qr-code',more:'menu'}[icon]||icon;
+      const mark={home:'home',check:'calendar-check',scan:'qr-code',more:'more'}[icon]||icon;
       button.replaceChild(document.createRange().createContextualFragment(window.DashboardIcons.html(mark)),button.firstChild);
      }
      if(active(id))button.setAttribute('aria-current','page');
