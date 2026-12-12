@@ -13,17 +13,31 @@ function createDatabaseBatchQueue({
   let waiting = [];
   let active = 0;
   let timer;
+  let dispatchQueued = false;
 
   function schedule() {
-    if (timer || active >= maxBatches) return;
+    if (dispatchQueued || active >= maxBatches) return;
+    // A full queue can fill the next transaction now. Defer to the end of
+    // this turn so synchronous submissions still share one dispatch.
+    if (waiting.length >= batchSize) return dispatchSoon();
+    if (timer) return;
     const oldest = waiting.find(entry => !activeMembers.has(entry.member));
     if (!oldest) return;
     // Time spent waiting for a free transaction counts toward the batch window.
-    timer = setTimeout(dispatch, Math.max(0, oldest.queuedAt + delayMs - performance.now()));
+    const remaining = oldest.queuedAt + delayMs - performance.now();
+    if (remaining <= 0) return dispatchSoon();
+    timer = setTimeout(dispatch, remaining);
+  }
+
+  function dispatchSoon() {
+    if (timer) clearTimeout(timer);
+    dispatchQueued = true;
+    queueMicrotask(dispatch);
   }
 
   function dispatch() {
     timer = undefined;
+    dispatchQueued = false;
     while (active < maxBatches) {
       const first = waiting.find(entry => !activeMembers.has(entry.member));
       if (!first) return;

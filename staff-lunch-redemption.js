@@ -12,7 +12,8 @@ const { partialDutySlotAllowed } = require('./staff-leave-sessions');
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const sha256Hex = /^[0-9a-f]{64}$/i;
 const batchSize = 192;
-const batchDelayMs = 16;
+// Avoid holding the tail of a burst for a full frame after authentication.
+const batchDelayMs = 6;
 const maxQueued = 2048;
 
 const failure = (status, error, details) => ({ status, body: { error, ...details } });
@@ -25,6 +26,7 @@ const duplicate = alreadyRecorded => failure(409, alreadyRecorded
 
 async function lockRedemptionBatch(client, schoolId, batch) {
   const ids = [...new Set(batch.map(request => request.challengeId))];
+  // Parse typed input directly, without constructing an intermediate JSONB tree.
   const scans = batch.map(({ userId, challengeId, departmentId, challengeHash }) => ({
     user_id: userId, challenge_id: challengeId, department_id: departmentId, challenge_hash: challengeHash
   }));
@@ -50,7 +52,7 @@ async function lockRedemptionBatch(client, schoolId, batch) {
     FOR SHARE OF c
   ), eligible AS MATERIALIZED (
     SELECT scan.user_id,c.school_date,c.dtr_slot
-    FROM jsonb_to_recordset($3::jsonb) AS scan(user_id uuid,challenge_id uuid,department_id uuid,challenge_hash text)
+    FROM json_to_recordset($3::json) AS scan(user_id uuid,challenge_id uuid,department_id uuid,challenge_hash text)
     JOIN challenges c USING (challenge_id)
     WHERE c.department_id=scan.department_id AND lower(c.challenge_hash)=scan.challenge_hash
       AND c.presenter_role='TEACHER' AND c.presenter_assigned
@@ -101,7 +103,7 @@ async function readScanContext(client, schoolId, inputs) {
     EXISTS (SELECT 1 FROM staff_attendance_challenge_redemptions r
       WHERE r.school_id=$1 AND r.challenge_id=input.challenge_id AND r.staff_user_id=input.user_id) AS prior_redemption,
     config.setting_value AS config, point.setting_value AS point
-    FROM jsonb_to_recordset($2::jsonb) AS input(user_id uuid,school_date date,slot text,challenge_id uuid,department_id uuid)
+    FROM json_to_recordset($2::json) AS input(user_id uuid,school_date date,slot text,challenge_id uuid,department_id uuid)
     LEFT JOIN school_settings config ON config.school_id=$1
       AND config.setting_key='staff_lunch_config_'||input.department_id::text
     LEFT JOIN school_settings point ON point.school_id=$1
@@ -156,7 +158,7 @@ async function readScanContext(client, schoolId, inputs) {
 
 async function recordScans(client, schoolId, scans) {
   const { rows } = await client.query(`WITH input AS (
-      SELECT * FROM jsonb_to_recordset($2::jsonb) AS scanned(
+      SELECT * FROM json_to_recordset($2::json) AS scanned(
         event_id uuid,user_id uuid,challenge_id uuid,school_date date,slot text,
         verification text,method text,client_key uuid,notes text,action text,details jsonb
       )

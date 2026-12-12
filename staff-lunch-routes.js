@@ -607,6 +607,13 @@ function registerStaffLunchRoutes(app,pool,{authenticateSchoolClient,requireScho
    schoolId:req.auth.schoolId,userId:req.auth.userId,departmentId:ownDepartment(req),
    challengeId:String(challengeId).toLowerCase(),token,location:req.body?.location
   });
+  // A private, no-store receipt never needs an ETag or freshness checks.
+  // Send only the committed result and preserve Express error responses.
+  if(result.status===201 && typeof res.end==='function'){
+   res.status(201);
+   res.set('Content-Type','application/json; charset=utf-8');
+   return res.end(JSON.stringify(result.body));
+  }
   return res.status(result.status).json(result.body);
  });
 
