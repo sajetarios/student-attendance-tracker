@@ -6,7 +6,7 @@
   <link rel="stylesheet" href="/dashboard-night.css?v=1">
 <link rel="stylesheet" href="/dashboard-polish.css?v=2">
   <link rel="stylesheet" href="/photo-editor.css?v=2">
-<script src="/dashboard-icons.js?v=13"></script>
+<script src="/dashboard-icons.js?v=14"></script>
 <script src="/dashboard-appearance.js?v=3"></script>
 <link rel="icon" type="image/png" href="/assets/attendigo-favicon.png?v=3">
 <link rel="apple-touch-icon" href="/assets/attendigo-apple-touch-icon.png?v=3">
@@ -35,7 +35,7 @@
 <link rel="stylesheet" href="/attendigo-help.css?v=9">
 <link rel="stylesheet" href="/attendigo-portal-layout.css?v=4">
 <script src="/attendigo-insights.js?v=2" defer></script>
-<link rel="stylesheet" href="/attendigo-revamp.css?v=9">
+<link rel="stylesheet" href="/attendigo-revamp.css?v=10">
 </head><body class="portal-page parent-portal-body"><a class="ax-skip-link" href="#welcome">Skip to main content</a><header class="parent-site-header"><div class="attendigo-brand"><img class="attendigo-logo" src="/assets/attendigo-official-lockup.svg?v=5" alt="Attendigo" width="1769" height="496"></div><span>Parent Portal</span></header>
 <main class="parent-page" data-school-memo-dashboard>
 <p id="offlineDeviceReadiness" role="status" aria-live="polite" hidden style="margin:8px 12px;font-size:14px;color:var(--ui-muted,inherit);font-weight:600"></p>
@@ -44,7 +44,7 @@
 <nav class="ax-page-links" aria-label="Parent workspace shortcuts"><a href="#parentOverview"><span class="workspace-control-icon" data-ui-icon="grid" aria-hidden="true"></span>Today</a><a href="#parentChildrenHeading"><span class="workspace-control-icon" data-ui-icon="users" aria-hidden="true"></span>My children</a><a href="#subjectAttendance"><span class="workspace-control-icon" data-ui-icon="calendar-check" aria-hidden="true"></span>By subject</a><a href="#parentGrades"><span class="workspace-control-icon" data-ui-icon="file-chart" aria-hidden="true"></span>Grade reports</a></nav>
 
 <div class="parent-home-grid">
-<section class="parent-card" id="parentOverview"><h2>Today’s overview</h2><div class="parent-summary-grid"><div class="student-profile-item"><span>Linked children</span><strong id="parentChildCount">—</strong></div><div class="student-profile-item"><span>Accepted time-ins</span><strong id="parentTodayTimeIns">—</strong></div><div class="student-profile-item"><span>Linked children with a time-in</span><strong id="parentChildrenArrived">—</strong><progress id="parentArrivalProgress" class="parent-arrival-meter" aria-label="Linked children with a recorded time-in today" hidden></progress></div></div><p class="parent-help"><span id="parentSummaryPeriod" role="status">Verifying today’s records</span> · Counts accepted gate and class time-ins for approved linked children.</p><section class="workspace-insight" id="parentArrivalsInsight" data-insight-title="Time-ins by linked child" data-insight-note="Accepted gate and class check-ins for the current Philippine school day."></section><a href="#parentChildrenHeading">View a child’s records</a></section>
+<section class="parent-card" id="parentOverview"><h2>Today’s overview</h2><div class="parent-summary-grid"><div class="student-profile-item"><span class="parent-summary-icon" data-ui-icon="users" aria-hidden="true"></span><span>Linked children</span><strong id="parentChildCount">—</strong></div><div class="student-profile-item"><span class="parent-summary-icon" data-ui-icon="check" aria-hidden="true"></span><span>Accepted time-ins</span><strong id="parentTodayTimeIns">—</strong></div><div class="student-profile-item"><span class="parent-summary-icon" data-ui-icon="learner-calendar" aria-hidden="true"></span><span>Linked children with a time-in</span><strong id="parentChildrenArrived">—</strong><progress id="parentArrivalProgress" class="parent-arrival-meter" aria-label="Linked children with a recorded time-in today" hidden></progress></div></div><p class="parent-help"><span id="parentSummaryPeriod" role="status">Verifying today’s records</span> · Counts accepted gate and class time-ins for approved linked children.</p><section class="workspace-insight" id="parentArrivalsInsight" data-insight-title="Time-ins by linked child" data-insight-note="Accepted gate and class check-ins for the current Philippine school day."></section><a href="#parentChildrenHeading">View a child’s records</a></section>
 
 <section class="parent-card" aria-labelledby="parentChildrenHeading"><h2 id="parentChildrenHeading">My children</h2><label class="parent-select-label" for="parentChildSelect">Select child</label><select id="parentChildSelect" disabled><option value="">Loading linked children…</option></select><div id="children" class="parent-selected-child" aria-live="polite"></div></section>
 </div>

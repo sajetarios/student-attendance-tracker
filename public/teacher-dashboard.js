@@ -91,7 +91,7 @@
   if(scan && summary && !dashboard.querySelector('.teacher-v3-hero')) {
   const hero=document.createElement('section');
   hero.className='teacher-v3-hero';hero.setAttribute('aria-label','Teaching day overview');
-  hero.innerHTML='<div class="teacher-v3-hero-copy"><span class="teacher-v3-eyebrow">MY TEACHING DAY</span><h2>Ready for today’s classes?</h2><p>Review your assigned timetable, then record class attendance using the existing secure workflow.</p><div class="teacher-v3-hero-pills"><span>▣ Subject classes</span><span>✦ Advisory classes</span></div></div><div class="teacher-v3-hero-actions"><button type="button" class="teacher-v3-schedule">View My Timetable <span aria-hidden="true">↗</span></button><span class="teacher-v3-note">Actual class times are shown in My Timetable.</span></div>';
+  hero.innerHTML='<div class="teacher-v3-hero-copy"><span class="teacher-v3-eyebrow">MY TEACHING DAY</span><h2>Ready for today’s classes?</h2><p>Review your assigned timetable, then record class attendance using the existing secure workflow.</p><div class="teacher-v3-hero-pills"><span><i data-ui-icon="book" aria-hidden="true"></i> Subject classes</span><span><i data-ui-icon="users" aria-hidden="true"></i> Advisory classes</span></div></div><div class="teacher-v3-hero-actions"><button type="button" class="teacher-v3-schedule">View My Timetable <span aria-hidden="true">↗</span></button><span class="teacher-v3-note">Actual class times are shown in My Timetable.</span></div>';
   dashboard.insertBefore(hero,scan);
   const timetableAction=shortcuts?.querySelector('[data-go="schedules"]');
   const timetableButton=hero.querySelector('.teacher-v3-schedule');

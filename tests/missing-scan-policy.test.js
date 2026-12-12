@@ -53,6 +53,7 @@ test('corrected times must be chronologically consistent with verified slots',()
 
 test('missing scan UI only offers unrecorded slots and keeps role review boundaries',()=>{
  const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+ const {assertCachedAsset}=require('./support/asset-contract');
  const read=name=>fs.readFileSync(path.join(__dirname,'../public',name),'utf8');
  const ui=read('missing-scan-ui.js'),css=read('missing-scan-ui.css');
  const portal=read('portal.html'),mobile=read('mobile-overflow-repair.css'),sw=read('sw.js');
@@ -69,8 +70,8 @@ test('missing scan UI only offers unrecorded slots and keeps role review boundar
  assert.match(css,/ms-slot-status/);
  assert.match(css,/data-ui-theme="dark"/,'modal must honor portal dark mode');
  assert.match(mobile,/Portal-wide action and input containment/);
- for(const name of ['missing-scan-ui.js','missing-scan-ui.css'])
-  assert.ok(portal.includes(name+(name.endsWith('.js')?'?v=8':'?v=4')),name+' must be refreshed');
+ assertCachedAsset(portal,sw,'missing-scan-ui.js',{minimumVersion:9});
+ assertCachedAsset(portal,sw,'missing-scan-ui.css',{minimumVersion:4});
  assert.ok(portal.includes('mobile-overflow-repair.css?v=2'));
  assert.ok(Number(sw.match(/attendigo-v(\d+)-/)?.[1])>=331,'PWA cache must include the new UI assets');
 });

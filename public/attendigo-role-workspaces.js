@@ -12,11 +12,11 @@
  const shortcuts={
   SUPER_ADMIN:[['dashboardNav','Home','home'],['studentsNav','Learners','users'],['academicAdminNav','Enrollment','book']],
   SCHOOL_ADMIN:[['dashboardNav','Overview','home'],['studentsNav','People','users'],['classQrAdminMonitorNav','Attendance','check']],
-  DEPARTMENT_HEAD:[['dashboardNav','Home','home'],['teachersNav','Teachers','users'],['schedulesNav','Schedules','calendar']],
-  TEACHER:[['dashboardNav','Home','home'],['schedulesNav','Timetable','calendar'],['classAttendanceNav','Attendance','check']],
+  DEPARTMENT_HEAD:[['dashboardNav','Home','home'],['teachersNav','Teachers','users'],['schedulesNav','Schedules','timetable']],
+  TEACHER:[['dashboardNav','Home','home'],['schedulesNav','Timetable','timetable'],['classAttendanceNav','Attendance','check']],
   GATE_KEEPER:[['studentsNav','Scanner','scan']]
  };
- const icons={home:'M3 10l9-7 9 7v11H3z M9 21v-8h6v8',users:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M2 21v-2a7 7 0 0 1 14 0v2 M17 4a4 4 0 0 1 0 7 M18 15a5 5 0 0 1 4 5',calendar:'M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18',book:'M4 3h16v18H4z M8 7h8 M8 11h8 M8 15h5',check:'M5 4h14v17H5z M9 2h6v5H9z M8 14l3 3 5-6',scan:'M3 8V3h5 M16 3h5v5 M21 16v5h-5 M8 21H3v-5 M8 8h8v8H8z',more:'M4 6h16 M4 12h16 M4 18h16'};
+ const icons={home:'M3 10l9-7 9 7v11H3z M9 21v-8h6v8',users:'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M2 21v-2a7 7 0 0 1 14 0v2 M17 4a4 4 0 0 1 0 7 M18 15a5 5 0 0 1 4 5',calendar:'M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18',timetable:'M3 4h17v16H3z M7 2v4 M16 2v4 M3 9h17 M7 12h2 M7 16h2 M22 17a5 5 0 1 1-10 0 5 5 0 0 1 10 0 M17 14v3h2',book:'M4 3h16v18H4z M8 7h8 M8 11h8 M8 15h5',check:'M5 4h14v17H5z M9 2h6v5H9z M8 14l3 3 5-6',scan:'M3 8V3h5 M16 3h5v5 M21 16v5h-5 M8 21H3v-5 M8 8h8v8H8z',more:'M4 6h16 M4 12h16 M4 18h16'};
  function makeDock(layout,role){
   if(!layout.querySelector('.main-area'))return;
   let dock=$('axSignatureDock');
@@ -91,12 +91,12 @@
   // Reuse the original live metric nodes, original scanner controls and existing
   // timetable action. No cloned attendance records or fabricated trend values.
   const labels=['Assigned learners','Confirmed today','Pending confirmation','Learner-days this month'];
-  const paths=['M3 21v-2a6 6 0 0 1 12 0v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M18 4a4 4 0 0 1 0 7 M18 15a5 5 0 0 1 4 5','M3 12l5 5L21 4','M12 7v5l3 2 M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18','M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18'];
+  const iconNames=['users','check','clock','learner-calendar'];
   summary.querySelectorAll('.learner-metric').forEach((card,i)=>{
    if(!labels[i])return;
    const label=card.querySelector('span:not(.teacher-v3-metric-icon)');if(label)label.textContent=labels[i];
    if(!card.querySelector('.teacher-v3-metric-icon')){
-    const icon=document.createElement('span');icon.className='teacher-v3-metric-icon';icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[i]+'"/></svg>';card.prepend(icon);
+    const icon=document.createElement('span');icon.className='teacher-v3-metric-icon';icon.dataset.uiIcon=iconNames[i];icon.setAttribute('aria-hidden','true');card.prepend(icon);
    }
   });
   // Keep one actionable welcome section: the old hero retains its timetable

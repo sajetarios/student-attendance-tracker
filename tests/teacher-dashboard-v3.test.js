@@ -1,5 +1,5 @@
 'use strict';
-const {assertCacheRevisionAtLeast}=require('./support/asset-contract');
+const {assertCachedAsset,assertCacheRevisionAtLeast}=require('./support/asset-contract');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const read=n=>fs.readFileSync(path.join(__dirname,'..','public',n),'utf8');
 const js=read('teacher-dashboard.js'),css=read('teacher-dashboard.css'),html=read('portal.html'),sw=read('sw.js');
@@ -32,13 +32,12 @@ test('V3 design is branded, responsive and dark mode compatible',()=>{
  assert.match(css,/focus-visible/);
 });
 test('PWA and portal load exactly one canonical teacher dashboard and no retired assets',()=>{
- for(const name of ['teacher-dashboard.css?v=1','teacher-dashboard.js?v=1']){
-  assert.ok(html.includes(name));
-  assert.ok(sw.includes(name));
- }
+ const currentAssets=[
+  assertCachedAsset(html,sw,'teacher-dashboard.css',{minimumVersion:1}),
+  assertCachedAsset(html,sw,'teacher-dashboard.js',{minimumVersion:2})
+ ];
  for(const source of [html,sw]) {
-  assert.equal((source.match(/teacher-dashboard\.js\?v=1/g)||[]).length,1);
-  assert.equal((source.match(/teacher-dashboard\.css\?v=1/g)||[]).length,1);
+  for(const uri of currentAssets)assert.equal(source.split(uri).length-1,1,'One canonical reference to '+uri);
   assert.doesNotMatch(source,/teacher-dashboard-v[23]\.(js|css)/);
  }
  for(const name of ['teacher-dashboard-v2.js','teacher-dashboard-v3.js','teacher-dashboard-v2.css','teacher-dashboard-v3.css'])assert.equal(fs.existsSync(path.join(__dirname,'..','public',name)),false);

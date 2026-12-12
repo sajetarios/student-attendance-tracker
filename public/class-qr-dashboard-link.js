@@ -23,7 +23,7 @@
     const link = document.createElement('a');
     link.id = linkId;
     link.href = '/class-qr-teacher.html';
-    link.innerHTML = '<span aria-hidden="true">▦</span><span class="class-qr-link-label">Class QR Attendance</span>';
+    link.innerHTML = '<span class="class-qr-link-icon" data-ui-icon="qr-code" aria-hidden="true"></span><span class="class-qr-link-label">Class QR Attendance</span>';
     link.setAttribute('aria-label', 'Class QR Attendance');
     const panel = document.getElementById('studentsView');
     const dashboard = document.getElementById('dashboardView');

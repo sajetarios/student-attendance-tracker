@@ -26,7 +26,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <link rel="stylesheet" href="/campus-location-ui.css?v=1">
 <link rel="stylesheet" href="/school-memo-banner.css?v=9">
   <link rel="stylesheet" href="/attendigo-form-overlap-guard.css?v=3">
-<link rel="stylesheet" href="/universal-notifications.css?v=4"><script src="/universal-notifications.js?v=18" defer></script><link rel="stylesheet" href="/missing-scan-ui.css?v=4"><script src="/missing-scan-ui.js?v=8" defer></script><link rel="preload" href="/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/typography.css?v=1">
+<link rel="stylesheet" href="/universal-notifications.css?v=4"><script src="/universal-notifications.js?v=18" defer></script><link rel="stylesheet" href="/missing-scan-ui.css?v=4"><script src="/missing-scan-ui.js?v=9" defer></script><link rel="preload" href="/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/typography.css?v=1">
 <link rel="stylesheet" href="/attendigo-layout-density.css?v=1">
 <link rel="stylesheet" href="/app-dialog.css?v=7">
 <script src="/app-dialog.js?v=5" defer></script>
@@ -38,10 +38,10 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
 <link rel="stylesheet" href="/attendigo-metric-icons.css?v=1">
 <link rel="stylesheet" href="/attendigo-help.css?v=9">
 <link rel="stylesheet" href="/attendigo-portal-layout.css?v=4">
-<script defer src="/dashboard-icons.js?v=13"></script>
+<script defer src="/dashboard-icons.js?v=14"></script>
 <script defer src="/attendigo-insights.js?v=2"></script>
 <script defer src="/attendigo-module-layout.js?v=4"></script>
-<link rel="stylesheet" href="/attendigo-revamp.css?v=9">
+<link rel="stylesheet" href="/attendigo-revamp.css?v=10">
 <link rel="stylesheet" href="/principal-operations.css?v=1">
 </head>
 <body>
@@ -86,7 +86,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
      <button type="button" class="principal-nav-item is-active" data-section="overview" aria-controls="overviewPanel" aria-pressed="true" aria-current="page"><span class="principal-nav-icon" data-ui-icon="grid" aria-hidden="true"></span><span class="nav-label">Overview</span></button>
      <button type="button" class="principal-nav-item" id="principalApprovalsNav" data-section="priorities" aria-controls="prioritiesPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="clipboard-check" aria-hidden="true"></span><span class="nav-label">Approvals</span></button>
      <button type="button" class="principal-nav-item" data-school-memo-open aria-haspopup="dialog"><span class="principal-nav-icon" data-ui-icon="file-text" aria-hidden="true"></span><span class="nav-label">School memoranda</span></button>
-     <button type="button" class="principal-nav-item" id="principalMissingScanReview" aria-pressed="false" aria-haspopup="dialog"><span class="principal-nav-icon" data-ui-icon="scan" aria-hidden="true"></span><span class="nav-label">Missing Scan Requests</span></button>
+     <button type="button" class="principal-nav-item" id="principalMissingScanReview" aria-pressed="false" aria-haspopup="dialog"><span class="principal-nav-icon" data-ui-icon="scan-alert" aria-hidden="true"></span><span class="nav-label">Missing Scan Requests</span></button>
      <button type="button" class="principal-nav-item" data-section="notifications" aria-controls="notificationsPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="bell" aria-hidden="true"></span><span class="nav-label">Notifications</span></button>
     </div>
     <div class="principal-nav-group" role="group" aria-labelledby="principalSchoolMenu">
@@ -103,7 +103,7 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
     </div>
     <div class="principal-nav-group" role="group" aria-labelledby="principalMyWorkspace">
      <p class="principal-nav-group-label" id="principalMyWorkspace">My account</p>
-     <button type="button" class="principal-nav-item" data-section="personal" aria-controls="personalPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="clock" aria-hidden="true"></span><span class="nav-label">My Attendance, Leave &amp; OB</span></button>
+     <button type="button" class="principal-nav-item" data-section="personal" aria-controls="personalPanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="timecard" aria-hidden="true"></span><span class="nav-label">My Attendance, Leave &amp; OB</span></button>
      <button type="button" class="principal-nav-item" data-section="badge" aria-controls="badgePanel" aria-pressed="false"><span class="principal-nav-icon" data-ui-icon="id-card" aria-hidden="true"></span><span class="nav-label">My QR Badge</span></button>
      <a class="principal-nav-item" href="/account-authenticator.html"><span class="principal-nav-icon" data-ui-icon="key" aria-hidden="true"></span><span class="nav-label">Two-step sign-in</span></a>
     </div>
@@ -226,10 +226,10 @@ catch (_) { document.documentElement.dataset.theme = 'light'; }
   <section id="overviewPanel" class="panel" data-panel="overview" data-school-memo-dashboard>
  
    <div class="overview-figures" data-school-memo-position role="group" aria-label="School overview">
-    <button type="button" class="metric-card metric-blue" data-jump="staff" data-principal-staff-filter="verified"><span class="metric-icon" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M16 4a4 4 0 0 1 0 7 M22 21v-2a4 4 0 0 0-3-3.87"/></svg></span><span class="metric-label">Staff with verified punch</span><strong id="withVerifiedPunch">—</strong><small id="staffTrackedDescription">Of — tracked active staff</small><span class="metric-action">Inspect staff records ↗</span></button>
-    <button type="button" class="metric-card metric-amber" data-jump="staff" data-principal-staff-filter="pending"><span class="metric-icon" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20 M12 6v6l4 2"/></svg></span><span class="metric-label">Pending DTR slots</span><strong id="pendingDtrSlots">—</strong><small>Awaiting verification</small><span class="metric-action">See exceptions ↗</span></button>
-    <div class="metric-card metric-violet"><span class="metric-icon" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 10l10-5 10 5-10 5-10-5Z M6 12v6l6 3 6-3v-6 M22 10v6"/></svg></span><span class="metric-label">Active learners</span><strong id="activeStudentRecords">—</strong><small>School-wide roster</small></div>
-    <div class="metric-card metric-teal"><span class="metric-icon" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M22 12a10 10 0 1 1-5.8-9.1 M8 12l3 3L22 4"/></svg></span><span class="metric-label">Class QR scans</span><strong id="acceptedClassCheckins">—</strong><small>Unique learners · not SF2</small></div>
+    <button type="button" class="metric-card metric-blue" data-jump="staff" data-principal-staff-filter="verified"><span class="metric-icon" data-ui-icon="clipboard-check" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M16 4a4 4 0 0 1 0 7 M22 21v-2a4 4 0 0 0-3-3.87"/></svg></span><span class="metric-label">Staff with verified punch</span><strong id="withVerifiedPunch">—</strong><small id="staffTrackedDescription">Of — tracked active staff</small><span class="metric-action">Inspect staff records ↗</span></button>
+    <button type="button" class="metric-card metric-amber" data-jump="staff" data-principal-staff-filter="pending"><span class="metric-icon" data-ui-icon="timecard" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20 M12 6v6l4 2"/></svg></span><span class="metric-label">Pending DTR slots</span><strong id="pendingDtrSlots">—</strong><small>Awaiting verification</small><span class="metric-action">See exceptions ↗</span></button>
+    <div class="metric-card metric-violet"><span class="metric-icon" data-ui-icon="users" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 10l10-5 10 5-10 5-10-5Z M6 12v6l6 3 6-3v-6 M22 10v6"/></svg></span><span class="metric-label">Active learners</span><strong id="activeStudentRecords">—</strong><small>School-wide roster</small></div>
+    <div class="metric-card metric-teal"><span class="metric-icon" data-ui-icon="qr-code" aria-hidden="true"><svg class="principal-action-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M22 12a10 10 0 1 1-5.8-9.1 M8 12l3 3L22 4"/></svg></span><span class="metric-label">Class QR scans</span><strong id="acceptedClassCheckins">—</strong><small>Unique learners · not SF2</small></div>
    </div>
 
    <div class="principal-report-grid">

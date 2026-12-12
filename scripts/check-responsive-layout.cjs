@@ -396,7 +396,8 @@ async function checkDashboardMetricIcons(engine,engineName){
    const attrs='data-ui-theme="'+theme+'" data-theme="'+theme+'"';
    const fixture=[
     ['portal.html','<div id="dashboardView"><div id="departmentHeadOverview"><div class="dh-command-metrics">'+dh+dh+dh+dh+'</div></div><div id="adminDashboardCard"><div class="admin-command-metrics">'+admin+admin+admin+'</div></div></div>',attrs+' class="attendigo-dh-v2"','portal-page',['.dh-command-metric','.admin-command-metric']],
-    ['portal.html','<div class="portal-layout" data-attendigo-role="TEACHER" style="display:block"><div id="dashboardView" data-ax-teaching-day><div id="learnerSummaryCard"><div class="learner-summary-grid">'+teacher+teacher+teacher+teacher+'</div></div></div></div>',attrs+' class="attendigo-teacher-v3"','portal-page',['.learner-metric']],
+    // Production places .main-area in the desktop content column; a direct dashboard child occupies the sidebar track.
+    ['portal.html','<div class="portal-layout" data-attendigo-role="TEACHER"><div class="main-area"><div id="dashboardView" data-ax-teaching-day><div id="learnerSummaryCard"><div class="learner-summary-grid">'+teacher+teacher+teacher+teacher+'</div></div></div></div></div>',attrs+' class="attendigo-teacher-v3"','portal-page',['.learner-metric']],
     ['student-portal.html','<div class="student-summary-grid">'+student+student+student+'</div>',attrs,'portal-page student-portal-body',['.student-summary-item']],
     ['principal.html','<div id="main"><div id="overviewPanel"><div class="metric-grid">'+principal+principal+principal+principal+'</div></div></div>',attrs,'',['.metric-card']]
    ];

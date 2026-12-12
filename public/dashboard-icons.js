@@ -3,6 +3,16 @@
 (function () {
   const paths = {
     inbox:'<path d="M3 13l4-9h10l4 9v7H3zM3 13h5l2 3h4l2-3h5"/>',
+    'gate-entry':'<path d="M3 21V8h3v13M18 21V8h3v13M6 10q6-7 12 0M9 9v9m3-10v10m3-9v9M3 6h3m12 0h3M8 20h9m-3-3 3 3-3 3"/>',
+    'briefcase-review':'<path d="M3 7h14a2 2 0 0 1 2 2v2M3 7v12h7M7 7V4h7v3M3 12h9"/><rect x="12" y="11" width="9" height="11" rx="1.5"/><path d="M15 15h3m-3 3h3"/>',
+    'teacher-coverage':'<rect x="9" y="3" width="12" height="11" rx="1.5"/><path d="M12 7h6m-6 3h3M10 20h11m-3-3 3 3-3 3M2 22v-4a4 4 0 0 1 8 0v4M9 17l5-5"/><circle cx="6" cy="10" r="3"/>',
+    timetable:'<rect x="3" y="4" width="17" height="16" rx="2"/><path d="M7 2v4m9-4v4M3 9h17M7 12h2m-2 4h2"/><circle cx="17" cy="17" r="5"/><path d="M17 14v3h2"/>',
+    megaphone:'<path d="m8 9 11-5v16L8 15H3V9h5Zm0 6 2 7H6l-2-7M22 8v8"/>',
+    notices:'<rect x="2" y="3" width="16" height="13" rx="2"/><path d="M6 7h8M6 11h4"/><rect x="9" y="11" width="13" height="11" rx="2"/><path d="M12 15h7m-7 3h5"/>',
+    'scan-alert':'<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M12 8l6 10H6L12 8Zm0 3v3m0 2h.01"/>',
+    timecard:'<path d="M14 2H4v20h7M14 2v5h5l-5-5M7 10h7m-7 4h3"/><circle cx="17" cy="17" r="5"/><path d="M17 14v3h2"/>',
+    'learner-calendar':'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M7 2v4m10-4v4M3 9h18M8 20v-1a4 4 0 0 1 8 0v1"/><circle cx="12" cy="13" r="2"/>',
+    'attendance-register':'<path d="M14 2H5v20h14V7Zm0 0v5h5M8 11h3m-3 4h3m-3 4h3m3-8h2m-2 4h2m-2 4h2"/>',
     back:'<path d="M20 12H4m7-7-7 7 7 7"/>',
     'id-card':'<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M14 10h4m-4 4h4M6 16h6"/>',
     'user-cog':'<circle cx="10" cy="8" r="3"/><path d="M4 20v-2a6 6 0 0 1 10-4.5M18 15.5l.8 1.1 1.4.3-.5 1.4.5 1.4-1.4.3-.8 1.1-1.2-.9-1.4.2-.2-1.5-1-1 1-1 .2-1.5 1.4.2Z"/>',
@@ -56,53 +66,57 @@
     'panel-collapse':'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16m7-11-3 3 3 3"/>',
     'panel-expand':'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16m4-11 3 3-3 3"/>'
   };
-  const aliases = { 'layout-dashboard': 'grid', 'shield-check': 'shield' };
+  const aliases = { 'layout-dashboard': 'grid', 'shield-check': 'shield', coverage:'teacher-coverage' };
   function html(name) { return '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+(paths[aliases[name] || name] || paths.grid)+'</svg>'; }
   const controls={refreshDashboard:'refresh',refreshButton:'refresh',logoutButton:'logout',platformRefreshButton:'refresh',studentRefresh:'refresh',studentLogout:'logout',showScheduleForm:'plus',scheduleAdjustmentShortcut:'swap',scheduleSettingsShortcut:'settings',saveScheduleButton:'check',backButton:'back',saveScheduleAdjustment:'check'};
-  const defaultNav={dashboardNav:'grid',studentsNav:'graduation',studentAccountsNav:'id-card',adminStudentAccountsNav:'id-card',teachersNav:'users',parentsNav:'user',requestsApprovalsNav:'clipboard-check',guardianApprovalsNav:'shield',classAttendanceNav:'clipboard-check',sf2Nav:'file-chart',plannerNav:'calendar',schedulesNav:'calendar',academicAdminNav:'book',cloudSyncNav:'swap',smsNav:'mail',schoolBrandingNav:'school'};
+  const defaultNav={dashboardNav:'grid',studentsNav:'graduation',studentAccountsNav:'id-card',adminStudentAccountsNav:'id-card',teachersNav:'users',parentsNav:'user',requestsApprovalsNav:'inbox',guardianApprovalsNav:'shield',classAttendanceNav:'clipboard-check',sf2Nav:'attendance-register',plannerNav:'calendar-check',schedulesNav:'timetable',academicAdminNav:'book',cloudSyncNav:'swap',smsNav:'mail',schoolBrandingNav:'school'};
   const defaultViews={dashboard:'grid',students:'graduation',studentAccounts:'id-card',teachers:'users',parents:'users',
-    classAttendance:'clipboard-check',sf2:'file-chart',schedules:'calendar',planner:'calendar-check',cloudSync:'swap',
+    classAttendance:'clipboard-check',sf2:'attendance-register',schedules:'timetable',planner:'calendar-check',cloudSync:'swap',
     schoolBranding:'school',platform:'shield'};
   const defaultGroups={users:'users',people:'school',academics:'book',operations:'settings',reports:'file-chart',settings:'settings'};
   const defaultStaff={staffNavToggle:'users',directory:'id-card',accounts:'users',permissions:'shield',departments:'building'};
   const nav = {
     dashboardNav: 'grid', studentsNav: 'graduation', studentAccountsNav: 'id-card',
     adminStudentAccountsNav: 'id-card', teachersNav: 'users', parentsNav: 'user',
-    requestsApprovalsNav: 'clipboard-check', guardianApprovalsNav: 'shield',
+    requestsApprovalsNav: 'inbox', guardianApprovalsNav: 'shield',
     academicAdminNav: 'book', principalSdoRequestsNav: 'building', smsNav: 'mail',
-    staffLeaveNav: 'calendar', staffLeaveReviewNav: 'clipboard-check',
-    obDepartmentReviewNav: 'clipboard-check', missingScanHeadNav: 'clock',
+    staffLeaveNav: 'calendar', staffLeaveReviewNav: 'calendar-check',
+    obDepartmentReviewNav: 'briefcase-review', missingScanHeadNav: 'scan-alert',
     missingScanPolicyNav: 'settings'
   };
   const views = {
-    classAttendance: 'clipboard-check', lunchQrAdmin: 'scan', form48Reports: 'file-chart',
-    teacherLunchQr: 'scan', myGateAttendance: 'clock', officialBusiness: 'briefcase',
-    sf2: 'file-chart', planner: 'calendar-check', ecr: 'book-user', classroomToolkit: 'briefcase',
-    schedules: 'calendar', cloudSync: 'swap', schoolBranding: 'school',
-    classQrMonitor: 'scan', offlineScanReviews: 'scan', sf9: 'file-chart'
+    classAttendance: 'clipboard-check', lunchQrAdmin: 'scan', form48Reports: 'timecard',
+    teacherLunchQr: 'scan', myGateAttendance: 'timecard', officialBusiness: 'briefcase',
+    sf2: 'attendance-register', planner: 'calendar-check', ecr: 'book-user', classroomToolkit: 'briefcase',
+    schedules: 'timetable', cloudSync: 'swap', schoolBranding: 'school',
+    classQrMonitor: 'clipboard-check', offlineScanReviews: 'scan-alert', sf9: 'file-chart'
   };
   const groups = {
-    users: 'users', people: 'school', academics: 'book', personalAttendance: 'clock',
-    attendanceManagement: 'clock', requests: 'clipboard-check', operations: 'settings',
+    users: 'users', people: 'school', academics: 'book', personalAttendance: 'timecard',
+    attendanceManagement: 'attendance-register', requests: 'inbox', operations: 'settings',
     assignedDuties: 'briefcase', reports: 'file-chart', settings: 'settings'
   };
   const staff = { directory: 'id-card', accounts: 'users', permissions: 'shield', departments: 'building' };
   const actionIcons={accounts:'users',permissions:'shield',departments:'building'};
-  const shortIcons={students:'graduation',teachers:'users',schedules:'calendar',sf2:'report'};
+  const shortIcons={students:'graduation',teachers:'users',schedules:'timetable',sf2:'attendance-register'};
   function setIcon(host, name) {
+    name = aliases[name] || name;
     if (!host || !name || (host.dataset.iconName === name && host.querySelector('.ui-icon'))) return;
     host.innerHTML = html(name);
     host.dataset.iconName = name;
   }
   function render(){
-    const admin = Boolean(document.querySelector('.portal-layout[data-attendigo-role="SCHOOL_ADMIN"]'));
+    const role = document.querySelector('.portal-layout')?.dataset.attendigoRole;
     document.querySelectorAll('.sidebar .nav-item,.sidebar .nav-group-toggle').forEach(item => {
       const glyph = item.querySelector(':scope > .nav-icon');
-      const name = glyph?.dataset.uiIcon || (admin
-        ? staff[item.dataset.staffSection] || nav[item.id] || views[item.dataset.view] || groups[item.dataset.navGroup]
-        : defaultStaff[item.id] || defaultStaff[item.dataset.staffSection] || defaultNav[item.id] ||
-          defaultViews[item.dataset.view] || defaultGroups[item.dataset.navGroup] ||
-          nav[item.id] || views[item.dataset.view] || groups[item.dataset.navGroup]);
+      // A feature keeps the same object across roles. Only a group whose
+      // existing purpose changes with the role needs a contextual icon.
+      const context = item.dataset.navGroup === 'operations' && role === 'DEPARTMENT_HEAD' ? 'inbox'
+        : item.dataset.navGroup === 'personalAttendance' && role === 'SCHOOL_ADMIN' ? 'user' : null;
+      const name = glyph?.dataset.uiIcon || context || staff[item.dataset.staffSection] ||
+        nav[item.id] || defaultNav[item.id] || defaultStaff[item.id] ||
+        views[item.dataset.view] || defaultViews[item.dataset.view] ||
+        groups[item.dataset.navGroup] || defaultGroups[item.dataset.navGroup];
       setIcon(glyph, name);
     });
     document.querySelectorAll('.admin-dashboard-action[data-admin-go]').forEach(button=>{
@@ -211,6 +225,41 @@
     art.check=tube('M50 10A40 40 0 1 1 49.9 10Z','mint',8)+tick;
     art['qr-code']=art.scan;
     art.grid=[0,1,2,3].map(i=>`<g transform="translate(${7+46*(i%2)} ${7+46*Math.floor(i/2)})">${lens('M11 0H27Q38 0 38 11V27Q38 38 27 38H11Q0 38 0 27V11Q0 0 11 0Z',['blue','sky','mint','iris'][i])}</g>`).join('');
+    // Keep the same glass materials while giving each workflow a recognizable
+    // object. Gate evidence, pending reviews and approvals stay visually distinct.
+    const clockBadge=lens('M50 8A42 42 0 1 1 49.9 8Z','sky',true)+art.clock;
+    art['gate-entry']=tube('M22 87V39Q50 11 78 39V87','iris',6)+
+      tube('M33 32V87M44 26V87M56 26V87M67 32V87','blue',4)+
+      lens('M7 35H22V90H7ZM78 35H93V90H78Z','sky')+
+      lens('M25 28A10 10 0 1 1 5 28A10 10 0 1 1 25 28ZM96 28A10 10 0 1 1 76 28A10 10 0 1 1 96 28Z','sky')+
+      lens('M40 58H64V46L88 66L64 86V74H40Q35 74 35 69V63Q35 58 40 58Z','mint')+glint('M11 40V79M83 40V52');
+    art.briefcase=tube('M32 29V20Q32 12 40 12H60Q68 12 68 20V29','blue',8)+
+      lens('M13 28H87Q94 28 94 36V78Q94 87 85 87H15Q6 87 6 78V36Q6 28 13 28Z','blue')+
+      lens('M6 36Q6 28 15 28H85Q94 28 94 36V52Q50 66 6 52Z','sky',true)+
+      lens('M43 51H57V65Q57 70 52 70H48Q43 70 43 65Z','mint')+glint('M12 39Q12 33 19 33');
+    art['briefcase-review']='<g transform="translate(0 -5) scale(.85)">'+art.briefcase+'</g>'+
+      '<g transform="translate(55 43) scale(.46)">'+page+tube('M28 43H68M28 57H68M28 71H54','blue',6)+'</g>';
+    art['teacher-coverage']=lens('M34 9H86Q94 9 94 17V59Q94 67 86 67H34Q27 67 27 59V17Q27 9 34 9Z','sky',true)+
+      tube('M39 24H80M39 36H72','blue',4)+tube('M60 68V83','iris',5)+
+      '<g transform="translate(-1 29) scale(.63)">'+person('blue')+'</g>'+tube('M30 66L52 44','blue',5)+
+      lens('M60 72H77V63L96 78L77 93V84H60Z','mint');
+    art.timetable=card+tube('M24 55H28M46 55H50M24 72H28','blue',7)+
+      '<g transform="translate(53 51) scale(.47)">'+clockBadge+'</g>';
+    art.megaphone=lens('M26 58H42L51 86Q52 92 46 92H38Q33 92 32 87Z','iris')+
+      lens('M30 34L79 13V76L30 57Z','sky')+lens('M13 32H33V61H13Q6 61 6 54V39Q6 32 13 32Z','blue')+
+      lens('M79 13Q91 16 91 44Q91 72 79 76Q69 72 69 44Q69 16 79 13Z','blue',true)+
+      tube('M94 27L98 23M96 45H99M94 63L98 67','mint',4)+glint('M15 37H27M43 33L62 25');
+    art.notices=lens('M15 9H70Q79 9 79 18V57Q79 66 70 66H26L14 76V66Q7 66 7 57V18Q7 9 15 9Z','iris',true)+
+      tube('M23 25H64M23 39H52','iris',5)+
+      lens('M36 39H86Q94 39 94 47V82Q94 90 86 90H47L35 98V90Q27 90 27 82V47Q27 39 36 39Z','sky')+
+      tube('M43 55H79M43 69H72','mint',5)+glint('M33 50Q33 44 39 44');
+    art['scan-alert']=art.scan+lens('M47 30Q50 25 53 30L77 73Q80 79 73 79H27Q20 79 23 73Z','iris',true)+
+      tube('M50 43V59M50 69V70','blue',6);
+    art.timecard=page+tube('M28 43H62M28 57H48M28 71H43','blue',5)+
+      '<g transform="translate(52 50) scale(.49)">'+clockBadge+'</g>';
+    art['learner-calendar']=card+'<g transform="translate(32 35) scale(.54)">'+person('blue')+'</g>';
+    art['attendance-register']=page+tube('M28 44H43M28 58H43M28 72H43M57 44H68M57 58H68M57 72H68','blue',5)+
+      tube('M51 39V79','sky',3);
     // Smaller tools keep their original silhouette, with a beveled glass stroke.
     for(const [name,shape] of Object.entries(paths)){
       if(art[name])continue;
@@ -233,23 +282,32 @@
       users:'.admin-workspace-shortcuts [data-ui-icon="graduation"], .learner-metric:has(#learnerTotal) .teacher-v3-metric-icon, .metric-card:has(#activeStudentRecords) .metric-icon, .tt-stat:has(#ttStatAdvisory) .tt-stat-icon, .parent-stat .stat-symbol.blue',
       'id-card':'.admin-workspace-shortcuts [data-ui-icon="users"], .dh-command-metric:has(#dhTeacherTotal) .dh-metric-icon, [data-admin-go="accounts"] .admin-action-icon',
       'clipboard-check':'.admin-workspace-shortcuts [data-ui-icon="book"], #teacherTodayAttendance .teacher-today-symbol, .metric-card:has(#withVerifiedPunch) .metric-icon, [data-metric="total"] .student-summary-icon, [data-form48-tab="review"] .form48-nav-icon',
-      'file-chart':'.learner-metric:has(#learnerMonthDays) .teacher-v3-metric-icon, #teacherTodaySf2 .teacher-today-symbol, [data-form48-tab="reports"] .form48-nav-icon',
+      'learner-calendar':'.learner-metric:has(#learnerMonthDays) .teacher-v3-metric-icon',
+      'attendance-register':'#teacherTodaySf2 .teacher-today-symbol',
+      timecard:'[data-form48-tab="reports"] .form48-nav-icon',
       'file-text':'.attendigo-memo-icon',
-      'calendar-check':'.planner-dashboard-icon, .tt-stat:has(#ttStatSessions) .tt-stat-icon',
-      calendar:'#teacherTodaySchedule .teacher-today-symbol, .dh-attention-row:has(#dhTeacherLeave) .dh-attention-icon, [data-form48-tab="leave"] .form48-nav-icon',
+      'calendar-check':'.planner-dashboard-icon',
+      timetable:'#teacherTodaySchedule .teacher-today-symbol, .tt-stat:has(#ttStatSessions) .tt-stat-icon',
+      calendar:'.dh-attention-row:has(#dhTeacherLeave) .dh-attention-icon, [data-form48-tab="leave"] .form48-nav-icon',
       book:'[data-metric="class"] .student-summary-icon, .tt-stat:has(#ttStatSubjects) .tt-stat-icon',
       user:'.dh-command-metric:has(#dhTeacherActive) .dh-metric-icon',
       check:'.learner-metric:has(#learnerPresent) .teacher-v3-metric-icon, .parent-stat .stat-symbol.green, .planner-stat-1 .planner-stat-icon',
       clock:'.learner-metric:has(#learnerPending) .teacher-v3-metric-icon, .metric-card:has(#pendingDtrSlots) .metric-icon, [data-metric="late"] .student-summary-icon, .dh-attention-row:has(#dhCoverageAlerts) .dh-attention-icon, .tt-stat:has(#ttStatDuration) .tt-stat-icon, .parent-stat .stat-symbol.amber, .planner-stat-0 .planner-stat-icon',
-      scan:'.metric-card:has(#acceptedClassCheckins) .metric-icon, [data-metric="gate"] .student-summary-icon',
+      scan:'.metric-card:has(#acceptedClassCheckins) .metric-icon',
+      'gate-entry':'[data-metric="gate"] .student-summary-icon',
       swap:'[data-metric="pending"] .student-summary-icon, .dh-command-metric:has(#dhTeacherCovers) .dh-metric-icon',
-      'book-user':'.dh-command-metric:has(#dhUncoveredClasses) .dh-metric-icon',
+      'teacher-coverage':'.dh-command-metric:has(#dhUncoveredClasses) .dh-metric-icon',
       settings:'[data-form48-tab="config"] .form48-nav-icon',
       shield:'[data-admin-go="permissions"] .admin-action-icon',
       building:'[data-admin-go="departments"] .admin-action-icon',
       close:'.parent-stat .stat-symbol.red'
     };
-    const hosts=':is(.nav-icon,.principal-nav-item .principal-nav-icon,.stat-icon,.admin-module-icon,.platform-icon,.dh-shortcut-icon,.quick-action-icon,.admin-operations-icon,.admin-workspace-shortcuts [data-ui-icon],.ax-page-links .workspace-control-icon,.dashboard-open-scanner-icon,.admin-notification-icon,.menu-symbol)';
+    const hosts=':is(.nav-icon,.principal-nav-item .principal-nav-icon,.stat-icon,.admin-module-icon,.platform-icon,.platform-metric-icon,.dh-shortcut-icon,.quick-action-icon,.admin-operations-icon,.admin-workspace-shortcuts [data-ui-icon],.ax-page-links .workspace-control-icon,.dashboard-open-scanner-icon,.admin-notification-icon,.menu-symbol,.dh-monitor-heading-icon,.dh-kpi-icon,.dh-panel-glyph,.dh-metric-icon,.dh-attention-icon,.admin-metric-icon,.teacher-v3-metric-icon,.student-summary-icon,.parent-summary-icon,.metric-icon,.class-qr-link-icon,.scan-setup-icon,.form48-nav-icon,.teacher-today-symbol,.planner-dashboard-icon,.attendigo-memo-icon,.tt-stat-icon,.admin-action-icon,.parent-stat .stat-symbol,.planner-stat-icon)';
+    // Older cached markup lacks semantic annotations. Preserve its objects,
+    // but let an explicit current annotation always own the feature's meaning.
+    const legacySlots=Object.fromEntries(Object.entries(slots).map(([name,selectors])=>[
+      name,selectors.split(',').map(selector=>selector.trim()+':not([data-icon-name])').join(', ')
+    ]));
     const style=document.createElement('style');
     style.id='ag-object-art';
     const rules=[];
@@ -257,11 +315,11 @@
     for(const [name,image] of Object.entries(glassArtwork())){
       const key='[data-icon-name="'+name+'"]';
       const standard=':where('+hosts+')'+key;
-      const target=slots[name]?standard+', '+slots[name]:standard;
+      const target=legacySlots[name]?standard+', '+legacySlots[name]:standard;
       rules.push(target+'{--ag-object:url("data:image/svg+xml,'+encodeURIComponent(image)+'")}');
       names.push(key);
     }
-    const all='html body :is('+hosts+':is('+names.join(',')+'), '+Object.values(slots).join(',')+')';
+    const all='html body :is('+hosts+':is('+names.join(',')+'), '+Object.values(legacySlots).join(',')+')';
     // Important declarations in this layer take precedence over the old
     // unlayered sidebar resets, including the active and collapsed states.
     style.textContent='@media screen and (forced-colors: none){@layer ag-icon-art {'+rules.join('')+

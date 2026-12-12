@@ -1228,3 +1228,201 @@
     stroke-width: 2 !important;
   }
 }
+
+/* Shared F cards: automatic school colors in the ribbon and edges, with a
+   neutral reading surface behind the existing glossy objects. The important
+   layer resolves older role-specific paint without changing data or visibility. */
+@layer ag-liquid-cards {
+  @media screen and (forced-colors: none) {
+    :root {
+      --ag-liquid-paper: #f9fbff;
+      --ag-liquid-ink: #142b46;
+      --ag-liquid-muted: #4d6077;
+      --ag-liquid-rim: rgba(255,255,255,.96);
+      --ag-liquid-shadow: 0 7px 18px rgba(22,54,94,.09);
+    }
+    html:is([data-theme="dark"],[data-ui-theme="dark"]),body:is(.dark-mode,[data-theme="dark"]) {
+      --ag-liquid-paper: #182b41;
+      --ag-liquid-ink: #eef6ff;
+      --ag-liquid-muted: #c0d0e3;
+      --ag-liquid-rim: rgba(226,243,255,.24);
+      --ag-liquid-shadow: 0 7px 18px rgba(0,8,20,.24);
+    }
+    @media (prefers-color-scheme: dark) {
+      html[data-theme="system"] {
+        --ag-liquid-paper: #182b41;
+        --ag-liquid-ink: #eef6ff;
+        --ag-liquid-muted: #c0d0e3;
+        --ag-liquid-rim: rgba(226,243,255,.24);
+        --ag-liquid-shadow: 0 7px 18px rgba(0,8,20,.24);
+        --glass-paper: rgba(21,42,65,.94);
+        --glass-rim: rgba(197,235,255,.21);
+        --glass-line: rgba(136,197,240,.28);
+        --glass-canvas: #0e2034;
+        --glass-ink: #ecf7ff;
+        --glass-glow: rgba(30,185,190,.09);
+        --glass-edge: #86deff;
+        --glass-fill: rgba(97,220,255,.14);
+      }
+    }
+    html body :is(.admin-command-metric,.dh-command-metric,#learnerSummaryCard .learner-metric,.dh-insights-metrics>.dh-kpi,.student-summary-grid>.student-summary-item,.parent-summary-grid>.student-profile-item,.stats-grid>.stat-card,.platform-overview-metrics>.stat-card,#main .metric-grid>.metric-card,#main .overview-figures>.metric-card):not([hidden]) {
+      --ag-liquid-accent: var(--ap-card-1,#b3a4ed);
+      --ap-tile-ink: var(--ag-liquid-ink) !important;
+      position: relative !important;
+      isolation: isolate;
+      min-width: 0 !important;
+      box-sizing: border-box;
+      padding: 38px 15px 16px !important;
+      border: 1px solid color-mix(in srgb,var(--ag-liquid-accent) 46%,var(--ag-liquid-paper)) !important;
+      border-radius: 20px !important;
+      color: var(--ag-liquid-ink) !important;
+      background: radial-gradient(ellipse at 100% 100%,color-mix(in srgb,var(--ag-liquid-accent) 16%,transparent),transparent 65%),
+        linear-gradient(145deg,var(--ag-liquid-rim),transparent 100px),var(--ag-liquid-paper) !important;
+      box-shadow: inset 0 1px 1px var(--ag-liquid-rim),inset 0 -1px 2px color-mix(in srgb,var(--ag-liquid-accent) 22%,transparent),var(--ag-liquid-shadow) !important;
+      display: grid !important;
+      grid-template-columns: minmax(0,1fr) auto !important;
+      grid-template-rows: auto auto auto auto;
+      align-content: start !important;
+      align-items: start !important;
+      gap: 7px 10px !important;
+      min-height: 0 !important;
+      height: auto !important;
+      text-align: start !important;
+    }
+    html body :is(.admin-command-metric,.dh-command-metric,#learnerSummaryCard .learner-metric,.dh-insights-metrics>.dh-kpi,.student-summary-grid>.student-summary-item,.parent-summary-grid>.student-profile-item,.stats-grid>.stat-card,.platform-overview-metrics>.stat-card,#main .metric-grid>.metric-card,#main .overview-figures>.metric-card):nth-child(4n+2):not([hidden]) { --ag-liquid-accent: var(--ap-card-2); }
+    html body :is(.admin-command-metric,.dh-command-metric,#learnerSummaryCard .learner-metric,.dh-insights-metrics>.dh-kpi,.student-summary-grid>.student-summary-item,.parent-summary-grid>.student-profile-item,.stats-grid>.stat-card,.platform-overview-metrics>.stat-card,#main .metric-grid>.metric-card,#main .overview-figures>.metric-card):nth-child(4n+3):not([hidden]) { --ag-liquid-accent: var(--ap-card-3); }
+    html body :is(.admin-command-metric,.dh-command-metric,#learnerSummaryCard .learner-metric,.dh-insights-metrics>.dh-kpi,.student-summary-grid>.student-summary-item,.parent-summary-grid>.student-profile-item,.stats-grid>.stat-card,.platform-overview-metrics>.stat-card,#main .metric-grid>.metric-card,#main .overview-figures>.metric-card):nth-child(4n+4):not([hidden]) { --ag-liquid-accent: var(--ap-card-4); }
+    html body :is(.admin-command-metric,.dh-command-metric,#learnerSummaryCard .learner-metric,.dh-insights-metrics>.dh-kpi,.student-summary-grid>.student-summary-item,.parent-summary-grid>.student-profile-item,.stats-grid>.stat-card,.platform-overview-metrics>.stat-card,#main .metric-grid>.metric-card,#main .overview-figures>.metric-card):not([hidden])::before {
+      content: "" !important;
+      display: block !important;
+      position: absolute !important;
+      inset: 1px 1px auto !important;
+      width: auto !important;
+      height: 25px !important;
+      margin: 0 !important;
+      border: 0 !important;
+      border-radius: 18px 18px 48% 22% / 18px 18px 7px 4px !important;
+      background: linear-gradient(170deg,rgba(255,255,255,.58),transparent 65%),var(--ag-liquid-accent) !important;
+      box-shadow: inset 0 1px 1px rgba(255,255,255,.9),0 1px 0 var(--ag-liquid-rim) !important;
+      transform: none !important;
+      opacity: 1 !important;
+      pointer-events: none;
+      z-index: -1;
+    }
+    html body :is(.admin-command-metric,.dh-command-metric,#learnerSummaryCard .learner-metric,.dh-insights-metrics>.dh-kpi,.student-summary-grid>.student-summary-item,.parent-summary-grid>.student-profile-item,.stats-grid>.stat-card,.platform-overview-metrics>.stat-card,#main .metric-grid>.metric-card,#main .overview-figures>.metric-card):not([hidden])::after {
+      content: "" !important;
+      display: block !important;
+      position: absolute !important;
+      inset: 1px !important;
+      width: auto !important;
+      height: auto !important;
+      margin: 0 !important;
+      border: 1px solid var(--ag-liquid-rim) !important;
+      border-radius: 18px !important;
+      background: transparent !important;
+      box-shadow: none !important;
+      opacity: 1 !important;
+      transform: none !important;
+      pointer-events: none;
+      z-index: -1;
+    }
+    html body :is(.dh-kpi>div,.student-summary-top,.stat-top:has(>.stat-icon)) { display: contents !important; }
+    html body :is(.admin-command-metric,.dh-command-metric,#learnerSummaryCard .learner-metric,.dh-insights-metrics>.dh-kpi,.student-summary-grid>.student-summary-item,.parent-summary-grid>.student-profile-item,.stats-grid>.stat-card,.platform-overview-metrics>.stat-card,#main .metric-grid>.metric-card,#main .overview-figures>.metric-card)>strong,html body .dh-insights-metrics>.dh-kpi>div>strong {
+      grid-column: 1 !important;
+      grid-row: 1 !important;
+      align-self: start !important;
+      min-width: 0;
+      margin: 0 !important;
+      color: var(--ag-liquid-ink) !important;
+      font-size: clamp(28px,2.6vw,36px) !important;
+      font-weight: 750;
+      line-height: 1.12 !important;
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
+    html body :is(.admin-command-metric,.dh-command-metric,#learnerSummaryCard .learner-metric,.dh-insights-metrics>.dh-kpi,.student-summary-grid>.student-summary-item,.parent-summary-grid>.student-profile-item,.stats-grid>.stat-card,.platform-overview-metrics>.stat-card,#main .metric-grid>.metric-card,#main .overview-figures>.metric-card)>span:not([class*="icon"]):not(.metric-action),
+    html body :is(.dh-kpi>div,.student-summary-top,.stat-top:has(>.stat-icon))>span:not([class*="icon"]) {
+      grid-column: 1 / -1 !important;
+      grid-row: 2 !important;
+      min-width: 0;
+      min-height: 0 !important;
+      max-width: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      color: var(--ag-liquid-ink) !important;
+      font-size: 15px !important;
+      font-weight: 650;
+      line-height: 1.35 !important;
+      white-space: normal !important;
+      overflow-wrap: anywhere;
+    }
+    html body :is(.admin-command-metric,.dh-command-metric,#learnerSummaryCard .learner-metric,.dh-insights-metrics>.dh-kpi,.student-summary-grid>.student-summary-item,.parent-summary-grid>.student-profile-item,.stats-grid>.stat-card,.platform-overview-metrics>.stat-card,#main .metric-grid>.metric-card,#main .overview-figures>.metric-card)>small,html body .dh-insights-metrics>.dh-kpi>div>small {
+      grid-column: 1 / -1 !important;
+      grid-row: 3 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      min-width: 0;
+      color: var(--ag-liquid-muted) !important;
+      font-size: 12px !important;
+      line-height: 1.45 !important;
+      overflow-wrap: anywhere;
+    }
+    html body :is(.admin-command-metric,.dh-command-metric,#learnerSummaryCard .learner-metric,.dh-insights-metrics>.dh-kpi,.student-summary-grid>.student-summary-item,.parent-summary-grid>.student-profile-item,.stats-grid>.stat-card,.platform-overview-metrics>.stat-card,#main .metric-grid>.metric-card,#main .overview-figures>.metric-card)>:is(a,button,.metric-action) {
+      grid-column: 1 / -1 !important;
+      grid-row: 4 !important;
+      min-width: 0;
+      white-space: normal;
+    }
+    html body :is(.admin-metric-icon,.dh-metric-icon,.teacher-v3-metric-icon,.student-summary-icon,.parent-summary-icon,.platform-metric-icon,.dh-kpi-icon,.stats-grid .stat-icon,:is(.metric-grid,.overview-figures) .metric-icon) {
+      display: grid !important;
+      place-items: center !important;
+      position: static !important;
+      grid-column: 2 !important;
+      grid-row: 1 !important;
+      align-self: start !important;
+      justify-self: end !important;
+      width: 46px !important;
+      height: 46px !important;
+      min-width: 46px !important;
+      min-height: 46px !important;
+      max-width: 46px !important;
+      inline-size: 46px !important;
+      block-size: 46px !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      flex: 0 0 46px !important;
+    }
+    html body :is(.dh-monitor-panel,#gateShiftSummary,.parent-stat) {
+      background: linear-gradient(145deg,var(--ag-liquid-rim),transparent 140px),var(--ag-liquid-paper) !important;
+      border: 1px solid color-mix(in srgb,var(--ap-card-1) 32%,var(--ag-liquid-paper)) !important;
+      border-radius: 18px !important;
+      box-shadow: inset 0 1px 1px var(--ag-liquid-rim),var(--ag-liquid-shadow) !important;
+      color: var(--ag-liquid-ink) !important;
+    }
+    html body :is(.dh-monitor-heading-icon,.dh-panel-glyph) {
+      width: 40px !important;
+      height: 40px !important;
+      min-width: 40px !important;
+      min-height: 40px !important;
+      flex: 0 0 40px !important;
+    }
+    html body :is(.dh-monitor-panel,.parent-stat) :is(strong,h3,h4) { color: var(--ag-liquid-ink) !important; }
+    html body .dh-monitor-panel :is(.dh-panel-toggle,.dh-panel-label) small { color: var(--ag-liquid-muted) !important; }
+    html body :is(.dh-kpi-clickable,.dh-command-metric-clickable,button.metric-card):focus-visible {
+      outline: 3px solid var(--ag-liquid-ink) !important;
+      outline-offset: 3px !important;
+    }
+    @media (max-width: 480px) {
+      html body :is(.admin-command-metric,.dh-command-metric,#learnerSummaryCard .learner-metric,.dh-insights-metrics>.dh-kpi,.student-summary-grid>.student-summary-item,.parent-summary-grid>.student-profile-item,.stats-grid>.stat-card,.platform-overview-metrics>.stat-card,#main .metric-grid>.metric-card,#main .overview-figures>.metric-card):not([hidden]) { padding: 33px 11px 12px !important; gap: 6px 7px !important; }
+      html body :is(.admin-metric-icon,.dh-metric-icon,.teacher-v3-metric-icon,.student-summary-icon,.parent-summary-icon,.platform-metric-icon,.dh-kpi-icon,.stats-grid .stat-icon,:is(.metric-grid,.overview-figures) .metric-icon) {
+        width: 34px !important; height: 34px !important;
+        min-width: 34px !important; min-height: 34px !important; max-width: 34px !important;
+        inline-size: 34px !important; block-size: 34px !important; flex-basis: 34px !important;
+      }
+    }
+    html body .student-summary-item.is-pending { --ag-liquid-accent: #e6b559 !important; }
+    @media (prefers-reduced-transparency: reduce) {
+      html body { --ag-liquid-rim: transparent; }
+    }
+  }
+}
