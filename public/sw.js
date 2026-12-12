@@ -26,7 +26,7 @@ const OFFLINE_REQUIRED = [
   "/attendigo-experience.css?v=5",
   "/attendigo-portal-layout.css?v=3",
   "/attendigo-portal-layout.css?v=4",
-  "/attendigo-revamp.css?v=7",
+  "/attendigo-revamp.css?v=6",
   "/attendigo-role-workspaces.js?v=9",
   "/attendigo-signature.css?v=15",
   "/school-weather-widget.js?v=4",
@@ -57,6 +57,7 @@ const OFFLINE_REQUIRED = [
 ];
 
 const SHELL = [
+  "/attendigo-revamp.css?v=7",
   "/department-workspaces.css?v=1",
   "/attendigo-adaptive-palette.js?v=5",
   "/install.html",
