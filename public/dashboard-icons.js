@@ -302,7 +302,7 @@
       building:'[data-admin-go="departments"] .admin-action-icon',
       close:'.parent-stat .stat-symbol.red'
     };
-    const hosts=':is(.nav-icon,.principal-nav-item .principal-nav-icon,.stat-icon,.admin-module-icon,.platform-icon,.platform-metric-icon,.dh-shortcut-icon,.quick-action-icon,.admin-operations-icon,.admin-workspace-shortcuts [data-ui-icon],.ax-page-links .workspace-control-icon,.dashboard-open-scanner-icon,.admin-notification-icon,.menu-symbol,.dh-monitor-heading-icon,.dh-kpi-icon,.dh-panel-glyph,.dh-metric-icon,.dh-attention-icon,.admin-metric-icon,.teacher-v3-metric-icon,.student-summary-icon,.parent-summary-icon,.metric-icon,.class-qr-link-icon,.scan-setup-icon,.form48-nav-icon)';
+    const hosts=':is(.nav-icon,.principal-nav-item .principal-nav-icon,.stat-icon,.admin-module-icon,.platform-icon,.platform-metric-icon,.dh-shortcut-icon,.quick-action-icon,.admin-operations-icon,.admin-workspace-shortcuts [data-ui-icon],.ax-page-links .workspace-control-icon,.dashboard-open-scanner-icon,.admin-notification-icon,.menu-symbol,.dh-monitor-heading-icon,.dh-kpi-icon,.dh-panel-glyph,.dh-metric-icon,.dh-attention-icon,.admin-metric-icon,.teacher-v3-metric-icon,.student-summary-icon,.parent-summary-icon,.metric-icon,.class-qr-link-icon,.scan-setup-icon,.form48-nav-icon,.teacher-today-symbol,.planner-dashboard-icon,.attendigo-memo-icon,.tt-stat-icon,.admin-action-icon,.parent-stat .stat-symbol,.planner-stat-icon)';
     // Older cached markup lacks semantic annotations. Preserve its objects,
     // but let an explicit current annotation always own the feature's meaning.
     const legacySlots=Object.fromEntries(Object.entries(slots).map(([name,selectors])=>[
