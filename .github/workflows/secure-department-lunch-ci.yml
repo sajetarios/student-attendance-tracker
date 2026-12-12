@@ -8,6 +8,11 @@ on:
   pull_request:
     branches: [fix/render-login-landing]
     paths:
+      - 'auth-middleware.js'
+      - 'database-batch-queue.js'
+      - 'http-ingress-fairness.js'
+      - 'tests/http-ingress-fairness.test.js'
+      - 'tests/department-lunch-*.cjs'
       - 'staff-lunch-*.js'
       - 'public/staff-lunch-*'
       - 'public/staff-department-location.js'
@@ -59,7 +64,7 @@ jobs:
           node --check public/staff-lunch-checkin.js
       - name: Run focused lunch and Gatekeeper unit tests
         run: |
-          node --test tests/staff-lunch-challenge.test.js tests/staff-lunch-location.test.js tests/staff-lunch-routes.test.js tests/staff-lunch-multi-presenter.test.js tests/staff-lunch-ui-security.test.js tests/staff-lunch-session-reliability.test.js tests/staff-lunch-in-portal-scanner.test.js tests/staff-lunch-offline.test.js tests/offline-lunch-capture-proof.test.js tests/staff-gate-dtr-ui.test.js tests/ob-dtr-remarks.test.js
+          node --test tests/http-ingress-fairness.test.js tests/staff-lunch-challenge.test.js tests/staff-lunch-location.test.js tests/staff-lunch-routes.test.js tests/staff-lunch-multi-presenter.test.js tests/staff-lunch-ui-security.test.js tests/staff-lunch-session-reliability.test.js tests/staff-lunch-in-portal-scanner.test.js tests/staff-lunch-offline.test.js tests/offline-lunch-capture-proof.test.js tests/staff-gate-dtr-ui.test.js tests/ob-dtr-remarks.test.js
       - name: Install optional database roles used by existing DepEd migration
         run: |
           node - <<'NODE'
