@@ -1084,7 +1084,7 @@
     --glass-fill: rgba(97,220,255,.14);
   }
   html body:is(.portal-page,.login-page,:has(> .shell > #main),:has(> .workspace-header)),
-  html body :is(.portal-layout > .main-area, .student-page, .parent-page, #main > .principal-content, .workspace) {
+  html body :is(.student-page, .parent-page, #main > .principal-content, .workspace) {
     background-color: var(--glass-canvas) !important;
     background-image: radial-gradient(ellipse 430px 360px at 86% 115px,var(--glass-glow),transparent),
       linear-gradient(135deg,rgba(89,153,255,.09),transparent 640px) !important;
