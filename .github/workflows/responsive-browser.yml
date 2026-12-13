@@ -54,6 +54,16 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - run: node scripts/check-responsive-layout.cjs
+        env:
+          ATTENDIGO_UI_ARTIFACT_DIR: test-artifacts/department-overview-browser
+      - name: Preserve Department Overview browser geometry
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: department-overview-browser-geometry
+          path: test-artifacts/department-overview-browser/
+          if-no-files-found: warn
+          retention-days: 7
       - run: node scripts/check-shared-experience.cjs
 
       - run: node scripts/check-actual-staff-attendance.cjs

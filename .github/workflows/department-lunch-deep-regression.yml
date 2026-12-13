@@ -83,6 +83,16 @@ jobs:
       - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
       - run: npx playwright install --with-deps chromium webkit
       - run: node scripts/check-responsive-layout.cjs
+        env:
+          ATTENDIGO_UI_ARTIFACT_DIR: test-artifacts/department-overview-deep
+      - name: Preserve Department Overview deep regression geometry
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: department-overview-deep-geometry
+          path: test-artifacts/department-overview-deep/
+          if-no-files-found: warn
+          retention-days: 7
 
   upgrade-existing-schema:
     name: Upgrade from ${{ matrix.baseline.name }} (PostgreSQL 17)
