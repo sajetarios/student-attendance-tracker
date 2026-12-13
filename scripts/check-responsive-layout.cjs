@@ -4,6 +4,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
+const {execFileSync}=require('node:child_process');
 const {chromium,webkit}=require('playwright');
 const dir=path.join(__dirname,'..','public');
 const read=name=>fs.readFileSync(path.join(dir,name),'utf8');
@@ -429,6 +430,116 @@ async function checkDashboardMetricIcons(engine,engineName){
  }finally{await browser.close();}
 }
 
+async function checkDepartmentOverviewLayout(engine,engineName){
+ const browser=await engine.launch({headless:true});
+ const report=[];
+ const artifactDir=process.env.ATTENDIGO_UI_ARTIFACT_DIR
+  ?path.join(process.env.ATTENDIGO_UI_ARTIFACT_DIR,engineName.toLowerCase(),'DEPARTMENT_HEAD','overview-layout'):null;
+ if(artifactDir)fs.mkdirSync(artifactDir,{recursive:true});
+ const saveReport=()=>{if(artifactDir)fs.writeFileSync(path.join(artifactDir,'geometry.json'),JSON.stringify(report,null,2));};
+ try{
+  const source=read('portal.html');
+  const start=source.indexOf('<section id="departmentHeadOverview"'),end=source.indexOf('<section id="teacherCoverageCard"',start);
+  const headerStart=source.indexOf('<header class="topbar">'),headerEnd=source.indexOf('</header>',headerStart);
+  assert.ok(start>=0&&end>start&&headerStart>=0&&headerEnd>headerStart,'actual Department Overview and sticky header markup');
+  const overview=source.slice(start,end),topbar=source.slice(headerStart,headerEnd+9);
+  const sheets=styles('portal.html').map(css=>css.replace(/@import\s+[^;]+;/g,''));
+  const revamp=read('attendigo-revamp.css').replace(/@import\s+[^;]+;/g,'');
+  const revampIndex=sheets.indexOf(revamp);
+  assert.ok(revampIndex>=0,'actual shared presentation stylesheet');
+  const baselineRef=process.env.ATTENDIGO_DH_BASELINE_REF;
+  const baseline=baselineRef?execFileSync('git',['show',baselineRef+':public/attendigo-revamp.css'],
+   {cwd:path.join(__dirname,'..'),encoding:'utf8',maxBuffer:4*1024*1024}).replace(/@import\s+[^;]+;/g,''):null;
+  // Capture the reported 430px below-fold state before any new geometry assertion.
+  for(const theme of ['light','dark'])for(const width of [430,320,390,640,641,768,1024,1440]){
+   const page=await browser.newPage({viewport:{width,height:900},hasTouch:width<=1024,isMobile:width<=640});
+   const row={engineName,theme,width,baselineRef:baselineRef||null};
+   report.push(row);
+   try{
+    await page.setContent('<!doctype html><html data-theme="'+theme+'" data-ui-theme="'+theme+'" class="attendigo-simple-workspace" data-simple-workspace-role="DEPARTMENT_HEAD"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body class="portal-page"><div class="portal-layout" data-attendigo-role="DEPARTMENT_HEAD"><main class="main-area">'+topbar+'<div class="content-wrap"><section id="schoolWorkspace"><div id="dashboardView" class="view-panel">'+overview+'</div></section></div></main></div></body></html>');
+    await page.evaluate(sheets=>{sheets.forEach((css,index)=>{const node=document.createElement('style');node.dataset.departmentFixtureStyle=index;node.textContent=css;document.head.append(node);});},sheets);
+    await page.evaluate(()=>{
+     document.getElementById('departmentHeadOverview').hidden=false;
+     document.getElementById('breadcrumbCurrent').textContent='Department Head Dashboard';
+     window.departmentFixtureWorkbench=document.querySelector('.department-workbench');
+     window.attendigoStaffIdentity=Promise.resolve({role:'DEPARTMENT_HEAD'});
+     for(const [id,value] of Object.entries({dhTeacherTotal:14,dhTeacherActive:13,dhTeacherCovers:2,dhUncoveredClasses:3,dhCoverageAlerts:1,dhTeacherLeave:0}))document.getElementById(id).textContent=value;
+    });
+    await page.addScriptTag({content:read('department-dashboard-v2.js')});
+    await page.locator('.dh-command-intro .dh-v2-collapse').waitFor();
+    await page.evaluate(()=>{document.getElementById('dhCoverageDate').textContent='Class coverage on 2026-12-13 · Philippine time';});
+    await page.addScriptTag({content:read('dashboard-icons.js')});
+    const measure=async stage=>{
+     await page.locator('.dh-command-intro').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+     const geometry=await page.evaluate(()=>{
+      const rect=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};
+      const root=document.getElementById('departmentHeadOverview'),header=root.querySelector('.dh-command-intro');
+      const copy=header.querySelector(':scope > div'),action=header.querySelector('[data-dh-go="schedules"]'),collapse=header.querySelector('.dh-v2-collapse');
+      const content=[...copy.children].map(rect),contentTop=Math.min(...content.map(r=>r.y)),contentBottom=Math.max(...content.map(r=>r.y+r.height));
+      const metrics=[...root.querySelectorAll('.dh-command-metric')].map(card=>{
+       const r=rect(card),css=getComputedStyle(card),children=[...card.children].filter(el=>el.getClientRects().length).map(rect);
+       const contentBottom=Math.max(...children.map(r=>r.y+r.height));
+       return {id:card.querySelector('strong').id,rect:r,contentBottom,unusedBottom:r.y+r.height-parseFloat(css.paddingBottom)-parseFloat(css.borderBottomWidth)-contentBottom};
+      });
+      const controls=[...root.querySelectorAll('button,[role="button"]')].map(el=>({name:el.getAttribute('aria-label')||el.textContent.trim(),rect:rect(el),
+       owner:rect(el.closest('.dh-command-intro,.dh-command-metric,.dh-command-panel')||root),collapse:el===collapse,visible:el.getClientRects().length>0&&getComputedStyle(el).visibility==='visible'}));
+      return {header:rect(header),copy:rect(copy),copyContentHeight:contentBottom-contentTop,contentActionGap:rect(action).y-contentBottom,
+       action:rect(action),collapse:rect(collapse),metrics,controls,viewport:innerWidth,scrollWidth:document.documentElement.scrollWidth,scrollY};
+     });
+     row[stage]=geometry;
+     saveReport();
+     if(artifactDir)await page.screenshot({path:path.join(artifactDir,theme+'-'+width+'-'+stage+'.png'),animations:'disabled',scale:'css'});
+     return geometry;
+    };
+    if(baseline!==null){
+     await page.evaluate(({index,css})=>{document.querySelector('[data-department-fixture-style="'+index+'"]').textContent=css;},{index:revampIndex,css:baseline});
+     await measure('before');
+     await page.evaluate(({index,css})=>{document.querySelector('[data-department-fixture-style="'+index+'"]').textContent=css;},{index:revampIndex,css:revamp});
+    }
+    const geometry=await measure('after');
+    const detail=engineName+' Department Overview '+theme+' '+width+'px '+JSON.stringify(geometry);
+    const inside=(a,b)=>a.x>=b.x-1&&a.y>=b.y-1&&a.x+a.width<=b.x+b.width+1&&a.y+a.height<=b.y+b.height+1;
+    assert.ok(geometry.scrollWidth<=geometry.viewport+1,detail);
+    if(width<=640){
+     assert.ok(geometry.copy.height<=geometry.copyContentHeight+12,'Overview copy reserves unused vertical space: '+detail);
+     assert.ok(geometry.contentActionGap>=0&&geometry.contentActionGap<=24,'Overview action has excessive blank space above it: '+detail);
+     assert.ok(!overlap(geometry.copy,geometry.collapse)&&!overlap(geometry.action,geometry.collapse),detail);
+     for(const metric of geometry.metrics)assert.ok(metric.unusedBottom<=14,'Metric stretches beyond its own content: '+detail);
+     const covers=geometry.metrics.find(metric=>metric.id==='dhTeacherCovers'),uncovered=geometry.metrics.find(metric=>metric.id==='dhUncoveredClasses');
+     assert.ok(covers.rect.height+1<uncovered.rect.height,'Temporary Covers must not inherit the taller actionable card height: '+detail);
+    }
+    for(const control of geometry.controls){
+     assert.ok(control.visible&&inside(control.rect,control.owner),'Overview control outside its visible owner: '+detail);
+     const minimumControlSize=width<=640?44:32;
+     assert.ok(control.rect.height>=minimumControlSize&&control.rect.width>=minimumControlSize,'Overview control is too small: '+detail);
+    }
+    const controls=page.locator('#departmentHeadOverview button,#departmentHeadOverview [role="button"]');
+    for(let index=0;index<await controls.count();index++){
+     const control=controls.nth(index);
+     await control.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+     await control.click({trial:true,timeout:3000});
+     assert.equal(await control.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return el===hit||el.contains(hit);}),true,'Overview control must be hittable: '+detail);
+    }
+    const toggle=page.locator('.dh-command-intro .dh-v2-collapse'),workbench=page.locator('.department-workbench');
+    const target=await toggle.getAttribute('aria-controls');
+    assert.ok(target&&await page.locator('#'+target).count()===1,'Collapse control identifies one existing workbench owner');
+    await toggle.click();
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    assert.equal(await workbench.isVisible(),false);
+    assert.equal(await page.locator('.dh-command-metrics').isVisible(),true,'Collapsing details retains department metrics');
+    await toggle.click();
+    assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+    assert.equal(await workbench.isVisible(),true);
+    assert.equal(await page.evaluate(()=>window.departmentFixtureWorkbench===document.querySelector('.department-workbench')),true,'Collapse preserves the original workbench and handlers');
+    row.passed=true;
+   }catch(error){row.error=error.message;throw error;}
+   finally{saveReport();await page.close();}
+  }
+  console.log(engineName+' actual Department Overview: 16 theme/viewport spacing, content-height and collapse scenarios passed');
+ }finally{saveReport();await browser.close();}
+}
+
 
 async function checkObCompletionDialog(engine,engineName){
  const browser=await engine.launch({headless:true});
@@ -490,6 +601,8 @@ async function checkObCompletionDialog(engine,engineName){
  await checkObCompletionDialog(webkit,'WebKit');
  await checkDashboardMetricIcons(chromium,'Chromium');
  await checkDashboardMetricIcons(webkit,'WebKit');
+ await checkDepartmentOverviewLayout(chromium,'Chromium');
+ await checkDepartmentOverviewLayout(webkit,'WebKit');
  await checkSchoolIdentity(chromium,'Chromium');
  await checkSchoolIdentity(webkit,'WebKit');
  await checkPrincipalHeaderGeometry(chromium,'Chromium');
