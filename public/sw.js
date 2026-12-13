@@ -544,6 +544,7 @@ self.addEventListener("fetch", event => {
   if (
     url.origin !== self.location.origin ||
     url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/media/") || // Optional promotional media is not an offline attendance asset.
     request.headers.has("Authorization")
   ) {
     return;

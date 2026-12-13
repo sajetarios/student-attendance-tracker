@@ -387,12 +387,28 @@ async function main() {
       browser = await playwright[engineName].launch({ headless: true, timeout: 45000 });
     }
 
+    // The cinematic landing keeps credentials hidden until the user explicitly
+    // opens the form. Exercise that real path rather than bypassing the UI.
+    async function exposeSignInForm(page) {
+      const openCinemaSignIn = page.locator('#attendigoCinemaOpen');
+      if (await openCinemaSignIn.count()) {
+        await openCinemaSignIn.waitFor({ state: 'visible', timeout: 15000 });
+        assert.equal(await page.locator('#loginForm').isVisible(), false,
+          'cinematic landing should not display the credential form before Sign in');
+        await openCinemaSignIn.click();
+        await page.locator('#loginForm').waitFor({ state: 'visible', timeout: 15000 });
+        assert.equal(await page.locator('#attendigoCinemaVideo').evaluate(video => video.paused), true,
+          'cinematic video must pause while the credential form is open');
+      }
+    }
+
     async function testRoleSeamlessOfflineFlow({ roleName, mode = 'school', username, expectedPath, waitExtraOnline, afterColdOffline }) {
       const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark', ignoreHTTPSErrors: useTls });
       let phase = 'sign-in';
       try {
         const onlinePage = await context.newPage();
         await onlinePage.goto(origin + '/portal-login.html', { waitUntil: 'domcontentloaded' });
+        await exposeSignInForm(onlinePage);
         await onlinePage.locator('#signInButton:not([disabled])').waitFor({ state: 'visible', timeout: 15000 });
         if (mode === 'student') await onlinePage.click('#studentMode');
         await onlinePage.fill('#schoolCode', schoolCode);
@@ -635,6 +651,7 @@ async function main() {
       await platformPage.goto(origin + '/portal-login.html?mode=platform');
       const loginHeaders=(await platformPage.request.get(origin + '/portal-login.html?mode=platform')).headers();
       assert.match(loginHeaders['content-security-policy'], /(?:^|; )form-action 'self'(?:;|$)/);
+      await exposeSignInForm(platformPage);
       await platformPage.fill('#username', platformUsername);
       await platformPage.fill('#password', password);
       await platformPage.click('#signInButton');
