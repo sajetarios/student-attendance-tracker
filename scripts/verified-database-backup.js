@@ -113,6 +113,58 @@ async function restorePoolOptions(env){
  return {host:env.PGHOST,port:Number(env.PGPORT),user:env.PGUSER,password:env.PGPASSWORD,
   database:env.PGDATABASE,ssl,max:1,connectionTimeoutMillis:10000};
 }
+async function publicRecordCounts(db){
+ const tables=(await db.query(`SELECT tablename FROM pg_tables
+  WHERE schemaname='public' ORDER BY tablename`)).rows;
+ const counts=Object.create(null);
+ for(const {tablename} of tables){
+  const identifier='"'+String(tablename).replaceAll('"','""')+'"';
+  const row=(await db.query('SELECT count(*)::text AS count FROM public.'+identifier)).rows[0];
+  if(!/^\d+$/.test(row?.count||''))throw Error('Invalid aggregate recovery evidence.');
+  counts[tablename]=row.count;
+ }
+ return counts;
+}
+async function backupWithReconciliation({env,archive,manifestPath,run=command,PoolClass=Pool}){
+ const args=['--format=custom','--no-owner','--no-acl','--file='+archive];
+ if(!manifestPath){await run(process.env.PG_DUMP_BIN||'pg_dump',args,env);return null;}
+ const pool=new PoolClass(await restorePoolOptions(env));
+ let client;
+ try{
+  client=await pool.connect();
+  // The dump and aggregate counts must describe the same committed database
+  // snapshot. School writes continue normally while this read-only transaction
+  // retains that snapshot. No source rows or migration records are changed.
+  await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+  await client.query("SET LOCAL statement_timeout='90s'");
+  await client.query("SET LOCAL row_security='off'");
+  const snapshot=(await client.query('SELECT pg_export_snapshot() AS snapshot')).rows[0]?.snapshot;
+  if(!/^[A-Fa-f0-9-]+$/.test(snapshot||''))throw Error('A valid database snapshot is required for reconciliation.');
+  const capturedAt=new Date().toISOString();
+  await run(process.env.PG_DUMP_BIN||'pg_dump',[...args,'--snapshot='+snapshot],env);
+  const tables=await publicRecordCounts(client);
+  await client.query('COMMIT');
+  const manifest={version:1,schema:'public',capturedAt,tables};
+  await fs.writeFile(manifestPath,JSON.stringify(manifest)+'\n',{mode:0o600,flag:'wx'});
+  return {schema:'public',tables:Object.keys(tables).length,capturedAt};
+ }catch(error){
+  if(client)await client.query('ROLLBACK').catch(()=>{});
+  throw error;
+ }finally{client?.release();await pool.end();}
+}
+async function reconcileRestoredRecords(pool,manifest){
+ if(manifest?.version!==1||manifest.schema!=='public'||!manifest.tables||
+    typeof manifest.tables!=='object'||Array.isArray(manifest.tables)||
+    !Number.isFinite(Date.parse(manifest.capturedAt))||
+    !Object.values(manifest.tables).every(value=>typeof value==='string'&&/^\d+$/.test(value)))
+  throw Error('Valid source snapshot aggregate evidence is required.');
+ const restored=await publicRecordCounts(pool);
+ const names=new Set([...Object.keys(manifest.tables),...Object.keys(restored)]);
+ let mismatches=0;
+ for(const name of names)if(manifest.tables[name]!==restored[name])mismatches++;
+ if(mismatches)throw Error('Restored public records differ from the source snapshot in '+mismatches+' tables.');
+ return {status:'SOURCE_SNAPSHOT_RECONCILED',tables:names.size,sourceCapturedAt:manifest.capturedAt};
+}
 function checkedReadbackUrls(put,get){
  let p,g;
  try{p=new URL(put);g=new URL(get);}catch{throw Error('Both signed backup URLs must be configured.');}
@@ -170,7 +222,7 @@ async function main(){
    const remote=process.env.ATTENDIGO_BACKUP_SIGNED_PUT_URL;
    if(!process.argv[3]&&!remote)throw Error('An explicit local backup destination or offsite upload URL is required; temporary backups are not retained.');
    const env=await primaryEnvironment(temp);
-   await command(process.env.PG_DUMP_BIN||'pg_dump',['--format=custom','--no-owner','--no-acl','--file='+archive],env);
+   const reconciliation=await backupWithReconciliation({env,archive,manifestPath:process.env.ATTENDIGO_BACKUP_RECONCILIATION_FILE});
    await command(process.env.PG_RESTORE_BIN||'pg_restore',['--list',archive],env);
    const destination=process.argv[3]||path.join(temp,'archive.attbk');
    if(!remote&&process.env.ATTENDIGO_PRIMARY_DATABASE==='supabase')
@@ -185,7 +237,7 @@ async function main(){
     if(!response.ok)throw Error('Encrypted offsite upload failed; status '+response.status);
    }
    console.log(JSON.stringify({status:remote?'OFFSITE_UPLOADED':'LOCAL_ENCRYPTED_TEST_ONLY',bytes:encryptedSize,
-    restoreTestRequired:true,backupFormat:'aes-256-gcm:pg_dump_custom',
+    restoreTestRequired:true,backupFormat:'aes-256-gcm:pg_dump_custom',reconciliation,
     scope:'Database including database-backed files. Legacy filesystem files are not included.'}));
   }else{
    const encrypted=process.argv[3],target=process.env.ATTENDIGO_RESTORE_TEST_DATABASE_URL;
@@ -221,4 +273,4 @@ if(require.main===module)main().catch(err=>{
  console.error('[Backup] '+err.message);
  process.exitCode=1;
 });
-module.exports={postgresEnv,parseDb,encryptArchive,decryptArchive,assertRestoreTargetEmpty,restorePoolOptions,checkedReadbackUrls,readbackArchive};
+module.exports={postgresEnv,parseDb,encryptArchive,decryptArchive,assertRestoreTargetEmpty,restorePoolOptions,checkedReadbackUrls,readbackArchive,publicRecordCounts,backupWithReconciliation,reconcileRestoredRecords};
