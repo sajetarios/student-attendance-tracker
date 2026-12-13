@@ -49,7 +49,24 @@
     });
     // The film is optional and must never enter the offline-required asset list.
     if (video && navigator.onLine && !navigator.connection?.saveData) {
-      const videoPath = '/media/attendigo-product-film-1080p.mp4';
+      // Separate 24-second cuts supplied for landscape and portrait screens.
+      // The filenames must be published to the staging server's /public/media/ directory.
+      const chooseVideoPath = () => window.matchMedia('(orientation: portrait)').matches
+        ? '/media/attendigo-intro-portrait.mp4'
+        : '/media/attendigo-intro-landscape.mp4';
+      let currentVideoPath = '';
+      const loadVideo = () => {
+        const next = chooseVideoPath();
+        if (next === currentVideoPath) return;
+        currentVideoPath = next;
+        mediaAvailable = false;
+        video.classList.remove('is-playing');
+        video.pause();
+        video.src = next;
+        video.load();
+      };
+      window.addEventListener('orientationchange', loadVideo);
+      window.addEventListener('resize', loadVideo);
       video.addEventListener('canplay', () => {
         mediaAvailable = true;
         if (!document.body.classList.contains('attendigo-cinema-opened')) {
@@ -57,8 +74,7 @@
         }
       });
       video.addEventListener('error', () => { mediaAvailable = false; video.classList.remove('is-playing'); });
-      video.src = videoPath;
-      video.load();
+      loadVideo();
     }
     window.addEventListener('offline', pause);
     window.addEventListener('online', () => {
