@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v630-liquid-cards-semantic-icons";
+const CACHE = "attendigo-v631-department-mobile-spacing";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -26,7 +26,7 @@ const OFFLINE_REQUIRED = [
   "/attendigo-experience.css?v=5",
   "/attendigo-portal-layout.css?v=3",
   "/attendigo-portal-layout.css?v=4",
-  "/attendigo-revamp.css?v=10",
+  "/attendigo-revamp.css?v=11",
   "/attendigo-role-workspaces.js?v=11",
   "/attendigo-signature.css?v=15",
   "/school-weather-widget.js?v=4",
