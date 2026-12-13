@@ -47,34 +47,67 @@
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
       }
     });
-    // The film is optional and must never enter the offline-required asset list.
-    if (video && navigator.onLine && !navigator.connection?.saveData) {
-      // Separate 24-second cuts supplied for landscape and portrait screens.
-      // The filenames must be published to the staging server's /public/media/ directory.
-      const chooseVideoPath = () => window.matchMedia('(orientation: portrait)').matches
-        ? '/media/A3704C52-8A31-45B8-A268-5181421CDFBF.mov'
-        : '/media/A4EA502B-1DFF-4846-8646-20F346491DB3.mp4';
-      let currentVideoPath = '';
-      const loadVideo = () => {
-        const next = chooseVideoPath();
-        if (next === currentVideoPath) return;
-        currentVideoPath = next;
-        mediaAvailable = false;
-        video.classList.remove('is-playing');
-        video.pause();
-        video.src = next;
-        video.load();
-      };
-      window.addEventListener('orientationchange', loadVideo);
-      window.addEventListener('resize', loadVideo);
-      video.addEventListener('canplay', () => {
+    // Streaming media is strictly online-only, never part of offline attendance cache.
+    const status = document.createElement('p');
+    status.className = 'attendigo-cinema-status';
+    status.setAttribute('role', 'status');
+    status.textContent = 'Loading Attendigo introduction…';
+    root.appendChild(status);
+    const landscape = '/media/A4EA502B-1DFF-4846-8646-20F346491DB3.mp4';
+    const portrait = '/media/A3704C52-8A31-45B8-A268-5181421CDFBF.mov';
+    let currentVideoPath = '';
+    let fallbackAttempted = false;
+    const setStatus = (message) => { status.textContent = message; status.hidden = !message; };
+    const startPlayback = () => {
+      if (document.body.classList.contains('attendigo-cinema-opened')) return;
+      video.muted = true;
+      video.defaultMuted = true;
+      video.playsInline = true;
+      video.play().then(() => {
         mediaAvailable = true;
-        if (!document.body.classList.contains('attendigo-cinema-opened')) {
-          video.play().then(() => video.classList.add('is-playing')).catch(() => {});
-        }
+        video.classList.add('is-playing');
+        setStatus('');
+      }).catch(() => {
+        // A poster frame should still be visible when browsers block autoplay.
+        setStatus('Autoplay is unavailable on this browser. Sign in remains available.');
       });
-      video.addEventListener('error', () => { mediaAvailable = false; video.classList.remove('is-playing'); });
-      loadVideo();
+    };
+    const chooseVideoPath = () => window.matchMedia('(orientation: portrait)').matches ? portrait : landscape;
+    const loadVideo = (next) => {
+      if (next === currentVideoPath) return;
+      currentVideoPath = next;
+      mediaAvailable = false;
+      video.classList.remove('is-playing');
+      video.pause();
+      setStatus('Loading Attendigo introduction…');
+      video.src = next;
+      video.load();
+    };
+    video.addEventListener('loadeddata', () => {
+      video.classList.add('is-playing');
+      startPlayback();
+    });
+    video.addEventListener('canplay', startPlayback);
+    video.addEventListener('playing', () => {
+      mediaAvailable = true;
+      video.classList.add('is-playing');
+      setStatus('');
+    });
+    video.addEventListener('error', () => {
+      mediaAvailable = false;
+      video.classList.remove('is-playing');
+      if (!fallbackAttempted && currentVideoPath !== landscape) {
+        fallbackAttempted = true;
+        loadVideo(landscape);
+        return;
+      }
+      setStatus('Introduction video could not load. Sign in is still available.');
+    });
+    if (video && navigator.onLine) {
+      loadVideo(chooseVideoPath());
+      window.addEventListener('orientationchange', () => { fallbackAttempted = false; loadVideo(chooseVideoPath()); });
+    } else {
+      setStatus('Offline mode — sign in to continue.');
     }
     window.addEventListener('offline', pause);
     window.addEventListener('online', () => {
