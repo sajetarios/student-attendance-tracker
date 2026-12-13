@@ -240,7 +240,7 @@
     align-items: center;
   }
 
-  .admin-module-header:not([hidden]) :is(.admin-module-copy h1, .admin-module-copy p, #adminModuleGroup) {
+  .admin-module-header:not([hidden]) :is(.admin-module-copy h1, .admin-module-copy h2, .admin-module-copy p, #adminModuleGroup) {
     color: var(--module-on-primary);
   }
 

@@ -140,11 +140,13 @@
  document.addEventListener('attendigo:portal-ready',()=>schedule(true));
  window.addEventListener('pageshow',()=>schedule(true));
  window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change',()=>schedule(true));
- // Re-evaluate hovered/focused controls and on breakpoint changes without polling.
- document.addEventListener('pointerover',e=>{const control=e.target.closest?.('button,a');if(control)schedule(false,control);},true);
- document.addEventListener('pointerout',e=>{const control=e.target.closest?.('button,a');if(control)schedule(false,control);},true);
+ // Re-evaluate hovered/focused controls and on breakpoint changes with bounded debouncing.
+ let hoverTimer=null,resizeTimer=null;
+ const scheduleHover=control=>{if(hoverTimer)clearTimeout(hoverTimer);hoverTimer=setTimeout(()=>{hoverTimer=null;schedule(false,control);},50);};
+ document.addEventListener('pointerover',e=>{const control=e.target.closest?.('button,a');if(control)scheduleHover(control);},true);
+ document.addEventListener('pointerout',e=>{const control=e.target.closest?.('button,a');if(control)scheduleHover(control);},true);
  document.addEventListener('focusin',e=>schedule(false,e.target));document.addEventListener('focusout',e=>schedule(false,e.target));
- window.addEventListener('resize',()=>schedule(true),{passive:true});
+ window.addEventListener('resize',()=>{if(resizeTimer)clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{resizeTimer=null;schedule(true);},120);},{passive:true});
  schedule(true);
  if(location.pathname==='/portal.html'){
   const sync=()=>{const brand=root.style.getPropertyValue('--brand').trim();if(valid(brand))apply(brand);};

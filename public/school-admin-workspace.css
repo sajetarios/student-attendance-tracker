@@ -90,14 +90,14 @@
     color: var(--admin-accent-ink);
   }
   .admin-module-icon .ui-icon { width: 23px; height: 23px; }
-  .admin-module-copy h1, .admin-operations-hero h2 {
+  .admin-module-copy :is(h1, h2), .admin-operations-hero h2 {
     margin: 3px 0 5px;
     font-size: clamp(24px, 3.3vw, 39px);
     line-height: 1.08;
     letter-spacing: -.045em;
     text-wrap: balance;
   }
-  .admin-module-copy h1 { color: var(--admin-ink); }
+  .admin-module-copy :is(h1, h2) { color: var(--admin-ink); }
   .admin-module-copy p { margin: 0; color: var(--admin-copy); font-size: 13px; }
   #adminModuleGroup { color: var(--admin-accent-ink); font-weight: 750; }
   .admin-module-links {

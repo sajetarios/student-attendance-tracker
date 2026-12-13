@@ -25,8 +25,9 @@ body.app-dialog-open { overflow: hidden; }
   color: #172033;
   box-shadow: 0 26px 80px rgba(15, 23, 42, .28), 0 3px 12px rgba(15, 23, 42, .08);
   animation: app-dialog-rise-in .2s cubic-bezier(.2, .8, .2, 1);
-  outline: none;
 }
+.app-dialog-card:focus:not(:focus-visible) { outline: none; }
+.app-dialog-card:focus-visible { outline: 2px solid var(--ap-primary, #4f2dcc); outline-offset: 2px; }
 
 .app-dialog-header {
   display: flex;
@@ -56,7 +57,7 @@ body.app-dialog-open { overflow: hidden; }
 .app-dialog-eyebrow {
   display: block;
   margin: 0 0 4px;
-  color: #718096;
+  color: #526071;
   font-size:var(--type-secondary);
   line-height: 1.2;
   font-weight: 800;
@@ -85,17 +86,18 @@ body.app-dialog-open { overflow: hidden; }
   border: 0;
   border-radius: 10px;
   background: transparent;
-  color: #64748b;
+  color: #526071;
   font-size: 25px;
   line-height: 1;
   cursor: pointer;
 }
 
 .app-dialog-close:hover { background: #f1f5f9; color: #172033; }
+.app-dialog-close:focus-visible { outline: 2px solid var(--ap-primary, #4f2dcc); outline-offset: 2px; }
 
 .app-dialog-message {
   margin: 19px 0 0;
-  color: #526176;
+  color: #475569;
   font-size: 14px;
   line-height: 1.65;
   white-space: pre-wrap;
@@ -126,16 +128,17 @@ body.app-dialog-open { overflow: hidden; }
   font: inherit;
   font-size: 14px;
   line-height: 1.4;
-  outline: none;
   transition: border-color .15s ease, box-shadow .15s ease;
 }
 
-.app-dialog-input::placeholder { color: #9aa6b5; }
-.app-dialog-input:focus { border-color: #1684b5; box-shadow: 0 0 0 4px rgba(22, 132, 181, .13); }
-.app-dialog-input[aria-invalid="true"] { border-color: #d64545; }
+.app-dialog-input::placeholder { color: #64748b; }
+.app-dialog-input:focus:not(:focus-visible) { outline: none; }
+.app-dialog-input:focus { border-color: #1684b5; box-shadow: 0 0 0 4px rgba(22, 132, 181, .16); }
+.app-dialog-input:focus-visible { outline: 2px solid #1684b5; outline-offset: 1px; }
+.app-dialog-input[aria-invalid="true"] { border-color: #b42336; }
 .app-dialog-textarea { min-height: 94px; resize: vertical; }
-.app-dialog-help { color: #718096; font-size:var(--type-secondary); line-height: 1.45; }
-.app-dialog-error { min-height: 0; color: #bd3434; font-size:var(--type-secondary); line-height: 1.4; }
+.app-dialog-help { color: #526071; font-size:var(--type-secondary); line-height: 1.45; }
+.app-dialog-error { min-height: 0; color: #b42336; font-size:var(--type-secondary); line-height: 1.4; }
 .app-dialog-error:empty { display: none; }
 
 .app-dialog-actions {

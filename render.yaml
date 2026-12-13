@@ -1,0 +1,67 @@
+# AttendiGo Render Blueprint (Infrastructure-as-Code reference)
+# Preserve Render Free / existing service topology unless paid upgrades are explicitly approved.
+# Never commit live secrets or database URLs; configure all sync:false secrets in Render dashboard.
+services:
+  - type: web
+    name: attendigo
+    runtime: node
+    region: singapore
+    plan: free
+    branch: fix/render-login-landing
+    autoDeploy: true
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: Asia/Manila
+      - key: ATTENDIGO_PRIMARY_DATABASE
+        value: supabase
+      - key: SUPABASE_DATABASE_URL
+        sync: false
+      - key: ATTENDIGO_OFFLINE_SIGNING_KEY
+        sync: false
+      - key: ATTENDIGO_MFA_ENCRYPTION_KEY
+        sync: false
+      - key: ATTENDIGO_AI_CONFIG_ENCRYPTION_KEY
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
+      - key: CLOUDFLARE_R2_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_R2_ACCESS_KEY_ID
+        sync: false
+      - key: CLOUDFLARE_R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: CLOUDFLARE_R2_BUCKET
+        sync: false
+
+  - type: web
+    name: attendigo-staging
+    runtime: node
+    region: singapore
+    plan: free
+    branch: staging/school-day-dry-run-20261120
+    autoDeploy: false
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: Asia/Manila
+      - key: ATTENDIGO_PRIMARY_DATABASE
+        value: supabase
+      - key: SUPABASE_DATABASE_URL
+        sync: false
+      - key: ATTENDIGO_OFFLINE_SIGNING_KEY
+        sync: false
+      - key: ATTENDIGO_MFA_ENCRYPTION_KEY
+        sync: false

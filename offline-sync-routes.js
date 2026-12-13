@@ -680,26 +680,53 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                 dedupedClasses.push({ ...row, subjectCategory, teaches: Boolean(row.teaches), advises: Boolean(row.advises) });
               }
             }
-            const policyVersion = activeYear.start === 2026 ? 'DO-015-2026' : null;
+            const policyVersion = activeYear.start >= 2026 ? 'DO-015-2026' : null;
             const ecrRosters = {};
             const ecrRecords = {};
             const ecrClasses = [];
             if (dedupedClasses.length) {
-              const evidence = await loadSubjectEvidence(pool, actor.schoolId);
-              const rulesByGradeDepartment = new Map();
-              const recordsBySectionDepartment = new Map();
-              for (const cls of dedupedClasses) {
-                const secKey = `${cls.grade}||${cls.section}`;
-                if (!ecrRosters[secKey]) {
-                  const rRows = await pool.query(
+              const uniqueSecPairs = [...new Map(dedupedClasses.map(c => [`${c.grade}||${c.section}`, c])).values()];
+              const academicClasses = dedupedClasses.filter(c => isAcademicSubject(c.subjectCategory));
+              const uniqueRuleScopes = [...new Map(academicClasses.filter(c => c.dept).map(c => [JSON.stringify([c.grade, c.dept]), c])).values()];
+              const uniqueRecScopes = [...new Map(academicClasses.filter(c => c.dept).map(c => [JSON.stringify([c.grade, c.section, c.dept]), c])).values()];
+              const [evidence, rosterEntries, ruleEntries, recordEntries] = await Promise.all([
+                loadSubjectEvidence(pool, actor.schoolId),
+                Promise.all(uniqueSecPairs.map(async c => {
+                  const secKey = `${c.grade}||${c.section}`;
+                  const rRes = await pool.query(
                     `SELECT s.student_id AS id, s.full_name AS name, s.sex
                      FROM student_enrollments e JOIN students s USING(school_id, student_id)
                      WHERE e.school_id=$1 AND e.school_year_id=$2 AND e.grade_level=$3 AND e.section=$4
                        AND e.enrollment_status='ENROLLED' AND s.active=TRUE
                      ORDER BY s.full_name, s.student_id LIMIT 500`,
-                    [actor.schoolId, activeYear.id, cls.grade, cls.section]
+                    [actor.schoolId, activeYear.id, c.grade, c.section]
                   );
-                  ecrRosters[secKey] = rRows.rows;
+                  return [secKey, rRes.rows];
+                })),
+                Promise.all(uniqueRuleScopes.map(async c => {
+                  const ruleScope = JSON.stringify([c.grade, c.dept]);
+                  const ruleRes = await pool.query(
+                    'SELECT subject, weights, rule_name, guideline FROM jhs_grading_rules WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND department_id=$4',
+                    [actor.schoolId, activeYear.id, c.grade, c.dept]
+                  );
+                  return [ruleScope, ruleRes.rows];
+                })),
+                Promise.all(uniqueRecScopes.map(async c => {
+                  const recScope = JSON.stringify([c.grade, c.section, c.dept]);
+                  const recRes = await pool.query(
+                    'SELECT subject, term, activities, revision, submitted FROM jhs_class_records WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND section=$4 AND department_id=$5',
+                    [actor.schoolId, activeYear.id, c.grade, c.section, c.dept]
+                  );
+                  return [recScope, recRes.rows];
+                }))
+              ]);
+              const rostersBySec = new Map(rosterEntries);
+              const rulesByGradeDepartment = new Map(ruleEntries);
+              const recordsBySectionDepartment = new Map(recordEntries);
+              for (const cls of dedupedClasses) {
+                const secKey = `${cls.grade}||${cls.section}`;
+                if (!ecrRosters[secKey]) {
+                  ecrRosters[secKey] = rostersBySec.get(secKey) || [];
                 }
                 if (!isAcademicSubject(cls.subjectCategory)) {
                   for (const term of [1, 2, 3]) {
@@ -722,14 +749,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                 let weights = null, catalogSubjectId = cls.subjectId || null, canonicalSubjectName = cls.subject;
                 try {
                   const ruleScope = JSON.stringify([cls.grade, cls.dept]);
-                  if (!rulesByGradeDepartment.has(ruleScope)) {
-                    const rules = await pool.query(
-                      'SELECT subject, weights, rule_name, guideline FROM jhs_grading_rules WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND department_id=$4',
-                      [actor.schoolId, activeYear.id, cls.grade, cls.dept]
-                    );
-                    rulesByGradeDepartment.set(ruleScope, rules.rows);
-                  }
-                  const ruleRows = rulesByGradeDepartment.get(ruleScope);
+                  const ruleRows = rulesByGradeDepartment.get(ruleScope) || [];
                   const rm = resolveLedgerKey(evidence, cls, ruleRows);
                   catalogSubjectId = rm.id || catalogSubjectId;
                   canonicalSubjectName = rm.subject || canonicalSubjectName;
@@ -738,16 +758,9 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                     continue;
                   }
                   const stdWeights = [...new Map(rm.names.map(n => standard(n)).filter(Boolean).map(w => [JSON.stringify(w), w])).values()];
-                  weights = activeYear.start === 2026 ? (rm.row?.weights || (stdWeights.length === 1 ? stdWeights[0] : null)) : null;
+                  weights = activeYear.start >= 2026 ? (rm.row?.weights || (stdWeights.length === 1 ? stdWeights[0] : null)) : null;
                   const recordScope = JSON.stringify([cls.grade, cls.section, cls.dept]);
-                  if (!recordsBySectionDepartment.has(recordScope)) {
-                    const records = await pool.query(
-                      'SELECT subject, term, activities, revision, submitted FROM jhs_class_records WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND section=$4 AND department_id=$5',
-                      [actor.schoolId, activeYear.id, cls.grade, cls.section, cls.dept]
-                    );
-                    recordsBySectionDepartment.set(recordScope, records.rows);
-                  }
-                  const recRows = recordsBySectionDepartment.get(recordScope);
+                  const recRows = recordsBySectionDepartment.get(recordScope) || [];
                   for (const term of [1, 2, 3]) {
                     const termRows = recRows.filter(x => Number(x.term) === term);
                     const recMatch = resolveLedgerKey(evidence, cls, termRows);
@@ -939,6 +952,15 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                 [actor.schoolId, actor.departmentId]
               );
               const evidence = clsRes.rows.length ? await loadSubjectEvidence(pool, actor.schoolId, actor.departmentId) : null;
+              const allRuleRows = clsRes.rows.length ? (await pool.query(
+                'SELECT grade, subject, weights, rule_name, guideline FROM jhs_grading_rules WHERE school_id=$1 AND year_id=$2 AND department_id=$3',
+                [actor.schoolId, activeYear.id, actor.departmentId]
+              )).rows : [];
+              const rulesByGrade = new Map();
+              for (const r of allRuleRows) {
+                if (!rulesByGrade.has(r.grade)) rulesByGrade.set(r.grade, []);
+                rulesByGrade.get(r.grade).push(r);
+              }
               const ecrClasses = [];
               const ecrRecords = {};
               for (const cls of clsRes.rows) {
@@ -956,10 +978,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                   continue;
                 }
                 try {
-                  const ruleRows = (await pool.query(
-                    'SELECT subject, weights, rule_name, guideline FROM jhs_grading_rules WHERE school_id=$1 AND year_id=$2 AND grade=$3 AND department_id=$4',
-                    [actor.schoolId, activeYear.id, cls.grade, cls.dept]
-                  )).rows;
+                  const ruleRows = rulesByGrade.get(cls.grade) || [];
                   const rm = resolveLedgerKey(evidence, cls, ruleRows);
                   const stdAreas = [...new Map(rm.names.map(n => {
                     const w = standard(n);
@@ -969,7 +988,7 @@ function registerOfflineSyncRoutes(app, pool, { authenticateSchoolClient, requir
                   }).filter(Boolean)).values()];
                   const defaultArea = stdAreas.length === 1 ? stdAreas[0] : null;
                   const rule = rm.row;
-                  const weights = activeYear.start === 2026 ? (rule?.weights || defaultArea?.weights || null) : null;
+                  const weights = activeYear.start >= 2026 ? (rule?.weights || defaultArea?.weights || null) : null;
                   const ruleName = rule ? (rule.rule_name || 'Previously confirmed rule') : defaultArea?.name;
                   const guideline = rule ? rule.guideline : (defaultArea ? 'DepEd Order No. 015, s. 2026' : null);
                   for (const term of [1, 2, 3]) {

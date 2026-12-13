@@ -1,4 +1,4 @@
-const CACHE = "attendigo-v631-department-mobile-spacing";
+const CACHE = "attendigo-v632-comprehensive-remediation";
 
 // Only public, non-personal offline shells and their executable dependencies.
 // An update must not discard the working cache before these are all ready.
@@ -58,6 +58,7 @@ const OFFLINE_REQUIRED = [
 ];
 
 const SHELL = [
+  "/modal-focus-trap.js?v=1",
   "/attendigo-revamp.css?v=6",
   "/attendigo-role-workspaces.js?v=10",
   "/attendigo-revamp.css?v=9",

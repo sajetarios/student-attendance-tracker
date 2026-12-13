@@ -33,7 +33,7 @@
         workerTimer=null;
         if(get('signInButton')?.disabled){scheduleLoginWorker();return;}
         void registerWorker();
-      },1500);
+      },10000);
     }
     const mode=platform(nav);
     const get=id=>doc.getElementById(id);

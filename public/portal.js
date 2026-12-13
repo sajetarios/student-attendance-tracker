@@ -4417,6 +4417,7 @@ function coverageStatusLabel(status) {
     if ($('periodTeacherHint')) $('periodTeacherHint').textContent =
       'The Department Head assigns this class schedule to the selected Subject Teacher.';
     if ($('addScheduleSubject')) $('addScheduleSubject').hidden = !isSchoolManager;
+    if ($('reviewSubjectClassificationsBtn')) $('reviewSubjectClassificationsBtn').hidden = !['SCHOOL_ADMIN', 'DEPARTMENT_HEAD'].includes(user?.role);
 
     if ($('weeklyTimetableWorkspace')) $('weeklyTimetableWorkspace').hidden = false;
     if (isTeacher) {
@@ -10011,6 +10012,58 @@ let teacherActionMenuListenersInstalled = false;
     }
   });
 
+  $('reviewSubjectClassificationsBtn')?.addEventListener('click', async () => {
+    const button = $('reviewSubjectClassificationsBtn');
+    if (!['SCHOOL_ADMIN', 'DEPARTMENT_HEAD'].includes(user?.role)) return;
+    button.disabled = true;
+    try {
+      const review = await api('/api/subjects/classification-review');
+      const summary = review.summary || {};
+      const recommended = (review.subjects || []).filter(s => s.reconciliationRecommended);
+      const ambiguous = (review.subjects || []).filter(s => s.ambiguousForReview);
+      const lines = [
+        `Active subjects reviewed: ${summary.total || 0} (Academic: ${summary.academic || 0}, Learning Intervention: ${summary.learningIntervention || 0}, Guidance Program: ${summary.guidanceProgram || 0}).`
+      ];
+      if (recommended.length) {
+        lines.push(`Verified DepEd policy updates recommended (${recommended.length}): ` +
+          recommended.slice(0, 6).map(s => `${s.subjectName} → ${s.detectedPolicy?.category || 'Policy category'}`).join('; ') +
+          (recommended.length > 6 ? '…' : '.'));
+      }
+      if (ambiguous.length) {
+        lines.push(`Ambiguous names requiring manual check (${ambiguous.length}): ` +
+          ambiguous.slice(0, 6).map(s => s.subjectName).join(', ') +
+          (ambiguous.length > 6 ? '…' : '.'));
+      }
+      if (!recommended.length && !ambiguous.length) {
+        await AppDialog.alert(lines.join('\n\n') + '\n\nAll active subjects match verified DepEd classification rules.', {
+          title: 'Subject classification review'
+        });
+      } else if (user.role === 'SCHOOL_ADMIN' && recommended.length) {
+        const proceed = await AppDialog.confirm(
+          lines.join('\n\n') + '\n\nApply the verified policy classifications now? Historical academic records and grades are preserved.',
+          { title: 'Subject classification review', confirmText: 'Apply verified updates' }
+        );
+        if (proceed) {
+          const result = await api('/api/subjects/reconcile-classifications', {
+            method: 'POST',
+            body: JSON.stringify({})
+          });
+          await loadScheduleSubjects();
+          showToast(`Updated ${(result.updated || []).length} subject classification(s).`);
+        }
+      } else {
+        await AppDialog.alert(
+          lines.join('\n\n') + (recommended.length ? '\n\nContact your School Administrator to reconcile verified classifications.' : ''),
+          { title: 'Subject classification review' }
+        );
+      }
+    } catch (error) {
+      showToast(error.message || 'Could not load subject classification review.', true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   // Department Head-specific field order; all existing inputs remain the same DOM nodes,
   // so event handlers and timetable / attendance validation continue to work.
   function arrangeDepartmentClassForm() {
@@ -10096,6 +10149,7 @@ let teacherActionMenuListenersInstalled = false;
     if($('scheduleReadiness'))$('scheduleReadiness').hidden=!departmentHead;
     if($('scheduleOperatingDaysWarning'))$('scheduleOperatingDaysWarning').hidden=true;
     if($('addScheduleSubject'))$('addScheduleSubject').hidden=!['SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user.role);
+    if($('reviewSubjectClassificationsBtn'))$('reviewSubjectClassificationsBtn').hidden=!['SCHOOL_ADMIN','DEPARTMENT_HEAD'].includes(user.role);
     if ($('scheduleDepartmentGroup')) $('scheduleDepartmentGroup').hidden = !departmentHead;
     if ($('scheduleDepartmentName')) $('scheduleDepartmentName').textContent=user.departmentName||user.departmentCode||'Department not assigned';
     if(departmentHead)void refreshScheduleSectionAdviser();

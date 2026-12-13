@@ -134,6 +134,9 @@ const REPORT_ONLY_CSP = [
   "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
 ].join('; ');
 
+const { createCompressionMiddleware } = require('./http-compression');
+app.use(createCompressionMiddleware());
+
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -151,7 +154,11 @@ app.use((req, res, next) => {
   res.setHeader('Content-Security-Policy', ENFORCED_CSP);
   res.setHeader('Content-Security-Policy-Report-Only', REPORT_ONLY_CSP);
 
-  if (req.path.startsWith('/api/') ||
+  const hasVersionTag = Boolean(req.query && typeof req.query.v === 'string' && /^[a-z0-9._-]{1,24}$/i.test(req.query.v));
+  const isVersionedStaticAsset = hasVersionTag && /\.(?:js|css|svg|png|webp|woff2)$/i.test(req.path) && req.path !== '/sw.js';
+  if (isVersionedStaticAsset) {
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+  } else if (req.path.startsWith('/api/') ||
       ['/', '/index.html', '/portal-login.html', '/parent-register.html', '/platform-setup.html', '/privacy-notice.html',
        '/portal.html', '/principal.html', '/admin-sdo-coordination.html', '/student-portal.html', '/parent-portal.html',
        '/force-password-change.html', '/account-authenticator.html', '/class-qr-checkin.html', '/student-qr-scanner.js', '/student-portal.js', '/portal-login.js', '/session-guard.js',
@@ -4648,43 +4655,33 @@ app.get('/api/admin/dashboard', authenticateSchoolClient, requireSchoolUser, asy
            COUNT(DISTINCT s.student_id) FILTER (WHERE s.active)::int AS active_learners,
            COUNT(DISTINCT e.student_id) FILTER (
              WHERE e.school_date=(NOW() AT TIME ZONE 'Asia/Manila')::date
-               AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
-               AND e.sync_status='ACCEPTED'
            )::int AS confirmed_present_today,
-           COUNT(DISTINCT (e.student_id, e.school_date)) FILTER (
-             WHERE e.school_date >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Manila')::date
-               AND e.school_date <= (NOW() AT TIME ZONE 'Asia/Manila')::date
-               AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
-               AND e.sync_status='ACCEPTED'
-           )::int AS confirmed_learner_days_month,
+           COUNT(DISTINCT (e.student_id, e.school_date))::int AS confirmed_learner_days_month,
            COUNT(*) FILTER (
              WHERE e.school_date=(NOW() AT TIME ZONE 'Asia/Manila')::date
-               AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
-               AND e.sync_status='ACCEPTED'
            )::int AS subject_checkins_today
          FROM students s
          LEFT JOIN attendance_events e ON e.school_id=s.school_id AND e.student_id=s.student_id
+           AND e.school_date >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Manila')::date
+           AND e.school_date <= (NOW() AT TIME ZONE 'Asia/Manila')::date
+           AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
+           AND e.sync_status='ACCEPTED'
          WHERE s.school_id=$1`
       : `SELECT
            COUNT(DISTINCT s.student_id) FILTER (WHERE s.active)::int AS active_learners,
            COUNT(DISTINCT e.student_id) FILTER (
              WHERE e.school_date=(NOW() AT TIME ZONE 'Asia/Manila')::date
-               AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
-               AND e.sync_status='ACCEPTED'
            )::int AS confirmed_present_today,
-           COUNT(DISTINCT (e.student_id, e.school_date)) FILTER (
-             WHERE e.school_date >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Manila')::date
-               AND e.school_date <= (NOW() AT TIME ZONE 'Asia/Manila')::date
-               AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
-               AND e.sync_status='ACCEPTED'
-           )::int AS confirmed_learner_days_month,
+           COUNT(DISTINCT (e.student_id, e.school_date))::int AS confirmed_learner_days_month,
            COUNT(*) FILTER (
              WHERE e.school_date=(NOW() AT TIME ZONE 'Asia/Manila')::date
-               AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
-               AND e.sync_status='ACCEPTED'
            )::int AS subject_checkins_today
          FROM students s
          LEFT JOIN attendance_events e ON e.school_id=s.school_id AND e.student_id=s.student_id
+           AND e.school_date >= date_trunc('month', NOW() AT TIME ZONE 'Asia/Manila')::date
+           AND e.school_date <= (NOW() AT TIME ZONE 'Asia/Manila')::date
+           AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
+           AND e.sync_status='ACCEPTED'
          WHERE s.school_id=$1 AND s.active=TRUE AND ${TEACHER_STUDENT_SCOPE}`;
 
     const [students, attendance, sms, devices, recent, learnerSummary] = await Promise.all([

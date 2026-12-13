@@ -33,8 +33,9 @@ window.attendigoStaffIdentity.then(user => {
  }
  const key=()=>['attendigo.manual.v1',scope,state.period?.periodId||'none',state.date].join(':');
  try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(k&&(k.startsWith('attendigo.manual.roster.v1:')||k.startsWith('attendigo.manual.v1:')))localStorage.removeItem(k);}}catch{}
- function draftSave(){if(!state.period)return;try{sessionStorage.setItem(key(),JSON.stringify({marks:state.marks,notes:state.notes,updatedAt:new Date().toISOString()}));setSyncPill('local','Saved on device','A local draft exists. Choose Save Attendance to confirm it in school records.');}catch{setSyncPill('review','Save unavailable','This browser could not retain the attendance draft. Check device storage.');}}
- function draftLoad(){let raw={};try{raw=JSON.parse(sessionStorage.getItem(key())||'{}')}catch{}state.marks=raw.marks||{};state.notes=raw.notes||'';}
+ const draftStore=()=>window.sessionStorage;
+ function draftSave(){if(!state.period)return;try{draftStore().setItem(key(),JSON.stringify({marks:state.marks,notes:state.notes,updatedAt:new Date().toISOString()}));setSyncPill('local','Saved on device','A local draft exists. Choose Save Attendance to confirm it in school records.');}catch{setSyncPill('review','Save unavailable','This browser could not retain the attendance draft. Check device storage.');}}
+ function draftLoad(){let raw={};try{raw=JSON.parse(draftStore().getItem(key())||'{}')}catch{}state.marks=raw.marks||{};state.notes=raw.notes||'';}
  function periodRosterEntry(){
    if(!state.period)return {found:false,learners:[],meta:null};
    const teacher=state.snapshot?.data?.teacher;

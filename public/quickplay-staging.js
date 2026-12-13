@@ -68,7 +68,7 @@
       '<span class="qp-game-name">'+html(game.title)+'</span>'+
       '<span class="qp-game-desc">'+html(game.note)+'</span></span>'+
       '<span class="qp-game-arrow" aria-hidden="true">↗</span></button>').join('')+'</div>'+
-      '<p class="qp-project-note">Staging preview · Teacher-led activities for the shared classroom screen</p>';
+      '<p class="qp-project-note">'+(/(?:staging|localhost|127\.0\.0\.1)/i.test(String(window.location?.hostname||''))?'Staging preview · ':'')+'Teacher-led activities for the shared classroom screen</p>';
   }
   function wheelBoard() {
     const labels = challenges.map((item,i) =>

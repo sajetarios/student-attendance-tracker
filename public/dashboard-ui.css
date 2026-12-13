@@ -212,7 +212,7 @@ html[data-ui-theme="dark"]{
 .tt-quick-assign{display:grid;gap:7px;padding-top:13px;border-top:1px solid var(--ui-line);margin-top:10px}
 .tt-quick-assign label{font-size:var(--type-table);font-weight:740;color:var(--ui-text)}
 .tt-quick-assign select{background:var(--ui-panel);color:var(--ui-text);min-height:38px;padding:6px;border:1px solid var(--ui-line);border-radius:8px}
-.tt-detail-error{margin:6px 0 0;font-size:var(--type-secondary);color:#d65364}
+.tt-detail-error{margin:6px 0 0;font-size:var(--type-secondary);color:#b42336}
 html[data-ui-theme="dark"] .tt-tone-violet{background:#3a2859;color:#ebdafa}
 html[data-ui-theme="dark"] .tt-tone-indigo{background:#2a2c60;color:#d9dcff}
 html[data-ui-theme="dark"] .tt-tone-blue{background:#16385a;color:#b3d7ff}
@@ -382,7 +382,7 @@ html[data-ui-theme="dark"]{--ui-accent:color-mix(in srgb,var(--brand,#7042a3) 55
 .schedule-side-drawer .form-section-heading strong{color:var(--ui-accent)}
 .schedule-side-drawer .form-section-heading small{color:var(--ui-muted)}
 .portal-page :is(.student-card,.parent-card,.child-card,.student-profile-item,.dashboard-scan-cta,.dashboard-metric,.summary-card,.school-stat-card){background:var(--ui-panel);color:var(--ui-text);border:1px solid var(--ui-line);border-radius:16px;box-shadow:var(--ui-shadow)}
-.portal-page :is(.student-header h1,.parent-head h1,.student-card h2,.parent-card h2,.child-card h3,.student-profile-item strong,.dashboard-scan-cta-copy h2){color:var(--ui-text)}
+.portal-page :is(.student-header h1,.parent-head h1,.parent-head h2,.student-card h2,.parent-card h2,.child-card h3,.student-profile-item strong,.dashboard-scan-cta-copy h2){color:var(--ui-text)}
 .portal-page :is(.student-header p,.parent-head p,.child-card p,.student-profile-item span,.student-card .muted,.parent-card>p,.dashboard-scan-cta-copy p){color:var(--ui-muted)}
 .portal-page :is(.parent-note,.student-note,.scan-setup-field,.form-context-help){background:var(--ui-panel-soft);color:var(--ui-muted);border-color:var(--ui-line)}
 .portal-page :is(.dashboard-open-scanner,.dashboard-add-student){background:var(--brand,#7042a3);color:#fff;border-color:var(--brand,#7042a3)}
@@ -420,7 +420,7 @@ html[data-ui-theme="dark"] .portal-page :is(
 }
 html[data-ui-theme="dark"] .portal-page :is(
  .field-group label,.student-summary-item strong,.student-profile-item strong,
- .parent-head h1,.student-header h1,.platform-welcome h2,.section-toolbar h3,
+ .parent-head h1,.parent-head h2,.student-header h1,.platform-welcome h2,.section-toolbar h3,
  .card-heading h3,.student-scan-setup-dialog h3,.student-scan-notice-dialog h3,
  .student-qr-preview-content strong,.dashboard-scan-cta-copy h2){
  color:var(--ui-text)!important

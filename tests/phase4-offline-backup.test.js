@@ -191,7 +191,7 @@ test('Phase 4: Offline parity hardening checks (closed_at, Teacher KPIs, Lunch s
   assert.match(runtimeJs, /connBadge\.setAttribute\('data-state', 'locked'\)/);
 
   const installJs = fs.readFileSync('public/attendigo-install.js', 'utf8');
-  assert.match(installJs, /\},1500\);/);
+  assert.match(installJs, /\},10000\);/);
 
   const lifecycleJs = fs.readFileSync('public/offline-lifecycle.js', 'utf8');
   assert.match(lifecycleJs, /img\[src\]/);
