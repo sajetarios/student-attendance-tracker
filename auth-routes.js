@@ -90,15 +90,34 @@ function registerAuthRoutes(app, pool) {
     return res.status(423).json({ error: 'Account temporarily locked. Try again later.' });
   }
 
-  async function issueSession({ principalType, schoolId = null, schoolUserId = null, platformUserId = null, mfaVersion = null }) {
+  const wantsCookieOnly = req => String(req.get?.('x-attendigo-cookie-auth') || req.headers?.['x-attendigo-cookie-auth'] || '') === '1';
+  const sessionResponse = (req, session) => wantsCookieOnly(req)
+    ? { cookieAuthenticated: true, tokenType: 'Cookie', expiresAt: session.expiresAt }
+    : session;
+  // Valid scrypt format hash used to equalize response timing on missing principals.
+  const DUMMY_PASSWORD_HASH = 'scrypt$00112233445566778899aabbccddeeff$' + '00'.repeat(64);
+  const timingEqualize = () => verifyPassword('timing-equalization-probe', DUMMY_PASSWORD_HASH).catch(() => false);
+  async function recordAuthAudit({ schoolId = null, actorType = 'SCHOOL', actorUserId = null, action, entityType = 'auth_session', entityId = null, details = {} }) {
+    try {
+      await pool.query(
+        `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
+         VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)`,
+        [schoolId, actorType, actorUserId, action, entityType, entityId ? String(entityId) : null, JSON.stringify(details)]
+      );
+    } catch { /* Never break login/logout if audit table is unavailable in minimal mocks */ }
+  }
+  const privilegedMfaRoles = new Set(['SCHOOL_ADMIN', 'PRINCIPAL', 'DEPARTMENT_HEAD', 'SUPER_ADMIN']);
+  const mfaRequiredForRole = role => process.env.ATTENDIGO_REQUIRE_PRIVILEGED_MFA === 'true' && Boolean(process.env.ATTENDIGO_MFA_KEY_BASE64) && privilegedMfaRoles.has(role);
+
+  async function issueSession({ principalType, schoolId = null, schoolUserId = null, platformUserId = null, mfaVersion = null, sessionVersion = null }) {
     const token = createOpaqueToken();
     const tokenHash = hashToken(token);
     const expiresAt = new Date(Date.now() + sessionHours * 60 * 60 * 1000);
     await pool.query(
       `INSERT INTO user_sessions
-       (token_hash, principal_type, school_id, school_user_id, platform_user_id, expires_at, mfa_version)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-      [tokenHash, principalType, schoolId, schoolUserId, platformUserId, expiresAt, mfaVersion]
+       (token_hash, principal_type, school_id, school_user_id, platform_user_id, expires_at, mfa_version, session_version)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [tokenHash, principalType, schoolId, schoolUserId, platformUserId, expiresAt, mfaVersion, sessionVersion]
     );
     return { accessToken: token, tokenType: 'Bearer', expiresAt: expiresAt.toISOString() };
   }
@@ -143,26 +162,37 @@ function registerAuthRoutes(app, pool) {
          FROM schools WHERE lower(school_code)=lower($1) AND active=TRUE`,
         [schoolCode.trim()]
       );
-      if (!schoolResult.rowCount) return res.status(401).json({ error: 'Invalid login credentials.' });
+      if (!schoolResult.rowCount) {
+        await timingEqualize();
+        return res.status(401).json({ error: 'Invalid login credentials.' });
+      }
       const school = schoolResult.rows[0];
       const userResult = await pool.query(
         `SELECT su.user_id, su.username, su.display_name, su.password_hash, su.role, su.teacher_designations, su.department_id, d.department_code, su.active, su.must_change_password,
-                failed_login_attempts, locked_until, su.privileged_mfa
+                failed_login_attempts, locked_until, su.privileged_mfa, su.session_version
          FROM school_users su
          LEFT JOIN school_departments d ON d.school_id=su.school_id AND d.department_id=su.department_id
          WHERE su.school_id=$1 AND lower(su.username)=lower($2)
          LIMIT 1`,
         [school.school_id, username.trim()]
       );
-      if (!userResult.rowCount) return res.status(401).json({ error: 'Invalid login credentials.' });
+      if (!userResult.rowCount) {
+        await timingEqualize();
+        return res.status(401).json({ error: 'Invalid login credentials.' });
+      }
       const user = userResult.rows[0];
-      if (!user.active) return res.status(401).json({ error: 'Invalid login credentials.' });
+      if (!user.active) {
+        await timingEqualize();
+        return res.status(401).json({ error: 'Invalid login credentials.' });
+      }
       if (user.locked_until && new Date(user.locked_until).getTime() > Date.now()) {
+        await recordAuthAudit({ schoolId: school.school_id, actorType: 'SCHOOL', actorUserId: user.user_id, action: 'AUTH_LOGIN_LOCKED', entityId: user.user_id, details: { role: user.role } });
         return accountLockResponse(res, user.locked_until);
       }
       const correct = await verifyPassword(password, user.password_hash);
       if (!correct) {
         await recordFailedLogin('school_users', user.user_id);
+        await recordAuthAudit({ schoolId: school.school_id, actorType: 'SCHOOL', actorUserId: user.user_id, action: 'AUTH_LOGIN_FAILED', entityId: user.user_id, details: { role: user.role } });
         return res.status(401).json({ error: 'Invalid login credentials.' });
       }
       if(!await checkStaffBrowserAccount(req,'SCHOOL',user.user_id))
@@ -170,7 +200,13 @@ function registerAuthRoutes(app, pool) {
       if(!await ensureNoOtherStudent(req))
         return res.status(409).json({error:'A student is signed in on this browser. Sign out before switching accounts.',accountSwitchRequired:true});
       const factor = await verifyLoginFactor(pool, principal(user.user_id,school.school_id), user, req.body.factor);
-      if (factor.version === undefined) return factorRequired(res,factor);
+      if (factor.version === undefined) {
+        if (factor.invalid) {
+          await recordFailedLogin('school_users', user.user_id);
+          await recordAuthAudit({ schoolId: school.school_id, actorType: 'SCHOOL', actorUserId: user.user_id, action: 'AUTH_MFA_FAILED', entityId: user.user_id, details: { role: user.role } });
+        }
+        return factorRequired(res,factor);
+      }
       await pool.query(
         `UPDATE school_users
          SET failed_login_attempts=0, locked_until=NULL, last_login_at=NOW()
@@ -180,11 +216,13 @@ function registerAuthRoutes(app, pool) {
       await revokePriorStaffBrowserSession(req);
       await endStudentBrowserSession(req,res);
       const session = await issueSession({
-        principalType: 'SCHOOL', schoolId: school.school_id, schoolUserId: user.user_id, mfaVersion: factor.version
+        principalType: 'SCHOOL', schoolId: school.school_id, schoolUserId: user.user_id,
+        mfaVersion: factor.version, sessionVersion: user.session_version ?? null
       });
+      await recordAuthAudit({ schoolId: school.school_id, actorType: 'SCHOOL', actorUserId: user.user_id, action: 'AUTH_LOGIN_SUCCESS', entityId: user.user_id, details: { role: user.role, mfaEnrolled: Boolean(factor.version) } });
       setStaffCookie(res,session.accessToken);
       return res.json({
-        ...session,
+        ...sessionResponse(req, session),
         user: {
           userId: user.user_id,
           username: user.username,
@@ -196,7 +234,8 @@ function registerAuthRoutes(app, pool) {
           schoolId: school.school_id,
           schoolCode: school.school_code,
           schoolName: school.school_name,
-          mustChangePassword: Boolean(user.must_change_password)
+          mustChangePassword: Boolean(user.must_change_password),
+          ...(mfaRequiredForRole(user.role) && !factor.version ? { mfaEnrollmentRequired: true } : {})
         }
       });
     } catch (err) {
@@ -217,7 +256,10 @@ function registerAuthRoutes(app, pool) {
          FROM schools WHERE lower(school_code)=lower($1) AND active=TRUE`,
         [schoolCode.trim()]
       );
-      if (!schoolResult.rowCount) return res.status(401).json({ error: 'Invalid login credentials.' });
+      if (!schoolResult.rowCount) {
+        await timingEqualize();
+        return res.status(401).json({ error: 'Invalid login credentials.' });
+      }
       const school = schoolResult.rows[0];
       const accountResult = await pool.query(
         `SELECT sa.student_account_id, sa.student_id, sa.username, sa.password_hash,
@@ -231,15 +273,23 @@ function registerAuthRoutes(app, pool) {
          LIMIT 1`,
         [school.school_id, username.trim(), canonicalStudentLoginUsername(username)]
       );
-      if (!accountResult.rowCount) return res.status(401).json({ error: 'Invalid login credentials.' });
+      if (!accountResult.rowCount) {
+        await timingEqualize();
+        return res.status(401).json({ error: 'Invalid login credentials.' });
+      }
       const account = accountResult.rows[0];
-      if (!account.active) return res.status(401).json({ error: 'Invalid login credentials.' });
+      if (!account.active) {
+        await timingEqualize();
+        return res.status(401).json({ error: 'Invalid login credentials.' });
+      }
       if (account.locked_until && new Date(account.locked_until).getTime() > Date.now()) {
+        await recordAuthAudit({ schoolId: school.school_id, actorType: 'SYSTEM', actorUserId: null, action: 'AUTH_STUDENT_LOGIN_LOCKED', entityType: 'student_account', entityId: account.student_account_id });
         return accountLockResponse(res, account.locked_until);
       }
       const correct = await verifyPassword(password, account.password_hash);
       if (!correct) {
         await recordFailedLogin('student_accounts', account.student_account_id);
+        await recordAuthAudit({ schoolId: school.school_id, actorType: 'SYSTEM', actorUserId: null, action: 'AUTH_STUDENT_LOGIN_FAILED', entityType: 'student_account', entityId: account.student_account_id });
         return res.status(401).json({ error: 'Invalid login credentials.' });
       }
       await pool.query(
@@ -266,13 +316,14 @@ function registerAuthRoutes(app, pool) {
          VALUES($1,$2,$3,$4)`,
         [hashToken(token), school.school_id, account.student_account_id, expiresAt]
       );
+      await recordAuthAudit({ schoolId: school.school_id, actorType: 'SYSTEM', actorUserId: null, action: 'AUTH_STUDENT_LOGIN_SUCCESS', entityType: 'student_account', entityId: account.student_account_id });
       const studentSetCookie = studentCookie + '=' + token + '; ' + cookieOptions + '; Max-Age=' + Math.max(1, Math.floor((expiresAt.getTime() - Date.now()) / 1000));
       const priorCookies = typeof res.getHeader === 'function' ? res.getHeader('Set-Cookie') : undefined;
       const existingCookies = Array.isArray(priorCookies) ? priorCookies : priorCookies ? [priorCookies] : [];
       const mergedCookies = [...existingCookies.filter(x => !String(x).startsWith(studentCookie + '=')), studentSetCookie];
       res.setHeader('Set-Cookie', mergedCookies.length === 1 ? mergedCookies[0] : mergedCookies);
       return res.json({
-        accessToken: token, tokenType: 'Bearer', expiresAt: expiresAt.toISOString(),
+        ...sessionResponse(req, { accessToken: token, tokenType: 'Bearer', expiresAt: expiresAt.toISOString() }),
         user: {
           userId: account.student_account_id,
           studentAccountId: account.student_account_id,
@@ -299,19 +350,27 @@ function registerAuthRoutes(app, pool) {
     }
     try {
       const result = await pool.query(
-        `SELECT user_id, username, display_name, password_hash, active, locked_until, privileged_mfa
+        `SELECT user_id, username, display_name, password_hash, active, locked_until, privileged_mfa, session_version
          FROM platform_users WHERE lower(username)=lower($1) LIMIT 1`,
         [username.trim()]
       );
-      if (!result.rowCount) return res.status(401).json({ error: 'Invalid login credentials.' });
+      if (!result.rowCount) {
+        await timingEqualize();
+        return res.status(401).json({ error: 'Invalid login credentials.' });
+      }
       const user = result.rows[0];
-      if (!user.active) return res.status(401).json({ error: 'Invalid login credentials.' });
+      if (!user.active) {
+        await timingEqualize();
+        return res.status(401).json({ error: 'Invalid login credentials.' });
+      }
       if (user.locked_until && new Date(user.locked_until).getTime() > Date.now()) {
+        await recordAuthAudit({ schoolId: null, actorType: 'PLATFORM', actorUserId: user.user_id, action: 'AUTH_PLATFORM_LOGIN_LOCKED', entityId: user.user_id });
         return accountLockResponse(res, user.locked_until);
       }
       const correct = await verifyPassword(password, user.password_hash);
       if (!correct) {
         await recordFailedLogin('platform_users', user.user_id);
+        await recordAuthAudit({ schoolId: null, actorType: 'PLATFORM', actorUserId: user.user_id, action: 'AUTH_PLATFORM_LOGIN_FAILED', entityId: user.user_id });
         return res.status(401).json({ error: 'Invalid login credentials.' });
       }
       if(!await checkStaffBrowserAccount(req,'PLATFORM',user.user_id))
@@ -319,7 +378,13 @@ function registerAuthRoutes(app, pool) {
       if(!await ensureNoOtherStudent(req))
         return res.status(409).json({error:'A student is signed in on this browser. Sign out before switching accounts.',accountSwitchRequired:true});
       const factor = await verifyLoginFactor(pool, principal(user.user_id), user, req.body.factor);
-      if (factor.version === undefined) return factorRequired(res,factor);
+      if (factor.version === undefined) {
+        if (factor.invalid) {
+          await recordFailedLogin('platform_users', user.user_id);
+          await recordAuthAudit({ schoolId: null, actorType: 'PLATFORM', actorUserId: user.user_id, action: 'AUTH_PLATFORM_MFA_FAILED', entityId: user.user_id });
+        }
+        return factorRequired(res,factor);
+      }
       await pool.query(
         `UPDATE platform_users
          SET failed_login_attempts=0, locked_until=NULL, last_login_at=NOW()
@@ -328,15 +393,20 @@ function registerAuthRoutes(app, pool) {
       );
       await revokePriorStaffBrowserSession(req);
       await endStudentBrowserSession(req,res);
-      const session = await issueSession({ principalType: 'PLATFORM', platformUserId: user.user_id, mfaVersion: factor.version });
+      const session = await issueSession({
+        principalType: 'PLATFORM', platformUserId: user.user_id,
+        mfaVersion: factor.version, sessionVersion: user.session_version ?? null
+      });
+      await recordAuthAudit({ schoolId: null, actorType: 'PLATFORM', actorUserId: user.user_id, action: 'AUTH_PLATFORM_LOGIN_SUCCESS', entityId: user.user_id, details: { mfaEnrolled: Boolean(factor.version) } });
       setStaffCookie(res,session.accessToken);
       return res.json({
-        ...session,
+        ...sessionResponse(req, session),
         user: {
           userId: user.user_id,
           username: user.username,
           displayName: user.display_name,
-          role: 'SUPER_ADMIN'
+          role: 'SUPER_ADMIN',
+          ...(mfaRequiredForRole('SUPER_ADMIN') && !factor.version ? { mfaEnrollmentRequired: true } : {})
         }
       });
     } catch (err) {
@@ -373,6 +443,7 @@ function registerAuthRoutes(app, pool) {
          WHERE us.token_hash=$1 AND us.principal_type='SCHOOL'
            AND us.revoked_at IS NULL AND us.expires_at>NOW()
            AND us.mfa_version::text IS NOT DISTINCT FROM (su.privileged_mfa->>'version')
+           AND (us.session_version IS NULL OR us.session_version = su.session_version)
          FOR UPDATE OF su`,
         [hashToken(token)]
       );
@@ -399,13 +470,15 @@ function registerAuthRoutes(app, pool) {
         return res.status(400).json({ error: 'Choose a new password different from the temporary password.' });
       }
       const newHash = await hashPassword(newPassword);
-      await client.query(
+      const updatedUser = await client.query(
         `UPDATE school_users SET password_hash=$3, must_change_password=FALSE,
            failed_login_attempts=0, locked_until=NULL, session_version=session_version+1,
            updated_at=NOW()
-         WHERE school_id=$1 AND user_id=$2`,
+         WHERE school_id=$1 AND user_id=$2
+         RETURNING session_version`,
         [account.school_id, account.user_id, newHash]
       );
+      const nextSessionVersion = updatedUser.rows?.[0]?.session_version ?? null;
       await client.query(
         `UPDATE user_sessions SET revoked_at=NOW()
          WHERE principal_type='SCHOOL' AND school_id=$1 AND school_user_id=$2 AND revoked_at IS NULL`,
@@ -417,10 +490,13 @@ function registerAuthRoutes(app, pool) {
         [account.school_id, account.user_id, account.user_id]
       );
       await client.query('COMMIT');
-      const session = await issueSession({ principalType: 'SCHOOL', schoolId: account.school_id, schoolUserId: account.user_id, mfaVersion: account.mfa_version });
+      const session = await issueSession({
+        principalType: 'SCHOOL', schoolId: account.school_id, schoolUserId: account.user_id,
+        mfaVersion: account.mfa_version, sessionVersion: nextSessionVersion
+      });
       setStaffCookie(res, session.accessToken);
       return res.json({
-        ...session,
+        ...sessionResponse(req, session),
         user: {
           userId: account.user_id, username: account.username, displayName: account.display_name,
           role: account.role,
@@ -472,7 +548,8 @@ function registerAuthRoutes(app, pool) {
     if (!token) return res.status(401).json({ error: 'Authentication required.' });
     try {
       const tokenHash = hashToken(token);
-      const result = await pool.query(
+      const studentCookieOnly = !browserStaff && Boolean(browserStudent);
+      const result = studentCookieOnly ? { rowCount: 0, rows: [] } : await pool.query(
         `SELECT us.session_id, us.principal_type, us.school_id, us.expires_at,
                 pu.user_id AS platform_user_id, pu.username AS platform_username,
                 pu.display_name AS platform_display_name,
@@ -491,9 +568,11 @@ function registerAuthRoutes(app, pool) {
          LEFT JOIN schools s ON s.school_id=us.school_id AND s.active=TRUE
          WHERE us.token_hash=$1 AND us.revoked_at IS NULL AND us.expires_at>NOW()
            AND ((us.principal_type='PLATFORM' AND pu.user_id IS NOT NULL
-                 AND us.mfa_version::text IS NOT DISTINCT FROM (pu.privileged_mfa->>'version'))
+                 AND us.mfa_version::text IS NOT DISTINCT FROM (pu.privileged_mfa->>'version')
+                 AND (us.session_version IS NULL OR us.session_version = pu.session_version))
              OR (us.principal_type='SCHOOL' AND su.user_id IS NOT NULL AND s.school_id IS NOT NULL
-                 AND us.mfa_version::text IS NOT DISTINCT FROM (su.privileged_mfa->>'version')))`,
+                 AND us.mfa_version::text IS NOT DISTINCT FROM (su.privileged_mfa->>'version')
+                 AND (us.session_version IS NULL OR us.session_version = su.session_version)))`,
         [tokenHash]
       );
       if (!result.rowCount) {
@@ -578,28 +657,38 @@ function registerAuthRoutes(app, pool) {
       clearStudentCookie(res);
       return res.status(204).end();
     }
-    const client=await pool.connect().catch(error=>{
+    let client=await pool.connect().catch(error=>{
       console.error('Logout connection failed:',error.message);
       return null;
     });
     if(!client)return res.status(503).json({error:'Logout service unavailable. Please retry.'});
     try {
       await client.query('BEGIN');
+      const audited = [];
       for(const token of tokens) {
         const hashed=hashToken(token);
-        await client.query('UPDATE user_sessions SET revoked_at=NOW() WHERE token_hash=$1 AND revoked_at IS NULL',[hashed]);
-        await client.query('UPDATE student_sessions SET revoked_at=NOW() WHERE token_hash=$1 AND revoked_at IS NULL',[hashed]);
+        const u = await client.query('UPDATE user_sessions SET revoked_at=NOW() WHERE token_hash=$1 AND revoked_at IS NULL RETURNING school_id, principal_type, school_user_id, platform_user_id, session_id',[hashed]);
+        for (const r of (u?.rows || [])) audited.push({ schoolId: r.school_id || null, actorType: r.principal_type === 'PLATFORM' ? 'PLATFORM' : 'SCHOOL', actorUserId: r.platform_user_id || r.school_user_id || null, entityId: r.session_id });
+        const s = await client.query('UPDATE student_sessions SET revoked_at=NOW() WHERE token_hash=$1 AND revoked_at IS NULL RETURNING school_id, student_account_id, session_id',[hashed]);
+        for (const r of (s?.rows || [])) audited.push({ schoolId: r.school_id || null, actorType: 'SYSTEM', actorUserId: null, entityId: r.session_id });
+      }
+      for (const entry of audited) {
+        await client.query(
+          `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
+           VALUES($1,$2,$3,'AUTH_LOGOUT','auth_session',$4,'{}'::jsonb)`,
+          [entry.schoolId, entry.actorType, entry.actorUserId, String(entry.entityId)]
+        ).catch(() => {});
       }
       await client.query('COMMIT');
       clearStaffCookie(res);
       clearStudentCookie(res);
       return res.status(204).end();
     } catch(err) {
-      await client.query('ROLLBACK').catch(()=>{});
+      client = await rollbackTransaction(client);
       console.error('Logout failed:',err.message);
       return res.status(503).json({error:'Could not sign out. Please retry.'});
     } finally {
-      client.release();
+      client?.release();
     }
   });
 }

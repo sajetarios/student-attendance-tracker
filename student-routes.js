@@ -115,16 +115,29 @@ function registerStudentRoutes(app, pool, auth) {
       );
       const revoked = await client.query(
         `UPDATE student_sessions SET revoked_at=NOW()
-         WHERE school_id=$1 AND student_account_id=$2 AND revoked_at IS NULL AND token_hash<>$3`,
-        [req.auth.schoolId, req.auth.studentAccountId, currentHash]
+         WHERE school_id=$1 AND student_account_id=$2 AND revoked_at IS NULL`,
+        [req.auth.schoolId, req.auth.studentAccountId]
+      );
+      const { createOpaqueToken } = require('./auth-security');
+      const studentSessionDays = Math.min(30, Math.max(1, Number(process.env.STUDENT_SESSION_DAYS || 7)));
+      const nextToken = createOpaqueToken();
+      const nextExpiresAt = new Date(Date.now() + studentSessionDays * 86400000);
+      await client.query(
+        `INSERT INTO student_sessions(token_hash, school_id, student_account_id, expires_at)
+         VALUES($1,$2,$3,$4)`,
+        [hashToken(nextToken), req.auth.schoolId, req.auth.studentAccountId, nextExpiresAt]
       );
       await client.query(
         `INSERT INTO audit_logs(school_id,actor_type,actor_user_id,action,entity_type,entity_id,details)
          VALUES($1,'STUDENT',NULL,'STUDENT_CHANGE_OWN_PASSWORD','student_account',$2,$3::jsonb)`,
-        [req.auth.schoolId, String(req.auth.studentAccountId), JSON.stringify({ revokedOtherSessions: revoked.rowCount })]
+        [req.auth.schoolId, String(req.auth.studentAccountId), JSON.stringify({ revokedOtherSessions: Math.max(0, revoked.rowCount - 1), sessionRotated: true })]
       );
       await client.query('COMMIT');
-      return res.json({ ok: true, mustChangePassword: false });
+      const maxAge = Math.max(1, Math.floor((nextExpiresAt.getTime() - Date.now()) / 1000));
+      const prev = res.getHeader?.('Set-Cookie');
+      const cookies = Array.isArray(prev) ? prev : prev ? [prev] : [];
+      res.setHeader?.('Set-Cookie', [...cookies.filter(x => !String(x).startsWith('__Host-attendigo-student=')), '__Host-attendigo-student=' + nextToken + '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=' + maxAge]);
+      return res.json({ ok: true, mustChangePassword: false, sessionRotated: true, expiresAt: nextExpiresAt.toISOString() });
     } catch (err) {
       client = await rollbackTransaction(client);
       logSecurityError('Student password update failed', err);

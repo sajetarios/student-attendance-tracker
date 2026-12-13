@@ -17,8 +17,8 @@ function createLisBiff8Fixture() {
       '', '', '', '', '', 'Grade Level', '', '', '', '', 'Grade 8 (Year II)'],
     ['LRN', '', 'NAME (Last Name, First Name, Middle Name)', '', '', '', 'Sex (M/F)', 'BIRTH DATE (mm/dd/yyyy)'],
     [],
-    [129380180009, '', 'SANTOS,JOHN, REYES', '', '', '', 'M', '05-28-2011'],
-    [129453180016, '', 'CRUZ,MARIA, DIAZ', '', '', '', 'F'],
+    [100000000001, '', 'SANTOS,JOHN, REYES', '', '', '', 'M', '05-28-2011'],
+    [100000000002, '', 'CRUZ,MARIA, DIAZ', '', '', '', 'F'],
     ['', '', '<=== TOTAL MALE'],
     ['', '', '<=== TOTAL FEMALE']
   ];
@@ -35,8 +35,8 @@ test('official LIS-style BIFF8 .xls yields LRN, name, sex and grade, not private
   assert.equal(result.schoolYear,'2026-2027');
   assert.equal(result.gradeLevel,'Grade 8');
   assert.deepEqual(result.learners.map(({lrn,sex})=>({lrn,sex})),[
-    {lrn:'129380180009',sex:'MALE'},
-    {lrn:'129453180016',sex:'FEMALE'}
+    {lrn:'100000000001',sex:'MALE'},
+    {lrn:'100000000002',sex:'FEMALE'}
   ]);
   assert.equal(result.learners[0].fullName,'JOHN REYES SANTOS');
   assert.deepEqual(result.errors,[]);
@@ -125,8 +125,8 @@ test('actual LIS two-tier parent headings preserve source family names but never
     36:'Name',40:'Relationship'
   });
   Object.assign(rows[6],{
-    0:129380180009,2:'SANTOS, MARIA, REYES',6:'F',7:41430,
-    17:'CENTRAL',20:'MATI',22:'DAVAO ORIENTAL',
+    0:100000000001,2:'SANTOS, MARIA, REYES',6:'F',7:41075,
+    17:'SAMPLE BRGY',20:'SAMPLE CITY',22:'SAMPLE PROVINCE',
     27:'SANTOS, JOSE RAMON',31:'REYES, ANA, LUNA,'
   });
   const parsed=require('../sf1-import-parser').parseSf1Matrix(rows);
@@ -137,8 +137,8 @@ test('actual LIS two-tier parent headings preserve source family names but never
   assert.equal(learner.sf1GuardianName,'');
   assert.equal(learner.parentName,'');
   assert.equal(learner.parentMobile,'');
-  assert.equal(learner.birthDate,'2013-06-05');
-  assert.match(learner.sf1Address,/MATI/);
+  assert.equal(learner.birthDate,'2012-06-15');
+  assert.match(learner.sf1Address,/SAMPLE CITY/);
 });
 test('SF1 preview displays source values and explicit blanks even when learner is newly created',()=>{
   const portal=fs.readFileSync(path.join(__dirname,'..','public/portal.js'),'utf8');

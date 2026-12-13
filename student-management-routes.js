@@ -71,12 +71,14 @@ function registerStudentManagementRoutes(app,pool,auth){
    if((['GRADE 11','GRADE 12'].includes(grade)&&mode==='JHS_ONLY')||
       (['GRADE 7','GRADE 8','GRADE 9','GRADE 10'].includes(grade)&&mode==='SHS_ONLY'))
      errors.push('This grade is not enabled in the school academic-level settings.');
-   const existingStudent=found?.in_school?{ studentId:id,fullName:found.name,gradeLevel:found.grade_level,section:found.section,active:found.active }:null;if(seen.has(id))errors.push('Student ID is duplicated in this file.');seen.add(id);
+   const inAdvisoryScope=req.auth.role!=='TEACHER'||(found?.in_school&&allowed.some(item=>normalizeGradeLevel(item.gradeLevel)===normalizeGradeLevel(found.grade_level)&&normalizeSection(item.section)===normalizeSection(found.section)));
+   const existingStudent=found?.in_school?(inAdvisoryScope?{ studentId:id,fullName:found.name,gradeLevel:found.grade_level,section:found.section,active:found.active }:{ outsideAdvisoryScope:true }):null;if(seen.has(id))errors.push('Student ID is duplicated in this file.');seen.add(id);
    if(lrn&&seenLrn.has(lrn))errors.push('LRN is duplicated in this file.');if(lrn)seenLrn.add(lrn);
    if(scopeSelectionError)errors.push(scopeSelectionError);
    if(req.auth.role==='TEACHER'&&!scopeSelectionError&&!allowed.some(item=>normalizeGradeLevel(item.gradeLevel)===normalizeGradeLevel(r.gradeLevel)&&normalizeSection(item.section)===normalizeSection(r.section)))errors.push(allowed.length?'Grade/section is not assigned to your advisory account.':'No advisory section is assigned to your account. Ask the School Administrator to assign your class first.');
    let action='CREATE';
-   if(found&&!found.in_school)errors.push('Student ID is already in use and cannot be registered for this school.');
+   if(found&&!found.in_school)errors.push('This Student ID is unavailable for registration. Choose a different Student ID.');
+   else if(found&&req.auth.role==='TEACHER'&&!inAdvisoryScope)errors.push('Existing learner is outside your assigned advisory section.');
    else if(found&&(!found.active||found.archived_at))errors.push('Student is inactive or archived; ask the administrator to review.');
    else if(found)action=(req.auth.role==='SCHOOL_ADMIN' && req.body?.updateExisting === true)?'UPDATE':'SKIP';
    if(lrn&&lm.has(lrn)&&lm.get(lrn)!==id)errors.push('LRN already belongs to another student.');

@@ -89,6 +89,49 @@ if (migrationReadOnly) {
 }
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
+
+function computeStaticCspScriptHashes(publicDir) {
+  const hashes = new Set();
+  try {
+    for (const file of fs.readdirSync(publicDir)) {
+      if (!file.endsWith('.html')) continue;
+      const html = fs.readFileSync(path.join(publicDir, file), 'utf8');
+      const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+      let match;
+      while ((match = re.exec(html))) {
+        if (!/\bsrc\s*=/i.test(match[1]) && match[2].trim()) {
+          const digest = crypto.createHash('sha256').update(match[2], 'utf8').digest('base64');
+          hashes.add("'sha256-" + digest + "'");
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Could not precompute static CSP script hashes:', err.message);
+  }
+  return [...hashes].sort().join(' ');
+}
+const STATIC_CSP_SCRIPT_HASHES = computeStaticCspScriptHashes(path.join(__dirname, 'public'));
+const ENFORCED_CSP = [
+  "default-src 'self'",
+  `script-src 'self' blob:${STATIC_CSP_SCRIPT_HASHES ? ' ' + STATIC_CSP_SCRIPT_HASHES : ''}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "worker-src 'self' blob:",
+  "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+].join('; ');
+const REPORT_ONLY_CSP = [
+  "default-src 'self'",
+  `script-src 'self' blob:${STATIC_CSP_SCRIPT_HASHES ? ' ' + STATIC_CSP_SCRIPT_HASHES : ''}`,
+  "style-src 'self'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "worker-src 'self' blob:",
+  "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+].join('; ');
+
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -101,15 +144,13 @@ app.use((req, res, next) => {
   if (req.secure || String(req.get('x-forwarded-proto') || '').split(',')[0].trim() === 'https') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
-  // Non-disruptive CSP baseline. Inline legacy scripts must be migrated to
-  // external nonce-protected modules before strict script-src enforcement.
-  res.setHeader('Content-Security-Policy',
-    "object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
-  res.setHeader('Content-Security-Policy-Report-Only',
-    "default-src 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
+  // Enforced CSP eliminates 'unsafe-inline' in script-src via startup SHA-256 hashes
+  // of reviewed first-party HTML inline scripts; Report-Only monitors remaining inline styles.
+  res.setHeader('Content-Security-Policy', ENFORCED_CSP);
+  res.setHeader('Content-Security-Policy-Report-Only', REPORT_ONLY_CSP);
 
   if (req.path.startsWith('/api/') ||
-      ['/', '/index.html', '/portal-login.html', '/parent-register.html', '/platform-setup.html',
+      ['/', '/index.html', '/portal-login.html', '/parent-register.html', '/platform-setup.html', '/privacy-notice.html',
        '/portal.html', '/principal.html', '/admin-sdo-coordination.html', '/student-portal.html', '/parent-portal.html',
        '/force-password-change.html', '/account-authenticator.html', '/class-qr-checkin.html', '/student-qr-scanner.js', '/student-portal.js', '/portal-login.js', '/session-guard.js',
        '/portal.js', '/schedule-form-layout.css', '/schedule-workspace-ui.js', '/sw.js'].includes(req.path)) {
@@ -149,10 +190,27 @@ app.use((req,res,next)=>{
 
 app.use(redirectLeakedCredentials);
 app.use(require('./staff-lunch-http').parseLunchJson);
-app.use(express.json({ limit: '10mb', verify(req, _res, buffer) {
+const captureCloudSyncRawBody = (req, _res, buffer) => {
   if (['/api/cloud-sync/receive','/api/cloud-sync/receive-operations',
        '/api/cloud-sync/health-school'].includes(req.path)) req.rawBody = Buffer.from(buffer);
-} }));
+};
+const jsonParserSmall = express.json({ limit: '64kb' });
+const jsonParserStandard = express.json({ limit: '512kb', verify: captureCloudSyncRawBody });
+const jsonParserLarge = express.json({ limit: '10mb', verify: captureCloudSyncRawBody });
+const smallJsonPaths = ['/api/auth/', '/api/parents/register', '/api/class-qr/check-in-pin', '/api/platform/bootstrap'];
+const largeJsonPrefixes = [
+  '/api/students/sf1/', '/api/students/import', '/api/photos/', '/api/school/logo',
+  '/api/school/document-branding', '/api/school-memos', '/api/staff-leave',
+  '/api/missing-scan', '/api/locator-templates', '/api/school/locator-templates',
+  '/api/question-maker', '/api/teacher/quickplay', '/api/principal/sdo',
+  '/api/sync/events', '/api/gate/offline', '/api/cloud-sync/', '/api/platform/ai/', '/api/help/'
+];
+app.use((req, res, next) => {
+  const p = req.path || '';
+  if (smallJsonPaths.some(prefix => p === prefix || p.startsWith(prefix))) return jsonParserSmall(req, res, next);
+  if (largeJsonPrefixes.some(prefix => p === prefix || p.startsWith(prefix))) return jsonParserLarge(req, res, next);
+  return jsonParserStandard(req, res, next);
+});
 
 const systemReliability = require('./system-reliability').createSystemReliability(pool);
 app.use(systemReliability.middleware);
@@ -218,6 +276,7 @@ require('./locator-template-library-routes').registerLocatorLibraryRoutes(app,po
 require('./central-locator-templates').registerCentralLocatorRoutes(app,pool,{authenticateSchoolClient,requireSchoolRoles,authenticatePlatform,requirePlatformAdmin,canCustomizeBranding:requireSchoolFeature(pool,'custom_branding')});
 registerPlatformBootstrapRoutes(app, pool);
 registerSchoolAdminRecoveryRoutes(app, pool, { authenticatePlatform, requirePlatformAdmin });
+require('./privacy-compliance-routes').registerPrivacyComplianceRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles, authenticatePlatform, requirePlatformAdmin });
 registerFlexibleScheduleRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerClassQrRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
 registerStaffLunchRoutes(app, pool, { authenticateSchoolClient, requireSchoolRoles });
@@ -2906,10 +2965,13 @@ app.get('/api/students', authenticateSchoolClient, requireSchoolClient, requireS
     // Family details are school-user-only and always scoped by the existing roster permissions.
     // Never expose parent contacts to device or gate-scanner sessions.
     const sf1FamilyFields = ', s.lrn, s.parent_name AS "parentName", s.parent_mobile AS "parentMobile", s.father_name AS "fatherName", s.mother_maiden_name AS "motherMaidenName", s.sf1_guardian_name AS "sf1GuardianName", s.birth_date AS "birthDate", s.sf1_address AS "sf1Address"';
+    const teacherIsAdviser = req.auth.type === 'SCHOOL_USER' && req.auth.role === 'TEACHER' && req.auth.teacherDesignations?.includes('CLASS_ADVISER');
+    const adviserOwnPredicate = `EXISTS (SELECT 1 FROM class_adviser_assignments ca WHERE ca.school_id=s.school_id AND ca.adviser_user_id=$2 AND ca.grade_level=COALESCE(active_enrollment.grade_level,s.grade_level) AND ca.section=COALESCE(active_enrollment.section,s.section))`;
+    const teacherScopedSf1Fields = `, CASE WHEN ${adviserOwnPredicate} THEN s.lrn ELSE NULL END AS lrn, CASE WHEN ${adviserOwnPredicate} THEN s.parent_name ELSE NULL END AS "parentName", CASE WHEN ${adviserOwnPredicate} THEN s.parent_mobile ELSE NULL END AS "parentMobile", CASE WHEN ${adviserOwnPredicate} THEN s.father_name ELSE NULL END AS "fatherName", CASE WHEN ${adviserOwnPredicate} THEN s.mother_maiden_name ELSE NULL END AS "motherMaidenName", CASE WHEN ${adviserOwnPredicate} THEN s.sf1_guardian_name ELSE NULL END AS "sf1GuardianName", CASE WHEN ${adviserOwnPredicate} THEN s.birth_date ELSE NULL END AS "birthDate", CASE WHEN ${adviserOwnPredicate} THEN s.sf1_address ELSE NULL END AS "sf1Address"`;
     const parentFields = includeParentFields
       ? sf1FamilyFields + ', sa.username AS "studentAccountUsername", sa.active AS "studentAccountActive", sa.must_change_password AS "studentMustChangePassword"'
-      : (req.auth.type === 'SCHOOL_USER' && req.auth.role === 'TEACHER'
-        ? sf1FamilyFields
+      : (teacherIsAdviser
+        ? teacherScopedSf1Fields
         : '');
     const qrField = canScanQr ? ', s.qr_token AS "qrToken"' : '';
     const result = await pool.query(
@@ -3545,6 +3607,11 @@ app.put('/api/settings', authenticateSchoolClient, requireSchoolAdmin, async (re
        ON CONFLICT(school_id,setting_key)
        DO UPDATE SET setting_value=EXCLUDED.setting_value, updated_at=NOW()`,
       [req.auth.schoolId, JSON.stringify({ time: schoolStartTime, graceMinutes: Number(schoolGraceMinutes) })]
+    );
+    await pool.query(
+      `INSERT INTO audit_logs(school_id, actor_type, actor_user_id, action, entity_type, entity_id, details)
+       VALUES($1,'SCHOOL',$2,'SCHOOL_SETTINGS_UPDATED','school_setting','school_start_time',$3::jsonb)`,
+      [req.auth.schoolId, req.auth.userId, JSON.stringify({ schoolStartTime, schoolGraceMinutes: Number(schoolGraceMinutes) })]
     );
     return res.json({ ok: true });
   } catch (err) {

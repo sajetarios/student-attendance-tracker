@@ -198,6 +198,32 @@ async function parseSf1Base64(base64, fileType='xlsx') {
   return parseLegacySf1Xls(data);
  }
  if(!isOpenXml)throw Error('This is not a valid .xlsx workbook. If LIS exported .xls, select the original .xls file.');
+ // Guard against ZIP decompression bombs before loading into ExcelJS.
+ const MAX_ZIP_ENTRIES=250,MAX_UNCOMPRESSED_BYTES=32*1024*1024;
+ let eocd=-1;
+ for(let i=data.length-22;i>=Math.max(0,data.length-65557);i--){
+  if(data.readUInt32LE(i)===0x06054b50){eocd=i;break;}
+ }
+ if(eocd>=0){
+  const totalEntries=data.readUInt16LE(eocd+10);
+  const cdSize=data.readUInt32LE(eocd+12);
+  const cdOffset=data.readUInt32LE(eocd+16);
+  if(totalEntries>MAX_ZIP_ENTRIES)throw Error('The SF1 workbook archive contains too many entries.');
+  let pos=cdOffset,uncompressedTotal=0,entriesSeen=0;
+  const cdEnd=Math.min(data.length,cdOffset+cdSize);
+  while(pos+46<=cdEnd&&data.readUInt32LE(pos)===0x02014b50){
+   const uncompressedSize=data.readUInt32LE(pos+24);
+   const nameLen=data.readUInt16LE(pos+28);
+   const extraLen=data.readUInt16LE(pos+30);
+   const commentLen=data.readUInt16LE(pos+32);
+   uncompressedTotal+=uncompressedSize;
+   entriesSeen++;
+   if(entriesSeen>MAX_ZIP_ENTRIES||uncompressedTotal>MAX_UNCOMPRESSED_BYTES){
+    throw Error('The SF1 workbook expands beyond the allowed security limit.');
+   }
+   pos+=46+nameLen+extraLen+commentLen;
+  }
+ }
  const workbook=new ExcelJS.Workbook();
  await workbook.xlsx.load(data);
  const results=[];

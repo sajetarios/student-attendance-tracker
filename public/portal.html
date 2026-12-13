@@ -824,7 +824,7 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
   <a class="ax-skip-link" href="#portalMain">Skip to main content</a>
   <div class="portal-layout">
     <aside class="sidebar" id="sidebar">
-      <button class="sidebar-mobile-close" type="button" aria-label="Close navigation" title="Close navigation" onclick="document.getElementById('sidebarBackdrop').click()">×</button>
+      <button class="sidebar-mobile-close" id="sidebarMobileClose" type="button" aria-label="Close navigation" title="Close navigation">×</button>
       <div class="attendigo-brand"><img class="attendigo-logo" src="/assets/attendigo-official-emblem.svg?v=5" alt="Attendigo — Every learner counts." width="48" height="48"><span class="sidebar-product-wordmark" aria-hidden="true">Attendigo</span></div>
       <div class="sidebar-brand">
         <div class="brand-mark" id="sidebarSchoolMark" aria-hidden="true">A</div>
@@ -2681,10 +2681,10 @@ body.dark-mode .content-wrap > .school-heading.is-compact,body[data-theme="dark"
                   <div><strong>Register a new class section</strong><small>Create an official section before assigning its Class Adviser. No learner records are changed.</small></div>
                   <div class="adviser-new-section-fields">
                     <label for="adviserNewSectionGrade">Grade level
-                      <select id="adviserNewSectionGrade"><option value="">Choose grade level</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option><option>Grade 11</option><option>Grade 12</option></select>
+                      <select id="adviserNewSectionGrade"><option value="">Choose grade level</option><option>Grade 7</option><option>Grade 8</option><option>Grade 9</option><option>Grade 10</option><option>Grade 11</option><option>Grade 12</option></select>
                     </label>
                     <label for="adviserNewSectionName">New section name
-                      <input id="adviserNewSectionName" type="text" maxlength="100" placeholder="e.g. SPJ TUVERA" autocomplete="off">
+                      <input id="adviserNewSectionName" type="text" maxlength="100" placeholder="e.g. Section A" autocomplete="off">
                     </label>
                   </div>
                   <div class="adviser-new-section-actions"><button type="button" class="primary-button compact-button" id="createAdviserNewSection">Create section</button><button type="button" class="outline-button compact-button" id="cancelAdviserNewSection">Cancel</button><span id="adviserNewSectionFeedback" class="inline-feedback" role="status"></span></div>

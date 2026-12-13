@@ -1127,6 +1127,20 @@
     return result;
   }
 
+  function clearPlaintextManualStorage() {
+    for (const store of [typeof localStorage !== 'undefined' ? localStorage : null, typeof sessionStorage !== 'undefined' ? sessionStorage : null]) {
+      if (!store) continue;
+      try {
+        for (let i = store.length - 1; i >= 0; i--) {
+          const k = store.key(i);
+          if (k && (k.startsWith('attendigo.manual.v1:') || k.startsWith('attendigo.manual.roster.v1:'))) {
+            store.removeItem(k);
+          }
+        }
+      } catch {}
+    }
+  }
+
   async function revokeAll() {
     lastUser = null;
     scheduleOperationalReadiness();
@@ -1135,6 +1149,7 @@
     publishReadiness('LOCKED', { complete: false, shellCached: false });
     try { window.__attendigoVerifiedSession = null; } catch {}
     try { window.__attendigoOfflineContext = null; } catch {}
+    clearPlaintextManualStorage();
     try { window.AttendigoOfflineAccount?.clear?.(); } catch {}
     try { await window.AttendigoOfflineAuthorizationStore?.revokeAll?.(); } catch {}
     try { await window.AttendigoOfflineSnapshots?.clearAll?.(); } catch {}

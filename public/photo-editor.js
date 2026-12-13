@@ -235,7 +235,7 @@
    async function refresh(){
     list.textContent='Loading requests…';
     try{
-     const r=await fetch('/api/photos/requests',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+     const r=await fetch('/api/photos/requests',{credentials:'same-origin',headers:token?{Authorization:'Bearer '+token}:{},cache:'no-store'});
      const data=await r.json();if(!r.ok)throw Error(data.error||'Unable to load requests.');
      list.replaceChildren();
      if(!data.requests.length){list.textContent='No pending photo replacements.';return;}

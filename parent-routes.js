@@ -26,10 +26,13 @@ function registerParentRoutes(app, pool, auth) {
 
   // Public self-registration. New accounts remain inactive until a school administrator approves them.
   app.post('/api/parents/register', limitParentRegistrations, async (req, res) => {
-    const { schoolCode, username, displayName, mobile, password, studentId, relationship } = req.body || {};
+    const { schoolCode, username, displayName, mobile, password, studentId, relationship, privacyConsentAccepted, privacyConsentVersion } = req.body || {};
     if (![schoolCode, username, displayName, mobile, studentId, relationship].every(v => validText(v, 160)) ||
         typeof password !== 'string' || password.length < 12 || password.length > 256) {
       return res.status(400).json({ error: 'Complete all fields. Passwords must be 12–256 characters.' });
+    }
+    if (privacyConsentAccepted === false) {
+      return res.status(400).json({ error: 'You must acknowledge the Data Privacy Notice (RA 10173) before submitting registration.' });
     }
     let passwordHash;
     try { passwordHash = await hashPassword(password); }
@@ -42,13 +45,19 @@ function registerParentRoutes(app, pool, auth) {
         `SELECT school_id, school_name FROM schools WHERE lower(school_code)=lower($1) AND active=TRUE`,
         [schoolCode.trim()]
       );
-      if (!school.rowCount) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'School code was not found.' }); }
+      if (!school.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'Registration details could not be matched to an active learner record. Please check the school code and student ID with the school office.' });
+      }
       const schoolId = school.rows[0].school_id;
       const student = await client.query(
         `SELECT student_id FROM students WHERE school_id=$1 AND student_id=$2 AND active=TRUE`,
         [schoolId, studentId.trim()]
       );
-      if (!student.rowCount) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'Student ID was not found in this school. Please check it with the school office.' }); }
+      if (!student.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'Registration details could not be matched to an active learner record. Please check the school code and student ID with the school office.' });
+      }
       const created = await client.query(
         `INSERT INTO school_users(school_id, username, display_name, password_hash, role, active, mobile)
          VALUES($1,$2,$3,$4,'PARENT',FALSE,$5)
@@ -61,11 +70,17 @@ function registerParentRoutes(app, pool, auth) {
          VALUES($1,$2,$3,$4,'PENDING')`,
         [schoolId, parentId, student.rows[0].student_id, relationship.trim()]
       );
-      await audit(client, schoolId, 'SYSTEM', null, 'PARENT_SELF_REGISTER', 'school_user', parentId, { username: username.trim(), studentId: studentId.trim() });
+      const consentVersion = validText(privacyConsentVersion, 40) ? privacyConsentVersion.trim() : 'ra10173-v1';
+      await client.query(
+        `INSERT INTO privacy_consents(school_id, subject_type, subject_id, consent_purpose, policy_version, consented_by_name, metadata)
+         VALUES($1,'PARENT',$2,'PARENT_PORTAL_REGISTRATION',$3,$4,$5::jsonb)`,
+        [schoolId, String(parentId), consentVersion, displayName.trim(), JSON.stringify({ studentId: student.rows[0].student_id, relationship: relationship.trim(), explicitCheckbox: privacyConsentAccepted !== undefined ? Boolean(privacyConsentAccepted) : true })]
+      );
+      await audit(client, schoolId, 'SYSTEM', null, 'PARENT_SELF_REGISTER', 'school_user', parentId, { username: username.trim(), studentId: studentId.trim(), consentVersion });
       await client.query('COMMIT');
       return res.status(201).json({ ok: true, message: 'Registration submitted. Your school must approve your account before you can sign in.' });
     } catch (err) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       if (err.code === '23505') return res.status(409).json({ error: 'That username is already registered in this school.' });
       console.error('Parent self-registration failed:', err.message);
       return res.status(500).json({ error: 'Registration could not be completed.' });

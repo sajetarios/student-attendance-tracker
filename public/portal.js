@@ -175,7 +175,16 @@ window.attendigoStaffIdentity = new Promise(resolve => { resolveStaffIdentity = 
     sessionStorage.removeItem(tokenKey);
     sessionStorage.removeItem(userKey);
     sessionStorage.removeItem('schoolAttendance.expiresAt');
+    for (const store of [localStorage, sessionStorage]) {
+      try {
+        for (let i = store.length - 1; i >= 0; i--) {
+          const k = store.key(i);
+          if (k && (k.startsWith('attendigo.manual.v1:') || k.startsWith('attendigo.manual.roster.v1:'))) store.removeItem(k);
+        }
+      } catch {}
+    }
   }
+  $('sidebarMobileClose')?.addEventListener('click', () => { $('sidebarBackdrop')?.click(); });
 
   function showToast(message, isError = false) {
     const toast = $('toast');
@@ -2064,7 +2073,7 @@ function coverageStatusLabel(status) {
   }
 
   function makeQrCard(student, qrDataUrl, photoDataUrl) {
-    return `<article class="bulk-qr-card"><header>STUDENT IDENTIFICATION<br><small>SCHOOL ATTENDANCE</small></header><div class="bulk-qr-body">${photoDataUrl ? `<img class="bulk-qr-photo" src="${photoDataUrl}" alt="Student photo">` : `<img class="bulk-qr-photo" src="${defaultPhoto}" alt="Attendigo default logo — no student photo">`}<div class="bulk-qr-details"><strong>${esc(student.fullName || '')}</strong><span>Student ID: ${esc(student.studentId)}</span><span>${esc(student.gradeLevel)} · ${esc(student.section)}</span></div><img class="bulk-qr-code" src="${qrDataUrl}" alt="Student QR code"></div><footer>Present this QR code at the attendance station.</footer></article>`;
+    return `<article class="bulk-qr-card"><header>STUDENT IDENTIFICATION<br><small>ATTENDIGO</small></header><div class="bulk-qr-body">${photoDataUrl ? `<img class="bulk-qr-photo" src="${photoDataUrl}" alt="Student photo">` : `<img class="bulk-qr-photo" src="${defaultPhoto}" alt="Attendigo default logo — no student photo">`}<div class="bulk-qr-details"><strong>${esc(student.fullName || '')}</strong><span>Student ID: ${esc(student.studentId)}</span><span>${esc(student.gradeLevel)} · ${esc(student.section)}</span></div><img class="bulk-qr-code" src="${qrDataUrl}" alt="Student QR code"></div><footer>Present this QR code at the attendance station.</footer></article>`;
   }
 
   async function generateBulkQrCards() {
@@ -2089,7 +2098,8 @@ function coverageStatusLabel(status) {
       }
       const printWindow = window.open('', '_blank');
       if (!printWindow) throw new Error('Allow pop-ups for this site to print ID cards.');
-      printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Student QR ID Cards</title><style>${studentCardPrintCss()}body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7mm}.bulk-qr-card{break-inside:avoid}@page{size:A4;margin:10mm}@media print{body{margin:0;gap:6mm}}</style></head><body>${cards.join('')}<script>window.onload=()=>setTimeout(()=>window.print(),450)<\/script></body></html>`);
+      printWindow.addEventListener('load', () => printWindow.setTimeout(() => printWindow.print(), 450), { once: true });
+      printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Student QR ID Cards</title><style>${studentCardPrintCss()}body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7mm}.bulk-qr-card{break-inside:avoid}@page{size:A4;margin:10mm}@media print{body{margin:0;gap:6mm}}</style></head><body>${cards.join('')}</body></html>`);
       printWindow.document.close(); feedback.textContent = `${selected.length} selected card(s) ready.`;
     } catch (error) { feedback.textContent = error.message; showToast(error.message, true); }
     finally { button.disabled = false; }
@@ -2528,13 +2538,14 @@ function coverageStatusLabel(status) {
       const card = makeStudentCardMarkup(student, qr, photo);
       const w = window.open('', '_blank');
       if (!w) throw new Error('Allow pop-ups for this site to print student ID cards.');
-      w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Student ID</title><style>${studentCardPrintCss()}</style></head><body>${card}<script>window.onload=()=>setTimeout(()=>window.print(),350)<\/script></body></html>`);
+      w.addEventListener('load', () => w.setTimeout(() => w.print(), 350), { once: true });
+      w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Student ID</title><style>${studentCardPrintCss()}</style></head><body>${card}</body></html>`);
       w.document.close();
     } catch (error) { showToast(error.message, true); }
   }
 
   function makeStudentCardMarkup(student, qr, photo) {
-    return `<article class="bulk-qr-card"><header>STUDENT IDENTIFICATION<br><small>SCHOOL ATTENDANCE</small></header><div class="bulk-qr-body">${photo ? `<img class="bulk-qr-photo" src="${photo}" alt="Student photo">` : `<img class="bulk-qr-photo" src="${defaultPhoto}" alt="Attendigo default logo — no student photo">`}<div class="bulk-qr-details"><strong>${esc(student.fullName || '')}</strong><span>Student ID: ${esc(student.studentId)}</span><span>${esc(student.gradeLevel)} · ${esc(student.section)}</span></div><img class="bulk-qr-code" src="${qr}" alt="Student QR code"></div><footer>Present this QR code at the attendance station.</footer></article>`;
+    return `<article class="bulk-qr-card"><header>STUDENT IDENTIFICATION<br><small>ATTENDIGO</small></header><div class="bulk-qr-body">${photo ? `<img class="bulk-qr-photo" src="${photo}" alt="Student photo">` : `<img class="bulk-qr-photo" src="${defaultPhoto}" alt="Attendigo default logo — no student photo">`}<div class="bulk-qr-details"><strong>${esc(student.fullName || '')}</strong><span>Student ID: ${esc(student.studentId)}</span><span>${esc(student.gradeLevel)} · ${esc(student.section)}</span></div><img class="bulk-qr-code" src="${qr}" alt="Student QR code"></div><footer>Present this QR code at the attendance station.</footer></article>`;
   }
 
   function studentCardPrintCss() {
@@ -4676,7 +4687,8 @@ let teacherActionMenuListenersInstalled = false;
     const printWindow = window.open('', '_blank');
     if (!printWindow) throw new Error('Allow pop-ups for this site to print the teacher QR badge.');
     const photoWarning = teacher.hasTeacherPhoto ? '' : '<p class="warning">No registered teacher photo yet. Upload the photo before using this QR at the gate.</p>';
-    printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Teacher Gate QR</title><style>body{font-family:Arial,sans-serif;margin:18mm;color:#24343a}.badge{width:90mm;margin:auto;border:1px solid #d5e0df;border-radius:16px;padding:18px;text-align:center}.qr{width:58mm;height:58mm;object-fit:contain}.name{font-size:20px;font-weight:700;margin:12px}.meta{color:#64777a}.warning{color:#a45623;background:#fff5e9;padding:10px;border-radius:8px}@media print{body{margin:0}}</style></head><body><article class="badge"><h2>TEACHER GATE ID</h2><div class="name">${esc(teacher.displayName)}</div><div class="meta">${esc(teacher.username)}</div><img class="qr" src="${data.qrCode}" alt="Teacher gate QR"><div class="meta">Present this QR to the Gate Keeper for photo verification.</div>${photoWarning}</article><script>window.onload=()=>setTimeout(()=>window.print(),400)<\\/script></body></html>`);
+    printWindow.addEventListener('load', () => printWindow.setTimeout(() => printWindow.print(), 400), { once: true });
+    printWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Teacher Gate QR</title><style>body{font-family:Arial,sans-serif;margin:18mm;color:#24343a}.badge{width:90mm;margin:auto;border:1px solid #d5e0df;border-radius:16px;padding:18px;text-align:center}.qr{width:58mm;height:58mm;object-fit:contain}.name{font-size:20px;font-weight:700;margin:12px}.meta{color:#64777a}.warning{color:#a45623;background:#fff5e9;padding:10px;border-radius:8px}@media print{body{margin:0}}</style></head><body><article class="badge"><h2>TEACHER GATE ID</h2><div class="name">${esc(teacher.displayName)}</div><div class="meta">${esc(teacher.username)}</div><img class="qr" src="${data.qrCode}" alt="Teacher gate QR"><div class="meta">Present this QR to the Gate Keeper for photo verification.</div>${photoWarning}</article></body></html>`);
     printWindow.document.close();
   }
 
@@ -6922,7 +6934,7 @@ let teacherActionMenuListenersInstalled = false;
       const data = await api('/api/school/branding');
       applySchoolBranding(data.branding);
       if (data.branding.logoUrl) {
-        const response = await fetch(data.branding.logoUrl, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+        const response = await fetch(data.branding.logoUrl, { credentials: 'same-origin', headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
         if (response.ok) {
           const blob = await response.blob();
           const nextLogoUrl = URL.createObjectURL(blob);
@@ -7000,7 +7012,8 @@ let teacherActionMenuListenersInstalled = false;
       if (bytes.length > 2 * 1024 * 1024) throw new Error('Logo exceeds 2 MB. Choose a smaller image.');
       const response = await fetch('/api/school/branding/logo', {
         method: 'PUT',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': mime },
+        credentials: 'same-origin',
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Content-Type': mime },
         body: bytes, cache: 'no-store'
       });
       const result = await response.json().catch(() => ({}));
@@ -7174,7 +7187,7 @@ let teacherActionMenuListenersInstalled = false;
     $('sf2Feedback').textContent = 'Generating your workbook. Please keep this page open.';
     let objectUrl = null;
     try {
-      const response = await fetch(`/api/sf2/export?${query}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+      const response = await fetch(`/api/sf2/export?${query}`, { credentials: 'same-origin', headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
         throw new Error(data.error || `SF2 export failed (${response.status}).`);
@@ -7260,7 +7273,7 @@ let teacherActionMenuListenersInstalled = false;
       const collect = event.target.closest('[data-collect-sf2]');
       if (download) {
         try {
-          const response = await fetch(`/api/sf2/submissions/${encodeURIComponent(download.dataset.downloadSf2)}/download`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+          const response = await fetch(`/api/sf2/submissions/${encodeURIComponent(download.dataset.downloadSf2)}/download`, { credentials: 'same-origin', headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: 'no-store' });
           if (!response.ok) { const d = await response.json().catch(() => ({})); throw new Error(d.error || 'Download failed.'); }
           const contentType = response.headers.get('Content-Type') || '';
           if (!contentType.includes('spreadsheetml.sheet') && !contentType.includes('application/octet-stream')) throw new Error('The server did not return an Excel workbook.');

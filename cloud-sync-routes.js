@@ -1,7 +1,70 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const dns = require('node:dns').promises;
+const net = require('node:net');
 const {receiveCloudOperation,NeedsReview} = require('./cloud-mixed-operations');
+
+function isPrivateOrReservedIp(ip) {
+  const addr = String(ip || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!addr) return true;
+  if (addr.startsWith('::ffff:')) {
+    const mapped = addr.slice(7);
+    if (net.isIPv4(mapped)) return isPrivateOrReservedIp(mapped);
+    return true;
+  }
+  if (net.isIPv4(addr)) {
+    const parts = addr.split('.').map(Number);
+    if (parts.length !== 4 || parts.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT 100.64.0.0/10
+    if (a === 169 && b === 254) return true; // link-local / cloud metadata
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 192 && b === 0 && (parts[2] === 0 || parts[2] === 2)) return true;
+    if (a === 198 && (b === 18 || b === 19)) return true;
+    if (a >= 224) return true; // multicast & reserved
+    return false;
+  }
+  if (net.isIPv6(addr)) {
+    if (addr === '::' || addr === '::1') return true;
+    if (/^(?:fc|fd|fe[89ab]|ff)/i.test(addr)) return true;
+    return false;
+  }
+  return true;
+}
+
+async function validateCloudSyncUrl(rawUrl, { resolveDns = true } = {}) {
+  let parsed;
+  try { parsed = new URL(rawUrl); } catch { return { ok: false, error: 'Enter a valid cloud server address.' }; }
+  const host = parsed.hostname.toLowerCase();
+  const bareHost = host.replace(/^\[|\]$/g, '');
+  const localHost = ['localhost', '127.0.0.1', '[::1]'].includes(host);
+  const allowLocalTest = process.env.ALLOW_LOCAL_CLOUD_SYNC_TEST === 'true';
+  const privateHost = (net.isIP(bareHost) ? isPrivateOrReservedIp(bareHost) : false)
+    || /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|0\.|::1$|::$|::ffff:|fc|fd|fe[89ab]|ff)/i.test(bareHost)
+    || /\.(internal|local|localhost)$/i.test(bareHost);
+  if (!allowLocalTest && (localHost || privateHost)) {
+    return { ok: false, error: 'Private, loopback, and metadata addresses are not allowed for cloud forwarding.' };
+  }
+  if (!(parsed.protocol === 'https:' || (parsed.protocol === 'http:' && localHost && allowLocalTest)) || parsed.username || parsed.password || parsed.search || parsed.hash) {
+    return { ok: false, error: 'Use HTTPS for remote servers. Credentials, query strings, and fragments are not allowed.' };
+  }
+  if (resolveDns && !allowLocalTest && !net.isIP(bareHost)) {
+    try {
+      const records = await dns.lookup(bareHost, { all: true, verbatim: true });
+      if (!records.length || records.some(rec => isPrivateOrReservedIp(rec.address))) {
+        return { ok: false, error: 'Cloud destination resolves to a private, loopback, or reserved network address.' };
+      }
+    } catch {
+      if (process.env.NODE_ENV === 'production') {
+        return { ok: false, error: 'Could not verify the cloud destination address.' };
+      }
+    }
+  }
+  return { ok: true, normalizedUrl: parsed.toString().replace(/\/+$/, '') };
+}
 
 const SECRET = () => process.env.CLOUD_SYNC_SHARED_SECRET || '';
 function secretForSchool(schoolCode = '') {
@@ -133,13 +196,15 @@ async function processCloudSyncOutbox(pool, { schoolId = null } = {}) {
         [row.rowId]);
       if(!claimed.rowCount){blockedSchools.add(String(row.schoolId));continue;}
       try {
+        const checkedUrl = await validateCloudSyncUrl(row.cloudBaseUrl, { resolveDns: true });
+        if (!checkedUrl.ok) throw new Error(checkedUrl.error || 'Blocked cloud destination address.');
         const body=JSON.stringify(legacy
           ? {schoolCode:row.schoolCode,events:[row.payload]}
           : {schoolCode:row.schoolCode,operation:row.payload});
         const endpoint=legacy?'/api/cloud-sync/receive':'/api/cloud-sync/receive-operations';
-        const response=await fetch(row.cloudBaseUrl.replace(/\/+$/,'')+endpoint,{
+        const response=await fetch(checkedUrl.normalizedUrl+endpoint,{
           method:'POST',headers:{'Content-Type':'application/json',...signedHeaders(body, row.schoolCode)},
-          body,signal:AbortSignal.timeout(15000)
+          body,redirect:'error',signal:AbortSignal.timeout(15000)
         });
         const data=await response.json().catch(()=>({}));
         const item=data.results?.[0]||{};
@@ -447,15 +512,9 @@ function registerCloudSyncRoutes(app, pool, { authenticateSchoolClient, requireS
     let normalizedUrl=null;
     if(rawUrl){
       if(rawUrl.length>500)return res.status(400).json({error:'Cloud address must be 500 characters or fewer.'});
-      let parsed;try{parsed=new URL(rawUrl);}catch{return res.status(400).json({error:'Enter a valid cloud server address.'});}
-      const host = parsed.hostname.toLowerCase();
-      const bareHost = host.replace(/^\[|\]$/g,'');
-      const localHost=['localhost','127.0.0.1','[::1]'].includes(host);
-      const privateOrMeta = /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.|::1$|::ffff:|fc|fd|fe80)/i.test(bareHost) || /\.(internal|local|localhost)$/i.test(bareHost);
-      if(process.env.NODE_ENV==='production' && (localHost || privateOrMeta))
-        return res.status(400).json({error:'Private, loopback, and metadata addresses are not allowed for cloud forwarding in production.'});
-      if(!(parsed.protocol==='https:'||(parsed.protocol==='http:'&&localHost))||parsed.username||parsed.password||parsed.search||parsed.hash)return res.status(400).json({error:'Use HTTPS for remote servers. Credentials, query strings, and fragments are not allowed.'});
-      normalizedUrl=parsed.toString().replace(/\/+$/,'');
+      const checked=await validateCloudSyncUrl(rawUrl,{resolveDns:true});
+      if(!checked.ok)return res.status(400).json({error:checked.error});
+      normalizedUrl=checked.normalizedUrl;
     }
     try{
       const codeRow=await pool.query('SELECT school_code FROM schools WHERE school_id=$1',[req.auth.schoolId]);
@@ -478,13 +537,15 @@ function registerCloudSyncRoutes(app, pool, { authenticateSchoolClient, requireS
       if(!code.rowCount)return res.status(404).json({error:'School is unavailable.'});
       const sc=code.rows[0].school_code;
       if(!config.rowCount||!secretReady(sc))return res.status(400).json({error:'Configure a destination, shared secret, and enable cloud forwarding first.'});
+      const checked=await validateCloudSyncUrl(config.rows[0].url,{resolveDns:true});
+      if(!checked.ok)return res.status(400).json({error:checked.error});
       const payload=JSON.stringify({schoolCode:sc});
-      const response=await fetch(`${config.rows[0].url.replace(/\/+$/,'')}/api/cloud-sync/health-school`,{
+      const response=await fetch(`${checked.normalizedUrl}/api/cloud-sync/health-school`,{
         method:'POST',headers:{'Content-Type':'application/json',...signedHeaders(payload, sc)},
         body:payload,redirect:'error',signal:AbortSignal.timeout(10000)
       });
       const body=await response.json().catch(()=>({}));
-      if(!response.ok||!body.ok)return res.status(502).json({error:body.error||`Cloud server returned ${response.status}.`});
+      if(!response.ok||!body.ok)return res.status(502).json({error:'Cloud destination rejected the health verification check.'});
       await pool.query('UPDATE school_cloud_sync_settings SET last_success_at=NOW(),last_error=NULL WHERE school_id=$1',[req.auth.schoolId]);
       return res.json({ok:true,message:'School-scoped cloud signature verified and destination reachable.'});
     }catch(err){console.error('Cloud sync connectivity test failed:',err.message);return res.status(502).json({error:'Could not reach the configured cloud server.'});}
@@ -500,3 +561,5 @@ module.exports = registerCloudSyncRoutes;
 module.exports.processCloudSyncOutbox = processCloudSyncOutbox;
 module.exports.cloudSyncConfigured = cloudSyncConfigured;
 module.exports.verifySchoolCloudSignature = verifySchoolCloudSignature;
+module.exports.isPrivateOrReservedIp = isPrivateOrReservedIp;
+module.exports.validateCloudSyncUrl = validateCloudSyncUrl;

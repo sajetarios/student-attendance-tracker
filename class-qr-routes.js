@@ -213,6 +213,7 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
   }catch(e){console.error('QR session:',e.message);res.status(500).json({error:'Unable to start QR attendance.'});}
  });
  app.get('/api/class-qr/sessions/:id/qr',authenticateSchoolClient,teacher,async(req,res)=>{
+  if(!uuid.test(String(req.params.id||'')))return res.status(400).json({error:'Invalid class QR session.'});
   try{
    const r=await pool.query('SELECT * FROM class_qr_sessions WHERE school_id=$1 AND session_id=$2',[req.auth.schoolId,req.params.id]),s=r.rows[0];
    if(!s)return res.status(404).json({error:'Session not found.'});
@@ -395,6 +396,7 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
  });
 
  app.post('/api/class-qr/sessions/:id/manual',authenticateSchoolClient,teacher,async(req,res)=>{
+  if(!uuid.test(String(req.params.id||'')))return res.status(400).json({error:'Invalid class QR session.'});
   const studentId=String(req.body?.studentId||'').trim(),reason=String(req.body?.reason||'').trim();
   if(!studentId||studentId.length>160||reason.length<8||reason.length>500)
    return res.status(400).json({error:'Student ID and a reason of 8–500 characters are required.'});
@@ -418,6 +420,7 @@ function registerClassQrRoutes(app,pool,{authenticateSchoolClient,requireSchoolR
   }catch(e){console.error('Manual QR attendance:',e.message);res.status(500).json({error:'Manual attendance failed.'});}
  });
  app.post('/api/class-qr/sessions/:id/close',authenticateSchoolClient,teacher,async(req,res)=>{
+  if(!uuid.test(String(req.params.id||'')))return res.status(400).json({error:'Invalid class QR session.'});
   try{
    const r=await pool.query(`UPDATE class_qr_sessions SET closed_at=NOW()
     WHERE school_id=$1 AND session_id=$2 AND closed_at IS NULL

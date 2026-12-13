@@ -68,8 +68,7 @@
     repaint();
     // Secondary portals receive the same school colors, with no editing controls.
     if(document.querySelector('.student-page, .parent-page')){
-      const token=sessionStorage.getItem('schoolAttendance.accessToken');
-      if(token)fetch('/api/school/branding',{headers:{Authorization:'Bearer '+token},cache:'no-store'})
+      fetch('/api/school/branding',{credentials:'same-origin',cache:'no-store'})
         .then(response=>response.ok?response.json():null).then(data=>{
           const color=data?.branding?.brandColor;
           if(/^#[0-9a-f]{6}$/i.test(color||''))root.style.setProperty('--brand',color);

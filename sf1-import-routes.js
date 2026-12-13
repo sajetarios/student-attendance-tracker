@@ -103,42 +103,49 @@ function registerSf1ImportRoutes(app,pool,{authenticateSchoolClient,requireSchoo
    }
    const issues=[];
    let action='CREATE';
+   const canViewExisting=!existingStudent||!advisoryUpdateIds||advisoryUpdateIds.has(existingStudent.student_id);
    if(!found&&similar.length){
-    if(recoveryCandidate&&recoverMissingLrn){
-     if(advisoryUpdateIds&&!advisoryUpdateIds.has(similar[0].student_id))issues.push('Existing learner is outside your assigned advisory section.');
+    if(!canViewExisting){
+     issues.push('Existing learner is outside your assigned advisory section.');
+     action='REVIEW';
+    }else if(recoveryCandidate&&recoverMissingLrn){
      action=issues.length?'REVIEW':'RECOVER';
     }else{
      action='REVIEW';issues.push(recoveryCandidate?'Exact name, sex and grade match an existing learner with no LRN. Enable reviewed LRN recovery to fill the blank field.':'Existing learner with this name has a missing/different LRN. Manual review required; no duplicate was created.');
     }
    }else if(found){
-    if(!found.active||found.archived_at)issues.push('This LRN is archived or inactive; School Admin review required.');
-    if(!sf1NamesEquivalent(found.full_name,r.fullName))issues.push('Name differs from the saved LRN record.');
-    if(found.sex&&String(found.sex).toUpperCase()!==r.sex)issues.push('Sex differs from the saved LRN record.');
-    // A changed grade is a promotion/enrollment decision, never an unreviewed SF1 profile update.
-    if(found.grade_level&&String(found.grade_level).toUpperCase()!==r.gradeLevel.toUpperCase())
-     issues.push('SF1 grade '+r.gradeLevel+' differs from the saved '+found.grade_level+'. Ask School Admin to review the grade movement; existing enrollment and attendance are preserved.');
-    if(r.birthDate&&found.birth_date&&new Date(found.birth_date).toISOString().slice(0,10)!==r.birthDate)
-     issues.push('Birthdate differs from the saved LRN record.');
-    if(r.officialNameParts&&validValue(found.first_name)&&
-       (canonical(found.last_name)!==canonical(r.officialNameParts.lastName)||
-        canonical(found.first_name)!==canonical(r.officialNameParts.firstName)||
-        canonical(found.middle_name)!==canonical(r.officialNameParts.middleName)))
-     issues.push('Structured learner name differs from the saved record; manual review required.');
-    if(r.parentName&&found.parent_name&&canonical(found.parent_name)!==canonical(r.parentName))
-     issues.push('Parent/guardian name conflicts with the saved value.');
-    if(r.parentMobile&&found.parent_mobile&&
-      normalizeGuardianContact(found.parent_mobile)!==r.parentMobile)
-     issues.push('Parent/guardian contact conflicts with the saved value.');
-    const needsFill=missingFields.length>0;
-    if(needsFill&&advisoryUpdateIds&&!advisoryUpdateIds.has(found.student_id))
+    if(!canViewExisting){
      issues.push('Existing learner is outside your assigned advisory section.');
-    action=issues.length?'REVIEW':needsFill?'UPDATE':'SKIP';
+     action='REVIEW';
+    }else{
+     if(!found.active||found.archived_at)issues.push('This LRN is archived or inactive; School Admin review required.');
+     if(!sf1NamesEquivalent(found.full_name,r.fullName))issues.push('Name differs from the saved LRN record.');
+     if(found.sex&&String(found.sex).toUpperCase()!==r.sex)issues.push('Sex differs from the saved LRN record.');
+     // A changed grade is a promotion/enrollment decision, never an unreviewed SF1 profile update.
+     if(found.grade_level&&String(found.grade_level).toUpperCase()!==r.gradeLevel.toUpperCase())
+      issues.push('SF1 grade '+r.gradeLevel+' differs from the saved '+found.grade_level+'. Ask School Admin to review the grade movement; existing enrollment and attendance are preserved.');
+     if(r.birthDate&&found.birth_date&&String(found.birth_date instanceof Date ? found.birth_date.toISOString() : found.birth_date).slice(0,10)!==r.birthDate)
+      issues.push('Birthdate differs from the saved LRN record.');
+     if(r.officialNameParts&&validValue(found.first_name)&&
+        (canonical(found.last_name)!==canonical(r.officialNameParts.lastName)||
+         canonical(found.first_name)!==canonical(r.officialNameParts.firstName)||
+         canonical(found.middle_name)!==canonical(r.officialNameParts.middleName)))
+      issues.push('Structured learner name differs from the saved record; manual review required.');
+     if(r.parentName&&found.parent_name&&canonical(found.parent_name)!==canonical(r.parentName))
+      issues.push('Parent/guardian name conflicts with the saved value.');
+     if(r.parentMobile&&found.parent_mobile&&
+       normalizeGuardianContact(found.parent_mobile)!==r.parentMobile)
+      issues.push('Parent/guardian contact conflicts with the saved value.');
+     const needsFill=missingFields.length>0;
+     action=issues.length?'REVIEW':needsFill?'UPDATE':'SKIP';
+    }
    }
-   return {...r,action,errors:issues,missingFields,
-    existingStudent:existingStudent?{
+   const formatDateValue=v=>{if(!v)return '';if(v instanceof Date)return v.toISOString().slice(0,10);return String(v).slice(0,10);};
+   return {...r,action,errors:issues,missingFields:canViewExisting?missingFields:[],
+    existingStudent:existingStudent?(canViewExisting?{
      studentId:existingStudent.student_id,fullName:existingStudent.full_name,
-     values:{lrn:existingStudent.lrn||'',lastName:existingStudent.last_name||'',firstName:existingStudent.first_name||'',middleName:existingStudent.middle_name||'',parentName:existingStudent.parent_name||'',parentMobile:existingStudent.parent_mobile||'',fatherName:existingStudent.father_name||'',motherMaidenName:existingStudent.mother_maiden_name||'',sf1GuardianName:existingStudent.sf1_guardian_name||'',birthDate:existingStudent.birth_date?String(existingStudent.birth_date).slice(0,10):'',sf1Address:existingStudent.sf1_address||''}
-    }:null};
+     values:{lrn:existingStudent.lrn||'',lastName:existingStudent.last_name||'',firstName:existingStudent.first_name||'',middleName:existingStudent.middle_name||'',parentName:existingStudent.parent_name||'',parentMobile:existingStudent.parent_mobile||'',fatherName:existingStudent.father_name||'',motherMaidenName:existingStudent.mother_maiden_name||'',sf1GuardianName:existingStudent.sf1_guardian_name||'',birthDate:formatDateValue(existingStudent.birth_date),sf1Address:existingStudent.sf1_address||''}
+    }:{outsideAdvisoryScope:true}):null};
   });
   const summary={create:0,update:0,recover:0,skip:0,review:0};
   rows.forEach(row=>{summary[row.action.toLowerCase()]++;});

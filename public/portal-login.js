@@ -168,8 +168,9 @@
       const endpoint = mode === 'school' ? '/api/auth/school/login' : mode === 'student' ? '/api/auth/student/login' : '/api/auth/platform/login';
       const response = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Attendigo-Cookie-Auth': '1' },
         cache: 'no-store',
+        credentials: 'same-origin',
         body: JSON.stringify(payload)
       });
       const data = await response.json().catch(() => ({}));
@@ -191,15 +192,14 @@
         }
         throw error;
       }
-      if (!data.accessToken || !data.user) throw new Error('The server returned an incomplete sign-in response.');
+      if ((!data.cookieAuthenticated && !data.accessToken) || !data.user) throw new Error('The server returned an incomplete sign-in response.');
 
-      // Keep bearer tokens in tab-scoped session storage, not localStorage.
+      // Browser sessions rely on HttpOnly __Host- cookies; never persist raw Bearer tokens in Web Storage.
       const destination = window.AttendanceLoginRouting?.destinationForRole(data.user.role);
       if (!destination) throw new Error(`This account has an unsupported role (${data.user.role || 'unknown'}). Please contact the school administrator.`);
 
       // Replace any prior account session only after the new credentials succeed.
-      if(mode==='student')sessionStorage.removeItem('schoolAttendance.accessToken');
-      else sessionStorage.setItem('schoolAttendance.accessToken', data.accessToken);
+      sessionStorage.removeItem('schoolAttendance.accessToken');
       sessionStorage.setItem('schoolAttendance.user', JSON.stringify(data.user));
       sessionStorage.setItem('schoolAttendance.expiresAt', data.expiresAt || '');
       window.AttendigoOfflineAccount?.record(data.user,data.expiresAt);

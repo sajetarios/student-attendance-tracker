@@ -3,8 +3,7 @@
  const $=id=>document.getElementById(id);
  const put=(id,value)=>{const el=$(id);if(el)el.textContent=String(value??'');};
  const params=new URLSearchParams(location.search),id=params.get('requestId')||'';
- const token=sessionStorage.getItem('schoolAttendance.accessToken')||
-  (()=>{try{return window.opener?.sessionStorage?.getItem('schoolAttendance.accessToken')||'';}catch{return '';}})();
+ const token='';
  const showError=s=>{put('status',s);};
  const enablePrint=()=>{const print=$('print');if(print){print.disabled=false;$('print').addEventListener('click',()=>window.print());}};
  async function branding(){
