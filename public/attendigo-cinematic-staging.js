@@ -23,8 +23,9 @@
       shell.setAttribute('aria-modal', 'true');
       shell.setAttribute('aria-label', 'Sign in to Attendigo');
       pause();
-      const input = document.getElementById('schoolCode') || panel.querySelector('input');
-      if (input) input.focus({ preventScroll: true });
+      // Do not auto-focus an input: iOS raises the keyboard and moves the sheet.
+      // The close control is a stable, keyboard-free initial focus target.
+      close.focus({ preventScroll: true });
     };
     const closeLogin = () => {
       document.body.classList.remove('attendigo-cinema-opened');
