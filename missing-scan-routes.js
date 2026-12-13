@@ -269,12 +269,16 @@ function registerMissingScanRoutes(app,pool,{authenticateSchoolClient,requireSch
       [req.auth.schoolId,row.staff_user_id,schoolDate]);
      const calendar=await c.query("SELECT 1 FROM school_calendar_exceptions WHERE school_id=$1 AND calendar_date=$2::date AND exception_type='CLOSED' LIMIT 1",
       [req.auth.schoolId,schoolDate]);
+     const suspension=await c.query(
+      "SELECT 1 FROM personnel_suspension($1,$2,$3::date) WHERE (cutoff IS NULL OR $4::time >= cutoff) AND (resumption IS NULL OR $4::time < resumption) LIMIT 1",
+      [req.auth.schoolId,row.staff_user_id,schoolDate,verifiedTime]
+     );
      const dayReview=await c.query("SELECT day_reviews->>$3 AS status FROM staff_form48_monthly_reviews WHERE school_id=$1 AND staff_user_id=$2 AND report_month=date_trunc('month',$3::date)::date",
       [req.auth.schoolId,row.staff_user_id,schoolDate]);
      const leaveBlocked=leave.rowCount>0&&!(leave.rowCount===1&&['AM','PM'].includes(leave.rows[0]?.leave_session)&&await require('./staff-leave-sessions').partialDutySlotAllowed(c,req.auth.schoolId,row.staff_user_id,schoolDate,row.slot,new Date(schoolDate+'T'+verifiedTime+':00+08:00')));
      const reviewedBlocked=['ABSENT','EXCUSED'].includes(dayReview.rows[0]?.status);
-     if(leaveBlocked||ob.rowCount||calendar.rowCount||reviewedBlocked){
-      await c.query('ROLLBACK');return res.status(409).json({error:'Approved leave, OB, prior Form 48 day review, or a school closure requires separate reconciliation. Use documented-exception policy; no official time was created.'});
+     if(leaveBlocked||ob.rowCount||calendar.rowCount||suspension.rowCount||reviewedBlocked){
+      await c.query('ROLLBACK');return res.status(409).json({error:'Approved leave, OB, personnel suspension, prior Form 48 day review, or a school closure requires separate reconciliation. Use documented-exception policy; no official time was created.'});
      }
      const other=Object.fromEntries(dtr.rows.map(x=>[x.slot,x.time]));
      const verified=verifiedTime;

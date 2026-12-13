@@ -39,6 +39,11 @@ function assessPartialLeave({leaves,slots,hours,obCoverage,scheduled,past,date,t
   result.presentDays+=0.5;
  }
  if(obCoverage.approved)result.needsReview=true;
+ if(result.needsReview&&review==='REVIEWED'&&!result.conflict&&date<=today){
+  result.needsReview=false;
+  result.status='PARTIAL_LEAVE_VERIFIED';
+  return result;
+ }
  if(!result.needsReview)result.status=result.leaveDays===1?'APPROVED_LEAVE':(past||result.presentDays?'PARTIAL_APPROVED_LEAVE':'PARTIAL_LEAVE_IN_PROGRESS');
  return result;
 }

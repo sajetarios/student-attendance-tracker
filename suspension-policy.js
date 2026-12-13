@@ -32,7 +32,7 @@ async function endPolicy(db,school,actor,id,date,reason,time=null){
  const result=await db.query(`UPDATE school_memoranda SET resumed_on=$3::date,resumed_at_time=$4::time
  WHERE school_id=$1 AND memo_id=$2 AND suspension_scope IS NOT NULL AND archived_at IS NULL AND resumed_on IS NULL
  AND (end_date IS NULL OR end_date >= $3::date-1)
- AND ($4::time IS NULL OR suspension_start IS NULL OR $4::time>suspension_start)
+ AND ($4::time IS NULL OR suspension_start IS NULL OR effective_date < $3::date OR $4::time>suspension_start)
  AND (($3::date+$4::time)>(NOW() AT TIME ZONE 'Asia/Manila') OR $3::date>(NOW() AT TIME ZONE 'Asia/Manila')::date OR
  ($3::date=(NOW() AT TIME ZONE 'Asia/Manila')::date AND (effective_date>$3::date OR
  (effective_date=$3::date AND suspension_start>(NOW() AT TIME ZONE 'Asia/Manila')::time))))

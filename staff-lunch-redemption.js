@@ -254,11 +254,11 @@ async function redeemBatch(pool, schoolId, batch) {
       if (now >= new Date(challenge.expires_at).getTime()) reasons.push('LATE_DELIVERY');
       if (!presence.verified) reasons.push(presence.reason);
       if (challenge.presenter_user_id === request.userId) reasons.push('SELF_SCAN_BY_PRESENTER');
+      const time = localTime(new Date(now));
       if (config?.windows != null) {
-        const time = localTime(new Date(now));
         if (!withinWindow(config.windows, challenge.dtr_slot, time)) reasons.push('OUTSIDE_DEPARTMENT_QR_WINDOW');
-        scheduled.push({ staffUserId: request.userId, date: challenge.school_date, slot: challenge.dtr_slot, time });
       }
+      scheduled.push({ staffUserId: request.userId, date: challenge.school_date, slot: challenge.dtr_slot, time });
       ready.push({ request, challenge, presence, reasons, policy: scan });
     }
     if (!ready.length) {

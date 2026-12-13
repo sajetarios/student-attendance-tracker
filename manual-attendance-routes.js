@@ -2,6 +2,7 @@
 const { rolesForOperation } = require('./public/workspace-policy');
 const {queueCloudOperation} = require('./cloud-mixed-operations');
 const {checkServerClassSchedulePolicy} = require('./attendance-schedule-policy');
+const {lockLearnerDays, hasConfirmedAbsence} = require('./attendance-write-integrity');
 const validDate = value => {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const ms = Date.parse(value + 'T00:00:00Z');
@@ -89,6 +90,8 @@ function registerManualAttendanceRoutes(app,pool,{authenticateSchoolClient,requi
        return res.status(409).json({error:'This register is finalized. Reopen it before editing marks.',code:'FINALIZED_REGISTER'});
      }
        // Scope is checked in the database, including the active school-year enrollment.
+     const positiveRows=marks.filter(m=>['PRESENT','LATE'].includes(m.status)).map(m=>({studentId:m.studentId,schoolDate:date}));
+     if(positiveRows.length)await lockLearnerDays(client,req.auth.schoolId,positiveRows);
      const changed=[];
      for(const m of marks){
        const r=await client.query(`SELECT 1 FROM students s
@@ -96,6 +99,10 @@ function registerManualAttendanceRoutes(app,pool,{authenticateSchoolClient,requi
          WHERE s.school_id=$1 AND s.student_id=$2 AND s.active=TRUE
            AND COALESCE(active_enrollment.grade_level,s.grade_level)=$3 AND COALESCE(active_enrollment.section,s.section)=$4`,[req.auth.schoolId,m.studentId,period.grade_level,period.section]);
        if(!r.rowCount){await client.query('ROLLBACK');return res.status(400).json({error:'Learner '+m.studentId+' is not active in this class roster. Refresh the roster or select the correct class before syncing.'});}
+       if(['PRESENT','LATE'].includes(m.status)&&await hasConfirmedAbsence(client,req.auth.schoolId,m.studentId,date)){
+         await client.query('ROLLBACK');
+         return res.status(409).json({error:'A confirmed whole-day SF2 absence exists for learner '+m.studentId+' on '+date+'. Review the SF2 daily override with the Class Adviser before recording presence.',studentId:m.studentId,code:'CONFIRMED_ABSENCE_CONFLICT'});
+       }
        // The class/date advisory lock serializes sheet edits and sign-offs. Compare
        // a per-learner revision as well, so another correction cannot be erased.
        const current=await client.query(`SELECT status,note,revision FROM manual_attendance_marks
@@ -261,14 +268,21 @@ function registerManualAttendanceRoutes(app,pool,{authenticateSchoolClient,requi
              AND e.student_id=m.student_id AND e.school_date=m.school_date
              AND e.attendance_scope='CLASS' AND e.event_type='TIME_IN'
              AND e.sync_status='ACCEPTED')
-       RETURNING m.student_id AS "studentId",m.status`,
+       RETURNING m.student_id AS "studentId",m.status,COALESCE(m.note,'') AS note,m.revision`,
        [req.auth.schoolId,periodId,studentId,date,status,req.auth.userId]);
      if(!result.rowCount){
        await client.query('ROLLBACK');return res.status(409).json({error:'The conflict changed or the QR record is no longer accepted. Refresh the conflict list.'});
      }
+     const updated=result.rows[0];
+     const nextRevision=Number(updated.revision)||1;
+     await queueCloudOperation(client,{
+       schoolId:req.auth.schoolId,actorUserId:req.auth.userId,periodId,date,
+       type:'MANUAL_MARKS',
+       marks:[{studentId:updated.studentId,status:updated.status,note:String(updated.note||''),expectedRevision:Math.max(0,nextRevision-1),revision:nextRevision}]
+     });
      await client.query('COMMIT');
      // The existing manual_attendance_audit trigger records the previous and new status.
-     return res.json({resolved:true,record:result.rows[0]});
+     return res.json({resolved:true,record:{studentId:updated.studentId,status:updated.status}});
    }catch(error){await client.query('ROLLBACK').catch(()=>{});console.error('Manual/QR conflict correction failed:',error.message);return res.status(500).json({error:'Could not correct the manual attendance mark.'});}
    finally{client.release();}
  });

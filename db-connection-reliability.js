@@ -1,5 +1,11 @@
 'use strict';
 
+// Keep PostgreSQL DATE (OID 1082) columns as exact 'YYYY-MM-DD' calendar strings
+// rather than local-midnight JS Date objects that shift +/- 1 day across UTC/Manila.
+try {
+  require('pg').types.setTypeParser(1082, value => value);
+} catch {}
+
 // The production Supabase session pooler has reported a 15-session ceiling.
 // Keep this app's connection budget small enough for a rolling deployment,
 // a read-only preflight, and separate maintenance connections.

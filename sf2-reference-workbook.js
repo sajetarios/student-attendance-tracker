@@ -95,14 +95,14 @@ function createReferenceWorkbook({source,data,summary,month,monthName,schoolName
   const codes={PRESENT:'P',LATE:'L',SUBJECT_ABSENT:'X',EXCUSED:'E',NO_RECORD:'NR',NO_CLASS:'—',CONFLICT:'!'};
   groups.forEach((learners,g)=>{
     const start=g?64:13,end=start+49,total=g?114:63;
-    const daily=Array(data.dates.length).fill(0),recorded=Array(data.dates.length).fill(false);
+    const daily=Array(data.dates.length).fill(0),dailyNotEnrolled=Array(data.dates.length).fill(0),recorded=Array(data.dates.length).fill(false);
     let abs=0,pres=0,hasEvidence=false;
     for(let i=0;i<50;i++){
       const row=start+i,learner=learners[i];
       ws.getRow(row).hidden=!learner;
       put('A'+row,learner?i+1:null,{align:'center',box:true});
       put('B'+row,learner?learner.name:null,{box:true});
-      let rowAbsent=0,rowPresent=0,rowEvidence=false;
+      let rowAbsent=0,rowPresent=0,rowNotEnrolled=0,rowEvidence=false;
       for(let slot=0;slot<25;slot++){
         const d=slots[slot];
         const status=learner&&d>=0?(personalCopy?(learner.subjectDays?.[d]||learner.days[d]):learner.days[d]):null;
@@ -114,6 +114,7 @@ function createReferenceWorkbook({source,data,summary,month,monthName,schoolName
           if(status==='SUBJECT_ABSENT')rowAbsent++;
         }else if(status==='PRESENT'){daily[d]++;rowPresent++;rowEvidence=true;recorded[d]=true;}
         else if(status==='ABSENT'){value='X';rowAbsent++;rowEvidence=true;recorded[d]=true;}
+        else if(status==='NOT_ENROLLED'){value='—';rowNotEnrolled++;dailyNotEnrolled[d]++;}
         const cell=ws.getCell(row,7+slot);
         put(cell.address,value,{align:'center',size:status==='NO_RECORD'?9:11,box:true});
         // Reference July/October have no diagonal guide borders. Preserve
@@ -126,7 +127,7 @@ function createReferenceWorkbook({source,data,summary,month,monthName,schoolName
       if(learner&&(!personalCopy||rowEvidence)){
         const range='G'+row+':AE'+row;
         formula(a,'COUNTIF('+range+',"X")'+(personalCopy?'':'+COUNTIF('+range+',"H")*0.5'),rowAbsent,'0.##');
-        formula(p,personalCopy?'COUNTIF('+range+',"P")+COUNTIF('+range+',"L")':'$AJ$117-AF'+row,rowPresent,'0.##');
+        formula(p,personalCopy?'COUNTIF('+range+',"P")+COUNTIF('+range+',"L")':'$AJ$117-AF'+row+(rowNotEnrolled?'-COUNTIF('+range+',"—")':''),rowPresent,'0.##');
       }
       if(learner&&!personalCopy)put('AO'+row,Number(learner.tardyCount)||0,{align:'center'});
       merge('AH'+row+':AI'+row,null,{box:true,align:'center'});
@@ -139,7 +140,7 @@ function createReferenceWorkbook({source,data,summary,month,monthName,schoolName
       put(c.address,null,{...header,fill:true});
       if(d<0||(personalCopy&&!recorded[d]))continue;
       const range=col+start+':'+col+end;
-      const expr=personalCopy?'COUNTIF('+range+',"P")+COUNTIF('+range+',"L")':'COUNTA($B$'+start+':$B$'+end+')-COUNTIF('+range+',"X")-COUNTIF('+range+',"H")*0.5';
+      const expr=personalCopy?'COUNTIF('+range+',"P")+COUNTIF('+range+',"L")':'COUNTA($B$'+start+':$B$'+end+')-COUNTIF('+range+',"X")-COUNTIF('+range+',"H")*0.5'+(dailyNotEnrolled[d]?'-COUNTIF('+range+',"—")':'');
       formula(c,expr,daily[d],'0.##');
     }
     for(const [col,result] of [['AF',abs],['AG',pres]]){

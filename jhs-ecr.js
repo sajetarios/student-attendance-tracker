@@ -120,15 +120,15 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
      policyNotice:nonAcademicRejectionMessage(subjectCategory),
      catalogSubjectId:ruleMatch.id||row.subjectId||null,
      canonicalSubjectName:ruleMatch.subject||row.subject,
-     policyVersion:year.start===2026?'DO-015-2026':null
+     policyVersion:year.start>=2026?'DO-015-2026':null
     });
    }
 
    const rule=ruleMatch.row,ruleKey=[schoolId,year.id,row.grade,ruleMatch.subject,row.dept];
    const standardMatches=[...new Map(ruleMatch.names.map(name=>standardArea(name)).filter(Boolean).map(area=>[area.name,area])).values()];
    const defaultArea=standardMatches.length===1?standardMatches[0]:null;
-   const policyVersion=year.start===2026?'DO-015-2026':null;
-   const weights=year.start===2026?(rule?.weights||defaultArea?.weights||null):null;
+   const policyVersion=year.start>=2026?'DO-015-2026':null;
+   const weights=year.start>=2026?(rule?.weights||defaultArea?.weights||null):null;
    // Serialize academic writes with the existing catalog rename transaction.
    if(req.method==='POST'&&ruleMatch.id){
     const locked=await c.query('SELECT subject_id,subject_category FROM school_subjects WHERE school_id=$1 AND department_id=$2 AND subject_id=$3 FOR SHARE',[schoolId,row.dept,ruleMatch.id]);
@@ -139,7 +139,7 @@ function register(app,pool,{authenticateSchoolClient,requireSchoolRoles}){
    }
    if(head){
     if(req.method==='POST'){
-     if(weights||year.start!==2026)reject(409,'This subject already has a rule or the school year is unsupported.');
+     if(weights||year.start<2026)reject(409,'This subject already has a rule or the school year is unsupported.');
      const chosen=selectedRule(q);
      if(!chosen)reject(400,'Select a grading rule. For a separate program, enter its guideline and three positive percentages totaling 100.');
      await c.query(`INSERT INTO jhs_grading_rules(school_id,year_id,grade,subject,department_id,weights,confirmed_by,rule_name,guideline)

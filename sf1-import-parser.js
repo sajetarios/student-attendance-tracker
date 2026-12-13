@@ -6,7 +6,13 @@ const MAX_BYTES = 5 * 1024 * 1024;
 const digits = value => String(value ?? '').replace(/\s/g, '');
 const asText = value => {
  if (value == null) return '';
- if (typeof value === 'object') return String(value.text ?? value.result ?? value.richText?.map(x => x.text).join('') ?? '');
+ if (value instanceof Date && !Number.isNaN(value.getTime())) {
+  return value.toISOString().slice(0, 10);
+ }
+ if (typeof value === 'object') {
+  if (value.result instanceof Date && !Number.isNaN(value.result.getTime())) return value.result.toISOString().slice(0, 10);
+  return String(value.text ?? value.result ?? value.richText?.map(x => x.text).join('') ?? '');
+ }
  return String(value);
 };
 const normalize = x => asText(x).trim().toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -39,8 +45,8 @@ const extractName = name => {
  const text=asText(name).trim().replace(/\s+/g,' ');
  // DepEd SF1 prints names as LAST NAME, FIRST NAME, MIDDLE NAME.
  if (!text.includes(',')) return text;
- const parts=text.split(',').map(x=>x.trim()).filter(Boolean);
- return parts.length>1 ? [parts.slice(1).join(' '),parts[0]].join(' ').trim() : text;
+ const parts=text.split(',').map(x=>x.trim()).filter(x=>x && x!=='-' && x!=='—');
+ return parts.length>1 ? [parts.slice(1).join(' '),parts[0]].join(' ').trim() : (parts[0] || text);
 };
  // Use source-defined surname boundaries for newly imported official SF1 records.
  // Preserve legacy `fullName` for existing matching, and never infer an
@@ -56,13 +62,25 @@ const extractOfficialName = name => {
  const formatted=surname&&given ? surname+', '+given : '';
  return formatted.length<=200 ? formatted : '';
 };
-// Only the LIS triple-delimited NAME column establishes independent fields.
+// Only the LIS triple-delimited NAME column (or 4-part with suffix like JR./SR./III) establishes independent fields.
+const NAME_SUFFIX_RE = /^(?:JR\.?|SR\.?|II|III|IV|V)$/i;
 const extractOfficialParts = name => {
  const raw=asText(name).trim().replace(/\s+/g,' ');
  const pieces=raw.split(',').map(x=>x.trim());
- if(pieces.length!==3) return null;
- const lastName=pieces[0],firstName=pieces[1];
- const middleName=/^[-—]?$/.test(pieces[2])?'':pieces[2];
+ if(pieces.length<3 || pieces.length>4) return null;
+ let lastName=pieces[0], firstName=pieces[1], middleRaw=pieces[2];
+ if(pieces.length===4){
+  if(NAME_SUFFIX_RE.test(pieces[2])){
+   firstName=(pieces[1]+' '+pieces[2]).trim();
+   middleRaw=pieces[3];
+  }else if(NAME_SUFFIX_RE.test(pieces[3])){
+   firstName=(pieces[1]+' '+pieces[3]).trim();
+   middleRaw=pieces[2];
+  }else{
+   return null;
+  }
+ }
+ const middleName=/^[-—]?$/.test(middleRaw)?'':middleRaw;
  if(!lastName||!firstName||lastName.length>100||firstName.length>160||middleName.length>160)
    return null;
  return {lastName,firstName,middleName};
@@ -107,7 +125,6 @@ function parseSf1Matrix(rows) {
  let currentSex='';
  for(let i=headerIndex+1;i<rows.length;i++){
   const row=rows[i].map(asText), rawLrn=digits(row[lrnCol]), rawName=asText(row[nameCol]).trim();
-  const line=row.join(' ').trim();
   if(/^\s*(male|female)\s*$/i.test(rawName)){currentSex=rawName.toUpperCase();continue;}
   // Official LIS roster exports put 3, 25, 28 etc. in the LRN column for
   // '<=== TOTAL MALE', '<=== TOTAL FEMALE', and '<=== COMBINED' summary rows.
@@ -118,7 +135,7 @@ function parseSf1Matrix(rows) {
   if(!rawLrn && !rawName)continue;
   // Repeated header/footers and aggregate cells are never learner records.
   if(!/^\d{12}$/.test(rawLrn)){
-   if(rawLrn && /\d/.test(rawLrn) && rawName && !/total|school|remarks/i.test(line))
+   if(rawLrn && /\d/.test(rawLrn) && rawName && !/^(?:total|school|remarks|name|lrn)\b/i.test(summaryLabel))
     errors.push({rowNumber:i+1,message:'Invalid 12-digit LRN.'});
    continue;
   }

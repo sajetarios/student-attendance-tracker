@@ -173,7 +173,7 @@ function registerSf1ImportRoutes(app,pool,{authenticateSchoolClient,requireSchoo
       VALUES($1,$2,$3,$4,$5,'Unassigned',$6,$7,$8,gen_random_uuid(),$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
       [req.auth.schoolId,id,row.lrn,row.officialFullName||row.fullName,row.gradeLevel,row.parentName||null,row.parentMobile||'',row.sex,row.fatherName||null,row.motherMaidenName||null,row.sf1GuardianName||null,row.birthDate||null,row.sf1Address||null,row.officialNameParts?.lastName||null,row.officialNameParts?.firstName||null,row.officialNameParts?.middleName||null,row.officialNameParts?'SF1_IMPORT':null]);
     await client.query(`INSERT INTO student_enrollments(school_id,student_id,school_year_id,grade_level,section,enrollment_date,enrollment_status,created_by_user_id)
-      VALUES($1,$2,$3,$4,'Unassigned',CURRENT_DATE,'ENROLLED',$5)`,
+      VALUES($1,$2,$3,$4,'Unassigned',(NOW() AT TIME ZONE 'Asia/Manila')::date,'ENROLLED',$5)`,
       [req.auth.schoolId,id,prepared.schoolYearId,row.gradeLevel,req.auth.userId]);
     created++;
    }

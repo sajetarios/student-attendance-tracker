@@ -1568,7 +1568,7 @@ async function mountEcr(reportOnly=false){
    const labels=['Written or oral works','Product or performance tasks','Examinations'];
    if(head){
     if(r.weights){work.append(el('p',[r.ruleName,r.guideline].filter(Boolean).join(' · ')));return;}
-    if(year.start!==2026)return;
+    if(year.start<2026)return;
     if(loadedFromOffline||isOfflineNow()){
      work.append(el('p','Connect to the internet to apply a grading rule. Cached rules are read-only.'));return;
     }

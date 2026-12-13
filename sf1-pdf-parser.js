@@ -47,8 +47,18 @@ function parseSf1PdfText(text){
   found.add(lrn);
   const cells=match[2].trim().split(/\s+/);
   // Text PDFs often expose the M/F column after the name, before addresses and other columns.
-  // Require the sex marker as a separate token near the learner name, not an inferred value.
-  const sexIndex=cells.findIndex((c,k)=>k>0&&/^(M|F|MALE|FEMALE)$/i.test(c));
+  // Pick the right-most M/F/MALE/FEMALE token following a comma-bearing name so a middle initial "M" or "F"
+  // does not truncate the learner's name before the true sex column.
+  let sexIndex=-1;
+  const commaIdx=cells.findIndex(c=>c.includes(','));
+  const startSearch=commaIdx>=0?commaIdx+1:1;
+  for(let k=startSearch;k<cells.length;k++){
+   if(/^(M|F|MALE|FEMALE)$/i.test(cells[k])){
+    const next=cells[k+1]||'';
+    if(sexIndex<0||!/^(M|F|MALE|FEMALE)$/i.test(next))sexIndex=k;
+    if(/^\d{1,2}[\/-]\d{1,2}[\/-]\d{2,4}$/.test(next))break;
+   }
+  }
   if(sexIndex<0 && !currentSex){
    errors.push({rowNumber:i+1,message:'Cannot reliably identify learner sex on this PDF line. Use LIS Excel SF1.'});continue;
   }
