@@ -1,0 +1,38 @@
+/* Staging only: cinematic welcome. The original login markup and offline paths stay intact. */
+body.login-page.attendigo-cinema-ready{background:#080e27;min-height:100dvh;overflow-x:hidden}
+.attendigo-cinema{display:none}
+body.attendigo-cinema-ready .attendigo-cinema{display:block;position:fixed;inset:0;z-index:0;background:radial-gradient(ellipse at 75% 40%,#3e237c 0%,transparent 46%),linear-gradient(125deg,#0b2253 0%,#0b1437 55%,#100b32 100%);color:#fff;isolation:isolate;overflow:hidden}
+.attendigo-cinema:before{content:"";position:absolute;inset:-10%;background:linear-gradient(110deg,transparent 30%,rgba(58,222,217,.14) 49%,transparent 65%);animation:attendigo-cinema-drift 13s ease-in-out infinite alternate;pointer-events:none}
+@keyframes attendigo-cinema-drift{to{transform:translateX(20%) rotate(5deg)}}
+.attendigo-cinema-video{position:absolute;width:100%;height:100%;object-fit:cover;inset:0;opacity:0;transition:opacity 1s}
+.attendigo-cinema-video.is-playing{opacity:.94}
+.attendigo-cinema-shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(5,12,32,.75),rgba(5,12,32,.25) 65%,rgba(5,12,32,.45))}
+.attendigo-cinema-header{position:absolute;z-index:1;top:clamp(18px,4vh,46px);left:clamp(18px,4vw,70px);right:clamp(18px,4vw,70px);display:flex;align-items:center;justify-content:space-between;gap:16px}
+.attendigo-cinema-header img{display:block;width:clamp(150px,17vw,225px);height:auto;filter:drop-shadow(0 5px 18px rgba(0,0,0,.16))}
+.attendigo-cinema-open{border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:13px 25px;background:linear-gradient(105deg,#4c22c9,#2556d6);box-shadow:0 12px 26px rgba(8,8,53,.3);color:#fff;font:700 16px/1.2 inherit;cursor:pointer;min-height:46px}
+.attendigo-cinema-open:focus-visible,.attendigo-cinema-close:focus-visible{outline:3px solid #6fffea;outline-offset:3px}
+.attendigo-cinema-copy{position:absolute;z-index:1;bottom:clamp(74px,12vh,140px);left:clamp(20px,6vw,90px);max-width:680px}
+.attendigo-cinema-eyebrow{font-size:13px;font-weight:800;letter-spacing:.23em;color:#78f9e6;text-transform:uppercase}
+.attendigo-cinema-copy h1{font-size:clamp(34px,5.3vw,76px)!important;line-height:1.04;letter-spacing:-.055em;margin:14px 0 20px;color:#fff;max-width:650px}
+.attendigo-cinema-copy h1 em{font-style:normal;color:#7ff9e1}
+.attendigo-cinema-copy p{font-size:clamp(15px,1.5vw,20px);line-height:1.6;color:#dce9ff;max-width:510px}
+.attendigo-cinema-caption{position:absolute;z-index:1;bottom:24px;left:clamp(20px,6vw,90px);font-size:13px;color:#b7c7e4}
+body.attendigo-cinema-ready .login-shell{display:none!important}
+body.attendigo-cinema-ready.attendigo-cinema-opened .login-shell{display:flex!important;position:fixed!important;inset:0;z-index:10;align-items:center;justify-content:center;margin:0!important;padding:20px!important;max-width:none!important;min-height:0!important;width:100%;height:100dvh;overflow-y:auto;background:rgba(5,10,28,.62);backdrop-filter:blur(11px);-webkit-backdrop-filter:blur(11px);box-sizing:border-box}
+body.attendigo-cinema-ready .login-shell>.login-art{display:none!important}
+body.attendigo-cinema-ready .login-shell>.login-panel{display:block!important;position:relative;flex:0 1 525px!important;width:min(525px,100%)!important;max-width:525px!important;max-height:calc(100dvh - 40px);overflow-y:auto;border-radius:25px!important;background:rgba(251,253,255,.97)!important;box-shadow:0 30px 100px rgba(0,0,0,.43)!important}
+body.attendigo-cinema-ready .login-shell>.login-panel .login-panel-inner{padding-top:52px!important}
+.attendigo-cinema-close{position:sticky;top:13px;float:right;margin:12px 15px -58px 0;z-index:12;border:0;background:#e9effb;color:#1e2c54;border-radius:50%;width:38px;height:38px;font-size:23px;cursor:pointer}
+body.attendigo-cinema-opened{overflow:hidden}
+@media(max-width:650px){
+ .attendigo-cinema-header{top:16px;left:20px;right:20px}
+ .attendigo-cinema-header img{width:145px}
+ .attendigo-cinema-open{padding:11px 18px;font-size:14px}
+ .attendigo-cinema-copy{left:24px;right:20px;bottom:100px}
+ .attendigo-cinema-copy h1{font-size:clamp(36px,10vw,54px)!important}
+ .attendigo-cinema-copy p{font-size:15px}
+ body.attendigo-cinema-ready.attendigo-cinema-opened .login-shell{align-items:flex-end;padding:0!important}
+ body.attendigo-cinema-ready .login-shell>.login-panel{width:100%!important;max-width:none!important;flex-basis:100%!important;max-height:94dvh;border-radius:25px 25px 0 0!important}
+ .attendigo-cinema-close{top:10px}
+}
+@media(prefers-reduced-motion:reduce){.attendigo-cinema:before{animation:none}.attendigo-cinema-video{transition:none}}
